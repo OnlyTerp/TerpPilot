@@ -32,6 +32,11 @@ var level := 0
 var hp := 3
 var score := 0
 var best := 0
+var scores := []            # the five best
+var best_time := 0.0
+var watch := 0.0            # runs from the first key or click of a level
+var gauge := 1.0            # fuel, air, ... : drains, and a pickup fills it again
+var night := 0.0
 var opened := 1
 var got := 0
 var need := 0
@@ -78,7 +83,20 @@ func recall():
 	var data = JSON.parse_string(file.get_as_text()) if file and file.get_length() < 4096 else null
 	if data is Dictionary:
 		best = int(data.get("best", 0))
+		best_time = float(data.get("time", 0))
+		if data.get("scores") is Array:
+			scores = data.scores.slice(0, 5).map(func(x): return int(x))
 		opened = clampi(int(data.get("opened", 1)), 1, level_count)
+
+func finish(won: bool):
+	# The end of a game, lost or won: its score goes on the list
+	if score > 0 and options.get("best"):
+		scores.append(score)
+		scores.sort_custom(func(a, b): return a > b)
+		scores = scores.slice(0, 5)
+	if won and options.get("watch") and (best_time == 0 or watch < best_time):
+		best_time = watch
+	remember()
 
 func remember():
 	best = maxi(best, score)
@@ -86,7 +104,7 @@ func remember():
 		return
 	var file := FileAccess.open(path(), FileAccess.WRITE)
 	if file:
-		file.store_string(JSON.stringify({"best": best, "opened": opened if options.get("keep") else 1}))
+		file.store_string(JSON.stringify({"best": best, "time": best_time, "scores": scores, "opened": opened if options.get("keep") else 1}))
 
 func begin(index := 0):
 	level = clampi(index, 0, level_count - 1)
@@ -101,6 +119,10 @@ func load_level():
 	left = timer
 	safe = 0
 	shield = 0
+	gauge = 1
+	night = 0
+	if level == 0:
+		watch = 0
 	pace = 1.0 + .06 * level
 	dark = 0
 	combo = 0
@@ -173,6 +195,9 @@ func take(who: String, points: int, at: Vector2, counts := true):
 	if counts:
 		got += 1
 	add(points, at)
+	if options.get("gauge") and options.gauge.get("refill", "") in ["", who]:
+		gauge = minf(1, gauge + .4)
+		tell("refill", options.gauge.name)
 	sound.play("take", 1 + .04 * mini(got, 12))
 	burst(at, "gold", 8)
 	tell("take", who)
@@ -213,7 +238,7 @@ func lose(who: String):
 	if state != "play":
 		return
 	why = who
-	remember()
+	finish(false)
 	sound.play("lose")
 	tell("lose", who)
 	show_state("lost")
@@ -233,7 +258,7 @@ func done():
 		score = kept
 		toast("Level %d" % (level + 1))
 	else:
-		remember()
+		finish(true)
 		tell("win")
 		show_state("won")
 
@@ -304,6 +329,25 @@ func _physics_process(delta):
 		tell("faster")
 	if options.get("dim"):
 		dark = minf(.82, .82 * clock / options.dim)
+	if watch > 0 or not tapped.is_empty() or clicked:
+		watch += delta
+	if options.get("day"):
+		night = .5 - .5 * cos(clock * TAU / options.day)
+		if night > .5 and not lapse.get("night", false):
+			tell("night")
+		lapse.night = night > .5
+	if options.get("gauge"):
+		gauge -= delta / options.gauge.get("seconds", 40)
+		if gauge <= 0:
+			gauge = .6
+			safe = 0
+			if hurt("empty " + str(options.gauge.name)) and state != "play":
+				return
+	if options.get("hint") and hit_key([KEY_H]):
+		if world.has_method("help"):
+			world.help()
+			sound.play("open")
+			tell("hint")
 	for i in rules.size():
 		if rules[i].get("when") == "every":
 			var turn := floori(clock / maxf(1, rules[i].get("seconds", 10)))

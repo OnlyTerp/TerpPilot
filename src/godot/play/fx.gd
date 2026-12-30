@@ -62,6 +62,8 @@ func _draw():
 			var out1 := at + Vector2.from_angle((i + 1) * TAU / 24) * 1300
 			draw_polygon(PackedVector2Array([hole[i], out0, out1, hole[i + 1]]), PackedColorArray([Color(.05, .05, .16, game.dark), Color(.05, .05, .16, game.dark), Color(.05, .05, .16, game.dark), Color(.05, .05, .16, game.dark)]))
 			draw_polygon(PackedVector2Array([at, hole[i], hole[i + 1]]), PackedColorArray([Color(1, .85, .5, .1), Color(.05, .05, .16, game.dark), Color(.05, .05, .16, game.dark)]))
+	if game.night > 0 and game.state != "title":
+		draw_rect(Rect2(0, 0, 960, 540), Color(.07, .08, .32, .55 * game.night))
 	for s in sparks:
 		draw_circle(s[0] + shift, s[4] * minf(1, s[2] * 3), s[3])
 	for n in notes:

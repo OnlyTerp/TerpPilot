@@ -169,6 +169,11 @@ func chip(x: float, width: float) -> float:
 	Art.plate(bar, Rect2(x, 12, width, 40), Color(Art.INK, .86), 12, 0)
 	return x + width + 10
 
+func chip_text(x: float, text: String, width: float) -> float:
+	var next := chip(x, width)
+	Art.words(bar, text, Vector2(x + 13, 39), 18)
+	return next
+
 func _paint():
 	if game.state == "title":
 		_paint_title()
@@ -196,6 +201,18 @@ func _paint():
 		Art.figure(bar, "clock", "white", Vector2(x + 23, 32), 12)
 		Art.words(bar, str(ceili(game.left)), Vector2(x + 43, 39), 20, Art.TINT.red if game.left < 6 else Art.PAPER)
 		x = next
+	if game.options.get("watch"):
+		x = chip_text(x, "Time %.1f" % game.watch, 104)
+	if game.options.get("speedo") and "me" in game.world:
+		x = chip_text(x, "%d km/h" % int(game.world.me.v.length() * .4), 98)
+	if game.options.get("gauge"):
+		var named: String = str(game.options.gauge.name).capitalize()
+		var wide := 34 + 10.0 * named.length() + 92
+		var next := chip(x, wide)
+		Art.words(bar, named, Vector2(x + 14, 39), 18)
+		bar.draw_rect(Rect2(x + wide - 100, 25, 86, 14), Color("39415f"))
+		bar.draw_rect(Rect2(x + wide - 98, 27, 82 * game.gauge, 10), Art.TINT.red if game.gauge < .3 else Art.TINT.green)
+		x = next
 	var right := 946.0
 	if game.goal.get("kind") != "clicks":
 		var text := "Score %d" % game.score
@@ -207,7 +224,7 @@ func _paint():
 		chip(right, 106)
 		Art.words(bar, "Level %d/%d" % [game.level + 1, game.level_count], Vector2(right + 12, 39), 17)
 	if game.state == "play":
-		var hint: String = game.world.hint() + "".join(game.options.get("keys", []).map(func(k): return "   ·   " + k)) + "   ·   P pause"
+		var hint: String = game.world.hint() + "".join(game.options.get("keys", []).map(func(k): return "   ·   " + k)) + ("   ·   H hint" if game.options.get("hint") else "") + "   ·   P pause"
 		var wide := minf(944, 40 + 8.6 * hint.length())
 		Art.plate(bar, Rect2(480 - wide / 2, 505, wide, 28), Color(Art.INK, .74), 10, 0)
 		Art.words(bar, hint, Vector2(480 - wide / 2, 525), 16, Art.PAPER, wide)
@@ -229,7 +246,7 @@ func _paint():
 		Art.words(bar, "Score %d" % game.score, Vector2(270, 246), 22, Art.PAPER, 420)
 	elif game.state == "won":
 		Art.figure(bar, game.hero.get("look", "star"), game.hero.get("tint", "teal"), Vector2(480, 214 + 5 * sin(time * 6)), 30, time)
-		Art.words(bar, "Score %d" % game.score + ("     Best %d" % game.best if game.options.get("best") else ""), Vector2(270, 284), 22, Art.PAPER, 420)
+		Art.words(bar, "Score %d" % game.score + ("     Best %d" % game.best if game.options.get("best") else "") + ("     Time %.1f" % game.watch if game.options.get("watch") else ""), Vector2(270, 284), 22, Art.PAPER, 420)
 	elif game.state == "settings":
 		Art.words(bar, "Volume %d" % int(game.sound.volume * 100), Vector2(270, 206), 18, Art.PAPER, 420)
 	elif game.state == "credits":
@@ -243,6 +260,6 @@ func _paint_title():
 	if other.get("look"):
 		Art.figure(bar, other.look, other.get("tint", "gold"), Vector2(752, 350 - 6 * sin(time * 3)), 62, time, 0, -1)
 	if game.options.get("best"):
-		Art.words(bar, "Best score %d" % game.best, Vector2(30, 176), 22, Art.PAPER, 900, 8)
+		Art.words(bar, ("Best score %d" % game.best if game.scores.size() < 2 else "Best scores   " + "   ".join(game.scores.map(func(s): return str(s)))) + ("     Best time %.1f" % game.best_time if game.best_time else ""), Vector2(30, 176), 22, Art.PAPER, 900, 8)
 	elif game.options.get("slogan"):
 		Art.words(bar, game.options.slogan, Vector2(30, 176), 20, Art.PAPER, 900, 8)

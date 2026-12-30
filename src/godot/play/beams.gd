@@ -4,6 +4,8 @@ extends "board.gd"
 @export var source := {"name": "sun", "look": "sunflower", "tint": "gold"}
 ## Each level: "start row|column,row,turn;..." made so that the light can arrive
 @export var maps: PackedStringArray
+## For the hint: how the mirrors have to stand, "column,row,turn;..."
+@export var answers: PackedStringArray
 const COLS := 11
 const ROWS := 6
 const TILE := 70.0
@@ -35,6 +37,15 @@ func hint() -> String:
 
 func counters() -> Array:
 	return ["Turns %d" % turns]
+
+func help():
+	for part in answers[game.level % answers.size()].split(";"):
+		var n := part.split(",")
+		var c := Vector2i(int(n[0]), int(n[1]))
+		if mirrors[c] != int(n[2]):
+			chosen = mirrors.keys().find(c)
+			game.toast("Turn the marked mirror")
+			return
 
 func at(c: Vector2i) -> Vector2:
 	return Vector2(480 - COLS * TILE / 2 + TILE / 2, 76 + TILE / 2) + Vector2(c) * TILE

@@ -1,105 +1,59 @@
-"""Small puzzles that can certainly be solved: made here, and solved here before anybody sees them."""
-import collections
+"""Puzzles that can certainly be solved. The pushing ones come from a file that lab/godot_puzzles.py made and solved."""
+import json
+from pathlib import Path
 
-WAYS = dict(U=(0, -1), D=(0, 1), L=(-1, 0), R=(1, 0))
+STORE = Path(__file__).with_name('godot') / 'play' / 'puzzles.json'
+STEP = dict(U=(0, -1), D=(0, 1), L=(-1, 0), R=(1, 0))
 
 
-def solve(rows, ice, most=60000):
-    """The shortest way through one map, or None."""
-    wall, boxes, marks, prizes, door, me = set(), [], set(), set(), None, None
-    for y, row in enumerate(rows):
-        for x, c in enumerate(row):
-            if c == '#':
-                wall.add((x, y))
-            elif c == '@':
-                me = x, y
-            elif c == '$':
-                boxes.append((x, y))
-            elif c == '.':
-                marks.add((x, y))
-            elif c == '*':
-                prizes.add((x, y))
-            elif c == '>':
-                door = x, y
-    wide, high = len(rows[0]), len(rows)
-    shut = lambda p: p in wall or not (0 <= p[0] < wide and 0 <= p[1] < high)
-    first = me, frozenset(boxes), frozenset(prizes)
-    came, line = {first: ''}, collections.deque([first])
-    while line and len(came) < most:
-        state = line.popleft()
-        me, boxes, left = state
-        if marks <= boxes and not left and (door is None or me == door):
-            return came[state]
-        for key, (dx, dy) in WAYS.items():
-            x, y = me
-            now, rest, moved = set(boxes), set(left), False
-            while True:
-                n = x + dx, y + dy
-                if shut(n):
+def walked(rows, way, ice):
+    """The cells the hero passes on this way, and where he ends."""
+    grid = [list(row) for row in rows]
+    x, y = next((row.index('@'), i) for i, row in enumerate(rows) if '@' in row)
+    boxes, marks = ({(a, b) for b, row in enumerate(rows) for a, c in enumerate(row) if c == mark} for mark in '$.')
+    shut = lambda p: grid[p[1]][p[0]] == '#'
+    cells = []
+    for key in way:
+        dx, dy = STEP[key]
+        while True:
+            n = x + dx, y + dy
+            if shut(n):
+                break
+            if n in boxes:
+                to = n[0] + dx, n[1] + dy
+                if shut(to) or to in boxes:
                     break
-                if n in now:
-                    to = n[0] + dx, n[1] + dy
-                    if shut(to) or to in now:
-                        break
-                    while ice and to not in marks:
-                        more = to[0] + dx, to[1] + dy
-                        if shut(more) or more in now:
-                            break
-                        to = more
-                    now.remove(n)
-                    now.add(to)
-                    moved = True
-                    if ice:
-                        break
-                x, y = n
-                moved = True
-                rest.discard(n)
-                if not ice or n == door and not rest:
+                while ice and to not in marks and not shut((to[0] + dx, to[1] + dy)) and (to[0] + dx, to[1] + dy) not in boxes:
+                    to = to[0] + dx, to[1] + dy
+                boxes = boxes - {n} | {to}
+                if ice:
                     break
-            new = (x, y), frozenset(now), frozenset(rest)
-            if moved and new not in came:
-                came[new] = came[state] + key
-                line.append(new)
+            x, y = n
+            cells.append(n)
+            if not ice or grid[y][x] == '>':
+                break
+    return cells, (x, y)
 
 
 def maps(dice, levels, *, ice=False, push=True, prizes=0, door=False):
-    """(maps, ways): each level a little harder than the one before."""
+    """(maps, ways): each level a little harder than the one before. Prizes lie on the way that is known, a door at its end."""
+    store = json.loads(STORE.read_text('utf-8'))['slide' if not push else 'icepush' if ice else 'push']
+    chosen = [store[min(len(store) - 1, int((i + dice.random()) * len(store) / levels * (.5 + .5 * levels / 10)))] for i in range(levels)]
+    chosen = sorted({row: way for row, way in chosen}.items(), key=lambda item: len(item[1]))
+    spare = [row for row in store if row[0] not in dict(chosen)]
+    chosen = sorted([*chosen, *spare[:levels - len(chosen)]], key=lambda item: len(item[1]))
     out, ways = [], []
-    for turn in range(levels * 3):
-        level = len(out)
-        if level == levels:
-            break
-        wide, high = min(9 + level // 2, 12) + 2, min(6 + level // 3, 7) + 2
-        best = None
-        for _ in range(160):
-            grid = [['#' if x in (0, wide - 1) or y in (0, high - 1) else ' ' for x in range(wide)] for y in range(high)]
-            inside = [(x, y) for x in range(1, wide - 1) for y in range(1, high - 1)]
-            core = [(x, y) for x, y in inside if 1 < x < wide - 2 and 1 < y < high - 2]
-            for x, y in dice.sample(inside, dice.randint(6, 9 + level // 2) if ice else dice.randint(4, 8)):
-                grid[y][x] = '#'
-            many = min(1 + (level + 1) // 2, 3) if push else 0
-            put = []
-            if push:
-                put += zip('$' * many, dice.sample(core, many))
-            free = [p for p in inside if p not in [q for _, q in put] and grid[p[1]][p[0]] == ' ']
-            letters = '@' + '.' * many + '*' * prizes + ('>' if door else '')
-            if len(free) < len(letters):
-                continue
-            put += zip(letters, dice.sample(free, len(letters)))
-            for c, (x, y) in put:
-                grid[y][x] = c
-            rows = [''.join(row) for row in grid]
-            way = solve(rows, ice, 9000)
-            wanted = 7 + 3 * level
-            if way and (best is None or abs(len(way) - wanted) < abs(len(best[1]) - wanted)):
-                best = rows, way
-                if len(way) >= wanted and len(way) <= wanted + 6:
-                    break
-        if best:
-            out.append('|'.join(best[0]))
-            ways.append(best[1])
-    order = sorted(range(len(out)), key=lambda i: len(ways[i]))
-    return [out[i] for i in order], [ways[i] for i in order]
+    for text, way in chosen:
+        rows = [list(row) for row in text.split('|')]
+        cells, end = walked(text.split('|'), way, ice)
+        free = [c for c in dict.fromkeys(cells) if rows[c[1]][c[0]] == ' ' and c != end]
+        for x, y in dice.sample(free, min(prizes, len(free))):
+            rows[y][x] = '*'
+        if door and push and rows[end[1]][end[0]] == ' ':
+            rows[end[1]][end[0]] = '>'
+        out.append('|'.join(''.join(row) for row in rows))
+        ways.append(way)
+    return out, ways
 
 
 def beams(dice, levels, wide=11, high=6):
@@ -143,4 +97,34 @@ def beams(dice, levels, wide=11, high=6):
         shown = sorted({**wrong, **false}.items(), key=lambda item: (item[0][1], item[0][0]))
         out.append(f'{start}|{goal[0]},{goal[1]}|' + ';'.join(f'{a},{b},{k}' for (a, b), k in shown))
         ways.append({f'{a},{b}': k for (a, b), k in turns.items()})
+    return out, ways
+
+
+def links(dice, levels):
+    """Pairs of dots with a line for each that crosses no other: (maps, the same with the lines)."""
+    out, ways = [], []
+    while len(out) < levels:
+        side, pairs = min(5 + (len(out) + 1) // 3, 8), min(3 + len(out) // 2, 8)
+        free = {(x, y) for x in range(side) for y in range(side)}
+        lines = []
+        for _ in range(pairs * 8):
+            if len(lines) == pairs or not free:
+                break
+            line = [dice.choice(sorted(free))]
+            for _ in range(dice.randint(4, side + 5)):
+                x, y = line[-1]
+                # One step on, never beside an earlier part of the same line: then the way is no detour
+                near = [p for p in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)) if p in free and p not in line and sum(abs(p[0] - a) + abs(p[1] - b) == 1 for a, b in line) == 1]
+                if not near:
+                    break
+                line.append(dice.choice(near))
+            if len(line) >= 4:
+                lines.append(line)
+                free -= set(line)
+        if len(lines) < pairs:
+            continue
+        cells = {p: chr(65 + i) for i, line in enumerate(lines) for p in line}
+        ends = {p for line in lines for p in (line[0], line[-1])}
+        out.append('|'.join(''.join(cells[x, y] if (x, y) in ends else '.' for x in range(side)) for y in range(side)))
+        ways.append('|'.join(''.join(cells.get((x, y), '.') for x in range(side)) for y in range(side)))
     return out, ways

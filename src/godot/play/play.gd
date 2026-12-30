@@ -155,7 +155,7 @@ func start():
 		var second = scene.instantiate()
 		root.add_child(second)
 		await step(2)
-		if game.options.get("best") and second.best < facts.win_score or game.options.get("keep") and second.opened < game.level_count:
+		if game.options.get("best") and second.best < facts.win_score or game.options.get("keep") and second.opened < game.level_count or game.options.get("best") and facts.win_score > 0 and second.scores.is_empty():
 			return await end("it forgot what it should keep")
 		note("kept")
 		second.free()
@@ -341,6 +341,11 @@ func fresh_level():
 	memory.erase("floor")
 
 func move():
+	if game.state == "play" and not danger:
+		if game.options.get("hint") and not seen.has("hint") and game.clock > .4:
+			tap(KEY_H)
+		if "shuffles" in world and world.style != "join" and not seen.has("shuffle") and game.clock > .2:
+			tap(KEY_S)
 	if game.state == "talk":
 		await story()
 		return
@@ -565,7 +570,7 @@ func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: 
 		if choice[2] == 2 and k > 8 or choice[2] == 3 and k > 4:
 			way = Vector2.ZERO
 		if not world.advance(s, way, press, world.has("glide"), dt, ahead):
-			return -4000.0 + k * 20 - near if not danger or falls_too else 2000.0
+			return 2000.0 if danger and falls_too else -4000.0 + k * 20 - near
 		if s.on == null and k > 1:
 			flying = true
 		for x in bad:
@@ -755,6 +760,7 @@ func board():
 		"fishing.gd": bot_fishing()
 		"beams.gd": bot_beams()
 		"farm.gd": bot_farm()
+		"links.gd": bot_links()
 		"beat.gd": bot_beat()
 
 func bot_shower():
@@ -972,9 +978,9 @@ func bot_gems():
 func bot_tiles():
 	if not every(7):
 		return
-	if memory.get("at_level", -1) != game.level or memory.get("round", -1) != seen.get("start", {}).get("", 0):
+	if memory.get("at_level", -1) != game.level or memory.get("round", -1) != seen.get("start", {}).get("", 0) + seen.get("shuffle", {}).get("", 0):
 		memory.at_level = game.level
-		memory.round = seen.get("start", {}).get("", 0)
+		memory.round = seen.get("start", {}).get("", 0) + seen.get("shuffle", {}).get("", 0)
 		memory.step = 0
 	match world.style:
 		"slide", "lights":
@@ -1154,6 +1160,9 @@ func bot_beams():
 			return
 
 func bot_farm():
+	if world.thief and not world.thief.off and world.thief.at.x < 800:
+		steer(world.thief.at)
+		return
 	if world.gold >= world.price() and every(10):
 		tap(KEY_B)
 		return
@@ -1173,6 +1182,47 @@ func bot_farm():
 			tap(KEY_SPACE)
 	else:
 		steer(best.at)
+
+func bot_links():
+	if not every(2):
+		return
+	if memory.get("at_level", -1) != game.level:
+		memory.at_level = game.level
+		memory.line = []
+	if memory.line.is_empty():
+		var rows: PackedStringArray = world.answers[game.level % world.answers.size()].split("|")
+		for c in world.dots:
+			if world.whole(world.dots[c]):
+				continue
+			# From one dot along the cells of its colour
+			var line := [c]
+			var more := true
+			while more:
+				more = false
+				for w in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+					var n: Vector2i = line[-1] + w
+					if Rect2i(Vector2i.ZERO, world.size).has_point(n) and rows[n.y][n.x] == world.dots[c] and not line.has(n):
+						line.append(n)
+						more = true
+						break
+			memory.line = line
+			mouse_button(world.at(c), true)
+			return
+	else:
+		memory.line.pop_front()
+		if memory.line.is_empty():
+			mouse_button(world.hero, false)
+		else:
+			point(world.at(memory.line[0]), false)
+
+func mouse_button(at: Vector2, down: bool):
+	point(at, false)
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	event.position = root.get_final_transform() * at
+	event.global_position = event.position
+	root.push_input(event)
 
 func bot_beat():
 	if danger:

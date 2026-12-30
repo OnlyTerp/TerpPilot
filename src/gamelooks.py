@@ -175,6 +175,7 @@ LOOKS = {
     'saw': ('grey', 'p 0,-1 .3,-.6 .75,-.72 .68,-.25 1,0 .68,.25 .75,.72 .3,.6 0,1 -.3,.6 -.75,.72 -.68,.25 -1,0 -.68,-.25 -.75,-.72 -.3,-.6 1; c 0 0 .5 3; c 0 0 .16 ink', 'blade sawblade'),
     'hole': ('ink', 'e 0 0 1 .7 purple; e 0 0 .78 .52 1', 'pit blackhole portal vortex whirlpool puddle'),
     # places
+    'log': ('brown', 'r -.95 -.42 1.9 .84 1; e .92 0 .2 .42 skin; e .92 0 .1 .2 1; l -.7 -.12 .3 -.12 .07 2; l -.5 .16 .5 .16 .07 2', 'logs trunk trunks beam'),
     'tree': ('green', 'r -.17 .3 .34 .7 brown; c 0 -.45 .52 1; c -.42 0 .42 1; c .42 0 .42 1; e -.15 -.6 .2 .14 3', 'oak pine forest wood branch branches bush hedge shrub'),
     'house': ('red', 'r -.75 -.1 1.5 1.08 skin; p -1,-.05 0,-1 1,-.05 1; r -.18 .4 .38 .58 brown; r .35 .15 .28 .28 sky; r -.62 .15 .28 .28 sky', 'cabin home hut cottage barn village shop store kennel burrow'),
     'castle': ('grey', 'r -.9 -.5 .5 1.5 1; r .4 -.5 .5 1.5 1; r -.5 -.15 1 1.15 3; r -.95 -.75 .2 .3 1; r -.55 -.75 .2 .3 1; r .35 -.75 .2 .3 1; r .75 -.75 .2 .3 1; r -.2 .4 .4 .6 brown; p -.1,-.7 -.1,-1.15 .4,-.95 red', 'tower fortress palace belltower lighthouse temple'),
@@ -185,6 +186,7 @@ LOOKS = {
     'sign': ('skin', 'r -.1 .1 .2 .9 brown; r -.85 -.75 1.7 .95 1; r -.6 -.5 1.2 .1 brown; r -.6 -.2 .8 .1 brown', 'post board billboard'),
     'bush': ('green', 'c -.5 .3 .45 1; c .5 .3 .45 1; c 0 0 .55 1; r -.8 .3 1.6 .62 1; c -.2 -.1 .1 red; c .35 .2 .1 red', 'hedge shrub'),
     'table': ('brown', 'r -.7 -.1 .16 1.1 2; r .54 -.1 .16 1.1 2; r -1 -.35 2 .3 1', 'desk counter bench shelf chair'),
+    'hoop': ('gold', 'e 0 0 .7 .95 1; e 0 0 .5 .74 ink; e 0 0 .46 .7 sky', 'hoops ring rings'),
     'net': ('white', 'l -.9 .9 .1 -.1 .13 brown; e .4 -.4 .55 .5 1; l .1 -.7 .7 -.1 .05 grey; l .7 -.7 .1 -.1 .05 grey', 'mitt glove hand paddle racket'),
     'rainbow': ('pink', 'p -1,.8 -.9,-.1 -.5,-.7 0,-.9 .5,-.7 .9,-.1 1,.8 red; p -.8,.8 -.7,0 -.4,-.5 0,-.68 .4,-.5 .7,0 .8,.8 gold; p -.6,.8 -.5,.1 -.3,-.28 0,-.44 .3,-.28 .5,.1 .6,.8 green; p -.4,.8 -.3,.2 0,-.18 .3,.2 .4,.8 blue; p -.2,.8 -.12,.35 0,.2 .12,.35 .2,.8 sky', 'bridge'),
 }
@@ -201,9 +203,16 @@ def singular(word):
     return word
 
 
+PHRASES = {'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'book', 'ice cream': 'candy', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
+
+
 def known(words):
     """The figure these words mean, or None. The last noun counts most: a "space snail" is a snail."""
-    for word in reversed(re.findall(r'[a-z]+', str(words).casefold())):
+    text = ' '.join(singular(w) for w in re.findall(r'[a-z]+', str(words).casefold()))
+    for phrase, figure in PHRASES.items():
+        if phrase in text:
+            return figure
+    for word in reversed(text.split()):
         if found := ALIAS.get(word) or ALIAS.get(singular(word)):
             return found
     return None
@@ -221,5 +230,5 @@ def color(word, default):
 def look(like, name='', tint='', fallback='star'):
     """(figure, colour) for what the plan says, or for the name itself when that is a figure."""
     last = re.findall(r'[a-z]+', str(name).casefold())[-1:]
-    figure = known(' '.join(last)) or known(like) or known(name) or next(iter(difflib.get_close_matches(str(like).casefold(), LOOKS, 1, .82)), None) or fallback
+    figure = next((f for p, f in PHRASES.items() if p in ' '.join(singular(w) for w in re.findall(r'[a-z]+', str(name).casefold()))), None) or known(' '.join(last)) or known(like) or known(name) or next(iter(difflib.get_close_matches(str(like).casefold(), LOOKS, 1, .82)), None) or fallback
     return figure, color(tint, LOOKS[figure][0])

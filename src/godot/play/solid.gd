@@ -14,7 +14,7 @@ var here := Vector3.ZERO
 var tilt := 0.0             # how steep the ground is
 
 func calm(color: Color) -> Color:
-	return color.darkened(.16) if color.get_luminance() > .8 else color        # white in the sun would show nothing
+	return color.darkened(.24) if color.get_luminance() > .8 else color        # white in the sun would show nothing
 
 func paint(color: Color, edge := false) -> StandardMaterial3D:
 	var key := "%s%s" % [color.to_html(), edge]
@@ -243,7 +243,7 @@ func _build(place: String):
 		var wet: bool = place in ["sea", "lake"]
 		var ground := Color("3f9fd0") if wet else soil if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city"] else grass
 		if ground.get_luminance() > .8:
-			ground = ground.lerp(Art.shade(place, 2), .45).darkened(.1)          # white in the sun would show nothing
+			ground = Art.shade(place, 2).lerp(Color("b9c9dc"), .5)          # white in the sun would show nothing
 		block(spot(a.get_center(), -20), Vector3(a.size.x * UNIT, 1, a.size.y * UNIT), ground.darkened(.15), true)
 		var cols := int(a.size.x / 80)
 		var rows := int(a.size.y / 80)
@@ -270,6 +270,10 @@ func _build(place: String):
 				block(spot(at, 10), Vector3((a.size.x + 56 if wide else 28.0) * UNIT, 20 * UNIT, (28.0 if wide else a.size.y) * UNIT), soil)
 	for f in world.floors:
 		var r: Rect2 = f.rect()
+		if f.does == "wall" and f.top > 0:           # a log or a box to jump over
+			models[f] = block(spot(r.get_center(), f.top - 14), Vector3(r.size.x, 28, r.size.y) * UNIT, Art.paint(f.tint if f.tint else "brown"))
+			models[f].set_meta("rise", f.top - 14)
+			continue
 		if f.solid() and Art.FIGURES.has(f.look):
 			models[f] = model(f.look, f.tint if f.tint else "grey", maxf(r.size.x, r.size.y) * .8)
 			models[f].set_meta("rise", maxf(r.size.x, r.size.y) * .8)
@@ -306,6 +310,18 @@ func add_thing(x):
 		ring.material_override = paint(Art.GOLD)
 		add_child(ring)
 		models[x] = ring
+	elif x.look == "hoop":
+		var whole := Node3D.new()
+		var ring := MeshInstance3D.new()
+		var hoop := TorusMesh.new()
+		hoop.inner_radius = x.size * UNIT * 1.5
+		hoop.outer_radius = x.size * UNIT * 1.9
+		ring.mesh = hoop
+		ring.rotation.x = PI / 2
+		ring.material_override = paint(Art.paint(x.tint))
+		whole.add_child(ring)
+		add_child(whole)
+		models[x] = whole
 	elif x.role != "zone":
 		models[x] = model(x.look, "grey" if x.role == "goal" and not world.open_goal() else x.tint, x.size)
 		models[x].set_meta("open", world.open_goal())
@@ -331,7 +347,9 @@ func _process(_delta):
 			continue
 		var bob := 5 * sin(time * 4 + x.phase) if x.role == "pickup" else 0.0
 		m.position = spot(x.now, x.height + x.size + bob)
-		if x.role == "pickup":
+		if x.look == "hoop":
+			m.rotation.y = .5 * sin(time + x.phase)
+		elif x.role == "pickup":
 			m.rotation.y = time * 1.8
 		elif x.role == "gate":
 			m.scale = Vector3.ONE * (1.0 if world.next_gate() == x else .6)

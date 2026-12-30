@@ -161,7 +161,7 @@ func counters() -> Array:
 		out.append("Purse %d" % (purse - spent))
 	return out
 
-func free_way(_from: Vector2, to: Vector2, _size: float) -> Vector2:
+func free_way(_from: Vector2, to: Vector2, _size: float, _up := 0.0) -> Vector2:
 	return to
 
 func shoot(at: Vector2, v: Vector2, mine: bool, from = null):
@@ -255,6 +255,7 @@ func contacts():
 					gate += 1
 					game.got += 1
 					game.sound.play("tick")
+					game.add(2)
 					game.tell("gate", x.label)
 					if gate % gates.size() == 0 and game.got < game.need:
 						game.toast("Next lap!")

@@ -81,6 +81,13 @@ func move_there():
 					return [Vector2i(x, y), Vector2i(x, y) + way]
 	return null
 
+func help():
+	var pair = move_there()
+	if pair:
+		first = pair[0]
+		game.fx.burst(at(pair[0]), Art.GOLD, 8)
+		game.fx.burst(at(pair[1]), Art.GOLD, 8)
+
 func tick(delta: float):
 	for i in drop.size():
 		drop[i] = move_toward(drop[i], 0, 520 * delta)

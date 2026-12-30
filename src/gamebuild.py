@@ -126,6 +126,11 @@ def unproven(plan, proof):
         if not did('rule', f'{r["when"]} {r["then"]}'):
             out.append((('rule', i), f'{next(k for k, v in gameplan.THEN.items() if v == r["then"])} when {next(k for k, v in gameplan.WHEN.items() if v == r["when"])}'))
     o = plan['options']
+    for option, what, called in (('hint', 'hint', 'the hint'), ('gauge', 'refill', 'the gauge'), ('day', 'night', 'day and night')):
+        if o.get(option) and not did(what):
+            out.append((('option', {'day': 'day_and_night'}.get(option, option)), called))
+    if plan['kind'] == 'farm' and plan.parts['pest'] and not did('scare'):
+        out.append((('thing', plan.parts['pest']['name']), plan.parts['pest']['name']))
     if o.get('story') and not did('skip text'):
         out.append((('option', 'story'), 'the story at the beginning'))
     if (o.get('best') or o.get('keep')) and not did('kept'):

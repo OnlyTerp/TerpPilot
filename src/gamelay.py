@@ -10,7 +10,7 @@ from pathlib import Path
 
 import gamelooks
 
-CALM = {'crates', 'cards', 'gems', 'tiles', 'clicker', 'drop', 'beams', 'farm'}         # nobody loses a heart in these
+CALM = {'links', 'crates', 'cards', 'gems', 'tiles', 'clicker', 'drop', 'beams', 'farm'}         # nobody loses a heart in these
 PLAY = Path(__file__).with_name('godot') / 'play'
 # what stands around the field in 3D
 SCENERY = dict(forest=('pine', 'tree', 'mushroom'), garden=('tree', 'bush', 'flower'), farm=('tree', 'house', 'bush', 'windmill'), snow=('snowtree', 'snowtree', 'house'), night=('pine', 'pine', 'house'), haunted=('bare', 'castle', 'bare'), sea=('palm', 'rock', 'palm'), lake=('pine', 'tree', 'rock'),
@@ -234,6 +234,7 @@ def field(plan, level, dice, ease):
     boss = [t for t in plan['things'] if t['role'] == 'boss'] if level == plan['levels'] - 1 else []
     rest = mixed(spread(plan, {'pickup'})) + mixed(spread(plan, {'friend', 'shop', 'post', 'hide'}))
     three = plan['view'] != '2d'
+    logs = []
     walls, floors, spots, danger, start, finish = [], [], [], [], (90, 280), (880, 280)
     area = (0, 64, 960, 440)
     dark = {}
@@ -263,6 +264,9 @@ def field(plan, level, dice, ease):
         for i, thing in enumerate(rest):
             f = solid[1 + (i * max(1, round((len(solid) - 2) / max(1, len(rest)))) + i // max(1, len(solid) - 2)) % max(1, len(solid) - 2)]
             place(scene, thing, f[0] + (-.3, .3, -.3, .3, 0)[i // max(1, len(solid) - 2) % 5] * f[2], f[1] + (.28, .28, -.3, -.3, -.34)[i // max(1, len(solid) - 2) % 5] * f[3], height=f[4])
+        for i, thing in enumerate(spread(plan, {'block'})[:max(1, len(solid) - 2)]):
+            f = solid[1 + i]
+            logs.append((f[0], f[1], round(f[2] * .86), 24, f[4] + 28, thing))
         for thing in boss:
             place(scene, thing, finish[0], finish[1] - 40, height=finish[4], reach=finish[2] / 2 - 80, speed=80)
         if goal['kind'] != 'survive':
@@ -411,6 +415,8 @@ def field(plan, level, dice, ease):
     head.node('Start', kind='Marker2D', position=start[:2])
     for x, y, wide, deep, top, does in floors:
         head.node('Floor', script='floor.gd', position=(x, y), size=(wide, deep), does=does, look=ground['look'], tint=ground['tint'], top=float(top), sway=50.0, phase=round(dice.random() * 3, 2))
+    for x, y, wide, deep, top, thing in logs:
+        head.node(thing['name'], script='floor.gd', position=(x, y), size=(wide, deep), does='wall', look='wood', tint=thing['tint'], top=float(top))
     for x, y, wide, high, does in walls:
         head.node('Door' if does == 'door' else 'Wall', script='floor.gd', position=(x, y), size=(wide, high), does=does, look=plan['walls']['look'] if shape == 'open' or shape == 'wide' else ground['look'], tint=plan['walls']['tint'] if shape in ('open', 'wide') else ground['tint'])
     head.rows += scene.rows

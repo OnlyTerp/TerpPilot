@@ -41,6 +41,13 @@ func hint() -> String:
 func counters() -> Array:
 	return ["Turns %d" % turns]
 
+func help():
+	# Marks a card that belongs to the open one, or any that is not found yet
+	for i in cards.size():
+		if not cards[i].found and not cards[i].up and (open.is_empty() or cards[i].kind == cards[open[0]].kind):
+			chosen = i
+			return
+
 func tick(delta: float):
 	for card in cards:
 		card.turn = move_toward(card.turn, 1.0 if card.up or card.found else 0.0, delta * 6)

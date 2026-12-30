@@ -52,11 +52,11 @@ func seen(at: Vector2, up := 0.0) -> Vector2:
 		return solid.screen(at, up)
 	return at - Vector2(0, up)
 
-func bump(at: Vector2, r: float, ahead := 0.0, up := 0.0) -> bool:
+func bump(at: Vector2, r: float, ahead := 0.0, up := -999.0) -> bool:
 	if not area.grow(-r).has_point(at) and not hollow:
 		return true
 	for f in walls:
-		if f.gone(ahead) or up > 60 and f.does == "wall" and f.top > 0:
+		if f.gone(ahead) or f.top > 0 and up >= f.top - 4:
 			continue
 		var q: Rect2 = f.rect(ahead)
 		if absf(at.x - q.get_center().x) < q.size.x / 2 + r and absf(at.y - q.get_center().y) < q.size.y / 2 + r:
@@ -66,12 +66,12 @@ func bump(at: Vector2, r: float, ahead := 0.0, up := 0.0) -> bool:
 func blocked(at: Vector2, r: float) -> bool:
 	return bump(at, r)
 
-func free_way(from: Vector2, to: Vector2, r: float) -> Vector2:
-	if not bump(to, r):
+func free_way(from: Vector2, to: Vector2, r: float, up := -999.0) -> Vector2:
+	if not bump(to, r, 0.0, up):
 		return to
-	if not bump(Vector2(to.x, from.y), r):
+	if not bump(Vector2(to.x, from.y), r, 0.0, up):
 		return Vector2(to.x, from.y)
-	if not bump(Vector2(from.x, to.y), r):
+	if not bump(Vector2(from.x, to.y), r, 0.0, up):
 		return Vector2(from.x, to.y)
 	return from
 
@@ -79,7 +79,7 @@ func under(at: Vector2, up: float, ahead: float):
 	# The highest floor below the feet
 	var best = null
 	for f in floors:
-		if not f.solid() and not f.gone(ahead) and f.rect(ahead).grow(6).has_point(at) and f.top <= up + 9 and (best == null or f.top > best.top):
+		if (not f.solid() or f.top > 0 and f.does == "wall") and not f.gone(ahead) and f.rect(ahead).grow(6).has_point(at) and f.top <= up + 9 and (best == null or f.top > best.top):
 			best = f
 	return best
 
@@ -94,10 +94,10 @@ func advance(s: Dictionary, stick: Vector2, press: bool, _hold: bool, delta: flo
 	var slip: bool = has("drive") or icy or s.on != null and s.on.does == "ice"
 	s.v = s.v.move_toward(want, (620 if slip else 2600) * delta)
 	var r := size() * .62
-	if bump(s.at, r, ahead):
+	if bump(s.at, r, ahead, s.up):
 		r *= .5                 # it was tiny when it came here, and grew beside a wall
 	var to: Vector2 = s.at + s.v * delta
-	var free := free_way(s.at, to, r)
+	var free := free_way(s.at, to, r, s.up)
 	if absf(free.x - to.x) > .01:
 		s.v.x = 0.0
 	if absf(free.y - to.y) > .01:

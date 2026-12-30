@@ -9,11 +9,15 @@ var cells := []
 var moves := 0
 var back_way := []
 var chosen := Vector2i.ZERO
+var shuffles := 0
+var todo := {}              # for the hint: what is still to press
 var pop := {}
 const SHADES := {2: "sky", 4: "teal", 8: "green", 16: "yellow", 32: "orange", 64: "red", 128: "pink", 256: "purple", 512: "blue", 1024: "gold", 2048: "gold"}
 
 func setup(index: int):
 	hearts = false
+	dice.seed = 11 + index * 7 + shuffles * 101
+	todo.clear()
 	moves = 0
 	back_way.clear()
 	pop.clear()
@@ -40,6 +44,7 @@ func setup(index: int):
 				var c := Vector2i(dice.randi_range(0, n - 1), dice.randi_range(0, n - 1))
 				if not back_way.has(c):
 					back_way.append(c)
+					todo[c] = true
 					flip(c)
 		"join":
 			for i in 16:
@@ -47,6 +52,15 @@ func setup(index: int):
 			grow()
 			grow()
 	game.need = 0
+
+func help():
+	if style == "lights" and todo.size():
+		chosen = todo.keys()[0]
+		game.toast("Press the marked lamp")
+	elif style == "slide" and moves < back_way.size() and todo.is_empty():
+		game.toast("Slide the %d" % of(back_way[moves]))
+	else:
+		game.toast("Shuffle, and ask at the beginning" if style == "slide" else "Keep the big ones in one corner")
 
 func side() -> int:
 	return 4 if style == "join" else size
@@ -70,7 +84,7 @@ func grow():
 		pop[i] = game.clock
 
 func hint() -> String:
-	return {"slide": "Click a tile next to the gap, or arrows", "lights": "Click a lamp: it and its neighbours change", "join": "Arrows push all tiles; equal ones join"}[style]
+	return {"slide": "Click a tile next to the gap, or arrows   ·   S shuffles", "lights": "Click a lamp: it and its neighbours change   ·   S shuffles", "join": "Arrows push all tiles; equal ones join"}[style]
 
 func counters() -> Array:
 	return ["Moves %d" % moves] + (["Goal %d" % goal_tile] if style == "join" else [])
@@ -103,8 +117,14 @@ func pushed(way: Vector2i) -> Array:
 	return [out, joined]
 
 func tick(_delta: float):
+	if style != "join" and game.hit_key([KEY_S]):
+		shuffles += 1
+		setup(game.level)
+		game.sound.play("power")
+		game.tell("shuffle")
+		return
 	var way := Vector2i.ZERO
-	for pair in [[[KEY_LEFT, KEY_A], Vector2i.LEFT], [[KEY_RIGHT, KEY_D], Vector2i.RIGHT], [[KEY_UP, KEY_W], Vector2i.UP], [[KEY_DOWN, KEY_S], Vector2i.DOWN]]:
+	for pair in [[[KEY_LEFT, KEY_A], Vector2i.LEFT], [[KEY_RIGHT, KEY_D], Vector2i.RIGHT], [[KEY_UP, KEY_W], Vector2i.UP], [[KEY_DOWN], Vector2i.DOWN]]:
 		if game.hit_key(pair[0]):
 			way = pair[1]
 	var c := Vector2i(((game.mouse - at(Vector2i.ZERO)) / tile() + Vector2(.5, .5)).floor())
@@ -115,6 +135,8 @@ func tick(_delta: float):
 			var from := free - way if way else c
 			if (way or click) and Rect2i(0, 0, size, size).has_point(from) and (from - free).length_squared() == 1:
 				put(free, of(from))
+				if moves < back_way.size() and from != back_way[moves]:
+					todo[from] = true           # off the known way: no more hints for this one
 				put(from, 0)
 				moved()
 				if range(size * size).all(func(i): return cells[i] == (i + 1) % (size * size)):
@@ -125,6 +147,10 @@ func tick(_delta: float):
 			if click or game.hit_key([KEY_SPACE, KEY_ENTER]):
 				chosen = c if click else chosen
 				flip(chosen)
+				if todo.has(chosen):
+					todo.erase(chosen)
+				else:
+					todo[chosen] = true
 				moved()
 				if not cells.has(1):
 					solved()

@@ -2,6 +2,8 @@ extends "board.gd"
 # One step at a time: push things onto their places, or slide over the ice.
 # In a level: # wall, @ hero, $ to push, . place for it, * something to take, > the way out, space free
 @export var maps: PackedStringArray
+## For the hint: the way through each level, U D L R
+@export var answers: PackedStringArray
 ## Everything slides until something stops it
 @export var ice := false
 @export var block := {"name": "crate", "look": "crate", "tint": "orange"}
@@ -18,6 +20,7 @@ var door := Vector2i(-1, -1)
 var moves := 0
 var past := []
 var shown := {}
+var went := ""
 
 func setup(index: int):
 	hearts = false
@@ -29,6 +32,7 @@ func setup(index: int):
 	prizes.clear()
 	past.clear()
 	shown.clear()
+	went = ""
 	moves = 0
 	door = Vector2i(-1, -1)
 	for y in size.y:
@@ -58,6 +62,13 @@ func hint() -> String:
 func counters() -> Array:
 	return ["Moves %d" % moves]
 
+func help():
+	var way: String = answers[game.level % answers.size()]
+	if way.begins_with(went) and went.length() < way.length():
+		game.toast("Go %s" % {"U": "up", "D": "down", "L": "left", "R": "right"}[way[went.length()]])
+	else:
+		game.toast("Go back with Z or R, then ask again")
+
 func count():
 	if marks.size():
 		game.need = marks.size()
@@ -77,6 +88,7 @@ func tick(delta: float):
 		if not marks.size():
 			game.got -= back
 		moves = maxi(0, moves - 1)
+		went = went.left(-1)
 		game.sound.play("click", .8)
 		game.tell("undo")
 		count()
@@ -119,6 +131,7 @@ func tick(delta: float):
 		return
 	past.append(old)
 	moves += 1
+	went += {Vector2i.UP: "U", Vector2i.DOWN: "D", Vector2i.LEFT: "L", Vector2i.RIGHT: "R"}[way]
 	game.sound.play("bump" if pushed else "tick", 1.2)
 	game.tell("push" if pushed else "move")
 	var before: int = game.got

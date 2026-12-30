@@ -45,6 +45,12 @@ func hint() -> String:
 func card(i: int) -> Rect2:
 	return Rect2(150 + 340 * (i % 2), 300 + 92 * (i / 2), 320, 78)
 
+func help():
+	for i in answers.size():
+		if answers[i] != now.right and answers.size() > 2:
+			answers.remove_at(i)            # one wrong answer less
+			return
+
 func tick(delta: float):
 	if wait > 0:
 		wait -= delta
