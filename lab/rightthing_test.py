@@ -300,6 +300,18 @@ def wording():
     """Which words are an order to press one thing, and which ask about what is there. Yields what is wrong."""
     import pagelist
     step = lambda said: pagelist.meant(reflex.plain(reflex.smooth(said)))
+    rows = []
+    for i in range(6):
+        x, y = 120, 100 + 100 * i
+        url = f"https://shop.example/item/{i}"
+        if i == 1:
+            rows.append(dict(role="Text", label="Sponsored", at=(x, y - 18, x + 55, y - 2), value=""))
+        rows.append(dict(role="Hyperlink", label="", value=url, at=(x, y, x + 64, y + 64)))
+        rows.append(dict(role="Hyperlink", label=f"River lamp {i}", value=url, at=(x + 80, y, x + 340, y + 20)))
+    try: target, _ = pagelist.choose(rows, "https://shop.example/", n=2)
+    except pagelist.Unsure: pass
+    else:
+        if target.title != "River lamp 3": yield f"counted a sponsored card: {target.title}"
     for said in ASKS:
         if got := step(said): yield f"for the model: {said!r}, but {got}"
     for said in ORDERS:

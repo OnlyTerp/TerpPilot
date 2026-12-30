@@ -124,7 +124,8 @@ def anchors(rows, here):
             key = latest.get(key, key)
             old = links.get(key)
             # its picture, its name and its time lead to the same place: the name counts, and it stands where the first of them stood
-            if old and n - old[-1] < 40 and len({x["value"] for x in rows[old[-1] + 1:n] if x["role"] == "Hyperlink" and x["value"] != url and abs(x["at"][0] - rows[old[-1]]["at"][0]) <= 5}) < 2:
+            # A second link in a sidebar must not move the original result to the top.
+            if old and n - old[-1] < 40 and r["at"][3] >= rows[old[0]]["at"][1] - 40 and len({x["value"] for x in rows[old[-1] + 1:n] if x["role"] == "Hyperlink" and x["value"] != url and abs(x["at"][0] - rows[old[-1]]["at"][0]) <= 5}) < 2:
                 old.append(n)
                 continue
             if old:
@@ -140,7 +141,7 @@ def anchors(rows, here):
     form = shapes({rows[n]["value"] for ns in links.values() for n in ns}, here)
     for key, ns in links.items():
         picture = lambda n: any(rows[m]["role"] == "Image" and pages.inside(rows[m]["at"], rows[n]["at"]) for m in range(n + 1, min(len(rows), n + 3)))
-        best = max(ns, key=lambda n: (not nameless(rows[n]["label"]) and not re.match(r"https?://", rows[n]["label"]), "#" not in rows[n]["value"], not picture(n), min(len(rows[n]["label"]), 10) if not nameless(rows[n]["label"]) else 0, -n))
+        best = max(ns, key=lambda n: (not nameless(rows[n]["label"]) and not re.match(r"https?://", rows[n]["label"]), "#" not in rows[n]["value"], not picture(n), not re.fullmatch(r"v?\d+(?:\.\d+)+", rows[n]["label"]), min(len(rows[n]["label"]), 10) if not nameless(rows[n]["label"]) else 0, -n))
         url = rows[best]["value"]
         rows[best]["top"] = min(rows[n]["at"][1] for n in ns), min(rows[n]["at"][0] for n in ns)
         kinds.setdefault(("link", *form[url]), []).append((best, rows[best]))
@@ -905,6 +906,30 @@ def called_so(groups, page, noun):
     return hits[0] if hits else None
 
 
+PAID = re.compile(r"(?i)://(?:ads?|adclick)\.|[?&](?:ad|sponsored|promoted)=(?:1|true)(?:[&#]|$)|/aclk\?|/sspa/")
+
+
+def uncertain(rows, g, groups, n, named):
+    """Don't count across a break or guess which card a loose badge belongs to."""
+    if not named and MORE_LIKE.search(g.head) and any(o.left < g.left - 120 and not MORE_LIKE.search(o.head) and abs(begin_of(o.things) - begin_of(g.things)) < 60 for o in groups):
+        return True                         # a long sidebar beside a short row of results
+    prefix = g.things[:n + 1] if n >= 0 else g.things[n:]
+    if any(t.ad or PAID.search(t.to) for t in prefix):
+        return True
+    for r in rows:
+        if not r.get("at") or not real(r) or not r["label"] or len(r["label"]) > 60:
+            continue
+        label = r["label"].strip().casefold()
+        if not (sponsored(label) or label in ("pinned", "people also ask")):
+            continue
+        x, y, right, bottom = r["at"]
+        for t in prefix:
+            top, left = t.row.get("top") or (t.row["at"][1], t.row["at"][0])
+            if left < right + 8 and x < t.row["at"][2] and top - 36 <= bottom and y < t.row["at"][3]:
+                return True
+    return False
+
+
 def choose(rows, here, n=None, by=None, side="", head="", noun="", title="", low=None, word=""):
     """The one thing he means, as a Thing. Raises Unsure where that is not certain."""
     groups = lists(rows, here)
@@ -925,6 +950,8 @@ def choose(rows, here, n=None, by=None, side="", head="", noun="", title="", low
             raise Unsure("he does not see that list yet")
         g = bare_of_adverts(other)
     if known(rows, here) is None:
+        if not by and uncertain(rows, g, groups, n, side or head or noun):
+            raise Unsure("I cannot tell which ones to count")
         if why := next(doubts(rows, here, groups, g, len(g.things) if by else n, bool(head)), None):
             raise Unsure(why)
     if by:
