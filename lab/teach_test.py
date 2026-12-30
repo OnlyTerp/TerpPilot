@@ -226,6 +226,20 @@ def test_later():
         except Trouble: return "stop"
     def b(name, role="Button", hint="", id=1, y=40): return box(id, role, name, 0, y, hint=hint)
     head = box(90, "Text", "Letter from Maya", 0, 0)
+    lines = lambda names, up=0, first=0: [box(80, "Text", "Orders", 0, 0 - up), *(x for n, (i, name) in enumerate(names) for x in (box(i, "Text", name, 0, 40 + 40 * n - up), box(i + 1, "Button", "Delete", 300, 40 + 40 * n - up)))]
+    three = [(10, "Maya"), (20, "Theo"), (30, "Priya")]
+    def whose(now, was=lines(three)):
+        """He presses the second Delete, and by the time anybody looks the page is like this. Next to whom was it?"""
+        W = teach.Watch.__new__(teach.Watch); see = lambda rows: types.SimpleNamespace(body=rows, tabs=[], extra=[], title="", url=""); W.closed, W.steps = lambda h: "", []; W.snap, W.apps, W.host = {1: see(was)}, {1: ("chrome.exe", 1)}, types.SimpleNamespace(hands=None)
+        at_ = next(r for r in was if r["id"] == 21)["at"]; x, y = at_[0] + 2, at_[1] + 2; W.row = lambda el, hwnd: el
+        real = teach.Sight, page.client, teach.gaming.closed, W.snap[1]; teach.gaming.closed = lambda h: False; teach.Sight = lambda *a: types.SimpleNamespace(once=lambda: see(now))
+        page.client = lambda: types.SimpleNamespace(wanted=0, ElementFromPointBuildCache=lambda p, w: Live(teach.hit(now, x, y)))
+        try: return W.about(W.under(x, y, 1), 1)["side"]
+        finally: teach.Sight, page.client, teach.gaming.closed = real[:3]
+    class Live(dict): CachedControlType = 50000
+    ok("his press took the line away: the step is about that line, and not the one that moved up", whose(lines([three[0], three[2]])) == ["Theo"], whose(lines([three[0], three[2]])))
+    ok("  nothing changed: his line", whose(lines(three)) == ["Theo"], whose(lines(three)))
+    ok("  he had scrolled: the line that is there", whose(lines(three, up=40)) == ["Priya"], whose(lines(three, up=40)))
     def swapped(old, new, role="Button", hint="", now=None, **more): return later([b(old, role, hint), head], [b(new, role, hint if now is None else now), head], **more)
     got = {(x, y): swapped(x, y) for x, y in (("Reply", "Reply all"), ("Don't save", "Save"), ("Save", "Don't save"), ("Archive", "Archive all"), ("Share", "Stop share"), ("Page 2", "Page 3"), ("Order 1042", "Order 1043"), ("Pick 9:30 slot", "Pick 10:30 slot"))}
     ok("another thing in the same place is not pressed", not any(got.values()), got)
