@@ -122,6 +122,7 @@ from whose import Whose
 import terppilot
 import system
 import tongue
+import tradinghours
 import turns
 import twins
 import undo
@@ -533,6 +534,7 @@ class Session:
     onset = 0.0                             # when his latest words began
     spoken_at = None                        # the window he was in when they began
     asides = "", -99.0                      # the question that was answered beside a job last, and when
+    typed_job = None                        # a typed job that the brain works on: what he types to change it belongs to it, see onejob.py
     told_late = "", -99.0                   # when he was told last that it was too late for what he said, see just_done
     speech_cut = 0                          # Stop or a call ending, also when the work itself goes on
     last_heard = "", 0.0                    # the same from this PC's ears, until something has come of it
@@ -1402,7 +1404,6 @@ class Session:
         self.delivering = None
         self.his = time.time()
         self.stilled = self.cut = self.near = 0.0               # when it stopped talking, by itself or because he cut in; how loud he is
-        self.typed_job = None                   # a typed job that the brain works on: what he types to change it belongs to it, see onejob.py
         self.going, self.onset = None, 0.0                      # what the brain is thinking about or at work on, as long as he may go on with it; when his latest words began
         self.spoken_at = None
         self.latest = None
@@ -5416,8 +5417,10 @@ class Session:
         to, press = f" for {card['to']}" if card.get("to") else "", re.fullmatch(r'(?s)Press ([^"]+?): ([^"].*)', what)
         ready = re.fullmatch(r'(?s)(.+?): "(.*)"', what)
         place = words.shown(words.site(getattr(getattr(self.terppilot, "window", None), "title", "")))[:60]
-        if card.get("back"):                # money for a customer: how much comes first
-            return f"It says: {card['back']}. Should I press {ready[1].removeprefix('Press ') if ready else press[1] if press else what}?"
+        if card.get("unsure"):              # money for a customer, and which sum on the page is his nobody can tell
+            return f"{card['unsure']} " + tongue.say(f"Should I press {ready[1].removeprefix('Press ') if ready else press[1] if press else what}?")
+        if "back" in card:                  # money for a customer: how much comes first. What was typed last may have gone into another order
+            return f"It says: {card['back']}. " * bool(card["back"]) + f"Should I press {ready[1].removeprefix('Press ') if ready else press[1] if press else what}?"
         if ready:
             return f"It's all typed in and ready{to}{' on ' + place if place else ''}. It says: \"{ready[2]}\" Should I press {ready[1].removeprefix('Press ')}?"
         says = press[2] if press else card.get("says", "")[:6000 if full else 200] or card.get("cost") and f"the total is {card['cost']}"
@@ -7240,7 +7243,7 @@ class Session:
             if over():
                 return ""
             self.check_search(brain)
-        reply = brain.ask(text + tongue.note(), heard, picture=shot)
+        reply = brain.ask(text + tongue.note() + tradinghours.facts(question), heard, picture=shot)
         if over():
             return ""
         answer = reply["final"].strip()
@@ -7495,16 +7498,25 @@ class Server:
             at = native.w.HWND(hwnd)
             return bool(hwnd) and hwnd != bar and native.u.IsWindowVisible(at) and not native.u.IsIconic(at) and not native.u.GetWindowLongW(at, -20) & 0x08000000 and not native.shape(hwnd)[5]
 
+        def pile():
+            native.u.EnumWindows(native.PROC(lambda hwnd, _: every.append(hwnd) or True), 0)
+            return every
+
+        def seen():
+            """What he sees in front when something without a keyboard, such as the driver's pointer, lies over it: the top one of his windows. Not the last one he was known to work in,
+            which can be a browser behind it. What stays on top of all, as a small video does, says nothing."""
+            mine = getattr(desk, "allowed", lambda pid: True)
+            return next((h for h in pile() if fits(h) and not went.bare(h) and not native.u.GetWindowLongW(native.w.HWND(h), -20) & 0x88 and native.title(h) and mine(window_owner(h))), None) or getattr(desk, "front", None)
+
         front = native.u.GetForegroundWindow()
         if front != bar:
             self.came = front
-            here = front if not front or went.bare(front) or fits(front) else getattr(desk, "front", None)        # the driver's pointer is no window he works in, and none that "was closed"
+            here = front if not front or went.bare(front) or fits(front) else seen()
             self.origin = (here, window_owner(here)) if here and not went.bare(here) and fits(here) else None
         for hwnd in (self.came, getattr(desk, "front", None), getattr(desk, "prior", None)):
             if fits(hwnd):
                 return hwnd
-        native.u.EnumWindows(native.PROC(lambda hwnd, _: every.append(hwnd) or True), 0)
-        return next((hwnd for hwnd in every if fits(hwnd) and not went.bare(hwnd)), None)
+        return next((hwnd for hwnd in every or pile() if fits(hwnd) and not went.bare(hwnd)), None)
 
     def goes_back(self):
         """That window, for the bar to lie down right above it. Windows lets no program put its own window directly behind one that runs as administrator, and those have

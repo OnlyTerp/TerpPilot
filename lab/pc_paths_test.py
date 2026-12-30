@@ -4,6 +4,7 @@
 
 Everything happens in a temporary folder. No model, no network, no window, and nothing on the PC changes.
 """
+import testpc          # also when run as a file
 import contextlib, os, sys, tempfile, time, types, winreg, zipfile
 from pathlib import Path
 
@@ -185,9 +186,10 @@ def lookup(tmp):
         opened_paths = []
         s = system.System.__new__(system.System)
         s.host, s.files, s.open = types.SimpleNamespace(said="open agenda"), files, opened_paths.append
-        for name, kind in (("parents list", "spreadsheet"), ("guests", "spreadsheet"), ("contents", "document"), ("notes", "document"),
+        for name, kind in (("parents list", "spreadsheet"), ("guests", "spreadsheet"), ("contents", "code"), ("notes", "document"),
                            ("invitation", "document"), ("stock", "spreadsheet"), ("game manager", "code")):
             check("by kind: " + name, find(name, kind, "documents")[1] == 1)
+        check("his newest document is no data file of a program", find("contents", "document", "documents")[1] == 0)
         for name, wanted, actual in (("parents list", "document", "spreadsheet"), ("advert", "document", "picture"),
                                      ("round", "document", "app"), ("new project", "file", "folder"), ("stock", "folder", "spreadsheet")):
             try:

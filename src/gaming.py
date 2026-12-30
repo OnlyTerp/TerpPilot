@@ -283,6 +283,7 @@ def bare():
 # ---- the part of the app ---------------------------------------------------------
 class Gaming:
     DO, PROMPT = {"gaming"}, ""                 # the planner has no step for this: only his own words change what counts as a game
+    PROOF = "the choice is kept"
     LOW = .4                                    # of what the game had
 
     def __init__(self, host, sound=None, quiet=Quiet, obs=None):

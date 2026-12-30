@@ -28,6 +28,11 @@ TEXTURES = {'mip maps': 'mipmaps', 'mipmaps': 'mipmaps', 'mip mapping': 'mipmaps
 BOOL = {'on': 1, 'off': 0, 'true': 1, 'false': 0, 'enabled': 1, 'disabled': 0, 'yes': 1, 'no': 0}
 SELECTED = re.compile(r'it|its|this|that|(?:the |this )?(?:selected|selection)(?: game ?object| actor| object| node| one)?|(?:this|that) (?:one|actor|object|node|game ?object)')
 NAME = r'[a-z0-9]+(?: [a-z0-9]+){0,5}'
+# None of these is part of a name. Behind one stands more of the request ("dungeon 04 from the template"), it points at something ("this variable"),
+# or it is no thing in the scene ("the crate prefab", "the viewport size").
+NONE = re.compile(r'^an? |\b(?:and|then|file|window|folder|script|tab|monitor|email|please|with|without|using|named|called|into|onto|at|as|to|from|for|in|inside|on|by|of|off|under|over|behind|above|below|beside|near|next|like|but|except|instead|so|that|'
+                  r'this|these|those|his|her|their|its|my|your|viewport|resolution|prefabs?|blueprints?|variables?|functions?|templates?|assets?|class)\b')
+EDGE = re.compile(r'(?:the )?(?:(?:left|right|top|bottom|upper|lower|outer|inner|near|far)(?: hand)? )*(?:edges?|corners?|sides?|ends?|cent(?:er|re)|middle|pivot|origin|base)')
 
 
 # Descriptions have a separate wire spelling: they must never become guessed names.
@@ -66,7 +71,7 @@ def label(text, target=False):
         text = re.sub(r' (?:game ?object|object|actor|node)$', '', text)
     if re.search(r'\b(?:send|delete|publish|push|build|save|mail|browser|screen|desktop|computer|application|report|page|not|never)\b', text):
         return ''
-    if not re.fullmatch(NAME, text) or re.search(r'\b(?:and|then|file|window|folder|script|tab|monitor|email|please|with|using|named|called|into|onto|at|as|to)\b', text):
+    if not re.fullmatch(NAME, text) or NONE.search(text):
         return ''
     result = ''.join(x.capitalize() for x in text.split())
     return result if len(result) <= 64 else ''
@@ -455,6 +460,8 @@ def matching(t):
     elif m := re.fullmatch(r'make (.+?) as (big|large|bright|fast|heavy) as (.+)', t):
         dest, field, source = m[1], GAIN[m[2]], m[3]
     else:
+        return
+    if EDGE.fullmatch(source):                  # "scale from the left edge" is a place to scale from, and no other object
         return
     name, source = label(dest.removesuffix("'s"), True), label(source.removesuffix("'s"), True)
     return copied(name, field, source)

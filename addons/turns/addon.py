@@ -69,6 +69,7 @@ def people(who):
 
 class Addon:
     DO = {"turns"}
+    PROOF = "its own clock is set that way"
     WHOLE = True                # capitals and commas say what is a name
     PROMPT = """
     {"do":"turns","act":"start","who":["Anna","Ben"],"each":120}  equal time to talk, called out: standup, panel, debate. Seconds. "who" may be a number; "total" instead of "each" is split

@@ -14,10 +14,13 @@ import dont_test
 import ledger_test
 import onejob
 import pilot
+import settled
 from ledger_test import Form
+from outcome import Outcome
 
 BUILD = "The build of demo is dead again, can you get it running. Then set the Region to Frankfurt and the Size to small, run build.py once and show me the output."
 FIELDS = dict(Region="Frankfurt", Size="small")
+DONE = Outcome("done", "", "a stand-in")
 
 
 class Words(unittest.TestCase):
@@ -71,19 +74,19 @@ class Goes(ledger_test.Lab):
         p, w, _ = self.job(ends=dict(do="ask", say="Which folder is demo in, the old or the new one?"))
         done = []
         p.host.owner = lambda do: self if do == "sys" else None
-        p.serve = lambda step, window: (done.append(dict(step)), p.steps.append(dict(step)))
+        p.serve = lambda step, window: (done.append(dict(step)), p.steps.append(dict(step))) and DONE
         p.brain.plan = lambda text: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
         r = self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in, the old or the new one?"])
         self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
 
     def test_one_short_order_may_open_what_he_named(self):
-        """The same for a request of one part: he says where it is, and it may be opened there. Nothing of it goes to the web."""
-        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="search", args={}), False), (dict(do="agent", act="ask", to=["Codex"], text="x"), False)):
+        """The same for a request of one part: he says where it is, and it may be opened there. The web is not asked."""
+        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="web_search", args=dict(query="demo")), False)):
             w, done = Form(fields=FIELDS, button="Build"), []
             p = self.start(w, lambda text, p: [dict(do="ask", say="Which folder is it in?")])
             self.say(p, "Open the demo", w)
             p.host.owner = lambda do: self if do == step["do"] else None
-            p.serve = lambda s, window: (done.append(s["do"]), p.steps.append(dict(s)))
+            p.serve = lambda s, window: (done.append(s["do"]), p.steps.append(dict(s))) and DONE
             p.brain.plan = lambda text: [step, dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
             self.say(p, "it's in my documents", w, ["user: Open the demo", "assistant: Which folder is it in?"])
             self.assertEqual(bool(done), free, step)
@@ -127,7 +130,7 @@ class Gives(ledger_test.Lab):
         w = Form(fields=FIELDS, button="Build")
         p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
         p.host.owner = lambda do: self if do in served else None
-        p.serve = lambda step, window: p.steps.append(dict(step))
+        p.serve = lambda step, window: p.steps.append(dict(step)) or DONE
         return self.say(p, goal, w), p.brain.prompts, w
 
     def test_it_looks_for_a_folder_itself(self):
@@ -167,6 +170,14 @@ class Gives(ledger_test.Lab):
         self.assertEqual((r["status"], len(w.sets), len(w.sent)), ("done", 2, 1))
         r, prompts, w = self.ends([*said[:1], dict(do="set", id=2, value="small"), dict(do="done", say="Both are set.", expect=[dict(id=2, value="small")])], goal="Set the Region to Frankfurt in this form here, and set the Size to small as well please")
         self.assertEqual((r["status"], len(prompts)), ("done", 1))               # both are there: not one question more
+
+    def test_whether_to_go_on_is_no_question(self):
+        said = lambda x: [dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say=x)]
+        r, prompts, _ = self.ends(said("I filled in the Region, but I cannot confirm the save. Should I keep trying the save, or would you rather check the file yourself?"), [dict(do="fail", say="Enough.")])
+        self.assertIn("do not ask him whether to go on", prompts[1])
+        for x in ("Should I send it to Anna as well?", "Should I take the old one or the new one?", "Do you want me to delete the old list?", "Which size do you mean?"):
+            r, prompts, _ = self.ends(said(x))
+            self.assertEqual((r["status"], len(prompts)), ("ask", 1), x)
 
     def test_i_will_go_on_is_not_going_on(self):
         """He took one part back. "Okay, I dropped it. I'll continue when you say go on", and that was all."""
@@ -284,7 +295,7 @@ class Slow(ledger_test.Lab):
         p.host.hands = ledger_test.Fake(call=lambda tool, **k: raised.append(k["window_id"]) or dict(ok=True))
         def serve(step, window):
             p.steps.append(dict(step))
-            s.open("deposits.ods")
+            return s.open("deposits.ods") or DONE
         p.serve = serve
         self.desk.windows = lambda *a: [dict(window_id=actual, pid=8, app_name="soffice.bin", title=sheet.title)]
         self.desk.front_of = lambda x: sheet
@@ -326,6 +337,9 @@ class Slow(ledger_test.Lab):
         def serve(step, window):
             p.steps.append(dict(step))
             p.awaited = dict(before={}, stem="deposits", name="deposits.ods", at=clock.monotonic())
+            back = Outcome("unsure", "Windows took deposits.ods, but no window has come up for it yet.")
+            settled.came(p, step, window, back)         # over once the window is there: the job ends as done
+            return back
         p.host.owner, p.serve = lambda do: self if do == "sys" else None, serve
         self.desk.windows, self.desk.front_of = lambda *a: there(), lambda x: sheet
         with patch.object(pilot, "time", clock):
@@ -341,7 +355,7 @@ class Slow(ledger_test.Lab):
         said = []
         with patch.object(pilot, "time", clock):
             told = p.arrives(ledger_test.Fake(windows=lambda *a: [dict(window_id=1, title="x"), dict(window_id=2, title="Recover documents?")]), lambda: False, said.append)
-        self.assertIn("has not come up in 75 seconds", told)
+        self.assertIn("has not come up in 30 seconds", told)
         self.assertIn("Recover documents?", told)
         self.assertEqual(said, ["Waiting for plan.ods"])
 

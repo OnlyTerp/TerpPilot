@@ -119,6 +119,7 @@ def right(e):
 
 class Addon:
     DO = {"loans"}
+    PROOF = dict(undo="the list is kept that way")
     WHOLE = True                    # names are known by their capital
     PROMPT = """
     You keep a list of what the user lent, borrowed, or expects as a parcel, and when it is due. What came of it is told by itself.

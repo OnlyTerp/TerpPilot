@@ -14,6 +14,7 @@ from win32com.client import VARIANT         # noqa: E402
 import win32com.client.dynamic as late      # noqa: E402
 
 import deaf
+import gaming
 import knobs
 import native
 from native import u, w
@@ -89,9 +90,16 @@ class Office:
 
     def find(self, path):
         """The command at the end of these words, or the entries of the menu they lead to."""
-        menu, there = self.bar(), None
+        menu, there, command = self.bar(), None, None
         for n, want in enumerate(path):
             there = self.inside(menu) if menu is not None else there
+            # Some versions put the PDF dialog one level deeper. Only the
+            # window's actual, localised label for that exact command counts;
+            # Export Directly is a different command, without the dialog.
+            if n == 1 and len(path) == 2 and command == ".uno:PickList":
+                pdf = [item for _, url, group in there if url == ".uno:ExportAsMenu" and group is not None
+                       for item in self.inside(group) if item[1] == ".uno:ExportToPDF" and item[2] is None]
+                there = there + pdf
             i = knobs.one(want, [x[0] for x in there], f"in the menu {' > '.join(path[:n])}".rstrip() if n else "in the menu bar")
             name, command, menu = there[i]
             if menu is not None and menu.getCount() == 0:
@@ -181,6 +189,7 @@ def quietly(hwnd, bring, do):
     """Its dialogs, and a press in one of them, take the keyboard from the window he is typing in. That one gets it back, with what he typed meanwhile. bring: puts a window in front."""
     if deaf.owner(u.GetForegroundWindow() or 0) == deaf.owner(hwnd):
         return do()                             # he is in there himself
+    gaming.keys_free()                          # its dialogs would come up over his game, and his next keys go into them
     before = set(knobs.tops(deaf.owner(hwnd)))
     with native.keep_focus(hwnd, bring) as focus:
         got = do()

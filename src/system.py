@@ -28,6 +28,8 @@ import winreg
 from ctypes import wintypes as w
 from pathlib import Path
 
+import psutil
+
 import borrow
 import carry
 import disguise
@@ -51,6 +53,7 @@ import tongue
 import undo
 import went
 import words
+from outcome import Outcome
 from pilot import formula, runs, whole
 from pc import Declined, Trouble, patient
 
@@ -88,8 +91,8 @@ NICE = {"msedge": "Edge", "code": "VS Code", "obs64": "OBS", "dwm": "the Windows
 SPELT = {"vs code": "VS Code", "youtube": "YouTube", "obs": "OBS", "chatgpt": "ChatGPT", "github": "GitHub", "this": "this window"}
 KEEP = {"csrss", "wininit", "winlogon", "lsass", "services", "smss", "dwm", "system", "svchost", "explorer", "fontdrvhost", "sihost"}      # ending one of these takes Windows down with it
 KINDS = {"video": "mp4 mkv mov avi webm m4v flv wmv", "picture": "png jpg jpeg jfif webp gif heic heif bmp tif tiff svg avif dng nef cr2 arw", "pdf": "pdf",
-         "document": "docx doc docm pdf txt md markdown rtf odt ott json jsonl yaml yml xml", "spreadsheet": "xlsx xls xlsm xlsb csv tsv ods ots", "presentation": "pptx ppt pptm key odp otp",
-         "code": "py pyw js jsx ts tsx mjs cjs gd gdshader lua luau cs cpp c h hpp java kt rs go rb php swift html css sql sh ps1",
+         "document": "docx doc docm pdf txt md markdown rtf odt ott", "spreadsheet": "xlsx xls xlsm xlsb csv tsv ods ots", "presentation": "pptx ppt pptm key odp otp",
+         "code": "py pyw js jsx ts tsx mjs cjs gd gdshader lua luau cs cpp c h hpp java kt rs go rb php swift html css sql sh ps1 json jsonl yaml yml xml",
          "audio": "mp3 wav flac m4a ogg aac opus", "archive": "zip rar 7z tar gz", "app": "exe msi msix", "folder": "", "file": ""}
 KINDS = {name: set(x.split()) for name, x in KINDS.items()}
 CALLED = {"photo": "picture", "image": "picture", "screenshot": "picture", "recording": "video", "clip": "video", "movie": "video", "doc": "document", "word doc": "document", "text file": "document", "text": "document", "note": "document", "sheet": "spreadsheet", "song": "audio",
@@ -134,14 +137,17 @@ def closed(page):
     return False
 
 
+SETTLES, SLOW = 1.2, 30         # seconds: how long a window stays that is no start picture; and how long a program may take that is still busy with starting
+
+
 def until(test, wait, every=.008):
-    """Wait for something to become true, and say whether it did."""
+    """Wait for something to become true. Gives what it became, or False."""
     end = time.perf_counter() + wait
-    while not test():
+    while not (it := test()):
         if time.perf_counter() > end:
             return False
         time.sleep(every)
-    return True
+    return it
 
 
 def listed(names):
@@ -731,6 +737,11 @@ def span(text, now=None):
     return a.timestamp(), b.timestamp()
 
 
+# "Which files did I change today?" is about what stands in them. One that was unpacked, copied or only opened today was not changed today
+CHANGED = re.compile(r"(?i)\b(?:changed|modified|edited|updated|altered|revised|reworked|work(?:ed|ing) on|(?:did|have|had) i (?:\w+ )?(?:change|modify|edit|update|alter|revise|rework|work on)|ge\u00e4ndert\w*|bearbeitet\w*|modifi[c\u00e9]\w*|chang\u00e9\w*|(?:he|has) cambiado|editad[oa]s?|alterad[oa]s?|alterei|editei)\b")
+ARRIVED = re.compile(r"(?i)\b(?:new|arrived|got|came|download(?:ed)?|added?|created?|made|unzipped|extracted|copied|opened)\b")
+
+
 def ago(t):
     then, now = dt.datetime.fromtimestamp(t), dt.datetime.now()
     clock, n = then.strftime("%I:%M %p").lstrip("0"), (now.date() - then.date()).days
@@ -752,6 +763,9 @@ def shows(path, program, title):
 
 STARTUP = re.compile(r"(?i)\b(?:update|startup|starting(?: up)?|loading|please wait|document recovery)\W*$|^recover(?:y|ing)?\b.*\?$")
 EXPLORER = re.compile(r"(?i)\s*(?:the )?(?:(?:windows |file )?explorer|file manager)\s*")
+
+
+MANY = {"soffice.bin", "excel.exe", "winword.exe", "powerpnt.exe", "explorer.exe", "audacity.exe", "blender.exe"}          # these name the document when it is there, so another window of theirs is not it
 
 
 class Opening:
@@ -782,6 +796,10 @@ class Opening:
                     p = p.parent()
         return self.processes[pid]
 
+    def unnamed(self, h, pid, exe, title):
+        """A viewer that names no file, or a question of the program: a new window of its own, but no other document of an office that runs already."""
+        return h not in self.before and exe.casefold() not in MANY and not exe.casefold().startswith("gimp") and not (self.folder and self.app) and not native.passing(h, title) and not STARTUP.search(title)
+
     def fits(self, h, pid, exe, title):
         if native.passing(h, title) or STARTUP.search(title):
             return False
@@ -801,8 +819,8 @@ class Opening:
         if program.startswith("gimp"):
             # Imports have no extension in the title. The same handle first shows an empty editor.
             return title.casefold().startswith("[" + os.path.splitext(self.name)[0].casefold() + "]")
-        if h in self.before or program in {"soffice.bin", "excel.exe", "winword.exe", "powerpnt.exe", "explorer.exe", "audacity.exe", "blender.exe"}:
-            return False            # these programs name the document when ready; an argument alone only proves a launch
+        if h in self.before or program in MANY:
+            return False            # an argument alone only proves a launch
         return self.launched(pid)
 
 
@@ -867,6 +885,29 @@ def named_note(text):
             return title, folder
 
 
+class NamedOpen(dict):
+    """A local file the user named, not a free-form planner search or a request for a program."""
+
+
+def named_open(text):
+    if tongue.code != "en" or "file" not in text or pointing.PROTECTED.search(text) or pointing.UNSAFE.search(text):
+        return
+    text = re.sub(r" (?:it should be|i think it's)(?= in )", "", text).removesuffix(" i need to read it")
+    text, plain = re.subn(r"(?: for me)? it's a (?:plain )?text file(?= in |$)| the text one$", "", text)
+    m = re.fullmatch(r"(open(?: up)?|pull up|(?:go )?find(?: and open)?|locate) (?:my |the |that )?"
+                     r"(?:(?:(text |txt )?file (?:called |named |about )?)(.+?)|(.+?)(?: (text|txt))? file)"
+                     r"(?: (?:somewhere )?(?:under|in|from) (?:my )?(documents|downloads|desktop)(?: folder)?)?( and open it(?: up)?)?", text)
+    if not m or not (m[1].endswith("open") or m[1] in ("open up", "pull up") or m[7]):
+        return
+    name = m[3] or m[4]
+    if not re.fullmatch(r"\w+(?: \w+){0,9}", name) or pointing.PLACE.fullmatch(name) or name in pointing.IT or re.search(
+            r"\b(?:and|then|for|in|from|under|with|at|again|latest|newest|oldest|last|this|that|these|those|all|current|selected|tomorrow|later|when|where|which|who|so|to|i|we|you|he|she|they|is|was|are|were)\b", name):
+        return                                  # that describes one, and is no name
+    if " " not in name and not (plain or m[2] or m[5] or m[6] or re.search(r"\b(?:called|named)\b", text)):
+        return                                  # "the rig file", said in Blender: one of that program or project just as well
+    return NamedOpen(do="sys", act="find", words=name, kind="txt" if plain or m[2] or m[5] else "", open=True, **{"in": m[6]})
+
+
 class FilenameSearch(dict):
     """Only quick can supply the spoken clause. Keep it out of the recorded step."""
     def __init__(self, clause):
@@ -886,6 +927,24 @@ def copies(names):
         stem, end = os.path.splitext(n)
         if (m := COPY_OF.fullmatch(stem)) and (first := there.get((m[1] + end).casefold())):
             out[n] = first
+    return out
+
+
+def registered(path):
+    """The program that Windows itself has for this kind of file, or nothing."""
+    out, n = c.create_unicode_buffer(600), w.DWORD(600)
+    if c.WinDLL("shlwapi").AssocQueryStringW(0, 2, os.path.splitext(path)[1], None, out, c.byref(n)) or os.path.basename(out.value).casefold() == "openwith.exe":
+        return ""
+    return out.value if os.path.isfile(out.value) else ""
+
+
+def choosers(since):
+    """Windows' question which program to take, if it came up after that."""
+    out = []
+    for p in psutil.process_iter(["name"]):
+        with contextlib.suppress(psutil.Error):
+            if (p.info["name"] or "").casefold() == "openwith.exe" and p.create_time() >= since - .5:
+                out.append(p)
     return out
 
 
@@ -1214,9 +1273,9 @@ class Files:
                 if not row[0].startswith(".") and row[0].casefold() not in SKIP:
                     yield d, *row
 
-    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False, looking=False, include_folders=False):
+    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False, looking=False, include_folders=False, changed_then=False):
         """The best matches first, [(path, bytes, time)], how many there are, and the folders that were still being looked through.
-        By name first. When no name fits, or with deep, by what is in the files. A picker asking for names_only must not read unrelated documents."""
+        By name first. When no name fits, or with deep, by what is in the files. changed_then: only what was written to at that time counts, not what arrived or was opened. A picker asking for names_only must not read unrelated documents."""
         kind = str(kind or "").casefold()
         kind = next((CALLED.get(x, x) for x in (kind, kind.removesuffix("s")) if x in CALLED or x in KINDS), kind)
         ends = KINDS.get(kind, {kind} if kind else set())
@@ -1224,7 +1283,7 @@ class Files:
             words = unicodedata.normalize("NFC", str(words or ""))
         want, self.how, self.stopped = tidy.wanted(words), "", False
         a, b = span(when) if when else (0, 1e12)
-        shots = bool(when) and kind == "picture"        # a photo counts by the day it was taken. For the last few days also by when it was saved, and so for what he downloaded
+        shots = bool(when) and kind == "picture" and not changed_then        # a photo counts by the day it was taken. For the last few days also by when it was saved, and so for what he downloaded
         strict, end_shots, later = shots and b - a > 8 * 86400 and "download" not in str(where).casefold(), time.perf_counter() + 2.5, {}
         roots = [str(p) for p in self.where(where, looking=looking)] if where else self.roots
         self.hurry.set()
@@ -1266,7 +1325,7 @@ class Files:
 
         def see(rows, *, names=False):
             for d, name, ext, n, made, changed in rows:
-                if not include_folders and (ext == "folder") != (kind == "folder") or ends and ext not in ends or name == "Thumbs.db":
+                if not include_folders and (ext == "folder") != (kind == "folder") or ends and ext not in ends or name == "Thumbs.db" or changed_then and ext in ("lnk", "url"):          # a shortcut is nothing he writes in
                     continue
                 low = name.casefold()
                 if (names or names_only) and want and not matches(low):
@@ -1276,7 +1335,7 @@ class Files:
                     # A shortcut to yesterday's report is not evidence about a namesake elsewhere.
                     if not a <= opened <= b or Path(target(used[low][1]) or "") != Path(d, name):
                         opened = 0
-                fits, t = a <= made <= b or a <= changed <= b or when and a <= opened <= b, max(made, changed, opened)
+                fits, t = (a <= changed <= b, changed) if changed_then else (a <= made <= b or a <= changed <= b or when and a <= opened <= b, max(made, changed, opened))
                 if shots and max(made, changed) >= a and ext in tidy.SHOTS and (day := self.taken(os.path.join(d, name), (n, changed), end_shots)):       # no file is older than its photo
                     if a <= day <= b:
                         fits, t = True, day
@@ -1336,6 +1395,10 @@ class Files:
             if not names_only and (deep or not found):
                 known = tidy.index(want, index_ends, roots, when and (a, b), self.ask)
                 for p, n, t in known:
+                    if changed_then:
+                        t = os.path.getmtime(p) if os.path.isfile(p) else -1
+                        if not a <= t <= b:
+                            continue
                     found.setdefault(p, (50, t, n))
         if pending and not found:
             see(self.nearby_rows(pending, seen, time.perf_counter() + 1.5), names=True)
@@ -2433,6 +2496,7 @@ def token_address(window):
 
 class System:
     DO = {"sys"}
+    PROOF, unproven = "Windows says it is so", ""         # a silent end: it has looked, and says in unproven where nothing showed
     SHORT = '''sys: {"do":"sys","act":"snap","app":"Discord","to":"left"} right, top, bottom, centre; no app: this window. {"do":"sys","act":"arrange","apps":["Chrome","Discord"]} side by side. {"do":"sys","act":"find","kind":"pdf","words":"lease","in":"downloads","when":"yesterday"} his files, every part optional, then look. {"do":"sys","act":"file","n":1,"how":"open"} a found one. {"do":"sys","act":"read"} the marked text ("this part"), then look; {"do":"sys","act":"paste","text":"..."} puts new words over it.
 More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move, rename, delete files, clipboard, thirds, window layouts, virtual desktops, hide windows, keep on top, record the screen, sound output, microphone, theme, brightness, display, what the PC is doing or what slows it, how far a download or render is, an error or crash just seen, settings pages.'''
     WHEN = re.compile(r"(?i)\b(?:screenshot|lock|sleep|restart|reboot|shut ?down|force close|turn \w+ (?:up|down|to)|tidy|clean(?:ed)? up|mess|organi[sz]e|rename|names of|unzip|clipboard|things? i copied|(?:left|right|middle) third|two thirds|layout|my windows|virtual desktop|(?:other|next|new) desktop|on top|recording in obs|obs|(?:start|stop|end|finish|pause|resume) (?:the |this )?recording|(?:record|capture) (?:this|the|my)\b(?! (?:sound|audio))|headphones|speakers|microphone|mic|(?:dark|light) mode|windows (?:dark|light)|brightness|hertz|hz|resolution|(?:this|other|second|main) (?:monitor|screen)|(?:eating|using|slowing|hogging)\b.*\b(?:memory|cpu|gpu|pc|computer|disk)|(?:bluetooth|wi-?fi|windows|sound|display|network) settings|put (?:them|those|these|the|my)\b.*\bback|(?:move|copy|delete)\b.*\b(?:files?|folder|documents|downloads|pictures|desktop|first one|them)|(?:open|show)\b.*\b(?:one|file) (?:in|with)|streaming|(?:how far|how long|done|finished|progress)\b.*\b(?:download|render|build|export|copy\w*)|(?:download|render|build|export)\b.*\b(?:done|finished|yet|far)|(?:pc|computer)\b.*\b(?:doing|busy|hot|fan)|camera|webcam|error\b.*\bpopped up|crash\w*|froze\w*|hangs?|stuck|makes? (?:that|this) (?:noise|sound))\b")          # his words that need all of PROMPT at once
@@ -2490,12 +2554,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         do = getattr(self, "do_" + re.sub(r"\W+", "_", dict(screenshot="shot", volume="app", side="arrange", kill="force close", microphone="mic").get(act, act)), None)
         if do is None:
             raise Trouble(f"there is no {step.get('act')!r} for sys")
-        to, had = str(step.get("to") or ""), self.layouts[-1:]
+        to, had, self.unproven = str(step.get("to") or ""), self.layouts[-1:], ""
         if to and act in ("mic", "microphone") or act == "record" and to in ("", "start"):
             self.host.said and self.allowed("mic" if act != "record" else act, f"Turn your microphone {'off' if to in ('off', 'mute') else 'on or off'}" if act != "record" else "Record your screen")
         try:
             back = do(step, window)
-            pointing.used(self.host, step)
+            pointing.used(self.host, step, came=back)
             return back
         finally:
             if self.layouts[-1:] != had and act != "undo":          # also when only some of the windows moved
@@ -2548,8 +2612,50 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             lines.append("Saved window layouts: " + ", ".join(self.kept["layouts"]))
         return "\n".join(x for x in lines if x)
 
+    @staticmethod
+    def opened(shown):
+        path = Path(shown.keys[shown.focus][0])
+        which = f" in {words.shown(path.parent.name)}" if shown.names.count(path.name) > 1 else ""
+        other = ". Say 'open the other one' to switch" if len(shown.names) == 2 else ""
+        return f"Opened {words.shown(path.name)}{which}{other}"
+
+    def named_request(self, goal):
+        if pointing.local(self.host) and not pointing.UNSAFE.search(pointing.clean(goal)) and not reflex.NOT_NOW.match(goal.casefold()):
+            return named_open(reflex.plain(goal))
+
+    def open_named(self, step, window):
+        import small
+        if self.named_request(self.host.terppilot.goal) != step:
+            raise pc.Unmatched("That wasn't the whole file request.")
+        hits, count, late = self.files.find(step["words"], step["kind"], step["in"], names_only=True, looking=True)
+        paths = [p for p, *_ in hits if pointing.clean(Path(p).stem) == step["words"]]
+        if late or count > len(hits) or not paths or any(Path(p).suffix.casefold() not in pointing.DOCUMENTS or not os.path.isfile(p) for p in paths):
+            raise pc.Unmatched("I couldn't establish a unique document with that name.")
+        self.every, self.found, self.fresh = paths, paths[:5], time.time()
+        shown = pointing.current(self.host)
+        if not shown or shown.kind != "files" or not pointing.local(self.host):
+            raise Trouble("The file list changed.")
+        i = 0
+        if len(paths) > 1:
+            front = []
+            if len(paths) == 2 and getattr(window, "app", "").casefold() == "explorer.exe" and getattr(self.host.desktop.current(), "at", {}).get("window_id") == window.at["window_id"]:
+                folder = carry.shows(window.at["window_id"], "")[0]
+                front = [n for n, p in enumerate(paths) if folder and Path(p).parent == Path(folder)]
+            if len(front) != 1:
+                shown.asking = "open", tuple(range(len(self.found)))
+                raise small.Which("Which one? " + " or ".join(f"{n}. {words.shown(p)}" for n, p in enumerate(self.found, 1)))
+            i = front[0]
+        pick = pointing.make(shown, "open", i)
+        if unseen := self.do_file(pick, window):
+            return unseen                       # no window yet: not remembered as the last one opened
+        pointing.used(self.host, pick)
+        return self.opened(shown) + "."
+
     def told(self, s):
         act, to = s.get("act"), str(s.get("to") if s.get("to") is not None else "")
+        if act == "file" and s.get("how") == "open" and (shown := pointing.current(self.host)) and shown.kind == "files":
+            if shown.focus is not None and s.get("n") == shown.focus + 1:
+                return self.opened(shown)
         proper = lambda x: SPELT.get(str(x).casefold()) or " ".join(y[:1].upper() + y[1:] for y in str(x).split())
         app = proper(s.get("app") or "")
         return dict(snap=f"Put {app or 'the window'} {'in the centre' if to in ('centre', 'center', 'middle') else 'on the ' + to}", arrange=f"Put {listed(proper(x) for x in s.get('apps') or [])} side by side", desktop="Cleared the desktop", undo="Put the windows back",
@@ -2693,7 +2799,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def do_desktop(self, step, window):
         open_ = [x[0] for x in self.windows() if not u.IsIconic(x[0])]
         if not open_:
-            return "The desktop is already showing."
+            return Outcome("nothing", "The desktop is already showing.")
         self.keep()
         for h in open_:
             u.ShowWindowAsync(h, 7)             # small, and without waking up the next one
@@ -3050,6 +3156,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble(r["text"][:200])
             if mint and not until(lambda: terminal.seen(window, had, text), 2.5, .1) or kind == "text" and not mint and not getattr(window, "term", None) and not until(lambda: shown() > was, 1.5 + 3 * bool(clip), .05) and not (was and shown()):         # longer, for the same reason as above
                 raise Trouble(unseen)
+            if kind != "text":
+                self.unproven = plain.PASTE
 
     # ---- files ----------------------------------------------------------------
     def search_places(self):
@@ -3081,6 +3189,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         return local(windows), local(projects), home, local(cloud)
 
     def do_find(self, step, window):
+        if isinstance(step, NamedOpen):
+            return self.open_named(step, window)
         kind, where = str(step.get("kind") or ""), step.get("in")
         goal = getattr(getattr(self.host, "terppilot", None), "goal", "")
         note = named_note(goal)
@@ -3105,18 +3215,20 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         terms = tidy.wanted(step.get("words"))
         want = "|".join(map(re.escape, terms))         # right before what he looks for: his earlier sentences are in there as well
         deep = bool(want and re.search(rf"\b(?:about|mention\w*|says?|talks?|words? in)\b(?:\W+\w+){{0,4}}?\W+(?:{want})", self.host.said or "", re.I))
-        hits, n, behind = self.files.find(step.get("words"), kind, where, step.get("when"), deep and not step.get("open"), looking=True)
+        asked = tongue.en(goal)
+        changed = dict(changed_then=True) if step.get("when") and CHANGED.search(asked) and not ARRIVED.search(asked) else {}
+        hits, n, behind = self.files.find(step.get("words"), kind, where, step.get("when"), deep and not step.get("open"), looking=True, **changed)
         different = False
         if not hits and terms and kind and not deep and not self.files.stopped:
             # A guessed kind must not hide a named file. Keep the scope and date, and never open a different kind on this guess.
             previous = self.files.how
-            other, count, pending = self.files.find(step["words"], "", where, step.get("when"), names_only=True, looking=True, include_folders=True)
+            other, count, pending = self.files.find(step["words"], "", where, step.get("when"), names_only=True, looking=True, include_folders=True, **changed)
             if other:
                 hits, n, behind, different = other, count, pending, True
             else:
                 self.files.how = previous
         if not kind and not deep and step.get("words") and (not hits or self.files.how):        # no file is called that: perhaps a folder is
-            guess, dirs = self.files.how, self.files.find(step.get("words"), "folder", where, step.get("when"), looking=True)
+            guess, dirs = self.files.how, self.files.find(step.get("words"), "folder", where, step.get("when"), looking=True, **changed)
             if dirs[0] and (not hits or not self.files.how):
                 hits, n, behind = dirs
             else:
@@ -3160,7 +3272,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if opening:          # a guess is told, not opened
             return self.open(self.found[0]) or f"Opened {os.path.basename(self.found[0])}, from {ago(hits[0][2])}."
         rows = [f"{i}. {os.path.basename(p)}{label(p)}, {'' if os.path.isdir(p) else size(b) + ', '}{ago(t)}, in {os.path.basename(os.path.dirname(p))}" for i, (p, b, t) in enumerate(hits[:5], 1)]
-        return (f"Found it: {rows[0][3:]}." if n == 1 else f"Found {n}. " + ". ".join(rows) + ".") + (f" ({how[0].upper() + how[1:]}.)" if how else "") + late
+        return (f"Found it: {rows[0][3:]}." if n == 1 else f"Found {n}" + (f", the {'first' if want else 'newest'} {len(rows)}: " if n > len(rows) else ". ") + ". ".join(rows) + ".") + (f" ({how[0].upper() + how[1:]}.)" if how else "") + late
 
     def do_filenames(self, step, window):
         """Only the user's current request supplies the terms. The list is informational, never a file selection."""
@@ -3289,23 +3401,51 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not other or not isinstance(e, page.comtypes.COMError):
                 raise Trouble(f"Windows could not open {os.path.basename(path)}" + (f" in {app}" if app else "")) from e
             other()                             # its "Open with" is broken, the program itself is there
+        since, seen = time.time(), {}
         opening = Opening(path, app, before)
         pilot = getattr(self.host, "terppilot", None)
+
         def take(already=False):
+            """Its own window: the one that shows this file, or the program that was started with it. Another new one, such as a question which program to take or a viewer that names no file, only once it has stayed for a moment:
+            a program shows its start picture first, and what somebody else brings up meanwhile is not it."""
             if getattr(pilot, "halted", False):
                 raise Trouble("Stopped waiting for the window.")
-            for h, pid, exe, title in self.windows():
-                if (before.get(h) != title or already) and opening.fits(h, pid, exe, title) and self.front(h, pid):
-                    opening.target = h, pid
-                    return True
-            return False
+            rows = [x for x in self.windows() if already or before.get(x[0]) != x[3]]
+            hit = next((x for x in rows if opening.fits(*x)), None)
+            if not hit and not already:
+                now = time.perf_counter()
+                hit = next((x for x in rows if opening.unnamed(*x) and now - seen.setdefault((x[0], x[3]), now) >= SETTLES), None)
+            if hit and self.front(hit[0], hit[1]):
+                opening.target = hit[0], hit[1]
+            return bool(opening.target)
         was_open = not app and any(shows(path, x[2], x[3]) for x in was)
-        if not until(take, 2.5 if was_open else 15 if app else 6, .08) and was_open:
+        coming = lambda: not was_open and time.time() < since + SLOW and self.host.desktop.starting(since)          # an editor that was not open today takes longer than six seconds
+        looked, chooser = [time.perf_counter()], []
+
+        def asked():
+            """Windows asks which program should open it, after another one was installed. Its question has no title, so it is known by its process."""
+            if time.perf_counter() - looked[0] > .8:
+                chooser[:] = choosers(since)
+                looked[0] = time.perf_counter()
+            return bool(chooser)
+        until(lambda: take() or asked(), 2.5 if was_open else 15 if app else 6, .08)
+        if chooser and not opening.target:
+            exe = "" if app else registered(path)
+            if not exe:
+                return Outcome("unsure", f"Windows asks which program should open {os.path.basename(path)}. He chooses it there.")
+            for p in chooser:                   # it came up for this file alone, and the program that Windows has for it is known
+                with contextlib.suppress(psutil.Error):
+                    p.kill()
+            subprocess.Popen([exe, path])
+            until(take, 6, .08)
+        if was_open and not opening.target:     # a folder or a document does not open twice
             take(already=True)
-        if pilot:
+        while not opening.target and coming():
+            until(take, 1, .08)
+        if pilot:                               # the next look goes on in its window, and waits for it if need be
             pilot.awaited = dict(before=before, stem=stem, name=opening.name, at=time.monotonic(), opening=opening)
         if not opening.target:
-            return f"Windows took {opening.name}, but no window has come up for it yet. Do not open it again: that would open it twice."
+            return Outcome("unsure", f"Windows took {opening.name}, but no window has come up for it yet. Do not open it again: that would open it twice.")
 
     def enter(self, window, label):
         """A double click for File Explorer: goes into the folder that is shown there under this name. True when it is in there, the path when it is a file, and nothing when that is not certain."""
@@ -4327,7 +4467,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if to in d.HOW:
             was = d.joined()
             if was == to:
-                return "It is like that already."
+                return Outcome("nothing", "It is like that already.")
             if not d.join(to) or not until(lambda: d.joined() == to, 6, .1):
                 raise Trouble("Windows cannot do that with the screens that are connected")
             if not self.stays(step):
@@ -4359,7 +4499,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"at that size this screen can do {listed(sorted({m[2] for m in same}))} hertz")
         mode = min(fit, key=lambda m: abs(m[2] - int(1.0005 * (speed or now[2]))))      # Windows lists 59.94 as 59, some screens only as 60. 59.997 means 60
         if mode == now:
-            return "It is like that already."
+            return Outcome("nothing", "It is like that already.")
         if not d.set(name, mode, keep=bool(step.get("back"))) or not until(lambda: d.modes(name)[0] == mode, 5, .1):
             raise Trouble("the screen did not take it")
         if not self.stays(step):
@@ -4524,6 +4664,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
     def quick(self, text, window):
         t = " ".join(text.split())
+        if "file" in t and pointing.local(self.host) and not getattr(getattr(self.host, "terppilot", None), "open", False) and (step := named_open(t)):
+            return step
         if t.startswith(("search ", "look ")) or NOTE_LOOKUP.match(t) or reflex.VAULT_TAIL.fullmatch(t):
             raw = getattr(self.host, "hummed", "")
             clause = raw if raw and reflex.plain(raw) == t else t

@@ -30,6 +30,7 @@ import speech
 import tongue
 import undo
 import words
+from outcome import Outcome
 from pc import Trouble
 from pilot import Halt, His, No, Private, Stop, Unheard, Unsure, called, secret
 
@@ -516,6 +517,7 @@ def spoken(text, f):
 # ---- one request at a time ----------------------------------------------------------
 class Fields:
     DO, PROMPT = {"field"}, ""          # said in a few ways, and none of them needs a model. The planner is told of the way through a form in around
+    PROOF = "the field was read again"
     outcome = ""
 
     def __init__(self, host):
@@ -578,9 +580,9 @@ class Fields:
         try:
             form = Form(window)
             if not form.all:
-                if act in ("go", "tick", "untick", "clear", "choices", "what", "empty", "wrong"):
-                    raise Unsure("no form here")        # then the words were about something else
-                raise Trouble("I see no form here that can be filled in")
+                if act == "choose":                    # an answer belongs only to the choices he heard
+                    raise Trouble("I see no form here that can be filled in")
+                raise Unsure("no form here")
             if act == "walk":
                 return self.walk.begin(form)
             return getattr(self, "do_" + act, self.do_next)(form, step)
@@ -704,7 +706,7 @@ class Fields:
         if f.kind == "tick":
             return self.do_untick(form, step)
         if not form.value(f):
-            return f"{f.name or 'That field'} is empty already."
+            return Outcome("nothing", f"{f.name or 'That field'} is empty already.")
         f = put(self.host, form, f, "")
         self.outcome = f"{f.name or 'That field'} is empty now."
         return self.outcome
@@ -721,10 +723,10 @@ class Fields:
             if not f or f.kind != "tick":
                 raise Unsure("no tick box has the keyboard")
         if form.ticked(f) is on:
-            return f"{f.name or 'That box'} was {form.value(f)} already."
+            return Outcome("nothing", f"{f.name or 'That box'} was {form.value(f)} already.")
         f = put(self.host, form, f, on)
         self.outcome = f"{f.name or 'That box'} is {form.value(f)} now."
-        return self.outcome
+        return Outcome("done", self.outcome, "checkbox read back")
 
     def do_untick(self, form, step):
         return self.do_tick(form, step, False)

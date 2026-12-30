@@ -1,4 +1,5 @@
 """File Explorer itself: a double click goes into a folder, by its name, in the tab that is showing. python lab/explorer_test.py (opens a folder window for a few seconds)"""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import os
 import sys
 import tempfile

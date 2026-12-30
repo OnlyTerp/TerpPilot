@@ -4,6 +4,7 @@ python lab/guards_test.py                  pure gate regressions
 python lab/guards_test.py page REPORT      Chromium, no accounts or external sites
 Add 'before' to record the old policy without asserting the new decisions.
 """
+import testpc          # also when run as a file
 import html
 import json
 import sys
@@ -35,6 +36,11 @@ EXPLICIT = {"en": ["like this video", "follow this account"], "de": ["like diese
 
 
 def cases():
+    # Naming the final button is a request, not the answer to its card.
+    for label, context in (("Send", "Draft message"), ("Publish", "Release notes"),
+                           ("Push", "Repository"), ("Merge", "Pull request"),
+                           ("Delete", "Selected file"), ("Pay now", "Order total $20")):
+        yield dict(lang="en", label=label, context=context, goal="Press " + label, want="ask", role="Button")
     for lang, labels in LABELS.items():
         for i, label in enumerate(labels):
             yield dict(lang=lang, label=label, context="Practice video", goal="Read this page", want="person" if i in (6, 7) else "ask", role="Button")

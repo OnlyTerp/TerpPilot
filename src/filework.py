@@ -18,8 +18,11 @@ import time
 from pathlib import Path
 
 import native
+import outcome
 import privacy
+import settled
 import undo
+from outcome import Outcome
 from pc import Declined, Trouble
 
 MOST, SHOWN, LISTED = 300_000, 16_000, 90           # bytes of a file that is worked on, letters of it that go to the planner at once, names of a folder
@@ -53,6 +56,7 @@ def outside(path, root):
 class Filework:
     DO = {"file"}
     PROMPT = ""                     # for a job of several parts only, see TerpPilot.ways()
+    PROOF = dict(list=outcome.READ, read=outcome.READ, change="the file was read again", write="the file was read again", copy="the copy is there", run="the command ended without an error")
     UNSEEN, real = True, None       # what came back has to be read before it says done; and no address may carry it away
 
     STEPS = '''Text files, folders and commands, with no window needed. path: from Desktop, Documents or Downloads on, or below a folder that was found.
@@ -107,6 +111,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         first = bits[0].casefold()
         if re.match(r"[a-zA-Z]:", text) or text.startswith("~"):
             path = Path(os.path.expanduser(text))
+        elif "scratch" in [x.casefold() for x in bits[:-1]] and first != "scratch" and not (roots.get(first, Path(text)).joinpath(*bits[1:-1])).exists():
+            path = roots["scratch"] / bits[-1]          # it put it beside his files, and there is no such folder there
         elif first in roots:
             path = roots[first].joinpath(*bits[1:])
         else:
@@ -115,6 +121,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             if len(there) != 1:
                 raise Trouble(f"{text} is " + ("in more than one place" if there else "not there") + ". Find its folder with sys find, or say the path from Desktop, Documents or Downloads on")
             path = there[0]
+        if not path.exists() and bits and first in roots and (real := self.elsewhere(path, roots[first])):
+            path = real                         # it left out a folder on the way
         base = next((r for r in [*roots.values(), *(x if x.is_dir() else x.parent for x in found)] if path == r or r in path.parents), None)
         if base is None or outside(path, base):
             raise Trouble("that is not in his own folders, and nothing was found there. Use sys find first")
@@ -123,6 +131,27 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble("that folder is private, on another PC, or no place to work in")
         self.open(path)
         return path, base
+
+    def elsewhere(self, path, root):
+        """The one file or folder of that name, in a folder of the same name, that lies deeper in there. Only if there is one."""
+        import playtest
+        parent = path.parent.name.casefold() if path.parent != root else ""
+        hits, left, seen = [], [(root, 0)], 0
+        while left and seen < 4000:
+            at, deep = left.pop(0)
+            try:
+                rows = list(os.scandir(at))
+            except OSError:
+                continue
+            for x in rows:
+                seen += 1
+                if x.name.casefold() == path.name.casefold() and (not parent or os.path.basename(at).casefold() == parent):
+                    hits.append(Path(x.path))
+                if deep < 4 and x.is_dir(follow_symlinks=False) and x.name not in playtest.SKIP and not x.name.startswith("."):
+                    left.append((Path(x.path), deep + 1))
+        if len(hits) > 1:
+            raise Trouble(f"{path.name} is in more than one place: {', '.join(x.as_posix() for x in hits[:5])}. Give the whole path")
+        return hits[0] if hits else None
 
     @staticmethod
     def open(path):
@@ -172,7 +201,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         pilot = self.host.terppilot
         if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
-        if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"{'Replace all of' if whole else 'Change' if had is not None else 'Write'} {path.name} in {path.parent.name}?", self.lines(old, new)):
+        if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
         raw = new.encode("utf-8")
@@ -210,7 +239,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         if not do:
             raise Trouble("file has the acts list, read, change, write, copy and run")
         try:
-            return do(step, *self.where(step.get("path")))
+            back = do(step, *self.where(step.get("path")))
+            return back if isinstance(back, Outcome) else Outcome("done", back, self.PROOF[act])
         except (OSError, UnicodeError) as e:
             raise Trouble(f"Windows says: {str(e)[:160]}") from e
 
@@ -253,7 +283,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble((f"old is {n} times in {path.name}, so copy more of the lines around it" if n else f"{path.name} has no such lines") + f". It says now:\n{body[:SHOWN]}")
         after = body.replace(old, new, 1)
         if after == body:
-            return f"{path.name} says that already."
+            return Outcome("nothing", f"{path.name} says that already.")
         self.put(path, base, body, after.replace("\n", eol) if eol != "\n" else after, raw)
         return f"Changed {path.name}, and it says now where that was: {after[max(0, body.index(old) - 60):body.index(old) + len(new) + 60][:900]}"
 
@@ -269,7 +299,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         if had is not None and self.seen.get(os.path.normcase(path)) != had:
             raise Trouble(f"{path.name} is there already. Read it first, and change only what has to be different")
         if had == new.encode("utf-8"):
-            return f"{path.name} says that already."
+            return Outcome("nothing", f"{path.name} says that already.")
         self.put(path, base, old, new, had, whole=had is not None)
         return f"Wrote {path}, {len(new.splitlines())} lines."
 
@@ -289,7 +319,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"a copy stays a {path.suffix} file. For another kind save or export it in its program")
         if to.exists():
             raise Trouble(f"{to.name} is there already, and I replace nothing with a copy. Take another name, or open that one")
-        if not (self.named(to, root) or self.named(path, base)) and not self.host.approve(f"Copy {path.name} as {to.name}?", str(to)):
+        if not (self.named(to, root) or self.named(path, base)) and not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
         to.parent.mkdir(parents=True, exist_ok=True)
@@ -373,7 +403,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"there is no folder {folder.name}")
         argv, shown = self.command(step.get("command"), folder), str(step.get("command")).strip()
         pilot, self.halt = self.host.terppilot, False
-        if not self.host.approve(f"Run {shown[:120]} in {folder.name}?", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
+        if not self.host.approve(f"Run {shown[:120]} in {folder.name}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
             raise Declined("he does not want that run")
         pilot.check()
         runner = playtest.lent("build", "runner")
@@ -391,4 +421,6 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()
         self.seen.clear()                       # it may have written into any of them
-        return f"{shown[:200]} ended with {work.code}{' (it worked)' if work.code == 0 else ' (it did NOT work)'}. " + (f"It said:\n{out[-6000:]}" if out else "It said nothing.")
+        good, kind = work.code == 0, settled.command_kind(shown, "")          # tests, a build: nothing is committed or pushed while the last run of it was red
+        return Outcome("done" if good else "failed", f"{shown[:80]} {'worked' if good else 'did not work'}.", self.PROOF["run"] if good else "", run=(kind, "good" if good else "failed", 0) if kind else None,
+                       brain=f"{shown[:200]} ended with {work.code}{' (it worked)' if good else ' (it did NOT work)'}. " + (f"It said:\n{out[-5700:]}" if out else "It said nothing."))

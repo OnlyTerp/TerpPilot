@@ -38,6 +38,7 @@ import privacy
 import reflex
 import tongue
 import undo
+from outcome import Outcome
 from pc import Trouble
 
 NOWINDOW, NEWGROUP = 0x08000000, 0x200
@@ -118,16 +119,41 @@ WHY = re.compile(rf"{LEAD}(?:why (?:did|does|is|s) (?:it|that|{THING})(?: \w+)? 
 USE = re.compile(rf"{LEAD}(?:use|take|always use|switch to|stick with|go with) (?P<who>{WHO})(?: (?:for|on|in|with) (?:this|the|my) (?:project|game|app|site|repo|one|folder|program))(?: (?:from now on|always|by default|instead))*{TAIL}")
 
 
+# Exact shipped helpers, with their relative imports first. An enabled extra
+# installs its own restricted loader for the entire directory. Keep that
+# loader and its permissions intact; it owns addon_*, never the built-in copy.
+HELPERS = {"build": ("project", "runner"), "codefind": ("match", "scan"), "pair": ("screens", "addon"),
+           "trace": ("kinds", "read", "voice", "place"), "repo": ("look",), "git": ("tool",)}
+LOANS, LOAN_LOCK = {}, threading.Lock()
+
+
 @functools.cache
 def lent(addon, part):
-    """A file of one of the add-ons that come with TerpPilot. They know how projects are found and how errors read, and there must not be a second one who does."""
-    here = Path(__file__).resolve().parents[1] / "addons" / addon
-    whole = f"lent_{addon}"
-    if whole not in sys.modules:
-        spec = importlib.util.spec_from_loader(whole, None, is_package=True)
-        sys.modules[whole] = pack = importlib.util.module_from_spec(spec)
-        pack.__path__ = [str(here)]
-    return importlib.import_module(f"{whole}.{part}")
+    """Load only the helpers bundled with the app, never from an extra or a project on sys.path."""
+    if part not in HELPERS.get(addon, ()):
+        raise RuntimeError("Not a bundled project helper")
+    with LOAN_LOCK:
+        if addon not in LOANS:
+            folder = Path(__file__).resolve().parents[1] / "addons" / addon
+            whole = f"lent_{addon}"
+            files = {f"{whole}.{name}": folder / f"{name}.py" for name in HELPERS[addon]}
+            if (whole in sys.modules or files.keys() & sys.modules.keys() or folder.resolve() != folder
+                    or any(not path.is_file() or path.resolve() != path for path in files.values())):
+                raise RuntimeError("I cannot verify the bundled project helpers")
+            spec = importlib.util.spec_from_loader(whole, None, is_package=True)
+            sys.modules[whole] = pack = importlib.util.module_from_spec(spec)
+            try:
+                for name, path in files.items():
+                    spec = importlib.util.spec_from_file_location(name, path)
+                    sys.modules[name] = module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    setattr(pack, path.stem, module)
+            except BaseException:
+                for name in (whole, *files):
+                    sys.modules.pop(name, None)
+                raise
+            LOANS[addon] = pack
+        return getattr(LOANS[addon], part)
 
 
 def sure(do, *given, other=None):
@@ -659,15 +685,47 @@ class Job:
         return HEADLESS[self.who][0] if not self.conv else self.who
 
 
+def expire_copies(home, jobs):
+    """Keep one week of backups, but never remove one from a live job."""
+    import shutil
+    for d in home.glob("job-*"):
+        try:
+            if time.time() - d.stat().st_mtime > KEPT and not any(j.own == d for j in jobs):
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+
+
+class NoAgent(Trouble):
+    """No chat or installed tool could accept a repair."""
+
+
+class LocalResult(Outcome):
+    """A repair made here settles the whole request: ended names how, and nothing is left to plan behind it."""
+    final = True
+
+    def __new__(cls, ended, say):
+        self = super().__new__(cls, dict(ask="nothing", answer="nothing", fail="failed", unproven="unsure").get(ended, ended), say, Playtest.PROOF if ended == "done" else "")
+        self.ended = ended
+        return self
+
+    def __reduce__(self):
+        return LocalResult, (self.ended, str(self))
+
+    def end(self):
+        return self.ended, str(self)
+
+
 class Playtest:
     DO = {"loop"}
+    PROOF = "the project was looked at again"
     PROMPT = """
-    His own game, site or program is wrong or should be different: never edit its code yourself.
-    {"do":"loop","act":"fix","text":"his words"}  hands it to his coding agent and runs it again. act run, back, why, status, stop
+    His own game, site or program needs a change: {"do":"loop","act":"fix","text":"his words","folder":"the folder he named"}.
+    It can make a small reviewed local edit without a coding agent. Never claim a handoff without a receipt. act run, back, why, status, stop
     """
     # The rest is told while his project is in front or an agent is at work on it, see around(). Every request would have to carry it otherwise
     DETAILS = """loop is only for what he makes himself. "who":"Codex" only if he names one (Claude, Cursor, Gemini, OpenCode, OMP and Aider as well). act "run" also runs it again; "run":"npm run dev" only if he tells the command, "folder" only if he names one. "back" undoes the last fix, also for "that made it worse"; "why" it crashed; "status" of the agent; "show" before and after; "changed"; "stop" closes the program; "cancel" the agent; "use" with "who". End with done and no expect."""
-    SHORT = 'loop: his own game or site: {"do":"loop","act":"fix","text":"the jump feels floaty"} to his coding agent. act run, back, why, stop.'
+    SHORT = 'loop: his own game or site: {"do":"loop","act":"fix","text":"the jump feels floaty"} for a repair. act run, back, why, stop.'
     WHEN = re.compile(r"(?i)\b(?:my (?:game|app|site|project)|the (?:game|jump|player|enem\w+|level|sprite)|crash\w*|coding agent)\b")
 
     def __init__(self, host):
@@ -699,14 +757,7 @@ class Playtest:
         return self.notes.get(os.path.normcase(folder), {})
 
     def tidy(self):
-        """Copies from before, older than a week."""
-        import shutil
-        for d in self.home.glob("job-*"):
-            try:
-                if time.time() - d.stat().st_mtime > KEPT and not any(j.own == d for j in self.jobs):
-                    shutil.rmtree(d, ignore_errors=True)
-            except OSError:
-                pass
+        expire_copies(self.home, self.jobs)
 
     # ---- which project ------------------------------------------------------------------
     def front(self, window):
@@ -739,7 +790,7 @@ class Playtest:
                 self.ports[port] = got[0]
                 return Place(got[0], "web", hwnd, pid, got[1], url)
             return Place(self.ports[port], "web", hwnd, 0, (), url) if port in self.ports and not pid else None
-        if url:
+        if url and not (app.casefold() == "code.exe" and url.startswith("vscode-file://vscode-app/")):
             folder = pointfix.preview(url)
             return Place(folder, "web", hwnd, url=url) if folder else None
         if EDITORS.match(app) or TERMINALS.match(app):
@@ -785,7 +836,7 @@ class Playtest:
             return Place(folder)
         if self.recent():
             return Place(self.at.folder, url=self.at.url)
-        raise Trouble("I do not know which project you mean. Bring its window or its editor to the front, or tell me the folder")
+        raise Trouble("I cannot change a project until I can identify its folder.")
 
     # ---- running it ---------------------------------------------------------------------
     def way(self, place, line=""):
@@ -869,7 +920,7 @@ class Playtest:
                 it.told = True                              # he hears it now, and not a second time
                 raise Broke(self.crash(place, it))
             time.sleep(.05)
-        return f"{place.name} was started, but I see {'no address' if way.web else 'no window'} of it yet." if it.alive else f"{place.name} has ended."
+        return Outcome("unsure", f"{place.name} was started, but I see {'no address' if way.web else 'no window'} of it yet.") if it.alive else f"{place.name} has ended."
 
     def crash(self, place, it):
         got = fault_in(it.text(), place.folder)
@@ -1006,8 +1057,8 @@ class Playtest:
         job.who = next((k for k in order if k in HEADLESS and accounts.find(HEADLESS[k][1])), "")
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
-            raise Trouble(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
-                          f"I found no coding agent. Open Claude Code, Codex or another one in {job.root}, or install one that runs in a terminal")
+            raise NoAgent(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
+                          f"I found no coding agent, but I can read or search the project, change one file or fix one failing test. For larger jobs, connect a coding agent in {job.root}")
 
     def words(self, step):
         """His own words. What the planner made of them only when he said it in pieces."""
@@ -1420,6 +1471,41 @@ class Playtest:
         self.last = time.time()
         return "Kept." if job else "Fine."
 
+    def repair(self, step, window, actor):
+        import codejob
+        # words.order includes earlier user lines on a reply. The latest one,
+        # not arbitrary old conversation or planner text, supplies the work.
+        order = self.host.order
+        goal = getattr(self.host, 'goal', '') or order
+        words = order.rsplit(' user: ', 1)[-1] if order.startswith(goal + ' user: ') else order
+        sources = list(dict.fromkeys(n for n in codejob.selfcode.FILE.findall(words)
+                                     if Path(n).suffix.lower() in codejob.bugmate.PROJECT_SOURCE))
+        name = sources[0] if len(sources) == 1 else ''
+        try:
+            hint = str(step.get('folder') or '').strip(' "')
+            folder = codejob.locate(goal if words != order else order, name, actor.check, hint)
+            if folder:
+                place = Place(str(folder))
+            elif words != order:
+                return LocalResult('ask', 'Which project folder should I use? Please give me its full local path.')
+            else:
+                try:
+                    place = self.where(step, window)
+                except Trouble as e:
+                    return LocalResult('ask', str(e))
+            try:
+                return self.mend(step, window, place, words=words)
+            except NoAgent as error:
+                if self.named(dict(text=words)):
+                    return LocalResult('fail', str(error))
+                return LocalResult(*codejob.local_fix(actor, Path(place.folder), words, name))
+        except codejob.WhichProject as e:
+            return LocalResult('ask', str(e))
+        except codejob.Uncertain as e:
+            return LocalResult('fail', str(e))
+        except (OSError, ValueError, RuntimeError, SyntaxError, psutil.Error):
+            return LocalResult('fail', 'I could not verify the local project or edit.')
+
     # ---- what the program asks of a part -----------------------------------------------------
     def serve(self, step, window=None):
         act = str(step.get("act") or "fix")
@@ -1430,9 +1516,15 @@ class Playtest:
             raise Trouble(f"I cannot {act[:30]} a project")
         self.host.private()                                 # his code and his errors stay out of the logs
         try:
-            told = do(step, window)
+            actor = getattr(self.host, 'terppilot', None)
+            if act == 'fix' and actor and not getattr(actor, 'guest', None) and getattr(self.host, 'order', ''):
+                told = self.repair(step, window, actor)
+            else:
+                told = do(step, window)
         except Broke as e:
-            told = f"{e} Say fix it, and I hand that to your agent."
+            return Outcome("failed", f"{e} Say fix it to try a repair.")
+        if isinstance(told, Outcome):
+            return told
         self.host.say(told)
         return None
 
@@ -1441,6 +1533,10 @@ class Playtest:
         t = plain(text)
         if not t or len(t) > 600:
             return None
+        if (getattr(window, "app", "") or "").casefold().startswith(("godot", "robloxstudio")):
+            import codepatch
+            if codepatch.script(text):
+                return None
         if hit := pointfix.quick(self, t, window):
             return hit
         busy = bool(self.job and self.job.state == "working")
@@ -1504,13 +1600,13 @@ class Playtest:
             place = None
         if place:
             what = dict(app="is his own program", web="is a page of his own project, running on this PC", code="shows his own project", term="is at work in his own project")[place.kind]
-            out.append(f"The window in front {what}: {place.name}. What he finds wrong in it or wants different there goes to his coding agent with loop fix; you do not press or edit anything for that.")
+            out.append(f"The window in front {what}: {place.name}. Use loop fix to repair or change the project, not a series of presses. A small edit in the open file is not a project change. Do not promise an agent or claim a handoff.")
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
         return "\n".join([*out, self.DETAILS] if out else out)
 
     def told(self, step):
-        return dict(fix="Handed it to the coding agent", run="Started the project", back="Put the files back", stop="Closed the project", status="Said how far the agent is", show="Showed before and after", changed="Said what was changed",
+        return dict(fix="Checked the project repair", run="Started the project", back="Put the files back", stop="Closed the project", status="Said how far the agent is", show="Showed before and after", changed="Said what was changed",
                     why="Said why it crashed", cancel="Stopped the agent", use="Noted which agent does it", keep="Kept the change").get(step.get("act") or "fix", "Worked on the project")
 
     def forget(self, since=0):

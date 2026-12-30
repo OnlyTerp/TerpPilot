@@ -274,10 +274,16 @@ func do_choose(a: Dictionary) -> Dictionary:
 
 
 func do_undo(a: Dictionary) -> Dictionary:
-	var u := get_undo_redo().get_history_undo_redo(int(a.history))
-	if u == null or u.get_version() != int(a.step):
+	var root := EditorInterface.get_edited_scene_root()
+	var h := int(a.history)
+	if h != 0 and (not root or get_undo_redo().get_object_history_id(root) != h):
 		return {left = true}
-	u.undo()
+	var u := get_undo_redo().get_history_undo_redo(h)
+	if u == null or u.get_version() != int(a.step) or not u.undo():
+		return {left = true}
+	# Going through the scene history directly bypasses the manager's dirty flag.
+	if h != 0:
+		EditorInterface.mark_scene_as_unsaved()
 	return {left = false}
 
 
@@ -288,10 +294,13 @@ func do_back(a: Dictionary) -> Dictionary:
 		if u and (u.has_redo() if a.get("redo", false) else u.has_undo()):
 			var what := u.get_current_action_name()
 			if a.get("redo", false):
-				u.redo()
+				if not u.redo():
+					return {what = ""}
 				what = u.get_current_action_name()
-			else:
-				u.undo()
+			elif not u.undo():
+				return {what = ""}
+			if h != 0:
+				EditorInterface.mark_scene_as_unsaved()
 			return {what = what}
 	return {what = ""}
 
@@ -557,15 +566,25 @@ func _editable(n: Node, key: String) -> int:
 	return -1
 
 
-func do_patch(a: Dictionary) -> Dictionary:
+func do_change(a: Dictionary) -> Dictionary:
 	var root := EditorInterface.get_edited_scene_root()
 	var pending := []
+	var instances := {}
 	if not root or a.changes.is_empty() or a.changes.size() > 128:
 		return {wrong = "no scene or too many properties"}
 	for edit in a.changes:
 		var n := _node(edit.node)
 		if not n or (n != root and not root.is_ancestor_of(n)) or (edit.get("uid", "") and str(n.get_instance_id()) != edit.uid):
 			return {wrong = "the selected node has changed"}
+		# An override on a child of an instanced scene vanishes on save unless
+		# the edited root marks that instance's children editable.
+		var owner_scene := n.owner
+		while n != root and owner_scene != root:
+			if not owner_scene or owner_scene.scene_file_path.is_empty():
+				return {wrong = "That child does not belong to a saved scene"}
+			if not root.is_editable_instance(owner_scene):
+				instances[owner_scene] = true
+			owner_scene = owner_scene.owner
 		var kind := _editable(n, edit.property)
 		if kind < 0:
 			return {wrong = "%s has no editable %s" % [n.name, edit.property]}
@@ -578,6 +597,9 @@ func do_patch(a: Dictionary) -> Dictionary:
 		pending.append({node = n, property = edit.property, was = was, to = to})
 	var u := get_undo_redo()
 	u.create_action("Set %s (TerpPilot)" % (pending[0].property if pending.size() == 1 else "Inspector values"), UndoRedo.MERGE_DISABLE, root)
+	for instance in instances:
+		u.add_do_method(root, "set_editable_instance", instance, true)
+		u.add_undo_method(root, "set_editable_instance", instance, false)
 	for edit in pending:
 		u.add_do_property(edit.node, edit.property, edit.to)
 		u.add_undo_property(edit.node, edit.property, edit.was)
@@ -594,7 +616,7 @@ func do_patch(a: Dictionary) -> Dictionary:
 
 
 func do_set(a: Dictionary) -> Dictionary:
-	var result := do_patch({changes = [a]})
+	var result := do_change({changes = [a]})
 	if result.has("wrong"):
 		return result
 	var values: Dictionary = result.changes[0]
@@ -635,6 +657,43 @@ func do_script(a: Dictionary) -> Dictionary:
 
 
 # ---- files, settings -------------------------------------------------------------
+func do_buffer(_a: Dictionary) -> Dictionary:
+	var ed := EditorInterface.get_script_editor()
+	var script := ed.get_current_script()
+	var tab := ed.get_current_editor()
+	if (EditorInterface.is_playing_scene() or not script or not tab or not tab.get_base_editor() is CodeEdit
+			or not script.resource_path.begins_with("res://") or not script.resource_path.ends_with(".gd")):
+		return {}
+	var code: CodeEdit = tab.get_base_editor()
+	if (not code.is_visible_in_tree() or not code.editable or code.get_caret_count() != 1
+			or script.is_tool() or "@tool" in code.text or code.text.length() > 48000):
+		return {}
+	return {file = script.resource_path, document = str(code.get_instance_id()), version = code.get_version(),
+			text = code.text, line = code.get_caret_line() + 1, selection = code.get_selected_text()}
+
+
+func do_patch(a: Dictionary) -> Dictionary:
+	var doc := do_buffer({})
+	# JSON numbers come back as floats, unlike the integers in a fresh snapshot.
+	if (doc.is_empty() or not a.old or doc.document != a.before.document or doc.file != a.before.file
+			or doc.text != a.before.text or doc.version != a.before.version
+			or doc.line != a.before.line or doc.selection != a.before.selection):
+		return {wrong = "The open script changed, so I left it alone."}
+	var text: String = doc.text
+	var first := text.find(a.old)
+	if first < 0 or first != text.rfind(a.old) or "@tool" in text.replace(a.old, a.new):
+		return {wrong = "I could not verify one safe edit."}
+	var last: int = first + a.old.length()
+	var code: CodeEdit = EditorInterface.get_script_editor().get_current_editor().get_base_editor()
+	var start := text.left(first)
+	var end := text.left(last)
+	code.begin_complex_operation()
+	code.select(start.count("\n"), first - start.rfind("\n") - 1, end.count("\n"), last - end.rfind("\n") - 1)
+	code.insert_text_at_caret(a.new)
+	code.end_complex_operation()
+	return {edited = true}
+
+
 func do_open(a: Dictionary) -> Dictionary:
 	var path: String = a.path
 	if not FileAccess.file_exists(path):

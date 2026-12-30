@@ -93,6 +93,7 @@ def own(said, text):
 
 class Addon:
     DO, WHOLE = {"obsidian"}, True
+    PROOF = dict(undo="the note was read again", use="the choice was read again", forget="its copy is deleted")
     PROMPT = """
     The user's own Obsidian notes, on this PC:
     {"do":"obsidian","act":"ask","words":"sourdough starter"}  what their notes say about something: only the words to look for

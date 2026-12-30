@@ -19,6 +19,7 @@ import reflex
 import slips
 import tidy
 import undo
+from outcome import Outcome
 from pilot import No
 from pc import Trouble, barred, patient
 from pdfink import Tight
@@ -139,6 +140,7 @@ class Copy:
 
 class Pdfform:
     DO = {"pdf"}
+    PROOF = "the new file is there"
     PROMPT = '''{"do":"pdf","act":"fill","file":"lease"}  fills in a PDF form, saves a copy. "sign" puts in his signature "picture"'''
 
     def __init__(self, host):
@@ -310,7 +312,7 @@ class Pdfform:
         name_ = lambda n: form.blanks[n - 1].label or f"blank {n}"
         if not got:
             empty = [name_(n) for n in sorted(mine) if not form.blanks[n - 1].has and n not in copy.answers and form.blanks[n - 1].kind != "tick"]
-            return " ".join([f"I have nothing to put into {name} yet, so I left it as it is."] + refused + [f"It asks for {some(empty)}. Tell me, and I fill it in."] * bool(empty and not refused))
+            return Outcome("nothing", " ".join([f"I have nothing to put into {name} yet, so I left it as it is."] + refused + [f"It asks for {some(empty)}. Tell me, and I fill it in."] * bool(empty and not refused)))
         answers, before = {**copy.answers, **got}, dict(copy.answers)
         while True:
             try:
@@ -324,7 +326,7 @@ class Pdfform:
                 if n in before:
                     answers[n] = before[n]
                 if not got:
-                    return " ".join(refused)
+                    return Outcome("nothing", " ".join(refused))
                 form = Form(copy.raw)           # half of it is written already
         self.proof(form, raw, answers)
         dest, place = self.save(path, copy, raw, answers, {})

@@ -322,7 +322,7 @@ def begin(me, window):
     """Before the first step of a request."""
     try:
         me.asked_by = None if me.guest and not hasattr(window, "at") else Watch(me, window)
-    except (OSError, AttributeError):           # a test without windows
+    except (OSError, AttributeError, TypeError):          # a test without windows, or with a name for one
         me.asked_by = None
 
 
@@ -464,11 +464,11 @@ def before(me, step, window):
     return "" if settle_one(me, q) else tell(me, q)
 
 
-def menuless(window, path):
-    """The menus of LibreOffice cannot be reached from outside: what to do in place of its commands about files."""
-    if not path or native.kind(window.at["window_id"]) != "SALFRAME" or not re.search(r"(?i)\b(?:save|export|speichern|exportieren)\b", path[-1]):
+def menuless(window, path, said=""):
+    """Saving in LibreOffice goes without its menus and dialogs, unless he asked for the menu itself."""
+    if not path or re.search(r"(?i)\bmen[uúùü]", said or "") or native.kind(window.at["window_id"]) != "SALFRAME" or not re.search(r"(?i)\b(?:save|export|speichern|exportieren)\b", path[-1]):
         return ""
-    return ('the menus here cannot be reached. To save the file as it is: key ctrl+s. Under another name or as another kind, such as pdf, without a dialog: '
+    return ('no menu is needed for that here. To save the file as it is: key ctrl+s. Under another name or as another kind, such as pdf, without a dialog: '
             '{"do":"write","file":"Name.docx","in":"the folder"}')
 
 

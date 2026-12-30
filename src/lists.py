@@ -14,6 +14,7 @@ import reflex
 import tongue
 import undo
 import words
+from outcome import Outcome
 from pc import Busy, Declined, Trouble, bytes_of, keep, older
 
 NEAR, AGAIN = 600, 60           # seconds that "the list" means the one just spoken of; that "add bread" alone does
@@ -271,6 +272,7 @@ class Sure(dict):
 
 class Lists:
     DO, PAGE, WHOLE = {"list"}, {"lists"}, True         # WHOLE: his words as they were written down, because of the commas and the capitals
+    PROOF = "the list is kept"                  # a silent end: a file that was not written raises
     PROMPT = '''{"do":"list","act":"add","list":"shopping","items":["2 eggs"]}  or remove, read, clear, copy, open: his lists and "notes"'''
 
     def __init__(self, host):
@@ -435,7 +437,7 @@ class Lists:
         if len(said) > 1500 or not (near or MENTION.search(said)):
             return None
         text = WISH.sub("", HEAD.sub("", one(said, 1500).replace("’", "'")))
-        topic = re.fullmatch(r"(?i)(?:find|locate|read(?: me)?|show me) my (?:saved )?(?:quick )?notes? (?:about|on|mentioning) ([\w' -]+)[?.!]?", text)
+        topic = re.fullmatch(r"(?i)(?:find|locate|read(?: me)?|show me) my (?:saved )?(?:quick )?notes? (?:about|on|mentioning) ([\w' -]+)[?.!]?", TAIL.sub("", text))
         if topic and words.about(topic[1]) and not reflex.JOINED.search(text) and not APPS.search(text):
             step = dict(act="read", list=NOTES, words=topic[1])
         else:
@@ -568,7 +570,7 @@ class Lists:
         out, tells = do(step, name, items, sure), act in ("read", "has")
         self.near, self.at = name, time.time()
         step["said"] = f"Looked at {self.his(name)}" if tells else out        # this goes into the call log, and what is on a list does not
-        return None if sure and not tells else out          # told() says it then, and "add milk to my list and open YouTube" goes on to its second half
+        return None if sure and not tells and not (isinstance(out, Outcome) and not out.done) else out          # told() says it then, and "add milk to my list and open YouTube" goes on to its second half
 
     def allowed(self, sure, items, how, what, both=False):
         """The things or the order have to be in his own words, and for taking off both. What a page wants on his list is his to decide."""
@@ -688,9 +690,9 @@ class Lists:
             self.asked.append((name, may))
         try:
             if not had:
-                return f"There is nothing on {self.his(name)}."
+                return Outcome("nothing", f"There is nothing on {self.his(name)}.")
             if not self.host.approve(f"Clear {self.his(name)}, {things(len(had))}", many=had):
-                return f"Okay, I left {self.his(name)} alone."
+                return Outcome("declined", f"Okay, I left {self.his(name)} alone.")
 
             def rest(lines, end):
                 self.host.terppilot.check()     # he can say stop right behind his yes
@@ -708,7 +710,7 @@ class Lists:
             with self.lock:
                 self.asked = [x for x in self.asked if x[1] is not may]
         if not taken:
-            return f"What you said yes to is not on {self.his(name)} any more."
+            return Outcome("nothing", f"What you said yes to is not on {self.his(name)} any more.")
         left = self.items(name)
         return f"Cleared {self.his(name)}{f', {things(len(taken))}' if tongue.code == 'en' else ''}." + (f" This came on it just now, so it stays: {listed(left)}." if left else "")        # the other languages have this line without the number
 

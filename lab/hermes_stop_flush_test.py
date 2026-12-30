@@ -1,4 +1,5 @@
 """Hermes Stop uses a real ACP queue and writer, with an in-memory pipe only."""
+import testpc          # also when run as a file
 import json
 import queue
 import sys

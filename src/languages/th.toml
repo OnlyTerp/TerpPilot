@@ -365,6 +365,7 @@ snooze = ["เลื่อนปลุก[ไปก่อน|ออกไป|อ
 "Should I type \"{}\" in {}?" = "จะพิมพ์ \"{}\" ใน {}. ให้ทำเลยไหม?"
 "It says: {} Should I press {}?" = "มีข้อความว่า: {} จะกด {}. ให้ทำเลยไหม?"
 "Should I press {}?" = "จะกด {}. ให้ทำเลยไหม?"
+"I can't tell which amount belongs to this button. Look at the page." = "ไม่รู้ว่ายอดเงินไหนเป็นของปุ่มนี้ ดูที่หน้าเว็บก่อนนะ"
 "Should I open {}?" = "จะเปิด {}. ให้ทำเลยไหม?"
 "This is not in your request: {}." = "อันนี้ไม่ได้อยู่ในสิ่งที่คุณขอ: {}"
 "{}. Should I?" = "{}. ให้ทำเลยไหม?"
@@ -750,6 +751,25 @@ never = ["อย่า", "อย่าเพิ่ง", "ไม่", "ไม่�
 spares = ["=ประวัติการถอนเงิน", "[ยก]เลิก[การ](บล็อก|บล็อค)", "ปลด[การ](บล็อก|บล็อค)", "(บัญชี|ผู้ใช้|ผู้ติดต่อ|รายชื่อ|รายการ|หมายเลข|เบอร์|คน|ผู้ส่ง|เว็บไซต์)ที่[ถูก|คุณ]บล็อก[ไว้|แล้ว]", "รายการบล็อก", "ตัวบล็อกโฆษณา", "บล็อกโฆษณา", "บล็อก(ป๊อปอัป|ป๊อปอัพ)", "บล็อกโค้ด", "เพิ่มบล็อก", "ส่งแล้ว", "รายการที่ส่ง", "ส่งออก", "(รายการ|ข้อความ|ไฟล์|รูปภาพ|อีเมล)ที่ลบ[แล้ว|ล่าสุด]", "ที่ลบล่าสุด", "ยกเลิกการลบ", "แชร์แล้ว", "แชร์กับ(ฉัน|คุณ)", "จ่ายแล้ว", "ชำระ[เงิน]แล้ว", "ยืนยัน[ตัวตน]แล้ว"]
 
 [th.cards]
+"{} in new folder {}, keeping originals" = "{} ในโฟลเดอร์ใหม่ {} โดยเก็บต้นฉบับไว้"
+"Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "แก้ข้อขัดแย้งในไฟล์นี้และคอมมิตการรวมในเครื่องถ้าการทดสอบผ่าน. ถ้าไม่สำเร็จฉันจะยกเลิกการรวมทั้งหมด"
+"Undo my recovery and remove the file I created" = "เลิกการกู้คืนของฉันและเอาไฟล์ที่ฉันสร้างออก"
+"Commit only these changes locally and create local tag {}. No push" = "คอมมิตเฉพาะการเปลี่ยนแปลงนี้ในเครื่องและสร้างแท็กในเครื่อง {}. ไม่มีการส่งขึ้น"
+"Commit only these changes locally. No push" = "คอมมิตเฉพาะการเปลี่ยนแปลงนี้ในเครื่อง. ไม่มีการส่งขึ้น"
+"Undo this merge with a new local revert commit" = "ย้อนการรวมนี้ด้วยคอมมิตใหม่ในเครื่อง"
+"Save these changes and keep a local backup for undo" = "บันทึกการเปลี่ยนแปลงนี้และเก็บสำเนาในเครื่องไว้ย้อนกลับ"
+"Build the project and write its output. Only run code you trust" = "สร้างโปรเจกต์และเขียนผลลัพธ์. รันเฉพาะโค้ดที่คุณเชื่อถือ"
+"Check the change by running this project code. Only run code you trust" = "ตรวจการเปลี่ยนแปลงโดยรันโค้ดของโปรเจกต์นี้. รันเฉพาะโค้ดที่คุณเชื่อถือ"
+"Several shortcuts say VS Code. Open this folder with this program" = "มีทางลัดชื่อ VS Code หลายอัน. เปิดโฟลเดอร์นี้ด้วยโปรแกรมนี้"
+"Share this source and the failure with your brain for a proposed edit" = "ส่งโค้ดนี้และข้อผิดพลาดให้สมองของคุณเสนอการแก้ไข"
+"Share this source with your brain for a proposed edit" = "ส่งโค้ดนี้ให้สมองของคุณเสนอการแก้ไข"
+"Share this source and {} with your brain for a proposed edit" = "ส่งโค้ดนี้และ {} ให้สมองของคุณเสนอการแก้ไข"
+"Share this source, {} and the failure with your brain for a proposed edit" = "ส่งโค้ดนี้ {} และข้อผิดพลาดให้สมองของคุณเสนอการแก้ไข"
+"Change the unsaved editor buffer" = "เปลี่ยนข้อความที่ยังไม่ได้บันทึกในโปรแกรมแก้ไข"
+"Undo my unsaved editor change" = "เลิกการเปลี่ยนแปลงของฉันที่ยังไม่ได้บันทึกในโปรแกรมแก้ไข"
+"Run this project code. Only run code you trust" = "รันโค้ดของโปรเจกต์นี้. รันเฉพาะโค้ดที่คุณเชื่อถือ"
+"Restore this file from Git and keep a local backup for undo" = "คืนค่าไฟล์นี้จาก Git และเก็บสำเนาในเครื่องไว้ย้อนกลับ"
+"Recover this missing file from the last Git commit" = "กู้ไฟล์ที่หายไปนี้จากคอมมิต Git ล่าสุด"
 "Queue for {}: up to {} at once this session" = "คิวสำหรับ {}: พร้อมกันได้สูงสุด {} ในเซสชันนี้"
 "Stop agent {} in {}" = "หยุดเอเจนต์ {} ใน {}"
 "Reproduce the error. Only run code you trust" = "ทำให้เกิดข้อผิดพลาดอีกครั้ง. รันเฉพาะโค้ดที่คุณเชื่อถือ"
@@ -1053,6 +1073,7 @@ spares = ["=ประวัติการถอนเงิน", "[ยก]เ�
 "Copy a table with the formula \"{}\" in it" = "คัดลอกตารางที่มีสูตร \"{}\""
 
 [th.about]
+"Replace {} with {} in the open script" = "แทนที่ {} ด้วย {} ในสคริปต์ที่เปิดอยู่"
 "This can run project code and take a while. Nothing is published" = "อาจรันโค้ดของโปรเจกต์และใช้เวลาสักครู่. ไม่มีการเผยแพร่สิ่งใด"
 "only this occurrence" = "เฉพาะครั้งนี้"
 "The earlier one may still arrive. This could make two copies" = "อันก่อนหน้าอาจยังไปถึง. อาจกลายเป็นสองชุด"

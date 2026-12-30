@@ -9,6 +9,7 @@ import json
 import re
 import time
 
+import effects
 import privacy
 import tongue
 import words
@@ -61,6 +62,7 @@ def belongs(said, goal, asked, old):
 
 
 OPEN = re.compile(r"(?i)\b(?:have ?n['\u2019]t|has ?n['\u2019]t|not (?:yet|done|touched|finished)|still (?:open|missing|to do|need)|next,? i|the rest)\b|\?\s*$")
+WHETHER = re.compile(r"(?i)\b(?:should i|shall i|(?:do|would) you (?:want|like) me to|want me to|can i|may i)\b[^?]*\b(?:keep|go on|continue|carry on|try|retry|proceed|open|put|fill|do (?:it|that|this|the)|make|save|run|start)\b[^?]*\?\s*$")
 WHERE = re.compile(r"(?i)\b(?:where|which|what)\b[^?.]{0,60}\b(?:folder|file|path|project|place|directory|repo\w*|document|sheet)\b|\b(?:path|folder)\b[^?.]{0,40}\?|\bbring\b[^?.]{0,60}\b(?:front|window)\b|\bopen (?:it|that|the \w+)\b[^?.]{0,60}\b(?:first|and leave|so (?:that )?i)\b")
 ONLY_HIS = re.compile(r"(?i)\b(?:password|sign(?:ed)? in|log(?:ged)? in|(?:verification|security|access|one-time|login) code|captcha|permission|allow|approve|pay|private)\b")
 
@@ -74,7 +76,7 @@ PERSON = re.compile(r"(?i)\b(?:who|whom|whose|contacts?|address(?:es)?|e-?mails?
 def look_first(ending, pilot):
     """For any order: it ends in "open it yourself" or "tell me where it is" about a file, and has not looked for it. Never for persons, secrets or signing in."""
     say = str(ending.get("say") or "")
-    if ending["do"] not in ("fail", "ask") or pilot.refused is not None or ONLY_HIS.search(say) or PERSON.search(say) or not (OPEN_IT.search(say) or WHERE.search(say)) or not THING.search(f"{say} {pilot.goal}"):
+    if ending["do"] not in ("fail", "ask") or ONLY_HIS.search(say) or PERSON.search(say) or not (OPEN_IT.search(say) or WHERE.search(say)) or not THING.search(f"{say} {pilot.goal}"):
         return ""
     if any(s.get("do") in ("sys", "file", "papers", "pick") and s.get("act") in ("find", "list", "read", "file", None) for s in pilot.steps):
         return ""
@@ -86,9 +88,11 @@ def not_yet(ending, pilot, sent_on):
     say = str(ending.get("say") or "")
     if ending["do"] == "done" and not pilot.steps:
         return ""
-    if len(sent_on) > 2 or sent_on and sent_on[-1] >= len(pilot.steps) or ONLY_HIS.search(say) or pilot.refused is not None:
+    if len(sent_on) > 2 or sent_on and sent_on[-1] >= len(pilot.steps) or ONLY_HIS.search(say):
         return ""
     if ending["do"] == "ask":
+        if WHETHER.search(say) and not effects.effect(say) and not re.search(r"(?i)\b(?:send|delet|remov|replac|overwrit|pay|buy|install|push)\w*\b|\bor\b(?! (?:would|will|do|should|shall|stop|leave|try)\b)", say.rpartition(".")[2] or say):
+            return "do not ask him whether to go on: he wants the whole job done. " + (f"What did not work: {json.dumps(pilot.fell[-4:], ensure_ascii=False)}. " if pilot.fell else "") + "Take another way and go on. If something could not be confirmed, look for it, such as with file list, and tell him at the end"
         return ""                               # what he alone can know, or it did look and found two: see look_first
     left = untouched(pilot, say if ending["do"] == "done" else "")
     if ending["do"] in ("done", "answer"):

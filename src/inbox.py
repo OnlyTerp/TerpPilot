@@ -179,6 +179,7 @@ def summary(new, nameless, since):
 
 class Inbox:
     DO = {"inbox"}
+    PROOF = "it only looked"                    # a silent end: it has told him itself
     PROMPT = ""                 # what the brain needs to know stands in around(), and only while the switch is on
 
     def __init__(self, host, board=None):

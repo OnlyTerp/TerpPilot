@@ -47,6 +47,7 @@ def given(n):
 
 class Addon:
     DO, WHOLE = {"money"}, True                 # WHOLE: 12.50 and $ lose their marks otherwise
+    PROOF = "it only looked"
     PROMPT = """
     You can convert money with today's reference rates, whenever an amount in one currency is wanted in another. Never do it from memory:
     {"do":"money","amount":"40","from":"dollars","to":"euros"}      The answer is told to the user by itself, with the day of the rate.

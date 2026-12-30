@@ -13,6 +13,8 @@ import ast, ctypes, heapq, importlib.util, json, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import testpc
+
 LAB = Path(__file__).resolve().parent
 TOP = LAB.parent
 SRC = TOP / "src" if (TOP / "src").is_dir() else TOP
@@ -98,9 +100,11 @@ TESTS.append("reasons_test.py")
 TESTS.append("stirred_test.py")
 TESTS.append("staysin_test.py")
 TESTS.append("shell_test.py")
+TESTS.append("whichwindow_test.py")
 TESTS.append("trail_test.py"); STRICT.add("trail")
-TESTS.append("filework_test.py")
+TESTS.append("changed_files_test.py")
 TESTS.append("answersdeep_test.py")
+TESTS.append("whichpara_test.py")
 TESTS.append("stepback_test.py")
 # Each kit cold load is still a fresh process. The routing comparison has no speed limit.
 TESTS += ["devaddons_test.py " + x for x in ("code snippets", "editor", "git", "trace", "review", "codefind", "build", "terminal pair", "hub ports", "together")]; STRICT.add("devaddons")
@@ -238,6 +242,7 @@ KEY_HINT = re.compile(r"sk[-_]|rk_|pk_|whsec_|sb_secret_|fw_|gh[pousr]_|github_p
 TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".ts", ".luau", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("sums_test.py")
+TESTS.append("tradinghours_test.py")
 TESTS.append("bykeys_test.py")          # a window made of a list, and a scripted brain
 TESTS.append("gamefeed_test.py")
 TESTS.append("playtest_test.py")
@@ -699,6 +704,7 @@ TESTS += ["quick_turn_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 ELSEWHERE["horizon_schedule"] = "WinForms and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
+TESTS.append("testpc_test.py")             # a test that opens windows runs on test machines only
 TESTS.append("elsewhere_test.py")          # the stand-in for Windows: it is for Linux, and here it only says so
 TESTS.append("restart_test.py")
 TESTS.append("whole_test.py")
@@ -707,6 +713,8 @@ TESTS.append("dictabroad_test.py")
 TESTS.append("onward_test.py"); STRICT.add("onward")
 TESTS.append("facts_test.py"); STRICT.add("facts")
 TESTS.append("outline_test.py")
+TESTS.append("points_test.py")
+ELSEWHERE["newpoint"] = "Chrome and a hidden desktop"
 TESTS.append("mixed_test.py")
 TESTS.append("writing_safe_test.py"); STRICT.add("writing_safe")
 TESTS.append("marked_test.py")
@@ -803,6 +811,7 @@ def compiled():
 
 def run(test, tmp, limit=170, cost=None):
     """One test in a temp folder of its own: (exit code, seconds, what it printed). cost: gets its seconds and the processors it kept busy."""
+    testpc.only()
     own = Path(tempfile.mkdtemp(prefix=name(test) + "-", dir=tmp)); env = {k: v for k, v in os.environ.items() if not k.startswith(("TERPPILOT_", "TERPPILOT_"))}
     env.update(TEMP=str(own), TMP=str(own), TERPPILOT_SETUP=str(own / "none.toml"), TERPPILOT_DATA=str(own / "data"), PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
                TERPPILOT_LAB=f"check-{name(test)}-{own.name[-6:]}")        # what somebody plays on this PC meanwhile is not the test's business: with a voice in it, a spoken yes would not count
@@ -871,6 +880,7 @@ TESTS.append("spoken_files_test.py")
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
+TESTS.append("codewindow_test.py")
 TESTS.append("deskwork_test.py")
 TESTS.append("asking_test.py")         # the questions of a program: which are answered without him, and is the file there
 TESTS.append("wordsense_test.py")
