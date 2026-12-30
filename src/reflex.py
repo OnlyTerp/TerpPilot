@@ -122,6 +122,7 @@ TAKEN = re.compile(r"(?:[,;.!?\u2026\u2013\u2014]|\s-)[\s.\"\u201d]*(?:(?:uh|um|
                    r"(?<!\bthat )(?<!\bwhich )(?<!\bwho )(?<!\bfor )actually,?\s+(?:do not\b|stop(?:,? please)?\W*$)|no (?:in|on|for) \w+\W*$|(?<!for )(?<!search )never ?mind\W*$)", re.I)
 # "Open Netflix and turn the volume to 40 when I say movie night", "... every night at eleven": what stands at the end is about all of it, so none of it is for now
 LATER_SUFFIX = r"later(?:\s+(?:today|tonight|this\s+(?:morning|afternoon|evening)))?(?:,?\s+(?:please|thanks|thank\s+you))?\W*$"
+OTHER_DEVICE = re.compile(r"\b(?:on|using|from) (?:the |my |our |your |his |her |another )?(?:phone|mobile|iphone|ipad|tablet|tv|other (?:computer|pc|device))\b")
 ALL_LATER = re.compile(rf"\b(?:{LATER_SUFFIX}|(?:whenever|each time|every ?time) i\b|(?:when|if|once|as soon as) i(?:'m)? (?:say|get|come|leave|start|finish|wake|press|hit|type|call|go|sit|am|done|back|home|ready)\b|(?:every|each) (?:single )?(?:other )?(?:day|night|morning|evening|afternoon|week|weekday|weekend|hour|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?\b|(?:and )?call (?:that|this|it|all that) (?!off\b|in\b|back\b|up\b)\w+)", re.I)
 ENGINES = {"youtube": "https://www.youtube.com/results?search_query=", "twitter": "https://x.com/search?q=", "x": "https://x.com/search?q=", "google": "https://www.google.com/search?q=",
            "reddit": "https://www.reddit.com/search/?q=", "github": "https://github.com/search?q=", "twitch": "https://www.twitch.tv/search?term=", "amazon": "https://www.amazon.com/s?k="}
@@ -1571,6 +1572,8 @@ def hunt(text, page, look, tabs, recent, desktop):
     if not m or ODD.search(text) or len(parts(text)) > 1 or m[8] and tongue.code != "en":
         return None                                 # "Google ist heute langsam" is a remark. "Google mal Wetter Wien" has come here as "search google for ..."
     what, site = next(g for g in (m[2], m[4], m[6], m[9]) if g), next((g for g in (m[1], m[3], m[5], m[7], m[8]) if g), None)
+    if OTHER_DEVICE.search(what) or re.search(r"\bbut (?:only|not|exclude|without)\b", what):
+        return None
     if not site and elsewhere_search(text, what, m[4], page, desktop):
         return None
     what = re.sub(r"^(?:(?:um|uh|uhm) )+(?=\w)", "", what)

@@ -756,6 +756,8 @@ def named_note(text):
     if not text:
         return None
     text = re.sub(r'(?<!\bfor)(?:,\s+|\s+)please([?.!]*)$', r'\1', text, flags=re.I)
+    if re.search(r"\b(?:later|tomorrow|tonight|next (?:week|month))\W*$|\b(?:in|on|from) (?:my |the )?(?:one ?drive|dropbox|google drive|icloud)\b", reflex.LITERAL.sub("", text), re.I):
+        return None
     if vault := reflex.VAULT_SEARCH.match(text):
         # Only one named folder and one filename. "My Obsidian vault" is
         # not permission to guess which folder, even if one is named Obsidian.
@@ -3874,16 +3876,14 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         return fits[0] if fits and (fits[0] == 0 or len(fits) == 1) else None
 
     def quick(self, text, window):
-        if NOTE_LOOKUP.match(text):
-            return dict(do="sys", act="find", kind="markdown note")
         t = " ".join(text.split())
-        if t.startswith(("search ", "look ")):
+        if t.startswith(("search ", "look ")) or NOTE_LOOKUP.match(t):
             raw = getattr(self.host, "hummed", "")
             clause = raw if raw and reflex.plain(raw) == t else t
             if reflex.local_files(clause):
                 return FilenameSearch(clause)
-            if reflex.VAULT_SEARCH.match(t):
-                return dict(do="sys", act="find", kind="markdown note")
+            if NOTE_LOOKUP.match(t) or reflex.VAULT_SEARCH.match(t):
+                return dict(do="sys", act="find", kind="markdown note") if named_note(clause) else None
         if not t or len(t) > 110:
             return None
         if done := self.kept["done"]:
@@ -3894,13 +3894,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return one and dict(do="sys", act="put back", **({} if one is done[-1] else dict(book=one["id"])))
             if re.fullmatch(r"put (?:everything|it all|them all) back", t) and time.time() - done[-1]["at"] < 600 and done[-1]["at"] > self.laid:
                 return dict(do="sys", act="put back")
-        if (m := TIDY.fullmatch(t)) and (name := m[1] if m[1] != "download" else "downloads") in self.files.places:
-            return dict(do="sys", act="tidy", **{"in": name}, **(dict(by="month") if m[2] in ("month", "date") else {}))
         if m := PHOTOS.fullmatch(t):
             where = next((x for x in (m["in"], m["of"]) if x), None)
             here = where and where not in self.files.places
             if not here or window is not None and window.app.casefold() == "explorer.exe":
                 return dict(do="sys", act="tidy", kind="photo", by="month", **{"in": "this" if here else where or "pictures"})
+        if (m := TIDY.fullmatch(t)) and (name := m[1] if m[1] != "download" else "downloads") in self.files.places:
+            return dict(do="sys", act="tidy", **{"in": name}, **(dict(by="month") if m[2] in ("month", "date") else {}))
         if (m := KEEP_AS.fullmatch(t)) and not any(words.has_order(x) for x in re.split(r" (?:and(?: then)?|then) ", m[1] or m[2])[1:]):         # "... as work and lock the PC" is two things
             return dict(do="sys", act="layout", name=m[1] or m[2], to="save")
         if self.kept["layouts"] and (m := PUT_UP.fullmatch(t)) and (name := self.called(m[1])) and not ((his := getattr(self.host, "habits", None)) and his.quick(t)):     # a routine of that very name comes first

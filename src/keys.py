@@ -90,6 +90,8 @@ def read(text):
     sure = bool(named or held or times or "arrow" in said)          # then it can be no button
     if not m["verb"] and not (held or m["key"] or t in ALONE or times and key not in VAGUE and not arrow):
         return None
+    if m["verb"] == "click" and key in ("delete", "backspace") and not named:
+        return None                             # a missing button is not permission to erase with the keyboard
     if m["verb"] not in ("press", "hit") and not sure and (arrow or key in VAGUE):
         return None                             # "click left" is the mouse
     keys = "+".join([x for x in ("ctrl", "alt", "shift") if x in held] + [key])

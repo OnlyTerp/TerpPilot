@@ -613,6 +613,29 @@ def tries(s, every):
     return came, thought
 
 
+def destinations(s):
+    """The qualifier or object can change the entire command, not just the words to type."""
+    for text, url in (
+        ("search up github issues for memory leak", "https://github.com/search?type=issues&q=memory+leak"),
+        ("search github issues for memory leak on github", "https://github.com/search?type=issues&q=memory+leak"),
+        ("search my gdrive for budget", "https://drive.google.com/drive/u/0/search?q=budget"),
+    ):
+        did, asked, _ = say(s, text)
+        check(text, did == ["appbook"] and not asked and STEP[0].get("go") == url, STEP)
+    for text in (
+        "search github issues for memory leak on my phone", "search google drive for budget on my phone",
+        "google best pizza in miami on my phone", "search github issues for memory leak but only closed ones",
+        "search my work vault", "search my work vault for roadmap 42 tomorrow",
+        "where is the markdown note roadmap 42 in onedrive", "click delete", "check the priority box", "move it to Downloads",
+    ):
+        did, _, _ = say(s, text, key("move it to Documents") if text.startswith("move ") else None, page="orders" if text.startswith("check ") else "social")
+        check(text, not did, STEP)
+    say(s, "sort my pictures by month")
+    check("month sort touches photos only", STEP == [{"do": "sys", "act": "tidy", "kind": "photo", "in": "pictures", "by": "month"}], STEP)
+    did, _, _ = say(s, "spell the word terp")
+    check("a final word is not a wake name", not did or did == ["spell"] and STEP[0].get("text") == "terp", STEP)
+
+
 def main():
     every = {k: v for k, v in quotes(documents()).items() if k not in QUOTES}
     known = json.loads(KNOWN.read_text("utf-8")) if KNOWN.is_file() else {}
@@ -626,6 +649,7 @@ def main():
         lookup.assert_called_once_with(WEB_GOAL, [], "web")
         check("the web model declined and the desktop stayed private", not did and not asked and not front.called
               and any(m.get("status") == "fail" and m.get("text") == unavailable for m in saw), saw)
+    destinations(s)
     came, thought = tries(s, every)
     web = sum(route == "web search" for route in came.values())
     print(f"      {len(every)} sentences in {time.time() - start:.1f} s: {len(came) - len(thought)} without the planner (including {web} direct to a web model), {len(thought)} for the planner")

@@ -24,7 +24,7 @@ import words
 BOOK = Path(__file__).parent / "book"
 BROWSERS = reflex.BROWSERS
 OPEN = r"(?:open(?: up)?|go(?: back)? to|show(?: me)?|take me to|bring me to|bring up|pull up|get me to|jump to|switch to|check|see|let me see|load|view|navigate to|head(?: over)? to|go into)"
-SEEK = r"(?:search|look|find)"
+SEEK = r"(?:(?:search|look)(?: up)?|find)"
 # He wants more than a search, or something else: then the planner takes the whole sentence
 ONWARD = re.compile(r"\b(?:and|then) (?:(?:then|also|please|just) ){0,4}(?:send|e ?mail|text|message|share|save|copy|add|reply|forward|apply|delete|remove|archive|move|put|make|create|write|buy|order|book|call|tell|open|read|give|show|play|click|pick|choose|"
                     r"compare|download|print|star|like|mark|label|unsubscribe|post|invite|remind|sort|filter|sum|summari[sz]e|check|see|let|do|go|start|note|paste|attach|cancel|accept|decline|schedule|rename|find|search|follow|merge|close|assign)\b")
@@ -207,7 +207,7 @@ class Book:
                     self.keys.setdefault(s, []).append((app, x))
         site = "|".join(sorted(map(re.escape, {n for n, _ in [*self.places, *self.finds]}), key=lambda x: (-len(x), x))) or r"(?!)"
         mains = "|".join(sorted(map(re.escape, self.main), key=lambda x: (-len(x), x))) or r"(?!)"
-        self.whole = re.compile(rf"(?:search|look)(?: (?:on|in|through))?(?: the)? (?P<a>{mains}) for (?P<q>.+)|(?:search|look) for (?P<r>.+) (?:on|in) (?P<b>{mains})")
+        self.whole = re.compile(rf"(?:search|look)(?: up)?(?: (?:on|in|through))?(?: the| my)? (?P<a>{mains}) for (?P<q>.+)|(?:search|look) for (?P<r>.+) (?:on|in) (?P<b>{mains})")
         self.short = re.compile(rf"(?:find|look up|search(?: up)?) (?!for )(?P<q>.+) on (?P<n>{mains})")
         self.open = re.compile(rf"{OPEN} (?:(?:the|my) )?(?:(?P<a>{site})(?:'s)? (?P<b>.+)|(?P<c>.+?) (?:on|in|at|from) (?:the |my )?(?P<d>{site}))(?: page)?")
         self.seek = [re.compile(x) for x in (
@@ -227,7 +227,16 @@ class Book:
         what = hit and hit[2]
         if hit and what in names:
             return hit
-        if not hit or any(x.search(what) for x in (ONWARD, AND_THEN, BACK, POINTS, ABOUT_US)) or NO_NAME.fullmatch(what) or words.QUESTION.match(what) and not re.match(r"how to |(?:could|does|did|would|should|will|can) not ", what) or len(what.split()) > 12 or words.trails(what) or words.more_to_do(text):
+        if hit:
+            # A repeated destination is not part of the query. Quoted names above are literal.
+            for site in hit[0].get("says", ()):
+                if what.endswith((" on " + site, " in " + site)):
+                    what = what[:-(len(site) + 4)]
+                    if not what or reflex.NO_SEARCH.fullmatch(what):
+                        return None
+                    hit = (*hit[:2], what)
+                    break
+        if not hit or any(x.search(what) for x in (reflex.OTHER_DEVICE, ONWARD, AND_THEN, BACK, POINTS, ABOUT_US)) or NO_NAME.fullmatch(what) or words.QUESTION.match(what) and not re.match(r"how to |(?:could|does|did|would|should|will|can) not ", what) or len(what.split()) > 12 or words.trails(what) or words.more_to_do(text):
             return None
         return hit
 

@@ -399,6 +399,8 @@ class Spelling:
         if (got := spelled(text)) is not None:
             return dict(do="spell", act="type", text=got, more=True)                 # there may be more letters to come
         m = SAY.fullmatch(reflex.plain(text))
+        if m and m["word"] and re.search(r"\bspell the word\s+\w+", text, re.I) and m[0] == "spell the word":
+            return None                         # the word itself may sound like a wake name
         if m and (m[0].startswith("spell") or "letter" in (m["by"] or "")):
             return dict(do="spell", act="say", **(dict(what="word") if m["word"] else dict(more=True)))         # "spell that" may go on: "word", or "out for me"
         return None
