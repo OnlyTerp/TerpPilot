@@ -5515,6 +5515,10 @@ class Session:
         if (self.mode == "hush" or reads) and not aside:    # it asks with the card alone, so a spoken yes counts from now on
             p["put"], p["unread"] = p["at"], True
         by = lent and lent["by"] or self.behind(who, own)
+        if p["job"] and (warning := getattr(self.terppilot, "run_warning", "")):
+            warning = tongue.say(warning)
+            p["question"] = question = f"{warning} {question}"
+            by = "\n".join(filter(None, (warning, by)))
         if p["job"] and (phone := self.from_phone()):          # he may be in the middle of something of his own, and would take it for that
             p["question"] = question = f"{tongue.say('This comes from your phone.')} {question}"
             by = "\n".join(filter(None, (tongue.say(f"Asked from the phone {phone}."), by)))

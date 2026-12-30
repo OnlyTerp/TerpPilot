@@ -297,14 +297,14 @@ def run_task(pilot, key, folder, action, check):
         while not work.over.wait(.1):
             pilot.check()
             if time.monotonic() >= end:
-                return f'{name} {" ".join(rest)} is running in {folder}. Say stop it to end it.'
+                return 'done' if kind == 'dev' else 'unproven', f'{name} {" ".join(rest)} is running in {folder}. Say stop it to end it.'
     except BaseException:
         work.stop()
         raise
-    if work.how != 'ended' or work.code:
+    if work.how != 'ended' or work.code != 0:
         raise RuntimeError(f'The {kind} did not finish successfully. ' + report(work.text()[-500:] or 'No output.'))
     output = work.text().strip()
-    return f'{kind.capitalize()} finished successfully.' + (' ' + report(output[-350:]) if output else '')
+    return 'done', f'{kind.capitalize()} finished successfully.' + (' ' + report(output[-350:]) if output else '')
 
 
 def agent(pilot, window, bound, args, check):
@@ -500,7 +500,7 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
             pilot.check()
         if action.kind == 'project':
             outcome = run_task(pilot, key, folder, action, same)
-            return result('done', outcome) if outcome else result('declined', 'I did not run the project.')
+            return result(*outcome) if outcome else result('declined', 'I did not run the project.')
         same()
         answer = report(inspect(folder, action.args))
         pilot.check()
