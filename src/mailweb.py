@@ -217,7 +217,10 @@ def heard(said, now):
 def wanted(said):
     """Which mail he wants to see: {from, words, newest}, or None."""
     if (m := ALSO.fullmatch(said)) and not reflex.JOINED.search(said) and not VAGUE.search(m["who"]) and len(m["who"].split()) < 4:
-        return {k: v for k, v in {"from": m["who"], "words": m["words"] or "", "newest": bool(m["new"])}.items() if v}
+        who = re.sub(r"^(?:my|the|an?) ", "", m["who"])
+        if re.search(r"\b(?:meeting|call|workshop|conference|trip|party|event|folder|web|internet|project)$", who):
+            return None                         # that is what it is about, and nobody who writes
+        return {k: v for k, v in {"from": who, "words": m["words"] or "", "newest": bool(m["new"])}.items() if v}
     m = OPEN.fullmatch(said)
     if not m or reflex.JOINED.search(said):
         return None
