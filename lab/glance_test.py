@@ -45,6 +45,22 @@ class Glance(unittest.TestCase):
     def gone(self):
         return [(at, m["who"], m["slowly"]) for at, m in self.sent if m.get("gone")]
 
+    def test_press_keeps_its_colour_at_the_control_and_yields_to_his_cursor(self):
+        self.began = time.monotonic()
+        g = crewlook.Glance(lambda **m: self.sent.append((time.monotonic() - self.began, m)), {2: 8},
+                            pressed=(1, (1110, 75, 1170, 115)))
+        self.addCleanup(self.over, g)
+        g.read()
+        point = self.until(1)[0]
+        self.assertEqual((point['x'], point['name'], point['down']), (1140, 'Coral', True))
+        self.assertTrue(75 <= point['y'] < 95)          # keep the name above the text centred on this line
+        self.assertFalse(any(point['room'][:2]))       # below it, the tag covers the next line
+        self.assertTrue(any(point['room'][2:]))
+        self.his = [(1138, 93, 1142, 97)]
+        self.until(2)
+        self.assertEqual(self.gone()[0][1], point['who'])
+        self.assertLess(self.gone()[0][0], crewlook.LEAST)
+
     def test_a_short_read_is_seen_and_leaves_gently(self):
         g = self.look()
         g.read()                                # through before anything is on the screen

@@ -20,6 +20,7 @@ object Shade {
     private val sender = Regex("""what did ([\p{L}\p{M}'’-]+(?: [\p{L}\p{M}'’-]+){0,3}) (?:write|say|text|send)(?: me)?""")
     private val polite = Regex("""^(?:(?:can you|could you|would you|please|bitte|por favor|s'il te plaît|per favore),? ){1,2}|,? (?:please|bitte|por favor|s'il te plaît|per favore)$""")
     private val notifications = Regex(
+        """read (?:my |the )?notifications to me|""" +
         """what (?:did i miss|have i missed)|what are my (?:new |latest )?notifications|""" +
             """lies (?:mir )?(?:meine |die )?benachrichtigungen(?: vor)?|lee (?:mis |las )?notificaciones|lis (?:mes |les )?notifications|""" +
             """leia (?:as )?(?:minhas )?notificações|leggi (?:le )?(?:mie )?notifiche|lees (?:mijn |de )?meldingen(?: voor)?|""" +

@@ -9,6 +9,7 @@ Every brain is one conversation: ask(text, on_text, picture) gives dict(text, fi
 except, where asked for, a web search, and it cannot act. kill() ends it at once, close() politely, gone() says whether it still runs.
 """
 import collections
+import contextlib
 import copy
 import errno
 import json
@@ -508,8 +509,11 @@ class CodexBrain(Numbered):
             self.kill()
             raise
 
-    def new_side(self):
-        thread = self.rpc("thread/start", self.how)["thread"]["id"]
+    plan_rules = ""
+
+    def new_side(self, rules=""):
+        how = dict(self.how, baseInstructions=self.how["baseInstructions"] + "\n" + rules) if rules else self.how
+        thread = self.rpc("thread/start", how)["thread"]["id"]
         self.check_thread(thread)
         return Side(thread)
 
@@ -651,6 +655,8 @@ class CodexBrain(Numbered):
 
     def tell(self, asked, *said, but=None, note=None):
         """A question and what came of it. The thread it was put to knows that, and may need a note instead."""
+        if self.plan_rules:
+            return
         items = [dict(type="message", role="user", content=asked), *said]
         if len(self.sides) < self.MOST:         # with all of them there, nobody new has to be told
             self.past += items
@@ -685,12 +691,23 @@ class CodexBrain(Numbered):
         search = Lookup() if "webSearch" in self.fine else None
         picture = "data:image/png;base64," + picture if picture and self.sees else None
         asked = [*([dict(type="input_image", image_url=picture, detail="high")] if picture else []), dict(type="input_text", text=text)]
-        while not (side := min((s for s in self.sides if s.ready), key=lambda s: s.new, default=None)):
-            self.tidy(False)
-            self.until(lambda: given_up() or not all(s.busy for s in self.sides))
-            if given_up():                      # never put, but whoever gave it up counts on it being known
-                self.tell(asked, item("user", self.CUT))
-                return t.done(search="none" if search else None)
+        # Create the temporary conversation under the same lock as tidy().
+        # It has no earlier questions and must never feed an ordinary side.
+        if self.plan_rules:
+            try:
+                side = self.new_side(self.plan_rules)
+            except line.NoReplay:
+                self.kill()
+                raise
+            if self.dropped:
+                return t.done()
+        else:
+            while not (side := min((s for s in self.sides if s.ready), key=lambda s: s.new, default=None)):
+                self.tidy(False)
+                self.until(lambda: given_up() or not all(s.busy for s in self.sides))
+                if given_up():                      # never put, but whoever gave it up counts on it being known
+                    self.tell(asked, item("user", self.CUT))
+                    return t.done(search="none" if search else None)
         self.sides = [side, *(s for s in self.sides if s is not side)]
         side.news, side.busy, side.read, side.new = collections.deque(), True, False, False
         try:
@@ -749,6 +766,8 @@ class CodexBrain(Numbered):
             return t.done(last, search=search.receipt(not self.dropped) if search else None)
         finally:
             side.news, side.read = None, not given_up()
+            if self.plan_rules:
+                self.sides.remove(side)
 
     def gone(self):
         return self.p.poll() is not None
@@ -1616,6 +1635,34 @@ class FastPlanner:
         if self.active is not self.strong:
             self.active.kill()
         self.strong.kill()
+
+
+@contextlib.contextmanager
+def one_plan(brain, rules):
+    """One bounded question under the planner lock. Do not teach the ordinary planner new step types."""
+    if isinstance(brain, FastPlanner):
+        brain = brain.strong
+    if isinstance(brain, CodexBrain):
+        brain.plan_rules = rules
+        try:
+            yield
+        finally:
+            brain.plan_rules = ""
+    elif isinstance(brain, (OpenBrain, AnthropicBrain)):
+        talk = brain.talk
+        if isinstance(brain, OpenBrain):
+            brain.talk = [dict(role="system", content=brain.rules + "\n" + rules)]
+        else:
+            system, brain.talk = brain.system, []
+            brain.system = [*system, dict(type="text", text=rules)]
+        try:
+            yield
+        finally:
+            brain.talk = talk
+            if isinstance(brain, AnthropicBrain):
+                brain.system = system
+    else:
+        yield       # fixed-system clients get the rules in the offer
 
 
 def make(role, system, web=False, setup=None):

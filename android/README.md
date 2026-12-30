@@ -4,6 +4,8 @@
 
 > **The preview opens one screen.** It requests no permissions and cannot act on your phone. The Kotlin core runs separately in tests with a pretend phone.
 
+The compact listening bar uses a built-in example. Tap the words to expand the full request and again to collapse it. Cancel and Done end the example. Neither button runs the request. Tap “Try again” to bring it back.
+
 ## What is here: when it has to ask
 
 `core/` decides in code what needs your yes. It is plain Kotlin without anything from Android in it, so it is built and tested on any computer.

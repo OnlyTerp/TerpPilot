@@ -44,6 +44,7 @@ from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky
 from native import u, w                                                 # noqa: E402
 
 comtypes.client.GetModule("UIAutomationCore.dll")
+comtypes.client.GetModule("oleacc.dll")         # before simultaneous hit tests can generate the same Accessibility wrapper
 from comtypes.gen import UIAutomationClient as U                        # noqa: E402
 
 letgo.windows(U)
@@ -1448,6 +1449,7 @@ class Page(Window):
     """Same as a Window for the brain: rows with ids. Only what is visible on the page is listed."""
     settle_for = 2.5
     in_bar = False                              # an address is being typed, so it is right that the address field has the cursor
+    sure = None                                 # the check that a step gets right before it is done, for whatever presses a control itself: gives its row, or raises
     firm = False                                # does what is pressed now have consequences? Then its place is looked at once more at the very last moment
     kept, keeps = "title doc outer_page tabs body url rows options labels text snapshot blind canvas asks".split(), Known
     outer_page = None                          # the browser's document when the reading below chose a different one
@@ -2325,8 +2327,109 @@ class Page(Window):
         if was:
             time.sleep(.03)                     # pressed at once, it still hits what was there
 
+    def beside(self):
+        """Is he in another window of this very browser? A press here then takes the keyboard to this window: Windows only stops another program from doing that."""
+        if self.fox:                            # it has a way of its own, see gecko.wake
+            return False
+        his, me = u.GetForegroundWindow(), self.at["window_id"]
+        return bool(his) and his != me and native.home(his) != me and u.GetWindowThreadProcessId(his, None) == u.GetWindowThreadProcessId(w.HWND(me), None)
+
+    def aside(self):
+        """Around a press: if it takes the keyboard from him that way, he gets it back at once."""
+        return native.keep_focus(self.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) if self.beside() else contextlib.nullcontext()
+
+    def softly(self, r, x, y):
+        """Presses it as a screen reader does. That leaves the keyboard where he types, so not even one letter of his goes astray. Gives whether it did.
+        Not what opens a list: pages often wait for the mouse there. This presses the control itself and not its place, and a page can use the same one for
+        another line by now: so it is looked at once more at the very last moment, in the same way as before a press with the mouse."""
+        if r.get("win") or r["role"] not in ("Button", "Hyperlink", "CheckBox", "RadioButton") or not self.beside():
+            return False
+        self.stir()                             # waking the page can take a while, so before the last look
+        press = self.default(r, x, y)
+        if not press:
+            return False
+        now = self.sure and self.sure()
+        if now and now is not r:                # the page was read again, and this is its row now
+            r, press, now = now, self.default(now, x, y), None
+            if not press:
+                return False
+        if not now and not self.as_read(r):     # else its words and those beside it were asked for just now
+            raise Stop("the target changed since it was read, so nothing was pressed; look again")
+        with self.aside(), contextlib.suppress(comtypes.COMError):        # it may have been pressed all the same, so never a second time with the mouse
+            press()
+        return True
+
+    def soft_field(self, row, value, check, dispatch):
+        Page.soft_switch(self, row, check, dispatch, value=value)
+
+    def soft_switch(self, row, check, dispatch, *, value=None):
+        """A background change must never scroll, hover, clear a popup or fall back to the mouse."""
+        self.stir()
+        left, top, right, bottom = row["at"]
+        x, y = (left + right) // 2, (top + bottom) // 2
+        if value is None:
+            press = self.default(row, x, y, switch=True)
+        else:
+            pattern = row["el"].GetCurrentPattern(10002).QueryInterface(U.IUIAutomationValuePattern)
+            press = lambda: pattern.SetValue(value)
+        check()                                 # includes the slower checks for a dialog or a private window
+        # A UIA toggle can take the caret within a page without changing the foreground HWND.
+        focused = self.has_it()
+        if focused and (focused.CurrentControlType in (50003, 50004) or focused.CurrentControlType != 50030 and editor(focused)):
+            raise Stop("You are writing here")
+        el = row["el"]
+        if (not press or not self.still_there() or address_of(self.doc) != self.url
+                or el.CurrentIsOffscreen or el.CurrentIsPassword or box_of(el) != row["at"]
+                or not self.as_read(row) or not self.takes_it(row, x, y) or not el.CurrentIsEnabled
+                or (el.GetCurrentPropertyValue(TOGGLE) != int(row["selected"]) if value is None else
+                    pattern.CurrentIsReadOnly or pattern.CurrentValue != row["value"])):
+            raise Stop("Control changed")
+        dispatch()
+        press()
+
+    def default(self, r, x, y, *, switch=False):
+        """What presses this control without the mouse, or nothing if it has no such thing. If it is not at this spot any more, something else can be, so then the mouse may not go there either."""
+        if self.takes_it(r, x, y) or not switch and self.reach(r, False) == (x, y):       # the second: of a tick box often only the drawn part shows
+            with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
+                el, way = r["el"], lambda n, kind: (p := r["el"].GetCurrentPattern(n)) and p.QueryInterface(kind)
+                lists = el.GetCurrentPropertyValue(30028)
+                # "Press" does nothing at all on a button that stays down, and "Check" nothing on many a round one, and neither says so. Each has a way of its own that works
+                if flips := way(10015, U.IUIAutomationTogglePattern):
+                    press = flips.Toggle
+                elif switch:
+                    return None
+                elif picks := r["role"] == "RadioButton" and way(10000, U.IUIAutomationInvokePattern):
+                    press = picks.Invoke
+                else:
+                    plain = r["role"] != "RadioButton" and way(10018, U.IUIAutomationLegacyIAccessiblePattern)
+                    press = plain.DoDefaultAction if plain and plain.CurrentDefaultAction else None
+                if not el.CurrentIsEnabled:
+                    raise Stop(f"{r['label'][:60]!r} is disabled")
+                return None if lists else press
+        raise Slid(f"{r['label'][:60]!r} moved away while it was being pressed, so nothing was pressed; look again")
+
+    def as_read(self, r):
+        """Does this control itself still say what it said when the page was read?"""
+        import stepfresh
+        nudge(self.doc)                         # else it tells of a change only 100 ms later
+        time.sleep(stepfresh.SOON)
+        try:
+            was, now = r["el"], r["el"].BuildUpdatedCache(client().wanted)
+            return (now.CachedControlType == was.CachedControlType and stepfresh.same_words(was.CachedName, now.CachedName, self.firm) and bool(now.CachedIsEnabled)
+                    and now.GetCachedPropertyValue(TOGGLE) == was.GetCachedPropertyValue(TOGGLE))
+        except (comtypes.COMError, OSError, ValueError, AttributeError):
+            return False
+
+    def tap(self, *a, **more):
+        his = self.beside() and u.GetForegroundWindow()
+        with self.aside():
+            self.touch(*a, **more)
+            end = time.perf_counter() + .4      # a slow page takes the press late, and the keyboard with it
+            while his and u.GetForegroundWindow() == his and time.perf_counter() < end:
+                time.sleep(.005)
+
     @native.single
-    def tap(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None, still=None):
+    def touch(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None, still=None):
         """top: it is a part of the browser itself and not of the page, such as a line of the list under the address field.
         still: asked while the button is down. A page only counts a press when it goes down and up on the same thing, so if this says no, it goes up somewhere else and nothing was pressed."""
         self.stir()
@@ -2577,10 +2680,10 @@ class Page(Window):
             x, y = self.reach(r)
             try:
                 if not self.firm:
-                    return self.tap(x, y, r.get("win"))
+                    return self.softly(r, x, y) or self.tap(x, y, r.get("win"))
                 self.lies_at(r, x, y)
                 if not r.get("win") and self.takes_it(r, x, y):
-                    return self.tap(x, y, r.get("win"), still=lambda: self.takes_it(r, x, y))
+                    return self.softly(r, x, y) or self.tap(x, y, r.get("win"), still=lambda: self.takes_it(r, x, y))
                 if again and not r.get("win"):  # the page is moving, or a part of this control is drawn by something else: that is the same the next time
                     time.sleep(.04)
                     continue
@@ -2634,7 +2737,8 @@ class Page(Window):
             elif r["role"] != "Button" or not re.match(r"(?i)play\b", r["el"].CurrentName or "") or "ytp-" not in (r["el"].CurrentClassName or ""):
                 return False
             self.stir()
-            r["el"].GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+            with self.aside():
+                r["el"].GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
             import deck
             deck.begun(self)
             return True

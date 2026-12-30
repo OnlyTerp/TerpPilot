@@ -10,6 +10,7 @@ internal object ReflexTimes {
     private val timer = Regex(BEGIN + "timer (?:for |of |to )?(.+?)" + LABEL)
     private val lasting = Regex(BEGIN + "(.+?) timer" + LABEL)
     private val named = Regex("(?:set|start|create) (?:an? (?!minute |hour |second )|the |my )?([a-z]+(?: [a-z]+)?) timer for (.+)")
+    private val another = Regex("^(set|start|make|create|add|give me|put on) (?:me )?(?:another|an extra|one more) ")
     private val cancel = Regex("(?:cancel|stop) (?:the |my )?([a-z]+(?: [a-z]+)?) timer")
     private val alarm = Regex("(?:${BEGIN}alarm(?: clock)? (?:for |at )?|wake me (?:up )?(?:at |by )?)(.+?)$LABEL")
     private val unclear = Regex("""\b(?:an?|the|my|all|timers?|alarms?|seconds?|minutes?|hours?|secs?|mins?|hrs?|at|in|for|to|from|on|then|or|and|but|not|don't|never|if|when|after|before|every|tomorrow|today|tonight|later|instead|please|now)\b""")
@@ -118,8 +119,10 @@ internal object ReflexTimes {
             return Step("do" to "timer", "cancel" to label)
         }
         // "A ten minute timer for pasta" and "a pasta timer for ten minutes" overlap.
+        // "Another" asks for a new timer. Only keep a name supplied after the determiner.
+        val request = another.replaceFirst(text, "$1 ")
         for (pattern in listOf(timer, lasting, named)) {
-            val m = pattern.matchEntire(text) ?: continue
+            val m = pattern.matchEntire(request) ?: continue
             val (duration, label) = if (pattern == named) m.groupValues[2] to m.groupValues[1]
                 else m.groupValues[1] to m.groupValues[2]
             val value = seconds(duration) ?: continue
@@ -158,7 +161,7 @@ internal object ReflexTimes {
         }.flat.replace(dash, " ").replace("half an hour", "half hour")
             .replace("half a minute", "half minute")
             .replace("a quarter of an hour", "quarter hour")
-            .replace("three quarters of an hour", "45 minutes")
+            .replace("three quarters of an hour", "three quarters hour")
         when (rest) {
             "quarter of an hour", "one quarter of an hour", "one-quarter of an hour", "one quarter hour", "one-quarter hour" -> return 900
             "three-quarters of an hour", "three-quarter hour" -> return 2700
@@ -189,6 +192,7 @@ internal object ReflexTimes {
                 (whole == "a" || whole == "an") && whole == value -> BigDecimal.ONE
                 (whole == "half" || whole == "a half") && extra == null -> "0.5".toBigDecimal()
                 (whole == "quarter" || whole == "a quarter") && extra == null -> "0.25".toBigDecimal()
+                whole == "three quarters" && scale == 3600 && extra == null -> "0.75".toBigDecimal()
                 decimal.matches(whole) -> whole.toBigDecimal()
                 else -> spokenInt(whole)?.toBigDecimal() ?: return null
             }
@@ -215,7 +219,7 @@ internal object ReflexTimes {
     private val lateHour = Regex("""twenty (?:one|two|three)(?= )""")
     private val past = Regex("(?:a )?(quarter|half|ten|twenty|five) (past|to) (.+)")
 
-    private val fromNoonOrMidnight = Regex("([a-z0-9 -]+?) (minutes?) (past|to) (noon|midday|midnight)")
+    private val fromNoonOrMidnight = Regex("([a-z0-9 -]+?) (minutes?) (past|after|to|before) (noon|midday|midnight)")
 
     private fun clock(text: String): String? {
         when (text) {
@@ -239,7 +243,7 @@ internal object ReflexTimes {
             if (count !in 1..59 || (unitName == "minute") != (count == 1)) return null
             named = true
             hour = if (anchor == "midnight") 0 else 12
-            minute = if (direction == "past") count else -count
+            minute = if (direction == "past" || direction == "after") count else -count
         } else if (offset != null) {
             val hourName = offset.groupValues[3]
             val namedHour = when (hourName) {
