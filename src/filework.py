@@ -27,9 +27,10 @@ TEXTS = set("""txt md rst csv tsv json jsonc yaml yml toml ini cfg conf xml html
 r pl ics vcf svg srt vtt log tex gitignore gitattributes editorconfig properties gradle cmake make mk shader gdshader glsl""".split())
 RUNS = ("python", "python3", "py", "node", "npm", "git", "pytest", "godot", "blender", "gimp", "soffice")
 APPS = dict(godot=("godot", "*_console.exe"), blender=("blender", "blender.exe"), gimp=("gimp", "gimp-console*.exe"), soffice=("libreoffice", "soffice.com"))         # programs with windows that can also work without one: their name in the Start menu, and what of them prints what it does
+FAULT = re.compile(r"^(?:Traceback \(most recent|(?:\w+\.)*\w*(?:Error|Exception)\b:|ERROR:|Error:)", re.M)          # Blender and others end with 0 all the same
 LIMIT = 150                                         # seconds for a command
-GIT = {"status", "diff", "log", "show", "branch", "add", "commit", "tag", "merge", "switch", "stash", "rev-parse", "blame", "ls-files", "mv", "init", "push"}
-NOT_GIT = re.compile(r"^(?:-f|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
+GIT = {"status", "diff", "log", "show", "branch", "add", "commit", "tag", "merge", "rebase", "fetch", "pull", "switch", "stash", "rev-parse", "blame", "ls-files", "mv", "init", "push"}
+NOT_GIT = re.compile(r"^(?:-f|-x\S*|--skip|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
 SPARED = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without|not|leave|keep)\s+(?:even\s+)?(?:to\s+)?(?:(?:touch|chang|edit|alter|modif)\w*\s+)?(?P<what>[^.;!?]*)")
 
 
@@ -61,7 +62,7 @@ class Filework:
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
-{"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge --continue). He sees it and says yes. No pipes, no &&
+{"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
 A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Not for Word, Excel, LibreOffice, pictures, sounds or Blender files: open those in their program.'''
 
@@ -107,6 +108,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         first = bits[0].casefold()
         if re.match(r"[a-zA-Z]:", text) or text.startswith("~"):
             path = Path(os.path.expanduser(text))
+        elif "scratch" in [x.casefold() for x in bits[:-1]] and first != "scratch" and not (roots.get(first, Path(text)).joinpath(*bits[1:-1])).exists():
+            path = roots["scratch"] / bits[-1]          # it put it beside his files, and there is no such folder there
         elif first in roots:
             path = roots[first].joinpath(*bits[1:])
         else:
@@ -115,6 +118,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             if len(there) != 1:
                 raise Trouble(f"{text} is " + ("in more than one place" if there else "not there") + ". Find its folder with sys find, or say the path from Desktop, Documents or Downloads on")
             path = there[0]
+        if not path.exists() and bits and first in roots and (real := self.elsewhere(path, roots[first])):
+            path = real                         # it left out a folder on the way
         base = next((r for r in [*roots.values(), *(x if x.is_dir() else x.parent for x in found)] if path == r or r in path.parents), None)
         if base is None or outside(path, base):
             raise Trouble("that is not in his own folders, and nothing was found there. Use sys find first")
@@ -123,6 +128,27 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble("that folder is private, on another PC, or no place to work in")
         self.open(path)
         return path, base
+
+    def elsewhere(self, path, root):
+        """The one file or folder of that name, in a folder of the same name, that lies deeper in there. Only if there is one."""
+        import playtest
+        parent = path.parent.name.casefold() if path.parent != root else ""
+        hits, left, seen = [], [(root, 0)], 0
+        while left and seen < 4000:
+            at, deep = left.pop(0)
+            try:
+                rows = list(os.scandir(at))
+            except OSError:
+                continue
+            for x in rows:
+                seen += 1
+                if x.name.casefold() == path.name.casefold() and (not parent or os.path.basename(at).casefold() == parent):
+                    hits.append(Path(x.path))
+                if deep < 4 and x.is_dir(follow_symlinks=False) and x.name not in playtest.SKIP and not x.name.startswith("."):
+                    left.append((Path(x.path), deep + 1))
+        if len(hits) > 1:
+            raise Trouble(f"{path.name} is in more than one place: {', '.join(x.as_posix() for x in hits[:5])}. Give the whole path")
+        return hits[0] if hits else None
 
     @staticmethod
     def open(path):
@@ -361,6 +387,18 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise RuntimeError(f"that {name} lies in the project itself")
         return str(exe)
 
+    def means(self):
+        """Which programs for such work this PC has. Without them it says "I can't run that from here"."""
+        import shutil
+        desktop = getattr(self.host, "desktop", None)
+        try:
+            apps = desktop.installed() if desktop else {}
+        except Exception:                       # the driver is busy or gone: the commands are known without it
+            apps = {}
+        there = [n for n in ("terminal", "windows powershell", "visual studio code", "cursor", "windsurf", "blender", "gimp", "audacity", "godot", "libreoffice") if apps and desktop.meant_app(n, apps) or n == "windows powershell" and os.name == "nt"]
+        tools = [n for n in ("git", "python", "node", "npm") if shutil.which(n)]
+        return (f"This PC has: {', '.join(there + tools)}. " if there or tools else "") + (f"{', '.join(tools)} run with file run in the folder of the project, with his yes. " if tools else "") + "A terminal or an editor opens in a folder that sys find found: sys file with that n, how open, with \"Terminal\" or the editor's name."
+
     def script(self, argv):
         """What the planner itself wrote and is about to run: he sees that too, not only its name."""
         own = [p for x in argv[1:] for p in re.findall(r"[^\s'\"()]+/[\w.-]+\.\w+", x.replace("\\", "/")) if Path(p).parent == self.scratch() and Path(p).is_file()]
@@ -391,4 +429,4 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()
         self.seen.clear()                       # it may have written into any of them
-        return f"{shown[:200]} ended with {work.code}{' (it worked)' if work.code == 0 else ' (it did NOT work)'}. " + (f"It said:\n{out[-6000:]}" if out else "It said nothing.")
+        return f"{shown[:200]} ended with {work.code}{' (it did NOT work)' if work.code else ', but it speaks of an error: read it' if FAULT.search(out) else ' (it worked)'}. " + (f"It said:\n{out[-6000:]}" if out else "It said nothing.")

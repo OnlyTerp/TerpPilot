@@ -9,6 +9,7 @@ import json
 import re
 import time
 
+import effects
 import privacy
 import tongue
 import words
@@ -61,6 +62,7 @@ def belongs(said, goal, asked, old):
 
 
 OPEN = re.compile(r"(?i)\b(?:have ?n['\u2019]t|has ?n['\u2019]t|not (?:yet|done|touched|finished)|still (?:open|missing|to do|need)|next,? i|the rest)\b|\?\s*$")
+WHETHER = re.compile(r"(?i)\b(?:should i|shall i|(?:do|would) you (?:want|like) me to|want me to|can i|may i)\b[^?]*\b(?:keep|go on|continue|carry on|try|retry|proceed|open|put|fill|do (?:it|that|this|the)|make|save|run|start)\b[^?]*\?\s*$")
 WHERE = re.compile(r"(?i)\b(?:where|which|what)\b[^?.]{0,60}\b(?:folder|file|path|project|place|directory|repo\w*|document|sheet)\b|\b(?:path|folder)\b[^?.]{0,40}\?|\bbring\b[^?.]{0,60}\b(?:front|window)\b|\bopen (?:it|that|the \w+)\b[^?.]{0,60}\b(?:first|and leave|so (?:that )?i)\b")
 ONLY_HIS = re.compile(r"(?i)\b(?:password|sign(?:ed)? in|log(?:ged)? in|(?:verification|security|access|one-time|login) code|captcha|permission|allow|approve|pay|private)\b")
 
@@ -81,6 +83,23 @@ def look_first(ending, pilot):
     return "look for it first: {\"do\":\"sys\",\"act\":\"find\"} with a word of its name, then look, open what fits and do what he asked. Only if nothing is found, or two fit, end and say so"
 
 
+# "I can't run that from here": it has a terminal, the file steps and the programs of this PC, and has not tried one of them
+CANNOT = re.compile(r"(?i)\b(?:can(?:['\u2019]t|not)|unable to|no way to|not able to|don['\u2019]t have (?:a |an |any )?(?:way|terminal|shell|access|tool\w*))\b")
+WORK = re.compile(r"(?i)\b(?:run|execute|terminal|shell|command(?: line)?s?|git|repo\w*|branch\w*|rebase|merge|commit\w*|scripts?|build|tests?|code|from here|files?|folders?|project|export|convert|render)\b")
+
+
+def cannot_here(ending, pilot):
+    """For any order: it says that it cannot do some work with files, code or a program, and has not taken one step. It goes back once, with what this PC has for it."""
+    say = str(ending.get("say") or "")
+    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.refused is not None or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
+        return ""
+    part = (getattr(pilot.host, "addons", None) or {}).get("filework")
+    if not part:
+        return ""
+    known, pilot.read_up = "a whole job" in pilot.read_up[2], (*pilot.read_up[:2], pilot.read_up[2] | {"a whole job"})
+    return "you have not tried one step yet, and there is a way. " + part.means() + ("" if known else "\n" + part.STEPS) + "\nTake one of these now. What sends, publishes or throws work away stays his to allow. If it really cannot be done, end the same way again"
+
+
 def not_yet(ending, pilot, sent_on):
     """Why a job of several parts does not end here yet, or nothing. It is sent on once, and again only after it got something done. What it says after that counts."""
     say = str(ending.get("say") or "")
@@ -89,6 +108,8 @@ def not_yet(ending, pilot, sent_on):
     if len(sent_on) > 2 or sent_on and sent_on[-1] >= len(pilot.steps) or ONLY_HIS.search(say) or pilot.refused is not None:
         return ""
     if ending["do"] == "ask":
+        if WHETHER.search(say) and not effects.effect(say) and not re.search(r"(?i)\b(?:send|delet|remov|replac|overwrit|pay|buy|install|push)\w*\b|\bor\b(?! (?:would|will|do|should|shall|stop|leave|try)\b)", say.rpartition(".")[2] or say):
+            return "do not ask him whether to go on: he wants the whole job done. " + (f"What did not work: {json.dumps(pilot.fell[-4:], ensure_ascii=False)}. " if pilot.fell else "") + "Take another way and go on. If something could not be confirmed, look for it, such as with file list, and tell him at the end"
         return ""                               # what he alone can know, or it did look and found two: see look_first
     left = untouched(pilot, say if ending["do"] == "done" else "")
     if ending["do"] in ("done", "answer"):

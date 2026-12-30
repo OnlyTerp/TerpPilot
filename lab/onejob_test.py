@@ -76,6 +76,22 @@ class Goes(ledger_test.Lab):
         r = self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in, the old or the new one?"])
         self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
 
+    def test_what_was_found_comes_with_its_whole_path(self):
+        """It asked him for the path of a folder that it had just found."""
+        class Sys:
+            UNSEEN = True
+            def serve(self, step, window):
+                self.found = [r"C:\Users\dev\Desktop\game\audio"]
+                return "Found it: audio, today, in game."
+        for goal, there in ((BUILD, True), ("find the audio folder", False)):
+            w, part = Form(fields=FIELDS, button="Build"), Sys()
+            p = self.start(w, lambda text, p: [dict(do="fail", say="Enough.")] if len(p.brain.prompts) > 1 else [dict(do="sys", act="find", words="audio"), dict(do="look")])
+            real = p.host.owner
+            p.host.owner = lambda do: part if do == "sys" else real(do)
+            self.say(p, goal, w)
+            self.assertIn("Found it: audio", p.brain.prompts[1])
+            self.assertEqual("C:/Users/dev/Desktop/game/audio" in p.brain.prompts[1], there)
+
     def test_one_short_order_may_open_what_he_named(self):
         """The same for a request of one part: he says where it is, and it may be opened there. Nothing of it goes to the web."""
         for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="search", args={}), False), (dict(do="agent", act="ask", to=["Codex"], text="x"), False)):
@@ -150,6 +166,28 @@ class Gives(ledger_test.Lab):
             r, prompts, _ = self.ends([dict(do="ask", say=say)], goal="send the sheet to Anna")
             self.assertEqual(len(prompts), 1, say)
 
+    def test_i_cannot_run_that_from_here(self):
+        """It said so after no step at all, on a PC with git, a terminal and the file steps."""
+        import filework
+        def ends(goal, *plans):
+            w = Form(fields=FIELDS, button="Build")
+            p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
+            p.host.addons["filework"] = filework.Filework(p.host)
+            p.host.owner = lambda do: self if do == "file" else None
+            p.serve = lambda step, window: p.steps.append(dict(step))
+            return self.say(p, goal, w), p.brain.prompts
+        no = [dict(do="fail", say="I can't run that from here. You need a terminal for it.")]
+        r, prompts = ends("rebase my branch onto main", no, [dict(do="file", act="run", path="Documents/shop", command="git rebase main"), dict(do="look")], [dict(do="fail", say="I can't finish the rebase, two files clash.")])
+        self.assertIn("This PC has: ", prompts[1])
+        self.assertIn('"act":"run"', prompts[1])
+        self.assertNotIn("This PC has: ", prompts[0])                           # an ordinary request hears of it only then
+        self.assertEqual((r["status"], len(prompts)), ("fail", 3))
+        r, prompts = ends("rebase my branch onto main", no, no)
+        self.assertEqual((r["status"], len(prompts)), ("fail", 2))              # once
+        for say in ("I can't sign in for you.", "I can't see her e-mail address.", "I can't help with that.", "There is no branch called that."):
+            got = ends("rebase my branch onto main", [dict(do="fail", say=say)])[1]
+            self.assertNotIn("This PC has: ", " ".join(got), say)
+
     def test_one_way_that_fails_is_not_the_end(self):
         no = [dict(do="fail", say="I could not open it in VS Code.")]
         r, prompts, w = self.ends(no, [dict(do="set", id=1, value="Frankfurt"), dict(do="look")], no, no)
@@ -167,6 +205,14 @@ class Gives(ledger_test.Lab):
         self.assertEqual((r["status"], len(w.sets), len(w.sent)), ("done", 2, 1))
         r, prompts, w = self.ends([*said[:1], dict(do="set", id=2, value="small"), dict(do="done", say="Both are set.", expect=[dict(id=2, value="small")])], goal="Set the Region to Frankfurt in this form here, and set the Size to small as well please")
         self.assertEqual((r["status"], len(prompts)), ("done", 1))               # both are there: not one question more
+
+    def test_whether_to_go_on_is_no_question(self):
+        said = lambda x: [dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say=x)]
+        r, prompts, _ = self.ends(said("I filled in the Region, but I cannot confirm the save. Should I keep trying the save, or would you rather check the file yourself?"), [dict(do="fail", say="Enough.")])
+        self.assertIn("do not ask him whether to go on", prompts[1])
+        for x in ("Should I send it to Anna as well?", "Should I take the old one or the new one?", "Do you want me to delete the old list?", "Which size do you mean?"):
+            r, prompts, _ = self.ends(said(x))
+            self.assertEqual((r["status"], len(prompts)), ("ask", 1), x)
 
     def test_i_will_go_on_is_not_going_on(self):
         """He took one part back. "Okay, I dropped it. I'll continue when you say go on", and that was all."""
@@ -342,7 +388,7 @@ class Slow(ledger_test.Lab):
         said = []
         with patch.object(pilot, "time", clock):
             told = p.arrives(ledger_test.Fake(windows=lambda *a: [dict(window_id=1, title="x"), dict(window_id=2, title="Recover documents?")]), lambda: False, said.append)
-        self.assertIn("has not come up in 75 seconds", told)
+        self.assertIn("has not come up in 30 seconds", told)
         self.assertIn("Recover documents?", told)
         self.assertEqual(said, ["Waiting for plan.ods"])
 

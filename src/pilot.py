@@ -498,6 +498,7 @@ def unproven(extra):
     return said if isinstance(said, str) and not isinstance(extra, extras.Extra) else ""
 
 
+STARTS = re.compile(r"(?i)\b(?:updater?|start(?:ing|up)(?: up)?|loading|please wait|splash)\b\W*$")          # the title of what an office or an editor shows before its real window
 STARTING = re.compile(r"is still starting|was started, but its window did not appear")
 
 
@@ -4560,6 +4561,8 @@ class TerpPilot:
                 self.saves = {}                 # a file window: it has looked for the file itself
             getattr(window, "stir", int)()
             if isinstance(back, str) and back:
+                if step["do"] == "sys" and step.get("act") == "find" and not self.guest and (lie := getattr(extra, "found", None)) and onejob.several(self.goal):       # for a script or a file step it needs more than "in audio"
+                    back += f" Whole path{'s' * (len(lie) > 1)}: {', '.join(str(x).replace(chr(92), '/') for x in lie[:5])}"
                 self.told.append(back[:6000])
                 if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
                     self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
@@ -7259,6 +7262,10 @@ class TerpPilot:
                     and (why := onejob.look_first(ending, self))):
                 self.warned.add("look first")
                 trouble, kind, fault = why, None, False
+            if (kind in ("fail", "ask", "answer") and not trouble and local and calls < turns and "try first" not in self.warned and self.host and not (self.guest or game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
+                    and (why := onejob.cannot_here(ending, self))):
+                self.warned.add("try first")
+                trouble, kind, fault = why, None, False
             if (kind in ("fail", "ask", "done", "answer") and not trouble and not self.unseen and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and onejob.several(goal)
                     and (why := onejob.not_yet(ending, self, sent_on))):
                 sent_on.append(len(self.steps))
@@ -8763,9 +8770,9 @@ class TerpPilot:
 
     def arrives(self, desktop, stopped, notice, most=75):
         """A program was started and is slow to come up, an office after an update for one. Waits for its window instead of asking the brain again and again, and goes on in it. Gives what to tell the brain, or nothing."""
-        a, spoke = self.awaited, False
+        a, spoke, busy = self.awaited, False, self.awaited["at"]
         opening = a.get("opening")
-        while time.monotonic() < a["at"] + most:
+        while time.monotonic() < min(a["at"] + most, busy + 30):         # half a minute, and longer while something says that it is starting
             if stopped():
                 raise Halt()
             if opening and opening.target:
@@ -8797,10 +8804,13 @@ class TerpPilot:
             if not spoke and time.monotonic() > a["at"] + 8:
                 spoke = True
                 notice(f"Waiting for {a['name'][:60]}")
+            if any(STARTS.search(t) for t in [*(t for _, _, t in native.titles()), *(x["title"] for x in desktop.windows())]):
+                busy = time.monotonic()
             time.sleep(.25)
         self.awaited = None
+        took = round(time.monotonic() - a["at"])
         others = [x["title"][:80] for x in desktop.windows() if x["window_id"] not in a["before"]][:4]
-        return f"{a['name']} has not come up in {most} seconds." + (f" These are new: {json.dumps(others, ensure_ascii=False)}. It may ask something there" if others else " Open it another way")
+        return f"{a['name']} has not come up in {took} seconds." + (f" These are new: {json.dumps(others, ensure_ascii=False)}. It may ask something there" if others else " Open it another way")
 
     def ways(self, goal):
         """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""
@@ -8813,7 +8823,7 @@ class TerpPilot:
             return ""
         self.read_up[2].add("a whole job")
         part = (getattr(self.host, "addons", None) or {}).get("filework")
-        return "\n" + onejob.HOW + ("\n" + part.STEPS if part else "")
+        return "\n" + onejob.HOW + (f"\n{part.means()}\n{part.STEPS}" if part else "")
 
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.
