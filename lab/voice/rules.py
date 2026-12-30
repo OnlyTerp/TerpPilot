@@ -3077,6 +3077,26 @@ def reproducing_an_error_is_not_permission_to_edit():
     finally:
         case.doCleanups()
 
+def changing_code_does_not_also_approve_running_it():
+    from bugmate_test import Repair
+    case = Repair('test_one_source_value_and_only_after_a_yes')
+    try:
+        case.setUp()
+        case.test_one_source_value_and_only_after_a_yes()
+        return True
+    finally:
+        case.doCleanups()
+
+def a_changed_target_cancels_the_source_approval():
+    from bugmate_test import Repair
+    case = Repair('test_corrected_order_cannot_reuse_approval_or_change_the_target')
+    try:
+        case.setUp()
+        case.test_corrected_order_cannot_reuse_approval_or_change_the_target()
+        return True
+    finally:
+        case.doCleanups()
+
 def project_feedback_stops_with_his_voice():
     from unittest.mock import patch
     from project_start_test import Projects, projectcheck
@@ -3327,7 +3347,7 @@ TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_ca
 TESTS += (godot_enter_is_only_for_the_verified_search_result,)
 TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
 TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
-TESTS += (reproducing_an_error_is_not_permission_to_edit,)
+TESTS += (reproducing_an_error_is_not_permission_to_edit, changing_code_does_not_also_approve_running_it)
 
 def editor_helper_needs_a_yes():
     import engine, pc, tempfile

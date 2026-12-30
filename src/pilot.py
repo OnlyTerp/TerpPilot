@@ -5136,10 +5136,12 @@ class TerpPilot:
         joined = (led or {}).get("joined")      # his answer to a question about a job of several parts, or a change of it: that job goes on, see onejob.py
 
         def local_lookup(text):
-            if joined or onejob.several(text):
-                return False                    # one of its parts may be to find something of his. The others are none, see at_home
             if choosing and reflex.search_name(text, bool(name_reply or local_reply)):
                 return True
+            if not local_reply and (joined or onejob.several(text)) and not reflex.writes_after(text):
+                return False                    # a lookup followed by a table write still needs the narrow fill exception
+            if choosing and re.fullmatch(r"(?i)(?:it(?:'s| is) )?(?:in|on|under) (?:my |the )?(?:documents|desktop|downloads|pictures|videos|music)(?: folder)?[.?!]?", text.strip()):
+                return True                     # a folder answer isn't a new destination for an agent or search provider
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
                 return True
             # A request to look something up stays read-only. Asking for a
@@ -5241,6 +5243,12 @@ class TerpPilot:
                 late = lambda: first.pop() if first else ask()
                 return heard
             return None
+
+        def correction():
+            """Take the latest complete order when a local job, not the planner, owns the turn."""
+            nonlocal second
+            heard, second = second and second(), None
+            return heard or late and late()
 
         def said_more():
             return bool(pending_words())
@@ -5407,6 +5415,12 @@ class TerpPilot:
                 self.window = None
                 done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
+            if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
+                              or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
+                import codejob
+                if direct := codejob.handle(self, goal, start, desktop, correction):
+                    self.roll.stop()
+                    return direct
             if (live and self.window and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                                               or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
                 import bugmate, frontterm
@@ -6316,6 +6330,7 @@ class TerpPilot:
             at_home = not local_only and any(reflex.local_search(x) and not reflex.searches_here(x, self.window) for x in tongue.parts(goal))      # a job in which something of his own is looked for
             looks_out = at_home and any(reflex.HUNT.fullmatch(reflex.plain(x)) and not reflex.local_search(x) for x in tongue.parts(goal))      # "find my notes on orchids, then search the shop for one"
             private_reply = private_reply or choosing and _private_answer(goal)
+            at_home = not local_only and any(reflex.local_search(x) and not reflex.searches_here(x, self.window) for x in tongue.parts(goal))      # a job in which something of his own is looked for
             restrict_web = local_only or private_reply and not web_reply
             if self.steps and self.steps[-1]["do"] == "tweak":
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
@@ -7146,6 +7161,9 @@ class TerpPilot:
                         try:
                             stood = self.past.count
                             result = self.serve(step, self.window)
+                            if result.final:              # it settled the whole request, or asked for what is missing
+                                self.drop()
+                                return finish(*result.end())
                             if result.status == "declined":     # what the brain wrote behind it took a yes for granted
                                 if self.past.count == stood:    # else the first half of it is done: committed, and not pushed
                                     self.steps.pop()

@@ -37,7 +37,7 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
 FILES.append(("weather.json", "your town, for the weather", True))
 FILES.append(("scratch", "scripts it wrote for a longer job", True))
-FILES.append(("playtest", "copies of your project from before a fix, and which agent and command you chose for it", True))
+FILES.append(("playtest", "backups of single files and projects from before a fix, and which agent and command you chose", True))  # includes job-source-*
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
@@ -745,6 +745,16 @@ class Privacy:
                 part.forget()
         if playtest := self.host.addons.get("playtest"):
             playtest.forget(since)
+        # These backups are not agent jobs. Include earlier sessions even
+        # when the agent loop is off, and never follow a junction out of data.
+        home = data / "playtest"
+        try:
+            if home.is_dir() and not os.lstat(home).st_file_attributes & 0x400:
+                for job in home.glob("job-source-*"):
+                    if re.fullmatch("job-source-[0-9a-f]{32}", job.name) and job.lstat().st_mtime >= since and not self.gone(job):
+                        held.append(job.name)
+        except OSError:
+            held.append("playtest")
         import agentlog, extras, lastsaid, sent # here, because they need this file
         lastsaid.forget(since, s)
         sent.BOOK.forget(since)
