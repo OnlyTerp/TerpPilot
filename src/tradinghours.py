@@ -118,7 +118,7 @@ def facts(text, now=None):
         out.append(f"{d:%a %b} {d.day} " + (f"{clock(h[0])}-{clock(h[1])}" if h else f"closed ({closed(d)})"))
     later = [(d, h) for n in range(7, 366) if not (h := hours(d := t.date() + n * DAY)) and d.weekday() < 5 or h and h[1] == EARLY]
     return (f"\nUS stock exchanges, worked out from their calendar just now, so do not go by memory: in New York it is {t:%A, %B} {t.day}, {clock(t.hour * 60 + t.minute)}, and they are "
-            + (f"OPEN until {clock(end)}" if end else f"CLOSED until {after(now):%A} {clock(OPENS)}") + f". New York times: {'; '.join(out)}. Later: {'; '.join(f'{d:%a %b} {d.day} ' + ('until 1 PM' if h else f'closed ({closed(d)})') for d, h in later)}.")
+            + (f"OPEN until {clock(end)}" if end else f"CLOSED until {after(now):%A} {clock(OPENS)}") + f". New York times: {'; '.join(out)}. Later: {'; '.join(f'{d:%a %b} {d.day}, {d.year} ' + ('until 1 PM' if h else f'closed ({closed(d)})') for d, h in later)}.")
 
 
 THINGS = r"bitcoins?|btc|ether(?:eum)?|eth|solana|doge(?:coin)?s?|xrp|crypto|coins?|tokens?|shares?|stocks?|gold|silver|platinum|oil|dollars?|euros?|pounds?|yen|pesos?|francs?|rupees?|usd|eur|gbp"
