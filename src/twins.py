@@ -24,14 +24,14 @@ WHERE = re.compile(r"(?i)\b(?P<what>(?:un)?mute (?:(?:my|the) )?(?:mic|mike|micr
 KNOWN = """undo that|undo it|redo that|redo it|unmute|unmute me|unmute it|mute it|mute me|mute my mic|unmute my mic|mute the music|unmute the music|mute the tab|
 unmute the tab|mute the video|unmute the video|mute discord|unmute discord|mute spotify|unmute spotify|tick it|check it|pin it|pin this tab|pin this window|star it|archive it|
 zip it|restore it|deselect all|deselect it|restart it|restart the timer|cancel the timer|pause the timer|resume the timer|start the timer|mark it as read|mark it as unread|mark as read|mark as unread|
-replay it|replay that|minimize it|maximize it|minimize this|maximize this|camera on|camera off|captions on|captions off|zoom in|zoom out|scroll up|scroll down|
+replay it|replay that|minimize it|maximize it|minimize this|maximize this|camera off|captions on|captions off|zoom in|zoom out|scroll up|scroll down|
 volume up|volume down|bigger|smaller|louder|quieter|slower|faster|next song|next tab|last tab|skip the ad|skip it|resume|
 resume it|unpause|unpause it|bring it back|bring chrome back|bring back chrome|select all|reopen the tab|reopen it|full screen|exit full screen""".replace("\n", "").split("|")
 # And what it never gives, only so that it is not taken for one of those: "keep it" is no "skip it", and "delete it" nothing but that
 RIVALS = """untick it|uncheck it|unpin it|unpin this tab|unpin this window|unstar it|unarchive it|unzip it|unselect all|
 keep it|take it|start it|stop it|stop that|store it|save it|save that|spend it|send it|send that|post it|post that|paste it|paste that|delete it|delete that|remove it|remove that|buy it|try it|pay it|say it|play it|play that|
 close it|close that|close the tab|close all tabs|open it|open that|leave it|move it|make it|cut it|cut that|copy it|copy that|cancel it|cancel that|confirm|accept it|decline|submit it|publish it|install it|uninstall it|share it|sort it|
-log in|log out|sign in|sign out|shut down|restart|next one|next time|last one|start|stop|pause|play|reply|repeat|meet me|meet the team|let me|show me|help me|tell me|call me|this window|this tab""".replace("\n", "").split("|")
+camera on|log in|log out|sign in|sign out|shut down|restart|next one|next time|last one|start|stop|pause|play|reply|repeat|meet me|meet the team|let me|show me|help me|tell me|call me|this window|this tab""".replace("\n", "").split("|")
 OURS = {" ".join(words.clean(k)) for k in KNOWN + RIVALS}
 SPOKEN = {w for k in OURS for w in k.split()} | {"un" + v for v in TURNS} | set(TURNS)
 FITS = 4.5              # "mute my mic and OBS" is "in OBS" up to so much less likely
