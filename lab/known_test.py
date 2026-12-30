@@ -1,4 +1,4 @@
-"""Does it know him after a week? What he said and did, a new start, and then 25 sentences that need it: lab/everyday/known_week.json. No window, no model.
+"""Does it know him after a week? What he said and did, a new start, and then 25 sentences that need it: lab/known_week.json. No window, no model.
 
     python lab/known_test.py [n]        n: only that sentence
 """
@@ -9,7 +9,7 @@ from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import desktop, habits, host as hosts, memory, notices, pc, pilot, sent, system
 HOME = Path(SCRATCH + "/known-test"); shutil.rmtree(HOME, ignore_errors=True); HOME.mkdir(parents=True)
-WEEK = json.loads(Path(LAB, "everyday", "known_week.json").read_text("utf-8"))
+WEEK = json.loads(Path(LAB, "known_week.json").read_text("utf-8"))
 APPS = "discord, obs studio, brave, google chrome, firefox, spotify, telegram, whatsapp, premiere pro, notepad".split(", ")
 good = bad = 0
 
