@@ -2097,7 +2097,7 @@ PHOTOS = re.compile(r"(?:put|sort|organi[sz]e|file|group|arrange|move|split|tidy
 BACK = re.compile(r"(?:undo|reverse|revert) (?:the |that |my )?(?:clean ?(?:up|ing(?: up (?:my |the )?downloads)?)|tidy(?:ing)?(?: up)?|sorting|renam(?:e|ing)|file moves?)|put (?:all )?(?:my |the )?(?:files|downloads|desktop files|documents|names)(?: back|(?= where they were))(?: (?:how|where|the way) (?:it was|they were|i had them))?")
 CLEAR = {"copy": r"\b(?:cop(?:y|ies)|duplicate|back ?up|put|save|send|export|transfer|throw|stick)\b", "power": r"\b(?:lock|sleep|(?<!on )(?<!on my )(?<!on the )(?<!on this )(?<!on that )(?:screens?|monitors?|displays?)|standby|off|cancel|stop|don't|abort|undo)\b",
          "mic": r"\b(?:mic|microphone|mute|unmute|(?<!you )(?<!you still )(?<!you even )hear)\b", "record": r"\b(?:record\w*|film|capture|stop|pause|resume|go on|continue)\b",
-         "text": r"\b(?:cop(?:y|ied)|clipboard|cut|grab|put|save|paste)\b", "move": r"\b(?:move|put|drag|send|throw|stick|transfer|organi[sz]e|sort|clean|tidy)\b", "rename": r"\b(?:rename|call|name)\b"}
+         "text": r"\b(?:cop(?:y|ied)|clipboard|cut|grab|put|save|paste)\b", "move": r"\b(?:move|put|drag|send|throw|stick|shove|dump|drop|chuck|transfer|organi[sz]e|sort|clean|tidy|file (?=(?:it|this|that|these|those|them|the|my|all)\b)|(?:get|want) (?:it|this|that|these|those|them|(?:the|my|all) \w+)\b.{0,60}?\b(?:in|into|off|out of|over to))\b", "rename": r"\b(?:rename|call|name)\b"}
 
 
 # "Open the first one" is about a list in front of him. A single file from before is no list, and with it on the table he was asked which of the two he means
