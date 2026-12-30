@@ -87,7 +87,7 @@ def vscode(host, doc):
     el = Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern))
     row = dict(el=el, label=doc['file'] + ', editor', id=1, role='Edit', value=text)
     editor = object.__new__(codewindow.Editor)
-    editor.window = Box(cursor=lambda: row, url='vscode-file://vscode-app/workbench.html', monaco=lambda r: True,
+    editor.window = Box(cursor=lambda: row, app='code.exe', url='vscode-file://vscode-app/workbench.html', monaco=lambda r: True,
                         marked=lambda r: ('', text), holds_cursor=lambda r: r is row)
     editor.me = Box(host=host, goal=host.goal, more_to_come=lambda _: False, risk=lambda *a: None)
     editor.path, editor.guard, editor.key = doc['file'], lambda: None, key
