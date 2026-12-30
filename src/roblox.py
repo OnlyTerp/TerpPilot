@@ -67,6 +67,38 @@ def wish(text):
         return dict(act="wish")
 
 
+# In Studio the object of a direct "fix" can include a description of the
+# symptom. Never interpret a compound request, a handoff or a quotation this way.
+REPAIR = re.compile(r"(?i)(?:fix|solve|resolve|repair|patch|debug|correct|clear up|sort out|take care of) (.+)")
+FAULT = re.compile(r"(?i)\b(?:errors?|bugs?|issues?|crash(?:es|ing)?|problems?|exceptions?|failures?|failing|broken|output|nil|script|luau|syntax)\b")
+OTHER = re.compile(rf"(?i)\b(?:{AGENT}|agent|and|then|or|if|unless|after|before|except|without|instead|but|don't|not|cancel|stop|wait|"
+                   r"says?|said|asked|told|instructions?|ignore|paste|dictate|copy|prompt|read|explain|show|"
+                   r"delete|remove|publish|push|pay|merge|upload|send|share|save|run|install|permissions?|terminal|command|chat|email|browser|page)\b")
+
+
+def repair(text):
+    if re.fullmatch(r"(?i)(?:why (?:is (?:it|this|that) broken|won't (?:the|this|my) door open)|(?:the|this|my) door (?:won't open|doesn't open|isn't opening|is broken))(?:,? (?:please )?fix it)?", text):
+        return dict(act="repair", target="door" if "door" in text.lower() else "")
+    text = re.sub(r"(?i),? (?:and|then) (?:play ?test|(?:run|test)(?: it)? again)$", "", text)
+    if OTHER.search(text) or not re.fullmatch(r"[\w '.(),:?!–—-]+", text):
+        return
+    match = REPAIR.fullmatch(text)
+    if not match:
+        # A developer can describe the symptom first: "I get an error — fix it."
+        if not FAULT.search(text) or not re.match(
+                r"(?i)(?:i(?:'m| am| keep)? (?:get(?:ting)?|see(?:ing)?|have)|there(?:'s| is)|"
+                r"(?:my |the |this |that )?(?:output|studio|server|script|game|error))\b", text):
+            return
+        if not re.search(r"(?i)\b(?:fix|solve|resolve|repair|patch|debug|correct)\b", text):
+            return
+    elif not FAULT.search(match[1]) and match[1].lower() not in ("it", "that one", "this", "that"):
+        # A named symptom without the word "error" also needs a match in the script.
+        if re.match(r"(?i)(?:fix|debug|repair|patch) ", text):
+            return dict(act="repair", target=match[1])
+        return
+    return dict(act="repair", target="door" if re.search(r"(?i)\bdoor\b", text) else "")
+
+
 def request(text):
     return studiobuild.request(text) or short(text) or wish(text)
 
@@ -258,7 +290,7 @@ class Roblox:
         self.placed = []                        # the builds of studioplace.py that stand in a place, the newest last
 
     def whole(self, text, window):
-        return studio(window) and (self.asked(text) or {}).get("act") in ("build", "adjust", "wish", "change")
+        return studio(window) and (self.asked(text) or {}).get("act") in ("build", "adjust", "prove", "repair", "wish", "change")
 
     def asked(self, text):
         """What he wants here. A sentence about something that was just built is a change of that, also one no rule for new things would take."""
@@ -345,10 +377,12 @@ class Roblox:
             if not (h.order == h.goal or h.order.startswith(h.goal + " user: ")) or len(h.goal.split()) < 3:
                 raise pc.Trouble("Say in one sentence what to build.")
             data = self.asked(h.goal) or {}
+            if data.get("act") in ("repair", "fix", "error"):
+                raise pc.Trouble("Ask directly for the repair with Studio in front.")
             data = data if data.get("act") in ("build", "adjust", "change") else dict(act="wish")
         else:
             data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS
-            if not data or data["act"] in ("build", "adjust", "prove", "wish"):
+            if not data or data["act"] in ("build", "adjust", "prove", "repair", "wish"):
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
             if data["act"] in OWN and not OWN[data["act"]].search(h.order):
                 raise pc.Trouble("he did not ask for that")
