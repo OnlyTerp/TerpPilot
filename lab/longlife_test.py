@@ -168,6 +168,26 @@ class LongLife(unittest.TestCase):
             privacy.tidy(self.data, 30)
             self.assertEqual(receipts.read(session.logs), [])
 
+    def test_old_conversation_cannot_outlive_newer_confirmation(self):
+        session = app.Session.__new__(app.Session)
+        session.logs, session.file = self.data / "calls", None
+        session.mode, session.hush, session.secrets = "", False, []
+        session.logs.mkdir()
+        talk = session.logs / "talk.jsonl"
+        talk.write_text('{"kind":"said","text":"hi","at":1}\n', encoding="utf-8")
+        with patch.object(sent, "BOOK", sent.Book()), patch.object(session, "full"), patch.object(session, "room_for_log", side_effect=OSError):
+            session.log("hold", asked=1, what="Pay", job=True)
+            session.log("answer", asked=1, yes=True, how="voice")
+        with patch.object(time, "time", return_value=time.time() + 100 * 86400):
+            privacy.tidy(self.data, 0)  # disabled, or settings unreadable
+            self.assertTrue(talk.exists())
+            self.assertTrue(receipts.read(session.logs)[0]["yes"])
+            privacy.tidy(self.data, 180)
+            self.assertTrue(receipts.read(session.logs)[0]["yes"])
+            privacy.tidy(self.data, 30)
+            self.assertFalse(talk.exists())
+            self.assertEqual(receipts.read(session.logs), [])
+
     def test_idle_orders_wake_only_for_due_work(self):
         session = app.Session.__new__(app.Session)
         session.state, session.begun, session.pending = "idle", None, None

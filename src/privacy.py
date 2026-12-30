@@ -380,25 +380,31 @@ def when(line):
 
 def tidy(data, days):
     """The logs that are older than this many days go."""
-    n = 0
-    before = time.time() - max(ANSWER_DAYS, days) * 86400
-    for path in sorted(data.glob("calls/*.answers")):
-        try:
-            if path.stat().st_mtime < before:
-                path.unlink()
-                n += 1
-        except OSError:
-            pass                            # next cleanup
-    if not days:
-        return n
-    old = time.time() - days * 86400
+    if not days:                                # also when his settings could not be read
+        return 0
+    n, now = 0, time.time()
+    old = now - days * 86400
+    blocked = False
     for path in [*data.glob("calls/*.jsonl"), *data.glob("menus/*.json")]:
         try:
             if path.stat().st_mtime < old:
                 path.unlink()
                 n += 1
-        except OSError:                         # another program has it open; there is a next time
-            pass
+        except FileNotFoundError:
+            continue
+        except OSError:                         # an older conversation may still be there
+            blocked |= path.suffix == ".jsonl"
+    if not blocked:
+        before = now - max(ANSWER_DAYS, days) * 86400
+        for path in sorted(data.glob("calls/*.answers")):
+            try:
+                if path.stat().st_mtime < before:
+                    path.unlink()
+                    n += 1
+            except FileNotFoundError:
+                continue
+            except OSError:
+                break                           # try the oldest again before dropping newer answers
     return n + sum(cut(data / name, lambda x: when(x) >= old) for name in ("agents.jsonl", "agents.old.jsonl"))
 
 
