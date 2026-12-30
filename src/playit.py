@@ -517,10 +517,10 @@ class Playit:
                     return self.start(page, hit)
             if step.get("seen") or step.get("key") or "loop" in step or step.get("fetch") or step.get("lyrics") or "subs" in step:
                 raise Unsure("nothing here is called that")
-            name = name or step.get("it") and self.named()
-            if not name:
+            ours = not name and step.get("it") and self.named()
+            if not name and not ours:
                 raise Unsure("there is nothing to play here")
-            return self.find(page if page is not None and page.doc else None, name, on, bool(step.get("some")), bool(step.get("shown")))
+            return self.find(page if page is not None and page.doc else None, name or ours, on, bool(step.get("some")), bool(step.get("shown")), bool(ours))
         except (comtypes.COMError, ValueError):     # nobody knows how far it got
             raise Trouble("the page went away in the middle") from None
 
@@ -817,8 +817,22 @@ class Playit:
         self.outcome = f"{thing.title[:70]} is open. I cannot tell from here whether it plays."
         return bool(pressed)
 
-    def find(self, page, name, on, some, shown=False):
-        """Looks for it on the site he uses, and plays the best of what comes."""
+    def read_out(self, name, page):
+        """Is this name one that TerpPilot read out to him from a mail, a document or another page that is no player? A code or an address is never a song."""
+        if re.search(r"@|\d{4,}", re.sub(r"\b(?:19|20)\d\d\b", "", name)):
+            return True
+        public = lambda site: bool(site) and bool(MEDIA.search(site) or KNOWN.search(site))
+        texts = [t for _, site, t in self.host.terppilot.lately if not public(site)]
+        if page is not None and not public(host_of(page.url)):
+            texts.append(page.text)
+        want = " ".join(tokens(name.rpartition(" by ")[0] or name))
+        if any(f" {want} " in f" {' '.join(tokens(t))} " for t in texts):
+            return True
+        at = self.said[-1][2] if self.said else None
+        return " by " not in name and len(core(name)) > 3 and bool(at) and not public(at[0])
+
+    def find(self, page, name, on, some, shown=False, ours=False):
+        """Looks for it on the site he uses, and plays the best of what comes. ours: he only said "it", and this is what TerpPilot had named."""
         me, desk = self.host.terppilot, self.host.desktop
         site = (urlsplit(page.url).hostname or "").removeprefix("www.") if page is not None else ""
         app = str(getattr(self.window, "app", "")).casefold() == tunes.APP
@@ -827,7 +841,7 @@ class Playit:
             return music.serve(dict(do="play", what=name, on=on, **(dict(some=True) if some else {})), self.window)
         among = self.sought(page) if shown and page is not None else ""           # "the one by them", among what he has just searched for
         address = SEARCH[on] + quote(f"{among} {name}".strip(), safe="")
-        if me.lifted(name, me.spoken + " " + " ".join(self.sentences()), getattr(page, "text", "") or "", 6) and not self.host.approve(f'Look for "{words.shown(name)}" on {on.title()}'):
+        if (me.lifted(name, me.spoken + " " + " ".join(self.sentences()), getattr(page, "text", "") or "", 6) or ours and self.read_out(name, page)) and not self.host.approve(f'Look for "{words.shown(name)}" on {on.title()}'):
             raise No(f"look for it on {on.title()}")
         was, near = undo.spot(page) if page is not None else None, core(self.sought(page)) if page is not None and self.sought(page) and " by " not in name else ()
         there = desk.go(address, False, page)
