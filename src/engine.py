@@ -294,6 +294,57 @@ def scene_request(order):
     return start["scene"], order[start.end():]
 
 
+def scene_setting(order):
+    """'In Town.tscn change the sign text' names a node, not a file literal."""
+    scene, request = scene_request(order)
+    return scene and re.match(r"(?i)^(?:set|change|make|move|place|put|rename|hide|show|disable|enable) ", request)
+
+
+def scene_value(order):
+    """One explicit Inspector assignment, followed by zero or more replacements.
+    Do not salvage numbers from negatives, conditionals, or a second target.
+    """
+    scene, request = scene_request(order)
+    if not scene or len(request) > 500:
+        return None
+    number = r"-?(?:\d+(?:\.\d+)?|\.\d+)"
+    vector = rf"\(\s*{number}\s*,\s*{number}(?:\s*,\s*{number})?\s*\)"
+    first = re.match(rf"(?i)(?:(?:move|put|place) (?:the )?(?:[23]d )?([\w-]+) (?:to|at) (?:position )?({vector})"
+                     rf"|(?:set|change) (?:the )?([\w-]+)(?:['’]s)? ([\w ]+?) to ({vector}|{number}))(?=$|[.,!; ])", request)
+    if not first:
+        return None
+    node, prop = first[1] or first[3], first[4] or "position"
+    raw = first[2] or first[5]
+    value = [float(n) for n in re.findall(number, raw)] if raw.startswith("(") else float(raw)
+    rest = request[first.end():].strip(" ,.;!")
+    corrected = False
+    while rest:
+        part = re.match(rf"(?i)(?:(?:actually|no|wait|sorry)[, ]+)?(?:use|make|set|put|change|i meant?) "
+                        rf"(?:(?:it|that|the) )?(?:(height|[xyz]|{re.escape(prop)})(?:=| ))?(?:(?:to|at) )?"
+                        rf"({vector}|{number})(?: instead)?(?:,? same [xyz])?(?=$|[.,!; ])", rest)
+        if not part:
+            return None
+        key, raw = (part[1] or "").casefold(), part[2]
+        if raw.startswith("("):
+            updated = [float(n) for n in re.findall(number, raw)]
+            if not isinstance(value, list) or len(value) != len(updated) or key not in ("", prop.casefold()):
+                return None
+            value = updated
+        elif isinstance(value, list):
+            if key == "height" and len(value) == 3 and prop.casefold() == "position":
+                key = "y"
+            if key not in ("x", "y", "z") or "xyz".index(key) >= len(value):
+                return None
+            value["xyz".index(key)] = float(raw)
+        elif key in ("", prop.casefold()):
+            value = float(raw)
+        else:
+            return None
+        corrected = True
+        rest = rest[part.end():].strip(" ,.;!")
+    return scene, dict(act="set", on=node, of=prop, to=value), corrected
+
+
 def node_fix(order):
     scene, request = scene_request(order)
     if scene:
@@ -301,11 +352,27 @@ def node_fix(order):
     return NODE_FIX.fullmatch(request)
 
 
+def scene_constant(order):
+    """A named constant with a literal value, not a calculation or a second edit."""
+    scene, request = scene_request(order)
+    if not scene or len(request) > 400:
+        return None
+    number = r"-?(?:\d+(?:\.\d+)?|\.\d+)"
+    match = re.fullmatch(rf"(?i)(?:set|change) (?:the )?([a-z_]\w*) constant to ({number}) (?:using|in) ([\w-]+\.gd)"
+                         rf"(?:[ ,.;!]+(?:(?:actually|no|wait|sorry)[, ]+)?(?:use|make|set|change|i meant?) "
+                         rf"(?:(?:it|that) )?(?:to )?({number})(?: instead)?)*[.!]?", request)
+    if match:
+        return match[3], match[1], match[4] or match[2]
+    return None
+
+
 def scene_script(order):
     """A single named GDScript he explicitly asks to change for a named scene."""
     scene, request = scene_request(order)
     if not scene or len(request) > 400:
         return ""
+    if literal := scene_constant(order):
+        return literal[0]
     scripts = re.findall(r"(?i)(?<!\S)([\w-]+\.gd)\b", request)
     if len(scripts) != 1 or not re.search(r"(?i)\b(?:using|in|inspect) [\w-]+\.gd\b", request):
         return ""
@@ -449,6 +516,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
     def __init__(self, host):
         self.host, self.halt, self.kinds, self.last = host, False, {}, 0.0
         self.observed = None
+        self.pending = None
         self.building, self.it, self.first = None, [], None          # what "it" and "this" are, in the middle of a request with several parts
 
     # ---- where ------------------------------------------------------------------
@@ -500,7 +568,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if window is None or len(text) > 400:
             return None
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
-        if front and window.app.casefold().startswith("godot") and scene_script(text):
+        if front and window.app.casefold().startswith("godot") and (scene_script(text) or scene_setting(text)):
             return None                         # inspect the scene and its script together, not one literal in the .tscn
         if front and window.app.casefold().startswith("godot") and codepatch.script(text) and (e := self.at(window)) and e.ready():
             return dict(do="engine", act="edit", more=True)
@@ -637,7 +705,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return '{"do":"engine","act":"error"} reads the last errors of this engine from its own log, then look. {"do":"engine","act":"find","name":"player"} finds a file of the project.'
         order = getattr(self.host, "order", "") or self.host.asked
         request = say.steps(order) if order and len(order) <= 400 else None
-        if request and len(request) == 1 and (request[0].get("file") or request[0]["act"] in ("read", "uses", "find")) and not scene_script(order):
+        if request and len(request) == 1 and (request[0].get("file") or request[0]["act"] in ("read", "uses", "find")) and not (scene_script(order) or scene_setting(order)):
             return "For the saved Godot file, use this step without any add-on: " + json.dumps(dict(do="engine", **request[0])) + ". Then look."
         out = [self.STEPS]
         if e.ready():
@@ -664,7 +732,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return self.FREE
         scene, request = scene_request(order)
         if scene:
-            out.append(f'Work in {scene}: open it first, then use "current":true to test that scene, not the project.')
+            out.append(f'Work in {scene}: open it first. To test that scene use "current":true. To run the main project omit both current and scene; an edited component may not run on its own.')
+            if value := scene_value(self.direct_order()):
+                out.append("Use the final value only: " + json.dumps(value[1]) + ". After any correction save again and repeat the playtest. A live get does not verify disk or an earlier build.")
         elif order and COPY_SCENE.match(order.strip()) and re.search(r"(?i)\b(?:scene|tscn)\b", order):
             out.append('Read the saved source scene, then {"do":"engine","act":"duplicate_scene"} copies it to the new name from his request after approval and opens the copy. Only edit the copy, never the source. For a CanvasModulate use its color property with {"color":[r,g,b]}. Save and test the current scene.')
         if instance := NAMED_SCENE.match(request):
@@ -672,7 +742,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if node_fix(order):
             out.append('For this node path correction: run, error with "go":true to open the exact line, stop, then {"do":"engine","act":"repair"}. It verifies the debugger and asks him before changing the script. Never change an Inspector value instead.')
         elif script := scene_script(order):
-            out.append(f'Stop the game if running, open {script} and use {{"do":"engine","act":"edit"}} for the requested script change. This offers a checked replacement for approval. Save and test if approved.')
+            out.append(f'Open {scene}, read {script}, stop any playtest, then use {{"do":"engine","act":"edit"}}. This opens the attached script and offers a checked replacement for approval. Do not edit the input map to handle keys in code. Save and test if approved.')
         return "\n".join(out)
 
     def told(self, s):
@@ -696,7 +766,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             order = getattr(self.host, "order", "") or self.host.asked
             request = say.steps(order) if order and len(order) <= 400 else None
             if request and len(request) == 1 and request[0].get("file"):
-                raise pc.Unmatched("use the saved file step with its file name, not the Inspector")
+                scene, _ = scene_request(order)
+                if (not scene_setting(order) or scene_script(order) or not e.ready()
+                        or e.ask("look")["scene"] != "res://" + self.project_file(e, scene).relative_to(e.folder).as_posix()):
+                    raise pc.Unmatched("use the saved file step with its file name, not the Inspector")
         out = []
         self.it, self.first, self.now = [], e.ask("look")["chosen"] if len(some) > 1 and e.ready() else None, None
         if e.engine == "godot" and len(some) > 1:
@@ -1030,7 +1103,12 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             s.update(of=m[0], times=m[1])
             of = m[0]
         try:
-            on = self.which(s["on"], look, many=True) if s.get("on") else self.which("it", look, many=True)
+            if (look.get("truncated") and re.fullmatch(r"[\w-]+", s.get("on") or "")
+                    and not re.fullmatch(say.THIS, s["on"])):
+                # Never infer uniqueness from the first page of the tree.
+                on = [e.ask("exact", scene=look["scene"], name=s["on"])]
+            else:
+                on = self.which(s["on"], look, many=True) if s.get("on") else self.which("it", look, many=True)
         except Trouble:
             if s.get("on"):
                 raise
@@ -1135,7 +1213,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return to
         if kind == 20:
             if isinstance(to, list) and len(to) in (3, 4):
-                return to
+                return to if len(to) == 4 else [*to, now[3]]
             raise Trouble("say a colour for that")
         if kind == 24:                          # a file: a texture, a sound
             if p["name"] in ("material", "material_override"):
@@ -1220,9 +1298,39 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             raise Trouble("Select between one and 128 properties to edit")
         return changes, details
 
+    def direct_order(self):
+        """Pilot may have appended a spoken correction without broadening order."""
+        h = self.host
+        order, goal = getattr(h, "order", ""), getattr(h, "goal", "")
+        if order and (goal == order or (goal and goal.startswith(order + " ") and getattr(h.terppilot, "goal_split", 0))):
+            return goal
+        return order
+
+    def current_edit(self, e):
+        edit = self.pending
+        order = self.direct_order()
+        if edit and edit["editor"] == (e.pid, e.folder) and (order == edit["order"] or order.startswith(edit["order"] + " ")):
+            return edit
+        return None
+
     def change(self, e, steps):
         e = self.helped(e)
-        changes, details = self.plan_changes(e, steps, self.look(e))
+        look = self.look(e)
+        order = self.direct_order()
+        expected = scene_value(order)
+        previous = self.current_edit(e)
+        if expected and expected[2]:
+            scene, final, _ = expected
+            if (len(steps) != 1 or steps[0]["act"] != "set" or steps[0].get("file")
+                    or not look["scene"] or Path(look["scene"]).name.casefold() != scene.casefold()
+                    or not look.get("truncated") and len(self.named(final["on"], look, loose=False)) != 1):
+                raise pc.Unmatched("I need the named scene and a single target for that correction")
+            proposed, _ = self.plan_changes(e, steps, look)
+            changes, details = self.plan_changes(e, [final], look)
+            if len(changes) != 1 or proposed.keys() != changes.keys():
+                raise pc.Unmatched("The proposed edit does not match the corrected node and property")
+        else:
+            changes, details = self.plan_changes(e, steps, look)
         if len(changes) == 1:
             d = e.ask("set", **next(iter(changes.values())))
             results = [d]
@@ -1230,6 +1338,14 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             d = e.ask("change", changes=list(changes.values()))
             results = d["changes"]
         self.keep(e, d, "the Inspector changes")
+        resave = False
+        if order and look["scene"]:
+            same = previous and previous["scene"] == look["scene"]
+            resave = bool(same and previous["saved"] and previous["order"] != order and expected and expected[2])
+            checks = previous["checks"] if same else {}
+            checks.update(changes)
+            self.pending = dict(editor=(e.pid, e.folder), scene=look["scene"], order=order, checks=checks, saved=False,
+                                script=previous.get("script", "") if same else "")
         told = []
         for ((_, prop), (name, s, moved)), result in zip(details.items(), results, strict=True):
             what = flat(prop)
@@ -1244,6 +1360,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             else:
                 shown = (lambda v: figure(round(math.degrees(v), 1)) + " degrees") if prop == "rotation" and isinstance(result["now"], (int, float)) else figure
                 told.append(f"{name}: {what} is {shown(result['now'])}, it was {shown(result['was'])}.")
+        if resave:
+            told.append(self.do_save(e, {}))
+            if look.get("playing") == look["scene"]:
+                told.append(self.do_run(e, dict(current=True)))
         return " ".join(told)
 
     def do_set(self, e, s):
@@ -1681,7 +1801,29 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 if hashlib.sha256(raw).hexdigest() == stamp[-1]:
                     old[name] = (path, raw, stamp)
         # A helper from before scoped saves must not silently save the other tabs.
-        saved = self.ask(e, "save" if all_scenes else "save_scene")
+        edit = self.current_edit(e)
+        if edit and not all_scenes:
+            while True:
+                order = self.direct_order()
+                if order != edit["order"]:
+                    if not self.current_edit(e) or self.halt:
+                        raise Trouble("The request changed. I can't confirm saving the latest edit")
+                    edit["saved"] = False
+                    if edit.get("script") and scene_constant(order):
+                        self.edit(e, self.window)
+                    elif not edit.get("script") and (latest := scene_value(order)) and latest[2]:
+                        self.change(e, [latest[1]])
+                    else:
+                        raise Trouble("The request changed. I can't confirm saving the latest edit")
+                    edit = self.pending
+                saved = self.ask(e, "save_checked", scene=edit["scene"], checks=list(edit["checks"].values()), script=edit.get("script", ""))
+                if saved.get("scene") != edit["scene"] or not saved.get("verified"):
+                    raise Trouble("I could not verify the latest edit on disk")
+                if order == self.direct_order():
+                    edit["saved"] = True
+                    break
+        else:
+            saved = self.ask(e, "save" if all_scenes else "save_scene")
         if not all_scenes and not saved.get("scene"):
             raise Trouble("Godot did not confirm saving the current scene")
         names = saved.get("saved", {}) if all_scenes else {saved["scene"]: saved.get("sha", "")}
@@ -1824,6 +1966,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         return out
 
     def do_run(self, e, s):
+        edit = self.current_edit(e)
+        if edit and (not edit["saved"] or edit["order"] != self.direct_order()):
+            self.do_save(e, {})
         name = ""
         if s.get("scene"):
             scene = str(s["scene"])
@@ -1837,7 +1982,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if e.ready():
             if not e.ask("look")["main"] and not s.get("current") and not name:
                 raise Trouble("this project has no main scene yet. Say run this scene, or pick one in the project settings")
-            e.ask("run", 12, scene=name, current=bool(s.get("current")))
+            e.ask("run", 12, scene=name, current=bool(s.get("current")), checked=bool(edit))
         else:
             if name:
                 self.open_local(e, name, -1)
@@ -1941,6 +2086,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     def edit(self, e, window, repair=False):
         h = self.host
+        order = h.goal
         script = "" if repair else scene_script(h.goal)
         requested = node_fix(h.goal) if repair else script or codepatch.script(h.goal)
         if repair and not requested:
@@ -1953,6 +2099,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
         def guard():
             h.terppilot.check()
+            if h.goal != order or h.order != order:
+                raise Trouble("The request changed. I need a fresh review of the script")
             front = h.desktop.current()
             if (not front or front.at["pid"] != e.pid or front.at["window_id"] != window.at["window_id"]
                     or privacy.names.shut(front.at["window_id"]) or not e.ready()):
@@ -1984,12 +2132,27 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 if look["scene"] != scene or look["script"] != path or not any(n.get("script") == path for n in look["nodes"]):
                     raise pc.Unmatched("Open the named scene and its attached script first")
             reply = e.ask(act, still=lambda: self.halt, **data)
+            if act == "patch":
+                before = data["before"]
+                text = before["text"].replace(data["old"], data["new"], 1)
+                target = scene or e.ask("look")["scene"]
+                digest = hashlib.sha256(text.encode()).hexdigest()
+                pending = self.current_edit(e)
+                checks = pending["checks"] if pending and pending["scene"] == target else {}
+                self.pending = dict(editor=(e.pid, e.folder), scene=target, order=order, checks=checks, saved=False,
+                                    script=dict(file=before["file"], document=before["document"], digest=digest))
             if scene and act == "buffer" and reply.get("file") != path:
                 raise pc.Unmatched("The named script isn't open")
             return reply
 
         if script:
-            return codepatch.edit_script(h, guard, editor, linked_scene=scene)
+            previous = self.current_edit(e)
+            literal = scene_constant(order)
+            result = codepatch.edit_script(h, guard, editor, linked_scene=scene, literal=literal)
+            if (literal and previous and previous["saved"] and previous["order"] != order
+                    and previous.get("script") and previous["scene"] == scene and self.pending is not previous):
+                result += " " + self.do_save(e, {})
+            return result
         if not repair:
             return codepatch.edit_script(h, guard, editor)
 
@@ -2301,6 +2464,12 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             raise Trouble("I can export for Windows, Linux, macOS and the web. The rest needs its own tools and keys, in Godot's Export window")
         if self.building and self.building.is_alive():
             return Outcome("unsure", "I am still exporting the last one.")
+        edit = self.current_edit(e)
+        if edit:
+            self.do_save(e, {})
+            # A correction during the save replaces the pending edit. Pin
+            # the build to the version that actually passed disk readback.
+            edit = self.pending
         platform, end, template = PRESETS[to]
         name = re.search(r'(?m)^config/name="([^"]*)"', read(e.folder / "project.godot"))
         stem = re.sub(r"[^\w -]+", "", name[1] if name else "").strip() or e.folder.name
@@ -2356,7 +2525,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 r = subprocess.run([e.exe, "--headless", "--path", str(e.folder), "--export-release", called, str(out)], cwd=out.parent, shell=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, creationflags=NOWINDOW, stdin=subprocess.DEVNULL)
                 error = re.search(r"(?im)^[ \t]*(?:SCRIPT )?ERROR:[ \t]*(.*)$", r.stdout + "\n" + r.stderr)
                 after = stamp()
-                if not r.returncode and not error and after and after != before:
+                if edit and (self.pending is not edit or not edit["saved"] or self.direct_order() != edit["order"]):
+                    result["wrong"] = "the request changed during export. That build is out of date"
+                elif not r.returncode and not error and after and after != before:
                     size = sum(x.stat().st_size for x in out.parent.iterdir() if x.is_file() and x.stat().st_mtime >= began - 2) / 1e6
                     result["say"] = "Editor startup passed. Temporary export: " if comparing else f"Wrote {out.relative_to(e.folder).as_posix()} ({size:.0f} MB). "
                     if comparing or s.get("test") is True:

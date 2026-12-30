@@ -2,7 +2,7 @@
 
     python lab/engine_test.py
 """
-import io, json, os, re, sys, tempfile, threading, time, zipfile
+import io, json, os, random, re, sys, tempfile, threading, time, zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src")); sys.stdout.reconfigure(encoding="utf-8")
@@ -278,7 +278,7 @@ god.chosen = ["Player"]; check("a sentence with two parts stays whole, and one a
 # ---- the same, as a model writes it
 do = lambda **s: (past.begin(), E.serve(dict(s, do="engine"), front))[1]
 check("a model's names: wait_time, a node by its path, a list, a colour in numbers", do(act="set", of="wait_time", on="SpawnTimer", to=3) and val("SpawnTimer", "wait_time") == 3 and do(act="set", of="position", on="Door", to=[1, 2]) and val("Door", "position") == [1, 2]
-      and do(act="set", of="modulate", on="Door", to=dict(color=[1, 0, 0])) and val("Door", "modulate") == [1, 0, 0] and do(act="add", kind="Camera2D", to="Player", name="Cam") and "Player/Cam" in god.nodes)
+      and do(act="set", of="modulate", on="Door", to=dict(color=[1, 0, 0])) and val("Door", "modulate") == [1, 0, 0, 1] and do(act="add", kind="Camera2D", to="Player", name="Cam") and "Player/Cam" in god.nodes)
 was = val("Player", "jump_velocity"); do(act="set", of="jump_velocity", on="Player", plus=-50); check("a model's sum is taken as it stands", val("Player", "jump_velocity") == was - 50)
 check("a value of the wrong kind changes nothing", [x for x in (dict(of="speed", on="Player", to="fast"), dict(of="visible", on="Player", to=3), dict(of="position", on="Player", to=[1, 2, 3])) if not isinstance(tried(do, act="set", **x), pc.Trouble)] == [])
 # ---- nodes
@@ -421,6 +421,111 @@ w("scenes/sewer.scn", "binary scene")
 with patch.object(E, "games", side_effect=[[], [52]]), patch.object(god, "on_run", create=True, return_value=dict(playing=True)) as play:
     told = tried(do, act="run", scene="sewer")
     check("play a binary Godot scene by name", play.called and play.call_args.args[0]["scene"] == "res://scenes/sewer.scn", told)
+# A plan may already be on the way when the user corrects it. Use the same
+# live editor and an independent file for each save, without polling the mailbox.
+def corrections():
+    rng = random.Random(1849)
+    prop = P("position", [0, 0, 0], 9)
+    god.nodes["Tower"] = dict(kind="MeshInstance3D", v=dict(position=prop))
+    disk = ROOT / "saved.json"
+    failed = []
+    def request(act, *args, **data):
+        if act in ("save_scene", "save_checked"):
+            disk.write_text(json.dumps(prop["now"]))
+            while during:
+                revise(during.pop())
+            if corrupt:
+                disk.write_text("[0, 0, 0]")
+            return dict(scene="res://scenes/main.tscn", verified=json.loads(disk.read_text()) == prop["now"])
+        return getattr(god, "on_" + act)(data)
+    def revise(y):
+        host.order = host.goal = host.goal + f" Use height {y} instead."
+    def set_height(y):
+        do(act="set", on="Tower", of="position", to=[2, y, -3])
+    with patch.object(engine.Editor, "ask", side_effect=request):
+        corrupt = False
+        for _ in range(500):
+            first = rng.randrange(1, 1000)
+            host.order = host.goal = f"In main.tscn move the 3D Tower to position (2,{first},-3)."
+            before, during, after = [], [], []
+            for y in rng.sample(range(1001, 9000), rng.randint(1, 3)):
+                rng.choice((before, during, after)).append(y)
+            for y in before:
+                revise(y)
+            set_height(first)  # deliberately stale
+            do(act="save")
+            for y in after:
+                revise(y)
+                set_height(y)  # no second save in the plan
+            expected = [2, int(host.goal.rsplit("height ", 1)[1].split()[0]), -3]
+            if json.loads(disk.read_text()) != expected or prop["now"] != expected:
+                failed.append((host.goal, disk.read_text(), prop["now"]))
+        check("500 correction chains keep the last value live and on disk", not failed, (len(failed), failed[:1]))
+        host.goal = host.order = "In main.tscn move Tower to position (2,4,-3). Use height 6 instead."
+        set_height(4)
+        corrupt = True
+        check("a save acknowledgement is not a readback", isinstance(tried(do, act="save"), pc.Trouble))
+        corrupt = False
+        host.goal = host.order = "In main.tscn set Player's speed to 130. Actually make it 150 instead."
+        do(act="set", on="Player", of="speed", to=130)
+        check("a corrected scalar beats the first plan", val("Player", "speed") == 150)
+        host.goal = host.order = "In main.tscn move Tower to position (2,4,-3). Use height 6 instead."
+        told = tried(do, act="set", on="Player", of="speed", to=4)
+        check("a corrected position cannot be applied to a different target", isinstance(told, pc.Trouble) and val("Player", "speed") == 150)
+    del god.nodes["Tower"]
+    host.goal = host.order = ""
+corrections()
+
+source = "extends Node\nvar count := 5\nfunc reset():\n    count = 5\n"
+block = dict(first=3, last=4, new="func reset():\n    count = 0", say="Changed the reset value.")
+def proposal(**changes):
+    return engine.codepatch.proposal(source, json.dumps(block | changes), numbered=True)
+edit = proposal()
+check("a numbered script edit keeps the other 5 intact", isinstance(edit, tuple) and source.replace(edit[0], edit[1], 1) == source.replace("count = 5", "count = 0"), edit)
+check("a line range cannot reach outside the reviewed buffer", not proposal(first=0) and not proposal(last=6) and not proposal(first=True))
+check("no numbered edit outside the linked script flow", not engine.codepatch.proposal(source, json.dumps(block)))
+check("a scene setting is not a saved file literal", not E.quick("In main.tscn change the Player speed to 300.", front))
+check("an axis cannot apply to a different dimension", not engine.scene_value("In main.tscn move Player to (4,5). Use z 2 instead."))
+check("never turn a negative into a numeric correction", not engine.scene_value("In main.tscn move Player to (4,5). Don't use x 2 instead."))
+host.goal = host.order = "In main.tscn tint the Door blue."
+do(act="set", of="modulate", on="Door", to=dict(color=[1, 0, 0, .35]))
+do(act="set", of="modulate", on="Door", to=dict(color=[0, 0, 1]))
+check("a tint preserves alpha in the save comparison", E.pending["checks"]["Door", "modulate"]["to"] == [0, 0, 1, .35])
+nested = "func start():\n\tgo_home()\nfunc stop():\n\tif ready:\n\t\tgo_home()\n"
+edit = engine.codepatch.proposal(nested, json.dumps(dict(first=2, last=2, new="\tresume()", say="Changed startup.")), numbered=True)
+check("a whole line is not its deeper-indented suffix", isinstance(edit, tuple) and nested.replace(edit[0], edit[1], 1) == nested.replace("go_home()", "resume()", 1), edit)
+edit = engine.codepatch.proposal("reset()\nnext()\nreset()", json.dumps(dict(first=3, last=3, new="resume()", say="Changed startup.")), numbered=True)
+check("identical lines even at the start still need a choice", isinstance(edit, str) and "Which" in edit, edit)
+
+def script_corrections():
+    host.goal = host.order = "In main.tscn set the LIMIT constant to 15 using player.gd. Use 18 instead."
+    doc = dict(file="res://scripts/player.gd", text="extends Node\nconst LIMIT := 12 # units\n", document="56", line=2, selection="")
+    disk = ROOT / "reviewed.gd"
+    reviews = []
+    def editor(act, *args, **data):
+        if act == "buffer":
+            return doc.copy()
+        if act == "patch":
+            doc["text"] = doc["text"].replace(data["old"], data["new"], 1)
+            return {}
+        if act == "save_checked":
+            disk.write_text(doc["text"])
+            if len(reviews) == 1:
+                host.goal = host.order = host.order + " Actually make it 21 instead."
+            return dict(scene="res://scenes/main.tscn", verified=True)
+        return getattr(god, "on_" + act)(data)
+    with patch.object(engine.Editor, "ask", side_effect=editor), patch.object(engine.privacy.names, "shut", return_value=False), \
+            patch.object(host, "approve", side_effect=lambda title, detail: reviews.append(detail) or True):
+        told = tried(do, act="edit")
+        if not isinstance(told, pc.Trouble):
+            told = tried(do, act="save")
+        check("a script correction during save needs its own review and replaces the saved value", len(reviews) == 2 and disk.exists() and disk.read_text() == doc["text"] == "extends Node\nconst LIMIT := 21 # units\n", told)
+        host.goal = host.order = host.order + " Use 24 instead."
+        told = tried(do, act="edit")
+        check("a reviewed script correction after save persists without another save step", len(reviews) == 3 and disk.exists() and disk.read_text() == doc["text"] == "extends Node\nconst LIMIT := 24 # units\n", told)
+    host.goal = host.order = ""
+script_corrections()
+
 # ---- the helper itself
 raw = (ROOT / "project.godot").read_text(); engine.put(ROOT); engine.put(ROOT); now = (ROOT / "project.godot").read_text()
 check("switched on once, and the rest of the settings stays", now.count(engine.PLUGIN) == 1 and now.startswith(raw.rstrip()), now)
