@@ -981,7 +981,9 @@ def menu(window, path, row=None, check=lambda: None):
         while True:
             h, m, got = popped(.8 if row is None and len(said) == 1 else 3)        # the first from a bar: there is another way for those
             if not got:
-                if row is None and len(said) == 1 and not qt_thread:
+                # Only the opener was invoked. Never try another route if
+                # a Qt popup appeared but its contents couldn't be read.
+                if row is None and len(said) == 1 and (not qt_thread or not any(h not in before for h in tops(window.at["pid"]))):
                     return None
                 raise ValueError(f"no menu came up for {(row or {}).get('label') or said[-1]!r}")
             if not left:

@@ -16,7 +16,6 @@ import win32com.client.dynamic as late      # noqa: E402
 import deaf
 import knobs
 import native
-import physical
 from native import u, w
 
 KIND = "SALFRAME"
@@ -183,7 +182,7 @@ def quietly(hwnd, bring, do):
     if deaf.owner(u.GetForegroundWindow() or 0) == deaf.owner(hwnd):
         return do()                             # he is in there himself
     before = set(knobs.tops(deaf.owner(hwnd)))
-    with physical.Kept(hwnd), native.keep_focus(hwnd, bring) as focus:
+    with native.keep_focus(hwnd, bring) as focus:
         got = do()
         end = time.perf_counter() + .25
         while u.GetForegroundWindow() == focus.before and time.perf_counter() < end:

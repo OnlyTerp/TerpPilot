@@ -202,12 +202,58 @@ def way(path):
     return " > ".join(map(str, path))
 
 
-def choose(me, window, path, id=None, drops=False):
+def native_opener(window, label):
+    items = [row for row in window.rows.values() if row.get("role") == "MenuItem" and knobs.frame(row)
+             and knobs.flat(row.get("label")) == knobs.flat(label)]
+    return items[0] if len(items) == 1 else None
+
+
+def can_open(window, path):
+    return bool(native_opener(window, path[0]) or len(openers(window, path[0])) == 1 or shortcut(window, path))
+
+
+def shortcut(window, path):
+    """Only known, non-destructive bindings. Never execute a chord read out of a picture."""
+    if len(path) != 2:
+        return None
+    names = tuple(map(knobs.flat, path))
+    key = {("file", "new"): "ctrl+n", ("file", "open"): "ctrl+o", ("edit", "find"): "ctrl+f",
+           ("edit", "replace"): "ctrl+h", ("edit", "preferences"): "ctrl+p"}.get(names)
+    if not key:
+        return None
+    hwnd = window.at["window_id"]
+    if hit := chords.meant(hwnd, key):
+        return key if tuple(map(knobs.flat, hit[0])) == names and not u.GetMenuState(hit[3], hit[4], 0x400) & 3 else None
+    import deaf
+    app = deaf.name(hwnd).partition("|")[0]
+    if key in ("ctrl+n", "ctrl+o") and re.fullmatch(r"krita\.exe|gimp(?:-\d+\.\d+)?\.exe", app):
+        return key
+    if key == "ctrl+p" and app == "audacity.exe":
+        return key
+    return None
+
+
+def choose(me, window, path, id=None, drops=False, verify=None):
     """The whole path in one go. id: the word that opens it, or the thing whose right-click menu is meant. drops: it is a list that opens at a press. Gives what knobs.menu gives: [] when it was chosen, and the names when the path only led to a menu. A ValueError says what was in the menu instead."""
     import deaf
     hwnd, keys = window.at["window_id"], None
     path = [str(x) for x in path]
-    if id is None and path and (it := chords.read(path[0])) and (it[0] or re.fullmatch(r"f\d+", it[1]) or getattr(me, "popped", None) == (hwnd, path[0])):       # a menu that comes up by a shortcut, as Shift+A in Blender
+    opener = native_opener(window, path[0]) if verify else None
+    binding = shortcut(window, path) if verify else None
+    if binding and not me.risk(dict(do="key", keys=binding), window):
+        def chord(hand):
+            verify()
+            if shortcut(window, path) != binding:
+                raise ValueError("The menu shortcut changed.")
+            modifiers, code = chords.number(*chords.read(binding), hwnd)
+            hand.chord([chords.HELD[key][0] for key in modifiers] + [code])
+        r = deaf.lend(me, window, "keys", chord, keys=True)
+        if not r["ok"]:
+            raise ValueError(r["text"])
+        return []
+    if not verify and id is None and path and getattr(me, "popped", None) == (hwnd, path[0]) and (it := chords.read(path[0])):
+        if me.risk(dict(do="key", keys=path[0]), window):
+            raise ValueError("That shortcut needs to be approved separately.")
         keys = it
     if id is not None:
         if id not in (window.painted or {}):
@@ -220,8 +266,8 @@ def choose(me, window, path, id=None, drops=False):
         if rights:                              # the right-click menu first. In there is not what a list at that place has, and nothing was pressed then
             first = [(id, "right")] + [id] * (window.painted[id]["role"] != "Button")
     elif not keys:
-        first = openers(window, path[0])
-        if not first:
+        first = [None] if opener else openers(window, path[0])
+        if len(first) != 1:
             raise ValueError(f"there is no menu called {path[0]!r} to be seen, or several things are. Give the number of the word that opens it as id, with the path from there")
     result, reader, first = [], window.eyes, [None] if keys else first
 
@@ -239,7 +285,19 @@ def choose(me, window, path, id=None, drops=False):
             hand.chord([chords.HELD[key][0] for key in ("ctrl", "alt", "shift", "win") if key in modifiers] + [code])
         else:
             start, button = start if isinstance(start, tuple) else (start, "left")
-            at = place(window, start)
+            if verify:
+                verify()
+            if opener:
+                el = knobs.element(window, opener)
+                if not el or not el.CurrentIsEnabled or el.CurrentIsOffscreen or el.CurrentName != opener["label"]:
+                    raise ValueError("The menu bar changed.")
+                at = tuple(map(round, sight.middle(knobs.frame(opener))))
+            else:
+                if not window.sight.same_target(window, window.painted[start]):
+                    raise ValueError("That menu moved.")
+                at = place(window, start)
+            if why := native.unsafe_point(hwnd, *at):
+                raise ValueError(why)
             hand.move(*at, target=True)
             hand.pause(.09)                     # it lights up under the mouse, and that is not the menu
             before = whole(hwnd)
@@ -276,6 +334,9 @@ def choose(me, window, path, id=None, drops=False):
                     return False
                 raise ValueError(f"there is no single {path[n]!r} in {way(path[:n])}, so nothing was chosen. There is: " + ", ".join(name for name, _ in there[:FEW]))
             if flat(shorn(there[i][0])) != flat(path[n]) and flat(there[i][0]) != flat(path[n]):
+                if verify:
+                    escape(hand, n)
+                    raise ValueError("The menu entry didn't match exactly, so I didn't press it.")
                 wrote, path[n] = path[n], shorn(there[i][0])
                 if me.risk(dict(do="menu", path=path[:n + 1]), window) and not me.risk(dict(do="menu", path=path[:n] + [wrote]), window):       # nobody said yes to that
                     escape(hand, n)
@@ -284,12 +345,11 @@ def choose(me, window, path, id=None, drops=False):
             before = now
             hand.move(*there[i][1], target=True)
             hand.pause(.05)
-            hand.downs = 0
             if n + 1 < len(path):
                 lit = settle(hwnd, before, .5, hand.pause)      # some open what is behind an entry under the mouse, others want a press
                 if came(before, lit, box):
                     continue
-            hand.downs = 0                      # up to here only menus were opened, and they close by themselves: that can be done again
+            me.check()
             hand.click(*there[i][1])
         return True
 

@@ -152,6 +152,141 @@ def write(hwnd, change):
         pass
 
 
+def preferred(hwnd, control):
+    mine = kept().get(name(hwnd)) if path else None
+    return mine.get(control) if isinstance(mine, dict) else None
+
+
+def remember(hwnd, control, route):
+    """Only route and control kind, never words read from the window."""
+    if path and not name(hwnd).startswith("?|") and preferred(hwnd, control) != route:
+        write(hwnd, lambda mine: mine.update({control: route}))
+
+
+def ladder(hwnd, control, check, behind, menu, front):
+    """For repeat-safe actions only. None means that route did not dispatch.
+    A partial delivery, a moving picture or a lost target can never authorize another press."""
+    start = preferred(hwnd, control)
+    routes = (("behind", behind), ("menu", menu), ("front", front))
+    if start == "front":
+        routes = routes[2:]
+    elif start == "menu" and menu:
+        routes = routes[1:]
+    last = None
+    for route, send_one in routes:
+        if not send_one:
+            continue
+        check()
+        watch = Watch(hwnd)
+        if watch.before is None or watch.moves is None:
+            if last is None and route != "front":
+                return send_one()
+            return dict(ok=False, text="I lost the picture, so I stopped.", back=None, ms=0)
+        check()
+        result = send_one()
+        if result is None:
+            continue
+        last = result
+        if not result["ok"]:
+            if unsent(result):
+                continue
+            return result
+        if result.get("opened") or result.get("menu") or isinstance(result.get("back"), list) and result["back"]:
+            saw = True
+        else:
+            saw = watch.saw(.6)
+        if saw is True:
+            if route != "behind":
+                remember(hwnd, control, route)
+            return result
+        if saw is not False:
+            break
+    if last is None:
+        return None
+    return dict(last, ok=False, text="I couldn't see that take effect, so I stopped.", back=None)
+
+
+def choose(me, window, step, check, repeat):
+    """Try the window's own bar first. Never turn an uncertain menu choice into another command."""
+    hwnd, path = window.at["window_id"], step["path"]
+    def native_menu():
+        return me.knob(knobs.menu, window, path, window.rows.get(step.get("id")), check)
+    if (not repeat or not path or step.get("id") is not None or not window.eyes
+            or native.kind(hwnd).startswith((tk.KIND, "SAL")) or not available(hwnd)):
+        return native_menu()
+    identity = native.keep_focus.identity(hwnd)
+    def still():
+        check()
+        if (identity[1] != window.at.get("pid") or native.keep_focus.identity(hwnd) != identity
+                or not available(hwnd)):
+            raise ValueError("The window changed, so I stopped.")
+    def own_menu():
+        r = native_menu()
+        if r["ok"] and r["back"] is None:
+            return None
+        return r
+    def real():
+        import popup
+        if not popup.can_open(window, path):
+            return None
+        return me.knob(popup.choose, me, window, path, None, False, still)
+    result = ladder(hwnd, "menu", check, None, own_menu, real)
+    return result if result is not None else dict(ok=True, back=None, text="", ms=0)
+
+
+def available(hwnd):
+    import sent
+    return not gaming.closed(hwnd) and not sent.BOOK.shut(hwnd) and u.IsWindowEnabled(hwnd)
+
+
+def press(me, window, row, behind, check, painted=None):
+    """One stable, named control. A native menu is usable only with one exact command."""
+    hwnd, role = window.at["window_id"], row["role"]
+    label = knobs.bare(knobs.flat(row.get("label")))
+    if (not label or role not in ("Button", "TabItem", "MenuItem", "Text", "Word") or row.get("is_password")
+            or not painted and not knobs.frame(row) or native.kind(hwnd).startswith(("SAL", tk.KIND))
+            or not available(hwnd)):
+        return behind()
+    identity = native.keep_focus.identity(hwnd)
+    if not identity[1] or identity[1] != window.at.get("pid", identity[1]):
+        return dict(ok=False, text="The window changed.", ms=0)
+
+    def still():
+        check()
+        if native.keep_focus.identity(hwnd) != identity or not available(hwnd):
+            raise ValueError("The window changed, so I stopped.")
+        if painted:
+            same = window.sight.same_target(window, row)
+        else:
+            el = knobs.element(window, row)
+            same = el and el.CurrentIsEnabled and not el.CurrentIsOffscreen
+        if not same:
+            raise ValueError("The control changed, so I left it alone.")
+
+    def menu():
+        if not u.GetMenu(hwnd):
+            return None
+        paths = [p for p in knobs.commands(hwnd, 2000) if len(p) > 1 and knobs.flat(p[-1]) == label]
+        if len(paths) != 1 or me.risk(dict(do="menu", path=paths[0]), window):
+            return None
+        def choose():
+            still()
+            return knobs.bar(hwnd, paths[0], window, still)
+        r = me.knob(choose)
+        return r if not r["ok"] or r["back"] is not None else None
+
+    def real():
+        if painted:
+            args = painted
+        else:
+            l, t, r, b = knobs.frame(row)
+            x, y = corner(hwnd)
+            args = dict(x=(l + r) / 2 - x, y=(t + b) / 2 - y)
+        return front(me, window, "click", args, still)
+
+    return ladder(hwnd, ("paint:" if painted else "press:") + role, check, behind, menu, real) or dict(ok=False, text="I couldn't see that control clearly.", ms=0)
+
+
 # ---- did anything come of it -------------------------------------------------------
 class Watch:
     """The window's picture before, and whether it is another one afterwards."""
@@ -164,9 +299,9 @@ class Watch:
         self.moves = self.differs(self.before)          # what moves by itself says nothing
 
     def looks(self):
-        """Title, status bar and dialogs. Not where the cursor is: being told that it has the keyboard moves that."""
+        """Selections, title, status bar, clipboard sequence and dialogs. Never clipboard contents."""
         all_ = chords.looks(self.hwnd)
-        return all_[0], all_[4:]
+        return all_[0], all_[3:], u.GetClipboardSequenceNumber()
 
     def shot(self):
         import strokes
@@ -177,15 +312,16 @@ class Watch:
 
     def differs(self, old):
         now = self.shot()
-        return None if now is None or old is None or now.shape != old.shape else abs(now.astype("i2") - old).max(axis=2) > 24
+        import strokes
+        return None if now is None or old is None or now.shape != old.shape else strokes.changed(now, old, 24)
 
     def saw(self, wait=.4):
         def changed():
             if not u.IsWindow(self.hwnd) or self.looks() != self.was:
                 return True
             new = self.differs(self.before)
-            if new is None:                     # no picture before: it is minimised, or shows itself to nobody. Else it has another size now
-                return "hidden" if self.before is None else True
+            if new is None:
+                return "hidden"                 # a resize or lost capture isn't proof of delivery
             if self.moves is not None and self.moves.shape == new.shape:
                 if self.moves.mean() > .3:          # a video: there is no telling
                     return "moving"
@@ -376,8 +512,8 @@ def send(tool, args, check=lambda: None):
         chords.settled(hwnd)
 
 
-def quiet(check, wait=15):
-    """Until he is not typing and holds no mouse button: what he presses while another window is in front would go there. Moving the mouse is no harm."""
+def quiet(check, wait=15, mouse=False):
+    """A lent foreground window needs an idle pointer as well as released keys."""
     keys = [k for k in range(1, 255) if k not in (3, *chords.MODS)]
     down = lambda: any([native.since(k, "deaf", u.GetAsyncKeyState) for k in keys]) or any(u.GetAsyncKeyState(k) & 0x8000 for k in chords.MODS)      # all of them are asked, or an old press would count at the next look
     down()
@@ -385,22 +521,33 @@ def quiet(check, wait=15):
     while time.perf_counter() < since + .5:
         check()
         time.sleep(.03)
-        if down():
+        if down() or mouse and native.untouched() < .1:
             since = time.perf_counter()
             if since > begun + wait:
+                if mouse:
+                    raise ValueError("You're using the mouse or keyboard, so I'll leave it to you.")
                 raise ValueError("he is typing right now, and this program hears keys and presses only while it is in front, so nothing was sent. Try again when he stops")
+
+
+def idle(check):
+    """Before bringing up a window outside lend()."""
+    if native.untouched() < .5:
+        try:
+            quiet(check, 1.2, True)
+        except ValueError as e:
+            raise Trouble(str(e)) from e
 
 
 # ---- the way for one press ----------------------------------------------------------
 def lend(me, window, what, act, keys=False):
     """The window comes to the front, act(hand) has his real keyboard and mouse for a moment, and his window and his mouse are back straight after. Never while he types.
-    What he types in that moment is kept for his own window. keys: they go to the part under the pointer, so that is put there first. me: the planner."""
+    His input stops the action immediately. keys: put the pointer over the intended part first."""
     hwnd, mouse = window.at["window_id"], w.POINT()
 
     def go():
         if native.untouched() < .5:
             was = Watch(hwnd)
-            quiet(me.check)
+            quiet(me.check, 1.2, True)
             if was.saw(0) is True:                      # what he said yes to, or what was read, may be something else by now
                 raise ValueError("he was typing, and the window changed until he stopped, so nothing was sent. Look at it again")
         gaming.keys_free()
@@ -411,13 +558,15 @@ def lend(me, window, what, act, keys=False):
         own = itself(hwnd)
         u.GetCursorPos(c.byref(mouse))
         his, mine = (mouse.x, mouse.y), None
-        with physical.Kept(hwnd) as kept, native.keep_focus(hwnd, lambda **at: me.hands.call("bring_to_front", **at)) as focus:
+        with native.keep_focus(hwnd, lambda **at: me.hands.call("bring_to_front", **at)) as focus:
             me.check()                         # restoring the user's focus on exit is cleanup, not a new job effect
             up = me.hands.call("bring_to_front", **window.at)
             if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
                 raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
             me.check()
-            with physical.Session(hwnd, me.check, own=own, kept=kept) as hand:
+            with physical.Session(hwnd, me.check, own=own) as hand:
+                if hand.where() != his:
+                    raise ValueError("You moved the mouse, so I left it to you.")
                 try:
                     spot = None
                     if keys and own:
@@ -427,36 +576,18 @@ def lend(me, window, what, act, keys=False):
                         hand.move(*spot, target=True)
                         hand.pause(.05)
                     act(hand)
-                except physical.DeliveryError as e:
-                    if hand.backend.interrupted and not hand.downs and kept.thread:
-                        raise Disturbed(str(e)) from e
-                    raise
                 finally:
                     mine = hand.where()
-                    if mine != his and mine == hand.at:         # when he moved it himself, it stays where he has it
+                    if mine != his and mine == hand.at and not hand.backend.interrupted:
                         u.SetCursorPos(*his)
-        if kept.lost:
-            me.emit("note", text=f"{kept.lost} letter{'s' * (kept.lost > 1)} that you typed just now did not arrive.")
         me.focus_ms += focus.ms
         if not focus.back:
             me.emit("focus", lost=True)
 
-    def again():
-        for n in range(3):
-            try:
-                return go()
-            except Disturbed:                   # he was at his mouse or keyboard before anything was pressed: a moment later, then
-                if n == 2:
-                    raise ValueError("he uses his mouse or keyboard all the time, and this program hears presses only while it is in front, so nothing was sent. Tell him to pause for a moment") from None
-                quiet(me.check)
-    return outcome(me.knob(watched, hwnd, what, "front", again))
+    return outcome(me.knob(watched, hwnd, what, "front", go))
 
 
-class Disturbed(Exception):
-    """He used his mouse or keyboard before anything was pressed."""
-
-
-def front(me, window, tool, args):
+def front(me, window, tool, args, verify=None):
     """A real key or a real press, for a program that hears nothing else."""
     hwnd, press, progress, looks = window.at["window_id"], tool in ("click", "fill"), None, []
 
@@ -467,6 +598,8 @@ def front(me, window, tool, args):
         if own:
             import popup
         if press:
+            if verify:
+                verify()
             point = checked_point(hwnd, args)
             if not tk.on_top(hwnd, point) and not (own and hand.backend.ours(u.GetAncestor(u.WindowFromPoint(w.POINT(*point)), 2))):
                 raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")

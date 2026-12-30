@@ -83,11 +83,11 @@ def stop_all(hwnd=None):
 
 class Session:
     """One foreground target, with no focus stealing or automatic retry."""
-    def __init__(self, hwnd, check=lambda: None, backend=None, own=False, kept=None):
-        """own: menus and dialogs that this window opens as windows of their own still count as the target. kept: what he types is kept for his window meanwhile, see Kept, so a few letters stop nothing."""
+    def __init__(self, hwnd, check=lambda: None, backend=None, own=False):
+        """own: menus and dialogs opened by this window still count as the target."""
         self.hwnd, self.check = hwnd, check
         self.backend = backend or Windows(hwnd, own)
-        self.backend.kept, self.backend.used, self.downs = kept, lambda: self.downs > 0, 0         # downs: how many keys and buttons went down in here
+        self.backend.used, self.downs = lambda: self.downs > 0, 0
         self.lock, self.cancelled, self.closed = threading.RLock(), "", False
         self.held, self.progress, self.at = {}, None, None         # at: where the pointer was put last
         self.layout = self.backend.layout()
@@ -525,7 +525,7 @@ class Batch:
 
 class Windows:
     def __init__(self, hwnd, own=False):
-        self.hwnd, self.interrupted, self.own, self.kept, self.used = hwnd, "", own, None, lambda: False
+        self.hwnd, self.interrupted, self.own, self.used = hwnd, "", own, lambda: False
         self.above = None
         if own:
             import native
@@ -700,7 +700,7 @@ class Windows:
                                 return 1
                         else:
                             seen.set()
-                elif not (kind and self.kept and self.kept.takes(item)):
+                else:
                     self.interrupted = "you used the mouse or keyboard"
             return self.u.CallNextHookEx(None, code, message, address)
         callbacks = [self.proc(lambda n, m, p: observe(0, n, m, p)), self.proc(lambda n, m, p: observe(1, n, m, p))]
@@ -938,87 +938,6 @@ class Windows:
                     pass
             return (runtime,), full, min(len(head), len(full)), min(len(head) + len(selected), len(full))
         return read
-
-
-def by_hand(item):
-    """Did this key come from a keyboard, and not from a program?"""
-    return not item.flags & 0x10
-
-
-class Kept:
-    """While another window is in front for a moment, what he types is kept back, and his own window gets it in the same order once it is in front again. The step that runs hears of it and stops."""
-    MARK = 0x54505254
-    LONG = 2.5                      # seconds in which his letters may wait. Then the step that runs stops
-
-    def __init__(self, hwnd):
-        """hwnd: the window that is in front only for a moment."""
-        self.hwnd, self.held, self.downs, self.through, self.lost, self.since, self.thread = hwnd, [], set(), False, 0, 0, None
-        self.lock, self.ready, self.thread_id = threading.Lock(), threading.Event(), None
-        self.windows = Windows(hwnd, True)
-        self.u = self.windows.u
-
-    def __enter__(self):
-        self.his = self.u.GetForegroundWindow()
-        self.thread = None
-        if self.his and not self.windows.ours(self.his):        # in that window itself his keys are where they belong
-            self.thread = threading.Thread(target=self.hook, daemon=True)
-            self.thread.start()
-            self.ready.wait(1)
-        return self
-
-    def takes(self, item):
-        """Is this key only kept, so that nothing has to stop for it? Escape always stops."""
-        if not self.thread or not by_hand(item) or item.vk == 27:
-            return False
-        self.since = self.since or time.monotonic()
-        return time.monotonic() - self.since < self.LONG
-
-    def hook(self):
-        def see(code, message, address):
-            if code >= 0 and not self.through:
-                item = c.cast(address, c.POINTER(KeyboardHook)).contents
-                up = message in (0x101, 0x105)
-                if item.extra != self.MARK and by_hand(item):
-                    with self.lock:
-                        if not self.through and (self.held or not up and self.u.GetForegroundWindow() != self.his):
-                            if up and item.vk not in self.downs:        # it went down before: the window that saw that sees this
-                                return self.u.CallNextHookEx(None, code, message, address)
-                            (self.downs.discard if up else self.downs.add)(item.vk)
-                            self.held.append((1, item.vk, item.scan, 0, (2 if up else 0) | (1 if item.flags & 1 else 0)))
-                            return 1
-            return self.u.CallNextHookEx(None, code, message, address)
-        call = self.windows.proc(see)
-        hook = self.u.SetWindowsHookExW(13, call, self.windows.k.GetModuleHandleW(None), 0)
-        self.thread_id, message = self.windows.k.GetCurrentThreadId(), w.MSG()
-        self.u.PeekMessageW(c.byref(message), None, 0, 0, 0)
-        self.ready.set()
-        while hook and self.u.GetMessageW(c.byref(message), None, 0, 0) > 0:
-            pass
-        if hook:
-            self.u.UnhookWindowsHookEx(hook)
-
-    def __exit__(self, *_):
-        """Call it after his window is back."""
-        if not self.thread:
-            return False
-        end = time.monotonic() + 1
-        while self.held and self.u.GetForegroundWindow() != self.his and time.monotonic() < end:
-            time.sleep(.005)
-        while True:
-            with self.lock:
-                batch, self.held = self.held, []
-                if not batch:
-                    self.through = True
-                    break
-            if self.u.GetForegroundWindow() != self.his:        # he went somewhere else himself, or his window is gone: they are not for that one
-                self.lost += sum(not event[4] & 2 for event in batch)
-                continue
-            data = (Input * len(batch))(*(packet(event, self.MARK) for event in batch))
-            self.u.SendInput(len(batch), data, c.sizeof(Input))
-        if self.thread_id:
-            self.u.PostThreadMessageW(self.thread_id, 0x12, 0, 0)
-        self.thread.join(1)
-        return False
 
 
 def release_watch():

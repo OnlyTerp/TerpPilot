@@ -576,6 +576,15 @@ class Window(Fresh):
         if not r["ok"]:
             raise (Private if r.get("private") else Stop)("cannot read the window: " + r["text"][:200])
         d, self.old = r["data"], False
+        if not d.get("snapshot_id"):
+            if not self.eyes or not d.get("degraded"):
+                raise Stop("cannot read the window: it is busy and shows nothing yet")
+            # No token means no addressable elements, including leftovers from a prior read.
+            self.snapshot, self.rows, self.options, self.tree = None, {}, {}, ""
+            self.labels, self.text, self.stood, self.canvas = [], "", (), None
+            self.title, self.app = d.get("window_title", ""), d.get("app_name", "")
+            self.blind, self.read_out = True, False
+            return self
         self.snapshot, self.tree, all_ = d["snapshot_id"], d.get("tree_markdown", ""), d.get("elements", [])
         if native.kind(self.at["window_id"]).startswith("SAL"):
             import libre
@@ -614,11 +623,13 @@ class Window(Fresh):
         wait, since = PATIENCE.get(hwnd, (0, 0))
         r = ask(max(usual, wait))
         for _ in range(6):                      # a program that is loading, as Blender after another workspace was opened, gives an answer with nothing in it
-            if not r["ok"] or "snapshot_id" in r["data"]:
+            if not r["ok"] or r["data"].get("snapshot_id"):
                 break
+            if self.eyes and r["data"].get("degraded"):
+                return r                        # use the picture, never a partial tree without a token
             time.sleep(.4)
             r = ask(max(usual, wait))
-        if r["ok"] and "snapshot_id" not in r["data"]:
+        if r["ok"] and not r["data"].get("snapshot_id"):
             return dict(r, ok=False, text="it is busy and shows nothing yet")
         if late(r) and (wait or not since or time.monotonic() - since > CHANCE):
             if not wait:
@@ -3699,6 +3710,9 @@ class TerpPilot:
             listed = native.home(window.at["window_id"]) or window.at["window_id"]
             had_undo, stood_there = libre.trace(listed), set(knobs.tops(deaf.owner(listed)))
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
+        repeat = (do in ("click", "menu") and not (page or self.guest or what or keeps or approved or nearby or
+                  before_press or bare_point or step.get("careful") or listed or pair_ready)
+                  and not (consequential if do == "click" else any(acts(str(p)) for p in step["path"])))
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale
             # painted rows, a changed offer and indeterminate key delivery.
@@ -3711,7 +3725,14 @@ class TerpPilot:
         elif painted:
             self.into = do == "set"             # it is a box that is written into, so letters are no commands there
             try:
-                r = watch.press(window, row, step.get("value") if do == "set" else None, self.send)
+                def painted_press(w, tool, **args):
+                    how = deaf.way(w.at["window_id"], "mouse")
+                    if how == "front":
+                        return self.send(w, tool, **args)
+                    def behind():
+                        return self.knob(deaf.send, tool, args, self.check) if how else deaf.quiet_call(self, w, tool, args)
+                    return deaf.press(self, w, row, behind, lambda: check(final=True), args)
+                r = watch.press(window, row, step.get("value") if do == "set" else None, painted_press if repeat and do == "click" else self.send)
             finally:
                 self.into = False
             if bare_point:                      # keys that come after it belong to the part he pointed at
@@ -3775,13 +3796,14 @@ class TerpPilot:
             confirm_window()
             hwnd = window.at["window_id"]
             self.check()
-            pressed = native.press(hwnd, row, approved=approved) if approved else native.press(hwnd, row)
-            if pressed:
-                r = dict(ok=True, text="", ms=round(1000 * (time.perf_counter() - begun), 1))
-            else:
+            def behind():
+                pressed = native.press(hwnd, row, approved=approved) if approved else native.press(hwnd, row)
+                if pressed:
+                    return dict(ok=True, text="", ms=round(1000 * (time.perf_counter() - begun), 1))
                 confirm_window(changed=pressed is None)     # a dialog can arrive during the button label read
                 self.check()
-                r = deaf.quiet_call(self, window, "click", dict(window.at, element_token=f"{window.snapshot}:{step['id']}"))
+                return deaf.quiet_call(self, window, "click", dict(window.at, element_token=f"{window.snapshot}:{step['id']}"))
+            r = deaf.press(self, window, row, behind, lambda: check(final=True)) if repeat else behind()
         elif do == "set":
             had = str(row.get("value") or "") if step.get("add") else ""
             text = horizon.append_text(had, str(step["value"]))
@@ -3797,7 +3819,7 @@ class TerpPilot:
             if r["back"]:
                 self.led, self.offers = True, r["back"]
                 self.told.append("In that menu: " + ", ".join(p[-1] for p in r["back"]))
-        elif do == "menu" and (r := self.knob(knobs.menu, window, step["path"], window.rows.get(step.get("id")), self.check)) and (not r["ok"] or r["back"] is not None):
+        elif do == "menu" and (r := deaf.choose(self, window, step, self.check, repeat)) and (not r["ok"] or r["back"] is not None):
             if getattr(window, "took", False):
                 window.took = False
                 self.told.append(f"LibreOffice took {' > '.join(map(str, step['path']))}, and its window looks different since")
@@ -3816,6 +3838,7 @@ class TerpPilot:
             if native.kind(window.at["window_id"]) == tk.KIND:
                 raise tkmenu.Unconfirmed("I couldn't read that menu. Please show me the menu button again.")
             menus = {e.get("label") for e in window.rows.values() if e["role"] == "MenuItem"}
+            deaf.idle(self.check)
             self.check()
             with native.keep_focus(window.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) as focus:
                 self.check()
@@ -3825,12 +3848,7 @@ class TerpPilot:
                 if r["ok"] and len(step["path"]) == 1:      # opened a menu to see what is in it
                     self.offers = window.learn(step["path"], menus)
                     if not self.offers:
-                        # Some apps close a menu at once unless their window is active. Bring it forward for one read.
-                        self.check()
-                        self.hands.call("bring_to_front", **window.at)
-                        self.check()
-                        r = self.hands.call("invoke_menu", **window.at, path=step["path"])
-                        self.offers = window.learn(step["path"], menus)
+                        r = dict(r, ok=False, text="I couldn't read that menu, so I didn't press it again.")
             self.focus_ms += focus.ms
             if not focus.back:
                 self.emit("focus", lost=True)
