@@ -528,11 +528,9 @@ More: specific ids, per-item buttons, columns, skip.'''
         self.verb = [] if one["role"] in NAMED else [t for t in tokens(one["label"]) if all(t in tokens(x) for x in labels)]
         name = "" if one["role"] in NAMED else one["label"] if len(labels) == 1 else " ".join(self.verb)
         risky = any([self.asks(x["row"]) for x in items]) or any(map(self.heavy, then))
-        shared = one["role"] == "CheckBox" and bool(then)
-        if shared and (len(then) != 1 or any(x["row"]["role"] != "CheckBox" for x in items)):
-            raise Trouble("give the checkboxes and one shared button")
-        if shared and self.grows:
-            raise Trouble("I cannot see the requested number of items together")
+        # Pressed once for all of them, where all are in sight and each is a line of its own. Anything else goes one by one
+        lines = [flat(self.line(x)) for x in items] if len(then) == 1 and not self.grows and all(x["row"]["role"] == "CheckBox" for x in (dict(row=one), *items)) else []
+        shared = bool(lines) and all(lines) and len(set(lines)) == len(lines)
         strange = one["role"] not in NAMED and self.total - self.begun > MANY and any(effects.unknown(t) for t in labels)
         blind = [x["parts"] for x in items if x["parts"] == (x["row"]["label"],)]
         if len(set(blind)) < len(blind) and (shared or risky or not self.web):

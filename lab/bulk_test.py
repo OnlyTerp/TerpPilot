@@ -188,6 +188,9 @@ def batch(T):
     T.asked.clear()
     T.run("Archive the first three", dict(do="each", id=T.id(names[0]), most=3, then=[T.id("Archive")]))
     check("one example box, a count and a button number", T.log == [names] and T.r["status"] == "done" and len(T.asked) == 1 and "Archive" in T.asked[0][0], (T.log, T.asked, T.r))
+    T.js("S.draw('Archive','early')"); time.sleep(.2); T.asked.clear()
+    T.run("Archive the first ten", dict(do="each", id=T.id(names[0]), most=10, then=["Archive"]))
+    check("fewer on the page than he said: one by one, as far as they go, and no refusal", sorted(sum(T.log, [])) == sorted([*names, "Keep this one"]) and all(len(x) == 1 for x in T.log) and T.r["status"] == "done", (T.log, T.asked, T.r))
     do("empty", "Archive")
     check("the last three rows and the button vanish from the list", T.log == [names] and T.r["status"] == "done" and "all 3" in T.r["say"], (T.log, T.r))
     for mode in ("denied", "cleared"):
