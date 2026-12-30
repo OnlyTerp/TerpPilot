@@ -30,7 +30,7 @@ GRAMMAR = '''STEPS, what the player does:
   press E · hold LeftShift · release LeftShift · hold W · jump · jump twice (the second time in the air) · drop on X 15 (falls on it from 15 studs up) · fall 30 (from 30 studs up) · die · respawn (die and come back) · wait 5
   attack Boss 6 times (any step can be repeated like this)
   set Coins to 50 (only for a number that the game keeps for the player and that matters here)
-CHECKS, what is seen. X is the name you give to a thing, one word like Coin or ShopSign. Several of a kind are Coin1, Coin2, and Coin means all of them (after "touch Coin" the one he touched).
+CHECKS, what is seen. X is the name you give to a thing, one word like Coin or ShopSign. Several of a kind are Coin1, Coin2, and Coin means all of them (after "touch Coin" the one he touched). count counts things, not lines on a board.
   X.there is yes · X.gone is yes · X.count >= 2 · X.color is red · X.material is lava · X.text contains "Shop" · X.number is 30 (the first number written on it) · X.solid is no · X.glows is yes · X.sparks becomes yes (particles, fire, smoke)
   X.open is yes (he can get through) · X.moving is yes · X.turning is yes · X.size, X.height, X.width, X.transparency, X.health · X.distance falls (it comes closer to the player) · X.playing becomes yes (a sound in it)
   X.y > Y.y (higher than) · X.gap grows (each gap to the next one wider) · X.height grows (each one taller than the one before) · Compare only like this, never write sums
@@ -348,6 +348,8 @@ def read(line):
         if op == "stays":
             return row if want is None or str(want) in (f"{who}.{what}", "the same", "same", "unchanged") else [row | dict(op="is", want=want), row | dict(soft=True)]
         if op in ("rises", "falls"):
+            if re.search(r"(?i)\b(?:no|not)$|\bthan\b(?! -?[\d.])", str(want or "")):
+                raise ValueError(f'"{text}": write {who}.{what} stays, or a plain number: {op} by at least 5')
             if want is not None:
                 m = re.fullmatch(r"(?:by |above )?(at least |more than |over |about )?(-?[\d.]+)\b.*", str(want))
                 if not m:

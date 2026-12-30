@@ -1032,8 +1032,17 @@ local function rootOf(x)
     end
     return best, all
 end
+local function square(c)                         -- thousands of small turns bend a rotation, and a bent one runs away
+    local a, b = v3(c[4], c[7], c[10]), v3(c[5], c[8], c[11])
+    if math.abs(a:Dot(a) - 1) + math.abs(b:Dot(b) - 1) + math.abs(a:Dot(b)) < 1e-9 then return c end
+    a = a.Unit
+    b = (b - a * a:Dot(b)).Unit
+    local z = a:Cross(b)
+    return cf(c[1], c[2], c[3], a.X, b.X, z.X, a.Y, b.Y, z.Y, a.Z, b.Z, z.Z)
+end
 local function place(x, c)
     local d = D(x)
+    c = square(c)
     d.props.CFrame = c
     d.props.Position = nil
     if d.seen then d.seen.CFrame = nil end

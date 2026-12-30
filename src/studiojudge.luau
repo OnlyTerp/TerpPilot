@@ -66,8 +66,10 @@ local function box(x)                           -- middle and size
     end
     if x:IsA('Attachment') then return x.WorldPosition, Vector3.new(1, 1, 1) end
     local low, high
-    for _, p in partsOf(x) do
-        if p.Name ~= 'HumanoidRootPart' or p.Transparency < 1 then
+    local list, seen = partsOf(x), false
+    for _, p in list do if p.Transparency < 1 then seen = true end end
+    for _, p in list do
+        if p.Transparency < 1 or not seen then
             local c, h = p.Position, p.Size / 2
             local f = p.CFrame
             local r, u, l = f.RightVector, f.UpVector, f.LookVector
@@ -243,7 +245,18 @@ local mine = {
     deaths = function() return DEATHS end,
     sitting = function() return human() ~= nil and human().SeatPart ~= nil end,
     team = function() return if me.Team then me.Team.Name else 'none' end,
-    sparks = function() return me.Character ~= nil and sparks(me.Character) end,
+    sparks = function()                         -- on him, or at his feet
+        if not me.Character then return false end
+        if sparks(me.Character) then return true end
+        local r = body()
+        for _, p in workspace:GetDescendants() do
+            if p:IsA('ParticleEmitter') and r then
+                local at = p.Parent:IsA('Attachment') and p.Parent.WorldPosition or p.Parent:IsA('BasePart') and p.Parent.Position
+                if at and (at - r.Position).Magnitude < 7 and sparks(p) then return true end
+            end
+        end
+        return false
+    end,
     glows = function() return me.Character ~= nil and glows(me.Character) end,
     held = function() local t = me.Character and me.Character:FindFirstChildOfClass('Tool') return if t then t.Name else 'nothing' end,
     tools = function()
@@ -285,9 +298,9 @@ local fact = {
     moving = function(x)                        -- any piece of it counts
         if x:IsA('GuiObject') then return Vector3.new(x.AbsolutePosition.X, x.AbsolutePosition.Y, 0) / 10 end
         local list = partsOf(x)
-        if #list < 2 then return (box(x)) end
-        local sum = Vector3.zero
-        for i, p in list do sum += p.Position * (1 + i % 7 / 10) end
+        if #list == 0 then return (box(x)) end
+        local sum = Vector3.zero                -- swaying in its place is moving too
+        for i, p in list do sum += (p.Position + p.CFrame.LookVector * 2 + p.CFrame.UpVector * 3) * (1 + i % 7 / 10) end
         return sum / math.min(#list, 8)
     end, distance = function(x) local p = box(x) return p and body() and (p - body().Position).Magnitude end,
     color = paints, material = function(x) local list = {} for _, p in partsOf(x) do table.insert(list, p.Material.Name) end return table.concat(list, ' ') end,
@@ -333,6 +346,10 @@ local function read(who, what, picked)
     end
     if picked and #list > 1 or picked and #list == 0 then list = {picked} end
     if #list == 0 then
+        if what == 'value' or what == 'number' then     -- a number the game keeps for him, and no thing
+            local v = stat(who)
+            if v ~= nil then return {v} end
+        end
         if picked == nil and (what == 'there' or what == 'gone' or what == 'open') then return {what ~= 'there'} end
         return {'nothing'}
     end
