@@ -371,6 +371,9 @@ def backed(say, there):
     return len(said) > 1 and said <= {x.casefold() for x in whole(there)}
 
 
+READY_SECONDS = 4.0       # upper bound only while the intended control is disabled
+
+
 class Stop(Exception):
     """A step did not run. The message goes back to the brain once, then to the user."""
 
@@ -3145,7 +3148,7 @@ class TerpPilot:
             raise Stop(f"that control now says {now[step['id']][1]!r}" if step["id"] in now else "that control is gone")
         return dict(step, id=same[0])
 
-    def ready(self, step, window, meant, then=None, wait=.8, fresh=False):
+    def ready(self, step, window, meant, then=None, wait=READY_SECONDS, fresh=False):
         """The same, and a control that is off gets a moment to light up: "Create" does so after the name is typed, and what was read before that still says it is off."""
         now, end = self.still(step, window, meant, then, fresh), time.perf_counter() + wait
         while (window.rows.get(now["id"]) or {}).get("enabled") is False and time.perf_counter() < end:
@@ -3489,6 +3492,7 @@ class TerpPilot:
                 if fresh and row.get("label") not in fresh:
                     raise Stop(f"the menu {self.unfolded!r} is open now, and that number was chosen before it was. Pick from what is listed now")
             if row.get("enabled") is False and not (hasattr(window, "tap") and window.awake(row)):
+                self.check()
                 raise Stop(f"{row.get('label')!r} is disabled")
             if do != "menu":                    # before he is asked about something that cannot be pressed
                 self.behind(window, step["id"])
@@ -5047,10 +5051,18 @@ class TerpPilot:
                     press.arrived(window, False)
                     return expect
                 there = page and not self.guest and press.sent(window)      # then what an AI writes about an error is its answer
-                self.no, busy = press.complaint(window, "alert" if there else ""), busy or press.busy(window)
+                self.no = press.complaint(window, "alert" if there else "")
                 press.idle = not press.moved(window)
                 if self.no:
                     return missing
+                busy = press.busy(window) or busy
+                if press.working:       # a new heading can precede the contents, even when every check already holds
+                    self.check()
+                    if now - press.slow >= proof.RECEIPT:
+                        raise settled.Unsettled("unproven", "The app is still working. I couldn't confirm the result, so I didn't try again.")
+                    start = still = now
+                    wait_for_change(window, self.check)
+                    continue
                 sent = page and not lost and not self.guest and press.arrived(window, there)       # another program gets one answer, and nothing after it: there it waits as long as it can
                 right = [] if busy and not sent or lost else [x for x in expect if press.meant(x, window, self.goal)]
                 missing, press.right = [x for x in missing if x not in right], bool(right)
@@ -6114,6 +6126,8 @@ class TerpPilot:
                     if n == len(self.steps) > 0 and expect != tested and all(map(words_only, expect)) and self.window and self.window.at["window_id"] == at and not self.stuck and not (press and press.no):
                         if not self.shows(self.window, expect, first_look.get(self.window.at["window_id"])) and not self.no and not (press and press.idle and press.old):
                             return finish("done", say, proof=expect)
+            except settled.Unsettled as e:
+                return finish(e.status, str(e))
             except Halt:
                 return finish("stopped", "")
             missed, kept = lack if tries and tries[-1][1] == len(self.steps) else "", self.unsaved()
@@ -8050,6 +8064,8 @@ class TerpPilot:
                         missing = self.shows(self.window, expect, before) if expect and self.window else expect
                         if batch and (self.halted or self.gone()):
                             return finish("stopped", "")
+                    except settled.Unsettled as e:
+                        return finish(e.status, str(e))
                     except Halt:
                         return finish("stopped", "")
                     if closed or expect and not missing or not (closed := self.onward(desktop, .5 if not expect and CLOSES.match(tongue.en(goal)) else 0)):
@@ -8409,7 +8425,7 @@ class TerpPilot:
                 except Stop:
                     return False
             if truth.in_front(part, self.window, last, press):
-                return not (press and press.complaint(self.window, "few")) and not (hasattr(self.window, "url") and webstate.wrong(self.window))
+                return not (press and (press.complaint(self.window, "few") or press.progress(self.window))) and not (hasattr(self.window, "url") and webstate.wrong(self.window))
             if time.perf_counter() >= end:
                 return False
             time.sleep(.05)
@@ -9591,6 +9607,9 @@ class TerpPilot:
                     lines.put(("advice", (self.thought, "".join(raw))))
                     return
                 if not getattr(self.brain, "dropped", False):       # cut off in the middle, the last line is half a step
+                    if (not self.guest and getattr(self.brain, "warmed", None) and getattr(self.brain, "reads_ahead", False)
+                            and not getattr(lines, "reading", False) and not getattr(lines, "unwanted", False) and self.thought):
+                        self.emit("local_brain", first=self.thought["first"])
                     put(steps.end())
                     if not steps.all or any(str(s.get("do")).startswith("unreadable") for s in steps.all):
                         getattr(self.brain, "slipped", str)()
