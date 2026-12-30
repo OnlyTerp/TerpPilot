@@ -551,7 +551,7 @@ if not os.environ.get("TERPPILOT_LAB"): sys.exit("the rest runs through lab/asid
 import lab_chrome as lc
 from desk import Desk; from hands import Hands; from desktop import Desktop
 h = Hands("undolab"); h.call("set_agent_cursor_enabled", enabled=False); desk = Desk("undo"); chrome, hwnd = lc.start(h, (Path(__file__).parent / "undo.html").as_uri()); time.sleep(2)
-d = Desktop(h, only={desk.pid, chrome.pid}); d.opener = lc.tab; d.here = lambda url, current: lc.tab(url); d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
+d = Desktop(h, only={desk.pid, chrome.pid}); d.opener = lc.tab; d.here = lambda url, current, *_: lc.tab(url); d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
 S = Session(h, d); go = S.go; mine = next(x["window_id"] for x in d.windows() if x["pid"] == desk.pid); d.front = mine
 W = lambda: d.current().read(); at = lambda name, role=None: next(i for i, r in W().rows.items() if r.get("label") == name and r["role"] not in ("Text", role)); val = lambda name: next(r.get("value") or "" for r in W().rows.values() if r.get("label") == name and r["role"] != "Text")
 def hand(do, name, **k):              # he does it himself
