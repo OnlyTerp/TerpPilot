@@ -939,7 +939,7 @@ def agent_for(job, goal):
     return ''
 
 
-def hand_over(job, text, wish_):
+def hand_over(job, text, wish_, mends=False):
     """Lets the agent work in the folder. The words come back, the files are read from the disk."""
     loop, folder = job.loop, job.app.folder
     own = loop.home / f"job-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
@@ -987,7 +987,7 @@ def hand_over(job, text, wish_):
             good[n] = body
         except ValueError:
             continue
-    job.checks, job.said = good, first(work.answer)
+    job.checks, job.said = good, job.said if mends and job.said else first(work.answer)
     return job.slips()
 
 
@@ -1052,7 +1052,7 @@ def mend(job, faults, rounds=3, change='', before=None):
         anew = ' You had two tries with small edits. Now write the files that this is about whole, with <file>, and see that every id and name that one file uses is there in the other.' if n >= 2 else ''
         text = (f'What he wants, and what has to stay so: {title}\n' * bool(change) + 'This was seen when the app was used. Mend the cause of each point and change nothing else.' + anew + ' A check is only wrong itself when it looks for a text that the page rightly does not have.\n- ' + '\n- '.join(wrong[:9]))
         if job.agent:
-            wrong = hand_over(job, agent_text(job, f'{job.wish}\n\n{text}'), title)
+            wrong = hand_over(job, agent_text(job, f'{job.wish}\n\n{text}'), title, mends=True)
         if not job.agent:
             wrong = job.take(job.ask(f'{text}\n\n{files_text(job)}\n\n{EDITS}'), mends=True)
     if best is None:
@@ -1399,6 +1399,9 @@ def change(actor, app, goal, correction=None):
             if re.search(r'<use\s*/?>', reply) and not re.search(r'<(?:edit|file)\b', reply):
                 return None
             slips = job.take(reply)
+        if job.files == before and not slips and not wrong and job.checks == old_checks and not re.search(r'(?i)\b(?:already|nothing (?:to|needs?)|no change)\b', job.said):
+            text = f'You changed nothing, and he asks for a change: {goal}\nMake it now. If it is so already, say so and add a check that proves it.'
+            slips = hand_over(job, agent_text(job, text), goal) if job.agent else job.take(job.ask(f'{text}\n\n{EDITS}'))
         for _ in range(2):
             if not question or not slips:
                 break
@@ -1462,8 +1465,10 @@ def same(job, app, broken, dead, wrong):
     """Nothing was changed. Why, and what is true of it."""
     hidden = open_it(job, app)
     remember(job.host, app)
+    if broken and not wrong and job.said:
+        return 'unproven', f'{sentence(heard(job.said)) or "I changed nothing."} Besides: {sentence(trouble(broken[0]))}', job.calls
     if broken:
-        return 'unproven', f"I see that it is broken, and I did not find how to mend it: {sentence(broken[0][:220])}", job.calls
+        return 'unproven', f"I see that it is broken, and I did not find how to mend it: {sentence(trouble(broken[0]))}", job.calls
     if dead:
         return 'done', f'{app.name} was not running any more. I started it again, and its checks pass.', job.calls
     said = sentence(job.said)
