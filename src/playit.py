@@ -335,6 +335,9 @@ LOOPS = re.compile(rf"(?P<on>(?:loop {LOOP}|repeat (?:the|this|that) (?:whole )?
                    rf"|(?P<off>(?:stop|quit) (?:looping|repeating)(?: {LOOP})?|(?:turn|switch) (?:off (?:the )?(?:loop|loop mode|repeat|looping)|(?:the )?(?:loop|repeat|looping) off)|(?:loop|repeat) off|(?:don't|do not) (?:loop|repeat) {LOOP}(?: any ?more)?|un ?loop {LOOP}|take {LOOP} off (?:loop|repeat))")
 FETCH = re.compile(rf"(?:download (?:me )?{LOOP}|save (?:the|this|that) {KIND})(?: (?:to|on) (?:my|the|this) (?:pc|computer|laptop|disk|drive|desktop|downloads(?: folder)?))?(?: as (?:an? )?(?:mp3|mp4|video|file))?")
 LYRICS = re.compile(rf"(?:show|get|give|find|open|bring up|pull up|look up|search(?: up)?(?: for)?|google)(?: me| us)? (?:the |its |his |her |their )?lyrics(?: (?:to|of|for|from) {LOOP})?|i (?:want|need|wanna see|want to see) the lyrics(?: (?:to|of|for) {LOOP})?")
+SUBS = r"(?:the |some |any )?(?:subtitles?|subs|closed captions?|cc)"
+WRITTEN = re.compile(rf"(?P<on>(?:turn|switch|put) (?:on {SUBS}|{SUBS} on)|(?:enable|show|add|give) (?:me |us )?{SUBS}|(?:i )?(?:want|need) {SUBS})(?: (?:for|on|to|in) {LOOP})?|(?P<off>(?:turn|switch|take) (?:off {SUBS}|{SUBS} off)|(?:disable|hide|remove|get rid of) {SUBS})(?: (?:for|on|to|in|from) {LOOP})?")
+SUBTITLED = re.compile(r"(?i)(?:subtitles/)?closed captions\b.*|subtitles\b.*|untertitel\b.*|sous-titres\b.*|subt[i\u00ed]tulos\b.*|sottotitoli\b.*|legendas\b.*")
 TRIMMED = re.compile(r"(?i)^\(\d+\) |\s*[\[(][^\])]*\b(?:official|video|audio|visuali[sz]er|remaster(?:ed)?|lyrics?|hd|4k)\b[^\])]*[\])]|\s*[|\u2013-] (?:youtube(?: music)?|vimeo|dailymotion|twitch|spotify)$")
 REPEATS = re.compile(r"(?i)(?:(?:enable|disable|turn (?:on|off)) )?(?:repeat|loop|wiederholen|r\u00e9p\u00e9ter|repetir|ripeti)\b.*")
 
@@ -384,7 +387,7 @@ class Playit:
         text = clean(said)
         if m := LOOPS.fullmatch(text):
             return dict(do="playit", loop=not m["off"])
-        return dict(do="playit", fetch=True) if FETCH.fullmatch(text) else dict(do="playit", lyrics=True) if LYRICS.fullmatch(text) else None
+        return dict(do="playit", fetch=True) if FETCH.fullmatch(text) else dict(do="playit", lyrics=True) if LYRICS.fullmatch(text) else dict(do="playit", subs=not m["off"]) if (m := WRITTEN.fullmatch(text)) else None
 
     @staticmethod
     def whole(said):
@@ -472,13 +475,15 @@ class Playit:
                     return self.fetch(page)
                 if step.get("lyrics"):
                     return self.lyrics(page)
+                if "subs" in step:
+                    return self.subs(page, step["subs"] is not False)
                 here = not step.get("hunt") and (not on or HOSTS.get(on, "") == (urlsplit(page.url).hostname or "").removeprefix("www."))
                 if here and (hit := self.which(step, name, page, choice)):
                     if isinstance(hit, str):
                         self.outcome = hit
                         return None if hit != "ask" else self.ask()
                     return self.start(page, hit)
-            if step.get("seen") or step.get("key") or "loop" in step or step.get("fetch") or step.get("lyrics"):
+            if step.get("seen") or step.get("key") or "loop" in step or step.get("fetch") or step.get("lyrics") or "subs" in step:
                 raise Unsure("nothing here is called that")
             name = name or step.get("it") and self.named()
             if not name:
@@ -701,6 +706,26 @@ class Playit:
         page.click(row)
         undo.note(self.host, "other", "That download was started. Delete the file if you do not want it.")
         self.outcome = f"I pressed {row['label']}."
+
+    def subs(self, page, on):
+        """The player's own button for them. One that is not there, or does not say how it is set, is for the brain."""
+        row = next((r for r in page.body if r["role"] in ("Button", "CheckBox") and SUBTITLED.fullmatch(r["label"] or "")), None)
+        if not SHOWN_AT.search(page.url or "") or not row or not row.get("el"):
+            raise Unsure("the player shows no button for subtitles")
+        if re.search(r"(?i)unavailable", row["label"]):
+            self.outcome = "This video has no subtitles."
+            return
+        was = self.ticked(row["el"])
+        if was is None:
+            raise Unsure("the player does not say whether they are on")
+        if was == on:
+            self.outcome = f"The subtitles are {'on' if on else 'off'} already."
+            return
+        page.click(row)
+        if not self.until(lambda: self.ticked(row["el"]) == on, 1.5):
+            raise Trouble("the player did not take that")
+        self.outcome = f"The subtitles are {'on' if on else 'off'}."
+        undo.note(self.host, "sound", f"The subtitles are {'off' if on else 'on'} again.", lambda: self.subs(page.steady(), not on))
 
     def lyrics(self, page):
         """A search for the words of the song that plays. Only what the player shows goes into it: its title, and who it is by."""

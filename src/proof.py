@@ -485,6 +485,9 @@ class Press:
         """The address, when it is written another way than one would guess: "/notifications" is at "/i/notifications". The last word of the path has to be right."""
         if not self.picks or not self.went(window):
             return False
+        href, name, host = str(had.get("value") or ""), had.get("label") or "", lambda x: (urlsplit(x if "//" in x else "//" + x).hostname or "").removeprefix("www.")
+        if had["role"] == "Hyperlink" and len(want.strip("/ ")) > 3 and want.strip("/ ").casefold() in href.casefold() and host(href) == host(url) and len(plain(name)) > 2 and within(name, window.title):
+            return True                     # the link's own address, and the site has another one for the same page: "/@RickAstley" is at "/channel/UCuAX"
         want = urlsplit(want if "//" in want else "//" + want if re.match(r"[\w-]+(?:\.[\w-]+)+(?:/|$)", want) else want)
         got, parts = urlsplit(url), lambda *t: re.findall(r"[^\W_]+", unquote(" ".join(t)).casefold())
         path = parts(want.path, want.fragment)
