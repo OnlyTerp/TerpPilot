@@ -7,7 +7,7 @@ The stand-in (lab/office_stand.py) answers like Excel and Word do, through the s
 what office.py asks for, as Microsoft documents it.
 """
 from here import LAB, ROOT, SCRATCH
-import json, os, subprocess, sys, time, types
+import json, os, re, subprocess, sys, time, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import office, native, pc, undo, reflex
@@ -302,6 +302,41 @@ def text(d):
     check("a long text is told in parts", lambda: d.doc(add=long, at="end") and "of 6" in d.around() and len(d.around()) < 9000 and "Paragraph 20 " in d.doc(read=2) or d.around()[:300], 3000)
 
 
+def points_(d):
+    """A new point is a paragraph of its own in the list, and not a second line in the point before it."""
+    past = d.host.terppilot
+    d.app(lambda a: setattr(a.doc.Range(0, a.doc.Content.End - 1), "Text", "") if a.app == "Word" else a.change(a.everything(), "")); d.app(lambda a: a.style(a.whole(a.spread()[0]), "text"))
+    for t, s in (("Offer", "heading 1"), ("Dear Mrs. Novak,", "text"), ("Cut the hedge", "bullet"), ("Mow the lawn", "bullet"), ("Plant six roses", "bullet"), ("Kind regards", "text")): d.doc(add=t, at="end", **{"as": s})
+    def now(a): return [(a.words(a.whole(x)).strip("\r\x07"), (a.point(x) or (None,))[0], (a.point(x) or (0, 0, ""))[2]) for x in (a.spread()[i] for i in range(len(a.spread())))]
+    words = lambda: [x[0] for x in d.app(now)]; lists = lambda: [x[1] for x in d.app(now)]
+    first = ["Offer", "Dear Mrs. Novak,", "Cut the hedge", "Mow the lawn", "Plant six roses", "Kind regards"]
+    check("  the practice text", lambda: words() == first and len(set(lists()[2:5])) == 1 and lists()[2] and not lists()[5] or d.app(now))
+    past.goal = "add a point to the end of the list: trim the trees"; new = [*first[:5], "Trim the trees", first[5]]
+    own = lambda: words() == new and lists()[5] == lists()[4] and not lists()[6] or d.app(now)
+    check("the last point changed to itself, a line break and new words: a point of its own", lambda: d.doc(change="Plant six roses", to="Plant six roses\nTrim the trees") and own())
+    check("  and one undo takes it back", lambda: d.undo() and words() == first or d.app(now))
+    check("behind the last point: the next one, with its mark", lambda: d.doc(add="Trim the trees", after="Plant six roses") == "Added it as the next point of the list." and own()); d.undo()
+    check("a dash in the new words is no second mark", lambda: d.doc(add="- Trim the trees", after="Plant six roses") and own()); d.undo()
+    check("behind another point, but he said the end: it goes to the end", lambda: d.doc(add="Trim the trees", after="Cut the hedge") and own()); d.undo()
+    check("at the end of the text, but he said the list: it goes to the end of the list", lambda: d.doc(add="Trim the trees", at="end", **{"as": "bullet"}) and own()); d.undo()
+    check("the last point made longer is no new point", lambda: refuses(lambda: d.doc(change="Plant six roses", to="Plant six roses, trim the trees"), says="only make the point longer") is True and words() == first or d.app(now))
+    past.goal = "add a point under cut the hedge"
+    check("behind the first point, when he said so", lambda: d.doc(add="Sweep", after="Cut the hedge") and words()[2:5] == ["Cut the hedge", "Sweep", "Mow the lawn"] and len(set(lists()[2:6])) == 1 or d.app(now)); d.undo()
+    past.goal = "write that we come on Monday, after the list"
+    check("behind a paragraph that is in no list: a paragraph", lambda: "in no list" in d.doc(add="We come on Monday.", after="Dear Mrs. Novak,") and words()[2] == "We come on Monday." and not lists()[2] or d.app(now)); d.undo()
+    for t in ("Call", "Pay"): d.doc(add=t, at="end", **{"as": "number"})
+    past.goal = "add a point to the end of the list"
+    check("two lists: it is not guessed, and both ends are named", lambda: refuses(lambda: d.doc(add="Trim", at="start"), says="The lists end with") is True and refuses(lambda: d.doc(add="Trim", after="Kind regards"), says='"Plant six roses"; "Pay"'))
+    check("a numbered list goes on with its next number", lambda: d.doc(add="Sign", after="Pay") and d.app(now)[-1][0] == "Sign" and re.sub(r"\W", "", d.app(now)[-1][2]) == "3" or d.app(now)); d.undo()
+    def second_line(a, r, lines, deep=None): w = a.whole(r); w = a.doc.Range(w.Start, w.End - 1) if a.app == "Word" else w; w.InsertAfter("\v" + lines[0]) if a.app == "Word" else w.getText().insertString(w.getEnd(), "\n" + lines[0], False); return [r]
+    kind = d.app(lambda a: type(a)); real = kind.follow; kind.follow = second_line; had = words()
+    check("words that landed as a second line in the last point are no new point", lambda: refuses(lambda: d.doc(add="Trim the trees", after="Plant six roses"), says="paragraph of its own"))
+    kind.follow = real; check("  and they are taken out again", lambda: words() == had or d.app(now))
+    style = kind.style; kind.style = lambda *a: None
+    check("a heading that is none is not called done", lambda: refuses(lambda: d.doc(look={"as": "heading 2"}, on="Kind regards"), says="did not become") is True and refuses(lambda: d.doc(add="Terms", at="end", **{"as": "heading 1"}), says="did not become")); kind.style = style
+    past.goal = ""
+
+
 def reports(d):
     """One real Calc with mixed dates, an empty row, a second table and changes after calculation."""
     d.cells(sheet="Invoices")
@@ -348,7 +383,7 @@ def libre():
                 while e.hasMoreElements(): out.append(e.nextElement().ParaStyleName)
                 return out
             d.styles = lambda: d.app(styles); d.bold = lambda: d.app(lambda a: a.here().CharWeight > 100); d.typed = lambda t: d.app(lambda a: a.doc.getText().insertString(a.ctl.getViewCursor().getEnd(), t, False))
-            text(d)
+            text(d); points_(d)
     finally:
         me = psutil.Process(p.pid) if psutil.pid_exists(p.pid) else None
         for q in (me.children(recursive=True) + [me]) if me else []:
@@ -481,6 +516,7 @@ def microsoft():
                 d.styles = lambda: d.app(lambda a: [a.doc.Paragraphs(i + 1).Range.Style.NameLocal for i in range(a.doc.Paragraphs.Count)])
                 d.bold = lambda: d.app(lambda a: bool(a.here().Font.Bold)); d.typed = lambda t: d.app(lambda a: a.doc.Range(a.win.Selection.End, a.win.Selection.End).InsertAfter(t)) and None
             run(d)
+            if kind == "word": points_(d)
             if kind == "excel":
                 check("looks, with blue first", lambda: d.cells(look=dict(bold=True, fill="#ff8000", **{"as": "percent"}), at="C2:C4") and d.app(lambda a: (a.cells("C3").Font.Bold, a.cells("C3").Interior.Color, a.cells("C3").NumberFormat)) == (True, 0x0080FF, "0%"))
                 check("undo puts looks back, each cell its own", lambda: d.cells(look=dict(bold=False), at="C3") and d.cells(look=dict(bold=True), at="C2:C4") and d.undo() and d.app(lambda a: [a.cells(x).Font.Bold for x in ("C2", "C3", "C4")]) == [True, False, True] or d.app(lambda a: [a.cells(x).Font.Bold for x in ("C2", "C3", "C4")]))

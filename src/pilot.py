@@ -66,6 +66,7 @@ import pc
 import phrasing
 import spots
 import plain
+import points
 import privacy
 import proof
 import reflex
@@ -3227,6 +3228,8 @@ class TerpPilot:
                 raise His()
             if do == "set" and step.get("add") and str(row.get("value") or "").strip() and not hasattr(window, "tap") and knobs.rich(window, row):
                 raise Stop("nothing was changed: this box only takes all of its text anew, and the links, pictures and bold words in it would be lost. Click into it, press ctrl+end, then use type")
+            if do == "set":
+                step = self.as_point(step, window, row)
             if do == "click" and row["role"] == "ComboBox":
                 raise Stop("do not open a drop-down; use set with one of its options")
         page, has = hasattr(window, "tap"), lambda: getattr(window, "painted", None)        # has: something was found in its picture
@@ -3665,6 +3668,9 @@ class TerpPilot:
         elif do == "type":
             line = term.before if (term := getattr(window, "term", None)) else ""
             term = term or native.kind(window.at["window_id"]) == terminal.MINTTY
+            box = next((r for r in window.rows.values() if r.get("focused") and r["role"] in ("Edit", "Document")), None) if points.wanted(self.goal) and not term else None
+            if box and any(map(points.sign, points.lines(box.get("value")))) and not any(map(points.sign, points.lines(step["text"]))):
+                raise Stop('nothing was typed: those words would be no point of the list in that box. Use set on it with "add":true, or type a new line that begins with the mark of the list')
             if terminal_check:
                 terminal_check()
                 self.check()
@@ -4170,12 +4176,30 @@ class TerpPilot:
             step = dict(step, expect=[dict(x, value=inorder.put_right(x["value"], goal)) if isinstance(x, dict) and isinstance(x.get("value"), str) else x for x in step["expect"]])
         return step
 
+    def as_point(self, step, window, row):
+        """He wants a new point of a list, and this box holds one made of letters: the step with the list's own mark. One that would only make the last line longer is not done."""
+        if not points.wanted(self.goal) or row["role"] not in ("Edit", "Document") or not str(row.get("value") or "").strip():         # in an empty box there is no list
+            return step
+        page = hasattr(window, "tap")
+        had, value = str((window.all_of(row) if page else row.get("value")) or ""), str(step["value"])
+        if page and window.drawn(row):              # what that editor makes of it is seen in on_page
+            return step
+        try:
+            value = points.added(had, value, self.goal) if step.get("add") else value
+        except ValueError as e:
+            raise Stop(f"nothing was changed: {e}")
+        if why := points.amiss(had, had + value if step.get("add") else value, self.goal):
+            raise Stop(f"nothing was changed: {why}")
+        return dict(step, value=value)
+
     def pours(self, step, window):
         """May this text be typed while it is still being written? Not where typing alone can do something, and not for another program."""
         page = hasattr(window, "tap")
         box = window.rows.get(step.get("id")) if step["do"] == "set" else window.read().cursor() if page and not window.blind else None
         if secret(box, window):
             raise His()
+        if points.wanted(self.goal) and str((box or {}).get("value") or "").strip():         # whether it becomes a point of the list is seen before it is written
+            return False
         if self.guest or getattr(window, "painted", None) and (not box or box.get("seen")) or step["do"] == "set" and (not box or box["role"] not in ("Edit", "Document") or box.get("is_password") or box.get("enabled") is False):
             return False
         if step["do"] == "type" and (not page or window.blind) and not takes_lines(window):
@@ -4241,7 +4265,13 @@ class TerpPilot:
         flow = step.get(dict(set="value", type="text").get(do))
         if (watcher := getattr(self, "activity", None)) and watcher.ready:
             window.touched = lambda: watcher.mark(window.at["window_id"])[0]
+        point = do in ("set", "type") and points.wanted(self.goal) and (row or {}).get("role") in ("Edit", "Document") and not row.get("is_password") and str(row.get("value") or "").strip()
+        drawn, stood = (window.drawn(row), str(window.all_of(row) or "")) if point else ([], "")
         try:
+            if drawn and (do == "type" or step.get("add")):
+                window.ready_for_point(row, drawn, do == "set")
+                step = dict(step, do="type", text=" ".join(points.bare(x) for x in points.lines(step.get("value", step.get("text")))))
+                do = "type"
             if isinstance(flow, Flow):
                 def check():
                     self.check()
@@ -4283,6 +4313,8 @@ class TerpPilot:
                 window.chord(step["keys"])
             else:
                 raise Stop("this window has no menu bar; use the controls that are listed")
+            if drawn and len(window.drawn(row)) <= len(drawn) or point and not drawn and points.amiss(stood, str(window.all_of(row) or ""), self.goal):
+                raise Stop("the words stand there now, but not as a point of their own in the list. That is not what he asked for: take them out again, or tell him where they are")
             return dict(ok=True, ms=round(1000 * (time.perf_counter() - start), 1), text="")
         except (Stop, ValueError, knobs.COMError) as e:
             if getattr(e, "left", False):       # the brain is not asked: it would do the same again, or say that nothing was changed
@@ -7205,6 +7237,10 @@ class TerpPilot:
                 if not expect and self.window and not self.saves:
                     expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
+                if last == "doc" and self.served == len(self.steps):         # the text of a document is not in the window, and each of these steps has read back where its words stand
+                    wrote = [proof.flat(t) for s in self.steps if s["do"] == "doc" for t in (s.get("add"), s.get("to")) if isinstance(t, str)]
+                    says = lambda x: proof.flat(x.get("shows") if isinstance(x, dict) and set(x) <= {"shows"} else x if isinstance(x, str) else "")
+                    expect = [x for x in expect if not (says(x) and any(says(x) in t for t in wrote))]
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
                 if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
