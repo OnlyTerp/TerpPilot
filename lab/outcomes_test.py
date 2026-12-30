@@ -9,7 +9,7 @@ sys.path[:0] = [ROOT, str(TOP / "kit")]
 if sys.platform != "win32":
     import native
     native.k.GetUserDefaultUILanguage = lambda: 0x409
-import extras, host
+import extras, host, outcome
 from injection_test import Page, Rig
 
 bad = []
@@ -451,8 +451,19 @@ def titles():
     window.heard = lambda: []; check("in a terminal the bar proves nothing", not window.holds(dict(shows="brawl")))
 
 
+def known_already():
+    """80 of 100: Pixel Depot and Asset Harbor stood side by side, the brain looked for both names in the window in front, and he heard that it had failed."""
+    for proof, click in (("Windows says it is so", False), ("", False), ("Windows says it is so", True)):
+        part = Fake(DO={"beside"}, outcome="", serve=lambda s, w: outcome.Outcome("done", "", proof) if proof else None)
+        end = dict(do="done", expect=[dict(shows="Pixel Depot"), dict(shows="Asset Harbor")], say="Side by side.")
+        steps = [dict(do="beside", apps=["Pixel Depot", "Asset Harbor"]), *[dict(do="click", id=1)] * click, end, dict(do="fail", say="It did not work.")]
+        rig = Rig(Page(dict(label="Next")), steps, "put pixel depot and asset harbor side by side", parts=dict(beside=part))
+        check(f"what a part has proven is not looked for in one window{', unless something was clicked since' if click else '' if proof else ', and without a proof it is'}", (rig.reply["status"] == "done") == bool(proof and not click), rig.reply)
+
+
 no_ends_it()
 titles()
+known_already()
 failed_holds_it()
 unproven_holds_it()
 ordinary()

@@ -108,7 +108,9 @@ def came(me, step, window, result):
         return                                  # what could not go back is told by undo.py
     if result.status in ("unsure", "failed"):
         me.doubt = Doubt(step, window, outcome.ENDS[result.status], result.end()[1], len(me.steps), result)
-    elif result.done and me.doubt:
+    if result.done and result.proof not in (outcome.READ, outcome.NOTED, outcome.ENDED) and me.in_steps == 1:
+        me.proven = [*me.proven, "\n".join([result, *(x for v in step.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str))])]
+    if result.done and me.doubt:
         if me.doubt.name == name(step):
             me.doubt = None                     # this time it worked
         elif result and me.in_steps == 1 and len(result) < 200:
@@ -124,6 +126,12 @@ def ends(me, kind, same, shown=False):
         return None if d.passed(me.steps) else (d.status, " ".join([d.why, *d.since]))
     if me.idle and me.idle[0] == len(me.steps):
         return me.idle[1].end()                    # there was nothing to do, and that is what he hears instead of "Done"
+
+
+def known(me, expect):
+    """Does the brain only want to see what a part was told and has proven? Two windows were put side by side, and it looked for both names in the one in front: three times, and then he heard that it had failed.
+    Only while every step was one of a part: after a click the window has to show it."""
+    return bool(expect and me.proven) and me.served == len(me.steps) and all(isinstance(x, dict) and set(x) == {"shows"} and any(proof.stands_in(x["shows"], t) for t in me.proven) for x in expect)
 
 
 def received(me, step, result, pending):

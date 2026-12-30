@@ -1934,6 +1934,7 @@ def _explorer_search(window, step):
 
 class TerpPilot:
     waited = 0.0                        # seconds in which he was asked something, since this request began
+    proven = ()                         # what the parts of this request were told to do and have proven, in words, see settled.py
     doubt = idle = None                 # the step of this request that is not settled, see settled.py; the last one that had nothing to do
     inner = hazy = None                 # what a step inside the one that is going on gave back; the one of them that nobody could see the end of
     in_steps = 0                        # how many steps of parts are going on, one inside the other
@@ -4812,6 +4813,7 @@ class TerpPilot:
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
         self.doubt = self.idle = self.inner = self.hazy = None
+        self.proven = []
         self.in_steps = 0
         self.runs, self.run_warning = [], ""
         self.retry_run = getattr(self, "held_run", None) if not self.guest else None
@@ -7271,6 +7273,8 @@ class TerpPilot:
                     kind = "look"                       # he wants to be told something, and the brain has not seen yet what came back
             if kind == "checked" and not trouble and not (game or mode or batch) and self.in_front(goal, wait=1.5 if truth.sought(tongue.en(goal)) in (["homepage"], ["home"]) else .6):
                 return finish("done", ending.get("say", ""), proof=["in front"])          # whatever the brain would like to see besides
+            if kind == "checked" and not trouble and not (game or mode or batch) and settled.known(self, expect) and not self.honest():
+                return finish("done", ending.get("say", ""), proof=["read back"])
             if kind == "checked" and not trouble:
                 here, closed = self.window, ""
                 while True:
