@@ -3299,6 +3299,37 @@ def editor_helper_needs_a_yes():
 
 
 TESTS += (editor_helper_needs_a_yes,)
+
+def form_action_waits_for_its_own_yes():
+    import formfill, pilot, settled
+    from unittest.mock import patch
+    with patch.object(formfill.gaming, "closed", return_value=None), patch.object(formfill.handover, "above", return_value=False):
+        for label in ("Send", "Submit", "Pay", "Sign"):
+            cards, presses = [], []
+            window = Fake(app="Office", title="Order", at=dict(window_id=5, pid=3), labels=[], snapshot=1,
+                          rows={1: dict(role="Edit", label="City", value="Bath"), 2: dict(role="Button", label=label)})
+            window.read = lambda: window
+            host = Fake(terppilot=Fake(check=lambda: None, waited=0), private=lambda: None, hands=Fake(call=lambda *a, **kw: presses.append(a)),
+                        approve=lambda what, chosen, many: cards.append((what, many)) or False)
+            fields = formfill.Fields(host)
+            host.asked = "fill this form with City: Bath"
+            try:
+                fields.serve(fields.quick(host.asked.lower(), window), window)
+            except settled.Unsettled as e:
+                if e.status != "answer":
+                    return False
+            host.asked = label.lower() + " this form"
+            try:
+                fields.serve(fields.quick(host.asked, window), window)
+            except pilot.No:
+                if presses or len(cards) != 1 or label not in cards[0][0] or "City: Bath" not in str(cards[0][1]) or fields.quick(host.asked, window):
+                    return False
+            else:
+                return False
+    return True
+
+
+TESTS += (form_action_waits_for_its_own_yes,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)

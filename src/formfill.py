@@ -7,7 +7,7 @@ it says one field after the other, and what he says is the answer.
     Walk      the way through the whole form. It takes over his words the way count.py does, until the last field, "done" or "stop"
 
 Whatever fills in or ticks goes through TerpPilot.act, which asks him about the same things as ever, and is read back. No model is asked.
-A form is never sent from here: that stays a request of its own, with its question. Boxes for passwords, cards and codes are his: they are named, and nothing in them is read, said or filled in.
+Sending a draft stays a request of its own, with its question. Boxes for passwords, cards and codes are his: they are named, and nothing in them is read, said or filled in.
 """
 import queue
 import re
@@ -17,6 +17,7 @@ from types import SimpleNamespace as Bag
 
 import access
 import count
+import formdata
 import gaming
 import handover
 import horizon
@@ -25,6 +26,7 @@ import plain
 import pointing
 import privacy
 import reflex
+import settled
 import small
 import speech
 import tongue
@@ -168,6 +170,7 @@ class Form:
         except Stop as e:
             raise Trouble(str(e))
         rows = self.whole()
+        self.spins = [r for r in rows if r["role"] == "Spinner" and place(r)] if self.page else []
         self.texts = [r for r in (self.window.body if self.page else rows) if r["role"] == "Text" and r.get("label") and place(r)]
         self.all = self.fields(rows)
         # A replacement list can reuse every id, even that of its first tick box.
@@ -238,7 +241,7 @@ class Form:
 
     def mine(self, r, name):
         """Is this one for him alone: a password, a code, the number of a card, or the proof that he is human?"""
-        return r["role"] in ("Edit", "Spinner", "ComboBox") and (bool(r.get("is_password")) or secret(dict(r, label=name, role="Edit"), self.window) or bool(privacy.BOX.search(f"{name} {r.get('hint') or ''}")) or bool(ALONE.search(name)) or bool(CARD.search(r.get("hint") or "")) or bool(handover.CARD.search(name)) and self.paying) or \
+        return formdata.personal(r, name) or r["role"] in ("Edit", "Spinner", "ComboBox") and (secret(dict(r, label=name, role="Edit"), self.window) or bool(ALONE.search(name)) or bool(CARD.search(r.get("hint") or "")) or bool(handover.CARD.search(name)) and self.paying) or \
             bool(hasattr(self.window, "his") and self.window.his(dict(r, label=r.get("label") or "")))
 
     @staticmethod
@@ -309,6 +312,10 @@ class Form:
             return {True: "ticked", False: "not ticked", None: "partly ticked", "unknown": "state unknown"}[self.ticked(f)]
         if f.kind == "choice":
             return next((words.shown(r.get("label")) for r in f.rows if r.get("selected")), "")
+        if self.spins and f.row["role"] == "Edit" and place(f.row):
+            import knobs
+            if (value := knobs.says(self.window, f.row, self.spins)) is not None:
+                return value
         now = self.window.value_of(f.row) if self.page and f.row.get("el") is not None else f.row.get("value")
         now = words.shown(now)
         return "" if f.kind == "list" and NONE_YET.fullmatch(now) else now
@@ -514,12 +521,155 @@ def spoken(text, f):
 
 
 # ---- one request at a time ----------------------------------------------------------
+DRAFT = re.compile(r"(?i)(?:please )?fill (?:in |out )?(?:this(?: form)?|the form)(?: in| out)? (like last time|(?:from|using|with) .+)")
+REPEAT = re.compile(r"(?:do )?the same for these (\d{1,3}) (?:customers|people|rows|clients)(?: in the (?:open )?sheet)?")
+LAST = {"submit this form": "Submit", "send this form": "Send", "sign this form": "Sign", "pay this form": "Pay", "next form page": "Next"}
+MEMORY = {"turn on form memory": "enable", "forget my saved forms": "forget", "turn off form memory": "forget"}
+
+
+class Request(dict):
+    """Only made for his own local words. No values in steps, logs or a planner's reply."""
+
+    def __init__(self, act, window, arg="", review=None):
+        super().__init__(do="field", act=act)
+        self.target, self.arg, self.review = horizon.target(window), arg, review
+
+
+def snapshot(form):
+    return tuple((f.key, f.kind, f.name, f.his, f.row.get("hint"), f.row.get("automation_id"), form.required(f),
+                  form.value(f), form.empty(f) if f.his else False, form.fault(f)) for f in form.all)
+
+
+class Draft:
+    """One draft in memory, bound to its page. Every further action uses a fresh read."""
+
+    def __init__(self, form, host, values, again=False, earlier=()):
+        self.target = horizon.target(form.window)
+        self.title = None if form.page else getattr(form.window, "title", "")
+        self.identity = formdata.identity(form)
+        self.last = formdata.previous(host, self.identity)
+        self.again, self.earlier = again, earlier
+        self.values = {k: (v, "last time") for k, v in self.last.items()} if again else values
+        self.wrote = {}
+        self.expires = 0
+
+    def here(self, form):
+        return self.target == horizon.target(form.window) and (form.page or self.title == getattr(form.window, "title", ""))
+
+    def check(self, form):
+        if not self.here(form) or self.expires <= time.monotonic() or self.page != snapshot(form):
+            raise Trouble("the page or the draft changed; review it again first")
+
+    def fill(self, fields, form):
+        from collections import Counter
+        host = fields.host
+        if self.again and not self.values:
+            raise Trouble("no saved values for this form; form memory is off unless you turn it on")
+        # A choice may expose more fields. A reset, on the other hand, is not permission to type again.
+        while True:
+            if not self.here(form):
+                raise Trouble("another page is showing; I stopped")
+            counts = Counter(formdata.key(f.name) for f in form.all)
+            for f in form.all:
+                k = formdata.key(f.name)
+                if not k or counts[k] != 1 or k in self.wrote or f.his or not form.empty(f):
+                    continue
+                raw, source = self.values.get(k, ("", ""))
+                if value := formdata.normalized(form, f, raw):
+                    if len(self.wrote) >= 100:
+                        raise Trouble("too many fields for one draft")
+                    put(host, form, f, value)
+                    self.wrote[k] = value, source
+                    break
+            else:
+                break
+        form.read()
+        if not self.here(form):
+            raise Trouble("the page changed before I could read it back")
+        lines, missing, kept = [], [], {}
+        counts = Counter(formdata.key(f.name) for f in form.all)
+        for f in form.all:
+            k, name = formdata.key(f.name), f.name or "unnamed field"
+            if f.his or f.kind == "tick":
+                lines.append(f"{name}: yours only" if f.his else f"{name}: {form.value(f)} (on the form)")
+                continue
+            value, source = form.value(f), "on the form"
+            if k in self.wrote and counts[k] == 1 and self.wrote[k][0] == value and not form.fault(f):
+                kept[k], source = self.wrote[k]
+            if not value or form.fault(f):
+                missing.append(name)
+                continue
+            change = ("; changed" if value != self.last[k] else "; same") + " since last time" if k in self.last else "; no previous value"
+            lines.append(f"{name}: {value} ({source}{change})")
+        lost = self.wrote.keys() - kept.keys()
+        if lost:
+            names = [next((f.name for f in form.all if formdata.key(f.name) == k), k) for k in sorted(lost)]
+            raise settled.Unsettled("unproven", f"Draft not sent. Check {many(names)}: the form did not keep what I entered.")
+        self.lines = [*self.earlier, *lines]
+        self.missing, self.page = missing, snapshot(form)
+        self.expires = time.monotonic() + FRESH
+        fields.review = self
+        formdata.remember(host, self.identity, kept)
+        said = "Draft, not sent. " + ". ".join(self.lines)
+        if missing:
+            host.terppilot.open = True
+            raise settled.Unsettled("ask", f"{said}. What should go in {many(missing)}? Give each name and value.")
+        raise settled.Unsettled("answer", said)
+
+    def press(self, fields, form, label):
+        import bulk
+        import sentproof
+        self.check(form)
+        if self.missing or form.faults()[1] or any(form.required(f) and form.empty(f) for f in form.all):
+            raise Trouble("there are still empty or invalid fields; check the form first")
+        b = bulk.Bulk(fields.host)
+        b.terppilot, b.window, b.web = fields.host.terppilot, form.window, form.page
+        b.where = b.place()
+        if form.page and sentproof.outward(form.window.url, label):
+            raise Trouble("use the mail or chat command for that")
+        hits = [r for r in b.buttons(label) if r["role"] == "Button"]
+        if len(hits) != 1:
+            raise Trouble(f"I need exactly one {label} button")
+        button, = hits
+        b.ask(f'Press "{button["label"]}" on this form', self.lines)
+        before = b.bring(button)
+
+        def before_press(rows, spot):
+            b.here(rows)
+            now = b.now(button, rows)
+            if not now or now["role"] != "Button" or now.get("enabled") is False or now["label"] != button["label"] or now.get("hint") != button.get("hint") or spot is not None and form.window.point(now) != spot:
+                raise Trouble("the button changed; I stopped")
+            self.check(form.read())
+            b.terppilot.check()
+
+        b.tap(button, before_press)
+        if label == "Next":
+            from urllib.parse import urlsplit
+            end = time.monotonic() + 3
+            old = [(p[1], p[2]) for p in self.page]
+            while time.monotonic() < end:
+                b.terppilot.check()
+                time.sleep(.08)
+                form.read()
+                target = horizon.target(form.window)
+                origin = lambda url: urlsplit(url)[:2]
+                if self.target[:3] != target[:3] or self.target[4] != target[4] or origin(self.target[3]) != origin(target[3]):
+                    break
+                if form.all and old != [(f.kind, f.name) for f in form.all] and not form.faults()[1]:
+                    return Draft(form, fields.host, self.values, self.again, self.lines).fill(fields, form)
+            raise settled.Unsettled("unproven", "I could not verify the next page. Check it before continuing.")
+        if why := b.saved([], dict(parts=(), row=button), before):
+            raise settled.Unsettled("unproven", f"I pressed {label} once but cannot confirm it: {why}. Check before trying again.")
+        return f"The page confirmed {label}."
+
+
 class Fields:
     DO, PROMPT = {"field"}, ""          # said in a few ways, and none of them needs a model. The planner is told of the way through a form in around
     outcome = ""
 
     def __init__(self, host):
         self.host, self.walk, self.here, self.offered, self.mine = host, Walk(host, self), None, (0.0, 0, None, []), False
+        self.review = None
         # here: the field he was brought to last, and which one had the keyboard then. offered: when and where he was told which choices, of which field
 
     # ---- his words ------------------------------------------------------------------
@@ -527,6 +677,30 @@ class Fields:
         if self.walk.on:                                    # his words go there, and what still comes this way is somebody else's
             return None
         act = lambda act, **more: dict(do="field", act=act, **{k: v for k, v in more.items() if v})
+        if pointing.local(self.host):
+            if text in MEMORY:
+                return Request(MEMORY[text], window)
+            if text == "review this form" and self.review and self.review.target == horizon.target(window):
+                return Request("review", window, review=self.review)
+            raw = (getattr(self.host, "hummed", "") or getattr(self.host, "asked", "") or text).strip().rstrip(".!?")
+            if self.review and self.review.target == horizon.target(window) and self.review.expires > time.monotonic():
+                if text in LAST:
+                    return Request("press", window, LAST[text], self.review)
+                if self.review.missing and (m := formdata.FIRST.fullmatch(raw)) and formdata.key(m[1]) in map(formdata.key, self.review.missing):
+                    return Request("reply", window, raw, self.review)
+            if text == "what is still missing" and any(r["role"] in FILLED for r in (getattr(window, "rows", None) or {}).values()):
+                return act("empty")
+            if text.startswith(("fill ", "please fill ")) and (m := DRAFT.fullmatch(raw)):
+                arg = m[1]
+                if arg.casefold() == "like last time":
+                    return Request("again", window)
+                verb, _, arg = arg.partition(" ")
+                if formdata.FIRST.fullmatch(arg):
+                    return Request("values", window, arg)
+                if verb.casefold() != "with" and not re.search(r"(?i)\b(?:and|then|that pdf|this pdf)\b", arg):
+                    return Request("source", window, re.sub("(?i)^the ", "", arg))
+            if text.startswith(("the same for these ", "do the same for these ")) and (m := REPEAT.fullmatch(" ".join(words.numbers(text)))):
+                return Request("rows", window, int(m[1]))
         for do, rule in (("next", NEXT), ("previous", PREVIOUS), ("what", WHATS), ("choices", CHOICES), ("empty", EMPTY), ("wrong", FAULTS), ("walk", THROUGH)):
             if rule.fullmatch(text):
                 return act(do, more=do == "choices")            # "what are the options for lunch"
@@ -569,13 +743,93 @@ class Fields:
                 if LOOSE.search(getattr(self.host, "said", "") or "") and not self.walk.on else "")
 
     # ---- what he asked for ------------------------------------------------------------
+    def draft(self, step, window):
+        host, act = self.host, step["act"]
+        if not pointing.local(host) or step.target != horizon.target(window):
+            raise Trouble("ask here, on the page you want filled")
+        review, self.review = self.review, None
+        if act == "forget":
+            formdata.forget(host)
+            return "I forgot your saved forms. Form memory is off."
+        if act == "enable":
+            if not host.approve("Remember the fields I fill on this PC for next time", "", many=["Windows locks saved values to your account.", 'Say \"forget my saved forms\" to remove them and switch this off.']):
+                raise No("Form memory left as it was")
+            with formdata.LOCK:
+                if formdata.read(host) is None:
+                    formdata.save(host, {})
+            return "Form memory is on for this PC."
+        form = Form(window)
+        if not form.all or step.target != horizon.target(window):
+            raise Trouble("I need the same form still open")
+        if act in ("press", "reply", "review"):
+            if not review or review is not step.review or not review.here(form) or review.expires <= time.monotonic():
+                raise Trouble("that draft is no longer current")
+            if act == "press":
+                return review.press(self, form, step.arg)
+            if act == "review":
+                review.values = {}
+                review.again = False
+                review.wrote = {k: review.wrote[k] for f in form.all if (k := formdata.key(f.name)) in review.wrote and form.value(f) == review.wrote[k][0]}
+                return review.fill(self, form)
+            review.check(form)
+            values = formdata.labelled(formdata.pairs(step.arg, True), "you")
+            review.values.update({k: v for k, v in values.items() if k in map(formdata.key, review.missing)})
+            return review.fill(self, form)
+        if act in ("source", "rows"):
+            source, rows = formdata.source(host, "open sheet" if act == "rows" else step.arg)
+            if act == "rows":
+                if step.target != horizon.target(form.read().window):
+                    raise Trouble("the form changed while I was reading")
+                return self.batch(form, source, rows, step.arg)
+            if len(rows) != 1:
+                raise settled.Unsettled("ask", f"There are {len(rows)} rows. Which one should I use?")
+            values = rows[0]
+        else:
+            values = formdata.labelled(formdata.pairs(step.arg, True), "you")
+        if step.target != horizon.target(form.read().window):
+            raise Trouble("the form changed while I was reading")
+        return Draft(form, host, values, act == "again").fill(self, form)
+
+    def batch(self, form, source, rows, count):
+        import bulk
+        if count != len(rows) or not 1 <= count <= bulk.MOST:
+            raise Trouble(f"the sheet has {len(rows)} records; I need exactly {count}, at most {bulk.MOST}")
+        keys = [formdata.key(f.name) for f in form.all]
+        if not all(keys) or len(set(keys)) != len(keys) or any(f.his or f.kind not in ("text", "list") for f in form.all):
+            raise Trouble("a repeated, private or unsupported field needs your attention before a batch")
+        buttons = [r for r in form.whole() if r["role"] == "Button" and flat(r["label"]) in ("save", "submit", "send") and r.get("enabled") is not False]
+        if len(buttons) != 1:
+            raise Trouble("I need a single Save, Submit or Send button")
+        table, missing = [[f.name for f in form.all]], []
+        for n, row in enumerate(rows, 2):
+            values = [formdata.normalized(form, f, row.get(k, ("", ""))[0]) for f, k in zip(form.all, keys)]
+            missing.extend(f"{f.name} in row {n}" for f, v in zip(form.all, values) if not v)
+            table.append(values)
+        if missing:
+            raise settled.Unsettled("ask", f"Nothing sent. What should go in {many(missing)}?")
+        part = self.host.addons.get("bulk")
+        if not part:
+            raise Trouble("turn on the part for lists to fill several rows")
+        step = Request("rows", form.window, source)
+        step.previous = formdata.previous(self.host, formdata.identity(form))
+        step.columns = [(f.row["role"], f.row["label"], f.row.get("hint")) for f in form.all]
+        step.update(do="each", rows=table, then=[buttons[0]["label"]], fill={str(f.row["id"]): f.name for f in form.all})
+        report = part.serve(step, form.window)
+        if len(part.done) != count:
+            raise settled.Unsettled("unproven", report)
+        return report
+
     def serve(self, step, window):
         self.outcome, act = "", step.get("act") or "next"
-        if window is None:
+        if window is None and act not in ("enable", "forget"):
             raise Trouble("no window is open in front")
         self.mine = True
         pointing.private(self.host, step)       # his address and number stay out of the logs
         try:
+            if isinstance(step, Request):
+                return self.draft(step, window)
+            if act not in ("empty", "wrong", "what"):
+                self.review = None
             form = Form(window)
             if not form.all:
                 if act in ("go", "tick", "untick", "clear", "choices", "what", "empty", "wrong"):
@@ -584,6 +838,8 @@ class Fields:
             if act == "walk":
                 return self.walk.begin(form)
             return getattr(self, "do_" + act, self.do_next)(form, step)
+        except settled.Unsettled:
+            raise
         except PermissionError as e:
             raise No(str(e))
         except His as e:                        # the long way tells him what to do, and waits for him
@@ -733,12 +989,14 @@ class Fields:
         """Something else was asked in between, and "the third one" can be of that. Hearing it again is nothing else."""
         if not self.mine and not pointing.answering(self.host, "choices") and not any(s.get("do") == "narrate" for s in r.get("steps") or []):
             self.offered = (0.0, 0, None, [])
+            self.review = None
         self.mine = False
 
     def busy(self):
         return self.walk.on
 
     def stop(self):
+        self.review = None
         self.walk.stop()
 
     def close(self):
@@ -772,7 +1030,10 @@ def put(host, form, f, value, ask=None):
                 raise Trouble("I cannot tell whether that box is ticked")
         return box
 
+    name, kind, target = f.name, f.kind, horizon.target(form.window)
     f, L = form.bring(f), host.terppilot
+    if (f.name, f.kind, horizon.target(form.window)) != (name, kind, target):
+        raise Trouble("the field changed; look at the form again")
     check_box(f)
     if f.his:                                   # it was drawn anew on the way there
         raise Trouble("that one is yours to fill in")
@@ -837,6 +1098,7 @@ class Walk:
             raise Trouble("I do not write into this program without asking each time, so I cannot go through it with you")
         self.clear()
         self.form = form
+        self.saved, self.origin = {}, formdata.identity(form)
         with self.lock:
             if not s.alone:                             # the live voice takes a second and words it its own way
                 if not getattr(s, "mouth", None):
@@ -893,6 +1155,9 @@ class Walk:
     def finish(self, first=""):
         try:
             left = self.form.read().missing()
+            if self.origin == formdata.identity(self.form):
+                kept = {f.name: self.form.value(f) for f in self.form.all if not f.his and f.kind != "tick" and self.saved.get(f.key) == (f.name, self.form.value(f)) and not self.form.fault(f)}
+                formdata.remember(self.host, self.origin, {k: v for k, (v, _) in formdata.labelled(kept.items(), "you").items() if v})
         except (Trouble, Stop):
             left = ""
         self.end(f"{first}That was the form. {left} It is not sent. Say so when you want that.".replace("  ", " "))
@@ -1159,7 +1424,10 @@ class Walk:
             return None
         was, L.spoken = L.spoken, f"{L.spoken} {text}"          # his own words: what he names himself is not news to him later
         try:
-            return put(self.host, self.form, f, value, lambda: (self.voice.hush(), self.listens(False, "One question first")))
+            now = put(self.host, self.form, f, value, lambda: (self.voice.hush(), self.listens(False, "One question first")))
+            if now.name == f.name and self.form.value(now) == value:
+                self.saved[now.key] = now.name, value
+            return now
         except His as e:
             self.say(YOURS + "." if e.kind is None else stop(upper(str(e))))
         except Unheard:

@@ -747,6 +747,13 @@ class Privacy:
         lastsaid.forget(since, s)
         sent.BOOK.forget(since)
         agentlog.BOOK.forget(since)
+        import formdata
+        if forms := self.host.addons.get("formfill"):
+            forms.review = None
+        try:
+            formdata.forget(self.host, since)
+        except Trouble:
+            held.append(formdata.PRIVATE)
         try:
             rowbook.forget(data, since)
         except Trouble:

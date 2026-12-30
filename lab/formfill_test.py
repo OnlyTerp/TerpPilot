@@ -330,6 +330,68 @@ def his_alone():
     f, s, L = desk(w); L.host = f.host; f.serve(dict(do="field", act="walk"), w); said = tell(f, "4111 1111 1111 1111", "my code is 0420", "skip"); check("on the way: what he says there is not typed, not repeated", not w.done and not any("4111" in x or "0420" in x for x in said[:2]) and "yours" in said[0], said); check("and stands in no log", f.walk.held)
 
 
+def repeat_form():
+    import settled
+    def request(text):
+        f.host.asked = f.host.said = L.order = L.spoken = text
+        try:
+            return ask(f, w, text)
+        except settled.Unsettled as e:
+            return e.status + ": " + str(e)
+
+    w = Page((E, "Full name"), (E, "Date of birth"), (D, "Country"), (T, "Size"), (R, "Small", dict(nth=1)), (R, "Medium", dict(nth=2)), (E, "Passport number"), (C, "I declare that everything is true"), (B, "Submit"), options={3: ["Canada", "Chile"]})
+    f, s, L = desk(w)
+    cards = []
+    f.host.approve = lambda what, chosen="", many=(): cards.append((what, many)) or True
+    told = request("fill this in with Name: Ren March; Date of birth: 04/05/1990; Country: C; Size: Medium; Passport number: X12; I declare that everything is true: yes")
+    check("one question for both uncertain fields; no declaration or passport", told.startswith("ask:") and told.count("?") == 1 and "Date of birth" in told and "Country" in told and "X12" not in told and w.done == [("set", "Full name", "Ren March"), ("click", "Medium", None)], (told, w.done))
+    told = request("Country: Chile; Birthday: 1990-05-04")
+    check("a single reply completes just the two blanks and keeps the sources", w.row("Country")["value"] == "Chile" and w.row("Date of birth")["value"] == "1990-05-04" and "Ren March" in told and "you" in told and not w.row("Passport number")["value"], (told, w.done))
+    w = Page((E, "Company"), (E, "City"), (B, "Submit"))
+    f, s, L = desk(w)
+    w.after = lambda r: w.row("Company").update(value="") if r["label"] == "City" else None
+    told = request("fill this form with Company: Lake; City: Hull")
+    check("not finished when a later field silently erased the first", "Company" in told and ("ask:" in told or "unproven:" in told) and not w.row("Company")["value"] and len(w.done) == 2, (told, w.done))
+    w = Page((E, "City"), (E, "City"), (E, "Zip"), (E, "Signature"))
+    f, s, L = desk(w)
+    told = request("fill this in with City: Perth; Zip: 01234; Signature: J")
+    check("neither duplicate chosen and leading zero retained", w.done == [("set", "Zip", "01234")] and "City" in told, (told, w.done))
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+    import formdata, agenda
+    with TemporaryDirectory() as root, patch.object(agenda, "locked", side_effect=lambda blob, back=False: blob[::-1]):
+        def fresh(url="https://forms.example/order"):
+            nonlocal f, w, L
+            w = Page((E, "Name"), (E, "ID number"), (E, "City"), url=url)
+            f, _, L = desk(w)
+            f.host.data, f.host.approve = root, lambda *a, **kw: True
+        fresh()
+        request("fill this in with Name: Ava; City: York")
+        path = Path(root) / formdata.PRIVATE
+        check("off by default: a fresh desk has neither values nor a file", not path.exists() and not formdata.read(f.host))
+        fresh()
+        f.host.approve = lambda *a, **kw: False
+        request("turn on form memory")
+        check("no means memory stays off", not path.exists())
+        fresh()
+        request("turn on form memory")
+        request("fill this in with Name: Ava; City: York; ID number: YT998")
+        check("only the fields it filled and read back, passed through the account lock", b"York" not in path.read_bytes() and "YT998" not in str(formdata.read(f.host)))
+        fresh("https://other.example/order")
+        request("fill this in like last time")
+        check("no values at another site with the same labels", not w.done, w.done)
+        fresh()
+        told = request("fill this in like last time")
+        check("the same page after restart: only what he permitted", w.done == [("set", "Name", "Ava"), ("set", "City", "York")] and "last time" in told, (w.done, told))
+        formdata.forget(f.host, time.time() - 60)
+        fresh()
+        request("fill this in like last time")
+        check("forget recent entries", not w.done)
+        request("forget my saved forms")
+        check("turn it off and delete the book", not path.exists())
+
+
 def faults():
     w = Page((T, "There were 2 errors"), (E, "Name", dict(wrong=True, about="Please enter your name")), (E, "Email", dict(value="ada")), (T, "This is not a valid email address"), (E, "Nickname"), (T, "At least 8 characters"), (E, "City", dict(wrong=True)))
     f, s, L = desk(w); said = ask(f, w, "what's wrong with the form"); check("what the page says about each field, and hints are none of it", said == "There were 2 errors. Name: Please enter your name. Email: This is not a valid email address.", said)
@@ -439,5 +501,5 @@ def by_itself():
 
 
 if __name__ == "__main__":
-    meanings(); names(); misheard(); correction_context(); one_by_one(); classic(); tick_recheck(); his_alone(); faults(); through(); asks(); way_out(); by_itself(); in_the_app()
+    meanings(); names(); misheard(); correction_context(); one_by_one(); classic(); tick_recheck(); his_alone(); repeat_form(); faults(); through(); asks(); way_out(); by_itself(); in_the_app()
     print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.stdout.flush(); __import__("os")._exit(bool(bad))

@@ -38,7 +38,7 @@ class Form:
         if one[0] in s.refuses: s.said = f"{one[0]} is invalid"; return dict(ok=True, text="")
         s.saved.append(one)
         if len(s.saved) == s.dies: raise Died
-        if one[0] not in s.mute: s.now, s.said = dict.fromkeys(s.heads, ""), ""
+        if one[0] not in s.mute: s.now, s.said = dict.fromkeys(s.heads, ""), f"Saved: {len(s.saved)}"
         return dict(ok=True, text="")
 
 
