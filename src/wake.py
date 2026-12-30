@@ -286,6 +286,8 @@ class Wake:
     monitor_wanted = False
     own_phrase = "Hey Terp"                      # what the phrase is or would be, switched on or not
 
+    calling = None                              # the sound with the start phrase in it, until his words are handed on
+
     def __init__(self, session):
         self.s, self.sound, self.phrase, self.told = session, queue.Queue(), "", None
         self.spoken = False                     # what the program is given now he has said, and not typed
@@ -738,15 +740,13 @@ class Wake:
                 text = wrote if self.s.unsure(wrote) else self.s.unclear_words(wrote, self.began) or ""
             if not text:
                 self.s.log("lost", why="nothing was read in it", seconds=round(len(self.kept) * FRAME / RATE, 1))
-            called = self.first and self.kept
+            self.calling = self.first and self.kept
             self.first, self.kept, self.loud, self.guess, self.said, self.parts, self.onset, self.former = False, self.kept[-8:], 0, None, [], [], None, ""
             self.stale = False
             if addressed.parts(text)[1] if addressed.wake_target(text) else text:
                 self.unread = 0                 # otherwise nothing came of that sound, and the ears of the call get what they always got
             if text and self.hand(text):
                 self.since = time.monotonic()
-                if called:
-                    self.s.whose.called(called)
                 if self.s.voice.kind == "none" and not self.s.address_sent:         # no call will come: that was it
                     return self.over()
             self.handing = False
@@ -792,6 +792,8 @@ class Wake:
             return True
         text = rest or text
         s.log("woke", how=self.mode)
+        if self.calling:
+            s.whose.called(self.calling)
         addressed.sent(s, text, ended)
         given = s.address_sent
 
