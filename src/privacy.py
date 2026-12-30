@@ -37,6 +37,7 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
 FILES.append(("mailstyle.json", "how you begin and end your mails, counted from your sent ones", True))
 FILES.append(("weather.json", "your town, for the weather", True))
+FILES.append(("scratch", "scripts it wrote for a longer job", True))
 FILES.append(("playtest", "copies of your project from before a fix, and which agent and command you chose for it", True))
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))

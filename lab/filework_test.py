@@ -111,6 +111,7 @@ class Files(unittest.TestCase):
         self.refused("Read it first", "write", "Documents/shop-page/cart.js", text="new")
         self.do("read", "Documents/shop-page/cart.js")
         self.do("write", "Documents/shop-page/cart.js", text="new\n")
+        self.assertEqual([what for what, _ in self.cards], ["Replace all of cart.js in shop-page?"])          # also in a folder that he named
         self.assertEqual((self.shop / "cart.js").read_text("utf-8"), "new\n")
         self.do("write", "Documents/shop-page/more/new.txt", text="hello\n")
         self.assertEqual((self.shop / "more/new.txt").read_text("utf-8"), "hello\n")
