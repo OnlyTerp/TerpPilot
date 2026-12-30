@@ -966,7 +966,9 @@ class Pilot(
                         val source = if (captured == null || s == null) s else object : Screen by s {
                             override suspend fun picture(keep: Boolean) = captured
                         }
-                        val result = services.reply(step, source)
+                        val result = if (step.act == "app" && step.string("kind") == "play" && step.string("player") == "spotify")
+                            services.playSpotify(phone, step, source)
+                        else services.reply(step, source)
                         if (privateList) privateText = result
                         else if (result.english.isNotBlank()) { addReply(result); known.add(result.english); replied = step.act in own }
                         // The volume may be as high as it goes, and nothing may be playing. So the phone's own words count.
