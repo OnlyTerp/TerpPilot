@@ -34,6 +34,8 @@ FORMAT = "This document may contain formatting or content that cannot be saved i
 
 
 KNOWN = [
+    (q("Non-standard file format This document may contain formatting or content that cannot be saved in the currently selected file format \u201cWord 2007 (*.xlsx)\u201d. Use the default ODF file format (*.odt) to be "
+       "sure that the document is saved correctly.", "Use ODF Format", "Use Word 2007 Format"), "Use Word 2007 Format"),          # as it was read in LibreOffice 26.8, in a window without a title
     (q(FORMAT, "Use ODF Format", "Use Excel 2007 Format", title="Non-standard file format"), "Use Excel 2007 Format"),
     (q("The file budget.xlsx already exists. Do you want to replace it?", "Yes", "No"), "No"),
     (q("Q3 budget.xlsx already exists.\nDo you want to replace it?", "Yes", "No", title="Confirm Save As"), "No"),

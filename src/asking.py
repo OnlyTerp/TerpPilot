@@ -53,7 +53,7 @@ IS_THERE = (rf"(?:(?:(?:a|the|this) )?(?:file |document )?(?:(?:named|called) )?
             rf"|there is already a file (?:(?:named|called|with the name) {NAME}|with (?:this|that|the same) name){IN}")
 REPLACE = rf"(?:(?:do you want to|would you like to|are you sure you want to) )?(?:replace|overwrite)(?: (?:it|(?:the |this )?(?:existing |old )?(?:file|one)(?: {NAME})?|{NAME}))?\?"
 THERE = re.compile(rf"(?i)(?:(?:{IS_THERE})[.,;:]? )?{REPLACE}(?: The file already exists{IN}\.)?(?: Replacing it will overwrite its (?:current )?contents\.)?")
-FORMAT = re.compile(rf"(?i)This document may contain formatting or content that cannot be saved in the currently selected file format {QUOTED}\.(?: Use the default ODF file format(?: \(\*\.\w+\))? to be \w+ that the document is saved correctly\.?)?"
+FORMAT = re.compile(rf"(?i)(?:Non-standard file format )?This document may contain formatting or content that cannot be saved in the currently selected file format {QUOTED}\.(?: Use the default ODF file format(?: \(\*\.\w+\))? to be \w+ that the document is saved correctly\.?)?"
                     r"|This (?:workbook|document|presentation) may lose some features in the current format\.?")
 OVER = re.compile(rf"(?i)(?:(?:(?:the|your|this) )?(?:file|document|workbook|spreadsheet|sheet|presentation|picture|image|video|sound|audio|project|scene|model|{NAME}) (?:was|has been|is) (?:successfully )?(?:saved|exported)(?: successfully)?(?: (?:to|as) {NAME})?"
                   r"|(?:the )?(?:export|saving|bake|baking|render|rendering) (?:(?:is|was|has) )?(?:been )?(?:complete|completed|finished|done|successful)(?: successfully)?"
