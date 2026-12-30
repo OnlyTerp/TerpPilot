@@ -10,6 +10,7 @@ import time
 from ctypes import wintypes as w
 from pathlib import Path
 
+import daywords
 import door
 import extras
 import gaming
@@ -526,9 +527,12 @@ class Host:
         if tongue.code == "en" and reflex.TAKES_BACK.search(text):
             return None
         self.hummed, self.asked = text, (said := reflex.smooth(text)); plainly = reflex.plain(said)
+        # Who hears it first: the open card, the list he just heard, a whole order in other words, the add-ons, the brain.
         if getattr(getattr(self, "s", None), "pending", None) is not None and pointing.current(self):
             return None
         if picked := pointing.quick(self, said, window):
+            return picked
+        if tongue.code == "en" and (picked := daywords.quick(self, text, window)):
             return picked
         steps = door.each(self, "quick", own=lambda a: (said if getattr(a, "WHOLE", False) else plainly, window), enough=bool, wait=wait or 2 * door.WAIT,
                           first=[name for name, at in getattr(self, "lately", ()) if time.monotonic() - at < LASTS] if len(plainly.split()) < 6 else (), right=lambda step: not step or isinstance(step, reflex.Reflex) or isinstance(step, dict) and isinstance(step.get("do"), str))
