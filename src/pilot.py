@@ -4678,7 +4678,7 @@ class TerpPilot:
             if self.shy and (armed or self.recollect("starts", begun.text if begun else goal)):
                 return None                     # he shows how something is done, or all of this has a way of its own that worked last time and begins where he is now
             own = not self.guest and not armed and getattr((getattr(self.host, "addons", None) or {}).get("habits"), "sign", "")
-            if step := own and door.ask(self.host, "habits", "whole", goal):
+            if step := own and door.ask(self.host, "habits", "whole", goal, self.window):
                 if quick and step.get("more") or self.shy:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
