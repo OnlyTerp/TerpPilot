@@ -196,7 +196,9 @@ class Gives(ledger_test.Lab):
         for say in ("Should I try exporting again and save it as draft.pdf? After that I'd finish the other rows.",
                     "Shall I move on to the next part?", "Should I check the file now, or re-export it?",
                     "Should I keep trying to open it, or is there another template I should use?",
-                    "Shall I bring that window to the front and go on from there?"):
+                    "Shall I bring that window to the front and go on from there?",
+                    "Shall I open it in the editor, or do you want to open it yourself and tell me when it's up?",
+                    "Shall I continue with the next entry, or do you want something else first?"):
             r, prompts, w = self.ends([dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say=say)],
                                       [dict(do="set", id=2, value="small"), dict(do="done", say="Both set.", expect=[dict(id=2, value="small")])], goal=goal)
             self.assertEqual((r["status"], w.sets), ("done", list(FIELDS.items())), say)
@@ -213,7 +215,10 @@ class Gives(ledger_test.Lab):
                     "Should I go on and pay?", "Should I keep trying to log in?",
                     "I found two possible folders. Should I go on with the first?",
                     "Should I go on with another contact?", "Should I open a different project?",
-                    "There are two versions. Which file should I open first?"):
+                    "There are two versions. Which file should I open first?",
+                    "Shall I continue with this one, or do you want the other one first?",
+                    "Shall I open it or do you want to open a different project yourself?",
+                    "Shall I go on or do you want something else deleted first?"):
             r, prompts, w = self.ends([dict(do="ask", say=say)])
             self.assertEqual((r["status"], len(prompts), w.sets), ("ask", 1, []), say)
         r, prompts, w = self.ends([dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say="Shall I go on?")],

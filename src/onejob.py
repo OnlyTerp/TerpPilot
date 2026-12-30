@@ -110,7 +110,9 @@ def not_yet(ending, pilot, sent_on):
             first, other = options
             if not (re.search(r"(?i)\bcheck\b", first) and re.match(r"(?i)(?:retry|try again|re-?export)\b", other)
                     or re.search(r"(?i)\b(?:open|read|find) (?:it|that|the .+)", first) and re.match(r"(?i)is there (?:another|a different)\b", other)
-                    or re.match(r"(?i)would you rather check\b", other)):
+                    or re.match(r"(?i)would you rather check\b", other)
+                    or re.fullmatch(r"(?i)(?:do you want|would you like) something else(?: first)?\?", other)
+                    or re.search(r"(?i)\bopen it\b", first) and re.fullmatch(r"(?i)(?:do you want|would you like) to open it yourself(?: and (?:tell|let) me [^?]+)?\?", other)):
                 return ""
         why = "do not ask him whether to go on: take the next step he already asked for, keeping his exact values and spelling. This is not his approval or a choice for him. "
         if pilot.steps and pilot.steps[-1]["do"] == "set":
