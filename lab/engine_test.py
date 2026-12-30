@@ -527,6 +527,20 @@ def script_corrections():
 script_corrections()
 
 # ---- the helper itself
+with tempfile.TemporaryDirectory() as d:
+    project = Path(d) / "project.godot"
+    prefix = '\ufeff[application]\r\nconfig/description="Title\n[editor_plugins]\nenabled=PackedStringArray()"\n; ' + engine.PLUGIN
+    enabled = '\r\n[editor_plugins] ; active\r\n  enabled = PackedStringArray(\r\n "res://addons/a (1) [x]; \\"b\\"/plugin.cfg"'
+    tail = ') ; keep this\r\n[other]\nenabled=PackedStringArray()\n  '
+    before = (prefix + enabled + tail).encode()
+    project.write_bytes(before)
+    engine.put(project.parent); engine.put(project.parent)
+    check("parentheses, quotes and multiline settings survive installing twice", project.read_bytes() == (prefix + enabled + f', "{engine.PLUGIN}"' + tail).encode())
+    check("the copy is the exact project before installing", [f.read_bytes() for f in project.parent.glob("project.godot.*.bak")] == [before])
+    project.write_bytes(before := (prefix + enabled).encode())
+    try: engine.put(project.parent)
+    except pc.Trouble: check("unfinished plugin list left intact", project.read_bytes() == before)
+    else: check("should have refused an unfinished plugin list", False)
 raw = (ROOT / "project.godot").read_text(); engine.put(ROOT); engine.put(ROOT); now = (ROOT / "project.godot").read_text()
 check("switched on once, and the rest of the settings stays", now.count(engine.PLUGIN) == 1 and now.startswith(raw.rstrip()), now)
 (ROOT / "project.godot").write_bytes(b'[a]\r\n\r\n[editor_plugins]\r\n\r\nenabled=PackedStringArray("res://addons/his/plugin.cfg")\r\n'); engine.put(ROOT); now = (ROOT / "project.godot").read_bytes().decode()

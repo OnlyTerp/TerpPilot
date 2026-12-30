@@ -1740,6 +1740,23 @@ def redrawn(window, row, before):
     return now[0] if same and max(abs(a - b) for a, b in zip(new["at"], row["at"])) < 12 else None
 
 
+def numbered_card(order, card, label, chosen, mark, target=None):
+    """A position is not the name of the thing he is about to buy, send or delete."""
+    if not order:
+        return
+    protected = ("buy", "pay", "send", "delete")
+    if effects.effect(label) not in protected and not any(((card or {}).get("does") or "").startswith(effects.DOES[k]) for k in protected):
+        return
+    import menuing
+    if not re.search(rf"\b(?:{menuing.NTH}|{menuing.NUMBERED} {menuing.COUNT}|one below)\b", reflex.plain(order)):
+        return
+    name = target or mark.get("line") or (chosen[0] if len(chosen) == 1 and not mark.get("among") else "")
+    if not name or not words.plain(name) or words.plain(name) == words.plain(label) or not card or card.get("broken"):
+        raise small.Which("Which item? Say its title so I can show it before you decide.")
+    mark["line"] = name
+    return name
+
+
 def which_one(window, id, chosen):
     """What he is told below the question when several controls of a normal window say the same: which of them it is, or that there are several. chosen: what is selected there.
     In the line of a list only the line counts, as on a page. Elsewhere it can be about what is selected, so that stays. They are names from the screen: shown to him, and nothing is decided by them.
@@ -3700,8 +3717,19 @@ class TerpPilot:
             asked = {i: dict(r) for i, r in window.rows.items()} if native_row else None
             asked_tree = getattr(window, "tree", "") if native_row else ""
             t = time.perf_counter()
-            self.emit("hold", what=what, selected=chosen)
             told = self.beside(step, window, what)
+            numbered, menu_title = None, None
+            if do in ("click", "key", "point", "menu"):
+                label = (row or {}).get("label") or ""
+                if do == "key":
+                    label = key_name(step["keys"], page)
+                if do == "menu" and step["path"]:
+                    label = knobs.bare(knobs.flat(step["path"][-1]))
+                    item = window.rows.get(step.get("id")) or {}
+                    if item.get("role") in ("ListItem", "DataItem", "TreeItem"):
+                        menu_title = item.get("label")
+                numbered = numbered_card(self.order or self.spoken, told, label, chosen, mark, menu_title)
+            self.emit("hold", what=what, selected=chosen)
             self.card = dict(told, **(dict(again="yes") if anew else {}), **mark) if told else told
             try:
                 if not background:
@@ -3721,6 +3749,13 @@ class TerpPilot:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
             time.sleep(.12 if page else 0)      # a page tells of a change a moment late, and what changed just before his yes counts too
             now, there = shown(), True
+            if numbered and not of:
+                if menu_title:
+                    same_title = (window.rows.get(step.get("id")) or {}).get("label") == numbered
+                else:
+                    same_title = [r.get("label") for r in window.rows.values() if r.get("selected") and r["role"] in ("ListItem", "DataItem", "TreeItem")] == [numbered]
+                if not same_title:
+                    raise Stop("The selected item changed, so the approval was dropped.")
             at = None
             if asked and step["id"] in asked and (asked != window.rows or asked_tree != getattr(window, "tree", "")):
                 at = line_mate(asked, window.rows, step["id"], asked_tree, getattr(window, "tree", ""))

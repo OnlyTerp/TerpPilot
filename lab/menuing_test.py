@@ -179,7 +179,8 @@ def classic():
     for t in ("next song", "next message", "the second song", "open the last email", "the last message", "the first photo", "open the first file"): check(f"no entry of a menu: {t}", not q(t), q(t))
     s.say("open the file menu", w); n = len(w.did); st, text = s.say("highlight the last one", w); check("highlight only goes there", text == "Exit, 13 of 13." and len(w.did) == n, (text, w.did[n:])); s.say("go to the third one", w); check("and so does go to", len(w.did) == n); s.say("choose it", w); check("until he chooses it", w.did[-1] == ("menu", None, "File", "Save"), w.did)
     # what asks
-    s.say("open the file menu", w); s.yes[0] = False; n = len(w.did); st, text = s.say("the twelfth one", w); check("Delete asks, also by its place, and a no leaves it", len(s.asked) == 1 and "Delete file" in s.asked[0] and len(w.did) == n and st == "declined" and not s.m.now, (st, s.asked, w.did[n:]))
+    s.say("open the file menu", w); s.yes[0] = False; n = len(w.did); st, text = s.say("the twelfth one", w); check("no title for Delete: ask for the file, not for a blind yes", not s.asked and len(w.did) == n and st == "ask" and "title" in text and not s.m.now, (st, text, w.did[n:]))
+    s.say("open the file menu", w); st, text = s.say("delete file", w); check("an explicit command still asks, and a no leaves it", len(s.asked) == 1 and "Delete file" in s.asked[0] and len(w.did) == n and st == "declined" and not s.m.now, (st, s.asked, w.did[n:]))
     s.yes[0] = True; s.say("open the file menu", w); s.say("delete file", w); check("and is done after a yes", len(s.asked) == 1 and w.did[-1] == ("menu", None, "File", "Delete file"), (s.asked, w.did[-1]))
     w.dull = True; s.say("open the file menu", w); st, text = s.say("choose export", w); check("nothing changed: not done", st == "fail" and "nothing in the window changed" in text, (st, text)); w.dull = False
     # how long it lasts
@@ -210,7 +211,38 @@ def right():
     was, menuing.runs = menuing.runs, lambda *a: True; n = len(w.did); st, text = s.say("right click Letter", w); menuing.runs = was; check("never in a terminal", st == "fail" and "terminal" in text and len(w.did) == n, text)
 
 
+def changed_title():
+    """A yes to Photos must not remove a different file selected while the card was up."""
+    s, w, cards = stage(), Desk(), []
+    w.on = {"Photos"}
+    w.read()
+    s.L.hands = s.L.window = stage.window = w
+    s.L.goal = s.L.order = s.L.spoken = "delete the third one"
+    s.L.waited = 0
+    def change(*args):
+        cards.append(s.L.card.get("line"))
+        w.on = {"Letter.docx"}
+        return True
+    s.L.approve = change
+    delete = next(i for i, row in w.rows.items() if row["label"] == "Delete")
+    try:
+        s.L.act(dict(do="click", id=delete), w)
+    except pilot.Stop as e:
+        check("title on the card; changed selection drops approval", cards == ["Photos"] and "changed" in str(e) and not w.did, (cards, e, w.did))
+    else:
+        check("did not delete another file", False, w.did)
+
+
 def lists():
+    s, w = stage(), Desk(files=("Pinned: Trips", "Letter.docx", "Photos", "Taxes.xlsx", "Budget.xlsx")).read()
+    st, text = s.say("open the third one", w)
+    check("open by place without reading the list, skipping pins", st == "done" and w.rows[s.picks[-1]["at"]]["label"] == "Taxes.xlsx", text)
+    w.on = {"Photos"}
+    st, text = s.say("open the one below", w)
+    check("below the current row", st == "done" and w.rows[s.picks[-1]["at"]]["label"] == "Taxes.xlsx", text)
+    s, w = stage(), Desk(multi=True).read()
+    st, text = s.say("open the third one", w)
+    check("asks with both titles before opening", st == "ask" and "Photos" in text and "Line 2" in text and not s.picks, text)
     s, w = stage(), Desk().read(); q = lambda t: s.m.quick(reflex.plain(t), w) or {}
     st, text = s.say("next item", w); check("the first one, when nothing is selected", text == "Budget.xlsx, 1 of 5." and w.on == {"Budget.xlsx"}, (text, w.on)); s.say("next", w); st, text = s.say("next one", w); check("on to the third", text == "Photos, 3 of 5." and w.on == {"Photos"}, text); s.say("previous item", w); check("and back", w.on == {"Letter.docx"}, w.on)
     s.say("last item", w); st, text = s.say("next item", w); check("after the last", st == "fail" and "Taxes.xlsx is the last one" in text, text); s.say("the fourth one", w); check("the fourth one", w.on == {"Plan.pdf"}, w.on)
@@ -239,7 +271,8 @@ def tree():
 def page():
     s, p = stage(), Page()
     st, text = s.say("open the More menu", p); check("a menu on a page", p.did == [("click", "More")] and text == "The More menu, 3 entries: Copy link, Delete board, Move to.", (st, text, p.did))
-    s.yes[0] = False; st, text = s.say("the second one", p); check("a risky entry of a page asks", len(s.asked) == 1 and "Delete board" in s.asked[0] and p.did == [("click", "More")] and st == "declined", (st, text, s.asked, p.did)); s.yes[0] = True
+    s.yes[0] = False; st, text = s.say("the second one", p); check("an unnamed board cannot be deleted by number", not s.asked and p.did == [("click", "More")] and st == "ask" and "title" in text, (st, text, p.did))
+    p.menu = None; p.read(); s.say("open the more menu", p); st, text = s.say("delete board", p); check("a risky entry of a page asks", len(s.asked) == 1 and "Delete board" in s.asked[0] and p.did == [("click", "More")] * 2 and st == "declined", (st, text, s.asked, p.did)); s.yes[0] = True
     p.menu = None; p.read(); s.say("open the more menu", p); st, text = s.say("move to", p); check("a menu behind it", text == "The Move to menu, 2 entries: Archive, Inbox." or text == "Move to, 2 entries: Archive, Inbox.", text); s.say("choose inbox", p); check("and chosen from", p.did[-1] == ("click", "Inbox") and not p.menu, p.did)
     s.say("open the more menu", p); st, text = s.say("close the menu", p); check("closed with Escape", p.did[-1] == ("key", "escape") and not p.menu, (st, text, p.did)); s.say("open the more menu", p); p.menu = None; p.read(); n = len(p.did); s.say("close the menu", p); check("no Escape when it has gone by itself", len(p.did) == n, p.did[n:])
     s.say("open the more menu", p); s.m.mine = False; s.m.noted("the timer rang", dict(steps=[dict(do="timer")])); s.m.now.time -= 600; check("ten minutes and a timer later its numbers mean nothing any more", not s.m.quick("the second one", p), s.m.now.names); st, text = s.say("close the menu", p); check("  but it is closed when he says so", p.did[-1] == ("key", "escape") and not p.menu and text == "The menu is closed.", (st, text, p.did))
@@ -286,7 +319,7 @@ if __name__ == "__main__":
     chords.looks = lambda hwnd: 0 if stage.window.dull else len(stage.window.did); native.press = lambda *a: None
     pilot.handover.above = lambda pid: False              # no program is behind these windows, and Windows takes a number like 7 for its own System
     pilot.TerpPilot.honest = lambda self: ""
-    for f in (small, understood, classic, right, lists, tree, page): f()
+    for f in (small, understood, classic, right, lists, changed_title, tree, page): f()
     knobs.commands = lambda hwnd: []
     translated()
     dialogs()
