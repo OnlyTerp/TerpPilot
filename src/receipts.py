@@ -8,6 +8,7 @@ import functools
 import json
 import math
 import re
+import secrets
 import time
 from types import SimpleNamespace as Plain
 
@@ -26,10 +27,11 @@ ASK = re.compile(r"(?:tell me |show me |list )?what (?:all |else )?(?:(?:did|hav
 
 
 class Journal:
-    """Under Session.PEN. One rolling bucket per day, independent of the space left for talk.
+    """Under Session.PEN. One file per day and per start of the program, independent of the space left for talk.
+    Two programs at once, or one that crashed after a yes, never share a file: an answer or an outcome would go to the wrong question.
     The question, answer and outcome stay together across midnight and dropped calls. No text waits in memory.
     """
-    path, opened, waiting, result = None, False, False, False
+    path, day, torn, opened, waiting, result = None, "", False, False, False, False
 
     def __init__(self, logs):
         self.logs = logs
@@ -37,13 +39,10 @@ class Journal:
     def write(self, kind, row, line):
         if kind == "hold":
             if not self.result:
-                path = self.logs / time.strftime("%Y-%m-%d.answers")
-                if path != self.path:
-                    # A crash may have left half a line, or a yes with no result. The next run
-                    # starts a new group even if it opens the same day's file.
-                    self.logs.mkdir(parents=True, exist_ok=True)
-                    line = '\n{"restart":true,' + line[1:]
-                    self.path = path
+                day = time.strftime("%Y-%m-%d")
+                if day != self.day:
+                    self.day, self.path = day, self.logs / f"{day}_{secrets.token_hex(4)}.answers"
+            self.logs.mkdir(parents=True, exist_ok=True)        # he may have deleted the folder since
             self.opened = True
             self.asked = row.get("asked")
             self.own = row.get("job", not row.get("who"))
@@ -62,8 +61,12 @@ class Journal:
                 self.opened = False
         else:
             return
+        if self.torn:                           # a full disk can take half a line, and the next one must not hang on to it
+            line = "\n" + line
+        self.torn = True
         with self.path.open("a", encoding="utf-8", errors="replace") as out:
             out.write(line)
+        self.torn = False
 
 
 # ---- reading the logs ----
@@ -116,8 +119,6 @@ class Ledger:
         """Gives the question when this line is the answer to it."""
         kind = e["kind"]
         if kind == "hold":
-            if e.get("restart"):
-                self.waits, self.mine = [], []
             who = "" if e.get("who") in (sent.SHUT, privacy.GONE) else str(e.get("who") or "")
             own = bool(e.get("job", not who))         # asked for the request that he gave it. What another program does after a yes, no log of ours says
             self.open = dict(at=e["at"] if isinstance(e.get("at"), (int, float)) else 0.0, what=str(e.get("what") or ""), item=str(e.get("item") or ""), who=who, n=e.get("asked"), yes=None, how="", own=own, came="", ok=None)
@@ -126,7 +127,7 @@ class Ledger:
             self.all.append(self.open)
             if own:
                 self.mine.append(self.open)
-        elif kind == "answer" and self.open and e.get("asked") in (None, self.open["n"]):         # an answer to a question of another log, or a forgotten one, is not taken for this one
+        elif kind == "answer" and self.open and e.get("asked") in (None, self.open["n"]) and e.get("receipt") in (None, self.open.get("receipt")):         # an answer to a question of another log, or a forgotten one, is not taken for this one
             x, self.open = self.open, None
             x["yes"], x["how"] = bool(e.get("yes")), str(e.get("how") or "")
             if x["yes"] and x["own"]:
@@ -164,7 +165,7 @@ class Ledger:
 def read(logs, since=0.0, most=MOST):
     """Every question since then, the newest first."""
     out, seen = [], {}
-    for path in sorted((*logs.glob("*.answers"), *logs.glob("*.jsonl")), reverse=True):
+    for path in (*sorted(logs.glob("*.answers"), reverse=True), *sorted(logs.glob("*.jsonl"), reverse=True)):
         try:
             if path.stat().st_mtime < since:
                 continue
@@ -177,11 +178,11 @@ def read(logs, since=0.0, most=MOST):
             if x["at"] < since:
                 continue
             if tag := x.get("receipt"):
-                if tag in seen:
-                    # Either file can be cut short. Never count both copies, or let a partial copy erase the answer.
-                    old = seen[tag]
-                    if x["yes"] is not None and (old["yes"] is None or "end" in x and "end" not in old or x["ok"] is not None and old["ok"] is None):
-                        old.update(x)
+                if old := seen.get(tag):
+                    # The copy in the log of a day stands between lines of other starts and programs. His answer there has
+                    # the mark of its question, so it counts when the first copy was cut short. What came next has none.
+                    if old["yes"] is None and x["yes"] is not None:
+                        old.update(yes=x["yes"], how=x["how"])
                     continue
                 seen[tag] = x
             out.append(x)

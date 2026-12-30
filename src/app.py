@@ -1334,6 +1334,7 @@ class Session:
     LOG_BYTES = 256 * 1024 * 1024
     logged = None
     journal = None
+    carded = None, ""                   # the number of the question that was logged last, and its mark in the logs
 
     def room_for_log(self, size):
         """Under PEN. Count once, and again when short since he may have removed logs. Never evict history to make room."""
@@ -1364,6 +1365,9 @@ class Session:
         row = dict(at=round(time.time(), 2), kind=kind, **privacy.clean(f))
         if kind == "hold":
             row["receipt"] = secrets.token_hex(12)
+            self.carded = row.get("asked"), row["receipt"]
+        elif kind == "answer" and self.carded[1] and row.get("asked") == self.carded[0]:
+            row["receipt"] = self.carded[1]     # the number alone is not enough where two programs write to one file
         raw = json.dumps(row, ensure_ascii=False, default=str).encode("utf-8", "replace")
         size = len(raw) + len(os.linesep)
         line = raw.decode("utf-8") + "\n"        # a title can end in half a character

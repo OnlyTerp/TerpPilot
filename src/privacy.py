@@ -367,6 +367,9 @@ def cut(path, stays):
     return len(lines) - len(left)
 
 
+HALF = re.compile(r'\{"at": ?(\d+(?:\.\d+)?),')
+
+
 def when(line):
     """The time a line was written: a call log's, agents.jsonl's or feedback.md's. A line that does not say is old."""
     try:
@@ -375,7 +378,8 @@ def when(line):
         at = json.loads(line)["at"]
         return float(at) if not isinstance(at, str) else time.mktime(time.strptime(at, "%Y-%m-%d %H:%M:%S"))
     except (ValueError, KeyError, TypeError):
-        return 0.0
+        half = HALF.match(line)                 # the PC went off, or the disk was full, in the middle of it
+        return float(half[1]) if half else 0.0
 
 
 def tidy(data, days):

@@ -1,6 +1,7 @@
 """Resources which should not accumulate between requests or failed starts."""
 import asyncio
 import ctypes
+import errno
 import io
 import itertools
 import os
@@ -134,6 +135,100 @@ class LongLife(unittest.TestCase):
         self.assertEqual(old.read_text(), "hello\n")
         self.assertNotIn("small talk", "".join(p.read_text() for p in logs.iterdir()))
 
+    def writes(self, logs):
+        """A program of its own on this folder, with its conversation log full from the start."""
+        session = app.Session.__new__(app.Session)
+        session.logs, session.file, session.full = logs, None, lambda e: None
+        session.mode, session.hush, session.secrets, session.LOG_BYTES = "", False, [], 1
+        return session
+
+    def confirms(self, session, what, asked=1, yes=True):
+        session.log("hold", asked=asked, what=what, job=True)
+        session.log("answer", asked=asked, yes=yes, how="click")
+        session.log("result", status="done", say=f"{what}: over.", ms=5)
+
+    def test_a_full_disk_does_not_spoil_the_next_confirmation(self):
+        logs, real = self.data / "calls", Path.open
+        session, told = self.writes(logs), []
+        session.full = told.append
+        class Half:
+            def __init__(self, file): self.file = file
+            def __enter__(self): return self
+            def __exit__(self, *a): self.file.close()
+            def write(self, line):
+                self.file.write(line[:len(line) // 2])
+                raise OSError(errno.ENOSPC, "No space left on device")
+        with patch.object(sent, "BOOK", sent.Book()):
+            self.confirms(session, "Pay the first")
+            with patch.object(Path, "open", lambda p, *a, **k: Half(real(p, *a, **k)) if p.suffix == ".answers" else real(p, *a, **k)):
+                self.confirms(session, "Pay the second", 2)
+            self.assertIn(errno.ENOSPC, [e.errno for e in told])
+            self.confirms(session, "Pay the third", 3)
+        rows = {r["ask"]: r["yes"] for r in receipts.page(logs)}
+        self.assertEqual({k: v for k, v in rows.items() if k != "Pay the second"}, {"Pay the first": True, "Pay the third": True})
+        self.assertIsNone(rows.get("Pay the second"), "an answer that was not kept is not made up")
+
+    def test_two_programs_at_once_never_take_each_others_answer(self):
+        logs = self.data / "calls"
+        one, two = self.writes(logs), self.writes(logs)
+        with patch.object(sent, "BOOK", sent.Book()):
+            one.log("hold", asked=1, what="Pay the bill", job=True)
+            two.log("hold", asked=1, what="Delete the draft", job=True)
+            one.log("answer", asked=1, yes=False, how="click")
+            two.log("answer", asked=1, yes=True, how="click")
+            one.log("result", status="declined", say="Not paid.", ms=5)
+            two.log("step", text="Deleted it", ok=True, ms=5)
+            two.log("result", status="done", say="Deleted.", ms=5)
+        rows = {r["ask"]: (r["yes"], r["came"]) for r in receipts.page(logs)}
+        self.assertEqual(rows["Pay the bill"], (False, ""))
+        self.assertEqual(rows["Delete the draft"][0], True)
+        self.assertIn("Deleted it", rows["Delete the draft"][1])
+
+    def test_an_open_question_never_gets_the_answer_of_another_program(self):
+        logs = self.data / "calls"
+        one, two = self.writes(logs), self.writes(logs)
+        one.LOG_BYTES = two.LOG_BYTES = 1 << 20         # both in the one file for what is typed on a day
+        with patch.object(sent, "BOOK", sent.Book()):
+            one.log("hold", asked=1, what="Pay the bill", job=True)
+            two.log("hold", asked=1, what="Delete the draft", job=True)
+            one.log("answer", asked=1, yes=True, how="click")
+        self.assertEqual({r["ask"]: r["yes"] for r in receipts.page(logs)}, {"Pay the bill": True, "Delete the draft": None})
+
+    def test_what_another_program_did_is_not_what_came_of_his_yes(self):
+        logs = self.data / "calls"
+        one, two = self.writes(logs), self.writes(logs)
+        one.LOG_BYTES = two.LOG_BYTES = 1 << 20
+        with patch.object(sent, "BOOK", sent.Book()):
+            one.log("hold", asked=1, what="Pay the bill", job=True)
+            one.log("answer", asked=1, yes=True, how="click")
+            two.log("step", text="Opened Spotify", ok=True, ms=5)
+            two.log("result", status="done", say="Spotify is open.", ms=5)
+            row = receipts.page(logs)[0]        # it crashed, or is still at it
+            self.assertEqual((row["yes"], row["came"]), (True, "What came of it is not in the log."))
+            one.log("step", text="Paid it", ok=True, ms=5)
+            one.log("result", status="done", say="Paid.", ms=5)
+        self.assertIn("Paid it", receipts.page(logs)[0]["came"])
+
+    def test_confirmations_go_on_after_he_deletes_the_folder(self):
+        import shutil
+        logs = self.data / "calls"
+        session, told = self.writes(logs), []
+        session.full = told.append
+        with patch.object(sent, "BOOK", sent.Book()):
+            self.confirms(session, "Pay the first")
+            shutil.rmtree(logs)
+            self.confirms(session, "Pay the second", 2)
+        self.assertEqual([r["ask"] for r in receipts.page(logs)], ["Pay the second"])
+        self.assertFalse([e for e in told if e.errno != errno.EFBIG])
+
+    def test_forgetting_takes_half_a_line_as_well(self):
+        path, now = self.data / "today.answers", time.time()
+        path.write_text(f'{{"at": {now - 900}, "kind": "hold", "what": "Pay the first"}}\n{{"at": {now - 60}, "kind": "hold", "what": "Pay Juniper', "utf-8")
+        privacy.cut(path, lambda x: privacy.when(x) < now - 600)
+        left = path.read_text("utf-8")
+        self.assertIn("Pay the first", left)
+        self.assertNotIn("Juniper", left)
+
     def test_restarts_do_not_keep_open_files_or_finish_an_earlier_payment(self):
         logs = self.data / "calls"
         with patch.object(sent, "BOOK", sent.Book()), patch.object(time, "time", return_value=time.time()):
@@ -149,7 +244,6 @@ class LongLife(unittest.TestCase):
         rows = {r["ask"]: r["came"] for r in receipts.page(logs)}
         self.assertIn("Deleted", rows["Delete"])
         self.assertNotIn("Deleted", rows["Pay"] + rows["Send"])
-        self.assertEqual(len(list(logs.iterdir())), 1, "one rolling bucket per day, not one per restart")
 
     def test_confirmations_outlast_the_default_log_retention(self):
         session = app.Session.__new__(app.Session)
