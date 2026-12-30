@@ -62,7 +62,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **"The first one" on any page.** It takes the page's own list, leaves out adverts, and asks your AI when two lists could be meant. Try this: "Open the newest one."
 - **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
 - "Put lunch with Maya on Friday" is only called done when it stands in your calendar, and a mail only counts as sent when it went out.
-- **Refunds and payouts ask first**, on pages and in programs. The question says how much when the amount surely belongs to that button, and tells you when it cannot say. Buttons that withdraw, transfer or swap money ask in more languages too.
+- **Refunds and payouts ask first**, on pages and in programs. The question does not say how much: look at the page. Buttons that withdraw, transfer or swap money ask in more languages too.
 - An answer to your next order is no longer taken for the name of an app that it could not find. Try this after a missing app: "What time is it in Tokyo?"
 - A thing in your Blender, Godot or Studio scene is no longer taken for the window of the same name. Try this in Blender: "Put the crate in the middle."
 - It asks before it presses "Use my location", once for each site.
@@ -119,8 +119,10 @@ A small release for your safety. If you work in a shop's pages, please take it. 
 
 ### Fixed
 
-- **Refunds and payouts ask first**, on pages and in programs. The question says how much when the amount surely belongs to that button. If it cannot tell, it says so: look at the page then. In 0.5.3 a refund could go out without a question. Try this on the page of an order: "Refund this order." Then say "No", and nothing goes out.
+- **Refunds and payouts ask first**, on pages and in programs. The question does not say how much: look at the page. In 0.5.3 a refund could go out without a question. Try this on the page of an order: "Refund this order." Then say "No", and nothing goes out.
 - Other buttons that move money, end something or sign for you ask as well, such as "Withdraw", "Transfer funds", "Void invoice", "Close account" or "Accept offer", in every language TerpPilot speaks. Pages about it, such as "Payout history", still open without a question.
+- Money needs your click or key, not only your voice, whatever the button is called. "Send transfer" went out on a spoken yes in 0.5.3.
+- When a form names more than one sum, such as an amount and a fee, none is called the total any more. The card shows each with its own name: look at it before you press.
 - After your "no" to a step, nothing that depended on it is done either. Nothing is sent, published, paid or deleted on top of a step that failed: you hear what was left, and why. Try this in a project with changes, with the add-on `git` on: "Commit this and push it." Then say "No" to the commit.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English.
 - "Stop" right after a request, before it has begun, now keeps it from being done with the live voice too. Try this: "Open Notepad." Then at once: "Stop."
