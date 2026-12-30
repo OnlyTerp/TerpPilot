@@ -335,6 +335,8 @@ def diff_talk():
     for words in ("what did it change", "is that safe to merge", "show me the risky part"):
         step = a.quick(words, w)
         assert step and step["act"] == "brief", words
+    for words in ("what does this do", "what does this code do", "explain this code", "open the critical section", "is that ok", "what did it do", "what did I change", "what changed", "show me my changes"):
+        assert not a.quick(words, w), words          # about the code in front, or the add-on git's
     calls, launch = [], m.jump.launch
     try:
         m.jump.launch = lambda app, file, n: calls.append((Path(file), n)) or True
@@ -343,6 +345,7 @@ def diff_talk():
             assert "retries" in said and "2 to 4" in said and "network" in said and "line 2" in said and "test" in said.lower(), said
             assert not re.search("safe|passed|merge now|ignore", said, re.I) and len(re.findall(r"\.(?: |$)", said)) == 3
         assert calls == [(root / "cart.py", 2)] and not host.asked
+        assert a.quick("is that ok", w)["act"] == "brief", "right after a look at a change it is about that change"
         put(root, {"cart.py": "max_retries = 4\n", "image.png": b"\x00hi"})
         said = a.serve(a.quick("show me the risky part", w), w)
         assert "not read in full" in said and len(calls) == 1, said

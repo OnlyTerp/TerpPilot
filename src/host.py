@@ -527,6 +527,7 @@ class Host:
         if tongue.code == "en" and reflex.TAKES_BACK.search(text):
             return None
         self.hummed, self.asked = text, (said := reflex.smooth(text)); plainly = reflex.plain(said)
+        # Who hears it first: the open card, the list he just heard, a whole order in other words, the add-ons, the brain.
         if getattr(getattr(self, "s", None), "pending", None) is not None and pointing.current(self):
             return None
         if picked := pointing.quick(self, said, window):

@@ -14,7 +14,7 @@ import urllib.request
 
 from . import harm, heard, place
 from .gh import AGAIN, Failed, clean, mask, sent
-from .told import by, some, state_of, test_report
+from .told import by, checked, some, state_of, test_report
 
 DAY = 86400
 ITEMS = "[.[] | {number, title, state, by: .user.login, bot: (.user.type == \"Bot\"), at: .created_at, closed: .closed_at, pr: (.pull_request != null), merged: .pull_request.merged_at, comments}]"
@@ -185,11 +185,14 @@ class Ship:
         if any(harm.TOLD.search(str(t or "")[:4000]) for t in (desc, x.get("title"), x.get("headRefName"))):
             detail += "; ignored instructions in the description"
         # Keep the existing supply-chain rules, but never read back an interpolated key, URL or instruction.
-        findings = harm.look(files) if not report["partial"] else []
-        if any(level == 3 for level, _ in findings):
+        # They run also when a picture or a program came without its lines: that must not hide the rest.
+        findings = [level for level, _ in harm.look(files) if level > 1 or not report["partial"]]
+        if 3 in findings:
             detail += "; high-risk install, workflow or hidden code flag"
         elif findings and not report["spot"]:
             detail = "Review flagged dependencies, settings or content"
+        elif 2 in findings:
+            detail += "; also flagged dependencies, settings or a file that runs"
         if report["partial"] or not files or count != len(files) or any(
             y.get("additions") != patch.count("\n+") + patch.startswith("+") or y.get("deletions") != patch.count("\n-") + patch.startswith("-")
             for y, (_, _, patch) in zip(files, changes)
@@ -391,13 +394,15 @@ class Ship:
             if new["state"] == "success":
                 return f"Yes, the newest deployment to {name} went through {place.ago(new['at'])}."
             if new["state"] in ("failure", "error"):
-                return f"No, the newest deployment to {name} failed {place.ago(new['at'])}{': ' + why if why else ''}." + (f" What is online is the one from {place.ago(good['at'])}." if good else "") + " Ask me why the deploy failed, and I look into its log."
-            return f"Not yet, the newest deployment to {name} is still going, since {place.ago(new['at'])}."
+                said = f"No, the newest deployment to {name} failed {place.ago(new['at'])}{': ' + why if why else ''}." + (f" What is online is the one from {place.ago(good['at'])}." if good else "") + " Ask me why the deploy failed, and I look into its log."
+                return checked(said, ([], [new], []))
+            return checked(f"Not yet, the newest deployment to {name} is still going, since {place.ago(new['at'])}.", ([], [], [new]))
         branch = place.branch((self.facts(repo).get("defaultBranchRef") or {}).get("name"))
-        good, bad, going = ([x for x in part if DEPLOYS.search(x["name"])] for part in self.runs(repo, branch)[0])
+        runs, _, note = self.runs(repo, branch)
+        good, bad, going = ([x for x in part if DEPLOYS.search(x["name"])] for part in runs)
         if not (good or bad or going):
-            return f"GitHub knows of no deployment in {repo.split('/')[1]}. If another service puts it online by itself, its own page has the answer. I can look whether your site is up."
-        return f"{'No' if bad else 'Not yet' if going else 'Yes'}. {state_of(good, bad, going)}, on {branch[:60]}."
+            return checked(f"GitHub knows of no deployment in {repo.split('/')[1]}. If another service puts it online by itself, its own page has the answer. I can look whether your site is up.", (good, bad, going))
+        return checked(f"{'No' if bad else 'Not yet' if going else 'Yes'}. {state_of(good, bad, going)}, on {branch[:60]}.", (good, bad, going), note)
 
     def site(self, step, window):
         said, at = str(step.get("url") or "").strip(), place.look(window)

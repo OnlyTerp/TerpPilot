@@ -90,7 +90,7 @@ class Pane(scrolls.Pane):
         if self.few: return []
         at = p.ask.down if p.ask else self.slid
         return [(50020, f"row {n}", (0, round(800 * (n / 10 - at)), 100, round(800 * (n / 10 - at)) + 20)) for n in range(int(10 * at), int(10 * at) + 9)] + [(50020, t, (0, round(800 * (y - at)), 100, round(800 * (y - at)) + 20)) for y, t in self.lines if at <= y < at + 1] + [(50020, "Pricing", (0, 5, 100, 25))] * any(t == "Pricing" for _, t in self.lines)
-    def wheel(self, p, way, much): self.wheels.append((p.box, way, much)); self.slid = max(0, min(self.end, self.slid + much * (1 if way in ("down", "right") else -1)))
+    def wheel(self, p, way, much, rows=None): self.wheels.append((p.box, way, much)); self.slid = max(0, min(self.end, self.slid + much * (1 if way in ("down", "right") else -1)))
 
 
 def run(parts, step, window=None, **more):
@@ -183,6 +183,34 @@ def wheel():
     try:
         for way, message, sign in (("down", 0x20A, -1), ("up", 0x20A, 1), ("right", 0x20E, 1), ("left", 0x20E, -1)):
             sent.clear(); scrolls.Pane.wheel(pane, part((0, 0, 1000, 800)), way, .5); m, a, b = sent[0]; n = a >> 16; n -= 65536 * (n > 32767); check(f"the wheel goes {way}", (m, n) == (message, sign * round(.5 * (1000 if way in ("left", "right") else 800) * 1.2)) and a & 0xFFFF == 0 and b & 0xFFFF == 500, (hex(m), n))
+        import access
+        old = access.wants["hand_speed"], scrolls.knobs.under, scrolls.native.kind, scrolls.time
+        try:
+            access.use(dict(hand_speed="fast"))
+            pane.modern = False
+            sent.clear()
+            waits = []
+            scrolls.time = Fake(perf_counter=time.perf_counter, sleep=waits.append)
+            scrolls.knobs.under, scrolls.native.kind = lambda h,x,y:h, lambda h:"Own"
+            scrolls.Pane.wheel(pane, part((0, 0, 720, 480)), "down", scrolls.SCREEN)
+            check("Fast keeps each whole notch without extra pauses", not waits and [a >> 16 for m,a,b in sent] == [65536-120]*7, (sent, waits))
+            def stop():
+                if len(sent) == 2: raise Trouble("stop")
+            sent.clear(); pane.check = stop
+            try: scrolls.Pane.wheel(pane, part((0, 0, 720, 480)), "down", scrolls.SCREEN)
+            except Trouble: pass
+            check("a stop cuts Fast short even in the middle of a turn", len(sent)==2, sent)
+            pane.window = Fake(lately=lambda: True, turned=lambda: False, cut=(0,0,False), stood=[],
+                               rows={1:dict(role="Slider", frame=dict(x=400, y=300, w=200, h=200))})
+            area = part((0, 0, 1000, 800))
+            check("Fast still avoids a slider in the current window", pane.spot(area, pane.current(area)) != (500, 400))
+            pane.window.turned = lambda: True
+            pane.rows = lambda p: [(50016, "Amount", p.box)]
+            try: pane.spot(area, pane.current(area)); check("a new spinner filled the window", False)
+            except Trouble: check("a new spinner filled the window: nowhere to turn", True)
+        finally:
+            access.wants["hand_speed"], scrolls.knobs.under, scrolls.native.kind, scrolls.time = old
+            pane.check, pane.modern = lambda: None, True
         pane.rows = lambda p: [(50003, "Size", (400, 300, 600, 500))]; x, y = pane.spot(part((0, 0, 1000, 800))); check("not over a drop-down, which it would change", not (400 <= x <= 600 and 300 <= y <= 500), (x, y))
         pane.rows = lambda p: [(50016, "Amount", (0, 0, 1000, 800))]
         try: pane.spot(part((0, 0, 1000, 800))); check("nowhere else to turn it", False)
