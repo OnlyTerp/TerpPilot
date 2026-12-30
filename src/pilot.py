@@ -1990,6 +1990,7 @@ def changes(before, now):
 
 BEHIND = 8                     # steps behind its look that a brain may still write out. The next question names four of them
 LOCAL_TURNS = object()         # the local caller can continue while the work advances
+REVIEW_BROWSER_JOBS = False    # a second planner misread move controls as state and changed an unrelated card
 MENU_DIALOG = object()         # read the same window again before planning anything for its dialog
 
 
@@ -5085,7 +5086,8 @@ class TerpPilot:
                 wish = self.wishes = lastlook.begin(self, given[0], len(given) > 5 and given[5], given[3] if len(given) > 3 else None)
                 asking.begin(self, given[1] if len(given) > 1 else None)
                 done = asking.finish(self, self._work(*given, **more))
-                if lastlook.wanted(self, wish, done, len(given) > 5 and given[5]):
+                browser_job = hasattr(self.window, "tap") or len(given) > 1 and hasattr(given[1], "tap")
+                if (REVIEW_BROWSER_JOBS or not browser_job) and lastlook.wanted(self, wish, done, len(given) > 5 and given[5]):
                     done = lastlook.finish(self, wish, done, lambda went: self._work(self.goal, self.window, LOCAL_TURNS, given[3], given[4] if len(given) > 4 else (),
                                                                                     late=given[8] if len(given) > 8 else None, went=went, voice_app=more.get("voice_app")))
                 lastlook.over(self, wish, done := lastlook.truthful(self, done))
