@@ -27,7 +27,7 @@ from typing import Any, Callable
 
 AT = Path("/tmp/desk")                                  # the folder that both sides see
 RUN = Path("/tmp/desk-run")                             # sockets of this desk. Only seen in here
-SIZE = "1440x900x24"
+SIZE = "1280x1024x24"                                   # what the newest Xvfb tells window managers, whatever it is asked for
 MANAGERS = (("openbox", "--sm-disable"), ("xfwm4", "--compositor=off"), ("marco", "--no-composite"), ("metacity", "--no-composite"), ("icewm",), ("kwin_x11",))
 MOST = 16 << 20                                         # one line: a picture may be in it
 
