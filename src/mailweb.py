@@ -65,7 +65,7 @@ MORE = re.compile(r"(?i)more actions|weitere aktionen")
 ENDED = re.compile(r"(?i)unsubscribed|abgemeldet|cancelado|désabonné|disiscri")
 ENDS = one_of(r"abmelden|cancelar suscripción|annulla iscrizione")       # beside a sender these end a list. Elsewhere "Abmelden" signs him out
 UNREAD = re.compile(r"(?i)^(?:unread|ungelesen|no leído|non lus?|non letto|ongelezen)\W+")
-SUBJECT = re.compile(r"(.+) - \S+@\S+ - ")  # how Gmail calls the tab of an open mail
+SUBJECT = re.compile(r"(.+) - (\S+@\S+) - ")  # subject and account in Gmail's tab title
 WAIT, MOST = 8, 25                          # seconds for a page; senders in one go
 EVENING = re.compile(r"(?i)\b(?:dinner|supper|drinks?|party|concert|movies?|cinema|theat(?:er|re)|evening(?! (?:gown|dress))|bedtime|good ?night|night(?: (?:out|shift|class|walk|market|train|bus|flight))|(?:date|game|quiz|trivia|poker|bowling|family|girls'?|boys'?|guys'?) night|table for|abendessen|cena|dîner)\b")
 MORNING = re.compile(r"(?i)\b(?:breakfast|morning|sunrise|frühstück|desayuno)\b")
@@ -454,9 +454,12 @@ def fresh(item, items, before):
     return (not ident or all(i != ident for i, _ in before)) and items.count(item) == before.count(item) + 1
 
 
+SENT_CLOCK = r"(?:(?:0?[1-9]|1[0-2]):[0-5]\d ?[AP]M|(?:[01]?\d|2[0-3]):[0-5]\d)"
+GMAIL_SENT = re.compile(rf"To: (.+?) , (.*?), ({SENT_CLOCK}),(?: (.*))?", re.I)
+
+
 def sent_mail(sent, label):
     """A whole outgoing row. Truncated snippets, names alone and subject substrings cannot prove delivery."""
-    clock = r"\d\d?:\d\d(?: ?[AP]M)?"
     if not label.startswith('To: '):
         return
     rest, addresses = label[4:], []
@@ -468,7 +471,7 @@ def sent_mail(sent, label):
         if not rest.startswith((', ', '; ')):
             break
         rest = rest[2:]
-    shape = rf" , (.*?), {clock},(?: (.*))?" if sent.endswith('#sent') else rf" (.*?) {clock}(?: (.*))?"
+    shape = rf" , (.*?), {SENT_CLOCK},(?: (.*))?" if sent.endswith('#sent') else rf" (.*?) {SENT_CLOCK}(?: (.*))?"
     if addresses and (m := re.fullmatch(shape, rest, re.I)):
         return (base(sent), sorted(addresses)), (m[2] or '').strip(), m[1].strip()
 
@@ -970,7 +973,8 @@ class Mailweb:
         sent = here + ("#sent" if place == "gmail" else "sentitems")
         target = here, sorted(m.casefold() for _, m in who)
         delivery = delivery or mailattach.existing(self, step, window)
-        ticket = sentproof.Ticket(self.host, step, place, target, " ".join(text.split()), about)
+        body = " ".join(text.split())
+        ticket = sentproof.Ticket(self.host, step, place, target, body, about)
         with ticket.approval():
             if delivery:
                 delivery.approve(True, ticket.warning)
@@ -996,12 +1000,12 @@ class Mailweb:
         with ticket.pressing():
             window.click(below)
             if self.wait(window, lambda w: base(w.url) == here and not self.editor(w), 10):
-                self.among_sent(window, sent, before, ticket)
+                self.among_sent(window, sent, before, ticket, body)
         self.ours = self.enclosed = None
         undo.note(self.host, "mail", f"the email to {mailstore.everybody(who)} is sent and cannot be taken back.")
         return self.says(f"Sent to {mailstore.everybody(who)}.")
 
-    def among_sent(self, window, sent, before=None, ticket=None):
+    def among_sent(self, window, sent, before=None, ticket=None, body=None):
         """Read Sent in the same browser profile without navigating away from a draft."""
         native = self.new_outlook(window)
         if native:
@@ -1027,10 +1031,16 @@ class Mailweb:
                 return None
             ident, label = items[0]
             if parts := sent_mail(sent, label):
-                if ticket.digest(*parts) == ticket.content:
-                    return ident, None
-                if len(parts[1]) < 90 and not parts[1].endswith(('...', '…')):
+                target, preview, title = parts
+                if ticket.digest(target, body, title) != ticket.content:
                     return None
+                if body == preview:
+                    return ident, None
+                prefix = preview.removesuffix('…').removesuffix('...')
+                if not prefix or not body.startswith(prefix):
+                    return None
+            if sent.endswith('#sent') and not GMAIL_SENT.fullmatch(label):
+                return None
             if label.startswith('To: '):
                 return ident, rows[0]
 
@@ -1047,8 +1057,14 @@ class Mailweb:
                     now = mails(side.steady())
                     if side.url != sent or not now or now[0]['label'] != short_row['label'] or service_id(now[0]['row']) != ident:
                         return
-                    side.click(now[0]['row'])
-                    detail = self.wait(side, lambda w: self.sent_detail(w, sent, ticket))
+                    hit = now[0]['row']
+                    if sent.endswith('#sent'):
+                        # Chrome sometimes exposes the first cell (the checkbox) as the row.
+                        # Open its recipient cell instead, never another row in the same thread.
+                        hit = next((r for r in side.body if r['role'] == 'DataItem' and
+                                    r['at'][1] == hit['at'][1] and r['label'].startswith(short_row['label'] + ' ')), hit)
+                    side.click(hit)
+                    detail = self.wait(side, lambda w: self.sent_detail(w, sent, ticket, short_row['label']))
                     if not detail:
                         return
                     ident = ident or detail
@@ -1058,8 +1074,17 @@ class Mailweb:
                 self.close_tab(side, mine, was, back)
 
     @staticmethod
-    def sent_detail(w, sent, ticket):
-        opened = re.fullmatch(re.escape(sent) + (r'/([\w=-]+)' if sent.endswith('#sent') else r'/id/([\w=-]+)'), w.url)
+    def sent_detail(w, sent, ticket, label):
+        if sent.endswith('#sent'):
+            # Gmail can route a Sent click through #inbox. The row must have come
+            # from Sent on this account, with a clock (not yesterday's date).
+            opened = re.fullmatch(re.escape(base(sent)) + r'#(?:sent|inbox)/([\w=-]+)', w.url)
+            if not opened:
+                return
+            if (preview := GMAIL_SENT.fullmatch(label)) and Mailweb.gmail_thread(w, sent, ticket, preview):
+                return sentproof.identifier(opened[1])
+            return
+        opened = re.fullmatch(re.escape(sent) + r'/id/([\w=-]+)', w.url)
         if not opened:
             return
         rows = w.body
@@ -1074,6 +1099,37 @@ class Mailweb:
         target = base(sent), addresses
         if addresses and any(ticket.digest(target, ' '.join(text.split()), title) == ticket.content for title in heads):
             return sentproof.identifier(opened[1])
+
+    @staticmethod
+    def gmail_thread(w, sent, ticket, preview):
+        who, subject, clock, start = preview.groups()
+        title = SUBJECT.match(w.title)
+        if not title or title[1] != subject or not start:
+            return False
+        rows = w.body
+        reply = next((n for n, r in enumerate(rows) if r['role'] == 'Button' and REPLY.match(r['label'] or '')), None)
+        if reply is None:
+            return False
+        heads = [words.shown(r['label']) for r in rows[:reply] if r['role'] in ('Header', 'Text', 'Group')]
+        if subject not in heads:
+            return False
+        headers = heads[heads.index(subject) + 1:]
+        recipients = [s[3:] for s in headers if s.startswith('to ')]
+        if len(recipients) != 1 or clock not in headers or not any(f'<{title[2]}>' in s for s in headers if not s.startswith('to ')):
+            return False
+        recipient = recipients[0]
+        addresses = sorted(x.casefold() for x in envelope.MAIL.findall(recipient))
+        if not addresses or who not in (recipient, re.sub(r'\s*[<(][^<>();]+@[^<>();]+[>)]', '', recipient)):
+            return False
+        body = []
+        for r in rows[reply + 1:]:
+            if own(r) and REPLY.match(r['label'] or ''):
+                break
+            if r['role'] in ('Text', 'Hyperlink'):
+                body.append(r['label'])
+        text = ' '.join(' '.join(body).split())
+        prefix = start.removesuffix('…').removesuffix('...')
+        return bool(prefix) and text.startswith(prefix) and ticket.digest((base(sent), addresses), text, subject) == ticket.content
 
     def received(self, window, receipt, key, content):
         if not hasattr(window, "tap"):

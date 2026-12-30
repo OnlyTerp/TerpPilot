@@ -297,6 +297,38 @@ def mail_page(T, box, o):
     T.run("reply again", '{"do":"mail","act":"reply","text":"Something else"}\n{"do":"done"}', '{"do":"fail","say":"There is one."}'); check("a reply that is begun is not written over", T.S("drafts")[0]["body"].strip() == "Yes, gladly" and "begun there already" in T.brain.asked[-1], T.S("drafts"))
 
 
+def long_gmail(T):
+    """Gmail opens the conversation from Sent under #inbox, without a Message body document."""
+    import sentproof
+    text = ("I can pick up the keys on Friday evening. Please leave the envelope with the person at the front desk. "
+            "I will call when I get there.")
+    def send():
+        T.run("answer Rosa", step(act="reply", words="keys", text=text, **{"from": "Rosa"}))
+        T.run("send it", step(act="send"))
+        return sentproof.lookup(T.host)
+
+    T.open("/g/mail/u/0/#inbox")
+    first = send()
+    check("Gmail: read a three-sentence reply in Sent", first.status == "seen" and first.id and
+          T.r["status"] == "done" and len(T.S("sent")) == 1 and T.S("sent")[0]["body"].strip() == text, (first, T.r))
+    # Repeat the request after a reload: Sent must survive while in-page counters reset.
+    T.js("location.reload();1")
+    T.host.mailweb.wait(T.d.current(), lambda w: any(r["role"] == "Button" and r["label"] == "Reply" for r in w.body))
+    second = send()
+    sent = json.loads(T.js("localStorage.sentbox||'[]'"))
+    check("Gmail: two deliberate copies, two receipts, two approvals",
+          second.status == "seen" and second.id and first.id != second.id and first.fingerprint != second.fingerprint and
+          len(T.asked) == 2 and "another copy" in T.asked[-1][0] and len(sent) == 2 and
+          all(m["text"].strip() == text and "rosa@vega.example" in m["who"] for m in sent), (first, second, sent, T.asked))
+    T.open("/g/mail/u/0/?swallow=1#inbox")
+    yesterday = [dict(id="old1", who="To: Rosa Vega (rosa@vega.example)", mail="", subject="Re: Keys", text=text, date="Yesterday")]
+    T.js(f"localStorage.sentbox={json.dumps(json.dumps(yesterday))};1")
+    lost = send()
+    check("Gmail: yesterday's identical thread is not proof of a new send",
+          lost.status == "unknown" and T.r["status"] == "unproven" and len(T.S("sent")) == 1 and
+          json.loads(T.js("localStorage.sentbox")) == yesterday, (lost, T.r))
+
+
 def drafts(T):
     """Shorter, send it, a new mail, archive: on both pages. What went out is read from the page."""
     for box, last in (("/g/mail/u/0/#inbox", "Keys"), ("/o/mail/0/inbox", "Keys")):
@@ -483,7 +515,7 @@ def claude(T):
 
 
 def main():
-    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "more", "asks", "calendar", "moves", "odd", "planner", "app"]
+    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "long_gmail", "more", "asks", "calendar", "moves", "odd", "planner", "app"]
     if parts == ["words"]:
         words(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
     T = Lab()
