@@ -161,7 +161,7 @@ def rules():
             except system.Trouble: return "asks"
         check("  of two files that only have his word in their names none is taken: he is asked", chosen("новый отчёт.docx", "отчёт 2023.docx") == "asks", chosen("новый отчёт.docx", "отчёт 2023.docx"))
         check("  the one that is called just that is", chosen("новый отчёт.docx", "отчёт 2023.docx", "отчёт.docx") == ["отчёт.docx"], chosen("новый отчёт.docx", "отчёт 2023.docx", "отчёт.docx"))
-        D, titles, native.titles = desktop.Desktop.__new__(desktop.Desktop), native.titles, lambda: []; D.listed, D.apps, D.front, D.front_of = ([], [], 0.0), None, None, lambda x: x["title"]
+        D, titles, native.titles = desktop.Desktop.__new__(desktop.Desktop), native.titles, lambda: []; D.only, D.tucked = None, lambda want: None; D.listed, D.apps, D.front, D.front_of = ([], [], 0.0), None, None, lambda x: x["title"]
         D.hands = Fake(call=lambda *a: dict(ok=True, data=dict(apps=[dict(name=n, launch_path=n) for n in ("Калькулятор", "Блокнот", "メモ帳", "Paint")])))
         def begin(name):
             D.windows = lambda age=2: []; D.start = lambda path: setattr(D, "windows", lambda age=2: [dict(window_id=5, app_name="x.exe", title="Без имени — " + path)])

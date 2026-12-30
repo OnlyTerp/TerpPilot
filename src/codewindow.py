@@ -9,7 +9,6 @@ import subprocess
 import borrow
 import codevalue
 from letgo import clock as time
-import native
 import pc
 
 
