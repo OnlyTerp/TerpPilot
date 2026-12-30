@@ -103,6 +103,17 @@ class Terp:
             v.told.put(go)
         speech.LocalVoice.talk, speech.LocalVoice.say = talks, says; import parts; parts.now()["voice"]["use"] = "local"          # with ears of its own, whose words come in say() below
         with contextlib.suppress(Exception): import listening; listening.Health.check = lambda *a: ""          # his microphone works: what he says comes in say() below, and without a sound of it a version would tell its model that it is broken
+        with contextlib.suppress(Exception):          # a folder counts there only when it begins with the letter of a disk, and no folder does here: his own ones are as good as C:
+            import deeds, workers          # noqa: E401
+            def real_(path):
+                if not str(path).startswith("/"): raise ValueError("Use a full path on a local drive.")
+                return Path(os.path.realpath(str(path)))
+            def home_(name, extra, named=""):
+                if not (named or str(extra or "").startswith("/")): raise deeds.pc.Trouble(f"I do not know in which folder {name} works. Tell me the folder")
+                at = workers.place(named or extra); top = deeds.git(at, "rev-parse", "--show-toplevel"); return workers.place(top.strip()) if top else at
+            workers.real, deeds.home = real_, home_; import win32com.shell.shell as shell, win32com.shell.shellcon as con          # noqa: E401
+            for x in ("Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music"): setattr(con, "FOLDERID_" + x, x)
+            shell.SHGetKnownFolderPath = lambda x, *a: str(HOME / x)
         agents.Hub = crew.hub(w); app.Session.bell = lambda s_, kind: windows.types.SimpleNamespace(keep=lambda rows: None, shown=lambda: ())
         s.app = app; s.s = app.Session(s.push, None, HOME / "terp-data/calls"); s.s.state = "live"
         log = s.s.log; s.notes = []
@@ -220,7 +231,7 @@ def main():
     global here
     if WAY == "": sys.path[:0] = [str(BUILD / "src")]; os.chdir(BUILD)
     import signal; signal.signal(signal.SIGTERM, lambda *a: os._exit(3))
-    day = json.loads(DAY.read_text("utf-8")); images = DAY.with_suffix(".images")
+    day = json.loads(DAY.read_text("utf-8")); images = Path(os.environ.get("DEVDAY_IMAGES") or DAY.with_suffix(".images"))
     os.environ["DEVDAY_BUILD"] = str(BUILD) if WAY == "" else ""
     here = w = W.World(day["person"], HOME, fresh=False); little.install(w.desk); WAY == "" and disk.install(HOME, BUILD); at_home(w.desk); real.eyes(); studio.server(w, OUT.with_suffix(".studio"))
     windows.subprocess.Popen = started(w)

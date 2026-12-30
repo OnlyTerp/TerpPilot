@@ -8,8 +8,8 @@ HERE = Path(__file__).resolve().parent
 def tools(at):
     """The two small programs of a box, made once."""
     for name, more in (("clock", ["-shared", "-fPIC", "-ldl"]), ("idle", ["-static"])):
-        to = Path(at) / name
-        if not to.exists(): subprocess.run(["gcc", "-O1", "-o", str(to), str(HERE / f"{name}.c"), *more], check=True)
+        to, of, now = Path(at) / name, Path(at) / f"{name}.c", (HERE / f"{name}.c").read_bytes()
+        if not to.exists() or not of.exists() or of.read_bytes() != now: part = Path(at) / f"{name}.{os.getpid()}"; subprocess.run(["gcc", "-O1", "-o", str(part), str(HERE / f"{name}.c"), *more], check=True); part.replace(to); of.write_bytes(now)          # a new file, so that a box that has the old one open keeps it
 
 
 def command(words, run, home, user, show=(), env=None, kit="", clock=""):

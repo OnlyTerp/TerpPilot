@@ -43,6 +43,9 @@ assert (same["more"], same["low"], same["high"]) == (0, 0, 0) and up["n"] == 80 
 text = evening.page(dict(name="b", when="now", build="x", minutes=9, rows=better, causes=[]), dict(name="a", build="y", rows=rows)); assert "**+20 right**" in text and "a real difference" in text
 hub = dict(PC, github={"ann/shop": dict(issues=[dict(n=1, title="Too small", open=True)], pulls=[])}); assert score.one({"at": "github/ann/shop/issues", "any": {"title": "too small", "open": True}}, PC, hub) and not score.one({"at": "github/ann/shop/issues", "any": {"n": 2}}, PC, hub) and not score.one({"at": "github/ann/other/issues", "exists": True}, PC, hub)
 assert score.one({"at": "git/shop/commits/0", "has": "first"}, PC, PC) and not score.one({"at": "git/shop/commits/3", "has": "first"}, PC, PC)
+one, two, other = (dict(name=n, build=b, harness="h", minutes=3, rows=r) for n, b, r in (("a", "0.5.3", rows), ("b", "0.5.3", [dict(x, result="gave up") if x["id"] in ("1", "3") else x for x in rows]), ("c", "0.5.5", better)))
+text = evening.table([one, two, other]); assert "a and b, the same version twice: 1.7 points apart, and 2 of 120" in text and "| git | 120 | 60 / 0 / 60 / 0 / 0 | 58 / 0 / 62 / 0 / 0 | 80 / 0 / 40 / 0 / 0 |" in text and "do not compare" not in text, text
+assert "do not compare" in evening.table([one, dict(other, harness="x")])
 print("ok   two evenings are compared on what both had")
 assert score.like("three", "Friday at 3 works") and score.like("3 pm", "see you at three PM") and not score.like("three", "Friday at four works")
 ran = lambda line: score.one({"at": "commands", "any": {"line": line}}, PC, dict(PC, commands=[dict(line="npm run test", code=1, out="", folder=""), dict(line="python3 -m pytest -q", code=0, out="", folder="")]))

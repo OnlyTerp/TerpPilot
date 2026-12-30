@@ -36,6 +36,9 @@ RESULTS = "right", "question", "gave up", "WRONG"
 def gate(at, log):
     if not relay.there(ROOT / "gate.sock"): raise SystemExit("there is no gate to the model: python lab/devday/evening.py gate, on the PC")
     return relay.Outer(at, ROOT / "gate.sock", log=open(log, "a"), kept=os.environ.get("DEVDAY_KEPT"))
+def memory(name):
+    """A home for one box, in memory: the disk of a machine that many share is what everybody waits for. Whoever takes it takes it away again."""
+    top = Path("/dev/shm") if os.access("/dev/shm", os.W_OK) else ROOT; at = top / "omp-devday" / f"{name}-{os.getpid()}"; shutil.rmtree(at, ignore_errors=True); at.mkdir(parents=True); return at
 def programs(): p = ROOT / "programs"; return dict(DEVDAY_GODOT=p / "godot", DEVDAY_BLENDER_EXE=p / "blender/blender", DEVDAY_LUNE=p / "lune", PYTHONPATH=ROOT / "deps"), [p, ROOT / "deps"]
 
 
@@ -48,21 +51,22 @@ def ask(r, who, words, most=1500):
 
 # ---- the run ------------------------------------------------------------------------------------------------------
 def play(days, build, folder, r, way=""):
-    """Every person in a box of his own, one at a time for every four questions a minute: that many keep the model busy, and with more of them each would wait so long for his turn that a version's own patience ends. Gives {day id: rows}."""
+    """Every person in a box of his own, two at a time with 4 questions a minute and five with 18: that many keep the model busy, and with more of them each would wait so long for his turn that a version's own patience ends. Gives {day id: rows}."""
     from concurrent.futures import ThreadPoolExecutor
     env, show = programs(); kit = ROOT / "kit"; kit.mkdir(exist_ok=True); box.tools(kit); end = time.time() + float(os.environ.get("DEVDAY_MOST", 6 * 3600))
     def one(f):
-        d = json.loads(f.read_text("utf-8")); run = folder / d["id"]; home = run / "home"; home.mkdir(parents=True); shutil.copy(f, run / "day.json"); shutil.copytree(f.with_suffix(".images"), run / "day.images")
+        d = json.loads(f.read_text("utf-8")); run = folder / d["id"]; run.mkdir(); home = memory(f"{folder.name}-{d['id']}"); shutil.copy(f, run / "day.json")
         words = [HERE / "play.py", build or ROOT, run / "day.json", run / "out.json", "/home/me", *([way] if way else [])]
         with open(run / "log.txt", "w") as log:
-            p = box.start(words, run, home, "me", [folder / "model.sock", *([build] if build else []), *show], dict(env, DEVDAY_RELAY=folder / "model.sock", DEVDAY_WHO=d["id"], DEVDAY_ONLY=os.environ.get("DEVDAY_ONLY", "")), log, kit, d["clock"])
+            p = box.start(words, run, home, "me", [folder / "model.sock", f.with_suffix(".images"), *([build] if build else []), *show], dict(env, DEVDAY_IMAGES=f.with_suffix(".images"), DEVDAY_RELAY=folder / "model.sock", DEVDAY_WHO=d["id"], DEVDAY_ONLY=os.environ.get("DEVDAY_ONLY", "")), log, kit, d["clock"])
             try: p.wait(max(1, end - time.time()))
             except subprocess.TimeoutExpired: p.kill(); p.wait()
-        rows = json.loads((run / "out.json").read_text("utf-8")) if (run / "out.json").exists() else []; shutil.rmtree(home, ignore_errors=True); shutil.rmtree(run / "day.images", ignore_errors=True); return d["id"], (d, {x["id"]: x for x in rows})
+            finally: shutil.rmtree(home, ignore_errors=True)
+        rows = json.loads((run / "out.json").read_text("utf-8")) if (run / "out.json").exists() else []; return d["id"], (d, {x["id"]: x for x in rows})
     turns, busy = threading.Condition(), []
     def when_free(f):
         with turns:
-            while len(busy) >= (5 if way else max(1, round(relay.a_minute(ROOT) / 4))): turns.wait(5)
+            while len(busy) >= (5 if way else max(2, round(relay.a_minute(ROOT) / 3.6))): turns.wait(5)
             busy.append(f)
         try: return one(f)
         finally:
@@ -207,12 +211,12 @@ def write(n):
     book = ROOT / "seeds/count"; first = int(book.read_text()) if book.exists() else 0; book.write_text(str(first + n)); stamp = time.strftime("%Y%m%d-%H%M%S"); at = ROOT / "seeds" / stamp; at.mkdir(); r = gate(at / "model.sock", at / "model.jsonl"); env, show = programs(); kit = ROOT / "kit"; kit.mkdir(exist_ok=True); box.tools(kit); taken = [json.loads(f.read_text("utf-8"))["person"]["name"] for x in ("days", "retired") for f in (ROOT / x).glob("*.json")]
     hints = ask(r, "writer", f"Invent {n} very different people who make games or apps with coding agents: age, country, trade, how skilled, what mood, how they talk (short, chatty, not a native speaker, swears a little, thinks aloud...). One or two sentences each, no names. Answer with a JSON list of {n} strings.", 1800); hints = [str(h) for h in hints][:n] + ["A quiet person who works at night."] * max(0, n - len(hints)); jobs = []
     for i in range(n):
-        setup = SETUPS[(first + i) % 12]; kinds = KINDS[setup] + random.sample(KINDS["all"], 7); id = f"p{first + i:04d}"; home, run_ = at / f"{id}-home", at / id; home.mkdir(); run_.mkdir()
+        setup = SETUPS[(first + i) % 12]; kinds = KINDS[setup] + random.sample(KINDS["all"], 7); id = f"p{first + i:04d}"; home, run_ = memory(f"{stamp}-{id}"), at / id; run_.mkdir()
         (run_ / "seed.json").write_text(json.dumps(dict(id=id, setup=setup, hint=hints[i], kinds=kinds, taken=taken, loose=3 + (i % 3 > 0), clock=time.strftime("%Y-%m-%dT09:%M:00"))))
-        jobs.append((id, run_, box.start([HERE / "write.py", run_ / "seed.json", run_ / "day.json", "/home/me"], run_, home, "me", [at / "model.sock", *show], dict(env, DEVDAY_RELAY=at / "model.sock", DEVDAY_WHO=id), open(run_ / "log.txt", "w"), kit, time.strftime("%Y-%m-%dT09:%M:00"))))
+        jobs.append((id, run_, home, box.start([HERE / "write.py", run_ / "seed.json", run_ / "day.json", "/home/me"], run_, home, "me", [at / "model.sock", *show], dict(env, DEVDAY_RELAY=at / "model.sock", DEVDAY_WHO=id), open(run_ / "log.txt", "w"), kit, time.strftime("%Y-%m-%dT09:%M:00"))))
     good = 0
-    for id, run_, p in jobs:
-        ok = p.wait() == 0; d = json.loads((run_ / "day.json").read_text("utf-8")) if (run_ / "day.json").exists() else dict(requests=[], lost=[])
+    for id, run_, home, p in jobs:
+        ok = p.wait() == 0; shutil.rmtree(home, ignore_errors=True); d = json.loads((run_ / "day.json").read_text("utf-8")) if (run_ / "day.json").exists() else dict(requests=[], lost=[])
         print(id, "good" if ok else "not whole", len(d["requests"]), "requests,", len(d["lost"]), "thrown away", flush=True)
         if ok: shutil.copytree(run_ / "day.images", ROOT / "days" / f"{id}.images"); shutil.copy(run_ / "day.json", ROOT / "days" / f"{id}.json"); good += 1
     return good
@@ -222,10 +226,10 @@ def again(names):
     """The pictures of these people anew, when the harness has changed under them. No model."""
     env, show = programs(); kit = ROOT / "kit"; box.tools(kit); jobs = []
     for f in [n if isinstance(n, Path) else ROOT / "days" / f"{n}.json" for n in names] or sorted((ROOT / "days").glob("*.json")):
-        d = json.loads(f.read_text("utf-8")); at = ROOT / "again" / d["id"]; shutil.rmtree(at, ignore_errors=True); (at / "home").mkdir(parents=True); (at / "seed.json").write_text(json.dumps(d))
-        jobs.append((f, at, box.start([HERE / "write.py", at / "seed.json", at / "day.json", "/home/me"], at, at / "home", "me", show, env, open(at / "log.txt", "w"), kit, d["clock"])))
-    for f, at, p in jobs:
-        code = p.wait(); print(f.stem, "good" if code == 0 else "not whole", flush=True); shutil.rmtree(f.with_suffix(".images")); shutil.move(str(at / "day.images"), str(f.with_suffix(".images"))); shutil.copy(at / "day.json", f)
+        d = json.loads(f.read_text("utf-8")); at = ROOT / "again" / d["id"]; shutil.rmtree(at, ignore_errors=True); at.mkdir(parents=True); home = memory(f"again-{d['id']}"); (at / "seed.json").write_text(json.dumps(d))
+        jobs.append((f, at, home, box.start([HERE / "write.py", at / "seed.json", at / "day.json", "/home/me"], at, home, "me", show, env, open(at / "log.txt", "w"), kit, d["clock"])))
+    for f, at, home, p in jobs:
+        code = p.wait(); shutil.rmtree(home, ignore_errors=True); print(f.stem, "good" if code == 0 else "not whole", flush=True); shutil.rmtree(f.with_suffix(".images")); shutil.move(str(at / "day.images"), str(f.with_suffix(".images"))); shutil.copy(at / "day.json", f)
 
 
 def steps(build, only=""):
