@@ -10,6 +10,8 @@ TerpPilot checks actions in code. You can choose how to answer, but you can't sw
 - sends a [note to your phone](PHONE.md#a-note-to-your-phone), with the add-on for it
 - presses a button on a web page that books, rents, starts a trial, cancels an order or a booking, applies for something, signs, or goes on with an account such as Google
 - types into a terminal, because there every line can run
+- runs a command as a step of a longer job: you see the whole command, its folder and, if TerpPilot wrote the script itself, that script. It never runs one that throws work away, and `git push` only if you said push
+- changes a text file in a longer job that you did not name, neither the file nor its folder, or replaces all of one. One place in a file or folder that you named it changes at once, and "undo that" puts it back
 - types several lines into an app where a new line may send them, such as WhatsApp
 - opens a web address with a code, a long text or several words from your screen in it that you did not say, because an address can carry things out
 - restarts or shuts down the PC, starts a program file, or ends an app by force

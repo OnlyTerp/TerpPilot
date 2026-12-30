@@ -1,4 +1,5 @@
 """A tool made with Tk: Windows is told that there are panes in it, and nothing more. Writes what was pressed to the file it is given."""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import ctypes, json, os, sys, time
 import tkinter as tk
 ctypes.windll.shcore.SetProcessDpiAwareness(2)

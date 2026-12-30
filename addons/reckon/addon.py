@@ -287,6 +287,7 @@ def read(text):
 
 class Addon:
     DO, WHOLE = {"reckon"}, True                  # whole: without its marks "72.5" would be 72 and 5
+    PROOF = "it only looked"
     PROMPT = """
     Exact sums, units and clocks. Use it for any arithmetic the user asks about, one calculation a step, and only these forms:
     {"do":"reckon","ask":"18 percent of 240"}    also "240 plus 18 percent", "20 percent tip on 64 dollars", "30 is what percent of 120", "47 times 12", "square root of 144"

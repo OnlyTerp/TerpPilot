@@ -38,6 +38,11 @@ class Room:
 
 
 def words_():
+    room = Room(notes="Roof repair Tuesday\nGarage repair Friday\nPay rent Monday\n")
+    answer = room.says("Read me my saved quick note about garage repair") or ""
+    check("find a single note by its subject", "Friday" in answer and "Tuesday" not in answer and "Monday" not in answer, answer)
+    answer = room.says("Find my note about repair") or ""
+    check("which repair note?", "Garage" in answer and "Roof" in answer and "?" in answer and "Monday" not in answer, answer)
     for item in ("tent", "tennis ball", "onesie", "tenderloin", "7up", "12-pack of soda"):
         got = lists.clean("another " + item, True)
         check(f"no number cut from {item}", got == "another " + item, got)

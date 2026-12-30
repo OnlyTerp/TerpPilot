@@ -303,7 +303,7 @@ class Pane:
             raise Unsure(f"no part of this window that scrolls is called {step['name']!r}")
         side = step.get("side") or ("left" if step.get("part") == "sidebar" else "")
         if not side or step.get("part") not in (None, "sidebar"):
-            raise Trouble(f"I see no {step.get('part') or 'part'} here that scrolls")
+            raise Unsure(f"I see no {step.get('part') or 'part'} here that scrolls")
         l, t, r, b = self.whole                 # nobody tells of it, so the wheel is turned over that side
         return Part(dict(left=(l, t, l + (r - l) // 5, b), right=(r - (r - l) // 5, t, r, b), top=(l, t, r, t + (b - t) // 3), bottom=(l, b - (b - t) // 3, r, b))[side])
 
@@ -585,7 +585,7 @@ class Scrolls:
         where = f" in {pane.name(step)}" if step.keys() & {"part", "name", "side"} else ""
         already = f"This is already {EDGE[way]}{where}."
         if across and part.ask is None and not where and not pane.tells(part):
-            raise Trouble("nothing here says that it scrolls sideways")
+            raise Unsure("nothing here says that it scrolls sideways")
         if what := step.get("until"):
             hit = pane.until(part, way, what)
             if hit is None:

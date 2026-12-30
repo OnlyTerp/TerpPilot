@@ -163,7 +163,10 @@ def one_by_one():
     said = ask(f, w, "what is still empty"); check("what is empty, the required ones first", said == "Still empty: Full name, E-mail address and Password, which are required, and also Mobile number and Comments.", said)
     w.slips = {4}; w.row("Mobile number")["value"] = "555"; said = ask(f, w, "clear this field"); check("one that keeps its text is never said to be empty", "did not take it" in said and "555" in said, said)
     check("undo knows what was filled in", len(L.past.done) > 4, len(L.past.done))
-    p = Page((B, "Buy"), (T, "Hello")); g, *_ = desk(p); check("no form", ask(g, p, "next field") == "Trouble: I see no form here that can be filled in" and ask(g, p, "tick it").startswith("Unsure"))
+    p = Page((B, "Buy"), (T, "Hello")); g, *_ = desk(p)
+    for t in ("next field", "previous field", "go through this form with me", "tick it"):
+        said = ask(g, p, t)
+        check(f"no form: give {t!r} back without pressing anything", said.startswith("Unsure") and not p.done, said)
     for t in ("what are the errors", "what's in this box", "which boxes are empty"): check(f"no form, so {t!r} is about something else", ask(g, p, t).startswith("Unsure"), ask(g, p, t))
     p = Page((E, "Email"), (E, "Name"), (E, "Email")); g, *_ = desk(p); a = ask(g, p, "go to the email field"), p.focus, ask(g, p, "go to the email field"), p.focus; check("two of one name: the second time the next one", (a[1], a[3]) == (1, 3), a)
     p = Page((R, "Yes", dict(nth=1)), (R, "No", dict(nth=2)), (R, "Car", dict(nth=1)), (R, "Bus", dict(nth=2))); g, *_ = desk(p); check("two groups behind each other", [len(x.rows) for x in formfill.Form(p).all] == [2, 2])

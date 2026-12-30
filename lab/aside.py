@@ -11,6 +11,8 @@ import subprocess
 import sys
 from ctypes import wintypes as w
 
+import testpc
+
 k, u = c.WinDLL("kernel32", use_last_error=True), c.WinDLL("user32", use_last_error=True)
 NAME = "TerpPilotLab" + os.environ.get("TERPPILOT_LAB", "")        # each lane its own desktop, browser and port, so several can test at once
 
@@ -52,6 +54,7 @@ def like_his():
 
 def unseen():
     """Practice windows open on a desktop of their own. On the one somebody sits at they would take the mouse and the keyboard, so there a test stops before its first window. TERPPILOT_HERE=1 shows them all the same."""
+    testpc.only()
     name = c.create_unicode_buffer(99); u.GetThreadDesktop.restype = c.c_void_p
     u.GetUserObjectInformationW(c.c_void_p(u.GetThreadDesktop(k.GetCurrentThreadId())), 2, name, c.sizeof(name), None)
     if name.value == "Default" and not os.environ.get("GITHUB_ACTIONS") and not os.environ.get("TERPPILOT_HERE"):
@@ -67,6 +70,7 @@ def alone(minutes=15):
 
 
 def main():
+    testpc.only()
     sweep()
     u.CreateDesktopW.restype = w.HANDLE
     u.CreateDesktopW.argtypes = [w.LPCWSTR, c.c_void_p, c.c_void_p, w.DWORD, w.DWORD, c.c_void_p]

@@ -11,7 +11,7 @@ import collections, importlib, inspect, json, os, re, statistics, sys, threading
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
-import host, pilot, parts, small, steps, tongue, undo
+import host, outcome, pilot, parts, small, steps, tongue, undo
 from sentences import SAID, VIEWS
 
 LONG, HOME = "long" in sys.argv, parts.read(said=dict(brain=dict(use="local", address="http://127.0.0.1:9/v1", model="some-27b")))
@@ -88,7 +88,7 @@ def one(brain, x):
     l.host, l.pointed, l.reflex = H, lambda g: "", lambda *a, **k: None
     if LONG: H.__dict__["ahead"] = lambda *a: []
     l.act = lambda step, *a: did.append(step)
-    l.serve = lambda step, w: did.append(step)
+    l.serve = lambda step, w: did.append(step) or outcome.Outcome("done", "", "seen")
     def away(*a, **k): raise pilot.Stop("not in this test")
     desk = Fake(describe=lambda w: places(view, x["going"]), current=lambda: view, more=None, go=away, tab=away, open=away, view=away)
     r = l.run(SPOKEN(x), view, desktop=desk)
@@ -205,7 +205,7 @@ def offline():
     l.host, l.pointed, l.reflex = H, lambda g: "", lambda *a, **k: None
     def serve(step, w):
         if failing: raise pilot.Stop(failing.pop())
-        did.append(step); l.steps.append(dict(step, ms=1)); l.served += 1
+        did.append(step); l.steps.append(dict(step, ms=1)); l.served += 1; return outcome.Outcome("done", "", "seen")
     l.serve = serve
     more, stop, done, full = '{"do":"more","of":"media"}', '{"do":"media","act":"stop"}', '{"do":"done","say":"ok"}', "How media works:"
     r = job(l, "never mind the film", more, stop + "\n" + done); asked = l.brain.asked

@@ -1,6 +1,7 @@
 """What waits in line, on the bar in its real window: shown while something runs or a question is open, and a click on Skip.
 
     python lab/aside.py lab/latecare_bar_test.py"""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import os, shutil, subprocess, sys, threading, time
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]

@@ -438,6 +438,7 @@ def receipt(reply, kind, args):
 
 class Servers:
     DO = {"tool", "tools"}
+    PROOF = "the server answered"
     PROMPT = ""                             # nothing, for whoever has not connected any
     HOW = '''Programs he connected (MCP servers) work inside their own service, better than pressing through its website. Lines that fit his words are given to you; else search first, then look:
 {"do":"tools","find":"create issue","in":"github"}   "in" only if he named one
