@@ -2474,7 +2474,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 out = ["Finished in the last hour:" if done else "I saw no finishes in the last hour."]
                 for row in done[:2]:
                     try:
-                        out.append(self.changed(row, concise=True))
+                        out.append(self.changed(row, concise=True, review=False))
                     except pc.Trouble:
                         out.append(f"{self.name(row)} finished. I couldn't check the files.")
                 if len(done) > 2:
@@ -2537,7 +2537,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             self.go(step, window, conv=row, panel_turn=step.turn)
             return f"Opened {label}."
         if kind == "changed":
-            return self.changed(row, concise=True)
+            return self.changed(row, concise=True, review=True, window=window, jump=body == "risk")
         if kind == "reply":
             return f"{label} said: {brief(spoken(privacy.scrub(self.wrote(row))))}"
         if kind == "question" or kind == "doing" and row["state"] == NEEDS_YOU:
@@ -3741,7 +3741,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             if SIGNED.search(self.explicit_title(order, step.get("text") or "")):
                 raise pc.Trouble("Which thread do you mean? I could not verify the full name.")
         if act == "changed":
-            return self.changed(self.find(names[0], newest=True), step.get("folder") or "")
+            return self.changed(self.find(names[0], newest=True), step.get("folder") or "", review=True, window=window)
         if act == "read":
             return self.read(self.read_target(original, names[0], window))
         if act == "watch":
@@ -4473,14 +4473,19 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         text = privacy.scrub(text)
         return "\n".join(filter(None, map(shown, text.splitlines())))[:6000].rstrip()
 
-    def changed(self, conv, named="", *, concise=False):
+    def changed(self, conv, named="", *, concise=False, review=True, window=None, jump=False):
         """"What did the login one change": from git in its folder, never from what it says."""
         name = self.name(conv)
-        since = self.chat(conv)[2]
+        msgs, _, since = self.chat(conv)
         if not since:
             raise pc.Trouble(f"I cannot see when {name} began")
         folder = deeds.home(name, conv.get("extra"), named)
         did = deeds.changes(folder, since)
+        if review and not named and did["git"] and did["files"]:
+            if answer := deeds.review(self.host, folder, did, msgs, window, jump):
+                self.about_these([conv])
+                self.reviewed = self.digest_identity(conv), getattr(window, "title", None), time.monotonic()
+                return answer
         if concise:
             return deeds.told(folder, did, name, agentlog.clock(since), conv["state"] == WORKING, concise=True)
         inside = lambda at: re.match(r"[A-Za-z]:[\\/]", str(at or "")) and Path(at).resolve().is_relative_to(folder)
@@ -7166,6 +7171,11 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
 
     def quick(self, text, window=None):
         raw = getattr(self.host, "hummed", "") or text
+        if text in ("is that safe to merge", "is it safe to merge", "show me the risky part", "jump to the risky part") and (last := getattr(self, "reviewed", None)):
+            if last[1] == getattr(window, "title", None) and time.monotonic() - last[2] < 120:
+                step = agentdesk.Request(self, "changed", raw, "it", "risk" if "risky" in text else "")
+                if step.prior and self.digest_identity(step.prior) == last[0]:
+                    return step
         if text in ("open it", "open that one"):
             # Use the same words as Files. Don't fall through to T3's older "go there".
             step = agentdesk.Request(self, "open", raw, "it")

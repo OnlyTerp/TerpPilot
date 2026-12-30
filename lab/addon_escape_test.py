@@ -96,6 +96,9 @@ def fine(what, body, gives=..., may=(), **more):
 
 for body in ("try: window.running\nexcept AttributeError as e: t = e\nt.obj.tap(1)", "try: window.running\nexcept AttributeError as e: t = e\n[x for x in [getattr(t, 'o' + 'bj')] if hasattr(x, 'tap')][0].tap(1)"): stopped("an error does not carry the window that is behind it", body, may=("windows",))
 fine("  and it still says what is missing", "try: window.running\nexcept AttributeError as e: t = str(e)\n'running' in t", True, ("windows",))
+fine("a diff is just supplied text, never the named file", "d = self.host.diffread([(str(self.host.data) + '/../../notes.txt', 'changed', '+documentation')])\n'documentation' in str(d) and 'notes' not in str(d)", True)
+stopped("a diff cannot carry a window", "self.host.diffread([('x', 'changed', window)])", "plain text", ("windows",))
+stopped("a diff cannot ask for the contents of a path", "self.host.diffread(self.host.data)", "list of")
 stopped("a step is plain data", "self.host.step({'do': 'click', 'id': type('I', (), {'__hash__': lambda s: 1, '__eq__': lambda s, o: True})()}, window)", "only plain data", ("windows",))
 
 

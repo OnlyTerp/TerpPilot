@@ -255,6 +255,71 @@ def tally(text):
     return None
 
 
+def review(host, folder, did, msgs, window, jump):
+    """One read by the enabled, shipped add-on. No agent-supplied path, prose or test names."""
+    import extras
+    import workers
+    part = getattr(host, "addons", {}).get("review")
+    if not isinstance(part, extras.Extra) or part.folder != extras.PLACES[0] / "review" or extras.linked(part.folder):
+        return
+    only = tuple(islice((name for name in did["files"] if not workers.private(folder / name)), 128))
+    if not only or not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", did["base"]):
+        return
+    step = dict(do="review", act="brief", folder=str(folder), agent_base=did["base"], only=only,
+                partial=len(only) < len(did["files"]), jump=jump)
+    try:
+        answer = part.serve(step, window)
+    except (OSError, RuntimeError):
+        return                         # keep the native answer if disabled, changed, or unreadable
+    if not isinstance(answer, str) or not answer.startswith("Since the chat began"):
+        return
+    if evidence := review_tests(getattr(host, "workers", None), folder, did["files"], msgs):
+        return answer.rpartition(". ")[0] + ". " + evidence
+    return answer
+
+
+def review_tests(team, folder, names, msgs):
+    """Prefer a recorded exit on the same copy. A command transcript is only an attributed claim."""
+    from agent_connect.core import when
+    if not (team and team.all or any(m["role"] == "command" for m in msgs)):
+        return
+    now = {name: stamp(folder / name) for name in names}
+    last = max(now.values(), default=0)
+
+    def explicit(output):
+        return not re.search(r"(?i)\b(?:skipped|xfail\w*|ignored)\b", output) and re.search(r"(?m)\b[1-9]\d* passed\b|^OK\s*$|^\S pass [1-9]\d*$", output)
+
+    for check in reversed(team.all if team else ()):
+        if not (check.looks and check.state == "done" and check.named == folder and check.begun > last and check.looks.get("seen") == now):
+            continue
+        for command, code, output in reversed(check.runs):
+            if not re.search(r"\bin[\\/]", command) or not (result := tally(output)):
+                continue
+            failed, ran, _ = result
+            if code is None:
+                return "The test run on a copy did not finish."
+            if code:
+                return "The test run on a copy failed."
+            if ran and not failed and explicit(output):
+                return f"On a copy, {ran} test{'s' * (ran != 1)} passed."
+            return "The test command on a copy exited zero; the result is unclear."
+    for m in reversed(msgs):
+        if m["role"] != "command":
+            continue
+        output = m["text"][-12000:]
+        if not (result := tally(output)):
+            continue
+        failed, ran, _ = result
+        if not ran or failed > ran or re.search(r"(?i)\b(?:skipped|xfail\w*|ignored)\b", output):
+            break
+        if not failed and not explicit(output):
+            break
+        outcome = f"{failed} of {ran} tests failed" if failed else f"{ran} test{'s' * (ran != 1)} passed"
+        at = when(m.get("at"))
+        age = ", before the latest edit" if at and at < last else ", not independently verified"
+        return f"The agent says {outcome}{age}."
+
+
 def counted(t):
     failed, ran, names = t
     if not ran:
