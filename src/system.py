@@ -845,7 +845,7 @@ def registered(path):
     out, n = c.create_unicode_buffer(600), w.DWORD(600)
     if c.WinDLL("shlwapi").AssocQueryStringW(0, 2, os.path.splitext(path)[1], None, out, c.byref(n)) or os.path.basename(out.value).casefold() == "openwith.exe":
         return ""
-    return out.value if os.path.isfile(out.value) else ""
+    return out.value if Path(out.value).is_file() else ""
 
 
 def born(name, since):
@@ -3023,8 +3023,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         before, stem = {x[0]: x[3] for x in was}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
         if isinstance(picked, pulse.Download) and path in picked:
             self.check_download(picked)
-        since, seen = time.time(), {}
         start()
+        since, seen = time.time(), {}
 
         def new():
             """Its own window: the one that shows this file. Another new one, such as a question which program to take or a viewer that names no file, only once it has stayed for a moment:

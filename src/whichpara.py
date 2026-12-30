@@ -104,6 +104,8 @@ def hint(goal, pieces, styles=None, whole=False):
             out.append(f'"{words}" is the one that {"reads" if whole and len(x) <= 3000 else "begins"} {json.dumps(x if whole and len(x) <= 3000 else begins(x), ensure_ascii=False)}' + (" (its title and headings are no paragraphs, so do not count them)" if other else "") + ".")
     if not out:
         return ""
+    if FREE.search(SAID.sub(" ", goal)) or any(x is None for _, x, _ in meant(goal, pieces, styles)):          # it may be the one that stays
+        return "\nParagraphs, counted for you: " + " ".join(out)
     return "\nParagraphs, counted for you: " + " ".join(out) + ' Change that one alone, and say in the end how it begins. If it cannot be taken back with "undo that", ask first and name its first words.'
 
 
@@ -124,18 +126,35 @@ def at(goal, window):
 
 
 def slip(goal, old, new):
-    """What he wants done to one paragraph would go to another: why, or nothing. old and new: the whole text before and after."""
-    pieces, flat = split(old), lambda x: " ".join(x.split())
-    left = [x for x in pieces if flat(x) not in flat(new)]
-    return next((why for x in left if (why := wrong(goal, pieces, x))), "") if left else ""
+    """What he wants done to one paragraph would go to another: why, or nothing. old and new: the whole text before and after. Only when one paragraph alone is changed, and his stays as it was."""
+    if not (his := alone(goal, pieces := split(old))):
+        return ""
+    after = flat(new)
+    left = [x for x in pieces if flat(x) not in after]
+    return missed(his) if len(left) == 1 and flat(his) in after and any(left[0] is x for x in counted(pieces)) else ""
+
+
+def flat(x):
+    return " ".join(str(x).split())
+
+
+# With any of these the paragraph he names may be what stays, a place or a measure: "delete everything but the second paragraph"
+FREE = re.compile(r"(?i)\b(?:but|except|apart|aside|besides|without|unless|only|keep|leave|stays?|whole|entire|everything|anything|all|rest|every|each|any|others?|both|with|than|from|into|onto|to the|in(?:to)? the (?:place|middle)|after|before|above|below|under|over|"
+                  r"behind|between|next|until|till|like|as|so that|then|and|or|instead|swap|switch|move|merge|join|combine|copy|quote|titles?|headings?|headlines?|text|note|document|not|don'?t|never|no)\b")
+
+
+def alone(goal, pieces, styles=None):
+    """The one paragraph that he wants changed and nothing else, or nothing where that is not certain."""
+    some = [x for _, x, _ in meant(goal, pieces, styles)]
+    return some[0] if len(some) == 1 and some[0] and not FREE.search(SAID.sub(" ", goal)) else ""
+
+
+def missed(his):
+    return f"that is not the paragraph he means. His begins {begins(his)!r}"
 
 
 def wrong(goal, pieces, old, styles=None):
-    """He named one paragraph, and these words stand in others only: which one he means. Nothing when all is well."""
-    some = [x for _, x, _ in meant(goal, pieces, styles)]
-    if len(some) != 1 or re.search(r"(?i)\b(?:title|heading|headline|other|both|after|before|into|from|like|as)\b", goal):
+    """He wants one paragraph changed, and these words stand in one other alone: which one he means. Nothing when that is not certain."""
+    if not (his := alone(goal, pieces, styles)) or flat(old) in flat(his) or flat(his) in flat(old):
         return ""
-    flat = lambda x: " ".join(x.split())
-    if some[0] is None:
-        return f"the text has only {len(counted(pieces, styles))} paragraphs without its title and headings, so change nothing and tell him"
-    return "" if flat(old) in flat(some[0]) or flat(some[0]) in flat(old) or not any(flat(old) in flat(x) for x in pieces) else f"that is not the paragraph he means. His begins {begins(some[0])!r}"
+    return missed(his) if sum(flat(old) in flat(x) for x in counted(pieces, styles)) == 1 else ""

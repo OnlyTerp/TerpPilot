@@ -63,7 +63,7 @@ def download_pick():
             asked.append(args)
             writing.return_value = len(asked) == 1      # the browser resumes during the first question
             return True
-        pc.host = Fake(approve=approve)
+        pc.host = Fake(approve=approve, desktop=Fake(starting=lambda since: False))
         name = "first.exe"
         pc.every = [name, "old.exe"]
         p.download(); step = pick()
