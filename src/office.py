@@ -2555,6 +2555,8 @@ They are checked here, so end with done and no checks. Answer questions about th
 
     def doc_remove(self, app, old, step):
         hits = self.spots(app, str(old))
+        if len(hits) > 1:                       # a heading of one word stands in the sentences below it as well: there is only one paragraph that is nothing but this
+            hits = [r for r in hits if " ".join(app.around(r).split()) == " ".join(str(old).split())] or hits
         if len(hits) != 1:
             raise Trouble(f"{str(old)[:80]!r} is {f'there {len(hits)} times' if hits else 'not in the text'}. Give more words of that one paragraph, exactly as they stand there")
         if why := whichpara.wrong(goal := self.goal(), was := app.text(), app.words(hits[0]), self.styles(app, goal)):

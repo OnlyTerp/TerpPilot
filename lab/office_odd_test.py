@@ -383,6 +383,23 @@ def column_money():
         x.close()
 
 
+def one_word_heading():
+    """A heading that is a word of the sentence below it can be named all the same. Two alike cannot."""
+    import office
+    def ask(text, old):
+        app = types.SimpleNamespace(text=lambda: list(text), words=lambda i: old, around=lambda i: text[i], drop=lambda i: text.pop(i))
+        me = types.SimpleNamespace(spots=lambda app, old: [i for i, p in enumerate(text) if old in p], goal=lambda: "take the Parking section out", styles=lambda app, goal: [])
+        question, go = office.Office.doc_remove(me, app, old, {})
+        return question.item, go(), text
+    text = ["Rehearsals", "Every Wednesday.", "Parking", "Parking is free for members.", "Contact"]
+    try: got = ask(text, "Parking")
+    except office.Trouble as e: got = str(e)
+    check("the heading goes, the sentence stays", got == ("Parking", got[1], ["Rehearsals", "Every Wednesday.", "Parking is free for members.", "Contact"]), got)
+    try: got = ask(["Parking", "Parking", "x"], "Parking")
+    except office.Trouble as e: got = str(e)
+    check("two headings alike are still a question", "there 2 times" in str(got), got)
+
+
 def displayed_amounts():
     x = Excel([["Item", "Charge"], ["Fee", 41.3], ["Rent", 200]], printed={(2, 2): "41.30", (3, 2): "200"})
     x.book.FullName, x.book.Hwnd = "Bills.xlsx", 5
@@ -924,7 +941,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, column_money, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, column_money, one_word_heading, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))
