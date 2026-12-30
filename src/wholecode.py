@@ -377,6 +377,7 @@ class Whole:
         self.next, self.moved = {}, {}          # what is proposed and not saved: name -> text, or None for one that goes
         self.held, self.notes = {}, []          # what the brain has read, and what came of its other wishes
         self.brain, self.fresh = None, []
+        self.ran = set()                                       # the checks that saw the files as they are saved now
         self.before, self.after, self.saved = {}, {}, {}       # checks before and after; name -> (bytes before, digest after)
         self.may_run, self.installed, self.committed, self.refused = None, [], '', []
         self.looked, self.unchecked, self.touched, self.baseline = False, '', {}, None
@@ -710,6 +711,7 @@ class Whole:
             was = self.before.get(kind)
             try:
                 got = self.after[kind] = run(self.project, kind, self.actor.check, was)
+                self.ran.add(kind)
             except Uncertain as e:
                 told.append(str(e))
                 fine = False
@@ -796,6 +798,7 @@ class Whole:
             for n in other:                     # he works on in another file. That is his
                 self.note_other(n)
         self.write()
+        self.ran.clear()
         return True
 
     def note_other(self, name):
@@ -1053,18 +1056,18 @@ class Whole:
                     mends += 1
                     if mends > 3:
                         return self.report(text, False)
-                    text = f'It is saved, and the checks say:\n{told}\nFind the cause and mend it, in the code and not by weakening a test. Then <done>.'
+                    text = f'It is saved, and the checks say:\n{told}\nFind the cause and mend it, in the code and not by weakening a test. Where his order itself changes what a test expects, bring that test up to his order. Then <done>.'
                     self.looked = True          # a mend goes to his card at once
                     self.notes.append(text[:4000])
                     continue
                 return self.report(text, True)
             if self.news():
                 continue
-            if self.saved and not self.after and self.allow_run():
+            if self.saved and (set(p.commands) - self.ran or not self.good_now()) and self.allow_run():       # it ran a part of them itself, and said done in the same breath
                 fine, told = self.check()
                 if not fine and mends < 3:
                     mends += 1
-                    text = f'The checks say:\n{told}\nMend it, then <done>.'
+                    text = f'It is saved, and the checks say:\n{told}\nFind the cause and mend it, in the code and not by weakening a test. Where his order itself changes what a test expects, bring that test up to his order. Then <done>.'
                     continue
                 return self.report(text, fine)
             if self.wants_change() and not self.saved and not self.committed and not self.refused and not self.reminded:

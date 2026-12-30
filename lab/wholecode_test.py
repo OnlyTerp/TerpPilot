@@ -108,6 +108,13 @@ class Shop(unittest.TestCase):
         self.assertNotIn('All tests pass now', say)
         self.assertIn('The tests fail now', say)
 
+    def test_done_in_the_same_breath_as_a_red_run_goes_back(self):
+        """It ran the tests itself and said done before it saw them. They are red, so it has to mend that and not he."""
+        mend = '<edit file="price.py"><old>sum(items) * 2</old><new>sum(items)</new></edit><done>It is as before.</done>'
+        status, say = self.order('double it', self.TAX + '<run>test</run><done>It is doubled.</done>', mend, mend, '<done>It is as before.</done>')
+        self.assertEqual('done', status, say)
+        self.assertTrue(any('test failed' in x for x in self.asked[1:]), self.asked)
+
     def test_no_key_and_no_setting_leaves(self):
         self.order('why is the shop wrong', '<read>.env</read><find>API_KEY</find>', '<done>Because.</done>')
         sent = '\n'.join(self.asked)
