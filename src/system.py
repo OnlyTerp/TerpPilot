@@ -3209,6 +3209,14 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         apps = desktop.installed()
         from desktop import plain as called
         near = desktop.meant_app(called(name), apps)
+        if os.path.isdir(path) and re.fullmatch(r"(?i)(?:the |a )?(?:windows )?(?:terminal|console|command (?:prompt|line)|power ?shell)", name.strip()):       # "a terminal in that folder"
+            near = near or next((k for k in ("terminal", "windows powershell", "command prompt") if k in apps), None)
+            if not near:
+                return None
+            if not self.host.approve(f"Open a terminal in {os.path.basename(path)}", path):
+                raise Declined("the user said no, so it was not opened")
+            shell = apps[near]["launch_path"].strip('"')
+            return lambda: os.startfile(shell, "open", subprocess.list2cmdline(["-d", path]) if near == "terminal" else "", path)
         if not near or envelope.SHELL.search(near) or envelope.REMOTE.search(near) or starts(path):
             return None
         launch, folder = apps[near]["launch_path"].strip('"'), os.path.isdir(path)
@@ -3218,7 +3226,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not os.path.isfile(os.path.join(root, "project.godot")):
                 return None
             given = ["--path", root, "-e"]
-        elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|explorer)\b", near):
+        elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed|explorer)\b", near):
             return None                         # any other would take the folder for a file
         return lambda: os.startfile(launch, "open", subprocess.list2cmdline(given))
 

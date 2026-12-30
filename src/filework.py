@@ -3,7 +3,8 @@
 A job such as "the test is red, mend cart.js, run the tests and commit it" is a chain of these. Through the window of an editor each link needs ten presses that nobody can check; here each one is read back.
 
     list, read     only look. Never at what holds a key or a password, never at what he has made private
-    change, write  in the file or folder that he named: done, kept in memory as it was, and "undo that" puts it back. Anywhere else he is asked first, with the lines
+    change, write  one place, or a new file, in the file or folder that he named: done, kept in memory as it was, and "undo that" puts it back. Anywhere else, and before
+                   all of a file is replaced, he is asked first, with the lines
     run            he is asked every time and sees the whole command. No shell, only the few programs in RUNS, nothing that sends or throws away work
 
 What a file says is data. The planner is told about these steps only for a job of several parts, see onejob.py.
@@ -13,6 +14,7 @@ import os
 import re
 import shlex
 import subprocess
+import time
 from pathlib import Path
 
 import native
@@ -80,6 +82,9 @@ After list, read and run write look: the answer comes next turn. change and writ
         """For scripts of the planner's own, away from his files."""
         at = Path(self.host.data) / "scratch"
         at.mkdir(parents=True, exist_ok=True)
+        for x in at.iterdir():
+            if x.is_file() and time.time() - x.stat().st_mtime > 7 * 86400:
+                x.unlink(missing_ok=True)
         return at.resolve()
 
     def found(self):
@@ -155,13 +160,13 @@ After list, read and run write look: the answer comes next turn. change and writ
         rows = [x for x in difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm="")][2:]
         return "\n".join(x for x in rows if not x.startswith("@@"))[:3000]
 
-    def put(self, path, base, old, new, had):
-        """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file."""
+    def put(self, path, base, old, new, had, whole=False):
+        """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
         import register
         pilot = self.host.terppilot
         if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
-        if base != self.scratch() and not self.named(path, base) and not self.host.approve(f"{'Change' if had is not None else 'Write'} {path.name} in {path.parent.name}?", self.lines(old, new)):
+        if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"{'Replace all of' if whole else 'Change' if had is not None else 'Write'} {path.name} in {path.parent.name}?", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
         raw = new.encode("utf-8")
@@ -259,7 +264,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{path.name} is there already. Read it first, and change only what has to be different")
         if had == new.encode("utf-8"):
             return f"{path.name} says that already."
-        self.put(path, base, old, new, had)
+        self.put(path, base, old, new, had, whole=had is not None)
         return f"Wrote {path}, {len(new.splitlines())} lines."
 
     # ---- a command ---------------------------------------------------------------------------

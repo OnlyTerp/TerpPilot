@@ -64,6 +64,22 @@ WHERE = re.compile(r"(?i)\b(?:where|which|what)\b[^?.]{0,60}\b(?:folder|file|pat
 ONLY_HIS = re.compile(r"(?i)\b(?:password|sign(?:ed)? in|log(?:ged)? in|(?:verification|security|access|one-time|login) code|captcha|permission|allow|approve|pay|private)\b")
 
 
+# "I can't find a deposits sheet open. Open the spreadsheet and ask me again": it could have looked for it
+OPEN_IT = re.compile(r"(?i)\b(?:open|bring up|bring|put|show)\b[^.?!]{0,70}\b(?:first|again|yourself|(?:in|to|at) (?:the )?front|then|and (?:ask|tell|try|leave|say)|so (?:that )?i)\b|\b(?:is(?:n['\u2019]t| not)|no|not|can(?:['\u2019]t|not) (?:see|find))\b[^.?!]{0,60}\bopen\b|\b(?:tell|say|give) me\b[^.?!]{0,40}\b(?:where|which folder|the (?:path|folder))\b")
+THING = re.compile(r"(?i)\b(?:files?|folders?|documents?|docs?|sheets?|spreadsheets?|tables?|workbooks?|projects?|repos?\w*|scripts?|scenes?|images?|pictures?|photos?|pdfs?|letters?|lists?|notes?|templates?|presentations?|slides?|recordings?|sounds?)\b")
+PERSON = re.compile(r"(?i)\b(?:who|whom|whose|contacts?|address(?:es)?|e-?mails?|inbox|persons?|people|phone|chats?|tabs?|page|site|website)\b")
+
+
+def look_first(ending, pilot):
+    """For any order: it ends in "open it yourself" or "tell me where it is" about a file, and has not looked for it. Never for persons, secrets or signing in."""
+    say = str(ending.get("say") or "")
+    if ending["do"] not in ("fail", "ask") or pilot.refused is not None or ONLY_HIS.search(say) or PERSON.search(say) or not (OPEN_IT.search(say) or WHERE.search(say)) or not THING.search(f"{say} {pilot.goal}"):
+        return ""
+    if any(s.get("do") in ("sys", "file", "papers", "pick") and s.get("act") in ("find", "list", "read", "file", None) for s in pilot.steps):
+        return ""
+    return "look for it first: {\"do\":\"sys\",\"act\":\"find\"} with a word of its name, then look, open what fits and do what he asked. Only if nothing is found, or two fit, end and say so"
+
+
 def not_yet(ending, pilot, sent_on):
     """Why a job of several parts does not end here yet, or nothing. It is sent on once, and again only after it got something done. What it says after that counts."""
     say = str(ending.get("say") or "")
@@ -72,12 +88,9 @@ def not_yet(ending, pilot, sent_on):
     if len(sent_on) > 2 or sent_on and sent_on[-1] >= len(pilot.steps) or ONLY_HIS.search(say) or pilot.refused is not None:
         return ""
     if ending["do"] == "ask":
-        looked = any(s.get("do") in ("sys", "file") and s.get("act") in ("find", "list", "read") for s in pilot.steps)
-        if looked or not WHERE.search(say):
-            return ""                           # what he alone can know, or it did look and found two
-        return "do not ask him that: look for it yourself first, with sys find or file list on Desktop and Documents. Ask only if you then find none, or two that fit"
+        return ""                               # what he alone can know, or it did look and found two: see look_first
     left = untouched(pilot)
-    if ending["do"] == "done":
+    if ending["do"] in ("done", "answer"):
         if not left and not OPEN.search(say):
             return ""
         return (f"that was one part of the job. No step so far speaks of: {json.dumps(left, ensure_ascii=False)}." if left else f"you say yourself that something is open: {json.dumps(say[:200], ensure_ascii=False)}.") + " Do that now, unless he took it back. If all of it is done already, end the same way again"

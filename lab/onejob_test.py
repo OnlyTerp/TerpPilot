@@ -133,14 +133,22 @@ class Gives(ledger_test.Lab):
     def test_it_looks_for_a_folder_itself(self):
         ask = [dict(do="ask", say="Which folder is demo in? Tell me the path.")]
         r, prompts, _ = self.ends(ask, [dict(do="sys", act="find", words="demo"), dict(do="look")], [dict(do="ask", say="There are two folders called demo. Which one?")], served=("sys",))
-        self.assertIn("look for it yourself first", prompts[1])
+        self.assertIn("look for it first", prompts[1])
         self.assertEqual((r["status"], len(prompts)), ("ask", 3))
         r, prompts, _ = self.ends(ask, ask)                                     # it insists, so he is asked
         self.assertEqual((r["status"], len(prompts)), ("ask", 2))
-        r, prompts, _ = self.ends(ask, goal="Open the demo folder")              # an ordinary order is as before
-        self.assertEqual((r["status"], len(prompts)), ("ask", 1))
         r, prompts, _ = self.ends([dict(do="ask", say="Should it say Frankfurt or Frankfurt am Main?")])
         self.assertEqual((r["status"], len(prompts)), ("ask", 1))
+
+    def test_open_it_yourself_is_no_answer(self):
+        """"I can't find a deposits sheet open. Open the spreadsheet and ask me again", and it had not looked."""
+        for say in ("I can't find a deposits sheet open. Open the spreadsheet and ask me again.", "No document is open here. Please open the lease first.", "Tell me which folder the photos are in."):
+            r, prompts, _ = self.ends([dict(do="fail", say=say)], [dict(do="sys", act="find", words="deposits"), dict(do="look")], [dict(do="fail", say="I found no such file. Tell me where the sheet is.")], goal="fill in my deposits sheet", served=("sys",))
+            self.assertIn("look for it first", prompts[1], say)
+            self.assertEqual((r["status"], len(prompts)), ("fail", 3), say)      # it looked, so its word counts
+        for say in ("Which Anna do you mean?", "I can't see her e-mail address. Open the contact first.", "Sign in to the folder first, then ask me again.", "The field takes no text.", "Which of the two sheets?", "Open the page first."):
+            r, prompts, _ = self.ends([dict(do="ask", say=say)], goal="send the sheet to Anna")
+            self.assertEqual(len(prompts), 1, say)
 
     def test_one_way_that_fails_is_not_the_end(self):
         no = [dict(do="fail", say="I could not open it in VS Code.")]
@@ -159,6 +167,12 @@ class Gives(ledger_test.Lab):
         self.assertEqual((r["status"], len(w.sets), len(w.sent)), ("done", 2, 1))
         r, prompts, w = self.ends([*said[:1], dict(do="set", id=2, value="small"), dict(do="done", say="Both are set.", expect=[dict(id=2, value="small")])], goal="Set the Region to Frankfurt in this form here, and set the Size to small as well please")
         self.assertEqual((r["status"], len(prompts)), ("done", 1))               # both are there: not one question more
+
+    def test_i_will_go_on_is_not_going_on(self):
+        """He took one part back. "Okay, I dropped it. I'll continue when you say go on", and that was all."""
+        r, prompts, w = self.ends([dict(do="answer", say="Okay, I've dropped the output. I'll continue when you say go on.")], [dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value="small"), dict(do="look")], [dict(do="fail", say="Enough.")])
+        self.assertIn("No step so far speaks of", prompts[1])
+        self.assertEqual(len(w.sets), 2)
 
     def test_different_tries_are_no_circle(self):
         bad = lambda n: [dict(do="click", id=90 + n), dict(do="look")]
