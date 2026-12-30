@@ -138,12 +138,13 @@ for swap in (False, True):
 
 
 # ---- Godot without the helper
-asked = []; host = types.SimpleNamespace(approve=lambda *a: asked.append(a) and False, addons={}, asked="", terppilot=None); it = engine.Engine(host)
+asked = []; host = types.SimpleNamespace(approve=lambda *a: asked.append(a) and False, addons={}, asked="", terppilot=None, say=lambda text: told_.append(text)); told_ = []; it = engine.Engine(host)
 with tempfile.TemporaryDirectory() as d:
     (Path(d) / "project.godot").write_text('config/name="Orchard"\n'); e = types.SimpleNamespace(folder=Path(d), engine="godot", ready=lambda: False, pid=0)
     try: got = it.helped(e)
     except pc.Trouble as why: got = why
     check("he does not want the helper: his request goes on by hand, it is not over", isinstance(got, pc.Unmatched), repr(got))
+    check("  he hears that nothing was put in, and how it goes on", len(told_) == 1 and "nothing into your project" in told_[0] and "own window" in told_[0], told_)
     window = types.SimpleNamespace(app="Godot_v4.exe"); it.at = it.near = lambda w: e
     check("  and he is not asked again", it.quick("add a timer node", window) is None and len(asked) == 1, asked)
     host.terppilot = types.SimpleNamespace(window=window); check("  the brain hears that it works in the window", "own window" in it.around(), it.around())

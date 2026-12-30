@@ -551,6 +551,7 @@ class Engine:
             return e
         if not self.host.approve(f"Put my small helper into the project {name} and start Godot again", "It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
             self.without.add(os.path.normcase(str(e.folder)))
+            self.host.say("Okay, no helper. I put nothing into your project and go on in Godot's own window, with its menus and keys. Say stop if you don't want that.")
             raise Unmatched("he does not want my helper in this project, so nothing was put into it. Do it in Godot's own window, with its menus, clicks and keys")
         was = [title for _, pid, title in native.titles() if pid == e.pid]
         for h, pid, title in native.titles():
