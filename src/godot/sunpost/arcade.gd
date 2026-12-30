@@ -9,7 +9,7 @@ var shot := Vector2.ZERO
 
 func prepare(owner_game):
 	game = owner_game
-	if game.mode != "maze":
+	if not game.maze:
 		game.spawn = Vector2(480, 455)
 		reset()
 	else:
@@ -39,11 +39,13 @@ func step(dx: int, dy: int, delta: float):
 	var hero = game.hero
 	hero.animate(dx, delta)
 	var stride := 295 * delta
-	if game.mode == "maze":
+	if game.maze:
 		for shift in [Vector2(dx, 0), Vector2(0, dy)]:
 			var p: Vector2 = (hero.position + shift * stride).clamp(Vector2(16, 89), Vector2(944, 475))
 			if not walls.any(func(wall): return wall.grow_individual(12, 19, 12, 19).has_point(p)):
 				hero.position = p
+		if game.mode == "cave":
+			queue_redraw()
 		if hero.position.x < 54 and hero.position.y < 160:
 			game.die("hit")
 		return
@@ -74,10 +76,17 @@ func step(dx: int, dy: int, delta: float):
 
 func _draw():
 	draw_rect(Rect2(0, 60, 960, 440), Color("232a3e"))
-	if game.mode == "maze":
+	if game.maze:
 		for wall in walls:
 			draw_rect(wall, Color("ffae78"))
 		draw_rect(Rect2(0, 60, 44, 100), Color("f13f4b"))
+		if game.mode == "cave":
+			var depth := clampf((game.hero.position.y - 110) / 320.0, 0, 1)
+			for i in 40:
+				var rock := Vector2((93 * i + 101) % 960, 64 + (i * 61) % 430)
+				draw_circle(rock, 2 + i % 4, Color("68618b"))
+			draw_rect(Rect2(0, 60, 960, 440), Color(0, 0, .09, depth * .68))
+			draw_circle(game.hero.position, 82, Color(1, .76, .46, .15))
 	else:
 		draw_rect(Rect2(rock - Vector2(15, 15), Vector2(30, 30)), Color("f13f4b"))
 		if game.mode == "range":

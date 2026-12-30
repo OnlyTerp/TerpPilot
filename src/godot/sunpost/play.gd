@@ -1,5 +1,5 @@
 extends SceneTree
-# Independent test driver. Only key events cross into the game, never teleports,
+# Independent test driver. Only input events cross into the game, never teleports,
 # node edits, calls to a game action, or input on the user's desktop.
 
 var game
@@ -31,11 +31,23 @@ func tap(code: int):
 	key(code, true)
 	key(code, false)
 
+func click(control: Control):
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = control.get_global_rect().get_center()
+		root.push_input(event, true)
+
 func release():
 	for code in held.keys():
 		key(code, false)
 
 func photo(label: String):
+	if DisplayServer.get_name() == "headless":
+		# The dummy renderer never emits frame_post_draw. Keep the same input cadence.
+		await process_frame
+		return
 	RenderingServer.render_loop_enabled = true
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
@@ -59,8 +71,20 @@ func start():
 	if game.menu:
 		if game.state != "title" or not game.menu.visible:
 			return end("menu")
+		if game.level_select and game.levels.size() > 1 and not game.menu.selector.is_item_disabled(1):
+			return end("levels already unlocked")
+		if game.fade:
+			for i in 25:
+				await physics_frame
 		await photo("menu")
 		events.append("menu")
+		if game.prompt:
+			var alpha = game.menu.prompt.modulate.a
+			for i in 17:
+				await physics_frame
+			if not game.menu.prompt.visible or absf(game.menu.prompt.modulate.a - alpha) < .1:
+				return end("title prompt")
+			events.append("prompt")
 		tap(KEY_DOWN)
 		await physics_frame
 		tap(KEY_ENTER)
@@ -72,6 +96,9 @@ func start():
 		await physics_frame
 		if game.chime.volume_db >= before:
 			return end("volume")
+		if not game.menu.fullscreen.visible:
+			return end("screen control")
+		await photo("settings")
 		events.append("settings")
 		tap(KEY_ESCAPE)
 		await physics_frame
@@ -91,13 +118,40 @@ func start():
 			return end("play")
 		events.append("play")
 	await photo("start")
-	tap(KEY_P)
+	tap(KEY_ESCAPE)
 	var frozen = hero.position
 	await physics_frame
 	if game.state != "pause" or hero.position != frozen:
 		return end("pause")
-	tap(KEY_P)
+	await photo("pause")
+	click(game.action)
+	if game.state != "play":
+		return end("resume click")
+	events.append("resume click")
+	if game.menu:
+		tap(KEY_ESCAPE)
+		tap(KEY_DOWN)
+		tap(KEY_DOWN)
+		tap(KEY_ENTER)
+		await physics_frame
+		if game.state != "title" or not game.menu.visible:
+			return end("return to title")
+		tap(KEY_ENTER)
+		events.append("return")
+	if game.state != "play":
+		return end("resume")
 	events.append("pause")
+	if game.mode == "bounce":
+		var drag := InputEventMouseMotion.new()
+		drag.position = Vector2(180, 444)
+		drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+		# Mouse motion is in viewport pixels, independent of the rehearsal window's origin.
+		root.push_input(drag, true)
+		await physics_frame
+		if absf(hero.position.x - drag.position.x) > 1:
+			return end("paddle drag")
+		events.append("drag")
+		tap(KEY_R)
 	if game.double:
 		await physics_frame
 		tap(KEY_SPACE)
@@ -121,19 +175,20 @@ func start():
 			return end("patrol did not reverse")
 		events.append("patrol")
 		tap(KEY_R)
-	# Deliberately walk into a pit, wall hazard, or the path of a falling block.
-	if game.mode == "trail":
-		key(KEY_RIGHT, true)
-	elif game.mode == "maze":
-		key(KEY_LEFT, true)
-	for i in 180:
-		await physics_frame
-		if game.state == "lost":
-			break
-	release()
+	await lose()
+	if game.menu:
+		if game.state != "lost" or not game.title.visible:
+			return end("loss menu")
+		click(game.title)
+		if game.state != "title" or not game.menu.visible:
+			return end("loss menu")
+		events.append("loss menu")
+		tap(KEY_ENTER)
+		await lose()
 	if game.state != "lost" or game.hp != game.lives - 1 or game.cause == "time":
 		return end("death")
 	events.append("death")
+	await photo("death")
 	if game.auto_retry:
 		for i in 48:
 			await physics_frame
@@ -147,7 +202,7 @@ func start():
 	events.append("retry")
 	tap(KEY_R)
 	await physics_frame
-	if game.mode == "maze" and game.guards:
+	if game.maze and game.guards:
 		key(KEY_RIGHT, true)
 		for i in 120:
 			await physics_frame
@@ -158,12 +213,17 @@ func start():
 			return end("maze patrol")
 		events.append("contact")
 		tap(KEY_R)
-	for i in (game.levels.size() * maxi(1600, 60 * (game.timer + 1)) + 1300):
+	var limit := 11000 if game.mode in ["bricks", "rally"] else 1600
+	for i in (game.levels.size() * maxi(limit, 60 * (game.timer + 1)) + 1300):
 		ticks += 1
 		await physics_frame
 		if game.state == "won":
 			break
 		if game.level > previous:
+			if game.menu and game.level_select:
+				if game.menu.selector.is_item_disabled(game.level):
+					return end("level stayed locked")
+				events.append("unlock")
 			release()
 			previous = game.level
 			route = 0
@@ -187,8 +247,8 @@ func start():
 				continue
 			return end(game.cause)
 		match game.mode:
-			"trail": play_trail()
-			"maze": play_maze()
+			"trail", "runner": play_trail()
+			"maze", "cave": play_maze()
 			"range":
 				var dx = (360 if ticks < 24 else game.arcade.rock.x) - hero.position.x
 				key(KEY_LEFT, dx < -5)
@@ -199,7 +259,8 @@ func start():
 				var dest = game.arcade.prize.x if game.coins else 65
 				key(KEY_LEFT, hero.position.x > dest + 5)
 				key(KEY_RIGHT, hero.position.x < dest - 5)
-		if not shots and ((game.mode == "trail" and hero.velocity.y < -120) or (game.mode != "trail" and ticks > 18)):
+			_: play_board()
+		if not shots and ((game.trail and hero.velocity.y < -120) or (not game.trail and hero.position.distance_to(game.spawn) > 6)):
 			shots = true
 			await photo("jump")
 			await photo("moving")
@@ -207,6 +268,8 @@ func start():
 	release()
 	if game.state != "won" or game.level != game.levels.size() - 1:
 		return end("goal")
+	if game.mode == "space" and not game.arcade.hits:
+		return end("no shots landed")
 	reached = game.level + 1
 	score = game.score
 	events.append("finish")
@@ -217,6 +280,69 @@ func start():
 		return end("restart")
 	events.append("restart")
 	end("")
+
+func lose():
+	# Deliberately walk into a pit, wall hazard, or the path of a falling block.
+	if game.trail:
+		key(KEY_RIGHT, true)
+	elif game.maze or game.mode in ["crates", "farm"]:
+		key(KEY_LEFT, true)
+	elif game.mode in ["river", "traffic"]:
+		key(KEY_UP, true)
+		for i in 3:
+			await physics_frame
+		release()
+	for i in 180:
+		await physics_frame
+		if game.state == "lost":
+			break
+	release()
+
+func steer(dx: float, dy: float = 0.0):
+	key(KEY_LEFT, dx < 0)
+	key(KEY_RIGHT, dx > 0)
+	key(KEY_UP, dy < 0)
+	key(KEY_DOWN, dy > 0)
+
+func play_board():
+	var board = game.arcade
+	match game.mode:
+		"space", "dodge":
+			var dx: float = (65 if game.mode == "dodge" or ticks < 10 else board.ball.x) - hero.position.x
+			steer(dx if absf(dx) > 5 else 0)
+			if game.mode == "space" and absf(dx) <= 5 and board.shot.y <= 0:
+				tap(KEY_SPACE)
+		"bricks", "rally", "bounce":
+			var dx: float = board.ball.x - hero.position.x
+			if ticks < 12:
+				dx += .2 * board.speed.x
+			steer(dx if absf(dx) > 4 else 0)
+		"traffic", "river":
+			var lane: int = board.lane + 1
+			var offset := absf(wrapf(hero.position.x - board.drift(lane), -160, 160))
+			var safe := offset < 75 if game.mode == "river" else offset > 77
+			steer(0, -1 if lane == 7 or safe else 0)
+		"snake":
+			var delta: Vector2i = board.targets[game.collected % board.targets.size()] - board.cell
+			steer(delta.x, delta.y)
+		"crates":
+			var cell: Vector2i = board.cell
+			if game.collected == game.coins:
+				steer(0, 3 - cell.y) if cell.y != 3 else steer(16 - cell.x)
+				return
+			var box: Vector2i = board.boxes[game.collected]
+			if cell.y == box.y:
+				steer(1)
+			elif cell.x >= box.x:
+				steer(-1)
+			else:
+				steer(0, box.y - cell.y)
+		"farm":
+			var i: int = game.collected
+			var dx: float = 220 + i * 260 - hero.position.x
+			steer(dx if absf(dx) > 6 else 0)
+			if absf(dx) <= 6 and (board.crops[i] == 0 or board.crops[i] >= 1.6):
+				tap(KEY_SPACE)
 
 func play_trail():
 	if game.stomp and game.guards and events.has("contact") and hero.position.x > game.islands[1].position.x - 98:
@@ -234,15 +360,26 @@ func play_trail():
 	key(KEY_LEFT, false)
 	key(KEY_RIGHT, true)
 	if not hero.is_on_floor():
+		if game.high and hero.jumps == 1 and hero.position.x < game.islands[1].position.x and hero.velocity.y > -180:
+			tap(KEY_SPACE)
 		return
 	for i in game.islands.size() - 1:
 		var dx: float = hero.position.x - game.islands[i].position.x
 		if dx > 185 or dx < -180:
 			continue
+		if i > 0 and i <= game.guards and game.patrols[i - 1].travel > 100 and not events.has("contact"):
+			break
 		if i > 0 and (i <= game.guards or (game.spikes and i == game.guards + 1)) and dx >= -100 and dx < -40:
 			if events.has("contact" if i <= game.guards else "spike"):
 				tap(KEY_SPACE)
 		elif dx >= 108 and not (game.saved and not events.has("checkpoint")):
+			if i < game.guards and events.has("contact"):
+				# Wait on the safe ledge until the far patrol is coming back.
+				# Jumping immediately would land us on its turnaround point.
+				var ahead = game.patrols[i]
+				if ahead.travel > 100 and (ahead.direction > 0 or ahead.offset > ahead.speed or ahead.offset < 0):
+					key(KEY_RIGHT, false)
+					return
 			tap(KEY_SPACE)
 		break
 

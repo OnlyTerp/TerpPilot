@@ -80,18 +80,21 @@ def scene(files, name, scripts, body):
 
 def landscape(game, layout, level):
     """Normal editable Godot bodies and pickup markers. Coordinates are in game pixels."""
-    rows = ['[sub_resource type="RectangleShape2D" id="ledge"]', 'size = Vector2(360, 220)',
+    depth = 48 if game.floating else 220
+    rows = ['[sub_resource type="RectangleShape2D" id="ledge"]', f'size = Vector2(360, {depth})',
             '[node name="Level" type="Node2D"]', '[node name="Ground" type="Node2D" parent="."]',
             '[node name="Pickups" type="Node2D" parent="."]']
     count = game.platforms
     for i in range(count):
         x = 180 + i * (360 + layout.gap + 5 * (level - 1))
         y = 390 - ((i * level + level - 1) % 3) * layout.rise
+        if game.high:
+            y = 408 if i == 0 else 280 - ((i - 1) % 3) * layout.rise
         kind = 'AnimatableBody2D' if game.moving and i % 2 else 'StaticBody2D'
         name = f'Island{i + 1}'
         rows.extend([f'[node name="{name}" type="{kind}" parent="Ground"]', f'position = Vector2({x}, {y})',
                      f'[node name="Shape" type="CollisionShape2D" parent="Ground/{name}"]',
-                     'position = Vector2(0, 110)', 'shape = SubResource("ledge")'])
+                     f'position = Vector2(0, {depth // 2})', 'shape = SubResource("ledge")'])
         for n in range(i, game.coins, count):
             rows.extend([f'[node name="{game.pickup.title()}{n + 1}" type="Marker2D" parent="Pickups"]',
                          f'position = Vector2({x - 110 + 32 * (n // count)}, {y - 29})', f'metadata/island = {i}'])
@@ -111,16 +114,17 @@ def resources(game, part, folder, parent, layout):
         script('game', 'game.gd')
         script('art', 'art.gd')
         script('hero', 'hero.gd')
-        if game.mode != 'trail':
-            script('arcade', 'arcade.gd')
+        trail = game.mode in ('trail', 'runner')
+        if not trail:
+            script('arcade', 'board.gd' if game.mode in gamewish.BOARDS else 'arcade.gd')
         levels = []
         for level in range(1, game.levels + 1):
             name = f'Level{level}'
-            geometry = landscape(game, layout, level) if game.mode == 'trail' else '[node name="Arena" type="Node2D"]'
+            geometry = landscape(game, layout, level) if trail else '[node name="Arena" type="Node2D"]'
             scene(files, name, {}, geometry)
             refs[name] = f'{folder}/{name}.tscn'
             levels.append(f'ExtResource("{name}")')
-        fields = {k: v for k, v in vars(game).items() if k not in ('guards', 'speed', 'stomp', 'menu', 'tint', 'levels', 'platforms', 'pause')}
+        fields = {k: v for k, v in vars(game).items() if k not in ('guards', 'edge', 'slime', 'bat', 'speed', 'stomp', 'menu', 'tint', 'levels', 'platforms', 'pause')}
         settings = '\n'.join(f'{k} = {json.dumps(v)}' for k, v in fields.items())
         arena = '[node name="Arcade" type="Node2D" parent="."]\nz_index = -1\nscript = ExtResource("arcade")' if 'arcade' in refs else ''
         body = f'''[sub_resource type="RectangleShape2D" id="player"]
@@ -146,11 +150,18 @@ script = ExtResource("art")'''
     else:
         child = part.title()
         script(part, part + '.gd')
-        scene(files, child, refs, f'[node name="{child}" type="{"CanvasLayer" if part == "menu" else "Node2D"}"]\nscript = ExtResource("{part}")')
+        node = f'[node name="{child}" type="{"CanvasLayer" if part == "menu" else "Node2D"}"]\nscript = ExtResource("{part}")'
+        if part == 'patrol':
+            travel = 158 if game.edge else layout.travel
+            node += f'\nslime = {json.dumps(game.slime)}'
+            node += f'\nbat = {json.dumps(game.bat)}'
+            for side, x in [('Left', -travel), ('Right', travel)]:
+                node += f'\n[node name="{side}" type="Marker2D" parent="."]\nposition = Vector2({x}, 0)'
+        scene(files, child, refs, node)
         refs = {'base': f'{parent}/{parent}.tscn', 'child': f'{folder}/{child}.tscn'}
         body = f'[node name="Sunpost" instance=ExtResource("base")]\n{part}_scene = ExtResource("child")'
         if part == 'patrol':
-            body += f'\nguards = {game.guards}\nspeed = {game.speed}\ntravel = {layout.travel}\nstomp = {json.dumps(game.stomp)}\ntint = "{game.tint}"'
+            body += f'\nguards = {game.guards}\nspeed = {game.speed}\nstomp = {json.dumps(game.stomp)}\ntint = "{game.tint}"'
     scene(files, folder, refs, body)
     return files
 
@@ -184,11 +195,17 @@ def inspect(root, game):
         need = {'death', 'retry', 'finish', 'restart'}
         if game.guards:
             need.update(('patrol', 'contact'))
+        if game.mode == 'bounce':
+            need.add('drag')
         if game.menu:
-            need.update(('menu', 'settings', 'credits', 'play'))
+            need.update(('menu', 'settings', 'credits', 'play', 'return', 'loss menu'))
+            if game.prompt:
+                need.add('prompt')
+        if game.menu and game.level_select:
+            need.add('unlock')
         if game.stomp:
             need.add('stomp')
-        need.add('pause')
+        need.update(('pause', 'resume click'))
         if game.checkpoint:
             need.add('checkpoint')
         if game.double:
@@ -204,8 +221,9 @@ def inspect(root, game):
         motion = [picture(root / f'{label}.png', False) for label in ('jump', 'moving', 'next')]
         if not all(motion) or start == motion[1] or motion[0] == motion[-1]:
             return 'picture of movement'
-        if not picture(root / 'finish.png', True):
-            return 'picture of finish'
+        for label in ('pause', 'death', 'finish'):
+            if not picture(root / f'{label}.png', True):
+                return 'picture of ' + label
         if game.menu and not picture(root / 'menu.png', True):
             return 'picture of title screen'
     except (OSError, ValueError, KeyError, TypeError):
@@ -332,7 +350,7 @@ def build(owner, editor, step, window):
                     reason = play(editor.exe, rehearsal, name, stage, check)
                 if not reason:
                     break
-                better = layout.repair(part, reason)
+                better = None if part == 'patrol' and stage.edge else layout.repair(part, reason)
                 if not better or better == layout or attempt == 2:
                     raise pc.Trouble(f'could not prove {part}: {reason}')
                 layout = better

@@ -139,6 +139,97 @@ class Voice(unittest.TestCase):
                 self.assertTrue(wish and not wish.missing, wish)
                 self.assertEqual({k: getattr(wish.game, k) for k in expected}, expected)
 
+    def test_wishes_with_common_spoken_contractions(self):
+        from gamewish import request
+        for text, expected in (
+            ("I'd like a two-stage platformer where you've got to grab all the coins", dict(levels=2, coins=5)),
+            ("Could you put in a guard who patrols between two points and hurts me on contact?", dict(guards=1)),
+            ("I'd like a title screen that lets me start the game or quit", dict(menu=True)),
+            ("Build me a pause screen with a button to get back to the main menu", dict(menu=True, pause=True)),
+            ("Set up a patrolling enemy that walks to the edge and turns around", dict(guards=1, edge=True)),
+            ("Make a platformer with a couple of levels and scattered coins", dict(levels=2, coins=5)),
+            ("Set up an enemy that walks between two markers and damages the player", dict(guards=1)),
+            ("Give me a simple start menu that launches the first level or quits", dict(menu=True)),
+            ("Create a platformer with three short stages and collectible coins", dict(levels=3, coins=5)),
+            ("Build a basic two-dimensional platformer with a coin on each platform", dict(coins=5)),
+            ("Make a quick platformer with coins and a finish line at the end of each stage", dict(coins=5)),
+        ):
+            with self.subTest(text=text):
+                wish = request(text)
+                self.assertTrue(wish and not wish.missing, wish)
+                self.assertEqual({k:getattr(wish.game, k) for k in expected}, expected)
+        for text in ("Don't make a jumping game", "Make sure you don't add a patrolling enemy"):
+            self.assertIsNone(request(text))
+
+    def test_arcade_objectives_are_explicit(self):
+        from gamewish import request
+        for text, style, rules in (
+            ('Make a river crossing game where a frog jumps on logs', 'river', {}),
+            ('Build me a road crossing game with lanes of cars', 'traffic', {}),
+            ('Make a space shooter where my ship dodges falling rocks', 'space', {}),
+            ('Make a space dodger with three lives and asteroids', 'dodge', {'lives': 3}),
+            ('Build a cave explorer with gems that gets darker as I go deeper', 'cave', {'coins': 5}),
+            ('Make a maze with two keys before the timer runs out', 'maze', {'timer': 30, 'coins': 2}),
+            ('Create a runner with spikes that speeds up each level', 'runner', {'spikes': True, 'levels': 3}),
+            ('Make a game where I break bricks with a paddle and a ball', 'bricks', {}),
+            ('Make a paddle game against a computer opponent', 'rally', {}),
+            ('Build a grid snake game that speeds up every five apples', 'snake', {}),
+            ('Give me a puzzle where you push crates onto targets in two levels', 'crates', {'levels': 2}),
+            ('Make a game where I grow crops and sell them', 'farm', {}),
+        ):
+            with self.subTest(text=text):
+                wish = request(text)
+                self.assertTrue(wish and not wish.missing, wish)
+                self.assertEqual(wish.game.mode, style)
+                self.assertEqual({k:getattr(wish.game, k) for k in rules}, rules)
+
+    def test_distinct_objectives_and_unsupported_features(self):
+        from gamewish import request
+        for text, attrs in (
+            ("Make a top down dungeon with three keys and a locked door", dict(mode='maze', coins=3, door=True)),
+            ("Give me a game where a ship fires upwards at asteroids", dict(mode='space')),
+            ("Build a runner with spikes that keeps speeding up", dict(mode='runner')),
+            ("Make a game with a bouncing ball and a paddle I can drag", dict(mode='bounce')),
+            ("Build a puzzle with two rooms and crates to push onto pressure plates that open a gate", dict(mode='crates', levels=2, door=True)),
+            ("Make a title screen with an animated logo, a settings submenu and credits", dict(menu=True)),
+            ("Give me a settings menu with a volume slider and fullscreen", dict(menu=True)),
+            ("Add a slime hopping back and forth on a ledge", dict(slime=True, guards=1)),
+            ("Give me a selection screen for levels that unlock as I finish", dict(level_select=True, levels=3)),
+        ):
+            with self.subTest(text=text):
+                wish = request(text)
+                self.assertTrue(wish and not wish.missing, wish)
+                self.assertEqual({k: getattr(wish.game, k) for k in attrs}, attrs)
+        for text in ('Give me high score saving in my title screen', 'Build a platformer and email it',
+                     'Make a main menu and replace the open scene', 'Make a racing game with a car'):
+            wish = request(text)
+            self.assertTrue(not wish or wish.missing)
+
+    def test_game_parts_have_their_own_modifiers(self):
+        from gamewish import request
+        for text, expected in (
+            ('Make a platformer with floating stone platforms', dict(stone=True, floating=True)),
+            ('Give me a double jump so I can reach higher platforms', dict(double=True, high=True)),
+            ('Add a coin that increments the score label when touched', dict(coins=1)),
+            ('Build an exit door that loads the next level', dict(door=True, levels=2)),
+            ('Add a slime with a patrol route between two walls', dict(slime=True, walls=True)),
+            ('Add a flying bat that moves between two markers at a steady speed', dict(bat=True, guards=1)),
+            ('Make a guard that turns around at the ledge so it never falls off', dict(edge=True)),
+            ('Add a pause screen that resumes on click', dict(pause=True)),
+            ('Build a title menu with a flashing press enter prompt', dict(menu=True, prompt=True)),
+            ('Make an options menu with a fullscreen checkbox', dict(menu=True)),
+            ('Make a game over screen with final score, retry and main menu buttons', dict(menu=True, coins=5)),
+        ):
+            with self.subTest(text=text):
+                wish = request(text)
+                self.assertTrue(wish and not wish.missing, wish)
+                self.assertEqual({k: getattr(wish.game, k) for k in expected}, expected)
+        for text in ('Make a menu and never start', 'Build a guard that never turns around',
+                     'Add a stone enemy that patrols', 'Make a platformer with a flashing score',
+                     'Give me a title screen with a flashing press space prompt'):
+            wish = request(text)
+            self.assertTrue(not wish or wish.missing, text)
+
     def test_play_failure_stops_after_three_different_layouts(self):
         attempts = []
         def fall(exe, root, name, game, check):
@@ -187,7 +278,7 @@ class Voice(unittest.TestCase):
         import gamebuild
         from gamewish import Game
         path = self.root / 'proof.json'
-        proof = dict(events=['pause', 'death', 'retry', 'restart', 'finish'], levels=1, score=2)
+        proof = dict(events=['pause', 'resume click', 'death', 'retry', 'restart', 'finish'], levels=1, score=2)
         path.write_text(json.dumps(proof))
         for name in ('start', 'moving', 'finish'):
             Image.new('RGB', (960, 540), '#232a3e').save(self.root / (name + '.png'))

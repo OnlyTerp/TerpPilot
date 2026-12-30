@@ -50,12 +50,16 @@ func display():
 		var hint := "Arrows or A / D     ·     Space to jump     ·     R to restart"
 		if game.double:
 			hint = "Arrows or A / D     ·     Space twice to double jump     ·     R to restart"
-		if game.mode == "maze":
+		if game.mode == "runner":
+			hint = "Space to jump     ·     Clear the gaps and obstacles     ·     R to restart"
+		elif game.maze:
 			hint = "Arrows or WASD     ·     Reach the exit     ·     R to restart"
 		elif game.mode == "range":
 			hint = "Left / right     ·     Space to shoot the targets     ·     R to restart"
 		elif game.mode == "rain":
 			hint = "Left / right     ·     Dodge red blocks     ·     R to restart"
+		elif not game.trail:
+			hint = game.arcade.hint + "     ·     R to restart"
 		elif game.saved:
 			hint = "Checkpoint saved     ·     Space to jump     ·     R to restart"
 		elif game.coins and game.hero.position.x > game.finish.x - 270 and game.collected < game.coins:
@@ -65,7 +69,10 @@ func display():
 		return
 	if game.state == "lost" and game.down_time < .2:
 		draw_rect(Rect2(0, 0, 960, 540), Color(1, .1, .1, .3 - game.down_time))
-	draw_rect(Rect2(279, 145, 402, 308 if game.state == "pause" else 252), INK)
+	var height := 308 if game.state == "lost" and game.menu else 252
+	if game.state == "pause":
+		height = 364 if game.menu else 308
+	draw_rect(Rect2(279, 145, 402, height), INK)
 	var caption := "Paused"
 	if game.state == "won":
 		caption = "You win!"

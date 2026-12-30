@@ -9,6 +9,10 @@ With a project open in Godot 4, try:
 - “Make me a little platformer with three levels and coins.”
 - “Add an enemy that patrols.” “Give me a main menu.”
 - “Make a maze with five gems.” “Make a game where I dodge falling blocks for thirty seconds.”
+- “Build a game where I break bricks with a paddle and a ball.” “Make a runner with spikes.”
+- “Give me a level selection screen.” “Add a slime hopping back and forth on a ledge.”
+
+These are small 2D games with a fixed set of rules, not a way to ask for any game or art style. Try the platformer, maze, road or river crossing, ship, paddle, growing snake, crates or planting games. If a rule isn't available, ask for a simpler version. The title menu has keyboard navigation, settings and credits. Level selection unlocks levels within the current run, not across sessions.
 
 Review the plan and the new folders before saying yes. **These are new scenes, not edits to your current level.** An enemy or a menu comes with a playable example. A follow-up in the same editor uses the last plan to make a new version, not any changes you made by hand. Say “stop” to interrupt a test, then “make that two levels instead.” A change needs a new yes.
 

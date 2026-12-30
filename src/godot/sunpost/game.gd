@@ -14,15 +14,26 @@ extends Node2D
 @export var double := false
 @export var auto_retry := false
 @export var mode := "trail"
+@export var level_select := false
+@export var avatar := false
+@export var floating := false
+@export var stone := false
+@export var high := false
+@export var prompt := false
+@export var glow := false
+@export var walls := false
+@export var fade := false
 @export var patrol_scene: PackedScene
 @export var menu_scene: PackedScene
 @export var guards := 0
 @export var speed := 64
-@export var travel := 42
+@export var accelerate := 5
 @export var stomp := false
 @export var tint := "red"
 
 @onready var hero = $Player
+@onready var trail := mode in ["trail", "runner"]
+@onready var maze := mode in ["maze", "cave"]
 @onready var arcade = get_node_or_null("Arcade")
 var level := 0
 var state := "play"
@@ -45,13 +56,14 @@ var menu
 var action := Button.new()
 var restart := Button.new()
 var leave := Button.new()
+var title := Button.new()
 var chime := AudioStreamPlayer.new()
 
 func _ready():
 	get_window().content_scale_size = Vector2i(960, 540)
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-	for button in [action, restart, leave]:
+	for button in [action, restart, leave, title]:
 		button.size = Vector2(220, 46)
 		button.add_theme_font_size_override("font_size", 18)
 		$HUD.add_child(button)
@@ -60,9 +72,18 @@ func _ready():
 	restart.position = Vector2(370, 327)
 	restart.text = "Restart   ·   R"
 	restart.pressed.connect(begin)
-	leave.position = Vector2(370, 384)
+	title.position = Vector2(370, 384)
+	title.text = "Main menu"
+	title.pressed.connect(show_title)
+	leave.position = Vector2(370, 441 if menu_scene else 384)
 	leave.text = "Quit"
 	leave.pressed.connect(get_tree().quit)
+	action.focus_neighbor_bottom = action.get_path_to(restart)
+	restart.focus_neighbor_top = restart.get_path_to(action)
+	restart.focus_neighbor_bottom = restart.get_path_to(title if menu_scene else leave)
+	leave.focus_neighbor_top = leave.get_path_to(title if menu_scene else restart)
+	title.focus_neighbor_top = title.get_path_to(restart)
+	title.focus_neighbor_bottom = title.get_path_to(leave)
 	var wave := AudioStreamWAV.new()
 	wave.mix_rate = 22050
 	var bytes := PackedByteArray()
@@ -75,17 +96,27 @@ func _ready():
 	begin()
 	if menu_scene:
 		menu = menu_scene.instantiate()
-		menu.play.connect(begin)
+		menu.play.connect(choose)
 		menu.volume_changed.connect(volume)
 		add_child(menu)
-		state = "title"
+		show_title()
+
+func show_title():
+	set_state("title")
+	menu.show()
+	menu.show_options(false)
 
 func volume(value: float):
 	chime.volume_db = linear_to_db(maxf(.00001, value)) - 8
 	chime.play()
 
 func begin():
-	level = 0
+	choose(0)
+
+func choose(index: int):
+	if state == "title":
+		chime.play()
+	level = index
 	score = 0
 	hp = lives
 	load_level()
@@ -101,7 +132,7 @@ func load_level():
 	elapsed = 0
 	var map = levels[level].instantiate()
 	$World.add_child(map)
-	if mode == "trail":
+	if trail:
 		islands = map.get_node("Ground").get_children()
 		pickups = map.get_node("Pickups").get_children()
 		for body in islands:
@@ -113,7 +144,6 @@ func load_level():
 	for i in guards:
 		var enemy = patrol_scene.instantiate()
 		enemy.speed = speed
-		enemy.travel = travel
 		enemy.tint = Color(tint)
 		$World.add_child(enemy)
 		patrols.append(enemy)
@@ -121,7 +151,7 @@ func load_level():
 	respawn()
 
 func center(index: int) -> Vector2:
-	if mode == "maze":
+	if maze:
 		return Vector2(480, 160 + 100 * index)
 	return islands[index + 1].position
 
@@ -134,8 +164,10 @@ func respawn():
 	down_time = 0.0
 	left = timer
 	cause = ""
-	if mode in ["rain", "range"]:
+	if not trail and not maze:
 		arcade.reset()
+	if mode == "runner":
+		hero.speed = 235 + 12 * level
 	set_state("play")
 	follow()
 
@@ -143,7 +175,8 @@ func set_state(next: String):
 	state = next
 	jump = false
 	pressed.clear()
-	action.visible = state != "play"
+	action.visible = state in ["pause", "lost", "won"]
+	title.visible = state in ["pause", "lost"] and menu_scene != null
 	restart.visible = state == "lost" or state == "pause"
 	leave.visible = state == "pause"
 	if action.visible:
@@ -178,6 +211,8 @@ func complete():
 		set_state("won")
 	else:
 		level += 1
+		if menu and level_select:
+			menu.selector.set_item_disabled(level, false)
 		load_level()
 
 func _input(event):
@@ -197,7 +232,7 @@ func axis(a: int, b: int, c: int, d: int) -> int:
 	return int(pressed.get(b, false) or pressed.get(d, false)) - int(pressed.get(a, false) or pressed.get(c, false))
 
 func follow():
-	var limit := finish.x - 420 if mode == "trail" else 480.0
+	var limit := finish.x - 420 if trail else 480.0
 	$Camera.position = Vector2(clampf(hero.position.x, 480, limit), 270)
 	$Camera.force_update_scroll()
 
@@ -217,18 +252,24 @@ func _physics_process(delta):
 	if timer:
 		left -= delta
 		if left <= 0:
-			if mode == "rain" and not coins:
+			if mode in ["space", "dodge"]:
+				if collected < coins:
+					take()
+				complete()
+			elif mode == "rain" and not coins:
 				complete()
 			else:
 				die("time")
 			return
 	var direction := axis(KEY_LEFT, KEY_RIGHT, KEY_A, KEY_D)
-	if mode == "trail":
+	if trail:
 		if moving:
 			for body in islands:
 				if body is AnimatableBody2D:
 					body.position.y = body.get_meta("top") + 16 * sin(elapsed * 2)
-		hero.step(direction, jump, double, delta)
+		if mode == "runner":
+			hero.speed = minf(295, hero.speed + 3 * delta)
+		hero.step(1 if mode == "runner" else direction, jump, double, delta)
 		jump = false
 		if hero.position.y > 510:
 			die("fall")
@@ -242,7 +283,7 @@ func _physics_process(delta):
 	else:
 		arcade.step(direction, axis(KEY_UP, KEY_DOWN, KEY_W, KEY_S), delta)
 		jump = false
-		if mode != "maze" or state != "play":
+		if not maze or state != "play":
 			return
 	follow()
 	for i in patrols.size():
@@ -258,7 +299,7 @@ func _physics_process(delta):
 				die("hit")
 				return
 	for item in pickups:
-		if mode == "trail":
+		if trail:
 			item.position.y = islands[item.get_meta("island")].position.y - 29
 		if item.visible and near(item.position):
 			item.hide()
@@ -272,14 +313,26 @@ func near(point: Vector2) -> bool:
 	return d.x < 27 and d.y < 33
 
 func _draw():
-	if mode == "trail":
+	if trail:
 		for body in islands:
 			var p = body.position - Vector2(180, 0)
-			draw_rect(Rect2(p, Vector2(360, 220)), Color("232a3e"))
+			draw_rect(Rect2(p, Vector2(360, 48 if floating else 220)), Color("232a3e"))
+			if stone:
+				for j in 6:
+					var corner: Vector2 = p + Vector2(j * 60, 0)
+					draw_rect(Rect2(corner, Vector2(57, 44)), Color("687487"))
+					draw_rect(Rect2(corner, Vector2(57, 6)), Color("ced5e2"))
+					draw_rect(Rect2(corner + Vector2(8, 30), Vector2(43, 8)), Color("475169"))
+				continue
 			draw_rect(Rect2(p, Vector2(360, 8)), Color("ffce88"))
 			draw_rect(Rect2(p + Vector2(0, 8), Vector2(360, 10)), Color("b56857"))
 			for j in 12:
-				draw_rect(Rect2(p + Vector2(30 * j, 18), Vector2(26, 18 + (j * 29) % 90)), Color("373751"))
+				draw_rect(Rect2(p + Vector2(30 * j, 18), Vector2(26, 18 + (j * 29) % (13 if floating else 90))), Color("373751"))
+		if walls:
+			for i in patrols.size():
+				for side in [-1, 1]:
+					var limit := center(i) + Vector2(side * (patrols[i].travel + 23), 0)
+					draw_rect(Rect2(limit - Vector2(6, 33), Vector2(12, 33)), Color("232a3e"))
 		if lava:
 			draw_rect(Rect2(0, 480, finish.x + 60, 60), Color("ff532b"))
 			draw_rect(Rect2(0, 480, finish.x + 60, 6), Color("ffd35f"))
@@ -290,13 +343,13 @@ func _draw():
 			for i in [-1, 0, 1]:
 				var a := x + Vector2(i * 14, 0)
 				draw_colored_polygon(PackedVector2Array([a + Vector2(-7, 0), a - Vector2(0, 26), a + Vector2(7, 0)]), Color("dc2339"))
-	if door:
+	if door and (trail or maze):
 		draw_rect(Rect2(finish - Vector2(27, 74), Vector2(54, 74)), Color("ffd35f"))
 		draw_rect(Rect2(finish - Vector2(21, 68), Vector2(42, 68)), Color("192034"))
 		if collected < coins:
 			draw_rect(Rect2(finish - Vector2(19, 66), Vector2(38, 66)), Color("a65b45"))
 			draw_circle(finish - Vector2(11, 30), 4, Color("ffd35f"))
-	elif mode in ["trail", "maze"]:
+	elif trail or maze:
 		flag(finish, Color("ffd35f") if collected == coins else Color("775666"))
 	for item in pickups:
 		if item.visible:
@@ -308,6 +361,9 @@ func flag(p: Vector2, color: Color):
 
 func treasure(canvas: CanvasItem, p: Vector2):
 	var gold := Color("ffd35f")
+	if glow:
+		for radius in [28, 23, 18]:
+			canvas.draw_circle(p, radius, Color(1, .9, .53, .18))
 	canvas.draw_circle(p, 14, Color("232a3e"))
 	match pickup:
 		"apple":
