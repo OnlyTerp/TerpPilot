@@ -9,7 +9,7 @@ import importlib, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
-import host, reflex, scrolls
+import host, pointing, reflex, scrolls
 bad, PARTS = [], "pointer digits barsize ease dwell spelling scrolls retouch headings keys menuing formfill windowing unhurried".split()
 
 
@@ -50,6 +50,7 @@ H = Host(); H.addons = {n: getattr(importlib.import_module(n), host.ADDONS[n])(H
 def warm():
     """Right after a scroll, a move of the mouse and a list of windows: then "more" and "a bit" mean something."""
     a = H.addons; a["scrolls"].last = scrolls.Last(1, dict(way="down", pages=1), time.time()); a["pointer"].spoken = time.monotonic(); a["windowing"].at, a["windowing"].told_ = time.time(), ["Shop", "Mail", "Notes"]
+    H._pointing = pointing.Shown("windows", tuple(a["windowing"].told_), (1, 2, 3), float("inf"))
 
 
 def hits(text):

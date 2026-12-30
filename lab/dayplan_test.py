@@ -12,7 +12,7 @@ import unittest
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 sys.path.insert(0, ROOT)
-import mailweb, pilot, reflex, sentproof, settled
+import mailweb, pilot, reflex, sentproof, settled, small
 from pc import Trouble
 
 NOW = dt.datetime(2027, 3, 10, 8, 45)  # Wednesday, before New York changes its clocks
@@ -153,6 +153,13 @@ class Week:
             self.notice = 'Event deleted' if k == 'delete' else 'Event saved. Update sent'
         else: raise AssertionError(k)
 
+    def plan(self, said, **fields):
+        import dayplan
+        self.p.goal, self.p.window = said, self
+        epoch = dt.datetime(2027, 3, 10, 13, 45, tzinfo=dt.timezone.utc).timestamp()
+        with patch.object(dayplan, 'time', Fake(time=lambda: epoch)):
+            return self.web.serve(dict(do='event', act='day', **fields), self)
+
     def run(self, said, mid=None):
         self.p.goal = said
         epoch = dt.datetime(2027, 3, 10, 13, 45, tzinfo=dt.timezone.utc).timestamp()
@@ -177,6 +184,66 @@ class Office(unittest.TestCase):
         w.run('Clear my afternoon', 'afternoon')
         for n in (1, 2):
             self.assertEqual(sentproof.lookup(w.web.host, sentproof.item(sentproof.fingerprint('afternoon'), n)).status, 'seen')
+
+    def test_planner_on_visible_calendar(self):
+        w = Week()
+        w.p.window = w
+        self.assertIn('9:30', w.plan('How does my Thursday look for openings?', task='free', when='thursday'))
+        self.assertIn('10:30', w.plan('Got a half hour for Maya and me this week?', task='gap', when='this week', who='Maya', minutes=30))
+        self.assertIn('2 PM', w.plan('What comes up next by the London clock?', task='next', zone='London'))
+        w.plan('Could we bump the Budget review over to four pm tomorrow?', task='move', title='Budget review', when='tomorrow at 4 pm')
+        self.assertEqual(w.touched, ['review'])
+        self.assertEqual(w.items['review']['start'], dt.datetime(2027, 3, 11, 16))
+        self.assertIn('Maya Bell', w.cards[0])
+        self.assertIn(1, w.reads)
+
+    def test_planner_cannot_supply_its_own_permission(self):
+        w = Week()
+        for said, fields in [
+            ("What's next?", dict(task='cancel', title='Budget review')),
+            ("Don't cancel Budget review", dict(task='cancel', title='Budget review')),
+            ('Cancel Budget review', dict(task='cancel', title='Prep')),
+            ('Invite Kim to Standup today', dict(task='invite', who='Maya', title='Standup', day='today')),
+            ('Cancel Prep this afternoon', dict(task='clear')),
+            ('When am I free this afternoon?', dict(task='clear')),
+            ('Clear Prep this afternoon', dict(task='clear')),
+            ('Move Budget review from 3 pm to 4 pm', dict(task='move', title='Budget review', at='4 pm', when='3 pm')),
+            ('Invite Tom and Maya to Standup today', dict(task='invite', who='Maya', title='Standup', day='today')),
+            ('Move Budget review to tomorrow at 4 pm', dict(task='move', title='Budget review', when='tomorrow at 2 pm')),
+            ('Move the whole Standup series to noon', dict(task='move', title='Standup', day='today', when='noon')),
+        ]:
+            with self.subTest(said=said), self.assertRaises(Trouble): w.plan(said, **fields)
+        self.assertFalse(w.touched or w.cards)
+
+    def test_explain_a_conflicting_step_without_clicking(self):
+        w = Week()
+        with self.assertRaisesRegex(Trouble, 'time'):
+            w.plan('Move Prep to 2 pm', task='move', title='Prep', when='4 pm')
+        with self.assertRaisesRegex(Trouble, 'name'):
+            w.plan('Invite Kim to Prep', task='invite', title='Prep', who='Maya')
+        with self.assertRaisesRegex(Trouble, 'duration'):
+            w.plan('Find 30 minutes with Maya this week', task='gap', who='Maya', minutes=60, when='this week')
+        self.assertFalse(w.cards or w.touched)
+
+    def test_ask_once_for_the_missing_field(self):
+        for said, task, fields, word in [
+            ('When am I free?', 'free', {}, 'day'),
+            ('Find half an hour this week', 'gap', dict(when='this week', minutes=30), 'Who'),
+            ('Find time with Maya this week', 'gap', dict(when='this week', who='Maya'), 'minutes'),
+            ('Move Budget review', 'move', dict(title='Budget review'), 'When'),
+            ('Cancel an event', 'cancel', {}, 'event'),
+            ('Invite someone to Budget review', 'invite', dict(title='Budget review'), 'Who'),
+        ]:
+            w = Week()
+            with self.subTest(said=said), self.assertRaisesRegex(small.Which, word + r'[^?]*\?$'):
+                w.plan(said, task=task, **fields)
+            self.assertFalse(w.touched or w.cards)
+
+    def test_planner_does_not_resolve_the_ambiguity(self):
+        w = Week()
+        with self.assertRaisesRegex(small.Which, r'Wednesday.* or .*Thursday.*\?'):
+            w.plan('Can we drop Standup?', task='cancel', title='Standup')
+        self.assertFalse(w.cards or w.touched)
 
     def test_next(self):
         for g in (True, False):
@@ -244,7 +311,7 @@ class Office(unittest.TestCase):
     def test_not_any_calendar_or_meeting(self):
         w = Week()
         w.items['clash'] = event('Budget review', 0, 15, 60, [MAYA])
-        with self.assertRaises(Trouble): w.run("Move the three o'clock to tomorrow")
+        with self.assertRaises(small.Which): w.run("Move the three o'clock to tomorrow")
         self.assertFalse(w.cards or w.touched)
         del w.items['clash']
         w.yes = lambda: w.items['review']['people'].append('Sam Doe <sam@example.org>') or True
@@ -294,7 +361,7 @@ class Office(unittest.TestCase):
     def test_do_not_use_wrong_hour(self):
         w = Week()
         w.items['overnight'] = event('Night shift', 0, 3)
-        with self.assertRaises(Trouble): w.run("Move the three o'clock to tomorrow")
+        with self.assertRaisesRegex(small.Which, 'Budget review.* or .*Night shift'): w.run("Move the three o'clock to tomorrow")
         self.assertFalse(w.touched or w.cards)
         w.run('Reschedule the 3 pm meeting for the same time tomorrow')
         self.assertEqual(w.touched, ['review'])
@@ -490,7 +557,7 @@ class Office(unittest.TestCase):
             w.body.append(dict(id='another', label='Calendar: Maya Bell', role='CheckBox', selected=True))
             return w
         w.read = duplicate
-        with self.assertRaises(Trouble): w.run('Find half an hour with Maya this week')
+        with self.assertRaises(small.Which): w.run('Find half an hour with Maya this week')
 
     def test_single_occurrence_not_the_series(self):
         w = Week()

@@ -17,7 +17,7 @@ PROGRAM = accounts.program              # the real one, before the stand-in belo
 REAL_CODEX = dict(servers=chatgpt.servers, planner_overrides=chatgpt.planner_overrides)        # what switches the tools of Codex off
 import soak_test as soak
 from soak_test import app, check, failed, parts, pc
-import agents, agents_test, brain, course, tongue, silent, dictate, digits, gaming, host, injection_test, listen, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
+import agents, agents_test, brain, course, daywords, tongue, silent, dictate, digits, engine, gaming, host, injection_test, listen, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
 from injection_test import button, link
 from agent_direct_test import Local
 MAKE = brain.make; box = lambda label, value="": dict(role="Edit", label=label, value=value)
@@ -30,7 +30,7 @@ keys = lambda t: [key(x) for x in t.split("|")]
 # ---- what stands in quotes and is not for saying to it --------------------------
 QUOTES = {
     "no Notepad is on the stand-in desktop; everyday_test.py has it": "open Notepad",
-    "what counts only while a game engine is in front, see engine_test.py": "Run it.|Add a camera to this.|Make it hit the enemies too.|Why does he walk right through the enemies?|Set the speed to 300.|What's the player's jump speed?|Set the player's speed to 250.|Add a comment at the top of coin.gd saying it handles pickups.|Let me jump with W too.|Export it for Windows.|Take your helper out of this project|Just run this scene.|Run it again.|Kill the game.|Run the game.|Take me to that line.|Give it a timer and call it attack timer.|Put a collision shape on that, a circle.|Add three more coins.|Rename this to boss.|Dupe this one.|Get rid of that one.|Stick the coin script on this.|Make a new script for this, call it door.|Make it twice as big.|Move it up a bit.|Hide this for now.|Make this guy green.|Set the spawn timer to two and a half seconds and make it autostart.|Open the pause menu.|Go to line 20 in the enemy script.|Where's that jump sound?|Which scenes use the coin?|Add a dash button, put it on shift.|What key is jump on?|What does this collide with?|Import the pixel kit folder from my downloads.|Give this error to Claude and have it fix it.|make the jump velocity minus 450, no wait, minus 500.",
+    "what counts only while a game engine is in front, see engine_test.py": "Run it.|Add a camera to this.|Make it hit the enemies too.|Why does he walk right through the enemies?|Set the speed to 300.|What's the player's jump speed?|Set the player's speed to 250.|Add a comment at the top of coin.gd saying it handles pickups.|Let me jump with W too.|Export it for Windows.|Run just the open scene.|Make the leftmost sprite a bit bigger and move it up 5 pixels.|Double Player's speed and halve Enemy's speed.|Make Gate the same size as the other sprite.|Copy the material from Wall to Gate.|Apply the Copper material to Door.|Instantiate the Coin scene.|Create a button called Retry and make it say Try Again.|Make Sparks play twice as fast.|Set the particle count of Sparks to 40.|Instantiate the Coin scene as Bonus at 50, 80.|Take your helper out of this project|Just run this scene.|Run it again.|Kill the game.|Run the game.|Take me to that line.|Give it a timer and call it attack timer.|Put a collision shape on that, a circle.|Add three more coins.|Rename this to boss.|Dupe this one.|Get rid of that one.|Stick the coin script on this.|Make a new script for this, call it door.|Make it twice as big.|Move it up a bit.|Hide this for now.|Make this guy green.|Set the spawn timer to two and a half seconds and make it autostart.|Open the pause menu.|Go to line 20 in the enemy script.|Where's that jump sound?|Which scenes use the coin?|Add a dash button, put it on shift.|What key is jump on?|What does this collide with?|Import the pixel kit folder from my downloads.|Give this error to Claude and have it fix it.|make the jump velocity minus 450, no wait, minus 500.",
     "what it asks before its first change in a game engine": "Put my small helper into the project and start Godot again?",
     "what counts only with a repository in front, see ship_test.py": "Why is the build red?|Review this PR.",
     "what counts only with a team chat in front, see teamchat_test.py": "What did I miss in design?|Thumbs up on that|Mute this until tomorrow|Mark that as unread|Set my status to lunch till one|Answer in the thread: the lighter one.|Anything important in Slack?|Tell Ana I'm five minutes late.",
@@ -58,13 +58,18 @@ QUOTES = {
     "what counts only while a certain app is in front, see appbook_test.py": "Jump to a channel|Show the word count|Next unread channel.",
     "what he counts into a table, see count_test.py": "blue mugs, fourteen, tea towels, six, no, sixteen",
     "what it does not do": "Remember my password",
+    "what counts only right after the list it is about, see jobs_test.py": "Go on with the first one.|Go on with the last one.|Open the other one.",
+    "what counts only with a text it wrote a moment ago, see deskwork_test.py": "Trim what you just wrote to two sentences.",
+    "what counts only while agents work through a list, see agent_queue_test.py": "What's left?",
+    "what he adds to another request, see paperwork_test.py and project_start_test.py": "on this PC only|using the brain for scans|just build",
+    "the beginning of a sentence, and a word in a rule for writers": "Remember that ...|and",
     "what the add-on home is told, which is off here: lab/home_addon_test.py has it": "Turn off the office lights|Dim the desk lamp to 40 percent|Is the garage door open?|Set the bedroom to 20 degrees|Lower the blinds in the living room|Unlock the front door",
     "what the add-on reckon is asked, which is off here: its own test in addons/reckon has it": "What's 18 percent of 240?|72 Fahrenheit in Celsius.|3 PM in Tokyo, my time.|2 plus 3 times 4",
     "what the add-on phonenote is told, which is off here: lab/phonenote_test.py has it": "Send this to my phone: buy milk.|Tell my phone when the render is done.|send this to my phone: hello|Sent",
     "what the add-on seen is asked, which is off here: lab/seen_test.py has it": "Where did I see that article about heat pumps?|Which page did I read on Tuesday about sourdough?",
     "what the add-on hours is told, which is off here: lab/hours_test.py has it": "Count my hours.|How long was I in Excel today?|Where did my time go today?|Forget my hours",
     "what the add-on steps is told, which is off here: lab/steps_test.py has it": "Break this down, I can't start: tidy the kitchen.|smaller|skip the step|what was I doing?|stop the steps",
-    "what it says or shows itself": "Go on with your own model?|I clicked Add.|not described|use my mouse|clicked a link",
+    "what it says or shows itself": "Your turn|Go on with your own model?|I clicked Add.|not described|use my mouse|clicked a link",
     "another word for a sentence beside it, see receipts_test.py": "yesterday|this week",
     "it counts only right behind a request that opened the wrong app, see tastes_test.py": "no, I meant OBS",
     "half a sentence, as an example": "my editor|my music app|send the invoice|in Paint|This|It|these three|there|even when you are closed",
@@ -109,11 +114,27 @@ LATE = 12           # so many new sentences may wait for a model: fifty lanes wr
 
 
 def documents():
-    """The pages he reads. Five left out are for whoever builds on it: what they quote is a rule or a task of a model test. KNOWN.md is written from src/book, and appbook_test.py says every phrase of that. CODING.md is about add-ons that are off here: devaddons_test.py has them on and says its sentences. Half of HANDSFREE.md means something only after something else: handsfree_guide_test.py says all of it, with that before it."""
+    """The pages he reads. Five left out are for whoever builds on it: what they quote is a rule or a task of a model test. KNOWN.md is written from src/book, and appbook_test.py says every phrase of that. What EDITORS.md says needs Unity or Unreal in front: editors() below says it with a stand-in of that editor there. CODING.md is about add-ons that are off here: devaddons_test.py has them on and says its sentences. Half of HANDSFREE.md means something only after something else: handsfree_guide_test.py says all of it, with that before it."""
     return [p for p in (PUBLIC / "README.md", PUBLIC / "CHANGELOG.md", *sorted((PUBLIC / "docs").glob("*.md"))) if p.is_file() and p.name not in ("AGENTS.md", "BENCHMARK.md", "MODELS.md", "KNOWN.md", "CODING.md", "HANDSFREE.md")]
 
 
 CODERS = "### (?:code|terminal)"          # they need a terminal or an editor in front, so devaddons_test.py says their sentences
+
+
+def editors():
+    """What EDITORS.md says: {sentence: where}. It means something only with Unity or Unreal in front, so each is said here with a stand-in of the editor it is for, and has to be understood without a model. What the editors then do is prove.py's, in lab/editors."""
+    page = PUBLIC / "docs/EDITORS.md"; lines, out = page.read_text("utf-8-sig").splitlines(), {}
+    for k, (at, said, _) in quotes([page]).items():
+        n = int(at.rpartition(":")[2]); near = next((x for x in reversed(lines[:n]) if x.startswith("#")), "") + lines[n - 1][:16]; taken = []
+        if k == "it": continue          # the word, in a rule about it
+        for which, program in (("Unity", "Unity.exe"), ("Unreal", "UnrealEditor.exe")):
+            window = Fake(app=program, title="Main", at=dict(pid=307, window_id=307)); about = engine.Engine(Fake(asked=said, desktop=Fake(current=lambda: window), by_phone=False))
+            with patch.object(engine, "project", return_value=(which.lower(), str(soak.OUT), program)):
+                if (step := about.quick(said, window)) and step.get("operation"): taken.append(which)
+        meant = [x for x in ("Unity", "Unreal") if f"{x} check" in near or f"**{x}" in near] or ["Unity", "Unreal"]
+        check(f"with {' and '.join(meant)} in front, without a model: {said}", set(meant) <= set(taken), (at, taken)); out[k] = at
+    print(f"      {len(out)} sentences of EDITORS.md need Unity or Unreal in front. They were said to stand-ins of these, never to a real editor")
+    return out
 
 
 def quotes(paths):
@@ -222,6 +243,7 @@ tabbed = lambda *labels: [dict(role="TabItem", label=x) for x in labels]
 PAGES = dict(
     workbook=workbook,
     editor=lambda: Window(text="let count = 3;", title="counter.ts - Atlas - Visual Studio Code", url="", app="Code.exe"),
+    code=lambda: Window(box("Editor", "PLAYER_SPEED = 9"), text="PLAYER_SPEED = 9", title="player.py - Atlas - Visual Studio Code", url="", app="Code.exe"),
     blender=lambda: Window(text="Barrel selected", title="Barrel.blend - Blender", url="", app="blender.exe"),
     files=lambda: Window(text="Invoices, selected files", title="Invoices - File Explorer", url="", app="explorer.exe"),
     form=lambda: Page(box("City"), box("Topic"), text="City, Topic", title="Registration", url="https://register.example/"),
@@ -248,6 +270,8 @@ PAGES = dict(
     board=lambda: Page(button("Card: film"), button("Card: invoice"), *(dict(role="List", label=x) for x in ("To do", "Doing", "Done")), text="To do: film, invoice. Doing: nothing. Done: site.", title="Studio - Board - Google Chrome", url="https://board.example/"),
     error=lambda: Page(button("Retry"), link("Docs"), text="Error 0x80070057: the parameter is incorrect. Build failed in login.ts line 12.", title="Build 812 - Google Chrome", url="https://ci.example/812"),
     sheet=lambda: Window(dict(role="DataItem", label="A1", value="Date"), dict(role="DataItem", label="C1", value="Total"), dict(role="DataItem", label="C2", value="48"), text="Date, Name, Total. 3 March, Ada, 48. 1 March, Kim, 120.", title="Orders.ods - LibreOffice Calc", url="", app="soffice.bin"),
+    week=lambda: Page(button("Today"), button("Next week"), button("Create"), button("Design review, 3 PM to 4 PM, Wednesday"), button("Lunch with Ana, noon to 1 PM, Thursday"), button("Dentist, 9 AM to 10 AM, Friday"), text="This week. Wednesday: design review 3 PM to 4 PM. Thursday: lunch with Ana noon to 1 PM. Friday: dentist 9 AM to 10 AM.", title="Week - Calendar - Google Chrome", url="https://calendar.example/week"),
+    chess=lambda: Page(*(button(f"Square {f}{n}") for n in (1, 2, 7, 8) for f in "abcdefgh"), button("Resign"), text="You are white. The computer is black. Your move. White: king e1, queen d1. Black: king e8. Moves so far: none.", title="Play against the computer - Chess - Google Chrome", url="https://chess.example/computer"),
     game=lambda: Window(text="Sword of Dawn. +12 fire damage.", title="Sword of Dawn", url="", app="dawn.exe"))
 
 
@@ -365,6 +389,10 @@ SCENES = [      # the page, what else is there, and the sentences
     ("watch", None, "What is this video about?|Follow this video with me|Give me the short version of this video.|Jump to where he talks about the price.|Skip ahead 30 seconds|Rewind.|jump to 2:30|start it over|Skip the ad|rewind ten seconds|Skip ahead thirty seconds."), ("social", lambda s: tongue.use("de"), "Weck mich morgen um halb acht."), ("social", lambda s: tongue.use("fr"), "Mets du lait sur la liste de courses"),
     ("social", lambda s: setattr(silent, "on", True), "Talk to me again"), ("watch", hears, "What did he just say?"), ("watch", None, "Put captions on this video."), ("watch", captioned, "Make the captions bigger|Save these captions|Stop the captions"),
     ("mail", None, "Unsubscribe from all of these except my bank.|unsubscribe from all of these|Reply to this mail with the March figures from the ledger.|Check this before I send it.|Attach the newest screenshot.|What needs an answer today?|Move the 3 o'clock to tomorrow and tell them."),
+    ("week", None, "When am I free tomorrow?|Move my 3 o'clock to Friday."), ("chess", None, "Play against the computer."),
+    ("editor", None, "What did it change?|Show me the risky part."), ("code", None, "Set the player speed to 12."), ("code", talk("set the player speed to 12", "The player speed is 12 now."), "No, make that 15.|Save it."),
+    ("error", talk("What does this error mean?", "Line 12 of login.ts passes a parameter that is not there."), "Fix it."),
+    ("files", None, "Put these invoices into a sheet.|What did I spend on software in November?|Which of these is not paid yet?"),
     ("open_mail", None, "Find the invoice from Lena.|Reply that Thursday works, friendly.|Save the attachment to my invoices folder.|Forward this to Tom, tell him it's his now."), ("open_news", None, "Unsubscribe from this."), ("ticked_mail", None, "Archive all of these"),
     ("mail", lambda s: routine(s, "send the weekly report to ...", order=["who"], taught={}), "Send the weekly report to Priya."),
     ("video", None, "Play the second video.|Pause.|Next song."),
@@ -481,9 +509,9 @@ def world(follow=False):
     def find(goal, page, *a, **k):
         if r := look(goal, page, *a, **k): hit.append(r)
 
-    def quick(self, goal, start, desktop=None):
+    def quick(self, goal, start, desktop=None, **more):
         """A short command counts when it is certain, and then it is only written down."""
-        hit.clear(); r = short(self, goal, start, desktop)
+        hit.clear(); r = short(self, goal, start, desktop, **more)
         if r and not DID and r["status"] == "done" and r.get("steps"): DID.append(r["steps"][-1]["do"])         # a part said which page, and it was opened
         if r or not hit: return r
         h = hit[0]
@@ -500,6 +528,14 @@ def world(follow=False):
             return serve(self, step, window)
         DID.append(step["do"]); STEP.append(step); self.steps.append(dict(step, ms=1)); self.served += 1
         if step["do"] in REAL: serve(self, step, window)
+    ask = s.host.quick
+
+    def picked(text, window, *more, **by_name):
+        """An order in other words is a short command like the others, so it is only written down as well."""
+        r = ask(text, window, *more, **by_name)
+        if isinstance(r, daywords.Pick) and r.hit: hit.append(r.hit); return None
+        return r
+    s.host.quick = picked
     reflex.find, L.reflex, L.serve = find, quick, served
     think = s.think
     def thinking(question, talk, needs):
@@ -688,7 +724,7 @@ def tries(s, every):
         t = time.perf_counter(); did, asked, saw = say(s, said, k); ms = 1000 * (time.perf_counter() - t)
         came[k] = "planner" if asked else "+".join(did)
         if k in MOMENT and MOMENT[k][0] in ("blender", "workbook", "files", "editor"):
-            route = {"blender": "blender", "workbook": "cells", "files": "chore", "editor": "review" if k == key("Show me what the agent changed") else "editor"}[MOMENT[k][0]]
+            route = {"blender": "blender", "workbook": "cells", "files": "chore", "editor": "review" if k in keys("Show me what the agent changed|What did it change?|Show me the risky part.") else "editor"}[MOMENT[k][0]]
             check(f"the command reaches {route} without the planner: {said}", did == [route] and not asked, (at, did, STEP))
         if k == key("Set City to Oslo and set Topic to Rail."):
             check("both fields reach the planner, not the weather service", not did and asked and "City" in asked[-1] and "Topic" in asked[-1], (at, did, STEP))
@@ -946,7 +982,7 @@ def live_figures(s):
 
 
 def main():
-    every = {k: v for k, v in quotes(documents()).items() if k not in QUOTES}
+    front = editors(); every = {k: v for k, v in quotes(documents()).items() if k not in QUOTES and k not in front}
     known = json.loads(KNOWN.read_text("utf-8")) if KNOWN.is_file() else {}
     s = world(); check("every part starts", not s.host.failed, s.host.failed); start = time.time()
     check("nothing is at work before anything was asked", not s.host.busy(), [n for n, a in s.host.addons.items() if getattr(a, "busy", bool)()])

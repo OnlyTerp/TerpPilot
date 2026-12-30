@@ -53,7 +53,7 @@ class Godot:
     def on_look(self, d):
         nodes = []
         for path, n in self.nodes.items():
-            x = dict(path=path, kind=n["kind"], **{k: n[k] for k in ("script", "scene", "shape", "off") if k in n})
+            x = dict(path=path, kind=n["kind"], **{k: n[k] for k in ("script", "scene", "shape", "off", "where") if k in n})
             if "collision_layer" in n["v"]: x.update(layer=n["v"]["collision_layer"]["now"], mask=n["v"]["collision_mask"]["now"])
             nodes.append(x)
         return dict(scene="res://scenes/main.tscn", root="Main", nodes=nodes, chosen=self.chosen, playing="", script="res://scripts/player.gd", main="res://scenes/main.tscn", project="Coin Cave", actions=self.actions, layers={"2d": {"1": "world", "2": "player", "3": "enemies", "4": "pickups"}, "3d": {}}, version=dict(major=4, minor=8))
@@ -142,6 +142,12 @@ for text in ["Open YouTube.", "Open my email.", "Play some music.", "Set a timer
     host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
 for text, act in {"Just run this scene.": "run", "Kill the game.": "stop", "Export it for Windows.": "export", "Take your helper out of this project": "leave", "Dupe this one.": "copy", "Put a collision shape on that, a circle.": "add"}.items():
     got = E.quick(text, front); check(f"what the page says: {text}", got and got.get("act") == act, got)
+def there(x, kind="Sprite2D"): return dict(kind=kind, where=[x, 280], v=dict(position=P("position", [x, 280], 5), scale=P("scale", [1.0, 1.0], 5), material=P("material", None, 24)))
+usual, god.nodes = god.nodes, god.nodes | {"Wall": there(40), "Gate": there(700), "Door": there(560, "Area2D"), "Sparks": dict(kind="GPUParticles2D", v=dict(amount=P("amount", 8, 2), speed_scale=P("speed_scale", 1.0, 3)))}; del god.nodes["Player/Sprite2D"], god.nodes["Door/Sprite2D"]         # a scene with what these sentences name
+for text in ("Make the leftmost sprite a bit bigger and move it up 5 pixels.", "Double Player's speed and halve Enemy's speed.", "Make Gate the same size as the other sprite.", "Copy the material from Wall to Gate.", "Apply the Copper material to Door.", "Instantiate the Coin scene.",
+             "Create a button called Retry and make it say Try Again.", "Make Sparks play twice as fast.", "Set the particle count of Sparks to 40.", "Instantiate the Coin scene as Bonus at 50, 80.", "Run just the open scene."):
+    host.asked = text; got = E.quick(text, front); check(f"what the pages say, without a model: {text}", got, got)
+god.nodes = usual
 check("another program in front: only what names the game", ask("Rename this to boss.", mail)[0] is None and E.quick("Run the game.", mail)["act"] == "run")
 n = len(god.asked); hasty = Fake(app=front.app, at=front.at, hasty=True); check("his ears get an answer without a question to Godot", E.quick("Hide this for now.", hasty) and len(god.asked) == n)
 for text, want in {"minus two and a half": -2.5, "a hundred and twenty": 120, "one point five": 1.5, "three hundred": 300, "forty five": 45, "one thousand two hundred": 1200, "three fifty": 350, "two twenty five": 225, "the door": None, "two doors": None, "ten fifty": None, "point five": .5}.items():
