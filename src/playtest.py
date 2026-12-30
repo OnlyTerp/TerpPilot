@@ -747,6 +747,10 @@ class NoAgent(Trouble):
     """No chat or installed tool could accept a repair."""
 
 
+class OnHisOwn(NoAgent, pc.Unmatched):
+    """The same where he named nobody: nothing was done yet, so the brain does it itself, as without this part."""
+
+
 class LocalResult(Outcome):
     """A repair made here settles the whole request: ended names how, and nothing is left to plan behind it."""
     final = True
@@ -1157,8 +1161,8 @@ class Playtest:
         job.who = next((k for k in order if k in HEADLESS and accounts.find(HEADLESS[k][1])), "")
         if not job.who and not self.named(step):
             job.who = next((k for k in HEADLESS if k not in self.out and accounts.find(HEADLESS[k][1])), "")
-            if not job.who:                     # nothing was done yet, so the brain does it itself, as without this part
-                raise pc.Unmatched("I cannot make this project change because I found no coding agent. It has to be done in the window in front, with its own controls or one command at a time")
+            if not job.who:
+                raise OnHisOwn("I cannot make this project change because I found no coding agent. It has to be done in the window in front, with its own controls or one command at a time")
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
             raise NoAgent(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
@@ -1612,7 +1616,12 @@ class Playtest:
             except NoAgent as error:
                 if self.named(dict(text=words)):
                     return LocalResult('fail', str(error))
-                return LocalResult(*codejob.local_fix(actor, Path(place.folder), words, name))
+                ended, say = codejob.local_fix(actor, Path(place.folder), words, name)
+                if say == codejob.selfcode.NO_AGENT and isinstance(error, pc.Unmatched):
+                    raise error
+                return LocalResult(ended, say)
+        except pc.Unmatched:
+            raise
         except codejob.WhichProject as e:
             return LocalResult('ask', str(e))
         except codejob.Uncertain as e:
@@ -1722,8 +1731,8 @@ class Playtest:
             place = None
         if place:
             what = dict(app="is his own program", web="is a page of his own project, running on this PC", code="shows his own project", term="is at work in his own project")[place.kind]
-            how = ("Use loop fix to repair or change the project, not a series of presses. A small edit in the open file is not a project change. Do not promise an agent or claim a handoff." if place.kind == "term" or not self.agentless() else
-                   "No coding agent is on this PC. Use loop fix only for a failing test or one named file; anything else you do yourself in this window.")
+            how = ("No coding agent is on this PC, so never use loop fix for more than a failing test or one named file. Do the rest yourself in this window." if self.agentless() else
+                   "Use loop fix to repair or change the project, not a series of presses. A small edit in the open file is not a project change. Do not promise an agent or claim a handoff.")
             out.append(f"The window in front {what}: {place.name}. {how}" + " A command or a Git job is typed in the terminal, never handed to an agent." * (place.kind == "term"))
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")

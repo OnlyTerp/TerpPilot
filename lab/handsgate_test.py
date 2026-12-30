@@ -67,6 +67,7 @@ REVIEWED = {
     "knobs.put.write": ASKED,
     "knobs.menu": f"{ASKED}. proof.py opens a menu to see what is ticked, and chooses nothing",
     "knobs.page_menu": ASKED,
+    "kinds.each": f"{FORM}: the lines and marks of a list in a web editor. Pastes only while the clipboard is its own, and reads every line back",
     "knobs.unfold": f"{FORM}: opens or closes an entry of a tree",
     "knobs.into": f"{FORM}: a click into one field of a date or a time",
     "knobs.turn": f"{FORM}: a slider",
