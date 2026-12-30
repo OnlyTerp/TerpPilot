@@ -111,7 +111,21 @@ def later():
         got = next((k for k, r in maildesk.INVITED if r.fullmatch(said)), None); check(f"invited: {said}", got == want, got)
 
 
+def rings():
+    """The reminder has come: his mail is looked at first."""
+    import app, when
+    from types import SimpleNamespace as Fake
+    for came, want in {"yes": None, "no": 'Lena Hofmann has not answered yet: "Invoice"', "other": 'Lena Hofmann has not answered yet: "Invoice"', "": 'Look whether Lena Hofmann has answered: "Invoice"'}.items():
+        said, quiet = [], []; t = dict(at=1.0, what='Look whether Lena Hofmann has answered: "Invoice"', kind="reminder", mail=dict(name="Lena Hofmann", mail="lena@x", subject="Invoice", since=1.0))
+        s = Fake(host=Fake(addons=dict(mailweb=Fake(answered=lambda wait: came)), log=lambda *a, **k: None), timers=Fake(quiet=quiet.append), log=lambda *a, **k: None, call_out=lambda what, late, t, full=False: what, rings=lambda: None, state="idle", push=lambda **m: said.append(m.get("text")), unseen=())
+        app.Session.ring(s, t["what"], 0, t); check(f"reminded, and his mail says {came or 'nothing'!r}", (said == [want]) if want else not said and quiet == [t], (said, quiet))
+    check("it survives a restart", when.sound(t) == t, when.sound(t))
+    try: when.sound(dict(t, mail=dict(name="x"))); bad_ = True
+    except ValueError: bad_ = False
+    check("one with half of it missing does not", not bad_)
+
+
 if __name__ == "__main__":
-    for part in (who, waits, how, later):
+    for part in (who, waits, how, later, rings):
         print("==", part.__name__); part()
     print(f"maildesk: {good} good" + f", {bad} bad" * bool(bad)); sys.exit(bool(bad))

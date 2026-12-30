@@ -44,6 +44,7 @@ const M=(window.MAILS||[   // who, address, subject, text, date, extra: files (a
 ['Tom Reed','tom@reed.example','Band practice','Thursday at eight, as always?','Dec 3'],
 ['City Council','noreply@city.example','Your request was received','We answer within ten days.','Dec 2'],
 ['Katrin Berger','k.berger@hausverwaltung.example','House rules','Attached are the house rules.','Nov 30'],
+['Sofia Marsh','sofia@marsh.example','Invitation: Kick-off','Please join us.','Nov 29',{invite:{title:'Kick-off',start:+new Date(2027,5,7,10),end:+new Date(2027,5,7,11),place:'Room 2'}}],
 ]).map(([who,mail,subject,text,date,x={}],i)=>({id:'m'+i,who,mail,subject,text,date,unread:i%4===1,...x}));
 const S=window.S={M,sent:[],drafts:[],off:[],deleted:[],archived:[],answers:[],filters:[],visited:[],labels:['Family','Receipts'],late:+Q.get('late')||0,keys:0,saved:[]},PAGE=50,save=f=>{S.saved.push(f);const a=el('a',{download:f,href:URL.createObjectURL(new Blob(['%PDF '+f]))});a.click()};
 let ticked=new Set(),open_=null,query='',folder='inbox',draft=null;

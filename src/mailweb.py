@@ -473,7 +473,9 @@ class Mailweb:
     def __init__(self, host):
         self.host, self.outcome, self.saved, self.start = host, "", {}, os.startfile
         self.app, self.ours = mailapp.Apps(self), None          # ours: the draft that was written here last, as (window, text)
-        self.went, self.duty, self.held = None, ((), ()), None          # went: the last mail that went out, as (addresses, subject, when). duty: who has to be in the draft in copy, and who must not. held: a folder for files on their way from one mail to another
+        self.went, self.duty, self.held = None, ((), ()), None
+        self.main = set()                   # the addresses that a mail begun here has to go to
+        #        # went: the last mail that went out, as (addresses, subject, when). duty: who has to be in the draft in copy, and who must not. held: a folder for files on their way from one mail to another
         self.known = None                   # the last search, and what it found
 
     terppilot = property(lambda self: self.host.terppilot)
@@ -779,9 +781,10 @@ class Mailweb:
             window.click(row)               # it only opens a draft, and he asked for one. What sends it is a question of its own
             if not self.wait(window, self.editor):
                 raise Trouble("the box for the reply did not open")
+        self.addressed(step, window, copies)
         text = maildesk.finished(text, self.style(), self.said(), str(window.value_of(self.editor(window)) or ""))
         self.type(window, text)
-        return self.completed(step, window, text, copies, files)
+        return self.completed(step, window, text, files)
 
     def said(self):
         return str(getattr(self.terppilot, "goal", "") or "")
@@ -942,14 +945,27 @@ class Mailweb:
                 out.append(self.on_disk(str(x["file"] if isinstance(x, dict) else x)))
         return out
 
-    def completed(self, step, window, text, copies, files):
-        """The copies he named, nobody he does not want, and the files. Read back from the page, or it is not called done."""
-        self.ours, self.duty = (window.at["window_id"], text), ([n or m for n, m, _ in copies], maildesk.people(step.get("without")))
+    def addressed(self, step, window, copies):
+        """Who gets it comes before what it says: a page can draw the draft anew for a line more."""
+        self.main = {m.casefold() for _, m in self.draft(window.steady())[0] if m} if step.get("act") == "reply" else self.main
+        self.duty = [n or m for n, m, _ in copies], maildesk.people(step.get("without"))
         self.include(window, copies)
         self.exclude(window, self.duty[1])
+        if self.duty[1]:
+            self.main &= {m.casefold() for _, m in self.draft(window.steady())[0]}
+
+    def lost(self, draft):
+        """Somebody it was begun for and who is not in it any more. Taken out by himself he is gone from here as well, once the draft is another one."""
+        return f"{' and '.join(sorted(gone))} is not in it any more" if (gone := self.main - {m.casefold() for _, m in draft[0]}) else ""
+
+    def completed(self, step, window, text, files):
+        """The copies he named, nobody he does not want, and the files. Read back from the page, or it is not called done."""
+        self.ours = window.at["window_id"], text
         self.attachments(window, files)
         draft = self.draft(window.steady())
-        if wrong := maildesk.owed(draft, *self.duty):
+        if flat(text) not in flat(draft[2]):
+            raise Trouble("the draft does not show the whole text any more. It is still open and not sent")
+        if wrong := maildesk.owed(draft, *self.duty) or self.lost(draft):
             raise Trouble(f"{wrong}. The draft is still open and not sent")
         if step.get("send"):
             return self.send(step, window)
@@ -963,13 +979,14 @@ class Mailweb:
         copies, less = self.copies(dict(step, cc=[*maildesk.people(step.get("cc")), *maildesk.people(step.get("to"))]), window), maildesk.people(step.get("without"))
         if not copies and not less:
             raise Trouble("copy needs to, the name of the one who gets a copy, or without")
-        return self.completed(dict(step, without=less), window, self.ours[1] if self.ours else text, copies, [])
+        self.addressed(dict(step, without=less), window, copies)
+        return self.completed(step, window, self.ours[1] if self.ours and flat(self.ours[1]) in flat(text) else text, [])
 
     def attach(self, step, window):
         """Files into the draft that is open."""
         text = self.draft(window.steady())[2]
         files = self.wanted(dict(step, attach=step.get("attach") or step.get("file") or {"from": step.get("from"), "words": step.get("words")}), window)
-        return self.completed(dict(step, without=self.duty[1]), window, self.ours[1] if self.ours else text, [], files)
+        return self.completed(step, window, self.ours[1] if self.ours and flat(self.ours[1]) in flat(text) else text, files)
 
     # ---- who waits for him, as far as the list on the page tells
     def listing(self, window):
@@ -1004,8 +1021,8 @@ class Mailweb:
         self.ask(f'{verb} the invitation to "{agenda.title(re.sub(r"(?i)^(?:updated )?invitation: ", "", about), 60)}" and tell {who[0]} ({who[1]})', next((words.shown(r["label"]) for r in now.body if r["label"] and re.search(r"\d ?(?:[ap]m|:\d\d)", r["label"], re.I) and NAMES_DAY.search(r["label"]) and len(r["label"]) < 160), about))
         window.click(rows[act][0])
         told = lambda w: next((r for r in w.body if r["id"] not in old and r["label"] and ANSWERED.search(r["label"])), None) or not any(own(r) and YES_NO[act].match((r["label"] or "").strip()) for r in w.body)
-        got = self.wait(window, lambda w: next((r for r in w.body if r["id"] not in old and own(r) and RESPOND.match((r["label"] or "").strip())), None) or told(w), 5)
-        if isinstance(got, dict) and own(got) and RESPOND.match((got["label"] or "").strip()):
+        got = self.wait(window, lambda w: next((r for r in w.body if r["id"] not in old and (own(r) or r["role"] == "ListItem") and RESPOND.match((r["label"] or "").strip())), None) or told(w), 5)
+        if isinstance(got, dict) and RESPOND.match((got["label"] or "").strip()):
             window.click(got)
             got = self.wait(window, told, 6)
         if not got:
@@ -1133,7 +1150,7 @@ class Mailweb:
             elif not found and own(r) is False and r["role"] in ("Text", "Group", "ListItem") and NAMED.fullmatch(text.strip(" ,;")) and not COPY_LINE.match(text) and not FILE.match(text) and not re.match(r"(?i)(?:to|an|cc|bcc|subject)\b", text):
                 who.append((text.strip(" ,;"), ""))          # an answer to several can show their names alone: then the card says the name alone, and nobody is left out
             elif found:
-                who += found
+                who += found + [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
                 (copies if line == "cc" else hidden if line == "bcc" else set()).update(m for _, m in found)
         for r in [*above, *below]:
             if r["role"] not in ("Edit", "ComboBox", "Document") and (m := FILE.match(words.shown(r["label"] or ""))) and not DETACH.search(r["label"]) and "@" not in m["name"]:
@@ -1172,7 +1189,7 @@ class Mailweb:
         if not text and draft.kind != "forward":
             raise Trouble("there is no text in it yet, so I did not send it")
         said = self.said()
-        if wrong := maildesk.owed(draft, [*self.duty[0], *maildesk.copied(said)], [*self.duty[1], *maildesk.left_out(said)]):
+        if wrong := maildesk.owed(draft, [*self.duty[0], *maildesk.copied(said)], [*self.duty[1], *maildesk.left_out(said)]) or self.ours and self.ours[0] == window.at["window_id"] and self.lost(draft):
             raise Trouble(f"{wrong}. So it is not sent: act copy with to or without puts that right")
         self.ask(f"Send your email to {maildesk.card(draft)}", maildesk.body(draft))
         now = window.steady()
@@ -1191,6 +1208,7 @@ class Mailweb:
             raise Trouble("I pressed Send, and the mail is still open. Look there whether it went out before trying again")
         if not self.wait(window, lambda w: any(r["id"] not in had and r["role"] in ("Text", "Group", "Pane", "StatusBar") and len(r["label"]) < 80 and SENT.search(r["label"]) for r in w.body if r["label"]), 3) and not self.among_sent(window, here, about, text):
             raise Trouble("I pressed Send and the draft is gone, but it does not stand among the sent mails. Look there before trying again")
+        self.main = set()
         self.ours, self.duty, self.went = None, ((), ()), ([m for _, m in who], about, time.time())
         self.close()
         undo.note(self.host, "mail", f"the email to {mailstore.everybody(who)} is sent and cannot be taken back.")
@@ -1270,7 +1288,8 @@ class Mailweb:
         has = {m.casefold() for _, m in self.draft(window.steady())[0]}
         if has != (want := {m.casefold() for _, m in who} | {m.casefold() for _, m, _ in more}):
             raise Trouble(f"the new mail would go to {', '.join(sorted(has)) or 'nobody I can read'} and not to {', '.join(sorted(want))}, so it stays there for him")
-        return self.completed(step, window, text, [x for x in more if x[1].casefold() not in has], files)
+        self.duty, self.main = ([n or m for n, m, _ in more], ()), {m.casefold() for _, m in who}
+        return self.completed(step, window, text, files)
 
     def forward(self, step, window):
         """The open mail to somebody else. The address is looked up first, and then the mail is opened again."""
@@ -1290,14 +1309,22 @@ class Mailweb:
         window.click(buttons(FORWARD, window.steady())[-1])
         if not self.wait(window, self.editor):
             raise Trouble("the box to pass it on did not open")
-        for _, mail in who:
-            to = next((r for r in self.head_rows(window.steady())[0] if r["role"] in ("Edit", "ComboBox", "Document") and re.match(r"(?i)(?:to|an|para|à|a|aan|do|till|kime|кому)\b", (r["label"] or "").strip())), None)
-            if not to:
-                raise Trouble("I do not find the line for who gets it. The draft is still open")
-            window.set(to, ", ".join(filter(None, [str(window.value_of(to) or "").strip(" ,;"), mail])))
-        got = self.wait(window, lambda w: (d := self.draft(w)) and {m.casefold() for _, m in d[0]} == {m.casefold() for _, m in who}, 4)
-        if not got:
-            raise Trouble("the address does not stand there as it should. The draft is still open")
+        want = {m.casefold() for _, m in who}
+        has = lambda w: {m.casefold() for _, m in self.draft(w)[0]}
+        for again in (False, True):             # a page that draws the draft anew for the line of the copies can lose the one over it
+            for mail in [m for _, m in who if m.casefold() not in has(window.steady())]:
+                to = next((r for r in self.head_rows(window.steady())[0] if r["role"] in ("Edit", "ComboBox", "Document") and re.match(r"(?i)(?:to|an|para|à|a|aan|do|till|kime|кому)\b", (r["label"] or "").strip())), None)
+                if not to:
+                    raise Trouble("I do not find the line for who gets it. The draft is still open")
+                window.set(to, ", ".join(filter(None, [str(window.value_of(to) or "").strip(" ,;"), mail])))
+                window.chord("tab")             # it is taken once the cursor leaves the line
+            if not self.wait(window, lambda w: want <= has(w), 4):
+                raise Trouble("the address does not stand there as it should. The draft is still open")
+            if not again:
+                self.addressed(step, window, copies)
+        if has(window.steady()) != want | {m.casefold() for _, m, _ in copies}:
+            raise Trouble("the draft shows other people than he named. It is still open and not sent")
+        self.main = want
         if text:
             text = maildesk.finished(text, self.style(), self.said())
             box = self.editor(window.steady())
@@ -1305,7 +1332,7 @@ class Mailweb:
             window.set(box, text + ("\n\n" + had if had.strip() else ""))
             if not self.wait(window, lambda w: (b := self.editor(w)) and flat(text) in flat(w.value_of(b)), 2):
                 raise Trouble("the box does not show the whole text")
-        return self.completed(step, window, text, copies, files)
+        return self.completed(step, window, text, files)
 
     # ---- what is attached
     def attached(self, step, window):
