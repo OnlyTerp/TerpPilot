@@ -335,6 +335,7 @@ WEB_PRIOR = "My private project is Garden"
 SCENES = [      # the page, what else is there, and the sentences
     ("editor", None, "Where is this used?|Rename it everywhere to item count|New terminal here.|Show me what the agent changed"),
     ("blender", None, "Blender, what's wrong with this mesh?|Blender, make it low-poly.|Blender, select that|Blender, select the barrel.|Move this up two meters.|Scale it on Z by three.|Rotate it ninety degrees around Y.|"
+                      "Blender, make a low-poly tree set for my game|Build a treasure chest that opens for Godot|Blender, build a treasure chest that opens for Godot|A small village square|Make this sword look worn|Export it for Roblox|"
                       "Extrude the top face up half a meter.|Extrude this face by point two.|Bevel those edges by two centimeters|Bevel this with three segments|Mirror it across X|Give it a blue metal material|Make it low-poly|"
                       "Fix the origin and scale for Unity|Rename this to Supply Crate.|UV unwrap this|What's wrong with this mesh?|Point the camera at this.|Render a preview|Export this for Roblox|Export the selection for Unity|Export this for Godot|Blender, undo all of it in one go"),
     ("workbook", None, "Total these by month.|Make a chart of that.|Which customer owes the most?|Highlight everything overdue|Clean up these names|Fix this formula|Put these three files together.|Summarize this in Word|Five slides from this"),

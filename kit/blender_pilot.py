@@ -3,6 +3,9 @@
 A local mailbox carries data, not scripts, paths, operator names or expressions.
 Blender's operator history owns undo, including edits to unsaved scenes.
 """
+from array import array
+import base64
+from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
 import json
@@ -11,16 +14,17 @@ import os
 from pathlib import Path
 import re
 import secrets
+import tempfile
 import time
 
 import bmesh
 import bpy
 from bpy.app.handlers import persistent
 from bpy_extras import view3d_utils
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 bl_info = {
-    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 1, 0), 'blender': (4, 2, 0),
+    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 2, 0), 'blender': (4, 2, 0),
     'description': 'Voice edits to a game mesh from TerpPilot for Windows', 'category': 'Object',
 }
 
@@ -389,6 +393,526 @@ def output(ctx, cmd):
     return f'Saved {path.name} in TerpPilot Exports in your home folder.'
 
 
+# Conservative whole-asset budgets, not engine import guarantees.
+LIMITS = {'roblox': 20000, 'unity': 60000, 'godot': 40000, '': 20000}
+pending_asset = {}
+
+
+def validate_design(design, engine):
+    require(engine in LIMITS, 'Unknown game target.')
+    parts, motion = design['parts'], design['motion']
+    require(1 <= len(parts) <= 80, 'Use at most 80 solids.')
+    for row in parts:
+        name, shape, color, moving, *coords = row
+        require(re.fullmatch(r'[\w.-]{1,40}', name) and type(moving) is bool and
+                shape in ('box', 'roof', 'cylinder', 'stump', 'cone', 'ball', 'gem', 'ring') and
+                re.fullmatch('[0-9a-f]{6}m?', color), 'Use a short name, a listed shape and six hex digits.')
+        require(len(coords) == 9 and all(type(x) in (int, float) and abs(x) <= 360 for x in coords)
+                and all(.001 <= x <= 150 for x in coords[3:6]), 'Check the dimensions in metres.')
+    require(bool(motion) == any(r[3] for r in parts), 'Use + on the moving parts and supply one motion.')
+    if motion:
+        kind, axis, amount, *pivot = motion
+        require(kind in ('open', 'turn', 'swing', 'hover') and axis in ('X', 'Y', 'Z') and len(pivot) == 3 and
+                all(type(x) in (float, int) and abs(x) <= 360 for x in [amount, *pivot]) and
+                0 < abs(amount) <= (10 if kind == 'hover' else 360), 'Check motion and pivot.')
+
+
+def extent(points):
+    axes = tuple(zip(*points))
+    return Vector(tuple(map(min, axes))), Vector(tuple(map(max, axes)))
+
+
+def seat(design):
+    # Move disconnected stacks together. A vertical gap under a trunk should
+    # not be fixed by dropping each leaf independently or stretching the trunk.
+    parts, motion = design['parts'], design['motion']
+    boxes = []
+    for row in parts:
+        x, y, z, w, d, h, *angles = row[4:]
+        rotation = Euler(tuple(map(math.radians, angles))).to_matrix()
+        half = Vector(tuple(sum(abs(a) * b for a, b in zip(axis, (w, d, h))) / 2 for axis in rotation))
+        center = Vector((x, y, z + h/2))
+        boxes.append((center - half, center + half))
+    if not motion or motion[0] != 'hover':
+        remaining = set(range(len(parts)))
+        pivot_shift = None
+        while remaining:
+            first = min(remaining, key=lambda i: boxes[i][0].z)
+            remaining.remove(first)
+            stack = [first]
+            for i in stack:
+                lo, hi = boxes[i]
+                touching = [j for j in remaining if all(lo[k] <= boxes[j][1][k] + .0001 and
+                                                        boxes[j][0][k] <= hi[k] + .0001 for k in range(3))]
+                stack.extend(touching)
+                remaining.difference_update(touching)
+            gap = boxes[first][0].z
+            for i in stack:
+                low, _ = boxes[i]
+                for j, (_, high) in enumerate(boxes):
+                    if j not in remaining and j not in stack and high.z < low.z and all(
+                            low[k] < high[k] and boxes[j][0][k] < boxes[i][1][k] for k in (0, 1)):
+                        gap = min(gap, low.z - high.z)
+            for i in stack:
+                parts[i][6] -= gap
+                for corner in boxes[i]:
+                    corner.z -= gap
+            if motion and pivot_shift is None and any(parts[i][3] for i in stack):
+                motion[-1] -= gap
+                pivot_shift = gap
+    if 'size' in design:
+        label, size = design['size']
+        require(type(size) in (float, int) and .001 <= size <= 150, 'Check target size.')
+        lo, hi = extent(corner for box in boxes for corner in box)
+        span = hi - lo
+        ratio = size / {'wide': span.x, 'tall': span.z, 'high': span.z, 'deep': span.y, 'long': max(span)}[label]
+        for row in parts:
+            row[4:10] = [x * ratio for x in row[4:10]]
+        if motion:
+            motion[3:] = [x * ratio for x in motion[3:]]
+            if motion[0] == 'hover':
+                motion[2] *= ratio
+
+
+def solid(shape, size, angles):
+    bm = bmesh.new()
+    try:
+        if shape == 'box':
+            bmesh.ops.create_cube(bm, size=1)
+        elif shape == 'ball':
+            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
+        elif shape == 'roof':
+            vs = [bm.verts.new((x, y, z)) for y in (-1, 1) for x, z in ((-1, -1), (1, -1), (0, 1))]
+            for face in ((0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)):
+                bm.faces.new([vs[i] for i in face])
+        elif shape == 'ring':
+            rows = []
+            for i in range(16):
+                a = math.tau * i / 16
+                row = []
+                for j in range(6):
+                    b = math.tau * j / 6
+                    r = 1 + .16 * math.cos(b)
+                    row.append(bm.verts.new((r * math.cos(a), r * math.sin(a), math.sin(b))))
+                rows.append(row)
+            for i in range(16):
+                for j in range(6):
+                    bm.faces.new([rows[i-1][j-1], rows[i][j-1], rows[i][j], rows[i-1][j]])
+        elif shape == 'gem':
+            belt = [bm.verts.new((math.cos(i * math.pi / 4), math.sin(i * math.pi / 4), .2)) for i in range(8)]
+            for z in (-1, 1):
+                tip = bm.verts.new((0, 0, z))
+                for i in range(8):
+                    bm.faces.new([tip, belt[i-1], belt[i]])
+        else:
+            bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=1,
+                                  radius2={'cylinder': 1, 'cone': 0, 'stump': .68}[shape], depth=2)
+        lo, hi = extent(v.co for v in bm.verts)
+        rotation = Euler(tuple(map(math.radians, angles))).to_matrix()
+        for v in bm.verts:
+            v.co = rotation @ Vector(tuple(((v.co[i] - lo[i]) / (hi[i] - lo[i]) - .5) * size[i] for i in range(3)))
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        return mesh_from(bm)
+    finally:
+        bm.free()
+
+
+def mesh_from(bm):
+    # A separate padded island per face. Project in its plane, not along world Z:
+    # even an edge-on side gets usable, non-overlapping texture space.
+    bm.normal_update()
+    uv = bm.loops.layers.uv.new('Game UV')
+    n = math.ceil(math.sqrt(len(bm.faces)))
+    for i, f in enumerate(bm.faces):
+        u = f.normal.orthogonal().normalized()
+        v = f.normal.cross(u)
+        projected = [Vector((l.vert.co.dot(u), l.vert.co.dot(v))) for l in f.loops]
+        low, high = extent(projected)
+        scale = .92 / max(high - low)
+        for loop, point in zip(f.loops, projected):
+            loop[uv].uv = (Vector((i % n + .04, i // n + .04)) + (point - low) * scale) / n
+    mesh = bpy.data.meshes.new('Game mesh')
+    bm.to_mesh(mesh)
+    return mesh
+
+
+def paint(mesh, code):
+    mat = bpy.data.materials.new('Finish ' + code)
+    mat.use_nodes = True
+    rgba = tuple((c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4)
+                 for c in (x / 255 for x in bytes.fromhex(code[:6]))) + (1,)
+    inputs = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs
+    mat.diffuse_color = inputs['Base Color'].default_value = rgba
+    mat.metallic = inputs['Metallic'].default_value = .78 if code.endswith('m') else 0
+    mat.roughness = inputs['Roughness'].default_value = .31 if mat.metallic else .68
+    mesh.materials.append(mat)
+
+
+def worn(source, level):
+    # Reconstruct geometry only: no drivers, links, custom properties or texture files.
+    bm = bmesh.new()
+    try:
+        verts = [bm.verts.new(source.matrix_world @ v.co) for v in source.data.vertices]
+        for poly in source.data.polygons:
+            bm.faces.new([verts[i] for i in poly.vertices])
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        mesh = mesh_from(bm)
+    finally:
+        bm.free()
+    for color in ('626561m', 'B1ACA0m', '75422D', '44382C'):
+        paint(mesh, color)
+    for i, face in enumerate(mesh.polygons):
+        face.material_index = 2 if i * 17 % 11 < level else 3 if i % 7 == 2 else 0
+    return mesh
+
+
+def animate(parent, motion, unit):
+    kind, axis, amount, *pivot = motion
+    parent.location = Vector(pivot) / unit
+    path = 'location' if kind == 'hover' else 'rotation_euler'
+    index = 'XYZ'.index(axis)
+    channel = getattr(parent, path)
+    start = channel[index]
+    delta = amount / unit if kind == 'hover' else math.radians(amount)
+    steps = {'turn': [0, .25, .5, .75, 1], 'open': [0, 1], 'swing': [0, 1, 0, -1, 0], 'hover': [0, 1, 0]}[kind]
+    for i, step in enumerate(steps):
+        channel[index] = start + delta * step
+        parent.keyframe_insert(data_path=path, index=index, frame=1 + i * (24 if kind == 'open' else 12))
+    channel[index] = start
+    parent.animation_data.action.name = kind.title()
+
+
+def assemble(ctx, design, source=None, install=False):
+    scene = ctx.scene
+    unit = scene.unit_settings.scale_length
+    if install:
+        forget()
+        require('FINISHED' in bpy.ops.ed.undo_push(message='Before game asset'), 'Cannot start Blender Undo.')
+        for old in ctx.selected_objects:
+            old.select_set(False)
+    group_id = secrets.token_hex(12)
+    collection = bpy.data.collections.new('Game asset')
+    scene.collection.children.link(collection)
+    objects = []
+    joint = None
+    for row in ([None] if source else design['parts']):
+        if source:
+            name, moving = 'Worn ' + source.name, False
+            mesh = worn(source, design['level'])
+            low, high = extent(v.co for v in mesh.vertices)
+            center = (low + high) / 2
+            mesh.transform(Matrix.Translation(-center))
+            width = min(high - low) * .045
+            if install:
+                center.x += (high.x - low.x) * 1.1
+        else:
+            name, shape, code, moving, x, y, bottom, w, d, h, *angles = row
+            mesh = solid(shape, (w/unit, d/unit, h/unit), angles)
+            paint(mesh, code)
+            center = Vector((x, y, bottom + h/2)) / unit
+            width = min(w, d, h) * .045 / unit if shape in ('box', 'roof', 'cylinder', 'stump') else 0
+        if moving and joint is None:
+            joint = bpy.data.objects.new('Action pivot', None)
+            joint['terppilot_set'] = group_id
+            collection.objects.link(joint)
+            animate(joint, design['motion'], unit)
+            objects.append(joint)
+        obj = bpy.data.objects.new(name, mesh)
+        obj['terppilot_set'] = group_id
+        collection.objects.link(obj)
+        objects.append(obj)
+        foot = min(v.co.z for v in mesh.vertices)
+        mesh.transform(Matrix.Translation((0, 0, -foot)))
+        obj.location = center + Vector((0, 0, foot))
+        if moving:
+            obj.parent = joint
+            obj.location -= joint.location
+        if width:
+            mod = obj.modifiers.new('Edge highlights', 'BEVEL')
+            mod.width, mod.segments = width, 1
+            if source:
+                mod.material = 1
+        if install:
+            ctx.view_layer.update()
+            obj.select_set(True)
+            if moving:
+                joint.select_set(True)
+            ctx.view_layer.objects.active = obj
+            require('FINISHED' in bpy.ops.ed.undo_push(message='Add ' + obj.name), 'Check Blender Undo History.')
+    ctx.view_layer.update()
+    return objects
+
+
+def check_mesh(mesh, *, needs_uv=True):
+    require(mesh.polygons and (not needs_uv or mesh.uv_layers.active), 'Missing faces or UVs.')
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        require(all(v.is_manifold and v.link_faces for v in bm.verts), 'Loose or non-manifold vertex.')
+        require(all(e.is_manifold and e.is_contiguous for e in bm.edges), 'Hole or inconsistent normals.')
+        require(not bmesh.ops.find_doubles(bm, verts=list(bm.verts), dist=1e-7)['targetmap'], 'Doubled vertices.')
+        require(all(f.calc_area() > 0 for f in bm.faces), 'Zero area face.')
+        # One inverted shell can hide inside a larger positive volume.
+        seen = set()
+        for face in bm.faces:
+            if face in seen:
+                continue
+            todo, volume = [face], 0
+            origin = face.verts[0].co
+            while todo:
+                f = todo.pop()
+                if f in seen:
+                    continue
+                seen.add(f)
+                volume += (f.verts[0].co - origin).dot(f.normal) * f.calc_area()
+                todo.extend(other for edge in f.edges for other in edge.link_faces if other not in seen)
+            require(volume > 0, 'Inward normals.')
+    finally:
+        bm.free()
+
+
+def audit(ctx, objects, engine):
+    graph = ctx.evaluated_depsgraph_get()
+    total, points = 0, []
+    for obj in objects:
+        if obj.type != 'MESH':
+            continue
+        evaluated = obj.evaluated_get(graph)
+        mesh = evaluated.data
+        total += triangles(mesh)
+        require(total <= LIMITS[engine], f'Over the {LIMITS[engine]} triangle asset budget.')
+        check_mesh(mesh)
+        points.extend(evaluated.matrix_world @ v.co for v in mesh.vertices)
+    low, high = extent(points)
+    dimensions = (high - low) * ctx.scene.unit_settings.scale_length
+    return f'{total} triangles, ' + ' x '.join(f'{x:.3g}' for x in dimensions) + ' metres.', points
+
+
+@contextmanager
+def studio(ctx):
+    # Do not render the user's scene, compositor, lights, materials or background.
+    original = ctx.window.scene
+    existing = {item for store in (bpy.data.objects, bpy.data.meshes, bpy.data.materials, bpy.data.collections,
+                                    bpy.data.actions, bpy.data.lights, bpy.data.cameras, bpy.data.worlds) for item in store}
+    stage = bpy.data.scenes.new('Isolated asset')
+    stage.unit_settings.scale_length = original.unit_settings.scale_length
+    ctx.window.scene = stage
+    try:
+        yield stage
+    finally:
+        ctx.window.scene = original
+        ids = {stage, *stage.collection.children_recursive}
+        for obj in stage.objects:
+            ids.add(obj)
+            if obj.data:
+                ids.add(obj.data)
+            if obj.type == 'MESH':
+                ids.update(m for m in obj.data.materials if m)
+            if obj.animation_data and obj.animation_data.action:
+                ids.add(obj.animation_data.action)
+        if stage.world:
+            ids.add(stage.world)
+        bpy.data.batch_remove(ids=ids - existing)
+
+
+def pictures(scene, points, motion=None):
+    side = 320
+    r = scene.render
+    r.engine = 'CYCLES'
+    scene.cycles.samples, scene.cycles.use_denoising = 12, False
+    scene.cycles.device = 'CPU'
+    r.use_compositing = r.use_sequencer = False
+    r.resolution_x = r.resolution_y = side
+    r.resolution_percentage = 100
+    scene.world = bpy.data.worlds.new('Studio')
+    scene.world.color = (.29, .34, .42)
+    scene.view_settings.view_transform = 'Standard'
+    frame = 1
+    if motion:
+        frame = {'open': 25, 'swing': 13, 'hover': 13, 'turn': 7}[motion[0]]
+        scene.frame_set(frame)
+        for obj in scene.objects:
+            if obj.type == 'MESH':
+                points.extend(obj.matrix_world @ v.co for v in obj.data.vertices)
+        scene.frame_set(1)
+    lo, hi = extent(points)
+    center = (lo + hi) / 2
+    span = (hi - lo).length
+    floor = bpy.data.objects.new('Shadow catcher', solid('box', (20 * span, 20 * span, .02 * span), (0, 0, 0)))
+    floor.location = (center.x, center.y, lo.z - .0101 * span)
+    paint(floor.data, 'a7b2c1')
+    scene.collection.objects.link(floor)
+    cam = bpy.data.objects.new('Review', bpy.data.cameras.new('Review'))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    cam.data.type, cam.data.clip_start, cam.data.clip_end = 'ORTHO', span / 1000, 5 * span
+    for direction, energy in [((.6, -1, 1.5), 2.5), ((-.8, .5, 1), 1.65)]:
+        lamp = bpy.data.objects.new('Studio', bpy.data.lights.new('Studio', 'SUN'))
+        lamp.data.energy = energy
+        lamp.data.angle = .2
+        lamp.rotation_euler = (-Vector(direction)).to_track_quat('-Z', 'Y').to_euler()
+        scene.collection.objects.link(lamp)
+    sheet = bpy.data.images.new('Four sides', width=2 * side, height=2 * side)
+    pixels = array('f', [0]) * (side * side * 16)
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / 'views.png')
+            for i in range(4):
+                if motion:
+                    scene.frame_set(frame if i % 2 else 1)
+                a = math.pi * (.13 + i * .5)
+                direction = Vector((math.sin(a), -math.cos(a), .42)).normalized()
+                q = (-direction).to_track_quat('-Z', 'Y')
+                cam.rotation_euler = q.to_euler()
+                cam.location = center + 2 * span * direction
+                inverse = q.inverted()
+                cam.data.ortho_scale = 2.25 * max(max(abs(c) for c in (inverse @ (p - center))[:2]) for p in points)
+                require('FINISHED' in bpy.ops.render.render(scene=scene.name), 'Four-side render failed.')
+                result = bpy.data.images['Render Result']
+                result.save_render(path, scene=scene)
+                view = bpy.data.images.load(path, check_existing=False)
+                try:
+                    row = side * 4
+                    data = array('f', [0]) * (side * row)
+                    view.pixels.foreach_get(data)
+                    for y in range(side):
+                        offset = ((y + (1 - i // 2) * side) * 2 + i % 2) * row
+                        pixels[offset:offset+row] = data[y*row:(y+1)*row]
+                finally:
+                    bpy.data.images.remove(view)
+            sheet.pixels.foreach_set(pixels)
+            sheet.filepath_raw = path
+            sheet.file_format = 'PNG'
+            sheet.save()
+            return base64.b64encode(Path(path).read_bytes()).decode('ascii')
+    finally:
+        bpy.data.images.remove(sheet)
+
+
+def roundtrip(ctx, objects, engine, fmt, publish):
+    require(fmt in ('fbx', 'glb'), 'Choose FBX or GLB.')
+    meshes = [obj for obj in objects if obj.type == 'MESH']
+    animated = any(o.animation_data and o.animation_data.action for o in objects)
+    folder = Path.home() / 'TerpPilot Exports' if publish else None
+    if folder:
+        folder.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        path = Path(temp) / ('Asset.' + fmt)
+        if fmt == 'fbx':
+            result = bpy.ops.export_scene.fbx(filepath=str(path), use_selection=True, object_types={'MESH', 'EMPTY'},
+                                              bake_anim=animated, bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False,
+                                              use_mesh_modifiers=True, path_mode='STRIP', apply_scale_options='FBX_SCALE_UNITS',
+                                              axis_up='Y', axis_forward='Z' if engine == 'roblox' else '-Z')
+        else:
+            result = bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, use_active_scene=True,
+                                               export_apply=True, export_animations=animated, export_yup=True)
+        require('FINISHED' in result, 'The game export did not finish.')
+        with studio(ctx) as reopened:
+            if fmt == 'fbx':
+                result = bpy.ops.import_scene.fbx(filepath=str(path), use_image_search=False)
+            else:
+                result = bpy.ops.import_scene.gltf(filepath=str(path))
+            copies = [obj for obj in reopened.objects if obj.type == 'MESH']
+            require('FINISHED' in result and len(copies) == len(meshes) and
+                    all(o.data.polygons and o.data.uv_layers and o.data.materials for o in copies),
+                    'The exported meshes or UVs did not reopen correctly.')
+            require(not animated or any(o.animation_data and o.animation_data.action for o in reopened.objects),
+                    'The exported animation did not reopen.')
+        if folder:
+            final = folder / f'Asset-{secrets.token_hex(5)}.{fmt}'
+            os.link(path, final)  # exclusive, never overwrite an existing file
+            return f'Saved and reopened {final.name} in TerpPilot Exports.'
+        return f'Test {fmt.upper()} reopened.'
+
+
+def export_asset(ctx, cmd):
+    selected = ctx.selected_objects
+    key = selected[0].get('terppilot_set')
+    require(ctx.mode == 'OBJECT' and key and set(selected) == {o for o in ctx.scene.objects if o.get('terppilot_set') == key}
+            and all(o.type in ('EMPTY', 'MESH') for o in selected), 'Select just the whole game asset first.')
+    say, _ = audit(ctx, selected, cmd['engine'])
+    return dict(say=say + ' ' + roundtrip(ctx, selected, cmd['engine'], cmd['format'], True))
+
+
+def source_geometry(obj):
+    # The user can edit or switch selection while a review card or AI call is open.
+    # A name, even with the same dimensions, cannot authenticate the previewed copy.
+    if obj is None:
+        return None
+    mesh = obj.data
+    points = array('f', [0]) * (3 * len(mesh.vertices))
+    indices = array('i', [0]) * len(mesh.loops)
+    mesh.vertices.foreach_get('co', points)
+    mesh.loops.foreach_get('vertex_index', indices)
+    return obj.as_pointer(), mesh.as_pointer(), obj.matrix_world.copy(), points, indices
+
+
+def named_source(ctx, wear):
+    if not wear:
+        return None
+    obj = single(ctx)
+    require(re.fullmatch(r'[\w.-]{1,48}', wear) and re.search(r'(?<!\w)' + re.escape(wear) + r'(?!\w)', obj.name.casefold()),
+            'Select a mesh matching the name you said first.')
+    require(not (obj.modifiers or obj.data.shape_keys or obj.animation_data or obj.parent or obj.constraints) and
+            0 < triangles(obj.data) <= 20000 and len(obj.data.vertices) <= 60000,
+            'Choose a static, unmodified prop with at most 20,000 triangles.')
+    return obj
+
+
+def asset(ctx, cmd):
+    require(ctx.mode == 'OBJECT' and ctx.preferences.edit.use_global_undo and ctx.preferences.edit.undo_steps >= 2,
+            'Use Object Mode with Global Undo on.')
+    act = cmd['action']
+    if act == 'begin':
+        pending_asset.clear()
+        source = named_source(ctx, cmd['wear'])
+        ticket = secrets.token_hex(16)
+        pending_asset.update(ticket=ticket, scene=ctx.scene.as_pointer(), unit=ctx.scene.unit_settings.scale_length,
+                             source=source_geometry(source), wear=cmd['wear'], expires=time.monotonic() + 600)
+        return dict(ticket=ticket)
+    job = pending_asset
+    require(job and job['ticket'] == cmd['ticket'] and job['scene'] == ctx.scene.as_pointer()
+            and job['unit'] == ctx.scene.unit_settings.scale_length and time.monotonic() < job['expires'],
+            'The Blender scene or request changed. Ask again.')
+    source = named_source(ctx, job['wear'])
+    require(source_geometry(source) == job['source'], 'The selected prop changed.')
+    if act == 'draft':
+        job.pop('ready', None)
+        design, engine = cmd['design'], cmd['engine']
+        try:
+            if source:
+                require(design['wear'] == job['wear'] and design['level'] in (1, 2, 3) and engine == '', 'Unknown finish.')
+                check_mesh(source.data, needs_uv=False)
+            else:
+                validate_design(design, engine)
+                seat(design)
+                validate_design(design, engine)
+            with studio(ctx) as stage:
+                objects = assemble(ctx, design, source)
+                say, points = audit(ctx, objects, engine)
+                picture = pictures(stage, points, design.get('motion'))
+                if design.get('motion'):
+                    say += ' Action: ' + design['motion'][0] + '.'
+        except ValueError as exc:
+            return dict(problem=str(exc))
+        job.update(ready=design, engine=engine, say=say)
+        return dict(say=say, picture=picture)
+    require(act == 'install' and job.get('ready'), 'Preview the new design first.')
+    design, engine, say = job['ready'], job['engine'], job['say']
+    job.clear()
+    fmt = 'glb' if engine == 'godot' else 'fbx'
+    with studio(ctx):
+        objects = assemble(ctx, design, source)
+        checked, _ = audit(ctx, objects, engine)
+        require(say.startswith(checked), 'The prop changed after the preview.')
+        for obj in objects:
+            obj.select_set(True)
+        ctx.view_layer.objects.active = objects[-1]
+        result = roundtrip(ctx, objects, engine, fmt, cmd['export'])
+    added = assemble(ctx, design, source, install=True)
+    return dict(say=f'Added {sum(o.type == "MESH" for o in added)} parts. {say} {result}')
+
+
 class VoiceEdit(bpy.types.Operator):
     bl_idname = 'wm.terppilot_edit'
     bl_label = 'TerpPilot voice edits'
@@ -419,6 +943,7 @@ def forget(*args):
 @persistent
 def clear_file(*args):
     forget()
+    pending_asset.clear()
     (slot / 'request').unlink(missing_ok=True)
 
 
@@ -438,6 +963,10 @@ def together(ctx):
 def dispatch(ctx, job):
     cmd = job['command']
     act = cmd['action']
+    if act in ('begin', 'draft', 'install'):
+        return asset(ctx, cmd)
+    if act == 'export' and any(o.get('terppilot_set') for o in ctx.selected_objects):
+        return export_asset(ctx, cmd)
     if act == 'inspect':
         require(ctx.mode == 'OBJECT', 'Switch to Object Mode to check the evaluated mesh.')
         return dict(say=inspect(ctx, single(ctx)))
@@ -506,7 +1035,7 @@ def tick():
         try:
             pending.replace(claim)
             with claim.open('rb') as f:
-                job = json.loads(f.read(2048))
+                job = json.loads(f.read(32768))
             tag = job['id']
             if not re.fullmatch('[0-9a-f]{32}', tag):
                 return .1

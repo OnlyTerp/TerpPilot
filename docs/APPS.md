@@ -34,6 +34,10 @@ On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now).
 
 Keep one Blender window in front, a 3D viewport open, playback paused and Global Undo on. Start in Object Mode. Say one request at a time. The add-on uses fixed Blender actions, not Python written by a model.
 
+**A whole asset.** Reinstall the Blender file when updating. Try "Blender, make a low-poly tree set for my game", "Build a treasure chest that opens for Godot" or "A small village square." Name a target: Roblox and Unity use FBX, Godot uses GLB. One part or group can open, turn, swing or hover. For "Make this sword look worn", select a static mesh named Sword first. It makes a copy, not a change to your original.
+
+After a yes, your AI gets the request and four views of just the new work, up to three rounds. You need a model that sees pictures. The add-on checks the meshes and tries reopening an export before adding the parts. Its whole-asset triangle budgets are 20,000 for Roblox or no target, 40,000 for Godot and 60,000 for Unity. These are working budgets, not guarantees that a game engine will accept it. Check scale, joins and motion in your game. Use **Edit → Undo** once per part. Keep the new set selected and say "Export it for Roblox" to keep a file.
+
 - Point at the mesh and say "Blender, select that", or use the Outliner name: "Blender, select the barrel." The next edits use **one selected mesh**, not whatever the mouse passes over.
 - "Move this up two meters." "Scale it on Z by three." "Rotate it ninety degrees around Y." Moves and rotations use world axes (up is +Z, right +X, forward +Y); scale uses the object's axes. Without a unit, distances are in Blender units.
 - "Extrude the top face up half a meter." For a different face, select it in Edit Mode and say "Extrude this face by point two." In Edit Mode, "Bevel those edges by two centimeters" changes the selected edges. In Object Mode, "Bevel this with three segments" and "Mirror it across X" add modifiers.

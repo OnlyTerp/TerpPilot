@@ -8,6 +8,7 @@ import threading
 import time
 
 from .spoken import parse
+from .sculpt import build, wish
 
 SETUP = "In Blender's Preferences, Add-ons, install kit/blender_pilot.py from disk and enable TerpPilot. Keep Blender in front."
 
@@ -26,7 +27,7 @@ class Addon:
         self.back = {}
 
     def quick(self, text, window):
-        if window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe' and parse(text):
+        if window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe' and (parse(text) or wish(text)):
             return dict(do='blender', more=True)
 
     def serve(self, step, window):
@@ -42,7 +43,12 @@ class Addon:
             command = dict(action='undo', mark=step['mark'])
         else:
             order = self.host.order.partition(' user: ')[0]
-            command = parse(order) or order and parse(re.sub(r'\s*\([^()]*\)', '', str(step.get('words') or '')))        # the brackets are ours, see PROMPT
+            command = parse(order)
+            if not command and (spec := wish(order)):
+                self.back = None  # Blender's Undo History has a separate step per part
+                return build(self, window, order, spec)['say']
+            if not command and order:
+                command = parse(re.sub(r'\s*\([^()]*\)', '', str(step.get('words') or '')))
         if not command:
             raise RuntimeError('Say one Blender edit at a time, including its amount and axis.')
         reply = self.exchange(window.at, command)
@@ -78,7 +84,7 @@ class Addon:
                 out.rename(pending)
             except FileExistsError:
                 raise RuntimeError('Blender already has a request waiting.') from None
-            long = command['action'] in ('render', 'export', 'uv')
+            long = command['action'] in ('render', 'export', 'uv', 'draft', 'install')
             end = expiry + (58 if long else 6)
             while not self.halt.wait(.025):
                 try:

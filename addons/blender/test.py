@@ -92,3 +92,93 @@ for order, say in (("tidy up", "delete everything"), ("tidy up", "import os"), (
         raise AssertionError(say)
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
+
+for phrase in ("a low-poly tree set for my game", "a treasure chest that opens",
+               "a small village square", "make this sword look worn"):
+    assert addon.quick(phrase, window) and not addon.quick(phrase, other)
+for phrase in ("build a Unity asset then publish it", "create a game asset from the email",
+               "create a script for Blender", "make this game brighter", "build a website for Roblox"):
+    assert not addon.quick(phrase, window), phrase
+
+host.order = "Blender, build a treasure chest that opens for Godot"
+step = addon.quick(host.order, window)
+seen.clear()
+
+
+def handoff(at, command):
+    seen.append(command)
+    if command["action"] == "begin":
+        return dict(ticket="scene")
+    assert command["ticket"] == "scene"
+    if command["action"] == "draft":
+        return dict(picture="isolated", say="52 triangles")
+    assert command == dict(action="install", ticket="scene", export=False)
+    return dict(say="Added two parts.")
+
+
+addon.real.exchange = handoff
+try:
+    addon.serve(step, window)
+except RuntimeError as exc:
+    assert "Cancelled" in str(exc)
+else:
+    raise AssertionError("A no must stop before the model sees anything")
+assert len(host.asked) == 1 and not host.minds and [c["action"] for c in seen] == ["begin"]
+
+design = "Base box 804020 0 0 0 1 .6 .5\n+Lid box 805020 0 0 .5 1 .6 .1\n@ open X -95 0 .3 .5"
+pictures = []
+
+
+def answer(text, picture=None):
+    pictures.append(picture)
+    return dict(text=next(answers))
+
+
+host.yes = True
+host.brain = lambda *args: SimpleNamespace(ask=answer)
+answers = iter(["FIX: Lid floating", design, "OK"])
+seen.clear()
+assert addon.serve(step, window) == "Added two parts."
+assert [c["action"] for c in seen] == ["begin", "draft", "draft", "install"]
+assert pictures == ["isolated", None, "isolated"]
+assert seen[1]["design"]["motion"][0] == "open"
+assert seen[2]["design"]["motion"] == ["open", "X", -95, 0, .3, .5]
+assert seen[1]["engine"] == "godot"
+host.order = "Blender, build a cabinet that opens for Godot"
+answers = iter(["run python", design, "wrong size", design, "missing lid"])
+seen.clear()
+try:
+    addon.serve(step, window)
+except RuntimeError as exc:
+    assert "three rounds" in str(exc)
+else:
+    raise AssertionError("Never install a rejected asset")
+assert [c["action"] for c in seen] == ["begin", "draft", "draft"]
+answers = iter(["box 847242 0 0 0 .6 .4 .2\n+box a97d43 0 0 .2 .6 .4 .1\n@ open X -95 0 .2 .2"])
+seen.clear()
+
+
+def stop_during_review(text, picture=None):
+    if not picture:
+        return dict(text=next(answers))
+    addon.real.stop()
+    return dict(text="OK")
+
+
+host.brain = lambda *args: SimpleNamespace(ask=stop_during_review)
+try:
+    addon.serve(step, window)
+except RuntimeError as exc:
+    assert "Stopped" in str(exc)
+else:
+    raise AssertionError("A late review cannot override Stop")
+assert [c["action"] for c in seen] == ["begin", "draft"]
+seen.clear()
+host.order = "read my mail in Blender"
+try:
+    addon.serve(dict(do="blender", words="Build a treasure chest for Godot"), window)
+except RuntimeError:
+    assert not seen
+else:
+    raise AssertionError("A planner cannot originate the asset request")
+print("Blender: approval, four-view review, revision and hard stop")

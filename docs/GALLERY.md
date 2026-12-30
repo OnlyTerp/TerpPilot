@@ -19,11 +19,11 @@ Air quality, UV index and pollen, now, today or tomorrow. A forecast by CAMS, th
 
 ### blender
 
-Edits a game prop in the open Blender window. Install kit/blender\_pilot.py in Blender too. New FBX, GLB and preview files go in TerpPilot Exports in your home folder. Nothing is uploaded. Blender groups consecutive voice edits for undo.
+Edits props and builds new game assets in Blender. Install kit/blender\_pilot.py in Blender too. Asks before sending isolated previews to your AI. FBX, GLB and PNG files go in TerpPilot Exports in your home folder.
 
 - **Say:** *Blender, move this up two meters.* *Blender, what's wrong with this mesh?*
-- **It may:** read your open windows and work in them; know what you and TerpPilot said; read, change and delete files; keep what it finds out of TerpPilot's own logs
-- **By:** TerpPilot, version 0\.1
+- **It may:** read your open windows and work in them; know what you and TerpPilot said; ask your AI models, which counts towards your plan; read, change and delete files; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.2
 
 ### bookmark
 
