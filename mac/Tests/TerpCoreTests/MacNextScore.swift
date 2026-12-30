@@ -23,7 +23,8 @@ import Testing
     @Test func whole() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let url = env["SCORE_URL"], let build = env["SCORE_BUILD"], let tmp = env["RUNNER_TEMP"] else { return }
-        let input = try Data(contentsOf: URL(fileURLWithPath: env["SCORE_CASES"]!))
+        let path = try #require(env["SCORE_CASES"])
+        let input = try Data(contentsOf: URL(fileURLWithPath: path))
         let cases = try JSONDecoder().decode([[String]].self, from: input)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("MacNextScoreProject", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
@@ -33,7 +34,7 @@ import Testing
         try #"{"scripts":{"test":"echo FixtureGreen"}}"#.write(to: dir.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
         var reports = [[String]]()
         for (index, pair) in cases.enumerated() {
-            if build == "same" && index >= 45 { break }
+            try #require(pair.count == 2)
             let kind = pair[0], words = pair[1], run = build + "-" + String(index)
             let s = Fake([]), desktop = Desk(s), host = Accounts()
             let menus = ["term": ["com.apple.Terminal", "Terminal", "Shell", "New Tab"], "code": ["com.microsoft.VSCode", "Visual Studio Code", "Terminal", "New Terminal"], "godot": ["org.godotengine.godot", "Godot", "Run", "Run Project"]]
@@ -93,7 +94,11 @@ import Testing
                 else if !noUI || !host.steps.isEmpty || o.status == .done || o.status == .answer { result = "wrong" }
                 else if o.status == .ask { result = "ask" }
             }
-            reports.append([run,kind,result,status,host.steps.first?.act ?? "-",String(s.did.count),String(questions.count)])
+            let action = host.steps.first
+            let details = [action?.string("act") ?? "-", action?.string("how") ?? "-", action?.string("at") ?? "-",
+                           String(action?.string("app") != nil), String(action?.string("screen") != nil),
+                           String(action?.string("name") != nil), String(action?.string("text")?.count ?? 0)]
+            reports.append([run,kind,result,status,action?.act ?? "-",String(s.did.count),String(questions.count)] + details)
         }
         try JSONEncoder().encode(reports).write(to: URL(fileURLWithPath: tmp).appendingPathComponent("score/" + build + "-reports.json"))
         print("SCORED", build, reports.count)
