@@ -112,6 +112,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Which files did I change today?" lists the files you wrote to, and no longer those you only opened, unpacked or downloaded.
 - **Quicker on the way.** The homepage of a site is one press, an app or a tab is open as soon as it shows, and what goes on in an agent app is told without sending your chats anywhere. Try this: "Go to the homepage."
 - When one button counts for all ticked items, such as Archive in your mail, it ticks them, presses it once and checks what became of them. Try this: "Archive the first three messages."
+- When TerpPilot asks you for a folder or a file in the middle of a job, your answer goes into that job, and the job goes on.
 - **Long lists** go on where they stopped, and "Undo that" takes back a whole list of likes.
 - "No wait, ask OMP instead" is no longer sent to the first agent when it is misheard. It asks who should get it.
 - "Look up the totals on this page and add them in the spreadsheet" is done. It used to ask which folder to search.

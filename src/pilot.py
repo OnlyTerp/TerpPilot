@@ -4540,8 +4540,7 @@ class TerpPilot:
                 window.chord(step["keys"])
             else:
                 raise Stop("this window has no menu bar; use the controls that are listed")
-            amiss = lambda goal=self.goal: len(window.drawn(row)) <= len(drawn) if drawn else points.amiss(stood, str(window.all_of(row) or ""), goal)
-            if point and amiss():
+            if point and (amiss := lambda goal=self.goal: len(window.drawn(row)) <= len(drawn) if drawn else points.amiss(stood, str(window.all_of(row) or ""), goal))():
                 self.stray = window.at["window_id"], amiss
                 raise Stop("the words stand there now, but not as a point of their own in the list. That is not what he asked for: take them out again, or tell him where they are")
             return dict(ok=True, ms=round(1000 * (time.perf_counter() - start), 1), text="")
@@ -5067,7 +5066,9 @@ class TerpPilot:
                 return True
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
                 return True
-            return bool(local_reply or name_reply) and (not words.has_order(text) or
+            # A request to look something up stays read-only. Asking for a
+            # filename in the middle of another job does not change that job.
+            return bool(local_reply) and (not words.has_order(text) or
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
