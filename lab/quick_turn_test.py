@@ -80,14 +80,14 @@ class QuickTurns(unittest.TestCase):
         w.reject = True
         r = self.play(w)
         self.assertEqual(len(w.did), 2)
-        self.assertEqual(r['status'], 'unverified')
+        self.assertEqual((r['status'], r['calls']), ('unverified', 1))
 
     def test_stop_or_a_changed_board_after_selection_blocks_destination(self):
         for event in (lambda p: setattr(p, 'halted', True), lambda p: w.rows[66].update(label='1.f3 e5 2.g3'),
                       lambda p: w.rows[40].update(label='Send'), lambda p: setattr(w, 'url', 'https://other.invalid')):
             w = Board()
-            self.play(w, interrupt=event)
-            self.assertEqual(w.did, ['Square d8'])
+            r = self.play(w, interrupt=event)
+            self.assertEqual((r['calls'], w.did), (1, ['Square d8']))
 
     def test_mouse_takes_over_even_without_a_click(self):
         import activity
@@ -135,14 +135,45 @@ class QuickTurns(unittest.TestCase):
         r = self.play(w, interrupt=clock)
         self.assertEqual((w.did, r['status']), (['Square d8', 'Square h4'], 'done'))
 
-    def test_disconnected_or_contradictory_board_does_not_ask_or_press(self):
+    def test_new_layout_after_a_confirmed_move_rejoins_play_with_fresh_evidence(self):
+        class Moving(Board):
+            def click(self, row):
+                self.did.append(row['label'])
+                if len(self.did) % 2:
+                    self.rows[67]['label'] = 'Selected ' + row['label']
+                else:
+                    self.rows[67]['label'] = ''
+                    self.rows[65]['label'] = "Opponent's turn" if len(self.did) == 2 else 'White won by checkmate'
+                    self.rows[66]['label'] += ' 3.Qh5' if len(self.did) == 2 else ' 4.Qxf7#'
+        w = Moving()
+        w.rows[65]['label'] = 'Your turn'
+        w.rows[66]['label'] = '1.e4 e5 2.Bc4 Nc6'
+        def plan(text):
+            if 'Pick one legal move' in text:
+                return json.dumps(dict(do='answer', say='d1h5'))
+            if 'Opponent to play.' in text:
+                w.rows[65]['label'] = 'Your turn'
+                w.rows[66]['label'] += ' Nf6'
+                w.rows[1]['at'] = (1, 50, 50, 100)
+                return json.dumps(dict(do='answer', say='g8f6:h5h4'))
+            if '3.Qh5 Nf6' not in text or 'Steps that already ran' not in text:
+                return [dict(do='fail', say='Where is the last move?')]
+            return [dict(do='click', id=32 if len(w.did) == 2 else 14), dict(do='look')]
+        p, d = planner(w, plan)
+        r = p.run('Play against the computer', w, pilot.LOCAL_TURNS, d)
+        self.assertEqual(w.did, ['Square d1', 'Square h5', 'Square h5', 'Square f7'], r)
+        self.assertEqual((r['status'], len(r['steps'])), ('done', 4), r)
+
+    def test_disconnected_or_contradictory_board_goes_to_normal_planning(self):
         for change in (lambda w: w.rows[66].update(at=(800, 460, 1200, 500)),
                        lambda w: w.rows[4].update(label='Square d8, white queen'),
                        lambda w: w.rows[66].update(label='2.e5')):
             w = Board()
             change(w)
-            r = self.play(w)
-            self.assertEqual((r['calls'], w.did), (0, []), r)
+            p, d = planner(w, lambda _: [dict(do='ask', say='Which board?')])
+            r = p.run('Play against the computer', w, pilot.LOCAL_TURNS, d)
+            self.assertEqual((r['status'], r['calls'], w.did), ('ask', 1, []), r)
+            self.assertIn('Play against the computer', p.brain.prompts[0])
 
     def test_page_status_text_is_not_a_clickable_row(self):
         class Page(rig.Page):
@@ -189,22 +220,29 @@ class QuickTurns(unittest.TestCase):
             def scroll(self, way, at=None):
                 self.did.append(way)
         w = Page(dict(role='Text', label='Loading...'))
-        p, d = planner(w, lambda _: [dict(do='fail', say='No plan')])
+        p, d = planner(w, lambda _: [dict(do='ask', say='Still loading. Wait?')])
         with patch('fresh.wait_for_change', lambda *a, **kw: w.rows[1].update(label='Page loaded')):
             r = p.run('When the page loads, scroll down', w, pilot.LOCAL_TURNS, d)
-        self.assertEqual((r['status'], r['calls'], w.did), ('unverified', 0, []))
+        self.assertEqual((r['status'], r['calls'], w.did), ('ask', 1, []))
+        self.assertIn('Loading...', p.brain.prompts[0])
+        self.assertNotIn('Page loaded', p.brain.prompts[0])
 
     def test_changed_target_or_wrong_status_drops_the_alert(self):
         for change in (lambda: setattr(w, 'url', 'https://other.invalid'), lambda: w.rows[1].update(label='Build failed')):
             w = rig.Page(dict(role='Text', label='Building...'))
-            p, d = planner(w, lambda _: [dict(do='fail', say='No plan')])
+            p, d = planner(w, lambda _: [dict(do='ask', say='Build failed. Show errors?')])
             def finish(*a, **k):
                 w.rows[1]['label'] = 'Build succeeded'
                 change()
             with patch('fresh.wait_for_change', finish):
                 r = p.run('When the build finishes, tell me', w, pilot.LOCAL_TURNS, d)
             self.assertNotIn('Build succeeded', r['say'])
-            self.assertEqual(r['calls'], 0)
+            if w.rows[1]['label'] == 'Build failed':
+                self.assertEqual((r['status'], r['calls']), ('ask', 1))
+                self.assertIn('Build failed', p.brain.prompts[0])
+                self.assertNotIn('Building...', p.brain.prompts[0])
+            else:
+                self.assertEqual((r['status'], r['calls']), ('stopped', 0))
 
 
 class LegalMoves(unittest.TestCase):

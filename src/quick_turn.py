@@ -199,8 +199,8 @@ def start(window, goal, game):
                 r'(?i)(?:please )?(?:play|win|finish) (?:(?:a|the|this|whole|full|entire) )*(?:game of chess|chess(?: game)?) '
                 r'(?:against|versus|vs\.?) (?:a |the |this )?(?:bot|computer)(?: as (?:white|black))?[.!]?', goal))):
         return None
-    # Leave canvas and other layouts to normal play. A readable grid with
-    # conflicting evidence must stop, not fall through to guessed clicks.
+    # Leave canvas and other layouts to normal play. Never reuse a proposal
+    # across conflicting evidence; the ordinary planner gets a fresh view.
     turn = horizon.anchored_turn(window, game.positions)
     if not (horizon.OUR_TURN.fullmatch(turn) or horizon.OPPONENT.fullmatch(turn)):
         return None
@@ -291,7 +291,7 @@ class Job:
     def __init__(self, pilot, desktop, live):
         self.pilot, self.window, self.desktop = pilot, pilot.window, desktop
         self.live, self.bound = live, horizon.target(self.window)
-        self.calls = 0
+        self.calls = self.confirmed = 0
         self.pointer = getattr(pilot.activity, 'pointer', 0)
 
     def check(self):
@@ -302,15 +302,18 @@ class Job:
                                    or getattr(p.activity, 'pointer', 0) != self.pointer)):
             raise Halt()
 
-    def read(self):
+    def check_focus(self):
         self.check()
-        self.window.read()
-        self.check()
-        if not horizon.current_rows(self.window):
-            raise Changed
         if self.desktop and (not (current := self.desktop.current()) or horizon.target(current)[:2] != self.bound[:2]):
             raise Halt()
         self.check()
+
+    def read(self):
+        self.check()
+        self.window.read()
+        self.check_focus()
+        if not horizon.current_rows(self.window):
+            raise Changed
 
     def wait(self):
         fresh.wait_for_change(self.window, self.check, seconds=.25)
@@ -380,6 +383,7 @@ class Job:
             after = self.changed_board(game, selection)
             pos, _ = self.advance(board, after, pos, white, expected=move)
             game.advance(self.window, True, True)
+            self.confirmed = len(self.pilot.steps)
             if after.result:
                 return
             board = after
@@ -416,12 +420,15 @@ class Job:
         def ready(step):
             self.check()
             opening = board if not self.pilot.steps else None
-            return (step.get('id') == i and Board.read(self.window, game, opening=opening) == board
-                    and self.window.rows[i].get('enabled') is not False)
+            if (step.get('id') != i or Board.read(self.window, game, opening=opening) != board
+                    or self.window.rows[i].get('enabled') is False):
+                raise Changed
+            return True
 
         def verify(step):
             self.read()
-            if not ready(step) or game.displaced(self.window):
+            ready(step)
+            if game.displaced(self.window):
                 raise Changed
             return self.window.rows[i]
 
