@@ -289,6 +289,9 @@ def client_stops():
         check("a misplaced close-up option never changes an agent connection or starts a server",
               all(run(verb, "--read-region", "1", "2", "--picture", "detail.png") == (2, []) for verb in ("connect", "disconnect", "mcp"))
               and not join.called and not mcp.called)
+    with patch.dict(sys.modules, {"agent_connect": None, "agent_connect.adapters": None}):        # another Python lacks what this needs
+        code, _ = run("connect", "tern")
+        check("connect in another Python says which one it takes", ".venv\\Scripts\\python src\\terppilot.py connect tern" in str(code), code)
     check("a close-up needs a file and a point in view", run("look", "--read-region", "1", "2") == (2, [])
           and run("look", "--read-region", "-1", "2", "--picture", "detail.png") == (2, []))
 

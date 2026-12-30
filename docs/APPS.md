@@ -87,7 +87,7 @@ For certain apps and sites it knows the way already, so it goes there at once, w
 - **If nothing happens.** A shortcut you changed in the app does not work here. If nothing in the window changes, it says so. A request with more in it goes to your brain, as before.
 - **Hints for the brain.** While one of these apps is in front, your brain also gets a few lines about it, such as what Enter does there.
 
-To switch all of this off: Settings, **Add-ons**, "Knowing your apps".
+To switch all of this off: Settings, **Change** beside **Add-ons**, then "Knowing your apps".
 
 The addresses and shortcuts come from help pages and from the code of other programs; each file in `src/book` names its sources. Only those of Obsidian have been tried in the real app yet. If one is wrong or your app is missing, [you can add it](../CONTRIBUTING.md#add-an-app) without programming.
 
@@ -109,7 +109,7 @@ It opens right-click menus and drop-downs, picks dates, moves sliders, marks tex
 
 - In Firefox, a PDF on a website is read only as far as Firefox has drawn it, which is the pages around the one that shows, and you are told how many that were. A PDF that lies on your PC is read whole. YouTube's live chat cannot be read there, because Firefox does not say who wrote a line.
 - Programs made with Java Swing are read and worked in the background through Java's own bridge for screen readers. Where it is off, TerpPilot asks you first, and after a yes it writes one line into `.accessibility.properties` in your user folder; then the program has to be opened again. That line counts for every Java program, and one with a cut-down Java may refuse to start with it. Say "switch Java's bridge off" to take it out. Newer Java programs made with JavaFX do not use this bridge. In Swing programs, right-click menus, double clicks, dragging and what is only painted do not work.
-- In programs made with Tk, as many small Python tools are, it presses and types in the background, but it cannot choose from their menus and drop-down lists.
+- In programs made with Tk, as many small Python tools are, it presses and types in the background and can choose from a plain menu, after your yes, but not from one with submenus or from drop-down lists.
 - Programs that run as administrator, unless TerpPilot does too.
 - What a rule on a managed PC has switched off, such as the Task Manager or a page of the settings. It says so.
 - Remote desktops and Figma have not been tried, and [in game programs](GAMES.md) it presses nothing, unless you switch that protection off; on a web page it can play 2048. Google Sheets and Docs were tried on practice pages that are built like them, and only read on real ones. Dragging in the real Trello has not been tried, only on practice boards.

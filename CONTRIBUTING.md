@@ -7,7 +7,7 @@
 - **Apps it should know.** One small text file for each, no programming: [Add an app](#add-an-app). Trying one of those that are there in the real app helps as much.
 - **Reports from other computers.** [Open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) and say what you tried, what worked and what did not. Include your platform and the brain you chose.
 - **Short commands you say differently.** Add your words to [lab/commands_test.py](lab/commands_test.py), and open a pull request even if you cannot make them pass.
-- **The guides.** If a sentence in [docs/](docs) is wrong or did not help you, change it. `python lab\docs_test.py` checks the links, and that the short commands in there really are short commands.
+- **The guides.** If a sentence in [docs/](docs) is wrong or did not help you, change it. `.venv\Scripts\python lab\docs_test.py` checks the links, and that the short commands in there really are short commands.
 - **Add-ons.** [docs/GALLERY.md](docs/GALLERY.md) shows those there are. [kit/GUIDE.md](kit/GUIDE.md) has your first one running in five minutes, and takes you or your coding agent to a tested one. [How to hand it in](#hand-in-an-add-on).
 
 **How to get a report**
@@ -29,9 +29,18 @@ On the test machine you need a clone of the repository. `.venv` comes from `inst
 .venv\Scripts\python lab\check.py
 ```
 
-GitHub runs it too, on Python 3.11 and 3.13, and there it took 9 to 14 minutes (10 runs on 25 December 2026). It reads every file for real mistakes and private paths, and runs the tests that need no model. It opens nothing, plays nothing and leaves your settings alone. `lab\check.py quick` only reads, and `lab\check.py rules parts` runs only those two tests: the name is the file's, without `_test.py`. A new `lab\..._test.py` goes on one of the two lists in `lab\check.py`: `TESTS` if it can run there, or `ELSEWHERE`, with what it needs, if it opens a window or needs a speech model.
+GitHub runs it too, on Python 3.11 and 3.13, each in three parts at the same time. Until the slowest part was done, one that also tries the installer, it took 25 to 57 minutes (14 runs on 30 December 2026). It reads every file for real mistakes and private paths, and runs the tests that need no model. It opens nothing, plays nothing and leaves your settings alone. `lab\check.py quick` only reads, and `lab\check.py rules parts` runs only those two tests: the name is the file's, without `_test.py`. A new `lab\..._test.py` goes on one of the two lists in `lab\check.py`: `TESTS` if it can run there, or `ELSEWHERE`, with what it needs, if it opens a window or needs a speech model.
 
-In a disposable Linux Docker container, `check.py` itself does not run. `python3 lab/commands_test.py` and `python3 lab/docs_test.py` do, and need no packages: enough for a short command or a guide. The Mac version has [its own tests](mac/README.md).
+On Linux, `check.py` itself does not run, and the tests want a machine of their own, such as a throwaway Docker container. For a short command or a guide these two tests are enough. `lab/elsewhere.py` puts a stand-in in the place of Windows, and they need two packages:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install numpy psutil
+.venv/bin/python lab/elsewhere.py lab/commands_test.py
+.venv/bin/python lab/elsewhere.py lab/docs_test.py
+```
+
+The last lines have to say "passed". Most other tests run this way too, once the package they name as missing is there, but many stop with "needs Windows": that is no pass and no fault. The Mac version has [its own tests](mac/README.md).
 
 GitHub also opens File Explorer and practice windows for every pull request, and Paint if you changed how it draws there.
 

@@ -3,7 +3,7 @@
     python lab/kit_test.py
 """
 from here import LAB, ROOT, SCRATCH
-import re, sys, tempfile, time
+import os, re, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
@@ -234,6 +234,8 @@ def run(f, *a):
 r, w = run(kit.new, "Focus Timer"); check("a name that cannot be gets a better one", "such as focus_timer" in w, w); r, w = run(kit.new, "media"); check("nor the name of a part", "of its own" in w, w); r, w = run(kit.new, "x1", "nothing"); check("an example that is not there", "There are clips, focus, followup, player, proofread, standup" in w, w)
 run(kit.new, "coin2"); r, w = run(kit.check, "coin2", False, 1); check("a name with a number in it works too", r, w[-600:])
 run(kit.new, "coin"); r, w = run(kit.check, "coin", False, 1); check("new makes one that passes at once, and says how to switch it on", r and "[addons]" in w and '"coin"]' in w, w)
+was_, kit.ME = kit.ME, r".venv\Scripts\python kit\kit.py"; w = run(kit.new, "win1")[1] + run(kit.new, "win2", "standup")[1] + run(kit.attempt, "coin", ["open", "the", "door"])[1] + run(kit.attempt, "coin", ["do=coin", "in", "two"])[1]; kit.ME = was_
+check("what it says to type next is what works on this system", w.count(r".venv\Scripts\python kit\kit.py") == 9 and "python kit/kit.py" not in w and (os.name == "nt") == (kit.ME[0] == "."), w)
 r, w = run(kit.attempt, "coin", ["Flip", "a", "coin,", "please."]); check("try: a sentence", '"sides": 2' in w and ("Heads" in w or "Tails" in w), w)
 r, w = run(kit.attempt, "coin", ["sides=20", "n=3"]); check("try: a step", "together" in w and r, w); r, w = run(kit.attempt, "coin", ["sides=5000"]); check("  and what goes wrong", "went wrong  that is not a roll" in w and not r, w); r, w = run(kit.attempt, "coin", ["open", "the", "door"]); check("  and what it leaves alone", "the planner decides" in w, w)
 r, w = run(kit.attempt, "coin", ["do=coin", "due=in", "two", "weeks"]); check("try: a step without its quotes is no sentence", not r and "Put quotes" in w, w)

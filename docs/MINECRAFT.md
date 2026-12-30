@@ -1,6 +1,6 @@
 # A Minecraft teammate
 
-A player of its own that you talk to: "get ten iron", "come here", "how is it going". It walks, digs and crafts by itself, and tells you when it is done or when something goes wrong. An early version, off until you switch the add-on **mate** on in the settings.
+A player of its own that you talk to: "get ten iron", "come here", "how is it going". It walks, digs and crafts by itself, and tells you when it is done or when something goes wrong. An early version, off until you switch the add-on **mate** on in [the settings](ADDONS.md#try-one-now).
 
 It does not touch your own game. No key is pressed in your window and nothing is loaded into it: it is a second player who joins the world you are in.
 

@@ -228,11 +228,13 @@ def remedy(c):
     if "environment variables" in fix:
         return dict(open="keys", text="Open variables")
     if name.startswith("Model server at "):
-        return dict(go="brain", text="Brain settings")   # keep the doctor's instructions for this server
+        return dict(go="brain", text="Open Planning")   # keep the doctor's instructions for this server
     if name.startswith("It has "):
-        return dict(go="brain", text="Brain settings", say="The server answered. Check the model name against the server's list")
+        return dict(go="brain", text="Open Planning", say="The server answered. Check the model name against the server's list")
     if name.startswith(("Brain, ", "Thinker, ", "Fast enough")):
-        return dict(go="thinker", text="Thinker settings") if name.startswith("Thinker") else dict(go="brain", text="Brain settings")
+        return dict(go="thinker", text="Open Hard questions") if name.startswith("Thinker") else dict(go="brain", text="Open Planning")
+    if name == "Something that thinks along":
+        return dict(go="brain", text="Open Planning", say="Whenever you want more, choose something under Planning")
     if "speech server" in name:
         return dict(go="voice" if "voice" in name else "ears", text="Choose another")
     if at := next((at for words, at in (("Microphone", "microphone"), ("Speech", "speech"), ("Proxy", "proxy"), ("Sound", "sound"), ("Storage", "storage")) if re.search(rf"Windows Settings, [^:.]*\b{words}\b", fix)), ""):
@@ -957,8 +959,9 @@ class Choices:
 
     def settle(self):
         """He signed in after the health check: that line of it is right now. The others stay as they were found, until the next check."""
-        h, names = self.health, {f"Signed in to {accounts.NAMES[who]}" for who in accounts.NAMES if self.found.get(who) == "in"}
-        if any(c["name"] in names and not c["ok"] for c in h.get("checks", [])):
+        h, names = self.health, {f"Signed in to {accounts.NAMES[who]}": who for who in accounts.NAMES if self.found.get(who) == "in"}
+        names = {c["name"] for c in h.get("checks", []) if c["name"] in names and not c["ok"] and accounts.required(names[c["name"]]) == "in"}          # an account that bills for each use is signed in as well, and the start does not take it for his plan
+        if names:
             checks = [{**{k: v for k, v in c.items() if k != "do"}, "ok": True, "seen": "since the check", "fix": ""} if c["name"] in names and not c["ok"] else c for c in h["checks"]]
             ok = all(c["ok"] or not c["needed"] for c in checks)
             new = dict(h, ok=ok, checks=checks, report=report(ok, checks))
@@ -976,7 +979,8 @@ class Choices:
         for who, sub in (("claude", "Checks your Claude subscription before use"), ("chatgpt", "Goes to OpenAI, on your plan")):
             if s["brain"]["use"] == who or s["thinker"]["use"] == who or f:
                 how = f and f[who]
-                conflict = welcome.override(who) if who == "claude" else ""
+                conflict = welcome.override(who) if who == "claude" else ""         # its words are for the setup window, which has a button for the rest
+                conflict = conflict and f"Claude Code takes {' and '.join(doctor.instead()) or 'another service'} before your plan. If you do not need that any more, delete it there, then start TerpPilot again"
                 fix = accounts.words(who, how)[0] if how in ("out", "key") else f"{accounts.PROGRAMS[who]} is not on this PC" if how == "missing" else ""
                 out.append(dict(id=who, name=f"{accounts.NAMES[who]} plan", about=conflict or sub, **usual(who, who),
                                 fix="Claude plan unavailable" if conflict else fix))
