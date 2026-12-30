@@ -24,6 +24,9 @@ class SessionTest {
         var finishes = 0
         var hushes = 0
         @Volatile var playing = false
+        var questionComplete = true
+        var silent = false
+        val silentRead = CompletableDeferred<Job>()
         @Volatile var pause = false
         @Volatile var broken = false
         override suspend fun listen(onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
@@ -41,7 +44,14 @@ class SessionTest {
                 if (pause) awaitCancellation()
             } finally { playing = false }
         }
-        override suspend fun ask(text: String) = speak(text)
+        override suspend fun ask(text: String): Boolean {
+            if (silent) {
+                silentRead.complete(currentCoroutineContext().job)
+                return super.ask(text)
+            }
+            speak(text)
+            return questionComplete
+        }
         override fun hush() { hushes++ }
         suspend fun said(): String {
             val (text, job) = spoken.receive()
@@ -298,6 +308,72 @@ class SessionTest {
         assertTrue(phone.did.isEmpty())
         answer(second, true)
         answer(second, true)
+        assertEquals(Status.DONE, done().status)
+        assertEquals(listOf("press Send"), phone.did)
+    }
+
+    @Test fun silentCannotApprove() = checkSession(true) {
+        sound.silent = true
+        say("press send")
+        val card = question()
+        sound.silentRead.await().join()
+        assertTrue(sound.listening.tryReceive().isFailure)
+        listen(card).finish("send it")
+        assertTrue(phone.did.toString(), phone.did.isEmpty())
+        assertSame(card, view.value.question)
+        answer(card, false)
+        assertEquals(Status.DECLINED, done().status)
+    }
+
+    @Test fun interruptedRereadingCannotReuseTheFirstReading() = checkSession(true) {
+        say("press send")
+        val card = question()
+        assertEquals(card, sound.said())
+        sound.questionComplete = false
+        readQuestion(card)
+        assertEquals(card, sound.said())
+        listen(card).finish("send it")
+        assertSame(card, view.value.question)
+        assertTrue(phone.did.isEmpty())
+        answer(card, false)
+        assertEquals(Status.DECLINED, done().status)
+    }
+
+    @Test fun partialReadingCannotApproveSend() = checkSession(true) {
+        sound.questionComplete = false
+        say("press send")
+        val card = question()
+        sound.said()
+        listen(card).finish("send it")
+        assertSame(card, view.value.question)
+        assertTrue(phone.did.isEmpty())
+        answer(card, false)
+        assertEquals(Status.DECLINED, done().status)
+    }
+
+    @Test fun aReplyForAnotherActionDoesNotBecomeACommand() = checkSession(true) {
+        say("press send")
+        val shown = question()
+        sound.said()
+        say("open it")
+        assertEquals(Line(Line.Key.NEED_YES_NO).toString(), view.value.answer)
+        listen(shown).finish("yes, draft it")
+        assertEquals(Line(Line.Key.NEED_YES_NO).toString(), view.value.answer)
+        answer(shown, false)
+        assertEquals(Status.DECLINED, done().status)
+        assertTrue(brain.requests.isEmpty())
+        assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun voiceSendIsBoundToTheCurrentReviewedAction() = checkSession(true) {
+        say("press send")
+        val shown = question()
+        assertEquals(shown, sound.said())
+        assertEquals(Event.Hold.Action.SEND, view.value.action)
+        listen(String(shown.toCharArray())).finish("send it")
+        assertTrue(phone.did.isEmpty())
+        assertSame(shown, view.value.question)
+        listen(shown).finish("Yes, send it!")
         assertEquals(Status.DONE, done().status)
         assertEquals(listOf("press Send"), phone.did)
     }
@@ -559,7 +635,7 @@ class SessionTest {
             override fun hush() {}
         }
         ordinary.speakHere("Private answer")
-        ordinary.ask("Send “Late” to Priya?")
+        assertFalse(ordinary.ask("Send “Late” to Priya?"))
     }
 
     @Test fun `the private list stays on the phone and out of later conversations`() = checkSession(true) {
@@ -725,6 +801,31 @@ class SessionTest {
         assertEquals(Status.DECLINED, done().status)
         assertTrue(view.value.numbers.isEmpty())
         assertTrue(phone.did.isEmpty())
+    }
+
+    @Test fun `a question cut short cannot be approved by voice`() = checkSession(speaks = true) {
+        sound.questionComplete = false
+        say("press Send")
+        val shown = question()
+        sound.said()
+        listen(shown).finish("yes")
+        assertSame(shown, view.value.question)
+        assertTrue(phone.did.isEmpty())
+        answer(shown, false)
+        assertEquals(Status.DECLINED, done().status)
+    }
+
+    @Test fun `changing speech settings while listening invalidates a spoken yes`() = checkSession(speaks = true) {
+        say("press Send")
+        val shown = question()
+        sound.said()
+        val response = listen(shown)
+        settings.all = settings.all.copy(speaks = false)
+        response.finish("yes")
+        assertSame(shown, view.value.question)
+        assertTrue(phone.did.isEmpty())
+        answer(shown, false)
+        assertEquals(Status.DECLINED, done().status)
     }
 
     @Test fun `muted speech requires a button for yes even with a clear reply`() = checkSession {

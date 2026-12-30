@@ -23,8 +23,8 @@ interface Voice {
     suspend fun speak(text: String)
     /** Private answers stay silent unless this implementation has an offline voice. */
     suspend fun speakHere(text: String) {}
-    /** A question before a yes. It can hold a name and a draft, so this phone says it by itself and no server gets it. Silent unless this implementation has an offline voice. */
-    suspend fun ask(text: String) {}
+    /** True only after this phone read the whole question aloud. A name or draft must never reach a server. */
+    suspend fun ask(text: String): Boolean = false
     fun hush()
 }
 
@@ -219,9 +219,9 @@ class Session(
             stopping(words) -> stop()
             fresh -> if (words.isBlank()) state = View() else begin(words)
             asked != null && pending === asked -> {
-                val verdict = Trust.answer(words, preferences.language.ifBlank(phoneLanguage))
+                val verdict = Trust.confirmation(words, preferences.language.ifBlank(phoneLanguage), asked.hold)
                 // The pilot tells "no" from "no, the other one". It never takes a yes.
-                if (ready && verdict == true && asked.seen) answer(asked.shown, true)
+                if (ready && verdict == true && asked.seen && settings.all == preferences) answer(asked.shown, true)
                 else if (verdict != true && add(words)) return
                 else if (verdict == false) answer(asked.shown, false)
                 else if (verdict == true && asked.read) state = state.copy(answer = says(Line(Line.Key.SAY_YES_LAST_PAGE)))
@@ -234,6 +234,12 @@ class Session(
     /** Words for the request that runs. false: it did not take them, and the bubble says so. */
     private fun add(words: String): Boolean {
         if (words.isBlank()) return false
+        // A typed reply or an old card cannot turn an approval into a new command.
+        if (pending != null && (Trust.reviewAction(words) != null ||
+                Trust.answer(words, preferences.language.ifBlank(phoneLanguage)) == true)) {
+            state = state.copy(answer = says(Line(Line.Key.NEED_YES_NO)))
+            return false
+        }
         // Consecutive scrolls are separate requests, not a correction for the planner.
         scrolls?.let {
             if (pending == null && scroll(words)) {
@@ -464,6 +470,8 @@ class Session(
     // Keep streamed sentences in order. A hush also drops every sentence still waiting.
     private fun speak(text: String, question: Question? = null, here: Boolean = false) {
         if (!preferences.speaks || text.isBlank() || hearing != null && question == null) return
+        // Starting a new reading retires the previous one, even if this one is interrupted.
+        question?.read = false
         val before = last
         val turn = generation
         last = scope.launch(Dispatchers.IO) {
@@ -478,11 +486,13 @@ class Session(
                     ensureActive()
                     when {
                         here -> voice.speakHere(text)
-                        question != null -> voice.ask(text)
+                        question != null -> if (!voice.ask(text)) return@launch
                         else -> voice.speak(text)
                     }
+                    ensureActive()
                     synchronized(this@Session) {
-                        if (turn == generation && question != null && pending === question) question.read = true
+                        if (turn == generation && question != null && pending === question && settings.all == preferences)
+                            question.read = true
                     }
                 } catch (e: CancellationException) {
                     throw e
