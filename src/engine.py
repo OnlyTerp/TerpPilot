@@ -63,6 +63,18 @@ MORE = {"faster": ("speed", 1.25), "quicker": ("speed", 1.25), "slower": ("speed
 PRESETS = dict(windows=("Windows Desktop", ".exe", "windows_release_x86_64.exe"), linux=("Linux", ".x86_64", "linux_release.x86_64"), web=("Web", ".html", "web_nothreads_release.zip"), mac=("macOS", ".zip", "macos.zip"))
 TITLE = re.compile(r"(?:^|- )Godot Engine(?: |$)")
 JOY = {"left stick": "the left stick", "right stick": "the right stick"}
+# A planner can get the desired instance name right but propose a blank node in its place.
+NAMED_SCENE = re.compile(
+    r"(?i)(?:please )?(?:put|place|add|instance|instantiate|spawn|insert|drop) (?:the )?(?:existing |saved )?"
+    r"(?P<kind>\w+) scene (?:(?:under|to|in|into) (?:the )?\w+,? )?"
+    r"(?:as(?! a child)|called|named|(?:and )?(?:name|call) it) (?P<name>\w+)\b")
+# Only his own explicit correction. Neither a debugger message nor the planner supplies a replacement.
+NODE_FIX = re.compile(
+    r"(?i)(?:please )?(?:(?:after (?:a |the )?(?:playtest|test run)|(?:run|playtest)(?: the (?:game|project))?)"
+    r"[, ]+(?:(?:and|then) )?)?(?:repair|fix|replace|change) (?:the )?(?:(?:bad|broken|wrong|missing) )?"
+    r"(?=\$|\w+ (?:node )?(?:path|reference) )\$?(?P<old>\w+)(?: (?:node )?(?:path|reference))? "
+    r"in (?P<file>\w+)(?:\.gd| script) (?:so it points to|to|with) \$?(?P<new>\w+)"
+    r"(?:[.,]? (?:and )?(?:please )?leave (?:the )?(?P<keep>\w+)(?: node)? (?:alone|untouched|unchanged))?[.!]?")
 NEW = "\0new"                                   # stands for a node that is not there yet
 number = itertools.count(1)
 
@@ -381,7 +393,7 @@ class Engine:
 {"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
 {"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map: adds a key; "only":true takes the others off, "off":[{"key":"Space"}] this one; without keys: which key it is.  "mouse":1, "pad":0
 {"do":"engine","act":"layers","of":"Player","why":"Platform"}  diagnose both named bodies. Use "hits" instead of "why" to add the target to the mask without losing other contacts; "off":true removes it. "on":"layer 3" changes membership. Disabled shape? Set "disabled" to false on the shape path, not the body.
-{"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"}  {"do":"engine","act":"save"}
+{"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"} (release build: windows, linux, mac or web; checks the output, creates a preset if missing)  {"do":"engine","act":"save"}
 Use node paths as shown, or "it" for the selected one. Get and set use "on" for the node, "of" for its property. A script is not a node property edit. Edits are unsaved. For a playtest, run after edits, check error and look at the game. Launch alone does not prove behavior. Only end with done after all requested steps are verified."""
 
     FREE = """Godot is in front, without my helper. Use {"do":"engine","act":"open","name":"player script"} for project scripts and scenes. find looks across the project, read reads a named script or scene, uses lists references, error checks the game log, run and stop control the game. For anything else use the editor directly and verify the result. Never install an add-on or restart Godot yourself."""
@@ -582,6 +594,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return self.FREE + ' Only for live node or Inspector changes you may use {"do":"engine","act":"add","kind":"Camera2D","to":"Player"} or {"do":"engine","act":"set","of":"speed","on":"Player","to":300}; these offer an optional helper first.'
         else:
             return self.FREE
+        if order and (instance := NAMED_SCENE.match(order.strip())):
+            out.append(f'For {instance["name"]} use add with "kind":"{instance["kind"]}","scene":true. A blank node would lose the scene contents.')
+        if order and NODE_FIX.fullmatch(order.strip()):
+            out.append('For this node path correction: run, error with "go":true to open the exact line, stop, then {"do":"engine","act":"repair"}. It verifies the debugger and asks him before changing the script. Never change an Inspector value instead.')
         return "\n".join(out)
 
     def told(self, s):
@@ -598,8 +614,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         e = self.near(window)
         if not e:
             raise Trouble("no game engine with a project is open here")
-        if step.get("act") == "edit":
-            return self.edit(e, window)
+        if step.get("act") in ("edit", "repair"):
+            return self.edit(e, window, repair=step["act"] == "repair")
         some = step["steps"] if step.get("act") == "each" else [step]
         if e.engine == "godot" and step.get("act") in ("set", "get") and not step.get("file"):
             order = getattr(self.host, "order", "") or self.host.asked
@@ -1253,6 +1269,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             else:
                 note = f" It does nothing there yet: {self.title(under, look)} is no body and no area."
         name = pascal(words_as_said(self.host, s["name"])) if s.get("name") else what["name"]
+        order = getattr(self.host, "order", "") or self.host.asked
+        if order and (instance := NAMED_SCENE.match(order.strip())) and name.casefold() == instance["name"].casefold():
+            if Path(what.get("scene", "")).stem.casefold() != instance["kind"].casefold():
+                raise pc.Unmatched(f'{name} must be an instance of the {instance["kind"]} scene, not a substitute')
         script = ""
         if what.get("own"):
             script, what["kind"] = what["own"], base_of(read(e.folder / what["own"].removeprefix("res://"))) or "Node"
@@ -1759,9 +1779,12 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             paths.append(look["scene"])
         return out, [str(e.folder / p.removeprefix("res://")) for p in dict.fromkeys(paths) if p]
 
-    def edit(self, e, window):
+    def edit(self, e, window, repair=False):
         h = self.host
-        if (h.terppilot.guest or h.by_phone or h.order != h.goal or not codepatch.script(h.goal)
+        requested = NODE_FIX.fullmatch((h.goal or "").strip()) if repair else codepatch.script(h.goal)
+        if repair and not requested:
+            raise pc.Unmatched("I need the old path, the script and the intended child by name")
+        if (h.terppilot.guest or h.by_phone or h.order != h.goal or not requested
                 or e.engine != "godot" or not window or e.pid != window.at["pid"]):
             raise Trouble("Ask directly with the Godot script in front.")
         if not e.ready():
@@ -1775,7 +1798,49 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 raise Trouble("I lost the open Godot editor.")
 
         h.private()
-        return codepatch.edit_script(h, guard, lambda act, **data: e.ask(act, still=lambda: self.halt, **data))
+        def editor(act, **data):
+            return e.ask(act, still=lambda: self.halt, **data)
+
+        if not repair:
+            return codepatch.edit_script(h, guard, editor)
+
+        import playtest
+        def correction(problem):
+            guard()
+            doc = editor("buffer")
+            if (not doc or Path(doc["file"]).name.casefold() != requested["file"].casefold() + ".gd"
+                    or playtest.SECRET.search(doc["file"]) or playtest.clean(doc["file"]) != doc["file"]):
+                raise problem("Open the named script at the error with the game stopped")
+            scene, log = editor("look"), editor("errors")
+            if scene.get("truncated") or log["playing"] or not scene["nodes"] or scene["nodes"][0].get("script") != doc["file"]:
+                raise problem("I need the scene with that script on its root and the game stopped")
+            protected = (requested["keep"] or "").casefold()
+            if protected in (requested["old"].casefold(), requested["new"].casefold(), scene["root"].casefold(), requested["file"].casefold()):
+                raise problem("That correction involves the name you asked me to leave alone")
+            new = [n["path"] for n in scene["nodes"] if n["path"].casefold() == requested["new"].casefold()]
+            line = doc["line"]
+            source = doc["text"].splitlines()[line - 1:line]
+            ref = re.match(r"\s*\$(\w+)\.", source[0]) if source else None
+            if (len(new) != 1 or not ref or ref[1].casefold() != requested["old"].casefold()
+                    or doc["text"].count("$" + ref[1]) != 1 or any(n["path"] == ref[1] for n in scene["nodes"])):
+                raise problem("I cannot match that node correction to one line in this scene")
+            missing = f'Node not found: "{ref[1]}" (relative to "/root/{scene["root"]}")'
+            if not any(missing in x["text"] and x["stack"] and x["stack"][0][:2] == [doc["file"], line] for x in log["errors"]):
+                raise problem("The debugger does not show that missing node on this line")
+            return doc, "$" + ref[1], "$" + new[0]
+
+        doc, old, new = correction(pc.Unmatched)
+        if h.approve(f"Change {doc['file']}, line {doc['line']}", f"Replace {old} with {new} in the open script") is not True:
+            raise Declined("I left the script alone.")
+        if correction(Trouble) != (doc, old, new):
+            raise Trouble("The scene or script changed. I left it alone.")
+        guard()
+        editor("patch", before=doc, old=old, new=new)
+        guard()
+        after = editor("buffer")
+        if not after or after["document"] != doc["document"] or after["file"] != doc["file"] or after["text"] != doc["text"].replace(old, new):
+            raise Trouble("I could not verify the node path change in the script")
+        return f"Changed {old} to {new} in the open script. Not saved or tested yet."
 
     def do_agent(self, e, s):
         part = getattr(self.host, "addons", {}).get("playtest")
@@ -2070,14 +2135,21 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
         def build():
             try:
-                exe = e.exe
-                r = subprocess.run([exe, "--headless", "--path", str(e.folder), "--export-release", called, str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, creationflags=NOWINDOW, stdin=subprocess.DEVNULL)
-                wrong = [x for x in (r.stdout + r.stderr).splitlines() if re.search(r"(?i)\berror\b", x)]
-                if not r.returncode and out.is_file() and out.stat().st_size and out.stat().st_mtime >= began - 2:
+                def stamp():
+                    if not out.is_file():
+                        return None
+                    info = out.stat()
+                    return (info.st_ino, info.st_mtime_ns, info.st_size) if info.st_size else None
+                before = stamp()
+                r = subprocess.run([e.exe, "--headless", "--path", str(e.folder), "--export-release", called, str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, creationflags=NOWINDOW, stdin=subprocess.DEVNULL)
+                error = re.search(r"(?im)^[ \t]*(?:SCRIPT )?ERROR:[ \t]*(.*)$", r.stdout + "\n" + r.stderr)
+                after = stamp()
+                if not r.returncode and not error and after and after != before:
                     size = sum(x.stat().st_size for x in out.parent.iterdir() if x.is_file() and x.stat().st_mtime >= began - 2) / 1e6
                     result["say"] = f"The {dict(windows='Windows', linux='Linux', web='web', mac='macOS')[to]} build is ready: {out.name}, {size:.0f} megabytes, in {out.parent.relative_to(e.folder).as_posix() if out.parent.is_relative_to(e.folder) else out.parent}." + (" A browser only starts it from a web server or from itch.io, not with a double click." if to == "web" else "")
                 else:
-                    result["wrong"] = "the export did not work: " + (re.sub(r"^\s*(?:ERROR|SCRIPT ERROR): ?", "", wrong[0])[:240] if wrong else f"Godot ended with {r.returncode}" + " and wrote no file" * (not r.returncode or not out.is_file()))
+                    why = error[1][:240] if error else f"Godot ended with {r.returncode}" if r.returncode else "Godot wrote no new build"
+                    result["wrong"] = "the export did not work: " + why
             except (OSError, subprocess.TimeoutExpired) as x:
                 result["wrong"] = f"the export did not work: {'it took over half an hour' if isinstance(x, subprocess.TimeoutExpired) else x.strerror}"
             if result.get("late"):

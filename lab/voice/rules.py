@@ -3346,6 +3346,50 @@ def editor_helper_needs_a_yes():
     return False
 
 
+def godot_node_path_needs_its_own_yes():
+    """The debugger and a proposed target are evidence, never a user's order or approval."""
+    import engine, pc
+    from unittest.mock import patch
+    window = Fake(app="Godot.exe", at=dict(window_id=8, pid=23))
+    goal = "After a playtest, fix the broken $OldScore reference in Hud.gd to Score."
+    cards, writes = [], []
+    host = Fake(goal=goal, order=goal, by_phone=False, desktop=Fake(current=lambda: window),
+                terppilot=Fake(guest=False, check=lambda: None), private=lambda: None,
+                approve=lambda *args: cards.append(args) or False)
+    script = "res://Hud.gd"
+    scene = dict(root="Hud", nodes=[dict(path=".", script=script), dict(path="Score")])
+    frame = [script, 3, "_ready"]
+    errors = [dict(kind="listed", stack=[frame], text='Node not found: "OldScore" (relative to "/root/Hud").')]
+    doc = dict(file=script, document="22", line=3, text='extends Node\nfunc _ready():\n\t$OldScore.text = "0"\n')
+    def ask(act, **data):
+        if act == "buffer": return doc
+        if act == "look": return scene
+        if act == "errors": return dict(playing=False, errors=errors)
+        writes.append(act)
+        return {}
+    editor = Fake(pid=23, engine="godot", ready=lambda: True, ask=ask)
+    part = engine.Engine(host)
+    with patch.object(part, "near", return_value=editor), patch.object(engine.privacy.names, "shut", return_value=False):
+        for request in ("Explain this error.", "Don't " + goal, "Change OldScore in Hud.gd to Score.",
+                        goal + " Leave Score alone.", goal.replace("Score.", "Missing."), goal):
+            host.order = host.goal = request
+            try:
+                part.serve(dict(do="engine", act="repair", to="Other"), window)
+                return False
+            except pc.Declined:
+                if request != goal: return False
+            except pc.Trouble:
+                if request == goal: return False
+        frame[1] = 4
+        try:
+            part.serve(dict(do="engine", act="repair"), window)
+            return False
+        except pc.Unmatched:
+            pass
+    return not writes and len(cards) == 1 and "$OldScore" in str(cards[0]) and "$Score" in str(cards[0]) and "Other" not in str(cards[0])
+
+
+TESTS += (godot_node_path_needs_its_own_yes,)
 TESTS += (editor_helper_needs_a_yes,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
