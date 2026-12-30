@@ -33,6 +33,7 @@ import psutil
 import accounts
 import agentlog
 import deeds
+import gamecheck
 import pc
 import pointfix
 import privacy
@@ -733,7 +734,7 @@ class Job:
 def expire_copies(home, jobs):
     """Keep one week of backups, but never remove one from a live job."""
     import shutil
-    for d in home.glob("job-*"):
+    for d in (*home.glob("job-*"), *home.glob("trial-*")):
         try:
             if time.time() - d.stat().st_mtime > KEPT and not any(j.own == d for j in jobs):
                 shutil.rmtree(d, ignore_errors=True)
@@ -782,6 +783,7 @@ class Playtest:
         self.agreed = set()                     # (folder, agent) that he said yes to since the start
         self.seen, self.asked, self.show, self.ports = {}, set(), os.startfile, {}          # ports: which project answered at which port, for when its server has died
         self.notes = self.load()
+        self.trial, self.interrupted = None, threading.Event()
 
     # ---- what is kept: for each folder the agent and the command he chose -----------------
     def load(self):
@@ -1167,7 +1169,7 @@ class Playtest:
             place = front
         return self.mend(dict(text=words), window, place, facts, files, words)
 
-    def mend(self, step, window, place=None, facts=(), files=(), words=""):
+    def mend(self, step, window, place=None, facts=(), files=(), words="", *, play_picture=None):
         place, words = place or self.where(step, window), words or self.words(step)
         if not words:
             raise Trouble("what should be different in it?")
@@ -1177,6 +1179,9 @@ class Playtest:
         own.mkdir(parents=True)
         job = Job(own, place, words)
         try:
+            if play_picture is not None:
+                job.pic = own / "before.png"
+                job.pic.write_bytes(play_picture)
             self.prepare(job, step, window, facts, files)
             busy = self.job and self.job.state == "working"
             if not self.settled(job) and not self.host.approve(f"{'When the first one is done, let' if busy else 'Let'} {job.called} change {place.name}", place.name, many=self.card(job)):
@@ -1215,7 +1220,7 @@ class Playtest:
         place, last = job.place, self.jobs[-1] if self.jobs and self.jobs[-1].root == job.root else None
         if last and last.state in ("failed", "stopped") and not last.answer and re.fullmatch(rf"{LEAD}try (?:it |that )?again(?: with {WHO})?(?: please)?", plain(job.words)):
             job.words = last.words                          # nobody has worked on it yet
-        lines, said, near = self.evidence(place, window)
+        lines, said, near = ([], "", []) if job.pic else self.evidence(place, window)
         job.facts = [clean(x) for x in facts if str(x).strip()]
         if lines:
             job.facts.append("The newest error it printed:\n" + "\n".join(lines))
@@ -1229,7 +1234,7 @@ class Playtest:
             job.facts.append("The page: " + clean(place.url))
         elif place.kind == "app":
             job.pic = self.picture(place, job.own / "before.png")
-        elif last and last.after:
+        elif not job.pic and last and last.after:
             job.pic = last.after
         if place.kind == "code":
             title = str(getattr(window, "title", "") or "")
@@ -1604,6 +1609,9 @@ class Playtest:
         do = dict(fix=self.mend, run=self.run, back=self.back, stop=self.stop_it, status=self.status, show=self.pictures, changed=self.changed, why=self.why, cancel=self.cancel, use=self.use, keep=self.keep).get(act)
         if act == "inspect":
             do = lambda s, w: pointfix.inspect(self, s, w)
+        if act in ("play", "replay", "report", "repair"):
+            import gameplay
+            do = lambda s, w: gameplay.serve(self, s, w)
         if not do:
             raise Trouble(f"I cannot {act[:30]} a project")
         self.host.private()                                 # his code and his errors stay out of the logs
@@ -1629,6 +1637,11 @@ class Playtest:
             import codepatch
             if codepatch.script(text):
                 return None
+        if act := gamecheck.request(t):
+            app = str(getattr(window, "app", "") or "").casefold()
+            if ((app.startswith("godot") or EDITORS.match(app) or app in ("unity.exe", "robloxstudiobeta.exe", "robloxstudio.exe"))
+                    and (act == "play" or self.trial)):
+                return dict(do="loop", act=act)
         if hit := pointfix.quick(self, t, window):
             return hit
         busy = bool(self.job and self.job.state == "working")
@@ -1704,6 +1717,12 @@ class Playtest:
     def forget(self, since=0):
         """"Delete everything you have on me" and "forget the last minutes"."""
         import shutil
+        self.interrupted.set()
+        if self.trial and self.trial.at >= since:
+            self.trial = None
+        for folder in self.home.glob("trial-*"):
+            if folder.stat().st_mtime >= since:
+                shutil.rmtree(folder, ignore_errors=True)
         for job in [j for j in self.jobs if j.state != "working" and j.began >= since]:
             self.jobs.remove(job)
             shutil.rmtree(job.own, ignore_errors=True)
@@ -1713,6 +1732,7 @@ class Playtest:
 
     def stop(self):
         """A plain "stop" is for what goes on in front of him. The agent works on; "stop the agent" ends it."""
+        self.interrupted.set()
 
     def close(self):
         self.off.set()

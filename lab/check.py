@@ -252,6 +252,7 @@ TESTS.append("tradinghours_test.py")
 TESTS.append("bykeys_test.py")          # a window made of a list, and a scripted brain
 TESTS.append("gamefeed_test.py")
 TESTS.append("playtest_test.py")
+TESTS.append("gamecheck_test.py")
 TESTS.append("pointfix_test.py")
 TESTS.append("form_bench.py check")          # no model: are the small jobs fair, and is each kind of mistake noticed
 TESTS.append("handsgate_test.py"); STRICT.add("handsgate")          # which built-in parts press past pilot.act, and who asks before they do
@@ -311,6 +312,7 @@ TESTS.append("users_route_test.py")       # half a list lost, a second thought t
 TESTS.append("users_sound_test.py")
 TESTS += ["qr_test.py", "phones_test.py", "phonedesk_test.py"]; STRICT |= {"phones", "phonedesk"}         # a phone in the network: who gets in, and that it never says yes
 TESTS.append("phonepage_test.py")          # what must never get into the page that a phone opens; without a Chrome only the reading of it
+TESTS.append("phonecrew_test.py")          # separate agent-only pairing, exact replies and stop requests
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 
@@ -851,8 +853,9 @@ TESTS.append("alike_test.py")
 STRICT.add("delivery")
 TESTS += ["project_start_test.py"]
 STRICT.add("project_start")
-TESTS += ["agent_queue_test.py"]
-STRICT.add("agent_queue")
+TESTS += ["agent_queue_test.py", "agent_board_test.py"]
+STRICT |= {"agent_queue", "agent_board"}
+ELSEWHERE |= {"board_page": "Chrome", "board_look": "a hidden desktop"}
 TESTS += ["agent_voice_test.py requests", "agent_voice_test.py origin", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
           "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
 STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}

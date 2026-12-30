@@ -7560,8 +7560,8 @@ class Server:
         kind = m["t"]
         if kind in KEPT and (kind, m.get("do")) != ("work", "list"):       # a panel asks for that one anew: an old one would show work that has long ended
             self.latest[kind, m.get("do")] = m
-        to = [ws for ws, role in list(self.others.items()) if role == ("shell" if kind == "shell" else "overlay" if kind in ("draw", "captions") else "practice" if kind == "practice" else "panel") and kind != "practice bar"]
-        if self.socket is not None and kind not in ("shell", "draw", "captions", "meter", "sent", "practice"):
+        to = [ws for ws, role in list(self.others.items()) if role == ("shell" if kind == "shell" else "board" if kind == "board" else "overlay" if kind in ("draw", "captions") else "practice" if kind == "practice" else "panel") and kind != "practice bar"]
+        if self.socket is not None and kind not in ("shell", "board", "draw", "captions", "meter", "sent", "practice"):
             to.append(self.socket)
         m = m["m"] if kind == "practice bar" else m
         for ws in to:
@@ -7573,11 +7573,11 @@ class Server:
     def works_in(self):
         """The window that gets the keyboard back when the bar's text box closes: the one in front, or while that is the bar itself, the last one he worked in.
         Never one that Windows keeps out of sight or that takes no keyboard, such as the driver's pointer: it lies right over the window he sees."""
-        bar, desk, every = self.windows.get("capsule"), getattr(self.session, "desktop", None), []
+        bars, desk, every = {self.windows.get("capsule"), self.windows.get("board")} - {None}, getattr(self.session, "desktop", None), []
 
         def fits(hwnd):
             at = native.w.HWND(hwnd)
-            return bool(hwnd) and hwnd != bar and native.u.IsWindowVisible(at) and not native.u.IsIconic(at) and not native.u.GetWindowLongW(at, -20) & 0x08000000 and not native.shape(hwnd)[5]
+            return bool(hwnd) and hwnd not in bars and native.u.IsWindowVisible(at) and not native.u.IsIconic(at) and not native.u.GetWindowLongW(at, -20) & 0x08000000 and not native.shape(hwnd)[5]
 
         def pile():
             native.u.EnumWindows(native.PROC(lambda hwnd, _: every.append(hwnd) or True), 0)
@@ -7590,7 +7590,7 @@ class Server:
             return next((h for h in pile() if fits(h) and not went.bare(h) and not native.u.GetWindowLongW(native.w.HWND(h), -20) & 0x88 and native.title(h) and mine(window_owner(h))), None) or getattr(desk, "front", None)
 
         front = native.u.GetForegroundWindow()
-        if front != bar:
+        if front not in bars:
             self.came = front
             here = front if not front or went.bare(front) or fits(front) else seen()
             self.origin = (here, window_owner(here)) if here and not went.bare(here) and fits(here) else None
@@ -7616,6 +7616,7 @@ class Server:
     def shortcuts(self, pressed):
         self.keys = dict(name=hotkey(lambda: pressed("toggle"), "L", "J", talk=self.talk, server=self, setting="callkey"),
                          write=hotkey(lambda: pressed("write"), "K", "H", server=self, setting="typekey"))
+        self.keys.update(agents=hotkey(lambda: pressed("agents"), "A", "B", server=self), agentsin=hotkey(lambda: pressed("agentsin"), "A", "B", server=self, shift=True))
         activity.ours = self.our_key
 
     def our_key(self, keys):
@@ -7958,7 +7959,7 @@ class Server:
     async def page(self, request):
         if not self.known(request):
             return web.Response(status=403, text="Open TerpPilot from its shortcut.")
-        name = {"/overlay": "overlay.html", "/panel": "panel.html", "/practice": "practice.html"}.get(request.path, "capsule.html")
+        name = {"/overlay": "overlay.html", "/panel": "panel.html", "/practice": "practice.html", "/board": "board.html"}.get(request.path, "capsule.html")
         text = (HERE / "ui" / name).read_text("utf-8")
         worklet = " blob:" if name == "capsule.html" else ""
         return web.Response(text=sheet.fonts(text) if name == "overlay.html" else text, content_type="text/html", headers={
@@ -8498,7 +8499,7 @@ class Server:
     async def serve(self):
         self.loop = asyncio.get_running_loop()
         app = web.Application(client_max_size=1 << 20)
-        app.add_routes([web.get("/", self.page), web.get("/overlay", self.page), web.get("/panel", self.page), web.get("/practice", self.page),
+        app.add_routes([web.get("/", self.page), web.get("/overlay", self.page), web.get("/panel", self.page), web.get("/practice", self.page), web.get("/board", self.page),
                         web.get("/live", self.live), web.post("/agent", self.agent), web.post("/hook", self.hook), web.post("/game", self.game), web.get("/clip/{name}", self.clip), web.get("/replay", self.replay)])
         runner = web.AppRunner(app, access_log=None)
         await runner.setup()
@@ -8887,7 +8888,7 @@ def taken(data):
 SHARED = "Somebody else who is signed in to this PC is using TerpPilot from this same folder. Two at once would mix up your settings, memory and calls. Put a copy of your own into a folder of yours and start that one, or ask them to close theirs."
 
 
-def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, setting=""):
+def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, setting="", shift=False):
     """A key that works from anywhere: the first free one that doesn't type with AltGr. Returns its name, or nothing when none is safe and free.
     talk: is told when it goes down, and unless that gives False when it comes up again, and whether it was held or only tapped."""
     result, requests = queue.Queue(), dictate.KeyChanges()
@@ -8903,13 +8904,13 @@ def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, set
                 return False
             if server and (3, ord(letter)) in (dictate.combo(server.settings["press"]), dictate.combo(server.settings["hold"])):
                 return False
-            return u.RegisterHotKey(None, number, 0x4003, ord(letter))
-        first = server.settings[setting] if server else ""
+            return u.RegisterHotKey(None, number, 0x4007 if shift else 0x4003, ord(letter))
+        first = server.settings[setting] if server and setting else ""
         choices = (first, *keys) if re.fullmatch("[A-Z]", first) else keys
         number = 1
-        other = server.settings["typekey" if setting == "callkey" else "callkey"] if server else ""  # leave the other saved shortcut free for a retry
+        other = server.settings["typekey" if setting == "callkey" else "callkey"] if server and setting else ""  # leave the other saved shortcut free for a retry
         current = next((k for k in dict.fromkeys(choices) if k != other and take(k, number)), "")
-        result.put("Ctrl + Alt + " + current if current else "")
+        result.put("Ctrl + Alt + " + "Shift + " * shift + current if current else "")
         def switch(letter):
             nonlocal current, number
             if current != letter and take(letter, 3 - number):     # only give the old one back once we have the new one
@@ -8930,7 +8931,7 @@ def hotkey(pressed, *keys, talk=lambda down, held=False: False, server=None, set
                 talk(False, time.perf_counter() - since > .3)
     thread = threading.Thread(target=loop, daemon=True)
     thread.start()
-    if server:
+    if server and setting:
         server.rekey[setting] = change
     return result.get(timeout=5)
 
@@ -9053,6 +9054,12 @@ def main(server=None, data=DATA, more=(), ready=None):
                     server.push(t="shell", do="front", **server.goes_back())
             elif what == "write":
                 native.u.SetForegroundWindow(hwnd)
+            if what in ("agents", "agentsin"):          # the board beside the bar. Only the second one takes the keyboard there, and it goes back to where he was
+                if board := getattr(getattr(getattr(server.session, "host", None), "addons", {}).get("agents"), "board", None):
+                    if what == "agentsin":
+                        server.push(t="shell", do="front", **server.goes_back())
+                    threading.Thread(target=board.key, args=(what == "agentsin",), daemon=True).start()
+                return
             server.push(t=what)
         access.Watch(server.push, lambda: server.session and (server.session.state == "live" or server.session.dictation.on or server.session.wake.listens()), server.closed).start()
         if not test and not VOICE_COMPANION:

@@ -6,6 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from agentdesk import job_name
 import deeds
 import pc
 import projectrun
@@ -148,7 +149,7 @@ def join(pack, ready, approve, stopped, record):
             merged = read(root, 'merge-tree', '--write-tree', parent, head)
         except deeds.Clash:
             record(job, 'clash', '')
-            return f'I stopped at agent {n} because its branch clashes with the changes already joined.'
+            return f'{job_name(n, job)}: its branch clashes with the changes already joined.'
         sha = read(root, 'commit-tree', merged.splitlines()[0], '-p', parent, '-p', head, '-m', f'Join agent {n}')
         trial = tree(pack, 'test-' + sha[:12])
         if stopped() or os.path.lexists(trial):
@@ -158,7 +159,7 @@ def join(pack, ready, approve, stopped, record):
             raise pc.Trouble('The test command changed or you stopped me; I did not run it.')
         if not passed(trial, command, stopped):
             record(job, 'red', '')
-            return f'I stopped at agent {n} because its tests failed; its changes stayed out of {name}.'
+            return f'{job_name(n, job)}: its tests failed, so I left its changes out.'
         if (stopped() or read(trial, 'rev-parse', 'HEAD') != sha or read(trial, 'diff', '--name-only', 'HEAD', '--')
                 or f'branch {ref}' in read(root, 'worktree', 'list', '--porcelain').splitlines() or stopped()):
             raise pc.Trouble(f'I stopped before joining agent {n}; the test copy or target changed.')

@@ -49,12 +49,13 @@ def check_app():
         else:
             permissions = [node for node in access if node.tag == "uses-permission"]
             queries = root.findall("queries")
-            if (len(access) != 2 or len(permissions) != 1 or len(queries) != 1
-                    or permissions[0].attrib != {a + "name": "com.android.alarm.permission.SET_ALARM"}
+            expected = {"com.android.alarm.permission.SET_ALARM", "android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"}
+            if (len(access) != 4 or len(permissions) != 3 or len(queries) != 1
+                    or {node.get(a + "name") for node in permissions if len(node.attrib) == 1} != expected
                     or [child.tag for child in queries[0]] != ["intent"]
                     or sorted((child.tag, child.get(a + "name")) for child in queries[0][0]) != [
                         ("action", "android.intent.action.MAIN"), ("category", "android.intent.category.LAUNCHER")]):
-                problems.append("debug needs only Clock access and launcher app names")
+                problems.append("debug needs only Clock, launcher names, Internet and posting notices")
         if (app is None or app.get(a + "allowBackup") != "false" or app.get(a + "fullBackupContent") != "false"
                 or app.get(a + "dataExtractionRules") != "@xml/no_backup" or app.get(a + "usesCleartextTraffic") != "false"):
             problems.append(f"{variant} changed its backup or network settings")
@@ -63,8 +64,14 @@ def check_app():
             problems.append("release is debuggable or test-only")
         entries = [(n.tag, n.get(a + "name"), n.get(a + "exported")) for n in app
                    if n.tag in ("activity", "activity-alias", "service", "receiver", "provider")]
-        if entries != [("activity", "io.github.gibilator.terppilot.MainActivity", "true")]:
-            problems.append(f"{variant} must contain only the launcher activity")
+        components = [("activity", "io.github.gibilator.terppilot.MainActivity", "true")]
+        if variant == "debug":
+            components.append(("service", "io.github.gibilator.terppilot.AgentNotice", "false"))
+            service = app.find("service")
+            if service is None or service.get(a + "permission") != "android.permission.BIND_JOB_SERVICE" or len(service):
+                problems.append("debug agent notice must be a private Android job")
+        if sorted(entries) != components:
+            problems.append(f"{variant} has unexpected components")
         filters = app.findall("activity/intent-filter")
         if len(filters) != 1 or {(item.tag, item.get(a + "name")) for item in filters[0]} != {
             ("action", "android.intent.action.MAIN"), ("category", "android.intent.category.LAUNCHER")

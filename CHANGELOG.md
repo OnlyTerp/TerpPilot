@@ -48,6 +48,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Fill a form from a document or from last time.** Check the source beside each value, answer the missing fields together and review before submitting. “Turn on form memory” keeps values on this PC only after your yes. “Forget my saved forms” deletes them.
 - **Ask for it in any words.** An error in your code, your week, your list of agents, a change to review or the invoices you marked: what no short command understands, the model you use now knows how to do. It asks one short question if a word is missing, and what asked first still asks first. Try this: "What did my apps cost me in November?" or "Get my afternoon off, I'm not feeling great."
 - **No made-up prices.** Prices, rates, scores and versions come from the page in front, from what you read earlier or from a search. If none has it, it says so and leaves the search open. In English for now. Try this with a page about Bitcoin open: "What would half a bitcoin cost me with a one percent fee?"
+- **Test your own game.** Open a small offline Godot or browser game in its editor. TerpPilot tries the controls, plays the recording again and shows what went wrong twice. Try this: “Play my game and tell me what's broken.” Then: “Show the playtest.” [What it can test](docs/CODING.md#test-your-own-game)
+- **See all your agents at a glance.** A small board beside the bar: first the one that waits for you, with a line to answer it, then what failed, who works and since when, and what is done. Every number says who counted it. It does not take the keyboard from your game or editor, stays on the screen you pull it to and goes when nobody works any more. Try this: "Show me my agents." Or press Ctrl+Alt+A
+- **Check your agents from Android.** See who finished, what failed and who needs you. Answer an ordinary question in your own words or ask an agent to stop. Permissions stay on the PC. Try this: "PC agents" in the Android preview. [Pair with your PC](docs/PHONE.md#pc-agents-in-the-android-preview)
+- **One name per job on the board, phone and by voice.** When an agent asks an ordinary question, try this: "Tell agent one to use thirty minutes." Check the message before it goes. Back in the project, ask "What happened?" to hear what still needs you. Permissions stay in the app.
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
 
 ### Fixed
@@ -68,6 +72,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - In VS Code it can follow File → Open Folder or press a shortcut in two parts, like Ctrl+K Ctrl+O. It stops if you change windows in between.
 - A name still finds the file when you guessed the wrong kind. It tells you what it found instead of opening it. Try this: "Find the parents list document" when the list is a CSV spreadsheet.
 - A name or folder you give as an answer to a question stays out of web searches, and the job goes on with it.
+- The board with your agents was tried with stand-ins for Codex, Claude and the others, not yet with real ones at work. Its words are English only.
 
 ### Known gaps
 

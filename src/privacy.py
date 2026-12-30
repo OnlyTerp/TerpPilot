@@ -37,12 +37,13 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
 FILES.append(("weather.json", "your town, for the weather", True))
 FILES.append(("scratch", "scripts it wrote for a longer job", True))
-FILES.append(("playtest", "backups of single files and projects from before a fix, and which agent and command you chose", True))  # includes job-source-*
+FILES.append(("playtest", "local playtest pictures, inputs and errors, backups of single files and projects from before a fix, and which agent and command you chose", True))  # includes job-source-*
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
 FILES.append(("habits.new", "an unfinished save of your routines", True))
 FILES.append(("phones.json", "which phones you paired", True))
+FILES.append(("phonecrew.json", "which agent replies or stops your phone already requested, as fingerprints", True))
 FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]

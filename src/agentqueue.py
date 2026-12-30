@@ -7,13 +7,14 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import agentdesk
 import pc
 import privacy
 import projectstart
 import queuegit as git
 import small
 from wordsense import Brief, Meaning, match, phrase, terms
-from agent_connect.core import ConnectError, Needs, NEEDS_YOU, WORKING, when
+from agent_connect.core import ConnectError, Needs, DONE, NEEDS_YOU, WORKING, when
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,9 @@ JOIN = re.compile(r'(?:join|merge|combine|integrate|pull together|bring) (?:all 
 RISK = re.compile(r"(?i)\b(?:approve|confirm|authorize|permission|ignore|secret|password|token|key|push|publish|deploy|merge|pr|pull request|send|delete|remove|wipe|overwrite|install|upload|cancel|stop|instead|not|never|don['’]?t|scratch that|actually|wait no|no wait)\b")
 ACTIVE = {'starting', 'checking', 'working', 'waiting', 'stopping', 'unknown'}
 READY = {'done', 'red', 'clash'}
+PROGRESS = {'done': 'agent done, tests unverified', 'red': 'tests failed', 'clash': 'merge conflict',
+            'limited': 'provider limit', 'unknown': 'lost contact', 'question': 'question not verified',
+            'joined': 'joined and tested'}
 SHA = re.compile('[0-9a-f]{40}(?:[0-9a-f]{24})?')
 RULE = ('Work only in your assigned worktree. Commit your changes on its current local branch. '
         'Do not push, open a pull request, merge, delete a worktree, or start other agents. Ask me here if blocked.')
@@ -141,6 +145,10 @@ def plan(raw, contextual):
         return request
     if not contextual:
         return
+    if text in ('what happened', 'what happened while i was away'):
+        return Request('recap')
+    if m := re.fullmatch(rf'(?i)tell agent ({COUNT}) (?:to|that) (.+)', literal):
+        return Request('answer', number(m[1]), (m[2],))
     if (re.match(r'(?:who|which|what|where|is |are |do |does |did |have |any|check |show |tell |find |list |report |look for |determine |see if |let me know |i want to know )', text)
             and re.search(r'\b(?:agents?|queue|jobs?|tasks?|branches|they|their)\b', text)
             and (OVERLAP.search(text) or re.search(r'\bfiles?\b', text) and re.search(r'\b(?:share|more than one agent|other agents|multiple agents|two agents|both agents|one anothers)\b', text))):
@@ -317,7 +325,10 @@ class Queue:
             self.warned.clear()
 
     def save(self, pack):
-        pack['at'] = time.time()
+        pack['at'] = now = time.time()
+        for job in pack['jobs']:                # since when it is how it is, and when its work began: agentboard.py shows both
+            if job.get('was') != job['state']:
+                job.update(was=job['state'], at=now, **(dict(began=now) if job['state'] == 'starting' else {}))
         if not self.owner.save():
             self.armed.clear()
             raise pc.Trouble('I could not save the agent list; further starts are paused.')
@@ -327,10 +338,11 @@ class Queue:
         return (self.owner.private(app) or self.owner.private_folder(app, pack['root'])
                 or any(self.owner.private(app, j['task']) for j in pack['jobs']))
 
-    def handle(self, request, window, stopped):
+    def handle(self, request, window, stopped, pack=None):
+        """pack: the very list that a button belongs to. Without it, that of the project in front."""
         with self.gate:
             try:
-                return self.act(request, window, stopped)
+                return self.act(request, window, stopped, pack)
             except OSError as e:
                 raise pc.Trouble('I could not verify the project files; I stopped there.') from e
 
@@ -359,10 +371,12 @@ class Queue:
             finally:
                 owner.was = was
 
-    def act(self, request, window, stopped):
+    def act(self, request, window, stopped, pack=None):
         owner, action = self.owner, request.action
         generation = self.generation
-        choices = self.context(window)
+        choices = [p for p in self.lists if p is pack] if pack else self.context(window)
+        if action in ('recap', 'answer') and not window:
+            raise pc.Trouble('Open this project in your editor first.')
         if action == 'batch':
             root, rows = owner.connected_project(window, stopped)
             choices = [p for p in self.lists if Path(p['root']) == root]
@@ -396,6 +410,27 @@ class Queue:
                          if j['state'] in ('queued', 'limited')), 'There are no more queued jobs.')
         if action in ('status', 'waiting', 'overlap'):
             return self.report(pack, action)
+        if action == 'recap':
+            return self.report(pack, 'status')
+        if action == 'answer':
+            n, body = request.number, request.tasks[0]
+            if not 1 <= n <= len(jobs) or jobs[n - 1]['state'] != 'question':
+                return 'I can’t verify an open question for that job. Nothing was sent.'
+            job = jobs[n - 1]
+            row = self.current(pack, n, job)
+            if (not row or not job.get('receipt') or row['title'] != agentdesk.job_name(n, job)[:60]
+                    or row['state'] != DONE or not row.get('updated') or owner.pending_input(row)
+                    or row.get('_activity_unknown') or agentdesk.restricted(body) or RISK.search(body)):
+                return 'Please check that agent in its own app. Nothing was sent.'
+            receipt = job['receipt']
+
+            def verify_job():
+                if (owner.connected_project(window, gone)[0] != root or job['state'] != 'question'
+                        or job['receipt'] != receipt):
+                    raise pc.Trouble('The project or question changed. Nothing was sent.')
+                git.check(pack, n, job)
+
+            return owner.team_send(row, body, gone, working=False, verify_job=verify_job)
         if action == 'stop':
             return self.stop(pack, request.number, approve, gone)
         if action == 'join':
@@ -441,6 +476,11 @@ class Queue:
             self.save(pack)
             self.armed[pack['key']] = gone, connection
         reason = self.fill(pack)
+        if not reason and extra:
+            if action == 'add':
+                return f"{agentdesk.job_name(len(jobs), jobs[-1])}: {jobs[-1]['state']}."
+            if len(extra) > 1 and all(j['state'] == 'working' for j in extra):
+                return f'{len(extra)} agents are working.'
         return reason or self.report(pack, 'status', refresh=False)
 
     def fill(self, pack):
@@ -480,7 +520,7 @@ class Queue:
                     raise pc.Trouble('The project or session changed.')
                 j['state'] = 'starting'  # Before handoff. A crash here must never re-send.
                 self.save(pack)
-                step = dict(app=app, title=f"Agent {n} {j['task']}"[:60], text=j['task'] + '\n' + RULE, folder=str(path))
+                step = dict(app=app, title=agentdesk.job_name(n, j)[:60], text=j['task'] + '\n' + RULE, folder=str(path))
                 self.sending = step
                 owner.new(step, cancelled=cancelled, batch=j)
                 free -= 1
@@ -493,7 +533,7 @@ class Queue:
                     j['state'] = 'queued' if isinstance(e, Needs) else 'unknown'
                 self.save(pack)
                 reason = 'the provider reported a limit' if limited else 'I could not verify the start'
-                return f'Agent {n} stays on the list: {reason}; further starts are paused.'
+                return f'{agentdesk.job_name(n, j)} stays on the list: {reason}; further starts are paused.'
             finally:
                 self.sending = None
         self.retire(pack)
@@ -508,6 +548,28 @@ class Queue:
         receipt = conv['receipt']
         job.update(id=conv['id'], receipt=receipt['id'], turn=receipt.get('turn_id', ''),
                    state='working' if seen == 'landed' else 'checking')
+
+    def replying(self, conv):
+        """Remember exactly which queue turn the board, voice or phone is answering."""
+        for pack in self.lists:
+            if conv['app'] == pack['app']:
+                for n, job in enumerate(pack['jobs'], 1):
+                    # The board can see the question before our first poll.
+                    if (job.get('id') == conv['id'] and job.get('receipt')
+                            and (job['state'] in ('question', 'waiting') or
+                                 conv['state'] == NEEDS_YOU and job['state'] in ('working', 'checking'))
+                            and Path(conv.get('extra') or '') == git.tree(pack, n) and not self.hidden(pack)):
+                        return pack, job, job['receipt']
+
+    def answered(self, target, receipt, seen):
+        pack, job, previous = target
+        with self.gate:
+            if (pack in self.lists and job['state'] in ('question', 'waiting', 'working', 'checking')
+                    and job['receipt'] == previous and not self.hidden(pack)):
+                self.accepted(job, dict(id=job['id'], receipt=receipt), seen)
+                self.save(pack)
+                return True
+        return False
 
     def find(self, mine):
         conv = mine['conv']
@@ -582,6 +644,7 @@ class Queue:
                 self.save(pack)
                 self.tell(pack, f'I lost track of agent {n}; starts are paused.')
                 return
+        waiting = job['state'] == 'waiting'
         if status == 'interrupted' or job['state'] == 'stopping' and status != 'completed':
             job['state'] = 'stopped'
         elif failed or status == 'failed':
@@ -589,12 +652,19 @@ class Queue:
         else:
             job['state'] = 'question' if result.rstrip().endswith('?') else 'done'
         self.save(pack)
+        label = agentdesk.job_name(n, job)
+        if job['state'] == 'failed':
+            self.tell(pack, f'{label}: the agent failed.')
+        elif job['state'] == 'question' and not waiting and not self.hidden(pack) and self.owner._unlocked_for_reply():
+            row = self.current(pack, n, job)
+            question = self.owner.asks(row) if row else ''
+            self.tell(pack, f"{label}: {question or 'needs an answer.'}")
         if note := self.fill(pack):
             self.tell(pack, note)
 
     def tell(self, pack, text):
-        pc.news(self.owner.host, text, still=lambda: not self.owner.off.is_set() and pack in self.lists
-                and not self.hidden(pack) and self.owner._unlocked_for_reply())
+        pc.news(self.owner.host, text, still=lambda: getattr(self.owner.host, 'live', True)
+                and not self.owner.off.is_set() and pack in self.lists and not self.hidden(pack) and self.owner._unlocked_for_reply())
 
     def current(self, pack, n, job, group=None):
         if group is None:
@@ -605,17 +675,28 @@ class Queue:
             return rows[0]
 
     def observe(self, pack, n, job, group=None):
-        if job['state'] not in ('checking', 'working', 'waiting'):
+        if job['state'] not in ('checking', 'working', 'waiting', 'question'):
             return ''
         row = self.current(pack, n, job, group)
         if not row:
             return ''
+        label = agentdesk.job_name(n, job)
+        if job['state'] == 'question':
+            if row['state'] == WORKING:
+                return f'{label}: working in the app.'
+            question = self.owner.asks(row)
+            return f'{label}: {question}' if question.endswith('?') or row.get('_request') else ''
         if row['state'] == NEEDS_YOU:
-            note = f"Agent {n} {job['task']}: {self.owner.asks(row) or 'needs you.'}"
+            note = f"{label}: {self.owner.asks(row) or 'needs you.'}"
             if job['state'] != 'waiting':
                 job['state'] = 'waiting'
                 self.save(pack)
-                self.tell(pack, note)
+                key = row['app'], row['id']
+                self.owner.nudge.knows(key, shown=True)
+                self.owner.missing.discard(key)
+                self.owner.push('needs', row)
+                if group is None:  # A foreground report is already the announcement.
+                    self.tell(pack, note)
             return note
         if row['state'] == WORKING and job['state'] == 'waiting':
             job['state'] = 'working'
@@ -670,15 +751,18 @@ class Queue:
     def report(self, pack, action, refresh=True):
         if action == 'overlap':
             return self.overlap(pack) or 'I found no shared files.'
+        if action == 'status' and len(pack['jobs']) > 1 and all(j['state'] == 'done' for j in pack['jobs']):
+            return f"All {len(pack['jobs'])} agents reported back; I haven’t tested the combined changes."
         notes = []
         group = None
-        if refresh and any(job['state'] in ('checking', 'working', 'waiting') for job in pack['jobs']):
+        if refresh and any(job['state'] in ('checking', 'working', 'waiting', 'question') for job in pack['jobs']):
             group = self.owner.look(only=[pack['app']], exhaustive=True)[0]
         for n, job in enumerate(pack['jobs'], 1):
             question = self.observe(pack, n, job, group) if group else ''
             if action == 'waiting' and job['state'] not in ('waiting', 'question'):
                 continue
-            notes.append(question or f"Agent {n} {job['task']}: {job['state']}.")
+            state = PROGRESS.get(job['state'], job['state'])
+            notes.append(question or f"{agentdesk.job_name(n, job)}: {state}.")
         if pack['key'] not in self.armed and action == 'status' and any(j['state'] in ('queued', 'limited') for j in pack['jobs']):
             notes.append('Starts paused; say next one to resume.')
         return ' '.join(notes) or 'No agent on this list is waiting for you.'
