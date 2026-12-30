@@ -100,6 +100,7 @@ TESTS.append("staysin_test.py")
 TESTS.append("shell_test.py")
 TESTS.append("trail_test.py"); STRICT.add("trail")
 TESTS.append("filework_test.py")
+TESTS.append("file_arrival_test.py")
 TESTS.append("answersdeep_test.py")
 TESTS.append("stepback_test.py")
 # Each kit cold load is still a fresh process. The routing comparison has no speed limit.

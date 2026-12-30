@@ -161,6 +161,15 @@ def folder_jobs():
                         check("undo restored the same files", all(p.read_text() == p.name for p in files))
             choose(3, 1)
             album = root / "Album"; album.mkdir()
+            s.files.places["desktop"] = [album]    # stands in for a redirected Desktop
+            namesake = root / "Desktop"; namesake.mkdir()
+            step = request("Copy the selected file to my desktop")
+            check("the active tab supplies the source, not the destination", step and not asked
+                  and [p.name for p in album.iterdir()] == [files[0].name] and (album / files[0].name).read_bytes() == files[0].read_bytes()
+                  and not list(namesake.iterdir()) and len(list(root.glob("Teal*"))) == len(files), asked)
+            (album / files[0].name).unlink(missing_ok=True)
+            namesake.rmdir()
+            del s.files.places["desktop"]
             more = [root / x for x in ("lamp.jpg", "Boat.PNG", "setup-old.exe", "invoice-acme.txt", "invoice-bolt.txt")]
             for p in more:
                 p.write_text(p.name)

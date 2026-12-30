@@ -31,6 +31,7 @@ import borrow
 import carry
 import disguise
 import envelope
+import fileproof
 import gaming
 import monitors
 import knobs
@@ -392,6 +393,23 @@ class Clip:
                 if has(self.FILES):
                     return "files", "\n".join(x for x in self.raw(self.FILES)[20:].decode("utf-16-le", "replace").split("\0") if x)
                 return ("picture" if has(self.DIB) else "nothing"), ""
+            finally:
+                u.CloseClipboard()
+
+    def file_action(self):
+        """Explorer marks Cut with DROPEFFECT_MOVE; a plain list of paths means Copy."""
+        with self.lock:
+            self.open()
+            try:
+                effect = u.RegisterClipboardFormatW("Preferred DropEffect")
+                if not u.IsClipboardFormatAvailable(effect):
+                    return "copy"
+                flags = int.from_bytes(self.raw(effect)[:4], "little")
+                if flags & 1:
+                    return "copy"
+                if flags & 2:
+                    return "move"
+                raise Trouble("I cannot tell whether to copy or move the files.")
             finally:
                 u.CloseClipboard()
 
@@ -837,13 +855,14 @@ def said_like(name):
 
 class ExplorerFiles(dict):
     """Only a direct request can supply names. Never trust paths from a planner."""
-    def __init__(self, h, what, to="", *, create=False):
+    def __init__(self, h, what, to="", *, create=False, how="", source=None):
         super().__init__(do="sys", act="explorer")
         self.h, self.what, self.to = h, what, to
         self.create, self.here = create, ""
+        self.how, self.source = how, source
 
     @classmethod
-    def request(cls, h, raw):
+    def request(cls, h, raw, files=None):
         prefix = r"(?i)(?:please |can you |could you )?"
         source = r'(?:the files? )?([^/\\:?!*<>|]{1,400}?)'
         if m := re.fullmatch(prefix + r'(?:make|create) (?:a )?(?:new )?folder (?:(?:in here|here|in this folder) )?'
@@ -854,9 +873,24 @@ class ExplorerFiles(dict):
                 return cls(h, name, create=True)
         if m := re.fullmatch(prefix + r"(?:delete|recycle) " + source + r"\.?", raw.strip()):
             return cls(h, m[1])
-        if m := re.fullmatch(prefix + r"move " + source + r' (?:in)?to (?:the )?([^?!*<>|]{1,240}?)\.?', raw.strip()):
-            if to := m[2].strip('" '):
-                return cls(h, m[1], to)
+        order = fileproof.request(raw)
+        if not order or order.how not in ("copy", "move") or not order.to or re.search(r'[?!*<>|\x00-\x1f]', order.to):
+            return None
+        what, place = order.what, None
+        if m := re.fullmatch(rf'(?i)(.+?) from (?:my |the )?({fileproof.USUAL})(?: folder)?', what):
+            if not files or not files.places.get(m[2].casefold()):
+                return None
+            what, place = m[1], files.places[m[2].casefold()][0]
+            if not place.is_dir():
+                return None
+        elif re.match(r'(?i)^"?[a-z]:[\\/]', what):
+            path = Path(what.strip('"'))
+            if '..' in path.parts or not path.name or not path.is_file():
+                return None
+            what, place = path.name, path.parent
+        if re.search(r'[/\\:?!*<>|\x00-\x1f]', what) or not h and not place:
+            return None
+        return cls(h, what, order.to, how=order.how, source=place)
 
     KIND = {"picture": KINDS["picture"], "photo": KINDS["picture"], "image": KINDS["picture"], "video": KINDS["video"], "pdf": KINDS["pdf"], "spreadsheet": KINDS["spreadsheet"], "text file": {"txt"}, "zip file": {"zip"}}
     SEVERAL = re.compile(rf"(?i)(?:all |every one )?(?:of )?(?:the |my |these |those )?({'|'.join(KIND)})s(?: (?:in here|here|in this folder))?")
@@ -879,9 +913,16 @@ class ExplorerFiles(dict):
 
     def resolve(self):
         selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
-        folder, paths = carry.shows(self.h, "", selection=bool(selected))
+        if self.to and self.what.casefold() in ("it", "that", "that file"):
+            selected = True
+        if self.source is not None:
+            if selected:
+                raise pc.Unmatched("Please name the file in that folder.")
+            folder, paths = str(self.source), []
+        else:
+            folder, paths = carry.shows(self.h, "", selection=bool(selected))
         if (not folder or folder.startswith("\\\\") or not os.path.isdir(folder) or "$recycle.bin" in folder.casefold()
-                or not u.IsWindowEnabled(H(self.h)) or carry.renaming(self.h)):
+                or self.source is None and (not u.IsWindowEnabled(H(self.h)) or carry.renaming(self.h))):
             raise Trouble("Open the folder with the files first, and finish any rename.")
         if not selected:
             # A hidden extension is fine only if there is a single match.
@@ -1446,10 +1487,34 @@ def poured(a, b, stopped):
             why = 1235 if stopped() else c.get_last_error()
             raise Trouble("stopped; the original is untouched") if why == 1235 else Trouble("there is not enough room for it there") if why in (39, 112) else c.WinError(why)
         # CopyFileEx finishes the timestamps after its last progress callback.
-        return copy_stamp(held) if held.value else None
+        receipt = copy_stamp(held) if held.value else None
+        actual = final_path(held) if receipt else ""
     finally:
         if held.value:
             k.CloseHandle(held)
+    if actual and final_name(actual) != final_name(b):
+        # Only the destination handle identifies our copy. Never guess from
+        # suffixes, timestamps, an Explorer selection or even matching bytes.
+        if discard_duplicate(a, actual, copy_identity(a, existing=True), receipt):
+            raise Trouble("The copy landed in the wrong place, so I took it back.")
+        raise Trouble("The copy landed in the wrong place and I could not safely take it back.")
+    return receipt
+
+
+def final_name(path):
+    value = os.path.normcase(os.path.realpath(path))
+    if value.startswith("\\\\?\\unc\\"):
+        return "\\\\" + value[8:]
+    return value.removeprefix("\\\\?\\")
+
+
+def final_path(handle):
+    path = c.create_unicode_buffer(512)
+    n = k.GetFinalPathNameByHandleW(handle, path, len(path), 0)
+    if n >= len(path):
+        path = c.create_unicode_buffer(n)
+        n = k.GetFinalPathNameByHandleW(handle, path, len(path), 0)
+    return path.value if 0 < n < len(path) else ""
 
 
 def hydrated_file(h, attributes):
@@ -1758,11 +1823,10 @@ def identical_files(source, target, stopped, held):
         return False
 
     def opened(h, name):
-        path = c.create_unicode_buffer(32768)
-        if not 0 < k.GetFinalPathNameByHandleW(h, path, len(path), 0) < len(path):
+        if not (path := final_path(h)):
             return None
         # Share the primary handle's delete access, but deny writes.
-        stream = k.CreateFileW(path.value + name, 0x81, 5, None, 3, 0x02200000, None)
+        stream = k.CreateFileW(path + name, 0x81, 5, None, 3, 0x02200000, None)
         if stream == P(-1).value:
             return None
         held.callback(k.CloseHandle, stream)
@@ -2269,7 +2333,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     {"do":"sys","act":"desktop"}  hide all windows. "undo" puts them back. {"do":"sys","act":"top","to":"on"} or "off": a window stays in front. {"do":"sys","act":"space","to":"next"} previous or new: virtual desktops
     {"do":"sys","act":"copy"}  the selected text, "id":5 or "text":"...". "paste" goes where the cursor is; "n":2 is what was copied before. "clipboard": what is copied, "read": the selected text or "id"; "aloud":true speaks it
     {"do":"sys","act":"find","kind":"video","words":"...","in":"downloads","when":"last night"}  his files, newest first; every part optional. "words": from the name or text. "open":true opens the first
-    {"do":"sys","act":"file","n":1,"how":"open"}  a found file, or [1,2], or "all": open ("with":"VLC"), show, copy, rename, move, unzip, delete; "to" is the new name or folder; many: "to":"Trip {n}". "swap":["old part","new part"] instead of "to" changes a part of the names
+    {"do":"sys","act":"file","n":1,"how":"open"}  found file, [1,2] or "all": open ("with":"VLC"), show, unzip, delete, rename ("to":"Trip {n}" or "swap":["old","new"]); copy/move to a folder: find then file with "to", not clipboard or drag
     {"do":"sys","act":"tidy","in":"downloads"}  sorts a folder by kind, or "by":"month"; it asks him itself. "bin":false keeps everything
     {"do":"sys","act":"put back"}  undoes the last file change
     {"do":"sys","act":"layout","name":"streaming","to":"use"}  window layouts: use, save, forget
@@ -2375,6 +2439,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
     def told(self, s):
         act, to = s.get("act"), str(s.get("to") if s.get("to") is not None else "")
+        if act == "file" and s.get("n") == "all" and to and s.get("how") in ("copy", "move"):
+            count = len(self.whole())
+            if count > len(self.found):
+                verb = "Copied" if s["how"] == "copy" else "Moved"
+                return f"{verb} all {count} to {to} ({len(self.found)} were named)"
         proper = lambda x: SPELT.get(str(x).casefold()) or " ".join(y[:1].upper() + y[1:] for y in str(x).split())
         app = proper(s.get("app") or "")
         return dict(snap=f"Put {app or 'the window'} {'in the centre' if to in ('centre', 'center', 'middle') else 'on the ' + to}", arrange=f"Put {listed(proper(x) for x in s.get('apps') or [])} side by side", desktop="Cleared the desktop", undo="Put the windows back",
@@ -2778,6 +2847,32 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return text[:6000]
         self.host.say(text[:3000])
 
+    def paste_files(self, step, window, paths):
+        """File paste in Explorer. The selected sidebar item is not the active tab's folder."""
+        order = fileproof.ordered(self.host)
+        h = window.at["window_id"]
+        if not order or not order.to or order.how not in ("paste", "copy", "move"):
+            raise Trouble("Please name the destination folder for these files.")
+        folder = fileproof.destination(self.files, order.to)
+        def ready():
+            here = carry.shows(h, "")[0]
+            return here and Path(here) == folder and u.GetForegroundWindow() == h and u.IsWindowEnabled(H(h)) and not carry.renaming(h)
+        if not ready():
+            raise Trouble("The requested folder is not open in front. Nothing was pasted.")
+        if order.how != "paste":
+            raise Trouble("Use sys find and file with the named destination, not the clipboard.")
+        if not paths or any(not Path(p).is_absolute() or p.startswith("\\\\") or not os.path.isfile(p) or words.shown(p) != p for p in paths):
+            raise Trouble("I cannot verify the files on the clipboard.")
+        # The clipboard is not an instruction to move or copy anything.
+        # Name the complete set on a card, then check both sides again.
+        before = [move_identity(p) for p in paths]
+        how = self.clip.file_action()
+        self.file_plan(f"{how.capitalize()} to {folder}", paths, "pasted")
+        if (door.left() or self.clip.look() != ("files", "\n".join(paths)) or self.clip.file_action() != how
+                or any(move_identity(p) != was for p, was in zip(paths, before)) or not ready()):
+            raise Trouble("The files or the open folder changed. Nothing was pasted.")
+        self.transfer(step, paths, how, order.to, folder, paste=True)
+
     def do_paste(self, step, window):
         if window is None:
             raise Trouble("there is no window in front to paste into")
@@ -2790,6 +2885,14 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             kind, text = "text", past[n - 1]
         if kind == "nothing":
             raise Trouble("the clipboard is empty")
+        if (getattr(window, "app", "").casefold() == "explorer.exe" and (order := fileproof.ordered(self.host))
+                and order.to and order.how in ("copy", "move", "paste")):
+            if kind == "files":
+                if native.kind(window.at["window_id"]) != "CabinetWClass":
+                    raise Trouble("Open the destination folder in Explorer first.")
+                return self.paste_files(step, window, text.splitlines())
+            if kind == "private" or u.IsClipboardFormatAvailable(Clip.FILES) or order.how in ("copy", "move"):
+                raise Trouble("I cannot verify the files on the clipboard.")
         web, L = hasattr(window, "tap"), self.host.terppilot
         row = window.rows.get(step["id"]) if step.get("id") is not None else window.read().cursor() if web else None
         if web and row is None:
@@ -3097,8 +3200,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Declined("the user said no, so nothing was changed")
 
     def do_explorer(self, step, window):
-        if (not isinstance(step, ExplorerFiles) or not window or window.at["window_id"] != step.h
-                or native.kind(step.h) != "CabinetWClass" or getattr(getattr(self.host, "terppilot", None), "guest", False)):
+        if (not isinstance(step, ExplorerFiles) or getattr(getattr(self.host, "terppilot", None), "guest", False)
+                or (step.source is None and (not window or window.at["window_id"] != step.h or native.kind(step.h) != "CabinetWClass"))):
             raise Trouble("I need a direct request in the open folder.")
         if step.create:
             request = ExplorerFiles.request(step.h, getattr(self.host, "order", "") or "")
@@ -3129,34 +3232,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return f"I made {step.what}, but I couldn't select it."
             return f"Created {step.what} and selected it."
         if step.to:
-            # A model, a filename or a previous turn cannot authorize a move.
-            request = ExplorerFiles.request(step.h, getattr(self.host, "order", "") or "")
-            if not request or (request.what, request.to) != (step.what, step.to):
-                raise Trouble("Please say which files to move and where in one request.")
+            # A model, a filename or a previous turn cannot authorize a transfer.
+            request = ExplorerFiles.request(step.h, (getattr(self.host, "order", "") or "").partition(" user: ")[0], self.files)
+            if not request or (request.how, request.what, request.to, request.source) != (step.how, step.what, step.to, step.source):
+                raise Trouble("Please say which files and where in one request.")
             paths = step.resolve()
             source = Path(paths[0]).parent
-            to = step.to.removesuffix(" folder")
-            if (not to or ".." in Path(to).parts or words.shown(to) != to or to.startswith(("\\", "/"))
-                    or Path(to).drive and not Path(to).is_absolute()):
+            if words.shown(step.to) != step.to:
                 raise pc.Unmatched("Please name the destination folder directly.")
-            folder = source / to
-            if not folder.is_dir():
-                choices = self.files.where(to)
-                if len(choices) != 1:
-                    raise pc.Unmatched("Which destination folder do you mean?")
-                folder = choices[0]
-            if (not folder.is_dir() or folder == source or folder.drive.casefold() != source.drive.casefold()
-                    or envelope.away(folder, self.host.order) or tidy.windows_own(folder)):
-                raise Trouble("Please choose a different local folder on the same drive.")
+            folder = fileproof.destination(self.files, step.to, source)
+            if not folder.is_dir() or tidy.windows_own(folder) or envelope.away(folder, self.host.order):
+                raise Trouble("Please choose a local folder of your own.")
             if set(step.resolve()) != set(paths):
                 raise Trouble("The files changed, so I left them alone.")
-            self.halt = False
-            with self.noting(step, "moved", verify_moves=True) as did:
-                for p in paths:
-                    if door.left() or self.halt:
-                        raise Trouble("Stopped moving files.")
-                    self.carry(p, str(folder / os.path.basename(p)), True, did)
-            return f"Moved {listed(os.path.basename(p) for p in paths)} to {folder.name}."
+            self.transfer(step, paths, step.how, step.to, folder)
+            return f"{'Copied' if step.how == 'copy' else 'Moved'} {listed(os.path.basename(p) for p in paths)} to {folder.name}."
         paths = step.resolve()
         self.delete_files(step, paths)
         return f"Moved {listed(os.path.basename(p) for p in paths)} to the Recycle Bin."
@@ -3209,16 +3299,36 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.fresh, names = self.fresh if made else time.time(), listed(os.path.basename(p) for p in paths)
         if how == "open":
             return self.open(paths[0], step.get("with"))
+        if how in ("copy", "move", "rename", "unzip"):
+            fileproof.check_source(self.host, self.files, how, paths)
         if how == "unzip":
+            order = fileproof.ordered(self.host)
+            where = to or (order.to if order and order.how == "unzip" else "")
+            folder = fileproof.destination(self.files, where, Path(paths[0]).parent) if where else None
+            if folder:
+                fileproof.check_folder(self.host, self.files, "unzip", folder, Path(paths[0]).parent)
+                if not folder.is_dir() or tidy.windows_own(folder) or envelope.away(folder, self.host.said or ""):
+                    raise Trouble("Please choose a local folder of your own for unpacking.")
+                if not (order and order.how == "unzip" and order.to) and not self.host.approve(f"Unpack {names} in {folder}"):
+                    raise Declined("the user said no, so I left it packed")
             self.halt = False
-            to, count = tidy.unzip(paths[0], lambda: self.halt)
+            members = {}
+            to, count = tidy.unzip(paths[0], lambda: self.halt, folder=folder or Path(paths[0]).parent, members=members)
+            fileproof.record(self.host, "unzip", [to], members=members)
             self.files.dirty |= {os.path.dirname(to), to}
             self.found, self.fresh = [to], time.time()          # "open it" is what came out of it, and not the zip
             return f"Unpacked {count} file{'s' * (count != 1)} into {os.path.basename(to)}."
         if how == "show":
             return self.show(paths[0])
         if how == "copy" and not to:
-            return self.clip.files(paths)
+            order = fileproof.ordered(self.host)
+            if not order or order.how != "copy" or not order.to:
+                return self.clip.files(paths)
+            # An exact name was checked against the chosen result above.
+            # Do not turn a planner's vague selection into a silent transfer.
+            if not order.filename():
+                raise Trouble('Use file with the requested destination in "to", not the clipboard.')
+            to = order.to
         if how == "delete":
             return self.delete_files(step, paths)
         if how == "rename" and (len(paths) > 1 or step.get("swap") or "{" in to):
@@ -3234,25 +3344,40 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble(f"{(raw or to)!r} cannot be a file name")
             self.allowed("rename", f"Rename {os.path.basename(old)} to {to}", stem, extension=end)
             self.halt = False
+            target = os.path.join(os.path.dirname(old), to)
             with self.noting(step, "renamed") as did:
-                self.carry(old, os.path.join(os.path.dirname(old), to), True, did)
+                self.carry(old, target, True, did)
+            fileproof.renamed(self.host, old, target)
             return None
         if how not in ("move", "copy"):
             raise Trouble(f"I cannot {how!r} a file")
+        folder = Path(os.path.normpath(self.files.where(to)[0]))
+        fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent)
+        self.transfer(step, paths, how, to, folder)
+
+    def transfer(self, step, paths, how, to, folder, *, paste=False):
+        """One path for found files and the files in a folder window, including replacement and Undo."""
         paths = list(dict.fromkeys(paths))  # a repeated selection is one transfer, too
+        names = listed(os.path.basename(p) for p in paths)
         called = [os.path.basename(p) for p in paths]
         there = collections.Counter(map(os.path.normcase, called))
         if twice := next((x for x in called if there[os.path.normcase(x)] > 1), None):         # each would ask to replace the one that has just arrived, as if that were an old file of his
             raise Trouble(f"{there[os.path.normcase(twice)]} of them are called {twice}, and only one can have that name there, so I left all of them where they are")
-        folder, made, path = self.files.where(to)[0], [], lambda x: str(x).replace("\\", "/").casefold()
-        folder = Path(os.path.normpath(folder))     # "documents/../../Public" is not in his documents
+        made, path = [], lambda x: str(x).replace("\\", "/").casefold()
+        if how == "move" and folder.is_dir() and any(os.path.samefile(folder, parent) for parent in {Path(p).parent for p in paths}):
+            raise Trouble("That file is already in the requested folder. I left it there.")
         out = ".." in re.split(r"[\\/]", to)
         usual = any(folder == p for ps in self.files.places.values() for p in ps)
-        if len(paths) > 8 or out or not usual and envelope.away(folder, self.host.said or "", [p for ps in self.files.places.values() for p in ps]) or not usual and tidy.windows_own(folder) and path(to) not in path(self.host.said or ""):         # more than he has seen in the list; or "windows" was a word of his and the folder is Windows' own
-            if not self.host.approve(f"{how.capitalize()} {f'{len(paths)} things' if len(paths) > 1 else whole(names, 200)} to {folder if out else folder.name or folder}", [os.path.basename(p) for p in paths]):
+        more = step.get("n") == "all" and len(paths) > len(self.found)
+        if len(paths) > 8 or out or not usual and envelope.away(folder, self.host.said or "", [p for ps in self.files.places.values() for p in ps]) or not usual and tidy.windows_own(folder) and path(to) not in path(self.host.said or ""):
+            group = f"{len(paths)} things" if len(paths) > 1 else whole(names, 200)
+            if more:
+                group += f" ({len(self.found)} were named)"
+            if not self.host.approve(f"{how.capitalize()} {group} to {folder if out else folder.name or folder}", called):
                 raise Declined("the user said no, so nothing was changed")
-        elif how == "move" or not usual:        # a copy in his own usual folders does no harm
-            self.allowed(how, f"{how.capitalize()} {whole(names, 200)} to {folder.name or folder}", to if re.match(r"[a-zA-Z]:", to) else re.split(r"[\\/]", to)[0])       # "documents/2026": a new folder in one he named
+        elif not paste and (how == "move" or not usual):        # paste already showed every path on its card
+            group = f"all {len(paths)} ({len(self.found)} were named): {whole(names, 200)}" if more else whole(names, 200)
+            self.allowed(how, f"{how.capitalize()} {group} to {folder.name or folder}", to if re.match(r"[a-zA-Z]:", to) else re.split(r"[\\/]", to)[0])       # "documents/2026": a new folder in one he named
         if not folder.is_dir():
             if not folder.parent.is_dir():
                 raise Trouble(f"there is no folder {to!r}")
@@ -3267,10 +3392,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         reserved = {os.path.normcase(str(folder / name)) for name in called} if how == "copy" and len(paths) > 1 else set()
         self.halt, new = False, {}
         try:
-            with self.noting(step, "moved", made) as did:
+            guarded = isinstance(step, ExplorerFiles) and how == "move" and folder.drive == Path(paths[0]).drive
+            with self.noting(step, "moved", made, verify_moves=guarded) as did:
                 for i, p in enumerate(paths):
                     try:
-                        if self.halt:
+                        if self.halt or door.left():
                             raise Trouble("stopped")
                         self.carry(p, str(folder / os.path.basename(p)), how == "move", did, new, **(dict(reserved=reserved) if reserved else {}))
                     except Trouble as e:
@@ -3278,6 +3404,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         finally:
             if new:
                 undo.made(self.host, list(new), "the copy" if len(new) == 1 else "the copies", was=new)
+        arrived = new if how == "copy" else (folder / name for name in called)
+        fileproof.record(self.host, "paste" if paste else how, arrived, paths if how == "move" else ())
 
     @contextlib.contextmanager
     def noting(self, step, what, made=(), plan=(), *, verify_moves=False, tidy_ids=None):
@@ -3310,6 +3438,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.file_plan(f"Rename {len(pairs)} file{'s' * (len(pairs) != 1)}", [*show, *extra], "renamed")
         if check:
             check()
+        before = {a: fileproof.stamp(a) for a, b in pairs}
         with self.noting(step, "renamed", tidy_ids=ids) as did:
             try:
                 tidy.rename(pairs)
@@ -3318,6 +3447,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 self.files.dirty |= {os.path.dirname(b) for _, b in pairs}
                 raise
             did += [["move", a, b] for a, b in pairs]
+        destinations = {Path(b) for _, b in pairs}
+        gone = [a for a in before if Path(a) not in destinations]
+        if any(fileproof.stamp(b)[:3] != before[a][:3] for a, b in pairs) or any(map(os.path.lexists, gone)):
+            raise Trouble("I could not verify all the renamed files. Check the folder.")
+        fileproof.record(self.host, "rename", destinations, gone)
         now = dict(pairs)
         self.every = [now.get(p, p) for p in self.whole()]
         self.found = self.every[:8]
@@ -3632,8 +3766,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 pass
         real, ours = lambda p: os.path.normcase(os.path.realpath(p)), False
         same = os.path.normcase(a) == os.path.normcase(b) or os.path.exists(b) and real(a) == real(b)       # the second: one of them is said through a short name or a linked folder
-        if same and not move:                   # it lies there already: the copy gets a name of its own beside it
+        if same and not move:
+            # Never turn an accidental paste into a second, numbered copy.
             b, same = tidy.free(b, reserved, folder=os.path.isdir(a)), False
+            if not self.host.approve(f"Make another copy as {os.path.basename(b)}", f"{a} is already in that folder"):
+                raise Declined("The file is already there. I left it alone.")
+            if os.path.lexists(b):
+                raise Trouble("That name was taken while I was asking, so I left both files alone.")
         within = lambda x, y: real(x).startswith(real(y).rstrip(os.sep) + os.sep)
         if os.path.isdir(a) and within(b, a):   # the copy would find itself and never end
             raise Trouble(f"{os.path.basename(b)} would end up inside {os.path.basename(a)} itself")
@@ -3685,21 +3824,24 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                     raise Trouble(f"{os.path.basename(b)} already exists there by now, so I left both as they are")
                 why = str(e) if isinstance(e, Trouble) else "another program has that file open" if getattr(e, "winerror", 0) == 32 else os.path.lexists(a) and pc.barred(e, b) or f"Windows said no: {e.strerror or e}"
                 raise Trouble(f"{why}. Part of the copy is still in {os.path.basename(b)}, because Windows did not let me take it away") if stays else e if isinstance(e, Trouble) else Trouble(why)
-            if ours and not folder and os.path.isfile(b) and os.path.getsize(b) != size_:        # only a copy can be too short. One that moved may have grown since, as a log does
+            if not (os.path.isdir(b) if folder else os.path.isfile(b)) or move and not far and not same and os.path.lexists(a):
+                raise Trouble("it did not arrive as it should")
+            changed_size = not folder and os.path.getsize(b) != size_
+            if ours and changed_size:
                 # A log may have grown before Windows copied it. Only remove
                 # that duplicate, never a longer copy someone else edited.
                 current = copy_identity(a, existing=True)
                 if current and (not original or original[0] == current[0]) and discard_duplicate(a, b, current, created.get(b)):
                     raise Trouble("it did not arrive as it should, so I left the old one where it is")
                 raise Trouble("it did not arrive as it should, so I left both files in place")
-            if not os.path.exists(b) or move and not far and not same and os.path.exists(a):
-                raise Trouble("it did not arrive as it should")
             if move and far:
                 if folder:
                     undo.made(self.host, b, "the copy", was={b: evidence})
                     raise Trouble("I copied the folder to the other drive and left the old one where it is")
                 try:
                     finish_move(a, b, original, created[b], stopped)
+                    if os.path.lexists(a) or not os.path.isfile(b) or os.path.getsize(b) != size_:
+                        raise Trouble("I could not verify the move. Check both folders.")
                 except OSError:
                     if stopped() or home or getattr(undo.past(self.host), "busy", False):
                         if discard_duplicate(a, b, original, created[b]):
@@ -3717,6 +3859,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         else:
             undo.made(self.host, b, "the copy", was={b: evidence})
         self.files.dirty |= {os.path.dirname(a), os.path.dirname(b)}
+        if changed_size:          # a same-drive rename really happened; keep its Undo even when a writer changed it
+            raise Trouble("The file changed size during the move. Check it in the new folder.")
 
     def show(self, path):
         """Its folder, with the file picked out."""
@@ -4238,9 +4382,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
-        if t.startswith(("delete ", "recycle ", "move ", "make ", "create ")) and getattr(window, "app", "").casefold() == "explorer.exe":
+        if t.startswith(("delete ", "recycle ", "move ", "copy ", "make ", "create ")):
             raw = getattr(self.host, "hummed", "") or text
-            if (step := ExplorerFiles.request(window.at["window_id"], raw)) and native.kind(step.h) == "CabinetWClass":
+            h = window.at["window_id"] if getattr(window, "app", "").casefold() == "explorer.exe" else None
+            if not h and t.startswith(("copy ", "move ")) and len(self.found) == 1 and time.time() - self.fresh < 45 and not self.newer():
+                order = fileproof.request(raw)
+                if (order and order.to and order.how in ("copy", "move") and order.to.casefold() in self.files.places
+                        and order.what.strip('"').casefold() in ("that file", "the file", Path(self.found[0]).name.casefold())):
+                    return dict(do="sys", act="file", n=1, how=order.how, to=order.to)
+            if (h or t.startswith(("copy ", "move "))) and (step := ExplorerFiles.request(h, raw, getattr(self, "files", None))) and (step.source or native.kind(h) == "CabinetWClass"):
                 if step.create:
                     step.here = carry.shows(step.h, "")[0]
                     return step
