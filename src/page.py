@@ -204,7 +204,7 @@ def carried(f):
     """What this writes arrives as a whole, see goes_on()."""
     @functools.wraps(f)
     def go(self, *given, **more):
-        if self.typed is not None or self.fox:
+        if self.fed_in is not None or self.fox:
             return f(self, *given, **more)
         with self.goes_on(more.get("box") or next((x for x in given[:1] if isinstance(x, dict)), None) or self.cursor()):
             return f(self, *given, **more)
@@ -1464,7 +1464,7 @@ class Page(Window):
     asks, left, felt = "", None, None       # the browser's own question over the page; how it was before the last press; the spot that was just looked at
     cleared = ""                # what was closed on the way to a control
     touched = None                          # gives another number as soon as he clicks or types in this window himself
-    into, typed, pressed, went, lent = None, None, None, False, False         # see goes_on()
+    into, fed_in, pressed, went, lent = None, None, None, False, False         # see goes_on()
     swapped = {}                # boxes that the page replaced while they were filled, and the new ones
 
     @property
@@ -2920,7 +2920,7 @@ class Page(Window):
                 self.spaced = bool(NAMED.fullmatch(bit)) and self.mention(bit[1:], old)
         if self.signs and not more:             # it ended with a new line, and the editor began that one
             self.unsign(box)
-        if self.typed is not None and self.behind_tab():
+        if self.fed_in is not None and self.behind_tab():
             raise Astray(LEFT)
         if self.went and not more and not box and self.into and self.into["role"] == "Edit" and not self.into.get("is_password"):
             self.whole(self.into, text)
@@ -3839,11 +3839,11 @@ class Page(Window):
     def goes_on(self, box):
         """What is typed here is typed to its end, also when he goes to another window meanwhile. Chrome then gives letters to no box any more, and says nothing: the rest of the text was simply gone.
         box: the one that has the cursor. When he clicks or types in this window himself, it is looked up whether the cursor is still there."""
-        self.into, self.typed, self.pressed, self.went, self.lent = box, "", self.touched and self.touched(), False, False
+        self.into, self.fed_in, self.pressed, self.went, self.lent = box, "", self.touched and self.touched(), False, False
         try:
             yield
         finally:
-            lent, self.into, self.typed, self.pressed, self.lent = self.lent, None, None, None, False
+            lent, self.into, self.fed_in, self.pressed, self.lent = self.lent, None, None, None, False
             if lent and not self.in_front() and self.at["window_id"] not in HERS:      # it is not in front, and a chat would think that he reads it
                 u.SendNotifyMessageW(w.HWND(self.at["window_id"]), 6, 0, 0)
 
@@ -3862,7 +3862,7 @@ class Page(Window):
     def lit(self):
         """Before each letter and each key: he is in another window, so this one is told that it is in front. It goes on in the box that had the cursor, and his window and his keyboard stay his.
         Says whether it really is in front, for made_it()."""
-        if self.typed is None or self.fox:
+        if self.fed_in is None or self.fox:
             return False
         if self.touched and (now := self.touched()) != self.pressed:
             self.pressed, till = now, time.perf_counter() + .3
@@ -3888,9 +3888,9 @@ class Page(Window):
 
     def made_it(self, was, x):
         """This letter was typed. If he left just then, nobody knows whether it was before that or after, so the box is asked. False: it did not arrive."""
-        if self.typed is None or self.fox:
+        if self.fed_in is None or self.fox:
             return True
-        end, self.typed = self.typed[-24:], self.typed + x
+        end, self.fed_in = self.fed_in[-24:], self.fed_in + x
         if "\ud800" <= x <= "\udfff" or not was or self.in_front() or not self.into:
             return True
         flat, till = lambda t: re.sub(r"\s+", " ", t.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")), time.perf_counter() + 1
@@ -3906,7 +3906,7 @@ class Page(Window):
             if after in now if before else now.strip() != had:
                 return True
             if before in now and time.perf_counter() > settled:
-                self.typed = self.typed[:-len(x)]
+                self.fed_in = self.fed_in[:-len(x)]
                 return False
         return True
 
