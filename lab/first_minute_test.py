@@ -1,5 +1,5 @@
 """Somebody who has just installed it: what works before a sign-in, a key or any choice, and what one click in the setup decides. No model, no window, no sound, no internet.
-    python lab/first_minute_test.py [part ...]        parts: nothing setup key gets starts connect bar tips"""
+    python lab/first_minute_test.py [part ...]        parts: nothing setup key gets signing starts connect bar tips"""
 import json, os, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -88,6 +88,20 @@ def gets():
         check("a yes runs the maker's own installer, from a file he can read", len(ran) == 1 and str(file) in ran[0] and file.read_bytes() == b"# theirs" and web.call_args[0][0].full_url == accounts.OFFICIAL["chatgpt"], ran)
 
 
+def signing():
+    """The page to sign in on comes out from behind his other windows, and nothing else does."""
+    import native, psutil
+    rows, lifted, names = [(1, 10, "Welcome back - OpenAI - Edge"), (2, 10, "Shop - Edge")], [], {10: "msedge.exe", 11: "notepad.exe"}
+    def later(*new): threading.Timer(.4, lambda: rows.extend(new)).start()
+    with patch.object(native, "titles", side_effect=lambda: list(rows)), patch.object(native, "uncover", side_effect=lambda h: lifted.append(h) or True), patch.object(psutil, "Process", side_effect=lambda pid: Fake(name=lambda: names[pid])):
+        check("a page that was open before and no new one: nothing is moved", accounts.forward("chatgpt", lambda: False, .8) is False and not lifted, lifted)
+        later((3, 11, "OpenAI notes - Notepad"), (4, 10, "News - Edge"), (5, 10, "Willkommen - OpenAI - Edge")); check("the new page of that service in a browser comes forward, not a note with its name", accounts.forward("chatgpt", lambda: False, 3) and lifted == [5], lifted)
+        lifted.clear(); rows[:] = []; later((6, 10, "Sign in - Claude - Edge")); check("  nor after he has closed that window or clicked again", accounts.forward("claude", lambda: True, 2) is False and not lifted, lifted)
+    with patch.object(accounts, "program", side_effect=lambda who: who + ".exe"), patch.object(accounts.subprocess, "Popen") as ran:
+        accounts.start("chatgpt"); accounts.start("claude"); (_, a), (_, b) = ran.call_args_list
+        check("Codex only shows an address: its window waits in the taskbar. Claude Code may want a code: that one stays open", a["startupinfo"].wShowWindow == 7 and b["startupinfo"] is None, (a, b))
+
+
 def fresh(**k):
     sv = off.server(**k); return sv, sv.session, [m["t"] for m in seen]
 
@@ -131,7 +145,7 @@ def tips():
 
 
 if __name__ == "__main__":
-    want = sys.argv[1:] or ["nothing", "setup", "key", "gets", "tips", "starts", "connect"]; left = []
+    want = sys.argv[1:] or ["nothing", "setup", "key", "gets", "signing", "tips", "starts", "connect"]; left = []
     for name in want:
         print("==", name, flush=True)
         try: globals()[name]()

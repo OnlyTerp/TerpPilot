@@ -8441,6 +8441,8 @@ class Server:
                 self.push(t="note", text=f"{accounts.PROGRAMS[who]} did not open. Click Sign in to try again")
             if not p and self.signing.get(who) is mine:
                 self.signing[who] = 0           # "try again" counts at once
+            if p:
+                threading.Thread(target=accounts.forward, args=(who, lambda: not current()), daemon=True).start()
             over, out = lambda: getattr(p, "poll", lambda: None)(), began          # out: nobody was signed in when he clicked
             while p and current() and time.time() < mine + 600:
                 code = over()                   # before it is asked: what it wrote down last counts
