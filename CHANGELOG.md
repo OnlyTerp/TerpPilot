@@ -14,6 +14,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
 - **TradingView controls.** Change the symbol or interval, read the displayed candle, add or remove an indicator, toggle log scale or make the chart full screen. Try this: "Put this on 15 minutes."
+- **Buttons in pictures.** In windows that draw their own controls, TerpPilot can tell repeated buttons apart by the words beside them, read small print up close and recognize icons inside tiles. If movement hides the result of a press, it tells you instead of pressing again. Try this: "Click the Open button next to Reports."
 
 ### Fixed
 

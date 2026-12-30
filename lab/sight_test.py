@@ -118,8 +118,144 @@ def recognition_cache():
                 check("a successful blank reading stays cached", reader.words.call_count == 1 and not watch.words)
 
 
+def painted_controls():
+    """A flat canvas: nothing except pixels, the reader's words and their places."""
+    view = sight.Sight()
+    view.corner, view.k, view.size = (0, 0), 1., 1.
+    frame = np.full((280, 700, 3), 235, np.uint8)
+    view.shot = lambda _: frame.copy()
+    w = Window(None, 0, 0)
+    w.number, w.labels, w.options, w.sight = int, [], {}, view
+    w.known = lambda: []
+    names = ["North", "South"]
+    for y in (40, 100):
+        cv2.rectangle(frame, (220, y), (310, y + 38), (120, 60, 20), -1)
+        cv2.putText(frame, "Open", (237, y + 25), 0, .6, (255, 255, 255))
+    sizes = []
+
+    def read(image):
+        page = cv2.imdecode(np.frombuffer(image, np.uint8), 1)
+        h, width = page.shape[:2]
+        sizes.append((h, width))
+        if width == 700:
+            return [[(name, 30, y + 11, 50, 16), ("Open", 237, y + 11, 48, 16)] for name, y in zip(names, (40, 100))]
+        if width < 700:
+            # The unread label in the small crop. Its location is measured there.
+            ys, xs = np.nonzero(page[:, :, 0] < 80)
+            if xs.size:
+                return [[("Details", xs.min(), ys.min(), np.ptp(xs) + 1, np.ptp(ys) + 1)]]
+        return []
+
+    def look():
+        view.look(w, Fake(words=read))
+        w.painted = w.rows = view.free([])
+        w.ocr = view.words
+        return w
+
+    w.look = look
+    find = lambda: reflex.find("click the open button next to South", w, lambda: list(w.rows.values()))
+    look()
+    check("no second read of a clear canvas", sizes == [(280, 700)], sizes)
+    selected = find()
+    check("the button beside South, not South or the other Open", selected and selected.kind == "click" and sight.holds(selected.value["box"], (260, 117)), selected)
+    check("the brain is told which Open goes with which row", '"beside":"South"' in w.describe(), w.describe())
+    old = next(r for r in w.rows.values() if r["role"] == "Button" and r["box"][1] > 80)
+    check("a covered name cannot identify a painted button", not view.free([(10, 95, 115, 145)])[old["id"]].get("beside"))
+    asks = []
+    agent = TerpPilot(None, None, lambda what, chosen: asks.append(chosen) or False)
+    agent.goal = agent.spoken = "open the item next to South"
+    agent.waited, agent.window, w.read = 0, w, look
+    try:
+        agent.act(dict(do="click", id=old["id"], careful="Open this item"), w)
+    except PermissionError:
+        pass
+    check("a yes is requested for the particular row", asks == [["South"]], asks)
+    names[0] = "South"
+    frame[55:58, 32:50] = 0
+    look()
+    check("a repeated name is ambiguous", not find())
+    names[1] = "West"
+    frame[115:118, 32:50] = 0
+    try:
+        view.ready(w, old)
+    except ValueError:
+        check("a changed row cannot inherit the press", True)
+    else:
+        check("a changed row cannot inherit the press", False)
+    sizes.clear()
+    cv2.putText(frame, "Details", (510, 226), 0, .35, (0, 0, 0), 1, cv2.LINE_AA)
+    look()
+    check("zoom just the missed small print, return to original coordinates", len(sizes) == 2 and sizes[1][0] < 280 and sizes[1][1] < 700 and
+          any(r["label"] == "Details" and sight.holds(r["box"], (525, 222)) for r in w.rows.values()), (sizes, view.words))
+
+    def torn(image):
+        lines = read(image)
+        if cv2.imdecode(np.frombuffer(image, np.uint8), 1).shape[1] == 700:
+            x, y, r, b = next(row["box"] for row in view.rows.values() if row["label"] == "Details")
+            mid = (x + r) // 2
+            lines.append([("Det", x, y, mid - x, b - y), ("aiis", mid + 1, y, r - mid - 1, b - y)])
+        return lines
+    label = sight.pieces(sight.lines_in(frame, Fake(words=torn), 1, True))
+    check("one small word torn in two is read again as a whole", any(t == "Details" for t, _ in label), label)
+
+    mask = np.ones(frame.shape[:2], bool)
+    mask[:60] = False
+    view.shot = lambda _: frame
+    start = time.perf_counter()
+    motion = view.after(w, (frame, mask), old["box"])
+    elapsed = time.perf_counter() - start
+    check("a moving picture is inconclusive without a long wait", motion is None and elapsed < .65, (motion, elapsed))
+    changed = frame.copy()
+    changed[43:51, 240:258] = 255
+    view.shot = lambda _: changed
+    check("a settled change in the still part counts even over video", view.after(w, (frame, mask), (220, 40, 310, 78), .15) == "here")
+    speck = frame.copy()
+    speck[42, 230], speck[190:196, 40:60] = 255, 0
+    view.shot = lambda _: speck
+    check("one noisy pixel is not proof that the button itself changed", view.after(w, (frame, np.zeros_like(mask)), (220, 40, 310, 78), .15) == "elsewhere")
+
+    # Each press is over video. Only the second distinct action has a visible receipt.
+    film = frame.copy()
+    film[180:] = film[:, 380:] = 0
+    view.window_corner = (0, 0)
+    w.title, w.recent, w.eyes, w.see = "Video library", look, Fake(), lambda: True
+    taps, brain = [], Hand()
+    player = TerpPilot(None, brain, lambda *a: False)
+
+    def dispatch(window, tool, **args):
+        taps.append((args["x"], args["y"]))
+        if len(taps) == 2:
+            names[1] = "Loaded"
+            frame[112:122, 32:50] = film[112:122, 32:50] = 0
+        return dict(ok=True, text="")
+
+    def play(goal, next_step):
+        names[1] = "West"
+        frame[112:122, 32:50] = film[112:122, 32:50] = 235
+        frames = itertools.cycle((frame, film))
+        view.shot = lambda _: next(frames).copy()
+        taps.clear()
+        brain.heard.clear()
+        button = lambda bottom: next(r["id"] for r in w.rows.values() if r["role"] == "Button" and (r["box"][1] > 80) == bottom)
+        brain.answers = [lambda b: f'click {button(False)}\ndone "Opened."',
+                         lambda b: next_step(button) + '\ndone shows "Loaded" "Loaded."']
+        return player.run(goal, w)
+
+    player.send = dispatch
+    result = play("Show me what is inside the top entry in the library", lambda button: 'point "Open" at 266,60')
+    check("a blind retry at the same spot gets only one press", len(taps) == 1 and result["calls"] == 2 and result["status"] == "unproven"
+          and "once" in result["say"] and "mov" in result["say"] and "again" in result["say"], (taps, result))
+    check("the next turn gets a fresh picture and a warning, not an invitation to retry", len(brain.heard) == 2 and brain.heard[1][1]
+          and "once" in brain.heard[1][0] and "mov" in brain.heard[1][0] and "nothing in the picture changed" not in brain.heard[1][0])
+    result = play("Show the top entry, then load the lower one", lambda button: f"click {button(True)}")
+    check("two different buttons over video can finish the job", len(taps) == 2 and taps[0] != taps[1] and result["status"] == "done", (taps, result))
+    result = play("Press the top Open button twice", lambda button: f"click {button(False)}")
+    check("two presses when he asked for two", len(taps) == 2 and taps[0] == taps[1] and result["status"] == "done", (taps, result))
+
+
 def rules():
     recognition_cache()
+    painted_controls()
     for text, step in {'point "the star" 12': dict(do="point", target="the star", id=12), 'point "a 5" at 412,300': dict(do="point", target="a 5", at=[412, 300]),
                        'point "the star" [412, 300]': dict(do="point", target="the star", at=[412, 300]), 'point "the printer icon"': dict(do="point", target="the printer icon")}.items():
         check(f"reads {text}", short(text) == step and short(brief(step)) == step, short(text))
@@ -441,6 +577,15 @@ def guesses():
     check("where no icon has a guess, everything is as it was", '"Icon"' not in blank and "looks" not in blank and " Icons are not listed, because you cannot see the picture." in blank, blank)
     eyes = shown(tools, [("Hello", 40, 200)], True).describe(); check("a brain that sees is told nothing of it", "looks" not in eyes and eyes.count('"Icon"') == 4, eyes)
     check("the gear is pressed without a question", not ask(w, "settings", "the gear") and not refused(w, id=gear) and not refused(w, target="the gear icon"), (ask(w, "settings", "the gear"), refused(w, id=gear)))
+    check("a blind icon guess cannot delete, even under an innocent name", refused(w, id=bin_, target="the gear") and refused(w, id=gear, target="delete"))
+    L.goal = "sell everything"
+    check("a harmless model name cannot make an ungrounded trade", refused(w, id=gear, target="the gear"))
+    L.goal = "x"
+    tile = np.full((90, 90, 3), 245, np.uint8)
+    cv2.rectangle(tile, (20, 20), (66, 66), (175, 78, 30), -1)
+    paste(tile, "cog-6-tooth", 31, 31)
+    boxes = [b for role, _, _, b in sight.things(tile, [], 1) if role == "Icon"]
+    check("read the glyph inside a solid toolbar tile, not its square", len(boxes) == 1 and sight.glyphs.named(tile, boxes[0]) == "settings", boxes)
     check("a bin asks, whatever the brain calls it, with eyes or without", all("looks like bin" in (ask(x, "bin", "the gear") or "") for x in (w, shown(tools, (), True))), ask(w, "bin", "the gear"))
     check("a name that asks by itself still does, and says no more than before", ask(w, "settings", "the bin") == "the bin" and ask(w, "bin", "the bin") == "the bin", ask(w, "bin", "the bin"))
     for guess in ("send", "share"): w.painted[gear]["guess"] = guess; check(f"so does what looks like {guess}", ask(w, guess, "the star")); w.painted[gear]["guess"] = "settings"
@@ -641,7 +786,7 @@ def lines():
     check("a counter that answers late is an answer each time", out == ["elsewhere"] * 3, out)
     s = Film(); s.n, s.image, start = 0, None, time.perf_counter(); s.draw = lambda page, t: (square(page, 40, 40, s.n > 0), s.n and square(page, 200, 100, int((time.perf_counter() - start) / .2) % 2, 8))        # a cursor, from the first press on
     s.ready(w); before = s.ready(w)[1]; s.n = 1; one = s.after(w, before, None, .6); time.sleep(.1); two = s.ready(w)[1]; two = s.after(w, two, None, .6)
-    check("a cursor that began to blink with the last press is none", (one, two) == ("elsewhere", ""), (one, two))
+    check("a cursor that began to blink with the last press is none", one == "elsewhere" and not two, (one, two))
 
 
 def main():
@@ -726,8 +871,8 @@ def main():
         open_("?move=1")
         r = run("One more on the counter while that thing moves", 'point "the plus" <icon 4>\ndone shows "Count: 1" "One more."')
         check("something that moves all the time does not get in the way", r["status"] == "done" and r["S"]["count"] == 1, r)
-        r = run("Press the button nothing, what does it do", lambda b: time.sleep(1.5) or 'click <Nothing>\ndone "Pressed it."', 'fail "Nothing happened."')
-        check("and is not taken for the answer to a press", r["status"] == "fail" and "nothing in the picture changed" in r["heard"][-1][0], r)
+        r = run("Press the button nothing, what does it do", lambda b: time.sleep(1.5) or 'click <Nothing>\ndone "Pressed it."', 'click <Nothing>\ndone "Pressed it."')
+        check("and is not taken for the answer to a press", r["status"] == "unproven" and len(r["steps"]) == 1 and "once" in r["say"] and "mov" in r["say"], r)
         open_("?bar=1")
         r = run("Star it for me, the star in the drawing", "look", 'point "the star" <icon 1>\ndone "Starred."')
         check("with real buttons above, the picture waits until it is asked for", r["status"] == "done" and r["S"]["starred"] and [bool(p) for _, p in r["heard"]] == [False, True] and '] button "Undo"' in r["heard"][0][0], r)
