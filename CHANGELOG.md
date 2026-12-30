@@ -39,6 +39,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Try this: ask it to commit your changes, then say no. It tells you that you said no, leaves the changes alone and skips any push that depended on that commit. A build or export has to finish before it counts.
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.

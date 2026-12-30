@@ -434,7 +434,7 @@ class Addon:
         on = self.on(s)
         files = [f for f in s.files if f.staged != "." or not staged]
         if not files:
-            raise RuntimeError(f"nothing is staged in {repo.name}, but {count(len(s.files), 'file has', 'files have')} changed" if s.files else f"nothing has changed in {repo.name} since the last commit")
+            raise self.host.result("nothing", f"nothing is staged in {repo.name}, but {count(len(s.files), 'file has', 'files have')} changed" if s.files else f"nothing has changed in {repo.name} since the last commit").error()
         message = "\n".join(shown(x) for x in str(step.get("message") or "").strip().splitlines()).strip()[:5000]
         own = not message and step.get("own") is True
         if not message and not own:
@@ -468,13 +468,14 @@ class Addon:
             raise RuntimeError("the names in it are too long to show you all of it in one question. That is safer in your terminal")
         names = ", ".join(tidy(f.path, 200) for f in goes) + (f". Left out: {', '.join(tidy(x, 200) for x in left)}" if left else "")
         if not self.ask(begin + cut + end, names if cut is first else f"{first}\n{names}"):
-            return "Nothing was committed."
+            return self.host.result("declined", "Nothing was committed.")
         self.still(repo, s)
         said = self.commit_now(repo, s, message, goes, drop, left, staged)
         if step.get("push") is not True:
             return said
         try:                                    # that is another thing with a question of its own
-            return f"{said.removesuffix(' It is not pushed.')} {self.push(repo, {}, window)}"
+            pushed = self.push(repo, {}, window)
+            return self.host.result(pushed.status, f"{said.removesuffix(' It is not pushed.')} {pushed}", said.proof)
         except RuntimeError as e:
             raise RuntimeError(f"{said} But {e}") from None
 
@@ -531,7 +532,7 @@ class Addon:
         if before != s.head:
             raise RuntimeError("there is a new commit, but it does not stand where I expected it. Look at the last commits")
         other = [x for x in went if x not in allowed]
-        return f'Committed {count(len(went), "file")} to {s.branch} in {repo.name}: "{tidy(message)}".' + (f" Left out {some(left)}." if left else "") + (f" The project's hook also put in {some(other)}." if other and not s.doing else "") + (" It is not pushed." if s.upstream or self.remotes(repo) else "")
+        return self.host.result("done", f'Committed {count(len(went), "file")} to {s.branch} in {repo.name}: "{tidy(message)}".' + (f" Left out {some(left)}." if left else "") + (f" The project's hook also put in {some(other)}." if other and not s.doing else "") + (" It is not pushed." if s.upstream or self.remotes(repo) else ""), now)
 
     def named_branch(self, repo, step, what):
         said = str(step.get("branch") or step.get("name") or "").strip()
@@ -544,10 +545,10 @@ class Addon:
         if not honest(name) or len(name) > 100 or name.startswith("-") or name.upper() == "HEAD" or self.git.run(repo, "check-ref-format", "refs/heads/" + name).code:
             raise RuntimeError(f"a branch cannot be called {tidy(name, 60)}")
         if there := next((x for x in self.refs(repo) if x.casefold() == name.casefold()), ""):
-            raise RuntimeError(f"there is a branch {there} already. I can switch to it")
+            raise self.host.result("nothing", f"there is a branch {there} already. I can switch to it").error()
         files = f". Your {count(len(s.files), 'changed file comes', 'changed files come')} along" if s.files else ""
         if not self.ask(f"Make the branch {sure(name)} in {repo.name} from {s.branch or 'this commit'} and switch to it{files}{code(repo, 'switch')}"):
-            return "No branch was made."
+            return self.host.result("declined", "No branch was made.")
         self.still(repo, s)
         return self.moved(repo, s, name, "switch", "--quiet", "--no-overwrite-ignore", "--no-track", "-c", name)
 
@@ -555,13 +556,13 @@ class Addon:
         s, all_ = self.ready(repo), self.refs(repo)
         name = self.pick(self.named_branch(repo, step, "should I switch to"), all_, "branch")
         if name == s.branch:
-            return f"You are on {name} already."
+            return self.host.result("nothing", f"You are on {name} already.")
         ref, sha, _ = all_[name]
         far = ref.startswith("refs/remotes/")
         short = ref[13:].partition("/")[2] if far else name
         files = f". Your {count(len(s.files), 'changed file comes', 'changed files come')} along" if s.files else ""
         if not self.ask(f"Switch {repo.name} from {s.branch or 'a single commit'} to {sure(short)}" + (f", which is only on {ref[13:].partition('/')[0]} so far" if far else "") + files + code(repo, "switch", True)):
-            return f"Still on {s.branch}." if s.branch else "Nothing was switched."
+            return self.host.result("declined", f"Still on {s.branch}." if s.branch else "Nothing was switched.")
         self.still(repo, s)
         if self.git.run(repo, "rev-parse", "--verify", "--quiet", ref).text != sha:
             raise RuntimeError(STALE)
@@ -571,22 +572,22 @@ class Addon:
         r = self.git.run(repo, *args, look=False, wait=CHANGE)
         if self.git.run(repo, "symbolic-ref", "--quiet", "HEAD").text != "refs/heads/" + name:
             raise RuntimeError(f"still on {s.branch or 'the same commit'}: {why(r.err)}")
-        return f"{repo.name} is on {name} now." + (f" But its post-checkout hook had a complaint: {why(r.err, 'post-checkout')}." if r.code else "")
+        return self.host.result("done", f"{repo.name} is on {name} now." + (f" But its post-checkout hook had a complaint: {why(r.err, 'post-checkout')}." if r.code else ""), name)
 
     def stash(self, repo, step, window):
         s, too = self.ready(repo), step.get("new") is True
         mine, new = [f.path for f in s.files if not f.new], [f.path for f in s.files if f.new]
         if not s.head:
-            raise RuntimeError("there is no commit yet, so Git cannot stash anything")
+            raise self.host.result("nothing", "there is no commit yet, so Git cannot stash anything").error()
         if not mine and not (new and too):
-            raise RuntimeError(f"there is nothing to stash in {repo.name}" + (f". Only {count(len(new), 'new file is', 'new files are')} there, and those stay unless you say with the new files" if new else ""))
+            raise self.host.result("nothing", f"there is nothing to stash in {repo.name}" + (f". Only {count(len(new), 'new file is', 'new files are')} there, and those stay unless you say with the new files" if new else "")).error()
         message, n = tidy(step.get("message") or "", 60), len(mine) + len(new) * too
         if not self.ask(f"Stash {count(n, 'changed file')} of {repo.name} on {s.branch or 'a single commit'}" + (f' as "{message}"' if message else "") + ". The folder goes back to the last commit until you say pop the stash" + (f". {count(len(new), 'new file stays', 'new files stay')}" if new and not too else "") + code(repo, "stash"), ", ".join(tidy(x, 200) for x in mine + new * too)):
-            return "Nothing was stashed."
+            return self.host.result("declined", "Nothing was stashed.")
         self.still(repo, s)
         self.put_away(repo, message, *(["--include-untracked"] if too else []))
         left = [f for f in self.state(repo).files if not f.new or too]
-        return f"Stashed {count(n, 'file')} of {repo.name}. Say pop the stash to bring them back." + (f" {some([f.path for f in left])} still differs from the last commit." if left else "")
+        return self.host.result("done", f"Stashed {count(n, 'file')} of {repo.name}. Say pop the stash to bring them back." + (f" {some([f.path for f in left])} still differs from the last commit." if left else ""), "stash created")
 
     def put_away(self, repo, message, *more):
         was = [x[0] for x in self.stash_list(repo)]
@@ -598,12 +599,12 @@ class Addon:
     def pop(self, repo, step, window):
         s, all_ = self.ready(repo), self.stash_list(repo)
         if not all_:
-            raise RuntimeError(f"the stash of {repo.name} is empty")
+            raise self.host.result("nothing", f"the stash of {repo.name} is empty").error()
         n = 1
         if step.get("file"):
             kept = [what[len(OURS):] for _, what, _ in all_ if what.startswith(OURS)]
             if not kept:
-                raise RuntimeError("I have no copy of a file that was taken back here")
+                raise self.host.result("nothing", "I have no copy of a file that was taken back here").error()
             path = self.pick(str(step["file"]), dict.fromkeys(kept), "file that was taken back")
             n = next(i for i, x in enumerate(all_, 1) if x[1] == OURS + path)
         elif step.get("message"):
@@ -612,12 +613,12 @@ class Addon:
         elif step.get("n") is not None:
             n = number(step["n"]) or 0
             if not 1 <= n <= len(all_):
-                raise RuntimeError(f"there is no number {tidy(step['n'], 20)} in the stash. It has {count(len(all_), 'entry', 'entries')}")
+                raise self.host.result("nothing", f"there is no number {tidy(step['n'], 20)} in the stash. It has {count(len(all_), 'entry', 'entries')}").error()
         sha, what, when = all_[n - 1]
         if what.startswith(OURS):
             return self.back(repo, s, all_, n, what[len(OURS):])
         if not self.ask(f'Put the stash "{tidy(what, 60)}" from {tidy(when, 30)} back into {repo.name} on {s.branch or "a single commit"}' + (f", beside the {count(len(s.files), 'file')} changed now" if s.files else "") + code(repo, "stash")):
-            return "It stays in the stash."
+            return self.host.result("declined", "It stays in the stash.")
         self.still(repo, s)
         if [x[0] for x in self.stash_list(repo)] != [x[0] for x in all_]:
             raise RuntimeError(STALE)
@@ -627,7 +628,7 @@ class Addon:
             raise RuntimeError(f"it is back, but with conflicts in {some(now.clashes())}. Solve those. The stash is kept as well")
         if r.code or not gone:
             raise RuntimeError(f"it is still in the stash: {why(r.err)}")
-        return f"It is back. {count(len(now.files), 'file differs', 'files differ')} from the last commit now."
+        return self.host.result("done", f"It is back. {count(len(now.files), 'file differs', 'files differ')} from the last commit now.", "stash applied")
 
     def discard(self, repo, step, window):
         said = str(step.get("file") or "").strip() or open_file(window)
@@ -649,7 +650,7 @@ class Addon:
         else:
             what = f"Take {name} in {repo.name} back to the last commit.{self.lines(repo, s, path)} A copy goes into the stash; without it this cannot be undone"
         if not self.ask(what + code(repo, "restore" if gone else "stash"), path):
-            return f"{some([path])} stays as it is."
+            return self.host.result("declined", f"{some([path])} stays as it is.")
         self.still(repo, s)
         if gone:
             r = self.git.run(repo, "restore", "--source=HEAD", "--staged", "--worktree", "--", path, look=False, wait=CHANGE)
@@ -659,7 +660,7 @@ class Addon:
             err = "look at it before you go on"
         if any(x.path == path for x in self.state(repo).files):
             raise RuntimeError(f"{some([path])} still differs from the last commit: {err}")
-        return f"{some([path])} is back." if gone else f"{some([path])} is as in the last commit. Your version is in the stash: say bring back {some([path])} to get it again."
+        return self.host.result("done", f"{some([path])} is back." if gone else f"{some([path])} is as in the last commit. Your version is in the stash: say bring back {some([path])} to get it again.", path)
 
     def back(self, repo, s, all_, n, path):
         """One file out of a copy that discard has made."""
@@ -669,32 +670,34 @@ class Addon:
         if not honest(path):
             raise RuntimeError("that file has characters in its name that cannot be seen. I leave it alone")
         if not self.ask(f"Bring back your version of {path if len(path) <= 60 else '…' + path[-59:]} in {repo.name}, from {tidy(all_[n - 1][2], 30)}{code(repo, 'restore')}", path):
-            return "It stays in the stash."
+            return self.host.result("declined", "It stays in the stash.")
         self.still(repo, s)
         r = self.git.run(repo, "restore", f"--source={sha}", "--worktree", "--", path, look=False, wait=CHANGE)
         if r.code or self.git.run(repo, "diff", "--quiet", "--no-ext-diff", "--no-textconv", sha, "--", path).code:
             raise RuntimeError(f"it is still in the stash: {why(r.err)}")
         if [x[0] for x in self.stash_list(repo)] == [x[0] for x in all_]:           # else its number is another one now, and it just stays
             self.git.run(repo, "stash", "drop", "--quiet", f"stash@{{{n - 1}}}", look=False)
-        return f"Your version of {some([path])} is back."
+        return self.host.result("done", f"Your version of {some([path])} is back.", path)
 
     def undo(self, repo, step, window):
         s = self.ready(repo)
         on = self.on(s)
         up = self.look(repo, "rev-list", "--parents", "-n1", "HEAD", "--").text.split()[1:] if s.head else []
         if len(up) != 1:
-            raise RuntimeError("there is no commit yet" if not s.head else "the last commit is a merge, and I do not take those apart" if up else "that is the very first commit, and I do not take that one away")
+            if not s.head:
+                raise self.host.result("nothing", "there is no commit yet").error()
+            raise RuntimeError("the last commit is a merge, and I do not take those apart" if up else "that is the very first commit, and I do not take that one away")
         if self.look(repo, "for-each-ref", "--count=1", "--contains=" + s.head, "--format=%(refname)", "refs/remotes").text:
-            raise RuntimeError("the last commit is pushed already. Taking it away here would only make a mess for everybody who has it")
+            raise self.host.result("nothing", "the last commit is pushed already. Taking it away here would only make a mess for everybody who has it").error()
         what = tidy(self.look(repo, "log", "-1", "--no-show-signature", "--no-color", "--format=%s", "HEAD", "--").text, 60)
         files = self.look(repo, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", up[0], s.head).parts()
         if not self.ask(f'Undo the last commit "{what}" on {on} in {repo.name}. What it changed in {count(len(files), "file")} stays, ready to be committed again{code(repo, "undo")}'):
-            return "The commit stays."
+            return self.host.result("declined", "The commit stays.")
         self.still(repo, s)
         r = self.git.run(repo, "update-ref", "-m", "reset: undone with TerpPilot", "HEAD", up[0], s.head, look=False)          # only if it is still that commit
         if r.code or self.look(repo, "rev-parse", "HEAD").text != up[0]:
             raise RuntimeError(f"the commit is still there: {why(r.err)}")
-        return f'Undone: "{what}". Its {count(len(files), "file is", "files are")} staged, nothing is lost.'
+        return self.host.result("done", f'Undone: "{what}". Its {count(len(files), "file is", "files are")} staged, nothing is lost.', up[0])
 
     # ---- with a server --------------------------------------------------------------
     def remotes(self, repo):
@@ -723,10 +726,10 @@ class Addon:
         s = self.state(repo)
         name, where = self.remote(repo, s.branch or "HEAD")
         if not self.ask(f"Ask {where} what is new for {repo.name}. Your files stay as they are{code(repo, 'fetch')}"):
-            return "I did not ask the server."
+            return self.host.result("declined", "I did not ask the server.")
         self.alike(repo)                    # its address stands in the settings, so that is the same as well
         self.get(repo, name, f"+refs/heads/*:refs/remotes/{name}/*")
-        return "Asked. " + self.branch(repo, step, window).replace(" Say fetch to ask the server now.", "")
+        return self.host.result("done", "Asked. " + self.branch(repo, step, window).replace(" Say fetch to ask the server now.", ""), "fetched remote refs")
 
     def get(self, repo, name, spec):
         r = self.git.run(repo, "fetch", "--quiet", "--no-recurse-submodules", "--no-prune", "--", name, spec, look=False, wait=LONG)
@@ -738,11 +741,11 @@ class Addon:
         on = self.on(s)
         there, ref = self.setting(repo, f"branch.{on}.merge"), self.look(repo, "for-each-ref", "--format=%(upstream)", f"refs/heads/{on}").text.split("\n")[0]
         if not there.startswith("refs/heads/") or not ref.startswith("refs/remotes/") or not honest(there):
-            raise RuntimeError(f"{on} follows no branch on a server, so there is nothing to pull")
+            raise self.host.result("nothing", f"{on} follows no branch on a server, so there is nothing to pull").error()
         name, where = self.remote(repo, on)
         far = "" if there[11:] == on else f" from its branch {there[11:]}"
         if not self.ask(f"Pull what is new on {where}{far} into {on} of {repo.name}, only if nothing has to be merged{code(repo, 'merge', True)}"):
-            return "Nothing was pulled."
+            return self.host.result("declined", "Nothing was pulled.")
         self.still(repo, s)
         self.get(repo, name, f"+{there}:{ref}")
         now = self.state(repo)
@@ -751,14 +754,14 @@ class Addon:
         sha = self.look(repo, "rev-parse", "--verify", ref).text
         n, mine = (int(self.look(repo, "rev-list", "--count", span, "--").text) for span in (f"{s.head}..{sha}" if s.head else sha, f"{sha}..{s.head}" if s.head else f"{sha}..{sha}"))
         if not n:
-            return f"{on} is up to date." + (f" You have {count(mine, 'commit')} to push." if mine else "")
+            return self.host.result("nothing", f"{on} is up to date." + (f" You have {count(mine, 'commit')} to push." if mine else ""))
         if mine:
             raise RuntimeError(f"nothing was pulled: both sides have new commits, {n:,} on the server and {mine:,} here, so it takes a merge. Say merge {tidy(ref[13:])}")
         r = self.git.run(repo, "merge", "--quiet", "--ff-only", "--no-overwrite-ignore", "--no-autostash", sha, look=False, wait=CHANGE)
         if self.look(repo, "rev-parse", "HEAD").text != sha:
             raise RuntimeError(f"the new commits are fetched, but your files are as they were: {why(r.err)}")
         files = self.look(repo, "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", s.head, sha).parts() if s.head else self.files(repo)
-        return f"Pulled {count(n, 'commit')} into {on}: {count(len(files), 'file')} changed. {some(files)}."
+        return self.host.result("done", f"Pulled {count(n, 'commit')} into {on}: {count(len(files), 'file')} changed. {some(files)}.", sha)
 
     def push(self, repo, step, window):
         if step.get("force"):
@@ -766,7 +769,7 @@ class Addon:
         s = self.state(repo)
         on = self.on(s)
         if not s.head:
-            raise RuntimeError("there is no commit yet, so there is nothing to push")
+            raise self.host.result("nothing", "there is no commit yet, so there is nothing to push").error()
         if not honest(on):
             raise RuntimeError("the branch has characters in its name that cannot be seen. I leave it alone")
         name, where = self.remote(repo, on, push=True)
@@ -776,11 +779,11 @@ class Addon:
         if behind and behind[0]:
             raise RuntimeError(f"there {'is' if behind[0] == 1 else 'are'} {count(behind[0], 'commit')} on the server that you do not have. Pull first")
         if old and not n:
-            return f"Everything on {on} is pushed already." + self.open_files(s)
+            return self.host.result("nothing", f"Everything on {on} is pushed already." + self.open_files(s))
         subjects = [tidy(x) for x in self.look(repo, "log", f"-n{min(n, 50)}", "--no-show-signature", "--no-color", "--format=%s", *spans[0], "--").text.splitlines()] if n else []
         what = f"Push {count(n, 'commit') if n else 'the branch, without new commits,'} of {repo.name} to {sure(on)} at {where}" + ("" if old else ", as a new branch there") + (f". Careful: {on} is a branch that others build on" if SHARED.fullmatch(on) else "") + (". That folder's own hooks run too, if it has any" if "the folder " in where else "") + code(repo, "push")
         if not self.ask(what, "; ".join(subjects)):
-            return "Nothing was pushed."
+            return self.host.result("declined", "Nothing was pushed.")
         self.alike(repo)
         now = self.state(repo)
         if (now.head, now.branch) != (s.head, s.branch):
@@ -793,7 +796,7 @@ class Addon:
             raise RuntimeError(f"it was not pushed: {why(r.err + r.text, 'pre-push' if 'pre-push' in repo.hooks else '')}")
         if not s.upstream:
             self.git.run(repo, "branch", "--quiet", f"--set-upstream-to={name}/{on}", on, look=False)        # so that pull and "am I behind" know it from now on
-        return f"Pushed {count(n, 'commit')} to {on} at {where}." + self.open_files(s)
+        return self.host.result("done", f"Pushed {count(n, 'commit')} to {on} at {where}." + self.open_files(s), s.head)
 
     def open_files(self, s):
         """Who says push my changes means all he did, and what is not committed does not go along."""
@@ -813,13 +816,13 @@ class Addon:
         sha = self.look(repo, "rev-parse", "--verify", ref).text
         n = int(self.look(repo, "rev-list", "--count", f"HEAD..{sha}", "--").text)
         if not n:
-            return f"Everything of {name} is in {on} already."
+            return self.host.result("nothing", f"Everything of {name} is in {on} already.")
         new = self.look(repo, "diff", "--name-only", "--diff-filter=A", "--no-renames", "--no-ext-diff", "-z", "HEAD", sha).parts()
         known = {x.casefold() for x in self.files(repo)} if new else ()
         if lost := [x for x in new if x.casefold() not in known and os.path.lexists(os.path.join(repo.top, x))]:          # Git asks nobody before it writes over a file that is ignored here
             raise RuntimeError(f"your own version of {some(lost)} would be overwritten. Move it away first")
         if not self.ask(f"Merge {count(n, 'commit')} of {sure(name)} into {on} in {repo.name}. If there are conflicts I take it back{code(repo, 'merge', True)}"):
-            return "Nothing was merged."
+            return self.host.result("declined", "Nothing was merged.")
         self.still(repo, s)
         if self.look(repo, "rev-parse", "--verify", ref).text != sha:
             raise RuntimeError(STALE)
@@ -842,7 +845,7 @@ class Addon:
             raise RuntimeError("nothing was merged, all is as before: " + (f"there are conflicts in {count(len(clash), 'file')}, {some(clash)}" if clash else str(err) if isinstance(err, Exception) else why(err, next(iter(sorted(repo.hooks & {'pre-merge-commit', 'commit-msg'})), ""))))
         if end.doing or self.git.run(repo, "merge-base", "--is-ancestor", sha, "HEAD", after=True).code:
             raise RuntimeError("something else happened than a merge. Look at the last commits")
-        return f"Merged {name} into {on}, {count(n, 'commit')}." + (" It is not pushed." if s.upstream else "")
+        return self.host.result("done", f"Merged {name} into {on}, {count(n, 'commit')}." + (" It is not pushed." if s.upstream else ""), end.head)
 
     def end(self, repo):
         """How it stands afterwards, also when he said stop in the middle."""

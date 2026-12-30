@@ -2495,7 +2495,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def do_desktop(self, step, window):
         open_ = [x[0] for x in self.windows() if not u.IsIconic(x[0])]
         if not open_:
-            return "The desktop is already showing."
+            return door.Outcome("nothing", "The desktop is already showing.")
         self.keep()
         for h in open_:
             u.ShowWindowAsync(h, 7)             # small, and without waking up the next one
@@ -2944,7 +2944,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         more = " This list is incomplete." if partial else ""
         if hits:
             return "The file list for your usual folders shows " + ", ".join(hits) + "." + more
-        return "No matching filename in the list for your usual folders." + more + " Try fewer words or search This PC in File Explorer."
+        return door.Outcome("nothing", "No matching filename in the list for your usual folders." + more + " Try fewer words or search This PC in File Explorer.")
 
     def whole(self):
         """All that was found, as long as nothing else took its place."""
@@ -2994,7 +2994,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not until(new, 2.5 if open_ else 6, .04):
             if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
                 return self.front(open_)
-            return f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice."
+            return door.Outcome("unsure", f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice.")
         self.front(new())
 
     def enter(self, window, label):
@@ -3179,7 +3179,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         except IndexError:
             paths = []
         if not paths:
-            raise Trouble("there is no such file in what I found; use find first")
+            raise door.Outcome("nothing", "there is no such file in what I found; use find first").error(Trouble)
         if not made and isinstance(self.found, pulse.Download):
             self.check_download(self.found)
         gone = [p for p in paths if not os.path.exists(p)]
@@ -3187,7 +3187,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"{os.path.basename(gone[0])} is not there any more")
         self.fresh, names = self.fresh if made else time.time(), listed(os.path.basename(p) for p in paths)
         if how == "open":
-            return self.open(paths[0], step.get("with"))
+            back = self.open(paths[0], step.get("with"))
+            return back or door.Outcome("done", f"Opened {os.path.basename(paths[0])}.", "window found")
         if how == "unzip":
             self.halt = False
             to, count = tidy.unzip(paths[0], lambda: self.halt)
@@ -3195,11 +3196,16 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             self.found, self.fresh = [to], time.time()          # "open it" is what came out of it, and not the zip
             return f"Unpacked {count} file{'s' * (count != 1)} into {os.path.basename(to)}."
         if how == "show":
-            return self.show(paths[0])
+            self.show(paths[0])
+            return door.Outcome("done", f"Showed {names} in its folder.", "Explorer selection")
         if how == "copy" and not to:
-            return self.clip.files(paths)
+            self.clip.files(paths)
+            return door.Outcome("done", f"Copied {names} to the clipboard.", "clipboard set")
         if how == "delete":
-            return self.delete_files(step, paths)
+            self.delete_files(step, paths)
+            if any(os.path.exists(p) for p in paths):
+                return door.Outcome("failed", "Some files did not move to the Recycle Bin.")
+            return door.Outcome("done", f"Moved {names} to the Recycle Bin.", "originals removed")
         if how == "rename" and (len(paths) > 1 or step.get("swap") or "{" in to):
             return self.rename(step, tidy.names(paths, to, step.get("swap")))
         if how == "rename":
@@ -3215,7 +3221,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             self.halt = False
             with self.noting(step, "renamed") as did:
                 self.carry(old, os.path.join(os.path.dirname(old), to), True, did)
-            return None
+            return door.Outcome("done", f"Renamed {names} to {to}.", "file renamed")
         if how not in ("move", "copy"):
             raise Trouble(f"I cannot {how!r} a file")
         paths = list(dict.fromkeys(paths))  # a repeated selection is one transfer, too
@@ -3257,6 +3263,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         finally:
             if new:
                 undo.made(self.host, list(new), "the copy" if len(new) == 1 else "the copies", was=new)
+        if not (did or new):
+            return door.Outcome("nothing", "No files moved or copied.")
+        return door.Outcome("done", f"{'Moved' if how == 'move' else 'Copied'} {names} to {folder.name}.", "file transfer recorded")
 
     @contextlib.contextmanager
     def noting(self, step, what, made=(), plan=(), *, verify_moves=False, tidy_ids=None):
@@ -3343,7 +3352,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble(kept)
         waiting = "Left out because they may still be arriving: " + ", ".join(pending) if pending else ""
         if not moves and not out:
-            return waiting or f"{folder.name} is tidy already: no loose {'photos' if photos else 'files'} in it."
+            return door.Outcome("nothing", waiting or f"{folder.name} is tidy already: no loose {'photos' if photos else 'files'} in it.")
         into, some = [os.path.basename(os.path.dirname(b)) for _, b in moves], lambda n: f"{n} file{'s' * (n != 1)}"
         what = [f"move {some(len(moves))} into folders"] * bool(moves) + [f"put {len(out)} in the Recycle Bin"] * bool(out)
         groups = {}
@@ -4010,7 +4019,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if to in d.HOW:
             was = d.joined()
             if was == to:
-                return "It is like that already."
+                return door.Outcome("nothing", "It is like that already.")
             if not d.join(to) or not until(lambda: d.joined() == to, 6, .1):
                 raise Trouble("Windows cannot do that with the screens that are connected")
             if not self.stays(step):
@@ -4042,7 +4051,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"at that size this screen can do {listed(sorted({m[2] for m in same}))} hertz")
         mode = min(fit, key=lambda m: abs(m[2] - int(1.0005 * (speed or now[2]))))      # Windows lists 59.94 as 59, some screens only as 60. 59.997 means 60
         if mode == now:
-            return "It is like that already."
+            return door.Outcome("nothing", "It is like that already.")
         if not d.set(name, mode, keep=bool(step.get("back"))) or not until(lambda: d.modes(name)[0] == mode, 5, .1):
             raise Trouble("the screen did not take it")
         if not self.stays(step):

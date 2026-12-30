@@ -32,6 +32,7 @@ import privacy
 import reach
 import undo
 import words
+from door import Outcome
 from mailstore import Mail, Person, plain
 from pc import Trouble
 from pilot import Stop, Unsure
@@ -157,7 +158,7 @@ class Program:
             self.web.outcome = f"There are {len(of)} of that name. " + " ".join(f"{m.name or m.mail}: {agenda.title(m.subject, 50)}, {day(m)}." for m in of[:3]) + " Which one?"
         else:
             self.web.outcome = f"{len(got)} emails fit. " + " ".join(f"{n}: {agenda.title(m.subject, 60)}, from {m.name or m.mail}, {day(m)}." for n, m in enumerate(got[:3], 1)) + " Which one?"
-        return self.web.outcome if step.get("sure") else "Nothing is open yet, these fit:\n" + "\n".join(mailstore.shown(m, now, 120) for m in got[:8])
+        return Outcome("nothing", self.web.outcome if step.get("sure") else "Nothing is open yet, these fit:\n" + "\n".join(mailstore.shown(m, now, 120) for m in got[:8]))
 
     def calendar_shows(self):
         """Is it the calendar that he has before him in it?"""
@@ -175,7 +176,7 @@ class Program:
             return got, True
         got = list({m.id: m for name in names or [""] for m in mailstore.best(self.mails(name), name, about) if not m.mine}.values())
         if not got:
-            raise Trouble("no mail was found for that, so nothing was done")
+            raise Outcome("nothing", "no mail was found for that, so nothing was done").error(Trouble)
         return got, False
 
     # ---- writing
@@ -218,7 +219,7 @@ class Program:
         self.dispatch()
         self.ours = None
         undo.note(self.host, "mail", f"the email to {everybody(who)} is sent and cannot be taken back.")
-        return self.web.says(f"Sent to {everybody(who)}.")
+        return Outcome("done", self.web.says(f"Sent to {everybody(who)}."), "mail dispatched")
 
     def draft_now(self):
         try:
@@ -424,7 +425,7 @@ class Classic(Program):
         for m in got:
             to(self.item(m))
         undo.note(self.host, "mail", f"{many(len(got))} went to {place}, and can be moved back there.")
-        return self.web.says(f"{many(len(got))} {'is' if len(got) == 1 else 'are'} in {place}.")
+        return Outcome("done", self.web.says(f"{many(len(got))} {'is' if len(got) == 1 else 'are'} in {place}."), f"{len(got)} messages moved")
 
     def archive(self, step):
         def to(item):
@@ -444,7 +445,7 @@ class Classic(Program):
             item = self.item(m)
             item.UnRead = True
             item.Save()
-        return self.web.says(f"Marked {many(len(got))} as unread.")
+        return Outcome("done", self.web.says(f"Marked {many(len(got))} as unread."), f"{len(got)} messages marked unread")
 
     def files(self, step):
         folder, mail = self.folder(step), self.one(step)
@@ -884,7 +885,7 @@ class Bird(Program):
         finally:
             if gone:
                 undo.note(self.host, "mail", f"{many(gone)} went to {place}. Ctrl+Z in Thunderbird brings {'it' if gone == 1 else 'them'} back.")
-        return self.web.says(f"{done} {many(gone)}." if gone > 1 or not got else f'{done} "{agenda.title(got[0].subject, 60)}" from {got[0].name or got[0].mail}.')
+        return Outcome("done", self.web.says(f"{done} {many(gone)}." if gone > 1 or not got else f'{done} "{agenda.title(got[0].subject, 60)}" from {got[0].name or got[0].mail}.'), f"{gone} messages moved")
 
     def archive(self, step):
         return self.away(step, "Archive", ("hdrArchiveButton",), "Archived", "the archive")
@@ -906,7 +907,7 @@ class Bird(Program):
         self.key(x, "m")                        # its own key, which turns read into unread and back
         if not self.until(lambda: stands(False), 6):
             raise Trouble("I pressed its key for unread, and it does not show yet whether it took it")
-        return self.web.says(f'"{agenda.title(mail.subject, 60)}" is marked as unread.')
+        return Outcome("done", self.web.says(f'"{agenda.title(mail.subject, 60)}" is marked as unread.'), "mail marked unread")
 
     # ---- what the mail itself says: its file
     def raw(self, mail):
@@ -1007,7 +1008,7 @@ class Bird(Program):
                 raise Trouble("the mail that ends it does not show the right address, so I did not send it")
             self.dispatch()
         undo.note(self.host, "mail", f"I unsubscribed you from {who}. Only signing up there again changes that.")
-        return self.web.says(f"{who} is told that you want no more of it.")
+        return Outcome("done", self.web.says(f"{who} is told that you want no more of it."), "unsubscribe request submitted")
 
     # ---- the calendar
     def move(self, step, now):

@@ -24,6 +24,7 @@ import sent
 import small
 import tongue
 import undo
+from door import Outcome
 from pc import Trouble
 
 PRESS = {"Button", "CheckBox", "RadioButton", "MenuItem", "Hyperlink", "SplitButton", "ListItem", "DataItem", "TreeItem", "TabItem", "Image"}
@@ -188,7 +189,12 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 self.did = []
         self.settle()
         L.report = self.report()
-        return L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])
+        text = L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])
+        if not self.total:
+            return Outcome("nothing", text)
+        if len(self.done) == had or self.left:
+            return Outcome("failed", text)
+        return Outcome("done", text, f"{len(self.done) - had} actions checked")
 
     def settle(self):
         """What an earlier try had left out and this one did not take on is still not done. Where it did go on, it is no longer true that it stopped there."""

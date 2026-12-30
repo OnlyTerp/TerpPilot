@@ -42,6 +42,7 @@ import envelope
 import meter
 import undo
 import words
+from door import Outcome
 from brain import DEFAULT, THINKER
 from pilot import whole
 
@@ -1598,6 +1599,7 @@ After a start say in a few words that an agent is on it, never that the job is d
             job = self.add(name, ask, **(dict(guide=skills.hand(str(step["skill"]))) if skills else {}), light=bool(step.get("light")), lead=bool(step.get("team")), folder=place(step["folder"]) if step.get("folder") else None, said=str(self.host.said or ""))
             step["name"] = job.name
             self.todo.put(job)
+            return Outcome("done", f"Queued the work for {job.name}.", "agent queued")
         elif act == "tell":
             x = self.find(name)
             if x.private or sent.BOOK.here():       # his words go on to every part of a team, and what a part finds goes to its lead: all of them are private then
@@ -1605,22 +1607,30 @@ After a start say in a few words that an agent is on it, never that the job is d
                     one.private = True
                     agentlog.BOOK.drop(f"work/{one.id}")
             x.tell(ask)
+            return Outcome("done", f"Passed the message to {x.name}.", "message queued")
         elif act == "stop":
             going = self.going()
             if not going:
-                raise pc.Trouble("no agent is running")
-            self.end_all(going if every(name) else [self.find(name, going)])
+                return Outcome("nothing", "No agent is running.")
+            targets = going if every(name) else [self.find(name, going)]
+            self.end_all(targets)
+            if any(x.state in BUSY for x in targets):
+                return Outcome("unsure", "I asked them to stop but some are still working.")
+            return Outcome("done", "Stopped " + ", ".join(x.name for x in targets) + ".", "agent stopped")
         elif act == "open":
             self.open(self.find(name))
+            return Outcome("unsure", "I asked Windows to show the result.")
         elif act == "used":
-            self.host.say(self.unlogged(self.used(), self.all))
+            text = self.unlogged(self.used(), self.all)
         elif act in ("told", "day"):
-            if text := agentlog.answer(step, self.host):
-                self.host.say(text)
+            if not (text := agentlog.answer(step, self.host)):
+                return Outcome("nothing", "I found no report.")
         elif act == "status":
-            self.host.say(self.unlogged(self.report(self.find(name) if name and not every(name) else None).strip(), self.all))
+            text = self.unlogged(self.report(self.find(name) if name and not every(name) else None).strip(), self.all)
         else:
             raise pc.Trouble(f"an agent cannot {act}")
+
+        return Outcome("done", text, "agent report").spoken(self.host)
 
     def allow(self, ask, what):
         """A page can want an agent, too. He is asked if he said nothing like it, or if it sends, deletes or fetches something that he did not mention."""

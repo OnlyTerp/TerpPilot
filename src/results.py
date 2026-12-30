@@ -25,6 +25,7 @@ import surf
 import trail
 import webstate
 import words
+from door import Outcome
 from pc import Trouble
 from pilot import Unsure
 
@@ -1215,7 +1216,7 @@ class Results:
                 if bad := webstate.wrong(page):
                     raise Trouble(f"I pressed {short(best.name)}. {bad.rstrip('.')}")
                 self.opened = tell(best, False)
-                return None
+                return Outcome("done", self.opened, "opened result page")
         raise Trouble(f"I pressed {short(best.name)}, but no other page came")
 
     # ---- the rest of what an add-on has -------------------------------------

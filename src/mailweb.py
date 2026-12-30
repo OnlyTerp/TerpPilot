@@ -36,6 +36,7 @@ import reflex
 import undo
 import when
 import words
+from door import Outcome
 from pilot import Stop, Unsure
 from pc import Trouble
 
@@ -596,7 +597,7 @@ class Mailweb:
             self.outcome = f"I opened it: {brief(one['label'])}"
             return self.outcome
         self.outcome = f"{len(got)} emails fit. " + " ".join(f"{n}: {brief(m['label'])}." for n, m in enumerate(got[:3], 1)) + " Which one?"
-        return self.outcome if step.get("sure") else "Nothing is open yet, these fit: " + "; ".join(f"{m['row']['id']}: {short(m['label'])}" for m in got)
+        return Outcome("nothing", self.outcome if step.get("sure") else "Nothing is open yet, these fit: " + "; ".join(f"{m['row']['id']}: {short(m['label'])}" for m in got))
 
     def again(self, window, mail, nth=0):
         """The same mail, where it stands now. nth: which one of those that look exactly the same."""
@@ -751,7 +752,7 @@ class Mailweb:
             raise Trouble("I pressed Send, and the mail is still open. Look there whether it went out before trying again")
         self.ours = None
         undo.note(self.host, "mail", f"the email to {mailstore.everybody(who)} is sent and cannot be taken back.")
-        return self.says(f"Sent to {mailstore.everybody(who)}.")
+        return Outcome("done", self.says(f"Sent to {mailstore.everybody(who)}."), "mail left composer")
 
     def person(self, name, window):
         """(name, address) of the one he means, out of the mails he has from them: the address stands in the head of the newest one."""
@@ -970,7 +971,7 @@ class Mailweb:
         if not labels:
             if self.known and step.get("many") and [m["label"] for m in mails(window)] == self.known[1] and self.known[1]:       # "all of these" after a search: what it found
                 return self.delete(dict(all=True), window, ARCHIVE)
-            raise Trouble("no mail is open or ticked, so I archived nothing. Say whose mails, or tick them")
+            raise Outcome("nothing", "no mail is open or ticked, so I archived nothing. Say whose mails, or tick them").error(Trouble)
         if len(labels) > 1 and not step.get("many"):
             raise Trouble(f"{len(labels)} mails are ticked. Ask whether he means all of them")
         button = next(iter(buttons(ARCHIVE, window)), None)
@@ -980,7 +981,7 @@ class Mailweb:
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
             raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")
         undo.note(self.host, "mail", f"I archived {many(len(labels))}. {'It is' if len(labels) == 1 else 'They are'} still in all mail.")
-        return self.says("Archived." if len(labels) == 1 else f"Archived {many(len(labels))}.")
+        return Outcome("done", self.says("Archived." if len(labels) == 1 else f"Archived {many(len(labels))}."), "archived mail")
 
     def delete(self, step, window, rule=DELETE):
         names, about = self.senders(step), self.of(step)[1]
@@ -1002,7 +1003,7 @@ class Mailweb:
                 none.append(name)
         labels = [x for _, got in plan for x in got]
         if not labels:
-            raise Trouble(f"no mail was found for {undo.listed(none)}, so nothing was {'deleted' if rule is DELETE else 'archived'}")
+            raise Outcome("nothing", f"no mail was found for {undo.listed(none)}, so nothing was {'deleted' if rule is DELETE else 'archived'}").error(Trouble)
         verb, place = ("Delete", "in the trash") if rule is DELETE else ("Archive", "archived")
         self.ask(f"{verb} {many(len(labels))}", lines=[f"{n}. {short(x)}" for n, x in enumerate(labels, 1)])
         gone = self.unsure = 0
@@ -1015,7 +1016,9 @@ class Mailweb:
             self.says((f"{many(gone)} {'is' if gone == 1 else 'are'} {place}." if gone == len(labels) else f"{gone} of {many(len(labels))} {'went to the trash' if rule is DELETE else 'were archived'}." + f" I pressed {verb} for {self.unsure}, and the list still shows {'it' if self.unsure == 1 else 'them'}. Look there before you try again." * bool(self.unsure) +
                        (" The others were not where they had been." if gone + self.unsure < len(labels) else "")) +
                       (f" Nothing was found from {undo.listed(none)}." if none else ""))
-        return self.outcome
+        if gone != len(labels) or none:
+            return Outcome("unsure" if self.unsure else "failed", self.outcome)
+        return Outcome("done", self.outcome, f"{gone} messages moved")
 
     def bin(self, window, got, want, rule=DELETE):
         """Ticks those of the list that he said yes to, looks that nothing else is ticked, and deletes or archives them. Gives how many."""
@@ -1074,7 +1077,9 @@ class Mailweb:
             if done:
                 undo.note(self.host, "mail", f"I unsubscribed you from {agenda.listed(done)}. Only signing up there again changes that.")
             self.says((f"You are unsubscribed from {agenda.listed(done)}." if done else "Nothing was unsubscribed.") + "".join(f" {n}: {why}." for n, why in left))
-        return self.outcome
+        if left:
+            return Outcome("unsure", self.outcome)
+        return Outcome("done", self.outcome, f"{len(done)} subscriptions removed")
 
     def quit(self, window):
         """The list that the open mail came from."""
@@ -1086,7 +1091,7 @@ class Mailweb:
         if why := self.end(window, who, None):
             raise Trouble(f"it did not work: {why}")
         undo.note(self.host, "mail", f"I unsubscribed you from {who}. Only signing up there again changes that.")
-        return self.says(f"You are unsubscribed from {who}.")
+        return Outcome("done", self.says(f"You are unsubscribed from {who}."), "unsubscribe confirmed")
 
     def end(self, window, name, label):
         """One list. Gives why not, if it did not work. label: None for the mail that is open."""
@@ -1148,13 +1153,13 @@ class Mailweb:
             self.ask(f'Add "{title}" to your calendar in {program.NAME}', at)
             program.add(e, now)
             undo.note(self.host, "event", f'I put "{title}" into your calendar. It can only be taken out there.')
-            return self.says(f'"{title}" is in your calendar: {at}.')
+            return Outcome("done", self.says(f'"{title}" is in your calendar: {at}.'), "calendar entry")
         kind, home, user, hwnd = self.calendar(window, asked)
         mark = home, user, title.casefold(), start, end
         self.ask(f'Add "{title}" to your {kind.capitalize()} calendar' + " a second time" * (time.time() - self.saved.get(mark, 0) < 600), at)       # also when nobody knows whether the first time worked
         self.save(window, address(kind, home, user, e), hwnd, e, mark)
         undo.note(self.host, "event", f'I put "{title}" into your calendar. It can only be taken out there.')
-        return self.says(f'"{title}" is in your calendar: {at}.')
+        return Outcome("done", self.says(f'"{title}" is in your calendar: {at}.'), "calendar entry")
 
     def move(self, step, window):
         """An entry of the calendar goes to another time. One question for all of it: which one, from when to when, and who hears of it."""
