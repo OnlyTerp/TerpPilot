@@ -17,6 +17,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- "Play that shit" plays it even when TerpPilot hears "play that should" or "play that ship", and also when your AI says that it can't play songs. TerpPilot then looks for the title itself. Try this: "Yeah, play that shit."
+- Ask for a song and you get it on YouTube, not only a tip in words. TerpPilot says what it found and asks whether to play it. Try this: "Find me a good song by Miles Davis on YouTube", and then "Yeah."
 - Go to another program while TerpPilot types into a box in Chrome: the whole text still arrives in its own box, and what you type stays in yours. It used to break off without a word. If you go to another tab, or to another window of the same browser, it stops and says so. Try this: "Write a long thank-you note here", then click into Notepad.
 - A long text typed into Notepad arrives whole and once. Line breaks used to land a few letters late, and a text of more than 4,000 letters got a piece of itself twice. Try this in an empty Notepad: "Write me a long story about a lighthouse."
 - “Search this site for green tea” uses the site's own search box instead of sending a new query elsewhere.
