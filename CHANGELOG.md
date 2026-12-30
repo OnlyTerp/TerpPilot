@@ -60,6 +60,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Your stream.** Get ready without going live, put a subscriber goal on screen, or step away for a moment. Try this: "Be right back." Then: "I'm back." Name replays as you save them. After recording, make clips from chapter marks with thumbnails and titles. Uploading needs your approval and a Studio form with a separate Save draft button.
 - **Work across tabs.** When you ask for something from one tab in another, TerpPilot waits past loading notices and checks which tab it read. If you switch away while it reads, it leaves your choice alone. Try this: "Put the date from the invitation tab into my calendar."
 - **Edit a set in Blender.** Select the parts first, then ask for one shared material, numbered names or three coloured GLB copies. An opening door or lid needs its pivot already on the hinge. Try this: "Give all the selected crates the same worn wood." [More Blender jobs](docs/APPS.md#game-props-in-blender)
+- **Prepare a model for your game in Blender.** Name a triangle limit, a height, a pivot, simpler copies for a distance or a collision shape. What you correct in the same sentence counts, and your originals stay beside the copies. Try this: "Get the selected model under 10,000 triangles, no, 8,000."
 - **Somebody more in the mail.** In Thunderbird, Outlook, Gmail and Outlook on the web, say who gets a copy or who should not get it, in the same breath or once the draft is open. The question before sending names everybody. Try this: "Reply that Thursday works and cc Tom." Then "Take Tom off again."
 - **Files in your email.** Check who gets it, the message and every file before the upload starts. If a file is missing, changes or cannot be verified in the draft, it does not send. Try this: "Attach the newest PDF to this draft and send it."
 - **Lists on web pages stay lists.** In an editor in Chrome, Edge or Firefox, a new or changed line of a list goes in by itself: the other points, headings and bold words stay, and nothing is sent. If an editor does not take it, your text is put back and you hear that. In a mail or a note. Try this: "Add a point to the end of the list: bring the projector."
@@ -67,6 +68,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **A new row in a Google sheet** goes right under the table. On a row that is filled, below a gap or below the totals nothing is written, and you hear why. Try this: "Add a row for insurance, 120."
 - **A quieter bar for long jobs.** When you name several fields or buttons, the bar shows which part it is on. Spoken progress waits for at least 20 seconds of quiet and a new finished step. Try this: "Set Quantity to 4, then set Room to Study, then click Preview."
 - **Correct a Godot position before or after saving.** The helper checks the saved scene against the latest edit, not just the Inspector. Try this: "In Tower.tscn move the Beacon to position (2,4,-3). Use height 6 instead."
+- **Both parts of a request.** Short commands run in order. You hear both results, or that the rest was left undone if the first one failed. Try this: "Add eggs to my shopping list and then set a timer for ten minutes."
+- **From Blender, a sheet or a recording into your Godot game.** Say it in one go. It exports the model at your size, cuts the sheet by its own gaps, plays the sound when something happens, puts all of it into the open scene and saves that. It keeps to what you named: other nodes, your Blender file and the originals stay as they are. Try this: "Put the crate from Blender under Props, one meter tall, on the ground next to the barrel." or "Play the boing sound from my downloads each time the player jumps." [How](docs/GODOT.md#from-other-programs-into-the-game)
+- **Take a Blender selection into Godot.** Face it towards Blender’s -Y and select its visible meshes. Try: “Put this selected taxi in my Godot level beside the house, 4 metres long, solid so I can’t walk through it, and save.” For Roblox, “Export this for Roblox” makes a glTF file in studs; it doesn’t open Studio.
 - **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
 
 ### Fixed
@@ -90,9 +94,18 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - The board with your agents was tried with stand-ins for Codex, Claude and the others, not yet with real ones at work. Its words are English only.
 - A new calendar confirmation with a time like “9:00 am” no longer looks like an old save.
 - When you only ask something, nothing of yours is changed, moved or sent on the side. An earlier order is not carried out with it either: say it again if you still want it. English only. Try this in an open document: "What time is the meeting?"
+- "Be right back" while you are live switches OBS to your break scene and mutes your microphone there. Without a stream it still only puts TerpPilot on hold.
+- What you say while a mail with files is on its way holds it, unless it is surely another order: "No wait, attach the other one" no longer comes too late.
+- After "Stop", a small change such as "make the City Paris" does only that, and no longer brings back the whole job.
+- A Godot scene in a folder of the project opens in Godot, and "open project.godot" no longer stops at Windows asking which program to use.
+- On a busy PC it waits for a button to light up, a panel to finish loading or a save to come back, without pressing twice. If local speech or your local model keeps falling behind, it suggests one change.
+- Where a press could not be made, it no longer says "done" because the words it looked for stood in the window before.
+- What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it, and a new kind of step that you did not ask for is shown to you first. Try this with a mail in front: "What does this mail say?"
+- Whether you ordered a step or only asked is told apart in English, German and Spanish. In other languages it asks you more often.
 
 ### Known gaps
 
+- Jobs from Blender into Godot were tried in practice projects on Linux, without your windows in front.
 - Blender, Godot and LibreOffice were tried on a test PC that nobody was using. How it feels while you work there at the same moment is not known yet.
 - What it understands and asks in the 31 languages besides English was written and tried with an AI. No native speaker has read it yet, so tell us what sounds wrong.
 - Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
@@ -123,20 +136,22 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Change your mind mid-sentence.** It begins with what can be taken back while you still talk, and waits before it sends, buys or deletes. Try this: "Move Beta and Alpha to the right." Then, while it moves: "No, leave Beta."
 - **Start a project.** With OMP or Codex connected, a landing page, a small game or a script begins in a folder of its own. You check the folder and the message first, and decide whether to run what your agent wrote. Try this: "Make me a landing page for my taco truck." [How it works](docs/CODING.md#start-a-project)
 - **Your own game, site or program.** Say what is wrong with it. The first time you see what goes to your coding agent and say yes; then it is run again and you hear what changed. Try this: "The jump feels floaty, fix it." Then: "That's worse, go back." [More](docs/CODING.md#run-it-fix-it-run-it-again)
-- **Roblox Studio.** Play, stop, find the line that broke, edit selected parts. Publishing asks first. Try this: "Play." Then "Stop the test." [Connect Studio](docs/CODING.md#roblox-studio)
+- **Roblox Studio.** Play, stop, find the line that broke, edit selected parts, or ask what they are like. Publishing asks first. Try this: "Play." Then "Stop the test." Or, with a part selected: "How big is this?" [Connect Studio](docs/CODING.md#roblox-studio)
 - **Build in a new Baseplate.** In Roblox Studio, with its [checker installed](docs/CODING.md#build-in-a-new-baseplate): an obby, a door with a button, a coin, a shop pad, a round clock or a patrol. Try this: "Build a five-jump obby and prove it can be finished." Then "The third jump is too far, fix it."
 - **Godot.** Open scripts and scenes, run the game and hear why it crashed, with nothing to install. To add nodes and change values it offers a small helper once per project, and you can say no. Try this: "Open the player script." [More](docs/GODOT.md)
-- **Blender game props.** Edit the open mesh, check it and export FBX or GLB, once [the add-on is on in both programs](docs/APPS.md#game-props-in-blender). Try this: "Blender, make it low-poly."
+- **Blender game props.** Add a mesh, change the view, edit the open mesh and export FBX or GLB. The first time it offers to put a [small helper](docs/APPS.md#game-props-in-blender) into Blender, and you can say no. Try this: "Add a UV sphere." Then "Make it low-poly."
 - **Game files in Explorer.** Sprite sheets, texture sizes, cut-outs and sound loops from the files you select. You see the list first, and the originals stay. Try this: "Turn these into a sprite sheet." (with animation frames selected)
 - **Working in code.** With the coding add-ons on, it works in VS Code, Cursor, Windsurf and Antigravity, and finds names in Luau, Lua and Godot files too. Try this: "Where is this used?" or "Show me what the agent changed."
 - **Fewer questions in the terminal.** Safe reads, the tests of the project in front and your words to the coding agent in front just go. Only ask for tests in a project you trust. Try this: "Which branch am I on?" Then "Run the tests." [What still asks](docs/CODING.md#what-asks-first)
-- **A number in VS Code.** In a JSON, Python, Lua, C# or INI file it can often change a named number at once. It reads the change back, asks when two values match and leaves saving to you. Try this: "Set the player speed to 12." Then "No, make that 15." and "Save it."
+- **A line in the terminal.** A single line that only reads is answered without typing it into the shell, also when you dictate it, such as `git status -sb`. Try this: "Which branch am I on?"
+- **Long files in VS Code.** Ask about any line of the open file, change something far below, or go there. A private file, such as `.env`, does not go to your AI. Try this: "What does this function return?"
+- **A number in VS Code.** In a JSON, Python, Lua, C# or INI file it can often change a named number at once. It reads the change back, asks when two values match and leaves saving to you. Try this: "Set the player speed to 12."
 - **Small edits in VS Code, Godot and Roblox Studio.** It changes just that part of the open file, also without a coding agent. Try this: "Add a parameter called scale to this function." In Godot that takes the small helper, in Studio its connection. In VS Code, "Throw away my changes in this file" asks first.
 - **Think aloud to your coding agent.** Talk for a minute and change your mind. TerpPilot puts it in order, and you see it before it goes. Try this: "Tell Claude the checkout button is broken on phones, no wait, I think it's the cart, and don't touch the styling."
 - **Check on your coding agents.** Hear who is working and who waits for you, and answer one of them. Try this: "What is everyone doing?" or "Who needs me?"
 - **Point at your preview.** In a [connected browser](docs/CODING.md#point-at-your-preview), point at something on the site you are building and say what should change. Try this: "Make this button bigger."
 - **Ship on your own.** With the add-ons `hub` and `git` on: why a build failed, what a pull request really does, release notes as a draft, commit messages you read first. Try this: "Why is the build red?" or "Review this PR."
-- **Spreadsheets by voice.** Totals by month, who owes the most, overdue invoices, clean names, charts, a summary or five slides. Select a table with its headings. Tried in LibreOffice; Excel, Word and PowerPoint only with stand-ins yet. Try this: "Total these by month."
+- **Spreadsheets by voice.** Totals by month, who owes the most, overdue invoices, clean names, charts, a summary or five slides. Select a table with its headings. Try this: "Total these by month."
 - **Paperwork in File Explorer.** Put selected invoice PDFs into a table, fill a PDF form from another PDF, rename or join PDFs. You check the plan before anything happens. Try this: "Put these invoices in this sheet."
 - **Mail in Thunderbird and Outlook on this PC.** Find, answer, shorten, archive, save what is attached. Before it sends, you see who gets it and what it says. Classic Outlook was not tried with a real one yet. Try this: "What needs an answer today?"
 - **Slack, Discord and Teams.** Hear what you missed, and it stays unread. Before a message goes out you see who gets it and where. Set the app to English; not yet tried with real accounts. Try this: "What did I miss in design?" Then "Answer in the thread: the lighter one."
@@ -147,10 +162,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **What was I doing?** One list of what runs, waits, stopped or is done, each with the reason. After a crash nothing goes on by itself. Try this: "What was I doing?" Then "Go on with the first one." [More](docs/ROUTINES.md)
 - **Several windows at once.** Forms, switches and classic Notepad windows, without your mouse or keyboard. Say "Undo that" to put things back. Try this: "Check Trails in Ridge Map and turn on Margins in Oak Reader." (use the names of your own windows)
 - **Diagrams start at once.** Each piece is drawn as soon as your AI has written it. Try this: "Draw me a diagram of how a game loop works."
-- **Streaming.** OBS scenes and clips by voice once [OBS is connected](docs/GAMES.md#on-a-stream), and chat read aloud. Streamer mode hides TerpPilot from what your viewers see and switches its microphone and voice off, until you type "talk to me again". Try this: "Start the replay buffer." A while later: "Clip the last 30 seconds."
+- **Streaming.** OBS scenes, clips and chat read aloud by voice. Streamer mode hides TerpPilot from what your viewers see. Try this: "Clip the last 30 seconds." or "Turn on streamer mode."
 - **Charts and prices.** Change a TradingView chart by voice, open coin pages by name, and be told once when a price on the screen crosses a level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart)
 - **Compare shops.** Open each shop in a window of its own. Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows."
 - **Fewer questions.** It no longer asks when your words, the page or its last answer already say it. Sending, buying, deleting and giving access still ask. Try this: "Upvote the post about games" or "Show file endings."
+- **Show a picture.** A photo you ask to see is opened, not only marked in its folder. Try this: "Show me the newest screenshot."
 - **Buttons in pictures.** In windows that draw their own controls it tells repeated buttons apart and reads small print up close. Try this: "Click the Open button next to Reports."
 - **Android preview.** The app for testers takes one request at a time, and you tap a button before anything goes to another app. It cannot work in other apps yet. Try this: "Set a ten minute timer for pasta."
 
@@ -160,7 +176,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
 - Writing into a file in VS Code no longer stops with a false alarm that something lies over it.
-- After your no to a step, nothing that depended on it is done either, and nothing is sent, published or deleted on top of a step that failed. Try this: "Commit my changes and push them", and then say no.
+- After your no to a step, nothing that depended on it is done either, and most mails, payments, merges and deletions are left on top of a step that failed. Try this: "Commit my changes and push them", and then say no.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English; other languages follow.
 - "Run the tests and push" waits for the tests and pushes nothing when they fail. If you then say "push it anyway", the question names what failed. Try this in your project: "Run the tests and push."
 - Writing in one browser window goes on undisturbed while TerpPilot presses something in another.
@@ -172,6 +188,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
 - "Put lunch with Maya on Friday" is only called done when it stands in your calendar, and a mail only counts as sent when it went out.
 - **Refunds and payouts ask first**, on pages and in programs. The question does not say how much: look at the page. Buttons that withdraw, transfer or swap money ask in more languages too.
+- An answer to your next order is no longer taken for the name of an app that it could not find. Try this after a missing app: "What time is it in Tokyo?"
+- A thing in your Blender, Godot or Studio scene is no longer taken for the window of the same name. Try this in Blender: "Put the crate in the middle."
 - It asks before it presses "Use my location", once for each site.
 - On code sites it asks before it closes, reopens or changes an issue or a pull request, unless that is exactly what you said.
 - **Your part stays yours.** It never goes past a browser's safety warning, presses the last button of a new password or switches off protection in Windows Security. It says "Your turn" and waits.
@@ -213,6 +231,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Marking text far below what is in sight does not work yet. TerpPilot tells you when it could not.
 - In Firefox, a long text with many emoji can lose one of them. Read it over before you send it.
 - A close-up enlarges the picture the window gives. Text that was already blurred can still be hard to read.
+- Comments and issues on GitHub, messages to coding agents, going live in OBS, publishing from Roblox Studio and commands in a terminal are not held back yet when an earlier step failed. They ask as before.
+- To go back to 0.5.3, delete the part `[privacy]` in `setup.toml` and the file `data/agents.json` first.
 
 ### Thanks
 
@@ -230,7 +250,7 @@ A small release for your safety. If you work in a shop's pages, please take it. 
 - Other buttons that move money, end something or sign for you ask as well, such as "Withdraw", "Transfer funds", "Void invoice", "Close account" or "Accept offer", in every language TerpPilot speaks. Pages about it, such as "Payout history", still open without a question.
 - Money needs your click or key, not only your voice, under every name TerpPilot knows for such a button, in every language it speaks. "Send transfer" went out on a spoken yes in 0.5.3.
 - When a form names more than one sum, such as an amount and a fee, none is called the total any more. The card shows each with its own name: look at it before you press.
-- After your "no" to a step, nothing that depended on it is done either. Nothing is sent, published, paid or deleted on top of a step that failed: you hear what was left, and why. Try this in a project with changes, with the add-on `git` on: "Commit this and push it." Then say "No" to the commit.
+- After your "no" to a step, or after one that failed, mails, payments, publishing, pushes, merges and deletions that depended on it are left, and you hear what was left and why. Try this in a project with changes, with the add-on `git` on: "Commit this and push it." Then say "No" to the commit.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English.
 - "Stop" right after a request, before it has begun, now keeps it from being done with the live voice too. Try this: "Open Notepad." Then at once: "Stop."
 
@@ -238,6 +258,8 @@ A small release for your safety. If you work in a shop's pages, please take it. 
 
 - A button that moves money can still have a name TerpPilot does not know. Look at the page yourself when it is about money.
 - With the program in another language than English, your AI can still end a timer or an agent without asking, though you did not mention it.
+- Comments and issues on GitHub, messages to coding agents, going live in OBS and commands in a terminal are not held back yet when an earlier step failed.
+- "Five is too short, do ten" and "I already called her" leave the old timer or reminder running. Say "Cancel the timer" first.
 - A calendar entry made from a mail can be called done although it was not saved. Please check.
 - A name or folder you give as an answer can still end up in a web search. A later version mends that.
 

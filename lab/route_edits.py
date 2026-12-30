@@ -82,27 +82,27 @@ def vscode(host, doc):
         ready()
         doc['text'] = doc['text'].replace(selected, clip.value if name == 'ctrl+v' else '', 1)
 
+    def navigate(whole, start, end):
+        nonlocal selected
+        selected = whole[start:end]
+        return lambda: selected == whole[start:end]
+
     pattern = Box(DocumentRange=Box(GetText=lambda n: doc['text'], FindText=find),
                   GetSelection=lambda: Box(Length=1, GetElement=lambda i: Box(GetText=lambda n: selected)))
     el = Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern))
     row = dict(el=el, label=doc['file'] + ', editor', id=1, role='Edit', value=text)
     editor = object.__new__(codewindow.Editor)
-    editor.window = Box(cursor=lambda: row, app='code.exe', url='vscode-file://vscode-app/workbench.html', monaco=lambda r: True,
+    editor.window = Box(app='code.exe', cursor=lambda: row, url='vscode-file://vscode-app/workbench.html', monaco=lambda r: True,
                         marked=lambda r: ('', text), holds_cursor=lambda r: r is row)
     editor.me = Box(host=host, goal=host.goal, more_to_come=lambda _: False, risk=lambda *a: None)
     editor.path, editor.guard, editor.key = doc['file'], lambda: None, key
     editor.buffer, editor.selection = lambda: doc['text'], lambda: selected
-
-    def navigate(text, start, end):
-        nonlocal selected
-        selected = text[start:end]
-        return lambda: True
-
-    def settled(check, *args, **kw):
-        if not check():
-            raise AssertionError('the selection never came')
-
-    # The motions of the cursor are codewindow_test's; here only what gets into the file counts.
-    editor.synchronized_buffer, editor.navigate, editor.await_selection = lambda pattern: doc['text'], navigate, settled
-    with patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)):
+    editor.navigate = navigate
+    editor.synchronized_buffer, editor.await_selection = lambda pattern: doc['text'], lambda ready: None
+    known = nullcontext()
+    if openfile := getattr(codewindow, 'openfile', None):       # builds that know the open file as a whole
+        file = openfile.File(doc['file'], doc['file'], text, row)
+        file.whole = True
+        known = patch.object(openfile, 'of', lambda w, **more: file)
+    with known, patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)):
         return editor.change()

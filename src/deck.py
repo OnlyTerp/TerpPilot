@@ -170,12 +170,14 @@ def focus(button):
         pass
 
 
-def skip(d, act):
+def skip(d, act, before=None):
     """The next video, seen to have come. YouTube often has no button for it, but always the key."""
     title = lambda: re.sub(r"^\(\d+\+?\) ", "", native.title(d.window.at["window_id"]))         # YouTube counts his messages in front of it
     which = lambda: (m := FILM.search(where(d))) and m[1]        # the address is there before the title is
     was, film = title(), which()
     if act in d.skips:
+        if before:
+            before()
         if not listen.invoke(d.skips[act]):
             return False
     elif act == "next" and VIDEO.search(getattr(d.window, "url", "") or ""):
@@ -186,6 +188,8 @@ def skip(d, act):
                 if time.perf_counter() > end:
                     return False
                 time.sleep(.02)
+            if before:
+                before()
             d.window.chord("shift+n")
         except (comtypes.COMError, page.Stop):
             return False
@@ -213,10 +217,15 @@ def settled(d):
             d.press(False)
 
 
-def press(videos, play, far=False):
+def press(videos, play, far=False, *, before=None):
     """All of these, and seen to have done so."""
     global last, since
-    done = [d for d in videos if d.playing == play or d.press(play)]
+    done = []
+    for d in videos:
+        if d.playing != play and before:
+            before()
+        if d.playing == play or d.press(play):
+            done.append(d)
     for d in done if not play else ():
         settled(d)
     if done:
@@ -231,9 +240,11 @@ def stopped():
     return [d for d, url in last[1] if where(d) == url and d.look() and not d.playing] if last[0] == "pause" and last[1] != WINDOWS else []
 
 
-def windows(act):
+def windows(act, before=None):
     """Gives whether it did something. When it was so already, "play" still goes on with what was really stopped last."""
     global last, since
+    if before:
+        before()
     did = not (pc.media(act) or {}).get("idle")
     if did and act not in SKIP:
         last, since = (act, WINDOWS, False), time.monotonic()
@@ -252,29 +263,29 @@ def foreground(d):
     return (getattr(d.window, "at", {}).get("window_id"), where(d)) if d else None
 
 
-def media(act, window=None, skips="", halted=bool):
+def media(act, window=None, skips="", halted=bool, *, before=None):
     """Raises pc.Trouble when nothing did it. skips: he said "skip", which means the advert while one runs, or "ad", which means nothing else. halted: has he said stop?"""
     global last
     d = deck(window)
-    if skips and d and past(d, window, halted):
+    if skips and d and past(d, window, halted, before):
         return
     if skips == "ad":
         raise pc.Trouble("I see no ad to skip")
     if act in SKIP:
-        if d and d.playing and skip(d, act):
+        if d and d.playing and skip(d, act, before):
             return
         try:
-            return windows(act)                 # the video in front stands still: then the music is meant
+            return windows(act, before)         # the video in front stands still: then the music is meant
         except pc.Sent:
             raise
         except pc.Trouble:
-            if d and not d.playing and skip(d, act):
+            if d and not d.playing and skip(d, act, before):
                 return
             raise
     play, fresh = act == "play", time.monotonic() - since < LONG
     if play and fresh and last[:2] == ("pause", WINDOWS):     # the music was stopped, not the video that happens to be in front
         try:
-            if windows(act) or not d or d.playing:
+            if windows(act, before) or not d or d.playing:
                 return                          # else the music goes on already, so it is not what he means
         except pc.Trouble:
             pass
@@ -282,26 +293,26 @@ def media(act, window=None, skips="", halted=bool):
         return                                  # already playing, as for a video in front
     if play and fresh and last[0] == "pause" and not (d and d.playing) and (last[2] or not d):       # not the one in front, when that stood still before
         were = stopped()
-        if press(were, True):
+        if press(were, True, before=before):
             return
         if were and last[0] == "play":          # some of them go on: then no other one is started beside them
             last = "partial", last[1], foreground(d)
             raise pc.Trouble("one of the videos does not start, its button did nothing")
-    if d and (d.playing != play and press([d], play) or play and d.playing):
+    if d and (d.playing != play and press([d], play, before=before) or play and d.playing):
         return
     why = None
     try:
-        if windows(act) or play and not d:
+        if windows(act, before) or play and not d:
             return
     except pc.Trouble as e:
         why = e
     d = deck(window)                            # the player was being drawn anew a moment ago. It is never pressed blindly, only while it says the other thing
-    if d and d.playing != play and press([d], play):
+    if d and d.playing != play and press([d], play, before=before):
         return
     on = [] if play else [x for x in others(window) if x.playing]        # also when Windows says that nothing plays: it does not know every video
-    if on and press(on, False, True) or not on and (d.playing == play if d else not why):
+    if on and press(on, False, True, before=before) or not on and (d.playing == play if d else not why):
         return
-    if play and not fresh and not d and press(stopped(), True):       # from hours ago, but there is nothing else he can mean
+    if play and not fresh and not d and press(stopped(), True, before=before):       # from hours ago, but there is nothing else he can mean
         return
     raise why or pc.Trouble("the video does not start, its button did nothing" if play else "a video plays on, its button did nothing")
 
@@ -370,7 +381,7 @@ def ad_number(button):
         return None
 
 
-def past(d, window, halted=bool):
+def past(d, window, halted=bool, before=None):
     """Gets the advert out of the way: its Skip is pressed once there is one. Most have it after five seconds, and short ones are over by then. Gives whether there was an advert."""
     def target(w, live=False):
         hwnd = w.at["window_id"]
@@ -415,6 +426,8 @@ def past(d, window, halted=bool):
                 waiting = key
                 if not pressed and skip_it.CurrentIsEnabled:     # during the countdown it can be present without an Invoke pattern
                     invoke = skip_it.GetCurrentPattern(10000).QueryInterface(page.U.IUIAutomationInvokePattern).Invoke
+                    if before:
+                        before()
                     current = ad(d)
                     button(current, waiting)
                     check(live=True)
