@@ -363,7 +363,7 @@ class Engine:
 {"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map; without keys: which key it is.  "mouse":1, "pad":0
 {"do":"engine","act":"layers","of":"Player"}  what it collides with and why not ("why":"Enemy"); "hits":"enemies" lets it, with "off":true no longer
 {"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"}  {"do":"engine","act":"save"}
-"on", "of" and "to" take a node's name, or "it" for the selected one. What a script should do is not a step: that is work for his coding agent."""
+"on", "of" and "to" take a node's name, or "it" for the selected one. What a script should do is not a step: that is work for his coding agent. Each step is read back in Godot itself: after the last one end with done and no expect."""
 
     def __init__(self, host):
         self.host, self.halt, self.kinds, self.last = host, False, {}, 0.0
@@ -705,6 +705,10 @@ class Engine:
     def place(self, e, s, look):
         """The nodes and the value that a "set" is about: [(node, value, part)]."""
         of = re.sub(r"^(?:the |my )", "", s["of"].strip())
+        if s.get("to") is True and (m := MORE.get(of)) and m[1]:            # "make him faster"
+            s.pop("to")
+            s.update(of=m[0], times=m[1])
+            of = m[0]
         try:
             on = self.which(s["on"], look, many=True) if s.get("on") else self.which("it", look, many=True)
         except Trouble:
@@ -815,10 +819,7 @@ class Engine:
     def do_set(self, e, s):
         e = self.helped(e)
         look = self.look(e)
-        s = dict(s)
-        if s.get("to") is True and (m := MORE.get(s["of"])) and m[1]:
-            s = dict(act="set", of=m[0], on=s.get("on"), times=m[1])
-        told = []
+        s, told = dict(s), []
         hits = self.place(e, s, look)
         self.it = [n["path"] for n, _, _ in hits]
         for n, p, part in hits:

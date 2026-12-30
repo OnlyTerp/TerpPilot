@@ -118,6 +118,10 @@ n = len(god.asked); hasty = Fake(app=front.app, at=front.at, hasty=True); check(
 for text, want in {"minus two and a half": -2.5, "a hundred and twenty": 120, "one point five": 1.5, "three hundred": 300, "forty five": 45, "one thousand two hundred": 1200, "three fifty": 350, "two twenty five": 225, "the door": None, "two doors": None, "ten fifty": None, "point five": .5}.items():
     check(f"number: {text}", enginewords.number(text) == want, enginewords.number(text))
 check("decimals and signs survive", [enginewords.steps(x)[0]["to"] for x in ("Set the zoom to 1.5", "Set x to -20", "Set the volume to minus 6.5")] == [1.5, -20, -6.5], [enginewords.steps(x) for x in ("Set the zoom to 1.5", "Set x to -20")])
+for text, want in {"I need a sprite and a collision shape on this.": [dict(act="add", kind="sprite", to="this"), dict(act="add", kind="collision shape", to="this")], "Make four copies of this.": [dict(act="copy", of="this", count=4)], "Give him five health.": [dict(act="set", of="health", on="him", to=5)],
+                   "Make E the interact key.": [dict(act="key", name="interact", keys=[dict(key="E")])], "This guy's huge, make him half the size.": [dict(act="size", of="him", times=.5)], "Scoot this left like 50 pixels.": [dict(act="move", of="this", way="left", by=50)], "Show me where it broke.": [dict(act="error", go=True)],
+                   "Drop another enemy in there.": [dict(act="add", kind="enemy", more=True)], "Run the player scene by itself.": [dict(act="run", scene="player")], "Let's see it run.": [dict(act="run")]}.items(): check(f"understood: {text}", enginewords.steps(text) == want, enginewords.steps(text))
+for text in ("What's the weather?", "What's his name?", "What is the capital of France?", "Tell me a joke", "I need a break and a coffee", "Give me five minutes"): host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
 # ---- values
 check("a value of what is selected", ask("Set the speed to 300.")[1] == "Player: speed is 300, it was 220." and val("Player", "speed") == 300 and val("Enemy", "speed") == 60)
 check("undo that", (back(), val("Player", "speed"))[1] == 220, val("Player", "speed"))
@@ -128,6 +132,8 @@ check("twice as big", ask("Make it twice as big.", chosen=["Door"])[1] and val("
 check("up is a smaller y", ask("Move it up a bit.", chosen=["Coin"])[1] == "Moved Coin up by 16 pixels." and val("Coin", "position") == [220, 264], val("Coin", "position"))
 check("hidden, and shown again", ask("Hide this for now.", chosen=["Player"])[1] == "Player is hidden now." and ask("Show it again.")[1] and val("Player", "visible") is True, (ask("Hide this for now."), ask("Show it again."), god.chosen))
 check("a colour", ask("Make this guy green.", chosen=["Enemy"])[1] == "Enemy is green now." and val("Enemy", "modulate")[1] > val("Enemy", "modulate")[0])
+was = val("Player", "speed"); check("faster is more of its speed", ask("Make him faster.", chosen=["Player"])[1] and val("Player", "speed") > was)
+check("what a value is", ask("What's his jump velocity?")[1] == "Player: jump velocity is -500.", ask("What's his jump velocity?"))
 check("the player's speed while something else is selected", ask("Set the player's speed to 250.", chosen=["Door"])[1] and val("Player", "speed") == 250)
 step, told = ask("Set the speed to 10.", chosen=["Door"]); check("two could be meant: nothing is changed", val("Player", "speed") == 250 and val("Enemy", "speed") == 60, told)
 check("a sentence with two parts stays whole, and one about something else does not", E.whole("Set the spawn timer to two seconds and make it autostart.", front) and not E.whole("Set a timer for ten minutes and play some music.", front) and not E.whole("Hide this.", front))

@@ -129,7 +129,7 @@ def value(text):
 
 def how_far(text):
     """"a bit", "50 pixels", "a lot": pixels, or None for a bit. False when it is no distance."""
-    t = re.sub(r" (?:more|again|further)$", "", re.sub(r"^by ", "", text.strip()))
+    t = re.sub(r" (?:more|again|further|or so)$", "", re.sub(r"^(?:(?:by|like|about|around|maybe|just) )+", "", text.strip()))
     if t in ("", "a bit", "a little", "a little bit", "a tad", "a touch", "slightly", "some", "more", "a smidge"):
         return None
     if t in ("a lot", "way", "a bunch", "a good bit"):
@@ -139,27 +139,31 @@ def how_far(text):
 
 
 ONE = re.compile
-RUN = ONE(rf"(?:run|play|start|launch|boot|fire up|test|try|hit play|press play)(?: {GAME})?{AGAIN}|(?:start|boot|fire) {GAME} up{AGAIN}|(?:let's|let me) (?:run|play|test|try) {GAME}{AGAIN}|(?:run|play|start|test) that shit{AGAIN}")
+RUN = ONE(rf"(?:run|play|start|launch|boot|fire up|test|try|hit play|press play)(?: {GAME})?{AGAIN}|(?:start|boot|fire) {GAME} up{AGAIN}|(?:let's|let me) (?:run|play|test|try) {GAME}{AGAIN}|(?:let's |let me |i want to )?see (?:{GAME}|this thing) (?:run|go|play|work){AGAIN}|(?:run|play|start|test) that shit{AGAIN}")
 RERUN = ONE(rf"(?:run|play|start|launch|test|try) {GAME}? ?(?:again|once more|one more time|over)|(?:restart|rerun|relaunch|reload)(?: {GAME})?|run again")
 SCENE = ONE(r"(?:just |only )?(?:run|play|test|try|start|launch) (?:just |only )?(?:this|the current|the open|that|my current) (?:scene|level|one here)(?: only| alone| by itself)?")
-SCENE_NAMED = ONE(rf"(?:run|play|test|launch) {PART}(?P<name>.+?) (?:scene|level)")
+SCENE_NAMED = ONE(rf"(?:run|play|test|launch) {PART}(?P<name>.+?) (?:scene|level)(?: (?:by itself|alone|on its own|only))?")
 STOP = ONE(rf"(?:stop|kill|end|quit|close|shut down|exit|halt) (?:{GAME}|the running game|the run|playing|running)(?: down)?{AGAIN}|stop it|kill it|shut it down")
 ERROR = ONE(r"(?:so )?(?:why|how come|how) (?:did|does|is|has) (?:it|this|that|the game|my game|the thing)(?: just| keep)? (?:crash(?:ed|ing)?|stop(?:ped)?|break(?:ing)?|broke|freez\w*|die|died|fail(?:ed|ing)?|error(?:ing)?)(?: out| on me| again)?|"
             r"(?:what(?:'s| is| was)|what the (?:hell|fuck|heck)(?:'s| is)) (?:the|this|that|my)(?: last)? (?:error|crash|bug|red (?:text|thing|line|stuff))(?: (?:mean|about|here|say|now|saying))*|what does (?:the|this|that) error (?:mean|say)|"
             r"(?:read|tell|show|give) (?:me )?(?:the|this|that|my)(?: last)? (?:error|errors|crash)(?: message)?|(?:any|are there(?: any)?|do i have(?: any)?|did i get(?: any)?) errors(?: now| left| there)?|what (?:went wrong|broke|happened|crashed)|explain (?:the|this|that) error|what(?:'s| is) wrong(?: with it| here)?|check (?:for|the) errors")
 THERE = ONE(r"(?:(?:take|bring|get) me|go|jump|open|show me|show|put me)(?: (?:to|on|at|up))? (?:the |that |this )?(?:(?:broken |bad |failing |wrong )?(?:line|place|spot|code)|error|crash)(?: (?:that|where) (?:(?:it |the game )?(?:crash|broke|fail|stop|died|is|happen)\w*(?: it| at| on| in| broken)?|(?:the |that )?(?:error|crash|bug) (?:is|was|happened)(?: in| on)?)| with the error| in (?:the )?(?:code|script|editor))?|"
-            r"(?:which|what) line (?:is it|was it|is that|did it crash on|is it on|is the error on)|where did it (?:crash|break|fail|die)|open it at the line")
+            r"(?:which|what) line (?:is it|was it|is that|did it crash on|is it on|is the error on)|(?:show me |take me to )?where (?:did it (?:crash|break|fail|die)|it (?:crashed|broke|failed|died|stopped))|open it at the line")
 LINE = ONE(rf"(?:go|take me|jump|open|bring me|get me)(?: to)? (?:line|row) (?P<line>[\w ]+?)(?: (?:in|of|on|in the) {PART}(?P<name>.+?))?|open {PART}(?P<name2>.+?) (?:at|on) line (?P<line2>[\w ]+)")
 OPEN = ONE(r"(?:open|show me|show|pull up|bring up|go to|take me to|switch to|get me|jump to|edit|let me see)(?: up)?(?: to)? (?:the |my |that |this |up )*(?P<name>.+?)")
 WHERE = ONE(r"where(?:'s| is| are| did i put| the hell is| the fuck is|'s the hell)(?: my| the| that| this| those)* (?P<name>.+?)(?: at| again| now| saved| in (?:the|my) (?:project|files))*|(?:find|locate|look for|search for)(?: me)?(?: my| the| that| this)* (?P<name2>.+?)(?: (?:in|for me)(?: (?:the|my) (?:project|files))?)?|which folder(?:'s| is)(?: the| my| that)* (?P<name3>.+?) in")
 USES = ONE(rf"(?:which|what) (?:scenes?|scripts?|files?|stuff|things?|else)(?: all)? (?:use|uses|using|is using|are using|need|needs|has|have|load|loads|reference|references) {PART}(?:my )?(?P<name>.+?)|where(?:'s| is| are| do i use| all do i use)(?: the| my| that)* (?P<name2>.+?)(?: (?:being )?used|(?<=\w))?|(?:who|what) uses {PART}(?:my )?(?P<name3>.+?)")
 WHAT_USES = ONE(r"where do i use (?:the |my |that )?(?P<name>.+)|where(?:'s| is| are) (?:the |my |that )?(?P<name2>.+?) (?:being )?used")
-ADD = ONE(rf"(?:add|put|make|create|stick|drop|throw|give|insert|pop|spawn|get|slap)(?: me)?(?: (?P<to0>{THIS}))?(?: in| on)? (?:(?P<n>a|an|another|one more|some|\w+ more|\w+)(?: new| more)? )(?P<kind>.+?)(?: (?P<rel>to|on|onto|under|below|inside|into|in|for|as a child of) (?P<to>.+?))?")
+ADD = ONE(rf"(?:add|put|make|create|stick|drop|throw|give|insert|pop|spawn|get|slap|i need|i want|we need)(?: me)?(?: (?P<to0>{THIS}))?(?: in| on)? (?:(?P<n>a|an|another|one more|some|\w+ more|\w+)(?: new| more)? )(?P<kind>.+?)(?: (?:in|into) (?:there|here|the scene|this scene))?(?: (?P<rel>to|on|onto|under|below|inside|into|in|for|as a child of) (?P<to>.+?))?")
 CALLED = r"(?:,? (?:and )?(?:call|name|label) (?:it|that|this|them|him|her)|,? (?:called|named)) (?P<name>.+)"
 RENAME = ONE(rf"(?:rename|call|name) (?P<what>{THIS}|.+?)(?: node)?(?: (?:to|as|into))? (?P<to>.+)")
 RENAME_TO = ONE(r"(?:rename|change|set) (?P<what>.+?)(?:'s name)? to (?P<to>.+)")
+COPIES = ONE(r"(?:make|give me|create) (?P<n>a|another|\w+) (?:more )?(?:cop(?:y|ies)|duplicates?|clones?) of (?P<what>.+)")
+GIVE = ONE(rf"give (?P<on>{THIS}|the \w+|my \w+) (?P<n>{NUM}) (?P<of>(?!more\b|of\b|cop)[a-z]+(?: [a-z]+)?)")
+KEY_THE = ONE(r"make (?P<keys>.+?) the (?P<name>[a-z]+(?: [a-z]+)?) (?:key|button)|(?:use|have) (?P<keys2>.+?) (?:for|as) (?P<name2>[a-z]+(?: [a-z]+)?)")
+VALUE = ONE(r"(?:what(?:'s| is)|how (?:much|many) is|tell me)(?: the| my| its| his| her)* (?P<of>.+)")
 COPY = ONE(rf"(?:dupe|duplicate|copy|clone|double)(?: up)? (?P<what>{THIS}|.+?)(?: (?P<n>once|twice|\w+ times))?")
-REMOVE = ONE(r"(?:delete|remove|get rid of|trash|kill|nuke|ditch|lose|drop|take out|yeet) (?P<what>.+?)(?: (?:from|out of) (?:the |this )?(?:scene|tree|level))?")
+REMOVE = ONE(r"(?:delete|remove|get rid of|trash|kill|nuke|ditch|lose|drop|take out|yeet) (?!(?:a|an|another|one more|some)\b)(?P<what>.+?)(?: (?:from|out of) (?:the |this )?(?:scene|tree|level))?")
 PICK = ONE(r"(?:select|pick|click(?: on)?|highlight|choose) (?P<what>.+?)(?: node)?(?: in the (?:scene|tree|scene tree|scene dock))?")
 SCRIPT = ONE(rf"(?:attach|put|stick|add|hook up|hook|drop|throw|slap|connect|use) {PART}(?P<name>.+?) (?:script|code)(?: (?:to|on|onto|for|up to|in) (?P<to>.+))?")
 SCRIPT_NEW = ONE(rf"(?:make|create|add|write|give|attach|put|start)(?: (?P<to0>{THIS}))?(?: me)? (?:a |an )?(?:new |fresh |empty |blank )*script(?: (?:to|on|onto|for) (?P<to>.+?))?(?:{CALLED})?")
@@ -280,7 +284,9 @@ def one(t, first=True):
         return dict(act="layers", of=m["what"] or m["what2"] or m["of"] or m["of2"] or m["of3"] or "it")
     if m := full(WHICH_KEY):
         return dict(act="key", name="" if m["all"] else m["name"] or m["name2"] or m["name3"])
-    if m := full(BIND):
+    if (m := full(KEY_THE)) and keys(m["keys"] or m["keys2"]):
+        return dict(act="key", name=m["name"] or m["name2"], keys=keys(m["keys"] or m["keys2"]))
+    if (m := full(BIND)) and len(m["name"].split()) < 4 and " the " not in m["name"]:
         if (m["keys"] and keys(m["keys"])) or re.search(r" (?:action|input|input action|keybind|binding|key)$", t):
             return dict(act="key", name=m["name"], keys=keys(m["keys"]) if m["keys"] else [], new=True)
         if not m["keys"]:
@@ -335,6 +341,10 @@ def one(t, first=True):
         return dict(act="set", of=m["of"], to=value(m["to"]))
     if m := full(SET_BARE):
         return dict(act="set", of=m["of"], to=value(m["to"]))
+    if (m := full(COPIES)) and (n := 1 if m["n"] in ("a", "another") else number(m["n"])) and n <= 50:
+        return dict(act="copy", of=m["what"], count=int(n))
+    if m := full(GIVE):
+        return dict(act="set", of=m["of"], on=m["on"], to=number(m["n"]))
     if m := full(COPY):
         times = {"once": 1, "twice": 2, None: 1}.get(m["n"]) or number((m["n"] or "").replace(" times", ""))
         return dict(act="copy", of=m["what"], count=int(times)) if times and times <= 50 else None
@@ -348,6 +358,8 @@ def one(t, first=True):
         return dict(act="set", of=m["of"], on=m["what"], to=True)
     if m := full(GET):
         return dict(act="get", of=m["of"] or {"fast": "speed", "big": "scale", "high": "position"}[m["how"]], on=m["what"] or "")
+    if (m := full(VALUE)) and len(m["of"].split()) < 6:
+        return dict(act="get", of=m["of"], on="")
     if m := full(WHERE):
         return dict(act="find", name=m["name"] or m["name2"] or m["name3"])
     if m := full(OPEN):
@@ -403,7 +415,7 @@ def mend(steps, t):
     return True
 
 
-REMARK = re.compile(r"^(?:[a-z]+(?: [a-z]+)?'s (?:too|way|so|not|still|kinda|a bit|really|just)\b|(?:it|this|that|he|she|they|the [a-z ]+?|my [a-z ]+?|i|i'm|we)(?:'s| is| are| was| keeps?| looks?| feels?| don't| doesn't| can't| want| think| hate| like)\b)")
+REMARK = re.compile(r"^(?:(?!(?:let|what|where|who|how|when|there|here)'s)(?:[a-z]+ ){0,3}[a-z]+'s(?: [a-z]+){1,4}$|[a-z]+(?: [a-z]+)?'s (?:too|way|so|not|still|kinda|a bit|really|just)\b|(?:it|this|that|he|she|they|the [a-z ]+?|my [a-z ]+?|i|i'm|we)(?:'s| is| are| was| keeps?| looks?| feels?| don't| doesn't| can't| want| think| hate| like)\b)")
 
 
 def steps(text):
