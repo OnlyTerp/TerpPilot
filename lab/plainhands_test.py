@@ -67,6 +67,22 @@ window = types.SimpleNamespace(painted={i: dict(label=n, role="Text", at=(x, y))
 check("of several words only those in a row of others can open a menu", popup.openers(window, "view") == [1, 4], popup.openers(window, "view")); check("a word that is there once is taken", popup.openers(window, "Marker") == [2])
 
 
+import native, time
+native.PRESSES.clear(); native.TOLD.clear(); native.since(27, "t", lambda k: 0)
+native.MINE[27] = time.perf_counter(); mine = native.since(27, "t", lambda k: 1) & 1; native.MINE[27] -= 1
+check("its own Escape is not his, and his is", not mine and native.since(27, "t", lambda k: 1) & 1)
+
+
+# ---- a dialog that a press opened
+class There:
+    def __init__(self, hwnd, home=0): self.at, self.home = dict(window_id=hwnd, pid=1), home
+L = pilot.TerpPilot(None, None, lambda *a: True); desk = types.SimpleNamespace(known=lambda h: There(h, 5) if h in open_ else None); open_ = {5, 6}
+with patch.object(native, "u", types.SimpleNamespace(IsWindow=lambda h: h in open_, IsWindowVisible=lambda h: h in open_)):
+    L.window = There(5); L.follow_dialog(desk); check("nothing opened: it stays where it is", L.window.at["window_id"] == 5)
+    L.brought = 6; L.follow_dialog(desk); check("it goes on in the dialog that came up", L.window.at["window_id"] == 6 and L.brought is None)
+    open_.discard(6); L.follow_dialog(desk); check("  and when that is closed in the window behind it", L.window.at["window_id"] == 5)
+
+
 # ---- LibreOffice
 def entry(command, inside=None, kind=0): return [types.SimpleNamespace(Name=n, Value=v) for n, v in (("CommandURL", command), ("Label", ""), ("Type", kind), ("ItemDescriptorContainer", inside))]
 class Menu:
