@@ -36,6 +36,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - When you write in one browser window, a press in another window of the same browser no longer takes your keyboard along. Try this with two browser windows: ask for something in one, and go on writing in the other.
 - On forms, TerpPilot waits for suggestions that load late, leaves duplicate choices alone and tells you which step it couldn't finish. Try this: "Set the city to Boston and check Free delivery."
 - TerpPilot asks before pressing “Use my location”. When you ask for places “near me”, it asks once per site until you close TerpPilot. Your browser may still ask separately.
+- On code sites, closing or reopening an issue or pull request now asks first unless you requested that exact action. Try this: ask for a review of a pull request. TerpPilot cannot close the request on its own.
 - **Typing in Notepad++.** A suggested word no longer swallows the line break or tab that comes after it. Try this: "Write four lines ending with the same word."
 - **Menus in VLC.** TerpPilot can open menus even when the app reads out a shortcut with each name. Try this: "Open Tools, then Preferences."
 - In Windows Settings you can go straight to a page without saying “settings” again. Try this: "Take me to installed apps."
