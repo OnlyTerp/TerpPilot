@@ -72,6 +72,28 @@ class SpotifyPlaybackTest {
 
     private fun player() = FakePhone(listOf(pause.copy(label = "Pause playlist Example Radio")), "Spotify", "com.spotify.music")
 
+    @Test fun anAdvertInterruptsThePlaylistEvenWithMatchingPlaybackControls() {
+        val source = Row(7, Kind.TEXT, "Playing from playlist, Example Radio")
+        for (advert in listOf(
+            Row(8, Kind.TEXT, "Advertisement", code = "track_info_view_title"),
+            Row(9, Kind.ROW, "Ad • 0:15", enabled = false),
+            Row(10, Kind.TEXT, "Sponsored", code = "ad_label"),
+            Row(11, Kind.TEXT, "Advert"),
+            Row(12, Kind.ROW, "", value = "Ad 1 of 2")
+        )) {
+            assertEquals(advert.label, SpotifyPlayback.UNKNOWN, spotifyMatch(query, listOf(source, pause, advert), true))
+        }
+    }
+
+    @Test fun aServiceClaimAloneCannotProveSpotifyPlayedTheTitle() = runBlocking {
+        val phone = player()
+        phone.onServe = { "Playing." }
+        val outcome = Pilot(phone, phone, { null }, { null }, { false }).run("Play Example Radio on Spotify")
+        assertEquals(Status.UNPROVEN, outcome.status)
+        assertEquals(1, phone.served.size)
+        assertTrue(phone.did.isEmpty())
+    }
+
     @Test fun anAndroidServiceCanConfirmOneHandoffWithoutRepeatingIt() = runBlocking {
         val phone = player()
         var requests = 0
@@ -81,10 +103,10 @@ class SpotifyPlaybackTest {
                 assertEquals("app", step.act)
                 assertEquals("play", step.string("kind"))
                 assertEquals("spotify", step.string("player"))
-                val state = phone.spotifyPlayback(requireNotNull(step.string("query"))) { true }
-                if (state != SpotifyPlayback.PLAYING) throw Unsure("Playback unconfirmed.")
-                return "Playing."
+                assertEquals("Example Radio", step.string("query"))
+                return "Launched."
             }
+            override fun musicActive() = true
         }
         val pilot = Pilot(phone, service, { null }, { null }, { false }, {})
         assertEquals(Status.DONE, pilot.run("Play Example Radio on Spotify").status)
@@ -92,6 +114,10 @@ class SpotifyPlaybackTest {
         phone.rows = search
         assertEquals(Status.UNPROVEN, pilot.run("Play Example Radio on Spotify").status)
         assertEquals(2, requests)
+        phone.rows = listOf(pause, Row(7, Kind.TEXT, "Playing from playlist, Example Radio"),
+            Row(8, Kind.TEXT, "Advertisement", code = "track_info_view_title"))
+        assertEquals(Status.UNPROVEN, pilot.run("Play Example Radio on Spotify").status)
+        assertEquals(3, requests)
         assertTrue(phone.did.isEmpty())
     }
 

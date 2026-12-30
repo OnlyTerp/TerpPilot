@@ -12,10 +12,17 @@ enum class SpotifyPlayback { PLAYING, DUPLICATE, FOUND, PAUSED, UNKNOWN }
 private val spaces = Regex("\\s+")
 private fun String.normalized() = trim().lowercase().replace(spaces, " ")
 
+// The playlist and its Pause button can stay visible throughout an ad break.
+private val advert = Regex("""(?i)\b(?:ad|ads|advert|advertisements?|adverts|sponsored|ad break|publicidad|werbung|publicité|anuncio|annuncio|propaganda)\b""")
+private val adControl = Regex("""(?i)(?:^|[_:/])(?:ads?|advert|advertisement|sponsored)(?:[_:/]|$)""")
+
+private fun Row.advertising() = adControl.containsMatchIn(code) ||
+    listOf(label, value, hint).any { advert.containsMatchIn(it) }
+
 /** A selected result can just be saved to the library. Require playback words on the exact title. */
 internal fun spotifyMatch(query: String, rows: List<Row>, active: Boolean): SpotifyPlayback {
     val wanted = query.normalized()
-    if (wanted.isBlank() || wanted.length > 120 || containsSecret(query) || rows.any { it.secret || it.web })
+    if (wanted.isBlank() || wanted.length > 120 || containsSecret(query) || rows.any { it.secret || it.web || it.advertising() })
         return SpotifyPlayback.UNKNOWN
     val items = rows.filter { it.enabled && it.url.isBlank() && it.kind in setOf(Kind.TEXT, Kind.BUTTON, Kind.ROW) }
     val labels = items.map { it.label.normalized() }
@@ -51,6 +58,17 @@ internal fun spotifyMatch(query: String, rows: List<Row>, active: Boolean): Spot
     // A track can be playing inside a playlist with a different name.
     if (named == 1 || sourceMatches && pause == 1) return SpotifyPlayback.PLAYING
     return matches
+}
+
+/** Dispatch once through the platform's regular player. Never trust a launch as proof. */
+internal suspend fun Services.playSpotify(phone: Phone, step: Step, source: Screen?): Services.Reply {
+    val query = step.string("query")?.takeIf { it.isNotBlank() } ?: throw Trouble(Line(Line.Key.UNKNOWN_MUSIC_APP))
+    reply(step, source)
+    currentCoroutineContext().ensureActive()
+    val playing = phone.spotifyPlayback(query, ::musicActive)
+    currentCoroutineContext().ensureActive()
+    if (playing != SpotifyPlayback.PLAYING || phone.locked) throw Unsure(Line(Line.Key.SPOTIFY_UNCONFIRMED))
+    return Services.Reply(Line(Line.Key.SPOTIFY_PLAYING))
 }
 
 /** Call after dispatching to Spotify. Never launch an app, repeat a command, or tap a result.

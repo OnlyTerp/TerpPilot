@@ -167,6 +167,9 @@ interface Services {
 
     suspend fun reply(step: Step, screen: Screen?): Reply = Reply(serve(step, screen))
 
+    /** Current media activity, e.g. Android's AudioManager.isMusicActive. No signal means no proof. */
+    fun musicActive(): Boolean = false
+
     /** Facts for the brain: the time, timers, notes, routines. Short. */
     fun facts(): String = ""
 }
