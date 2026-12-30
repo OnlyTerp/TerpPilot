@@ -7,8 +7,10 @@ No user text is stored, learned, or used to build an executable step here.
 """
 import re
 
+import words
 
-PREFIX = re.compile(r"^(?:(?:hey(?: terp| assistant)?|terp|ok(?:ay)?|yo|please|kindly|now|just|quickly|real quick|uh|um|go ahead and|go on and|"
+
+PREFIX = re.compile(r"^(?:(?:hey(?: terp(?: ?pilot)?| assistant)?|terp(?: ?pilot)?|ok(?:ay)?|yo|please|kindly|now|just|quickly|real quick|uh|um|go ahead and|go on and|"
                     r"(?:could|can|would|will) you(?: mind)?|do you mind|quick favou?r|do me a favou?r and|i(?:'d| would) like you to|i (?:need|want) you to) )+")
 SUFFIX = re.compile(r"(?: (?:please|for me|thanks(?: a lot)?|thank you|now|right now|right away|real quick|quickly|if you would|(?:could|can|will|would) you))+$")
 # A reason is not a second instruction. Only a short first-person observation
@@ -25,7 +27,7 @@ HESITATES = frozenset(("uh", "um", "uhm", "er", "erm", "hmm"))
 def phrase(goal):
     if not goal or len(goal) > 280:
         return ''
-    text = goal.casefold().replace('’', "'")
+    text = words.names(goal).casefold().replace('’', "'")
     if LITERAL.search(text):
         return ''
     return SUFFIX.sub('', PREFIX.sub('', ' '.join(w for w in re.findall(r"[\w']+", REASON.sub('', text)) if w not in HESITATES)))
