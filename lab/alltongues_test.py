@@ -13,7 +13,7 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if sys.platform != "win32":
     import native
     native.k.GetUserDefaultUILanguage = lambda: 0x409
-import door, handover, outside, tongue, words
+import handover, outcome, outside, tongue, words
 from injection_test import Brain, Page, Rig
 from pilot import TerpPilot, Window
 
@@ -93,7 +93,7 @@ def unasked(c, d):
 def failed(c, d):
     """After a step that did not work, and after a test that failed."""
     send, push, commit, done = dict(do="mail", act="send", to="Sam", text="hi"), dict(do="git", act="push"), dict(do="git", act="commit"), dict(do="done", say="Okay.")
-    red = door.Run("2 tests failed."); red.verdict, red.pending = ("test", "failed", 2), None
+    red = outcome.Outcome("failed", "2 tests failed.", run=("test", "failed", 2))
     english = lambda say: c != "en" and any(x in say for x in ("So I did", "Say it again", "tests failed", "didn't"))
     for said in d["send_after"]:
         reply, ran, asked = request(said, [dict(do="engine", act="export"), send, done], [send, done], parts=dict(engine=RuntimeError("the disk is full")))
