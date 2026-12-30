@@ -35,6 +35,10 @@ ASK = re.compile(rf"(?:what (?:did|does|has|have|will|would) (?:{SUBJECT}|i|we) 
                  rf"|(?:is there |do you see |are there )?(?:any(?:thing)?|what(?:'s| is| are|s)(?: the)?) (?:potential )?{DANGER}(?: (?:here|(?:in|with|about|to|of|before) (?:merging )?{SUBJECT}))?"
                  rf"|how risky (?:is|are) {SUBJECT})(?: (?:here|so far|for (?:the )?users?|for me|exactly|locally|(?:in|with|on|to) {SUBJECT}))?")
 
+# "What does this do?" in an editor is about the code in front, and about a change only right after one was looked at. The first of these name a change; the others are the add-on git's.
+NAMED = re.compile(r"chang|diff|patch|edit|commit|branch|merg|modif|risk|dangerous|sketchy|suspicious|unsafe")
+GITS = re.compile(r"what (?:did i change|have i changed|has changed|changed)(?: here| so far)?|show me my changes")
+
 
 class Addon:
     DO = {"review"}
@@ -95,7 +99,8 @@ class Addon:
             if code:
                 words = re.sub(r"^(?:(?:please|hey|so|now|can you|could you|would you|tell me|show me) )+(?=what|is |are |how |any|show|open|jump|take|go |explain|summari)", "", text).removesuffix(" please")
                 show = bool(SHOW.fullmatch(words))
-                if show or ASK.fullmatch(words):
+                last = getattr(self, "comparison", None)
+                if (show or ASK.fullmatch(words)) and not GITS.fullmatch(words) and (NAMED.search(words) or last and time.monotonic() - last[2] < 120):
                     step = dict(do="review", act="brief", jump=show)
                     if "branch" in words or re.search(r"\bcommit\b", words):
                         step["what"] = "branch" if "branch" in words else "commit"

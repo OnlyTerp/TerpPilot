@@ -334,6 +334,8 @@ def quick(host, text, window, *, jobs_only=False):
     matches = resolve(s, target, indices)
     if matches is None or not (m or s.asking or repeating or target in IT or PLACE.search(target)):
         return
+    if verb in ("open", "to") and s.kind != "windows" and not s.asking and program(host, target, matches, s):
+        return
     if s.kind == "files":
         if target in IT and getattr(addons["system"], "newer", bool)():
             return
@@ -351,6 +353,12 @@ def quick(host, text, window, *, jobs_only=False):
     ask = Question(do="ask", say=question)
     ask.indices, ask.token, ask.verb = matches or indices, s.token, verb
     return ask
+
+
+def program(host, target, matches, s):
+    """"Open OBS" is the program, also while a file called "obs settings" is on the list. A name on the list that is just that comes first."""
+    has = getattr(getattr(host, "desktop", None), "has", None)
+    return bool(has and matches and target not in IT and not any(clean(s.names[i]) == target for i in matches) and not PLACE.search(target) and has(target))
 
 
 def make(s, verb, i):

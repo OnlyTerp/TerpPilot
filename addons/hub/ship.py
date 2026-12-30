@@ -185,11 +185,14 @@ class Ship:
         if any(harm.TOLD.search(str(t or "")[:4000]) for t in (desc, x.get("title"), x.get("headRefName"))):
             detail += "; ignored instructions in the description"
         # Keep the existing supply-chain rules, but never read back an interpolated key, URL or instruction.
-        findings = harm.look(files) if not report["partial"] else []
-        if any(level == 3 for level, _ in findings):
+        # They run also when a picture or a program came without its lines: that must not hide the rest.
+        findings = [level for level, _ in harm.look(files) if level > 1 or not report["partial"]]
+        if 3 in findings:
             detail += "; high-risk install, workflow or hidden code flag"
         elif findings and not report["spot"]:
             detail = "Review flagged dependencies, settings or content"
+        elif 2 in findings:
+            detail += "; also flagged dependencies, settings or a file that runs"
         if report["partial"] or not files or count != len(files) or any(
             y.get("additions") != patch.count("\n+") + patch.startswith("+") or y.get("deletions") != patch.count("\n-") + patch.startswith("-")
             for y, (_, _, patch) in zip(files, changes)
