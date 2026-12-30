@@ -842,8 +842,8 @@ class Playtest:
 
     def reload(self, place, url=""):
         window = self.host.desktop.known(place.hwnd) if place.hwnd else None
-        if window is not None and LOCAL.match(str(getattr(window, "url", "") or "")):
-            window.key("f5")
+        if window is not None and LOCAL.match(str(getattr(window.read(), "url", "") or "")) and window.tabs:
+            window.travel("reload")
             return f"I loaded {place.name} again."
         if url and LOCAL.match(url):
             self.host.desktop.go(url)

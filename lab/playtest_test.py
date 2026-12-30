@@ -161,6 +161,22 @@ def in_a_chat():
     p.close()
 
 
+def a_page():
+    """A site on this PC: the page is loaded again, its server is left alone, and what the console says goes along. When the server has died, it is still that project."""
+    h, p, root = fix_game("site", "pathlib.Path('index.html').write_text('<h1>new'); print('Changed the heading.')", files={"index.html": "<h1>old", "app.js": "x"})
+    port = playtest.free_port(); srv = playtest.Running([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"], root, TMP / "srv.log"); until(lambda: playtest.listens(port)); url, did = f"http://127.0.0.1:{port}/", []
+    page = window("Shop - Google Chrome", url, "chrome.exe", tabs=[1], doc=None); page.read = lambda: page; page.travel = did.append; page.at["window_id"] = 77
+    h.desktop.known = lambda hwnd: page if hwnd == 77 else None; h.order = "the heading is wrong, fix it"
+    was, playtest.looks = playtest.looks, lambda url, folder: (None, ["Uncaught TypeError: x is null (/app.js line 3)"] if not did else [])
+    p.serve(dict(do="loop", act="fix"), page); over(p)
+    heard = (p.job.own / "heard.txt").read_text("utf-8")
+    check("a page: the project behind localhost, its address and its console", p.job.root == root and "x is null" in heard and url in heard, heard)
+    check("the page is loaded again, and no second server is started", did == ["reload"] and p.now is None and playtest.listens(port) and "Changed the heading." in h.said_ and "loaded site again" in h.said_, (did, h.said))
+    srv.stop(0); until(lambda: not playtest.listens(port)); p.seen.clear()
+    check("its server has died: still his site", (p.quick("it s just a white screen now", page) or {}).get("act") == "fix")
+    playtest.looks = was; p.close()
+
+
 CASES = [(front, said, want) for front, rows in json.loads((Path(LAB) / "playtest_says.json").read_text("utf-8")).items() for said, want in rows]
 def what_he_says():
     h, p, root = fix_game("jumper", files={"main.py": "import time\ntime.sleep(300)\n", "web/index.html": "<h1>x"})
@@ -182,7 +198,7 @@ def what_he_says():
 
 
 try:
-    for part in (what_he_says, loop, going_back, no_means_no, goes_wrong, in_a_chat): part()
+    for part in (what_he_says, loop, going_back, no_means_no, goes_wrong, in_a_chat, a_page): part()
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))
