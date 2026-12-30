@@ -18,7 +18,7 @@ A small release for your safety. If you work in a shop's pages, please take it. 
 
 - A button that moves money can still have a name TerpPilot does not know. Look at the page yourself when it is about money.
 - With the program in another language than English, your AI can still end a timer or an agent without asking, though you did not mention it.
-- When you ask for a calendar entry with a mail in front of you, TerpPilot can say that it is done although it only opened the mail. Look into your calendar afterwards, or say "in my calendar": "Put lunch with Maya on Friday at noon in my calendar."
+- A calendar entry made from a mail can be called done although it was not saved. Please check.
 
 ## 0.5.3
 
