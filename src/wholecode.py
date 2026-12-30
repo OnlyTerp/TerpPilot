@@ -267,6 +267,8 @@ class Checked:
         self.code, self.seconds, self.text = code, seconds, text
         found = playtest.lent('build', 'results').read(text, code)
         self.ran, self.failed = found and found.ran, found.failed if found else int(bool(code))
+        if not found and (m := re.findall(r'(?m)^\D{0,20}?(\d+) (?:tests? )?passed,? (\d+) failed\b', playtest.bare(text))):       # a runner of the project's own, as games have them
+            self.ran, self.failed = int(m[-1][0]) + int(m[-1][1]), int(m[-1][1]) or int(bool(code))
         self.names = {(s.name, s.file) if found.test else (s.file, s.text) for s in found.slips} if found else set()
         self.good = code == 0 and not self.failed
         own = [x for x in text.splitlines() if re.match(r'(?:FAILED|FAIL|not ok)\b', x)]
@@ -1049,7 +1051,7 @@ class Whole:
             name, old = 'The tests' if kind == 'test' else 'The lint check', self.before.get(kind)
             count = f'{got.ran} tests' if kind == 'test' and got.ran else name[4:]
             if got.good:
-                out.append(f"All {count} pass." if kind == 'test' and got.ran else f'{name} passes.' if kind == 'test' else f'{name} is clean.')
+                out.append(f"All {count} pass." if kind == 'test' and got.ran else f'{name} pass.' if kind == 'test' else f'{name} is clean.')
             elif self.no_worse(kind):
                 out.append(f"{name} fail{'s' * (kind != 'test')} in the same {len(old.names) or old.failed} place{'s' * ((len(old.names) or old.failed) != 1)} as before my change.")
             else:
@@ -1337,7 +1339,7 @@ class Guard:
         for kind, got in self.after.items():
             old = self.before.get(kind)
             name, one = ('The tests', '') if kind == 'test' else ('The lint check', 's')
-            out.append(f"All {got.ran} tests pass." if got.good and kind == 'test' and got.ran else f"{name} pass{'es' * bool(one)}." if got.good else f"{name} fail{one}" + (' as before.' if no_worse(got, old) else ' now.'))
+            out.append(f"All {got.ran} tests pass." if got.good and kind == 'test' and got.ran else f"{name} {'passes' if one else 'pass'}." if got.good else f"{name} fail{one}" + (' as before.' if no_worse(got, old) else ' now.'))
         if not self.after:
             out.append('I ran no tests.' if not self.project.commands else '')
         rest = [x for x in wrong if ' fails:\n' not in x]
