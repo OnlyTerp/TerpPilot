@@ -17,7 +17,6 @@ from email import message_from_bytes, policy
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-import undo
 import words
 from pc import Trouble
 

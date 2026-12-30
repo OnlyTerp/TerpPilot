@@ -17,7 +17,7 @@ PROGRAM = accounts.program              # the real one, before the stand-in belo
 REAL_CODEX = dict(servers=chatgpt.servers, planner_overrides=chatgpt.planner_overrides)        # what switches the tools of Codex off
 import soak_test as soak
 from soak_test import app, check, failed, parts, pc
-import agents, agents_test, brain, course, tongue, silent, dictate, digits, gaming, host, injection_test, listen, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
+import agents, agents_test, brain, course, daywords, tongue, silent, dictate, digits, gaming, host, injection_test, listen, pilot, native, obs as studio, pins, privacy, programs, pulse, reflex, rewrite, skills, steps, styles, system, undo, when, words, workers
 from injection_test import button, link
 from agent_direct_test import Local
 MAKE = brain.make; box = lambda label, value="": dict(role="Edit", label=label, value=value)
@@ -109,8 +109,8 @@ LATE = 12           # so many new sentences may wait for a model: fifty lanes wr
 
 
 def documents():
-    """The pages he reads. Five left out are for whoever builds on it: what they quote is a rule or a task of a model test. KNOWN.md is written from src/book, and appbook_test.py says every phrase of that. CODING.md is about add-ons that are off here: devaddons_test.py has them on and says its sentences. Half of HANDSFREE.md means something only after something else: handsfree_guide_test.py says all of it, with that before it."""
-    return [p for p in (PUBLIC / "README.md", PUBLIC / "CHANGELOG.md", *sorted((PUBLIC / "docs").glob("*.md"))) if p.is_file() and p.name not in ("AGENTS.md", "BENCHMARK.md", "MODELS.md", "KNOWN.md", "CODING.md", "HANDSFREE.md")]
+    """The pages he reads. Five left out are for whoever builds on it: what they quote is a rule or a task of a model test. KNOWN.md is written from src/book, and appbook_test.py says every phrase of that. EDITORS.md needs Unity or Unreal in front: engine_editors_test.py. CODING.md is about add-ons that are off here: devaddons_test.py has them on and says its sentences. Half of HANDSFREE.md means something only after something else: handsfree_guide_test.py says all of it, with that before it."""
+    return [p for p in (PUBLIC / "README.md", PUBLIC / "CHANGELOG.md", *sorted((PUBLIC / "docs").glob("*.md"))) if p.is_file() and p.name not in ("AGENTS.md", "BENCHMARK.md", "MODELS.md", "KNOWN.md", "CODING.md", "EDITORS.md", "HANDSFREE.md")]
 
 
 CODERS = "### (?:code|terminal)"          # they need a terminal or an editor in front, so devaddons_test.py says their sentences
@@ -500,6 +500,14 @@ def world(follow=False):
             return serve(self, step, window)
         DID.append(step["do"]); STEP.append(step); self.steps.append(dict(step, ms=1)); self.served += 1
         if step["do"] in REAL: serve(self, step, window)
+    ask = s.host.quick
+
+    def picked(text, window, *more, **by_name):
+        """An order in other words is a short command like the others, so it is only written down as well."""
+        r = ask(text, window, *more, **by_name)
+        if isinstance(r, daywords.Pick) and r.hit: hit.append(r.hit); return None
+        return r
+    s.host.quick = picked
     reflex.find, L.reflex, L.serve = find, quick, served
     think = s.think
     def thinking(question, talk, needs):

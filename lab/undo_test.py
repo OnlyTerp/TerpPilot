@@ -96,7 +96,7 @@ def his_move():
     files("move that to my documents", sysdo(act="file", n=1, how="move", to="documents")); os.rename(D / "Documents/photo.png", D / "Downloads/photo.png"); r = go("undo that"); return names() == start and "back" not in r["say"].split(".")[0].replace("back already", "")
 check("he put it back himself: nothing happens, and nothing is claimed", his_move)
 S.terppilot.past = undo.Past()
-check("delete a file, undo that: out of the Recycle Bin again", lambda: files("delete that", sysdo(act="file", n=1, how="delete")) and "Downloads/photo.png" not in names() and go("undo that") and names() == start and (D / "Downloads/photo.png").read_text() == "Downloads/photo.png")
+check("delete a file, undo that: out of the Recycle Bin again", lambda: files("delete the first one", sysdo(act="file", n=1, how="delete")) and "Downloads/photo.png" not in names() and go("undo that") and names() == start and (D / "Downloads/photo.png").read_text() == "Downloads/photo.png")
 def taken():                    # while the bin is looked through, somebody takes something else out of it
     files("delete that", sysdo(act="file", n=1, how="delete")); real, once = Path.read_bytes, [1]; other = ROOT / "other.txt"; other.write_text("x"); system.recycle(str(other)); note = system.binned(str(other))
     def read(p):

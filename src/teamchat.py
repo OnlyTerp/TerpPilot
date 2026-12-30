@@ -195,10 +195,13 @@ class View:
                 return None
             named = BOX["whatsapp"].fullmatch(self.box["label"])["name"]
             selected = [c.name for c in self.list if c.row["selected"]]
-            heads = [r["label"] for r in self.side(self.box) if r["role"] in ("Header", "Button", "Text") and
-                     (r["label"] == named or r["label"] in selected)]
-            if len(set(heads)) == 1 and (not named or heads[0] == named) and (not selected or selected == [heads[0]]):
-                return Here(heads[0], "", "")
+            # The heading spans the composer AND its Send button. Match its start, not
+            # its right edge. A matching name farther down in a message is not a heading.
+            left, top, right, _ = self.box["at"]
+            head = next((r["label"] for r in self.rows if r["role"] in ("Header", "Button", "Text") and
+                         r["label"] and left - 14 <= r["at"][0] < right and r["at"][3] <= top), None)
+            if head and (named or selected) and (not named or head == named) and (not selected or selected == [head]):
+                return Here(head, "", "")
             return None
         told = title_of(self.app, self.title)
         if not told:
