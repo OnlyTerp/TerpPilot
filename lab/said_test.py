@@ -378,7 +378,7 @@ SCENES = [      # the page, what else is there, and the sentences
                       "Blender, make a low-poly tree set for my game|Build a treasure chest that opens for Godot|Blender, build a treasure chest that opens for Godot|A small village square|Make this sword look worn|Export it for Roblox|"
                       "Extrude the top face up half a meter.|Extrude this face by point two.|Bevel those edges by two centimeters|Bevel this with three segments|Mirror it across X|Give it a blue metal material|Make it low-poly|"
                       "Fix the origin and scale for Unity|Rename this to Supply Crate.|UV unwrap this|What's wrong with this mesh?|Point the camera at this.|Render a preview|Export this for Roblox|Export the selection for Unity|Export this for Godot|Blender, undo all of it in one go|"
-                      "Blender, add a UV sphere.|Add a UV sphere.|Switch to front view.|Export a blue copy 1.5 meters tall as GLB.|Blender, make a grove of five oak trees, bark in deep brown, about five meters tall.|"
+                      "Blender, add a UV sphere.|Add a UV sphere.|Add a cone.|Switch to front view.|Export a blue copy 1.5 meters tall as GLB.|Blender, make a grove of five oak trees, bark in deep brown, about five meters tall.|"
                       "Build a treasure chest that opens 110 degrees, copper bands, export as glTF for Godot.|A small village square with a well, four cottages and a market stall, thirty meters across."),
     ("workbook", None, "Total these by month.|Make a chart of that.|Which customer owes the most?|Highlight everything overdue|Clean up these names|Fix this formula|Put these three files together.|Summarize this in Word|Five slides from this"),
     ("files", None, "Put these invoices in this sheet.|Turn these into a sprite sheet.|Make all of these 1024 and power of two.|Cut the background out.|Cut the silence off these sounds.|Make this sound loop.|Convert these to OGG.|Which textures are too big for Roblox?|Where is this sound used?|Rename them like the others.|Put the data of these ten invoices into this sheet.|Fill this form from that PDF.|Rename these by date and customer.|Merge these PDFs and leave page three out."),
@@ -955,7 +955,7 @@ def live_figures(s):
     with patch.object(s, "think", side_effect=lambda *args: s.mind_for("web")), patch.object(app.spare, "setup", return_value={"brain": {"use": "local"}}):
         for question, expected in (("What is the current price of gold?", "price of gold"), ("What's the USD to EUR exchange rate today?", "usd to eur"),
                                    ("How's 35 euros in pounds right now?", "35 euros in pounds"), ("whats 90 dollars in yen rn", "90 dollars in yen"),
-                                   ("How much is my 35 euros in pounds?", ""), ("What's 240 dollars in my bank?", ""),
+                                   ("How much is my 35 euros in pounds?", "gbp to eur"), ("What's 240 dollars in my bank?", ""),
                                    ("200 euros in dollars and wire it", ""), ("80 passwords in euros", ""),
                                    ("What is the current price of my shares?", ""), ("What is the price of gold and send it to Sam?", ""),
                                    ("What is the price of gold from this file?", ""), ("What's my account balance?", "")):

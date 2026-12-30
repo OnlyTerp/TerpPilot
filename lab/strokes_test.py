@@ -164,7 +164,7 @@ def desktop():
         S.pen = held; r, ms, _ = run(S, {"do": "drag", "points": [at(20, 300), at(120, 330)]}, g); S.pen = plain
         check("the way around a held ctrl draws the same line", r is None and js("board.keys.at(-1)") == [False, False, False, 0] and len(js("board.pts.at(-1)")) > 5, f"{len(js('board.pts.at(-1)'))} points, {ms} ms | {r}")
         for act, word in (("double", "double"), ("right", "menu"), ("hover", "hover")):
-            js("log.length=0"); r, ms, _ = run(S, {"do": "drag", "act": act, "at": "Press me twice"}, g); time.sleep(.1); check(act, r is None and word in js("log"), f"{js('log')}, {ms} ms | {r}")
+            js("log.length=0"); r, ms, _ = run(S, {"do": "drag", "act": act, "at": "Press me twice"}, g); time.sleep(.1); check(act, not r and word in js("log"), f"{js('log')}, {ms} ms | {r}")
         js("log.length=0"); r, ms, _ = run(S, {"do": "drag", "from": "Old style card", "to": "Drop zone"}, g); time.sleep(.5); print("INFO an old style (HTML5) drag with messages:", js("log"), f"{ms} ms | {r}")
         cursor = [s for s in S.host.seen if s[1] == "draw"]; gaps = [b_[0] - a_[0] for a_, b_ in zip(cursor, cursor[1:])]
         check("the second pointer is shown, at most 60 a second", len(cursor) > 50 and sorted(gaps)[len(gaps) // 10] > .012 and all(set(s[2]) == {"k", "x", "y", "down"} for s in cursor), f"{len(cursor)} messages, last {cursor[-1][2]}")

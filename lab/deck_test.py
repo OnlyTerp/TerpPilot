@@ -41,7 +41,9 @@ class Music:
 
 def scene(front=None, far=(), music=None, skips=True):
     """The windows as they are now. What was done before stays known."""
-    def skip(d, act):
+    def skip(d, act, before=None):
+        if before:
+            before()
         if skips: log.append((d.name, act))
         return skips
     deck.deck, deck.others, deck.skip, deck.where = lambda w: front, lambda w: iter(far), skip, lambda d: d.window.url
@@ -119,6 +121,9 @@ def adverts():
         finally: deck.time = was
     skip = lambda **k: deck.media("next", object(), **k)
     try:
+        def changed():
+            raise pc.Trouble("changed his mind")
+        check("he changed his mind during the countdown", run([True] * 10 + ["skip"], lambda: skip(skips="any", before=changed)) == "changed his mind" and not log, log)
         check('"skip" with an advert that can be skipped: only that is pressed', not run(["skip"], lambda: skip(skips="any")) and log == ["skip ad"], log)
         check('"skip" three seconds too early: it waits, and the video stays', not run([True] * 20 + ["skip"], lambda: skip(skips="any")) and log == ["skip ad"], log)
         check("Skip is disabled during the countdown: wait for that button", not run(["disabled"] * 20 + ["skip"], lambda: skip(skips="any")) and log == ["skip ad"], log)

@@ -204,8 +204,12 @@ def playlist():
     add.songs = lambda page, name: rows
     first = lambda some: add.first(None, "youtube", [], 0, named, some)
     check("an explanation and a different playlist are not the music", all(first(some) is None for some in (True, False)))
+    rows.append(dict(role="Hyperlink", label="The best Dusk Drive music, a playlist 1:02:00"))
+    check("another title with all of the name is better than nothing", all(first(some) is rows[-1] for some in (True, False)))
     rows.append(dict(role="Hyperlink", label="Dusk Drive playlist by DJ 45:11"))
     check("the requested music below them", all(first(some) is rows[-1] for some in (True, False)))
+    rows[:] = [dict(role="Hyperlink", label="Relaxing piano and rain 3:00:00")]
+    check("a kind of music needs no such title", add.first(None, "youtube", [], 0, "a jazz playlist", True) is rows[0])
 
 
 def resumes():
