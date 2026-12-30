@@ -159,6 +159,10 @@ def folder_jobs():
                     if did:
                         s.do_put_back(step, window)
                         check("undo restored the same files", all(p.read_text() == p.name for p in files))
+            choose(3, 1)
+            for words in ("Delete the old text file.", "Move all the text files into the Harbor folder."):
+                host.said = host.order = host.hummed = words
+                check(f"no file is called that, so the brain finds what he means: {words}", s.quick(reflex.plain(words), window) is None and all(p.exists() for p in files))
             host.hummed = 'Move these to ""'
             check("an empty destination isn't a deletion", not s.quick("move these to", window))
             folder = root / "Finished"

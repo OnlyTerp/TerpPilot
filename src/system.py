@@ -829,21 +829,37 @@ class ExplorerFiles(dict):
             if to := m[2].strip('" '):
                 return cls(h, m[1], to)
 
+    SELECTED = re.compile(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?")
+
+    def hits(self, folder):
+        """The whole of his words, each name in them, and the entries with that name. A hidden extension is fine only if there is a single match."""
+        literal = self.what.strip('"').casefold()
+        names = [n.strip().strip('"').casefold() for n in re.split(r'(?i),\s*(?:and )?| and ', self.what)]
+        found = {name: [] for name in [literal, *names]}
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                for key in {entry.name.casefold(), os.path.splitext(entry.name)[0].casefold()} & found.keys():
+                    found[key].append(entry.path)
+        return literal, names, found
+
+    def names_none(self):
+        """"The old setup file", "all the pictures": he describes them, and nothing in the open folder has such a name. Then this is not for here, but for the brain, which sees the folder."""
+        if self.SELECTED.fullmatch(self.what):
+            return False
+        folder = carry.shows(self.h, "")[0]
+        try:
+            return bool(folder) and not any(self.hits(folder)[2].values())
+        except OSError:
+            return False
+
     def resolve(self):
-        selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
+        selected = self.SELECTED.fullmatch(self.what)
         folder, paths = carry.shows(self.h, "", selection=bool(selected))
         if (not folder or folder.startswith("\\\\") or not os.path.isdir(folder) or "$recycle.bin" in folder.casefold()
                 or not u.IsWindowEnabled(H(self.h)) or carry.renaming(self.h)):
             raise Trouble("Open the folder with the files first, and finish any rename.")
         if not selected:
-            # A hidden extension is fine only if there is a single match.
-            literal = self.what.strip('"').casefold()
-            names = [n.strip().strip('"').casefold() for n in re.split(r'(?i),\s*(?:and )?| and ', self.what)]
-            hits = {name: [] for name in [literal, *names]}
-            with os.scandir(folder) as entries:
-                for entry in entries:
-                    for key in {entry.name.casefold(), os.path.splitext(entry.name)[0].casefold()} & hits.keys():
-                        hits[key].append(entry.path)
+            literal, names, hits = self.hits(folder)
             if len(names) > 1 and hits[literal]:
                 if any(hits[n] for n in names):
                     raise Trouble("That could name one file or several. Select the files first.")
@@ -4139,7 +4155,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if (step := ExplorerFiles.request(window.at["window_id"], raw)) and native.kind(step.h) == "CabinetWClass":
                 if step.create:
                     step.here = carry.shows(step.h, "")[0]
-                return step
+                    return step
+                if not step.names_none():
+                    return step
         if not t or len(t) > 110:
             return None
         if COPY_TOKEN.fullmatch(t) and hasattr(window, "tap"):

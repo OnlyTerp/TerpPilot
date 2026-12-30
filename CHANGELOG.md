@@ -34,6 +34,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back". "Play any mix on Spotify" asks for your first Daily Mix instead of a song with that name, a clearly named menu button can be opened with your yes, and a spoken yes counts only after the phone has read you the whole question.
 - **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
+- **Files by what they are, not only by their names.** "Delete the old setup file" and "move all the pictures into the Photos folder" ended with "I couldn't match each name to one file" when nothing in the folder is called exactly that. Now it looks at the folder and finds what you mean. Deleting still asks. Try this: "Move all the pictures into the Photos folder."
+- **"Open the invoice" with two invoices asks which one.** In File Explorer and other programs it said that something broke on its side instead.
 
 ### Known gaps
 
