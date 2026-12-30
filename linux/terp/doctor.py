@@ -477,7 +477,7 @@ def trials() -> list[dict]:
     except OSError:
         ubuntu = False
     return [row("Terminal commands are tried on a copy first", not why, why, "Terp then asks about a command without saying what it would do, so read it before you say yes. " + (
-                "Ubuntu keeps ordinary programs from making such a copy, which protects your PC: leave that as it is" if ubuntu else "It needs Linux 5.12 or newer, user namespaces, and a home folder on a usual file system"), needed=False)]
+                "Ubuntu keeps ordinary programs from making such a copy, which protects your PC: leave that as it is" if ubuntu else "It needs Linux 5.12 or newer, user namespaces, and a home folder on a usual file system, with no other disk mounted inside of it"), needed=False)]
 
 
 CHECKS = (system, packages, session, extension, reading, hands, hotkey, microphone, speech, brain, tray, portals, trials, files)

@@ -39,14 +39,14 @@ def home(monkeypatch):
         layer.wipe(top)
 
 
-def ours() -> set[str]:
-    return {n for n in os.listdir("/var/tmp") if n.startswith(f"terppilot-{os.getuid()}-")}
-
-
 def tried(command, **more):
-    with Layer() as lay:
+    lay = Layer()
+    try:
         got = lay.run(command, **{"limit": 10, **more})
         return got, [(c.kind, os.path.relpath(c.path, layer.home()), os.path.relpath(c.was, layer.home()) if c.was else "") for c in lay.changes()]
+    finally:
+        lay.drop()
+        assert not lay.at.exists()                              # nothing is left behind, whatever happened
 
 
 @pytest.mark.parametrize("command,changes", [
@@ -58,10 +58,10 @@ def tried(command, **more):
     ("ls -lR; cat x.png; id", [])])
 def test_what_is_different_and_that_nothing_is(home, command, changes):
     look = lambda: sorted((str(p), p.lstat().st_mtime_ns, p.lstat().st_mode, p.lstat().st_ino) for p in home.rglob("*"))
-    before, there = look(), ours()
+    before = look()
     got, found = tried(command)
     assert got.whole and sorted(found) == sorted(changes)
-    assert look() == before and ours() == there
+    assert look() == before
 
 
 def test_it_is_the_same_user_in_the_same_place(home):
@@ -110,7 +110,7 @@ def test_the_system_and_scratch_files_stay_as_they_are(home):
 
 
 def test_it_has_an_end(home):
-    t, there = time.monotonic(), ours()
+    t = time.monotonic()
     got, _ = tried("rm x.png; sleep 60 & sleep 60", limit=.5)
     assert got.late and got.code is None and not got.whole and time.monotonic() - t < 5
     got, _ = tried("cat /dev/zero > big", room=20_000_000)
@@ -120,7 +120,6 @@ def test_it_has_an_end(home):
     with Layer() as lay, pytest.raises(Halt):
         lay.run("rm -r doc")
         lay.changes(lambda: True)
-    assert ours() == there
 
 
 def test_what_it_started_ends_with_it(home):
@@ -172,6 +171,19 @@ def test_a_disk_that_cannot_be_copied_is_only_read(home, monkeypatch):
     with Layer([home, "/proc"]) as lay:
         assert lay.run("rm x.png", limit=10).whole and lay.bare == ("/proc",)
         assert [c.kind for c in lay.changes()] == ["gone"]
+
+
+def test_a_disk_inside_of_the_home_folder(home, monkeypatch):
+    """The kernel refuses that. It comes and goes, so it is looked at each time."""
+    monkeypatch.setattr(layer, "_mounted", lambda: [("/", True), (f"{home}/cloud", True)])
+    assert layer.why_not() == "another disk is mounted inside of your home folder"
+    monkeypatch.setattr(layer, "_mounted", lambda: [("/", True), (f"{home}-of-somebody", True)])
+    assert layer.why_not() == ""
+
+
+def test_the_same_copy_twice(home):
+    with Layer() as lay:
+        assert lay.run("rm x.png", limit=10).whole and lay.run("ls; echo 1 > n", limit=10).out == "doc\n" and [c.kind for c in lay.changes()] == ["new", "gone"]
 
 
 def test_the_kernel_says_no(home, monkeypatch, tmp_path):

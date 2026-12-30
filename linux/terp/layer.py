@@ -68,17 +68,22 @@ def home() -> str:
     return os.path.realpath(Path.home())
 
 
-def _disks(below: str = "") -> list[str]:
-    """USB sticks and other disks that the user can write on. `below`: also those that hang somewhere in this folder."""
-    out = []
+def _mounted() -> list[tuple[str, bool]]:
+    """Where something is mounted, and whether it can be written on."""
     with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as f:
-        for line in f:
-            part = line.split(" ")
-            at = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), part[4])
-            kind = part[part.index("-") + 1]
-            mine = below and at.startswith(below + "/") and not re.match(r"fuse|nfs|cifs|smb|autofs|overlay|tmpfs|9p", kind)
-            if (mine or re.match(r"/(?:run/media|media|mnt)/", at)) and "rw" in part[5].split(",") and os.path.isdir(at) and os.access(at, os.W_OK):
-                out.append(at)
+        lines = [line.split(" ") for line in f]
+    return [(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), x[4]), "rw" in x[5].split(",")) for x in lines]
+
+
+def _hangs() -> str:
+    """The kernel lays nothing over a folder that has another disk mounted somewhere in it: what is under that disk would come to light."""
+    top = home().rstrip("/") + "/"
+    return "another disk is mounted inside of your home folder" if any(at.startswith(top) for at, _ in _mounted()) else ""
+
+
+def _disks() -> list[str]:
+    """USB sticks and other disks that the user can write on."""
+    out = [at for at, rw in _mounted() if rw and re.match(r"/(?:run/media|media|mnt)/", at) and os.path.isdir(at) and os.access(at, os.W_OK)]
     return [a for a in dict.fromkeys(out) if not any(a.startswith(b + "/") for b in out)]
 
 
@@ -100,8 +105,8 @@ def _led_out(top: str) -> list[str]:
 def covered() -> list[str]:
     """The folders that a copy has, unless it is told otherwise: the home folder first, and nothing twice."""
     out = [home()]
-    for d in sorted([*_disks(out[0]), *_led_out(out[0])], key=len):
-        if d not in out and not any((d + "/").startswith(o + "/") for o in out[1:]) and (not (d + "/").startswith(out[0] + "/") or os.path.ismount(d)):
+    for d in sorted([*_disks(), *_led_out(out[0])], key=len):
+        if not any((d + "/").startswith(o + "/") for o in out):
             out.append(d)
     return out
 
@@ -147,22 +152,23 @@ def sweep(where: str | Path = "", prefix: str = "") -> int:
 
 
 def wipe(at: str | Path) -> None:
-    """Deletes a folder of ours, whatever rights the things in it have."""
-    def again(fn, path, _):
+    """Deletes a folder of ours, whatever rights the things in it have. The kernel leaves some in a layer that nobody may open."""
+    todo = [str(at)]
+    while todo:
+        d = todo.pop()
         try:
-            os.chmod(os.path.dirname(path), 0o700)
-            if os.path.isdir(path) and not os.path.islink(path):
-                os.chmod(path, 0o700)
-                shutil.rmtree(path, ignore_errors=True)
-            else:
-                os.unlink(path)
+            if stat.S_ISDIR(s := os.lstat(d).st_mode):
+                if s & 0o700 != 0o700:
+                    os.chmod(d, 0o700)
+                with os.scandir(d) as all_:
+                    todo += [e.path for e in all_ if e.is_dir(follow_symlinks=False)]
         except OSError:
             pass
-    shutil.rmtree(at, onerror=again)
+    shutil.rmtree(at, ignore_errors=True)
 
 
 def why_not() -> str:
-    """Asked of the kernel itself, once: what a distribution allows is written down nowhere that all of them share."""
+    """Asked of the kernel itself, and only once: what a distribution allows is written down nowhere that all of them share."""
     global _why
     if _why is None:
         own = str(folder("cache"))
@@ -183,7 +189,7 @@ def why_not() -> str:
         finally:
             if d:
                 shutil.rmtree(d, ignore_errors=True)
-    return _why
+    return _why or _hangs()
 
 
 class Layer:
@@ -221,6 +227,8 @@ class Layer:
         if self.p is not None and self.p.poll() is None:
             raise Trouble("something runs in that copy already")
         hold = tempfile.mkdtemp(prefix="hold", dir=self.at)
+        for _, work in self.layers:                 # after a trial the kernel leaves a mark there, so that nobody uses this once more after a power cut
+            wipe(f"{work}/work")
         run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
         job = dict(trial=trial, at=str(self.at), hold=hold, roots=self.roots, layers=self.layers, empty=[*EMPTY, run], share=share, limits=limits, cwd=str(cwd), args=args, env=env)
         tell, says = os.pipe()
@@ -418,12 +426,6 @@ class Layer:
 
     def drop(self) -> None:
         self._end()
-        for _, work in self.layers:                                                 # the kernel leaves a folder in there that nobody may open
-            for d in (work, f"{work}/work"):
-                try:
-                    os.chmod(d, 0o700)
-                except OSError:
-                    pass
         wipe(self.at)
         if self.lock >= 0:
             os.close(self.lock)

@@ -157,7 +157,7 @@ def inside(job: dict, trial: bool) -> None:
     roots, keep = job["roots"], []
     all_ = mounted()
     for r in roots:                                                             # a disk that hangs below a root would be an empty folder in the copy
-        keep += [m for m in all_ if m.startswith(r.rstrip("/") + "/") and m not in keep]
+        keep += [m for m in all_ if m.startswith(r.rstrip("/") + "/") and m not in roots and m not in keep]
     aside = {}
     for n, m in enumerate(keep):
         at = f"{hold}/aside{n}"
@@ -171,12 +171,10 @@ def inside(job: dict, trial: bool) -> None:
     mount(job["at"], job["at"], flags=BIND)
     attr(b"/", 0x8000, 1, 0)
     attr(os.fsencode(job["at"]), 0, 0, 1)
+    # "volatile": nothing is forced onto the disk for something that is thrown away in a moment
     bare = []                                                                   # a disk that cannot be copied this way, such as many a USB stick, is there to be read
     for n, (r, (upper, work)) in enumerate(zip(roots, job["layers"])):
-        lost = n and r not in aside and any(r.startswith(x.rstrip("/") + "/") for x in roots)       # it hangs in another one, and could not be put aside
-        if not lost and mount("overlay", r, "overlay", NOSUID | NODEV, f"lowerdir={opt(aside.get(r, r))},upperdir={opt(upper)},workdir={opt(work)},userxattr", must=not n):
-            aside.pop(r, None)
-        else:
+        if not mount("overlay", r, "overlay", NOSUID | NODEV, f"lowerdir={opt(r)},upperdir={opt(upper)},workdir={opt(work)},userxattr" + ",volatile" * trial, must=not n):
             bare.append(r)
     for m, at in aside.items():
         mount(at, m, flags=BIND, must=False)

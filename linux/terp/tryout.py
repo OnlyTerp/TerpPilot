@@ -81,7 +81,7 @@ def listed(parts: list[str]) -> str:
 
 def size(n: int) -> str:
     from .services.files import size as of
-    return f" ({of(n)})" if n >= LARGE else ""
+    return of(n) if n >= LARGE else ""
 
 
 class Places:
@@ -152,8 +152,9 @@ def things(all_: list[Thing], at: Places) -> str:
     if len(f) == 1:
         out.append(f"the hidden file {called(f[0].path)}" if secret else f"{called(f[0].path)}")
     elif f:
-        out.append(f"{len(f)} hidden files" if secret == len(f) else f"{len(f)} files" + (f", {secret} of them hidden," if secret else ""))
-    return listed(out) + size(sum(x.size for x in all_))
+        out.append(f"{len(f)} hidden files" if secret == len(f) else f"{len(f)} files")
+    more = [f"{secret} of them hidden"] * (0 < secret < len(f)) + [size(sum(x.size for x in all_))]
+    return listed(out) + (f" ({', '.join(filter(None, more))})" if any(more) else "")
 
 
 def placed(all_: list[Thing], at: Places, dirs: list[str], within: str = "in") -> str:
@@ -322,7 +323,8 @@ def tale(changes: list[Change], home: str) -> Tale:
     # A new folder that only takes in what was moved is told with the move
     takes = {d for _, to, _ in moves for d in _above(to)}
     if t := [t for t in tops(new) if not (t.folder and not t.files and t.path in takes)]:
-        say(f"It makes {placed(t, at, dirs(t))}" if any(x.folder for x in t) else f"It makes a new file, {called(t[0].path)}, in {at.where(dirs(t))}" + size(t[0].size) if len(t) == 1 else f"It makes {len(t)} new files in {at.where(dirs(t))}" + size(sum(x.size for x in t)))
+        big = f" ({n})" if (n := size(sum(x.size for x in t))) else ""
+        say(f"It makes {placed(t, at, dirs(t))}" if any(x.folder for x in t) else f"It makes a new file, {called(t[0].path)}, in {at.where(dirs(t))}" + big if len(t) == 1 else f"It makes {len(t)} new files in {at.where(dirs(t))}" + big)
         count.append(len(t))
     if mode:
         t = [Thing(c.path) for c in mode]
