@@ -86,7 +86,8 @@ def read(page, box):
         what, point = kind(a, spot, box)
         if flat(said) or point:
             mark = MARK.match(flat(said) + " ") if point else None
-            if point and last and a.CompareElements(point, last) and not mark:
+            if point and last and a.CompareElements(point, last):          # also with a mark: that one is typed, and not a point of its own
+                mark = None
                 what = ("more",)
             elif point:
                 what += (bool(re.match(r"\s*\w", said)) and bool(mark),)
@@ -227,6 +228,8 @@ def each(page, box, value):
         old = read(page, box)
     except (COMError, ValueError, AttributeError):
         raise stop(CHANGE + "that text has a list or a heading, and I cannot read it well enough to keep them")
+    if any(x.kind == ("more",) and points.sign(x.words) for x in old):
+        return False                            # its editor made a list of the first mark only, and the others are letters in that point
     steps, want = plan(old, value)
     if not steps:
         return True

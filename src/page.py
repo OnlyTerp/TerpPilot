@@ -3713,7 +3713,8 @@ class Page(Window):
             return full + " " * (waits and not full[-1:].isspace()) + gap(full) + more
         if r["role"] == "Edit" and had and (gap(had) or value)[:1] == "\n" and not self.monaco(r) and kinds.drawn(self, r):         # a line break typed there stays inside the last point
             self.reachable(r)
-            return kinds.behind(self, r, value)
+            if kinds.behind(self, r, value):
+                return
         value, said = gap(had) + value, value
         plain = lambda: not ((had.strip() or seen) and self.mixed(r))       # else it would lose its links and pictures
         if self.apart():
@@ -4202,7 +4203,8 @@ class Page(Window):
             raise Stop(f"{r['label']!r} is not something you can type into")
         if r["role"] == "Edit" and value.strip() and not self.monaco(r) and kinds.drawn(self, r):         # typed anew, its points and headings would become plain lines
             self.reachable(r)
-            return kinds.mend(self, r, value)
+            if kinds.mend(self, r, value):
+                return
         flat, many = value, self.lines(r)
         if r["role"] == "Slider":
             return self.put(r, value)
