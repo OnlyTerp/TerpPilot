@@ -29,8 +29,10 @@ from urllib.parse import quote, unquote_plus, urlencode
 import page                                 # first: it decides how COM runs in this program
 import comtypes
 import agenda
+import door
 import effects
 import envelope
+import hisorder
 import mailstore
 import mailapp
 import mailmore
@@ -713,6 +715,7 @@ class Mailweb:
             return program.serve(step, window)
         if window is None or not hasattr(window, "tap") or not base(window.read().url):
             raise Trouble("there is no Gmail or Outlook mail page in front")
+        step.get("act") == "archive" and mailapp.his(step, self.host)       # its delete shows the list and asks, always
         act = dict(find=self.find, reply=self.reply, delete=self.delete, unsubscribe=self.unsubscribe, redo=self.redo, write=self.write, forward=self.forward, send=self.send, archive=self.archive, files=self.attached).get(str(step.get("act")))
         if not act:
             raise Trouble("a mail step has act find, reply, redo, write, forward, send, attach, archive, files, unsubscribe or delete")
@@ -1439,6 +1442,8 @@ class Mailweb:
         button = next(iter(buttons(ARCHIVE, window)), None)
         if not button:
             raise Trouble("there is no Archive button here")
+        if isinstance(step, door.Given) and (len(labels) > 1 or hisorder.ordered("archive", self.host.order) is None):
+            self.ask(f"Archive {many(len(labels))}", lines=[f"{n}. {short(x)}" for n, x in enumerate(labels, 1)])
         window.click(button)
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
             raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")

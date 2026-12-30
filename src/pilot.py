@@ -65,6 +65,7 @@ import nowfacts
 import asking
 import onejob
 import onhand
+import onlyasked
 import outcome
 import effects
 import envelope
@@ -6878,6 +6879,8 @@ class TerpPilot:
                             and step.get("act") in ("send", "ask", "check")):
                         raise Hint("Some sessions could not be checked. Read status again before choosing a target, or keep watching.")
                     barred = self.guest and step.get("do") not in ("look", "done", "ask", "fail", "answer", "more") and self.guest.barred(step)
+                    if not (barred or self.guest or led or went or begun) and (why := onlyasked.left(goal, talk, step, self.window)):
+                        raise Hint(why)
                     if barred:
                         trouble = barred
                     elif guard and calls > 1 and step.get("do") == "look" and not glance and len(self.steps) == had:

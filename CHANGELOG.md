@@ -85,6 +85,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A name or folder you give as an answer to a question stays out of web searches, and the job goes on with it.
 - The board with your agents was tried with stand-ins for Codex, Claude and the others, not yet with real ones at work. Its words are English only.
 - A new calendar confirmation with a time like “9:00 am” no longer looks like an old save.
+- When you only ask something, nothing of yours is changed, moved or sent on the side. An earlier order is not carried out with it either: say it again if you still want it. English only. Try this in an open document: "What time is the meeting?"
 
 ### Known gaps
 
