@@ -1,5 +1,4 @@
 """No desktop: what v0.5.3 did with its own hands is not handed to an agent that is not there or taken for a window."""
-import os
 import sys
 import tempfile
 import unittest

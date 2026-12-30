@@ -547,7 +547,7 @@ class Screens:
         def monitor(h, n, x, y): x._obj.value = y._obj.value = screen; return 0
         def one(h, p): p._obj.x, p._obj.y = self.client[2] - p._obj.x if rtl else self.client[0] + p._obj.x, self.client[1] + p._obj.y; return 1
         def both(h, to, p, n): r = p._obj; w, x = r.right, self.client[0]; return fill(p, x, self.client[1], x + w, self.client[1] + r.bottom)
-        self.u = Fake(SendMessageTimeoutW=lambda h, m, a, b, f, t, out: setattr(out._obj, "value", 1) or 1, GetWindowRect=lambda h, p: fill(p, *box), GetClientRect=lambda h, p: fill(p, 0, 0, self.client[2] - self.client[0], self.client[3] - self.client[1]), ClientToScreen=one, MapWindowPoints=both, MonitorFromWindow=lambda h, n: 1,
+        self.u = Fake(GetWindowTextW=lambda h, name, n: 0, SendMessageTimeoutW=lambda h, m, a, b, f, t, out: setattr(out._obj, "value", 1) or 1, GetWindowRect=lambda h, p: fill(p, *box), GetClientRect=lambda h, p: fill(p, 0, 0, self.client[2] - self.client[0], self.client[3] - self.client[1]), ClientToScreen=one, MapWindowPoints=both, MonitorFromWindow=lambda h, n: 1,
                       GetDpiForWindow=lambda h: self.dpi, GetWindowDpiAwarenessContext=lambda h: 1, GetAwarenessFromDpiAwarenessContext=lambda x: aware, GetWindowDC=lambda h: 1, PrintWindow=draw, ReleaseDC=lambda *a: 1)
         self.g = Fake(CreateCompatibleDC=lambda d: 1, CreateDIBSection=paper, SelectObject=lambda *a: 1, DeleteObject=lambda *a: 1, DeleteDC=lambda *a: 1)
         self.dll = Fake(shcore=Fake(GetDpiForMonitor=monitor), dwmapi=Fake(DwmGetWindowAttribute=lambda h, n, p, s: fill(p, *self.dwm) and 0))

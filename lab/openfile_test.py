@@ -1,5 +1,4 @@
 """Which file is open in VS Code, and what of it is read: the saved copy only where it surely is that file. No window and no network."""
-import json
 import sys
 import tempfile
 import unittest
