@@ -37,7 +37,7 @@ def instead(*many):
 
 
 class Host:
-    said, hands = "", None
+    said, hands, desktop = "", None, Fake(starting=lambda since: False)          # nothing is still starting
     def __init__(s): s.asked, s.terppilot = [], Fake(past=undo.Past())
     def approve(s, what, item=""): s.asked.append(what); return True
 

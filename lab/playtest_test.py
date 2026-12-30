@@ -240,6 +240,9 @@ def what_he_says():
     playtest.of_program = lambda pid: (root, ["node"]) if pid == os.getpid() else was(pid)
     front = dict(game=window("Jumper", pid=run.pid), web=window("Corner shop - Google Chrome", f"http://localhost:{port}/", "chrome.exe"), code=window(f"main.py - {root} - Visual Studio Code", app="Code.exe"), mail=window("New message - Gmail", "https://mail.google.com/", "chrome.exe"),
                  music=window("Spotify", app="Spotify.exe", pid=4), term=window("Windows PowerShell", app="WindowsTerminal.exe"))
+    code = window(front["code"].title, "vscode-file://vscode-app/out/workbench.html", "Code.exe")
+    check("a loaded VS Code window still names its project, not a web preview",
+          (place := p.front(code)) and place.kind == "code" and place.folder == p.front(front["code"]).folder, place and (place.kind, place.folder, str(root)))
     front["term"].term = Fake(lines=[f"PS {root}> "], at=0, before=f"PS {root}> ")
     p.job = Fake(state="done", ended=time.time(), called="Codex", words="x", place=Fake(name="jumper"), before=Fake(left={"main.py": "x"}, undone=False), run=None); p.jobs = [p.job]
     slow = 0

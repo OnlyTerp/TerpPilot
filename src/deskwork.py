@@ -4,7 +4,7 @@ import re
 import time
 import urllib.parse
 
-
+import codepatch
 import codevalue
 from wordsense import Meaning, match as meaning, phrase
 
@@ -146,6 +146,14 @@ def intent(app, goal):
         return number                  # literal property and signed number, never inferred
     if '+' in goal and (app == 'code.exe' or app in OFFICE):
         goal = re.sub(r'(?i)\b(?:ctrl|control) *\+ *s\b', 'ctrl s', goal)
+    if app == 'code.exe':
+        text = ' '.join(re.findall(r"[\w']+", goal.casefold().replace('’', "'")))      # with its quotes and its "could you", unlike below
+        if re.fullmatch(r'(?:(?:please|could you|can you|would you) )*(?:throw away|discard|revert) '
+                        r'(?:(?:my|the|all|unsaved) )*changes (?:in|to|from|on) '
+                        r'(?:this (?:open |current )?|the (?:current|open|active) )file(?: please)?', text):
+            return 'discard'
+        if not re.search(r'\bsave\b|\b(?:can|could|will|would) i\b', text) and codepatch.requested(text, goal):
+            return 'edit'
     text = phrase(goal)
     if not text:
         return None

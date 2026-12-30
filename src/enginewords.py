@@ -280,6 +280,8 @@ def one(t, first=True):
     if (m := full(IMPORT)) and (m["place"] or m["sort"] in ("folder", "zip", "pack", "kit") or t.startswith("import")):
         what = " ".join(x for x in (m["what"], m["sort"] if m["sort"] in ("pack", "kit") else "") if x and x not in ("this", "that", "the", "my"))
         return dict(act="import", name=what, sort=m["sort"], place=(m["place"] or "").rstrip("s") + "s" * ((m["place"] or "").startswith(("download", "document", "picture"))))
+    if m := re.fullmatch(r"(?:read(?: me)?|what's in|what is in) (?:the |my )?(.+? (?:script|scene))(?: file)?", t):
+        return dict(act="read", name=m[1])
     if m := full(WHAT_USES):
         return dict(act="uses", name=m["name"] or m["name2"])
     if (m := full(USES)) and not t.startswith("where"):
@@ -436,9 +438,44 @@ def mend(steps, t):
 REMARK = re.compile(r"^(?:(?!(?:let|what|where|who|how|when|there|here)'s)(?:[a-z]+ ){0,3}[a-z]+'s(?: [a-z]+){1,4}$|[a-z]+(?: [a-z]+)?'s (?:too|way|so|not|still|kinda|a bit|really|just)\b|(?:it|this|that|he|she|they|the [a-z ]+?|my [a-z ]+?|i|i'm|we)(?:'s| is| are| was| keeps?| looks?| feels?| don't| doesn't| can't| want| think| hate| like)\b)")
 
 
+OTHER = re.compile(r"(?i)\b(?:web(?:site)?s?|online|browser|google|docs?|documents?|documentation|tutorials?|release[sd]?|patch notes|changelog|readme|git(?:hub|lab)?|branches?|commits?|pull requests?|merges?|tickets?|checklist|spreadsheet|paragraphs?|sentences?|clipboard|emails?|chat|video|text (?:file|document|editor)|(?:selected|this|that|the) text)\b")
+QUESTION = re.compile(r"(?i)\b(?:why|check|how|what(?:'s| is)|explain|whether|tutorial|tell me if|tell me about|show me how)\b")
+
+
+def direct(text, some):
+    """Use the whole utterance, before politeness or an aside could hide a second goal."""
+    if OTHER.search(text) or re.search(r"(?i)\b(?:if|unless|when|whenever|until|after|before|so that|in order to|and tell|and check)\b", text):
+        return False
+    if QUESTION.search(text) or "?" in text:
+        # Only a complete, concrete read (an error, binding, collision, selection or checked property).
+        s = some[0]
+        if QUESTION.search(text) and s["act"] not in ("error", "selected", "layers") and not re.match(r"(?i)^what's (?:his|her|its|their) ", text):
+            return False
+        return len(some) == 1 and s["act"] in ("error", "get", "find", "read", "uses", "selected", "layers", "key") and not any(s.get(k) for k in ("keys", "off", "hits", "on"))
+    return True
+
+
+def saved(t):
+    """A value in a named file, not the Inspector or an input binding."""
+    file = r"(?:the |my )?([\w ]+? (?:script|scene))(?: file)?"
+    if m := re.fullmatch(rf"in {file} (.+)", t):
+        name, t = m.groups()
+    elif m := re.fullmatch(rf"(.+?) in {file}( to .+)?", t):
+        name, t = m[2], m[1] + (m[3] or "")
+    else:
+        return None
+    if m := re.fullmatch(r"(?:set|change|update) (?:the )?([\w ]+?) to (.+)", t):
+        return dict(act="set", file=name, of=m[1], to=value(m[2]))
+    if m := re.fullmatch(r"(?:what's|what is|read|tell me) (?:the )?([\w ]+?)(?: set to)?", t):
+        return dict(act="get", file=name, of=m[1])
+
+
 def steps(text):
     """All of what he said, in order, or None."""
     text = re.sub(r"(?i)\b(?:and |but )?(?:no|nah),? (?=not\b)", " ", text.strip())
+    text = re.sub(r"(?i)(?<=\w)\.(gd|tscn)\b", lambda m: " script" if m[1].lower() == "gd" else " scene", text)
+    if step := saved(clear(text)):
+        return [step]
     if m := FELL.fullmatch(clear(text)):
         return [dict(act="layers", of=m["a"], why=m["b"])]
     out, fix, about = [], False, ""
