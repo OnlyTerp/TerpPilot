@@ -900,6 +900,8 @@ TESTS.append("codevalue_test.py")
 TESTS.append("codewindow_test.py")
 TESTS.append("deskwork_test.py")
 TESTS.append("asking_test.py")         # the questions of a program: which are answered without him, and is the file there
+TESTS.append("librebox_test.py")       # the one question of LibreOffice that is answered while a document is saved
+TESTS.append("joints_test.py")         # two lanes that git joins without a word, and one calls what the other one changed
 TESTS.append("wordsense_test.py")
 TESTS.append("quick_order_test.py"); STRICT.add("quick_order")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
