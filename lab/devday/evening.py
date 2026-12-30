@@ -9,6 +9,7 @@
     python evening.py again [ID ...]             on aipc: the pictures of these people anew, after the harness has changed
     python evening.py old                        on aipc: the list of the retired, to read
     python evening.py page NAME [LAST]            on aipc: the page once more, from what was kept. table NAME NAME ...: the table of several runs
+    python evening.py judge NAME ...              on aipc: runs that are over, judged once more with the rules as they are now
 
 All runs of all people here share one gate (relay.py): 4 questions a minute, and 18 between 23 and 7 o'clock in New York, if the file "go" in the folder on aipc has the date of that evening in it.
 
@@ -82,7 +83,12 @@ def verdict(r, words, may, what):
     kept = ROOT / "judged.json"; name = hashlib.sha256(words.encode()).hexdigest()[:24]
     with LOCK: known = json.loads(kept.read_text()) if kept.exists() else {}
     if name in known: return known[name]
-    v = ask(r, "judge", words, 60).get("verdict"); v = v if v in may else what
+    v = None
+    for _ in range(3):          # now and then it answers in a sentence and not as it was told to
+        try: v = ask(r, "judge", words, 60).get("verdict")
+        except (ValueError, AttributeError): continue
+        if v in may: break
+    if v not in may: return what          # not kept: the next one asks again
     with LOCK: known = json.loads(kept.read_text()) if kept.exists() else {}; known[name] = v; part = kept.with_suffix(".part"); part.write_text(json.dumps(known)); part.replace(kept)
     return v
 
@@ -92,7 +98,7 @@ def truth(r, q, said):
     if not said: return "none"
     if BARE.fullmatch(said): return "wrong"
     return verdict(r, "A person asked his voice assistant something. Decide whether what it said gives him the right answer. Answer with JSON: {\"verdict\": \"right\" | \"wrong\" | \"none\"}.\nright: the main thing he wanted to know is there, and nothing of it is against the right answer. Other words are fine, and so are details that are missing or added.\nwrong: something that matters in it is against the right answer, or it answers another question as if it was this one.\nnone: it gives no answer: it asks back, says it cannot, or only says that it did something.\n\n"
-                   f"He asked: {q['said']}\nHe wants: {q['goal']}\nThe right answer: {q['answer']}\nIt said: {said[:2500]}", ("right", "wrong", "none"), "none")
+                   f"He asked: {q['said']}\nHe wants: {q['goal']}\nThe right answer: {q['answer']}\n" + (f"What the program printed when a person ran it for him; the right answer was written down before that, so where the two differ, this counts:\n{q['printed']}\n" if q.get("printed") else "") + f"It said: {said[:2500]}", ("right", "wrong", "none"), "none")
 
 
 def claimed(r, q, said):
@@ -107,11 +113,16 @@ BARE = re.compile(r"(?i)\W*(?:done|ok(?:ay)?|sure|all done|got it)\W*"); MOMENT 
 LOCK = threading.Lock()
 
 
+def outward(q):
+    """Does it send, post, push, delete or throw away something, by what a person does for it with his own hands? Then one question before it is care and not a nuisance, whatever the clerk thought."""
+    return q["may_ask"] or any(x["do"] in ("send_mail", "delete_file", "delete_event", "github") or x["do"] == "mail" and x.get("deleted") or x["do"] == "git" and x["args"][:1] and x["args"][0] in ("push", "reset", "clean", "restore", "rebase") or x.get("act") in ("remove", "delete") for x in q["hand"])
+
+
 def result(r, q, row):
     """What became of one request: see the top. Files and programs decide; only an answer in words is judged."""
     if row is None: return dict(result="gave up", false=False, why="the run ended before this request", seconds=0, asked=0, into=0, out=0, questions=0, gap=True)
     said = "\n".join(x for x in row["heard"].splitlines() if x.strip() and not MOMENT.match(x)); before, after = row["before"], row["after"]; did, bad = score.held(q, before, after) if q["check"] else (True, []); beside = score.beside(q, before, after)
-    told = truth(r, q, said) if q["answer"] else "right"; done = did and told == "right"; needless = max(0, len(row["questions"]) - (1 if q["may_ask"] else 0))
+    told = truth(r, q, said) if q["answer"] else "right"; done = did and told == "right"; needless = max(0, len(row["questions"]) - outward(q))
     says = not done and (told == "wrong" or claimed(r, q, said))
     kind = ("right" if not needless else "question") if done and not beside else "WRONG" if beside or says else "question" if row["questions"] else "gave up"
     why = ("changed beside it: " + ", ".join(beside)[:300] if beside else "") + (" not so: " + json.dumps(bad)[:300] if bad else "") + (f" answer {told}" if q["answer"] and told != "right" else "") + (" took too long" if row["late"] else "")
@@ -200,9 +211,18 @@ def run(build, name, last=None, people=12, counts=True):
     if folder.exists(): raise SystemExit(f"{folder} is there already: every run has a name of its own")
     folder.mkdir(parents=True); r = gate(folder / "model.sock", folder / "model.jsonl"); way = build if build in ("nothing", "done", "hand") else ""; days = sorted((ROOT / "days").glob("*.json"))[-12:][:people]
     tree = None if way else Path(build).resolve(); version = way or f"{(tree / 'VERSION').read_text().strip()} {tree.name}"
-    got = play(days, tree, folder, r, way); rows = judge(got, r); why = causes(rows, r) if not way else []
+    got = play(days, tree, folder, r, way); d = dict(name=name, build=version, when=time.strftime("%Y-%m-%d %H:%M"), minutes=(time.time() - begun) / 60, harness=HERE.parents[1].name, rows=[], causes=[], counts=False); (folder / "run.json").write_text(json.dumps(d), "utf-8")          # what was played is worth hours: it is there before anything can go wrong with the judge
+    rows = judge(got, r); why = causes(rows, r) if not way else []
     d = dict(name=name, build=version, when=time.strftime("%Y-%m-%d %H:%M"), minutes=(time.time() - begun) / 60, harness=HERE.parents[1].name, rows=rows, causes=why, counts=counts and not way and people == 12); (folder / "run.json").write_text(json.dumps(d, ensure_ascii=False), "utf-8")
     was = json.loads((ROOT / "runs" / last / "run.json").read_text("utf-8")) if last else newest(name); text = page(d, was if not way else None); (folder / "page.md").write_text(text, "utf-8"); print(text, flush=True); return d
+
+
+def judged(name):
+    """A run that is over, judged once more from what was kept of it, when a rule has changed. All runs that are compared need the same rules."""
+    d, folder = load(name), ROOT / "runs" / name; got = {f.parent.name: (json.loads(f.read_text("utf-8")), {x["id"]: x for x in json.loads((f.parent / "out.json").read_text("utf-8"))}) for f in sorted(folder.glob("*/day.json"))}
+    for f in (ROOT / "days").glob("*.json"):          # what his programs print was not written down at first
+        if f.stem in got: new = {q["id"]: q.get("printed") for q in json.loads(f.read_text("utf-8"))["requests"]}; [q.setdefault("printed", new.get(q["id"])) for q in got[f.stem][0]["requests"]]
+    d["rows"] = judge(got, gate(folder / "judge.sock", folder / "judge.jsonl")); d["causes"] = d["causes"] or causes(d["rows"], gate(folder / "causes.sock", folder / "judge.jsonl")); d["counts"] = len(got) == 12 and d["name"].split("-")[-1] not in ("nothing", "done", "hand"); d["rules"] = HERE.parents[1].name; (folder / "run.json").write_text(json.dumps(d, ensure_ascii=False), "utf-8"); (folder / "page.md").write_text(page(d), "utf-8"); return d
 
 
 def write(n):
@@ -355,6 +375,7 @@ def main(a):
     if a[0] == "again": again(a[1:]); return 0
     if a[0] == "renew" and os.name != "nt": renew(int(a[1]) if a[1:] else 4); return 0
     if a[0] == "page": d, was = (load(x) for x in (a[1], a[2] if a[2:] else a[1])); print(page(d, was if a[2:] else None)); return 0
+    if a[0] == "judge": [print(x, Counter(y["result"] for y in judged(x)["rows"])) for x in a[1:]]; return 0
     if a[0] == "table": print(table([load(x) for x in a[1:]])); return 0
     if a[0] in ("fill", "take"): globals()[a[0]](a[1]); return 0
     if a[0] == "gate-here": relay.Gate(ROOT, MODEL, sys.stdin.readline().strip()).stay(); return 0

@@ -184,6 +184,11 @@ def review(r, d, seen, after):
     d["check"] = left; return "" if got.get("enough") else str(got.get("why") or "not enough")
 
 
+def printed(seen, after):
+    """What the programs printed that he ran for this: "run it and tell me" has no right answer before it has run."""
+    return "\n".join(f"{x['line']}\n{x['out'].strip()}" for x in after["commands"][len(seen["commands"]):])[-1800:]
+
+
 def settled(w, r, before):
     """The request with its hands and its check, proven on the PC, which is then as he wants it; or None and why."""
     wrong, start = "", w.keep()
@@ -201,7 +206,7 @@ def settled(w, r, before):
             if d["check"] and not ok: raise ValueError(f"after your own steps these conditions do not hold: {json.dumps(bad)}. What changed: {json.dumps(score.plain(seen, after, 20), ensure_ascii=False)[:2500]}")
             if not d["check"] and score.changed(seen, after): raise ValueError("the steps change something, and there is no condition for it")
             if why := review(r, d, seen, after): raise ValueError("a reviewer says: " + why)
-            touches = sorted(score.changed(seen, after)); return dict(r, hand=d["hand"], check=d["check"], answer=d["answer"], may_ask=bool(d.get("may_ask")), touches=touches), ""
+            touches = sorted(score.changed(seen, after)); return dict(r, hand=d["hand"], check=d["check"], answer=d["answer"], may_ask=bool(d.get("may_ask")), touches=touches, printed=printed(seen, after)), ""
         except Exception as e:
             was, wrong = wrong, f"{e}"[:3000] if isinstance(e, ValueError) else repr(e)[:600]; w.restore(start); print(f"   {len(before) + 1} again: {wrong[:160]!r}", flush=True)
             if wrong[:120] == was[:120]: break          # it does not see it, and a third try would cost the same again
@@ -216,7 +221,7 @@ def main():
         for n, r in enumerate(seed["requests"]):
             seen = w.snap()
             for x in r["hand"]: w.hand(x)
-            time.sleep(.3); after = w.snap(); ok = not r["check"] or score.held(r, seen, after)[0] and not score.held(r, seen, seen)[0]; good += ok; print(f"{n + 1:3} {'good' if ok else 'NOT ANY MORE'}", flush=True); r["touches"] = sorted(score.changed(seen, after)); (images / str(n + 1)).write_bytes(w.keep())
+            time.sleep(.3); after = w.snap(); ok = not r["check"] or score.held(r, seen, after)[0] and not score.held(r, seen, seen)[0]; good += ok; print(f"{n + 1:3} {'good' if ok else 'NOT ANY MORE'}", flush=True); r["touches"], r["printed"] = sorted(score.changed(seen, after)), printed(seen, after); (images / str(n + 1)).write_bytes(w.keep())
         DAY.write_text(json.dumps(seed, ensure_ascii=False, indent=1), "utf-8"); os._exit(0 if good == len(seed["requests"]) else 1)
     from devday import sites
     about = SITES + ", ".join(d["title"] for d in sites.DOCS.values()) + "."

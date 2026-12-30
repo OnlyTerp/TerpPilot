@@ -202,7 +202,7 @@ class Hand(Nothing):
         s.t = time.time()
         for x in s.now["hand"]: s.w.hand(x)
         time.sleep(.3); return s.t
-    def words(s, since): return s.now["answer"], "done"
+    def words(s, since): return s.now["answer"] and (f"It says: {s.now['printed']}" if s.now.get("printed") else s.now["answer"]), "done"
 
 
 # ---- the person at the other end -----------------------------------------------------------------------------------
