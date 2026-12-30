@@ -56,6 +56,11 @@ class Opens(unittest.TestCase):
                             ('"C:\\Apps\\Code.exe"', "C:\\Apps\\Code.exe"), ('"C:\\D\\Update.exe" --processStart Discord.exe', "")):
             self.assertEqual(system.System.program(dict(launch_path=launch)), exe)
 
+    def test_an_address_with_a_name(self):
+        import mailstore
+        self.assertEqual(mailstore.the_one("Nordlicht GmbH <office@nordlicht.example>", []).mail, "office@nordlicht.example")
+        self.assertRaises(mailstore.Trouble, mailstore.the_one, "Nordlicht GmbH", [])
+
     def test_godot_wants_a_project(self):
         self.assertEqual(self.ran(self.game, "Godot"), ("godot.exe", f"--path {self.game} -e"))
         self.assertEqual(self.ran(self.game / "project.godot", "Godot"), ("godot.exe", f"--path {self.game} -e"))

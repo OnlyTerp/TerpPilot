@@ -109,6 +109,23 @@ def unseen():
     for how in "in", "out", "key", "unknown":
         with Swap(accounts, program=lambda who: "codex", state=lambda who, how=how: how): seen.append([(x["ok"], x["seen"]) for x in rows(d.signed_in, "chatgpt")][-1])
     check("  signed in, not yet, with a key that costs, and one that does not say", seen[:2] == [(True, ""), (False, "not yet")] and not seen[2][0] and "costs" in seen[2][1] and seen[3][0], seen)
+    import parts, welcome
+    plan, seen = parts.read(said=dict(brain=dict(use="claude", plan_only=True), voice=dict(use="none"))), {}
+    for how, there in ("in", {}), ("key", {}), ("unknown", {}), ("in", {"ANTHROPIC_API_KEY": "x", "ANTHROPIC_BASE_URL": "https://api.anthropic.com/", "CLAUDE_CODE_USE_VERTEX": "0"}):
+        with Swap(parts, now=lambda: plan, has=lambda name: name in there), Swap(welcome, sources=lambda name: (there.get(name, ""), "")), Swap(d.subprocess, run=lambda *a, **k: types.SimpleNamespace(stdout="2.1.358 (Claude Code)")), \
+                Swap(accounts, program=lambda who: "claude", billed=lambda: False, state=lambda who, plan=False, how=how: how if plan else "in"):
+            seen[how, len(there)] = rows(d.signed_in, "claude")[-1]
+            with Swap(d.os, environ=dict(d.os.environ, TERPPILOT_BRIEF="1")): brief = rows(d.signed_in, "claude")[-1]
+        check(f"  an update is not kept back by the account ({how}, {len(there)})", brief["ok"], brief)
+    check("a plan that the start does not take is not fine here either", seen["in", 0]["ok"] and all(not r["ok"] and r["needed"] for k, r in seen.items() if k != ("in", 0)) and "API billing" in seen["key", 0]["seen"] and "subscription" in seen["key", 0]["fix"], seen)
+    key = seen["in", 3]; check("  a key in Windows that comes before the plan: which one it is, and only that one", key["name"] == "Claude runs on your plan" and "ANTHROPIC_API_KEY" in key["seen"] and "BASE_URL" not in key["seen"] and "VERTEX" not in key["seen"] and "environment variables" in key["fix"], key)
+    page = (Path(__file__).resolve().parents[1] / "src/ui/panel.html").read_text("utf-8"); nothing = rows(d.mind, "brain", dict(use="none"), False)[0]
+    check("nothing connected yet: the way to it that is always there", "icon next to the clock" in nothing["fix"] and "under Planning" in nothing["fix"] and not nothing["needed"], nothing)
+    named = {}
+    for role in "brain", "thinker", "helper":
+        with Swap(parts, key=lambda *a, **k: "x"), Swap(__import__("configure"), unlocked=lambda *a: False, tried=lambda m: (["another"], "")):
+            named[role] = rows(d.mind, role, dict(use="api", key="OPENAI_API_KEY", maker="openai", model="mine", sees=False, effort="low"), False)[-1]["fix"]
+    check("a part is called what the settings page calls it", "under Planning" in named["brain"] and "under Hard questions" in named["thinker"] and "[helper]" in named["helper"] and "group('brain','Planning'" in page and "group('thinker','Hard questions'" in page and "under Brain" not in Path(d.__file__).read_text("utf-8"), named)
     check("half a speech model is said in words, anything else as it is", all("only a part" in d.unheard(x) for x in ("RuntimeError(\"RuntimeError: Unable to open file 'model.bin' in model 'x'\")", "To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.")) and d.unheard("CUDA out of memory") == "CUDA out of memory")
     check("muted, or turned down to nothing", [d.silent(*x) for x in ((.8, 1), (0, 0), (.004, 0), (.02, 0))] == ["it is muted"] + ["its volume is at zero"] * 2 + [""])
     check("the microphone's switches as each Windows calls them", "Let desktop apps" in d.allow_it(26100) and "Allow desktop apps" in d.allow_it(19045) and "Privacy, Microphone" in d.allow_it(19045))
@@ -168,6 +185,8 @@ def unseen():
     texts = [slowly(*x) for x in (("other:70b", 24), ("other:70b", 24, 40), (big, 24, 100), ("terppilot-" + small.replace(":", "-"), 12, 100), (big, 12), (small, 0), ("other:14b", 8))]
     check("a slow model: first whether it is on the graphics card", all("100% GPU" in x and x.index("100% GPU") < x.index("install.cmd") for x in texts) and "Only 40%" in texts[1] and "close games" not in texts[2].lower() and "ollama" not in slowly("m", 24, at="http://127.0.0.1:8080/v1"), texts)
     check("  a smaller one only for him who has a bigger one than the guide names for his card", ["choose a smaller" in x for x in texts] == [True, True, False, False, True, False, False] and all("Claude or ChatGPT plan" in x for x in texts), texts)
+    with Swap(configure, others=lambda: []): bare, some = slowly("m", 0, 0), slowly("m", 24, 0)
+    check("  without a card nobody is told to close games that use it", "processor" in bare and "card (ollama" not in bare and "close games" not in bare and "Claude or ChatGPT plan" in bare and "close games" in some, (bare, some))
     with Swap(configure, models=lambda *a: None):
         r = [rows(d.mind, "brain", dict(use="local", model="m", address=at), False)[0] for at in ("http://127.0.0.1:11434/v1", "http://127.0.0.1:1234/v1", "http://127.0.0.1:8080/v1", "http://tower:11434/v1")]
     check("no model server: how to start the one he has, and on which PC", [w in x["fix"] for w, x in zip(("type Ollama", "Open LM Studio", "Start the program that your model runs in.", "on that PC"), r)] == [True] * 4 and all(x["seen"] for x in r), r)
@@ -269,9 +288,21 @@ def leaves():
     check("remove.cmd knows every speech model that setup brings", len(names) > 5 and all(x in script for x in names.values()), [n for n, x in names.items() if x not in script])
 
 
+def numbers():
+    """A version can have four numbers, as an address has. It stays in a report, and addresses do not."""
+    import parts
+    for own in ("0.5.3.1", "1.2.3.4", "0.5.3"):
+        with Swap(parts, version=lambda: own):
+            for text in ("TerpPilot {}, git 075eb71", "TerpPilot {}: it did not start", "I came from 0.5.3 to {}.", "TerpPilot-{}.zip", "'version': '{}'"):
+                said = d.clean(text.format(own)); check(f"this one's own version stays: {text.format(own)}", said == text.format(own), said)
+            for text in ("the server 192.168.1.20 is away", "it is at 192.168.1.20.", "10.0.0.1", "10.0.0.1:47615", "0.5.3.1:47615", "http://0.5.3.1/x", "http://10.0.0.1:47615/x", "1.2.3.40", "172.16.254.1, 8.8.8.8"):
+                said = d.clean(text); check(f"  an address does not: {text}", not re.search(r"\d+\.\d+\.\d+", said) and "<address>" in said, said)
+    with Swap(parts, version=lambda: "0.5.4"): check("the small version before this one stays as well", d.clean("0.5.3.1 was here before") == "0.5.3.1 was here before", d.clean("0.5.3.1 was here before"))
+
+
 if __name__ == "__main__":
     want = sys.argv[1:]
-    for part in (first, unseen, patience, together, hearing, leaves):
+    for part in (first, unseen, patience, together, hearing, leaves, numbers):
         if not want or part.__name__ in want:
             part()
     print(f"\n{good} of {good + bad}")

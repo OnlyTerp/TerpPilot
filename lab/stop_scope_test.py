@@ -222,7 +222,7 @@ class Stops(unittest.TestCase):
         s.speaking = False
         s.called_off("Cancel the timer.", time.perf_counter())
         self.assertFalse(s.terppilot.halted)
-        self.assertIn("No matching", s.told[-1])
+        self.assertIn("No timer is set", s.told[-1])
 
     def test_quiet_and_goodbye_leave_the_job_and_the_card(self):
         """"Stop talking" is about its voice and "stop listening" about its ears: the job goes on, and an open card is neither a yes nor gone."""

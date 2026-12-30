@@ -17,6 +17,7 @@ A question for a yes is answered with yes after two seconds, as a person who rea
 Every assistant gets the same model at the same effort through lab/forty_pace.py.
 Seconds run from the request to the last word of the assistant, without the time that a shared model was held back for the test. 120 s are the most.
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import asyncio, contextlib, ctypes, json, os, re, shutil, subprocess, sys, time, urllib.request
 from pathlib import Path
 

@@ -19,7 +19,7 @@ Everything in the tables below works at once, without an AI model. Nobody has to
 These steps need somebody who can use the mouse and keyboard, once.
 
 1. **Install it and sign in.** [The front page](../README.md) says how. Signing in to Claude or ChatGPT happens on their own pages. For somebody who does not see the screen well, choose the local voice, or try both.
-2. **Let it start with Windows.** TerpPilot has no switch for that. Put it on the desktop with `.\install.cmd -Keep -Shortcut`. Then press Windows + R, type `shell:startup`, press Enter, and copy the TerpPilot shortcut into the folder that opens. If Windows asks for a password or PIN at the start, somebody still has to type it.
+2. **Let it start with Windows.** Choose **Yes, and start with Windows** when setup asks about the start phrase, or switch on **Start with Windows** later: Settings, Keys. If Windows asks for a password or PIN at the start, somebody still has to type it.
 3. **Switch on Start with a phrase.** Settings, Keys. "Hey Terp" is the usual phrase. If it is not heard well, write another one of two or three words in the box below it. The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen, and the bar shows the phrase. What is heard before the phrase stays on the PC for a few seconds. Anybody in the room can say it.
 4. **Choose how to say yes.** Usually a spoken yes is enough, but TerpPilot does not take one while it hears somebody else from the PC. Then it wants a click or a key. For whoever can press one key or switch, or rest the mouse on a button, choose **One key** or **Resting mouse** in Settings, under Always asks first. With one key, No and Yes light up in turn and the key takes the one that is lit. It is F9 and can be changed. In both cases a spoken yes no longer counts, so do not choose them for somebody who can do neither.
 5. **Choose how long it waits.** Settings, in the part about the voice, Time to speak: Usual, Longer or Longest.
@@ -196,7 +196,7 @@ Say yes or no. Words said together with the start phrase never count as a yes. I
 - **Passwords and card numbers.** It does not type them, not even spelled.
 - **A yes without hands is not always possible.** While another voice can be heard from the PC, or beside a screen reader on loudspeakers, a spoken yes may not count. Headphones help. Otherwise it needs a click or a key.
 - **It does not start with Windows by itself,** and has no start phrase before somebody switches that on. Both are in Settings, under Keys: **Start with Windows** and **Start with a phrase**. With both on, nobody has to press anything after signing in to Windows.
-- **If it crashes** or is closed, somebody has to start it again. The startup folder only helps when Windows starts. So keep a second way to call for help, and do not rely on TerpPilot in an emergency.
+- **If it crashes** or is closed, somebody has to start it again. **Start with Windows** only helps when somebody signs in to Windows. So keep a second way to call for help, and do not rely on TerpPilot in an emergency.
 - **"Say that again"** is not answered at once while the numbers or the grid are up. Hide them first.
 - **Programs that paint themselves,** such as games and some drawing programs, have no names for numbers, menus or fields. The grid and the mouse are left.
 - **Google Docs** hides its text from other programs. Marking and correcting by the phrases above goes to the AI model there, if it works at all.

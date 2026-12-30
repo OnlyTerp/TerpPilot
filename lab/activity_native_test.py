@@ -4,6 +4,7 @@
 
 This is not a real person's keyboard test. The planner's pause and preservation tests are in ledger_test.py.
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 from pathlib import Path
 import ctypes as c
 from ctypes import wintypes as w

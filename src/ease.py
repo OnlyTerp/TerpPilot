@@ -19,6 +19,7 @@ import reflex
 import tweaks
 import undo
 import words
+from outcome import Outcome
 from pc import Declined, Trouble
 
 u, k = c.WinDLL("user32"), c.WinDLL("kernel32")
@@ -260,6 +261,7 @@ HIDDEN = "If you mean the question after five times Shift, say turn off the stic
 
 class Ease:
     DO = {"ease"}
+    PROOF = "Windows was asked how it is now"
     SHORT = '''ease: Windows' magnifier, narrator, on-screen keyboard, live captions, high contrast, color filter, sticky, filter, toggle or mouse keys, animations. {"do":"ease","what":"magnifier","to":"on"} or "off". pointer speed, text cursor, double click: "more", "less".'''
     PROMPT = '''{"do":"ease","what":"magnifier","to":"on"}  Windows' own magnifier (or "in", "out"), narrator, on-screen keyboard, live captions, high contrast, color filter, sticky keys, filter keys, toggle keys, mouse keys, flash on sounds, pointer trail, animations: on, off. pointer speed, text cursor, double click: "more", "less" or a number. text size, mouse pointer, mono audio: opens their page'''
 
@@ -414,7 +416,7 @@ class Ease:
             press(WIN, keys_["out" if to == "in" else "in"])
         if moved or before != (1600 if to == "in" else 100):         # at its end already, nothing happened that could go back
             undo.note(self.host, "setting", "Magnifier's zoom", back)
-        return f"Magnifier: {level()} percent." if moved else f"I told Magnifier to zoom {to}. It does not tell me how far it is."
+        return f"Magnifier: {level()} percent." if moved else Outcome("unsure", f"I told Magnifier to zoom {to}. It does not tell me how far it is.")
 
     # ---- Windows' own pages -----------------------------------------------------
     def page(self, id, to):

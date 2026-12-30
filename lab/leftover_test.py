@@ -26,7 +26,7 @@ got = knows(top + "\\*"); check("thrown away, and too much happened at once to t
 opened = []; s = system.System.__new__(system.System); s.host, s.files, s.open = Fake(), Fake(how=""), opened.append
 def open_one(want, kind, *names):
     s.host.said = "open " + want
-    s.files.find = lambda *a: ([(n, 5, 1e9) for n in names], len(names), [])
+    s.files.find = lambda *a, **k: ([(n, 5, 1e9) for n in names], len(names), [])
     s.do_find(dict(words=want, kind=kind, open=True), None)
 open_one("invoice 42", "pdf", "Invoice 142.pdf"); open_one("invoice 42", "pdf", "Invoice 142.pdf", "Invoice 42.pdf")
 check("open only the invoice with his number", opened == ["Invoice 42.pdf"], opened)

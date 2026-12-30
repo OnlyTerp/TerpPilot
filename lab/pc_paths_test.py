@@ -4,6 +4,7 @@
 
 Everything happens in a temporary folder. No model, no network, no window, and nothing on the PC changes.
 """
+import testpc          # also when run as a file
 import contextlib, os, sys, tempfile, time, types, winreg, zipfile
 from pathlib import Path
 
@@ -158,9 +159,12 @@ def lookup(tmp):
               home / "one/two/three/four/deeper.txt", home / ".hidden/missing.txt", home / "AppData/missing.txt",
               opened / "layout.txt", project / "src/spark.py", cloud / "camera/trip.jpg",
               opened / "Invoice 42 draft.txt", home / "Invoice 142 draft.txt",
-              docs / "north/agenda.txt", docs / "south/agenda.txt"):
+              docs / "north/agenda.txt", docs / "south/agenda.txt", docs / "parents_list.csv", docs / "guests.tsv",
+              docs / "notes.md", docs / "contents.json", docs / "invitation.odt", docs / "stock.ods", docs / "game_manager.gd",
+              docs / "advert.png", docs / "round.exe"):
         p.parent.mkdir(exist_ok=True, parents=True)
         p.write_text("practice")
+    (docs / "new project").mkdir()
     files = system.Files(dict(documents=[docs]), used=tmp / "Recent")
     files.nearby = lambda: ([opened], [project], home, [cloud])
     find = lambda *a, **k: files.find(*a, **k, looking=True)
@@ -182,6 +186,18 @@ def lookup(tmp):
         opened_paths = []
         s = system.System.__new__(system.System)
         s.host, s.files, s.open = types.SimpleNamespace(said="open agenda"), files, opened_paths.append
+        for name, kind in (("parents list", "spreadsheet"), ("guests", "spreadsheet"), ("contents", "code"), ("notes", "document"),
+                           ("invitation", "document"), ("stock", "spreadsheet"), ("game manager", "code")):
+            check("by kind: " + name, find(name, kind, "documents")[1] == 1)
+        check("his newest document is no data file of a program", find("contents", "document", "documents")[1] == 0)
+        for name, wanted, actual in (("parents list", "document", "spreadsheet"), ("advert", "document", "picture"),
+                                     ("round", "document", "app"), ("new project", "file", "folder"), ("stock", "folder", "spreadsheet")):
+            try:
+                answer = s.do_find(dict(words=name, kind=wanted, open=True, **{"in": "documents"}), None)
+            except system.Trouble as e:
+                answer = str(e)
+            check("wrong kind reports the actual kind without opening: " + name, actual in answer and len(s.found) == 1 and not opened_paths, answer)
+        check("an attachment search never widens the kind", not files.find("parents list", "document", names_only=True)[0])
         answer = s.do_find(dict(words="agenda", open=True), None)
         check("two namesakes ask with their folders before opening either", not opened_paths and "north" in answer and "south" in answer and "?" in answer, answer)
         s.host.said = "open the newest invoice 42"

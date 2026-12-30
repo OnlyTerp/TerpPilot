@@ -2,7 +2,7 @@
 
     python lab/engine_test.py
 """
-import io, json, os, re, sys, tempfile, threading, time, zipfile
+import io, json, os, random, re, sys, tempfile, threading, time, zipfile
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src")); sys.stdout.reconfigure(encoding="utf-8")
@@ -61,7 +61,7 @@ class Godot:
     def on_set(self, d):
         p = self.nodes[d["node"]]["v"][d["property"]]; was, p["now"] = p["now"], d["to"]
         return self.did(lambda: p.update(now=was), was=was, now=d["to"])
-    def on_patch(self, d):
+    def on_change(self, d):
         values = [(self.nodes[c["node"]]["v"][c["property"]], c) for c in d["changes"]]
         if any(p["now"] != c["expect"] for p, c in values):
             return dict(wrong="changed during edit")
@@ -96,7 +96,10 @@ class Godot:
         return self.did(lambda: self.nodes.update({d["node"]: self.nodes.pop(d["to"])}), was=d["node"], now=d["to"])
     def on_remove(self, d): gone = {p: self.nodes.pop(p) for p in d["nodes"]}; return self.did(lambda: self.nodes.update(gone), gone=list(gone))
     def on_errors(self, d): return dict(errors=self.errors, playing=False)
-    def on_open(self, d): self.open_ = d; return dict(script=d["path"], line=d.get("line", -1), file=d["path"])
+    def on_open(self, d):
+        self.open_ = d
+        if d["path"].endswith(".tscn") and not d.get("show"): return dict(scene=d["path"])
+        return dict(script=d["path"], line=d.get("line", -1), file=d["path"])
     def on_action(self, d):
         had = d["name"] in self.actions; before = self.actions.get(d["name"], [])
         if d.get("back"): self.actions.pop(d["name"]) if not d.get("had") else self.actions.update({d["name"]: [x["key"] + " - Physical" for x in d["events"]]}); return dict(saved=True)
@@ -107,6 +110,12 @@ class Godot:
         self.nodes[d["node"]]["script"] = d["path"]; return self.did(lambda: None, now=d["path"])
     def on_back(self, d): return dict(what=self.steps and (self.steps.pop()(), "Rename Node")[1] or "")
     def on_scan(self, d): return dict(over=True)
+    def on_save(self, d):
+        self.dirty.clear()
+        return {}
+    def on_save_scene(self, d):
+        self.dirty.discard("main")
+        return dict(scene="res://scenes/main.tscn")
 
 
 god = Godot(); yes, cards, said = [True], [], []
@@ -131,11 +140,19 @@ def tried(f, **k):
     except pc.Trouble as e: return e
 val = lambda node, name: god.nodes[node]["v"][name]["now"]
 # ---- his words, and what is not about the game
+for text in ("Rename this function to check_score", "In this script, add a check for an empty inventory",
+             "Change the return value here to 12"):
+    got = E.quick(text, front)
+    check(f"one script edit: {text}", got and got.get("act") == "edit", got)
+    check(f"no script elsewhere: {text}", E.quick(text, mail) is None)
 for text in ["Open YouTube.", "Open my email.", "Play some music.", "Set a timer for ten minutes.", "Rename this file to notes.", "Close this window.", "Make this window bigger", "Turn off the lights", "Move it to the left monitor", "Send this to Sam.", "Delete this line.", "Select all.", "Add an order for Ada", "What's wrong with my printer?", "Show me my downloads.", "Turn the volume down.", "Tell Sam the game is ready.", "Set the alarm to seven.", "Set the timer to ten minutes.", "Rename the folder to holiday.", "Copy that.", "Turn that thing off.", "Stop it."]:
     host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
 for text, act in {"Just run this scene.": "run", "Kill the game.": "stop", "Export it for Windows.": "export", "Take your helper out of this project": "leave", "Dupe this one.": "copy", "Put a collision shape on that, a circle.": "add"}.items():
     got = E.quick(text, front); check(f"what the page says: {text}", got and got.get("act") == act, got)
 def there(x, kind="Sprite2D"): return dict(kind=kind, where=[x, 280], v=dict(position=P("position", [x, 280], 5), scale=P("scale", [1.0, 1.0], 5), material=P("material", None, 24)))
+for text in ("Set the viewport size to 640 by 360", "Make the player sprite scale from the left edge", "Create a new scene called dungeon 04 from the template"):
+    host.asked = text; got = E.quick(text, front); check(f"not a thing in the scene, so it is left to the brain: {text}", got is None, got)
+w("materials/copper.tres", '[gd_resource type="CanvasItemMaterial" format=3]\n')
 usual, god.nodes = god.nodes, god.nodes | {"Wall": there(40), "Gate": there(700), "Door": there(560, "Area2D"), "Sparks": dict(kind="GPUParticles2D", v=dict(amount=P("amount", 8, 2), speed_scale=P("speed_scale", 1.0, 3)))}; del god.nodes["Player/Sprite2D"], god.nodes["Door/Sprite2D"]         # a scene with what these sentences name
 for text in ("Make the leftmost sprite a bit bigger and move it up 5 pixels.", "Double Player's speed and halve Enemy's speed.", "Make Gate the same size as the other sprite.", "Copy the material from Wall to Gate.", "Apply the Copper material to Door.", "Instantiate the Coin scene.",
              "Create a button called Retry and make it say Try Again.", "Make Sparks play twice as fast.", "Set the particle count of Sparks to 40.", "Instantiate the Coin scene as Bonus at 50, 80.", "Run just the open scene."):
@@ -150,6 +167,37 @@ for text, want in {"I need a sprite and a collision shape on this.": [dict(act="
                    "Make E the interact key.": [dict(act="key", name="interact", keys=[dict(key="E")])], "This guy's huge, make him half the size.": [dict(act="size", of="him", times=.5)], "Scoot this left like 50 pixels.": [dict(act="move", of="this", way="left", by=50)], "Show me where it broke.": [dict(act="error", go=True)],
                    "Drop another enemy in there.": [dict(act="add", kind="enemy", more=True)], "Run the player scene by itself.": [dict(act="run", scene="player")], "Let's see it run.": [dict(act="run")]}.items(): check(f"understood: {text}", enginewords.steps(text) == want, enginewords.steps(text))
 for text in ("What's the weather?", "What's his name?", "What is the capital of France?", "Tell me a joke", "I need a break and a coffee", "Give me five minutes"): host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
+for text in ("Check why the sprite is blurry at native resolution.", "What's the latest release of Godot?", "Show me how to add a camera.", "Copy this sentence to the document.", "Set texture scale of the background to two.", "Set the speed to blazing.", "Run it in the editor and tell me if the tests pass.", "Select the absent gate.", "What is the player's speed?"):
+    host.asked = text
+    check("no guess with a live helper: " + text, E.quick(text, front) is None and E.quick(text, hasty) is None)
+from unittest.mock import patch
+with patch.object(engine.Editor, "ask", side_effect=pc.Trouble("no answer")):
+    check("a stale marker isn't a helper", E.quick("Add a camera to this.", front) is None and E.quick("Add a camera to this.", hasty) is None)
+# An old file stamped within the export window is not a build. Nor is a new one with a script error.
+with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, APPDATA=folder), patch.object(engine, "engine_version", return_value="4.5.stable"):
+    project = Path(folder) / "Harbor"
+    project.mkdir()
+    (project / "project.godot").write_text('config/name="Harbor"\n')
+    template = Path(folder) / "Godot/export_templates/4.5.stable/linux_release.x86_64"
+    template.parent.mkdir(parents=True)
+    template.touch()
+    artifact = project / "build/linux/Harbor.x86_64"
+    artifact.parent.mkdir(parents=True)
+    artifact.write_bytes(b"old")
+    for content, log in ((None, ""), (b"broken", "SCRIPT ERROR: Parse Error: expected an expression"), (b"fresh", "Exporting res://error.gd")):
+        def exporting(*args, **kwargs):
+            if content:
+                Path(args[0][-1]).write_bytes(content)
+            return Fake(stdout=log, stderr="", returncode=0)
+        past.begin()
+        with patch.object(engine.subprocess, "run", exporting):
+            result = tried(E.do_export, e=Fake(folder=project, exe="godot"), s=dict(to="linux"))
+        check("another export keeps the old build even on failure", artifact.read_bytes() == b"old")
+        if content == b"fresh":
+            check("a new build can contain a file called error", isinstance(result, str) and "Harbor.x86_64" in result, result)
+        else:
+            check("a script failure is not a release" if content else "a recent but untouched export is not a release",
+                  isinstance(result, pc.Trouble) and (not content or "expected an expression" in str(result)), result)
 # ---- values
 before = len(god.steps)
 _, answer = ask("Double Player's speed and move it left by 5.")
@@ -195,6 +243,14 @@ check("scene instance and placement together", "Bonus" in god.nodes and god.node
 if len(god.steps) > before:
     back()
 check("one undo removes the placed instance", "Bonus" not in god.nodes)
+host.asked = "Please put the existing Coin scene under Main, name it Bonus, and move it to 80, 60."
+for wrong in (dict(kind="Timer"), dict(kind="Enemy", scene=True)):
+    past.begin()
+    why = tried(E.serve, step=dict(do="engine", act="add", name="Bonus", **wrong), window=front)
+    check("a named scene cannot be substituted by " + wrong["kind"],
+          isinstance(why, pc.Unmatched) and "Coin" in str(why) and len(god.steps) == before, why)
+    if len(god.steps) > before:
+        back()
 _, answer = ask("I need a sprite and a collision shape on this.", chosen=["Coin"])
 check("two additions share one undo", {"Coin/Sprite2D", "Coin/CollisionShape2D"} <= god.nodes.keys() and len(god.steps) == before + 1, answer)
 if len(god.steps) > before:
@@ -222,7 +278,7 @@ god.chosen = ["Player"]; check("a sentence with two parts stays whole, and one a
 # ---- the same, as a model writes it
 do = lambda **s: (past.begin(), E.serve(dict(s, do="engine"), front))[1]
 check("a model's names: wait_time, a node by its path, a list, a colour in numbers", do(act="set", of="wait_time", on="SpawnTimer", to=3) and val("SpawnTimer", "wait_time") == 3 and do(act="set", of="position", on="Door", to=[1, 2]) and val("Door", "position") == [1, 2]
-      and do(act="set", of="modulate", on="Door", to=dict(color=[1, 0, 0])) and val("Door", "modulate") == [1, 0, 0] and do(act="add", kind="Camera2D", to="Player", name="Cam") and "Player/Cam" in god.nodes)
+      and do(act="set", of="modulate", on="Door", to=dict(color=[1, 0, 0])) and val("Door", "modulate") == [1, 0, 0, 1] and do(act="add", kind="Camera2D", to="Player", name="Cam") and "Player/Cam" in god.nodes)
 was = val("Player", "jump_velocity"); do(act="set", of="jump_velocity", on="Player", plus=-50); check("a model's sum is taken as it stands", val("Player", "jump_velocity") == was - 50)
 check("a value of the wrong kind changes nothing", [x for x in (dict(of="speed", on="Player", to="fast"), dict(of="visible", on="Player", to=3), dict(of="position", on="Player", to=[1, 2, 3])) if not isinstance(tried(do, act="set", **x), pc.Trouble)] == [])
 # ---- nodes
@@ -238,7 +294,9 @@ except pc.Declined: told = "declined"
 check("removing asks, and a no is a no", told == "declined" and cards and "Coin2" in cards[0] and "Coin2" in god.nodes, (told, cards))
 yes[0] = True; ask("Get rid of that one.", chosen=["Coin2"]); check("after a yes it is gone, once", "Coin2" not in god.nodes and "Coin" in god.nodes and len(cards) == 2, cards)
 god.steps.append(lambda: None); r = back(); check("he did something himself since: undo leaves it", "Coin2" not in god.nodes, r)
-god.chosen = []; step, told = E.quick("Rename this to boss.", front), ""; check("nothing is selected: he hears it", step and "TROUBLE nothing is selected" in ask("Rename this to boss.")[1], step)
+god.chosen = []; step = E.quick("Rename this to boss.", front)
+why = tried(do, act="rename", of="this", to="boss")
+check("nothing selected: hand back without renaming, tell the planner why", step is None and isinstance(why, pc.Unmatched) and "nothing is selected" in str(why), (step, why))
 n = len(god.steps); check("undo that, when the last step there was his own", ask("Undo that.")[1] == "Took back: Rename Node." and len(god.steps) == n - 1)
 # ---- files
 check("the scene, not its script", ask("Open the pause menu.")[1] == "Opened pause_menu.tscn.")
@@ -274,8 +332,32 @@ told = ask("What does this collide with?", chosen=["Player"])[1]; check("layers 
 check("said the other way round", E.quick("He keeps falling through the floor, why?", front) == dict(do="engine", act="layers", of="he", why="the floor"))
 told = ask("Why does he walk right through the enemies?")[1]; check("why it goes through", "does not look for enemies (layer 3)" in told, told)
 ask("Make it hit the enemies too."); check("the mask gets that layer, and keeps the others", val("Player", "collision_mask") == 5, val("Player", "collision_mask"))
+god.nodes["Enemy/CollisionShape2D"]["off"] = True
+told = ask("What does this collide with?", chosen=["Player"])[1]
+check("a matching mask is not a collision with a disabled shape", "Enemy" in told and "disabled" in told and "collides with Enemy" not in told, told)
+god.nodes["Enemy/CollisionShape2D"]["off"] = False
+god.nodes["Player/CollisionShape2D"]["off"] = True
+told = ask("Why does he walk right through the enemies?")[1]
+check("a disabled shape needs enabling, not a duplicate", "disabled" in told and "add a collision" not in told and "Player/CollisionShape2D" in told, told)
+god.nodes["Player/CollisionShape2D"]["off"] = False
 ask("Make it stop colliding with the enemies."); check("and loses it again", val("Player", "collision_mask") == 1, val("Player", "collision_mask"))
 god.nodes["Enemy/CollisionShape2D"]["shape"] = ""; check("an empty shape is the reason", "still empty" in ask("Why does he walk right through the enemies?")[1])
+# ---- a pickup's sound belongs to the named instance, not to a similar file
+god.nodes["Coin/Chime"] = dict(kind="AudioStreamPlayer", v=dict(stream=P("stream", None, 24, about="AudioStream")))
+def sound(name):
+    return tried(E.serve, step=dict(do="engine", act="set", on="Coin/Chime", of="stream", to=name), window=front)
+past.begin()
+told = sound("jump.wav")
+check("a sound by its file name on the pickup", val("Coin/Chime", "stream") == "res://sounds/jump.wav", told)
+if val("Coin/Chime", "stream"):
+    back()
+w("more/jump.wav", "x")
+told = sound("jump")
+check("two sounds of the same name change neither", isinstance(told, pc.Trouble) and val("Coin/Chime", "stream") is None, told)
+told = sound("res://more/jump.wav")
+check("an explicit project path picks the intended sound", val("Coin/Chime", "stream") == "res://more/jump.wav", told)
+told = sound("res://missing/jump.wav")
+check("a missing sound path cannot fall back to a namesake", isinstance(told, pc.Trouble) and val("Coin/Chime", "stream") == "res://more/jump.wav", told)
 # ---- a folder into the project
 kit = ROOT.parent / "Downloads/pixel-kit"; (kit / "sfx").mkdir(parents=True); (kit / "gem.png").write_bytes(b"x"); (kit / "sfx/break.wav").write_bytes(b"y"); (kit / "setup.exe").write_bytes(b"MZ"); (kit / "license.txt").write_text("CC0")
 import system; system.places = lambda: dict(downloads=[ROOT.parent / "Downloads"], desktop=[], documents=[])
@@ -290,16 +372,246 @@ def scanned(a, b):
     return real(a, b)
 os.replace = scanned; told = ask("Import the dungeon tiles zip from my downloads.")[1]; os.replace = real; check("a virus scanner still reads what was unpacked: it waits a moment for that", not busy and "are in dungeon_tiles now" in told, (busy, told))
 check("a zip: nothing lands outside", [p.name for p in (ROOT / "dungeon_tiles").rglob("*") if p.is_file()] == ["a.png"] and not list(ROOT.parent.glob("evil*")) and not list(ROOT.parent.parent.glob("evil*")), [str(p) for p in (ROOT / "dungeon_tiles").rglob("*")])
+told = tried(do, act="add", kind="Timer", name="Interval", to=".")
+check("a dot puts a child at the scene root, not under the selection", "Interval" in god.nodes, told)
+back()
+host.by_phone = False
+host.terppilot.check = lambda: None
+host.order = host.goal = "Make a new scene named Moon based on coin.tscn."
+source, copy = ROOT / "scenes/coin.tscn", ROOT / "scenes/Moon.tscn"
+original = source.read_bytes()
+yes[0] = False
+told = tried(do, act="duplicate_scene")
+check("declining a scene copy makes no file", isinstance(told, pc.Declined) and not copy.exists(), told)
+yes[0] = True
+told = tried(do, act="duplicate_scene", to="elsewhere.tscn")
+check("copy uses his name and a fresh resource identity", copy.is_file() and copy.read_bytes() == original.replace(b' uid="uid://abc1"', b'') and source.read_bytes() == original and god.open_["path"] == "res://scenes/Moon.tscn", told)
+w("scenes/Moon.tscn", "his later edits")
+told = tried(do, act="duplicate_scene")
+check("never replace an existing scene", isinstance(told, pc.Trouble) and copy.read_text() == "his later edits", told)
+copy.unlink()
+host.terppilot.guest = False
+host.private = lambda: None
+host.desktop = Fake(current=lambda: front)
+host.order = host.goal = "In main.tscn change the speed from 220 to 300 using player.gd."
+check("a scene and its named script are not a scene literal", not E.quick(host.goal, front))
+with patch.object(engine.privacy.names, "shut", return_value=False):
+    before = len(cards)
+    host.order = host.goal = "In main.tscn add a function to greet me using pause_menu.gd."
+    told = tried(do, act="edit")
+    check("a script that exists but is not attached isn't offered for editing", isinstance(told, pc.Unmatched) and len(cards) == before, told)
+    host.order = host.goal = "In main.tscn change the speed to 300 using player.gd."
+    w("other/player.gd", "extends Node\n")
+    told = tried(do, act="edit")
+    check("a script name shared by two folders needs a choice", "other/player.gd" in str(told) and "scripts/player.gd" in str(told) and len(cards) == before, told)
+    (ROOT / "other/player.gd").unlink()
+host.order = host.goal = ""
+god.dirty = {"main", "draft"}
+host.asked = "Save this scene."
+told = tried(E.serve, step=dict(do="engine", act="save", all_scenes=True), window=front)
+check("saving a scene leaves a different tab unsaved even if the plan says all", god.dirty == {"draft"} and "main.tscn" in str(told), told)
+host.asked = "Save all scenes."
+told = tried(E.serve, step=dict(do="engine", act="save"), window=front)
+check("save all scenes includes the other tab", not god.dirty and not isinstance(told, pc.Trouble), told)
+host.asked = "Run enemy.tscn."
+with patch.object(E, "games", side_effect=[[], [51]]), patch.object(god, "on_run", create=True, return_value=dict(playing=True)) as play:
+    told = tried(E.serve, step=dict(do="engine", act="run", scene="enemy.tscn"), window=front)
+    check("play the named scene, not the project", play.called and play.call_args.args[0]["scene"] == "res://scenes/enemy.tscn", told)
+w("scenes/sewer.scn", "binary scene")
+with patch.object(E, "games", side_effect=[[], [52]]), patch.object(god, "on_run", create=True, return_value=dict(playing=True)) as play:
+    told = tried(do, act="run", scene="sewer")
+    check("play a binary Godot scene by name", play.called and play.call_args.args[0]["scene"] == "res://scenes/sewer.scn", told)
+# A plan may already be on the way when the user corrects it. Use the same
+# live editor and an independent file for each save, without polling the mailbox.
+def corrections():
+    rng = random.Random(1849)
+    prop = P("position", [0, 0, 0], 9)
+    god.nodes["Tower"] = dict(kind="MeshInstance3D", v=dict(position=prop))
+    disk = ROOT / "saved.json"
+    failed = []
+    def request(act, *args, **data):
+        if act in ("save_scene", "save_checked"):
+            disk.write_text(json.dumps(prop["now"]))
+            while during:
+                revise(during.pop())
+            if corrupt:
+                disk.write_text("[0, 0, 0]")
+            return dict(scene="res://scenes/main.tscn", verified=json.loads(disk.read_text()) == prop["now"])
+        return getattr(god, "on_" + act)(data)
+    def revise(y):
+        host.order = host.goal = host.goal + f" Use height {y} instead."
+    def set_height(y):
+        do(act="set", on="Tower", of="position", to=[2, y, -3])
+    with patch.object(engine.Editor, "ask", side_effect=request):
+        corrupt = False
+        for _ in range(500):
+            first = rng.randrange(1, 1000)
+            host.order = host.goal = f"In main.tscn move the 3D Tower to position (2,{first},-3)."
+            before, during, after = [], [], []
+            for y in rng.sample(range(1001, 9000), rng.randint(1, 3)):
+                rng.choice((before, during, after)).append(y)
+            for y in before:
+                revise(y)
+            set_height(first)  # deliberately stale
+            do(act="save")
+            for y in after:
+                revise(y)
+                set_height(y)  # no second save in the plan
+            expected = [2, int(host.goal.rsplit("height ", 1)[1].split()[0]), -3]
+            if json.loads(disk.read_text()) != expected or prop["now"] != expected:
+                failed.append((host.goal, disk.read_text(), prop["now"]))
+        check("500 correction chains keep the last value live and on disk", not failed, (len(failed), failed[:1]))
+        host.goal = host.order = "In main.tscn move Tower to position (2,4,-3). Use height 6 instead."
+        set_height(4)
+        corrupt = True
+        check("a save acknowledgement is not a readback", isinstance(tried(do, act="save"), pc.Trouble))
+        corrupt = False
+        host.goal = host.order = "In main.tscn set Player's speed to 130. Actually make it 150 instead."
+        do(act="set", on="Player", of="speed", to=130)
+        check("a corrected scalar beats the first plan", val("Player", "speed") == 150)
+        host.goal = host.order = "In main.tscn move Tower to position (2,4,-3). Use height 6 instead."
+        told = tried(do, act="set", on="Player", of="speed", to=4)
+        check("a corrected position cannot be applied to a different target", isinstance(told, pc.Trouble) and val("Player", "speed") == 150)
+    del god.nodes["Tower"]
+    host.goal = host.order = ""
+corrections()
+
+source = "extends Node\nvar count := 5\nfunc reset():\n    count = 5\n"
+block = dict(first=3, last=4, new="func reset():\n    count = 0", say="Changed the reset value.")
+def proposal(**changes):
+    return engine.codepatch.proposal(source, json.dumps(block | changes), numbered=True)
+edit = proposal()
+check("a numbered script edit keeps the other 5 intact", isinstance(edit, tuple) and source.replace(edit[0], edit[1], 1) == source.replace("count = 5", "count = 0"), edit)
+check("a line range cannot reach outside the reviewed buffer", not proposal(first=0) and not proposal(last=6) and not proposal(first=True))
+check("no numbered edit outside the linked script flow", not engine.codepatch.proposal(source, json.dumps(block)))
+check("a scene setting is not a saved file literal", not E.quick("In main.tscn change the Player speed to 300.", front))
+check("an axis cannot apply to a different dimension", not engine.scene_value("In main.tscn move Player to (4,5). Use z 2 instead."))
+check("never turn a negative into a numeric correction", not engine.scene_value("In main.tscn move Player to (4,5). Don't use x 2 instead."))
+host.goal = host.order = "In main.tscn tint the Door blue."
+do(act="set", of="modulate", on="Door", to=dict(color=[1, 0, 0, .35]))
+do(act="set", of="modulate", on="Door", to=dict(color=[0, 0, 1]))
+check("a tint preserves alpha in the save comparison", E.pending["checks"]["Door", "modulate"]["to"] == [0, 0, 1, .35])
+nested = "func start():\n\tgo_home()\nfunc stop():\n\tif ready:\n\t\tgo_home()\n"
+edit = engine.codepatch.proposal(nested, json.dumps(dict(first=2, last=2, new="\tresume()", say="Changed startup.")), numbered=True)
+check("a whole line is not its deeper-indented suffix", isinstance(edit, tuple) and nested.replace(edit[0], edit[1], 1) == nested.replace("go_home()", "resume()", 1), edit)
+edit = engine.codepatch.proposal("reset()\nnext()\nreset()", json.dumps(dict(first=3, last=3, new="resume()", say="Changed startup.")), numbered=True)
+check("identical lines even at the start still need a choice", isinstance(edit, str) and "Which" in edit, edit)
+
+def script_corrections():
+    host.goal = host.order = "In main.tscn set the LIMIT constant to 15 using player.gd. Use 18 instead."
+    doc = dict(file="res://scripts/player.gd", text="extends Node\nconst LIMIT := 12 # units\n", document="56", line=2, selection="")
+    disk = ROOT / "reviewed.gd"
+    reviews = []
+    def editor(act, *args, **data):
+        if act == "buffer":
+            return doc.copy()
+        if act == "patch":
+            doc["text"] = doc["text"].replace(data["old"], data["new"], 1)
+            return {}
+        if act == "save_checked":
+            disk.write_text(doc["text"])
+            if len(reviews) == 1:
+                host.goal = host.order = host.order + " Actually make it 21 instead."
+            return dict(scene="res://scenes/main.tscn", verified=True)
+        return getattr(god, "on_" + act)(data)
+    with patch.object(engine.Editor, "ask", side_effect=editor), patch.object(engine.privacy.names, "shut", return_value=False), \
+            patch.object(host, "approve", side_effect=lambda title, detail: reviews.append(detail) or True):
+        told = tried(do, act="edit")
+        if not isinstance(told, pc.Trouble):
+            told = tried(do, act="save")
+        check("a script correction during save needs its own review and replaces the saved value", len(reviews) == 2 and disk.exists() and disk.read_text() == doc["text"] == "extends Node\nconst LIMIT := 21 # units\n", told)
+        host.goal = host.order = host.order + " Use 24 instead."
+        told = tried(do, act="edit")
+        check("a reviewed script correction after save persists without another save step", len(reviews) == 3 and disk.exists() and disk.read_text() == doc["text"] == "extends Node\nconst LIMIT := 24 # units\n", told)
+    host.goal = host.order = ""
+script_corrections()
+
 # ---- the helper itself
+with tempfile.TemporaryDirectory() as d:
+    project = Path(d) / "project.godot"
+    prefix = '\ufeff[application]\r\nconfig/description="Title\n[editor_plugins]\nenabled=PackedStringArray()"\n; ' + engine.PLUGIN
+    enabled = '\r\n[editor_plugins] ; active\r\n  enabled = PackedStringArray(\r\n "res://addons/a (1) [x]; \\"b\\"/plugin.cfg"'
+    tail = ') ; keep this\r\n[other]\nenabled=PackedStringArray()\n  '
+    before = (prefix + enabled + tail).encode()
+    project.write_bytes(before)
+    engine.put(project.parent); engine.put(project.parent)
+    check("parentheses, quotes and multiline settings survive installing twice", project.read_bytes() == (prefix + enabled + f', "{engine.PLUGIN}"' + tail).encode())
+    check("the copy is the exact project before installing", [f.read_bytes() for f in project.parent.glob("project.godot.*.bak")] == [before])
+    project.write_bytes(before := (prefix + enabled).encode())
+    try: engine.put(project.parent)
+    except pc.Trouble: check("unfinished plugin list left intact", project.read_bytes() == before)
+    else: check("should have refused an unfinished plugin list", False)
 raw = (ROOT / "project.godot").read_text(); engine.put(ROOT); engine.put(ROOT); now = (ROOT / "project.godot").read_text()
 check("switched on once, and the rest of the settings stays", now.count(engine.PLUGIN) == 1 and now.startswith(raw.rstrip()), now)
 (ROOT / "project.godot").write_bytes(b'[a]\r\n\r\n[editor_plugins]\r\n\r\nenabled=PackedStringArray("res://addons/his/plugin.cfg")\r\n'); engine.put(ROOT); now = (ROOT / "project.godot").read_bytes().decode()
 check("beside his own add-ons, with his line ends", f'PackedStringArray("res://addons/his/plugin.cfg", "{engine.PLUGIN}")\r\n' in now, now)
 (god.box / f"{Godot.PID}.here").unlink(); yes[0] = False; cards.clear(); E.now = None; before = (ROOT / "project.godot").read_bytes(); (ROOT / "project.godot").write_bytes(before.replace(engine.PLUGIN.encode(), b"x")); before = (ROOT / "project.godot").read_bytes()
-try: step = E.quick("Add a camera to this.", front); E.serve(step, front); told = "done"
-except pc.Unmatched as e: told = str(e)
-engine.Engine.without.clear()
+host.data = ROOT.parent / "pilot"
+for text in ("Select all.", "What is on my calendar?", "Set a timer for half an hour.", "Copy the link.", "Add a camera to this.", "Set the player's speed to 310.", "Run it in the editor and tell me if the tests pass.", "Change visible to false in title.tscn.", "Add a guard to this function."):
+    check("without a helper leave it to the planner: " + text, E.quick(text, front) is None and E.quick(text, hasty) is None)
+def planned(text):
+    host.asked = text
+    check("the planner gets " + text, E.quick(text, front) is None)
+    try: return do(**enginewords.steps(text)[0])
+    except pc.Trouble as why: return str(why)
+check("a read gives the contents, not just the folder", "var speed := 220" in planned("Read me the player script."))
+check("a script extension isn't the end of a sentence", E.quick("Open player.gd.", front) == dict(do="engine", act="open", name="player script"))
+check("a scene by its filename", E.quick("Open coin.tscn.", front) == dict(do="engine", act="open", name="coin scene"))
+script = ROOT / "scripts/player.gd"; old = b"extends Node\r\n@export var speed := 220.0 # walk\r\n"; script.write_bytes(old)
+check("read the saved value", "220" in planned("What is the speed in player.gd?"))
+told = planned("Set speed in the player script to 310.")
+check("change only the literal in his file", script.read_bytes() == old.replace(b"220", b"310"), told)
+if script.read_bytes() != old: back()
+check("undo the saved value", script.read_bytes() == old)
+w("scenes/title.tscn", '[gd_scene format=3]\n[node name="Title" type="Control"]\nvisible = true\n')
+told = planned("Change visible to false in title.tscn.")
+check("a saved scene value", engine.read(ROOT / "scenes/title.tscn").endswith("visible = false\n"), told)
+w("scenes/start.tscn", '[gd_scene format=3]\n[node name="Start" type="Label"]\ntext = "Ready"\n')
+planned('Set text in start.tscn to "Go Now".')
+check("quoted labels keep case", engine.read(ROOT / "scenes/start.tscn").endswith('text = "Go Now"\n'))
+w("more/player.gd", "var speed = 30\n")
+told = planned("Change speed in player.gd to 32.")
+check("one question includes both project paths", "more/player.gd" in told and "scripts/player.gd" in told and told.count("?") == 1, told)
+check("two scripts, neither one guessed", script.read_bytes() == old and engine.read(ROOT / "more/player.gd") == "var speed = 30\n")
+(ROOT / "more/player.gd").unlink()
+host.asked = "What is the speed in player.gd?"
+tried(E.serve, step=dict(do="engine", act="set", file="player script", of="speed", to=17), window=front)
+check("a planner cannot turn a question into a write", script.read_bytes() == old)
+why = tried(do, act="set", of="speed", to=17)
+check("a missing file name never triggers an Inspector install", isinstance(why, pc.Unmatched) and not cards)
+tried(E.serve, step=dict(do="engine", act="error"), window=front)
+check("none of those need a helper, even without a log", not cards, cards)
+cards.clear()
+step = dict(do="engine", act="add", kind="camera", to="this")
+told = tried(E.serve, step=step, window=front)
+check("no returns control to the planner", isinstance(told, pc.ByHand), told)
 check("without the helper it asks first, and a no changes nothing", len(cards) == 1 and "helper" in cards[0] and (ROOT / "project.godot").read_bytes() == before, (step, told, cards))
+why = tried(engine.Engine(host).serve, step=step, window=front)
+check("after a no, even across starts use the ordinary editor instead", len(cards) == 1 and isinstance(why, pc.Unmatched), (cards, why))
+check("after a no the project file search still works", "scripts" in planned("Where is the player script?"))
+w("scripts/player.gd", "var speed = 1 + 2\n")
+planned("Set speed in player.gd to 30.")
+check("expressions are not literals", engine.read(script) == "var speed = 1 + 2\n")
+w("scripts/player.gd", "var speed = 20\n")
+planned("Set speed in player.gd to 30.")
+w("scripts/player.gd", "var speed = 42\n")
+try: back()
+except undo.Left: pass
+check("undo never overwrites a subsequent edit", engine.read(script) == "var speed = 42\n")
+check("one question names the changed script", len(cards) == 2 and "player.gd" in cards.pop(), cards)
+# Another project: a yes here must carry the same request through the restart.
+other = ROOT.parent / "other"; other.mkdir(); (other / "project.godot").write_text(raw)
+prior = engine.Editor("godot", other, "godot.exe", 10)
+started = engine.Editor("godot", other, "godot.exe", Godot.PID)
+started.box = god.box
+def restart(argv, **opts):
+    if engine.PLUGIN not in engine.read(other / "project.godot"): raise AssertionError("restart without the helper")
+    (god.box / f"{Godot.PID}.here").write_text("{}")
+yes[0] = True
+with patch.object(engine, "editors", return_value=[started]), patch.object(E, "near", return_value=prior), patch.object(engine.psutil, "pid_exists", return_value=False), patch.object(engine.subprocess, "Popen", restart):
+    E.serve(dict(do="engine", act="add", kind="camera", name="new view", to="root"), front)
+check("an offer is per project, and yes continues the original request", len(cards) == 2 and "NewView" in god.nodes and "small helper" in cards[-1], cards)
+funcs = re.findall(r"(?m)^(?:static )?func (\w+)", engine.HELPER.read_text("utf-8")); check("Godot refuses a script with the same function twice", len(funcs) == len(set(funcs)) > 20, sorted(f for f in set(funcs) if funcs.count(f) > 1))
 check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
 # ---- Unity and Unreal, from the logs their makers document
 log = ROOT.parent / "local/Unity/Editor"; log.mkdir(parents=True); os.environ["LOCALAPPDATA"] = str(ROOT.parent / "local")

@@ -336,8 +336,9 @@ def address():
 
 
 where = phones.where
-try: address(); p, d = off(); door(p, d); x = pairing(p, d); y = work(p, d, x); more(p, d, x); crowd(p, x); gone(p, d, x, y); late(p, d)
-except Exception as e: import traceback; traceback.print_exc(); check("the test itself went through", False, e)
-check("it took less than 40 seconds", time.time() - began < 40, time.time() - began)
-print(f"{good}/{good + bad} in {time.time() - began:.1f} s", flush=True)
-shutil.rmtree(HOME, True); os._exit(bad > 0)
+if __name__ == "__main__":
+    try: address(); p, d = off(); door(p, d); x = pairing(p, d); y = work(p, d, x); more(p, d, x); crowd(p, x); gone(p, d, x, y); late(p, d)
+    except Exception as e: import traceback; traceback.print_exc(); check("the test itself went through", False, e)
+    check("it took less than 40 seconds", time.time() - began < 40, time.time() - began)
+    print(f"{good}/{good + bad} in {time.time() - began:.1f} s", flush=True)
+    shutil.rmtree(HOME, True); os._exit(bad > 0)

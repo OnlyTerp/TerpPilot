@@ -10,6 +10,7 @@ import Testing
 
 final class Fake: Screen {
     var ownerPID: pid_t? = 1
+    var projectDirectory: URL?
     // AX can already see a navigation while the captured rows still belong to the previous page.
     var livePage: String?
     var currentPage: String { isBrowser ? (livePage ?? url) : "" }
@@ -67,7 +68,7 @@ final class Fake: Screen {
     func window(_ a: String) throws { did.append("window \(a)"); if stuck { throw Trouble("this window stays where it is") }; place = CGRect(x: a.hasPrefix("left") ? 0 : 500, y: 0, width: 500, height: 600) }
 }
 final class Desk: WatchDesktop {
-    let s: Fake?; var apps: Set<String> = ["calculator", "music"], did: [String] = []
+    let s: Fake?; var apps: Set<String> = ["calculator", "music"], running: Set<String> = [], did: [String] = []
     var musicBundle = "com.apple.Music"
     var others: [String: Fake] = [:], front: Fake?
     init(_ s: Fake?) { self.s = s }
@@ -124,7 +125,7 @@ final class Desk: WatchDesktop {
         }
     }
     func isRunning(_ a: String) -> Bool {
-        a == "music" || (apps.contains("chrome") && ["chrome", "google chrome"].contains(a))
+        a == "music" || running.contains(a) || (apps.contains("chrome") && ["chrome", "google chrome"].contains(a))
             || (apps.contains("home") && a == "home")
     }
     func quit(_ a: String) throws { did.append("quit \(a)") }

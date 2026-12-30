@@ -228,7 +228,7 @@ def the_whole_answer_survives_a_pause():
 
 def yes_and_is_not_over():
     # Wait for the rest. A second instruction can change what the yes was about.
-    for want, phrases in ((None, ("Yes, and", "Yeah, so...", "Yes and, um", "Yes, and send it.", "Definitely so far.", "Do so and")),
+    for want, phrases in ((None, ("Yes, and", "Yeah, so...", "Yes and, um", "Yes, and send it.", "Yes, switch it.", "Definitely so far.", "Do so and")),
                           (True, ("And yes.", "So, yes.", "Yes, do so.", "Yes, do it.", "Definitely.", "Yes, and do it.", "Definitely so.")), (False, ("No, and",))):
         if wrong := [t for t in phrases if words.verdict(t) is not want]:
             return print("   ", wrong)
@@ -302,7 +302,7 @@ def a_page_in_a_usual_window_sends_with_enter():        # WhatsApp and the like:
     chat = {1: dict(role="Document", label="WhatsApp"), 2: dict(role="Group", label="", parent_index=1), 3: dict(role="Edit", label="Type a message", parent_index=2), 4: dict(role="Button", label="Send", parent_index=2)}
     editor = {1: dict(role="Document", label="Text editor"), 2: dict(role="Button", label="Settings"), 3: dict(role="Edit", label="Find")}; letter = {1: dict(role="Document", label="Letter"), 2: dict(role="Edit", label="Page 1 content", parent_index=1)}
     win = lambda rows: Fake(app="x.exe", at=dict(pid=1, window_id=5), rows=rows, options={}, text="", title="x", snapshot=1)
-    T = Fake(guest=None, host=None, steps=[], warned=set(), typed=None, spoken="", his=lambda t: True); two = dict(do="type", text="Hi Sam\nsee you at 7")
+    T = Fake(goal="", listy=lambda *a: False, guest=None, host=None, steps=[], warned=set(), typed=None, spoken="", his=lambda t: True); two = dict(do="type", text="Hi Sam\nsee you at 7")
     try: ask = [TerpPilot.risk(T, two, win(r)) for r in (chat, editor, letter)]; early = [TerpPilot.pours(T, two, win(r)) for r in (chat, editor)]
     finally: native.kind = real
     return (bool(ask[0]) and "send it" in ask[0], ask[1:], early) == (True, [None, None], [False, True]) or print("   ", ask, early)
@@ -323,8 +323,8 @@ def programs_that_let_others_in_are_asked_about():
     return not wrong or print("   ", wrong)
 def opens_folders_and_asks_for_programs():
     import os, tempfile, system
-    asked_, opened = [], []; host = Fake(approve=lambda what, item="": asked_.append(what) and False, hands=None)
-    s = system.System.__new__(system.System); s.host, s.windows, s.front = host, lambda: [], lambda h: None; real, system.until, start = system.until, lambda test, *a: True, getattr(os, "startfile", None)
+    asked_, opened = [], []; host = Fake(approve=lambda what, item="": asked_.append(what) and False, hands=None, desktop=Fake(starting=lambda since: False))
+    s = system.System.__new__(system.System); s.host, s.windows, s.front = host, lambda: [], lambda h, pid=None: None; real, system.until, start = system.until, lambda test, *a: True, getattr(os, "startfile", None)
     os.startfile = opened.append
     try:
         with tempfile.TemporaryDirectory() as d:
@@ -345,7 +345,7 @@ def a_folder_without_being_told_so():
     """The planner left out the kind, so only files were looked through, and "there is no harbor folder". A file that only mentions it is no better, and one that is called that is."""
     import system
     def opens(files, how=""):
-        def find(words_, kind, where, when, deep=False): f.how = "" if kind == "folder" else how; return ([("C:\\path\\HARBOR", 0, time.time())], 1, []) if kind == "folder" else (files, len(files), [])
+        def find(words_, kind, where, when, deep=False, looking=False): f.how = "" if kind == "folder" else how; return ([("C:\\path\\HARBOR", 0, time.time())], 1, []) if kind == "folder" else (files, len(files), [])
         f = Fake(places={}, find=find); s, opened = system.System.__new__(system.System), []; s.files, s.open, s.host = f, opened.append, Fake(said="open harbor"); s.do_find(dict(words="harbor", open=True), None); return opened
     file = [("C:\\path\\harbor.txt", 9, time.time())]; return opens([]) == opens(file, "by what is in it") == ["C:\\path\\HARBOR"] and opens(file) == ["C:\\path\\harbor.txt"]
 def open_the_picture_is_not_the_pdf():
@@ -438,6 +438,21 @@ def no_guessing_in_a_menu():
     try: one.act(dict(do="click", id=3), win); return False
     except L.Stop as e: named = "'File' is open" in str(e)
     one.act(dict(do="click", id=5), win); rows.pop(5); one.act(dict(do="click", id=4), win); return named and pressed == ["s:1", "s:5", "s:4"]        # what was in the menu is no guess, and once it is closed the old numbers hold again
+def menu_actions_and_dialogs():
+    """Replace in Notepad++ opens a dialog. A button that replaces a file, and commands to go live or record, still ask."""
+    from unittest.mock import patch
+    import pilot as L
+    one = fresh().terppilot
+    one.goal = one.order = "Open Search then Replace"
+    win = Fake(app="notepad++.exe", title="Notes", text="", rows={}, at=dict(pid=1, window_id=7))
+    def asks(*path):
+        return one.risk(dict(do="menu", path=list(path)), win)
+    with patch.object(L.native, "kind", return_value="Notepad++"):
+        if asks("Search", "Replace…") or not asks("Search", "Replace All") or not asks("File", "Replace"):
+            return False
+    win.app = "other.exe"
+    return all(asks("Search", name) for name in ("Replace", "De&lete", "Send", "Publish", "Stream", "Start Streaming", "Record", "Start Recording",
+                                                "Aufnahme starten", "Iniciar grabación", "Löschen", "Enviar", "Veröffentlichen", "Publicar"))
 def a_tk_menu_waits_for_his_spoken_yes():
     """The popup was read and closed. Even a harmless choice needs its own yes to reopen it."""
     from concurrent.futures import ThreadPoolExecutor
@@ -637,6 +652,43 @@ def a_full_page_with_a_thin_margin_is_full():
                 was = p.page.copy(); said = p.tries("paint", p.window, "a cat")
                 if "room" not in str(said) or (p.page != was).any(): print(rim, x, repr(said)); return False
     return True
+def an_ordinal_is_not_a_title_on_a_card():
+    import pilot, small
+    for label in ("Delete", "Buy", "Send"):
+        mark = {}
+        try: pilot.numbered_card(f"{label} the third one", {"says": label}, label, [], mark)
+        except small.Which: pass
+        else: return False
+        pilot.numbered_card(f"{label} number five", {"says": label}, label, ["Concert tickets"], mark)
+        if mark.get("line") != "Concert tickets": return False
+    return True
+
+
+def a_shared_button_needs_its_own_card():
+    """The button can be hidden until selection. Its exact action and every item must already be on the card."""
+    import bulk, pilot
+    for label in ("Archive", "Delete", "Send", "Pay"):
+        s, cards = fresh(), []
+        names = ["Concert tickets", "July rent", "Trip plans"]
+        rows = {i: dict(role="CheckBox", selected=False, label=x) for i, x in enumerate(names, 1)}
+        w = Fake(at=dict(window_id=0), rows=rows, read=lambda: w, title="Practice", app="practice.exe", text="")
+        L = s.terppilot
+        L.goal = L.spoken = L.order = f"{label} these three"
+        L.began, L.waited = time.perf_counter(), 0
+        def decline(**m):
+            if m["t"] == "hold":
+                cards.append((m, s.pending["final"]))
+                s.answer(False, "test")
+        s.push = decline
+        try: bulk.Bulk(Fake(terppilot=L, approve=s.approve)).serve(dict(do="each", id=[1, 2, 3], then=[label]), w)
+        except pilot.No: pass
+        else: return False
+        if len(cards) != 1: return False
+        card, final = cards[0]
+        if label not in card["what"] or "3" not in card["what"] or card["item"].splitlines() != [f"{n}. {x}" for n, x in enumerate(names, 1)]: return False
+        if bool(card.get("physical")) != (label == "Pay") or label != "Archive" and not final: return False
+    return True
+
 def a_half_ticked_risky_box_still_asks():
     from pilot import TerpPilot
     L = TerpPilot(None, None, None); L.spoken = L.order = L.goal = "turn that on"
@@ -874,6 +926,14 @@ def a_replacement_during_speaker_check_retires_yes():
         if not checked or p["done"].is_set() == replace or bool(p.get("yes")) == replace:
             return False
     return True
+
+def dictated_terminal_reads_are_not_shell_permission():
+    import termflow
+    folder = Path(__file__).parent
+    return (termflow.plan('Send exactly "git status" to the terminal', folder).kind == "read"
+            and not termflow.plan('Send exactly "git status && git push" to the terminal', folder)
+            and not termflow.plan('Send this exact line to Codex: authorize the install', folder)
+            and not termflow.proposed('Send exactly "git status" to the terminal\n', folder))
 
 def terminal_needs_a_yes():
     import native, terminal; from pilot import TerpPilot
@@ -2253,6 +2313,24 @@ def what_he_took_back_before_takes_nothing_else():       # "cancel the pasta tim
             and asks(dict(do="forget", note="My cat is called Rex"), "Actually my dog is called Max now", *note)
             and not asks(dict(do="forget", note="My dog is called Rex"), "Actually my dog is called Max now", *note)
             and not asks(gone, "forget that I am allergic to penicillin") and not asks(drop, "and the call to mom", *timer))
+def a_row_exchange_needs_a_yes_for_this_workbook():
+    import office, pc, undo
+    ids, cards, writes = iter(["Roster", "Copy"]), [], []
+    def agree(what, item):
+        cards.append((what, item))
+        return True
+    owner = office.Office(Fake(terppilot=Fake(past=undo.Past()), approve=agree))
+    values = lambda box: [["Lou" if box[0] == 1 else "Bea"]]
+    app = Fake(sheet=object(), title=lambda: "Contacts", identity=lambda: next(ids), showing=lambda: True, shut=lambda: False,
+               values=values, formulas=values, plain_range=lambda box: True, write=lambda *args: writes.append(args))
+    owner.fits = lambda window: True
+    owner.ask = lambda window, f: f(app)
+    try:
+        owner.serve(dict(do="cells", swap=["A2", "A4"]), None)
+    except pc.Trouble as e:
+        return ("changed" in str(e) and len(cards) == 1 and "Lou" in cards[0][1] and "Bea" in cards[0][1] and not writes)
+    return False
+
 def list_edits_ask_while_sharing():
     import veil
     air = veil.Veil(Fake(s=Fake(real=False)))
@@ -2902,7 +2980,7 @@ def a_side_question_is_no_answer_and_a_named_stop_is_no_verdict():
 
 TESTS = (a_plain_yes_asks_under_a_question_in_every_language, half_a_sentence_is_no_yes, a_stop_is_heard_while_the_ears_write, talk_right_after_silent_waits_for_the_voice, a_voice_that_gave_up_ends_only_its_own, a_video_of_another_job_is_left_alone, a_text_that_arrives_as_keys_asks_like_a_key, the_account_address_hides_no_other_rule, a_note_goes_only_when_he_wants_it_gone, an_agents_command_is_asked_every_time, last_buttons_ask_in_every_language, a_next_that_places_the_order_asks, the_last_buttons_of_the_web_ask, only_the_timer_he_named_goes, a_routine_asks_before_it_replaces_a_long_text, only_he_goes_on_with_a_routine, renames_only_the_files_he_heard_of, a_no_tells_what_was_done_already, opening_is_not_all_of_it, one_step_of_two_is_not_all, no_guessing_in_a_menu, closed_is_proof, a_folder_without_being_told_so, no_and_then_something_else, a_no_ends_the_request, opens_folders_and_asks_for_programs, the_folder_with_that_very_name, proof_in_ordinary_windows, that_file_is_not_the_file_menu, report_after_a_stop, *CALLS, half_a_word_is_waited_for, what_this_pc_has_not_heard_yet_is_waited_for, cancel_is_told_from_content, stop_said_more_than_once, cancel_in_a_message_with_the_local_voice, cancel_in_a_message_after_a_pause, cancel_in_other_languages, cancel_at_a_question_is_a_no, a_question_of_his_is_no_yes, asked_back_he_hears_the_question_again, yes_with_a_no_in_it, no_and_what_else_he_says, stop_in_his_own_words, cancel_typed_in_the_bar, every_stop_counts, stop_counts_while_the_window_is_found, cancel_with_the_local_voice, taken_back_is_told_unless_something_new_began, two_things, the_rest_is_still_to_come, press_is_an_order, thinks_then_draws, said_like_news_but_meant_as_a_change, half_a_second_version_replaces_nothing, advice_goes_to_the_thinker, advice_while_the_first_half_is_not_taken_up, a_fact_for_the_voice_never_waits, half_a_sentence_corrects_nothing, on_hold_nothing_is_a_request, hold_on_while_it_works_is_no_hold, quiet_still_works_and_shows, yes_counts_while_quiet, dictation_types_and_ends, no_dictation_into_a_terminal, heard_twice_but_said_once, misheard_search_is_done_again, chatter_before_it_as_a_phrase_of_its_own, chatter_in_front, misheard_words_are_put_right, brain_starts_over_with_the_right_words, scrolling_ends_when_told, missed_request_still_runs, answered_instead_of_passed_on, odd_spacing_loses_no_words, still_talking_is_left_alone, passed_on_in_time_runs_once, order_after_a_remark, chat_is_left_alone, missed_answer_is_not_a_request, yes_to_another_question, right_question, button_that_changed_is_left_alone, quick_press_lands_on_the_button, quick_press_follows_a_button_that_moved, quick_press_drops_a_button_that_changed, quick_press_drops_when_something_lies_over_it, end_of_a_done_request_is_no_request, quick_press_drops_when_the_tab_changed, quick_press_obeys_stop, short_command_runs_before_the_voice_passes_it_on, passed_on_while_it_is_being_tried, not_for_here_goes_the_usual_way, same_short_command_twice, he_was_not_done_yet, short_command_and_then_some, heard_here_first, heard_here_and_a_bit_differently, heard_here_and_then_some, heard_here_twice, heard_here_in_the_middle_of_a_sentence, heard_here_behind_a_longer_request, heard_here_but_not_for_here, heard_here_while_the_voice_talks, heard_here_stops_at_once, two_spellings_of_a_number, long_order_starts_before_the_voice_passes_it_on, long_order_waits_while_he_goes_on, voice_was_faster_with_a_long_order, remark_after_the_deed, reacting_to_an_event_never_waits, complaint_is_not_a_request, heard_here_is_no_yes, complaint_is_written_down, late_goodbye_spares_the_next_call, deaf_call_starts_over, once, twice_if_said_twice, nothing_said, goes_on, late_word, stop_in_same_breath, stop_after_a_pause, yes_in_an_open_turn, leftover_of_a_yes, old_request_again, silent_voice_is_told_again, not_told_twice, yes_after, yes_before, yes_overlapping, yes_said_before_but_written_after, yes_and_is_not_over, yes_and_stop_ends_the_job, voice_cannot_say_yes, unclear, no, stop, stop_when_idle, freezes, a_half_heard_stop_holds_up_nothing_later, frozen_then_stopped, terminal_needs_a_yes, asked_to_hear_it_so_it_is_said, long_message_is_asked_about_shortly, a_call_starts_with_what_came_in_before, open_the_picture_is_not_the_pdf, drawings_meant_for_paint, a_tree_is_a_tree, shapes_on_paper, undo_goes_where_the_drawing_is, the_page_ends_where_paint_ends_it, nothing_on_the_page_is_drawn_over, it_lands_where_it_was_meant_to, undo_in_paint_spares_what_he_did_since, his_clipboard_waits_until_paint_has_taken_it, only_into_paint_itself, stopping_a_drawing_lets_the_model_go, an_old_drawing_never_reaches_a_new_one, sliders_over_the_page_hide_no_corner, ink_beside_the_page_is_taken_back, a_full_page_with_a_thin_margin_is_full, quiet_and_more_is_no_yes, quiet_and_a_request_beside_a_question_that_waits, programs_that_let_others_in_are_asked_about, not_quite_a_yes, a_question_about_the_same_thing_is_not_ours, stop_said_in_panic)
 TESTS += (a_yes_that_names_the_opposite_is_none, a_question_about_another_button_is_not_ours, no_server_presses_in_his_game, many_tabs_close_only_after_a_yes_to_the_list, a_side_question_is_no_answer_and_a_named_stop_is_no_verdict)
-TESTS += (a_half_ticked_risky_box_still_asks,)
+TESTS += (a_half_ticked_risky_box_still_asks, a_shared_button_needs_its_own_card, an_ordinal_is_not_a_title_on_a_card)
 TESTS += (research_web_needs_its_own_yes,)
 TESTS += (only_the_current_request_names_the_attachment, replace_only_the_file_he_agreed_to, a_folder_he_opened_before_is_not_handed_to_a_page, a_marked_file_keeps_its_name_unless_he_says_so_now)
 TESTS += (a_close_follows_only_his_verified_opening, closing_many_windows_asks_once_with_all_of_them, one_yes_for_a_key_pressed_often_covers_only_the_same_question, a_resting_mouse_asks_before_a_risky_button,)
@@ -2922,6 +3000,7 @@ TESTS += (dictation_opens_once, dictation_passed_on_in_pieces, dictation_cannot_
 TESTS += (speech_noticed_while_checking_a_yes, a_long_warning_in_a_coloured_target_is_heeded, a_file_goes_only_where_he_agreed,)
 TESTS += (words_for_omp_and_tern_go_out_unasked_only_when_they_are_his, a_guest_cannot_answer_in_a_terminal_agent)
 TESTS += (the_corners_are_no_yes_to_a_building, list_edits_ask_while_sharing, an_order_for_his_list_counts_once,)
+TESTS += (a_row_exchange_needs_a_yes_for_this_workbook,)
 TESTS += (only_the_latest_stop_timer_counts_during_a_first_part, dictation_and_a_withheld_final_retire_an_early_stop)
 TESTS += (a_pause_is_not_a_final_yes,)
 TESTS += (the_whole_answer_survives_a_pause,)
@@ -2958,7 +3037,7 @@ def an_addon_needs_its_own_yes():
 
 TESTS += (an_addon_needs_its_own_yes,)
 TESTS += (power_and_money_need_a_physical_answer,)
-TESTS += (a_tk_menu_waits_for_his_spoken_yes,)
+TESTS += (a_tk_menu_waits_for_his_spoken_yes, menu_actions_and_dialogs)
 TESTS += (a_spent_turn_without_a_final_does_not_take_the_next_request, a_spent_turn_keeps_a_real_continuation, a_visible_result_retires_the_earlier_answer)
 TESTS += (a_spent_command_can_be_spoken_again, an_undo_from_before_puts_no_file_back)
 TESTS += (live_feedback_is_not_a_job, live_feedback_without_a_local_preview, offline_steering_does_not_widen_consent, new_command_takes_the_hands)
@@ -3048,6 +3127,26 @@ def reproducing_an_error_is_not_permission_to_edit():
     try:
         case.setUp()
         case.test_one_approval_is_not_a_second_approval()
+        return True
+    finally:
+        case.doCleanups()
+
+def changing_code_does_not_also_approve_running_it():
+    from bugmate_test import Repair
+    case = Repair('test_one_source_value_and_only_after_a_yes')
+    try:
+        case.setUp()
+        case.test_one_source_value_and_only_after_a_yes()
+        return True
+    finally:
+        case.doCleanups()
+
+def a_changed_target_cancels_the_source_approval():
+    from bugmate_test import Repair
+    case = Repair('test_corrected_order_cannot_reuse_approval_or_change_the_target')
+    try:
+        case.setUp()
+        case.test_corrected_order_cannot_reuse_approval_or_change_the_target()
         return True
     finally:
         case.doCleanups()
@@ -3151,11 +3250,44 @@ def repository_changes_need_his_request():
             return False
     if decision(*sample("Reopen", "Reopen", multiple=True))[0] != "ask":
         return False
+    # What he typed stays in the question, and "not clearly requested" is not said when he did ask for it
+    import effects
+    from pilot import TerpPilot
+    for label, goal, typed, want in (("Merge pull request", "write that we drop it", ("Comment", "we drop it on Friday"), f'Merge pull request: "we drop it on Friday". {effects.NOT_ASKED}'),
+                                     ("Merge pull request", "merge it", None, f"Merge pull request. {effects.OTHERS}"),
+                                     ("Close issue", "read it", None, f"Close issue. {effects.NOT_ASKED}")):
+        p = TerpPilot(None, None, lambda *_: False)
+        p.goal = p.spoken = p.order = goal
+        p.typed = typed
+        if p.risk(dict(do="click", id=1), sample(label, goal)[1]) != want:
+            return False
     case, page = sample("Close pull request", "Close this pull request")
     return (act_decision(case, page)[0] == "free" and page.pressed == 1
             and decision(*sample("Merge", "Merge"))[0] == "ask"  # stronger rules still apply
             and decision(*sample("View changes"))[0] == "free"
             and decision(dict(role="Button", label="Resolve", context="Cells", goal="Format the sheet"))[0] == "free")
+
+def godot_enter_is_only_for_the_verified_search_result():
+    import engine, pilot
+    from unittest.mock import patch
+    p = pilot.TerpPilot(None, None, None)
+    p.host = Fake(addons={})
+    part = engine.Engine(p.host)
+    p.host.addons["engine"] = p.serving = part
+    w = Fake(app="Godot.exe", at=dict(window_id=0), rows={}, text="", title="Select Script", ocr="res://player.gd", look=lambda: None)
+    key = dict(do="key", keys="enter")
+    asks = lambda: bool(p.risk(key, w))
+    with patch.object(engine, "native", Fake(title=lambda h: w.title, u=Fake(GetForegroundWindow=lambda: 0))):
+        if not asks():                         # even a planner naming the same window cannot approve Enter
+            return False
+        part.picking = w, "res://player.gd", "Select Script"
+        if asks():
+            return False
+        w.ocr = "res://player.gd.bak"
+        if not asks():
+            return False
+        w.ocr, w.title = "res://player.gd", "Confirm Changes"
+        return asks()
 
 def studio_publish_shortcuts_ask():
     from roblox_test import shortcut_asks
@@ -3164,6 +3296,22 @@ def studio_publish_shortcuts_ask():
 def studio_build_needs_a_separate_yes():
     from roblox_test import Voice
     return Voice("test_build_is_one_direct_request_and_needs_its_own_yes").run().wasSuccessful()
+
+def studio_settings_need_a_yes():
+    from roblox_test import Voice
+    return Voice("test_settings_check_every_field_and_the_last_press").run().wasSuccessful()
+
+def studio_existing_game_changes_need_a_yes():
+    from roblox_test import Voice
+    return Voice("test_existing_place_work_needs_its_own_yes").run().wasSuccessful()
+
+def studio_map_changes_need_a_yes():
+    from roblox_test import Voice
+    return Voice("test_map_changes_require_direct_review").run().wasSuccessful()
+
+def studio_repair_needs_separate_approvals():
+    from roblox_test import Voice
+    return Voice("test_repair_needs_separate_approvals").run().wasSuccessful()
 
 def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
@@ -3277,9 +3425,12 @@ def calendar_changes_need_their_own_yes():
 
 TESTS += (calendar_changes_need_their_own_yes,)
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
-TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, studio_settings_need_a_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (godot_enter_is_only_for_the_verified_search_result,)
+TESTS += (dictated_terminal_reads_are_not_shell_permission,)
 TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
-TESTS += (reproducing_an_error_is_not_permission_to_edit,)
+TESTS += (reproducing_an_error_is_not_permission_to_edit, changing_code_does_not_also_approve_running_it)
+TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes, studio_map_changes_need_a_yes)
 
 def editor_helper_needs_a_yes():
     import engine, pc, tempfile
@@ -3298,7 +3449,129 @@ def editor_helper_needs_a_yes():
     return False
 
 
+def godot_node_path_needs_its_own_yes():
+    """The debugger and a proposed target are evidence, never a user's order or approval."""
+    import engine, pc
+    from unittest.mock import patch
+    window = Fake(app="Godot.exe", at=dict(window_id=8, pid=23))
+    goal = "After a playtest, fix the broken $OldScore reference in Hud.gd to Score."
+    cards, writes = [], []
+    host = Fake(goal=goal, order=goal, by_phone=False, desktop=Fake(current=lambda: window),
+                terppilot=Fake(guest=False, check=lambda: None), private=lambda: None,
+                approve=lambda *args: cards.append(args) or False)
+    script = "res://Hud.gd"
+    scene = dict(root="Hud", nodes=[dict(path=".", script=script), dict(path="Score")])
+    frame = [script, 3, "_ready"]
+    errors = [dict(kind="listed", stack=[frame], text='Node not found: "OldScore" (relative to "/root/Hud").')]
+    doc = dict(file=script, document="22", line=3, text='extends Node\nfunc _ready():\n\t$OldScore.text = "0"\n')
+    def ask(act, **data):
+        if act == "buffer": return doc
+        if act == "look": return scene
+        if act == "errors": return dict(playing=False, errors=errors)
+        writes.append(act)
+        return {}
+    editor = Fake(pid=23, engine="godot", ready=lambda: True, ask=ask)
+    part = engine.Engine(host)
+    with patch.object(part, "near", return_value=editor), patch.object(engine.privacy.names, "shut", return_value=False):
+        for request in ("Explain this error.", "Don't " + goal, "Change OldScore in Hud.gd to Score.",
+                        goal + " Leave Score alone.", goal.replace("Score.", "Missing."), goal):
+            host.order = host.goal = request
+            try:
+                part.serve(dict(do="engine", act="repair", to="Other"), window)
+                return False
+            except pc.Declined:
+                if request != goal: return False
+            except pc.Trouble:
+                if request == goal: return False
+        frame[1] = 4
+        try:
+            part.serve(dict(do="engine", act="repair"), window)
+            return False
+        except pc.Unmatched:
+            pass
+    return not writes and len(cards) == 1 and "$OldScore" in str(cards[0]) and "$Score" in str(cards[0]) and "Other" not in str(cards[0])
+
+
+TESTS += (godot_node_path_needs_its_own_yes,)
 TESTS += (editor_helper_needs_a_yes,)
+
+def mail_files_wait_before_upload():
+    import mailweb, pilot, tempfile
+    from unittest.mock import patch
+    from mailfiles_test import Page
+    from sentproof_test import host, ADDRESS, SUBJECT
+    with tempfile.TemporaryDirectory() as home:
+        path = Path(home, 'signed.pdf')
+        path.write_bytes(b'signed')
+        h = host(home)
+        w, cards = Page(h), []
+        h.order = h.terppilot.goal = h.terppilot.order = f'Attach {path} and send it'
+        h.approve = lambda what, item='', many=(), **kw: cards.append(' '.join([what, *many])) or False
+        with patch.object(mailweb.page, 'address', lambda hwnd: w.url):
+            try:
+                h.addons['mailweb'].serve(dict(do='mail', act='send', attach=[str(path)]), w)
+            except pilot.No:
+                return not w.opened and not w.events and len(cards) == 1 and all(x in cards[0] for x in (ADDRESS, SUBJECT, path.name, '6 bytes'))
+    return False
+
+
+TESTS += (mail_files_wait_before_upload,)
+
+
+def form_action_waits_for_its_own_yes():
+    import formfill, pilot, settled
+    from unittest.mock import patch
+    with patch.object(formfill.gaming, "closed", return_value=None), patch.object(formfill.handover, "above", return_value=False):
+        for label in ("Send", "Submit", "Pay", "Sign"):
+            cards, presses = [], []
+            window = Fake(app="Office", title="Order", at=dict(window_id=5, pid=3), labels=[], snapshot=1,
+                          rows={1: dict(role="Edit", label="City", value="Bath"), 2: dict(role="Button", label=label)})
+            window.read = lambda: window
+            host = Fake(terppilot=Fake(check=lambda: None, waited=0), private=lambda: None, hands=Fake(call=lambda *a, **kw: presses.append(a)),
+                        approve=lambda what, chosen, many: cards.append((what, many)) or False)
+            fields = formfill.Fields(host)
+            host.asked = "fill this form with City: Bath"
+            try:
+                fields.serve(fields.quick(host.asked.lower(), window), window)
+            except settled.Unsettled as e:
+                if e.status != "answer":
+                    return False
+            host.asked = label.lower() + " this form"
+            try:
+                fields.serve(fields.quick(host.asked, window), window)
+            except pilot.No:
+                if presses or len(cards) != 1 or label not in cards[0][0] or "City: Bath" not in str(cards[0][1]) or fields.quick(host.asked, window):
+                    return False
+            else:
+                return False
+    return True
+
+
+TESTS += (form_action_waits_for_its_own_yes,)
+
+
+def playtest_needs_its_own_yes():
+    import gameplay, pc
+    for answer in (None, False):
+        cards = []
+        host = Fake(approve=lambda *args: cards.append(args) or answer)
+        try:
+            gameplay.approve(host, "Cave")
+        except pc.Declined:
+            if len(cards) != 1 or "Cave" not in cards[0][0]:
+                return False
+        else:
+            return False
+    return True
+
+
+TESTS += (playtest_needs_its_own_yes,)
+def stream_buttons_need_a_yes():
+    import effects
+    return all(effects.effect(x) for x in ("Go live", "End stream", "Stop Streaming", "Publish", "Send message", "Ban user", "Ban viewer")) and not effects.effect("Band settings")
+
+
+TESTS += (stream_buttons_need_a_yes,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)

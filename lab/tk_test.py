@@ -60,7 +60,7 @@ class Tool:
         if of == "tk_window.py" and "cover" not in how:
             how = (*how, "menu-input")
         # The Windows venv launcher delegates to another PID. Both practice scripts use only the standard library.
-        self.p = subprocess.Popen([getattr(sys, "_base_executable", None) or sys.executable, "-I", str(LAB / of), str(self.file), *how], creationflags=0x08000000)
+        self.p = subprocess.Popen([getattr(sys, "_base_executable", None) or sys.executable, "-E", "-s", str(LAB / of), str(self.file), *how], creationflags=0x08000000)
         try:
             self.hwnd = practice_window(self.p, self.file, title)
         except BaseException:

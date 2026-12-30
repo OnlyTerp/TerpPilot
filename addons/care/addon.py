@@ -84,6 +84,7 @@ def named(day, today):
 
 class Addon:
     DO = {"care"}
+    PROOF = dict(undo="the list is kept that way")
     PROMPT = """
     When a recurring chore was last done, and when it is due, counted from that day. "Remind me" is a timer or "habit". Never medicine.
     {"do":"care","act":"start","name":"water the plants","every":10,"unit":"days","last":"2026-12-20"}  only when asked to keep track. Never guess "every" or "last": leave them out. Also changes "every"

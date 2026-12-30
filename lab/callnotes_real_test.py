@@ -4,6 +4,7 @@ Only on a test PC without a person: it opens Chrome and plays sound. Needs VB-CA
     python lab/callnotes_real_test.py calls FOLDER c1 c2 ...     plays them, asks the questions around them and writes OUT/cN.json
     python lab/callnotes_real_test.py share                      Chrome's own question what to share, with a yes and with a no
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import json, os, subprocess, sys, tempfile, threading, time, wave
 from pathlib import Path
 from types import SimpleNamespace as Fake

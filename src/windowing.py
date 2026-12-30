@@ -129,6 +129,7 @@ def buttons(text):
 
 class Windowing:
     DO, PROMPT = {"windowing"}, ""              # said in a few fixed ways, and none of them needs a model
+    PROOF = "the windows were looked at again"
 
     def __init__(self, host):
         self.host, self.outcome = host, ""

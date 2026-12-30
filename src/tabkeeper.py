@@ -18,6 +18,7 @@ import reflex
 import sent
 import undo
 import words
+from outcome import Outcome
 from page import comtypes                   # through there, because it first says how this program uses threads
 from pc import Trouble
 from pilot import Unsure
@@ -384,6 +385,7 @@ def named_tab(host, window, want, find):
 
 class Tabkeeper:
     DO, WHOLE = {"tabs"}, True                  # quick() gets his words as they came
+    PROOF = "the tabs were counted again"
     PROMPT = """
     {"do":"tabs","act":"close","which":"YouTube"}   closes several tabs, asks for the yes itself. which: a site, "others", "right", "left", "duplicates", "all but", or tab ids [14,16]. "but":["mail","this"]: these stay. Also "act":"list", "count", "open again" (the tab closed last). "where":"all" only if he says all windows."""
     SHORT = '''tabs: {"do":"tabs","act":"close","which":"YouTube"} or "others", "duplicates". Asks by itself.'''
@@ -573,7 +575,7 @@ class Tabkeeper:
             found[0] = doubles(known, self.addresses(page, [t for g in groups for t in g]) if groups else {})
             if not found[0].close:
                 stay = found[0].stay
-                return "No tab is open twice." + (" Some have the same title, but they show different pages." if groups and not stay else report([], [(short(t), why) for t, why in stay]).removeprefix("I closed nothing."))
+                return Outcome("nothing", "No tab is open twice." + (" Some have the same title, but they show different pages." if groups and not stay else report([], [(short(t), why) for t, why in stay]).removeprefix("I closed nothing.")))
         elif len(pages_) == 1:
             found[0] = plan(self.seen(pages_[0]), which, but)
         else:                                   # it is enough that one of the windows has them
@@ -589,7 +591,7 @@ class Tabkeeper:
                     found[n] = plan(tabs, here, [x for x in but if (pages_[n] is page if x == "this" else has(tabs, x, True))])
         whole = Plan([t for f in found.values() for t in f.close], [x for f in found.values() for x in f.stay], sum(f.private for f in found.values()), all(f.sure for f in found.values()))
         if not whole.close:
-            return report([], [(short(t), why) for t, why in whole.stay], whole.private) if whole.stay or whole.private else "There is no other tab to close." if which in ("others", "all but") else f"There is no tab to the {which}." if which in ("right", "left") else "There is nothing to close."
+            return Outcome("nothing", report([], [(short(t), why) for t, why in whole.stay], whole.private) if whole.stay or whole.private else "There is no other tab to close." if which in ("others", "all but") else f"There is no tab to the {which}." if which in ("right", "left") else "There is nothing to close.")
         if step.get("one") and len(whole.close) > 1:
             kind = f"tabs to the {which}" if which in ("right", "left") else "other tabs"
             raise Trouble(f"There are {len(whole.close)} {kind}. Say which one, or say all the {kind}")
@@ -640,7 +642,10 @@ class Tabkeeper:
             if not done:
                 raise Trouble(off)
         self.done = len(done)
-        return report(done, left, found.private) + (f" Then I stopped: {off}." if off else "")
+        text = report(done, left, found.private) + (f" Then I stopped: {off}." if off else "")
+        if off or not done:
+            return Outcome("failed" if off else "nothing", text)
+        return Outcome("done", text, f"{len(done)} tabs closed")
 
     def shut(self, page, tab, named):
         """Close this very tab. Gives why it stays open, or nothing. Any other tab going away instead ends it all."""

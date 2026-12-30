@@ -1,7 +1,7 @@
 """The first minute on a PC that has never seen TerpPilot: the app opens, sees a window, types into it and reads it back. No model is needed.
 
     python lab/first_run.py                  for a throwaway PC. It switches "let other agents use this PC" on, and opens Notepad
-    python lab/first_run.py --signed-out     set up for Claude and ChatGPT, but nobody has signed in yet: it has to say so
+    python lab/first_run.py --signed-out     set up for Claude and ChatGPT, but nobody has signed in yet: what needs no model works, and the rest says which sign-in is missing
 """
 import contextlib
 import json
@@ -84,7 +84,9 @@ def main():
     if "--signed-out" in sys.argv:
         with running("signed-out") as said:
             picture("signed-out")
-            check("it asks for the sign-in", "Sign in to" in said, said)
+            check("it opens before anybody has signed in", said.startswith("done."), said)
+            said = ask("task", "Write a limerick about a river")
+            check("and asks for the sign-in when something needs a model", "Sign in to" in said, said)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Nobody)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     setup = SEEN / "setup.toml"

@@ -248,6 +248,8 @@ with tempfile.TemporaryDirectory(dir=bench.HERE.parent) as folder:
     check("repeated Linux run numbers are noticed", linux_record(twice[:4] * 2))
     check("the last Linux run is scored from the actual windows", "says ok" in str(linux_record(twice[:-1] + [dict(twice[-1], ok=False)])))
     check("another GTK window version does not match", "test version" in str(linux_record(twice, "linux-old")))
+    kept = dict(results=twice, tasks=8, set="second"); linux_test = bench.linux_version() + "+x"; ours = bench.jobs; bench.jobs = lambda which="": (ours()[0], bench.VERSION + "+x") if which == "second" else ours(which)
+    check("a Linux record of the second set is scored with its own version", not bench.check(record("l2.json", [], test=linux_test, **kept))[0] and "test version" in str(bench.check(record("l3.json", [], test=bench.linux_version(), **kept))[0]), bench.check(folder / "l2.json")); bench.jobs = ours
 
     went = {ok: played(plain, change if ok else nothing) for ok in (0, 1)}
     def many(name, right, **about): return record(name, [], results=[dict(went[ok], task=f"{i}") for i, ok in enumerate(right)], tasks=48, of=48, **about)

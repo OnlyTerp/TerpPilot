@@ -58,7 +58,7 @@ def run(goal, *answers, press=lambda p, w: None, app="thunderbird.exe", deaf=Fal
     w.read = read; read(); brain, asked = Brain(*[x if isinstance(x, str) else json.dumps(x) for x in answers]), []; L = pilot.TerpPilot(Fake(call=call), brain, lambda *_: True)
     desk = Fake(describe=lambda w: "", current=lambda: w, front=here, windows=lambda: [dict(app_name=app, window_id=here, pid=1)])
     host = Fake(terppilot=L, hands=L.hands, desktop=desk, push=lambda **m: None, approve=lambda what, item="", **k: asked.append((what, item)) or True, private=lambda: None, log=lambda *a, **k: None, shown=0, said="", asked=goal, order="", system=None, addons={}, near={}, title=lambda n: n)
-    web = mailweb.Mailweb(host); host.program = program = Program(web); program.deaf = deaf; web.app.of = lambda window: program if window is not None and window.app in program.EXE else None; web.app.running = lambda: None
+    web = mailweb.Mailweb(host); host.program = program = Program(web); program.deaf = deaf; web.app.of = lambda window: program if window is not None and window.app in program.EXE else None; web.app.running = lambda: None; web.app.bird = Fake(find=lambda step: program.serve(step, w))      # never his real mail
     host.addons["mailweb"] = host.mailweb = web; host.owner = lambda do: next((a for a in host.addons.values() if do in a.DO), None); host.quick = (lambda t, w: web.quick(pilot.reflex.plain(t), w)) if quick else lambda *a: None; L.host = host
     r = L.run(goal, w, 8, desk, []); return r, program, brain
 
