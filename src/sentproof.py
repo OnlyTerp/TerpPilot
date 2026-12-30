@@ -50,6 +50,14 @@ def bind(step, mid):
     return step
 
 
+def carry(step, action):
+    """A validator may replace the arguments, but never the runner's attempt identity."""
+    if isinstance(step, _Bound) and action is not step:
+        action = _Bound(action)
+        action.fingerprint = step.fingerprint
+    return action
+
+
 def item(batch_fp, number):
     """One stable public lookup key per one-based row of a frozen approved list."""
     return fingerprint(f'{batch_fp}/{number}')
@@ -88,7 +96,8 @@ def book(data):
             db.execute('create table if not exists local (singleton integer primary key, salt blob not null)')
             db.execute('create table if not exists attempts (fp text primary key, place text, at real, content text, state text, service text)')
             db.execute('create index if not exists identical on attempts(content)')
-            db.execute("create unique index if not exists claimed on attempts(place,service) where service != ''")
+            # Moving an existing calendar entry preserves its id. Only message ids are single-use.
+            db.execute("create unique index if not exists claimed on attempts(place,service) where service != '' and substr(place,-8) != 'calendar'")
             db.execute('insert or ignore into local values (1, randomblob(32))')
             yield db, db.execute('select salt from local where singleton=1').fetchone()[0]
     except sqlite3.Error as e:
@@ -125,7 +134,8 @@ def unsupported(say, window, receipt):
 
 def private(host):
     import sent
-    return bool(getattr(getattr(host, 's', None), 'hush', False) or getattr(host.terppilot, 'guest', None) or sent.BOOK.here())
+    # host.private() silences textual logs for every calendar request, not just private windows.
+    return bool(getattr(host.terppilot, 'guest', None) or sent.BOOK.here())
 
 
 def outward(url, label):
@@ -178,10 +188,7 @@ def interface(step, window, row):
         action = dict(do='event', act='save')
     else:
         return None
-    if isinstance(step, _Bound):
-        action = _Bound(action)
-        action.fingerprint = step.fingerprint
-    return action
+    return carry(step, action)
 
 
 class Ticket:
@@ -288,7 +295,7 @@ def answer(host, window):
     receipt = lookup(host, window=window)
     calendar = receipt.place.endswith('calendar')
     if receipt.status == 'seen':
-        return 'Yes, I verified the saved calendar entry.' if calendar else 'Yes, I verified that it went out.'
+        return 'Yes, I verified the calendar change.' if calendar else 'Yes, I verified that it went out.'
     if receipt.status == 'absent':
         return 'No, I did not save it.' if calendar else 'No, I did not send it.'
     raise settled.Unsettled('unproven', UNSAVED if calendar else UNKNOWN)

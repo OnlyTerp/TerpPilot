@@ -249,6 +249,47 @@ class Receipt(unittest.TestCase):
             sentproof.answer(self.host, page)
         self.assertEqual(page.sent, [])
 
+    def test_invitation_only_proves_own_response_not_delivery(self):
+        class Invite(Web):
+            @property
+            def body(self):
+                rows = [row('reply', 'Button', 'Reply')]
+                if not self.count:
+                    return rows + [row(n, 'Button', name) for n, name in enumerate(['Yes', 'No', 'Maybe'] if self.google else ['Accept', 'Decline', 'Tentative'])]
+                answer = 'You replied Yes' if self.google else 'You accepted this meeting'
+                if self.effect == 'wrong':
+                    answer = 'You replied No' if self.google else 'You declined this meeting'
+                return rows + [row('status', 'Text', answer if self.effect != 'redraw' else 'Response sent')]
+            def click(self, r):
+                self.count += 1
+        for google in (True, False):
+            for effect in ('redraw', 'wrong', 'sent'):
+                with self.subTest(google=google, effect=effect), tempfile.TemporaryDirectory(dir=self.folder) as folder:
+                    h = host(folder)
+                    w = Invite(h, google, False, effect)
+                    m = h.addons['mailweb']
+                    m.wait = lambda w, test, *a: test(w.steady())
+                    m.sender_of = lambda w, whole: ('Ana Ruiz', ADDRESS)
+                    m.subject = lambda w: 'Invitation: ' + SUBJECT
+                    if effect == 'sent':
+                        answer = m.invite(dict(answer='accept'), w)
+                        self.assertIn('verified your response', answer)
+                        self.assertIn('not delivery', answer)
+                    else:
+                        with self.assertRaises(settled.Unsettled):
+                            m.invite(dict(answer='accept'), w)
+                    self.assertEqual(sentproof.lookup(h).status, 'seen' if effect == 'sent' else 'unknown')
+                    self.assertEqual(w.count, 1)
+                    self.private(h)
+
+    def test_sent_addresses_and_blank_forward(self):
+        for google in (True, False):
+            w = Web(self.host, google, False)
+            sent = mailweb.base(w.url) + ('#sent' if google else 'sentitems')
+            for body in (TEXT, ''):
+                label = w.entry().replace(') ', '), Pat Vale (pat@example.org) ').replace(TEXT, body).rstrip()
+                self.assertEqual(mailweb.sent_mail(sent, label), ((mailweb.base(w.url), [ADDRESS, 'pat@example.org']), body, SUBJECT))
+
     def test_web(self):
         for google in (True, False):
             for calendar in (False, True):
@@ -498,7 +539,7 @@ class Receipt(unittest.TestCase):
         e = dict(title=SUBJECT, start=dt.datetime(2035, 1, 12, 10), end=dt.datetime(2035, 1, 12, 11), whole=False)
         label = Web(self.host, True, True).entry()
         rows = [row('parent', 'Button', label, hint='event-540092'), row('child', 'Text', label)]
-        self.assertEqual(mailweb.Mailweb.saved_rows(rows, e), [('540092', label)])
+        self.assertEqual(mailweb.Mailweb.saved_rows(Fake(body=rows, url='https://calendar.google.com/calendar/u/0/'), e), [('540092', label)])
 
     def test_grouped_discord_posts_have_one_sender_heading(self):
         class Grouped(Chat):
@@ -517,6 +558,24 @@ class Receipt(unittest.TestCase):
         self.chat.serve(ORDER, w)
         self.assertEqual([s[2] for s in w.sent], [TEXT, TEXT])
         self.assertEqual((before.id, sentproof.lookup(self.host).id), ('100001', '100002'))
+
+    def test_calendar_requires_the_original_rows_and_an_own_valid_day(self):
+        import datetime as dt
+        m = self.host.addons['mailweb']
+        w = Web(self.host, False, True)
+        e = dict(title=SUBJECT, start=dt.datetime(2035, 1, 12, 10), end=dt.datetime(2035, 1, 12, 11), whole=False)
+        valid = w.entry()
+        for label in (valid.replace('Friday', 'Tuesday'), valid.replace('10:00 AM', '22:00 AM'),
+                      valid + ', Calendar: Workshop', valid + ', Cancelled'):
+            with self.subTest(label=label):
+                w.kept = [('900999', label)]
+                self.assertFalse(m.wait(w, lambda page: m.reads_back(page, e, []), 0))
+        w.kept = [('900998', valid)]
+        before = m.saved_rows(w, e)
+        w.kept = [('900996', valid), ('900997', valid)]
+        self.assertFalse(m.reads_back(w, e, before))
+        w.kept = [('900998', valid), ('900997', valid)]
+        self.assertEqual(m.reads_back(w, e, before), ('900997', valid))
 
     def test_no_offline_promotion(self):
         class Disconnected(Chat):

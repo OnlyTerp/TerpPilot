@@ -68,8 +68,7 @@ BROWSE = re.compile(r"(?i)^(?:browse this computer|(?:from )?this computer|uploa
 DETACH = re.compile(r"(?i)^(?:remove|entfernen|quitar|supprimer|rimuovi|remover|verwijderen)\b")
 FILE = re.compile(r"(?i)^(?:attachment:? |anhang:? )?(?P<name>[^\\/:*?\"<>|\n]{1,120}?\.[a-z][a-z0-9]{1,4})(?=$|[\s,.(])")
 YES_NO = dict(accept=re.compile(r"(?i)^(?:yes|accept|annehmen|zusagen|ja|sí|aceptar|oui|accepter|sì|accetta)$"), maybe=re.compile(r"(?i)^(?:maybe|tentative|vielleicht|mit vorbehalt|tal vez|provisional|peut-être|provisoire|forse|provvisorio)$"), decline=re.compile(r"(?i)^(?:no|decline|absagen|ablehnen|nein|rechazar|non|refuser|rifiuta)$"))
-ANSWERED = re.compile(r"(?i)\b(?:you(?:'ve| have)? (?:accepted|declined|replied)|accepted|declined|tentative(?:ly accepted)?|response sent|your response|zugesagt|abgesagt|aceptad[oa]|rechazad[oa]|accepté|refusé)\b")
-RESPOND = re.compile(r"(?i)^(?:send (?:the |a )?response(?: now)?|yes, send|send|antwort (?:jetzt )?senden|senden)$")
+RESPOND = re.compile(r"(?i)^(?:send (?:the |a )?response(?: now)?|antwort (?:jetzt )?senden)$")
 FETCH = re.compile(r"(?i)download all(?: attachments)?|alle(?: anhänge)? herunterladen|download(?: attachment)?\b.*\.\w{2,5}|(?:anhang )?.*\.\w{2,5} herunterladen")
 FETCH_ALL = re.compile(r"(?i)download all(?: attachments)?|alle(?: anhänge)? herunterladen")
 EDIT = re.compile(r"(?i)edit(?: event)?$|(?:termin )?bearbeiten$")
@@ -469,11 +468,20 @@ def fresh(item, items, before):
 def sent_mail(sent, label):
     """A whole outgoing row. Truncated snippets, names alone and subject substrings cannot prove delivery."""
     clock = r"\d\d?:\d\d(?: ?[AP]M)?"
-    shape = rf"(.+?) , (.*?), {clock}, (.+)" if sent.endswith("#sent") else rf"(.+?[)>]|\S+@\S+) (.*?) {clock} (.+)"
-    if m := re.fullmatch(r"To: " + shape, label, re.I):
-        addresses = sorted(x.casefold() for x in envelope.MAIL.findall(m[1]))
-        if addresses:
-            return (base(sent), addresses), m[3].strip(), m[2].strip()
+    if not label.startswith('To: '):
+        return
+    rest, addresses = label[4:], []
+    while found := envelope.MAIL.search(rest):
+        if any(c in rest[:found.start()] for c in ',;@'):
+            return                                # a name without a readable address
+        addresses.append(found[0].casefold())
+        rest = rest[found.end():].removeprefix(')').removeprefix('>')
+        if not rest.startswith((', ', '; ')):
+            break
+        rest = rest[2:]
+    shape = rf" , (.*?), {clock},(?: (.*))?" if sent.endswith('#sent') else rf" (.*?) {clock}(?: (.*))?"
+    if addresses and (m := re.fullmatch(shape, rest, re.I)):
+        return (base(sent), sorted(addresses)), (m[2] or '').strip(), m[1].strip()
 
 
 many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
@@ -647,7 +655,7 @@ class Mailweb:
                     order = dayplan.request(reflex.plain(self.terppilot.goal))
                     if not order:
                         raise Trouble("I need the event and what you want to do with it.")
-                    return dayplan.serve(self, window, order)
+                    return dayplan.serve(self, window, sentproof.carry(step, order))
                 return self.move(step, window) if step.get("act") == "move" else self.event(step, window)
             if UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
                 if step.get("act") == "send":
@@ -655,7 +663,7 @@ class Mailweb:
                 step = dict(step, send=False)
             if hasattr(window, "tap") and not base(self.url_of(window)) and any(rule.search(t) for rule in TITLES.values() for t in {str(getattr(window, "title", "") or ""), str(getattr(window, "title", "") or "").rpartition(" - ")[0]}):
                 raise Trouble("his mail page does not say yet where it is, so I did nothing. Try again")         # taking the mail program behind it instead would answer another mail
-            step = maildesk.fair(step, str(getattr(self.terppilot, "goal", "") or ""))
+            step = sentproof.carry(step, maildesk.fair(step, str(getattr(self.terppilot, "goal", "") or "")))
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):
@@ -672,9 +680,9 @@ class Mailweb:
         to, copies = maildesk.sides(draft)
         self.ask((f"Send your email to {to}, in copy {copies}" if to and copies else f"Send your email to {to or copies}") + warning, maildesk.body(draft))
 
-    def answering(self, act, title, who, item):
-        title = agenda.title(title, 60)
-        self.ask(f'Accept the invitation to "{title}" and tell {who}' if act == "accept" else f'Decline the invitation to "{title}" and tell {who}' if act == "decline" else f'Accept tentatively the invitation to "{title}" and tell {who}', item)
+    def answering(self, act, title, who, item, warning):
+        verb = dict(accept='Accept', decline='Decline', maybe='Accept tentatively')[act]
+        self.ask(f'{verb} the invitation to "{agenda.title(title, 60)}" and tell {who}' + warning, item)
 
     def ask(self, what, item="", lines=()):
         """Blocks until he answered. The clock does not count this against the request."""
@@ -1089,19 +1097,46 @@ class Mailweb:
             raise Trouble("the open mail is no invitation that can be answered here")
         if act == "propose":
             return self.propose(None, step, maildesk.Invitation(re.sub(r"(?i)^(?:updated )?invitation: ", "", about), None, None, False, *who, ""), window)
-        old = {r["id"] for r in now.body}
+        url, subject = now.url, about
         about = re.sub(r"(?i)^(?:updated )?invitation: ", "", about)
-        self.answering(act, about, f"{who[0]} ({who[1]})", next((words.shown(r["label"]) for r in now.body if r["role"] == "Text" and r["label"] and re.search(r"\d ?(?:[ap]m|:\d\d)", r["label"], re.I) and NAMES_DAY.search(r["label"]) and len(r["label"]) < 160), about))
-        window.click(rows[act][0])
-        told = lambda w: next((r for r in w.body if r["id"] not in old and r["label"] and ANSWERED.search(r["label"])), None) or not any(own(r) and YES_NO[act].match((r["label"] or "").strip()) for r in w.body)
-        got = self.wait(window, lambda w: next((r for r in w.body if r["id"] not in old and (own(r) or r["role"] == "ListItem") and RESPOND.match((r["label"] or "").strip())), None) or told(w), 5)
-        if isinstance(got, dict) and RESPOND.match((got["label"] or "").strip()):
-            window.click(got)
-            got = self.wait(window, told, 6)
-        if not got:
-            raise Trouble("I pressed it, and the page does not say that the answer went out. Look there before trying again")
+        kind = site(url)[0]
+        item = next((words.shown(r["label"]) for r in now.body if r["role"] == "Text" and r["label"] and re.search(r"\d ?(?:[ap]m|:\d\d)", r["label"], re.I) and NAMES_DAY.search(r["label"]) and len(r["label"]) < 160), about)
+        verb = dict(accept='Accepted', decline='Declined', maybe='Tentatively accepted')[act]
+        shown = 'You replied ' + dict(accept='Yes', decline='No', maybe='Maybe')[act] if kind == 'google' else f'You {verb.lower()} this meeting'
+
+        def same(w):
+            return w.url == url and buttons(REPLY, w) and self.subject(w) == subject and self.sender_of(w, whole=True) == who
+
+        def answered(w):
+            return any(r['role'] == 'Text' and (r['label'] or '').strip() == shown for r in w.body)
+
+        def choices(w):
+            return [r for r in w.body if own(r) and YES_NO[act].match((r['label'] or '').strip())]
+
+        def response(w):
+            return [r for r in w.body if (own(r) or r['role'] == 'ListItem') and RESPOND.match((r['label'] or '').strip())]
+
+        def saved(w):
+            return same(w) and not choices(w) and answered(w)
+
+        ticket = sentproof.Ticket(self.host, step, kind + '-calendar', (url, who[1], item), act, subject)
+        with ticket.approval():
+            self.answering(act, about, f"{who[0]} ({who[1]})", item, ticket.warning)
+        now = window.steady()
+        if not same(now) or answered(now) or response(now) or len(options := choices(now)) != 1:
+            raise Trouble('I could not confirm the same unanswered invitation, so I left it alone.')
+        with ticket.pressing():
+            window.click(options[0])
+            got = self.wait(window, lambda w: saved(w) or kind == 'outlook' and same(w) and response(w), 5)
+            if isinstance(got, list):
+                if len(got) != 1:
+                    raise Trouble('I cannot tell which invitation would get the response.')
+                window.click(got[0])
+                got = self.wait(window, saved, 6)
+            if got:
+                ticket.observed()
         undo.note(self.host, "event", f"I answered the invitation of {who[0]}. You can answer again in that mail.")
-        return self.says(f'{dict(accept="Accepted", decline="Declined", maybe="Accepted tentatively")[act]}: "{agenda.title(about, 80)}". {who[0]} is told.')
+        return self.says(f'{verb}: "{agenda.title(about, 80)}". I verified your response, but not delivery to {who[0]}.')
 
     def propose(self, program, step, got, at):
         """Another time, in an answer to the one who invited him. It arrives in every program, and he sees it before it goes."""
@@ -1113,7 +1148,7 @@ class Mailweb:
         text = str(step.get("text") or "").strip() or f"Could we do {said_time(*new, now)} instead?"
         if not any(x in text for x in (agenda.hour(new[0]), f"{new[0].hour % 12 or 12}", f"{new[0].hour}:{new[0].minute:02d}")):
             raise Trouble(f"the text has to say the new time: {said_time(*new, now)}")
-        step = dict(do="mail", act="reply", text=text, send=True)
+        step = sentproof.carry(step, dict(do="mail", act="reply", text=text, send=True))
         return program.answer(step, at) if program else self.reply(step, at)
 
     def later(self, who, about, when_):
@@ -1827,13 +1862,13 @@ class Mailweb:
         goal = reflex.plain(self.terppilot.goal)
         if not MOVES.match(re.sub("^" + _PLEASE, "", goal)) or re.search(r"\b(?:never|don't|not|except|unless|wait)\b", goal):
             raise Trouble("I need a request to move that event.")
-        return dayplan.serve(self, window, {k: step[k] for k in ("act", "title", "at", "day", "when", "tell") if k in step})
+        return dayplan.serve(self, window, sentproof.carry(step, {k: step[k] for k in ("act", "title", "at", "day", "when", "tell") if k in step}))
 
-    def moving(self, title, start, end, new, until, others, tell, entries, now, occurrence="", zone="", whole=False):
+    def moving(self, title, start, end, new, until, others, tell, entries, now, occurrence="", zone="", whole=False, warning=""):
         """The question before an entry is moved. entries: what else there is, as (title, start, end)."""
         clash = [t for t, a, b in entries if a < until and b > new and (a, b) != (start, end)]
         people = ", ".join(dict.fromkeys(others))          # each of them by name: "5 things" would say nothing about who hears of it
-        self.ask(f'Move the event "{agenda.title(title, 60)}"{occurrence}' + (f" and tell {people}" if tell else ""),
+        self.ask(f'Move the event "{agenda.title(title, 60)}"{occurrence}' + (f" and tell {people}" if tell else "") + warning,
                  f"It is now {said_time(start, end, whole, now)}. The new time is {said_time(new, until, whole, now)}" + (f" ({zone})" if zone else "") + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {people} will not be told" if others and not tell else ""))
 
     def moved_it(self, title, start, end, new, until, told, now, whole=False):
@@ -1915,7 +1950,9 @@ class Mailweb:
         return asked or "google", HOMES[asked or "google"][-(asked != "outlook")], "0", None
 
     @staticmethod
-    def saved_rows(rows, e):
+    def saved_rows(window, e):
+        import dayplan
+        rows, google = window.body, site(window.url)[0] == 'google'
         result = []
         for n, r in enumerate(rows):
             if n and (prev := rows[n - 1])["role"] in ("Button", "Hyperlink", "ListItem", "DataItem") and prev["label"] == r["label"] and sentproof.child(prev, r):
@@ -1923,13 +1960,8 @@ class Mailweb:
             if r["role"] not in ("Button", "Hyperlink", "ListItem", "DataItem", "Text") or not r["label"]:
                 continue
             label = words.shown(r["label"])
-            if got := entry(label):
-                title, start, end = got
-                if (start, end) != (e["start"], e["end"]):
-                    continue
-                if title != e["title"] and not (title.startswith(e["title"] + ", ") and re.fullmatch(r"[^,]+, (?:Accepted, )?(?:No location|Location: .+)", title[len(e["title"]) + 2:])):
-                    continue
-            elif not (e["whole"] and re.fullmatch(rf"(?:All day, )?{re.escape(e['title'])}, (?:All day, )?{e['start']:%B} {e['start'].day}, {e['start'].year}", label)):
+            got = dayplan.chip(label, google)
+            if not got or got.owner or got.free or (got.title, got.start, got.end, got.whole) != (e["title"], e["start"], e["end"], e["whole"]):
                 continue
             if e.get("where") and ", " + e["where"] + "," not in label and ", Location: " + e["where"] + "," not in label:
                 continue
@@ -1940,8 +1972,8 @@ class Mailweb:
         """The editor closing is not evidence. Require one additional matching entry on the calendar."""
         if any(r["role"] in ("Edit", "ComboBox") and flat(side.value_of(r)) == flat(e["title"]) for r in side.body):
             return None
-        rows = self.saved_rows(side.body, e)
-        if len(rows) == len(before) + 1:
+        rows = self.saved_rows(side, e)
+        if len(rows) == len(before) + 1 and Counter(before) <= Counter(rows):
             return next((row for row in rows if fresh(row, rows, before)), None)
 
     def new_tab(self, window, url, hwnd):
@@ -1975,7 +2007,7 @@ class Mailweb:
         side, mine, was, back = self.new_tab(window, at, hwnd)
         if not self.wait(side, lambda w: w.url == at and any(r["role"] == "Button" and r["label"] in ("Today", "Create", "New event") for r in w.body), 10):
             raise Trouble("I could not read that day, so I did not save anything.")
-        return at, self.saved_rows(side.body, e), (side, mine, was, back)
+        return at, self.saved_rows(side, e), (side, mine, was, back)
 
     @staticmethod
     def open_form(w):

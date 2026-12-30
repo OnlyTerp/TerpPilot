@@ -3,14 +3,16 @@
     python lab/dayplan_test.py
     python lab/aside.py lab/dayplan_test.py chrome       the same week through Chrome's accessibility tree
 """
-from here import ROOT
+from here import ROOT, SCRATCH
+import tempfile
+from pathlib import Path
 import datetime as dt
 import sys
 import unittest
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 sys.path.insert(0, ROOT)
-import mailweb, pilot, reflex
+import mailweb, pilot, reflex, sentproof, settled
 from pc import Trouble
 
 NOW = dt.datetime(2027, 3, 10, 8, 45)  # Wednesday, before New York changes its clocks
@@ -41,7 +43,10 @@ class Week:
         self.opened, self.dialog, self.broken, self.notice = None, '', '', ''
         self.yes = lambda: True
         self.p = Fake(goal='', check=lambda: None, waited=0, past=None)
-        self.web = mailweb.Mailweb(Fake(terppilot=self.p, private=lambda: None, approve=self.approve))
+        folder = tempfile.TemporaryDirectory(dir=SCRATCH)
+        unittest.addModuleCleanup(folder.cleanup)
+        session = Fake(hush=False)
+        self.web = mailweb.Mailweb(Fake(data=Path(folder.name), s=session, terppilot=self.p, private=lambda: setattr(session, 'hush', True), approve=self.approve))
         self.web.wait = lambda w, test, wait=0: test(w.steady())
         self.read()
 
@@ -148,17 +153,31 @@ class Week:
             self.notice = 'Event deleted' if k == 'delete' else 'Event saved. Update sent'
         else: raise AssertionError(k)
 
-    def run(self, said):
+    def run(self, said, mid=None):
         self.p.goal = said
         epoch = dt.datetime(2027, 3, 10, 13, 45, tzinfo=dt.timezone.utc).timestamp()
         import dayplan
         with patch.object(mailweb.page, 'address', return_value=self.url), patch.object(dayplan, 'time', Fake(time=lambda: epoch)):
             step = self.web.quick(reflex.plain(said), self)
             if not step: return None
-            return self.web.serve(step, self)
+            return self.web.serve(sentproof.bind(step, mid) if mid else step, self)
 
 
 class Office(unittest.TestCase):
+    def test_changes_have_independent_receipts(self):
+        for g in (True, False):
+            for said in ("Move the three o'clock to tomorrow", 'Invite Maya to the standup today', 'Cancel my budget review'):
+                with self.subTest(google=g, said=said):
+                    w = Week(g)
+                    w.run(said, 'specific change')
+                    self.assertEqual(sentproof.lookup(w.web.host, sentproof.fingerprint('specific change')).status, 'seen')
+                    self.assertEqual(len(w.touched), 1)
+                    self.assertTrue(w.web.host.s.hush)
+        w = Week()
+        w.run('Clear my afternoon', 'afternoon')
+        for n in (1, 2):
+            self.assertEqual(sentproof.lookup(w.web.host, sentproof.item(sentproof.fingerprint('afternoon'), n)).status, 'seen')
+
     def test_next(self):
         for g in (True, False):
             w = Week(g)
@@ -207,7 +226,8 @@ class Office(unittest.TestCase):
 
     def test_missing_save(self):
         w = Week(); w.broken = True
-        with self.assertRaises(Trouble): w.run('Move budget review to tomorrow')
+        with self.assertRaises(settled.Unsettled): w.run('Move budget review to tomorrow')
+        self.assertEqual(sentproof.lookup(w.web.host).status, 'unknown')
         self.assertFalse(w.web.outcome); self.assertFalse(w.touched)
 
     def test_calendar_not_an_order(self):
@@ -411,7 +431,7 @@ class Office(unittest.TestCase):
             click(row)
             if w.touched: w.items['review']['people'].pop()
         w.click = lost
-        with self.assertRaises(Trouble): w.run('Move the budget review to tomorrow')
+        with self.assertRaises(settled.Unsettled): w.run('Move the budget review to tomorrow')
         self.assertEqual(w.touched, ['review'])
         self.assertFalse(w.web.outcome)
 
@@ -508,7 +528,7 @@ class Office(unittest.TestCase):
     def test_failure_after_confirmation(self):
         for text in ('Clear my afternoon', 'Invite Maya to my standup today', 'Cancel budget review'):
             w = Week(); w.broken = True
-            with self.assertRaises(Trouble): w.run(text)
+            with self.assertRaises(settled.Unsettled): w.run(text)
             self.assertFalse(w.web.outcome or w.touched)
             self.assertEqual(len(w.cards), 1)
 

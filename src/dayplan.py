@@ -13,6 +13,7 @@ import agenda
 import ics
 import mailweb
 import reflex
+import sentproof
 import words
 from pc import Trouble
 
@@ -493,29 +494,43 @@ class Change:
         others = [n for _, n in guests]
         when = mailweb.said_time(event.start, event.end, event.whole, self.now)
         invite = step.get('who', '')
-        tell = bool(guests) and (not new or not self.week.google or step.get('tell'))
+        tell = bool(invite or guests and (not new or not self.week.google or step.get('tell')))
         scoped = False
+        original = next(mailweb.service_id(r) for r, e in self.week.entries if e == event)
+        def reserve(person=None):
+            target = self.home, self.week.label, original, event, new, guests, person, tell, repeats
+            return sentproof.Ticket(self.web.host, step, mailweb.site(self.week.url)[0] + '-calendar', target, event.title)
         if invite:
             def ask(person):
-                self.web.ask(f'Invite {person[1]} <{person[0]}> to "{title}"{occurrence}',
-                             f'{when} ({self.week.label})' + (f'. Also invited: {", ".join(others)}' if others else ''))
+                nonlocal ticket
+                ticket = reserve(person)
+                with ticket.approval():
+                    self.web.ask(f'Invite {person[1]} <{person[0]}> to "{title}"{occurrence}' + ticket.warning,
+                                 f'{when} ({self.week.label})' + (f'. Also invited: {", ".join(others)}' if others else ''))
             added, guests, scoped = self.edit(event, new, guests, invite, repeats, ask)
-            tell = True
         else:
-            if new:
-                self.web.moving(title, event.start, event.end, new.start, new.end, others, tell,
-                                [(e.title, e.start, e.end) for e in self.week.mine if not e.free], self.now, occurrence, self.week.label, event.whole)
-            else:
-                self.web.ask(f'Cancel "{title}"{occurrence}' + (f' and notify {", ".join(others)}' if others else ''), f'{when} ({self.week.label})')
+            ticket = reserve()
+            with ticket.approval():
+                if new:
+                    self.web.moving(title, event.start, event.end, new.start, new.end, others, tell,
+                                    [(e.title, e.start, e.end) for e in self.week.mine if not e.free], self.now, occurrence, self.week.label, event.whole, ticket.warning)
+                else:
+                    self.web.ask(f'Cancel "{title}"{occurrence}' + (f' and notify {", ".join(others)}' if others else '') + ticket.warning, f'{when} ({self.week.label})')
             self.row(self.window.steady(), event)
             if self.inspect(self.window, event) != (guests, repeats):
                 raise Trouble('The event changed while I asked. I left it alone.')
             if new: _, guests, scoped = self.edit(event, new, guests, '', repeats)
         if new: self.form(new, guests)
-        sent = self.finish(event, new, guests, tell, repeats, scoped)
+        with ticket.pressing():
+            self.finish(event, new, guests, tell, repeats, scoped)
+            # finish rereads the week and (unless cancelled) reopens the changed occurrence and checks its guests.
+            updated = next((mailweb.service_id(r) for r, e in self.week.entries if e == new), '')
+            if not original or not updated or original == updated:
+                ticket.observed(updated or original)
         if invite: return f'{added[1]} is now on the guest list for "{title}", {when}.'
         if not new: return f'Cancelled "{title}", {when}.'
-        return self.web.moved_it(title, event.start, event.end, new.start, new.end, others if tell and sent else [], self.now, event.whole)
+        answer = self.web.moved_it(title, event.start, event.end, new.start, new.end, [], self.now, event.whole)
+        return answer + " I can't verify delivery of the guest updates to " + ', '.join(others) + '.' if tell else answer
 
 
 def serve(web, window, step):
@@ -538,8 +553,8 @@ def serve(web, window, step):
         events = sorted((e for e in week.mine if not e.whole and not e.free and start <= moment(week.zone, e.start) < end), key=lambda e: e.start)
         if not events: return web.says('No remaining busy events start this afternoon before 6 PM.')
         done = []
-        for e in events:
-            done.append(changes.change(e, step))
+        for n, e in enumerate(events, 1):
+            done.append(changes.change(e, sentproof.bind_item(step, getattr(step, 'fingerprint', None), n)))
             web.terppilot.report = ' '.join(done)
         return web.says(' '.join(done))
     source = selector(step['target']) if 'target' in step else step
