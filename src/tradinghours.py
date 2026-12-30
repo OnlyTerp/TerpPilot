@@ -126,4 +126,4 @@ MOVES = re.compile(rf"(?i)\b(?:prices?|exchange rate|interest rate|(?:what(?:'s|
 
 
 def rule(text):
-    return facts(text) + ("\nNever give a current price, rate or score from memory, also not as an assumption or an example in a sum: if neither he nor anything you read says it, look it up or say that you do not know it." if MOVES.search(text or "") else "")
+    return facts(text) + ("\nTake a current price, rate or score, also for a sum, from what the talk, this window or a page you read earlier says; that counts, also when it is some minutes old. Say that it is from before, for example from a minute ago. If it stands nowhere, look it up or say that you do not know it: never one from memory, an assumption or an example." if MOVES.search(text or "") else "")
