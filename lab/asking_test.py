@@ -261,6 +261,26 @@ class Board(unittest.TestCase):
         self.assertFalse(strokes.on_it(None, "draw a circle on the board"))
 
 
+class HisName(unittest.TestCase):
+    def test_the_one_name_he_said(self):
+        with tempfile.TemporaryDirectory() as d:
+            def asks(order, base):
+                me = exactfile.Exactfile(types.SimpleNamespace(terppilot=types.SimpleNamespace(order=order)))
+                try:
+                    me.his_name(base, Path(d))
+                except pc.Trouble as e:
+                    me.his_name(base, Path(d))          # only once
+                    return str(e)
+            two_ways = "I need a PDF of just the Bread and Cakes sheets, saved in the same folder as bakery_summary.pdf."
+            self.assertIn("bakery_summary.pdf", asks(two_ways, "bread_cakes.pdf"))
+            self.assertIsNone(asks(two_ways, "bakery_summary.pdf"))
+            self.assertIsNone(asks(two_ways, "bread_cakes.docx"))
+            self.assertIsNone(asks("Save a letter for Sofia too, named like Anna Lee.docx", "Sofia Keller.docx"))
+            self.assertIsNone(asks("Make one letter per member and save it as Name.docx", "Sofia Keller.docx"))
+            Path(d, "bakery_summary.pdf").write_text("there")
+            self.assertIsNone(asks(two_ways, "bread_cakes.pdf"))
+
+
 class Copies(unittest.TestCase):
     """Letters out of one document: only the gaps change."""
     def maker(self, folder, order="Make a letter for each of them, but don't change the form"):

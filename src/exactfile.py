@@ -569,7 +569,7 @@ file: his own name and ending; without an ending the one of the program he named
     PROOF = "the file was read back"
 
     def __init__(self, host):
-        self.host, self.line = host, ""
+        self.host, self.line, self.named = host, "", ""
 
     def quick(self, text, window):
         return None                             # what goes into the file is for the planner to write down
@@ -623,6 +623,7 @@ file: his own name and ending; without an ending the one of the program he named
         if not step.get(KIND[end]) and not (KIND[end] == "rows" and step.get("sheets")):
             raise Trouble(f"a .{end} file needs {KIND[end]!r}")
         path = Path(self.where(str(step.get("in") or "").strip() or folder or "documents")) / base
+        self.his_name(base, path.parent)
         was = self.free(path)
         self.agreed(step, base)
         before = undo.mark(path) if was is not None else None
@@ -643,6 +644,25 @@ file: his own name and ending; without an ending the one of the program he named
             except (Trouble, OSError) as e:     # it is there all the same, and that is what he asked for
                 self.line += f" It did not open by itself ({str(e)[:80]})."
         return None
+
+    def his_name(self, base, folder):
+        """He said one name of this kind, no such file is there, and this is another name: then it is probably the one he wants. "Save it in the same folder as summary.pdf" can be
+        heard both ways, so the brain is told once and may stay with its own."""
+        said = str(getattr(self.host.terppilot, "order", "") or getattr(self.host.terppilot, "goal", "") or "")
+        if self.named == said or re.search(r"(?i)\b(?:each|every|per)\b", said):
+            return
+        names = []
+        for m in files_kept.NAME.finditer(said):
+            bits = m[1].split()                 # words of the sentence can stand before the name
+            ways = [" ".join(bits[n:]) for n in range(len(bits))]
+            if files_kept.ending(ways[-1]) != files_kept.ending(base) or re.search(r"(?i)\b(?:like|such as|not|than)\W*$", said[:m.end() - len(ways[-1])]):
+                continue
+            if base.casefold() in map(str.casefold, ways) or any((folder / x).exists() for x in ways):
+                return
+            names.append(ways[-1])
+        if len(set(names)) == 1:
+            self.named = said
+            raise Trouble(f"he said the name {names[0]}, and there is no such file in {folder.name}. Read his words again: is that the name he wants for this one? Then write it under that name. If not, repeat this step")
 
     def copies(self, step):
         """One document or many out of one that is there."""
@@ -722,6 +742,7 @@ file: his own name and ending; without an ending the one of the program he named
         path = Path(self.where(given) if given else os.path.dirname(beside) if beside else self.where("documents")) / base
         if beside and os.path.normcase(beside) == os.path.normcase(path):
             raise Trouble("that is the file that is open. Save it with ctrl+s")
+        self.his_name(base, path.parent)
         was, began = self.free(path), time.time()
         before = undo.mark(path) if was is not None else None
         self.host.terppilot.check()
