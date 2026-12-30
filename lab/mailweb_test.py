@@ -288,7 +288,7 @@ def mail_page(T, box, o):
     check("and that is what he hears", "to Katrin Berger" in T.r["say"] and "not sent" in T.r["say"], T.r["say"])
     check("a draft is no question, also when the mail talks of money", T.asked == [], T.asked)
     n = len(T.asked); T.run("send it", lambda: '{"do":"click","id":%d}\n{"do":"done"}' % next(r["id"] for r in T.d.current().read().body if r["label"].startswith("Send") and r["role"] == "Button")); check("Send is asked about as ever, by the usual way", len(T.asked) == n + 1 and "Send" in T.asked[-1][0] and len(T.S("sent")) == 1, (T.asked, T.r))
-    T.open(box); T.run("reply to Theo", step(act="reply", words="", text="Yes, gladly", all=True, **{"from": "Theo"})); check("to everybody when that is asked", "Maya" in str(T.S("drafts")[0]["to"]), T.S("drafts"))
+    T.open(box); T.run("reply to all in Theo's mail", step(act="reply", words="", text="Yes, gladly", all=True, **{"from": "Theo"})); check("to everybody when that is asked", "Maya" in str(T.S("drafts")[0]["to"]), T.S("drafts"))
     T.run("reply again", '{"do":"mail","act":"reply","text":"Something else"}\n{"do":"done"}', '{"do":"fail","say":"There is one."}'); check("a reply that is begun is not written over", T.S("drafts")[0]["body"].strip() == "Yes, gladly" and "begun there already" in T.brain.asked[-1], T.S("drafts"))
 
 
@@ -327,14 +327,6 @@ def people(T):
         T.open(box); T.run("open the kick-off", step(act="find", words="kick-off")); T.yes = False; T.run("accept it", step(act="invite", answer="accept")); check(f"{name}: an invitation, and he says no", not T.S("answers") and "Sofia Marsh (sofia@marsh.example)" in T.asked[-1][0] and "Kick-off" in T.asked[-1][0], (T.S("answers"), T.asked, T.r))
         T.yes = True; T.run("accept it", step(act="invite", answer="accept")); check(f"{name}: and yes", [a[0] for a in T.S("answers")] == ["Invitation: Kick-off"] and "Sofia Marsh is told" in T.r["say"], (T.S("answers"), T.r))
         T.open(box); T.run("open the kick-off", step(act="find", words="kick-off")); T.run("propose June 8 at 3 pm instead", step(act="invite", answer="propose", when="2027-06-08 15:00")); got = T.S("sent"); check(f"{name}: another time is a mail to her", len(got) == 1 and "sofia@marsh.example" in got[0]["to"] and "3 to 4 PM" in got[0]["body"] and not T.S("answers"), (got, T.r))
-
-
-def dbg(T):
-    box = "/o/mail/0/inbox"; pr = lambda: [print("  ASK", re.findall(r"Problem: .{0,300}", x)) for x in T.brain.asked]
-    T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply that Thursday works and cc Theo Park", step(act="reply", text="Thursday works.", send=True)); pr(); print(T.S("sent"), T.S("drafts"))
-    T.open(box); T.run("open the bike", step(act="find", words="bike for sale")); T.run("forward this to Tom Reed and cc Maya Lind", step(act="forward", to="tom@reed.example", cc="maya@lind.example", text="Yours now.")); pr(); print(T.S("drafts")); w = T.d.current().steady(); print([(r["role"], r["label"], w.value_of(r)) for r in w.body][-24:])
-    T.open(box); T.run("open the kick-off", step(act="find", words="kick-off")); T.run("accept it", step(act="invite", answer="accept")); pr(); print(T.S("answers")); print([(r["role"], r["label"]) for r in T.d.current().steady().body][-16:])
-    check("x", True)
 
 
 def moves(T):

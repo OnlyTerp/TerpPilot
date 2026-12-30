@@ -239,12 +239,12 @@ def own_words(text):
 def ask_of(m):
     """What a mail wants from him, in its own words, and until when. None if it wants nothing."""
     if got := INVITES.match(m.subject or ""):
-        return Ask(m, f"invites you: {got[1]}", None)
+        return Ask(m, f"invites you to: {got[1]}", None)
     text = re.sub(r"[ \t]*\n(?!\s*\n)[ \t]*", " ", own_words(m.text))
     parts = [" ".join(x.split()) for x in re.split(r"(?<=[.?!])\s+|\n+", text) if x.strip()]
     if any(NEEDS_NONE.search(x) for x in parts):
         return None
-    some = [x for x in parts if ASKING.search(x) and not POLITE.match(x)] or ([m.subject] if (m.subject or "").strip().endswith("?") and not re.match(r"(?i)\w{2,3}(?:\[\d+\])?:", m.subject.strip()) else [])
+    some = [x for x in parts if ASKING.search(x) and not POLITE.match(x)] or ([m.subject] if (m.subject or "").strip().endswith("?") and not m.mine and not re.match(r"(?i)\w{2,3}(?:\[\d+\])?:", m.subject.strip()) else [])
     if not some:
         return None
     dues = sorted(d for x in [*parts, m.subject or ""] if (d := due_of(x, m.at)))
@@ -279,7 +279,13 @@ def by(due, now):
     return f"was due {day}{at}" if due < now else f"by the end of today" if day == "today" and not at else f"by {clock(due)}" if day == "today" and at != " noon" else f"by {day}{at}"
 
 
-quoted = lambda text, most=18: '"' + " ".join(words.shown(text).split()[:most]).rstrip(" .,") + ("..." if len(str(text).split()) > most else "") + '"'
+def quoted(text, most=18):
+    if str(text).startswith("invites you to: "):
+        return "an invitation, " + quoted(text.partition(": ")[2])
+    return words_of(text, most)
+
+
+words_of = lambda text, most: '"' + " ".join(words.shown(text).split()[:most]).rstrip(" .,") + ("..." if len(str(text).split()) > most else "") + '"'
 called = lambda m: words.shown(m.name) or m.mail
 
 
@@ -300,7 +306,7 @@ def day(asks, events, now):
     end, rows = now.replace(hour=23, minute=59), []
     for a in asks:
         late = a.due and a.due < now
-        rows.append(((0 if late else 1 if a.due and a.due <= end else 2 if not a.due else 3), a.due or a.mail.at, f"{'answer ' if not a.says.startswith('invites you') else ''}{called(a.mail)}{', ' + by(a.due, now) if a.due else ''}: {quoted(a.says, 14)}"))
+        rows.append(((0 if late else 1 if a.due and a.due <= end else 2 if not a.due else 3), a.due or a.mail.at, f"{'answer ' if not a.says.startswith('invites you') else 'invitation from '}{called(a.mail)}{', ' + by(a.due, now) if a.due else ''}: {quoted(a.says, 14)}"))
     rows += [(1, start, f"{agenda_title(title)} at {clock(start)}") for title, start, stop in events if stop > now and start.date() == now.date()]
     rows.sort(key=lambda r: r[:2])
     if not rows:

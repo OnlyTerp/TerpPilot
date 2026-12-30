@@ -955,7 +955,7 @@ class Mailweb:
             self.main &= {m.casefold() for _, m in self.draft(window.steady())[0]}
 
     def lost(self, draft):
-        """Somebody it was begun for and who is not in it any more. Taken out by himself he is gone from here as well, once the draft is another one."""
+        """Somebody it was begun for and who is not in it any more."""
         return f"{' and '.join(sorted(gone))} is not in it any more" if (gone := self.main - {m.casefold() for _, m in draft[0]}) else ""
 
     def completed(self, step, window, text, files):
@@ -1189,8 +1189,11 @@ class Mailweb:
         if not text and draft.kind != "forward":
             raise Trouble("there is no text in it yet, so I did not send it")
         said = self.said()
-        if wrong := maildesk.owed(draft, [*self.duty[0], *maildesk.copied(said)], [*self.duty[1], *maildesk.left_out(said)]) or self.ours and self.ours[0] == window.at["window_id"] and self.lost(draft):
+        if wrong := maildesk.owed(draft, [*self.duty[0], *maildesk.copied(said)], [*self.duty[1], *maildesk.left_out(said)]):
             raise Trouble(f"{wrong}. So it is not sent: act copy with to or without puts that right")
+        if self.ours and self.ours[0] == window.at["window_id"] and (gone := self.lost(draft)):
+            self.main = set()                   # he can have taken that one out himself: said once more, it goes, and the card names who is left
+            raise Trouble(f"{gone}, so it is not sent yet. Ask him whether that is right")
         self.ask(f"Send your email to {maildesk.card(draft)}", maildesk.body(draft))
         now = window.steady()
         if self.draft(now) != draft:

@@ -311,6 +311,22 @@ class Thunderbird:
             db.close()
         return sorted(out, key=lambda e: e[2])
 
+    def replied(self):
+        """The titles of the meetings of others that he has answered, as plain text."""
+        me, out = self.me(), set()
+        try:
+            db = view(self.home / "calendar-data" / "local.sqlite")
+            try:
+                for title, line in db.execute("select e.title, a.icalString from cal_attendees a join cal_events e on e.id = a.item_id"):
+                    line = str(line).replace("\r\n ", "")
+                    if (m := re.search(r"(?i)mailto:([^\s;>]+)", line)) and m[1].casefold() in me and line.upper().startswith("ATTENDEE") and re.search(r"(?i)PARTSTAT=(?:ACCEPTED|DECLINED|TENTATIVE)", line):
+                        out.add(plain(title))
+            finally:
+                db.close()
+        except (sqlite3.DatabaseError, OSError):        # no calendar on this PC
+            pass
+        return out
+
     @staticmethod
     def text(db):
         def stamp(name, us, zone, whole):
