@@ -13,16 +13,13 @@ import unittest
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 sys.path[:0] = [ROOT, LAB]
-import agents_test as AT
 import catchup_test as CT
 import injection_test as I
 import listening
-import playit_test as PT
 import pilot
 import reflex
 import system
 import undo
-from agent_connect.core import DONE, NEEDS_YOU, WORKING
 from horizon_script import Script
 
 TAB = dict(id=90, label="In front", selected=True, role="TabItem")
@@ -359,6 +356,8 @@ class OldName(unittest.TestCase):
         return r
 
     def test_back_it_goes(self):
+        for said in ("Call them back", "call it back later"):          # somebody on the phone
+            self.assertIsNone(undo.asked(reflex.plain(said)), said)
         for said in ("Give it its old name back", "rename it back", "change it back to its original name", "undo the rename", "okay give that file the old name back please"):
             self.assertEqual(undo.asked(reflex.plain(said)), dict(do="undo", what="files"), said)
         for said in ("give the dog its name", "rename it to its old street", "give it back"):

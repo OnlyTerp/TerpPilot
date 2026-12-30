@@ -40,17 +40,17 @@ def index(home, wal=False):
     if wal: db.execute("pragma journal_mode=wal")
     db.executescript("""create table folderLocations (id integer primary key, folderURI text, dirtyStatus integer, name text, indexingPriority integer);
         create table messages (id integer primary key, folderID integer, messageKey integer, conversationID integer, date integer, headerMessageID text, deleted integer default 0, jsonAttributes text, notability integer);
-        create table attributeDefinitions (id integer primary key, attributeType integer, extensionName text, name text, parameter blob); create table messageAttributes (conversationID integer, messageID integer, attributeID integer, value numeric);
-        create table identities (id integer primary key, contactID integer, kind text, value text, description text, relay integer);
+        create table attributeDefinitions (id integer primary key, attributeType integer, extensionName text, name text, parameter blob); 
+        create table identities (id integer primary key, contactID integer, kind text, value text, description text, relay integer); create table contacts (id integer primary key, name text);
         create table messagesText_content (docid integer primary key, c0body, c1subject, c2attachmentNames, c3author, c4recipients);
         insert into folderLocations values (1,'imap://robin@mail.example/INBOX',0,'Inbox',1),(2,'imap://robin@mail.example/Sent',0,'Sent',1),(3,'imap://robin@mail.example/Trash',0,'Trash',1);
         insert into attributeDefinitions values (43,0,'built-in','from',null),(58,0,'built-in','star',null),(59,0,'built-in','read',null),(60,0,'built-in','repliedTo',null);""")
     who = {}
     for n, ((name, mail), subject, text, files, ago, talk, done, folder) in enumerate(LIST, 1):
         if mail not in who:
-            who[mail] = len(who) + 1; db.execute("insert into identities values (?,?,'email',?,?,0)", (who[mail], who[mail], mail, name))
+            who[mail] = len(who) + 1; db.execute("insert into identities values (?,?,'email',?,'',0)", (who[mail], who[mail], mail)); db.execute("insert into contacts values (?,?)", (who[mail], "" if name == "Anna Berger" else name))
         db.execute("insert into messages values (?,?,?,?,?,?,0,?,0)", (n, folder, n, talk, int((NOW - dt.timedelta(hours=ago)).timestamp() * 1e6), f"m{n}@x.example", f'{{"59":true,"60":{str(done).lower()}}}'))
-        db.execute("insert into messageAttributes values (?,?,43,?)", (talk, n, who[mail])); db.execute("insert into messagesText_content values (?,?,?,?,?,?)", (n, text, subject, files, f"{name} <{mail}>", "Robin Vale <robin@vale.example>"))
+        db.execute("insert into messagesText_content values (?,?,?,?,?,?)", (n, text, subject, files, f"{name} <{mail}> {name if n % 2 else 'undefined'}", "Robin Vale <robin@vale.example>"))
     db.commit(); (home / "prefs.js").write_text('user_pref("mail.identity.id1.useremail", "robin@vale.example");\n')
     return db
 
@@ -63,7 +63,7 @@ def bird():
         got = says(b.mails); how = " while it is open and not put in order yet" if wal else ""
         check("all mails but the thrown away one are read" + how, len(got) == 9 and got[0].subject == "Answer today", got)
     before = {p.name: p.read_bytes() for p in home.iterdir() if not p.name.endswith("-shm")}; b.mails(); check("nothing of it is changed", before == {p.name: p.read_bytes() for p in home.iterdir() if not p.name.endswith("-shm")})
-    check("the ones of a name come by the index", {m.mail for m in b.mails("Lena")} == {LENA[1], LENS[1]}, b.mails("Lena"))
+    check("the ones of a name", {m.mail for m in b.mails("Lena")} == {LENA[1], LENS[1]}, b.mails("Lena"))
     best = mailstore.best(b.mails("Lena"), "Lena", "invoice"); check("the invoice from Lena is the one that is an invoice", [m.subject for m in best] == ["Invoice 2026-118"], best)
     check("a bill is an invoice", [m.subject for m in mailstore.best(b.mails(), "", "bill")][:1] == ["Invoice 2026-118"])
     check("unanswered: people only, and nothing he wrote back to", [m.subject for m in mailstore.unanswered(b.mails(), NOW)] == ["Can we meet on Thursday?", "Photos", "Your contract", "Invoice 2026-118"], mailstore.unanswered(b.mails(), NOW))
@@ -71,6 +71,9 @@ def bird():
     check("Anna Berger is not Anna Bergmann", one("Anna Berger").mail == ANNA[1] and one("anna bergmann").mail == OTHER[1], (one("Anna Berger"), one("anna bergmann")))
     check("Anna alone is asked about, with both addresses", str(one("Anna")).startswith("NO: there are 2") and ANNA[1] in one("Anna") and OTHER[1] in one("Anna"), one("Anna"))
     check("a name that was misheard is asked about, never taken", str(one("Anna Burger")).startswith("NO: there is no Anna Burger") and "Anna Berger" in one("Anna Burger"), one("Anna Burger"))
+    who = lambda said, p: says(mailstore.sure_of, one(p), people, said)
+    check("he said Anna and the brain chose one: he is asked", "Anna Berger" in str(who("write Anna that the contract is signed", "Anna Bergmann")) and "Ask him which" in who("write Anna that the contract is signed", "Anna Bergmann"), who("write Anna that the contract is signed", "Anna Bergmann"))
+    check("he said which one: he is not", who("tell Anna Berger I'll be late", "Anna Berger") is None and who("the one at Bergmann", "Anna Bergmann") is None and who("tell her I'll be late", "Anna Berger") is None)
     check("somebody unknown gets nothing", str(one("Peter Stone")).startswith("NO: there is no Peter Stone"), one("Peter Stone"))
     check("how he sounds comes from his own mails", [m.text for m in b.own(OTHER[1])] == ["Monday is fine. Robin"], b.own())
     db.close()
@@ -78,8 +81,9 @@ def bird():
     (box / "Archives").write_bytes(f"From - x\nFrom: Shop <no-reply@shop.example>\nSubject: FW\nMessage-ID: <other@x.example>\nContent-Type: message/rfc822\n\n{one}\n".encode()); (box / "Inbox").write_bytes(f"From - x\n{one}\n".encode())
     app = Fake(store=b); got = mailapp.Bird.raw(app, next(m for m in b.mails() if m.subject == "Invoice 2026-118")); check("the files come from the mail itself, not from one that has it inside", got is not None and got["subject"] == "Invoice 2026-118", got and got["subject"])
     keys = []; app.web = Fake(says=lambda t: t); app.key = lambda x, k: keys.append(k)
-    app.at = lambda step: (None, None, Fake(read=False, subject="A")); got = says(mailapp.Bird.unread, app, {}); check("an unread mail is not made a read one by asking for unread", not keys and "already" in got, (keys, got))
-    app.at = lambda step: (None, None, Fake(read=True, subject="A")); says(mailapp.Bird.unread, app, {}); check("a read one is marked", keys == ["m"], keys)
+    one = Fake(id="1", mail="a@x.example", read=False, subject="A"); app.at = lambda step: (None, None, one); app.focus = lambda tab: None; app.mails = lambda mail: [one]; app.until = lambda test, wait: test()
+    got = says(mailapp.Bird.unread, app, {}); check("an unread mail is not made a read one by asking for unread", not keys and "already" in got, (keys, got))
+    app.key = lambda x, k: (keys.append(k), setattr(one, "read", not one.read)); one.read = True; got = says(mailapp.Bird.unread, app, {}); check("a read one is marked", keys == ["m"] and not one.read and "marked" in got, (keys, got))
     c = home / "calendar-data"; c.mkdir(); db = sqlite3.connect(c / "local.sqlite")
     db.executescript("""create table cal_events (cal_id text, id text, title text, flags integer, event_start integer, event_end integer, event_start_tz text, event_end_tz text, recurrence_id integer, ical_status text);
         create table cal_properties (item_id text, key text, value blob); create table cal_recurrence (item_id text, icalString text); create table cal_attendees (item_id text, icalString text);""")
@@ -101,7 +105,7 @@ class Many(list):
     def GetFirst(s): s.at = 0; return s[0] if s else None
     def GetNext(s): s.at += 1; return s[s.at] if s.at < len(s) else None
     def ResolveAll(s): return True
-    def Add(s, who): m = mailstore.parseaddr(who); s.append(Fake(Name=m[0], Address=m[1], AddressEntry=None, Type=1))
+    def Add(s, who): m = mailstore.sender(who); s.append(Fake(Name=m[0], Address=m[1], AddressEntry=None, Type=1))
 
 
 class Paper:
@@ -159,7 +163,7 @@ def outlook():
     world.chosen[:] = [inbox[2]]; got = do(act="files", to="Invoices"); got = do(act="files", to="Invoices"); check("files go into the folder he names, and nothing is written over", sorted(p.name for p in (folder / "Invoices").iterdir()) == ["Invoice 2026-118 (2).pdf", "Invoice 2026-118.pdf"], got)
     n = len(asked); do(act="archive"); check("the chosen mail is archived without a question", world.moved == [("Invoice 2026-118", "Archive")] and len(asked) == n, world.moved)
     move = lambda **k: says(web.serve, dict(k, do="event", act="move"), w); sent = len(world.sent)
-    got = move(at="3 o'clock", when="tomorrow", tell=True); check("the 3 o'clock goes to tomorrow, those invited are told, and the question says it all", meet.Start == at + dt.timedelta(1) and meet.End == at + dt.timedelta(days=1, hours=1) and world.sent[-1] == "meet" and all(x in asked[-1] for x in ("Budget review", "Sofia Marsh and Tom Reed", "from 3 to 4 PM")) and "Room 4" not in asked[-1], (got, asked[-1]))
+    got = move(at="3 o'clock", when="tomorrow", tell=True); check("the 3 o'clock goes to tomorrow, those invited are told, and the question says it all", meet.Start == at + dt.timedelta(1) and meet.End == at + dt.timedelta(days=1, hours=1) and world.sent[-1] == "meet" and all(x in asked[-1] for x in ("Budget review", "Sofia Marsh, Tom Reed", "from 3 to 4 PM")) and "Room 4" not in asked[-1], (got, asked[-1]))
     got = move(title="Planning", when="tomorrow at 9", day="tomorrow"); check("a meeting that somebody else called is left alone", "only they can move it" in got and len(world.sent) == sent + 1, got)
     mailapp.undo.note = mailweb.undo.note = real; shutil.rmtree(folder, ignore_errors=True)
 
@@ -180,7 +184,7 @@ def times():
 def said():
     m = mailweb.Mailweb(Fake(terppilot=Fake(window=None), asked=""))
     for text, want in {"send it": "send", "ok send it": "send", "send the reply now": "send", "send it to Tom": None, "send it tomorrow": None, "don't send it": None, "archive this": "archive", "archive all of these": "archive", "archive the newsletters": None, "unsubscribe from this": "unsubscribe", "unsubscribe from Nike": None,
-                       "save the attachment to my invoices folder": "files", "put those attachments in the harbor folder": "files", "find the invoice from Lena": "find", "open the last one from Priya": "find", "find the one from him": None, "find the invoice from Lena and pay it": None}.items():
+                       "save the attachment to my invoices folder": "files", "put those attachments in the harbor folder": "files", "find the invoice from Lena": "find", "open the last one from Priya": "find", "find the one from him": None, "find the slides from the meeting": None, "show me the last one from the bank": "find", "find the invoice from Lena and pay it": None}.items():
         got = m.sure(text); check(f"said: {text}", (got or {}).get("act") == want, got)
     check("the folder is a name, not a sentence", m.sure("save the attachment to my invoices folder")["to"].casefold() == "invoices", m.sure("save the attachment to my invoices folder"))
 

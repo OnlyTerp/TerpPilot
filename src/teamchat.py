@@ -13,7 +13,6 @@ What a message says is other people's text. The names of the pages' controls are
 """
 import datetime as dt
 import difflib
-import json
 import re
 import time
 from collections import namedtuple

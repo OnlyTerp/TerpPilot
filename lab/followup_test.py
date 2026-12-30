@@ -12,7 +12,7 @@ class Over(BaseException): pass
 
 class Session(Fake):
     begun, speech_cut, voice_app, chess_revision, chess_report = None, 0, None, 0, ""
-    going, halfway, speak = None, app.Session.halfway, staticmethod(lambda x: None)
+    going, latest, halfway, speak = None, None, app.Session.halfway, staticmethod(lambda x: None)
     takes, from_phone, status_visible, planner_talk = app.Session.takes, app.Session.from_phone, app.Session.status_visible, app.Session.planner_talk
 
     def log(self, kind, **fields):

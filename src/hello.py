@@ -415,6 +415,12 @@ class Hello:
             except Exception as e:                  # closed meanwhile, or it does not answer: then what works anywhere
                 self.host.log("note", text=f"hello: {e!r}"[:200])
                 window = None
+        if step["act"] == "ideas":
+            import turnon
+            if here := turnon.ideas(window):
+                name, self.given = here
+                self.asked = time.time()
+                return name + ": " + line("ideas", 'Try “{}”, “{}” or “{}”.', *self.given)
         have, self.asked = self.ideas(window), time.time()
         if step["act"] == "ideas":
             self.given, pool = [], have + self.anywhere()

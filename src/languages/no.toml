@@ -615,6 +615,13 @@ blank = "tomrom"
 "{} steps done." = "{} steg er ferdige."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT kan ikke nås, så denne samtalen bruker PC-ens egen stemme."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Livestemmen i abonnementet ditt er brukt opp foreløpig, så denne samtalen bruker PC-ens egen stemme."
+"Think ahead while I speak" = "Tenk fremover mens jeg snakker"
+"The AI can see unfinished requests, including words you take back." = "KI-en kan se uferdige forespørsler, også ord du tar tilbake."
+"Automatic" = "Automatisk"
+"On" = "På"
+"Off" = "Av"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Automatisk lar KI-en lese lengre forespørsler i en pause, som før. Velg Av for å vente til du er ferdig."
+"Let the AI read even short requests while you speak, including words you take back?" = "Skal KI-en lese også korte forespørsler mens du snakker, med ordene du tar tilbake?"
 
 [no.wants]
 routine = ["når jeg sier", "(hver gang|alltid når) jeg", "(rutine|rutinen|rutiner)", "(modus|*modus|modusen)", "(makro|makroen|makroer)", "(snarvei|snarveien|hurtigtast)", "(kall|kalle) (det|den|dette)", "(lagre|lagrer)", "(husk|huske)", "(legg|legge)...til", "(fjern|fjerne|slett|slette|glem|glemme|stryk)", "(ta|ta det|ta den) bort", "(endre|rediger|redigere)", "(lag|lage|opprett|opprette)", "(sett|sette) opp", "(lær|lære) deg", "(i stedet|istedenfor|i stedet for)"]
@@ -660,6 +667,23 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Add \"{}\" to your calendar in {}" = "Legge til \"{}\" i kalenderen din i {}"
+"Move the event \"{}\"" = "Flytte hendelsen \"{}\""
+"Move the event \"{}\" and tell {}" = "Flytte hendelsen \"{}\" og gi beskjed til {}"
+"Start the project in {} with {}" = "Starte prosjektet i {} med {}"
+"Start the project in {} with {}. It does this: {}" = "Starte prosjektet i {} med {}. Det gjør dette: {}"
+"It gets your words" = "Den får ordene dine"
+"It gets a picture of the page" = "Den får et bilde av siden"
+"It gets a picture of the program's window" = "Den får et bilde av programvinduet"
+"It gets the newest error" = "Den får den nyeste feilen"
+"After that I load the page again" = "Etterpå laster jeg inn siden på nytt"
+"After that I run {} again" = "Etterpå kjører jeg {} på nytt"
+"After that I tell you, because I do not know how it is started" = "Etterpå sier jeg fra, for jeg vet ikke hvordan det startes"
+"Files it should look at: {}" = "Filer den bør se på: {}"
+"It can change files in {}, and uses the settings that the project has for it. I keep a copy, so that you can go back" = "Den kan endre filer i {} og bruker innstillingene prosjektet har for den. Jeg beholder en kopi, så du kan gå tilbake"
+"Change the build in {}" = "Endre det som er bygget i {}"
+"Add a model and a checked server script in {}" = "Legge til en modell og et kontrollert serverskript i {}"
+"Play the obby in {} with timed keys and stop the test" = "Spille obbyen i {} med timede taster og stoppe testen"
 "Send to {}, privately, in {}" = "Sende til {}, privat, i {}"
 "Send to the group {} in {}" = "Sende til gruppen {} i {}"
 "Post in {}, for everybody there, in {}" = "Legge ut i {}, for alle der, i {}"
@@ -676,8 +700,6 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Send your email to {}" = "Sende e-posten din til {}"
 "Archive {} emails" = "Arkivere {} e-poster"
 "Archive 1 email" = "Arkivere 1 e-post"
-"Move \"{}\"" = "Flytte \"{}\""
-"Move \"{}\" and tell {}" = "Flytte \"{}\" og gi beskjed til {}"
 "Show {} to everybody in the {} call" = "Vise {} til alle i samtalen i {}"
 "When the first one is done, let {} change {}" = "Når den første er ferdig, la {} endre {}"
 "Let {} change {}" = "La {} endre {}"
@@ -928,6 +950,10 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Copy a table with the formula \"{}\" in it" = "Kopiere en tabell med formelen \"{}\" i"
 
 [no.about]
+"It is now {}. The new time is {}" = "Nå er det {}. Den nye tiden er {}"
+"It is now {}. The new time is {}. At that time there is also \"{}\"" = "Nå er det {}. Den nye tiden er {}. På det tidspunktet er det også \"{}\""
+"It is now {}. The new time is {}. {} will not be told" = "Nå er det {}. Den nye tiden er {}. {} får ikke beskjed"
+"It is now {}. The new time is {}. At that time there is also \"{}\". {} will not be told" = "Nå er det {}. Den nye tiden er {}. På det tidspunktet er det også \"{}\". {} får ikke beskjed"
 "The words, the tasks and the decisions. It cannot be undone" = "Ordene, oppgavene og beslutningene. Det kan ikke angres"
 "28 MB from huggingface.co, once" = "28 MB fra huggingface.co, én gang"
 "Without it my notes do not say who of the others said what" = "Uten det sier ikke notatene mine hvem av de andre som sa hva"
@@ -991,6 +1017,7 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "If {} does not come up, {} comes back" = "Hvis {} ikke starter, kommer {} tilbake"
 
 [no.gaps]
+"your whole screen, with everything that comes up on it" = "hele skjermen din, med alt som dukker opp på den"
 "for {}" = "etter {}"
 "and keep the last minute" = "og beholde det siste minuttet"
 "{} things" = "{} ting"
@@ -1069,6 +1096,15 @@ over = ["(avslutt|stopp) (prøven|testen|quizen)", "ingen flere spørsmål"]
 
 # what the bar says in the first minutes
 [no.bar]
+"Connect ChatGPT or Claude" = "Koble til ChatGPT eller Claude"
+"For longer tasks, now or later" = "For lengre oppgaver, nå eller senere"
+"Call disconnected" = "Samtalen ble brutt"
+"Connected again" = "Tilkoblet igjen"
+"Please repeat anything I missed" = "Gjenta det jeg gikk glipp av"
+"Please repeat anything I missed when connected" = "Gjenta det jeg gikk glipp av når vi er tilkoblet"
+"Microphone stopped. Please say that again." = "Mikrofonen stoppet. Si det på nytt."
+"Connect" = "Koble til"
+"Click Type, then press Enter" = "Klikk på Skriv og trykk på Enter"
 "Practice" = "Øvelse"
 "Searching {}" = "Søker {}"
 "Writing" = "Skriver"

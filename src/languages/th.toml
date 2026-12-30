@@ -693,6 +693,13 @@ blank = "ช่องว่าง"
 "{} steps done." = "เสร็จไป {} ขั้น"
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ติดต่อ ChatGPT ไม่ได้ สายนี้จึงใช้เสียงของพีซีเครื่องนี้เอง"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "เสียงสดในแพ็กเกจของคุณหมดชั่วคราว สายนี้จึงใช้เสียงของพีซีเครื่องนี้เอง"
+"Think ahead while I speak" = "คิดล่วงหน้าขณะที่ฉันพูด"
+"The AI can see unfinished requests, including words you take back." = "AI เห็นคำขอที่ยังพูดไม่จบได้ รวมถึงคำที่คุณถอนคืน"
+"Automatic" = "อัตโนมัติ"
+"On" = "เปิด"
+"Off" = "ปิด"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "แบบอัตโนมัติ AI จะอ่านคำขอที่ยาวเมื่อคุณหยุดพัก เหมือนเดิม เลือกปิดเพื่อให้รอจนคุณพูดจบ"
+"Let the AI read even short requests while you speak, including words you take back?" = "ให้ AI อ่านแม้แต่คำขอสั้น ๆ ขณะที่คุณพูด รวมถึงคำที่คุณถอนคืนไหม"
 
 [th.wants]
 yes_send = ["ส่ง"]
@@ -739,6 +746,23 @@ never = ["อย่า", "อย่าเพิ่ง", "ไม่", "ไม่�
 spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "ปลด[การ](บล็อก|บล็อค)", "(บัญชี|ผู้ใช้|ผู้ติดต่อ|รายชื่อ|รายการ|หมายเลข|เบอร์|คน|ผู้ส่ง|เว็บไซต์)ที่[ถูก|คุณ]บล็อก[ไว้|แล้ว]", "รายการบล็อก", "ตัวบล็อกโฆษณา", "บล็อกโฆษณา", "บล็อก(ป๊อปอัป|ป๊อปอัพ)", "บล็อกโค้ด", "เพิ่มบล็อก", "ส่งแล้ว", "รายการที่ส่ง", "ส่งออก", "(รายการ|ข้อความ|ไฟล์|รูปภาพ|อีเมล)ที่ลบ[แล้ว|ล่าสุด]", "ที่ลบล่าสุด", "ยกเลิกการลบ", "แชร์แล้ว", "แชร์กับ(ฉัน|คุณ)", "จ่ายแล้ว", "ชำระ[เงิน]แล้ว", "ยืนยัน[ตัวตน]แล้ว"]
 
 [th.cards]
+"Add \"{}\" to your calendar in {}" = "เพิ่ม \"{}\" ลงในปฏิทินของคุณใน {}"
+"Move the event \"{}\"" = "ย้ายเวลานัด \"{}\""
+"Move the event \"{}\" and tell {}" = "ย้ายเวลานัด \"{}\" และแจ้ง {}"
+"Start the project in {} with {}" = "เริ่มโปรเจกต์ใน {} ด้วย {}"
+"Start the project in {} with {}. It does this: {}" = "เริ่มโปรเจกต์ใน {} ด้วย {} สิ่งที่มันทำ: {}"
+"It gets your words" = "มันจะได้รับคำพูดของคุณ"
+"It gets a picture of the page" = "มันจะได้รับภาพของหน้าเว็บ"
+"It gets a picture of the program's window" = "มันจะได้รับภาพหน้าต่างของโปรแกรม"
+"It gets the newest error" = "มันจะได้รับข้อผิดพลาดล่าสุด"
+"After that I load the page again" = "หลังจากนั้นฉันจะโหลดหน้าใหม่"
+"After that I run {} again" = "หลังจากนั้นฉันจะรัน {} อีกครั้ง"
+"After that I tell you, because I do not know how it is started" = "หลังจากนั้นฉันจะบอกคุณ เพราะฉันไม่รู้ว่าเริ่มมันอย่างไร"
+"Files it should look at: {}" = "ไฟล์ที่มันควรดู: {}"
+"It can change files in {}, and uses the settings that the project has for it. I keep a copy, so that you can go back" = "มันแก้ไขไฟล์ใน {} ได้ และใช้การตั้งค่าที่โปรเจกต์มีไว้ให้มัน ฉันเก็บสำเนาไว้เพื่อให้คุณย้อนกลับได้"
+"Change the build in {}" = "เปลี่ยนสิ่งที่สร้างไว้ใน {}"
+"Add a model and a checked server script in {}" = "เพิ่มโมเดลและสคริปต์เซิร์ฟเวอร์ที่ตรวจแล้วใน {}"
+"Play the obby in {} with timed keys and stop the test" = "เล่น obby ใน {} ด้วยการกดปุ่มตามเวลาแล้วหยุดการทดสอบ"
 "Send to {}, privately, in {}" = "ส่งถึง {} แบบส่วนตัวใน {}"
 "Send to the group {} in {}" = "ส่งถึงกลุ่ม {} ใน {}"
 "Post in {}, for everybody there, in {}" = "โพสต์ใน {} ให้ทุกคนที่นั่นเห็น ใน {}"
@@ -755,8 +779,6 @@ spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "�
 "Send your email to {}" = "ส่งอีเมลของคุณถึง {}"
 "Archive {} emails" = "เก็บอีเมล {} ฉบับเข้าคลัง"
 "Archive 1 email" = "เก็บอีเมล 1 ฉบับเข้าคลัง"
-"Move \"{}\"" = "ย้าย \"{}\""
-"Move \"{}\" and tell {}" = "ย้าย \"{}\" และแจ้ง {}"
 "Show {} to everybody in the {} call" = "แสดง {} ให้ทุกคนเห็นในสาย {}"
 "When the first one is done, let {} change {}" = "เมื่องานแรกเสร็จ ให้ {} แก้ไข {}"
 "Let {} change {}" = "ให้ {} แก้ไข {}"
@@ -1007,6 +1029,10 @@ spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "�
 "Copy a table with the formula \"{}\" in it" = "คัดลอกตารางที่มีสูตร \"{}\""
 
 [th.about]
+"It is now {}. The new time is {}" = "ตอนนี้คือ {} เวลาใหม่คือ {}"
+"It is now {}. The new time is {}. At that time there is also \"{}\"" = "ตอนนี้คือ {} เวลาใหม่คือ {} ในเวลานั้นมี \"{}\" ด้วย"
+"It is now {}. The new time is {}. {} will not be told" = "ตอนนี้คือ {} เวลาใหม่คือ {} {} จะไม่ได้รับแจ้ง"
+"It is now {}. The new time is {}. At that time there is also \"{}\". {} will not be told" = "ตอนนี้คือ {} เวลาใหม่คือ {} ในเวลานั้นมี \"{}\" ด้วย {} จะไม่ได้รับแจ้ง"
 "The words, the tasks and the decisions. It cannot be undone" = "คำพูด งาน และข้อตกลง ย้อนกลับไม่ได้"
 "28 MB from huggingface.co, once" = "28 MB จาก huggingface.co ครั้งเดียว"
 "Without it my notes do not say who of the others said what" = "ถ้าไม่มี บันทึกของฉันจะไม่บอกว่าใครในคนอื่นๆ พูดอะไร"
@@ -1070,6 +1096,7 @@ spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "�
 "If {} does not come up, {} comes back" = "ถ้า {} เปิดไม่ขึ้น {} จะกลับมา"
 
 [th.gaps]
+"your whole screen, with everything that comes up on it" = "หน้าจอทั้งหมดของคุณ พร้อมทุกอย่างที่ปรากฏบนนั้น"
 "for {}" = "เพื่อหา {}"
 "and keep the last minute" = "และเก็บนาทีล่าสุดไว้"
 "{} things" = "{} รายการ"
@@ -1148,6 +1175,15 @@ over = ["(จบ|หยุด)แบบทดสอบ", "ไม่เอาค�
 
 # what the bar says in the first minutes
 [th.bar]
+"Connect ChatGPT or Claude" = "เชื่อมต่อ ChatGPT หรือ Claude"
+"For longer tasks, now or later" = "สำหรับงานที่ยาวขึ้น ตอนนี้หรือทีหลังก็ได้"
+"Call disconnected" = "สายหลุด"
+"Connected again" = "เชื่อมต่ออีกครั้งแล้ว"
+"Please repeat anything I missed" = "ช่วยพูดสิ่งที่ฉันพลาดไปอีกครั้ง"
+"Please repeat anything I missed when connected" = "เมื่อเชื่อมต่อแล้ว ช่วยพูดสิ่งที่ฉันพลาดไปอีกครั้ง"
+"Microphone stopped. Please say that again." = "ไมโครโฟนหยุดทำงาน ช่วยพูดอีกครั้ง"
+"Connect" = "เชื่อมต่อ"
+"Click Type, then press Enter" = "คลิกพิมพ์แล้วกด Enter"
 "Practice" = "ฝึกใช้งาน"
 "Searching {}" = "กำลังค้นหา {}"
 "Writing" = "กำลังเขียน"

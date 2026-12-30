@@ -122,6 +122,13 @@ class Voice(Ground):
                       "set a timer for ten minutes", "make a note that the shop is broken", "add this to my calendar", "how do I make a door", "write an email to Tom"):
             self.assertIsNone(self.part.quick(words, self.window), words)
 
+    def test_a_wish_it_does_not_cover_is_not_half_built(self):
+        for words in ("Build an obby with a spinning saw", "Build an obby and put a dragon on it", "Build an obby with twelve jumps",
+                      "Build an obby with moving platforms", "Build an obby with two checkpoints", "Add three coins", "Build a door with a button that needs a key",
+                      "Make a round timer of two minutes", "Build a shop pad that sells swords", "Build an NPC that walks a path and sells potions"):
+            self.assertEqual(self.part.quick(words, self.window)["act"], "wish", words)       # not the ready course: all of it is built anew
+            self.assertTrue(self.part.whole(words, self.window), words)                         # and nobody splits it at "and"
+
     def test_revised_plan_preserves_the_course_and_play_request(self):
         self.host.say = lambda _: None
         self.host.approve = lambda *args: self.approve(*args) or len(self.cards) == 1

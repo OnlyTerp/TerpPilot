@@ -55,8 +55,12 @@ def request(text):
     if (re.search(r'\b(?:build|make|create)\b.*\b(?:obby|obstacle course|parkour course)\b', words) and re.search(r'\bcheckpoint\b.*\b(?:kill|lava)\b|\b(?:kill|lava)\b.*\bcheckpoint\b|\b(?:prove|beat|finish|finished)\b', words)
             and set(words.split()) <= KNOWN and not re.search(r'\bno\b', words)):
         n, moving = re.search(rf'\b({NUM}) (?:jumps?|gaps?|platforms?)\b', words), re.search(rf'\b(?:last )?(one|two|{NUM}) moving\b', words)
-        return dict(act='build', plan=Plan(count=reflex.number(n[1]) if n else 5, moving=reflex.number(moving[1]) if moving else 0, lava='lava' in words,
-                                           play=bool(re.search(r'\b(?:play|playtest|test|prove|finish|beat)\b', words))))
+        plan = Plan(count=reflex.number(n[1]) if n else 5, moving=reflex.number(moving[1]) if moving else 0, lava='lava' in words, play=bool(re.search(r'\b(?:play|playtest|test|prove|finish|beat)\b', words)))
+        try:
+            validate(plan)
+        except pc.Trouble:
+            return
+        return dict(act='build', plan=plan)
     words = re.sub(r'^(?:(?:no|actually|please|wait|just) )+', '', words).removesuffix(' instead')
     if m := re.fullmatch(r'(?:make |change |turn )?(?:the )?last (one|two|three|[123]) (?:platforms? |jumps? )?(?:move|moving(?: platforms?)?)(?: and (?:make |turn )?(?:the )?(?:kill brick|floor) (?:into |to )?lava)?', words):
         change = dict(moving=reflex.number(m[1]))

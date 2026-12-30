@@ -23,7 +23,7 @@ class Down(RuntimeError):
 
 
 class NoReplay(Down):
-    """A tool may have run. Reconnecting must never submit this request again."""
+    """A tool may have run or the retry limit was reached. Reconnecting must not submit this request again."""
 
 
 class Broke(Down):
@@ -185,6 +185,7 @@ def guard(brain, where):
             q.heard = time.monotonic()
             if on_text:
                 on_text(piece)
+        heard.rewind = getattr(on_text, "rewind", None)
         with NEWS:
             OPEN.append(q)
             NEWS.notify()

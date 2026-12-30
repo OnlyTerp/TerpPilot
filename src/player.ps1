@@ -45,6 +45,14 @@ function Send-To($s, $act) {   # does it take the order? $null: it gave no answe
 }
 function Invoke-Act($act) {
   $all = @(Get-Order @(Get-Alive @(Get-All)))
+  if ($act -match '^pause:([a-z.]+)$') {
+    $name = $Matches[1]
+    $all = @($all | Where-Object {
+      $_.SourceAppUserModelId -match ('(?i)(^|[\\!.])' + [regex]::Escape($name) + '(\.exe|_|!|$)')
+    })
+    if ($all.Count -ne 1) { throw 'no unique player for this window' }
+    $act = 'pause'
+  }
   if (-not $all) { throw 'nothing is playing' }
   $on = @($all | Where-Object { Test-On $_ })
   if ($act -eq 'pause') {   # all that plays, else one goes on. One that only says it plays does not make a failure of it

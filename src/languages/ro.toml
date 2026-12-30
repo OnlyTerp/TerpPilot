@@ -678,6 +678,13 @@ blank = "spațiu gol"
 "{} steps done." = "Pași gata: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT nu poate fi contactat, așa că acest apel folosește vocea proprie a acestui PC."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Vocea live din planul tău s-a consumat deocamdată, așa că acest apel folosește vocea proprie a acestui PC."
+"Think ahead while I speak" = "Gândește înainte în timp ce vorbesc"
+"The AI can see unfinished requests, including words you take back." = "AI-ul poate vedea cereri neterminate, inclusiv cuvintele pe care le retragi."
+"Automatic" = "Automat"
+"On" = "Pornit"
+"Off" = "Oprit"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Pe Automat, AI-ul citește cererile mai lungi într-o pauză, ca înainte. Alege Oprit ca să aștepte până termini."
+"Let the AI read even short requests while you speak, including words you take back?" = "Lași AI-ul să citească și cererile scurte în timp ce vorbești, inclusiv cuvintele pe care le retragi?"
 
 [ro.presses]
 on = ["(continuă|continuați|continua|următorul|înainte|mai departe)", "(gata|finalizare|finalizează|aplică|aplicați|începe|pornește|salvează|salvați|am înțeles|înțeleg|sunt sigur|sunt sigură)"]         # buttons that only go on, or say yes without saying to what
@@ -782,6 +789,23 @@ never = ["nu", "n-ai", "n-o", "nu-l", "nu-i", "niciodată", "niciodata", "nici",
 spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati", "utilizatorii blocați", "utilizatorii blocaţi", "utilizatorii blocati", "prieteni blocați", "prieteni blocaţi", "prieteni blocati", "expeditori blocați", "expeditori blocaţi", "expeditori blocati", "expeditorii blocați", "expeditorii blocaţi", "expeditorii blocati", "membri blocați", "membri blocaţi", "membri blocati", "abonați blocați", "abonaţi blocaţi", "abonati blocati", "transfer nou", "blochează reclamele", "blocheaza reclamele", "blochează anunțurile", "blochează anunţurile", "blocheaza anunturile", "blochează cookie-urile", "blocheaza cookie-urile", "blochează ferestrele pop-up", "blocheaza ferestrele pop-up", "blocați reclamele", "blocaţi reclamele", "blocati reclamele", "blocați anunțurile", "blocaţi anunţurile", "blocati anunturile", "blocați cookie-urile", "blocaţi cookie-urile", "blocati cookie-urile", "blocați ferestrele pop-up", "blocaţi ferestrele pop-up", "blocati ferestrele pop-up", "părăsește pagina", "părăseşte pagina", "paraseste pagina", "părăsește această pagină", "părăseşte această pagină", "paraseste aceasta pagina", "părăsește site-ul", "părăseşte site-ul", "paraseste site-ul", "părăsiți pagina", "părăsiţi pagina", "parasiti pagina", "părăsiți această pagină", "părăsiţi această pagină", "parasiti aceasta pagina", "părăsiți site-ul", "părăsiţi site-ul", "parasiti site-ul", "șterge formatarea", "şterge formatarea", "sterge formatarea", "șterge filtrele", "şterge filtrele", "sterge filtrele", "șterge filtrul", "şterge filtrul", "sterge filtrul", "șterge căutarea", "şterge căutarea", "sterge cautarea", "ștergeți formatarea", "ştergeţi formatarea", "stergeti formatarea", "ștergeți filtrele", "ştergeţi filtrele", "stergeti filtrele", "ștergeți filtrul", "ştergeţi filtrul", "stergeti filtrul", "ștergeți căutarea", "ştergeţi căutarea", "stergeti cautarea", "plăți", "plăţi"]
 
 [ro.cards]
+"Add \"{}\" to your calendar in {}" = "Adăugare: \"{}\", în calendarul tău din {}"
+"Move the event \"{}\"" = "Mutarea evenimentului \"{}\""
+"Move the event \"{}\" and tell {}" = "Mutarea evenimentului \"{}\" și anunțarea acestora: {}"
+"Start the project in {} with {}" = "Pornirea proiectului din {} cu {}"
+"Start the project in {} with {}. It does this: {}" = "Pornirea proiectului din {} cu {}. Face asta: {}"
+"It gets your words" = "Primește cuvintele tale"
+"It gets a picture of the page" = "Primește o imagine a paginii"
+"It gets a picture of the program's window" = "Primește o imagine a ferestrei programului"
+"It gets the newest error" = "Primește cea mai nouă eroare"
+"After that I load the page again" = "După aceea reîncarc pagina"
+"After that I run {} again" = "După aceea rulez din nou {}"
+"After that I tell you, because I do not know how it is started" = "După aceea te anunț, pentru că nu știu cum se pornește"
+"Files it should look at: {}" = "Fișiere la care ar trebui să se uite: {}"
+"It can change files in {}, and uses the settings that the project has for it. I keep a copy, so that you can go back" = "Poate modifica fișiere în {} și folosește setările pe care proiectul le are pentru el. Păstrez o copie, ca să poți reveni"
+"Change the build in {}" = "Modificarea construcției din {}"
+"Add a model and a checked server script in {}" = "Adăugarea unui model și a unui script de server verificat în {}"
+"Play the obby in {} with timed keys and stop the test" = "Jucarea obby-ului din {} cu taste cronometrate și oprirea testului"
 "Send to {}, privately, in {}" = "Trimitere către {}, în privat, în {}"
 "Send to the group {} in {}" = "Trimitere către grupul {} în {}"
 "Post in {}, for everybody there, in {}" = "Publicare în {}, pentru toți de acolo, în {}"
@@ -798,8 +822,6 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Send your email to {}" = "Trimiterea mailului tău către {}"
 "Archive {} emails" = "Arhivare, număr de mailuri: {}"
 "Archive 1 email" = "Arhivarea unui mail"
-"Move \"{}\"" = "Mutare: \"{}\""
-"Move \"{}\" and tell {}" = "Mutare: \"{}\", și anunțarea lui {}"
 "Show {} to everybody in the {} call" = "Afișare pentru toți: {}, în apelul {}"
 "When the first one is done, let {} change {}" = "Când termină primul, permisiune ca {} să modifice {}"
 "Let {} change {}" = "Permisiune ca {} să modifice {}"
@@ -1050,6 +1072,10 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Copy a table with the formula \"{}\" in it" = "Copiez un tabel cu formula \"{}\" în el"
 
 [ro.about]
+"It is now {}. The new time is {}" = "Acum este {}. Noul moment este {}"
+"It is now {}. The new time is {}. At that time there is also \"{}\"" = "Acum este {}. Noul moment este {}. La acea oră mai există și \"{}\""
+"It is now {}. The new time is {}. {} will not be told" = "Acum este {}. Noul moment este {}. {} nu va fi anunțat"
+"It is now {}. The new time is {}. At that time there is also \"{}\". {} will not be told" = "Acum este {}. Noul moment este {}. La acea oră mai există și \"{}\". {} nu va fi anunțat"
 "The words, the tasks and the decisions. It cannot be undone" = "Cuvintele, sarcinile și deciziile. Nu se poate anula"
 "28 MB from huggingface.co, once" = "28 MB de pe huggingface.co, o singură dată"
 "Without it my notes do not say who of the others said what" = "Fără asta, notițele mele nu spun cine dintre ceilalți a zis ce"
@@ -1113,6 +1139,7 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "If {} does not come up, {} comes back" = "Dacă {} nu pornește, revine {}"
 
 [ro.gaps]
+"your whole screen, with everything that comes up on it" = "tot ecranul tău, cu tot ce apare pe el"
 "for {}" = "timp de {}"
 "and keep the last minute" = "și păstrarea ultimului minut"
 "{} things" = "{} elemente"
@@ -1196,6 +1223,15 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 
 # what the bar says in the first minutes
 [ro.bar]
+"Connect ChatGPT or Claude" = "Conectează ChatGPT sau Claude"
+"For longer tasks, now or later" = "Pentru sarcini mai lungi, acum sau mai târziu"
+"Call disconnected" = "Apel deconectat"
+"Connected again" = "Conectat din nou"
+"Please repeat anything I missed" = "Repetă ce am pierdut"
+"Please repeat anything I missed when connected" = "După conectare, repetă ce am pierdut"
+"Microphone stopped. Please say that again." = "Microfonul s-a oprit. Spune din nou, te rog."
+"Connect" = "Conectează"
+"Click Type, then press Enter" = "Apasă Scrie, apoi Enter"
 "Practice" = "Exercițiu"
 "Searching {}" = "Caut {}"
 "Writing" = "Scriu"

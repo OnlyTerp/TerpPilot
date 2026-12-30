@@ -286,11 +286,11 @@ const STEPS=[208,264,320,380],WORDS=380;
 let stacked=false;const HANDS=240;       // HANDS: as wide as the row of buttons is in a call
 /* What went wrong, and the button for just that. It stands there as long as those words do. to: his Windows' page for the microphone, a page of the settings, or 'type' */
 let aid={why:'',to:''},retry=false,heals=false,detail='';
-const withAid=(why,to)=>{aid={why,to};return why},helps=()=>aid.to&&!live()&&!busy&&text[0]&&(aid.why===text[0]||aid.why.startsWith(text[0]+'. '))?aid.to:'',helper=to=>to==='type'?'Type':to==='crew'?'Show the table':'Settings';
+const withAid=(why,to)=>{aid={why,to};return why},helps=()=>aid.to&&!live()&&!busy&&text[0]&&(aid.why===text[0]||aid.why.startsWith(text[0]+'. '))?aid.to:'',helper=to=>({type:'Type',crew:'Show the table',claude:'Sign in',chatgpt:'Sign in'})[to]||(to==='windows'||/^settings/.test(to)?'Settings':'Show');
 /* What happened on the first line and what helps under it, if each has room beside its button */
 function parted(why,button='Talk'){const m=/^(.+?)\. (.+?)\.?$/.exec(why),room=WORDS-108-wide(button,15);return m&&wide(m[1],15)<=room&&wide(m[2],13)<=room?[m[1],m[2]]:[why,'']}
 function happened(why,as=''){if(ails(why)||lines.length)return say(why,'',as);say(...parted(why,fix?'Sign in':aid.to&&aid.why===why?helper(aid.to):'Talk'),as)}
-function assist(){const to=helps();aid={why:'',to:''};if(to==='type')return write(true);send(to==='windows'?{t:'microphone'}:{t:'panel',page:to});if(to==='windows')say(text[0],'Switch it on there, then press Talk',kind);else paint()}
+function assist(){const to=helps();aid={why:'',to:''};if(to==='type')return write(true);send(to==='windows'?{t:'microphone'}:to==='claude'||to==='chatgpt'?{t:'signin',who:to}:{t:'panel',page:to});if(to==='windows')say(text[0],'Switch it on there, then press Talk',kind);else paint()}
 /* Pressed once is enough. If it takes long, he can press again */
 const stopping=()=>!!busy&&flash==='stopped'&&text[0]==='Stopping'&&now()-last<4000;
 /* The same words written once more would be laid out once more */
@@ -482,8 +482,11 @@ function heard(m){const t=m.text||'';if(t.length<turn-12)from=0;else if(now()-sp
  const fresh=unsaid(t.slice(from)).replace(/^[\s.,;:!?\u2026-]+/,'');if(m.final)from=turn=0;if(fresh&&!holding&&!busy)say(fresh,'','you')}
 /* ---- messages from the program ------------------------------------------------------------------------------------- */
 /* When the PC goes to sleep the browser cuts every connection, so that alone says nothing: it connects again, and only when that fails for four seconds the program is gone. */
+let lostMic=false;
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}`);ws.onopen=()=>{n=0;told='';fit();send({t:'draw bar'})};ws.onmessage=e=>on(JSON.parse(e.data));
- ws.onclose=()=>{if(!n){withdrawType();clearTeam();phrase='';unwait(true);ringer=null;replay({stop:1});hears.text=written.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){withdrawType();mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
+ ws.onclose=()=>{if(!n){lostMic||=!!mic&&!muted&&!A.shut;withdrawType();clearTeam();phrase='';unwait(true);ringer=null;replay({stop:1});hears.text=written.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';
+  if(lostMic)say('Call disconnected','Please repeat anything I missed when connected');else paint()
+ }else if(n===4){withdrawType();mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 let latestReply=0,coveredReply=0;
 function on(m){counted(m);
  if(m.t==='job')coveredReply=latestReply;
@@ -500,7 +503,8 @@ function on(m){counted(m);
   return}
  switch(m.t){
  case'warming':ready=false;mood='warming';fix=cure='';retry=false;say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
- case'ready':ready=true;if(m.shut)soonOff();unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';finishType(m.shut);rest();arm();break;
+ case'ready':ready=true;if(m.shut)soonOff();unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';finishType(m.shut);
+  if(lostMic){lostMic=false;say('Connected again','Please repeat anything I missed')}else rest();arm();break;
  case'silent':silence(m);break;
  case'limited':lacks=m.on;owed=m.on&&m.owed?m:null;if(!m.on)shown=0;if(owed&&learned<1&&!m.doing){fix='';if(!live()&&!holding&&!busy)rest();else paint();break}fix=m.fix||'';shown=now();if(!live()&&!holding&&!busy)say(m.text,m.sub||'','quiet');else paint();break;
  case'key':keyName=m.name||'';writeKey=m.write||'';if(afar!==(m.far||'')){afar=m.far||'';knew=false}paint();$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;
@@ -552,7 +556,7 @@ function on(m){counted(m);
  case'stopping':withdrawType();clearGlance();flash='stopped';say('Stopping');break;
  case'ring':if(!m.on){chime();say(m.text);break}if(!ringer||ringer.text!==m.text){asking=now();comes();host.front()}ringer={at:0,n:ringer&&ringer.text===m.text?ringer.n:m.quiet?1:0,skipped:0,text:m.text,alarm:m.alarm,end:now()+1000*m.loud};$('bell').textContent=m.text;if(!A.mode)$('aloud').textContent=m.text;else if(!live()||A.mode==='text')tellReader(m.text,true);strike();paint();break;
  case'rung':ringer=null;if(m.text&&!holding&&!busy)say(m.text,'','quiet');else paint();break;
- case'note':if(!holding&&!busy){trail=blank();late={text:m.text,at:now()};if(m.page)withAid(m.text,m.page);say(m.text,'','quiet')}break;
+ case'note':if(!holding&&!busy){trail=blank();late={text:m.text,at:now()};if(m.page||m.fix)withAid(m.text,m.page||m.fix);say(m.text,'','quiet')}break;
  case'hold':{const here=has(),made=!!m.head,p=m.many||made?null:/^Press ([^"]+?): ([^"][\s\S]*)$/.exec(m.what),q=m.many||made?'':p?p[2]:quoted(m.what);     // what it does, to whom and where under the question; what goes out, all of it, in the box
   withdrawType();
   const h=(m.who?m.who+': ':'')+(made?m.head:m.many?m.what+'?':p?'Press '+p[1]+'?':head(m.what,m.told?'\u2026':'this')),lines=m.lines||[],first=x=>/^(?:To|Cc|Bcc|Subject|Title)\b/i.test(x);
@@ -567,7 +571,7 @@ function on(m){counted(m);
  case'dwell':if(holding&&m.of===of_){dwell=m.dwell;rested()}break;
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now(),comes();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
- case'result':if(owed&&(m.status==='error'||m.status==='fail')){fix=owed.fix;shown=now()}if(m.status==='stopped'){clearGlance();clearTeam()}trail.over=true;busy='';from=turn;{const choice=m.status==='ask'&&direct?.ask,unspoken=m.unsaid&&(m.status==='ask'||m.status==='answer');
+ case'result':if(m.page||m.fix)withAid(m.text,m.page||m.fix);if(owed&&(m.status==='error'||m.status==='fail')){fix=owed.fix;shown=now()}if(m.status==='stopped'){clearGlance();clearTeam()}trail.over=true;busy='';from=turn;{const choice=m.status==='ask'&&direct?.ask,unspoken=m.unsaid&&(m.status==='ask'||m.status==='answer');
   if(!m.practice)answer={ask:wanted,choice,unspoken,text:m.text.replace(/^Done: /,''),at:now()};
   const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
   if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||choice||unspoken||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else if(m.status==='done'&&m.unsaid)say(m.text,m.by||'','quiet',s);else if(doubts(m))say(m.ms&&wanted||m.text,doubts(m),'quiet',s),clearTimeout(reading);else{time=s;last=now();paint()}}if(team?.over&&now()-team.at<4000)closing(m.text.replace(/^Done: /,''));outcome(m);endCue(m);offers(m);if(eyes)watch();break;
@@ -934,12 +938,12 @@ let rough=null,heldAt=0,ratio=0;
 function smoothly(){const r=rough;rough=null;if(r&&r.s){r.s.getTracks().forEach(t=>t.stop());if(r.c)r.c.close().catch(none)}}
 function roughly(){if(rough||test&&!pretend.rough||!mic||!out||!pc||!pc.here)return;const mine=rough={},of=mic;
  mike(true).then(s=>{if(rough!==mine||of!==mic||!out)return s.getTracks().forEach(t=>t.stop());
-  mine.s=s;const c=mine.c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}}),m=c.createChannelMerger(2),n=c.createScriptProcessor(512,2,1),last=[];let till=0;hear();
-  c.createMediaStreamSource(s).connect(m,0,0);c.createMediaStreamSource(out.stream).connect(m,0,1);m.connect(n);n.connect(c.destination);
-  n.onaudioprocess=e=>{if(rough!==mine)return;if(muted||A.shut||quiet||way==='hold'||aside||apart||own){last.length=0;return}
-   const x=e.inputBuffer.getChannelData(0),y=e.inputBuffer.getChannelData(1),b=new Int16Array(1024);let sum=0;for(let i=0;i<512;i++){sum+=x[i]*x[i];b[i]=Math.max(-1,Math.min(1,x[i]))*32767;b[i+512]=Math.max(-1,Math.min(1,y[i]))*32767}
+  mine.s=s;const c=mine.c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}}),m=c.createChannelMerger(2),last=[];let till=0;hear();
+  c.createMediaStreamSource(s).connect(m,0,0);c.createMediaStreamSource(out.stream).connect(m,0,1);
+  return capture(c,m,2,b=>{if(rough!==mine)return;if(muted||A.shut||quiet||way==='hold'||aside||apart||own){last.length=0;return}
+   let sum=0;for(let i=0;i<512;i++)sum+=b[i]*b[i];sum/=32767*32767;
    const t=now(),v=ear?ear.level():0;if(play)till=t+4500;else if(t>till&&v>.05&&v<1&&sum>5e-5){const g=v/5/Math.sqrt(sum/512);ratio=ratio?ratio*.95+g*.05:g}        // how much louder the browser makes him
-   last.push(b.buffer);if(last.length>40)last.shift();if(t<till&&ws&&ws.readyState===1){if(last.length>1)send({t:'rough',ratio});last.splice(0).forEach(b=>ws.send(b))}}}).catch(()=>{if(mine.s)mine.s.getTracks().forEach(t=>t.stop());if(rough===mine)mine.none=true})}       // without it everything is as it was
+   last.push(b.buffer);if(last.length>40)last.shift();if(t<till&&ws&&ws.readyState===1){if(last.length>1)send({t:'rough',ratio});last.splice(0).forEach(b=>ws.send(b))}})}).catch(()=>{if(mine.s)mine.s.getTracks().forEach(t=>t.stop());if(mine.c)mine.c.close().catch(none);if(rough===mine)mine.none=true})}       // without it everything is as it was
 /* What the PC played a moment ago, once more. The program made it slower already */
 let once=null;
 async function replay(m){if(once){const s=once.s;once=null;if(s){s.onended=null;s.stop()}}if(m.stop)return;const me=once={},back=(d,failed)=>send({t:'hears',n:m.n,do:d,failed});if(quiet){once=null;return back('over',true)}
@@ -1030,8 +1034,47 @@ function meter(stream){stir();const n=ctx.createAnalyser(),source=ctx.createMedi
 function wakeChecked(c,stream){
  const of=c.wakeCheck,t=stream.getAudioTracks()[0];c.wakeCheck=null;
  if(c===near&&ready&&waiting&&!quiet&&!muted&&!A.shut&&!own&&!pc&&!opening&&t?.enabled&&!t.muted&&t.readyState==='live')send({t:'wake checked',of})}
-function tap(stream){const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}});try{const n=c.createScriptProcessor(512,1,1),b=new Int16Array(512);c.createMediaStreamSource(stream).connect(n);n.connect(c.destination);
- n.onaudioprocess=e=>{if(mic!==stream||ws?.readyState!==1)return;const f=e.inputBuffer.getChannelData(0);for(let i=0;i<f.length;i++)b[i]=Math.max(-1,Math.min(1,f[i]))*32767;ws.send(b.buffer);if(c.wakeCheck!=null)wakeChecked(c,stream)};return c}catch(e){c.close().catch(none);throw e}}
+/* Make the wire packets on the render thread. The two halves of a stereo packet are simultaneous:
+   the unfiltered microphone first and our playback second. Closing a call invalidates queued packets. */
+const recorder=`registerProcessor('capture',class extends AudioWorkletProcessor{
+ constructor(options){super();this.channels=options.channelCount;this.used=0}
+ process([input]){
+  // A source can end between wire packets. The unused end of a fresh packet is already silent.
+  if(!input.length){
+   if(this.used){this.port.postMessage(this.packet,[this.packet.buffer]);this.used=0}
+   return true
+  }
+  for(let i=0;i<input[0].length;i++){
+   if(!this.used)this.packet=new Int16Array(512*this.channels);
+   for(let k=0;k<this.channels;k++)this.packet[k*512+this.used]=Math.max(-1,Math.min(1,input[k][i]))*32767;
+   if(++this.used===512){this.port.postMessage(this.packet,[this.packet.buffer]);this.used=0}
+  }
+  return true
+ }
+})`;
+async function capture(c,source,channels,got){
+ if(!c.audioWorklet){ // older embedded browsers
+  const n=c.createScriptProcessor(512,channels,1);
+  n.onaudioprocess=e=>{const b=new Int16Array(512*channels);for(let k=0;k<channels;k++){
+   const f=e.inputBuffer.getChannelData(k);for(let i=0;i<512;i++)b[512*k+i]=Math.max(-1,Math.min(1,f[i]))*32767
+  }got(b)};
+  source.connect(n);n.connect(c.destination);return
+ }
+ // Registering a worklet changes render threads. Keep the capture clock stopped until
+ // the source is connected, otherwise the first render quantum can pass without a reader.
+ const url=URL.createObjectURL(new Blob([recorder],{type:'text/javascript'}));
+ try{await Promise.all([c.suspend(),c.audioWorklet.addModule(url)])}finally{URL.revokeObjectURL(url)}
+ if(c.state==='closed')return;
+ const n=new AudioWorkletNode(c,'capture',{channelCount:channels,channelCountMode:'explicit',numberOfOutputs:0});
+ n.port.onmessage=e=>{if(c.state!=='closed')got(e.data)};
+ n.onprocessorerror=()=>{if(c===near)fail('Microphone stopped. Please say that again.')};
+ source.connect(n);await c.resume()
+}
+function tap(stream){const c=new AudioContext({sampleRate:16000,sinkId:{type:'none'}});try{
+ capture(c,c.createMediaStreamSource(stream),1,b=>{if(c!==near||mic!==stream||ws?.readyState!==1)return;
+  ws.send(b.buffer);if(c.wakeCheck!=null)wakeChecked(c,stream)
+ }).catch(()=>{if(c===near)fail('Microphone stopped. Please say that again.')});return c
+ }catch(e){c.close().catch(none);throw e}}
 /* tests only: computer-made clips instead of the microphone */
 function pretend(){ctx??=new AudioContext();const d=ctx.createMediaStreamDestination(),g=ctx.createGain();g.gain.value=0;const o=ctx.createOscillator();o.connect(g).connect(d);pretend.was?.stop();pretend.was=o;o.start();
  feed=async n=>{const b=await ctx.decodeAudioData(await(await fetch(`/clip/${n}?k=${encodeURIComponent(key)}`)).arrayBuffer());const s=ctx.createBufferSource();s.buffer=b;s.connect(d);s.onended=()=>send({t:'clip end',clip:n});s.start();send({t:'clip start',clip:n})};return d.stream}

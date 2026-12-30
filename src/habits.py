@@ -231,6 +231,11 @@ def written_to(path):
     return False
 
 
+def timer_called(what):
+    """"Pasta" is the pasta timer, and one that a brain called "timer" is not the timer timer."""
+    return "timer" if what.casefold() == "timer" else what if what.casefold().endswith(" timer") else f"{what} timer"
+
+
 class Running(c.Structure):
     _fields_ = [("size", w.DWORD), ("uses", w.DWORD), ("pid", w.DWORD), ("heap", c.c_size_t), ("module", w.DWORD), ("threads", w.DWORD), ("parent", w.DWORD), ("base", w.LONG), ("flags", w.DWORD), ("name", w.WCHAR * 260)]
 
@@ -432,7 +437,7 @@ class Habits(runs.Runs):
 More: when something goes away, changes, passes a number, a program or download ends, somebody writes; save or change a routine ("when I say X", "have it wait until", "remember what I just did"), schedules ("every day at nine", "in 20 minutes").'''
     WHEN = re.compile(r"(?i)\b(?:when(?:ever)? i say|(?:tell|remind|warn|notify|alert|ping) me\b.*\b(?:when|if|once|every|as soon)|let me know\b.*\b(?:when|if|once)|as soon as|give me a shout|every (?:day|morning|noon|evening|night|week\w*|hour|month|\w+day|\d+|\w+ (?:minutes|hours))|on weekdays|out of \w+ mode|mode should|wake me\b.*\bwith|routine|remember what i|(?:have|let|make)\b.*\bwait (?:until|till|for)|(?:carry|go) on with|where (?:you|we|it) (?:stopped|left off)|when\b.*\b(?:done|finished|ready|over|writes|answers|says)|stop watching|in (?:\w+ )?\w+ (?:minutes|hours?)|tomorrow at)\b")          # his words that need all of PROMPT at once
     PROMPT = '''{"do":"habit","act":"run","name":"stream mode"}  start a saved routine; "with":"cats" fills its blank, "with":{"who":"Sam"} one of several
-{"do":"habit","act":"routine","name":"stream mode","steps":["open OBS","turn the music down"]}  save one ("when I say X, do ..."): each step one request in HIS words. A blank is {it} ("search Google for {it}"), several are {who}, {topic}: it asks for them itself at every start, so do not ask now. Also "wait 10 seconds", "wait until it says Ready" (it: the window in front, no name there), "if it says Offline, press Connect, otherwise open Twitch", "ask me before you go on"
+{"do":"habit","act":"routine","name":"stream mode","steps":["open OBS","turn the music down"]}  save one ("when I say X, do ..."): each step one request in HIS words. A blank is {it} ("search Google for {it}"), several are {who}, {topic}: it asks for them at every start, so do not ask now. Also "wait 10 seconds", "wait until it says Ready" (it: the window in front, no name there), "if it says Offline, press Connect, otherwise open Twitch", "ask me before you go on"
 {"do":"habit","act":"add","name":"stream mode","steps":["wait until it says Ready"],"before":"open Twitch"}  puts steps in, without before at the end. "drop" with "step":"open OBS" takes one out, "delete" drops the routine
 {"do":"habit","act":"keep","name":"stream mode"}  "remember what I just did as ..."; "last":3 for only that many
 {"do":"habit","act":"watch","what":"the render is done","shows":"Finished","then":"upload it"}  "tell me when ...". what: said once it has happened. then: only what he asked for after it, his words. Current window, or "window":2. It needs one of these conditions, here shows:
@@ -658,9 +663,6 @@ After these, end with done and no expect.'''
                 if d["do"] == "run":
                     self.begin(self.find(d.get("name")))
                 else:
-                    if d.get("job"):
-                        self.select(self.chosen_job(d))
-                        self.selected_job = d["job"]
                     if self.state["course"].get("led") and d.get("act") == "resume":
                         self.host.do("go on with job " + course.identity(self.state["course"]))
                     else:
@@ -1139,14 +1141,14 @@ After these, end with done and no expect.'''
             if not mine:
                 raise Trouble("it has rung already")
             undo.note(self.host, "timer", "what I cancelled", lambda: [self.timers.again(t) for t in mine] and None)
-            name = lambda t: f"{'' if t['what'] == 'Alarm' else t['what'] + ' '}alarm for {clock(t['at'], not when.often(t))}{self.timers.often(t)}" if t.get("kind") == "alarm" else f"reminder {t['what']}" if t.get("kind") or t["what"].startswith("to ") else "timer" if t["what"] == "Timer" else f"{t['what']} timer"
+            name = lambda t: f"{'' if t['what'] == 'Alarm' else t['what'] + ' '}alarm for {clock(t['at'], not when.often(t))}{self.timers.often(t)}" if t.get("kind") == "alarm" else f"reminder {t['what']}" if t.get("kind") or t["what"].startswith("to ") else timer_called(t["what"])
             return f"Okay, I cancelled {'the ' + name(mine[0]) if len(mine) == 1 else 'all ' + str(len(mine)) + ' of them'}."
         if step.get("cancel"):
             old = self.timers.cancel(step["cancel"], lambda t: self.host.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]),
                                      order=self.host.said)
             undo.note(self.host, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None)
             what = old["what"]
-            return "Okay, I cancelled the " + ("timer." if what == "Timer" else f"reminder {what}." if what.startswith("to ") else f"{what} timer.")
+            return "Okay, I cancelled the " + (f"reminder {what}" if what.startswith("to ") else timer_called(what)) + "."
         return self.timers.said([t for t in self.timers.all if when.matches_name(t, str(step.get("what") or ""))])
 
     def changes(self, said):
