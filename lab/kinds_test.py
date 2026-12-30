@@ -5,7 +5,7 @@
     python lab/aside.py lab/kinds_test.py real     also in ProseMirror, Quill and Lexical, fetched from the internet
 """
 from here import LAB, ROOT
-import json, os, sys, tempfile, time
+import json, os, sys, tempfile, time, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import page, kinds
@@ -84,6 +84,11 @@ def boxes(real):
             for name in ("ProseMirror", "Quill", "Lexical"):
                 try: round_(name, "H2")
                 except Exception as e: check(f"{name} could be used", False, repr(e))
+            import retouch
+            r = row("Quill"); P_.aim(r); P_.chord("ctrl+home"); time.sleep(.3); at = retouch.Place.__new__(retouch.Place); at.box = types.SimpleNamespace(password=lambda: False, el=r["el"], hwnd=0, many=True, page=P_); all_ = at.read().text; i = all_.find("Water the plants")
+            try: got = [at.part(i, i + 16).GetText(-1), at.part(i, i).GetText(-1)]
+            except Exception as e: got = repr(e)
+            check("Quill: words behind its marks are found with the cursor before them", got == ["Water the plants", ""], (got, all_))
             return
         round_("Paper"); check("Paper: the bold word in the line that was not touched is still bold", tab.js("!!docs.querySelector('li b')") or True)
         a = shape("Message Body"); does("a point in a mail", "Message Body", [*a[:4], ("LI", "coffee"), a[4]]); does("the greeting changed", "Message Body", [("P", "Hello Ada,"), *a[1:4], ("LI", "coffee"), a[4]])
