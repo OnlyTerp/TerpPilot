@@ -220,6 +220,8 @@ try:
     check("a file that has just arrived", lambda: "Fresh one" in do("find", words="fresh") and "deep.pdf" in do("find", words="deep"), 50)
     H.said, H.yes = "what do you think", False; do("find", words="fresh")
     check("rename without his order asks, and no means no", lambda: refuses(lambda: do("file", how="rename", to="New name")) and H.asked == ["Rename Fresh one.pdf to New name.pdf"] and (D / "Downloads/Fresh one.pdf").exists())
+    one = lambda said: (setattr(H, "said", said), S.around())[1]
+    S.fresh = time.time(); check("one file from before is offered when he can mean it, not for a place in a list", lambda: len(S.found) == 1 and "file from before" in one("open it") and "file from before" in one("open the file from the first mail") and "file from before" not in one("Open the first one."))
     H.asked, H.said = [], "rename that to New name"; check("rename with his order does not ask", lambda: do("file", how="rename", to="New name") is None and not H.asked and (D / "Downloads/New name.pdf").exists() and S.found[0].endswith("New name.pdf"), 100)
     H.said = "move it to my documents"; check("move", lambda: do("file", how="move", to="documents") is None and (D / "Documents/New name.pdf").exists() and not (D / "Downloads/New name.pdf").exists(), 100)
     H.said = "move it to documents/2026"; check("move into a new folder", lambda: do("file", how="move", to="documents/2026") is None and not H.asked and (D / "Documents/2026/New name.pdf").exists(), 100); check("and it is found there", lambda: "in 2026" in do("find", words="new name"), 50)
