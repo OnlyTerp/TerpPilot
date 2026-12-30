@@ -2250,6 +2250,16 @@ class Session:
             if self.piece[0] and (before is None or self.piece[1] <= before):
                 self.piece, self.owed = ("", 0.0), 0.0
 
+    def stops_held(self, before=None):
+        """A stop for a request that nothing is done for yet. The voice service passes it on a second later, stop and all, and then it must not be carried out."""
+        with self.lane:
+            text, ended = self.piece
+            self.discard_piece(before)
+            if text and not self.piece[0]:
+                self.no_head()
+                self.spend(text, ended)
+                self.handed, self.kept = words.clean(text), ""
+
     def previewing(self):
         head = getattr(self, "head", None)
         return bool(head and head.waits and head.preview)
@@ -2598,7 +2608,7 @@ class Session:
         if (not self.alone and not quoted and earlier and not rest and words.is_stop(text)
                 and not self.in_video(text, began, ended)):
             self.voice_app = None
-            self.discard_piece(began)
+            self.stops_held(began)
             return
         if words.is_goodbye(text):
             return self.log("far", text=text) if self.made_up(text) else self.goodbye(text)
@@ -4279,7 +4289,7 @@ class Session:
     def whole(self, text, ended, epoch):
         """A clear order, and nothing said since. The voice would pass it on a second from now; the hands start already."""
         with self.lane:
-            if (self.piece != (text, ended) or self.ears.talking or epoch != self.epoch or self.state != "live" or self.pending or self.active
+            if (self.piece != (text, ended) or self.ears.talking and not self.distant() or epoch != self.epoch or self.state != "live" or self.pending or self.active
                     or self.trying or self.claim or self.put_by or not self.jobs.empty() and not self.head or not self.owed or ended < self.covered or words.only_complaint(text)):
                 return                          # he went on, or the voice was faster
             if self.place(text)[1] is None:
@@ -5053,7 +5063,7 @@ class Session:
             return
         if (not self.alone and not preview and self.piece[0] and words.is_stop(text)
                 and not self.quoting(began) and not self.in_video(text) and not stale()):
-            self.discard_piece(began)
+            self.stops_held(began)
         if words.is_goodbye(text):
             return self.played(text) or self.goodbye(text)
         p = self.pending
@@ -6016,7 +6026,7 @@ class Session:
                 if live and self.alone and not self.mode:
                     self.drop_speech()          # the ears may still be reading the first phrase
                 elif live and not self.alone:
-                    self.discard_piece()
+                    self.stops_held()
                 if door.ask(self.host, "captions", "on"):
                     return door.ask(self.host, "captions", "off")
                 if self.cancel_countdown(text) or self.forgets_note(text):
