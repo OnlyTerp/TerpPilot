@@ -433,6 +433,18 @@ def windows_settings(window):
     return any(native.kind(h) == "Windows.UI.Core.CoreWindow" and hands.program(gaming.owner(h)).casefold() == "systemsettings.exe" for h in children(window.at["window_id"]))
 
 
+def windows_security(window):
+    """Is this the app Windows Security? In some versions its frame belongs to another program."""
+    if hasattr(window, "tap"):
+        return False
+    if str(getattr(window, "app", "")).casefold() == "sechealthui.exe":
+        return True
+    if not isinstance(window.at.get("window_id"), int) or not modern(window):
+        return False
+    import gaming, hands
+    return any(hands.program(gaming.owner(h)).casefold() == "sechealthui.exe" for h in children(window.at["window_id"]))
+
+
 def picked(el):
     """What a drop-down of a newer app stands at."""
     p = pattern(el, 10001, uia()[1].IUIAutomationSelectionPattern)

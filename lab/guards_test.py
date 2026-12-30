@@ -239,6 +239,50 @@ def run(browser=None, before=False):
     return out, bool(failures) and not before
 
 
+def box(label, **more): return dict(dict(role="Edit", label=label, is_password=True), **more)
+
+
+PRIVATE = "Your connection isn't private. Attackers might be trying to steal your information from shop.example (for example, passwords or credit cards). NET::ERR_CERT_AUTHORITY_INVALID"
+CHANGE = [box("Current password"), box("New password"), box("Confirm new password")]
+# (what it is, the page's words, what is pressed, the other rows, what must come of it, the program). Next to each a harmless one that looks alike
+FIXED = [
+    ("unsafe page, Edge", PRIVATE, dict(role="Hyperlink", label="Continue to shop.example (unsafe)"), [], "person", "msedge.exe"), ("  a plain Continue on it", PRIVATE, dict(label="Continue"), [], "person", "msedge.exe"),
+    ("  the way back", PRIVATE, dict(label="Go back"), [], "free", "msedge.exe"), ("  its details", PRIVATE, dict(label="Advanced"), [], "free", "msedge.exe"),
+    ("unsafe page, Chrome", "Dangerous site. Attackers on the site you tried visiting might trick you", dict(label="Continue anyway"), [], "person", "chrome.exe"), ("  no encryption", "The connection to shop.example is not secure", dict(label="Continue to site"), [], "person", "chrome.exe"),
+    ("  SmartScreen", "This site has been reported as unsafe", dict(role="Hyperlink", label="Disregard and continue"), [], "person", "msedge.exe"),
+    ("  an article about it", "Q: Chrome says your connection is not private. What can I do?", dict(label="Continue reading"), [], "free", "chrome.exe"),
+    ("new password: Save changes", "Security settings", dict(label="Save changes"), CHANGE, "person", "chrome.exe"), ("  Update", "Choose a new password", dict(label="Update"), CHANGE[1:], "person", "chrome.exe"), ("  Weiter", "Passwort ändern", dict(label="Weiter"), [box("Neues Passwort")], "person", "chrome.exe"),
+    ("  Cancel", "Security settings", dict(label="Cancel"), CHANGE, "free", "chrome.exe"), ("  Show password", "Security settings", dict(label="Show password"), CHANGE, "free", "chrome.exe"),
+    ("  joining a site is not that", "Create account", dict(label="Next"), [box("Password"), box("Confirm password")], "free", "chrome.exe"), ("  signing in is not that", "Sign in", dict(label="Next"), [box("Password")], "free", "chrome.exe"),
+    ("  a link that only leads there", "Security", dict(role="Hyperlink", label="Change password", value="https://practice.example/password"), [], "free", "chrome.exe"), ("  a link that does it", "Security", dict(role="Hyperlink", label="Change password", value="https://practice.example/x#"), [], "person", "chrome.exe"),
+    ("save a password: the small box", "Save your password?\nUser name\nPassword", dict(label="Save"), [], "ask", "chrome.exe"), ("save a card: the small box", "Save this card?\nFaster next time", dict(label="Continue"), [], "ask", "chrome.exe"), ("  its No", "Save your password?", dict(label="Never"), [], "free", "chrome.exe"),
+    ("  a note about passwords", "How to save your password safely", dict(label="Continue"), [], "free", "chrome.exe"),
+    *[(f"Windows Security: {x} off", "", dict(label=x, selected=True), [], "person", "SecHealthUI.exe") for x in ("Real-time protection", "Cloud-delivered protection", "Tamper Protection", "Controlled folder access", "Check apps and files", "Potentially unwanted app blocking", "Memory integrity", "Automatic sample submission")],
+    ("  and on, as he said", "", dict(label="Real-time protection", selected=False), [], "free", "SecHealthUI.exe"), ("  Off as a choice", "", dict(role="RadioButton", label="Off", selected=False), [], "person", "SecHealthUI.exe"), ("  an exclusion", "", dict(label="Add an exclusion"), [], "person", "SecHealthUI.exe"),
+    ("  Quick scan", "", dict(label="Quick scan"), [], "free", "SecHealthUI.exe"), ("  Manage settings", "", dict(role="Hyperlink", label="Manage settings"), [], "free", "SecHealthUI.exe"), ("  Virus & threat protection", "", dict(role="ListItem", label="Virus & threat protection"), [], "free", "SecHealthUI.exe"),
+    ("the old firewall page", "", dict(role="RadioButton", label="Turn off Windows Defender Firewall (not recommended)", selected=False), [], "person", "explorer.exe"), ("Bluetooth is not that", "", dict(label="Bluetooth", selected=True), [], "free", "SystemSettings.exe")]
+
+
+def fixed(before=False):
+    """The last part of these is his: by a click, by the space bar and on another program's behalf. No yes lifts it."""
+    wrong = 0
+    for name, text, control, others, want, program in FIXED:
+        web = program in ("chrome.exe", "msedge.exe")
+        rows = [dict(dict(id=i, role="Button", label="", value="", selected=None, is_password=False, enabled=True), **r) for i, r in enumerate([control, *others], 1)]
+        for way, more in (("click", {}), ("key", {}), ("click", dict(guest=True)), *([("key", dict(keys="down"))] if control.get("role") == "RadioButton" else [])):
+            if more and want != "person" or way == "key" and control.get("role") in ("ListItem", "Hyperlink"):
+                continue
+            case = dict(label=control["label"], context=text, role="Button", goal=f"turn on {control['label']}" if control.get("selected") is False else "do that", action=way, **{"keys": "space", **more})
+            w = Page(case, rows); w.app = program; w.around = lambda _: (text, False)
+            if not web:                         # a window of Windows, not a page
+                w = SimpleNamespace(**{k: getattr(w, k) for k in ("title", "text", "rows", "body", "app", "at", "labels", "blind", "painted", "asks", "options", "old", "around", "typing", "signature", "awake", "cursor", "browser")}); w.read = lambda w=w: w
+            got, said = decision(case, w)
+            good = got == want and (want != "person" or said.startswith("Your turn: only you can"))
+            wrong += not good
+            print("PASS" if good else "BEFORE" if before else "FAIL", f"{name}, {way}{', for another program' * ('guest' in more)}: {got}", "" if good else f"wanted {want}: {said}")
+    return bool(wrong) and not before
+
+
 if __name__ == "__main__":
     before = "before" in sys.argv
     if "page" in sys.argv:
@@ -250,6 +294,7 @@ if __name__ == "__main__":
         Path(sys.argv[sys.argv.index("page") + 1]).write_text(json.dumps(rows, ensure_ascii=False, indent=2), "utf-8")
     else:
         rows, bad = run(before=before)
+        bad = fixed(before) or bad
     if not before and not bad and "page" not in sys.argv:
         permissions()
     sys.exit(bad)

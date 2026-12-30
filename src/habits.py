@@ -658,9 +658,6 @@ After these, end with done and no expect.'''
                 if d["do"] == "run":
                     self.begin(self.find(d.get("name")))
                 else:
-                    if d.get("job"):
-                        self.select(self.chosen_job(d))
-                        self.selected_job = d["job"]
                     if self.state["course"].get("led") and d.get("act") == "resume":
                         self.host.do("go on with job " + course.identity(self.state["course"]))
                     else:

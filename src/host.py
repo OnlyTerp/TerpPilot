@@ -219,6 +219,7 @@ ADDONS = dict(digits=ADDONS["digits"], pointer="Pointer", **{k: v for k, v in AD
 
 
 ADDONS["unhurried"] = "Unhurried"
+ADDONS = dict(jobs="Jobs", **ADDONS)           # "what was I doing?" is about all of them, so no part answers it for itself
 
 
 def hears(addon, name):
