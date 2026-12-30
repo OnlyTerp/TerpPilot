@@ -138,6 +138,8 @@ def install(folder, previous, test):
     def path(value):
         if value is None or isinstance(value, int):
             return
+        if os.name != 'nt' and os.fsdecode(value) == 'data':          # Linux' rmtree opens the parts of a folder by their bare names
+            return
         p = normal(value)
         if os.fsdecode(value).lower().replace('/', '\\').startswith(('\\\\.\\pipe\\', '\\\\?\\pipe\\')) or p == data or p.startswith(data + os.sep):
             stop(value)
