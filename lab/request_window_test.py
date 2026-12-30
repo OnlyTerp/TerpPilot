@@ -96,6 +96,37 @@ class RequestWindow(unittest.TestCase):
         result = self.submit()
         self.assertEqual((self.first.did, self.other.did), (['Adjust'], []), result)
 
+    def test_spoken_question_on_the_bare_desktop_has_no_closed_window(self):
+        s = self.s
+        s.habit = app.turns.Habit()
+        s.desktop.front = 42
+        s.desktop.current = lambda: None
+        self.enterContext(patch.object(app.went, "bare", lambda hwnd: hwnd == 42))
+        self.enterContext(patch.object(app, "window_owner", lambda hwnd: 9))
+        self.enterContext(patch.object(pilot, "owner", lambda hwnd: 9))
+        s.terppilot.brain.plan = lambda prompt: [dict(do="answer", say="It bends light.")]
+        result = self.submit("Explain refraction in one sentence.", spoken=True)
+        self.assertIn("bends light", result["say"], s.records)
+        self.assertEqual(self.first.did + self.other.did, [])
+
+    def test_explicit_system_volume_needs_no_window(self):
+        changes = []
+        self.enterContext(patch.object(app.pc, "volume", return_value=(40, False)))
+        self.s.terppilot.services["pc"] = lambda step, page: changes.append((step["act"], step.get("to"), step.get("of")))
+        self.leave()
+        result = self.submit("Set the system volume to 25 percent")
+        self.assertEqual(changes, [("volume", 25, "pc")], result)
+        self.assertEqual(self.first.did + self.other.did, [])
+        self.assertFalse(self.s.terppilot.brain.prompts)
+
+    def test_lost_video_mute_does_not_mute_the_pc(self):
+        self.enterContext(patch.object(app.pc, "volume", return_value=(40, False)))
+        changes = []
+        self.s.terppilot.services["pc"] = lambda step, page: changes.append(step)
+        self.leave()
+        self.closed(text="Mute the video")
+        self.assertEqual(changes, [])
+
     def test_time_needs_no_window(self):
         import narrate
         s = self.s

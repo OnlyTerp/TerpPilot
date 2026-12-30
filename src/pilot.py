@@ -6867,7 +6867,9 @@ class TerpPilot:
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
             if independent and hit and hit.kind not in ("app", "app on", "go", "search", "timer"):
-                return None
+                # Only an explicit system sound command survives the loss of a possible player.
+                if not (hit.kind == "pc" and isinstance(hit.value, dict) and hit.value.get("of") == "pc" and hit.value["act"] in pc.SOUND):
+                    return None
             if hit and hit.kind == "list":      # further up or down in one of the app's lists
                 row = page.find(hit.value, self.check, 2.5, True)
                 hit = row and reflex.Reflex("click", row, row["label"])

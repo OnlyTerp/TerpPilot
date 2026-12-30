@@ -44,6 +44,7 @@ OTHERS = re.compile(rf"{SHUT} (?:(?:all|any|every)(?: of)? )?(?:(?:the|my|those)
 ONLY = re.compile(r"(?:only|just) (?:keep|leave) this(?: one)? tab(?: open)?|(?:keep|leave) (?:only|just) this(?: one)? tab(?: open)?")
 BUT = re.compile(rf"{SHUT} (?P<what>all(?: of)?(?: (?:the|my))? {KIND}tabs|(?:the|my) {KIND}tabs|every(?: single)? {KIND}tab|{KIND}tabs|everything|all)(?:{EXCEPT}| (?:that|which) (?:isn't|is not|aren't|are not) (?P<not>.+))")
 SIDE = re.compile(rf"{SHUT} (?:everything|{ALLOF}(?:other )?{KIND}tabs?)(?: (?:that|which) are)? (?:(?:to|on) (?:the |its |my )?(?P<a>right|left)(?: side)?|(?P<b>right|left|below|above|under|after|before))(?P<of>(?: of)? (?:this|the current|my)(?: one| {KIND}tab)(?: here)?)?")
+DOUBLE = re.compile(r"(?:duplicated?|doubled?|repeated|identical)")
 TWICE = re.compile(rf"{SHUT} {ALLOF}(?:duplicate|duplicated|double|doubled|repeated|identical) {KIND}tabs?|{SHUT} {ALLOF}{KIND}tabs? (?:(?:that|which) (?:are|is) )?(?:duplicates|duplicated|doubled|(?:open )?(?:twice|more than once)|(?:i have|i've got) (?:open )?twice)|"
                    r"(?:de ?dupe|deduplicate) (?:the |my |all my )?(?:open )?tabs")
 NAMED = re.compile(rf"{SHUT} (?P<all>(?:(?:all|both|every|any|each)(?: single)?(?: of)? )?)(?:(?:the|my|these|those) )?(?P<name>.+?) (?P<tab>tabs?){LEFT_OUT}")
@@ -115,7 +116,7 @@ def asked(text):
     said, wide = HERE.sub("", said), wide or {}
     if m := MANY.fullmatch(said) or WHICH.fullmatch(said):
         names = names_in(m["name"]) if m["name"] else []
-        return None if names is None or "this" in names else dict(do="tabs", act="count" if m.re is MANY else "list", **(dict(which=names) if names else {}), **wide)
+        return None if names is None or "this" in names or m["name"] and DOUBLE.fullmatch(m["name"]) else dict(do="tabs", act="count" if m.re is MANY else "list", **(dict(which=names) if names else {}), **wide)
     if AGAIN.fullmatch(said):
         return dict(do="tabs", act="open again", more=True)
     if BATCH.fullmatch(said):

@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- More ways to ask for the next tab, volume, playback, screen brightness and Windows settings. Say “turn that up”, “kill this tab” or “jump to two minutes and thirty seconds”.
 - **Play that.** What you ask it to play now plays at once, without waiting for your AI, which could refuse. "It" is the one TerpPilot has just named, or else the first real result: no advert, no Short. A name or a place in the list works too, on YouTube, YouTube Music, SoundCloud, Twitch, Dailymotion and pages with videos. If a site does not let it play, it says so. "Loop this" and "put on something else" work as well. Open a page of YouTube results. Try this: "Yeah, play that."
 - **Look at several windows at once.** Try this: "Compare the prices in these three shops." Name the shops you want it to look at. The bar shows their names and a pointer appears briefly in each window. Say "Stop" to stop them all.
 - **Search several windows at once.** Try this: "Search North Books and City Library for Atlas and tell me what each found." If a page asks you to sign in, the search stops there and the others carry on.
@@ -17,6 +18,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A stop with a swear word in it is a stop: "stop that shit", "cut that out", "stop fucking everything", "knock that off", "hands off my mouse". Before, these went to your AI as a new request while the job went on. Try this while it works: "Quit that shit."
+- "Play the second video later", "play that when I say so" and "play this on my phone" no longer look for something to play right away. "Watch my sessions" or "watch the download" looks for no video, and "play the second one, not the first" plays the second one. Try this on a page of videos.
+- A task for another agent that ends in "later" or "when I say so" is no longer sent at once. It says that it can only pass it on now. Try this: "Hey Hermes, draft a test plan later."
+- "Which tab is showing the invoice?" and "which tab is noisy?" find that tab. "Scroll to the top later" no longer looks for the word "later" on the page. Try this with a few tabs open.
 - Try this: "Sort my pictures by month." Only photos are sorted, not everything in Pictures. A request to move a file to Downloads no longer waits for a download. Clicking a button called Delete no longer presses the Delete key when the button is missing.
 - Close a window while TerpPilot is thinking about your request and it leaves the window behind it alone. It used to try the same request there instead.
 - Ask it to change grey to orange in this document and it writes only orange. It used to put the words “in this document” into your text as well.

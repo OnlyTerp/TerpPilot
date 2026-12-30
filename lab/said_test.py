@@ -668,6 +668,50 @@ def conversational(s):
         check(text, reflex.plain(text) == text, reflex.plain(text))
 
 
+def guarded_controls(s):
+    # A destination is not permission to open a new homepage instead of going back.
+    for text in ("go back to Google", "go back to the YouTube page", "scroll to the topic", "look for updates"):
+        did, _, _ = say(s, text, key("Refresh the page."))
+        check(text, not did, STEP)
+
+
+def everyday_controls(s):
+    for documented, variants in (
+        ("Close this tab.", "kill this tab|close this shitty tab|x out this tab|close the active tab|close the tab I'm on"),
+        ("Next tab.", "move to the next tab|one tab to the right|next browser tab"),
+        ("Go to the Twitter tab.", "jump to the Twitter tab|back to the Twitter tab"),
+        ("Refresh the page.", "reload the current page"),
+        ("Volume up.", "turn that shit up|turn that s**t up"),
+        ("Volume up ten.", "bump the volume up ten|crank it up ten|turn it up another ten"),
+        ("Volume to thirty.", "make the volume thirty|set that volume to thirty"),
+        ("Turn it down a bit.", "bring it down a little bit|lower it a bit"),
+        ("Pause.", "pause that shit"), ("Resume.", "resume that shit|keep the video playing"),
+        ("Jump to 2:30.", "jump to the 2:30 mark|jump to two minutes and thirty seconds"),
+        ("Start it over.", "start that shit over"), ("Skip the ad.", "skip the damn ad"),
+        ("Set the brightness to 40.", "change brightness to forty|dim the screen to 40"),
+        ("Turn Spotify down.", "lower Spotify a bit|make Spotify quieter"),
+        ("Dark mode.", "put Windows in dark mode"),
+        ("Open the Bluetooth settings.", "open the settings for Bluetooth"),
+        ("Take a screenshot of this window.", "capture this window|take a screen grab of the active window"),
+        ("What did I copy?", "tell me what I copied|what's on my clipboard"),
+        ("Paste the one before that.", "paste the previous one"),
+        ("My printer is offline.", "my printer says offline"),
+        ("My Wi-Fi keeps dropping.", "my wifi keeps going out"),
+        ("Why is my PC so slow?", "my PC is slow as hell"),
+        ("What needs updating?", "what apps need updating"),
+        ("What makes that noise?", "what's causing that noise"),
+        ("Is that download done?", "is it done downloading"),
+    ):
+        say(s, documented, key(documented))
+        expected = STEP.copy()
+        for text in variants.split("|"):
+            _, asked, _ = say(s, text, key(documented))
+            check(text, expected and not asked and STEP == expected, (STEP, expected))
+    for text in ("kill this tab later", "don't kill this tab", "kill all the tabs", "kill the browser", "kill this tab without saving", "shut down my shit", "turn that shit up tomorrow", "turn that shit up on my phone", "send that shit", "delete that shit"):
+        did, _, _ = say(s, text)
+        check(text, not did, STEP)
+
+
 def main():
     every = {k: v for k, v in quotes(documents()).items() if k not in QUOTES}
     known = json.loads(KNOWN.read_text("utf-8")) if KNOWN.is_file() else {}
@@ -683,6 +727,8 @@ def main():
               and any(m.get("status") == "fail" and m.get("text") == unavailable for m in saw), saw)
     destinations(s)
     conversational(s)
+    guarded_controls(s)
+    everyday_controls(s)
     came, thought = tries(s, every)
     web = sum(route == "web search" for route in came.values())
     print(f"      {len(every)} sentences in {time.time() - start:.1f} s: {len(came) - len(thought)} without the planner (including {web} direct to a web model), {len(thought)} for the planner")
