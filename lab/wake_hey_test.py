@@ -84,5 +84,48 @@ class Hey(agent_wake_test.Proof):
         self.assertLessEqual(len(self.looks), 2)
 
 
+class Written(unittest.TestCase):
+    """The phrase was said and the model wrote a word that it knows, or a name that sounds like it was said. What small.en gave for recordings: how likely "Hey Terp" and
+    the written words are for the sound, and what each of them is worth without any."""
+    WAS = (("Hater, compare this price", "Hater,", -8.6, -1.7, -27.9, -19.8), ("Hater, rename this file.", "Hater,", -14.8, -2.9, -27.8, -19.7), ("Ater, write down.", "Ater,", -13.0, -3.1, -27.8, -22.3),
+           ("Hey, Kurt, send the invoice.", "Hey, Kurt,", -10.2, -2.6, -27.8, -21.3), ("Okay, turn the volume down.", "Okay, turn", -7.9, -1.5, -25.8, -13.5))
+    WAS_NOT = (("Hey Trip, play dead!", "Hey Trip,", -9.4, -2.1, -27.8, -24.0), ("Hey Turk, set up the tent.", "Hey Turk,", -9.6, -.8, -27.8, -23.7), ("Hey there, long time no see.", "Hey there,", -15.7, -1.1, -27.8, -13.4),
+               ("Hey Kurt, send the invoice to Karen", "Hey Kurt,", -15.2, -.8, -27.8, -21.4), ("Haters are going to hate.", "Haters", -24.7, -.8, -25.8, -16.9))
+
+    def hears(self, text, heard, fits, beside, silent, silent_heard):
+        import re
+        import likely
+        p = wake.Phrase.__new__(wake.Phrase)
+        p.model, p.phrase, p.wide, p.names, p.starts = SimpleNamespace(many=False), "Hey Terp", 3000, likely.Sounds(["Hey Terp"]), likely.Sounds(["Hey"])
+        bare = lambda t: re.sub(r"\W+", " ", t).strip()
+        p.writes, p.named = lambda *a: ("sound", text), lambda *a: ""
+        p.weigh = lambda taken, t: fits if bare(t) == "Hey Terp" else beside if bare(t) == bare(heard) else -40
+        p.silent = lambda t: silent if bare(t) == "Hey Terp" else silent_heard
+        return p.hears(np.zeros(16000, np.float32))
+
+    def test_his_phrase_written_as_another_word(self):
+        for row in self.WAS:
+            with self.subTest(row[0]):
+                self.assertTrue(self.hears(*row))
+
+    def test_another_name_that_was_said(self):
+        for row in self.WAS_NOT:
+            with self.subTest(row[0]):
+                self.assertFalse(self.hears(*row))
+
+    def test_what_he_wants_is_read_behind_the_phrase(self):
+        """"Hey, Kurt, send the invoice" is what the model writes once more when it reads all of it."""
+        w = wake.Wake.__new__(wake.Wake); w.s = SimpleNamespace(ears=SimpleNamespace(model=None), names=None); w.fresh()
+        w.mode, w.first, w.called, w.kept, w.still = "said", True, "Hey Terp", [np.zeros(wake.FRAME, np.float32)] * 60, [False] * 60
+        asked = []; w.judge = SimpleNamespace(rest=lambda sound: asked.append(1) or "Hey Terp, send the invoice.")
+        read, wake.ears.read = wake.ears.read, lambda *a, **k: said
+        try:
+            for said, want, times in (("Hey, Kurt, send the invoice.", "Hey Terp, send the invoice.", 1), ("", "Hey Terp, send the invoice.", 1), ("Hey Turb, send it.", "Hey Turb, send it.", 0), ("Hater, send it.", "Hater, send it.", 0)):
+                with self.subTest(said):
+                    asked.clear(); self.assertEqual((w.heard(), len(asked)), (want, times))
+        finally:
+            wake.ears.read = read
+
+
 if __name__ == "__main__":
-    unittest.main(defaultTest=["Hey." + x for x in vars(Hey) if x.startswith("test_")])
+    unittest.main(defaultTest=["Hey." + x for x in vars(Hey) if x.startswith("test_")] + ["Written"])

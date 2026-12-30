@@ -16,6 +16,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - When you write in one browser window, a press in another window of the same browser no longer takes your keyboard along. Try this with two browser windows: ask for something in one, and go on writing in the other.
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back".
 - You can stop to think behind the start phrase as you can in a call: what you add is part of the same request, even when the first half sounded finished. Try this: "Hey Terp, look up the price ... of a new microphone."
+- "Hey Terp" is heard more often from across the room and over a game or music. It was often written down as another word, such as "Hater", and then nothing happened.
 
 ### Known gaps
 

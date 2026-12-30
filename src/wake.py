@@ -37,6 +37,13 @@ PATIENCE = 8            # seconds he has to go on after the phrase, if no call c
 SHARE = .015            # of the whole processor, at most, for looking at what is said while a television is on
 FITS = -6.8             # how much less likely than the first words the phrase may be, as a logarithm. "Hey the user" came out at -6.1 or better, but for one voice that swallows it, and "Hey Trip" at -7.6
 
+# "Hater, compare this price" and "Hey, Kurt, send the invoice" were his phrase as well: the model would rather write a word that it knows. So what each of them would weigh without
+# any sound is taken off, and only the sound is left. Of the phrase itself that was 12 to 27, in a quiet room, across it, and in a game or music, and beside the written words -1 at worst: a name that was really said, "Hey Trip", is
+# 2 to 9 better than the phrase. One word in the place of the whole phrase is less likely to be what he said, and may be better by 4
+SOUNDS, BESIDE, BESIDE_ONE, LEAST = 10.5, -2, -5, -12.5
+ALONE_FRAMES = 42       # frames of voice, with the start of the breath, that the phrase alone takes at most
+ALIKE_SOUND = .7        # how far the written words may be from the phrase, by the letters, for that to be asked
+
 # An app's name after "Hey" is often written down wrong: "Hey homies", "8, use T3 code". So the model is also asked how well the address itself fits the sound, beside the words it
 # wrote for the same moment, as a logarithm. In six hours of meetings, reading, videos and noise nothing came above -12, and nothing above -14 for T3 Code. What sounds alike gets far more, see ALIKE
 SURE = dict(hermes=-8, omp=-9, t3=-11.5)
@@ -100,6 +107,12 @@ def clear_source(monitor, began, ended):
 ALONE = re.compile(r"(?i)\W*(?:please )?(?:open|launch|open up|show me)\W*")
 
 
+def begins(text, phrase):
+    """Do the written words begin with something like his phrase?"""
+    one, said = likely.Sounds([phrase]), text.split()
+    return any(one.near(likely.sound(" ".join(said[:k])))[0] <= .45 for k in range(1, min(len(said), len(phrase.split()) + 2) + 1))
+
+
 def behind(text, phrase):
     """What he said after the phrase, however the model wrote the phrase down."""
     one, said = likely.Sounds([phrase]), text.split()
@@ -127,6 +140,7 @@ class Phrase:
         self.others = [("", x, likely.Sounds([x])) for x in (phrase, *ALIKE)]
         self.address, self.head, self.lead, self.again = "", "", -99.0, False       # the app that was named, how, how sure that is (0: the model wrote it down by itself), and whether a bit more sound would tell
         self.alone = False                      # was it only the name
+        self.expects, self.nothing = {}, None   # see silent()
         self.model, self.phrase, self.names, said = model, phrase, likely.Sounds([phrase]), phrase.split()
         self.starts = likely.Sounds([" ".join(said[:k]) for k in range(1, len(said))])
         self.code = tongue.code
@@ -134,6 +148,10 @@ class Phrase:
         self.start = self.tokens.sot_sequence + [self.tokens.no_timestamps]
         self.slow = model.model.device == "cpu"
         self.wide = 1000 if self.slow else 3000         # without a graphics card it gets ten seconds instead of the usual thirty: a third of the work, and the first words are the same. With five a short "Hey OMP" is often lost
+
+    def warm(self):
+        """Everything that only the first look has to wait for, two seconds without a graphics card: now, while nobody has said anything."""
+        self.silent(self.phrase)
 
     def hears(self, sound):
         """True, False, or None: that may be the start of it, and he paused. "Pilot, wake up" is said like that."""
@@ -154,10 +172,27 @@ class Phrase:
         far, n = min(((float(self.names.near(likely.sound(" ".join(said[:k])))[0]), k) for k in range(1, min(len(said), len(self.phrase.split()) + 1) + 1)), default=(1, 0))
         if n == len(said) < len(self.phrase.split()) and self.starts.near(likely.sound(" ".join(said))).min() < min(.45, far):       # "Pilot, wakeup" is two words and yet all of it
             return None
-        if far > .45:
+        if far > ALIKE_SOUND or not n:
             return False
         heard = " ".join(said[:n])                      # it sounds alike. How well does the phrase itself fit the sound, beside these words?
-        return self.weigh(taken, self.phrase + re.search(r"\W*$", heard)[0]) - self.weigh(taken, heard) > FITS
+        own = self.phrase + re.search(r"\W*$", heard)[0]
+        fits, beside = self.weigh(taken, own), self.weigh(taken, heard)
+        if far <= .45 and fits - beside > FITS:
+            return True
+        if fits - beside < LEAST or (sounds := fits - self.silent(own)) < SOUNDS:
+            return False
+        return sounds - beside + self.silent(heard) > (BESIDE if n > 1 else BESIDE_ONE)
+
+    def silent(self, text):
+        """How likely the model thinks these words are at the start of a sentence, whatever it hears."""
+        if (text, self.wide) not in self.expects:
+            if len(self.expects) > 300:
+                self.expects.clear()
+            if self.nothing is None or self.nothing[0] != self.wide:
+                from faster_whisper.audio import pad_or_trim
+                self.nothing = self.wide, self.model.encode(pad_or_trim(self.model.feature_extractor(HISS[:2 * RATE])[:, :-1], self.wide))
+            self.expects[text, self.wide] = self.weigh(self.nothing[1], text)
+        return self.expects[text, self.wide]
 
     def writes(self, sound, wide):
         """What the model takes in of the sound, and its first words."""
@@ -212,18 +247,27 @@ class Phrase:
             if not found or lead <= SURE[found]:
                 return ""
             self.head, self.lead = head, lead
+        said = self.reads(sound, self.head)
+        return said if addressed.wake_target(said) else ""
+
+    def reads(self, sound, head):
+        """The words, when it is known that they begin with these."""
         short = getattr(self.model, "short", None)
         if short:
             short.on = True
         try:
-            got = list(self.model.transcribe(sound, language="en", beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0, prefix=self.head if "use" in self.head else self.head + ",")[0])
+            got = list(self.model.transcribe(sound, language=tongue.code if getattr(self.model, "many", False) else "en", beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0, prefix=head if "use" in head else head + ",")[0])
         finally:
             if short:
                 short.on = False
         if not got or min(p.avg_logprob for p in got) < ears.MIN_LOGPROB:
             return ""
-        said = ears.clean(ears.unlooped(" ".join(p.text.strip() for p in got), len(sound) / RATE))
-        return said if addressed.wake_target(said) else ""
+        return ears.clean(ears.unlooped(" ".join(p.text.strip() for p in got), len(sound) / RATE))
+
+    def rest(self, sound):
+        """All of it, read behind his phrase, for when the model wrote something else in its place."""
+        got = self.reads(sound, self.phrase)
+        return got if begins(got, self.phrase) else ""
 
     def weigh(self, taken, text):
         return self.weighs(taken, [text], self.wide)[0]
@@ -409,6 +453,8 @@ class Wake:
             if self.s.ears.model and not ears.own(self.s.ears.model):
                 self.s.push(t="note", text="The start phrase needs a speech model on this PC, and there is none")
                 self.look()  # Loading local speech marked this model unavailable.
+            elif model := ears.own(self.s.ears.model):
+                self.asked_of(model).warm()
             return
         if x == "press":
             return self.fresh()
@@ -585,14 +631,17 @@ class Wake:
         self.spare, self.looked = min(1.0, self.spare + SHARE * (now - self.looked)), now
         return self.spare > 0 or bool(self.levels) and ears.usual(self.levels) > 1.5 * self.usual
 
+    def asked_of(self, model):
+        judge = self.judge
+        if not judge or judge.model is not model or (judge.phrase, judge.code) != (self.told, tongue.code):
+            judge = self.judge = Phrase(model, self.told)
+        return judge
+
     def hears(self, sound):
         model, start = ears.own(self.s.ears.model), time.process_time()
         if not model:
             return False
-        judge = self.judge
-        if not judge or judge.model is not model or (judge.phrase, judge.code) != (self.told, tongue.code):
-            judge = self.judge = Phrase(model, self.told)
-        yes = judge.hears(sound)
+        yes = self.asked_of(model).hears(sound)
         self.spare = max(-.5, self.spare - (time.process_time() - start) / (os.cpu_count() or 4))      # one slow look on a busy PC does not make it deaf for minutes
         return yes
 
@@ -653,6 +702,8 @@ class Wake:
             return addressed.HEADS[self.address][0]             # nothing came behind it yet
         text = "" if calling and 0 > self.judge.lead > PLAIN else ears.read(self.s.ears.model, sound, self.s.names)        # the name was written down as something else before, and will be again
         if not calling:
+            if self.mode == "said" and self.first and not self.address and not self.parts and (not begins(text, self.called) if text else voiced > ALONE_FRAMES):
+                text = self.judge.rest(sound) or text       # "Hey, Kurt, send the invoice": the sound was his phrase, and only what is behind it is what he wants. Or it was too unsure of all of it
             return text
         if not addressed.wake_target(text) and addressed.wake_target(loose := addressed.loosely(text)) == self.address:
             text = loose
