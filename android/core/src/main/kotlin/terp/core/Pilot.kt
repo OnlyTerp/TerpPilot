@@ -322,6 +322,11 @@ class Pilot(
                     return localResult()
                 }
             }
+            if (MemoryRequests.refuses(goal)) throw Trouble(Line(Line.Key.RULED_OUT_SAVE))
+            MemoryRequests.read(goal)?.let {
+                act(it)
+                return localResult()
+            }
             Shade.answer(goal, phone, closed, says)?.let {
                 englishSay = ""
                 return it.copy(ms = now() - began)
@@ -648,7 +653,7 @@ class Pilot(
             val s = w.screen
             val context = known.joinToString("\n")
             if (s == null) {
-                if (usedModel) throw Trouble(Line(Line.Key.OPEN_READABLE_SCREEN))
+                if (usedModel || step.act == "remember") throw Trouble(Line(Line.Key.OPEN_READABLE_SCREEN))
                 if (step.act == "go") return@runInterruptible Gate.addressPrompt(step.need("url"), spoken(step), context)?.let { Question(it) }
                 return@runInterruptible (Gate.gravePrompt(step) ?: ReflexApps.questionPrompt(step))?.let { Question(it) }
             }
