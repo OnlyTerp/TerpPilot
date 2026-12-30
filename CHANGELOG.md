@@ -26,8 +26,11 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - When a page marks its main list, asking which item has the most reviews no longer counts the suggestions beside it.
 - "Stop talking" turns quiet mode on again and "stop listening" ends the conversation. Both were taken for a stop and answered with "No matching TerpPilot work is running". A job that runs goes on. Try this: "Stop talking", and then "You can talk again."
 - "Play the one that's by Miles Davis" and "play Miles Davis Spotify" no longer search for all of these words. "Which tab is the invoice on?" finds the tab, and "you can talk to Sam now" no longer ends quiet mode. Try this in quiet mode: "You can talk to me again."
-- If your AI has no web search, a public market quote can open in your browser instead. Try this: "What's the price of gold today?"
+- If your AI has no web search, a public market quote or currency conversion can open in your browser instead. Try this: "What's the price of gold today?"
 - When you ask for one field or tick, TerpPilot looks at it again even if your AI forgot to check. Try this: "Set Quantity to 3."
+- A map drawn beside a form no longer stops TerpPilot choosing a travel mode. Try this in Directions: "Choose walking."
+- Editing an open document leaves it unsaved unless you ask to save. After a save, “Undo that” can still restore the text in the editor without changing the file on disk. Try this: “Fix the spelling in this note.”
+- In File Explorer, “Make a folder in here called Old Clips” creates and selects it without asking to send the name. “Undo that” removes the new folder only if it is still empty.
 - After reading or scrolling a page, "show more" keeps scrolling on that page. Try this: "Scroll down", then "More."
 - A site's search dialog no longer needs a yes just to look up your words. A message or a form with other details still does. Try this: "Search this site for spare parts."
 - Timers, alarms, reminders, sums, the weather, the clock, quiet mode and your agents understand many more ways of asking, slang and swearing included, at once and without your AI. Try this: "Gimme a ten minute timer for the pasta", "Don't let me forget to call Sam in half an hour", "What the hell is 15 percent of 80?" or "Get the timer going again."

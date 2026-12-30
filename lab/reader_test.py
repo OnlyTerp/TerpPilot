@@ -90,6 +90,20 @@ def plain():
         check(f"{question} reads this page, without going out to search", lambda: (S.quick(reflex.plain(question), web) or {}).get("do") == "page")
     for question in ("Compare these two documents", "is this a rug for my kitchen", "compare these two coins then buy one", "open the ATH chart"):
         check(f"{question} isn't just a market question", lambda: S.quick(reflex.plain(question), web) is None)
+    def audience(question, listings, hasty=False):
+        listing = types.SimpleNamespace(tap=None, hasty=hasty, steady=lambda: types.SimpleNamespace(doc=object()))
+        with patch.object(reader.page, "main_part", return_value=object()), patch.object(reader, "whole", return_value=listings):
+            return S.quick(reflex.plain(question), listing)
+    shows = "Morning news\n800 viewers\nThe lake\n1.7K viewers"
+    check("a live audience question goes to the page reader",
+          lambda: audience("whats everyone watching the most rn", shows) == dict(do="page", ask="whats everyone watching the most rn"))
+    check("a list with listener counts can answer the same question for music",
+          lambda: audience("What are people listening to the most?", shows.replace("viewers", "listeners")))
+    for question, listings in (("what is everybody watching most", "Our vacation"), ("what are people watching most", "Only one\n600 viewers"),
+                               ("who is everyone watching most then open it", shows), ("what are people watching most in the sidebar", shows),
+                               ("what are people watching most", shows.replace("viewers", "listeners"))):
+        check(f"leave {question} for the planner on {listings!r}", lambda: not audience(question, listings))
+    check("no page reading for unfinished speech", lambda: not audience("what are people watching most", shows, hasty=True))
     def drawdown():
         page = reader.Read("Example coin", "24h change 8.12%\nAll-Time High\n$3.49 84.2%\nAll-Time Low\n$0.13 324.1%")
         with patch.object(S, "read", return_value=page):
