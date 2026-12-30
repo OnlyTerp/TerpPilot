@@ -332,7 +332,7 @@ def idle(pc):
     """He starts it and says nothing. The longest it can get without him, in real time."""
     card = Card(pc); card.until("ready", most=20); card.press("go"); began = time.monotonic()
     s = card.until("done", most=rr.MOST + 5); took = time.monotonic() - began; out = card.result()
-    bad = [s["say"]] * (s["say"] != "0 of 8 worked") + ["longer than twelve minutes"] * (took > rr.MOST) + [r for r in out["steps"] if r["how"] == "right"]
+    bad = [s["say"]] * (s["say"] != "0 of 8 worked") + ["longer than twelve minutes"] * (took > rr.MOST) + [r for r in out["steps"] if r["how"] in ("right", "wrong")]
     card.press("close"); card.out(); check("nobody says anything", bad + card.settled(), f"{took:.0f} s of at most {rr.MOST}, {[(r['id'], r['how'], r['seconds']) for r in out['steps']]}")
 
 

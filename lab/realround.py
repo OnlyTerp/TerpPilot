@@ -535,13 +535,13 @@ class Mail(App):
         return 0
 
     def begin(self, step):
-        pass
+        self.was = written(self.h, self.r.mark)         # an empty box answers with its own name, and his signature may stand in it
 
     def look(self, step):
         text = written(self.h, self.r.mark)
         if text is None:
             return False                        # the mail is not there any more
-        if not text:
+        if text == self.was:
             return None
         return True if re.search(r"\bfriday\b", bare(text)) and re.search(r"\b3\b", bare(text)) else False
 
@@ -968,7 +968,7 @@ class Round:
                     result = "right"
                 elif seen is not last:
                     still, last = time.monotonic(), seen
-                elif seen is False and time.monotonic() - still > (20 if s["id"] == "build" else 6):        # it may still be in the middle of it
+                elif seen is False and time.monotonic() - still > (20 if s["id"] == "build" else 10):        # it may still be in the middle of it
                     result = "wrong"
         row["seconds"] = round(time.monotonic() - began, 1)
         if s["id"] == "hear":
@@ -981,6 +981,7 @@ class Round:
             self.show("ask", s["ask"], buttons=[("yes", "Yes", 1), ("no", "No", 0), ("stop", "Stop", 0)], n=n, of=len(ORDER))
             end = time.monotonic() + 20
             while not self.said and time.monotonic() < end:
+                self.safe()
                 self.rest(1)
             row["seen"] = {"yes": True, "no": False}.get(self.said)
             if self.said == "no":
