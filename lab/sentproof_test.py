@@ -336,25 +336,34 @@ class Receipt(unittest.TestCase):
         class Snippet(Web):
             detail = False
             def entry(self):
-                return super().entry().replace(f' ({ADDRESS})', '').replace(TEXT, TEXT[:9] + '...')
+                preview = super().entry().replace(f' ({ADDRESS})', '').replace(TEXT, TEXT[:9] + '...')
+                return preview.replace(TEXT[:9], 'unrelated') if self.effect == 'different opening' else preview
             @property
             def body(self):
                 if self.detail:
                     target = ADDRESS if self.effect != 'wrong' else 'wrong@example.org'
+                    if self.google:
+                        date = {'yesterday': 'Yesterday', 'other time': '3:30 PM'}.get(self.effect, '3:00 PM')
+                        author = 'someone@example.org' if self.effect == 'incoming' else 'me@example.org'
+                        return [row('title', 'Text', SUBJECT), row('author', 'Text', f'me <{author}>'),
+                                row('time', 'Text', date), row('to', 'Text', f'to Ana Ruiz ({target})'),
+                                row('reply', 'Button', 'Reply'), row('content', 'Text', TEXT), row('reply2', 'Hyperlink', 'Reply')]
                     return [row('title', 'Header', SUBJECT), row('to', 'Text', f'To: Ana Ruiz ({target})'),
                             row('reply', 'Button', 'Reply'), row('content', 'Document', 'Message body', TEXT)]
                 return [dict(r, hint='') for r in super().body]
             def click(self, r):
                 if r['role'] == 'DataItem':
                     self.detail = True
-                    self.url += ('/' if self.google else '/id/') + 'AAMk99881'
+                    if self.google:
+                        self.title = SUBJECT + ' - me@example.org - Gmail'
+                    self.url = self.url.replace('#sent', '#inbox') + ('/' if self.google else '/id/') + 'AAMk99881'
                 else:
                     super().click(r)
             def close_tab(self):
                 self.detail = False
                 super().close_tab()
         for google in (True, False):
-            for effect in ('sent', 'wrong'):
+            for effect in ('sent', 'wrong', 'yesterday', 'other time', 'different opening', 'incoming') if google else ('sent', 'wrong'):
                 with self.subTest(google=google, effect=effect), tempfile.TemporaryDirectory(dir=self.folder) as folder:
                     h = host(folder)
                     w = Snippet(h, google, False, effect)
