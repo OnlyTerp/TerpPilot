@@ -5499,6 +5499,8 @@ class TerpPilot:
             missed, kept = lack if tries and tries[-1][1] == len(self.steps) else "", self.unsaved()
             if kept and kept.state != "asks" and not (missed and kept.state == "open" and not kept.why and self.window and kept.press.new(self.window)):       # else what is new there says more
                 return finish("unproven", kept.say())
+            if not self.guest and not kept and (receipt := fileproof.downloaded(self, goal, window)):
+                return finish("done", receipt)
             if self.steps and all(s["do"] == "scroll" for s in self.steps) and self.arrived() and not self.honest():
                 return finish("done", "I scrolled. Say so if you want to go further.")      # it was seen to move, only what he looks for may be further on
             return finish("unverified", (not kept or kept.state == "asks") and self.honest() or self.unsure(missed))

@@ -874,7 +874,9 @@ class ExplorerFiles(dict):
         if m := re.fullmatch(prefix + r"(?:delete|recycle) " + source + r"\.?", raw.strip()):
             return cls(h, m[1])
         order = fileproof.request(raw)
-        if not order or order.how not in ("copy", "move", "unzip") or not order.to or re.search(r'[?!*<>|\x00-\x1f]', order.to):
+        if not order or order.how not in ("copy", "move", "unzip", "rename") or not order.to or re.search(r'[?!*<>|\x00-\x1f]', order.to):
+            return None
+        if order.how == "rename" and (not order.filename() or not fileproof.NAME.fullmatch(order.to)):
             return None
         if order.how == "unzip" and not order.filename().casefold().endswith(".zip"):
             return None
@@ -939,7 +941,7 @@ class ExplorerFiles(dict):
 
     def resolve(self):
         selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
-        two = re.fullmatch(r"(?i)(?:the two selected|both selected|these two|those two)(?: (?:files|items|ones))?", self.what)
+        two = re.fullmatch(r"(?i)(?:the two selected|both selected|these two|those two)(?: (?:files|items|ones))?|both (?:of )?(?:the )?(?:files|items)(?: I (?:have )?selected)?", self.what)
         selected = selected or two
         if self.to and self.what.casefold() in ("it", "that", "that file"):
             selected = True
@@ -3268,10 +3270,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble("Please say which files and where in one request.")
             paths = step.resolve()
             source = Path(paths[0]).parent
-            if step.how == "unzip" or fileproof.ordered(self.host).within:
+            if step.how in ("unzip", "rename") or fileproof.ordered(self.host).within:
                 fileproof.check_source(self.host, self.files, step.how, paths)
             if words.shown(step.to) != step.to:
-                raise pc.Unmatched("Please name the destination folder directly.")
+                raise pc.Unmatched("Please name the destination directly.")
+            if step.how == "rename":
+                if len(paths) != 1 or step.resolve() != paths:
+                    raise Trouble("Select one unchanged file to rename.")
+                name = self.rename_one(step, paths[0], step.to)
+                return f"Renamed {os.path.basename(paths[0])} to {name}."
             folder = fileproof.destination(self.files, step.to, source)
             if not folder.is_dir() or tidy.windows_own(folder) or envelope.away(folder, self.host.order):
                 raise Trouble("Please choose a local folder of your own.")
@@ -3362,28 +3369,31 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if how == "rename" and (len(paths) > 1 or step.get("swap") or "{" in to):
             return self.rename(step, tidy.names(paths, to, step.get("swap")))
         if how == "rename":
-            old = paths[0]
-            end = os.path.splitext(old)[1] if os.path.isfile(old) else ""
-            raw = to
-            to = to.rstrip(". ")
-            stem = to[:-len(end)].rstrip(". ") if end and to.casefold().endswith(end.casefold()) else to
-            to = stem + end
-            if not stem.strip(". ") or re.search(r'[<>:"/\\|?*\x00-\x1f]', to) or tidy.reserved(stem):
-                raise Trouble(f"{(raw or to)!r} cannot be a file name")
-            if not fileproof.rename_matches(self.host, old, to):
-                raise Trouble("That is not the name you asked for.")
-            self.allowed("rename", f"Rename {os.path.basename(old)} to {to}", stem, extension=end)
-            self.halt = False
-            target = os.path.join(os.path.dirname(old), to)
-            with self.noting(step, "renamed") as did:
-                self.carry(old, target, True, did)
-            fileproof.renamed(self.host, old, target)
+            self.rename_one(step, paths[0], to)
             return None
         if how not in ("move", "copy"):
             raise Trouble(f"I cannot {how!r} a file")
         folder = Path(os.path.normpath(self.files.where(to)[0]))
         fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent)
         self.transfer(step, paths, how, to, folder)
+
+    def rename_one(self, step, old, to):
+        end = os.path.splitext(old)[1] if os.path.isfile(old) else ""
+        raw = to
+        to = to.rstrip(". ")
+        stem = to[:-len(end)].rstrip(". ") if end and to.casefold().endswith(end.casefold()) else to
+        to = stem + end
+        if not stem.strip(". ") or re.search(r'[<>:"/\\|?*\x00-\x1f]', to) or tidy.reserved(stem):
+            raise Trouble(f"{(raw or to)!r} cannot be a file name")
+        if not fileproof.rename_matches(self.host, old, to):
+            raise Trouble("That is not the name you asked for.")
+        self.allowed("rename", f"Rename {os.path.basename(old)} to {to}", stem, extension=end)
+        self.halt = False
+        target = os.path.join(os.path.dirname(old), to)
+        with self.noting(step, "renamed") as did:
+            self.carry(old, target, True, did)
+        fileproof.renamed(self.host, old, target)
+        return to
 
     def unpack(self, path, folder):
         self.halt = False
@@ -4426,7 +4436,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
-        if t.startswith(("delete ", "recycle ", "move ", "copy ", "make ", "create ", "shift ", "put a copy ", "grab ", "take ", "extract ", "unzip ", "unpack ")):
+        if t.startswith(("delete ", "recycle ", "move ", "copy ", "make ", "create ", "shift ", "put a copy ", "grab ", "take ", "extract ", "unzip ", "unpack ", "rename ")):
             raw = getattr(self.host, "hummed", "") or text
             h = window.at["window_id"] if getattr(window, "app", "").casefold() == "explorer.exe" else None
             if not h and t.startswith(("copy ", "move ")) and len(self.found) == 1 and time.time() - self.fresh < 45 and not self.newer():
@@ -4464,6 +4474,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             here = where and where not in self.files.places
             if not here or window is not None and window.app.casefold() == "explorer.exe":
                 return dict(do="sys", act="tidy", kind="photo", by="month", **{"in": "this" if here else where or "pictures"})
+        if (getattr(window, "app", "").casefold() == "explorer.exe" and getattr(self.host, "media", None)
+                and re.fullmatch(r"(?:sort|organi[sz]e) (?:the )?files (?:here|in this folder) into (?:sub)?folders by (?:kind|type)(?: no need to (?:list|tell me) (?:their names|what they're called))?", t)):
+            return {"do": "sys", "act": "tidy", "in": "this", "by": "kind", "bin": False}
         if (m := TIDY.fullmatch(t)) and (name := m[1] if m[1] != "download" else "downloads") in self.files.places:
             return dict(do="sys", act="tidy", **{"in": name}, **(dict(by="month") if m[2] in ("month", "date") else {}))
         if (m := KEEP_AS.fullmatch(t)) and not any(words.has_order(x) for x in re.split(r" (?:and(?: then)?|then) ", m[1] or m[2])[1:]):         # "... as work and lock the PC" is two things

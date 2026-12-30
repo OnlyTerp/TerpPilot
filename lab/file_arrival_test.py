@@ -213,6 +213,15 @@ class Arrival(unittest.TestCase):
         self.file.write_bytes(b'new one')
         self.assertTrue(fileproof.missing(self.r.L, goal, self.w))
 
+    def test_an_explorer_rename_collision_uses_the_same_replace_card(self):
+        old = self.source / 'rose.txt'
+        old.write_bytes(b'his')
+        reply = self.quick('Rename pines.txt to rose.txt for me.')
+        self.assertEqual((reply['status'], reply['calls'], len(self.r.asked)), ('declined', 0, 1), reply)
+        self.assertIn('rose.txt', str(self.r.asked))
+        self.assertEqual((old.read_bytes(), self.file.read_bytes()), (b'his', b'forest'))
+        self.assertFalse(self.w.did)
+
     def test_name_taken_still_asks_no_numbered_copy(self):
         self.dest.write_bytes(b'old')
         reply = self.quick('Copy pines.txt to the desktop')
@@ -333,6 +342,35 @@ class Arrival(unittest.TestCase):
                     r = I.Rig(window, [dict(do='board'), dict(do='done', say='Done.')], goal, parts={'board': part})
                     self.assertIn('Complete', window.read().text)
                     self.assertEqual(r.reply['status'], 'done', r.reply)
+
+    def test_the_download_itself_can_prove_an_otherwise_unconfirmed_click(self):
+        goal = 'Save the file from this open page as letter.txt, would you?'
+        for arrived in ('letter (2).txt', 'letter.txt'):
+            with self.subTest(arrived=arrived):
+                browser = I.Page(I.button('Download letter.txt'))
+                browser.click = lambda row: (self.source / arrived).write_bytes(b'fresh')
+                self.r.L.brain.steps = [I.click(1), dict(do='done', expect=['not on this page'])]
+                reply = self.r.L.run(goal, browser, 2, self.desk)
+                self.assertTrue((self.source / arrived).exists(), reply)
+                self.assertEqual(reply['status'] == 'done', arrived == 'letter.txt', reply)
+
+    def test_a_local_sort_still_shows_the_plan_before_moving_anything(self):
+        self.r.host.media = Fake(marked=lambda w: ([], self.source))
+        (self.source / 'sky.png').write_bytes(b'cloud')
+        import pywintypes, win32file
+        old = pywintypes.Time(time.time() - 300)
+        for path in (self.file, self.source / 'sky.png'):
+            h = win32file.CreateFile(str(path), 0x100, 7, None, 3, 0, None)
+            try:
+                win32file.SetFileTime(h, old, old, old)
+            finally:
+                h.Close()
+        reply = self.quick('Sort the files in this folder into subfolders by type')
+        self.assertEqual((reply['status'], reply['calls'], len(self.r.asked)), ('declined', 0, 1), reply)
+        self.assertIn('pines.txt', str(self.r.asked))
+        self.assertIn('sky.png', str(self.r.asked))
+        self.assertTrue(self.file.exists())
+        self.assertTrue((self.source / 'sky.png').exists())
 
     def test_browser_download_does_not_require_a_picker(self):
         me = self.r.L

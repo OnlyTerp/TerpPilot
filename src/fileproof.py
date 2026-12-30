@@ -28,9 +28,8 @@ class Order(NamedTuple):
 
     def filename(self):
         """An explicit file name, not just the last word of 'April report.txt'."""
-        what = re.split(r'(?i) from ', self.what, maxsplit=1)[0]
-        if self.how in ('save', 'download'):
-            what = re.split(r'(?i)(?:^| )as ', what, maxsplit=1)[-1]
+        what = re.split(r'(?i)(?:^| )as ', self.what, maxsplit=1)[-1] if self.how in ('save', 'download') else self.what
+        what = re.split(r'(?i) from ', what, maxsplit=1)[0]
         what = re.sub(r'(?i)^(?:the |my )?(?:file )?', '', what).strip('"')
         return what if NAME.fullmatch(what) else ''
 
@@ -40,7 +39,7 @@ def request(raw):
     raw = (raw or '').strip().rstrip('.!?').strip()
     if not raw or len(raw) > 1000:
         return None
-    raw = re.sub(r"(?i)(?:,? please| for me|, whatever it['’]s called)$", '', raw)
+    raw = re.sub(r"(?i)(?:,? please| for me|, whatever it['’]s called|, (?:can|could|would) you)$", '', raw)
     raw = re.sub(r"(?i)^in (?:my |the )?(?:open )?notepad(?: doc(?:ument)?| file)?(?: that['’]s open)?, (?=save )", '', raw)
     # Keep the original verb and source. Only a clear replacement, never
     # another command or a negation, can supersede a literal destination.
@@ -84,6 +83,8 @@ def literal(raw):
     else:
         return None
     how = how.casefold()
+    if how == 'save' and re.match(r'(?i)(?:the |this )?file from (?:the |this )?(?:open )?(?:web)?page as ', what):
+        how = 'download'
     if how in ('unzip', 'extract', 'unpack'):
         how = 'unzip'
         what = re.sub(r'(?i)^(?:everything|all(?: the)? files) (?:in|from) ', '', what)
@@ -220,6 +221,17 @@ def browser_download(me, order):
     # A command like 'download this video' can also mean saving offline inside
     # the app. Without a local target, leave that app's own evidence alone.
     return False if name or order.to else None
+
+
+def downloaded(me, goal, window):
+    """A page need not change when the browser writes the exact file he asked for."""
+    if (not hasattr(window, 'tap') or len(me.steps) != 1 or me.steps[0]['do'] != 'click'
+            or not (order := request(goal)) or order.how != 'download' or not (name := order.filename())
+            or re.search(r'(?i)\b(?:and|then|after|also)\b', goal)):
+        return ''
+    if browser_download(me, order):
+        return f"Downloaded {name} to {order.to or 'Downloads'}."
+    return ''
 
 
 def missing(me, goal, window):
