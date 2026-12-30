@@ -89,6 +89,11 @@ def vscode(host, doc):
         ready()
         doc['text'] = doc['text'].replace(selected, clip.value if name == 'ctrl+v' else '', 1)
 
+    def navigate(whole, start, end):
+        nonlocal selected
+        selected = whole[start:end]
+        return lambda: selected == whole[start:end]
+
     pattern = Box(DocumentRange=Box(GetText=lambda n: doc['text'], FindText=find),
                   GetSelection=lambda: Box(Length=1, GetElement=lambda i: Box(GetText=lambda n: selected)))
     el = Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern))
@@ -100,10 +105,8 @@ def vscode(host, doc):
     editor.me = Box(host=host, goal=host.goal, more_to_come=lambda _: False, risk=lambda *a: None)
     editor.path, editor.guard, editor.key = doc['file'], lambda: None, key
     editor.buffer, editor.selection = lambda: doc['text'], lambda: selected
-    def navigate(text, start, end):
-        find(text[start:end]).Select()
-        return lambda: selected == text[start:end]
     editor.navigate = navigate
+    editor.synchronized_buffer, editor.await_selection = lambda pattern: doc['text'], lambda ready: None
     with patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)):
         if hasattr(codewindow, 'openfile'):
             reader = codewindow.openfile

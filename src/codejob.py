@@ -530,6 +530,8 @@ def handle(actor, goal, start, desktop, correction):
         raise Uncertain('The request kept changing, so I stopped before saving.')
     except (Uncertain, OSError, ValueError, RuntimeError, SyntaxError, pc.Trouble, psutil.Error) as error:
         say = str(error) if isinstance(error, Uncertain) else 'I could not verify the project, edit or check.'
+        if not isinstance(error, Uncertain):
+            actor.emit('fault', error=error)    # what it was and where, for "Copy for a report"
         if job and job.changed:
             return result('unproven', say + ' Review the saved changes before continuing.')
         return result('ask' if isinstance(error, WhichProject) else 'fail', say)

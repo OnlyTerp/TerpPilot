@@ -35,6 +35,8 @@ FORMAT = "This document may contain formatting or content that cannot be saved i
 
 
 KNOWN = [
+    (q("Non-standard file format This document may contain formatting or content that cannot be saved in the currently selected file format \u201cWord 2010\u2013365 Document (*.xlsx)\u201d. Use the default ODF file format "
+       "(*.odt) to be sure that the document is saved correctly.", "Use ODF Format", "Use Word 2010\u2013365 Document Format"), "Use Word 2010\u2013365 Document Format"),
     (q("Non-standard file format This document may contain formatting or content that cannot be saved in the currently selected file format \u201cWord 2007 (*.xlsx)\u201d. Use the default ODF file format (*.odt) to be "
        "sure that the document is saved correctly.", "Use ODF Format", "Use Word 2007 Format"), "Use Word 2007 Format"),          # as it was read in LibreOffice 26.8, in a window without a title
     (q(FORMAT, "Use ODF Format", "Use Excel 2007 Format", title="Non-standard file format"), "Use Excel 2007 Format"),
@@ -144,8 +146,8 @@ class Answers(unittest.TestCase):
         for tops, closed in (({hello.hwnd}, []), ({99}, [hello.hwnd])):          # shown inside the window of his document, and as a window of its own
             posted, me = [], types.SimpleNamespace(asked_by=types.SimpleNamespace(tops=tops), check=lambda: None)
             u = types.SimpleNamespace(PostMessageW=lambda h, *a: posted.append(h), IsWindow=lambda h: False)
-            with mock.patch.object(gaming, "closed", lambda h: False), mock.patch.object(handover, "above", lambda pid: False), mock.patch.object(asking, "pid_of", lambda h: 1), \
-                    mock.patch.object(asking, "sheet", lambda h: hello), mock.patch.object(asking, "read", lambda h, wait=0: hello), mock.patch.object(asking, "u", u):
+            with patch.object(gaming, "closed", lambda h: False), patch.object(handover, "above", lambda pid: False), patch.object(asking, "pid_of", lambda h: 1), \
+                    patch.object(asking, "sheet", lambda h: hello), patch.object(asking, "read", lambda h, wait=0: hello), patch.object(asking, "u", u):
                 self.assertEqual(asking.press(me, hello, asking.SHUT), bool(closed))
             self.assertEqual(posted, closed)
 
@@ -246,7 +248,7 @@ class Written(unittest.TestCase):
         self.assertEqual(exactfile.formula("=SUM(B2:B4)"), "of:=SUM([.B2:.B4])")
 
     def test_nothing_of_his_is_replaced(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, LOCALAPPDATA=""):          # the folder for passing files lies in there on Windows, and nothing is written into that
             p, asked = Path(d) / "mine.txt", []
             p.write_text("his")
             host = types.SimpleNamespace(said="make a text file called mine.txt", approve=lambda *a: asked.append(a) or False, terppilot=types.SimpleNamespace(check=lambda: None, window=None))

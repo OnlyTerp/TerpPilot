@@ -44,7 +44,7 @@ import reflex                                                           # noqa: 
 import webstate                                                         # noqa: E402
 import words                                                            # noqa: E402
 from fresh import Kept, changes, frame_of                               # noqa: E402
-from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
+from pilot import FIRST, READY_SECONDS, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky, wording        # noqa: E402
 from native import u, w                                                 # noqa: E402
 
 comtypes.client.GetModule("UIAutomationCore.dll")
@@ -2498,10 +2498,10 @@ class Page(Window):
         """After a press: is the next page still on its way, or does this one say that it is loading something?"""
         return bool(self.left) and not self.quit() and (self.left[0] == self.url and not self.left[1] and self.loading() or overlay.waiting(self.body) > self.left[2])
 
-    def awake(self, r, wait=.8):
+    def awake(self, r, wait=READY_SECONDS):
         """A button often lights up a moment after the text before it is typed."""
         end = time.perf_counter() + wait
-        while time.perf_counter() < end:
+        while time.perf_counter() < end and not self.quit():
             try:
                 if r["el"].CurrentIsEnabled:
                     return True

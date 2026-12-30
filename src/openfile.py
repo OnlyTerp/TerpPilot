@@ -10,7 +10,6 @@ import re
 
 import codeapps
 import privacy
-
 INSIDE = "vscode-file://vscode-app/"
 PAGE = 500                                  # lines of it that VS Code shows to other programs at a time
 MOST = 3_000_000                            # letters. A longer file is a log or a dump
@@ -105,8 +104,6 @@ def script_input(window, step):
     from bugmate import PROJECT_SOURCE
     title = window.title.removeprefix("Antigravity IDE - ").partition(" - ")[0].rstrip("* ")
     return os.path.splitext(title)[1].casefold() in PROJECT_SOURCE
-
-
 def hides(window, row):
     """Is this the box of a private file? Its text goes to no model, however it is asked for."""
     return bool(row) and fits(window) and private(its_name(row)) and window.monaco(row)
@@ -270,8 +267,6 @@ def snapshot(editor):
     elif not file.shown.strip():
         file.text, file.whole = '', False
     return file
-
-
 def note(window):
     """For the brain: its list shows only the beginning of the box."""
     file = of(window) if fits(window) else None

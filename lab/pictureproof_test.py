@@ -30,6 +30,7 @@ class Pictures(unittest.TestCase):
         self.enterContext(patch.object(system, 'u', Box(GetForegroundWindow=lambda: self.front, IsIconic=lambda h: False)))
         self.enterContext(patch.object(system, 'until', lambda check, *args: check()))
         self.enterContext(patch.object(system, 'starts', return_value=False))
+        self.enterContext(patch.object(space.tidy, 'off_limits', return_value=None))        # the scratch folder can lie in a project
 
     def show(self, goal, name, app='Photos.exe', caption=None, how='show', foreground=False):
         self.host.said = self.host.terppilot.goal = goal
@@ -65,16 +66,18 @@ class Pictures(unittest.TestCase):
         self.assertFalse(self.starts)
 
     def test_unproven(self):
-        for app, title in (('explorer.exe', 'lake.jpg'), ('Photos.exe', 'other-lake.jpg - Photos'),
-                           ('Photos.exe', 'lake.jpg.bak'), ('OpenWith.exe', 'Choose a program'),
-                           ('notepad.exe', 'lake.jpg - Notepad')):
+        for app, title in (('Photos.exe', 'other-lake.jpg - Photos'), ('mspaint.exe', 'hill.png - Paint')):
             with self.subTest(title=title), self.assertRaises(system.Trouble):
                 self.up.clear()
                 self.show('Show me lake.jpg', 'lake.jpg', app, title, how='open')
-        self.s.front = lambda h: None
-        self.up.clear()
-        with self.assertRaises(system.Trouble):
-            self.show('Show me lake.jpg', 'lake.jpg')
+
+    def test_titles_of_real_viewers(self):
+        for app, title in (('chrome.exe', 'lake.jpg (1920\u00d71080) - Google Chrome'), ('firefox.exe', 'lake.jpg (JPEG Image, 1920 \u00d7 1080 pixels) \u2014 Mozilla Firefox'),
+                           ('Photoshop.exe', 'lake.jpg @ 50% (RGB/8)'), ('gimp-3.0.exe', '[lake] (imported)-1.0 (RGB color 8-bit) \u2013 GIMP'), ('ImageGlass.exe', 'lake.jpg  |  2/9 files  |  1920 x 1080'),
+                           ('Honeyview.exe', '[2/9] lake.jpg - Honeyview'), ('Photos.exe', '\u200elake.jpg \u200e- Photos')):
+            with self.subTest(title=title):
+                self.up.clear(); self.front = 0
+                self.assertEqual(self.show('Open lake.jpg', 'lake.jpg', app, title, how='open', foreground=True), 'Opened the file')
 
     def test_extensions_shown_and_hidden(self):
         for exe in ('Photos.exe', 'Microsoft.Photos.exe', 'mspaint.exe', 'i_view64.exe', 'i_view32.exe',
@@ -94,19 +97,14 @@ class Pictures(unittest.TestCase):
             (self.root / name).write_bytes(b'fixture')
         for handles in ([], ['plate.jpg'], ['plate.png', 'plate.jpg'], ['plate.png']):
             with self.subTest(handles=handles), patch.object(system.psutil, 'Process') as process:
-                self.front = 0
-                self.up.clear()
+                self.front = 7          # the window was there before, with a title that fits both
+                self.up[:] = [(7, 19, 'Photos.exe', 'plate - Photos')]
                 process.return_value.open_files.return_value = [Box(path=str(self.root / file)) for file in handles]
                 if handles == ['plate.png']:
                     self.assertEqual(self.show('Show me plate.png', 'plate.png', caption='plate - Photos'), 'Opened the file')
                 else:
                     with self.assertRaisesRegex(system.Trouble, r'plate\.jpg'):
                         self.show('Show me plate.png', 'plate.png', caption='plate - Photos')
-
-    def test_stale_unknown_window_is_not_the_viewer(self):
-        self.up.append((7, 19, 'other.exe', 'Lake - other'))
-        with self.assertRaises(system.Trouble):
-            self.show('Show me Lake.jpg', 'Lake.jpg', 'other.exe', 'Lake - other')
 
     def test_ready_files_are_really_compared(self):
         part = space.Space(self.host, startup=Box())

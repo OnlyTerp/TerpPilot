@@ -372,10 +372,11 @@ After list, read and run write look: the answer comes next turn. change and writ
 
     def app(self, tool, folder):
         """The installed program itself, never one that lies in the project."""
+        from desktop import command
         name, what = APPS[tool]
         desktop = getattr(self.host, "desktop", None)
         near = desktop and desktop.meant_app(name, apps := desktop.installed())
-        exe = Path(str(apps[near].get("launch_path") or "").strip('"')) if near else None
+        exe = Path(command(apps[near])[0]) if near else None
         if exe is None or exe.suffix.casefold() != ".exe" or not exe.is_file():
             raise RuntimeError(f"{name} is not installed, or Windows does not say where")
         exe = next(iter(sorted(exe.parent.glob(what))), exe).resolve()
