@@ -13,7 +13,7 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if sys.platform != "win32":
     import native
     native.k.GetUserDefaultUILanguage = lambda: 0x409
-import door, effects, handover, outside, tongue, words
+import door, handover, outside, tongue, words
 from injection_test import Brain, Page, Rig
 from pilot import TerpPilot, Window
 

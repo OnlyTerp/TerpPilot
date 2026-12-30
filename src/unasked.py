@@ -222,7 +222,7 @@ def taken(kind, name, order, talk, of):
             # What stands between the two words, and says neither: "stop the music, how long is the timer" is one part where nobody wrote the comma.
             between = lambda a, b: len(around(of).sub(" ", LOANED.sub(" ", gone.sub(" ", part[min(a[1], b[1]):max(a[0], b[0])]))).split())
             beside = around(of).sub(" ", LOANED.sub(" ", gone.sub(" ", no_more))).split()
-            if any(between(a, b) <= (7 if w.packed else 3) for a in names for b in ends) or last and len(beside) <= 4 * w.packed or last and kind == "session" and min(ends)[0] < 4:
+            if any(between(a, b) <= (7 if w.packed else 3) for a in names for b in ends) or last and not beside or last and kind == "session" and min(ends)[0] < 4:
                 return True
         last = its_own
     return False
