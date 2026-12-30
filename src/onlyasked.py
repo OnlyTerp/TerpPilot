@@ -39,7 +39,7 @@ BOXES = re.compile(r"(?i)\b(?:search|find|address|filter|go to|command|name box|
 WITH_IT = re.compile(r"(?:(?:please|just|now|go|quickly) )*(?!(?:is|was|are|were|does|did|do|has|had|have|of|in|on|at|for|about|with|like|if|because|since|so|than|as|by|from|to|not|all|only|like)\b)[a-z]+(?: (?:up|down|out|in))? (?:it|that|this|them|those|these)\b")
 
 # What a question goes on with behind a comma or an "and". Anything else there may be the verb of an order
-GOES_ON = re.compile(rf"(?:{WH}|{AUX}|do|does|{WHOM.replace('|' + chr(92) + 'w+)', ')')}|me|us|him|them|in|on|at|of|for|from|with|without|by|to|about|before|after|since|until|between|under|over|near|if|whether|because|than|as|not|only|even|still|really|exactly|\w+ly|\w+ed|today|tomorrow|yesterday|now|\d\S*|"
+GOES_ON = re.compile(rf"(?:{WH}|{AUX}|do|does|{WHOM.replace('|' + chr(92) + 'w+)', ')')}|me|us|him|them|in|on|at|of|for|from|with|without|by|to|about|before|after|since|until|between|under|over|near|if|whether|because|than|as|not|only|even|still|really|exactly|\w+ly|today|tomorrow|yesterday|now|\d\S*|(?!embed)\w\w+[^\We]ed (?:to|by|for|with|from)|"
                      rf"[\w'-]+$)(?:\W|$)")
 BELOW = re.compile(r"(?<!is )(?<!'s )(?<!are )\b(?:in|into|under|next to) (?:the |this |that )?(?:cell|box|field|row|column|line|doc\w*|sheet|table|file)s? (?:below|above|here|beside|underneath|on the (?:right|left))\b|\b(?:in|into) [a-z]{1,2}\d+$")
 
