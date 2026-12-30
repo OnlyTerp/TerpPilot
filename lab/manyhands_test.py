@@ -78,6 +78,18 @@ class Hands(unittest.TestCase):
         self.assertNotIn('sensitive form', str(b.talk))
         self.assertNotIn('offered switches', str(b.talk))
 
+    def test_fast_planner_does_not_attach_an_earlier_proposal_to_a_bound_plan(self):
+        import brain
+        sent = []
+        strong = SimpleNamespace(ask=lambda text, *_: sent.append(text))
+        planner = brain.FastPlanner(strong, '', {})
+        planner.previous = 'unrelated private text'
+        with brain.one_plan(planner, 'Only these windows'):
+            planner.ask('Several forms')
+        self.assertEqual(sent, ['Several forms'])
+        planner.ask('Next job')
+        self.assertEqual(sent[-1], 'Next job')
+
     def test_one_answer_overlapping_presses_and_grouped_undo(self):
         meet = threading.Barrier(3)
         for w in (self.a, self.b, self.c):
@@ -300,13 +312,15 @@ class Forms(unittest.TestCase):
         self.lines, self.cards = [], []
         for n, w in enumerate(self.forms, 1):
             self.w[n] = w
-            self.lines.append(json.dumps(dict(do='form', window=n, ids=[3, 4, 1, 2])) + '\n')
+            self.lines.append(json.dumps(dict(form=[n, 3, 4, 1, 2])) + '\n')
         self.a, self.b, self.c = self.forms
 
-    def job(self, after_first=None, answer=lambda _: False, review='{"do":"review","held":[1,2,3]}'):
+    def job(self, after_first=None, answer=lambda _: False, review='{"do":"review","held":[1,2,3]}', sees=False):
         self.brain = eyes.Script(None)
+        self.brain.sees, self.pictures = sees, []
         def ask(text, on_text, **kw):
             self.brain.prompts.append(text)
+            self.pictures.append(kw.get('picture'))
             if len(self.brain.prompts) == 1:
                 on_text(self.lines[0])
                 if after_first:
@@ -334,15 +348,69 @@ class Forms(unittest.TestCase):
         self.assertEqual(len(self.cards), 3)
         for w in self.forms:
             self.assertTrue(any(w.title in card and 'Labels' in card for card in self.cards))
-        self.assertEqual(len(self.brain.prompts), 2)
-        for n in (1, 2, 3):
-            self.assertIn(f'"window":{n}', self.brain.prompts[1])
+        self.assertEqual(len(self.brain.prompts), 1)
+        self.assertEqual(result['calls'], 1)
         self.assertEqual(result['status'], 'unproven')
         self.assertEqual(len(self.p.past.jobs()[0]), 10)
         undo = self.p.run('Undo that', self.a, pilot.LOCAL_TURNS, self.desktop)
         self.assertEqual(undo['status'], 'done', undo)
         for w in self.forms:
             self.assertFalse(w.rows[1]['selected'] or w.rows[2]['selected'] or w.rows[3]['value'] or w.rows[4]['value'])
+
+    def test_clean_round_takes_one_answer_and_no_picture_on_text_only(self):
+        result = self.job(answer=lambda _: True)
+        self.assertEqual(result['status'], 'done', result)
+        self.assertEqual(self.pictures, [None])
+        self.assertEqual(result['calls'], 1)
+
+    def test_drift_review_omits_both_success_and_declined_windows_and_cannot_press(self):
+        result = self.job(lambda: self.b.rows[3].update(value='private edit'), lambda what: 'Aster' in what,
+                          '{"do":"click","id":5}')
+        self.assertEqual(result['calls'], 2)
+        report = self.brain.prompts[1]
+        self.assertIn('"window":2', report)
+        for text in ('"window":1', '"window":3', 'private edit', 'Aster', 'Clove'):
+            self.assertNotIn(text, report)
+        self.assertEqual(self.b.did, [])
+        self.assertEqual(self.a.did, ['Oslo', 'Rail', 'Maps', 'Labels'])
+        self.assertEqual(self.c.did, ['Bern', 'Rail', 'Maps'])
+        self.assertEqual(result['status'], 'unproven')
+
+    def test_transient_loading_after_edit_settles_without_replaying_or_asking_the_model(self):
+        states = iter(['loading', ''])
+        self.a.search_state = lambda: next(states, '') if self.a.did else ''
+        result = self.job()
+        self.assertEqual(self.a.did, ['Oslo', 'Rail', 'Maps'], result)
+        self.assertEqual(result['calls'], 1)
+
+    def test_one_picture_only_of_the_bound_controls_for_all_forms(self):
+        import base64
+        import cv2
+        import numpy as np
+        import sight
+        import page
+        for n, w in enumerate(self.forms, 1):
+            w.doc = w.url
+            w.still_there = lambda: True
+            w.takes_it = lambda *args: True
+            for i, row in w.rows.items():
+                row['at'] = (10, i * 40, 130, i * 40 + 32)
+                row['el'] = SimpleNamespace(CurrentIsPassword=False, CurrentIsOffscreen=False,
+                                            rect=row['at'], GetCurrentPropertyValue=lambda key, r=row: r['value'])
+        def capture(w):
+            pixels = np.full((260, 200, 3), (21, 42, 83), dtype=np.uint8)
+            for i in (1, 2, 3, 4):
+                pixels[i * 40:i * 40 + 32, 10:130] = (10, 70 * w.at['window_id'], 10)
+            return pixels, (0, 0), 1, 1
+        with patch.object(sight, 'capture', side_effect=capture), patch.object(page, 'address_of', side_effect=lambda d:d), \
+                patch.object(page, 'box_of', side_effect=lambda e:e.rect):
+            self.job(sees=True)
+        self.assertEqual(len(self.pictures), 1)
+        self.assertTrue(self.pictures[0])
+        image = cv2.imdecode(np.frombuffer(base64.b64decode(self.pictures[0]), np.uint8), 1)
+        for n in (1, 2, 3):
+            self.assertTrue(np.all(image == (10, 70 * n, 10), axis=2).any())
+        self.assertFalse(np.all(image == (21, 42, 83), axis=2).any())
 
     def test_round_reads_overlap_and_a_review_is_never_an_action(self):
         meet = threading.Barrier(3)
@@ -364,6 +432,8 @@ class Forms(unittest.TestCase):
         self.assertEqual(self.b.rows[3]['value'], 'my own words')
         self.assertEqual(self.c.did, ['Bern', 'Rail', 'Maps'])
         self.assertNotIn('my own words', self.brain.prompts[1])
+        self.assertNotIn('"window":1', self.brain.prompts[1])
+        self.assertNotIn('"window":3', self.brain.prompts[1])
 
     def test_bad_line_cannot_substitute_send_and_partial_tail_cannot_run(self):
         self.lines[1] = self.lines[1].replace('1, 2]', '1, 5]')
@@ -411,18 +481,70 @@ class Forms(unittest.TestCase):
         self.assertNotIn('revised', self.brain.prompts[1])
 
     def test_exact_records_only_no_repaired_keys_or_number_coercion(self):
-        for bad in ('"1"', '1.0', '[1]', '2, "window": 1'):
-            self.lines = ['{"do":"form","window":' + bad + ',"ids":[3,4,1,2]}\n']
+        for bad in ('"1"', '1.0', '[1]', '2,3,4,1,2], "form": [1', 'true'):
+            self.lines = ['{"form":[' + bad + ',3,4,1,2]}\n']
             with self.subTest(bad=bad):
                 result = self.job()
                 self.assertFalse(self.a.did, result)
                 self.assertFalse(self.b.did or self.c.did)
+
+    def test_bound_plan_never_forwards_other_windows_or_unrequested_text(self):
+        self.b.words = 'See also: personal extra notes'
+        self.job()
+        prompt = self.brain.prompts[0]
+        self.assertIn('City', prompt)
+        self.assertIn('Maps', prompt)
+        self.assertNotIn('personal extra notes', prompt)
+        self.assertNotIn('Dolomite', prompt)
+
+    def test_private_during_capture_discards_every_picture_and_never_drives_that_window(self):
+        import sight
+        import page
+        self.a.still_there = lambda: True
+        self.a.doc = self.a.url
+        def changed(w):
+            self.private.add(1)
+            return None, (0, 0), 1, 1
+        with patch.object(sight, 'capture', side_effect=changed) as capture, patch.object(page, 'address_of', side_effect=lambda d:d):
+            self.job(sees=True)
+        self.assertTrue(capture.called)
+        self.assertFalse(any(self.pictures))
+        self.assertFalse(self.a.did)
 
     def test_missing_second_title_cannot_become_a_single_window_edit(self):
         self.goal = self.goal.split(';')[0] + '; Fill Absent: City = Nice, Topic = Bus, check Labels'
         self.lines = ['{"do":"set","id":3,"value":"Oslo"}\n']
         result = self.job()
         self.assertFalse(self.a.rows[3]['value'], result)
+
+    def test_page_autofill_cannot_silently_remove_the_last_question(self):
+        write = self.a.soft_field
+        def autofill(row, value, check, dispatch):
+            write(row, value, check, dispatch)
+            if row['label'] == 'Topic':
+                self.a.rows[2]['selected'] = True
+        self.a.soft_field = autofill
+        result = self.job()
+        self.assertEqual(self.a.did, ['Oslo', 'Rail'], result)
+        self.assertTrue(any('Aster' in card and 'Maps' in card for card in self.cards))
+        self.assertEqual(result['calls'], 1)
+
+    def test_private_while_waiting_for_planner_discards_the_request(self):
+        think = pilot.TerpPilot.think
+        def wait(p, prompt, lines):
+            self.private.add(1)
+            think(p, prompt, lines)
+        with patch.object(pilot.TerpPilot, 'think', wait):
+            result = self.job()
+        self.assertFalse(self.brain.prompts, result)
+        self.assertFalse(any(w.did for w in self.forms))
+
+    def test_empty_plan_does_not_request_a_second_plan(self):
+        self.lines = ['\n']
+        result = self.job()
+        self.assertEqual(len(self.brain.prompts), 1, result)
+        self.assertFalse(any(w.did for w in self.forms))
+        self.assertEqual(result['status'], 'fail')
 
     def test_already_set_choices_still_ask_for_the_last_actual_edit(self):
         for w in self.forms:

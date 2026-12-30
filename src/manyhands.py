@@ -148,10 +148,23 @@ class Hand:
         if p.activity and (not p.activity.ready or p.activity.mark(self.s.hwnd)[0]):
             raise pilot.Stop('User is working here')
 
-    def live(self):
-        self.check()
-        if self.d.shy(self.s.hwnd) or self.w.search_state():
-            raise pilot.Stop('Window unavailable')
+    def live(self, *, settling=0):
+        while True:
+            self.check()
+            if self.d.shy(self.s.hwnd):
+                raise pilot.Stop('Window unavailable')
+            state = self.w.search_state()
+            if not state:
+                break
+            if state != 'loading' or time.monotonic() >= settling:
+                raise pilot.Stop('Window unavailable')
+            # Only a readback can wait. Never replay a press or wait out a
+            # dialog, an owner edit or a stale pre-dispatch check.
+            self.cancel.wait(.04)
+            self.check()
+            if self.d.shy(self.s.hwnd):
+                raise pilot.Stop('Window unavailable')
+            self.w.read()
         row = self.s.matches(self.w)
         self.check()
         return row
@@ -239,7 +252,7 @@ class Hand:
         while True:
             self.check()
             w.read()
-            if self.live()[s.key] == s.on:
+            if self.live(settling=end)[s.key] == s.on:
                 return
             if time.monotonic() >= end:
                 raise pilot.Stop('Change not confirmed')
