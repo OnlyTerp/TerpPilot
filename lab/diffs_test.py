@@ -4,12 +4,12 @@ what it was told, put together, has to be the window as it is.
     python lab/diffs_test.py                         no model, no window, no sound
     python lab/aside.py lab/diffs_test.py page       the same with real pages in a browser of its own
 """
-import functools, io, json, os, random, re, sys, threading, time
+import functools, io, json, os, queue, random, re, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "lab")]; sys.stdout.reconfigure(encoding="utf-8")
-import brain, pilot, sent
+import brain, host, pilot, sent
 good = []
 def check(name, ok, seen=""): good.append(bool(ok)); print("PASS" if ok else "FAIL", name, "" if ok else f"| {seen!r}"[:900], flush=True)
 
@@ -39,6 +39,17 @@ def put(before, told):
         i, j = spots[0]; assert i >= at, "from top to bottom"
         out += old[at:i + len(stay)] + new; at = j
     return out + old[at:]
+
+
+# A restart or a late add-on must not shuffle the cached planner prefix.
+parts = {"system": Fake(PROMPT="System rules", SHORT="System"), "office": Fake(PROMPT="Office rules", SHORT="Office"),
+         "new": Fake(PROMPT="New rules"), "extra": Fake(PROMPT="Extra rules")}
+for home in (False, True):
+    one = host.Host.prompt(None, parts, home)
+    two = host.Host.prompt(None, dict(reversed(parts.items())), home)
+    check("unchanged abilities in a different load order have identical rules", one == two and all(x in one for x in ("System", "Office", "New rules", "Extra rules")), (one, two))
+    changed = host.Host.prompt(None, {k: v for k, v in parts.items() if k != "office"}, home)
+    check("no cached instructions for a disabled part", "Office" not in changed and "System" in changed, changed)
 
 
 # ---- exactly what changed ------------------------------------------------------
@@ -119,7 +130,15 @@ for i in range(14):
     if knows.text != w.describe(): kinds.append("WRONG")
 check("a second request in a large window brings only the changes, eight times at most, and always gives the right window", kinds == ["whole"] + ["changes"] * 2 + ["same"] + ["changes"] * 6 + ["whole"] + ["changes"] * 3, kinds)
 print("     characters:", len(b.log[0]), "whole,", len(b.log[1]), "with only the changes")
-l, w, b = planner(answers, Big(20)); [l.run("thing", w, 4, desk) for _ in range(2)]; check("a small window goes whole each time", all("Window: " in x for x in b.log), b.log)
+l, w, b = planner(answers, Big(20)); knows = Knows()
+for i in range(3):
+    if i == 2: w.lines[10] = '[8] hyperlink "Other price"'
+    l.run("thing", w, 4, desk)
+    kind = knows.hears(b.log[-1])
+    check("a small page is complete from just the first copy and its changes", kind == ("whole", "same", "changes")[i] and knows.text == w.describe(), b.log[-1])
+w.lines[1] = 'Address: "http://x/next"'
+l.run("thing", w, 4, desk)
+check("a new address with identical controls gets a fresh view", w.describe() in b.log[-1], b.log[-1])
 turns = ['{"do":"click","id":1}\n{"do":"look"}\n', '{"do":"click","id":2}\n{"do":"look"}\n', '{"do":"nonsense"}\n', '{"do":"answer","say":"ok"}\n']
 l, w, b = planner(lambda text: turns[len(b.log) - 1]); act = l.act; l.act = lambda step, *_: w.lines.__setitem__(5 + step["id"], f'[{3 + step["id"]}] hyperlink "Pressed"')
 l.run("press them", w, 6, desk); knows = Knows(); kinds = [knows.hears(x) for x in b.log]
@@ -130,6 +149,16 @@ l, w, b = planner(answers); l.run("one", w, 4, desk); l.brain = Brain(answers); 
 l, w, b = planner(answers); b.drop = lambda: False; l.run("one", w, 4, desk); l.drop(); l.run("two", w, 4, desk); check("and one whose conversation loses what is given up", "Window: " in b.log[1], b.log[1][:200])
 def broken(*a, **k): b.log.append(a[0]); raise RuntimeError("no")
 l, w, b = planner(answers); l.run("one", w, 4, desk); real = b.ask; b.ask = broken; l.run("two", w, 4, desk); b.ask = real; l.run("three", w, 4, desk); check("and after a question that broke off", "Window: " in b.log[-1], b.log[-1][:200])
+
+# A refresh can win the planner lock after the delta was prepared.
+l, w, b = planner(answers); l.run("first", w, 4, desk)
+w.lines[5] = '[3] hyperlink "This just changed"'
+lines = queue.Queue()
+prompt = l.little(w.describe()) or w.describe()
+lines.telling = l.telling
+l.brain = Brain(answers)
+l.think(prompt, lines)
+check("a replacement planner receives the unchanged controls as well", w.describe() in l.brain.log[-1], l.brain.log[-1][:300])
 
 def summed():
     """Claude Code sums up a very long talk by itself, and says so with this event."""

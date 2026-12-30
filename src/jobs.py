@@ -20,6 +20,7 @@ import privacy
 import reflex
 import tongue
 import words
+from outcome import Outcome
 from pc import Declined, Trouble
 from when import clock
 
@@ -93,6 +94,21 @@ def overall(said):
     return bool(his and some & (WORK | {"what", "what's"}) and some & (STATE - {"running", "start", "started", "done", "finished", "background"} | EVENT - {"left", "opened", "close", "closed", "drop"}) and (some & STATE))
 
 
+OTHERS = re.compile(r"\b(?:pull|merge|feature|change|access|support|service|friend|follow|connection|review|join|payment|leave|time off|song) requests?\b|\bassigned to\b|\b(?:on|in) (?:this|that|the) (?:page|site|board|project|column|sprint|repo|repository|calendar|sheet)\b")
+
+
+def theirs(text, window):
+    """Is that about jobs, tasks or requests of the page or the program in front, and not about what he gave us to do?"""
+    said = " ".join(words.clean(text))
+    if OTHERS.search(said):
+        return True
+    noun = re.search(r"\b(job|task|request)s?\b", said)
+    if not noun or window is None or re.search(r"\b(?:you|your|you're|you've|terp|terppilot)\b", said):
+        return False
+    shown = (str(x or "") for x in (getattr(window, "title", ""), getattr(window, "url", ""), *(r.get("label") for r in getattr(window, "body", None) or (getattr(window, "rows", None) or {}).values())))
+    return any(noun[1] in x.casefold() for x in shown)
+
+
 def chosen(text):
     """("go" or "forget", which row) for words like "forget the second one, I did that yesterday". None if anything in them can mean more."""
     text = re.sub(r"(?i)(?<=\w) first(?=\W*$)", "", text) if len(ROW.findall(text.lower())) > 1 else text        # "let's do the fifth one first"
@@ -115,6 +131,7 @@ def chosen(text):
 
 class Jobs:
     DO, PAGE = {"jobs"}, ("jobs",)
+    PROOF = "the job was looked at again"
     WHOLE = True                # "the second one, market day, go ahead": without the commas nobody can tell the number from the rest
     PROMPT = '{"do":"jobs"}  all he gave you to do: "are you done?", "what\'s open?"'
     SHORT = '''jobs: {"do":"jobs"} all he gave you to do: "are you done?"'''
@@ -279,7 +296,7 @@ class Jobs:
     def quick(self, text, window=None):
         if getattr(self.host, "by_phone", False):
             return None
-        if self.asked(text) or self.asked(reflex.plain(text)):
+        if (self.asked(text) or self.asked(reflex.plain(text))) and not theirs(text, window):
             if own := door.ask(self.host, "steps", "quick", reflex.plain(text), window, right=lambda x: x is None or isinstance(x, dict)):
                 return own                      # he is in the middle of small steps, and they answer to these words too
             return Own(do="jobs", act="list", aloud=True)
@@ -288,9 +305,12 @@ class Jobs:
     def serve(self, step, window=None):
         act = step.get("act") or "list"
         if act == "list":
-            text = self.tell(self.listed())
+            rows = self.listed()
+            text = self.tell(rows)
             self.show()
-            return text
+            if not rows:
+                return Outcome("unsure" if self.missing else "nothing", text)
+            return Outcome("done", text, f"{len(rows)} jobs listed")
         if type(step) is not Own or getattr(self.host, "by_phone", False):
             raise Trouble("only he can say that a job goes on or is forgotten")
         pointing.check(self.host, step)

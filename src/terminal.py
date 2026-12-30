@@ -18,13 +18,14 @@ import time
 import unicodedata
 from pathlib import Path
 
+import codeapps
 import native
 from native import u, w
 
 WINDOW = re.compile(r"^(ConsoleWindowClass|PseudoConsoleWindow|CASCADIA_HOSTING_WINDOW_CLASS)$", re.I)       # those whose text can be read
 CLASSIC = "ConsoleWindowClass"      # takes keys from the background. Windows Terminal, the other one, only in front
 MINTTY = "mintty"
-EDITORS = {"code.exe", "code - insiders.exe", "code-insiders.exe", "cursor.exe", "windsurf.exe"}
+EDITORS = codeapps.MONACO
 STOP_IT = re.compile(r"(?ai)(?:please )?stop it(?: please)?[.!]?")
 ABOVE, BELOW, WIDE, MOST = 60, 20, 300, 7000        # lines around the cursor, letters of a line, and letters of all that the planner is told
 ROOM = 6000         # letters that fit on the card with a question, as in system.py

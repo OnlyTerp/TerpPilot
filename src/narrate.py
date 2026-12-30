@@ -23,7 +23,7 @@ import when
 import words
 from pilot import CAPTION, Private
 
-AFTER, STEADY, LOOKS = (15, 30, 60), 2, .25        # seconds of quiet before a long job says how far it is: the first time, the second and the last; how old its last step has to be, or the result would have to wait for these words; how often that is looked at
+AFTER, STEADY, LOOKS = (20, 30, 60), 2, .25        # seconds of quiet before a long job says how far it is: the first time, the second and the last; how old its last step has to be, or the result would have to wait for these words; how often that is looked at
 KEEPS = 180                 # seconds in which "go on" means what he cut off
 NOW = r"(?: (?:right now|(?<! just )now|please|thanks|thank you|terp ?pilot|terp|again|for me|exactly|bro|man))*"
 AGAIN = re.compile(r"(?:say|repeat) (?:that|it) (?:again|once more|one more time)|repeat (?:that|yourself|what you (?:just )?said|(?:the|your) (?:last )?(?:answer|sentence|question))|say again|come again|pardon(?: me)?|"
@@ -61,6 +61,7 @@ def stop(text):
 
 class Narrate:
     DO, PROMPT, WHOLE = {"narrate"}, "", True       # WHOLE: "what is on the screen" is only "what is" once the usual endings are gone
+    PROOF = "it only told him"
 
     def __init__(self, host):
         self.host, self.done, self.steps = host, deque(maxlen=12), []      # done: the last requests that did something; steps: of the one that is running
@@ -339,7 +340,7 @@ class Narrate:
 
     def keep_up(self, mine):
         """Nobody has said anything for a while and the work goes on: then he hears what is finished. Three times at most, each time later, and never the same twice."""
-        s, told, idle = self.host.s, 0, 0
+        s, told, idle, finished = self.host.s, 0, 0, 0
         quiet = s.asked[1]
         while told < len(AFTER) and idle < 40:
             time.sleep(LOOKS)
@@ -349,12 +350,12 @@ class Narrate:
             now, quiet = time.perf_counter(), max(quiet, s.stilled, s.wrote)
             if self.taken(s):
                 quiet = now
-            elif s.active and now - quiet >= AFTER[told] and now - mine["at"] >= STEADY and (text := self.so_far(mine)) and text != mine["said"]:
+            elif s.active and (n := mine["n"]) > finished and now - quiet >= AFTER[told] and now - mine["at"] >= STEADY and (text := self.so_far(mine)) and text != mine["said"]:
                 quiet = now
                 if self.on():                   # he hears every step
                     return
                 if not self.host.busy() and not pc.others(self.host) and self.volunteer(text):         # not into a guide or a reading, and not into his stream or call
-                    mine["said"], told = text, told + 1
+                    mine["said"], told, finished = text, told + 1, n
 
     def taken(self, s):
         """Is somebody talking, does a question wait, or did he want it quiet?"""

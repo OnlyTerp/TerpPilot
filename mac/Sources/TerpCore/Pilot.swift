@@ -542,6 +542,43 @@ public final class Pilot: @unchecked Sendable {
         }
         return these.finish(result)
     }
+    private func project(_ job: Project.Job, _ s: Screen) async -> Outcome {
+        emit(.began); stopRolling()
+        guard let runner = services as? ProjectRunning, let folder = Project.directory(s) else {
+            return finish(.ask, "I can't verify the project directory. Open the project folder in Finder and ask again.")
+        }
+        let dir = folder.url
+        func run(_ command: Project.Command) async throws -> String {
+            func verify() throws {
+                try ensureShowing(s, requireFocus: true)
+                guard Project.directory(s) == folder else { throw Trouble("the project folder changed, so I stopped") }
+            }
+            try verify()
+            let line = "Run \(command.rawValue) in \(dir.path)"
+            try await ask(line + "? This can run code from the project.", at: nil, source: .generated)
+            try verify(); try check()
+            seal(command.rawValue)
+            let result = try runner.runProject(command, in: dir)
+            try check()
+            steps.append(command.rawValue); emit(.step(command.rawValue, ok: true, ms: Int(1000 * Date().timeIntervalSince(started))))
+            return result
+        }
+        do {
+            switch job {
+            case .read(let command): return finish(.answer, try await run(command))
+            case .tests(let named, let push):
+                guard let command = Project.runner(in: dir, named: named) else { return finish(.ask, "I couldn't identify one matching test setup in this folder. Open the project root, or name the test command.") }
+                let result = try await run(command)
+                guard push else { return finish(.answer, result) }
+                let published = try await run(.push)
+                return finish(.answer, "Tests passed. " + published)
+            }
+        } catch is Declined { return finish(.declined, "Okay, I stopped there.") }
+        catch is Halt { return finish(.stopped, "", aloud: false) }
+        catch let failure as Failed { return finish(.fail, failure.description + ". " + failure.printed) }
+        catch { return finish(.fail, plainly(error)) }
+    }
+
     private func execute(_ goal: String, talk: [String], quick: Bool, more: Bool, guest: Bool, fix: Slips.Fix?, marked: String?, markedTarget: Dictation.Target?, direct: Bool) async -> Outcome? {
         lock.withLock { if more { job = real } else { top += 1; job = top } }
         self.fix = fix; granted = fix?.granted ?? []
@@ -577,6 +614,23 @@ public final class Pilot: @unchecked Sendable {
         if marked == nil, tongue.needsClarification(goal) {
             if quick { return nil }
             return finish(.ask, "Pouvez-vous préciser la commande ?")
+        }
+        if direct, !guest, !more, fix == nil, marked == nil, Self.followTarget == nil, let s = screen,
+           s.bundle == "com.apple.Terminal" || s.bundle == "com.apple.finder", let command = Project.job(goal) {
+            if quick { return nil }
+            if s.bundle == "com.apple.finder", Project.namesTerminal.has(goal) {
+                return finish(.ask, "Bring the Terminal window with that directory to the front and ask again.")
+            }
+            return await project(command, s)
+        }
+        if marked == nil, let why = WindowsOnly.notice(goal) {
+            return quick ? nil : finish(.fail, why)
+        }
+        if marked == nil, ApplesKnack.unsupportedDestination(Reflexes.civil(goal)) {
+            return quick ? nil : finish(.fail, "I can't select a folder or pin an item in Notes, Reminders or Calendar. I didn't write anything.")
+        }
+        if marked == nil, ApplesKnack.needsNoteDetails(goal) {
+            return quick ? nil : finish(.ask, "What title and text should go in Apple Notes? For an empty note, say ‘Create a note in Apple Notes titled Ideas’.")
         }
         if marked == nil, Reflexes.conflictingSearch(goal) {
             if quick { return nil }
@@ -737,6 +791,23 @@ public final class Pilot: @unchecked Sendable {
             return finish(.ask, "No move is queued. To play, give the exact move.")
         }
         if !guest && !quick { lock.withLock { askedForMove = false } }
+        // Resolve named Spaces before splitting "Brave Browser & Safari" into two actions.
+        if let target = NamedSpace.request(goal, running: desktop.isRunning) {
+            if quick { return nil }
+            guard interactive, Self.followTarget == nil,
+                  !target.name.isEmpty, let switcher = desktop as? SpaceSwitching else {
+                return finish(.ask, "Which Mission Control Space should I switch to? Say its exact name.")
+            }
+            dropNumbers(); endGuide(); stopRolling(); sought = nil
+            do {
+                try check()
+                try switcher.switchSpace(target)
+                try check()
+                steps.append("Selected the named Mission Control Space")
+                return finish(.done, "Switched Spaces.")
+            } catch is Halt { return finish(.stopped, "", aloud: false) }
+            catch { return finish(.fail, plainly(error)) }
+        }
         if ChessMatch.requiresApproval(goal, in: screen) {
             if quick { return nil }
             if !guest {
@@ -818,6 +889,10 @@ public final class Pilot: @unchecked Sendable {
         }
         if !quick { endGuide(); if guest { dropNumbers() } }
         if Reflexes.onward.full(Reflexes.plain(tongue.command(goal))) == nil { sought = nil }
+        if interactive, Self.followTarget == nil, let command = FrontCommand.heard(goal, screen) {
+            if quick { return nil }
+            return await foreground(command)
+        }
         // A correction of the folder does not authorize repeating (or changing)
         // an earlier action, even one like quitting an app that has no undo.
         if let prefix = fix?.countedAfter {
@@ -845,6 +920,11 @@ public final class Pilot: @unchecked Sendable {
         }
         let split = tongue.parts(goal), parts = split.isEmpty ? [goal] : split
         if quick && parts.count > 1 { return nil }
+        if marked == nil, parts.count > 1 {
+            for part in parts {
+                if let why = WindowsOnly.notice(part) { return finish(.fail, why) }
+            }
+        }
         if Self.skillSearch(goal, parts: parts) == .local {
             if quick { return nil }
             guard interactive, lock.withLock({ skills != nil }) else {
@@ -1120,6 +1200,46 @@ public final class Pilot: @unchecked Sendable {
             return finish(.done, "", aloud: false)
         } catch is Halt { return finish(.stopped, "", aloud: false) }
         catch { return finish(.fail, plainly(error)) }
+    }
+
+    private func foreground(_ command: FrontCommand) async -> Outcome {
+        emit(.began); stopRolling()
+        do {
+            guard let s = screen else { throw Trouble("bring the app to the front first") }
+            try ensureShowing(s, requireFocus: true)
+            guard !s.isClosed else { throw Closed.no }
+            try s.readAll()
+            let title = s.title, page = s.currentPage
+            guard let step = try command.target(s) else {
+                return finish(.answer, "The player already shows the opposite of \(command.item). I left it alone.")
+            }
+            let proof = command.proof(s, id: step.id)
+            // Use the regular approval, target and Stop checks, including for
+            // Run Project. Never ask the planner to try an uncertain press again.
+            try await act(step, beforeDispatch: {
+                try self.ensureShowing(s, requireFocus: true)
+                guard !s.isClosed, s.title == title, s.currentPage == page,
+                      let now = try command.target(s), now.act == step.act, now.id == step.id,
+                      now.strings("path") == step.strings("path") else {
+                    throw Trouble("the control or window changed, so I stopped")
+                }
+            })
+            if let proof {
+                let until = ContinuousClock.now + .milliseconds(600)
+                repeat {
+                    try check()
+                    guard desktop.current()?.key == s.key, !s.isClosed, s.currentPage == page,
+                          (try? s.readAll()) != nil, s.currentPage == page else { break }
+                    if let message = proof() { return finish(.done, message) }
+                    try await Task.sleep(for: .milliseconds(50))
+                } while ContinuousClock.now < until
+            }
+            let item = step.strings("path").last ?? command.item
+            return finish(.unproven, "I pressed \(item), but I couldn't verify the result.")
+        } catch is Halt { return finish(.stopped, "", aloud: false)
+        } catch is Declined { return finish(.declined, "I didn't press \(command.item).")
+        } catch let u as Unsure { return finish(.unproven, u.description.capital + ".")
+        } catch { return finish(.fail, plainly(error)) }
     }
 
     private func reflex(_ text: String, quick: Bool, continuing: Bool = false, directCount: Bool = false) async -> Outcome? {
@@ -1820,6 +1940,7 @@ public final class Pilot: @unchecked Sendable {
     private func act(_ step: Step, numbered: Row? = nil, typing: TypingPlace? = nil, checkingTab: String? = nil,
                      stillValid: () -> Bool = { true }, afterHighlight: (Row) async throws -> Row = { $0 },
                      stillHere: () throws -> Void = {}, beforeDispatch: () throws -> Void = {},
+                     reviewRadio: (Screen, Row) -> Bool = { _, _ in false },
                      willPress: (Screen, Row) -> Void = { _, _ in }) async throws {
         try check()
         guard let s = screen else { throw Trouble("there is no window in front; open an app first") }
@@ -1909,7 +2030,22 @@ public final class Pilot: @unchecked Sendable {
             try stillHere()
             try ensureShowing(s, requireFocus: true)
             try s.readAll()
-            guard try signature(step, s) == seen else { throw Trouble("the window changed while waiting for the yes, so the yes was dropped") }
+            let current = try signature(step, s)
+            if current != seen {
+                // No dispatch yet. Only an unchanged radio option on the same
+                // page can be reviewed again; never renew a submission or
+                // give the planner another action on the strength of this yes.
+                let stale = Trouble("the window changed while waiting for the yes, so the yes was dropped")
+                guard !playing, step.act == "click", submission == nil, Gate.webCreation(step, s) == nil,
+                      let old = row, old.web, old.kind == .radio, s.row(old.id) == old, !s.partial,
+                      s.currentPage == s.url, risk() == what, reviewRadio(s, old) else { throw stale }
+                try stillHere()
+                try await ask("The window changed. " + what, at: old.frame, source: source)
+                try stillHere()
+                try ensureShowing(s, requireFocus: true)
+                try s.readAll()
+                guard !s.partial, s.row(old.id) == old, try signature(step, s) == current else { throw stale }
+            }
             if let old = row { guard let now = s.row(old.id) else { throw Trouble("that control is gone") }; row = now }
             if let why = Gate.ruledOut(step, s, goal: ruling) { throw Trouble(why) }
         }
@@ -3322,6 +3458,8 @@ public final class Pilot: @unchecked Sendable {
             prompt = (had.map { $0.0 == window ? "" : "The window now: \($0.1)\n" } ?? "") + "\(places(offered))\n\nGoal: \(goal.json)\(note)\(recent)"
         }
         var repairs = 0, hadRepair = false, failed = false, unproven = false
+        var failedCommand = false, failedAction = false
+        var attemptedTerminalTabs = Set<Int>()
         // "Type it and save it" is not over once it is typed. It is asked once, because one step can be all of it.
         var halves = tongue.goesOn(goal) && !tongue.isLater(goal)
         var one: Bool { already.count + ran.count == 1 }
@@ -3418,6 +3556,28 @@ public final class Pilot: @unchecked Sendable {
             for await piece in stream {
                 if case .failed(let e) = piece { if halted { throw Halt() }; brain.stop(); throw e }
                 guard case .step(let step) = piece, trouble == nil, asked == nil, ending == nil else { continue }     // nothing runs after a problem or an ending
+                if FrontCommand.wouldToggleOtherAudio(step, goal, screen) {
+                    brain.stop()
+                    return finish(.fail, "The media key might change a different player. I left it alone.")
+                }
+                if step.act == "run", Project.requiresFolder(goal) {
+                    brain.stop()
+                    return finish(.ask, "A shell command would run in your home folder. Open the project folder in Finder and ask for git status or to run the tests.")
+                }
+                if Gate.forbiddenCommand(step, on: screen) {
+                    brain.stop()
+                    return finish(.fail, "Name an app to quit, or ask separately to run tests and push from a project folder.")
+                }
+                // Failure output remains data for the next explanation. A new
+                // model turn is not a fresh instruction to publish or submit.
+                if failedCommand && !["fail", "ask"].contains(step.act) || (failedAction || failed) && !["ask", "fail", "answer", "look", "see", "think", "done"].contains(step.act) &&
+                    (Self.hosted.contains(step.act) || ["point", "drag", "hold", "key", "menu"].contains(step.act) || screen.map { Gate.risk(step, $0, typed: written($0), spoken: spoken) != nil } == true) {
+                    brain.stop()
+                    if !failedAction && !failedCommand {
+                        return finish(.unproven, "I couldn't verify the previous step. I stopped before continuing. Please check it.")
+                    }
+                    return finish(.fail, "A previous step failed. I stopped before continuing. Please check it and ask again.")
+                }
                 if personalSearch, Reflexes.wouldPublishSearch(step.act, inBrowser: screen?.isBrowser == true) {
                     brain.stop()
                     return finish(.ask, "Which local app should I search? I didn't submit anything to the web.")
@@ -3449,6 +3609,13 @@ public final class Pilot: @unchecked Sendable {
                 if ledgerRunning, taskLedger?.reserve(step, on: screen, privateWindow: privateTaskWindow) == false {
                     brain.stop()
                     return finish(.ask, "That step was already attempted in this task. Please check it before giving a new request; I didn't repeat it.")
+                }
+                // A verification turn may choose a shortcut for a menu it just
+                // invoked. That would open a second tab, not verify the first.
+                if let s = screen, s.bundle == "com.apple.Terminal", FrontCommand.addsTerminalTab(step),
+                   !attemptedTerminalTabs.insert(s.key).inserted, !Self.often.has(goal), !Words.clean(goal).contains("tabs") {
+                    brain.stop()
+                    return finish(.unproven, "I already tried opening a Terminal tab. I didn't try again.")
                 }
                 let priorSteps = ran.count
                 let matchesBrowser = completedBrowsers < destinations.count && destination?.matches(step, screen) == true
@@ -3611,6 +3778,13 @@ public final class Pilot: @unchecked Sendable {
                                 // A project, account or region can change while
                                 // the target is highlighted, even on the same tab.
                                 guard validEdit(refresh: true) else { throw ChangedForm() }
+                            }, reviewRadio: { s, row in
+                                guard live == nil, choice == nil, let previous = edit,
+                                      previous.isRadio, previous.samePage(s) else { return false }
+                                var fresh = PlanProgress.Edit(step, on: s)
+                                guard fresh?.isRadio == true, progress.prepareRadio(&fresh, id: row.id, on: s) else { return false }
+                                edit = fresh
+                                return true
                             }, willPress: { s, row in
                                 if row.kind == .radio && row.web { progress.pressingRadio(row.id, on: s) }
                             })
@@ -3745,10 +3919,11 @@ public final class Pilot: @unchecked Sendable {
                     return finish(.unproven, u.description.capital + ". Please check it.")
                 } catch let n as News { asked = n.description
                 } catch let f as Failed {
+                    failedCommand = true
                     trouble = f.description
                     if !f.printed.isEmpty { told.append("The command printed: " + f.printed); heard += " " + f.printed }
                 } catch is Pass { trouble = "\(step.act.json) can't do that. Do it another way"
-                } catch { trouble = "\(error)" }
+                } catch { failedAction = true; trouble = "\(error)" }
             }
             lock.withLock { asking = nil }
             try check()

@@ -826,6 +826,25 @@ import Testing
         #expect(result?.status == .declined && questions == 2 && s.pressed.isEmpty)
     }
 
+    @Test(arguments: [false, true])
+    func onlyAFreshStableRadioApprovalCanPress(_ changesAgain: Bool) async {
+        let s = instanceForm()
+        s.rows[1].label = "Public"
+        let choose = #"{"do":"click","id":2,"on":"Public"}"#
+        let done = #"{"do":"done","expect":[{"id":2,"selected":true}]}"#
+        let (p, _) = pilot(Desk(s), [choose + "\n" + done, #"{"do":"fail","say":"The form changed"}"#])
+        var questions = 0
+        p.approve = { _ in
+            questions += 1
+            if questions == 1 || changesAgain { s.rows[0].value = "draft \(questions)" }
+            return true
+        }
+        let result = await p.run("Prepare the draft instance with Public visibility. Do not submit.", direct: true)
+        #expect(questions == 2)
+        #expect(s.pressed == (changesAgain ? [] : [2]))
+        #expect((result?.status == .done) == !changesAgain)
+    }
+
     @Test func anAttemptedRadioPressIsSpentEvenIfAccessibilityThrows() async {
         let s = instanceForm()
         s.failing = Trouble("No acknowledgement")

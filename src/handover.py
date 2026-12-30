@@ -24,7 +24,8 @@ WORDS = {kind: f"Your turn: {what}." for kind, what in dict(       # each of the
     java="this program asks something, and only you can answer it there").items()}
 YOURS = re.compile(r"(?i)\W*your turn\b\W*")
 NEEDS = re.compile(r"(?i)\b(?:password|pass(?:code|phrase)|(?:verification|security|one-time|login|sms|\d-digit|your) code|(?:sign|log)(?:ged|ed)?[ -]?in|(?:are|you're) (?:a )?human|not a robot|captcha|verify (?:that )?(?:you|it's you))\b")
-DONE = re.compile(r"(?:(?:okay|ok|alright|all|i|i'm|i am|it's|it is|that's|i've|i have|and|now|you can|please) )*(?:done(?: with (?:it|that))?|finished|ready|go on|go ahead|carry on|continue|keep going|(?:signed|logged) in|did (?:it|that)|got in|(?:typed|entered|put) (?:it|the code)(?: in)?|(?:approved|confirmed) it)(?: (?:now|then|please))*|(?:i'm|i am) in(?: now)?")
+_DONE = r"(?:(?:okay|ok|alright|all|i|i'm|i am|it's|it is|that's|i've|i have|and|now|you can|please) )*(?:done(?: with (?:it|that))?|finished|ready|(?:all )?set|proceed|go on|go ahead|carry on|continue|keep going|(?:signed|logged) in|did (?:it|that)|got in|(?:typed|entered|put) (?:it|(?:the|my) (?:code|password))(?: in)?|(?:(?:the|my) )?password(?:'s| is)? (?:typed|entered|in)|(?:approved|confirmed) it)(?: (?:now|then|please))*|(?:i'm|i am) in(?: now)?"
+DONE = re.compile(rf"(?:{_DONE})(?: (?:{_DONE}))?")          # "done, go on" is two of them
 CODE = re.compile(r"(?i)\botp\b|\bone[- ]time (?:pass\w*|code|pin)|\b(?:verification|authenticat\w+|2fa|mfa|two[- ]?(?:factor|step)|log-?in|sign-?in|sms|(?:\d|six|eight)[- ]digit|security) code\b(?! scann)|bestätigungscode|sicherheitscode|einmalcode|"
                   r"code de (?:vérification|sécurité|validation)|código de (?:verificación|seguridad|verificação|segurança)|codice di (?:verifica|sicurezza)|verificatiecode|kod weryfikacyjny|код подтверждения|验证码|驗證碼|確認コード|認証コード|인증 ?(?:번호|코드)")
 MAYBE = re.compile(r"(?i)^(?!.*\b(?:zip|postal|post|country|area|dial\w*|promo\w*|discount|coupon|gift|voucher|referral|invite|meeting|game|class|room|qr|source)\b).*(?:\bcode\b|\bdigit\b|\bpasscode\b|\bpin\b)")     # a code, if the page is about signing in
@@ -222,6 +223,7 @@ class Turn:
 
 class Handover:
     DO, PROMPT, PAGE = {"his turn"}, "", ("draw bar",)       # the bar's page has just begun, or found its way back after the PC slept
+    PROOF = "the request goes on"
 
     def __init__(self, host):
         self.host, self.turn, self.back, self.lock = host, None, None, threading.Lock()

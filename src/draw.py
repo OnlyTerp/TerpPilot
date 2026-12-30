@@ -226,6 +226,7 @@ class _Receipt(threading.Event):
 
 class Draw:
     DO = {"draw"}
+    PROOF = "its own marks are as asked"        # a silent end: they are its own list, and what is missing there raises
     PAGE = ("draw ready", "draw done", "draw empty", "draw bar", "draw clear", "shell up")            # what ui/overlay.html tells, the bar, and the shell when the monitors changed: host.clicked(d) passes it to clicked()
     SHORT = '''draw: {"do":"draw","shapes":[{"k":"ring","on":5}]} k: ring, underline, mark, cross ("cross out"), tick (only a drawing: a box is ticked with click), point (arrow to it); on: a control's id, or words exactly as in the window. {"do":"draw","picture":"a cat"} {"do":"draw","diagram":"our signup, step by step"} with every fact from the talk or window. {"do":"draw","explain":"how attention works"} "explain", "show me how it works". "What am I looking at", "walk me through this", "what is wrong here": explain with "about":"screen", not answer. Then no say. {"do":"draw","clear":true}
 More: big text, arrows and shapes anywhere, charts, math, colours, change the diagram that is up, another monitor.'''

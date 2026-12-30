@@ -1,5 +1,6 @@
 """What a diagram must never do, checked with a ruler on every script in lab/diagrams. No screen, no model.
     python lab/picture_test.py"""
+import testpc          # also when run as a file
 import re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))

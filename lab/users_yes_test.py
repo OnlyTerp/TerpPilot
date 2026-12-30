@@ -108,6 +108,14 @@ for c, some in NAMED.items():
 tongue.use("de"); ok("'mach das, schick es ab' is no yes to a request to send", answer("Press Send", "Ja, mach das, schick es ab.") is True)
 tongue.use("pt")
 for t in ("Sim, não tem problema?", "Sim, não há problema?", "Sim, sem problema?"): ok(f"{t!r} answers a request to send", answer("Press Send", t) is None)
+# the table in docs/LANGUAGES.md: he learns his yes, and the words that are none, from there
+CODE, rows = {x["english"]: c for c, x in tongue.ALL.items()}, [[x.strip() for x in line.strip("|").split("|")] for line in (Path(__file__).resolve().parents[1] / "docs/LANGUAGES.md").read_text("utf-8").splitlines() if line.startswith("| ")]
+ok(f"LANGUAGES.md has every language once: {len(rows)}", sorted(CODE.get(x[0], "") for x in rows if x[0] != "Language") == sorted(CODE.values()))
+for name, yes, none, stop in rows[1:]:
+    tongue.use(CODE.get(name, "en"))
+    for t in yes.split(", "): ok(f"LANGUAGES.md, {name}: {t!r} is no yes", answer("Send this to Kim", t) is True)
+    for t in none.split(", "): ok(f"LANGUAGES.md, {name}: {t!r} is a yes", answer("Send this to Kim", t) is not True)
+    tongue.use("en"); ok(f"LANGUAGES.md, {name}: {stop!r} does not stop", words.is_stop(stop))
 tongue.use("en")
 for b in bad[:60]: print("WRONG", b)
 print(f"{n - len(bad)}/{n}"); sys.exit(bool(bad))

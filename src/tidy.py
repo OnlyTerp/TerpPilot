@@ -566,8 +566,8 @@ def rename(pairs):
 
 
 # ---- zips ---------------------------------------------------------------------
-def unzip(path, stopped=lambda: False):
-    """Into a new folder of the same name beside it. Everything has to land inside that folder, and has to fit on the disk."""
+def unzip(path, stopped=lambda: False, *, folder=None, members=None):
+    """A new folder of its own, beside the archive unless he named another place."""
     if not zipfile.is_zipfile(path):
         raise Trouble("I can only unpack zip files")
     broken = "the zip is damaged, or packed in a way I cannot read"
@@ -576,23 +576,37 @@ def unzip(path, stopped=lambda: False):
     except (NotImplementedError, zipfile.BadZipFile, ValueError):       # its list of what is in it is broken: the end of the file, all that is looked at above, can still be whole
         raise Trouble(broken)
     with z:
-        every, to = z.infolist(), free(os.path.splitext(path)[0].rstrip(" ."), folder=True)        # Windows keeps no folder that ends like that
+        parent = str(folder) if folder else os.path.dirname(path)
+        every, to = z.infolist(), os.path.join(parent, os.path.splitext(os.path.basename(path))[0].rstrip(" ."))
+        if folder is None:
+            to = free(to, folder=True)
         if any(x.flag_bits & 1 for x in every):
             raise Trouble("it needs a password, and that is for you to type")
-        if len(every) > 200_000 or shutil.disk_usage(os.path.dirname(path)).free < sum(x.file_size for x in every) + 1e9:
+        if len(every) > 200_000 or shutil.disk_usage(parent).free < sum(x.file_size for x in every) + 1e9:
             raise Trouble("there is not enough room for what is in it")
         tops = {x.filename.split("/")[0] for x in every}
         if tops == {os.path.basename(to)} and all("/" in x.filename for x in every):
-            into = os.path.dirname(path)        # it brings its folder along
+            into = parent                       # it brings its folder along
         else:
             into = to
         inside_ = os.path.realpath(to) + os.sep
+        files = {} if members is None else members
         for x in every:
-            if not (os.path.realpath(os.path.join(into, x.filename)) + os.sep).startswith(inside_):
+            path_in_folder = os.path.normpath(os.path.join(into, x.filename))
+            if not (os.path.realpath(path_in_folder) + os.sep).startswith(inside_):
                 raise Trouble("a file in it wants to go somewhere else on your PC, so I left it packed")
+            if not x.is_dir():
+                name = os.path.normcase(path_in_folder)
+                if name in files:
+                    raise Trouble("two files would have the same name, so I left it packed")
+                files[name] = x.file_size
         mark = b""                              # Windows' mark that it came from the internet: what was in it did as well, and a program in there still has to get the usual warning
         with contextlib.suppress(OSError), open(path + ":Zone.Identifier", "rb") as f:
             mark = f.read(1 << 16)
+        try:
+            os.mkdir(to)                         # never clean up somebody else's folder on a race
+        except FileExistsError:
+            raise Trouble(f"{os.path.basename(to)} already exists there, so I left it packed")
         try:
             for x in every:
                 if stopped():
@@ -601,6 +615,11 @@ def unzip(path, stopped=lambda: False):
                 if mark and not x.is_dir():
                     with open(copies.long(os.path.abspath(out)) + ":Zone.Identifier", "wb") as f:         # the mark makes the path longer, and for a file that just fits it would be too long
                         f.write(mark)
+            for name, size in files.items():
+                if stopped():
+                    raise Trouble("stopped")
+                if not os.path.isfile(name) or os.path.getsize(name) != size:
+                    raise Trouble("a file did not arrive intact in the requested folder")
         except (OSError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
             if isinstance(e, OSError):          # the zip itself may be fine

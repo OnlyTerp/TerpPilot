@@ -62,6 +62,7 @@ def seconds(said, unit):
 
 class Addon:
     DO = {"rounds"}
+    PROOF = "its own clock is set that way"
     WHOLE = True                # the words as they were said. Shortened by TerpPilot, "stop the video" would come as "pause", and that is not about the rounds
     PROMPT = """
     {"do":"rounds","act":"start","rounds":8,"work":40,"rest":20}  interval timer that says each start and end out loud; work and rest in seconds. A tabata is 8 rounds, 20 and 10

@@ -336,6 +336,7 @@ class Hand:
 # ---- the part of the app --------------------------------------------------------------
 class Dwell:
     DO, PROMPT = {"dwell"}, ""                          # the planner has no step for this: only his own words switch it on
+    PROOF = "its own clock is set that way"
     WHOLE = True                                        # "1.5" is "1 5" once the signs are gone
 
     def __init__(self, host, hand=None):

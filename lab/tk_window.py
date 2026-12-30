@@ -2,6 +2,7 @@
 
     python lab/tk_window.py state.json [blur] [cover]        blur: it does not know about display scaling, as most small tools. cover: only an empty window that lies over things
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import ctypes, json, os, sys, time
 import tkinter as tk
 from pathlib import Path

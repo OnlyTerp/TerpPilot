@@ -111,6 +111,11 @@ def plain():
             partial = dict(ok=False, text="Background delivery is not available", data=dict(effect="unverifiable"))
             r = deaf.ladder(5, "press:Button", lambda: None, lambda: partial, act("menu"), act("front"))
             check("partial delivery is not a refusal", r is partial and not sent, sent)
+        for text in "this program hears that only while it is in front, and Windows kept another window there, so nothing was sent", "Background delivery is not available":
+            sent.clear()
+            with patch.object(deaf, "Watch", return_value=types.SimpleNamespace(before=1, moves=1, saw=lambda wait: False)):
+                r = deaf.ladder(6, "press:Button", lambda: None, act("behind"), None, lambda: dict(ok=False, text=text, data={}))
+            check("one press went out and the next way was closed: not a word of nothing sent", not r["ok"] and sent == ["behind"] and "nothing was sent" not in r["text"] and "couldn't see" in r["text"], (r, sent))
         with patch.object(deaf.Watch, "looks", return_value=()), patch.object(deaf.Watch, "shot", side_effect=[None, None, None]), \
                 patch.object(deaf.u, "IsWindow", return_value=True):
             w = deaf.Watch(1)
@@ -154,7 +159,7 @@ def plain():
     names = "u name native gaming Watch quiet watched path physical itself"; was, sent, said, sees, asks = {n: getattr(deaf, n) for n in names.split()}, [], [], [False], []
     class Foreground:
         backend = types.SimpleNamespace(interrupted="", text_state=lambda: types.SimpleNamespace(text="", caret=()))
-        downs = 0
+        downs, progress = 0, None
         def __init__(self, hwnd, check, own=False): self.check, self.at = check, (0, 0)
         def where(self): return self.at
         def __enter__(self): self.check(); return self
@@ -162,7 +167,7 @@ def plain():
         def chord(self, codes): self.check(); sent.append("press_key")
         def click(self, x, y): self.check(); self.at = x, y; sent.append(("click", x, y))
     deaf.physical, deaf.itself = types.SimpleNamespace(Session=Foreground, DeliveryError=RuntimeError), lambda h: False
-    up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, __enter__=lambda s: s, __exit__=lambda s, *a: False))
+    up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, before=5, __enter__=lambda s: s, __exit__=lambda s, *a: False))
     deaf.path = None; deaf.name = lambda h: "x"; deaf.Watch = lambda h: types.SimpleNamespace(saw=lambda wait: sees[0]); deaf.quiet = lambda *a: None; deaf.watched = lambda h, what, how, go: go() or True; there = [0]
     deaf.u = types.SimpleNamespace(GetCursorPos=lambda p: 1, SetCursorPos=lambda *a: sent.append(("move", *a)), GetForegroundWindow=lambda: there[0]); deaf.gaming = types.SimpleNamespace(keys_free=lambda: None)
     deaf.native = types.SimpleNamespace(untouched=lambda: 0, keep_focus=Focus, title=lambda h: "It", kind=lambda h: "Own")
@@ -180,6 +185,22 @@ def plain():
         with patch.object(Foreground, "where", return_value=(12, 20)):
             r = go()
             check("he moved during activation: no input or cursor restoration", not r["ok"] and sent == ["bring_to_front"], (r, sent))
+        # His game is in front: nothing comes up, no key and no press goes out, whichever way leads to the front.
+        def game(): raise deaf.Trouble("a game is in front, and I press nothing there")
+        with patch.object(deaf.gaming, "keys_free", game):
+            for tool, args in (("press_key", dict(key="up")), ("click", dict(x=80, y=50)), ("type_text", dict(text="hello")), ("fill", dict(x=80, y=50, text="hello")), ("scroll", dict(direction="up"))):
+                sent.clear(); said.clear()
+                try: r = deaf.front(me, it, tool, dict(it.at, **args))
+                except deaf.Trouble as e: r = dict(ok=False, text=str(e))
+                check(f"a game of his is in front: no {tool}, and nothing comes up", not r["ok"] and "game" in r["text"] and not sent and not said, (r, sent, said))
+            try: deaf.idle(lambda: None); check("  nor by the ways beside it", False)
+            except deaf.Trouble as e: check("  nor by the ways beside it", "game" in str(e))
+            import libre
+            pressed = []
+            with patch.object(libre, "deaf", types.SimpleNamespace(owner=lambda h: h)), patch.object(libre, "u", types.SimpleNamespace(GetForegroundWindow=lambda: 5)), patch.object(libre.gaming, "keys_free", game), \
+                    patch.object(libre, "native", types.SimpleNamespace(keep_focus=Focus)), patch.object(libre, "knobs", types.SimpleNamespace(tops=lambda pid: [])):
+                try: libre.quietly(7, None, lambda: pressed.append(1)); check("  nor does LibreOffice bring itself up", False, pressed)
+                except deaf.Trouble as e: check("  nor does LibreOffice bring itself up", "game" in str(e) and not pressed, pressed)
         # A foreground fallback can move the window. Check the new screen point after bringing it up.
         from unittest.mock import patch
         with patch.object(deaf, "corner", return_value=(-500, 30)), patch.object(deaf.tk, "on_top", return_value=True), \

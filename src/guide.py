@@ -1146,6 +1146,7 @@ class Lesson:
 
 class Guide:
     DO = {"guide"}
+    PROOF = "the guide has it"                  # it goes on by itself and tells him what happens
     SHORT = '''guide: {"do":"guide","goal":"turn on dark mode, with his details"} "show me how to", "teach me", "how do I ... here". Do not do it for him. "keys":true if with the keyboard. {"do":"guide","where":"the export button"} "where is ...?" Both without say.'''
     PROMPT = '''{"do":"guide","goal":"turn on dark mode"}  the user wants to be SHOWN or TAUGHT how to do something himself: "show me how to", "teach me", "walk me through", "how do I ... here". It leads him through all of it. Put the whole goal in, with every detail he gave. Never do the steps yourself. "with the keyboard", "without the mouse": add "keys":true. If "this" is not clear, ask what he wants to do.
 {"do":"guide","where":"the export button"}  "where is ...?" about a button, setting or thing in the window.

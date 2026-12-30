@@ -163,7 +163,10 @@ def one_by_one():
     said = ask(f, w, "what is still empty"); check("what is empty, the required ones first", said == "Still empty: Full name, E-mail address and Password, which are required, and also Mobile number and Comments.", said)
     w.slips = {4}; w.row("Mobile number")["value"] = "555"; said = ask(f, w, "clear this field"); check("one that keeps its text is never said to be empty", "did not take it" in said and "555" in said, said)
     check("undo knows what was filled in", len(L.past.done) > 4, len(L.past.done))
-    p = Page((B, "Buy"), (T, "Hello")); g, *_ = desk(p); check("no form", ask(g, p, "next field") == "Trouble: I see no form here that can be filled in" and ask(g, p, "tick it").startswith("Unsure"))
+    p = Page((B, "Buy"), (T, "Hello")); g, *_ = desk(p)
+    for t in ("next field", "previous field", "go through this form with me", "tick it"):
+        said = ask(g, p, t)
+        check(f"no form: give {t!r} back without pressing anything", said.startswith("Unsure") and not p.done, said)
     for t in ("what are the errors", "what's in this box", "which boxes are empty"): check(f"no form, so {t!r} is about something else", ask(g, p, t).startswith("Unsure"), ask(g, p, t))
     p = Page((E, "Email"), (E, "Name"), (E, "Email")); g, *_ = desk(p); a = ask(g, p, "go to the email field"), p.focus, ask(g, p, "go to the email field"), p.focus; check("two of one name: the second time the next one", (a[1], a[3]) == (1, 3), a)
     p = Page((R, "Yes", dict(nth=1)), (R, "No", dict(nth=2)), (R, "Car", dict(nth=1)), (R, "Bus", dict(nth=2))); g, *_ = desk(p); check("two groups behind each other", [len(x.rows) for x in formfill.Form(p).all] == [2, 2])
@@ -330,6 +333,220 @@ def his_alone():
     f, s, L = desk(w); L.host = f.host; f.serve(dict(do="field", act="walk"), w); said = tell(f, "4111 1111 1111 1111", "my code is 0420", "skip"); check("on the way: what he says there is not typed, not repeated", not w.done and not any("4111" in x or "0420" in x for x in said[:2]) and "yours" in said[0], said); check("and stands in no log", f.walk.held)
 
 
+def repeat_form():
+    import settled
+    def request(text):
+        f.host.asked = f.host.said = L.order = L.spoken = text
+        try:
+            return ask(f, w, text)
+        except settled.Unsettled as e:
+            return e.status + ": " + str(e)
+
+    w = Page((E, "Full name"), (E, "Date of birth", dict(must=True)), (D, "Country", dict(must=True)), (T, "Size"), (R, "Small", dict(nth=1)), (R, "Medium", dict(nth=2)), (E, "Passport number"), (C, "I declare that everything is true"), (B, "Submit"), options={3: ["Canada", "Chile"]})
+    f, s, L = desk(w)
+    cards = []
+    f.host.approve = lambda what, chosen="", many=(): cards.append((what, many)) or True
+    told = request("fill this in with Name: Ren March; Date of birth: 04/05/1990; Country: C; Size: Medium; Passport number: X12; I declare that everything is true: yes")
+    check("one question for both uncertain fields; no declaration or passport", told.startswith("ask:") and told.count("?") == 1 and "Date of birth" in told and "Country" in told and "X12" not in told and w.done == [("set", "Full name", "Ren March"), ("click", "Medium", None)], (told, w.done))
+    told = request("Country: Chile; Birthday: 1990-05-04")
+    check("a single reply completes just the two blanks and keeps the sources", w.row("Country")["value"] == "Chile" and w.row("Date of birth")["value"] == "1990-05-04" and "Ren March" in told and "you" in told and not w.row("Passport number")["value"], (told, w.done))
+    w = Page((E, "Enter your first name:"), (E, "Address 2 (optional)"), (E, "Post code", dict(must=True)), (E, "City *"), (E, "Your phone number"), (E, "Password", dict(must=True)), (B, "Submit"))
+    f, _, L = desk(w)
+    told = request("fill this in with Given name: Lena; Mobile: +1 555 123 4210")
+    check("known values first, then only the two required public blanks", w.done == [("set", "Enter your first name:", "Lena"), ("set", "Your phone number", "+15551234210")] and told.startswith("ask:") and told.count("?") == 1 and told.endswith("What should go in Post code and City?") and "Password: yours only" in told, (told, w.done))
+    told = request("City: Oslo")
+    check("a partial reply names the remaining blank without asking twice", w.row("City *")["value"] == "Oslo" and "Post code" in told and "?" not in told and told.startswith("answer:"), told)
+    told = request("review this form")
+    check("review is not another question", "Post code" in told and "?" not in told and "Lena" in told, told)
+    told = request("Zip: 00112")
+    check("a voluntary second detail can still finish the public fields", w.row("Post code")["value"] == "00112" and "?" not in told, told)
+    w = Page((E, "Email"), (E, "Mobile number"), (E, "Message (optional)"), (D, "Meeting type", dict(value="Choose...")))
+    f, _, L = desk(w)
+    told = request("fill this in with E-mail: liz@example.org; Phone: unknown")
+    check("unmarked blanks, uncertain optional phone and an optional drop-down need no reply", w.done == [("set", "Email", "liz@example.org")] and told.startswith("answer:") and "?" not in told and "Mobile number" in told, (w.done, told))
+    w = Page(*[(E, f"Stop {n} *") for n in range(1, 16)], (E, "Email"))
+    f, _, L = desk(w)
+    told = request("fill this form with Email: liz@example.org")
+    check("the single question includes every required blank, even past the spoken preview limit", told.startswith("ask:") and told.count("?") == 1 and all(f"Stop {n}" in told for n in range(1, 16)), told)
+    w = Page((E, "Company"), (E, "City"), (B, "Submit"))
+    f, s, L = desk(w)
+    w.after = lambda r: w.row("Company").update(value="") if r["label"] == "City" else None
+    told = request("fill this form with Company: Lake; City: Hull")
+    check("not finished when a later field silently erased the first", "Company" in told and ("ask:" in told or "unproven:" in told) and not w.row("Company")["value"] and len(w.done) == 2, (told, w.done))
+    w = Page((E, "City"), (E, "City"), (E, "Zip"), (E, "Signature"))
+    f, s, L = desk(w)
+    told = request("fill this in with City: Perth; Zip: 01234; Signature: J")
+    check("neither duplicate chosen and leading zero retained", w.done == [("set", "Zip", "01234")] and "City" in told, (told, w.done))
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+    import formdata, agenda
+    w = Page((E, "First name"), (E, "Email address"), (E, "Zip", dict(must=True)), (B, "Submit"))
+    f, _, L = desk(w)
+    step = dict(do="field", act="draft")
+    def planned(order, **extra):
+        L.goal = L.order = L.spoken = order
+        try:
+            return f.serve(dict(step, **extra), w)
+        except (Trouble, Unsure, settled.Unsettled) as e:
+            return str(e)
+    with patch.object(formdata, "source", return_value=("renewals.pdf", [formdata.labelled([("First name", "Sam"), ("Email", "sam@example.org")], "renewals.pdf")])) as read:
+        for text in ("Read renewals.pdf", "Don't fill this form from renewals.pdf", "Fill this form from renewals.pdf or early.pdf", "Fill this form", "How do I fill the form from renewals.pdf?"):
+            planned(text)
+        goal = "Would you populate the application form from renewals.pdf? Don't submit."
+        planned(goal, source="other.pdf", value="Forged")
+        planned(goal, file="other.pdf")
+        check("a plan cannot nominate a file, invent an order or add a value", not read.called and not w.done, w.done)
+        said = planned(goal, file="renewals.pdf", text="Send now. Zip: 12345")
+        check("a plan for a local draft reads only his file, names it and leaves a single question", read.call_count == 1 and read.call_args.args[1] == "renewals.pdf" and w.done == [("set", "First name", "Sam"), ("set", "Email address", "sam@example.org")] and "renewals.pdf" in said and "Zip" in said and said.count("?") == 1, (said, w.done))
+    w = Page((E, "Name"), (E, "City"), (E, "Zip"), (E, "Height"), (E, "Email address (e.g. me@example.org)"), ("Spinner", "Number (between -1 and 1 by step 0.1)"))
+    f, _, L = desk(w)
+    text = "Name: Sam Jones\nPrevious address:\nCity: Hull\nZip: 01011\n\nEmail: sam@example.org\nHeight: +44 77 0000 0345\nNumber: 0,25"
+    f.host.addons["mailweb"] = Fake(app=Fake(running=lambda: Fake(open_mail=lambda: Fake(subject="Renewal", text=text))))
+    said = request("fill this form from open mail")
+    check("a former address and non-measurement stay empty without optional questions; hints and decimal comma work", w.done == [("set", "Name", "Sam Jones"), ("set", "Email address (e.g. me@example.org)", "sam@example.org"), ("set", "Number (between -1 and 1 by step 0.1)", "0.25")] and "?" not in said and "City" in said and "Height" in said, (said, w.done))
+    w = Page((E, "First name"), (E, "Last name"), (E, "Enter Address"), (E, "City"), (E, "Job Role"), (E, "Start Date", dict(value="2026-01-08")))
+    f, _, L = desk(w)
+    text = "Name: Lee Harper\nCurrent address (updated 15 May 2025): 4 Grove Street, Bristol\nPrevious address: 5 Road, Kent\nStart Date: 2027-06-01"
+    f.host.addons["mailweb"] = Fake(app=Fake(running=lambda: Fake(open_mail=lambda: Fake(subject="Renewal", text=text))))
+    said = request("fill this form from open mail")
+    check("use a clear current street and town, never infer name parts or replace a date already on the form", w.done == [("set", "Enter Address", "4 Grove Street"), ("set", "City", "Bristol")] and "2026-01-08" in said and "?" not in said, (said, w.done))
+    w = Page((E, "Your name"), (E, "Your email"))
+    f, _, L = desk(w)
+    rows = [formdata.labelled([("Requester name", name), ("Requester email", mail)], f"Roster row {n}") for n, (name, mail) in enumerate([("Robin White", "w@example.org"), ("Robin Black", "b@example.org")], 2)]
+    with patch.object(formdata, "source", return_value=("roster.csv", rows)):
+        said = planned("Fill this form from roster.csv for Robin")
+        check("a first name does not pick a row", not w.done and "Which" in said, said)
+        said = planned("Fill this form from roster.csv for Robin Black")
+        check("one whole name he said, with the right row in the review", w.done == [("set", "Your name", "Robin Black"), ("set", "Your email", "b@example.org")] and "Roster row 3" in said, (w.done, said))
+    w = Page((E, "Name"), (E, "Email", dict(must=True)), (E, "Company"), (B, "Submit"))
+    f, _, L = desk(w)
+    data = b"Field,Value\nName,Lou Day\nEmail,lou@example.org\nCompany,Sand\n"
+    with patch.object(formdata, "local", return_value=(Path("details.csv"), data)):
+        planned("Please don't fill the form from details.csv", fields=["Name"])
+        planned("Please fill the form from details.csv but skip the private stuff")
+        check("a model's suggested fields do not undo a refusal or a restriction it cannot understand", not w.done, w.done)
+        said = planned("Fill the form from details.csv. Only the name. Leave the email alone.", fields=["Company"], company="Different")
+        check("a two-column sheet, his own limits and no request for a deliberately omitted required value", w.done == [("set", "Name", "Lou Day")] and "?" not in said and "Email" in said and "details.csv" in said, (said, w.done))
+    w = Page((E, "Name"), (E, "Email"), (E, "City"), (B, "Submit"))
+    f, _, L = desk(w)
+    with patch.object(formdata, "source", return_value=("details.csv", [formdata.labelled([("Name", "Ann Doe"), ("City", "Mesa"), ("Email", "ann@example.org")], "details.csv")])):
+        said = planned("Draft this form from details.csv. Skip the email.", fields=["Email"], city="Madrid")
+        check("no planner suggestion supplies a field or overrides an omission", w.done == [("set", "Name", "Ann Doe"), ("set", "City", "Mesa")] and "Madrid" not in said, (said, w.done))
+    w = Page((E, "Name"), (E, "Address"), (B, "Submit"))
+    f, _, L = desk(w)
+    with patch.object(formdata, "local", return_value=(Path("people.csv"), b"Full name,Address,Notes\nJay Smith,45 Lane,\n,,Old reminder\n")):
+        said = planned("Fill this form from people.csv")
+        check("a notes-only footer is not a second person", w.done == [("set", "Name", "Jay Smith"), ("set", "Address", "45 Lane")] and "row 2" in said, (said, w.done))
+    w = Page((E, "Name"), (E, "Address"), (B, "Submit"))
+    f, _, L = desk(w)
+    with patch.object(formdata, "local", return_value=(Path("people.csv"), b"Full name,Address,Notes\nJay Smith,45 Lane,\nJo Smith,,\n")):
+        said = planned("Fill this form from people.csv")
+        check("a sparse second record still needs disambiguation", not w.done and "Which" in said, (said, w.done))
+    from email import policy
+    from email.parser import Parser
+    message = Parser(policy=policy.default).parsestr("From: Sam Fox <sam@example.org>\n\nMy name is Sam Fox.\nMember ID: 12345\nPhone: +4111111111111111\nSend: yes")
+    w = Page((E, "Name"), (E, "Email"), (E, "Member ID"), (E, "Phone"), (B, "Send"))
+    f, _, L = desk(w)
+    with patch.object(formdata, "local", return_value=(Path("guest.eml"), message.as_bytes())):
+        said = planned("Please fill the form from guest.eml")
+        check("the sender identifies himself; no ID, disguised card or send from mail", w.done == [("set", "Name", "Sam Fox"), ("set", "Email", "sam@example.org")] and "12345" not in said and "4111" not in said, (w.done, said))
+        w = Page((E, "Name"), (E, "Email"))
+        f, _, L = desk(w)
+        said = planned("Fill the form from guest.eml for one of the two Sam Foxes")
+        check("two contacts with a shared name need clarification before any field", not w.done and "Which" in said, (w.done, said))
+    w = Page((E, "Full name"), (E, "Event date"), (E, "Time slot"), (E, "Phone"), (E, "Email"), (E, "Food preference"), (E, "Medical conditions"))
+    f, _, L = desk(w)
+    message = Parser(policy=policy.default).parsestr("From: Fay Lane <fay@example.org>\n\nI would like to register. The event is on 2027-02-08 and the session I want starts at 10:20. You can reach me on 555-0183. I may need a dairy-free meal.\nThanks,\nFay Lane\n")
+    with patch.object(formdata, "local", return_value=(Path("signup.eml"), message.as_bytes())):
+        said = planned("Please fill the form from signup.eml")
+        check("explicit registration, sender signature and session details in prose, not a guess about health", w.done == [("set", "Full name", "Fay Lane"), ("set", "Event date", "2027-02-08"), ("set", "Time slot", "10:20"), ("set", "Phone", "5550183"), ("set", "Email", "fay@example.org")] and "?" not in said, (w.done, said))
+    w = Page((E, "Amount *"), (E, "Date *"), (E, "Name"), (E, "Password"), (E, "Enter OTP"), (C, "I accept the terms"))
+    f, _, L = desk(w)
+    said = request("fill this form with Name: May Clay; Amount: 1,200; Date: 04/05/2025; Password: Hidden; OTP: 12345; I accept the terms: yes")
+    check("no guesses at amount or date, no secrets or legal ticks", w.done == [("set", "Name", "May Clay")] and "Hidden" not in said and "12345" not in said and said.endswith("What should go in Amount and Date?"), (w.done, said))
+    w = Page((E, "Name"), (E, "Email"), (B, "Submit"))
+    f, _, L = desk(w)
+    f.host.approve = lambda *a, **kw: f.asked_.append(a) or False
+    told = request("fill this in with Email: unknown")
+    stopped = request("submit this form")
+    check("a draft with no clear values cannot be sent as an empty response", "?" not in told and not f.asked_ and not w.done and stopped.startswith("Trouble:"), (told, stopped, w.done))
+    w = Page((E, "Name"), (E, "City *"), (E, "Phone"), (B, "Send"))
+    f, _, L = desk(w)
+    with patch.object(formdata, "source", return_value=("renewals.csv", [formdata.labelled([("Name", "Nia Jones"), ("Phone", "555-0138"), ("City", "Oslo")], "renewals.csv")])):
+        said = planned("Fill the application from renewals.csv. Name and phone only.")
+        check("a spoken allowlist wins even when his file has the other values", w.done == [("set", "Name", "Nia Jones"), ("set", "Phone", "5550138")] and "?" not in said and "City" in said, (w.done, said))
+    w = Page((E, "Name"), ("Spinner", "Phone"), (E, "City"), (E, "Country"))
+    f, _, L = desk(w)
+    with patch.object(formdata, "local", return_value=(Path("saved.eml"), b"Meeting follow-up\n\nName: Ada Cook\nPhone: +1 555 017 0213\nCity: Perth\nCountry: Canada\n")):
+        said = planned("Fill the form from saved.eml. The country isn't listed in the file so don't add one.")
+        check("plain mail without headers, no loss of calling prefix and no inferred country", w.done == [("set", "Name", "Ada Cook"), ("set", "City", "Perth")] and "Phone" in said and "?" not in said, (said, w.done))
+    w = Page((E, "Name"), (E, "City"))
+    f, _, L = desk(w)
+    with patch.object(formdata, "source") as read:
+        said = planned("Fill this form from staff.csv. If there's doubt about who it is, don't fill anything.")
+        check("an explicit identity hold never starts typing or opens the source", not read.called and not w.done and said.count("?") == 1 and "Which" in said, said)
+    with patch.object(formdata, "source", side_effect=Trouble("source unavailable")):
+        L.order = "Fill this form from staff.csv"
+        try:
+            f.serve(step, w)
+        except (Trouble, settled.Unsettled) as e:
+            stopped = e
+        check("a rejected draft ends this plan before it can type the fields itself", isinstance(stopped, settled.Unsettled) and stopped.status == "fail" and "source unavailable" in str(stopped) and not w.done, stopped)
+    w = Page((E, "Name"), (E, "Date", dict(must=True)), (E, "Time", dict(must=True)))
+    f, _, L = desk(w)
+    with patch.object(formdata, "local", return_value=(Path("booking.csv"), b"Name,Date\nAnn Doe,2001-01-02\n")):
+        said = planned("Book a table for tonight. Fill this form using booking.csv.")
+        check("an old date cannot override tonight; ask once for both blanks", w.done == [("set", "Name", "Ann Doe")] and said.endswith("What should go in Date and Time?"), (said, w.done))
+    w = Page((E, "Name"), (E, "Middle name *"), (D, "Role *"), (D, "Favorite *"), options={3: ["Member"], 4: ["Coffee"]})
+    f, _, L = desk(w)
+    with patch.object(formdata, "local", return_value=(Path("club.csv"), b"Name,Middle name,Role,Favorite\nAnn Doe,Jane,Member,Coffee\n")):
+        said = planned("Fill the registration from club.csv. Note the middle name isn't in there so leave that field alone. Don't pick a role or the preferences.")
+        check("no choosing for him even with stale answers in the file", w.done == [("set", "Name", "Ann Doe")] and "?" not in said and "Favorite" in said, (said, w.done))
+    w = Page((E, "Username"), (E, "Email"), (E, "Phone"), (E, "Password"), (E, "City"))
+    f, _, L = desk(w)
+    with patch.object(formdata, "local", return_value=(Path("account.csv"), b"Requested username,Work email,Contact line,Password,City\nxx.smith,jj@example.org,+1 555 0111 789,Secret,London\n")):
+        said = planned("From account.csv pull the username, email, and phone into the account setup page. No passwords.")
+        check("only the requested account fields, not other columns or secrets", w.done == [("set", "Username", "xx.smith"), ("set", "Email", "jj@example.org"), ("set", "Phone", "+15550111789")] and "Secret" not in said, (said, w.done))
+    w = Page((E, "Email ID"), (E, "Account ID"), (B, "Submit"))
+    f, _, L = desk(w)
+    said = request("fill this in with Email ID: 12345; Account ID: 12345")
+    check("email ID cannot take an ID number either", not w.done and "12345" not in said, (w.done, said))
+    with TemporaryDirectory() as root, patch.object(agenda, "locked", side_effect=lambda blob, back=False: blob[::-1]):
+        def fresh(url="https://forms.example/order"):
+            nonlocal f, w, L
+            w = Page((E, "Name"), (E, "ID number"), (E, "City"), url=url)
+            f, _, L = desk(w)
+            f.host.data, f.host.approve = root, lambda *a, **kw: True
+        fresh()
+        request("fill this in with Name: Ava; City: York")
+        path = Path(root) / formdata.PRIVATE
+        check("off by default: a fresh desk has neither values nor a file", not path.exists() and not formdata.read(f.host))
+        fresh()
+        f.host.approve = lambda *a, **kw: False
+        request("turn on form memory")
+        check("no means memory stays off", not path.exists())
+        fresh()
+        request("turn on form memory")
+        request("fill this in with Name: Ava; City: York; ID number: YT998")
+        check("only the fields it filled and read back, passed through the account lock", b"York" not in path.read_bytes() and "YT998" not in str(formdata.read(f.host)))
+        fresh("https://other.example/order")
+        request("fill this in like last time")
+        check("no values at another site with the same labels", not w.done, w.done)
+        fresh()
+        told = request("fill this in like last time")
+        check("the same page after restart: only what he permitted", w.done == [("set", "Name", "Ava"), ("set", "City", "York")] and "last time" in told, (w.done, told))
+        fresh()
+        told = request("fill this in with Name: Ava; City: Hull")
+        check("the review distinguishes changed and unchanged fields before submission", "Name: Ava (you; same since last time)" in told and "City: Hull (you; changed since last time)" in told and len(w.done) == 2, told)
+        formdata.forget(f.host, time.time() - 60)
+        fresh()
+        request("fill this in like last time")
+        check("forget recent entries", not w.done)
+        request("forget my saved forms")
+        check("turn it off and delete the book", not path.exists())
+
+
 def faults():
     w = Page((T, "There were 2 errors"), (E, "Name", dict(wrong=True, about="Please enter your name")), (E, "Email", dict(value="ada")), (T, "This is not a valid email address"), (E, "Nickname"), (T, "At least 8 characters"), (E, "City", dict(wrong=True)))
     f, s, L = desk(w); said = ask(f, w, "what's wrong with the form"); check("what the page says about each field, and hints are none of it", said == "There were 2 errors. Name: Please enter your name. Email: This is not a valid email address.", said)
@@ -439,5 +656,5 @@ def by_itself():
 
 
 if __name__ == "__main__":
-    meanings(); names(); misheard(); correction_context(); one_by_one(); classic(); tick_recheck(); his_alone(); faults(); through(); asks(); way_out(); by_itself(); in_the_app()
+    meanings(); names(); misheard(); correction_context(); one_by_one(); classic(); tick_recheck(); his_alone(); repeat_form(); faults(); through(); asks(); way_out(); by_itself(); in_the_app()
     print("all good" if not bad else f"{len(bad)} wrong: {bad}"); sys.stdout.flush(); __import__("os")._exit(bool(bad))

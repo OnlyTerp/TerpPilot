@@ -1,9 +1,11 @@
 """No approval for an overwrite, new destination, or a draft that isn't ours."""
+import json
 from pathlib import Path
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+import codepatch
 import deskwork
 
 
@@ -21,9 +23,12 @@ class Desk(unittest.TestCase):
             self.assertIsNone(deskwork.keep(text, ['Yes', 'No'], '.docx'))
 
     def test_explicit_target(self):
-        for text in ('Open VS Code here', 'Open up the current directory with Visual Studio Code', 'Load this folder in VS Code please'):
+        for text in ('Open VS Code here', 'Open up the current directory with Visual Studio Code', 'Load this folder in VS Code please',
+                     'Open this folder in Cursor', 'Open VS Code Insiders here', 'Open the project in Windsurf',
+                     'Launch Antigravity IDE here', 'Open this folder in VSCodium'):
             self.assertEqual(deskwork.intent('explorer.exe', text), 'folder')
             self.assertIsNone(deskwork.intent('code.exe', text))
+        self.assertIsNone(deskwork.intent('explorer.exe', 'Open the folder in Cursor VS Code'))
         for text in ('Copy the top code snippet', 'Copy code example number one', 'Put the first block of code on the clipboard'):
             self.assertEqual(deskwork.intent('browser', text), 'example')
         for text in ('Shut down my integrated terminal', 'Close the terminal in VS Code', 'End the current terminal session'):
@@ -126,6 +131,109 @@ class Desk(unittest.TestCase):
                      'Save my changes in the format the file is already in.',
                      'Save the file without changing its name or format.'):
             self.assertEqual(deskwork.intent('winword.exe', text), 'office save', text)
+
+    def test_editor_file_not_an_agent_or_a_browser(self):
+        for app, name in [('cursor.exe', 'Cursor'), ('windsurf.exe', 'Windsurf'), ('code - insiders.exe', 'VS Code Insiders'),
+                          ('vscodium.exe', 'VSCodium'), ('antigravity ide.exe', 'Antigravity IDE'),
+                          ('notepad++.exe', 'Notepad++'), ('pycharm64.exe', 'PyCharm'), ('idea64.exe', 'IntelliJ'),
+                          ('rider64.exe', 'Rider'), ('devenv.exe', 'Visual Studio'), ('zed.exe', 'Zed')]:
+            with self.subTest(app=app):
+                self.assertEqual(deskwork.intent(app, f'In {name}, change speed to 17'), ('speed', '17'))
+                self.assertEqual(deskwork.intent(app, 'Rename this function to subtotal'), 'edit')
+                self.assertEqual(deskwork.intent(app, 'Discard unsaved changes in this file'), 'discard')
+                self.assertIsNone(deskwork.intent(app, 'In VS Code, change speed to 17'))
+                self.assertIsNone(deskwork.intent(app, 'Ask Cursor to change the function'))
+                self.assertIsNone(deskwork.intent(app, 'Set a timer for 17'))
+        for app in ('chrome.exe', 'codex.exe', 'agent.exe', 'antigravity.exe', 'devin.exe', 'mycursor.exe', 'notepad.exe', 'code.exe.bak'):
+            self.assertIsNone(deskwork.intent(app, 'Change speed to 17'), app)
+        self.assertIsNone(deskwork.intent('code.exe', 'Change the function in Cursor'))
+        self.assertIsNone(deskwork.intent('cursor.exe', 'Close the terminal in VS Code'))
+        self.assertIsNone(deskwork.intent('notepad++.exe', 'Close the terminal'))
+
+    def test_editor_scope_survives_polite_words(self):
+        for app, goal, action in (
+                ('cursor.exe', 'Hey Cursor, could you bump retries up to 8? Just the number.', ('retries', '8')),
+                ('cursor.exe', 'Hey, can you bump retries up to 8 in Cursor? Just that number, nothing else.', ('retries', '8')),
+                ('devenv.exe', 'Change limit to 4 and retries to 2 in Visual Studio.', (('limit', '4'), ('retries', '2'))),
+                ('notepad++.exe', 'Which line is delay assigned on?', ('delay', None)),
+                ('devenv.exe', 'Visual Studio, set retries to 3 here, only the value.', ('retries', '3')),
+                ('antigravity ide.exe', 'Swap blue for orange in the label line in Antigravity, please.', 'edit'),
+                ('notepad++.exe', 'Find and highlight return foo(x) + scale in the open file for me.', (None, 'return foo(x) + scale')),
+                ('cursor.exe', 'Select the exact text state = "open" in this file.', (None, 'state = "open"')),
+                ('devenv.exe', 'Find retries = 3 in this file and select it.', (None, 'retries = 3')),
+                ('devenv.exe', 'Change the last line to "Still waiting?"', 'edit'),
+                ('cursor.exe', 'Discard my unsaved edits in this file and return to the saved version.', 'discard'),
+                ('cursor.exe', 'Set retry_count to 2 and delay to 4 here', (('retry_count', '2'), ('delay', '4')))):
+            with self.subTest(goal=goal):
+                self.assertEqual(deskwork.intent(app, goal), action)
+                self.assertIsNone(deskwork.intent('notepad.exe', goal))
+        for goal in ('In Cursor, change retries to 6', 'Visual Studio, set a timer for 3',
+                     'Please discard my unsaved edits in the project and return to the saved version',
+                     'Discard the changes in this file and save it', 'Set retry_count to 2 and publish to 4',
+                     'Set delay to 5 here and run it', 'Change the title to "Later" then send it',
+                     'Change the date to Friday', 'Replace milk with eggs in my grocery list'):
+            self.assertIsNone(deskwork.intent('devenv.exe', goal), goal)
+
+    def test_editor_names_are_not_operands(self):
+        self.assertEqual(deskwork.intent('cursor.exe', 'Mark "pending in Cursor"'), (None, 'pending in Cursor'))
+        self.assertEqual(deskwork.intent('code.exe', 'Select "available in Cursor"'), (None, 'available in Cursor'))
+        self.assertEqual(deskwork.intent('code.exe', 'Replace "print(cost)" with "print(limit)"'), 'edit')
+        for text in ('Change the label of my timer to pizza', 'Add a comment to the issue',
+                     'Replace "print(cost)" with "print(limit)" and commit', 'Change speed in order.py to 8'):
+            self.assertIsNone(deskwork.intent('rider64.exe', text), text)
+
+    def test_one_buffer(self):
+        for text in ('Rename this function to subtotal', 'Could you add a parameter called scale?',
+                     'In this file, change the text from Ready to Waiting',
+                     'Add a check here for an empty list', 'Replace "Ready" with "Waiting"', 'Change "yes" to "no"',
+                     'Make this method return zero for an empty cart'):
+            self.assertEqual(deskwork.intent('code.exe', text), 'edit', text)
+            self.assertIsNone(deskwork.intent('browser', text))
+        for text in ('Rename the file to subtotal.py', 'Rename this function across the project',
+                     'Add a parameter and update all callers', 'Have Codex change this text',
+                     'Change the text in the other file', 'Add a check to every module',
+                     'Rename this function then run the tests', "Don't add a parameter",
+                     'How do I change this text?', 'Change the font size here',
+                     'Add a reminder to rename this function', 'Change this text and send it',
+                     'Rename this function and update the tests', 'Rename the function in lib.py and entry.py',
+                     'Add a message to Discord', 'Change the text color here', 'Set a timer here'):
+            self.assertIsNone(deskwork.intent('code.exe', text), text)
+
+    def test_discard_is_this_file_only(self):
+        for text in ('Throw away my changes in this file', 'Please discard the changes to this file.',
+                     'Revert my unsaved changes in the open file'):
+            self.assertEqual(deskwork.intent('code.exe', text), 'discard', text)
+            self.assertIsNone(deskwork.intent('browser', text))
+        for text in ('Never discard my changes in this file', 'Discard all changes in the project',
+                     'Throw away my changes in this file and push', 'Discard changes to server.py',
+                     'How do I revert changes in this file?', 'Undo the rename'):
+            self.assertIsNone(deskwork.intent('code.exe', text), text)
+
+    def test_patch_needs_an_exact_unique_anchor(self):
+        text = 'def cost(n):\n    return n * 7\n\nprint(cost(1))\n'
+        def proposal(old, new):
+            return codepatch.proposal(text, json.dumps(dict(old=old, new=new, say='Renamed cost.')))
+        self.assertIsNone(proposal('def cost(x):', 'def subtotal(x):'))
+        self.assertIsNone(proposal('def cost', 'def cost'))
+        self.assertIsNone(proposal('', 'def subtotal'))
+        self.assertIsNone(proposal('def cost', 'def subtotal\0'))
+        self.assertIsNone(codepatch.proposal(text, '{"old":"def cost","new":"def subtotal"'))
+        self.assertIsNone(codepatch.proposal(text, '{"lines":[2,830]}'))
+        self.assertIsNone(codepatch.proposal(text, '{"lines":[2,3]}'))
+        self.assertEqual(codepatch.proposal(text, '{"lines":[1,4]}'), 'Do you mean line 1 or line 4?')
+        old, new, _ = proposal('return n * 7', 'return n * 8')
+        self.assertEqual((old, new), ('7', '8'))
+        self.assertEqual(codepatch.proposal(text, json.dumps(dict(old='def cost', new='def total',
+                         say='Renamed cost. It is now saved.')))[2], 'Renamed cost.')
+        self.assertTrue(proposal('cost', 'subtotal').endswith('?'))
+        old, new, _ = proposal('def cost', 'def subtotal')
+        self.assertEqual(text.replace(old, new, 1), 'def subtotal(n):\n    return n * 7\n\nprint(cost(1))\n')
+        # A model can give the whole buffer back for an insertion. The
+        # unrelated call must not be selected, even for an identical paste.
+        target = text.replace('cost(n)', 'cost(n, scale=1)')
+        old, new, _ = proposal(text, target)
+        self.assertNotIn('print', old)
+        self.assertEqual(text.replace(old, new, 1), target)
 
     def test_restart(self):
         for s in ('Never mind. Just write two sentences.', 'Instead, shorten it to 2 sentences.', 'Make that three sentences instead'):

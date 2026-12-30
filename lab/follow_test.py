@@ -185,6 +185,15 @@ def plain():
     act = lambda x: (f.quick(x, None) or {}).get("act")
     starts = ("follow this video with me", "follow along with this tutorial with me", "let's do this tutorial together", "go through this video with me step by step", "pause the video after each step", "walk me through this recipe step by step", "help me follow this lesson one step at a time")
     check("the ways to ask for it", all(f.quick(x, None) == dict(do="follow") for x in starts), [x for x in starts if not f.quick(x, None)])
+    from pc import Unmatched
+    from types import SimpleNamespace as Fake
+    absent = follow.Follow(Fake(addons={"listen": True}, listen=Fake(tube=lambda w: False), desktop=Fake(at=lambda w: w, windows=list)))
+    try:
+        absent.serve(absent.quick("walk me through this recipe step by step", None), None)
+    except follow.Trouble as e:
+        check("a recipe without a video goes to the brain", isinstance(e, Unmatched) and not absent.going(), e)
+    else:
+        check("a missing video is not a completed job", False)
     others = ("next", "again", "follow this channel", "watch this video", "follow the link", "summarize this video", "stop the video", "do this", "done", "play it again")
     check("and what is something else", not any(f.quick(x, None) for x in others), [x for x in others if f.quick(x, None)])
     f.host.addons = dict(listen=1); f.host.listen = type("L", (), dict(tube=lambda self, w: True))()        # a video is showing: then "follow this video" alone is enough, and "watch this video" still is not
@@ -434,7 +443,10 @@ def main():
         desk.close(); check("his program is gone: said, and it waits for him", until(lambda: any("Say next" in x for x in S.said), 8) and F.going() and not js("S.plays()"), S.said); S.errand("next"); check("and next goes on without it", until(lambda: js("S.plays()"), 3) and v.n == 1, (v.n, S.said)); print("      said:", S.said); H.stop()
         # ---- what does not work is said ----
         S.said.clear(); L.known.clear(); L.panel = lambda window: []; web.go(base + "/watch?v=silent", 1); S.errand("follow this video with me"); check("a video without words: said, and it plays on", until(lambda: not F.going(), 9) and until(lambda: S.said[1:] and js("S.plays()"), 3), (S.said, js("S.log"))); print("      said:", S.said)
-        web.js("document.title='News';history.replaceState(0,'','/news');1"); time.sleep(.5); r = S.errand("follow this video with me"); check("no video there: said", "no YouTube video" in str(r) + str(S.said), (r, S.said))
+        web.js("document.title='News';history.replaceState(0,'','/news');1"); time.sleep(.5)
+        leads.think = lambda text: lines(dict(do="answer", say="Which video do you want to follow?"))
+        r = S.errand("follow this video with me")
+        check("no video there: the brain takes the request", "Which video" in r["say"] and not F.going(), (r, S.said))
     except Exception:
         import traceback; traceback.print_exc(); check("ran to the end", False)
     finally:
