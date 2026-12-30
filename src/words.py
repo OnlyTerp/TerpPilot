@@ -1194,6 +1194,11 @@ def only_complaint(text):
 COMMON = SMALL | FILLER | set("he she they his her their him them user user's called named name you your are was were has have had get go open close show play put make take look find want wants need needs know tell said say please again".split())
 
 
+def one(text, n=400):
+    """All of it on one line."""
+    return " ".join(str(text or "").split())[:n]
+
+
 def about(text):
     """The words that say what it is about, for finding a note again: "my dogs" and "my dog's name" are both about the dog."""
     said = {x.removesuffix("'s") for x in numbers(unquoted(text)) if x not in COMMON} - COMMON

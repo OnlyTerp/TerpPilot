@@ -29,6 +29,12 @@ NAMES = {
     "My nickname for Discord is the cave": ("cave", "Discord"), "the cave is my name for discord": ("cave", "discord"), "PS means Photoshop, not PowerShell": ("ps", "Photoshop"), "no when I say the board I mean Miro": ("board", "Miro"), "Actually the board is Miro now, not Trello.": ("board", "Miro"),
     "When I tell you to open the vault I mean Bitwarden.": ("vault", "Bitwarden"), "The vault refers to Bitwarden": ("vault", "Bitwarden"), "I say the tube but I mean YouTube": ("tube", "YouTube"), "What I mean by the feed is Reddit.": ("feed", "Reddit"), "I mean Reddit when I say the feed": ("feed", "Reddit"),
     "I refer to Steam as the arcade": ("arcade", "Steam"), "In my house Netflix is called the telly.": ("telly", "Netflix"), "the telly's Netflix": ("telly", "Netflix"), "by mail i always mean outlook not gmail": ("mail", "outlook"), 'When I say "the lab" I mean "Notepad++".': ("lab", "Notepad++")}
+PLACES = {
+    "remember the portal is example.com/login": ("name", "portal", "https://example.com/login"), "My charts are on dexscreener.com/solana": ("name", "charts", "https://dexscreener.com/solana"), "My wallet tracker is https://birdeye.so/profile/9xQ?chain=solana": ("name", "wallet tracker", "https://birdeye.so/profile/9xQ?chain=solana"),
+    "My charts are on TradingView": ("name", "charts", "TradingView"), "My charts are on DexScreener now.": ("name", "charts", "DexScreener"), "when I say the board I mean trello.com/b/x1": ("name", "board", "https://trello.com/b/x1"),
+    "I always open web pages in Brave": ("in", "", "Brave"), "always open my charts in Chrome": ("in", "charts", "Chrome"), "I always open YouTube in Firefox.": ("in", "youtube", "Firefox"),
+    "Sam is on Telegram": ("person", "sam", "Telegram"), "I text my wife on WhatsApp": ("person", "wife", "WhatsApp"), "I always message Priya Nair on Signal": ("person", "priya nair", "Signal"), "My mom uses iMessage": ("person", "mom", "iMessage"),
+    "My portal is example.com/logout": None, "Sam is on fire": None, "Sam is on Telegram?": None, "The meeting is zoom.us/j/1": None, "Spotify is on Discord": None}
 KINDS = {
     "My browser is Brave": ("browser", "Brave"), "The user's browser is Brave": ("browser", "Brave"), "I use Spotify for music": ("music", "Spotify"), "The user uses Spotify for music": ("music", "Spotify"), "My favourite editor is Notepad++": ("editor", "Notepad++"), "I prefer Proton Mail for email": ("mail", "Proton Mail"),
     "Always use VLC for videos": ("video", "VLC"), "I prefer Firefox.": ("browser", "Firefox"), "I switched to Vivaldi, it's my main browser now.": ("browser", "Vivaldi"), "I don't use Chrome anymore, I use Firefox now.": ("browser", "Firefox"), "Please always use Firefox instead of Edge.": ("browser", "Firefox"),
@@ -39,7 +45,7 @@ KINDS = {
 NOTHING = """when I say focus open Slack and mute it|When I say focus, open OBS and Discord|When I say camera, open OBS.|When I say movie time open Netflix and turn the volume to fifty.|whenever i say break pause the music|When I say stop I mean stop.|When I say soon I mean this week|when I say loud I mean eighty percent
 When I say send it I mean press enter|My sister is Priya.|When I say the boss I mean Theo|I call my sister Pri|My dog is called Rex|Call me Captain|call Ada the lawyer|Call Theo when the pasta is done|I call Theo every Monday|My favourite app is Spotify|I like Trello, I mean it's fine.|I mean Spotify|Not Slack I mean Discord|Discord is a dumpster fire
 Jira is a swamp|Excel is the devil|The best app is Spotify|The problem is Discord|what do I call Trello again?|Is the ledger QuickBooks?|maybe I should call Discord the cave|Don't call Spotify tunes anymore|The board isn't Trello|When I say the vault I mean, uh, never mind.|When I say the vault I mean|When I say the stuff I mean this|Priya calls Slack the office
-Theo said when he says tunes he means Spotify|The office is closed on Fridays.|The meeting is on Zoom|The password is in Bitwarden|remember the portal is example.com/login|When I say the board I mean Trello, no wait, Linear.|When I say Insta or the gram I mean Instagram.
+Theo said when he says tunes he means Spotify|The office is closed on Fridays.|The meeting is on Zoom|The password is in Bitwarden|When I say the board I mean Trello, no wait, Linear.|When I say Insta or the gram I mean Instagram.
 Use Firefox this time.|Open it in Chrome for now.|I'd like to use Outlook for this one.|Let's use Notion for this project.|I might switch to Firefox.|Priya prefers Outlook.|My wife uses Safari.|Our team uses Slack for chat.|I hate Outlook.|I never use Edge.|I use Chrome and Firefox.|My notes are half in Notion and half in Obsidian.
 Which browser do I use?|Can I use Brave as my browser?|At work I use Outlook.|I use Edge for work and Chrome at home.|I use Outlook for my work email.|When Spotify is down I use YouTube.|I used to use Firefox.|My browser is slow.|My browser is crashing|My browser is Slow|My email is on the other screen.|My email is ada@example.com.
 My editor is Priya|My editor's name is Priya|My music is Jazz|I love the new song on Spotify.|I work at Spotify.|I prefer tea.|I prefer the dark theme in VS Code.|I use Photoshop for pictures.|The page says my default browser is Edge.|My calendar is full
@@ -83,6 +89,13 @@ FIXES = [("open the studio", "no, I meant OBS", ("name", "studio", "OBS")), ("Ca
          ("open YouTube", "no, I meant Twitch", None), ("open Discord", "no, I meant Slack", None), ("show me Priya", "no, I meant Discord", None), ("open the studio", "no, the other one", None), ("open the studio", "no, General", None), ("open the settings", "no, I meant Discord", None),
          ("open the first video", "no, I meant YouTube", None), ("open the chat", "no, I meant Discord", None), ("close the studio", "no, I meant OBS", None), ("send it to the studio", "no, I meant OBS", None), ("call the studio", "no, I meant OBS", None), ("mute the studio", "no, I meant OBS", None),
          ("open the studio", "no, close it", None), ("open the studio", "no, I meant OBS or Discord", None), ("open the studio", "OBS", None), ("open Priya's chat", "no, I meant Discord", None), ("open the studio and start recording", "no, I meant OBS", None)]
+
+
+def places():
+    each("where his things are, in which browser, and who is where", [(n, tastes.told(n)) for n, want in PLACES.items() if tastes.told(n) != want])
+    his = tastes.read(["My charts are dexscreener.com/solana", "My browser is Firefox", "I always open YouTube in Chrome", "Sam is on Telegram", "Sam is on Discord"])
+    check("the newest word about somebody counts", his["person", "sam"] == "Discord", his)
+    check("one site in one browser, the rest where he is", [tastes.browser(u, his, i) for u, i in (("https://www.youtube.com/watch?v=1", True), ("https://x.com/", True), ("https://x.com/", False))] == ["Chrome", "", "Firefox"])
 
 
 def corrections():
@@ -305,5 +318,5 @@ def told():
     r.m.notes.save(['The studio is what I call O"B\\S']); check("quotes in a name end nothing", json.dumps('O"B\\S') in line("the studio") or not line("the studio"), line("the studio"))
 
 
-[f() for f in (notes, corrections, commands, quick, outsiders, nearly, fixed, kept, told, recheck_apps)]
+[f() for f in (notes, places, corrections, commands, quick, outsiders, nearly, fixed, kept, told, recheck_apps)]
 print(f"{good}/{good + bad}", flush=True); __import__("os")._exit(bad > 0)
