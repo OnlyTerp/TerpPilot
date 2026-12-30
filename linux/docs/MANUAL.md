@@ -231,10 +231,26 @@ The first table was measured on 25 December 2026, on the version before its firs
 | Speaking (the server) | The first sound after 0.1 s with espeak-ng and 1 s with a Piper voice. Silent 11 ms after it is told to stop, at worst |
 | Talking over it (the server) | With the loudspeaker right in the microphone, "stop" ended its voice after 0.3 s. In one run on the busy server it also took its own voice for words and stopped by itself. Headphones avoid that |
 
+**Everyday jobs in real apps**, 30 December 2026, on a shared cloud machine with 4 cores and Ubuntu 24.04, on hidden desktops. Short commands as a person says them, and where a model would be asked, scripted steps instead of a model. The saved file, the folder or the window decided, not what Terp said. 57 jobs in 15 apps: Files, Thunar, LibreOffice Writer and Calc, Mousepad, Text Editor, Evince, Xfce Terminal, Galculator, KeePassXC, Transmission, VLC, Audacity, Image Viewer, Archive Manager, and an app that starts slowly.
+
+| | Before the repairs, Openbox | After, Openbox ([record](../../results/2026-12-30-linux-real-apps.json)) | After, Xfwm4 | After, Sway |
+|---|---|---|---|---|
+| Right | 29 of 57 | **57 of 57** | 57 of 57 | 49 of 52 |
+| Said "done" and it was not | 4 | 0 | 0 | 0 |
+| Something else changed | 3 | 0 | 0 | 1 |
+| Got nothing done | 21 | 0 | 0 | 2 |
+| The whole run | 238 s | 127 s | 134 s | 142 s |
+
+- **These numbers are too high for apps and jobs it has never seen.** Terp was repaired with these same jobs.
+- **Not one lucky run.** With the last repairs in, Openbox had 57 of 57 twice in a row and Xfwm4 three times. The runs before had found two faults that only showed now and then.
+- **They say nothing about how good a model is.** The steps were written down beforehand.
+- **On Sway** KeePassXC, VLC and Audacity were left out. What failed there: the first window of Transmission, which has no title and does not come to the front (twice), and "restore" for a window that Sway had put in its tiles.
+
 How to repeat it:
 
 - `lab/check.py` runs the unit tests, without a desktop.
 - `lab/check.py live` starts desktops of its own that nobody sees, opens practice windows and real programs in them, and works them with real keys and the mouse: Xvfb with Openbox and Xfwm4, Sway, KWin and GNOME Shell, as far as they are installed.
+- `lab/real_apps.py` does the everyday jobs in the real apps that are installed, in about 2.5 minutes, as an ordinary user. `lab/real_apps.py writer files` does some of them, and `--list` names them.
 - `lab/bench.py key` does the practice jobs with ready answers. `lab/bench.py claude`, `chatgpt`, `local` or `api` asks a real brain.
 
 ### With real models
@@ -270,7 +286,7 @@ How to repeat it:
 
 <!-- RESULTS END -->
 
-**Not measured yet:** longer requests in real apps, instead of practice windows.
+**Not measured yet:** longer requests in real apps with a real model. With scripted steps, [everyday jobs in real apps](#what-was-tested) were tried.
 
 **Not tried yet:**
 
