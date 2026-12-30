@@ -391,6 +391,7 @@ class Words(unittest.TestCase):
         again = lastlook.Wish.of(json.loads(json.dumps(wish.as_dict())))
         self.assertEqual((again.as_dict(), again.avoid()), (wish.as_dict(), ["the March one"]))
 
+    @unittest.skipUnless(Path("C:/x").drive, "the paths of Windows")
     def test_the_folder_that_explorer_shows(self):
         """A window as the program has it: its program stands beside its place, not in it."""
         folder = ledger_test.HOME / "shown"; folder.mkdir(exist_ok=True)
