@@ -81,6 +81,24 @@ class Order(rig.Lab):
         self.assertEqual(len(self.asked), 1)
         self.assertEqual(w.sent, [])
         self.assertEqual(w.rows[3]["label"], "To: Sam")
+    def test_ungrouped_send_beside_changing_status(self):
+        for old, new in (("12:09:59", "12:10:00"), ("25 likes", "26 likes"), ("typing...", ""),
+                         ("Saving draft...", "Draft saved"), ("Autosaving...", "Autosaved"), ("Like (25)", "Like (26)")):
+            with self.subTest(old=old):
+                w = Form()
+                w.rows[2]["label"] = "Send"
+                w.rows[3].update(label=old, at=(210, 80, 340, 110))
+                def plan(text, p):
+                    return [dict(do="done", say="Sent.", expect=[dict(shows="Sent 1")])] if w.sent else [dict(do="click", id=2), dict(do="look")]
+                p = self.start(w, plan)
+                self.watch(p)
+                def change(*args, **kwargs):
+                    if not kwargs.get("hold"):
+                        w.rows = {**w.rows, 3: dict(w.rows[3], label=new if w.rows[3]["label"] == old else old)}
+                with patch.object(p, "touch", change):
+                    result = self.say(p, "Send this form", w)
+                self.assertEqual((len(w.sent), len(self.asked)), (1, 1), (result["status"], result["say"], result["calls"]))
+
     def test_final_user_edit_is_kept_with_both_gates_enabled(self):
         w = Form()
         p = self.start(w, lambda text, p: [dict(do="set", id=1, value="robot text"), dict(do="look")])

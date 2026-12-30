@@ -35,6 +35,7 @@ def flat(text):
 
 SOON = .006                                         # as long as that takes
 COUNTS = re.compile(r"(?i)\W*\d[\d.,]* (?:items?|objects?|files?|folders?|results?|messages?|rows?)\W*|\W*\d{0,2}(?::\d\d)+(?:\.\d+)?\W*")       # a line that says no more than how many there are, or how far a video is
+STATUS = re.compile(r"(?i)\W*(?:auto-?sav(?:ed|ing)|likes?\s*\(\d[\d.,]*[kmb]?\+?\))\W*")
 QUOTE = re.compile(r"[+\-\u2212]\d[\d,]*\.\d+")
 MANY = 12                                           # so many pieces of text are no line of a list any more, but half a page, and somewhere on that something always changes
 
@@ -346,7 +347,7 @@ class Step:
             # No small group to identify the target. Compare its line instead:
             # the same Submit button may now stand beside another recipient.
             def nearby(row, body):
-                return Counter(word for r in beside(row, body) for word in lines(r["label"]))
+                return Counter(word for r in beside(row, body) for word in lines(r["label"]) if not STATUS.fullmatch(word))
             return nearby(self.row, self.then.body) == nearby(now, window.body)
         known, still = ({r["id"]: lines(r["label"]) for r in body if r["role"] == "Text"} for body in (self.then.body, window.body))
         near = beside(self.row, self.then.body)
