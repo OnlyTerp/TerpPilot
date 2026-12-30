@@ -281,9 +281,11 @@ def close_button():
 
 
 def rules():
+    from unittest.mock import patch
     close_button()
     recognition_cache()
-    painted_controls()
+    with patch.object(native, "send", return_value=1):  # mock canvas, all client area
+        painted_controls()
     for text, step in {'point "the star" 12': dict(do="point", target="the star", id=12), 'point "a 5" at 412,300': dict(do="point", target="a 5", at=[412, 300]),
                        'point "the star" [412, 300]': dict(do="point", target="the star", at=[412, 300]), 'point "the printer icon"': dict(do="point", target="the printer icon")}.items():
         check(f"reads {text}", short(text) == step and short(brief(step)) == step, short(text))
@@ -419,7 +421,6 @@ def rules():
     t = time.perf_counter(); n = len(big.things()); ms = 1000 * (time.perf_counter() - t)
     check("300 buttons in a picture of 2560 x 1440 are found, and not one after the other", n == 300 and ms < 1500, (n, round(ms)))
     numbers_and_places()
-    from unittest.mock import patch
     with patch.object(sight, "u", Fake(IsWindow=lambda h: True, IsWindowVisible=lambda h: True, IsIconic=lambda h: False)):
         for moving in (False, True):
             mask, out = np.zeros((90, 90), bool), []

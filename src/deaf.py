@@ -300,8 +300,18 @@ def click(hwnd, x, y):
 def corner(hwnd):
     """Where the driver counts from: the window without its shadow."""
     box = w.RECT()
-    c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(hwnd), 9, c.byref(box), c.sizeof(box))
+    if c.windll.dwmapi.DwmGetWindowAttribute(w.HWND(hwnd), 9, c.byref(box), c.sizeof(box)):
+        raise ValueError("Windows could not locate that window. Look again.")
     return box.left, box.top
+
+
+def checked_point(hwnd, args):
+    """The window can move while it wakes up or comes to the front."""
+    left, top = corner(hwnd)
+    point = left + round(args["x"]), top + round(args["y"])
+    if why := native.unsafe_point(hwnd, *point):
+        raise ValueError(why)
+    return point
 
 
 def send(tool, args, check=lambda: None):
@@ -316,9 +326,10 @@ def send(tool, args, check=lambda: None):
     chords.typing(beside(hwnd) or hwnd)
     with told(hwnd):
         if tool == "click":
-            left, top = corner(hwnd)
             check()                             # the window may have taken a while to wake up
-            click(hwnd, left + round(args["x"]), top + round(args["y"]))
+            point = checked_point(hwnd, args)
+            check()
+            click(hwnd, *point)
         elif tool == "type_text":
             check()
             text(hwnd, args["text"], check)
@@ -376,17 +387,13 @@ def front(me, window, tool, args):
             if not up["ok"]:                    # Windows may refuse, and real keys go to whatever is in front
                 raise ValueError("this program hears that only while it is in front, and Windows kept another window there, so nothing was sent. He can click into it once")
             me.check()
-            if press:
-                left, top = corner(hwnd)
-                point = left + round(args["x"]), top + round(args["y"])
-                if why := native.unsafe_point(hwnd, *point):
-                    raise ValueError(why)
-                if not tk.on_top(hwnd, point):
-                    raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
-            me.check()
             with physical.Session(hwnd, me.check) as hand:
                 if press:
-                    hand.click(left + round(args["x"]), top + round(args["y"]))
+                    point = checked_point(hwnd, args)
+                    if not tk.on_top(hwnd, point):
+                        raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
+                    me.check()
+                    hand.click(*point)
                     hand.move(mouse.x, mouse.y)
                 elif tool == "type_text":
                     try:

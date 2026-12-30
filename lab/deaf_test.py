@@ -42,7 +42,7 @@ def stopped_delivery():
                         chords=types.SimpleNamespace(awake=lambda h: True, typing=lambda h: None, settled=lambda h: None,
                                                      read=lambda k: ([], "up"), number=lambda *a: ([], 38)),
                         beside=lambda h: None, told=told, strike=lambda *a: sent.append("key"), corner=lambda h: (0, 0),
-                        click=lambda *a: sent.append("click")):
+                        click=lambda *a: sent.append("click")), patch.object(native, "send", return_value=1) as hit:
         for tool, action in (("press_key", "key"), ("click", "click")):
             for stop in (True, False):
                 stopped = False
@@ -50,6 +50,10 @@ def stopped_delivery():
                 try: deaf.send(tool, dict(window_id=7, key="up", x=1, y=1), check_stop); ok = not stop and sent == [action]
                 except PermissionError: ok = stop and not sent
                 check(f"{tool} when waking with stop={stop}", ok, sent)
+        hit.return_value = 20
+        sent.clear()
+        why = error(deaf.send, "click", dict(window_id=7, x=1, y=1))
+        check("the window woke up with Close under the target: no background click", "close button" in why and not sent, (why, sent))
 
 
 def plain():
@@ -93,6 +97,8 @@ def plain():
         def __enter__(self): self.check(); return self
         def __exit__(self, *args): pass
         def chord(self, codes): self.check(); sent.append("press_key")
+        def click(self, x, y): self.check(); sent.append(("click", x, y))
+        def move(self, x, y): self.check(); sent.append(("move", x, y))
     deaf.physical = types.SimpleNamespace(Session=Foreground)
     up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, __enter__=lambda s: s, __exit__=lambda s, *a: False))
     deaf.path = None; deaf.name = lambda h: "x"; deaf.Watch = lambda h: types.SimpleNamespace(saw=lambda wait: sees[0]); deaf.quiet = lambda check: None; deaf.watched = lambda h, what, how, go: go() or True; there = [0]
@@ -120,7 +126,8 @@ def plain():
             refused.return_value = ""
             sent.clear()
             r = deaf.front(me, it, "click", dict(it.at, x=80, y=50))
-            check("a client press in front still goes out once", r["ok"] and sent == ["bring_to_front", "click"], (r, sent))
+            check("a client press in front still goes out once, then the pointer goes back",
+                  r["ok"] and sent == ["bring_to_front", ("click", -420, 80), ("move", 0, 0)], (r, sent))
         # a window that takes nothing from the background: what the driver says about it, in its own words
         NO, answer, asks_way = "Background delivery is not available for target window class 'It' on this event kind (mouse_click): it broke off. Retry this action with delivery_mode:\"foreground\"", [None], deaf.way
         me.hands.call = lambda tool, **a: (sent.append(tool), answer[0] if tool == "press_key" and "delivery_mode" not in a else dict(ok=True, text="", ms=0))[1]; deaf.way = lambda h, what: None
