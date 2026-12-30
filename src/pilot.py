@@ -2944,20 +2944,13 @@ class TerpPilot:
             if page:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
-        def verified(step, row, done=None):
-            try:
-                check(final=True)
-            except (DirectionChanged, bars.Said):
-                if done is not None:
-                    done(None)
-                raise
+        def verified(step, row):
+            check(final=True)
             gate.activity = getattr(self, "activity", None)
             gate.full = gate.full or bool(what) or bool(keeps)
             try:
                 id = gate.verify(step.get("id"))
             except stepfresh.Stale as e:
-                if done is not None:
-                    done(None)
                 raise Stop(str(e)) from e
             if row and not painted and id is not None:      # pressed as it was read just now, and not with a number from before
                 step, row = dict(step, id=id), window.rows[id]
@@ -3145,40 +3138,32 @@ class TerpPilot:
             name = step["path"][0]
         stood = self.past.count
         done = undo.about(self, step, window, row, bool(what))
-        press = proof.Press(step, name or step.get("keys") or step.get("target") or " > ".join(step.get("path", ())), window, self.steps) if \
-            do in ("key", "point") or do == "menu" and step["path"] or do == "click" and row["role"] not in (("Edit",) if painted else ("Edit", "Text", "ComboBox")) else None
-        if do in ("click", "set") or painted:
-            self.touch(window.rows.get(step.get("id")) or row, hwnd=outline_hwnd)
-        held.let_go(window.at["window_id"])         # a key that stays down would go on into whatever this opens
-        save = saves.Save(keeps, press, window, [(l, t) for (at, _), (_, t, l) in self.filled.items() if at == window.at["window_id"]]) if keeps and press else None
-        if save:
-            self.emit("saving")                 # the bar says so from here on, however long it takes
-        begun, stir, slid = time.perf_counter(), getattr(window, "stir", int), None
-        stir()
-        # The highlight, save notification or last refresh can outlive Stop.
-        if save and page and do == "click" and press.name.casefold() == "save" and tongue.code == "en":
-            truth.refresh_choice(self.wish(), self.steps, window, press)
-        if before_press:
-            try:
+        try:
+            press = proof.Press(step, name or step.get("keys") or step.get("target") or " > ".join(step.get("path", ())), window, self.steps) if \
+                do in ("key", "point") or do == "menu" and step["path"] or do == "click" and row["role"] not in (("Edit",) if painted else ("Edit", "Text", "ComboBox")) else None
+            if do in ("click", "set") or painted:
+                self.touch(window.rows.get(step.get("id")) or row, hwnd=outline_hwnd)
+            held.let_go(window.at["window_id"])         # a key that stays down would go on into whatever this opens
+            save = saves.Save(keeps, press, window, [(l, t) for (at, _), (_, t, l) in self.filled.items() if at == window.at["window_id"]]) if keeps and press else None
+            if save:
+                self.emit("saving")                 # the bar says so from here on, however long it takes
+            begun, stir, slid = time.perf_counter(), getattr(window, "stir", int), None
+            stir()
+            # The highlight, save notification or last refresh can outlive Stop.
+            if save and page and do == "click" and press.name.casefold() == "save" and tongue.code == "en":
+                truth.refresh_choice(self.wish(), self.steps, window, press)
+            if before_press:
                 check(final=True)
                 if painted:
                     raise CountChanged("I couldn't verify that control against the current count.")
                 row = before_press(step)
                 check(final=True)
-            except Exception:
-                done(None)
-                raise
-        elif before_setting:
-            try:
+            elif before_setting:
                 check(final=True)
                 if not row or row.get("is_password") or window.rows.get(step.get("id")) is not row:
                     raise small.Which("I couldn't verify which field to edit. Which one should I use?")
                 before_setting(step)
-            except Exception:
-                done(None)
-                raise
-        elif before_typing:
-            try:
+            elif before_typing:
                 check(final=True)
                 current = cursor(window)     # a browser can refresh its rows while resolving focus
                 focused = [(i, r) for i, r in window.rows.items() if r.get("focused")]
@@ -3187,47 +3172,30 @@ class TerpPilot:
                     raise small.Which("I couldn't verify where the text would go. Which field should I use?")
                 check()
                 before_typing(*focused[0])
-            except Exception:
-                done(None)
-                raise
-        elif bare_point:
-            try:
+            elif bare_point:
                 check(final=True)
                 self.check_canvas(window, self.sheet, sent=True)
                 if not watch.unchanged(window):
                     raise Stop("the canvas changed since the picture was sent; look again")
                 self.check_canvas(window, self.sheet, sent=True)
                 check(final=True)
-            except Exception:
-                done(None)
-                raise
-            # A bare coordinate has no control identity. Spend the frame
-            # before dispatch, even if the driver loses its receipt.
-            self.sheet = self.pictured = window.unmarked = None
-        elif colour_point is None:
-            try:
+                # A bare coordinate has no control identity. Spend the frame
+                # before dispatch, even if the driver loses its receipt.
+                self.sheet = self.pictured = window.unmarked = None
+            elif colour_point is None:
                 check(final=True)
-            except (DirectionChanged, bars.Said):
-                done(None)
-                raise
-        else:
-            try:
+            else:
                 check(final=True)
                 if not what or window.blind or step["id"] != given["id"] or window.rows.get(step["id"]) is not row:
                     raise Stop("the approved button at that spot changed")
                 x, y = colour_point(row)
-            except Exception:
-                done(None)                      # no tap was attempted, drop the provisional Undo
-                raise
-        if gate:
-            step, row = verified(step, row, done)
-        if watch and painted and not bare_point and not watch.same_target(window, row):
-            done(None)
-            raise Stop("the painted target changed before the press; look again")
-        try:
+            if gate:
+                step, row = verified(step, row)
+            if watch and painted and not bare_point and not watch.same_target(window, row):
+                raise Stop("the painted target changed before the press; look again")
             out = self.bars.let_out(doing, name, stood, save)
-        except bars.Said:
-            done(None)
+        except BaseException:
+            done(None, attempted=False)
             raise
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
         if menu_offer or discover:
