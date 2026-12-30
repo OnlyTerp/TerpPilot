@@ -31,6 +31,9 @@ def routes():
         check(text, says(text) == dict(do="guide", **want), says(text))
     for text in ("How do I set up a virtual environment for this project?", "What is this?", "What does this mean for the economy?", "How do I cook this?", "How do I fix this?", "Scroll down slowly.", "Turn the volume down slowly.", "I'm lost in thought about dinner.", "What do I do about this tax letter?", "How do I sort these in Excel?"):
         check(f"not for the guide: {text}", says(text) is None, says(text))
+    window.rows = {1: dict(id=1, role="Button", label="Sort")}; window.hasty = False
+    check("where it is, also when he says what for", says("Where's the sort button, I want to see the price from highest to lowest?") == dict(do="guide", where="sort"), says("Where's the sort button, I want to see the price from highest to lowest?"))
+    window.rows, window.hasty = {}, True
     native.under_mouse = lambda hwnd: None
     check("the mouse is on no control of this window", says("What does this button do?") is None)
 

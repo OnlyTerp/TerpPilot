@@ -113,6 +113,8 @@ ON_PC = re.compile(r"^(?:change|turn|add|create|open|set|find|delete|remove|enab
 HOW = re.compile(rf"^{SOFT}how (?:do|can|would) (?:i|you) ((?!(?:use|see|check|find|set up) )[a-z]+ (?:(?:this|these)\b.*|.*\b(?:this|these|here)))$")
 FAR = re.compile(r" (?:in|on|with|using) (?!this|here|the (?:app|page|site|window|screen)|my (?:pc|computer))(?:the )?\w+(?: \w+)?$")
 WHERE = re.compile(rf"^{SOFT}(?:where is|wheres|where are|where (?:do|can) i (?:press|click|find|get to)|point at|point to|show me where) (?:the |my )?(.+?)(?: (?:is|are))?(?: (?:button|link|tab|field|box|menu|option|setting))?$")
+# "Where's the sort button, I want the highest first": he asks where. What it is for is no order to do it
+WHY_TOO = re.compile(r"(\b(?:button|toolbar|icon|menu|tab)),? (?:i|so|because|cause|to) .+$")
 KEYS = r"(?:with|using|by|without) (?:just |only )?(?:the |my |a )?(?:keyboard|mouse)(?: only| alone)?"
 BY_KEYS = re.compile(rf" (?P<how>{KEYS})$")                       # "show me how to turn on dark mode with the keyboard"
 FIRST_KEYS = re.compile(rf"^({SOFT}(?:show|teach|guide|walk) me) (?P<how>{KEYS}) (?=how |to |through )")
@@ -1644,7 +1646,7 @@ If the goal belongs in another app or site, use open, tab or go first (without "
             return None
         if (m := SHOW.match(text)) and ON_PC.match(m[1] + " ") and not far(m[1]):
             return dict(do="guide", goal=m[1])
-        if m := WHERE.match(text):              # only when that very thing is on the screen; "where is my order" is a question
+        if m := WHERE.match(text := WHY_TOO.sub(r"\1", text)):              # only when that very thing is on the screen; "where is my order" is a question
             want = flat(m[1])
             if not getattr(window, "rows", None) and THING.search(text):      # nobody has read it yet, as with every new request; and he names a control, so it is worth the time
                 if getattr(window, "hasty", False):
