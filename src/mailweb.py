@@ -628,23 +628,16 @@ class Mailweb:
             if step.get("act") == "find" and not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
                 return self.app.bird.find(step)       # a visible Thunderbird message need not be indexed yet
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
-                self.his(step, "archive", "unread", "delete")
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):
                 raise Trouble("there is no Gmail or Outlook mail page in front")
-            self.his(step, "archive")           # its delete shows the list and asks, always
+            step.get("act") == "archive" and mailapp.his(step, self.host)       # its delete shows the list and asks, always
             act = dict(find=self.find, reply=self.reply, delete=self.delete, unsubscribe=self.unsubscribe, redo=self.redo, write=self.write, forward=self.forward, send=self.send, archive=self.archive, files=self.attached).get(str(step.get("act")))
             if not act:
                 raise Trouble("a mail step has act find, reply, redo, write, forward, send, archive, files, unsubscribe or delete")
             return act(step, window)
         except comtypes.COMError:
             raise Trouble("the browser does not answer any more")
-
-    def his(self, step, *acts):
-        """A mail or a page can talk a brain into putting mails away. Only his own words order that."""
-        act, order = step.get("act"), getattr(self.host, "order", "")
-        if isinstance(step, door.Given) and act in acts and order and hisorder.ordered(act, order) is False:
-            raise Trouble(f"he did not ask in this request to {'mark any mail as unread' if act == 'unread' else act + ' any mail'}, so they all stay as they are")
 
     def ask(self, what, item="", lines=()):
         """Blocks until he answered. The clock does not count this against the request."""
