@@ -43,7 +43,7 @@ NEWS = re.compile(r"(?i)\b(?:unsubscribe|newsletter)\b")
 STEPS = ('\nHis mail is in {name}. These steps work in it at once, quicker and safer than pressing:\n'
          '{{"do":"mail","act":"find","from":"Katrin","words":"deposit"}} searches all his mail and opens the one that fits; "newest":true for the last one\n'
          '{{"do":"mail","act":"reply","text":"..."}} writes an answer to the open mail and does not send it. With from or words it takes that mail instead; "all":true answers everybody\n'
-         '{{"do":"mail","act":"write","to":"Anna Berger","subject":"...","text":"..."}} begins a new mail; to is the name as he said it. {{"do":"mail","act":"forward","to":"Tom Reed","text":"..."}} passes the open mail on\n'
+         '{{"do":"mail","act":"write","to":"Anna Berger","subject":"...","text":"..."}} begins a new mail; to is the name as he said it, or the address where it stands in his own list. "files":["Documents/Fair/invoice_A1.pdf"] attaches them (Thunderbird). {{"do":"mail","act":"forward","to":"Tom Reed","text":"..."}} passes the open mail on\n'
          '{{"do":"mail","act":"redo","text":"..."}} puts the whole new text into the draft that is open: shorter, warmer\n'
          '{{"do":"mail","act":"send"}} sends the draft that is open. Only when he says so. If he says tell, send, forward or let somebody know, give "send":true in the step that writes it\n'
          '{{"do":"mail","act":"archive"}}, "delete" and "unread": the chosen mails, or "from":["Nike"]. {{"do":"mail","act":"unsubscribe"}} for the open one\n'
@@ -215,13 +215,18 @@ class Program:
             raise Trouble("I cannot read who this goes to, so I did not send it")
         if not text and not self.passes:
             raise Trouble("there is no text in it yet, so I did not send it")
-        self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {text or "nothing of your own"}' + " ... and under it the mail that you pass on" * self.passes)
-        if self.draft() != draft:
+        files = self.files_on()
+        self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {text or "nothing of your own"}' + " ... and under it the mail that you pass on" * self.passes + (f"\nWith {len(files)} attached: {', '.join(files)}" if files else ""))
+        if self.draft() != draft or self.files_on() != files:
             raise Trouble("the mail changed while I asked, so it was not sent")
         self.dispatch()
         self.ours = None
         undo.note(self.host, "mail", f"the email to {everybody(who)} is sent and cannot be taken back.")
         return self.web.says(f"Sent to {everybody(who)}.")
+
+    def files_on(self):
+        """The names of what is attached to the open draft, for the card. Thunderbird tells them."""
+        return []
 
     def draft_now(self):
         try:
@@ -392,6 +397,8 @@ class Classic(Program):
         return self.written(step, self.draft())
 
     def write(self, step):
+        if step.get("files"):
+            raise Trouble("I can attach files by myself only in Thunderbird. Write it without files, and attach them with the Attach button of this mail program")
         text, who = self.text(step), self.whom(step)
         item = self.app().CreateItem(0)         # olMailItem
         for p in who:
@@ -901,16 +908,51 @@ class Bird(Program):
         return self.written(step, self.draft())
 
     def write(self, step):
-        text, who = self.text(step), self.whom(step)
+        text, who, files = self.text(step), self.whom(step), self.to_attach(step)
         about = " ".join(words.shown(step.get("subject")).split())[:200]
         had = {x["window_id"] for x in self.windows()}
+        if files:                               # a link to a new mail may not bring files along; Thunderbird's own order for it may
+            safe = lambda t: t.replace("'", "\u2019")
+            self.ask_it("-compose", f"to='{safe(','.join(p.mail for p in who))}',subject='{safe(about)}',attachment='" + ",".join(p.as_uri().replace(",", "%2C").replace("'", "%27") for p in files) + "'")
+            x, root = self.begun(had, 20)
+            self.type(x, root, text)
+            draft = self.draft()
+            if not self.until(lambda: self.has_files(root, files), 8):
+                raise Trouble("the files do not show in the new mail, so I left it there for him and did not send it")
+            if {m.casefold() for _, m in draft[0]} != {p.mail.casefold() for p in who}:
+                raise Trouble("the new mail does not show what it should, so I left it there for him")
+            return self.written(step, draft)
         self.ask_it("mailto:" + ",".join(quote(named(p), safe="@") for p in who) + "?" + "&".join(f"{k}={quote(v, safe='')}" for k, v in (("subject", about), ("body", text.replace("\n", "\r\n")))))
-        x, root = self.begun(had)
+        x, root = self.begun(had, 20)
         self.ours = text
         draft = self.until(lambda: (d := self.draft()) and plain(text) in plain(d[2]) and d, 5)
         if not draft or {m.casefold() for _, m in draft[0]} != {p.mail.casefold() for p in who}:
             raise Trouble("the new mail does not show what it should, so I left it there for him")
         return self.written(step, draft)
+
+    def to_attach(self, step):
+        """The files for a mail, by the rules for his files: in his own folders, nothing with a key or a password in its name."""
+        given = step.get("files") or []
+        given = [given] if isinstance(given, str) else given
+        part = (getattr(self.host, "addons", None) or {}).get("filework")
+        if given and not part:
+            raise Trouble("I cannot look at that file here, so I attached nothing")
+        out = [part.where(x)[0] for x in given[:10]]
+        if len(given) > 10 or (gone := next((p for p in out if not p.is_file()), None)):
+            raise Trouble("ten files at most" if len(given) > 10 else f"there is no file {gone.name}")
+        return out
+
+    def attached(self, root):
+        """What the open draft has attached, by the names in its own list."""
+        bucket = self.part(root, "attachmentBucket")
+        return [n for e in (self.parts(bucket, 30003, 50007) if bucket else ()) if (n := words.shown(e.CurrentName or "").strip())]
+
+    def files_on(self):
+        return self.attached(self.writing()[1])
+
+    def has_files(self, root, files):
+        there = [n.casefold() for n in self.attached(root)]
+        return len(there) == len(files) and all(any(p.name.casefold() in n for n in there) for p in files)
 
     def forward(self, step):
         who = self.whom(step)

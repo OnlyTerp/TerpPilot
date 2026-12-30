@@ -7310,7 +7310,7 @@ class TerpPilot:
                     and (why := onejob.cannot_here(ending, self))):
                 self.warned.add("try first")
                 trouble, kind, fault = why, None, False
-            if (kind in ("fail", "ask", "done", "answer") and not trouble and not self.unseen and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and onejob.several(goal)
+            if (kind in ("fail", "ask", "done", "answer") and not trouble and not self.unseen and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and (onejob.several(goal) or kind == "done" and onejob.STILL.search(str(ending.get("say") or "")))
                     and (why := onejob.not_yet(ending, self, sent_on))):
                 sent_on.append(len(self.steps))
                 trouble, kind, fault = why, None, False

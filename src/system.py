@@ -3201,6 +3201,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.found, self.every, self.fresh = [], [], 0
         raise Trouble("that download is still being written" if writing else "that download changed, so check it again")
 
+    @staticmethod
+    def program(entry):
+        """The program of a Start menu entry, without what stands behind it: Chrome and Edge have more there. Nothing for one that is started through another."""
+        launch = str(entry.get("launch_path") or "").strip()
+        if "--processstart" in launch.casefold():
+            return ""
+        m = re.match(r'"([^"]+)"', launch) or re.match(r"(?i)(.+?\.exe)(?=[\s\"]|$)", launch)
+        return m[1] if m else launch.strip('"')
+
     def by_app(self, path, name):
         """Starts an installed app with this file or folder, where Windows has no "Open with" for the two: a project folder in VS Code or Godot. Never a program that runs what it is given."""
         desktop = getattr(self.host, "desktop", None)
@@ -3217,11 +3226,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return None
             if not self.host.approve(f"Open a terminal in {os.path.basename(path)}", path):
                 raise Declined("the user said no, so it was not opened")
-            shell = apps[near]["launch_path"].strip('"')
+            shell = self.program(apps[near])
             return lambda: os.startfile(shell, "open", subprocess.list2cmdline(["-d", path]) if near == "terminal" else "", path)
         if not near or envelope.SHELL.search(near) or envelope.REMOTE.search(near) or starts(path):
             return None
-        launch, folder = apps[near]["launch_path"].strip('"'), os.path.isdir(path)
+        launch, folder = self.program(apps[near]), os.path.isdir(path)
+        if not launch:
+            return None
         given = [path]
         if near.startswith("godot"):
             root = path if folder else os.path.dirname(path)

@@ -41,6 +41,16 @@ class Words(unittest.TestCase):
         self.assertFalse(onejob.belongs("Actually, open Spotify", BUILD, "", 20))
 
 
+    def test_a_correction_without_an_actually(self):
+        """Each of these was taken for a new request, and all the rest of the job was dropped."""
+        deck = "Take the minutes from week 12 and make a short slide deck for the team, one slide per heading. Start from the slides template and save it as team_update.odp"
+        table = "The timetable needs the teacher swap in it. Update rooms_2024 so Tuesday period 2 shows Brandt. Then write one line in a new file called swap_done.txt"
+        self.assertTrue(onejob.belongs("Drop the software slide, Tomas does that, the deck is just hiring and the office move.", deck, "", 5))
+        self.assertTrue(onejob.belongs("the swap is Tuesday period 1, not period 2. Change that row.", table, "", 5))
+        for x in ("Make a new slide deck for the team", "open the slides template", "Find the minutes from week 12", "Is the slide deck for the team done?", "Take a note: call Tom", "Turn the volume down", "Use my other headset", "Send the team the slides"):
+            self.assertFalse(onejob.belongs(x, deck, "", 5), x)
+        self.assertFalse(onejob.belongs("Drop the software slide from the deck, it is just hiring.", deck, "", 400))           # by then it can be anything
+
     def test_a_draft_that_is_to_go_out_after_all(self):
         import mailweb
         for goal, held in (("Write him a short reply in drafts, don't send it, I'll look first. Scratch the lunch draft, reply that Thursday works and send it.", False), ("Send it, no wait, don't send it", True),
@@ -178,6 +188,16 @@ class Gives(ledger_test.Lab):
         for say in ("Which Anna do you mean?", "I can't see her e-mail address. Open the contact first.", "Sign in to the folder first, then ask me again.", "The field takes no text.", "Which of the two sheets?", "Open the page first."):
             r, prompts, _ = self.ends([dict(do="ask", say=say)], goal="send the sheet to Anna")
             self.assertEqual(len(prompts), 1, say)
+
+    def test_done_with_something_still_to_do(self):
+        """It ended with done, and said itself that the second half was still to do."""
+        goal = "Set the Region to Frankfurt"
+        half = [dict(do="set", id=1, value="Frankfurt"), dict(do="done", say="The Region is Frankfurt. The note is still to do.", expect=[dict(id=1, value="Frankfurt")])]
+        r, prompts, _ = self.ends(half, [dict(do="done", say="The Region is Frankfurt.", expect=[dict(id=1, value="Frankfurt")])], goal=goal)
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("something is open", prompts[1])
+        r, prompts, _ = self.ends([half[0], dict(half[1], say="The Region is Frankfurt.")], goal=goal)
+        self.assertEqual((r["status"], len(prompts)), ("done", 1))
 
     def test_i_cannot_run_that_from_here(self):
         """It said so after no step at all, on a PC with git, a terminal and the file steps."""

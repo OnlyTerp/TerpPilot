@@ -113,7 +113,7 @@ class Files(unittest.TestCase):
         path.write_bytes(path.read_bytes() + b"\n\n")          # his own blank lines in between are his
         self.do("read", "Documents/shop-page/cart.js")
         self.do("change", "Documents/shop-page/cart.js", old="\n// label", new="")
-        self.assertTrue(path.read_bytes().endswith(b"\n\n"))
+        self.assertEqual(path.read_bytes().count(b"\n"), before.count(b"\n") + 2)
 
     def test_one_place_only(self):
         self.refused("2 times", "change", "Documents/shop-page/cart.js", old="items", new="rows")

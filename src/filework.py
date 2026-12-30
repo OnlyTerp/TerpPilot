@@ -387,7 +387,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         name, what = APPS[tool]
         desktop = getattr(self.host, "desktop", None)
         near = desktop and desktop.meant_app(name, apps := desktop.installed())
-        exe = Path(str(apps[near].get("launch_path") or "").strip('"')) if near else None
+        import system
+        exe = Path(system.System.program(apps[near])) if near else None
         if exe is None or exe.suffix.casefold() != ".exe" or not exe.is_file():
             raise RuntimeError(f"{name} is not installed, or Windows does not say where")
         exe = next(iter(sorted(exe.parent.glob(what))), exe).resolve()

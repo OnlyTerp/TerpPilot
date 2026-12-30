@@ -49,6 +49,11 @@ def roots(text):
     return {w[:5] for w in re.findall(r"[^\W_]+", str(text or "").casefold()) if len(w) > 2 and w not in SMALL}
 
 
+# "the swap is Tuesday period 1, not period 2", "drop the software slide": a change of the job without an "actually" in front of it. Never one that begins something new
+ALTERS = re.compile(r"(?i)^\W*(?:(?:oh|okay|ok|and|but|so|please)\W+)*(?:(?:drop|change|remove|leave|skip|keep|use|swap|replace|rename|cut|make|put|take|set|add)\b(?! (?:me |us )?(?:an?|another|some|new)\b)|(?:the|that|this|those|these|it['\u2019]?s|only|just)\b)")
+SOON = 180
+
+
 def belongs(said, goal, asked, old):
     """Is this about the job that has just ended? asked: what we asked him at its end, if anything. old: how many seconds ago that was."""
     if not isinstance(said, str) or not said.strip() or words.is_stop(said) or tongue.QUOTATION.match(said.strip()):
@@ -56,6 +61,8 @@ def belongs(said, goal, asked, old):
     about = bool(roots(said) & roots(f"{goal} {asked}"))
     if OPENS.search(said) and old < CHANGES and not (ASKS.match(said) or said.rstrip().endswith("?")):
         return about or not words.has_order(said) or words.corrects(said)
+    if old < SOON and ALTERS.search(said) and not said.rstrip().endswith("?") and len(roots(said) & roots(goal)) > 1:
+        return True
     if not asked or old > ANSWERS or said.rstrip().endswith("?") or ASKS.match(said) and not about:
         return False
     return about or not words.has_order(said)
@@ -71,6 +78,9 @@ ONLY_HIS = re.compile(r"(?i)\b(?:password|sign(?:ed)? in|log(?:ged)? in|(?:verif
 OPEN_IT = re.compile(r"(?i)\b(?:open|bring up|bring|put|show)\b[^.?!]{0,70}\b(?:first|again|yourself|(?:in|to|at) (?:the )?front|then|and (?:ask|tell|try|leave|say)|so (?:that )?i)\b|\b(?:is(?:n['\u2019]t| not)|no|not|can(?:['\u2019]t|not) (?:see|find))\b[^.?!]{0,60}\bopen\b|\b(?:tell|say|give) me\b[^.?!]{0,40}\b(?:where|which folder|the (?:path|folder))\b")
 THING = re.compile(r"(?i)\b(?:files?|folders?|documents?|docs?|sheets?|spreadsheets?|tables?|workbooks?|projects?|repos?\w*|scripts?|scenes?|images?|pictures?|photos?|pdfs?|letters?|lists?|notes?|templates?|presentations?|slides?|recordings?|sounds?)\b")
 PERSON = re.compile(r"(?i)\b(?:who|whom|whose|contacts?|address(?:es)?|e-?mails?|inbox|persons?|people|phone|chats?|tabs?|page|site|website)\b")
+
+
+STILL = re.compile(r"(?i)\b(?:is|are|remains?) (?:still|yet) to (?:do|be done)\b|\bstill (?:to do|missing|has to be done|have to be done)\b")
 
 
 def look_first(ending, pilot):
