@@ -139,7 +139,7 @@ class Beside(unittest.TestCase):
         self.enterContext(patch.object(page.Page, "fox", False))
         self.p = page.Page.__new__(page.Page)
         self.p.at, self.p.hands, self.p.firm = dict(pid=70, window_id=2), Fake(call=self.call), False
-        self.p.reach, self.p.stir, self.p.touch = lambda r: (5, 5), lambda: None, self.touch
+        self.p.reach, self.p.stir, self.p.touch = lambda r, clear=True: (5, 5), lambda: None, self.touch
         self.p.takes_it, self.p.lies_at, self.lies, self.p.doc = lambda *a: self.lies, lambda *a: None, True, None
         self.enterContext(patch.object(page, "client", lambda: Fake(wanted=None)))
 
@@ -152,17 +152,27 @@ class Beside(unittest.TestCase):
         if self.threads[self.front] == 7:       # Windows lets a program bring up a window of its own while it has the keyboard
             self.front = 2
 
-    def row(self, role, action="press", opens=False):
-        legacy = Fake(CurrentDefaultAction=action, DoDefaultAction=lambda: self.soft.append(role))
+    def row(self, role, action="press", opens=False, has=(10018,)):
+        """has: 10018 the plain press, 10015 to and fro, 10000 the press of a round one."""
+        legacy = Fake(CurrentDefaultAction=action, DoDefaultAction=lambda: self.soft.append(role), Toggle=lambda: self.soft.append("flip"), Invoke=lambda: self.soft.append("pick"))
         said = lambda name, ticked=False: Fake(CachedName=name, CachedControlType=5, CachedIsEnabled=True, GetCachedPropertyValue=lambda _: ticked)
         self.now = said("It")
         self.changes = lambda *a: setattr(self, "now", said(*a))
-        el = Fake(**vars(said("It")), BuildUpdatedCache=lambda _: self.now, GetCurrentPattern=lambda n: Fake(QueryInterface=lambda _: legacy), GetCurrentPropertyValue=lambda n: opens, CurrentIsEnabled=True)
+        el = Fake(**vars(said("It")), BuildUpdatedCache=lambda _: self.now, GetCurrentPattern=lambda n: Fake(QueryInterface=lambda _: legacy) if n in has else None, GetCurrentPropertyValue=lambda n: opens, CurrentIsEnabled=True)
         return dict(web=True, role=role, label="It", el=el)
 
     def test_a_button_is_pressed_without_the_mouse(self):
         self.p.click(self.row("Button"))
         self.assertEqual((self.front, self.calls, self.soft), (1, [], ["Button"]))
+
+    def test_each_kind_is_pressed_in_the_way_that_works(self):
+        """The plain press says nothing and does nothing on a button that stays down, as IKEA's filters, and on a round one that a page has made itself."""
+        self.p.click(self.row("Button", has=(10018, 10015)))
+        self.p.click(self.row("RadioButton", has=(10018, 10010, 10000)))
+        self.p.click(self.row("Hyperlink"))
+        self.assertEqual((self.calls, self.soft), ([], ["flip", "pick", "Hyperlink"]))
+        self.p.click(self.row("RadioButton"))   # only the one that does nothing: then it is the mouse's
+        self.assertEqual((self.calls, len(self.soft)), (["mouse", "bring_to_front"], 3))
 
     def test_one_that_changed_in_the_last_moment_is_not_pressed(self):
         """A button gets another name or state, or the page uses its row for another line, after it was looked at."""
@@ -198,15 +208,32 @@ class Beside(unittest.TestCase):
         row, again = self.row("Button"), self.row("Button")
         self.p.sure = lambda: again
         self.p.takes_it = lambda r, x, y: r is row
+        self.p.reach = lambda r, clear=True: (5, 5) if r is row else (5, 9)
         with self.assertRaises(page.Slid):
             self.p.click(row)
         self.assertEqual((self.calls, self.soft), ([], []))
 
+    def test_a_drawn_tick_box_is_pressed_but_not_one_that_moved(self):
+        self.lies = False                       # what lies there is its drawing, which reach() knows
+        self.p.click(self.row("CheckBox"))
+        self.assertEqual((self.calls, self.soft), ([], ["CheckBox"]))
+        spots = iter([(5, 5), (5, 9)] * 3)
+        self.p.reach = lambda r, clear=True: next(spots)
+        with self.assertRaises(page.Slid):
+            self.p.click(self.row("CheckBox"))
+        self.assertEqual((self.calls, self.soft), ([], ["CheckBox"]))
+
     def test_gone_or_under_a_sheet_nothing_is_pressed_there(self):
         """Neither with the mouse: something else can stand at that place by now."""
-        self.lies = False
-        with self.assertRaises(page.Slid):
+        self.lies, reach = False, self.p.reach
+        def covered(r, clear=True):
+            if clear:
+                return 5, 5
+            raise page.Stop("something lies over it")
+        self.p.reach = covered
+        with self.assertRaises(page.Stop):
             self.p.click(self.row("Button"))
+        self.p.reach = reach
         self.lies, row = True, self.row("Button")
         def gone(n):
             raise ValueError("it is not there any more")

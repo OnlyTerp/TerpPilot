@@ -2273,18 +2273,26 @@ class Page(Window):
                 return False
         if not now and not self.as_read(r):     # else its words and those beside it were asked for just now
             raise Stop("the target changed since it was read, so nothing was pressed; look again")
-        with contextlib.suppress(comtypes.COMError):        # it may have been pressed all the same, so never a second time with the mouse
-            press.DoDefaultAction()
+        with self.aside(), contextlib.suppress(comtypes.COMError):        # it may have been pressed all the same, so never a second time with the mouse
+            press()
         return True
 
     def default(self, r, x, y):
         """What presses this control without the mouse, or nothing if it has no such thing. If it is not at this spot any more, something else can be, so then the mouse may not go there either."""
-        if self.takes_it(r, x, y):
+        if self.takes_it(r, x, y) or self.reach(r, False) == (x, y):       # the second: of a tick box often only the drawn part shows
             with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
-                press, lists, on = r["el"].GetCurrentPattern(10018), r["el"].GetCurrentPropertyValue(30028), r["el"].CurrentIsEnabled
-                press = press and press.QueryInterface(U.IUIAutomationLegacyIAccessiblePattern)
-                if on:
-                    return press if press and not lists and press.CurrentDefaultAction else None
+                el, way = r["el"], lambda n, kind: (p := r["el"].GetCurrentPattern(n)) and p.QueryInterface(kind)
+                lists = el.GetCurrentPropertyValue(30028)
+                # "Press" does nothing at all on a button that stays down, and "Check" nothing on many a round one, and neither says so. Each has a way of its own that works
+                if flips := way(10015, U.IUIAutomationTogglePattern):
+                    press = flips.Toggle
+                elif picks := r["role"] == "RadioButton" and way(10000, U.IUIAutomationInvokePattern):
+                    press = picks.Invoke
+                else:
+                    plain = r["role"] != "RadioButton" and way(10018, U.IUIAutomationLegacyIAccessiblePattern)
+                    press = plain.DoDefaultAction if plain and plain.CurrentDefaultAction else None
+                if el.CurrentIsEnabled:
+                    return None if lists else press
         raise Slid(f"{r['label'][:60]!r} moved away while it was being pressed, so nothing was pressed; look again")
 
     def as_read(self, r):
