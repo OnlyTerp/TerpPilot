@@ -7554,8 +7554,6 @@ class TerpPilot:
                         trouble = None if trouble and STARTING.search(trouble) else trouble
                 except Halt:
                     return finish("stopped", "")
-            if self.window is None and self.steps and local and desktop and not (reminder or mode or origin or scope.omitted):
-                self.window = desktop.current()     # there was none when he spoke, and a step has opened one
             quiet, listing = kind == "look" and not (trouble or opened or more or self.told or game or mode) and len(self.steps) == had, places
             if not quiet:
                 vain, vainly = 0.0, 0

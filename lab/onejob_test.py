@@ -236,15 +236,6 @@ class Slow(ledger_test.Lab):
         self.assertIn("deposits.ods is open now", p.brain.prompts[1])
         self.assertEqual((r["status"], len(sheet.sets)), ("done", 1), p.brain.prompts)
 
-    def test_a_window_that_a_step_opened_is_the_one_in_front(self):
-        """Nothing was open when he spoke. The folder came up in the editor, and the brain read "No window is open in front" to the end."""
-        w, up = Form(title="shop page - Code", fields=FIELDS, button="Save"), []
-        p = self.start(w, lambda text, p: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not p.steps else [dict(do="fail", say="Enough.")])
-        p.host.owner, p.serve = lambda do: self if do == "sys" else None, lambda step, window: (p.steps.append(dict(step)), up.append(1))
-        self.desk.current = lambda: w if up else None
-        p.run("open the shop page folder in the editor", None, pilot.LOCAL_TURNS, self.desk, ())
-        self.assertIn('Window: "shop page - Code"', p.brain.prompts[1])
-
     def test_one_that_never_comes(self):
         w = Form(fields=FIELDS, button="Build")
         p = self.start(w, lambda text, p: [])

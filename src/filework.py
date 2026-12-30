@@ -60,6 +60,7 @@ class Filework:
 {"do":"file","act":"read","path":"Documents/shop/cart.js"}
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
+{"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
 {"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge --continue). He sees it and says yes. No pipes, no &&
 A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Not for Word, Excel, LibreOffice, pictures, sounds or Blender files: open those in their program.'''
@@ -72,7 +73,7 @@ After list, read and run write look: the answer comes next turn. change and writ
 
     def told(self, step):
         name = os.path.basename(str(step.get("path") or "").replace("\\", "/").rstrip("/"))[:60]
-        return dict(list=f"Looked into {name}", read=f"Read {name}", change=f"Changed {name}", write=f"Wrote {name}", run=f"Ran {str(step.get('command') or '')[:60]}").get(step.get("act"), name)
+        return dict(list=f"Looked into {name}", read=f"Read {name}", change=f"Changed {name}", write=f"Wrote {name}", copy=f"Copied {name}", run=f"Ran {str(step.get('command') or '')[:60]}").get(step.get("act"), name)
 
     def stop(self):
         self.halt = True
@@ -205,9 +206,9 @@ After list, read and run write look: the answer comes next turn. change and writ
     # ---- the steps ---------------------------------------------------------------------------
     def serve(self, step, window):
         act = {"open": "read", "show": "read", "edit": "change", "replace": "change", "create": "write", "new": "write", "command": "run", "folder": "list"}.get(step.get("act"), step.get("act"))
-        do = dict(list=self.list, read=self.read, change=self.change, write=self.write, run=self.run).get(act)
+        do = dict(list=self.list, read=self.read, change=self.change, write=self.write, copy=self.copy, run=self.run).get(act)
         if not do:
-            raise Trouble("file has the acts list, read, change, write and run")
+            raise Trouble("file has the acts list, read, change, write, copy and run")
         try:
             return do(step, *self.where(step.get("path")))
         except (OSError, UnicodeError) as e:
@@ -271,6 +272,40 @@ After list, read and run write look: the answer comes next turn. change and writ
             return f"{path.name} says that already."
         self.put(path, base, old, new, had, whole=had is not None)
         return f"Wrote {path}, {len(new.splitlines())} lines."
+
+    def copy(self, step, path, base):
+        import shutil
+        if not path.is_file():
+            self.text(path)                     # says what is there
+        given = str(step.get("to") or "").replace("\\", "/").rstrip("/")
+        if not given:
+            raise Trouble("copy needs to, the path with the new name")
+        if "/" not in given:                    # only a name: beside the old one
+            given = f"{path.parent.as_posix()}/{given}"
+        to, root = self.where(given if re.match(r"[a-zA-Z]:|~", given) or given.split("/")[0].casefold() in self.roots() else f"{path.parent.as_posix()}/{given}")
+        if to.is_dir():
+            to = to / path.name
+        if to.suffix.casefold() != path.suffix.casefold():
+            raise Trouble(f"a copy stays a {path.suffix} file. For another kind save or export it in its program")
+        if to.exists():
+            raise Trouble(f"{to.name} is there already, and I replace nothing with a copy. Take another name, or open that one")
+        if not (self.named(to, root) or self.named(path, base)) and not self.host.approve(f"Copy {path.name} as {to.name}?", str(to)):
+            raise Declined("he does not want that copy")
+        self.host.terppilot.check()
+        to.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "rb") as a, open(to, "xb") as b:
+            shutil.copyfileobj(a, b)
+        size, when = to.stat().st_size, to.stat().st_mtime_ns
+
+        def back():
+            if not to.is_file() or (to.stat().st_size, to.stat().st_mtime_ns) != (size, when):
+                raise undo.Left(f"{to.name} was changed since, so I left it")
+            os.remove(to)
+        self.host.terppilot.past.add("files", f"the copy {to.name}", back)
+        part = (getattr(self.host, "addons", None) or {}).get("system")
+        if hasattr(part, "found"):              # "open it" is the copy now
+            part.found = [str(to)]
+        return f"{to} is there now, a copy of {path.name}. It is found file 1: open it with sys file."
 
     # ---- a command ---------------------------------------------------------------------------
     def command(self, line, folder):

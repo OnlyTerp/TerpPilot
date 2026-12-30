@@ -119,6 +119,20 @@ class Files(unittest.TestCase):
         self.assertFalse((self.shop / "more/new.txt").exists())
         self.refused("own program", "write", "Documents/shop-page/summary.docx", text="x")
 
+    def test_a_copy_under_a_new_name(self):
+        (self.shop / "offer_old.odt").write_bytes(b"PK\x03\x04 old")
+        self.assertIn("offer_new.odt is there now", self.do("copy", "Documents/shop-page/offer_old.odt", to="offer_new.odt"))
+        self.assertEqual((self.shop / "offer_new.odt").read_bytes(), b"PK\x03\x04 old")
+        self.assertEqual((self.system.found, self.cards), ([str(self.shop / "offer_new.odt")], []))
+        self.refused("there already", "copy", "Documents/shop-page/offer_old.odt", to="Documents/shop-page/offer_new.odt")
+        self.refused("stays a .odt", "copy", "Documents/shop-page/offer_old.odt", to="offer.pdf")
+        self.backs[-1][2]()
+        self.assertFalse((self.shop / "offer_new.odt").exists())
+        self.do("copy", "Documents/shop-page/offer_old.odt", to="Documents/shop-page/sent/Anna.odt")
+        (self.shop / "sent/Anna.odt").write_bytes(b"changed")
+        with self.assertRaises(undo.Left):
+            self.backs[-1][2]()
+
     # ---- running
     def test_every_command_is_asked_for(self):
         (self.shop / "test.py").write_text("print('all', 'good')\n", "utf-8")
