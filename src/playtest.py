@@ -1609,6 +1609,8 @@ class Playtest:
             else:
                 try:
                     place = self.where(step, window)
+                except pc.Unmatched:
+                    raise
                 except Trouble as e:
                     return LocalResult('ask', str(e))
             try:
