@@ -120,6 +120,6 @@ def save(host, register, raw, check):
         if path.read_bytes() != old:
             raise undo.Left('I could not verify the original sheet.')
 
-    undo.note(host, 'files', 'the invoice rows', back)
+    undo.note(host, 'files', 'the invoice rows', back, batch=True)
     if not mark or path.read_bytes() != raw:
         raise Trouble('the register was replaced but I could not verify it. Check before trying again')

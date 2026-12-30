@@ -266,7 +266,7 @@ class Batch:
         dest = tidy.free(str(self.folder / name))
         self.approve(f'Make {Path(dest).name}', plan)
         write(dest, lambda f: f.write(raw))
-        self.chores.ready([dest], 'the PDF')
+        self.chores.ready([dest], 'the PDF', batch=True)
         if Path(dest).read_bytes() != raw:
             raise Trouble('I could not verify the new PDF. Check it before trying again')
         return Path(dest).name

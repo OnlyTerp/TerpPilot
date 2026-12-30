@@ -3214,7 +3214,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if did:
                 step["book"] = one["id"]
                 some = list(dict.fromkeys(os.path.basename(x[1]) for x in did))
-                deed = undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some, deed))
+                deed = undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some, deed), batch=tidy_ids is not None)
             else:
                 self.kept["done"].remove(one)
             if did or plan:
@@ -3269,7 +3269,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble(f"I do not tidy {folder.name or folder}: {why}")
         self.halt = False
         sorting = re.match(r"(?:sort|organi[sz]e)\b", reflex.plain(getattr(self.host, "said", "") or ""))
-        moves, out = tidy.plan(str(folder), KINDS, by, step.get("bin") is not False and not photos and not sorting, only=only, photos=photos, stopped=lambda: self.halt)
+        pending = []
+        moves, out = tidy.plan(str(folder), KINDS, by, step.get("bin") is not False and not photos and not sorting, only=only, photos=photos, stopped=lambda: self.halt, pending=pending)
         if self.halt:
             raise Trouble("stopped, and nothing was moved")
         kept = ""
@@ -3277,8 +3278,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             kept, out = f"{len(out)} file{'s' * (len(out) != 1)} would go to the Recycle Bin, but {why}, so I left {'it' if len(out) == 1 else 'them'}", []
             if not moves:
                 raise Trouble(kept)
+        waiting = "Left out because they may still be arriving: " + ", ".join(pending) if pending else ""
         if not moves and not out:
-            return f"{folder.name} is tidy already: no loose {'photos' if photos else 'files'} in it."
+            return waiting or f"{folder.name} is tidy already: no loose {'photos' if photos else 'files'} in it."
         into, some = [os.path.basename(os.path.dirname(b)) for _, b in moves], lambda n: f"{n} file{'s' * (n != 1)}"
         what = [f"move {some(len(moves))} into folders"] * bool(moves) + [f"put {len(out)} in the Recycle Bin"] * bool(out)
         groups = {}
@@ -3287,6 +3289,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             groups.setdefault(dest, []).append(old if old == new else f"{old} as {new}")
         plan = [f"{dest} ({len(names)}): " + ", ".join(names) for dest, names in groups.items()]
         plan.extend(f"Recycle Bin: {os.path.basename(p)} ({why})" for p, why in out)
+        if waiting:
+            plan.append(waiting)
+            kept = ". ".join(filter(None, (kept, waiting)))
         before = {p: tidy.file_mark(p) for p, _ in out} | {p: tidy.file_mark(p, far=True) for p, _ in moves}
         self.file_plan(f"Tidy {folder.name}: {listed(what)}", plan, "moved")
         def unchanged(a, b):

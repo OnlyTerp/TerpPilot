@@ -394,7 +394,7 @@ def still_spare(path, why, before, end):
 
 
 
-def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, stopped=lambda: False):
+def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, stopped=lambda: False, pending=None):
     """What putting this folder in order would do: ([(from, to)], [(what for the Recycle Bin, why)]). Only what lies right in it: his own folders stay as they are.
     Into the bin goes only what he has twice or can get again: the same file a second time, an unpacked zip, an installer from more than a month ago.
     only: just these files. photos: just pictures, and what a camera puts beside one under the same name (the clip of a live photo, a raw file)."""
@@ -414,6 +414,8 @@ def plan(folder, kinds, by="kind", bin=True, now=None, only=None, photos=False, 
         stem, ext = os.path.splitext(e.name)
         ext, s = ext[1:].casefold(), e.stat()
         if ext in HALF or now - max(s.st_mtime, s.st_ctime) < (5 if photos else 120):        # it may still be arriving. Photos just copied from a phone are what he means
+            if pending is not None:
+                pending.append(e.name)
             continue
         first = bin and not away(e.path) and (m := AGAIN.match(stem)) and files.get((m[1] + "." + ext if ext else m[1]).casefold())
         if first and first.stat().st_size == s.st_size < 5e8 and time.perf_counter() < end and not away(first.path) and alike(first.path, e.path, end):
