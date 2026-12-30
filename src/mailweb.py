@@ -401,6 +401,15 @@ ADDRESS = re.compile(r"([^<>()@:;,]{2,60}?) ?[(<]([^\s<>()@]+@[^\s<>()@]+\.[^\s<
 ENTERS = re.compile(r"(?i)\b(?:put|add|schedule|book|create|plan|set up|make|enter|block|note|pencil|invite|trag\w*|plane?)\b")
 MOVES = re.compile(r"(?i)\b(?:move|reschedule|shift|push|postpone|bring forward|verschieb\w*|verleg\w*)\b")
 UNSENT = re.compile(r"(?i)\b(?:don['\u2019 ]?t|do not|never|not) send (?:it|this|that|them|anything|(?:the |my )?(?:e-?mail|mail|draft|reply|answer|message))\b")
+AFTER_ALL = re.compile(r"(?i)(?<!['\u2019]t )(?<!dont )(?<!\bnot )(?<!\bnever )(?<!\bto )(?<!\bi )(?<!['\u2019]ll )(?<!\bwill )(?<!\bwe )(?<!\byou )\bsend (?:it|this|that|them|him|her|the|my)\b")
+
+
+def unsent(goal):
+    """He said not to send it, and has not said otherwise after that: "only a draft, don't send it. Actually, reply yes and send it". What goes out is asked with its text in any case."""
+    said = list(UNSENT.finditer(goal))
+    return bool(said) and not AFTER_ALL.search(goal, said[-1].end())
+
+
 # Orders that change something in his calendar or his mail. Opening the mail that they are about is not doing them.
 _PLEASE = r"(?:(?:please|can you|could you|would you|will you|ok|okay|and|then|now|just|also|hey|so|yes|go ahead and|i want you to|i need you to) )*"
 PUTS = re.compile(rf"{_PLEASE}(?:put|add|schedule|enter|pencil(?: in)?|block|book|create|make|set up|plan|note|save|stick|write) (?P<what>.+)")
@@ -493,6 +502,11 @@ class Mailweb:
              'minutes and where only if known. If it stands in a mail, open that mail first: how long and where is further down in it. It opens the calendar, asks him with the exact time, saves and reads back by itself: after it only {"do":"done"}. "in":"file" makes a calendar file instead.')
     ABOUT = re.compile(r"(?i)\b(?:calendar|kalender|calendario|calendrier|agenda|appointments?|termin|ics)\b")
 
+    @property
+    def BRIEF(self):
+        import dayplan
+        return dayplan.BRIEF
+
     def __init__(self, host):
         self.host, self.outcome, self.start = host, "", os.startfile
         self.app, self.ours = mailapp.Apps(self), None          # ours: the draft that was written here last, as (window, text)
@@ -508,12 +522,13 @@ class Mailweb:
         return self.STEPS.format(name="Gmail" if google else "Outlook on the web", rules=home + ("#settings/filters" if google else "options/mail/rules"))
 
     def fits(self, goal):
+        import dayplan                          # on such a page its own description has the step to move an entry
         goal = goal or ""
         window = getattr(self.terppilot, "window", None)
         here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(getattr(window, "url", "") or "") or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
         mine = hasattr(window, "tap") and base(getattr(window, "url", "") or "") or self.app.of(window) or self.app.running()
         here = here or mine and (ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # "put lunch with Maya on Friday", with his mail before him and no word of a calendar
-        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + self.app.hints(goal)
+        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) and not (hasattr(window, "tap") and dayplan.calendar(getattr(window, "url", "") or "")) else "") + self.app.hints(goal)
 
     def quick(self, text, window):
         if sentproof.QUESTION.fullmatch(text):
@@ -614,12 +629,12 @@ class Mailweb:
                     return self.save_open(step, window)
                 if step.get("act") == "day":
                     import dayplan
-                    order = dayplan.order(self.terppilot.goal, step)
+                    order = dayplan.order(self.terppilot.request() if "task" in step else self.terppilot.goal, step)
                     if not order:
                         raise Trouble("I need the event and what you want to do with it.")
                     return dayplan.serve(self, window, sentproof.carry(step, order))
                 return self.move(step, window) if step.get("act") == "move" else self.event(step, window)
-            if UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
+            if unsent(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 step = dict(step, send=False)
@@ -1400,7 +1415,7 @@ class Mailweb:
         import dayplan
         goal = reflex.plain(self.terppilot.goal)
         if not MOVES.match(re.sub("^" + _PLEASE, "", goal)) or re.search(r"\b(?:never|don't|not|except|unless|wait)\b", goal):
-            raise Trouble("I need a request to move that event.")
+            return dayplan.serve(self, window, sentproof.carry(step, dayplan.order(self.terppilot.request(), dict(step, task="move"))))          # in other words, so each field is held against them
         return dayplan.serve(self, window, sentproof.carry(step, {k: step[k] for k in ("act", "title", "at", "day", "when", "tell") if k in step}))
 
     def moving(self, title, start, end, new, until, others, tell, entries, now, occurrence="", zone="", whole=False, warning=""):

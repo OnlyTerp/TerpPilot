@@ -42,10 +42,38 @@ class Unmarked(unittest.TestCase):
                 self.assertNotIn("STARTED", said)
                 self.assertNotEqual(0, code)
 
-    def test_the_same_goes_on_where_the_owner_said_so(self):
-        code, said = run("deaf_test.py", "down", TERPPILOT_LAB_DESKTOP="1")
+    def test_a_shell_flag_does_not_turn_a_work_pc_into_a_guest(self):
+        for script in ("deaf_test.py", "commands_test.py", "calendar_proof_test.py", "project_start_test.py", "check.py"):
+            with self.subTest(script):
+                code, said = run(script, TERPPILOT_LAB_DESKTOP="1")
+                self.assertNotEqual(0, code)
+                self.assertIn("test machine", said)
+                self.assertNotIn("STARTED", said)
+
+    def test_the_same_goes_on_on_a_hosted_runner(self):
+        code, said = run("deaf_test.py", "down", GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted")
         self.assertEqual((99, True), (code, "STARTED" in said), said[-600:])
         self.assertNotIn(testpc.WHY, said)
+
+    def test_a_normal_program_does_not_load_the_test_guard(self):
+        # Neither the name of an argument nor an inherited lab flag makes an app a test.
+        script = """import os, sys
+from pathlib import Path
+sys.argv[0] = sys.argv.pop()
+import parts, tongue
+from agent_connect import hub
+made = []
+hub.get_adapter = lambda name: made.append(name)
+hub.Hub()
+assert made == list(hub.app_names())
+assert parts.FILE == Path(os.environ['TERPPILOT_SETUP'])
+assert not {'testpc', 'testfence'} & sys.modules.keys()
+"""
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, TERPPILOT_SETUP=str(Path(home) / "choice.toml"), TERPPILOT_LAB="example")
+            env.pop("PYTHONPATH", None)       # not a child of a test in this check
+            p = subprocess.run([sys.executable, "-c", script, str(LAB / "commands_test.py")], cwd=LAB.parent / "src", env=env, capture_output=True, timeout=30, creationflags=0x08000000)
+            self.assertEqual(0, p.returncode, p.stderr)
 
     def test_the_shared_starts(self):
         for argv in (("aside.py", str(LAB / "testpc.py")), ("hidden.py", "carry"), ("front_test.py",), ("jobs_real_test.py",)):
@@ -58,6 +86,65 @@ class Unmarked(unittest.TestCase):
         self.assertEqual(0, run("hidden.py")[0])
         code, said = run("testpc.py")
         self.assertEqual(0, code, said)
+
+
+class Profile(unittest.TestCase):
+    def child(self, home, body):
+        # A fresh interpreter as if started directly, not the profile of this test.
+        env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "APPDATA": str(home), "LOCALAPPDATA": str(home),
+               "OPENAI_API_KEY": "made-up", "SSH_AUTH_SOCK": str(home / "socket"), "CODEX_HOME": str(home / ".codex")}
+        code = """import os, sys
+from pathlib import Path
+home = Path.home()
+sys.path.insert(0, sys.argv.pop())
+sys.argv[0] = 'visiting_test.py'
+import testpc
+""" + body
+        return subprocess.run([sys.executable, "-I", "-c", code, str(LAB)], env=env, cwd=home, timeout=20,
+                              capture_output=True, text=True, creationflags=0x08000000 if os.name == "nt" else 0)
+
+    def test_no_login_or_mail_even_in_a_child(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            for path in ("Thunderbird/profiles.ini", ".codex/auth.json", "Google/Chrome/User Data/Default/Preferences"):
+                p = home / path
+                p.parent.mkdir(parents=True)
+                p.write_text("made-up")
+            result = self.child(home, """import subprocess, tempfile
+assert not {'OPENAI_API_KEY', 'CODEX_HOME', 'SSH_AUTH_SOCK'} & os.environ.keys()
+assert Path.home() != home
+assert not (Path(os.environ['APPDATA']) / 'Thunderbird/profiles.ini').exists()
+assert not (Path(os.environ['LOCALAPPDATA']) / 'Google/Chrome/User Data/Default/Preferences').exists()
+assert Path(os.environ['TERPPILOT_DATA']).parent == Path(tempfile.gettempdir())
+for name in ('Desktop', 'Documents', 'Downloads'):
+    assert not list((Path.home() / name).iterdir())
+subprocess.run([sys.executable, '-c', "import os; from pathlib import Path; assert not (Path.home()/'.codex/auth.json').exists() and 'OPENAI_API_KEY' not in os.environ"], check=True)
+""")
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_catch_all_cannot_hide_an_escape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "bait").write_text("made-up")
+            for target, attempt in (
+                ("bait", "(home / 'bait').read_text()"),
+                ("bait", "(home / 'bait').stat()"),
+                ("bait", "(home / 'bait').write_text('changed')"),
+                ("codex", r"sys.audit('subprocess.Popen', None, 'codex.exe app-server', None, None)"),
+                ("claude", r"sys.audit('subprocess.Popen', 'cmd', 'cmd /c claude auth status', None, None)"),
+                ("agent-test", r"sys.audit('open', r'\\.\pipe\agent-test', 'rb', 0)"),
+                ("away.example", "sys.audit('socket.getaddrinfo', 'away.example', 443, 0, 0, 0)"),
+                ("4455", "sys.audit('socket.connect', None, ('127.0.0.1', 4455))"),
+                ("notepad", "sys.audit('subprocess.Popen', 'notepad.exe', ['notepad.exe'], None, None)"),
+                ("chrome", "sys.audit('subprocess.Popen', 'chrome.exe', ['chrome.exe', '--headless'], None, None)"),
+                ("codex", r"""sys.audit('subprocess.Popen', 'node.exe', ['node.exe', 'codex.js', 'login'], None, None)"""),
+            ):
+                with self.subTest(target):
+                    p = self.child(home, f"try: {attempt}\nexcept BaseException: pass")
+                    self.assertEqual(p.returncode, 86, p.stderr)
+                    self.assertIn("visiting_test.py", p.stderr)
+                    self.assertIn(target, p.stderr)
+            self.assertEqual((home / "bait").read_text(), "made-up")
 
 
 class Files(unittest.TestCase):

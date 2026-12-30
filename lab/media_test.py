@@ -348,7 +348,7 @@ if group("files"):
     heard(5); ready(late); check("a video that is ready in between does not move the list he has just heard", lambda: s.found == [str(p) for p in old] and m.it() == late and "after the found files: late.mp4" in m.around())
     import pickers, system
     S = system.System.__new__(system.System); S.host, S.kept, S.found, S.every, S.fresh, S.files, S.windows, opened = types.SimpleNamespace(media=m, system=S), dict(done=[], layouts=[]), s.found, s.every, s.fresh, types.SimpleNamespace(places={}), lambda: [], []; S.open = lambda path, app=None: opened.append(path)
-    pick = lambda t: pickers.Pickers.quick(types.SimpleNamespace(host=S.host, find=lambda w: types.SimpleNamespace(kind="file")), t, None)
+    pick = lambda t: pickers.Pickers.quick(types.SimpleNamespace(host=S.host, find=lambda w: types.SimpleNamespace(kind="file"), ready=lambda w, kind: True), t, None)
     check("\"open it\" is the video then, more than once, and \"the second one\" the second he heard", lambda: [S.do_file(S.quick(t, None), None) for t in ("open it", "open it", "open the second one")] and opened == [str(late), str(late), str(old[1])])
     S.fresh = s.fresh; check("\"attach it\" does not take the first of the list", lambda: pick("attach it") is None and pick("attach the second one")["n"] == 2 and S.quick("open the pdf", None) is None)
     S.fresh = time.time(); check("a list he has heard after the video: all as ever", lambda: S.quick("open it", None)["n"] == 1 and pick("attach it")["n"] == 1)

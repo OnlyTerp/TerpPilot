@@ -1,0 +1,332 @@
+What is the boiling point of water at sea level in Celsius?
+Who wrote the novel Pride and Prejudice?
+What is the capital of Australia?
+How many bones are in the adult human body?
+What gas do plants absorb from the air for photosynthesis?
+In what year did World War II end?
+What is the largest ocean on Earth?
+How do you say thank you in Spanish?
+What is the chemical symbol for gold?
+Which animal is the fastest land animal?
+How long should you boil an egg for a soft yolk?
+What organ in the body produces insulin?
+What is the longest river in Africa?
+Who painted the Mona Lisa?
+What language is spoken in Brazil?
+How many legs does a spider have?
+What is the freezing point of water in Fahrenheit?
+What planet is closest to the sun?
+Why is the sky blue?
+What is the hardest natural substance on Earth?
+Which country has the most natural lakes?
+What vitamin does the body make when skin is exposed to sunlight?
+How many continents are there?
+What is the main ingredient in guacamole?
+What does DNA stand for?
+Who developed the theory of general relativity?
+What is the smallest country in the world by area?
+How do bees communicate the location of flowers to each other?
+What is the square root of 144?
+What is the speed of sound in air roughly?
+Which mountain is the tallest above sea level?
+What element do all organic compounds contain?
+In which city is the Eiffel Tower located?
+What is the function of red blood cells?
+How many chambers does a human heart have?
+What is the currency of Japan?
+Which bird cannot fly but can run very fast?
+What causes the seasons on Earth?
+What is the main language of Egypt?
+How do you make a basic vinaigrette?
+What does the acronym laser stand for?
+What is the largest mammal on Earth?
+Which empire built Machu Picchu?
+What is the pH of pure water?
+Who was the first person to walk on the moon?
+What is the symbol for the element potassium?
+How many strings does a standard guitar have?
+What is the capital of Canada?
+Which blood type is the universal donor?
+What is the process by which plants lose water through their leaves?
+How many minutes are in a day?
+What country is home to the kangaroo in the wild?
+What is the boiling point of water in Kelvin?
+Who wrote the play Romeo and Juliet?
+What is the hottest planet in our solar system?
+How long does light from the sun take to reach Earth?
+What is the largest desert in the world outside the polar regions?
+What type of rock is formed from cooled lava?
+Which vitamin is primarily obtained from citrus fruits?
+What is the powerhouse of the cell?
+How many players are on a soccer team on the field at once?
+What is the name of the longest bone in the human body?
+Which scientist proposed the three laws of motion?
+What is the most spoken native language in the world?
+How do you convert Celsius to Fahrenheit?
+What is the capital of Mongolia?
+What do you call an animal that eats only plants?
+Which ocean lies between Africa and Australia?
+What is the main gas in Earth's atmosphere?
+Who was the first emperor of Rome?
+What is the cooking temperature for chicken to be safe in Fahrenheit?
+How many teeth does a typical adult have?
+What is the nearest star to Earth besides the sun?
+Which element has the atomic number one?
+What is the traditional language of Iceland?
+Why do leaves change color in the fall?
+What is the tallest animal in the world?
+How many degrees are in a right angle?
+What is the capital of Kenya?
+What mineral do bones need most for strength?
+Which war was fought between the North and South in America?
+What is the study of fungi called?
+How does a refrigerator keep food cold?
+What is the largest country by land area?
+Who discovered penicillin?
+What is the name of the process that turns milk into cheese using bacteria and enzymes?
+What is the unit of electrical resistance?
+Which continent has the most countries?
+What temperature do you bake a standard cake at in Celsius?
+What is the scientific name for humans?
+Here are 100 questions people might ask a voice assistant, each with a stable answer that doesn't depend on current data:
+What is a stock?
+What does diversification mean?
+How does compound interest work?
+What is the difference between a bond and a stock?
+Why do bond prices fall when interest rates rise?
+What is an index fund?
+What does market capitalization mean?
+How do you calculate simple interest?
+What is inflation in simple terms?
+What is a dividend?
+What does it mean when a company goes public?
+What is a bull market?
+What is a bear market?
+What does liquidity mean in finance?
+What is a mutual fund?
+How does a credit score affect interest rates?
+What is an exchange rate?
+What is the difference between gross and net pay?
+What is a progressive tax system?
+What does a sales tax do?
+What is a capital gains tax?
+How does a marginal tax rate work?
+What is a 401(k)?
+What is an IRA?
+What is a Roth account?
+What does APR mean?
+What is the difference between APR and APY?
+How does a mortgage amortization schedule work?
+What is a down payment?
+What is equity in a home?
+What is a certificate of deposit?
+What does a money market account do?
+What is a budget?
+What is an emergency fund and why do people keep one?
+What is a recession?
+What does GDP measure?
+What is a central bank?
+What does the Federal Reserve do?
+What is quantitative easing?
+What is a bitcoin?
+What is a blockchain?
+What is a stablecoin?
+What is the difference between a debit card and a credit card?
+What is a wire transfer?
+What does it mean to short a stock?
+What is a put option?
+What is a call option?
+What is leverage in investing?
+What is a margin call?
+What does a P/E ratio tell you?
+What is an expense ratio?
+What is dollar-cost averaging?
+What is a limit order?
+What is a market order?
+What is a broker?
+What does it mean to be a fiduciary?
+What is a penny stock?
+What is a blue-chip stock?
+What does the phrase "buy low, sell high" actually mean in practice?
+Why is gold considered a store of value?
+How is gold measured in troy ounces?
+What is a karat in gold?
+What is the difference between sterling silver and fine silver?
+What is a pawn shop loan?
+How does a payday loan work?
+What is a line of credit?
+What is collateral?
+What is a secured loan versus an unsecured loan?
+What is a loan origination fee?
+How do you figure out a 20 percent tip on a bill?
+If an item costs sixty dollars and I have a fifteen percent discount, what do I pay?
+If I split a four hundred dollar bill among five people, what does each owe?
+If I borrow one thousand dollars at five percent simple interest for two years, how much interest do I pay?
+If a shirt is marked down from forty dollars to thirty dollars, what is the percent discount?
+If I earn twenty dollars an hour and work thirty-five hours a week, what is my weekly gross pay?
+How do you convert a price per ounce into a price per gram?
+If I save two hundred dollars a month for ten years with no interest, how much do I have?
+What is the difference between a price-to-book ratio and a price-to-earnings ratio?
+What does "cost basis" mean?
+What is a sunk cost?
+What is opportunity cost?
+What is a loss leader in retail pricing?
+What is a coupon rate on a bond?
+What does par value mean?
+What is a treasury bill?
+What is a savings bond?
+What is a surplus in a government budget?
+What is a deficit?
+What is the national debt?
+What is a tariff?
+What is a trade deficit?
+What is a barter economy?
+What is a ledger?
+What is double-entry bookkeeping?
+What does net worth mean?
+What is an annuity?
+What is a pension?
+How does a deductible work on insurance?
+What is a copay?
+How many players are on a soccer team on the field at one time?
+Why do we have leap years?
+What is the offside rule in soccer?
+Who won the men's singles at Wimbledon in 1985?
+What does a driver do in software?
+What's the difference between a major release and a patch?
+Why does the sky look blue during the day?
+Which U.S. president signed the Emancipation Proclamation?
+How many points is a touchdown worth in American football?
+What is a firmware update?
+Why is the Sahara so dry?
+What's a monsoon, in plain terms?
+Who won the Super Bowl in the 1990 season?
+What does "beta" mean on a software product?
+Why does humidity make hot weather feel hotter?
+What is a sonnet?
+How long is a standard marathon?
+What is a kernel in an operating system?
+Why do hurricanes spin?
+Who was the 16th president of the United States?
+What's the difference between a tie and a draw in a sport?
+What does it mean when software is deprecated?
+Why do coastal areas usually have milder temperatures?
+Who won the 1998 FIFA World Cup?
+What is a cookie in web browsing?
+How does a rain shadow form?
+What is the penalty for a foul in basketball's free throw?
+Who was Marie Curie?
+What does an API let one program do?
+What's a cold front?
+In tennis, why is a score of zero called love?
+Who was the first female prime minister of the United Kingdom?
+What's the purpose of a version number like 2.1.3?
+Why does wind blow from high pressure to low pressure?
+What is a hat trick in hockey?
+Who was the first president of the United States?
+What does open source software mean?
+Why does the ocean have tides?
+How many innings are in a standard baseball game?
+What's a backup and why should I make one?
+What causes thunder?
+What is the rule for a catch in cricket when a fielder is out of bounds?
+Who was the 35th president of the United States?
+What's the difference between RAM and storage?
+Why is the Arctic colder than the Antarctic in general?
+What does a golf handicap measure?
+Who won the Tour de France in 1969?
+What is a compiler?
+How do greenhouse gases warm the planet?
+Why do we use a 24-hour clock in many countries?
+Who was Nelson Mandela?
+What is the difference between a virus and malware?
+What's the best way to store fresh herbs?
+How much water should a typical adult drink in a day, roughly?
+What's a good way to fall asleep faster?
+How do I remove a red wine stain from carpet?
+What's the difference between baking soda and baking powder?
+How can I tell if an egg is still fresh?
+What should I do if I smell gas at home?
+Why should I wash my hands before eating?
+How often should I change the air filter in a home?
+What's a healthy way to start a morning routine?
+How do I stop a pan of oil from splattering?
+What's the safest way to jump-start a car battery?
+Why is it good to stretch after running?
+What does the term "statute of limitations" mean?
+Do most countries drive on the left or the right?
+What is the minimum voting age in the United States?
+How many hours can a commercial truck driver legally drive in a day in the U.S.?
+What's the purpose of a jury?
+What does a notary public do?
+What is the difference between a misdemeanor and a felony?
+Why do we have daylight saving time?
+What is a contract and when is it legally binding?
+What is a Newton's first law of motion?
+Who was Cleopatra?
+What is the difference between weather and climate?
+Who invented the telephone?
+How does a rainbow form?
+What is a rookie in professional sports?
+Who was Ada Lovelace?
+What is the purpose of a firewall?
+Why do some countries use a different plug type?
+Who was the first woman to win a Nobel Prize?
+How do tornadoes form?
+What is a chess en passant move?
+What does a CPU do in a computer?
+What is the meaning of the term "wind chill"?
+What's the capital of Mongolia?
+Who wrote Pride and Prejudice?
+How far away is the moon?
+What does photosynthesis do?
+How many bones does an adult have?
+What year did the Titanic sink?
+Who painted the Night Watch?
+What's the boiling point of water at sea level?
+How do vaccines work?
+What's the difference between a crocodile and an alligator?
+What's a good synonym for happy?
+How do I get red wine out of a shirt?
+What is the speed of light?
+Who was the first person on the moon?
+What does the word ephemeral mean?
+How do you say thank you in Japanese?
+What's the chemical symbol for gold?
+Why do cats purr?
+How long do I boil an egg for a soft yolk?
+What is inflation?
+What's a stock split?
+How does a stock exchange work?
+What is Bitcoin?
+Who invented Bitcoin?
+What's the difference between a stock and a bond?
+How many planets are there?
+What's the largest ocean?
+How do I tie a bowline?
+What's the tallest mountain?
+Tell me a joke.
+What's a haiku?
+What is a black hole?
+How does a fridge work?
+What's the plot of Hamlet?
+Give me a name for a grey cat.
+What's 5 percent of 240?
+How many feet in a mile?
+What do honey bees make their nests from?
+How many species of honey bee are there?
+How big can a colony get?
+What is this page about?
+Is a tomato a fruit?
+What does HTTP stand for?
+If a share costs 20 dollars and I buy 15, what do I pay?
+A coin costs 3 dollars, how much are 12 of them?
+What's the freezing point of water in Fahrenheit?
+How many strings does a violin have?
+What is the Pythagorean theorem?
+What's the longest river in Africa?
+How do I calm down before a talk?
+Is it better to read before bed or watch TV?
+What is a recursive function?
+What does a carburetor do?
+When did the Berlin Wall fall?

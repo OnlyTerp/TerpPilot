@@ -2,13 +2,16 @@
 
 For [Mac](../mac/README.md#install) or the [Linux preview](../linux/README.md#install), start with the instructions for that platform. The checks below are for Windows.
 
-**While TerpPilot runs:** open Settings, go to **Health check** and press **Check**. It lists what is wrong, mostly with a button that brings you to the right place. **Copy the report** gives you a text for asking, without names, folders, addresses or keys.
+**While TerpPilot runs:** click its icon next to the clock and choose **Settings**. At the bottom of that page is **Health check**: press **Check**. It lists what is wrong, mostly with a button that brings you to the right place. **Copy the report** gives you a text for asking, without names, folders, addresses or keys.
 
-In a terminal, also when it does not run, in TerpPilot's folder:
+In a terminal, also when it does not run: press the Windows key, type **powershell** and press Enter. Go to TerpPilot's folder, and run the check there. The one-line setup put that folder into your user folder, so then it is:
 
 ```powershell
+cd "$env:USERPROFILE\TerpPilot"
 .venv\Scripts\python src\doctor.py
 ```
+
+If PowerShell does not find `.venv\Scripts\python` there, setup did not get to its end. Run `.\install.cmd` once more: it goes on where it was.
 
 The check can send a sample request to the configured model, which may count toward your usage. Every line says PASS, or FIX with what to do. NEXT is a sign-in that is still yours to make, and NOTE is only advice. Running `.\install.cmd -Keep` puts back what is missing and leaves your settings alone. Still stuck? Add `--report` to the line above for a short text without names, folders or keys, which you can paste when you [ask](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
 
@@ -20,7 +23,7 @@ No, but good that you ask. A line that fetches a script and runs it at once is a
 Leave your protection as it is. If a program or a shortcut started the line, open PowerShell yourself and type or paste it there. If that is stopped too, get the TerpPilot ZIP of the [newest release](https://github.com/OnlyTerp/TerpPilot/releases/latest) and extract it, or clone the repository, and run `install.cmd`. You can read [get.ps1](../get.ps1), which is what the line runs, and [src/install.ps1](../src/install.ps1), which does the work, before you start anything. If a step is still stopped, [tell us which](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
 
 **Windows asks whether I trust `install.cmd`.**
-It does that with files from the internet. The file is a few lines of text: open it with Notepad and look.
+It does that with files from the internet. The file is a few lines of text: open it with Notepad and look. If it came from [our releases](https://github.com/OnlyTerp/TerpPilot/releases) and you want to go on, press **Run**. Where Windows says that it protected your PC, that is **More info** and then **Run anyway**.
 
 **It closes at once, or says that files are missing.**
 You started it inside the ZIP. Right-click the ZIP, choose Extract All, and run `install.cmd` in the new folder.
@@ -93,11 +96,12 @@ Run the health check above and do what stands behind FIX. Without Cua Driver, wh
 Windows has a key in the variable `ANTHROPIC_API_KEY`, and Claude Code takes that before your plan. To use your plan, search Windows for "environment variables", delete that variable and start TerpPilot again.
 ### Setting it up by hand
 
-`install.cmd` does this for you:
+`install.cmd` does this for you. In TerpPilot's folder, with Python 3.11 (64-bit) from [python.org](https://www.python.org/downloads/release/python-3119/):
 
 ```powershell
 py -3.11 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
+# Microsoft's Visual C++ runtime, for speech recognition. Not needed if the PC has it: https://aka.ms/vs/17/release/vc_redist.x64.exe
 # Cua Driver, for the clicks and typing: https://cua.ai/docs/cua-driver
 irm https://cua.ai/driver/install.ps1 -OutFile cua-driver.ps1
 $env:CUA_DRIVER_RS_VERSION = '0.85.0'
@@ -114,6 +118,7 @@ cd ..\..
 .venv\Scripts\python src\configure.py                               # what it runs on
 .venv\Scripts\python src\configure.py --ears cpu                    # the speech models; gpu with an NVIDIA card
 .venv\Scripts\python src\doctor.py                                  # is everything there?
+.\start.cmd                                                         # starts it
 ```
 
 For your plans you also need [Claude Code](https://code.claude.com/docs) and [Codex CLI](https://learn.chatgpt.com/docs/codex/cli), signed in by you. If your PC does not allow PowerShell scripts at all, the Cua Driver line above is stopped too: ask whoever manages the PC, or look on [Cua's page](https://cua.ai/docs/cua-driver) for another way. For speech on an NVIDIA card: `.venv\Scripts\python -m pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12>=9,<10"`.
@@ -127,7 +132,7 @@ Most often the driver of the graphics card did that. TerpPilot then starts the b
 Give it a moment on the first start while the models load. If another program needs the shortcut or AltGr+L types a character such as Polish ł, TerpPilot tries **Ctrl+Alt+J**. Check **Settings → Keys** for the active shortcut. If neither key is available, choose another letter or use **Talk** on the bar.
 
 **It does not hear me.**
-In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. Over Remote Desktop, the microphone stays on the PC you sit at until you allow it: close the connection, and in Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer. If the bar says "The microphone did not open", close other programs that may be using it. If it says "Your microphone is silent", look for a mute switch on the microphone or headset.
+In Windows Settings, Privacy and security, Microphone, allow desktop apps to use it. Then choose the right microphone under System, Sound. Over Remote Desktop, the microphone stays on the PC you sit at until you allow it: close the connection, and in Remote Desktop Connection choose Show Options, Local Resources, Remote audio, Settings, Record from this computer. If the bar says "Another program holds the microphone", close the program that uses it, often one for calls or recording. If it says "Your microphone is silent", look for a mute switch on the microphone or headset.
 
 **How do I hear TerpPilot through my headphones?**
 Open **Settings → Sound → Audio output**, pick the headphones, then press **Test sound** to hear a short Windows voice sample. If the button is dim, check **Silent** and reconnect the headphones. TerpPilot remembers the device on this PC. While it is missing, the bar still shows replies and alarms, but they stay quiet. Pick **Windows default** to follow Windows again.
@@ -138,7 +143,7 @@ This changes only TerpPilot's own sound. Music in another app and notifications 
 Most Bluetooth headsets cannot play music in full quality while their own microphone is open: Windows switches them over while you are in a call or dictate, and with "Start with a phrase" for as long as the bar shows the phrase. Choose another microphone, such as the one in your laptop, under Windows Settings, System, Sound, Input. The headphones then stay as they are.
 
 **It mishears me.**
-With an NVIDIA card (GTX 10 series or newer), run `.\install.cmd -Keep -Gpu on`: the larger speech model is the more accurate one. Without one, you can write `use = "large"` under `[ears]` in `data/setup.toml` and then run `.\install.cmd -Keep`, which downloads that model (1.5 GB). It is slower on the processor. If it is mostly names, two things help: write them into Settings, "Your words", one to a line (`data/words.txt` works as well, both count in calls and when you dictate), or let [ElevenLabs](PRIVACY.md#elevenlabs-as-the-ears) be the ears, which is told the names in the window in front.
+With an NVIDIA card (GTX 10 series or newer), run `.\install.cmd -Keep -Gpu on`: the larger speech model is the more accurate one. Without one, open **Settings**, **Ears**, and download **Parakeet** there (670 MB), then click it: it made about half as many mistakes [on our recordings](LOCAL.md#fewer-mistakes-on-any-pc) as the usual model for a PC without a card. If it is mostly names, two things help: write them into Settings, "Your words", one to a line (`data/words.txt` works as well, both count in calls and when you dictate), or let [ElevenLabs](PRIVACY.md#elevenlabs-as-the-ears) be the ears, which is told the names in the window in front.
 
 **It starts before I am finished.**
 It starts to think after a third of a second of quiet, but it presses, types and sends nothing before you have been quiet for a good second. When something is missing or more is likely to come it waits two or three. It gets used to somebody who pauses for long: only the lengths of your last pauses are kept for that, in memory, until TerpPilot closes or you say "forget today". Just go on talking: if nothing is done yet, all of it counts as one request, and otherwise what you add counts as a change.
@@ -165,6 +170,8 @@ It says what happened and what to do. Here is a little more, by the words you se
 | What it says | What to do |
 |---|---|
 | "is signed out on this PC" | Click **Sign in** on the bar. If it is not there: Settings, **What it runs on**, open the part that uses that plan, and click it there. Or run `claude auth login`, `codex login` or `ollama signin` yourself. Then ask again |
+| "Sign in with a Claude plan", "Could not verify your Claude plan" | Claude Code is signed in to an account that bills each use, or does not say which kind it is. Click **Sign in** and choose the account with your subscription |
+| "Check Claude settings" | Windows has a variable that Claude Code takes before your plan, most often `ANTHROPIC_API_KEY`. The health check names it. If you do not need it any more, search Windows for "environment variables", delete it and start TerpPilot again. If you do, choose something else in Settings, under **Planning** and **Hard questions** |
 | "plan is used up for now" | It is your plan's own limit, shared with everything else you use it for. Wait for the time it names, or choose another brain in the settings |
 | "has no credit left", "There is no credit left for this key" | Add credit where the account or the key is from. A spending limit that you set there counts as well |
 | "did not accept the key" | The key is wrong, old or was deleted. Put a new one into the variable it names (search Windows for "environment variables"), then quit TerpPilot and start it again. If it says to delete `ANTHROPIC_API_KEY`: Claude Code takes that key before your plan |
@@ -177,6 +184,10 @@ It says what happened and what to do. Here is a little more, by the words you se
 | "is still loading" | A model on your own PC can take a minute the first time |
 | "Windows blocked the microphone", "Your microphone is silent" | Click **Settings** on the bar: it opens the page of Windows where you can change that. Look for a mute switch on the headset too. Typing works meanwhile |
 | "Another program holds the microphone" | Close that program, often one for calls or recording |
+| "My ears on this PC did not start" | The speech model is missing or cannot be loaded. The health check says what brings it back. Typing works meanwhile |
+| "Short commands only" | Nothing that thinks is connected, or it does not answer. To connect something, open Settings and choose it under **Planning**. If you have done that, press **Try** there: it says what is wrong |
+| "The setup file has a mistake" | The bar says in which line of `data/setup.toml`. Correct it there, and TerpPilot goes on by itself. Or choose something in Settings: then a new file is written, and yours stays beside it as `setup.before.toml` |
+| "I couldn't confirm the result", "It may have gone through" | It did the step and cannot see whether it worked. Look at the window before you ask again, above all when something was to be sent |
 | "TerpPilot could not start" | Say yes to the repair in that box. It puts back what is missing and keeps your settings. If the box says that another program uses a port, close that program or restart the PC |
 | "There is not enough memory" | Close games and other programs that use the graphics card, or choose a smaller model |
 | "cannot use the chat template" | That model file does not fit your server. Update the server, or choose another model |
@@ -195,7 +206,7 @@ It says what happened and what to do. Here is a little more, by the words you se
 Say "undo that", which puts back your whole last request. Then say "that was wrong, you should have ...". For a second look, open **History** from the icon next to the clock: it lists each step. **Last request**, below it, shows what the model was sent, what it answered and how long each part took. If it happens again, please [report it](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) with the app's name, and paste what **Copy for a report** gives you: the version, times, sizes and kinds of steps, and in which function of TerpPilot it failed, without names, addresses or typed text.
 
 **It does not see what is in my app.**
-Apps that paint themselves are read from their picture, so small or unusual text can be missed. In programs made with Tk it cannot choose from menus and drop-down lists. Programs that run as administrator cannot be worked by one that does not. Firefox is read like Chrome from version 143 on; in an older one it does not know the tabs or the address. It was tried in the real Firefox 162, but only on practice pages, so [tell us](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) how it goes on yours. [What is different there](APPS.md#which-browser-is-tried-how).
+Apps that paint themselves are read from their picture, so small or unusual text can be missed. In programs made with Tk it can choose from a plain menu, after your yes, but not from one with submenus or from drop-down lists. Programs that run as administrator cannot be worked by one that does not. Firefox is read like Chrome from version 143 on; in an older one it does not know the tabs or the address. It was tried in the real Firefox 162, but only on practice pages, so [tell us](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) how it goes on yours. [What is different there](APPS.md#which-browser-is-tried-how).
 
 **It is slow.**
 With a local model, look at [LOCAL.md](LOCAL.md#when-it-does-not-work): usually part of the model is on the processor. With a plan, the connection and the hour of the day matter. Short commands should always be quick; if they are not, run the health check. It says how long this PC needs to write down a sentence, and what helps when that is too long.
@@ -242,7 +253,7 @@ That is a part of Microsoft Defender that lets only programs it knows write into
 
 **How do I change what it runs on?** On the settings page: it looks for what you have, tries your choice, and switches while it runs. Or run `install.cmd` again, or edit `data/setup.toml`.
 
-**How do I get rid of it?** Run `remove.cmd`. It asks about each thing: the program, your settings and calls, the speech models, the second names in Ollama, Cua Driver, and the copies of Python and Node that background agents worked with. Python, Claude Code and Codex stay, because other programs may need them. Windows Settings, Apps lists what can be uninstalled there.
+**How do I get rid of it?** Run `remove.cmd`. It asks about each thing: the program, your settings and calls, the speech models, the second names in Ollama, Cua Driver, the copies of Python and Node that background agents worked with, and the folders for Linux and Android that came with it. Python, Claude Code and Codex stay, because other programs may need them. So does an API key in your Windows variables: it says the name and where to delete it. Windows Settings, Apps lists what can be uninstalled there.
 
 **It says that Claude cannot be reached, or that my limit is reached.** When it cannot be reached, your request waits up to ten minutes and goes on by itself. At a limit it stops and says until when, if the service told it. With a second model, for example one on your own PC, it goes on with that one instead: [how to name it](LOCAL.md#a-second-model-that-takes-over).
 

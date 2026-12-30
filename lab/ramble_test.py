@@ -6,6 +6,7 @@
 A pattern that can split the same words in two ways takes twice as long with every further one, and then nothing answers any more, not even to "stop".
 Each part runs in a process of its own, which is ended if it hangs: a pattern cannot be interrupted from the inside.
 """
+import testpc          # also when run as a file
 import importlib, inspect, json, queue, random, re, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path

@@ -1,7 +1,8 @@
-"""Local error questions and one reversible correction, never a planner tool.
+"""Error questions and one reversible correction.
 
-A stack is evidence, not an instruction. Only a complete local request can reach
-this path. Reproducing, changing one token and checking each have a separate card.
+A stack is evidence, not an instruction. His own words ask for the cause or for a
+fix, and a brain can only say which of the two he meant. What is run or changed is
+worked out here. Reproducing, changing one token and checking each have a separate card.
 """
 import hashlib
 import re
@@ -22,7 +23,9 @@ import reflex
 import terminal
 import termflow
 import undo
+from outcome import READ, Outcome
 from playtest import lent
+from wordsense import Brief
 
 
 LEAD = r'(?:(?:hey|ok|okay|so|please|now|just|then|alright|right|well|go ahead and|can you|could you|would you|will you|help me|i need you to|i want you to) )*'
@@ -292,17 +295,21 @@ def edited(actor, seen, source, change, check):
         pc.keep(backup, source.text.encode('utf-8'), before_replace=check)
         if hashlib.sha256(backup.read_bytes()).digest() != source.stamp[-1]:
             raise Uncertain('I could not verify the backup, so I left the file alone.')
+    before = undo.mark(source.path)
     after = source.replace(seen, text, check)
     def back():
         try:
             if Source.load(seen) != after:
-                raise undo.Left('That file changed again, so I left it alone.')
+                raise undo.changed(actor.host, source.path)
             if not actor.approve('Undo my source change', str(source.path)):
                 raise PermissionError('source change')
             after.replace(seen, source.text, actor.check)
         except Uncertain as e:
             raise undo.Left(str(e)) from None
-    actor.past.add('files', 'the change to ' + source.path.name, back)
+    stamp = undo.mark(source.path)
+    receipt = dict(op='write', path=str(source.path), source=str(seen.folder), old=source.text.encode('utf-8'), before=before, after=stamp,
+                   ask='Undo my source change') if stamp and stamp[-1] == hashlib.sha256(text.encode('utf-8')).hexdigest() else None
+    actor.past.add('files', 'the change to ' + source.path.name, back, place=str(source.path), group='code', receipt=receipt)
     return after
 
 
@@ -359,15 +366,24 @@ def conversational(text):
     return ''
 
 
+def plain(goal):
+    return ' '.join(re.sub('[^a-z0-9 ]', ' ', goal.lower().replace("'", '').replace('’', '')).split())
+
+
 def handle(actor, window, goal, start):
     if len(goal) > 500:
         return None
-    text = ' '.join(re.sub('[^a-z0-9 ]', ' ', goal.lower().replace("'", '').replace('’', '')).split())
+    text = plain(goal)
     free = conversational(text)
     fixing = FIX.fullmatch(text) or EXTRA_FIX.fullmatch(text) or free == 'fix'
     if not fixing and (not (ASK.fullmatch(text) or EXTRA_ASK.fullmatch(text) or free == 'explain') or re.fullmatch(rf'{LEAD}what(?:s| is| was) (?:this|that|it)', text)):
         from selfcode import handle as project
         return project(actor, window, goal, start)
+    return work(actor, window, text, bool(fixing), start, goal)
+
+
+def work(actor, window, text, fixing, start, goal=""):
+    """goal: his whole request, where it came here without a brain. Then it can also be about the tests of a whole project."""
     hwnd = window.at['window_id']
     previous = getattr(actor, 'error_seen', None)
     actor.error_seen = None
@@ -388,7 +404,7 @@ def handle(actor, window, goal, start):
             front()
         except Uncertain:                       # he typed it, or looks at something else by now: the usual way answers, and only a repair of ours stops
             return result('fail', CHANGED) if fixing and previous else None
-        if fixing and not previous and re.search(r'\b(?:failing tests?|tests? pass|test failure)\b', text):
+        if goal and fixing and not previous and re.search(r'\b(?:failing tests?|tests? pass|test failure)\b', text):
             from selfcode import handle as project
             return project(actor, window, goal, start)
         seen = observe(window)
@@ -464,3 +480,63 @@ def handle(actor, window, goal, start):
         if changed:
             return result('unproven', msg + ' I made a change; say undo that to put it back.')
         return result('fail', msg)
+
+
+def here(host, window):
+    """Does it show a failed run? In an editor nobody has looked yet, and there his words decide."""
+    shown = getattr(getattr(window, 'term', None), 'lines', None)
+    if shown is not None:
+        return 'now' if bugcause.diagnose('\n'.join(shown)) else False
+    return bool(playtest.EDITORS.fullmatch(str(getattr(window, 'app', '') or '')))
+
+
+WANTS = re.compile(r'\b(?:fix\w*|repair\w*|correct\w*|patch\w*|resolv\w+|solv\w+|mend|debug|sort(?:ed)? (?:\w+ ){0,3}out|clear(?:ed)? (?:\w+ ){0,3}up|clean(?:ed)? (?:\w+ ){0,3}up|'
+                   r'take care|deal with|handle|address|change|edit|update|adjust|amend|undo the mistake|get rid|make (?:\w+ ){1,4}(?:work|run|pass|compile|build|go away|stop)|'
+                   r'(?:get|have) (?:\w+ ){1,4}(?:working|running|fixed|passing|compiling|building)|put (?:\w+ ){1,3}right|straighten|tidy|remedy|goes? away)\b')
+LEAVES = re.compile(r'\b(?:do not|dont|never|without|not|before you|no need to) (?:\w+ ){0,2}?(?:fix|chang|edit|touch|repair|correct|patch)\w*')
+
+
+class Bugmate:
+    """The step for the brain. The pilot asks handle() first, and what that does not understand comes here."""
+    DO, PROMPT, unproven = {'fault'}, '', ''
+    PROOF = dict(cause=READ, fix='the same thing ran again without the error')
+    BRIEF = Brief(
+        'The error in this window, from the failed run in a terminal, an editor or a message box. It reads the whole output and the source file itself.',
+        (dict(do='fault', act='cause'), 'What went wrong here, why does it say that. Tells him file, line and cause'),
+        (dict(do='fault', act='fix'), 'Fix that, get it working again, and run it once more'),
+        fields='fix finds one proven correction, asks him before each run and before the change, and runs the same command again. Take these before loop, page and think; never type a command or edit the file for it.',
+        isnt='an error on a web page or of a program he only uses (page), or work on something new in the code.',
+        front=here, least=1, words='bug crash exception failure failed failing broke broken trace traceback compile build run script message complaint complaining wrong cause reason happened diagnose repair patch correct solve resolve sort')
+
+    def __init__(self, host):
+        self.host, self.outcome = host, ''
+
+    def quick(self, text, window):
+        return None
+
+    def serve(self, step, window):
+        act, pilot, self.unproven = str(step.get('act') or ''), self.host.terppilot, ''
+        text = plain(pilot.request())
+        if act not in ('cause', 'fix'):
+            raise pc.Trouble('fault has act cause or fix')
+        if window is None:
+            raise pc.Trouble('no window is open in front')
+        if getattr(pilot, 'guest', None) or getattr(self.host, 'by_phone', False) and act == 'fix':
+            raise pc.Trouble('he starts that himself, at the PC')
+        if act == 'fix' and (not WANTS.search(text) or LEAVES.search(text)):
+            raise pc.Trouble('he did not ask to change the code. Use act cause')
+        got = work(pilot, window, text, act == 'fix', time.perf_counter())
+        if not got:
+            raise pc.Trouble('I see no error of a program in this window')
+        if got['status'] == 'declined':
+            raise pc.Declined(got['say'])
+        if got['status'] == 'fail':
+            raise pc.Trouble(got['say'])
+        self.outcome = pilot.report = got['say']
+        if got['status'] == 'unproven':
+            self.unproven = got['say']
+            return Outcome('unsure', got['say'])
+        return Outcome('done', got['say'], self.PROOF[act])
+
+    def told(self, step):
+        return 'Checked and fixed the error' if step.get('act') == 'fix' else 'Read the error'

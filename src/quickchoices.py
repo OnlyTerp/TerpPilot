@@ -3,7 +3,9 @@
 No file names, field values, web targets, names of people, or consent are
 interpolated. The returned step (possibly a bound subclass) must match too.
 """
-from wordsense import Meaning
+import re
+
+from wordsense import Brief, Meaning
 from workwords import HERE, LIST, WHAT, FRONT, WANT, OPEN
 
 
@@ -98,3 +100,41 @@ WEB = (
            ask=ASK, ignore=PAGE + ' page all each every out aloud loud available there are names as section'),
 )
 BY_OWNER = {c.key: c for c in GENERAL + WEB}
+
+
+def pull(host, window):
+    """Is a pull request on GitHub in front, with the add-on here that can read what it changes?"""
+    return bool(hasattr(window, 'tap') and "hub" in getattr(host, 'addons', {}) and PULL.match(str(getattr(window, 'url', '') or '')))
+
+
+PULL = re.compile(r'https://github\.com/[^/]+/[^/]+/pull/\d+')
+CODE = re.compile(r'(?i)(?:code(?: - insiders)?|cursor|windsurf|vscodium|windowsterminal|cmd|pwsh|powershell)(?:\.exe)?')
+CHANGES = 'change changed changes different edit edited modified touched new diff agent risk risky danger dangerous safe careful break merge ship problem worry look review explain summary'
+
+
+# What the brain is told of these owners, which have no standing words for it. Each step is one the owner takes as it stands,
+# and none of them sends, deletes or starts anything.
+BRIEFS = dict(
+    hub=Brief('The pull request in front: reads what it changes, what is risky in it and how its tests stand.',
+              (dict(do='hub', act='review'), 'What is this, what is new or different here, can it go in, would it break something'),
+              (dict(do='hub', act='review', jump=True), 'Take me to the risky place'),
+              fields='"n" only if he said a number. It reads the whole change itself, says it in three sentences and gives no order to merge: neither think, page nor scrolling is needed.',
+              isnt='what is new in the repository (news), or the build (why, checks).', front=lambda host, window: pull(host, window) and 'now', words=CHANGES),
+    review=Brief('What was changed in the project of this editor or terminal and is not committed yet, read from Git.',
+                 (dict(do='review', act='brief'), 'What did I or the agent touch here, sum up the edits, is it safe'),
+                 (dict(do='review', act='brief', jump=True), 'Take me to the risky place in it'),
+                 fields='It says it in three sentences: change, where to look, tests. The window shows only the new text, so never answer from that. "what":"branch" or "commit" only if he said so.',
+                 isnt='what the code does (page), or going through every change one by one (start).', front=lambda host, window: bool(CODE.fullmatch(str(getattr(window, 'app', '') or ''))), least=1, words=CHANGES),
+    hello=Brief('What this assistant itself can do.', (dict(do='hello', act='ideas'), 'What are you able to do, how do I use you'),
+                isnt='what some other program or page can do.', words='capable features abilities commands ideas help'),
+    narrate=Brief('Says its last answer once more.', (dict(do='narrate', act='again', aloud=True), 'Pardon, once more, I did not hear that'),
+                  isnt='something from a video or a call.', words='repeat again pardon missed answer said'),
+    meter=Brief('What its thinking has cost.', (dict(do='meter', act='cost'), 'How much was the last request'), (dict(do='meter', act='used'), 'How much have I used today'),
+                isnt='prices on a page, or what other programs use.', words='cost price tokens usage spent budget credits bill request task'),
+    barsize=Brief("The size of the assistant's own bar and text.", (dict(do='barsize', size='bigger'), 'Your text is too small'), (dict(do='barsize', size='smaller'), 'Make your bar smaller'),
+                  isnt='the text on a page or in Windows.', words='bar bigger smaller larger tiny enlarge shrink size terppilot font'),
+    webstate=Brief('Whether the page in front is broken or its site does not answer.', (dict(do='page state', ask='down'), 'Is this site dead, or is it me'),
+                   isnt='what the page says.', front=lambda host, window: hasattr(window, 'tap'), words='offline broken loading load reach unreachable error website site page internet'),
+    unhurried=Brief('How long the assistant waits before it answers.', (dict(do='patience', to='longer'), 'Give me more time, you cut me off'), (dict(do='patience', to='usual'), 'You can answer as fast as before'),
+                    isnt='a timer or a wait in another program.', words='wait pause interrupt cutting patience slower speaking talking finish time longer'),
+)

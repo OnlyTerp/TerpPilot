@@ -284,7 +284,7 @@ class Job:
         if len(detail) > 5500:
             raise Uncertain('That change is too large to review on one card.')
         self.check()
-        if not self.actor.approve('Save these changes and keep a local backup for undo?', detail):
+        if not self.actor.approve('Save these changes and keep a local backup for undo', detail):
             return False
         if self.action == 'version':
             self.handoff('I reviewed the version and notes; no files have been written yet.')
@@ -359,7 +359,7 @@ class Job:
                 body = body.replace('\n', '\r\n')
             if not self.save([(seen, source, body)]):
                 return 'declined', 'I left the source alone.'
-            if test and self.actor.approve('Check the change? Only run code you trust.', test.card):
+            if test and self.actor.approve('Check the change by running this project code. Only run code you trust', test.card):
                 self.check()
                 code, output = test.execute(self.changed[self.name], self.current)
                 self.check()
@@ -374,7 +374,7 @@ class Job:
                 self.calls += 1
                 return selfcode.suggest(self.actor, self.request(), seen, source.text.replace('\r\n', '\n'), test, '', self.check, 'merge')
             return bugmerge.apply(self.actor, seen, source, test, self.request(), 'merge', self.check, self.current, self.files, propose)
-        if not self.actor.approve('Reproduce the failure? Only run code you trust.', test.card):
+        if not self.actor.approve('Reproduce the error. Only run code you trust', test.card):
             return 'declined', 'I did not run or change anything.'
         self.check()
         code, failure = test.execute(source, self.current)
@@ -404,7 +404,7 @@ class Job:
             source = self.changed[seen.file]
             if expected:
                 test = bugrun.Tests(seen, seen.file)
-            if not self.actor.approve('Check the change? Only run code you trust.', test.card):
+            if not self.actor.approve('Check the change by running this project code. Only run code you trust', test.card):
                 return 'unproven', 'I saved the edit without checking or committing it.'
             self.check()
             code, output = test.execute(source, self.current)
@@ -434,7 +434,7 @@ class Job:
         dist = self.folder / 'dist'
         if os.path.lexists(dist):
             raise Uncertain('The build output already exists, so I did not overwrite it.')
-        if not self.actor.approve('Build the project and write its output? Only run code you trust.', program.card + '\n' + str(dist)):
+        if not self.actor.approve('Build the project and write its output. Only run code you trust', program.card + '\n' + str(dist)):
             raise Uncertain('I did not run the build.')
         self.check()
         if os.path.lexists(dist):

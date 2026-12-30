@@ -219,6 +219,34 @@ def menu_window(window, before):
     return new[0] if len(new) == 1 else None
 
 
+def menu_result(window, step, before, check):
+    """A command is not evidence that it opened the dialog. In particular,
+    an error or update window isn't a Replace dialog or the PDF options."""
+    path = step["path"]
+    expected = None
+    if step.get("id") is None and path:
+        if getattr(window, "menu_tab", None):
+            expected = knobs.flat(window.menu_tab)
+        elif knobs.replace_dialog(window, path):
+            expected = "Replace"
+        elif (knobs.bare(knobs.flat(path[-1])) == "export as pdf"
+              and native.kind(window.at["window_id"]) == "SALFRAME"):
+            expected = "PDF Options"
+
+    def look():
+        check()
+        opened = menu_window(window, before)
+        if not expected or opened and knobs.flat(opened[0]) == expected.casefold():
+            return opened
+
+    # A native WM_COMMAND returns before the receiver has even read it.
+    pending = getattr(window, "menu_pending", False) or path and str(path[-1]).endswith(("...", "…"))
+    opened = knobs.until(look, 2 if expected else 1 if pending else 0)
+    if expected and not opened:
+        raise ValueError(f"I tried that once but couldn't see {expected} open. Check the window before trying again.")
+    return opened
+
+
 def choose(me, window, step, check, confirm):
     """Keep native background commands. Fall through only on definite non-delivery:
     no amount of waiting or looking at a still picture makes a second Enter safe."""
@@ -632,12 +660,17 @@ def front(me, window, tool, args, verify=None):
             if not tk.on_top(hwnd, point) and not (own and hand.backend.ours(u.GetAncestor(u.WindowFromPoint(w.POINT(*point)), 2))):
                 raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
             me.check()
-            if own:
+            if own and not args.get("field"):
                 hand.move(*point, target=True)
                 hand.pause(.09)
         if own and tool != "fill":
             looks.append(popup.whole(hwnd))
-        if tool == "fill":                      # twice opens a box that is a slider at the first press, and marks a word in any other
+        if tool == "fill" and (field := args.get("field")):
+            import paintbox
+            if not getattr(me, "into", False) or not window.sight.same_target(window, field):
+                raise ValueError("The box changed, so nothing was typed.")
+            progress = paintbox.fill(hand, window, point, field, args["text"])
+        elif tool == "fill":                      # twice opens a box that is a slider at the first press, and marks a word in any other
             hand.click(*point, count=2)
             hand.pause(.15)
             if not own and not getattr(me, "into", False):
@@ -712,6 +745,8 @@ def quiet_call(me, window, tool, args):
 def deliver(me, window, tool, args):
     """What the driver does with a normal window, and with a deaf one what reaches it."""
     hwnd, what = window.at["window_id"], "mouse" if tool in ("click", "fill") else "keys"
+    if tool == "fill" and args.get("field"):
+        return front(me, window, tool, args)
     how = way(hwnd, what)
     if tool in ("press_key", "hotkey") and not chords.read(args.get("key") or "+".join(args["keys"])):          # the menu key and the like, which only the driver knows
         how = None

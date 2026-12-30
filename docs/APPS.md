@@ -87,7 +87,7 @@ For certain apps and sites it knows the way already, so it goes there at once, w
 - **If nothing happens.** A shortcut you changed in the app does not work here. If nothing in the window changes, it says so. A request with more in it goes to your brain, as before.
 - **Hints for the brain.** While one of these apps is in front, your brain also gets a few lines about it, such as what Enter does there.
 
-To switch all of this off: Settings, **Add-ons**, "Knowing your apps".
+To switch all of this off: Settings, **Change** beside **Add-ons**, then "Knowing your apps".
 
 The addresses and shortcuts come from help pages and from the code of other programs; each file in `src/book` names its sources. Only those of Obsidian have been tried in the real app yet. If one is wrong or your app is missing, [you can add it](../CONTRIBUTING.md#add-an-app) without programming.
 
@@ -109,7 +109,7 @@ It opens right-click menus and drop-downs, picks dates, moves sliders, marks tex
 
 - In Firefox, a PDF on a website is read only as far as Firefox has drawn it, which is the pages around the one that shows, and you are told how many that were. A PDF that lies on your PC is read whole. YouTube's live chat cannot be read there, because Firefox does not say who wrote a line.
 - Programs made with Java Swing are read and worked in the background through Java's own bridge for screen readers. Where it is off, TerpPilot asks you first, and after a yes it writes one line into `.accessibility.properties` in your user folder; then the program has to be opened again. That line counts for every Java program, and one with a cut-down Java may refuse to start with it. Say "switch Java's bridge off" to take it out. Newer Java programs made with JavaFX do not use this bridge. In Swing programs, right-click menus, double clicks, dragging and what is only painted do not work.
-- In programs made with Tk, as many small Python tools are, it presses and types in the background, but it cannot choose from their menus and drop-down lists.
+- In programs made with Tk, as many small Python tools are, it presses and types in the background and can choose from a plain menu, after your yes, but not from one with submenus or from drop-down lists.
 - Programs that run as administrator, unless TerpPilot does too.
 - What a rule on a managed PC has switched off, such as the Task Manager or a page of the settings. It says so.
 - Remote desktops and Figma have not been tried, and [in game programs](GAMES.md) it presses nothing, unless you switch that protection off; on a web page it can play 2048. Google Sheets and Docs were tried on practice pages that are built like them, and only read on real ones. Dragging in the real Trello has not been tried, only on practice boards.
@@ -119,7 +119,10 @@ It opens right-click menus and drop-downs, picks dates, moves sliders, marks tex
 
 - **Upload and save windows.** "Attach the newest screenshot." "Save this as budget on my desktop." Replacing a file always asks. Careful: some pages upload a file the moment it is chosen.
 - **A whole list.** "Like every post about cats on this page." At most 200 at a time. If it is something that needs a yes, you see every item, and your yes counts for those only.
-- **Rows into a form.** "Put the rows I copied into this form." From what you copied or marked, or from a CSV file, not from an Excel file.
+- **Fill a draft.** “Fill this from the contract” looks for one local file with that name. Try “fill this form from permit.pdf”, “from the open PDF” (in a browser), “from the open mail” (Outlook or Thunderbird), or “from the open sheet”. Use labelled lines like `City: Bath` in a PDF or plain-text email (.eml), or a heading row and one record in a CSV, TSV or Excel (.xlsx) file. You can also say “fill this in with Name is Jo and City is Bath”.
+- **Check it.** “What is still missing?” Give the missing names and values together. Leave passwords, ID and card numbers, signatures and declarations to yourself. “Next form page” asks before continuing. “Submit this form”, “send this form”, “pay this form” and “sign this form” each need a separate yes on the checklist. A cleared form is not confirmation. If the page gives none, check it yourself before trying again.
+- **Like last time.** Off by default. Say “turn on form memory” and confirm to keep the last values TerpPilot entered and read back, locked to your Windows account on this PC, for up to 100 forms. Say “fill this in like last time” on the same form or “forget my saved forms” to remove the values and switch this off.
+- **Rows into a form.** “Put the rows I copied into this form.” Use what you copied or marked, or a CSV file. “The same for these 12 customers” uses one open sheet and checks the count before showing the rows and the button for your approval.
 - **A sheet from invoices.** Select the PDFs, receipt pictures or a single folder of saved attachments in File Explorer. Try "Put these invoices into a sheet." Check the preview, then say yes. The new Excel workbook links each row to the original. Look in **Check** for blanks, possible duplicates, scans to review or totals that don't match net plus tax. Amounts are numbers: both 1,234.56 and 1.234,56 work. It reads labels in English, German, French, Spanish and Italian. Up to 120 files in one local folder, 16 MB each and 64 MB together. It doesn't move the files or open your mailbox.
 - **One invoice per file.** Keep credit notes and account statements separate. If the only currency sign is `$`, or the date could mean two different days, check the original. A blank is not zero. Compare scans with the original even when the numbers add up.
 - **Ask about the same selection.** "What did I spend on software in November?" counts items labelled software and marked paid, by invoice date, separately by year and currency. "Which of these is not paid yet?" uses printed status or a positive amount due. An unclear status isn't proof of payment.

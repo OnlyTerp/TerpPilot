@@ -13,6 +13,8 @@ import ast, ctypes, heapq, importlib.util, json, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import testfence, testpc
+
 LAB = Path(__file__).resolve().parent
 TOP = LAB.parent
 SRC = TOP / "src" if (TOP / "src").is_dir() else TOP
@@ -30,6 +32,7 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handl
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills", "omp", "tern"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
 TESTS.append("phrase_pause_test.py")
+TESTS.append("cutroom_test.py")
 TESTS.append("seenself_test.py")
 TESTS += ["twins_test.py", "dayvoice_test.py", "plainhands_test.py"]
 TESTS.append("parakeet_test.py")
@@ -56,6 +59,7 @@ TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
 TESTS.insert(13, "whichtimer_test.py"); STRICT.add("whichtimer")
 TESTS += ["alltongues_test.py" + (codes or " en es de fr pt it") for codes in LANGUAGE_GROUPS]; STRICT.add("alltongues")          # the same rule and all the others about his say, in every language of the program
 TESTS.insert(13, "bugmate_test.py"); STRICT.add("bugmate")
+TESTS.insert(14, "brainsteps_test.py"); STRICT.add("brainsteps")          # what each part tells the brain, and that a new one does
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")
@@ -103,6 +107,8 @@ TESTS.append("shell_test.py")
 TESTS.append("whichwindow_test.py")
 TESTS.append("trail_test.py"); STRICT.add("trail")
 TESTS.append("changed_files_test.py")
+TESTS.append("file_arrival_test.py")
+TESTS.append("undowrites_test.py")
 TESTS.append("answersdeep_test.py")
 TESTS.append("whichpara_test.py")
 TESTS.append("stepback_test.py")
@@ -242,10 +248,12 @@ KEY_HINT = re.compile(r"sk[-_]|rk_|pk_|whsec_|sb_secret_|fw_|gh[pousr]_|github_p
 TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".ts", ".luau", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("sums_test.py")
+TESTS.append("nowfacts_test.py")          # made-up pages and a scripted brain
 TESTS.append("tradinghours_test.py")
 TESTS.append("bykeys_test.py")          # a window made of a list, and a scripted brain
 TESTS.append("gamefeed_test.py")
 TESTS.append("playtest_test.py")
+TESTS.append("gamecheck_test.py")
 TESTS.append("pointfix_test.py")
 TESTS.append("form_bench.py check")          # no model: are the small jobs fair, and is each kind of mistake noticed
 TESTS.append("handsgate_test.py"); STRICT.add("handsgate")          # which built-in parts press past pilot.act, and who asks before they do
@@ -305,6 +313,7 @@ TESTS.append("users_route_test.py")       # half a list lost, a second thought t
 TESTS.append("users_sound_test.py")
 TESTS += ["qr_test.py", "phones_test.py", "phonedesk_test.py"]; STRICT |= {"phones", "phonedesk"}         # a phone in the network: who gets in, and that it never says yes
 TESTS.append("phonepage_test.py")          # what must never get into the page that a phone opens; without a Chrome only the reading of it
+TESTS.append("phonecrew_test.py")          # separate agent-only pairing, exact replies and stop requests
 
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 
@@ -484,6 +493,7 @@ TESTS.append("photodates_test.py")          # iPhone photos: how much of a file 
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
+TESTS.append("undojob_test.py")
 TESTS.append("first_minute_test.py")          # what works before a sign-in, a key or any choice, and the one click in the setup
 TESTS.append("first_bar_test.py")          # what the bar shows somebody new, in a Chrome without a window
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
@@ -811,12 +821,10 @@ def compiled():
 
 def run(test, tmp, limit=170, cost=None):
     """One test in a temp folder of its own: (exit code, seconds, what it printed). cost: gets its seconds and the processors it kept busy."""
-    own = Path(tempfile.mkdtemp(prefix=name(test) + "-", dir=tmp)); env = {k: v for k, v in os.environ.items() if not k.startswith(("TERPPILOT_", "TERPPILOT_"))}
-    env.update(TEMP=str(own), TMP=str(own), TERPPILOT_SETUP=str(own / "none.toml"), TERPPILOT_DATA=str(own / "data"), PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
-               TERPPILOT_LAB=f"check-{name(test)}-{own.name[-6:]}")        # what somebody plays on this PC meanwhile is not the test's business: with a voice in it, a spoken yes would not count
-    # One that hangs says where: Python loads this file by itself, and shortly before the time is up it prints the line every thread stands on
-    (own / "late").mkdir(); (own / "late/sitecustomize.py").write_text(f"import contextlib, faulthandler\nwith contextlib.suppress(Exception): faulthandler.dump_traceback_later({max(limit - 5, 1)})\n", "utf-8")
-    env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(own / "late"), env.get("PYTHONPATH"))))
+    testpc.only()
+    own = Path(tempfile.mkdtemp(prefix=name(test) + "-", dir=tmp))
+    env = testfence.environment(own, test, limit)
+    env.update(PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1", TERPPILOT_LAB=f"check-{name(test)}-{own.name[-6:]}")
     start = time.perf_counter()
     with open(own / "said.txt", "w+b") as said:
         p = subprocess.Popen([sys.executable, str(LAB / test.split()[0]), *test.split()[1:]], cwd=TOP, env=env, stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT, creationflags=HIDE); GOING.add(p)
@@ -829,6 +837,8 @@ def run(test, tmp, limit=170, cost=None):
         if cost is not None:
             if code == 0: cost[test] = round(took, 1), round(used(job) / took, 2)
             ctypes.windll.kernel32.CloseHandle(job)
+        if (own / "violation.txt").is_file():
+            return 86, took, (own / "violation.txt").read_text("utf-8")
         said.seek(0); return code, took, said.read().decode("utf-8", "replace")
 
 
@@ -844,8 +854,9 @@ TESTS.append("alike_test.py")
 STRICT.add("delivery")
 TESTS += ["project_start_test.py"]
 STRICT.add("project_start")
-TESTS += ["agent_queue_test.py"]
-STRICT.add("agent_queue")
+TESTS += ["agent_queue_test.py", "agent_board_test.py"]
+STRICT |= {"agent_queue", "agent_board"}
+ELSEWHERE |= {"board_page": "Chrome", "board_look": "a hidden desktop"}
 TESTS += ["agent_voice_test.py requests", "agent_voice_test.py origin", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
           "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
 STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}
@@ -877,6 +888,7 @@ TESTS.append("fast_voice_test.py")
 TESTS.append("rightthing_test.py")          # sentences on 209 kept pages: which thing is meant
 TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring a question and which may not
 TESTS.append("spoken_files_test.py")
+TESTS.append("pictureproof_test.py")
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
@@ -910,7 +922,7 @@ def tests(picked, tmp, once=False, beside=(), cost=None):
         if stopped.is_set(): return
         with lock:
             if code == 0: return say(True, test, seconds)
-            if code != 75 and (once or name(test) in STRICT): bad.append(test); say(False, test, seconds, f"   exit {code}"); print(failures(text), flush=True)
+            if code != 75 and (code == 86 or once or name(test) in STRICT): bad.append(test); say(False, test, seconds, f"   exit {code}"); print(failures(text), flush=True)
             else: again.append((test, code, text)); print(f"      {test} did not pass and gets a second try, alone", flush=True)
     with ThreadPoolExecutor(3 * AT_ONCE) as pool:
         def side_by_side(jobs, most):

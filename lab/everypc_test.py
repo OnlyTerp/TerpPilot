@@ -279,6 +279,7 @@ def dragged_back(change):
     path = Fake(**vars(os.path))
     path.exists = path.lexists = files.__contains__
     path.realpath, path.getsize, path.isdir = str, lambda p: 10, lambda p: folder
+    path.isfile = lambda p: p in files and not folder
     disk = Fake(path=path, sep=os.sep, scandir=scan, lstat=stat_entry, stat=stat_entry)
     if change == "legacy":
         disk.rename, disk.makedirs = rename, lambda *a, **k: None
@@ -437,6 +438,7 @@ def dragged_forward(change):
     path = Fake(**vars(os.path))
     path.exists = path.lexists = files.__contains__
     path.realpath, path.getsize, path.isdir = str, lambda p: 10, lambda p: False
+    path.isfile = files.__contains__
     disk = Fake(path=path, sep=os.sep)
     with instead((system, "os", disk), (system, "copy_handle", opened), (system, "k", Fake(GetDriveTypeW=lambda root: 3)),
                  (system, "drag_size", lambda h: 10), (system, "drag_rename", rename),
@@ -468,7 +470,7 @@ def grows(far):
         return pour(x, y, stopped)
     def rename(x, y): other_drive(x, y) if far else real(x, y); b.write_bytes(b.read_bytes() + b"more")
     with instead((system.os, "rename", rename), (system, "poured", more)): return said(lambda: mine().carry(str(a), str(b), True, did)), a.exists(), b.exists(), len(did)
-check("a log that grew while it moved has moved, and can be put back", lambda: grows(False) == ("it did not refuse", False, True, 1))
+check("a log that grew during a move is reported, and can still be put back", lambda: (lambda t, *x: "changed size" in t and x == (False, True, 1))(*grows(False)))
 check("  to another drive: a copy that is not the same goes away again", lambda: (lambda t, *x: "did not arrive" in t and x == (True, False, 0))(*grows(True)))
 def contested_move(change):
     root = Path(tempfile.mkdtemp(dir=HOME))

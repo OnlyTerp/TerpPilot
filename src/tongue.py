@@ -17,6 +17,9 @@ import tomllib
 import unicodedata
 from pathlib import Path
 
+if (getattr(sys.modules.get("__main__"), "__file__", "") or "").endswith("_test.py") and Path(sys.modules["__main__"].__file__).resolve().parent == Path(__file__).resolve().parents[1] / "lab":
+    import testpc          # word tests run as files, without lab/check.py
+
 OWN = {"gmail", "whatsapp", "telegram", "discord"}          # what stands there is his own: to look for something in it is no search on a web page
 LISTS = "please yes no stop go risky first link and the orders asks tells points more nothing line paragraph".split()
 WRONG = []              # what is the matter with the file, for the settings page and the test

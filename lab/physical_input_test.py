@@ -1,4 +1,5 @@
 """Pure tests: no windows, hooks or synthetic input on the test host."""
+import testpc          # also when run as a file
 import ast
 from contextlib import contextmanager, nullcontext
 import ctypes as c

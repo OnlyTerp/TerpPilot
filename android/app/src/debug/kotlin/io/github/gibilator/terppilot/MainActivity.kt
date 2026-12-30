@@ -1,6 +1,7 @@
 package io.github.gibilator.terppilot
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
@@ -9,6 +10,7 @@ import android.speech.RecognizerIntent
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewStub
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -24,6 +26,7 @@ class MainActivity : Activity() {
     private val main by lazy { mainExecutor.asCoroutineDispatcher() }
     private val scope by lazy { CoroutineScope(SupervisorJob() + main) }
     private lateinit var session: Session
+    private lateinit var agents: AgentPage
     private lateinit var field: EditText
     private lateinit var result: TextView
     @Volatile internal var inFront = false
@@ -33,9 +36,36 @@ class MainActivity : Activity() {
     private var resumed = false
 
     override fun onCreate(state: Bundle?) {
+        val start = android.os.Process.getStartElapsedRealtime()
+        fun mark(stage: String) = android.util.Log.i("PhoneStart", "$stage ${android.os.SystemClock.elapsedRealtime() - start} ms since process start")
+        mark("onCreate")
         super.onCreate(state)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
-        setContentView(R.layout.request)
+        val paired = AgentLink.paired(this)
+        mark("Preferences ready")
+        // Overlap the read-only, pinned handshake with layout. Never display a
+        // response until the activity has focus and the phone is unlocked.
+        val connection = if (paired && !getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+            scope.async(Dispatchers.IO) {
+                mark("Load link")
+                val pc = AgentLink.load(this@MainActivity)
+                mark("Keystore ready")
+                FirstBoard(pc, pc.crew("list")).also { mark("List received") }
+            }
+        } else null
+        setContentView(R.layout.preview)
+        agents = AgentPage(this, scope, connection)
+        if (paired) agents.open() else localRequests()
+        mark("Layout ready")
+    }
+
+    internal fun localRequests() {
+        if (::session.isInitialized) {
+            findViewById<View>(R.id.page).visibility = View.VISIBLE
+            return
+        }
+        findViewById<ViewStub>(R.id.local_requests).inflate()
+        findViewById<Button>(R.id.agents).setOnClickListener { if (inFront) agents.open() }
         field = findViewById(R.id.request)
         result = findViewById(R.id.result)
         field.setText(lastNonConfigurationInstance as? String)
@@ -63,18 +93,7 @@ class MainActivity : Activity() {
             } else false
         }
         speak.setOnClickListener {
-            if (recognizing || !inFront) return@setOnClickListener
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            try {
-                startActivityForResult(intent, SPEECH)
-                recognizing = true
-            } catch (_: ActivityNotFoundException) {
-                result.setText(R.string.no_speech)
-            } catch (_: SecurityException) {
-                result.setText(R.string.no_speech)
-            }
+            if (!recognizing && inFront && !speakDraft()) result.setText(R.string.no_speech)
         }
         scope.launch {
             session.view.collect { view ->
@@ -82,6 +101,7 @@ class MainActivity : Activity() {
                 val working = view.mode == State.Mode.WORKING
                 field.isEnabled = !working
                 speak.isEnabled = !working
+                findViewById<Button>(R.id.agents).isEnabled = !working
                 submit.setText(if (working) R.string.stop else R.string.submit)
                 compose.visibility = if (prompt == null) View.VISIBLE else View.GONE
                 review.visibility = if (prompt == null) View.GONE else View.VISIBLE
@@ -131,12 +151,33 @@ class MainActivity : Activity() {
         session.say(field.text.toString())
     }
 
+    internal fun speakDraft(forAgent: Boolean = false): Boolean {
+        if (recognizing || !inFront) return false
+        // No question, project, or draft is sent to the Android speech activity.
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        try {
+            startActivityForResult(intent, if (forAgent) AGENT_SPEECH else SPEECH)
+            recognizing = true
+            return true
+        } catch (_: ActivityNotFoundException) {
+            return false
+        } catch (_: SecurityException) {
+            return false
+        }
+    }
+
     @Deprecated("Android delivers the speech activity result here")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != SPEECH || !recognizing) return
+        if ((requestCode != SPEECH && requestCode != AGENT_SPEECH) || !recognizing) return
         recognizing = false
         val words = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (requestCode == AGENT_SPEECH) {
+            agents.dictated(if (resultCode == RESULT_OK) words else null)
+            return
+        }
         if (resultCode == RESULT_OK && !words.isNullOrBlank()) {
             val start = minOf(field.selectionStart, field.selectionEnd).coerceAtLeast(0)
             val end = maxOf(field.selectionStart, field.selectionEnd).coerceAtLeast(start)
@@ -148,33 +189,44 @@ class MainActivity : Activity() {
 
     private fun loseFocus() {
         inFront = false
-        if (!handedOff && session.view.value.mode in setOf(State.Mode.ASKING, State.Mode.WORKING)) session.stop()
+        if (::session.isInitialized && !handedOff && session.view.value.mode in setOf(State.Mode.ASKING, State.Mode.WORKING)) session.stop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) inFront = resumed else loseFocus()
+        agents.focus(inFront)
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
         inFront = hasWindowFocus()
+        agents.focus(inFront)
     }
 
     override fun onPause() {
         resumed = false
+        agents.focus(false)
         loseFocus()
         super.onPause()
     }
 
-    override fun onRetainNonConfigurationInstance() = field.text.toString()
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 25) agents.notices(grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
+
+    override fun onRetainNonConfigurationInstance() = if (::field.isInitialized) field.text.toString() else lastNonConfigurationInstance
 
     override fun onDestroy() {
-        session.stop()
+        if (::session.isInitialized) session.stop()
         scope.cancel()
         super.onDestroy()
     }
 
-    private companion object { const val SPEECH = 1 }
+    private companion object {
+        const val SPEECH = 1
+        const val AGENT_SPEECH = 2
+    }
 }

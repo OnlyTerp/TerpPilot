@@ -39,12 +39,34 @@ CREATES = re.compile(r"\b(?:set|start|add|create|make|put|want|need|give me|have
 # "Remind me to cancel the gym", "write: cancel the timer"
 SAYS = re.compile(r"(?:(?:and|please|can you|could you|hey|okay|ok|now) )*(?:remind me|(?:set|start|add|create) (?:an?|another) |write|type|dictate|(?:tell|ask) (?!me))")
 ASKS = re.compile(r"(?:and |so |hey )*(?:what|what's|whats|when|when's|where|who|which|why|how|how's|is|are|does|do i|did|tell me (?:what|when|how|which|if|about)|show me|read(?: me)?|list)\b")
-OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?|screenshots?)\b")
+OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?|percent|volume|louder|quieter|brighter|darker)\b")
 POINTS = re.compile(r"\b(?:it|that|this|them|those|these|one|ones|both|all|everything|each)\b")
 EVERY = re.compile(r"\b(?:all|both|every|everything|any)\b(?! (?:day|week|month|hour|\w+day|morning|evening|night)s?\b)")
 LOOSE = set("need needs want wants anymore any more longer have has had got get put take please one ones called named i've i'll don't dont not never mind today tomorrow am pm o'clock clock already did done actually sorry go going away list set when tell telling remind reminding alert ringing ring running current active list wake waking watch watching read reading out loud aloud was were still instead let's".split())
 JOINT = re.compile(r"[,.;:!?\n\u2013\u2014]+|\b(?:and then|and also|and|then|also|but|plus|while)\b")
 ALSO = re.compile(r"(?:the|my|all|both|any|every|that|this)\b")
+
+
+# "No wait, ten minutes", "eight instead of seven", right after it was set. Nothing but a time and such words: "no, ten people are coming" and "and one for ten minutes" are something else
+TIME = {"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "ninety", "half", "quarter", "hour", "noon", "midnight"}
+FIXES = {"no", "nope", "nah", "wait", "actually", "rather", "mean", "meant", "said", "wanted", "make", "instead", "not", "better", "sorry", "oops", "wrong", "later", "earlier"}
+BESIDE = {"i", "it", "that", "the", "a", "an", "for", "at", "to", "in", "and", "be", "is", "was", "would", "should", "please", "oh", "um", "well", "past", "o'clock", "am", "pm", "minute", "minutes", "second", "seconds", "hours", "longer", "shorter", "tomorrow", "today", "tonight", "morning", "evening", "afternoon", "timer", "alarm", "reminder"}
+
+
+OFF = re.compile(r"\W*(?:(?:oh|no|okay|ok|actually|sorry|and)\W+)*(?:never ?mind(?: (?:that|it|then))?|forget (?:it|that|about it)|scratch that|no,? don't)\W*")
+
+
+def corrects(order, name, talk):
+    """Is this only another time for what was spoken of a moment ago, or a "never mind"?"""
+    now = order.partition(" user: ")[0].casefold().replace("\u2019", "'")
+    said = re.findall(r"\d+(?::\d\d)?|[a-z']+", re.sub(r"\binstead of\b", "instead", now))
+    times = [w for w in said if w in TIME or w[0].isdigit()]
+    if not OFF.fullmatch(now) and ("?" in now or not times or not FIXES & set(said) or not set(said) <= TIME | FIXES | BESIDE | set(words.clean(name)) | set(times) or said[0] == "and" or re.search(r"\b(?:a|the) second (?:one|timer|alarm|reminder)\b", now) or re.match(r"\W*wait (?:for )?(?:an? )?(?:\d|" + "|".join(TIME) + ")", now)):
+        return False
+    talk = [t for t in talk if isinstance(t, str)]
+    while talk and talk[-1].startswith("user: "):
+        talk.pop()
+    return any(KINDS["timer"].search(t.casefold()) or RINGS.search(t.casefold()) for t in talk[-2:])
 
 
 def about(step):
@@ -315,6 +337,8 @@ def judge(step, order, talk=()):
     if isinstance(step, privacy.Sure) or not (what := about(step)) or not order:
         return True                             # Sure: read from his words by a rule, or his answer to a question about it
     kind, name = what[0], str(what[1])
+    if kind == "timer" and tongue.code == "en" and corrects(order, name, talk):
+        return step["do"] == "timer"            # only another time for it: the step gets as far as the question that it always had, see TerpPilot.wanted
     of, sure = language(order.partition(" user: ")[0])
     if of == "en":
         return named(kind, name, order, talk) or (False if sure else tongue.code != "en" and taken(kind, name, order, talk, tongue.code) or None)          # with the program in English, a sentence in no language it knows is not certain either

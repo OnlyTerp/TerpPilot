@@ -36,7 +36,7 @@ class Repair(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root / 'Local'), APPDATA=str(self.root / 'Roaming')))
+        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root / 'Local'), APPDATA=str(self.root / 'Roaming'), USERPROFILE=str(self.root.parent), HOME=str(self.root.parent)))       # the project ends there, wherever the temp folder lies
         self.path = self.root / 'order.py'
         self.old = b'\xef\xbb\xbftotal = 7\r\nprint(ttoal)\r\n'
         self.path.write_bytes(self.old)
@@ -44,6 +44,7 @@ class Repair(unittest.TestCase):
         self.error = ('Traceback (most recent call last):\n  File "order.py", line 2, in <module>\n'
                       '    print(ttoal)\nNameError: name \'ttoal\' is not defined')
         self.w = Fake(app='Code.exe', title='order.py - project - Visual Studio Code', at=dict(window_id=8, pid=77),
+                      url='vscode-file://vscode-app/workbench.html',
                       rows={1:dict(role='Edit', focused=True, label='Terminal 1, PowerShell')})
         self.w.read = lambda: self.w
         self.display()
@@ -375,7 +376,7 @@ class Repair(unittest.TestCase):
         self.w.app = 'python.exe'
         proc = Fake(cmdline=lambda: ['python', 'order.py'], cwd=lambda: str(self.root), name=lambda: 'python.exe',
                     create_time=lambda: 111.0, exe=lambda: sys.executable)
-        with patch.object(knobs, 'children', return_value=[5, 7]), patch.object(terminal.native, 'kind', side_effect=lambda h: {5:'Static', 7:'Edit', 8:'#32770'}[h]), \
+        with patch.object(knobs, 'children', return_value=[5, 7]), patch.object(terminal.native, 'kind', side_effect=lambda h: {5:'Static', 7:'Edit', 8:'#32770'}.get(h, '')), \
              patch.object(knobs, 'text_of', return_value=self.error) as label, patch.object(frontterm.psutil, 'Process', return_value=proc):
             self.w.read = lambda: self.fail('A native label does not need desktop automation')
             reply = self.ask('what does this error mean')
@@ -602,6 +603,52 @@ class Repair(unittest.TestCase):
         self.assertIn('pending = 71', result['say'])
         self.assertNotIn('ttoal', result['say'])
         self.assertEqual(self.old, self.path.read_bytes())
+
+    def test_unsaved_forks_and_non_workbench(self):
+        self.w.rows = {}
+        editor = Fake(path=str(self.path), dirty=True, read_buffer=lambda: 'pending = 71\n')
+        with patch('codewindow.Editor', return_value=editor):
+            for app in ('Cursor.exe', 'Code - Insiders.exe', 'VSCodium.exe', 'Windsurf.exe', 'Antigravity IDE.exe'):
+                self.w.app = app
+                self.assertIn('pending = 71', self.ask('Read the unsaved text')['say'])
+            self.w.url = 'https://example.org/workbench.html'
+            self.assertEqual('fail', self.ask('Read this file')['status'])
+        self.assertFalse(self.cards)
+
+    def test_editor_task_with_report_still_needs_permission(self):
+        self.w.rows = {}
+        self.w.app = 'Cursor.exe'
+        (self.root / 'pyproject.toml').write_text('[tool.pytest.ini_options]\n')
+        editor = Fake(path=str(self.path), dirty=False, guard=self.actor.check)
+        with patch('codewindow.Editor', return_value=editor), patch.object(frontterm, 'program', return_value=[sys.executable]):
+            self.ask("Don't run the test task and tell me if it passed")
+            self.ask('Run the test task and tell the team if it passed')
+            self.assertFalse(self.cards)
+            self.assertEqual('declined', self.ask('Run the test task for this project and tell me whether it passes')['status'])
+            self.assertEqual(len(self.cards), 1)
+            self.assertIn('pytest', str(self.cards))
+
+    def test_editor_task_needs_exact_saved_project_and_one_approval(self):
+        self.w.rows = {}
+        self.w.app = 'VSCodium.exe'
+        project = self.root / 'pyproject.toml'
+        project.write_text('[tool.pytest.ini_options]\n')
+        editor = Fake(path=str(self.path), dirty=True, guard=self.actor.check)
+        with patch('codewindow.Editor', return_value=editor), patch.object(frontterm, 'program', return_value=[sys.executable]):
+            self.assertEqual('fail', self.ask('Run the test task')['status'])
+            editor.dirty = False
+            project.write_text('[tool.pytest.ini_options]\n[tool.ruff]\n')
+            self.assertEqual('ask', self.ask('Run the task')['status'])
+            self.assertFalse(self.cards)
+            project.write_text('[tool.pytest.ini_options]\n')
+            self.assertEqual('declined', self.ask('Run the task')['status'])
+            self.assertEqual(1, len(self.cards))
+            self.assertIn('pytest', str(self.cards))
+            def switch(*args):
+                project.write_text('[tool.pytest.ini_options]\naddopts = "-v"\n')
+                return True
+            self.actor.approve = switch
+            self.assertEqual('fail', self.ask('Run the test task')['status'])
 
     def test_cursor_open_file_and_explorer_folder_change(self):
         self.w.rows = {}

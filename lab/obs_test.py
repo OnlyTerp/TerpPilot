@@ -4,6 +4,7 @@
     python lab/obs_test.py short        "clip that" up to the finished vertical video, with ffmpeg and a made-up recording
     python lab/obs_test.py page         the box in the settings, on the hidden desktop: TERPPILOT_LAB=obs python lab/aside.py lab/obs_test.py page
 """
+import testpc; testpc.only()
 import asyncio, base64, hashlib, itertools, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -17,6 +18,10 @@ else:
     from soak_test import app, ask, check, failed, how, later, parts, until
 from aiohttp import WSMsgType, web
 import media, obs, pace, reflex
+# Reserve the unconfigured port too: no fallback probe ever reaches a running OBS.
+unused = socket.socket()
+unused.bind(("127.0.0.1", 0))
+obs.PORT = unused.getsockname()[1]
 PASSWORD, SALT, CHALLENGE = "supersecretpassword", "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=", "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY="
 KNOWN = "1Ct943GAT+6YQUUX47Ia/ncufilbe6+oD6lY+5kaCu4="               # worked out with Node's crypto, not with the code under test
 MADE = Path(tempfile.mkdtemp(prefix="obs-clips-"))
@@ -77,6 +82,8 @@ class Stand:
         out = lambda on, **more: (100, dict(outputActive=on, outputTimecode="00:00:00.000", outputDuration=3_725_000 if on else 0, outputBytes=0, **more))
         late = lambda f, s=.15: self.loop.call_later(s, f)
         def item(): return next((i for i in self.items.get(d.get("sceneName"), []) if i["sceneItemId"] == d.get("sceneItemId")), None)
+        if kind == "GetProfileList": return 100, dict(currentProfileName="Test")
+        if kind == "GetSceneCollectionList": return 100, dict(currentSceneCollectionName="Test")
         if kind == "GetSceneList": return 100, dict(currentProgramSceneName=self.scene, scenes=[dict(sceneIndex=n, sceneName=s) for n, s in enumerate(reversed(self.scenes))])
         if kind == "SetCurrentProgramScene":
             if d["sceneName"] not in self.scenes: return 600, "No source was found by the name of `" + d["sceneName"] + "`."
@@ -234,7 +241,7 @@ def way():
             protected.append(bool(cover.why))
         return await respond(kind, data)
     o.does = watching
-    card, r = asked(s, "go live", False); check("go live asks, with what everybody would see; his no is a no", card == ("Go live in OBS", "Scene: Gaming. Microphone on") and not o.live and "StartStream" not in orders(), (card, r))
+    card, r = asked(s, "go live", False); check("go live asks, with what everybody would see; his no is a no", card == ("Go live in OBS", "Scene: Gaming. Microphone on. Profile: Test. Scene collection: Test.") and not o.live and "StartStream" not in orders(), (card, r))
     card, r = asked(s, "go live", True, lambda: setattr(o, "scene", "Fin 🎬")); check("the scene changed while it asked: that yes was for another one", not o.live and "changed while I asked" in r[1], r); o.scene = "Gaming"
     o.fails = True; card, r = asked(s, "start streaming", True); check("OBS cannot start it: he hears that", not o.live and "not live yet" in r[1], r); o.fails, o.starts = False, 0
     check("private before the first frame, uncovered again on failure", protected == [True] and not cover.why, protected)
@@ -395,6 +402,7 @@ def page():
 
 
 obs.there = lambda: True                    # from here on "OBS" is the stand-in, and only at the port in obs.key
+obs.PORT = 0                                # after Forget, never connect to a real server on 4455
 if __name__ == "__main__" and part == "page": page()
 elif __name__ == "__main__":
     for name, f in {n: globals()[n] for n in ([part] if part else ["wire", "talk", "way", "health", "live", "chapters"])}.items():

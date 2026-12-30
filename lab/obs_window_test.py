@@ -1,4 +1,5 @@
 """OBS window fallback. Exercise the real controller methods on simulated UIA elements only."""
+import testpc          # also when run as a file
 import ast
 from pathlib import Path
 import re

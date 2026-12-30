@@ -13,9 +13,9 @@ You can ask for the job first. Try *why is the build red?* in VS Code or *bevel 
 You can always choose an add-on yourself:
 
 1. Click TerpPilot's icon next to the clock, then **Open**, and go to the settings. Or say *open your settings*.
-2. Under **Add-ons**, find `convert` and flip its switch. It says what the add-on may do. This one needs access to nothing. Like every add-on, it can look at what you say to TerpPilot, to see whether it is meant.
+2. Beside **Add-ons**, press **Change**, find `convert` in the list and flip its switch. It says what the add-on may do. This one needs access to nothing. Like every add-on, it can look at what you say to TerpPilot, to see whether it is meant.
 3. Click **Switch on**.
-4. Say *How many ounces is 250 grams?* You hear 8.82 ounces.
+4. Say *Convert 30 psi to bar.* You hear 2.07 bar. Everyday ones, such as ounces and grams, TerpPilot answers without it.
 
 The same switch turns it off again. [Here are the others](#those-that-come-with-terppilot).
 
@@ -25,7 +25,7 @@ Only you should press that switch, never an AI agent for you.
 
 There is no shop, and nobody has checked these for you. An add-on is a folder with a little Python in it, or [only words](#those-without-python): a link to GitHub, a zip, or a folder somebody gave you. It runs on your PC with your rights. So the question is always: **do you trust who wrote it?**
 
-**1. Open a terminal in the TerpPilot folder.** Go to that folder in Explorer, click the address bar at the top, type `cmd` and press Enter.
+**1. Open a terminal in the TerpPilot folder.** It is the one with `start.cmd` in it: after the one-line install, `TerpPilot` in your user folder. Go there in Explorer, click the address bar at the top, type `cmd` and press Enter.
 
 **2. Look at it.** Take the line that fits, put in your own link or file, and keep the quotes:
 
@@ -139,7 +139,7 @@ They are off until you switch them on. [GALLERY.md](GALLERY.md) has all of them,
 
 | | Say | Good to know |
 |---|---|---|
-| `convert` | *How many ounces is 250 grams?* | Exact, and it says which cup, gallon or ton it took. No currencies |
+| `convert` | *How many ounces is 250 grams?* | Exact, and it says which cup, gallon or ton it took. No currencies. For simple ones, like this, you need no add-on |
 | `worldclock` | *What time is it in Tokyo?* *Is it too late to call Sam in Sydney?* | About 220 cities, from a table of November 2026: a later change of the clocks is not in it. *Sam lives in Sydney* keeps that, and the names you keep go to your AI model with each request |
 | `score` | *Keep score for Sam and Alex.* *Two points for Sam.* *Undo that.* | Up to 12 players. An open call, and so the microphone, stays open for up to 20 minutes between points |
 | `rounds` | *Start a tabata.* *Do box breathing with me for three minutes.* | Open a call first, or you see the starts and ends and may not hear them. *Stop the rounds* ends it |
@@ -163,6 +163,15 @@ They are off until you switch them on. [GALLERY.md](GALLERY.md) has all of them,
 | `hub` | *Why is the build red?* *Review this PR.* *Write the release notes.* *Is my site up?* | GitHub through its own program gh, with the account that is signed in there. It writes only after your yes. [All it understands](CODING.md#shipping-on-your-own) |
 | `air` | *How is the air quality in Lisbon?* | Also UV and pollen, pollen only in Europe and in the season. A forecast by CAMS from Open-Meteo.com, free for private use. It gets the town and roughly where it is. Set yours in the options, or name one |
 
+**Not in this table:** `hours` (*Count my hours.* Later *How long was I in Excel today?*), `seen` (*Where did I see that article about heat pumps?*), `steps` (*Break this down, I can't start: tidy the kitchen.*), [`blender`](APPS.md#game-props-in-blender) and [those for code](CODING.md#what-each-is-for).
+
+**Two for the same job.** Switch on one of them, not both:
+
+- `house` or `home`, for Home Assistant. `house` only reads locks, doors, garages, blinds and alarms, and asks before every change. `home` works all of them, and changes lights and a set temperature without asking. It has [a page of its own](HOME.md).
+- `phone` or `phonenote`, for a note to your phone. `phone` needs a topic that only your account may read. `phonenote` takes any topic, and whoever knows its name can read along: [how to set it up](PHONE.md#a-note-to-your-phone).
+- `repo` or `git`. `repo` looks into the folders you name and changes nothing. `git` works in the project in front, and commits and pushes as well.
+- `reckon`, or `convert` and `worldclock`. `reckon` is the smaller one. Sums, percentages and everyday units need none of the three.
+
 What they keep is in `data/addons-data/NAME`, not encrypted. *Delete everything you have on me* removes it too.
 
 ### Your Obsidian notes
@@ -180,7 +189,7 @@ Switch on `obsidian` and say *What do my notes say about sourdough?* It asks bef
 
 It cannot work out a daily note with the week of your language in its name (`ww`), or one that only the plugin Templater can fill in. Then it asks you to open today's note in Obsidian first. It finds words, not meanings, and reads no PDFs, pictures or canvases. It was tried with Obsidian 1.16 on Windows and made-up notes, not yet with somebody's own vault. Speak English for the short way; in other languages your AI model plans it.
 
-Their own tests pass, with stand-ins for the windows, the clock and the voice. The last seven had made-up answers instead of the real sites. Nobody has reported on any of them from a real call yet, so check what matters.
+Their own tests pass, with stand-ins for the windows, the clock and the voice. The last seven of the table had made-up answers instead of the real sites. Nobody has reported on any of them from a real call yet, so check what matters.
 
 ## Hand out your own
 

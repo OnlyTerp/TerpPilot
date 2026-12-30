@@ -10,6 +10,8 @@ Try “what is 17 times 23”, “volume to 30 percent”, “set a ten minute t
 
 Try `draft a text to 202 555 0111 saying "Running late!"`, `draft an email to mia@example.org subject "Train" body "Leave at seven!"`, `open the dialer with 2025550111` or `share text "Tea at four"`. Read the card and tap the button for **that request only** or tap **No**. Leaving the card or waiting three minutes cancels it. You place the call or send the draft yourself. For notes, try “remember that I parked on level 4”, “show my notes” and `forget note "I parked on level 4"`.
 
+Tap **PC agents** for a separate [connection to your PC](../docs/PHONE.md#pc-agents-in-the-android-preview). Once paired, the preview opens on who is waiting, who failed and who finished. Tap **On this phone** to get back to the request box. A reply goes to one agent, not to a PC approval. You must still give any permission at the PC.
+
 The rest of this guide also covers core features tested with a pretend phone. Reading notifications and operating other apps’ controls are **not yet available** in the preview.
 
 ## What is here: when it has to ask
@@ -149,9 +151,9 @@ This checks for private words, tests the core, runs lint and builds both APKs. I
 
 ## App and permissions
 
-Both builds have one public launcher activity, no services, receivers or providers, and separate preview IDs. The launcher accepts no external requests or approvals. The unsigned sample has no permissions or package queries. The debug preview requests only the normal `SET_ALARM` permission for Clock and looks up launcher apps by name. It has no Internet, microphone, accessibility, notification, calling or SMS access. Android and the apps you open handle speech, links, searches and drafts under their own policies.
+Both builds have one public launcher activity, no receivers or providers, and separate preview IDs. The launcher accepts no external requests or approvals. The unsigned sample has no permissions or package queries. The debug preview uses `SET_ALARM` for Clock, looks up launcher apps by name and uses `INTERNET` to reach the paired PC on your own network. If you turn on notices it asks to post notifications and Android can run a periodic check. It cannot read notifications and has no microphone, accessibility, calling or SMS access. Android and the apps you open handle speech, links, searches and drafts under their own policies.
 
-Only notes you ask to save persist in the preview’s private, unbacked-up storage. Clearing app data or uninstalling deletes them. Avoid secrets. This is a debuggable test build, not a public release.
+The preview keeps notes you ask to save, the encrypted PC pairing, the last contact time and a count for notices in private, unbacked-up storage. It doesn’t save agent messages. Clearing app data or uninstalling deletes the local data; also remove the phone on your PC. Avoid secrets. This is a debuggable test build, not a public release.
 
 The app scaffold is an AI-assisted fork contribution under the repository’s Apache-2.0 licence. Its temporary identifiers distinguish these builds from an official distribution.
 

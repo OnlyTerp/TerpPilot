@@ -303,7 +303,8 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "Should I type \"{}\" in {}?" = "Kirjoittaisin \"{}\", ohjelmana {}. Teenkö sen?"
 "It says: {} Should I press {}?" = "Siinä lukee: {} Painaisin painiketta {}. Teenkö sen?"
 "Should I press {}?" = "Painaisin painiketta {}. Teenkö sen?"
-"I can't tell which amount belongs to this button. Look at the page." = "En tiedä, mikä summa kuuluu tähän painikkeeseen. Katso sivua."
+"The amount is on the page: look at it first." = "Summa on sivulla: katso se ensin."
+"Look at the sums on the card." = "Katso summat kortilta."
 "Should I open {}?" = "Avaisin tämän: {}. Teenkö sen?"
 "This is not in your request: {}." = "Tätä ei ole pyynnössäsi: {}."
 "{}. Should I?" = "{}. Teenkö sen?"
@@ -710,6 +711,25 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"{} in new folder {}, keeping originals" = "{} uuteen kansioon {}, alkuperäiset säilyvät"
+"Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Ratkaise tämä tiedosto ja tallenna yhdistäminen paikallisesti, jos testit menevät läpi. Virheen sattuessa perun koko yhdistämisen"
+"Undo my recovery and remove the file I created" = "Kumoa palautukseni ja poista luomani tiedosto"
+"Commit only these changes locally and create local tag {}. No push" = "Tallenna vain nämä muutokset paikalliseen Gitiin ja luo paikallinen tunniste {}. Mitään ei lähetetä"
+"Commit only these changes locally. No push" = "Tallenna vain nämä muutokset paikalliseen Gitiin. Mitään ei lähetetä"
+"Undo this merge with a new local revert commit" = "Kumoa tämä yhdistäminen uudella paikallisella commitilla"
+"Save these changes and keep a local backup for undo" = "Tallenna nämä muutokset ja pidä paikallinen kopio kumoamista varten"
+"Build the project and write its output. Only run code you trust" = "Käännä projekti ja kirjoita tulos. Aja vain koodia, johon luotat"
+"Check the change by running this project code. Only run code you trust" = "Tarkista muutos ajamalla tämä projektin koodi. Aja vain koodia, johon luotat"
+"Several shortcuts say VS Code. Open this folder with this program" = "Usean pikakuvakkeen nimi on VS Code. Avaa tämä kansio tällä ohjelmalla"
+"Share this source and the failure with your brain for a proposed edit" = "Jaa tämä koodi ja virhe aivoillesi, jotta ne ehdottavat muutosta"
+"Share this source with your brain for a proposed edit" = "Jaa tämä koodi aivoillesi, jotta ne ehdottavat muutosta"
+"Share this source and {} with your brain for a proposed edit" = "Jaa tämä koodi ja {} aivoillesi, jotta ne ehdottavat muutosta"
+"Share this source, {} and the failure with your brain for a proposed edit" = "Jaa tämä koodi, {} ja virhe aivoillesi, jotta ne ehdottavat muutosta"
+"Change the unsaved editor buffer" = "Muuta editorin tallentamatonta tekstiä"
+"Undo my unsaved editor change" = "Kumoa tallentamaton muutokseni editorissa"
+"Run this project code. Only run code you trust" = "Aja tämä projektin koodi. Aja vain koodia, johon luotat"
+"Restore this file from Git and keep a local backup for undo" = "Palauta tämä tiedosto Gitistä ja pidä paikallinen kopio kumoamista varten"
+"Recover this missing file from the last Git commit" = "Hae tämä puuttuva tiedosto viimeisimmästä Git-commitista"
 "Queue for {}: up to {} at once this session" = "Jono: {}, enintään {} yhtä aikaa tässä istunnossa"
 "Stop agent {} in {}" = "Pysäytä agentti {}, sovellus {}"
 "Reproduce the error. Only run code you trust" = "Toista virhe. Aja vain koodia, johon luotat"
@@ -1020,6 +1040,7 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "Take a step out of {}" = "Poistaisin yhden vaiheen: {}"
 
 [fi.about]
+"Replace {} with {} in the open script" = "Korvaa {} tekstillä {} avoimessa skriptissä"
 "This can run project code and take a while. Nothing is published" = "Tämä voi ajaa projektin koodia ja kestää hetken. Mitään ei julkaista"
 "only this occurrence" = "vain tämä kerta"
 "The earlier one may still arrive. This could make two copies" = "Aiempi voi vielä saapua. Silloin niitä olisi kaksi"

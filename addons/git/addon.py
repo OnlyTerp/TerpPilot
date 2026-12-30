@@ -4,7 +4,9 @@ import re
 import secrets
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
+from . import release
 from .names import KEYS, LOGIN, ONES, TENS, branch, count, either, honest, match, number, shown, some, sure, tidy
 from .tool import CHANGE, LONG, Git, Halted, Late, code
 from .where import Places, dev, native, open_file, same
@@ -101,6 +103,7 @@ class Incomplete(str):
 class Addon:
     DO = {"git"}
     PROOF = {act: "Git was asked" for act in ("", "add", *LOOKS, *(x for x, own in ALSO.items() if own in LOOKS))}
+    PROOF.update(dict.fromkeys(("pack", "version", "blurb"), "The new files were checked"))
     PROMPT = r"""
     Git in a project on this PC: the one in "project", else the one in front, else the last one used. He is told and asked by itself.
     {"do":"git","act":"status"}  what he changed. Also "branch" (which one, ahead or behind), "branches", "stashes", "conflicts", "projects"
@@ -112,6 +115,9 @@ class Addon:
     {"do":"git","act":"discard","file":"app.py"}  "pop" with that "file" brings it back
     {"do":"git","act":"add","path":"C:\\dev\\app"}  learns where a project lies
     {"do":"git","act":"never","what":"force push"}  the answer to hard reset, force push, clean, rebase and amend. Never do those another way
+    {"do":"git","act":"pack","folder":"build","name":"game.zip"} zip static web files locally excluding secrets/tests/private files; use his literal folder
+    {"do":"git","act":"version","file":"package.json","version":"1.2.3"} bump package.json or VERSION and write local release notes since last tag
+    {"do":"git","act":"blurb"} Shorten STORE.txt store copy in English and translate it into German. Keeps original. Never for release notes.
     End with done and no expect.
     """
 
@@ -880,6 +886,10 @@ class Addon:
         raise RuntimeError(next((says for key, says in NEVER.items() if key and key in what), NEVER[""]))
 
     # ---- what TerpPilot calls ---------------------------------------------------------
+    def draft_files(self, step, window, stage):
+        self.git.halted, self.lost = False, ""
+        return release.prepare(self, self.repo(step, window, False), step, Path(stage))
+
     def serve(self, step, window):
         act = " ".join(str(step.get("act") or "status").casefold().split())
         act = ALSO.get(act, act)
@@ -888,6 +898,12 @@ class Addon:
             return self.never(step.get("what") or act)
         if act in ("projects", "add"):
             return getattr(self, act)(step)
+        if act in ("pack", "version", "blurb"):
+            repo = self.repo(step, window, False)
+            try:
+                return getattr(release, act)(self, repo, step)
+            except (OSError, ValueError) as exc:
+                raise RuntimeError("I could not finish the local release files. Check the names, format and free space") from exc
         if act not in LOOKS | {"commit", "new", "switch", "stash", "pop", "undo", "discard", "fetch", "pull", "push", "merge"}:
             raise RuntimeError(f"I cannot do {tidy(act, 30)} with Git")
         repo = self.repo(step, window, act in LOOKS)
@@ -950,5 +966,6 @@ SAID = [(re.compile(rule), need, act) for rule, need, act in (          # need: 
     (r"stash (?:my|the|these|all my|all) changes", False, "stash"), (r"stash (?:this|it|everything)", True, "stash"),
     (r"pop (?:the|my) stash|(?:bring|get|put) back (?:the|my) stash(?:ed changes)?|(?:bring|get|put) (?:the|my) stash(?:ed changes)? back", False, "pop"),
     (r"undo (?:my|the) last commit", False, "undo"),
-    (r"(?:switch (?:the )?branch(?:es)? to|change (?:the )?branch to|(?:(?:switch|change|go)(?: over| back)? to|check ?out) (?:the )?(?:git )?branch) (?P<branch>[^ ].*)", True, "switch"), (r"(?:(?:switch|change)(?: over| back)? to|check ?out) (?:the )?(?P<branch>[^ ].*?) branch", True, "switch"),
+    (r"(?:switch (?:the )?branch(?:es)? to|change (?:the )?branch to|(?:(?:switch|change|go)(?: over| back)? to|check ?out) (?:the )?(?:git )?branch) (?P<branch>[^ ].*)", True, "switch"),
+    (r"(?:(?:switch(?: me)?|change)(?: over| back)? to|go back to|check ?out) (?:the )?(?P<branch>[^ ].*?) branch(?: in (?:git|this repo(?:sitory)?))?", True, "switch"),
     (r"(?:switch|go|check ?out)(?: over| back)?(?: to)? (?P<branch>main|master|develop)", True, "switch"))]

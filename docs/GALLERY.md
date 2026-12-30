@@ -7,7 +7,7 @@ They are all off until you switch them on. [ADDONS.md](ADDONS.md) shows how, how
 
 ## Come with TerpPilot
 
-Switch them on in TerpPilot's settings, under **Add-ons**.
+In TerpPilot's settings, press **Change** beside **Add-ons**, and switch on what you want.
 
 ### air
 

@@ -37,16 +37,18 @@ FILES = [("calls", "call logs", True), ("agents.jsonl", "what other programs did
          ("window", "the same, without Electron", False), ("news.json", "which version of me is the newest, and when I looked", False), ("changed", "my own files that you had changed, from before an update", False), ("windows.json", "how your Windows settings were before I changed them", False), ("addons", "add-ons he put there", False)]
 FILES.append(("weather.json", "your town, for the weather", True))
 FILES.append(("scratch", "scripts it wrote for a longer job", True))
-FILES.append(("playtest", "backups of single files and projects from before a fix, and which agent and command you chose", True))  # includes job-source-*
+FILES.append(("playtest", "local playtest pictures, inputs and errors, backups of single files and projects from before a fix, and which agent and command you chose", True))  # includes job-source-*
 FILES.append(("deaf.json", "which programs hear keys only in a way of their own", True))
 FILES.append(("games.key", "the key with which your games tell me your numbers", True))
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
 FILES.append(("habits.new", "an unfinished save of your routines", True))
 FILES.append(("phones.json", "which phones you paired", True))
+FILES.append(("phonecrew.json", "which agent replies or stops your phone already requested, as fingerprints", True))
 FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
 FILES += [("deliveries.db", "outgoing fingerprints and delivery receipts", True)]
+FILES.append(("undo.db", "recent changes and local copies for undo", True))
 FILES.append(("addons-removed", "add-ons you removed or replaced", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 FILES.append(("hermes_chats.json", "local references to Hermes chats", True))
@@ -759,6 +761,13 @@ class Privacy:
         lastsaid.forget(since, s)
         sent.BOOK.forget(since)
         agentlog.BOOK.forget(since)
+        import formdata
+        if forms := self.host.addons.get("formfill"):
+            forms.review = None
+        try:
+            formdata.forget(self.host, since)
+        except Trouble:
+            held.append(formdata.PRIVATE)
         try:
             rowbook.forget(data, since)
         except Trouble:
@@ -769,20 +778,24 @@ class Privacy:
         except Trouble:
             held.append(sentproof.BOOK)
         if s.file:                              # Windows does not let go of a file that is open
-            path = self.writing()
-            s.file.close()
-            try:
-                cut(path, lambda x: when(x) < since)
-            except OSError:
-                held.append(path.name)
-            finally:
-                s.file = open(path, "a", encoding="utf-8")
+            with s.PEN:
+                if path := self.writing():
+                    s.file.close()
+                    try:
+                        cut(path, lambda x: when(x) < since)
+                    except OSError:
+                        held.append(path.name)
+                    finally:
+                        s.file = open(path, "a", encoding="utf-8")
         for path in [*data.glob("calls/*.jsonl"), data / "agents.jsonl", data / "agents.old.jsonl", data / "feedback.md"]:
             try:
                 if path != self.writing() and path.exists() and path.stat().st_mtime >= since:
                     cut(path, lambda x: when(x) < since)
             except OSError:
                 held.append(path.name)
+        if getattr(s, "logged", None) is not None:
+            with s.PEN:
+                s.logged = None                 # the next entry counts the space just freed
         try:
             for note, at in list(s.notes.new.items()):
                 if at >= since and note in s.notes.all(True):
@@ -794,8 +807,10 @@ class Privacy:
             book.forget(since)                  # before the habits below: a long job under way must not write itself down again
         past = s.terppilot.past
         s.terppilot.brought = [x for x in getattr(s.terppilot, "brought", ()) if x[0] < since]
-        with past.lock:
-            past.done = [d for d in past.done if d.at < since]
+        try:
+            past.clear(since)
+        except OSError:
+            held.append("undo.db")
         s.recent, s.handed, s.outcome, s.last, s.raw, s.kept, s.piece, s.lastly, s.rest = [], [], None, None, "", "", ("", 0.0), "", None
         s.last_reply = None
         s.truth = ("", -99.0)
@@ -874,6 +889,7 @@ class Privacy:
         # keep a reference to the discarded conversation just to identify it.
         s.terppilot.forgotten_planner = id(getattr(s.terppilot, "brain", None))
         s.terppilot.shown = s.terppilot.pictured = None
+        s.terppilot.pages_read.clear()
         s.terppilot.read_up = None, 0, set()
         # The next request can run before the cleanup thread. Detach its old
         # conversations now, and only close those captured instances later.

@@ -118,7 +118,7 @@ It does not look at the shared picture or at anything in the call. None of this 
 ## Never read, never written down
 
 - **Password boxes.** Not read, in normal windows and on pages. What you tell it to type into one is not shown on the bar and not logged.
-- **Password managers.** 1Password, Bitwarden, KeePass, LastPass, Dashlane, Proton Pass, NordPass, Enpass, RoboForm, Keeper, and the password pages of Chrome, Edge and Firefox. Not read, not pictured, nothing is clicked or typed there. What they copy to the clipboard is skipped.
+- **Password managers.** 1Password, Bitwarden, KeePass, LastPass, Dashlane, Proton Pass, NordPass, Enpass, RoboForm, Keeper, and the password pages of Chrome, Edge, Brave, Vivaldi, Opera and Firefox. Not read, not pictured, nothing is clicked or typed there. What they copy to the clipboard is skipped.
 - **Secrets in logs.** Passwords, API keys, card numbers, one-time codes, seed phrases and the like are replaced by `(not kept)` before a line is written. What you dictate is not logged either. "Remember my password" is refused, and a timer keeps its name without them. Passwords and codes are known by the words for them in English, German, French, Spanish, Italian and Portuguese; keys by how those of the common services look, and the key your own setup uses by itself.
 
 This goes by patterns. A password in the middle of a sentence that does not say it is one cannot be recognized. And what you *say* to a cloud voice or brain has been sent by then: type passwords yourself.
@@ -141,12 +141,15 @@ Three limits. A page is known by its title or its address, and the address is on
 
 Plain files in the `data` folder, for you to open, change or delete.
 
+The call logs share a 256 MiB limit. When another entry won't fit, TerpPilot tells you and skips the entry instead of erasing older ones. It can write again when logs expire or you clear some history. This doesn't change how long you asked it to keep your logs. Pictures on the page showing what the brain saw are held only in memory; if one won't fit, the page still says that a picture went.
+
 | File | What it is | "Delete everything" |
 |---|---|---|
 | `calls/` | One log per call, and one per day for what you typed: what you said, what it said, did, what it asked you and your answer, how long it took, and the address and title of the web page you were on, so that "the coin from yesterday" finds it. No page of a private window or of a site on your list. An address with a key in it, as in links to reset a password, to join or to a shared file, is kept without the part behind the `?`, or not at all when the key stands before it. "What did I say yes to today?" is read from here. **Deleted after 30 days** | deletes it |
 | `agents.jsonl`, `agents.old.jsonl` | Which other program asked for what, and what it calls itself. No window contents. **Lines go after 30 days**, or sooner if there are very many: each of the two files holds about 2 MB | deletes it |
 | `rows.log`, `rows.key` | When it puts a list into a form: which rows went in, so that after a crash the card can say how many of them went in earlier. Never what is in a row or which site it was, only fingerprints of both, made with a random key of this PC, the time, and whether it was taken. Whoever has both files could test a guess, but not read them. Nothing from a private window. **Lines go after 14 days** | deletes both |
 | `deliveries.db` | For outgoing messages and calendar changes: a fingerprint of the attempt and one of the details, the service, time, result and any service ID. No message, title or address in the record. Someone with this file could test guesses using its local key. Kept until you erase it. Erasing also removes the evidence used to spot repeats. | deletes it |
+| `undo.db` | For “undo that” after a restart: recent changes, where they happened, how to check them and, for files it edited, the previous contents. These can be private. Protected by your Windows account, only on your PC. A private browser step leaves no details. Up to 24 hours, 500 steps and 32 MiB of saved records; older jobs, very large files and some changes that need a live program may not be available. | clears it |
 | `memory.md` | What you told it to remember, also by an answer or a correction, such as where you write to Sam | deletes it |
 | `dictation.toml` | Your saved texts, and how dictation writes in each program. Plain text: passwords, keys and card numbers are refused | deletes it |
 | `memory/` | What it learned from how you ask: which buttons, boxes, choices, menus and apps worked for which words, with what you said to put into them the last time, and your last corrections. Text you did not say yourself is not kept there. The settings page shows all of it under Memory. `pins.json` holds your sticky notes and what they wait for: a name, an error, or the address of a page. `noticed.json` holds which plain requests you made, such as opening your calendar, and at which minute, so that TerpPilot can [offer what you do again and again](ROUTINES.md#what-it-noticed). What you make private later goes too. **They go after 30 days** while this part is on, and at once when you say "stop noticing". An offer you settled leaves a mark there without words and without a time, so that it does not come back | deletes it |
@@ -190,6 +193,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `games.key` | The key Counter-Strike or Dota has to show when it sends your numbers, once you connected it. The numbers themselves are never written down | deletes it, and you have to connect the game again |
 | `agents.key` | The key for other programs, only while that switch is on | stays |
 | `phones.json` | Which phones you paired: their name, when, when they were last used, and a fingerprint of their key, not the key itself. Gone when you switch that off | deletes it, and each phone has to be paired again |
+| `phonecrew.json` | Fingerprints of replies and stop requests from **PC agents** on Android, to avoid sending twice. No message text in this file. Gone when you switch phone access off | deletes it |
 | `phone.pem` | The certificate of the page for your phone and its key, only while that switch is on | stays |
 | `claude.key` | The key with which Claude Code can ask you something here, only while that switch is on | stays |
 | `windows.json` | How the Windows settings it changed for you were before, so they can be put back | stays |

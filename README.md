@@ -32,7 +32,7 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 |---|---|
 | **You need** | Windows 11 is the tested platform. Setup also accepts [64-bit Windows 10 from version 2004](docs/PROBLEMS.md#setting-it-up). No account is needed to start. For longer tasks, choose a Claude or ChatGPT plan, an API key, or [your own model server](docs/LOCAL.md) |
 | **It costs** | TerpPilot is free. Hosted models use your plan allowance or bill according to your API usage. [How to choose and check costs](docs/PROBLEMS.md#which-model-should-i-use) |
-| **Setup takes** | 1 to 4 minutes with a plan, 7 to 13 with a very small model of your own and no graphics card, [timed on new Windows machines](results/2026-12-23-setup-github.json) with a fast connection, without the sign-in and without getting the model. About 3 GB of disk. A model for your own 24 GB card is another 18 GB or so |
+| **Setup takes** | 2 to 6 minutes with a plan, 7 to 16 with a very small model of your own and no graphics card, [timed with 0.5.0 to 0.5.4 on new Windows machines](results/2026-12-30-setup-github.json) with a fast connection, without the sign-in and without getting the model. About 3 GB of disk. A model for your own 24 GB card is another 18 GB or so |
 | **What leaves your PC** | Cloud models may receive your request, window text, open app and tab names, saved memories and sometimes an image. ChatGPT live voice sends audio, the active window title, replies and memories to OpenAI. A model or speech server on another machine receives what you send it. [Data flows and exceptions](docs/PRIVACY.md) |
 | **It asks first** | Sending, posting, buying, installing and deleting wait for your yes |
 | **It is early** | Measured on one PC and on new Windows machines, mostly with practice pages. Look at [how well it works](#how-well-it-works) and [what it cannot do yet](#what-it-cannot-do-yet) before you trust it with something. Windows 10, an ARM processor, no NVIDIA card? [What is known about PCs like yours](docs/PROBLEMS.md#setting-it-up) |
@@ -47,9 +47,10 @@ You need no account to start.
    ```powershell
    irm https://raw.githubusercontent.com/OnlyTerp/TerpPilot/main/get.ps1 | iex
    ```
-3. Say yes to the programs it needs, then click **Start without an account**, or the plan, key or model you want to use.
+3. Say yes to the programs it needs. Then a window opens: click **Start without an account**, or the plan, key or model you want to use. If this PC is signed in to a plan already, that plan is the large button, and the start without an account is called **Nothing for now**.
+4. Look at PowerShell once more. With an NVIDIA card it asks whether to hear with that, and Windows may ask you to allow Microsoft's runtime. Once it says that there are no more questions, you can do something else.
 
-After some minutes a small bar comes up at the bottom of your screen. Click **Type** on it and press Enter: Notepad opens. With a microphone, press **Ctrl+Alt+L** and say "open Notepad". Opening apps and pages, timers, the volume and many more short commands work like that. For everything longer, connect something that thinks along whenever you want to.
+After some minutes a small bar comes up at the bottom of your screen. Press **Ctrl+Alt+K** and then Enter: Notepad opens. With a microphone, press **Ctrl+Alt+L** and say "open Notepad". Opening apps and pages, timers, the volume and many more short commands work like that. For everything longer, connect something that thinks along whenever you want to.
 
 <details><summary><b>More about the setup: without PowerShell, what it installs, plans, keys and your own model</b></summary>
 
@@ -59,7 +60,7 @@ After some minutes a small bar comes up at the bottom of your screen. Click **Ty
 
 **Only [github.com/OnlyTerp/TerpPilot](https://github.com/OnlyTerp/TerpPilot) and its [releases](https://github.com/OnlyTerp/TerpPilot/releases) are official.** Windows downloads are called `TerpPilot-<version>.zip`, Mac ones `TerpPilot-Mac-<version>.dmg`. We never offer a `.7z` or an `.exe`. Did you run something else under this name? [What to do now](SECURITY.md#downloaded-it-somewhere-else).
 
-Setup looks at what this PC has already, such as a sign-in or a model server, and puts that first. It asks before it installs any other program, and ends with a health check. If something is missing, it names the one thing to do next. Which models, which voice and the start phrase stand behind **More choices**, and in the settings later. Everything goes into that one folder, except the speech models, an icon and a few programs it asks you about.
+Setup looks at what this PC has already. A plan you are signed in to becomes the large button, and a model server that runs is named on the button **My own model**. It asks before it installs any other program, or says on the button of a plan that it gets one, and ends with a health check. If something is missing, it names the one thing to do next. Which models, which voice and the start phrase stand behind **More choices**, and in the settings later. Everything goes into that one folder, except the speech models, an icon and a few programs it asks you about.
 
 - **With a plan** there is nothing to prepare. If Claude Code or Codex is missing, setup gets it. You sign in after the start, with the **Sign in** button on the bar. Short commands work before that.
 - **With your own model** setup looks for a running model server. If Ollama is there without a model, it offers to download one that fits an NVIDIA, AMD or Intel card of 12 GB or more. [How to start a model server](docs/LOCAL.md#2-start-your-server)
@@ -71,8 +72,6 @@ Setup looks at what this PC has already, such as a sign-in or a model server, an
 **First Windows call.** When the small bar appears, press **Ctrl+Alt+L** to talk. If Windows asks, grant microphone access yourself. Press the same keys to hang up. Next time, open TerpPilot from Start or run `start.cmd`. [Ten things to say first](docs/FIRST.md) shows you around.
 
 **Optional voice start in the hands-free preview.** Listening between calls starts off. In an active call using the local voice and speech recognition on this PC, say **“Turn on start phrase listening.”** Wait for confirmation, then hang up. While TerpPilot is running and Windows is unlocked, try **“Hey Terp, what time is it?”** or **“Hey Hermes, draft a test plan.”** Anyone nearby can wake it. In a local call, say **“Turn off start phrase listening.”** That leaves the current call open.
-
-The setup times above are from an earlier version of the setup.
 
 **Already using TerpPilot on Windows?** From 0.5.0 on, open the panel and click **Check for updates** under the TerpPilot logo, beside your version. If a newer release is available, click **What's new** or **Update**. You can also say "update yourself".
 
@@ -124,7 +123,7 @@ Ask me what it should run on, then keep going until the health check passes.
 
 Short commands such as "next tab", "scroll down" or "volume to thirty" need no AI model, so they work the moment you stop talking. "No wait, make that four" changes what it is doing. "Undo that" puts back your last request, but not what was sent or deleted for good. "Show numbers" puts a small number on everything that can be pressed, for the one button that has no name. Hold **Ctrl+Alt+D** to write with your voice in any text box, except in terminals, games and password boxes. [What you can say](docs/COMMANDS.md) has most of it on one page.
 
-**To call it without a key,** say yes when setup asks, or switch on "Start with a phrase" in Settings, and say "Hey Terp, open YouTube". The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen. Until the phrase, the sound stays on your PC. After it, a call starts as with the key, so with the ChatGPT voice OpenAI hears you from then on.
+**To call it without a key,** switch on "Start with a phrase" in Settings, or behind **More choices** during setup, and say "Hey Terp, open YouTube". The microphone is then open all the time, except while the PC is locked or somebody else is signed in on its screen. Until the phrase, the sound stays on your PC. After it, a call starts as with the key, so with the ChatGPT voice OpenAI hears you from then on.
 
 <p align="center"><img src="docs/media/capsule.png" alt="The bar three times: working, with a Stop button; asking before it sends, with the whole message; and done, with the result" width="860"></p>
 <p align="center"><sub>Unless it draws something for you, this bar is all you see of it.</sub></p>
@@ -156,7 +155,7 @@ The scores of the 48 jobs are the last of six runs: what went wrong in the ones 
 
 ### What it cannot do yet
 
-- In programs made with Tk it cannot choose from menus and drop-down lists. Real Excel and Word and remote desktops have not been tried. In game programs it presses nothing, unless you switch that protection off; on a web page it can play 2048.
+- In programs made with Tk it can choose from a plain menu, after your yes, but not from one with submenus and not from drop-down lists. Real Excel and Word and remote desktops have not been tried. In game programs it presses nothing, unless you switch that protection off; on a web page it can play 2048.
 - Google Sheets and Docs were tried on practice pages that are built like them, and only read on real ones.
 - Whole lists, copying between windows and drag and drop were tried on practice pages only.
 - Opening a menu can take the keyboard away for a moment.
@@ -187,13 +186,14 @@ It reads the names of the buttons and fields in a window, and looks at a picture
 
 ## Something wrong?
 
-If TerpPilot runs: **Settings**, **Health check**, **Check**. If it does not, or you like a terminal better:
+If TerpPilot runs: click its icon next to the clock, then **Settings**, and press **Check** beside **Health check**, at the bottom of that page. If it does not, or you like a terminal better:
 
 ```powershell
+cd "$env:USERPROFILE\TerpPilot"
 .venv\Scripts\python src\doctor.py
 ```
 
-Run it in TerpPilot's folder. Every line says PASS, FIX with what to do, NEXT for a sign-in that is still yours to make, or NOTE, which is only advice. **[Problems and answers](docs/PROBLEMS.md)** has the usual ones, from "my antivirus stopped it" to "it mishears me". Still stuck? [Open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) and paste what `.venv\Scripts\python src\doctor.py --report` says: it leaves out names, folders, addresses and keys.
+The first line goes to TerpPilot's folder, where the one-line setup puts it. If yours is somewhere else, go there. Every line says PASS, FIX with what to do, NEXT for a sign-in that is still yours to make, or NOTE, which is only advice. **[Problems and answers](docs/PROBLEMS.md)** has the usual ones, from "my antivirus stopped it" to "it mishears me". Still stuck? [Open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose) and paste what `.venv\Scripts\python src\doctor.py --report` says: it leaves out names, folders, addresses and keys.
 
 ## Help build it
 

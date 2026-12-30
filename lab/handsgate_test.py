@@ -26,9 +26,10 @@ FORM = "part of page.set: pilot.act asks before it, and any other part that call
 OWN = "its own tab and the browser's bar"
 # "module.function": who asks, or why nobody has to. OPEN means: it can press something that needs a yes, and nobody asks. That is a fault to mend, not a reason.
 REVIEWED = {
+    "storedraft.save": "host.approve covers every staged file and the description. Re-read the same draft before each change. Never clicks Publish.",
     "deskwork.office": "only a normal close of the saved document; Ctrl+S goes through risk. Only the same program's keep-current-format button, never an overwrite or discard",
-    "codewindow.Editor.key": "pilot.risk, then only the same focused VS Code buffer and a verified selection. No terminal or Enter.",
-    "codewindow.Editor.replace": "navigation with arrows only, before checking the selected number and position; Editor.key guards the paste",
+    "codewindow.Editor.key": "pilot.risk, then only the same focused Monaco file in a local editor workbench and a verified selection. No terminal or Enter.",
+    "codewindow.Editor.navigate": "navigation with arrows only, before checking the selected text and position; Editor.key guards the paste",
     "across.Across.glimpse": "harmless: brings up a tab to read it, and then the one he had",
     "across.Across.write": "asks in Across.fill, by risk() and approve(), for formulas and addresses. Cells only, left with tab, never with enter",
     "app.Session.pc": "harmless: volume, back, forward, reload, close one tab or request a normal window close. The browser asks by itself where something typed would be lost",
@@ -109,6 +110,7 @@ REVIEWED = {
     "onair.Onair.pick": "harmless: fills the category into a form that is not saved yet. Onair.change asks before it is",
     "onair.Onair.change": "asks right there, always, between filling the form and Save",
     "onair.Onair.kept": "harmless: loads the form again to read what the site has now",
+    "onair.Onair.drafts": "asks before any file choice; only confirmed generated pairs on the same Studio channel, exact title and Save draft",
     "onair.Onair.do_say": "asks right there, always and to the letter, before the message is typed and sent",
     "outside.Outside.let_in": "no window at all: self.here is the list of programs that he let in",
     "pdfform.Pdfform.show": "harmless: loads the PDF again that it has just written",

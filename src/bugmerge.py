@@ -87,7 +87,7 @@ def create(actor, seen, text):
         raise Uncertain('I could not verify the recovered file.')
 
     def back():
-        if not actor.approve('Undo my recovery and remove the file I created?', str(path)):
+        if not actor.approve('Undo my recovery and remove the file I created', str(path)):
             raise PermissionError('undo recovery')
         actor.check()
         if Source.load(seen) != after:
@@ -151,7 +151,7 @@ def commit_files(actor, folder, changes, title, check, original, tag=''):
 
         ready()
         detail = f'{folder} on {branch}\n{title}\n' + '\n'.join(names)
-        if not actor.approve('Commit only these changes locally' + (f' and create local tag {tag}' if tag else '') + '? No push.', detail):
+        if not actor.approve('Commit only these changes locally' + (f' and create local tag {tag}' if tag else '') + '. No push', detail):
             return 'unproven', 'I saved the changes but did not commit them.'
         ready()
         repo.run('commit', '--only', '-m', title, '--', *names)
@@ -193,10 +193,10 @@ def merge(actor, seen, source, test, goal, unchanged, current, files, repo, prop
             raise Uncertain(CHANGED)
 
     title = message(goal) or 'Resolve merge in ' + name
-    if not actor.approve('Resolve this file and commit the merge locally if tests pass? On failure I will abort the entire merge.',
+    if not actor.approve('Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge',
                          f'{source.path} on {branch}\n{repo.head[:10]} + {incoming[:10]}\n{title}\n{patch}'):
         return 'declined', 'I left the existing merge alone.'
-    if not actor.approve('Test this merge before committing? Only run code you trust.', test.card):
+    if not actor.approve('Run this project code. Only run code you trust', test.card):
         return 'declined', 'I did not start the resolution.'
     unchanged()
     pending()
@@ -245,7 +245,7 @@ def merge(actor, seen, source, test, goal, unchanged, current, files, repo, prop
             or selfcode.inventory(seen.folder, actor.check) != files):
         return 'unproven', 'Git committed, but I could not verify the final merge and its diff.'
     def back():
-        if not actor.approve('Undo this merge with a new local revert commit?', str(seen.folder) + '\n' + parents[0]):
+        if not actor.approve('Undo this merge with a new local revert commit', str(seen.folder) + '\n' + parents[0]):
             raise PermissionError('undo merge')
         actor.check()
         with tempfile.TemporaryDirectory() as scratch:
@@ -277,7 +277,7 @@ def apply(actor, seen, source, test, goal, action, unchanged, current, files, pr
         if source and source.text == text:
             return 'answer', 'That file already matches the last commit.'
         patch, _ = selfcode.review(name, source.text if source else '', text)
-        question = 'Restore this file from Git and keep a local backup for undo?' if source else 'Recover this missing file from the last Git commit?'
+        question = 'Restore this file from Git and keep a local backup for undo' if source else 'Recover this missing file from the last Git commit'
         if not actor.approve(question, f'{seen.folder / name}\n{repo.head[:10]}\n{patch}'):
             return 'declined', 'I did not restore it.'
         unchanged()
@@ -292,7 +292,7 @@ def apply(actor, seen, source, test, goal, action, unchanged, current, files, pr
         files[name] = after.stamp[-1]
         try:
             checked = False
-            if test and actor.approve('Run the project test on the restored file? Only run code you trust.', test.card):
+            if test and actor.approve('Run this project code. Only run code you trust', test.card):
                 current()
                 checked = test.passed(*test.execute(after, current))
             current()

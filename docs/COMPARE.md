@@ -26,10 +26,10 @@ What each one is, as its maker's own pages described it on 25 December 2026. Som
 
 - **you cannot use your hands** and want every single step under your own control: Windows voice access was made for that. You can also [sign in to the PC with it][login], drag, hold keys, spell, and correct a word it got wrong. TerpPilot cannot be called by voice while the PC is locked.
 - **the work is mostly picture**, such as video editing or 3D: Skydive watches the screen as live video, while TerpPilot looks at single pictures. Figma has not been tried with TerpPilot.
-- **it should go on while your PC is off**, or you want to follow it from your phone: Claude Cowork [does both][cowork], though not for work in the apps on your PC. TerpPilot's routines need it open. A paired phone can [ask it for things and see what came of them](PHONE.md), but only in your own network, and a yes is given on the PC. Nobody has tried that with a real phone yet.
+- **it should go on while your PC is off**, or you want to follow it from your phone: Claude Cowork [does both][cowork], though not for work in the apps on your PC. TerpPilot needs your PC on. Its routines need TerpPilot open too, unless you add "even when you are closed" to a planned one. A paired phone can [ask it for things and see what came of them](PHONE.md), but only in your own network, and a yes is given on the PC. Nobody has tried that with a real phone yet.
 - **you want to find and open things by typing**: Raycast.
 - **you want a finished assistant on a Mac**: [ours there](../mac/README.md) is new and does less than the one for Windows.
-- **you want something that plays a game for you**: TerpPilot never presses anything in the window of a game, and plays only on web pages, such as 2048. Its [Minecraft teammate](MINECRAFT.md) is a second player, not you.
+- **you want something that plays a game for you**: TerpPilot presses nothing in the window of a game, unless you switch that protection off, and plays only on web pages, such as 2048. Its [Minecraft teammate](MINECRAFT.md) is a second player, not you.
 - **you work in remote desktops**: TerpPilot has not been tried there.
 - **you want a big company behind it**: TerpPilot is young, was measured on few PCs, and [has gaps](../README.md#what-it-cannot-do-yet).
 

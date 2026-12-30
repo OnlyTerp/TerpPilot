@@ -203,6 +203,29 @@ class Request(unittest.TestCase):
             clock.return_value += 1
             self.assertTrue(turnon.history(self.s, 'hub'))
 
+    def test_what_is_on_already_does_it(self):
+        """No question about an add-on when a part that is on answers the same words, or does the same job."""
+        import sums
+        s = self.s
+        s.host.addons['sums'] = sums.Sums(s.host)
+        self.front = window('notepad.exe')
+        self.send('How many ounces is 250 grams?')
+        s.wanted.assert_not_called()
+        self.assertEqual(self.seen[-1][1]['do'], 'sums')
+        with parts.FILE.open('a', encoding='utf-8') as f:
+            f.write('[addons]\nextra=["home", "phonenote", "repo"]\n')
+        parts.NOW = None
+        s.host.load({})
+        self.assertLess({'home', 'phonenote', 'repo'}, set(s.host.addons))
+        for text in ('Turn off the office lights', 'Send this to my phone: buy milk', 'Push a note to my phone that the bus is late', 'Which branch am I on?'):
+            with self.subTest(text=text):
+                self.send(text)
+                s.wanted.assert_not_called()
+        s.wanted.return_value = None
+        self.send('Commit my changes')          # repo only looks
+        s.wanted.assert_called_once()
+        self.assertIn('Git', s.wanted.call_args.kwargs['ask'])
+
     def test_stop_while_loading(self):
         def interrupt(*args):
             self.s.epoch += 1

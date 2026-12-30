@@ -228,7 +228,7 @@ def the_whole_answer_survives_a_pause():
 
 def yes_and_is_not_over():
     # Wait for the rest. A second instruction can change what the yes was about.
-    for want, phrases in ((None, ("Yes, and", "Yeah, so...", "Yes and, um", "Yes, and send it.", "Definitely so far.", "Do so and")),
+    for want, phrases in ((None, ("Yes, and", "Yeah, so...", "Yes and, um", "Yes, and send it.", "Yes, switch it.", "Definitely so far.", "Do so and")),
                           (True, ("And yes.", "So, yes.", "Yes, do so.", "Yes, do it.", "Definitely.", "Yes, and do it.", "Definitely so.")), (False, ("No, and",))):
         if wrong := [t for t in phrases if words.verdict(t) is not want]:
             return print("   ", wrong)
@@ -438,6 +438,21 @@ def no_guessing_in_a_menu():
     try: one.act(dict(do="click", id=3), win); return False
     except L.Stop as e: named = "'File' is open" in str(e)
     one.act(dict(do="click", id=5), win); rows.pop(5); one.act(dict(do="click", id=4), win); return named and pressed == ["s:1", "s:5", "s:4"]        # what was in the menu is no guess, and once it is closed the old numbers hold again
+def menu_actions_and_dialogs():
+    """Replace in Notepad++ opens a dialog. A button that replaces a file, and commands to go live or record, still ask."""
+    from unittest.mock import patch
+    import pilot as L
+    one = fresh().terppilot
+    one.goal = one.order = "Open Search then Replace"
+    win = Fake(app="notepad++.exe", title="Notes", text="", rows={}, at=dict(pid=1, window_id=7))
+    def asks(*path):
+        return one.risk(dict(do="menu", path=list(path)), win)
+    with patch.object(L.native, "kind", return_value="Notepad++"):
+        if asks("Search", "Replace…") or not asks("Search", "Replace All") or not asks("File", "Replace"):
+            return False
+    win.app = "other.exe"
+    return all(asks("Search", name) for name in ("Replace", "De&lete", "Send", "Publish", "Stream", "Start Streaming", "Record", "Start Recording",
+                                                "Aufnahme starten", "Iniciar grabación", "Löschen", "Enviar", "Veröffentlichen", "Publicar"))
 def a_tk_menu_waits_for_his_spoken_yes():
     """The popup was read and closed. Even a harmless choice needs its own yes to reopen it."""
     from concurrent.futures import ThreadPoolExecutor
@@ -899,6 +914,14 @@ def a_replacement_during_speaker_check_retires_yes():
         if not checked or p["done"].is_set() == replace or bool(p.get("yes")) == replace:
             return False
     return True
+
+def dictated_terminal_reads_are_not_shell_permission():
+    import termflow
+    folder = Path(__file__).parent
+    return (termflow.plan('Send exactly "git status" to the terminal', folder).kind == "read"
+            and not termflow.plan('Send exactly "git status && git push" to the terminal', folder)
+            and not termflow.plan('Send this exact line to Codex: authorize the install', folder)
+            and not termflow.proposed('Send exactly "git status" to the terminal\n', folder))
 
 def terminal_needs_a_yes():
     import native, terminal; from pilot import TerpPilot
@@ -2278,6 +2301,24 @@ def what_he_took_back_before_takes_nothing_else():       # "cancel the pasta tim
             and asks(dict(do="forget", note="My cat is called Rex"), "Actually my dog is called Max now", *note)
             and not asks(dict(do="forget", note="My dog is called Rex"), "Actually my dog is called Max now", *note)
             and not asks(gone, "forget that I am allergic to penicillin") and not asks(drop, "and the call to mom", *timer))
+def a_row_exchange_needs_a_yes_for_this_workbook():
+    import office, pc, undo
+    ids, cards, writes = iter(["Roster", "Copy"]), [], []
+    def agree(what, item):
+        cards.append((what, item))
+        return True
+    owner = office.Office(Fake(terppilot=Fake(past=undo.Past()), approve=agree))
+    values = lambda box: [["Lou" if box[0] == 1 else "Bea"]]
+    app = Fake(sheet=object(), title=lambda: "Contacts", identity=lambda: next(ids), showing=lambda: True, shut=lambda: False,
+               values=values, formulas=values, plain_range=lambda box: True, write=lambda *args: writes.append(args))
+    owner.fits = lambda window: True
+    owner.ask = lambda window, f: f(app)
+    try:
+        owner.serve(dict(do="cells", swap=["A2", "A4"]), None)
+    except pc.Trouble as e:
+        return ("changed" in str(e) and len(cards) == 1 and "Lou" in cards[0][1] and "Bea" in cards[0][1] and not writes)
+    return False
+
 def list_edits_ask_while_sharing():
     import veil
     air = veil.Veil(Fake(s=Fake(real=False)))
@@ -2947,6 +2988,7 @@ TESTS += (dictation_opens_once, dictation_passed_on_in_pieces, dictation_cannot_
 TESTS += (speech_noticed_while_checking_a_yes, a_long_warning_in_a_coloured_target_is_heeded, a_file_goes_only_where_he_agreed,)
 TESTS += (words_for_omp_and_tern_go_out_unasked_only_when_they_are_his, a_guest_cannot_answer_in_a_terminal_agent)
 TESTS += (the_corners_are_no_yes_to_a_building, list_edits_ask_while_sharing, an_order_for_his_list_counts_once,)
+TESTS += (a_row_exchange_needs_a_yes_for_this_workbook,)
 TESTS += (only_the_latest_stop_timer_counts_during_a_first_part, dictation_and_a_withheld_final_retire_an_early_stop)
 TESTS += (a_pause_is_not_a_final_yes,)
 TESTS += (the_whole_answer_survives_a_pause,)
@@ -2983,7 +3025,7 @@ def an_addon_needs_its_own_yes():
 
 TESTS += (an_addon_needs_its_own_yes,)
 TESTS += (power_and_money_need_a_physical_answer,)
-TESTS += (a_tk_menu_waits_for_his_spoken_yes,)
+TESTS += (a_tk_menu_waits_for_his_spoken_yes, menu_actions_and_dialogs)
 TESTS += (a_spent_turn_without_a_final_does_not_take_the_next_request, a_spent_turn_keeps_a_real_continuation, a_visible_result_retires_the_earlier_answer)
 TESTS += (a_spent_command_can_be_spoken_again, an_undo_from_before_puts_no_file_back)
 TESTS += (live_feedback_is_not_a_job, live_feedback_without_a_local_preview, offline_steering_does_not_widen_consent, new_command_takes_the_hands)
@@ -3196,6 +3238,17 @@ def repository_changes_need_his_request():
             return False
     if decision(*sample("Reopen", "Reopen", multiple=True))[0] != "ask":
         return False
+    # What he typed stays in the question, and "not clearly requested" is not said when he did ask for it
+    import effects
+    from pilot import TerpPilot
+    for label, goal, typed, want in (("Merge pull request", "write that we drop it", ("Comment", "we drop it on Friday"), f'Merge pull request: "we drop it on Friday". {effects.NOT_ASKED}'),
+                                     ("Merge pull request", "merge it", None, f"Merge pull request. {effects.OTHERS}"),
+                                     ("Close issue", "read it", None, f"Close issue. {effects.NOT_ASKED}")):
+        p = TerpPilot(None, None, lambda *_: False)
+        p.goal = p.spoken = p.order = goal
+        p.typed = typed
+        if p.risk(dict(do="click", id=1), sample(label, goal)[1]) != want:
+            return False
     case, page = sample("Close pull request", "Close this pull request")
     return (act_decision(case, page)[0] == "free" and page.pressed == 1
             and decision(*sample("Merge", "Merge"))[0] == "ask"  # stronger rules still apply
@@ -3231,6 +3284,18 @@ def studio_publish_shortcuts_ask():
 def studio_build_needs_a_separate_yes():
     from roblox_test import Voice
     return Voice("test_build_is_one_direct_request_and_needs_its_own_yes").run().wasSuccessful()
+
+def studio_settings_need_a_yes():
+    from roblox_test import Voice
+    return Voice("test_settings_check_every_field_and_the_last_press").run().wasSuccessful()
+
+def studio_existing_game_changes_need_a_yes():
+    from roblox_test import Voice
+    return Voice("test_existing_place_work_needs_its_own_yes").run().wasSuccessful()
+
+def studio_repair_needs_separate_approvals():
+    from roblox_test import Voice
+    return Voice("test_repair_needs_separate_approvals").run().wasSuccessful()
 
 def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
@@ -3344,10 +3409,12 @@ def calendar_changes_need_their_own_yes():
 
 TESTS += (calendar_changes_need_their_own_yes,)
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
+TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, studio_settings_need_a_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
 TESTS += (godot_enter_is_only_for_the_verified_search_result,)
-TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (dictated_terminal_reads_are_not_shell_permission,)
 TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
 TESTS += (reproducing_an_error_is_not_permission_to_edit, changing_code_does_not_also_approve_running_it)
+TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes)
 
 def editor_helper_needs_a_yes():
     import engine, pc, tempfile
@@ -3411,6 +3478,61 @@ def godot_node_path_needs_its_own_yes():
 
 TESTS += (godot_node_path_needs_its_own_yes,)
 TESTS += (editor_helper_needs_a_yes,)
+
+def form_action_waits_for_its_own_yes():
+    import formfill, pilot, settled
+    from unittest.mock import patch
+    with patch.object(formfill.gaming, "closed", return_value=None), patch.object(formfill.handover, "above", return_value=False):
+        for label in ("Send", "Submit", "Pay", "Sign"):
+            cards, presses = [], []
+            window = Fake(app="Office", title="Order", at=dict(window_id=5, pid=3), labels=[], snapshot=1,
+                          rows={1: dict(role="Edit", label="City", value="Bath"), 2: dict(role="Button", label=label)})
+            window.read = lambda: window
+            host = Fake(terppilot=Fake(check=lambda: None, waited=0), private=lambda: None, hands=Fake(call=lambda *a, **kw: presses.append(a)),
+                        approve=lambda what, chosen, many: cards.append((what, many)) or False)
+            fields = formfill.Fields(host)
+            host.asked = "fill this form with City: Bath"
+            try:
+                fields.serve(fields.quick(host.asked.lower(), window), window)
+            except settled.Unsettled as e:
+                if e.status != "answer":
+                    return False
+            host.asked = label.lower() + " this form"
+            try:
+                fields.serve(fields.quick(host.asked, window), window)
+            except pilot.No:
+                if presses or len(cards) != 1 or label not in cards[0][0] or "City: Bath" not in str(cards[0][1]) or fields.quick(host.asked, window):
+                    return False
+            else:
+                return False
+    return True
+
+
+TESTS += (form_action_waits_for_its_own_yes,)
+
+
+def playtest_needs_its_own_yes():
+    import gameplay, pc
+    for answer in (None, False):
+        cards = []
+        host = Fake(approve=lambda *args: cards.append(args) or answer)
+        try:
+            gameplay.approve(host, "Cave")
+        except pc.Declined:
+            if len(cards) != 1 or "Cave" not in cards[0][0]:
+                return False
+        else:
+            return False
+    return True
+
+
+TESTS += (playtest_needs_its_own_yes,)
+def stream_buttons_need_a_yes():
+    import effects
+    return all(effects.effect(x) for x in ("Go live", "End stream", "Stop Streaming", "Publish", "Send message", "Ban user", "Ban viewer")) and not effects.effect("Band settings")
+
+
+TESTS += (stream_buttons_need_a_yes,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)

@@ -5,6 +5,7 @@
    overlays   one per monitor, hidden until something is drawn, never in the way of a click
    panel      a normal window
    lesson     the practice window. The bar stands in it for as long as it is open
+   board      his agents, beside the bar: as big as what is in it, so nothing has to look where the mouse is. Never takes the keyboard by itself
    All places are in DIP (Electron's units); what the server sends and gets is in physical pixels. */
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, screen, session, shell, systemPreferences } = require('electron')
 const fs = require('fs'), path = require('path')
@@ -29,6 +30,9 @@ app.setPath('userData', path.join(path.dirname(FILE), `shell-${PORT}`))         
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,HardwareMediaKeyHandling,MediaSessionService')   // always draw; leave the media keys to his music
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 app.commandLine.appendSwitch('disable-component-update')
+// All pages are served locally. Avoid writing Chromium's deferred cache files while the bar is at rest.
+app.commandLine.appendSwitch('disable-http-cache')
+app.commandLine.appendSwitch('disable-gpu-shader-disk-cache')
 if (TEST) app.commandLine.appendSwitch('use-fake-device-for-media-stream')      // a test can never open his microphone
 nativeTheme.themeSource = 'dark'
 Menu.setApplicationMenu(null)
@@ -174,15 +178,17 @@ function avoid(q) {
    no mouse hook (that would sit in the path of every mouse move of every game), and a card that opens under a resting cursor works at once. */
 // Electron's main-process timer can spin between ticks on Windows. Sleep in
 // the bar's unthrottled preload instead. Only the main process tests the hit.
-let looking = false, looked = Date.now(), beat = 0, sure = 0, pressed = 0
+let looking = false, resting = false, paused = false, looked = Date.now(), beat = 0, sure = 0, pressed = 0
 function look() {
   if (!capsule || capsule.isDestroyed()) return
   // Over a game there is nothing to hit. The next rects, drop or override wakes us immediately.
   if (rects && !rects.length && !solid && !held && !drag && force === null) { looking = false; return }
-  let far = 960
+  let far = null
   try { far = feel() } catch (e) { odd('a look at the mouse failed: ' + (e.message || e)) } finally {       // whatever goes wrong in one look, the next one comes: without it every click would fall through the bar for good
     looked = Date.now(); looking = true
-    capsule.webContents.send('look', clamp(far / 8 || 12, 12, 120))
+    // Beyond 400 DIP the ordinary interval is at least the server's 50 ms. Keep near and drag checks fast.
+    paused = resting && far >= 400 && !solid && !held && !drag
+    capsule.webContents.send('look', paused ? 0 : clamp((far ?? 960) / 8 || 12, 12, 120))
   }
 }
 /* What nobody can see from outside, for the log: once a minute for each kind */
@@ -262,25 +268,71 @@ function room() {
 }
 /* setFocusable hands the keyboard to the next window down, whatever that is: the taskbar, or one that nobody sees and that types nowhere, such as Cua Driver's own pointer.
    So for this moment the bar goes right above the window he is in. Only the program can see which one that is: it says so with the shortcut, and else it is asked. */
-let writes = false, his = null, again = false, named = -1e9, turn = 0, asked = null
+let writes = null, his = null, again = false, named = -1e9, turn = 0, asked = null         // writes: the window of ours that has the keyboard
 const front = m => { his = m.window || null; again = !!m.again; named = Date.now(); asked && asked() }
 const whose = () => new Promise(done => { asked = () => { asked = null; done() }; say({ t: 'front' }); setTimeout(done, 150) })
-function above() {
-  capsule.setAlwaysOnTop(false)
-  try { return !!his && (capsule.moveAbove(`window:${his}:0`), true) } catch { return false }       // that one is closed by now
+function above(w) {
+  w.setAlwaysOnTop(false)
+  try { return !!his && (w.moveAbove(`window:${his}:0`), true) } catch { return false }       // that one is closed by now
 }
-async function typing(on) {
-  if (!capsule || on === writes) return writes
-  writes = on
-  const mine = ++turn, had = !on && capsule.isFocused()
+const gone = w => !w || w.isDestroyed()
+async function typing(on, w = capsule) {
+  if (gone(w) || on === (writes === w)) return on
+  if (on && writes) { const other = writes; writes = null; if (!gone(other)) { other.setFocusable(false); other.setSkipTaskbar(true) } }       // from the bar to the board, or the other way
+  writes = on ? w : null
+  const mine = ++turn, had = !on && w.isFocused()
   // Enter and Esc: at once, to where he came from. He went elsewhere himself: only the program knows where to, and he must not be pulled back
-  if (!(had ? !again && above() : on && Date.now() - named < 500)) {
+  if (!(had ? !again && above(w) : on && Date.now() - named < 500)) {
     his = null; await whose()
-    if (mine !== turn || !capsule) return writes
+    if (mine !== turn || gone(w)) return writes === w
   }
-  above(); capsule.setFocusable(on); capsule.setSkipTaskbar(true); capsule.setAlwaysOnTop(true, 'screen-saver')
-  if (on) capsule.focus()
-  return on && capsule.isFocused()
+  above(w); w.setFocusable(on); w.setSkipTaskbar(true); w.setAlwaysOnTop(true, 'screen-saver')
+  if (on) w.focus()
+  return on && w.isFocused()
+}
+
+/* ---- the board ---- */
+const WIDE = 400, REST = +flag('spare', 300) * 1000          // REST: so long after it was closed its page is kept, and it opens at once
+let board = null, wanted = false, covered = false, tall = 160, late = null, pulled = null, off = null
+/* Where he put it with these monitors. Else at the right edge of the screen the bar is on: clear of the bar, of captions and of what Windows says in the corner below.
+   It hangs from its upper edge, so that what is in front stays where it is when a line comes or goes. */
+function boardPlace(h = tall, w = board && !board.isDestroyed() ? board.getBounds().width : WIDE) {
+  const p = saved[setup()]?.board, d = p ? screen.getDisplayNearestPoint({ x: p.x + (w >> 1), y: p.y + 20 }) : nearest(at || home || place()), a = d.workArea
+  const high = Math.min(h, a.height - 2 * EDGE), x = p ? p.x : a.x + a.width - ABOVE - w, y = p ? p.y : a.y + ABOVE
+  return { x: Math.round(clamp(x, a.x + EDGE, a.x + a.width - EDGE - w)), y: Math.round(clamp(y, a.y + EDGE, a.y + a.height - EDGE - high)), width: Math.round(w), height: Math.round(high) }
+}
+function boardAt(b) { if (gone(board)) return; const was = board.getBounds(); if (was.x !== b.x || was.y !== b.y || was.width !== b.width || was.height !== b.height) board.setBounds(b) }
+/* A film or a game that began on its screen after it was opened: it makes room, and is back when that is over. Opened over one, he wants to see it there. */
+function boardShows() {
+  if (gone(board)) return
+  const d = film && screen.getDisplayMatching(screen.screenToDipRect(null, { x: film.x, y: film.y, width: film.w, height: film.h })), hidden = covered && d && d.id === screen.getDisplayMatching(board.getBounds()).id
+  if (wanted && board.ready && !hidden) { if (!board.isVisible()) { boardAt(boardPlace()); board.showInactive(); board.setContentProtection(!captured); board.moveTop() } }
+  else if (board.isVisible()) { typing(false, board); board.hide() }
+}
+function openBoard() {
+  clearTimeout(late); clearTimeout(off); wanted = true; covered = false
+  if (!gone(board)) return boardShows()
+  const w = board = make('board', { ...CLEAR, icon: undefined, ...boardPlace(tall, WIDE), paintWhenInitiallyHidden: true }, url('/board'))
+  w.setAlwaysOnTop(true, 'screen-saver')
+  w.once('ready-to-show', () => { if (w !== board) return; w.ready = true; boardShows(); up() })
+  w.on('blur', () => setImmediate(() => typing(false, w)))
+  w.on('close', e => leaving || e.preventDefault())
+  w.on('closed', () => { if (writes === w) writes = null; if (board === w) board = null; if (!leaving) up() })
+}
+function closeBoard() {         // its page fades first
+  clearTimeout(late); wanted = false
+  late = setTimeout(() => { boardShows(); clearTimeout(off); off = setTimeout(() => { if (!wanted && !gone(board)) board.destroy() }, REST) }, systemPreferences.getAnimationSettings().prefersReducedMotion ? 0 : 170)
+}
+function pullBoard() {
+  if (pulled || gone(board)) return
+  const c = screen.getCursorScreenPoint(), b = board.getBounds(), dx = b.x - c.x, dy = b.y - c.y
+  pulled = setInterval(() => { if (gone(board)) return dropBoard(); const c = screen.getCursorScreenPoint(); board.setPosition(Math.round(c.x + dx), Math.round(c.y + dy)) }, 8)
+}
+function dropBoard() {
+  if (!pulled) return
+  clearInterval(pulled); pulled = null
+  if (gone(board)) return
+  const { x, y } = board.getBounds(); remember('board', { x, y }); boardAt(boardPlace()); const b = board.getBounds(); remember('board', { x: b.x, y: b.y })
 }
 
 /* ---- the drawing windows ---- */
@@ -314,7 +366,7 @@ function overlay(n, on) {
 }
 function up() {
   say({ t: 'shell up', pid: process.pid, ms: marks, windows: {
-    capsule: handle(capsule), panel: handle(panel), practice: handle(lesson),
+    capsule: handle(capsule), panel: handle(panel), practice: handle(lesson), board: handle(board),
     overlays: overlays.map(o => ({ screen: o.screen, hwnd: handle(o.w), x: o.box.x, y: o.box.y, w: o.box.width, h: o.box.height, scale: o.scale })) } })
 }
 
@@ -432,7 +484,7 @@ function openTray() {
 const WINDOWS = { microphone: 'ms-settings:privacy-microphone', sound: 'ms-settings:sound' }       // the only pages of Windows' own settings the bar can open. It sends the name, never an address
 const DO = {
   look: w => { if (w === capsule && looking) look() },
-  size: (w, m) => { if (w === capsule && !rects) { box = { w: clamp(m.w, 40, STAGE.w), h: clamp(m.h, 20, STAGE.h - PAD) }; settle(false) } },
+  size: (w, m) => { if (w === board) { tall = clamp(m.h, 60, 4000); return boardAt(boardPlace(tall, clamp(m.w, WIDE, 2 * WIDE))) } if (w === capsule && !rects) { box = { w: clamp(m.w, 40, STAGE.w), h: clamp(m.h, 20, STAGE.h - PAD) }; settle(false) } },
   rects: (w, m) => {
     if (w !== capsule) return
     rects = m.filter(r => !r.passive) // Passive status rows affect placement only, never the hit test or lost-click recovery.
@@ -446,12 +498,13 @@ const DO = {
   solid: (w, m) => { if (w === capsule) { force = m; look() } },
   held: (w, m) => { if (w === capsule) { held = m; if (m) pressed = Date.now(); look() } },
   drag: w => {
+    if (w === board) return pullBoard()
     if (w !== capsule || drag) return
     clearInterval(glide); glide = null
     const c = cursor(), off = { x: at.x - c.x, y: at.y - c.y }
     drag = setInterval(() => { const c = cursor(), p = { x: c.x + off.x, y: c.y + off.y }; put(inside(p, screen.getDisplayNearestPoint(c).bounds)) }, 8)
   },
-  drop: w => { if (w === capsule) endDrag() },
+  drop: w => { if (w === capsule) endDrag(); else if (w === board) dropBoard() },
   avoid: (w, m) => avoid(m),
   show: w => { const o = overlays.find(o => o.w === w); if (o) { o.busy = true; overlay(o.screen, true) } },
   hide: w => { const o = overlays.find(o => o.w === w); if (o) { o.busy = false; overlay(o.screen, false) } else if (w === panel) panel.hide() },
@@ -464,12 +517,13 @@ const DO = {
 }
 const known = e => { const w = BrowserWindow.fromWebContents(e.sender); return e.senderFrame && e.senderFrame.origin === ORIGIN && w }
 ipcMain.on('shell', (e, kind, data) => { const w = known(e); if (w && Object.hasOwn(DO, kind)) DO[kind](w, data) })
-ipcMain.handle('typing', (e, on) => known(e) === capsule && typing(on))
+ipcMain.handle('typing', (e, on) => { const w = known(e); return !!w && (w === capsule || w === board) && typing(on, w) })
 ipcMain.handle('mic', e => known(e) === capsule ? systemPreferences.getMediaAccessStatus('microphone') : 'unknown')        // what Windows' switches say; nothing is opened for it
 const ORDER = {
   'show-overlay': m => overlay(m.screen, true), 'hide-overlay': m => { for (const o of overlays) if (!o.busy && (m.screen ?? o.screen) === o.screen) overlay(o.screen, false) },     // not when its page has just drawn something new
  
   'open-panel': m => openPanel(m.page), 'close-panel': () => panel && panel.hide(),
+  'open-board': openBoard, 'close-board': closeBoard,
   'open-practice': openPractice, 'close-practice': () => lesson && lesson.destroy(),
   'capture': m => {
     captured = m.on !== false
@@ -477,10 +531,14 @@ const ORDER = {
     broadcast(!captured && m.bar === true)
   },
   'activity': m => activity(m.state),
-  'look': () => { if (looking && Date.now() - looked > 1500 && Date.now() - beat < 9000) odd('the bar had stopped looking for the mouse'); beat = Date.now(); if (looking) look() },           // from the program every few seconds, so that it cannot stay that way
+  'look': m => {
+    if (looking && !paused && Date.now() - looked > 1500 && Date.now() - beat < 9000) odd('the bar had stopped looking for the mouse')
+    resting = m.resting === true; beat = Date.now()
+    if (looking) look()
+  },
   'clicked': m => capsule && !capsule.isDestroyed() && clicked(m),
   'let-go': letGo,
-  'full': m => { film = m.box || null; full() },
+  'full': m => { film = m.box || null; covered = !!film; full(); boardShows() },
   front,
   'reader': m => app.setAccessibilitySupportEnabled(!!m.on),        // beside a screen reader the pages tell Windows what is on them, without waiting to be found
   'avoid': m => avoid(m), 'avoid-end': () => avoid(null), 'quit': () => leave('asked')
@@ -545,8 +603,8 @@ Promise.all([secret, app.whenReady()]).then(([line]) => {
   s.on('will-download', e => e.preventDefault())
   connect(); openCapsule()
   let wait
-  const changed = () => { clearTimeout(wait); wait = setTimeout(() => { if (leaving || !capsule) return; home = place(); block = null; settle(false); fitPanel(); mend(); full() }, 300) }
+  const changed = () => { clearTimeout(wait); wait = setTimeout(() => { if (leaving || !capsule) return; home = place(); block = null; settle(false); fitPanel(); mend(); full(); if (!gone(board)) boardAt(boardPlace()) }, 300) }
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, changed)
-  if (TEST) require('./test/hooks.js')({ ORDER, DO, say, setCursor: f => { cursor = f }, stop: () => capsule.webContents.send('look', 0), win: n => n === 'capsule' ? capsule : n === 'panel' ? panel : n === 'practice' ? lesson : overlays[+n.slice(8)]?.w, state: () => ({ solid, held, drag: !!drag, at, home, block, box, marks, menu: !!tray, silent: !!capsule?.webContents.isAudioMuted() }), changed })
+  if (TEST) require('./test/hooks.js')({ ORDER, DO, say, setCursor: f => { cursor = f }, stop: () => capsule.webContents.send('look', 0), win: n => n === 'capsule' ? capsule : n === 'panel' ? panel : n === 'practice' ? lesson : n === 'board' ? board : overlays[+n.slice(8)]?.w, state: () => ({ solid, held, drag: !!drag, at, home, block, box, marks, menu: !!tray, silent: !!capsule?.webContents.isAudioMuted() }), changed })
   setTimeout(openTray, 400)
 }).catch(e => { console.error(String(e)); app.exit(3) })
