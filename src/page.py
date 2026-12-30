@@ -1955,7 +1955,7 @@ class Page(Window):
         """What the page's own code calls a control, for one that has no name."""
         try:
             return r["el"].CurrentClassName or ""
-        except comtypes.COMError:
+        except (comtypes.COMError, AttributeError):
             return ""
 
     def painted_on(self, r):
@@ -2266,7 +2266,7 @@ class Page(Window):
             pass
 
     def monaco(self, r):
-        return r["role"] == "Edit" and r.get("web") and self.called(r) in ("native-edit-context", "inputarea monaco-mouse-cursor-text")
+        return bool(r.get("web")) and r.get("role") == "Edit" and self.called(r) in ("native-edit-context", "inputarea monaco-mouse-cursor-text")
 
     def editor_spot(self, r, x, y):
         """Monaco's input is one caret line. The mouse goes to a separate sheet
@@ -4243,7 +4243,7 @@ class Page(Window):
         for again in (False, True)[:1 + self.fox]:
             if again and ((now := there()) is not True and (now is None or now != lay) or self.meets in PUSHED):
                 break
-            self.tap(*spot, stay=functools.partial(self.check_editor, r, *spot) if self.monaco(r) else None)
+            self.tap(*spot, **(dict(stay=functools.partial(self.check_editor, r, *spot)) if self.monaco(r) else {}))
             time.sleep(.06)
             end = time.perf_counter() + .6
             while self.fox and not (mine := self.took_cursor(r, had, old)) and time.perf_counter() < end:
