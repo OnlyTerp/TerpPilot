@@ -41,7 +41,7 @@ def project(name, files, git=True):
     for n, body in files.items():
         (root / n).parent.mkdir(parents=True, exist_ok=True); (root / n).write_bytes(body if isinstance(body, bytes) else body.encode())
     if git:
-        for a in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "-qm", "one"]): subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
+        for a in (["init", "-q", "-b", "main"], ["add", "-A", "-f"], ["-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "-qm", "one"]): subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
     return str(root)
 
 
@@ -99,8 +99,9 @@ def loop():
 
 def going_back():
     body = "pathlib.Path('main.py').write_text('print(1)'); pathlib.Path('new.py').write_text('x'); os.remove('old.txt'); pathlib.Path('notes.txt').write_bytes(b'agent'); print('Done.')"
-    for git in (True, False):
-        h, p, root = fix_game(f"back{git}", body, git=git); r = Path(root)
+    project("around", {".gitignore": "*"})
+    for git in (True, False, "ignored"):                    # ignored: it lies in a folder that the Git around it leaves out
+        h, p, root = fix_game("around/back" if git == "ignored" else f"back{git}", body, git=git is True); r = Path(root)
         p.serve(dict(do="loop", act="fix"), None); over(p)
         check(f"git={git}: it knows what the agent changed", p.job.before.how == {"main.py": "changed", "new.py": "new", "old.txt": "gone", "notes.txt": "changed"}, p.job.before.how)
         (r / "notes.txt").write_bytes(b"his own since")

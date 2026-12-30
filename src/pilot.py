@@ -17,6 +17,7 @@ import copy
 from difflib import SequenceMatcher
 import json
 import math
+import os
 from pathlib import Path
 import queue
 import re
@@ -252,6 +253,21 @@ def visits(window, url, still):
     return window.visit(url, still) if getattr(window, "fox", False) else window.visit(url)
 
 
+# Boxes in which Enter only takes over what stands there: a page, a size, a place, the name of a thing of his. Not his own name in a form that goes to somebody
+FIELD = re.compile(r"(?i)(?:go to )?(?:page|line|slide|row|cell|frame|time)(?: (?:number|no|nr))?|(?:go to|jump to)(?: (?:line|page|slide|cell|date|time))?(?:[/: ].*)?|name box|zoom(?: level)?|quantity|qty|(?:font )?size|width|height|length|depth|x|y|z|position|rotation|scale|transparency|opacity|volume|speed|duration|"
+                   r"(?:zip|postal)(?: code)?|postcode|(?:min|max|minimum|maximum|lowest|highest)(?:imum)? price|(?:add|new|create)(?: an?| new)* (?:task|item|to ?do|label|tag|card|list|column|playlist|folder|page|layer|scene)s?|labels?|tags?|name")
+NAMING = re.compile(r"(?i)^rename\b|\b(?:file|folder|layer|scene|scene collection|source|profile|playlist|track|variable|symbol|sheet|tab|group|project|branch|preset|column|style|slide|section|part|object|layout|board|label|tag) ?name\b|\bname (?:of|for) (?:the|this|your) (?:new )?(?:file|folder|layer|scene|source|playlist|track|sheet|group|project|branch|preset|column|board)\b")
+OF_HIM = re.compile(r"(?i)\b(?:your|first|last|full|user|account|contact|company|card|bank|legal|middle|sur)[ -]?name\b|password|\bcode for\b")
+GOES_OUT = re.compile(r"(?i)\b(?:send|submit|post|publish|book|order|pay|buy|check ?out|register|sign ?up|subscribe|join|invite|reply|share|continue)\b")
+DOORS = re.compile(r"(?i)^(?:remote desktop|(?:microphone|camera|location) (?:access|services?)|developer mode|(?:network discovery|file (?:and printer )?sharing|nearby sharing|mobile hotspot))$")
+SHIELDS = re.compile(r"(?i)^(?:real-?time protection|cloud-delivered protection|tamper protection|(?:microsoft defender )?firewall|smartscreen.*|controlled folder access)$")
+# What an assistant or somebody else proposes for a text or a piece of code: the button for it, the programs where a bare "Accept" is that one, and how he takes it
+EDITS = re.compile(r"(?i)accept(?: (?:all|this|the|incoming|current|both|inline|next))* (?:suggestions?|suggested (?:edits?|changes?)|changes?|edits?|completions?)")
+EDITORS = re.compile(r"(?i)(?:code(?: - insiders)?|cursor|windsurf|zed|devenv|rider64|idea64|pycharm64|webstorm64|clion64|studio64|robloxstudiobeta)\.exe")
+TAKES_EDIT = re.compile(r"(?:accept|keep|take|apply) (?:that|it|this|(?:(?:the|this|that|these|those|all|both|his|her|their|your|\w+'?s) ){0,3}(?:(?:incoming|current|inline|last|new|suggested|proposed) )?(?:changes?|suggestions?|edits?|diffs?|completions?))")
+CHANGE = re.compile(r"(?i)\b(?:chang(?:e|es|ed)|suggest(?:s|ed|ion|ions)?|diffs?|edit(?:s|ed)?|completions?)\b")
+DOES_MORE = re.compile(r"(?i)\b(?:runs?|running|execut\w*|commands?|terminal|shell|powershell|bash|cmd|scripts?|tools?|mcp|servers?|allow\w*|permissions?|access|trust\w*|sign(?:ing)?[ -]?in|log ?in|install\w*|delet\w*|remov\w*|push|deploy|publish|send|connect\w*|authori[sz]\w*)\b")
+OPENS_FILE = re.compile(r"(?:open|show me|show|play|watch|view|look at|go (?:in)?to|pull up|bring up)\b(?!.* (?:and|then) )")
 SEARCHY = re.compile(r"search|\bfind\b|look ?up|filter|address bar|jump to|suche|^\W*(?:recherche[rz]?|chercher|buscar|b[u\u00fa]squeda|pesquisar?|procurar|cerca(?! de\b)|ricerca)\b", re.I)
 LINK_DOES = re.compile(r"^\W*(send|pay|transfer|authorize|approve|accept|allow|agree|withdraw|sell|submit|publish|grant)\b", re.I)      # as all there is to it: "Send", not "Send in the clowns tonight"
 # Switches that keep him safe, and those that open a door for others.
@@ -293,6 +309,8 @@ PLAYER = re.compile(r"(?i)\b(?:youtube|youtu|twitch|netflix|vimeo|spotify|disney
 NUMBER = re.compile(r"(?i)\b(?:numbers?|codes?|id|orders?|reference|tracking|phone|e-?mails?|address(?:es)?|invoices?)\b")
 PRESSES = re.compile(r"(?i)\b(?:keys?|keyboard|(?:hot|short)cuts?|hotkeys?|type|letter|hold)\b")      # "hit play" and "tap the first mail" are about a button, and "press e" names the letter
 KNOWN = re.compile(r"(?:^|\.)(?:google|bing|duckduckgo|youtube|wikipedia)\.(?:com|org|(?:com?\.)?[a-z]{2})$")      # where a search goes
+ASKS_FOR = {"search", "look", "find", "google", "bing", "show", "tell", "get", "web", "internet", "online", "youtube", "how", "good", "best", "nice", "want", "need", "something", "again"}         # say that he looks for something, not what
+ON_SCREEN = re.compile(r"(?i)\b(?:this|these|those|it|here|marked|selected|highlighted)\b|(?:^|\b(?:for|up|about|on|of|to|search|google|find|with|like|is|what['’]s|in) )that\b")          # "a boiler that leaks" is none of it
 # The words of a song, or which one it is
 WHAT_SONG = re.compile(r"(?i)\b(?:lyrics?|songtext|liedtext|paroles|(?:what|which|name of|title of|called)\b.{0,20}\b(?:song|track|tune)|who(?:'s| is| are|'re)? (?:sings?|singing|rapping|raps|this by|this artist|the (?:artist|singer))|who(?:'s| is) this (?:song|track|tune) by|who made this (?:song|track|beat|tune))\b")
 TIME = re.compile(r"(?i)\d|\b(?:timer?|alarm|remind\w*|wake|ping|second|minute|hour|half|quarter|noon|midnight|tonight|tomorrow|morning|" + "|".join(x for x in words.DIGITS) + r")s?\b")
@@ -1026,11 +1044,9 @@ def checkbox_form(window, index, *, planned=None, pressed=None, previous=None):
     return checkbox_snapshot(window, index, planned, pressed, previous)
 
 
-def checkbox_snapshot(window, index, planned, pressed, previous):
-    """A comparison baseline only. A partial snapshot can never confirm a press."""
-    row = window.rows.get(index)
-    if not row or not row.get("label") or twins(window, row) != [index]:
-        return
+def form_rows(window):
+    """The numbers of the rows that make up the form: without the notices above it, and without the choices of a drop-down.
+    Chrome lists those while the drop-down is open and for a moment after it was asked for them. What is chosen is the value of the box."""
     ids = list(window.rows)
     first = 0
     for r in window.rows.values():
@@ -1040,6 +1056,23 @@ def checkbox_snapshot(window, index, planned, pressed, previous):
             break
         first += 1
     ids = ids[first:]
+    for box, names in (getattr(window, "options", None) or {}).items():
+        if (window.rows.get(box) or {}).get("role") != "ComboBox" or not names:
+            continue
+        shown = [(r["role"], r.get("label")) for r in map(window.rows.get, ids)]
+        want = [("ListItem", x) for x in names]
+        at = next((n for n in range(len(ids) - len(want) + 1) if shown[n:n + len(want)] == want), None)
+        if at is not None:
+            del ids[at:at + len(want)]
+    return ids
+
+
+def checkbox_snapshot(window, index, planned, pressed, previous):
+    """A comparison baseline only. A partial snapshot can never confirm a press."""
+    row = window.rows.get(index)
+    if not row or not row.get("label") or twins(window, row) != [index]:
+        return
+    ids = form_rows(window)
     positions = {i: n for n, i in enumerate(ids)}
     pending = getattr(window, "pending_press", None)
     if planned is not None and pressed is None and pending and pending[0] == window.snapshot:
@@ -1105,7 +1138,7 @@ def checkbox_snapshot(window, index, planned, pressed, previous):
                     headings.append((len(seen), part.get("label"), part.get("value")))
             elif part["id"] in seen:
                 return
-            else:
+            elif part["id"] in positions or part["id"] not in window.rows:
                 seen.add(part["id"])
         form[positions[index]]["page_headings"] = tuple(headings)
     return window.title, positions[index], form
@@ -1120,7 +1153,7 @@ def same_checkbox_form(window, index, expected, filled):
         return True
     if actual[:2] != expected[:2] or len(actual[2]) != len(expected[2]):
         return False
-    for i, old, new in zip(list(window.rows)[-len(actual[2]):], expected[2], actual[2]):
+    for i, old, new in zip(form_rows(window), expected[2], actual[2]):
         if old == new:
             continue
         label, want, has = old.get("label"), old.get("value"), new.get("value")
@@ -2176,6 +2209,8 @@ class TerpPilot:
                 import carry                    # it needs page, which needs this
                 if names := carry.renaming(window.at["window_id"]):
                     return self.renames(*names, window)
+                if self.opens_file(window):
+                    return None
             if page and keys == "enter":        # what counts is where the cursor really is
                 r = window.read().cursor()
                 if r is None or r["role"] not in ("Edit", "ComboBox"):
@@ -2192,12 +2227,16 @@ class TerpPilot:
                         search = window.seeks()
                         if search or named and search is not None:
                             return None
+                    if self.settles(r["label"], text, window):
+                        return None
                     if not effects.talks(r["label"]) and not re.search(r"(?i)\benter\b", self.order or self.spoken) and (it := self.button_of(window, r)):
                         raise Hint(f"the button {it['id']} {json.dumps(it['label'], ensure_ascii=False)} beside that box does the same. Click it instead of pressing enter")
                 return f'Send "{text}"{more} in {box or "this box"}' if len(text) < 240 else f'Press enter in {box or "this box"}, after "{text[-120:]}"{more}'
             box, raw = words.plain(box), box
             if self.typed and keys == "enter" and effects.searchy(raw) and not self.lifted(text, self.spoken, window.text) and not self.hidden(text, window.text.replace(text, " ", 1)):       # it stands in the box by now
                 return self.by_key(keys, window) if not page and disguise.left(self.steps) else None        # running a search sends nothing to anybody, but after Tab it presses what is there now
+            if not page and self.typed and keys == "enter" and self.settles(raw, text, window):
+                return self.by_key(keys, window) if disguise.left(self.steps) else None
             if self.typed and keys in ("backspace", "delete"):
                 r = window.read().cursor() if page else None
                 if not page and (disguise.left(self.steps, True) or (disguise.since(self.steps)[1] or {}).get("do") == "set" and any(x.get("selected") and x["role"] in ("ListItem", "DataItem", "TreeItem") for x in window.rows.values())):
@@ -2262,6 +2301,47 @@ class TerpPilot:
         if (end in RUNS or ".{" in name) and end != was or there & set(re.findall(r"\w+", name.casefold().removesuffix(end))) or self.lifted(name, said, read) or self.hidden(name, read):
             return f'Rename "{old}" to "{whole(new)}"'
         return None
+
+    @staticmethod
+    def proposes(id, window):
+        """Does what stands around a bare "Accept" in an editor speak of a change to the code, and of nothing that runs or gets a right? The same button is under a command that an agent wants to run. Not readable: no."""
+        near = window.around(id)[0] if hasattr(window, "around") else alike.around(getattr(window, "tree", ""), window.rows, id)
+        return bool(near) and bool(CHANGE.search(near)) and not DOES_MORE.search(near)
+
+    def settles(self, label, text, window):
+        """Enter in a box for a name, a page, a size or the like, with his own words in it: that keeps what stands there and tells nobody. Not where something is bought on that page, or a button beside the box sends."""
+        box = " ".join(words.plain(label).split())
+        if self.guest or not text or effects.talks(label) or not (FIELD.fullmatch(box) or NAMING.search(box)) or OF_HIM.search(box) or os.path.splitext(text.strip().rstrip(". "))[1].casefold() in RUNS:
+            return False
+        his = words.clean(self.order or self.spoken)
+        if not words.clean(text) or not all(x in his or words.DIGITS.get(x) in his or any(words.DIGITS.get(y) == x for y in his) for x in words.clean(text)):
+            return False
+        body, page = list(getattr(window, "body", None) or window.rows.values()), hasattr(window, "tap")
+        if page and (box.casefold() == "name" or effects.details(body)):
+            return False                        # a form with his details in it goes to somebody
+        if not page and (window.app.casefold() == "explorer.exe" or (on := [r["role"] for r in body if r.get("focused")]) and not {"Edit", "ComboBox", "Spinner", "Document"} & set(on)):
+            return False                        # there Enter is for the file that is picked, or for whatever else has the keyboard. renames() knows Explorer's own box
+        at = next((n for n, r in enumerate(body) if r["role"] in ("Edit", "ComboBox") and str(r.get("label") or "") == label), None)
+        press = [(n, words.plain(r.get("label"))) for n, r in enumerate(body) if r["role"] in ("Button", "SplitButton") and r.get("label")]
+        return at is not None and not any(effects.effect(x) == "buy" or effects.deed(x) or page and -4 < n - at < 16 and (risky(x) or GOES_OUT.search(x)) for n, x in press)
+
+    def tightens(self, row, window):
+        """A switch of Windows that he has just told to shut a door, or to put a guard up. The other way round he is asked."""
+        said, name, on = words.clean(tongue.en(self.order or self.spoken)), str(row.get("label") or ""), row.get("selected")
+        if self.guest or not knobs.windows_settings(window) or type(on) is not bool or re.search(r"(?i)\b(?:not|don['’]t|never|if|when|why|how)\b", self.order or self.spoken) or words.strange(name, self.order or self.spoken)[0]:
+            return False
+        return on and DOORS.search(name) and bool({"off", "disable", "deactivate", "stop", "block"} & set(said)) or not on and SHIELDS.search(name) and bool({"on", "enable", "activate"} & set(said))
+
+    def opens_file(self, window):
+        """Enter on the one file or folder that was just picked out, because he wants it opened, and it is nothing that runs. A double click on it is not asked about either."""
+        import carry                            # they need page, which needs this
+        import system
+        last, picked = self.steps[-1] if self.steps else {}, [r.get("label") or "" for r in window.rows.values() if r.get("selected") and r["role"] in ("ListItem", "DataItem")]
+        if last.get("do") != "click" or len(picked) != 1 or (window.rows.get(last.get("id")) or {}).get("label") != picked[0] or not OPENS_FILE.match(reflex.plain(tongue.en(self.order or self.spoken))):
+            return False
+        path = carry.shows(window.at["window_id"], "")[0]
+        hits = [x for x in os.listdir(path) if x == picked[0] or os.path.splitext(x)[0] == picked[0]] if path and not path.startswith("\\\\") and os.path.isdir(path) else []
+        return len(hits) == 1 and not system.starts(os.path.join(path, hits[0]))
 
     def button_of(self, window, r):
         """The button right behind this box that starts its search, if pressing it needs no yes."""
@@ -2429,7 +2509,13 @@ class TerpPilot:
             return f"Press {name}: {whole(what, 300)}"
         if name and page and role in ("Button", "SplitButton") and (code := effects.ORDERS.search(effects.spelled(row.get("hint")))) and not self.his(code[0]):
             return f'{name}, which its own page calls "{code[0].casefold()}"'
+        if role in ("Button", "SplitButton") and not self.guest and (EDITS.fullmatch(name) or not page and re.fullmatch(r"(?i)accept", name) and EDITORS.fullmatch(window.app) and self.proposes(id, window)) and not self.asks(name, window) and TAKES_EDIT.fullmatch(reflex.plain(tongue.en(self.order or self.spoken))):
+            return None                         # a change to his own text or code, which he has just taken himself, and which can be taken back
+        if page and role in ("Button", "SplitButton") and overlay.taken(tongue.en(self.wish())) and ((overlay.notice(window.body, getattr(window, "url", "") or "") or {}).get("yes") or {}).get("id") == id:
+            return None                         # "accept the cookies", and this is the button for that
         named, switch = words.plain(row.get("label")), row.get("selected") is not None or role == "CheckBox"
+        if switch and not page and self.tightens(row, window):
+            return None
         asks = self.unclear(id, window, row.get("label")) if role in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
         if named or not asks:                       # one without a name is told by what is around it, if anything is
             if some(lambda x: risky(x) or deed(x) or GUARDS.search(x) or role not in ("CheckBox", "RadioButton") and self.unasked(x) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
@@ -2570,6 +2656,23 @@ class TerpPilot:
         if disguise.counted(asked[0][1], self.spoken, playit.song(self.window)):
             return False
         return bool(shown) and Counter(playit.tokens(asked[0][1])) <= Counter([*shown, *playit.tokens(self.spoken), "lyrics", "lyric", "song", "by", "artist", "singer", "who", "sings"])
+
+    @staticmethod
+    def own_search(url, goal):
+        """The same search with only those words in it that he said just now. Nothing if they are too few to be what he wants to know, or if he speaks of something on the screen."""
+        parts, topic = disguise.split(url), [w for w in words.clean(tongue.en(goal)) if w not in words.SMALL | words.FILLER | ASKS_FOR]
+        if ON_SCREEN.search(tongue.en(goal)) or not topic or not (KNOWN.search(parts.hostname or "") and RESULTS.search(url)):
+            return ""
+        asked = [(k, v) for k, v in parse_qsl(parts.query, True) if k in ("q", "search_query")]
+        if len(asked) != 1:
+            return ""
+        his = words.clean(goal)
+        kept = [w for w in re.findall(r"[^\s\"()]+", asked[0][1]) if words.clean(w) and all(x in his for x in words.clean(w))]
+        while kept and kept[-1].casefold() in words.SMALL:       # "pressure to a": the rest of that went
+            kept.pop()
+        if len(set(topic) & {x for w in kept for x in words.clean(w)}) < max(2, .6 * len(set(topic))):          # "the lyrics" alone are those of something else
+            return ""
+        return f"https://{parts.netloc}{parts.path}?{asked[0][0]}={quote(' '.join(kept))}"
 
     @classmethod
     def carries(cls, url, spoken, seen=""):
@@ -4138,7 +4241,9 @@ class TerpPilot:
                 self.bars.heed(doing)            # "don't send it" was the no: only this step is left out
             if isinstance(e, pc.Declined) or plain.refused(e):        # his no ends the request. The brain used to try the same again, up to three times
                 raise No(str(e)) from e
-            raise Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
+            stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
+            stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
+            raise stop
         finally:
             self.serving = None
             self.bars.is_out(out, outer, went, self.past.count)
@@ -4482,7 +4587,7 @@ class TerpPilot:
         def local_lookup(text):
             if choosing and reflex.search_name(text, bool(name_reply or local_reply)):
                 return True
-            if any(reflex.local_search(part) for part in tongue.parts(text)):
+            if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
                 return True
             return bool(local_reply or name_reply) and (not words.has_order(text) or
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
@@ -4866,6 +4971,8 @@ class TerpPilot:
             view += knobs.named(w, goal) + lies(w, view) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
                 view += self.real_names(w)
+            if not self.guest and knobs.windows_settings(w):
+                view += "\nThese are his own settings, and each can be changed back. If two fit, change the usual one and say which it was. Do not ask."
             pages.add(w, view)
             self.draft_news(w)
             return view
@@ -5702,7 +5809,8 @@ class TerpPilot:
                     # web search. A field write can submit text as it is typed.
                     if local_only and step.get("do") == "tool" and self.host and getattr(self.host, "servers", None) and self.host.owner("tool") is self.host.servers:
                         step["_local_lookup"] = True  # require fresh consent even for a previously approved read
-                    elif (local_only and step.get("do") not in ("look", "ask", "answer", "done", "fail")
+                    elif (local_only and step.get("do") not in ("look", "ask", "answer", "done", "fail", "scroll", "window")      # those only read
+                            and not (step.get("do") == "fill" and reflex.writes_after(goal))      # from one table he can see into another
                             and not (name_reply == "app" and step.get("do") == "open"
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
                             and not _explorer_search(self.window, step)
@@ -6367,7 +6475,7 @@ class TerpPilot:
                         recovery.warned = True
                     pressed_already = plain.twice(e)        # that is settled by a look at the result, not by another way
                     slip = isinstance(e, (Stop, Aside)) and not pressed_already     # not a step that was only written wrong
-                    if recovery and slip and not isinstance(e, (His, Hint, NotYet)):
+                    if recovery and slip and not isinstance(e, (His, Hint, NotYet)) and not getattr(e, "further", False):
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
                     there = trouble.partition(" is not in this menu. There is: ")[2]
@@ -6614,7 +6722,13 @@ class TerpPilot:
                         seen = self.window.text if self.window and host != here else ""       # this site knows what it shows
                         if host != here and not KNOWN.search(host or ""):       # what stands in another window that he had read with this one is no more for this site than what stands here
                             seen = "\n".join([seen, *(w.text or "" for at, w in first_look.items() if at != (self.window and self.window.at["window_id"]) and disguise.split(getattr(w, "url", "") or "").hostname != host)])
-                        new = [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1]) or disguise.counted(disguise.packed(url)[0], self.spoken, self.window.text if self.window else "")
+                        def carried(url):
+                            url = disguise.usual(url)
+                            return [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1]) or disguise.counted(disguise.packed(url)[0], self.spoken, self.window.text if self.window else "")
+                        new = carried(url)
+                        if new and not self.guest and (own := self.own_search(url, goal)) and not carried(own):      # what it put into the search itself stays out of it, and then there is nothing to ask
+                            self.emit("repair", why="searched with his own words alone")
+                            url, new, ending = own, [], dict(ending, url=own)
                         acts = disguise.acts(url, self.order or self.spoken)
                         far = "" if self.guest else envelope.where(url, self.spoken, self.spoken if led else goal, [w for w in (self.window, *first_look.values()) if w], here)
                         what = f'Open {host} with "{whole(" ".join(new), 200)}" in the address' if new else f"Open {whole(url, 200)}, which can sign you out" if effects.LEAVES.search(url) else f"Open {whole(url, 200)}, which can {acts.casefold()} something by itself" if acts else f"Open {whole(url, 200)}" if far else ""
@@ -7338,8 +7452,15 @@ class TerpPilot:
                 if independent and not self.windowless(extra, goal, shortcut=True):
                     return end("fail", CLOSED_ORIGIN)
                 pressed = True
-                self.told, had = [], len(self.steps)
-                self.serve(extra, page)
+                self.told, had, asked = [], len(self.steps), self.waited
+                try:
+                    self.serve(extra, page)
+                except Stop as e:
+                    if len(self.steps) > had or self.waited > asked or self.told or not isinstance(e.__cause__ or e.__context__, pc.Unmatched):
+                        raise
+                    self.stuck = None
+                    self.emit("repair", why=f"reflex: {e!r}"[:300])
+                    return None                 # nothing was done, and the brain can look at what there is
                 self.first = self.first or spent()
                 text = "; ".join(self.told) or self.plainly()
                 if extra["do"] in ("pointed", "playit", "before") and text.endswith("?"):         # two things were as near

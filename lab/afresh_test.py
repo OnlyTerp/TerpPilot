@@ -31,7 +31,7 @@ class Mind:
 
 class Quiet(app.Session):
     active, alone, mode, state, pictures, searcher, voice = "why is that", True, "", "live", 0, None, None
-    host, notes, terppilot = Fake(addons={}), Fake(fit=lambda *a: []), Fake(window=None, gone=lambda: False)
+    host, memory, terppilot = Fake(addons={}), Fake(general=lambda *a: []), Fake(window=None, gone=lambda: False)
     def __init__(self): self.said, self.voice = [], Fake(flow=lambda: self.said.append)
     def push(self, **m): pass
     def speak(self, text): pass
