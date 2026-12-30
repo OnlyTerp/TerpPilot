@@ -2545,6 +2545,11 @@ class Pilot:
             self._past = [*self._past, (self._job, back)][-60:]
             self._sealed = None
 
+    def anew(self) -> None:
+        """What is done from here on is a request of its own for "undo", although no goal was given to run()."""
+        with self.lock:
+            self._job += 1
+
     def undo(self) -> Told:
         """Takes back what the last request did, without a model and without words."""
         self.arm()

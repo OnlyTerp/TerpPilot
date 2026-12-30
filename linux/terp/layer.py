@@ -5,13 +5,14 @@
       .run(command, ...)    a command that is only tried: it reaches no network and no other program, and has seconds. Gives Tried
       .open(args, ...)      a program that works in the copy for longer, with the network. Gives a Popen
       .changes()            what is different in the copy now
-      .keep(changes)        takes these over into the real files
+      .keep(changes)        takes these over into the real files. Gives Kept, with the way back
       .drop()               throws the copy away
 
 The kernel does it, with namespaces and overlayfs, and without any rights that the user does not have. Some distributions forbid that: then there is no copy, and why_not says so.
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
@@ -27,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
 
-from .core import Halt, Trouble, Unsure
+from .core import Halt, Trouble, Unsure, folder
 
 INSIDE = Path(__file__).with_name("layer_inside.py")
 SECONDS, ROOM = 10, 2 << 30             # what a trial may take: longer, or more on the disk, and it is given up
@@ -46,6 +47,24 @@ class Change:
     folder: bool = False
     size: int = 0                       # of the file that is there now, or of the one that is gone
     behind: str = field(default="", repr=False, compare=False)      # the file in the layer
+
+
+@dataclass
+class Kept:
+    notes: list[str] = field(default_factory=list)      # what went another way than the changes said: a file that the user changed meanwhile
+    backs: list[Callable[[], None]] = field(default_factory=list, repr=False)
+    whole: bool = False                                 # all of it was done
+
+    def back(self) -> None:
+        """Takes all of it back, the last thing first. What was changed since then stays as it is, and that is said."""
+        wrong, all_ = [], len(self.backs)
+        while self.backs:
+            try:
+                self.backs.pop()()
+            except (Trouble, OSError) as e:
+                wrong.append(str(e) if isinstance(e, Trouble) else f"a file could not be put back ({e.strerror})")
+        if wrong:
+            raise (Trouble if len(wrong) == all_ else Unsure)(wrong[0] if len(wrong) == all_ else f"I took back only a part of it: {wrong[0]}")
 
 
 @dataclass
@@ -100,6 +119,8 @@ class Layer:
     def __init__(self, roots: Iterable[str | Path] | None = None):
         self.roots = [os.path.realpath(r) for r in roots] if roots is not None else [home(), *_disks()]
         self.at = Path(tempfile.mkdtemp(prefix=f"terppilot-{os.getuid()}-", dir=self._where()))
+        self.lock = os.open(self.at, os.O_RDONLY | os.O_CLOEXEC)            # gone with this process, however that ends: see sweep
+        fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.layers = []
         for n, _ in enumerate(self.roots):
             pair = [str(self.at / f"{n}{x}") for x in ("up", "work")]
@@ -107,6 +128,7 @@ class Layer:
                 os.mkdir(p, 0o700)
             self.layers.append(pair)
         self.p: subprocess.Popen | None = None
+        self.began = os.stat(self.at).st_ctime_ns               # by the clock of the files: whatever is younger than this was changed by somebody else
 
     def _where(self) -> str:
         """The layer cannot lie inside of what it covers."""
@@ -123,12 +145,12 @@ class Layer:
 
     # ---- running something in it ----
 
-    def _start(self, args: list[str], cwd: str | Path, env: dict[str, str], trial: bool, share: list[tuple[str, str]], limits: dict[str, int], out: int) -> int:
+    def _start(self, args: list[str], cwd: str | Path, env: dict[str, str], trial: bool, share: list[tuple[str, str]], limits: dict[str, int], out: int, hide: Iterable[str] = ()) -> int:
         if self.p is not None and self.p.poll() is None:
             raise Trouble("something runs in that copy already")
         hold = tempfile.mkdtemp(prefix="hold", dir=self.at)
         run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-        job = dict(trial=trial, at=str(self.at), hold=hold, roots=self.roots, layers=self.layers, empty=[*EMPTY, run], share=share, limits=limits, cwd=str(cwd), args=args, env=env)
+        job = dict(trial=trial, at=str(self.at), hold=hold, roots=self.roots, layers=self.layers, empty=[*EMPTY, run, *hide], share=share, limits=limits, cwd=str(cwd), args=args, env=env)
         tell, says = os.pipe()
         try:
             self.p = subprocess.Popen([sys.executable, "-I", "-S", str(INSIDE), str(says)], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT if out == subprocess.PIPE else out, pass_fds=[says], start_new_session=True, env={"PATH": os.defpath, "LC_ALL": "C.UTF-8"})
@@ -201,10 +223,12 @@ class Layer:
         end = json.loads(said) if said.endswith(b"\n") else {}
         return Tried(None if late or full else end.get("code"), got.decode(errors="replace"), tuple(end.get("outside", ())), late, full)
 
-    def open(self, args: list[str], cwd: str | Path | None = None, env: dict[str, str] | None = None, share: Iterable[tuple[str, str]] = ()) -> subprocess.Popen:
-        """A program that works in the copy until it ends or is ended, with the network and with processes of its own. `share`: folders (outside, inside) that both sides see."""
+    def open(self, args: list[str], cwd: str | Path | None = None, env: dict[str, str] | None = None, share: Iterable[tuple[str, str]] = (), hide: Iterable[str] = ()) -> subprocess.Popen:
+        """A program that works in the copy until it ends or is ended, with the network and with processes of its own. `share`: folders (outside, inside) that both sides see.
+        `hide`: folders and files that are empty in there. It ends with the thread that calls this, because the kernel looks after it."""
+        shut = list(dict.fromkeys(os.path.realpath(h) for h in hide if os.path.exists(h)))      # a link to a folder elsewhere hides that one
         env = dict(os.environ if env is None else env)
-        os.close(self._start([shutil.which(args[0], path=env.get("PATH")) or args[0], *args[1:]], cwd or home(), env, False, [(str(a), str(b)) for a, b in share], {}, subprocess.DEVNULL))
+        os.close(self._start([shutil.which(args[0], path=env.get("PATH")) or args[0], *args[1:]], cwd or home(), env, False, [(str(a), str(b)) for a, b in share], {}, subprocess.DEVNULL, shut))
         return self.p
 
     # ---- what is different ----
@@ -311,24 +335,267 @@ class Layer:
 
     # ---- the end of it ----
 
-    def keep(self, changes: Iterable[Change]) -> None:
-        raise NotImplementedError
+    def keep(self, changes: Iterable[Change]) -> Kept:
+        """All of these, or none: what goes wrong in the middle is taken back, and Trouble says why. A file that somebody changed since the copy was made is never written over."""
+        self._end()                                                                 # nothing may write there any more
+        all_, kept = sorted(changes, key=lambda c: c.path), Kept()
+        most = sum(c.size for c in all_ if c.kind in ("new", "changed", "moved"))
+        for root in self.roots:
+            if most and any(c.path.startswith(root.rstrip("/") + "/") for c in all_) and shutil.disk_usage(root).free < most:
+                raise Trouble("there is not enough room on the disk for that")
+        old = Path(tempfile.mkdtemp(prefix="before-", dir=folder("cache")))         # the files as they were, for the way back
+        lost = [c for c in all_ if c.kind == "gone"]
+        lost = [c for c in lost if not any(o.folder and c.path.startswith(o.path + "/") for o in lost)]       # a folder goes with all that is in it
+        came = {c.path for c in all_ if c.kind == "new"}
+        try:
+            for c in lost:
+                if c.path in came:                                                  # a folder that is a file now, or the other way round
+                    self._go(c, kept)
+            for c in all_:
+                if c.kind == "new" and c.folder:
+                    self._folder(c, kept)
+                elif c.kind == "moved":
+                    self._move(c, kept, old)
+                elif c.kind in ("new", "changed"):
+                    self._write(c, kept, old)
+                elif c.kind == "mode":
+                    self._mode(c, kept)
+            for c in lost:
+                if c.path not in came:
+                    self._go(c, kept)
+        except (OSError, Trouble) as e:
+            try:
+                kept.back()
+                so = "so I left everything as it was"
+            except (Trouble, Unsure):
+                so = "and not all of it could be put back"
+            why = str(e) if isinstance(e, Trouble) else f"a file could not be saved ({e.strerror})"
+            raise Trouble(f"{why}, {so}") from None
+        kept.whole = True
+        return kept
+
+    def _touched(self, path: str) -> bool:
+        """Did somebody change this file since the copy was made? The kernel writes down when, and no program can say otherwise."""
+        return os.lstat(path).st_ctime_ns > self.began
+
+    @staticmethod
+    def _beside(path: str) -> str:
+        """A free name next to it."""
+        stem, dot = os.path.splitext(path)
+        for n in range(1, 1000):
+            if not os.path.lexists(at := f"{stem} (second desk{f' {n}' if n > 1 else ''}){dot}"):
+                return at
+        raise Trouble("there is no free name beside that file")
+
+    @staticmethod
+    def _gone_again(at: str, was: os.stat_result, kept: Kept) -> Callable[[], None]:
+        def back() -> None:
+            try:
+                now = os.lstat(at)
+            except FileNotFoundError:
+                return
+            if (now.st_ino, now.st_size, now.st_mtime_ns) != (was.st_ino, was.st_size, was.st_mtime_ns):
+                raise Trouble(f"{os.path.basename(at)} was changed since then, so I left it")
+            if not kept.whole:                                                      # it is still in the copy
+                return os.unlink(at)
+            from .services.files import trash
+            trash(at)                                                               # not deleted: it was work
+        return back
+
+    def _put(self, c: Change, at: str, over: bool) -> os.stat_result:
+        """The file from the copy, whole or not at all. `over`: something is there, and it goes."""
+        now = os.lstat(c.behind)
+        fd, tmp = tempfile.mkstemp(prefix=".", suffix=".terp", dir=os.path.dirname(at))
+        os.close(fd)
+        try:
+            if stat.S_ISLNK(now.st_mode):
+                os.unlink(tmp)
+                os.symlink(os.readlink(c.behind), tmp)
+            else:
+                with open(os.open(c.behind, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC), "rb") as f, open(tmp, "wb") as g:
+                    shutil.copyfileobj(f, g, 1 << 20)
+                    for name in os.listxattr(f.fileno()):
+                        if name.startswith("user.") and not name.startswith("user.overlay."):
+                            try:
+                                os.setxattr(g.fileno(), name, os.getxattr(f.fileno(), name))
+                            except OSError:
+                                pass
+                    os.fchmod(g.fileno(), now.st_mode & 0o777)
+                    g.flush()
+                    os.utime(g.fileno(), ns=(now.st_atime_ns, now.st_mtime_ns))
+                    os.fsync(g.fileno())
+            if over:
+                os.replace(tmp, at)
+            else:
+                try:
+                    os.link(tmp, at, follow_symlinks=False)                         # says no if something has that name by now. A rename would not
+                except FileExistsError:
+                    raise Trouble(f"something else is called {os.path.basename(at)} now") from None
+                except OSError:                                                     # a disk without links
+                    if os.path.lexists(at):
+                        raise Trouble(f"something else is called {os.path.basename(at)} now") from None
+                    os.rename(tmp, at)
+            return os.lstat(at)
+        finally:
+            if os.path.lexists(tmp):
+                os.unlink(tmp)
+
+    def _write(self, c: Change, kept: Kept, old: Path) -> None:
+        mode = os.lstat(c.behind).st_mode
+        if not stat.S_ISREG(mode) and not stat.S_ISLNK(mode):
+            return                                                                  # a socket or a pipe is nothing to keep
+        name = os.path.basename(c.path)
+        if not os.path.lexists(c.path):
+            os.makedirs(os.path.dirname(c.path), exist_ok=True)                     # the user may have removed the folder meanwhile
+            kept.backs.append(self._gone_again(c.path, self._put(c, c.path, False), kept))
+        elif c.kind == "new" or self._touched(c.path) or not stat.S_ISREG(os.lstat(c.path).st_mode):
+            at = self._beside(c.path)
+            kept.backs.append(self._gone_again(at, self._put(c, at, False), kept))
+            kept.notes.append(f"{name} was changed by somebody else meanwhile, so the new one is beside it, as {os.path.basename(at)}")
+        else:
+            was = str(old / f"{len(kept.backs)}")
+            try:
+                os.link(c.path, was, follow_symlinks=False)
+            except OSError:                                                         # another disk
+                shutil.copy2(c.path, was)
+            now = self._put(c, c.path, True)
+
+            def back(path=c.path) -> None:
+                at = os.lstat(path)
+                if (at.st_ino, at.st_size, at.st_mtime_ns) != (now.st_ino, now.st_size, now.st_mtime_ns):
+                    raise Trouble(f"{name} was changed since then, so I left it")
+                fd, tmp = tempfile.mkstemp(prefix=".", suffix=".terp", dir=os.path.dirname(path))
+                os.close(fd)
+                try:
+                    os.replace(was, path)
+                    os.unlink(tmp)
+                except OSError:
+                    shutil.copy2(was, tmp)
+                    os.replace(tmp, path)
+            kept.backs.append(back)
+
+    def _folder(self, c: Change, kept: Kept) -> None:
+        if os.path.isdir(c.path):
+            return
+        os.mkdir(c.path)
+        os.chmod(c.path, os.lstat(c.behind).st_mode & 0o777 | 0o700)
+
+        def back() -> None:
+            try:
+                os.rmdir(c.path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                raise Trouble(f"there is something else in {os.path.basename(c.path)} now, so I left that folder") from None
+        kept.backs.append(back)
+
+    def _move(self, c: Change, kept: Kept, old: Path) -> None:
+        name = os.path.basename(c.was)
+        if not os.path.lexists(c.was) or self._touched(c.was):                      # the one that was moved is another one now: it stays, and the copy goes to the new place
+            self._write(Change("new", c.path, size=c.size, behind=c.behind), kept, old)
+            if os.path.lexists(c.was):
+                kept.notes.append(f"{name} was changed by somebody else meanwhile, so it also stayed where it was")
+            return
+        to = c.path
+        if os.path.lexists(to) and (self._touched(to) or not stat.S_ISREG(os.lstat(to).st_mode)):
+            to = self._beside(to)
+            kept.notes.append(f"{os.path.basename(c.path)} was changed by somebody else meanwhile, so the new one is beside it, as {os.path.basename(to)}")
+        elif os.path.lexists(to):
+            from .services.files import trash
+            kept.backs.append(trash(to))
+        try:
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            os.rename(c.was, to)
+        except OSError:                                                             # to another disk
+            self._write(Change("new", to, size=c.size, behind=c.behind), kept, old)
+            self._go(Change("gone", c.was), kept)
+            return
+
+        def back() -> None:
+            if os.path.lexists(c.was):
+                raise Trouble(f"something else is called {name} now")
+            os.rename(to, c.was)
+        kept.backs.append(back)
+
+    def _mode(self, c: Change, kept: Kept) -> None:
+        if not os.path.lexists(c.path) or os.path.islink(c.path) or self._touched(c.path) and not c.folder:
+            return
+        was = stat.S_IMODE(os.lstat(c.path).st_mode)
+        os.chmod(c.path, os.lstat(c.behind).st_mode & 0o777)
+        kept.backs.append(lambda: os.chmod(c.path, was))
+
+    def _go(self, c: Change, kept: Kept) -> None:
+        """Into the trash, never deleted."""
+        if not os.path.lexists(c.path):
+            return
+        if c.folder:
+            left, new = 0, False
+            for at, below, names in os.walk(c.path):
+                for n in [*names, *(b for b in below if os.path.islink(os.path.join(at, b)))]:
+                    left += 1
+                    new = new or self._touched(os.path.join(at, n))
+            if new:
+                kept.notes.append(f"something in the folder {os.path.basename(c.path)} was changed by somebody else meanwhile, so it stayed")
+                return
+            if not left:                                                            # all that was in it has moved
+                dirs = [at for at, _, _ in os.walk(c.path, topdown=False)]
+                modes = [(d, stat.S_IMODE(os.lstat(d).st_mode)) for d in dirs]
+                for d in dirs:
+                    os.rmdir(d)
+
+                def back() -> None:
+                    for d, mode in reversed(modes):
+                        os.makedirs(d, exist_ok=True)
+                        os.chmod(d, mode)
+                kept.backs.append(back)
+                return
+        elif self._touched(c.path):
+            kept.notes.append(f"{os.path.basename(c.path)} was changed by somebody else meanwhile, so it stayed")
+            return
+        from .services.files import trash
+        kept.backs.append(trash(c.path))
 
     def drop(self) -> None:
         self._end()
-        for _, work in self.layers:                                                 # the kernel leaves a folder in there that nobody may open
-            for d in (work, f"{work}/work"):
-                try:
-                    os.chmod(d, 0o700)
-                except OSError:
-                    pass
+        _remove(self.at)
+        lock, self.lock = self.lock, -1
+        if lock >= 0:
+            os.close(lock)
 
-        def again(fn, path, _):
+
+def _remove(top: Path) -> None:
+    for d in (*top.glob("*work"), *top.glob("*work/work")):                         # the kernel leaves a folder in there that nobody may open
+        try:
+            os.chmod(d, 0o700)
+        except OSError:
+            pass
+
+    def again(fn, path, _):
+        try:
+            os.chmod(os.path.dirname(path), 0o700)
+            if not os.path.islink(path):
+                os.chmod(path, 0o700)
+            fn(path)
+        except OSError:
+            pass
+    shutil.rmtree(top, onerror=again)
+
+
+def sweep() -> None:
+    """Copies of a TerpPilot that was killed, or that the PC lost in a power cut."""
+    for d in ("/var/tmp", "/tmp"):
+        for at in Path(d).glob(f"terppilot-{os.getuid()}-*"):
             try:
-                os.chmod(os.path.dirname(path), 0o700)
-                if not os.path.islink(path):
-                    os.chmod(path, 0o700)
-                fn(path)
+                s = os.lstat(at)
+                if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid() or time.time() - s.st_ctime < 60:
+                    continue
+                fd = os.open(at, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+            except OSError:
+                continue
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)                      # nobody has it any more
+                _remove(at)
             except OSError:
                 pass
-        shutil.rmtree(self.at, onerror=again)
+            finally:
+                os.close(fd)

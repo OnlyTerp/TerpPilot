@@ -906,6 +906,13 @@ class Apps:
             raise Trouble("there is no file manager")
         return self._start(app, [folder.resolve().as_uri()], token)
 
+    def picture(self, file: Path) -> Started:
+        """Opens a picture of our own in the user's program for that."""
+        app = self.default("image/png") or next((a for a in (self.owner(0, n) for n in ("org.gnome.loupe", "org.gnome.eog", "org.kde.gwenview", "eom", "xviewer", "ristretto", "feh", "imv")) if a), None)
+        if not app:
+            raise Trouble(f"there is no program for pictures here. It is saved as {file}")
+        return self._start(app, [file.as_uri()], "")
+
     def browse(self, url: str, app: App | None = None, token: str = "") -> Started:
         """Opens an address in that browser, or in the user's. A mailto address goes to the mail program."""
         good = address(url)

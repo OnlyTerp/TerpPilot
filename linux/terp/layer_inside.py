@@ -186,13 +186,17 @@ def inside(job: dict, trial: bool) -> None:
             os.symlink(to, f"{dev}/{n}")
         os.mkdir(f"{dev}/shm", 0o1777)
         mount(dev, "/dev", flags=BIND | REC)
+    share = [(os.open(src, os.O_PATH), at) for src, at in job["share"]]         # held by hand: the next lines cover the place where they lie
     for m in job["empty"]:                                                      # nobody's sockets, pipes and scratch files
         if os.path.isdir(m) and not os.path.islink(m):
             mount("tmpfs", m, "tmpfs", NOSUID | NODEV, f"mode={'0700' if m.startswith('/run/user/') else '1777'},size=25%")
-    for src, at in job["share"]:                                                # what the inside and the outside both see
+        elif os.path.isfile(m):
+            mount("/dev/null", m, flags=BIND)
+    for src, at in share:                                                       # what the inside and the outside both see
         if not os.path.isdir(at):
             os.makedirs(at, 0o700)
-        mount(src, at, flags=BIND | REC)
+        mount(f"/proc/self/fd/{src}", at, flags=BIND | REC)
+        os.close(src)
     mount("proc", "/proc", "proc", NOSUID | NODEV | 8)                          # without this one, other programs of the user stand in it
     for what, most in job.get("limits", {}).items():
         try:
