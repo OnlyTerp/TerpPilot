@@ -57,6 +57,14 @@ for sentence in ("scale this by 2", "export selection for Roblox"):
         assert len(seen) == count
     else:
         raise AssertionError("planned an edit to his source or another destination")
+host.order = "Select the Lantern in Blender, make it 3 meters tall, actually 2 meters tall. Export it for Roblox Studio as one glTF file."
+count = len(seen)
+try:
+    addon.serve(dict(do="blender", words="select Lantern"), window)
+except RuntimeError:
+    assert len(seen) == count
+else:
+    raise AssertionError("a game export cannot start by changing the selection")
 assert ask("export this as an FBX for Unity")["format"] == "fbx"
 assert ask("Export a blue copy 1.5 meters tall as GLB in Props") == dict(action="gamecopy", color="blue", value=1.5, folder="Props")
 assert addon.way_back({"do": "blender"}) is None

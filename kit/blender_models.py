@@ -93,7 +93,7 @@ def package(path, names, clips, limit, rig_name):
 
 def export(ctx, cmd, helper):
     require = helper.require
-    helper.exact(cmd, 'action target axis value kit atlas clip forward', 'Selected model')
+    helper.exact(cmd, 'action target axis value kit atlas clip forward expected', 'Selected model')
     require(cmd['target'] in ('roblox', 'godot') and cmd['axis'] in ('height', 'width', 'depth', 'longest')
             and cmd['forward'] in ('-Y', '+Y') and isinstance(cmd['clip'], str) and type(cmd['value']) in (int, float)
             and 0 <= cmd['value'] <= 10000 and type(cmd['kit']) is bool and type(cmd['atlas']) is bool, 'Choose one model size and destination.')
@@ -114,6 +114,9 @@ def export(ctx, cmd, helper):
     if rig:
         title = os.path.commonprefix([o.name for o in sources]).rstrip(' _-.') or rig.name
         title = ''.join(c if c.isalnum() or c in '_-' else '-' for c in title)[:40]
+    if expected := cmd.get('expected'):
+        require(title.casefold() == expected.replace(' ', '-').casefold() and (rig or len(sources) == 1),
+                'Select only the named model in Blender first. I did not change the selection.')
     folder = helper.exports()
     with tempfile.TemporaryDirectory(dir=folder) as temp, helper.studio(ctx) as stage:
         stage.unit_settings.scale_length = 1

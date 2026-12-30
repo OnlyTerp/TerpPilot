@@ -492,7 +492,7 @@ class Parts:
         if bool(walk) != bool(re.search(r"(?i)\bW\b", order)):
             raise Trouble("Name one clip to play on W")
         if kit:
-            counts = re.sub(r"(?i)\b(?:one|1) kit\b|\b\d+(?:\.\d+)?\s*(?:met(?:re|er)s?|cm|m|studs?)\b", "", order)
+            counts = re.sub(r"(?i)\b(?:one|1) kit\b|\beach one\b|\b\d+(?:\.\d+)?\s*(?:met(?:re|er)s?|cm|m|studs?)\b", "", order)
             if (type(s.get("count")) is not int or not 1 <= s["count"] <= 128
                     or said_numbers(counts) != {s["count"]} or solid or walk):
                 raise Trouble("Give the number of static kit pieces to place")

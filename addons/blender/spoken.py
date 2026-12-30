@@ -139,8 +139,9 @@ def selection_copy(order, words):
         return
     target = m[1].lower()
     t = numbers(order.casefold().replace('’', "'"))
+    named = re.search(r'\b(?:select|pick) (?:the )?([\w. -]{1,60}?) in blender\b', t)
     if (set(re.findall(r'\b(?:roblox|godot)\b', t)) != {target}
-            or not re.search(r'\b(?:export|selected|selection|model|mesh|kit)\b', t)
+            or not (named or re.search(r'\b(?:export|selected|selection|model|mesh|kit)\b', t))
             or not re.search(r'\b(?:export|put|place|drop|bring|import|move|send|take|add|get|into|in my|in the)\b', t)
             or re.search(r'\b(?:how do|how can|should i|what if|can i|would i|why|whether|explain)\b', t)):
         raise RuntimeError('Say which game you want this selection exported for.')
@@ -165,7 +166,10 @@ def selection_copy(order, words):
         clips = re.findall(r'(?i)\b(?:clip|animation)(?: name| named| called)?\s+["\']?(?!on\b|when\b|while\b|to\b)([\w-]+)', order)
     if not clips and re.search(r'\bwalk(?:ing)?\b', t) and re.search(r'\bw\b', t):
         clips = ['Walk']
-    return dict(action='gamecopy', target=target, axis=axis, value=value,
+    # Explicit "select X" is never permission for a preparatory edit.
+    # Check that X is already selected, or stop before publishing.
+    expected = named[1] if named and not re.search(r'\bselected\b', named[1]) else ''
+    return dict(action='gamecopy', target=target, axis=axis, value=value, expected=expected,
                 kit=bool(re.search(r'\bkit\b', t)), atlas=bool(re.search(r'\b(?:atlas|texture sheet|material sheet)\b', t)),
                 clip=clips[-1] if clips else '', forward='+Y' if re.search(r'\+y\b', t) else '-Y')
 

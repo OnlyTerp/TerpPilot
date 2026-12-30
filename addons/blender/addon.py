@@ -61,7 +61,7 @@ class Addon:
             order, all_ = first, ' '.join([*earlier, first])           # what he said before counts where he points back to it or answers a question, and then his last word stands last
             words = str(step.get('words') or '')
             command = selection_copy(order, order) or selection_copy(order, words)
-            if not command and re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:selected|selection)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order) and not copy_request(order):
+            if not command and re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:select|selected|selection|pick)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order) and not copy_request(order):
                 raise RuntimeError('Use export selection for Godot or Roblox. Do not edit the source.')
             command = command or parse(order) or job(order)
             if not command and reserved(order) and not copy_request(order):

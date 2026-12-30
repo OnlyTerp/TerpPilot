@@ -155,6 +155,11 @@ class GameModel(Case):
             with self.subTest(count=count, beside=beside), self.assertRaises(Trouble):
                 eng.model_options(None, dict(step, kit=True, count=count, beside=beside), look)
 
+    def test_each_one_refers_to_a_piece_not_the_count(self):
+        eng, step, look = self.export("Put this Blender kit of ten trees into Godot, each one 3 meters tall.")
+        eng.ask = lambda e, act: {"source": ""}
+        self.assertTrue(eng.model_options(None, dict(step, kit=True, count=10), look)["model"]["kit"])
+
     def test_no_invented_destination_or_selection(self):
         for order in ("Move the camera in Godot", "Don't export this from Blender for Godot", "How do I export this selection for Godot?"):
             with self.subTest(order=order), self.assertRaises(RuntimeError):
