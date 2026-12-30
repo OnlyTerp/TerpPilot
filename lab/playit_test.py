@@ -5,7 +5,7 @@
 The brain here is one that refuses everything: whatever is played or pressed was played or pressed by code."""
 import contextlib, io, sys, time
 import injection_test as I
-import deck, pilot, playit, reflex, tongue, tunes, undo
+import deck, onhand, pilot, playit, reflex, tongue, tunes, undo
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 good = []
@@ -185,6 +185,10 @@ def pages():
         r = rig(menu(), said, steps=[dict(do="fail", say="I can't open that.")]); check(f"pressed although it was refused: {said!r}", any("tap" == x or want in x for x in r.did) and r.reply["status"] == "done", (r.did, r.reply))
     for said in ("click read more", "press send", "buy it now", "click buy now", "press delete all", "click publish", "press allow notifications", "open sign in", "click the refund link", "open the storm story and send it", "don't open the storm story", "how do I open the storm story?"):
         r = rig(menu(), said, steps=[dict(do="fail", say="I can't do that.")]); check(f"left alone: {said!r}", not r.did, r.did)
+    folder = Fake(rows={n: dict(id=n, role="ListItem", label=x, value="", enabled=True) for n, x in enumerate(("invoice-acme", "invoice-bolt"), 1)}, app="explorer.exe")
+    try: got = onhand.hit("Open the invoice.", folder)
+    except AttributeError as e: got = e
+    check("a program's own window is no page: his brain's question comes through", got is None, got)
     r = rig(menu(), "open the storm story", steps=[dict(do="answer", say="It is open already.")]); check("open already", not r.did, r.did)
     blind = False
 
@@ -231,6 +235,7 @@ def finds():
     """"Can you find me a good song by them on YouTube?": words alone are no answer."""
     global blind
     P = playit.Playit(None); news = lambda: Page(dict(role="Text", label="Storm at the coast"), url="https://news.example/", title="News"); win = Fake(tap=1, url="https://news.example/", title="News", app="chrome.exe", at=dict(window_id=1)); tube = Fake(**{**vars(win), "url": TUBE, "title": "YouTube"})
+    tubes = lambda: Page(*film("eeeeeeeeeee", "Knots for beginners 5 minutes", "Ropes"), url=TUBE, title="YouTube - Google Chrome")
     offers = lambda r: "Shall I play it?" in r.reply["say"] and r.reply["status"] == "ask" and "results?search_query" in r.window.url and not played(r)
     for t in ("Can you find me a good song by Mira Vale on YouTube?", "find me something good by Mira Vale on YouTube", "Find a fire-ass track by Mira Vale", "pull up a nice song by Mira Vale", "find me some music by Mira Vale", "okay, find me a song from Mira Vale on YouTube please"):
         r = rig(news(), t); check(f"clear words need no brain: {t!r}", offers(r) and not r.asked_brain and "mira%20vale" in r.did[0].casefold(), (r.did, r.reply))
@@ -247,6 +252,13 @@ def finds():
     r = rig(news(), "Can you find me a fire acid song on YouTube?", steps=[dict(do="ask", say="Did you mean a Mira Vale song or an acid house track?")]); check("it only asked back: his own words are searched for", "acid%20song" in str(r.did).casefold() and r.reply["status"] in ("ask", "fail"), (r.did, r.reply))
     r = rig(news(), "find me a paper lanterns song on YouTube", steps=[dict(do="ask", say="Did you mean a Mira Vale song or a slow one?")]); check("and what came is offered", offers(r) and "Paper Lanterns" in r.reply["say"], (r.did, r.reply))
     r = rig(news(), "find me a good song on YouTube", steps=[dict(do="ask", say="What kind of music do you like?")]); check("nothing to search for in his words: the question stays", not r.did and r.reply["say"].startswith("What kind"), (r.did, r.reply))
+    global FOUND
+    whole, head = playit.Playit.all, [link("YouTube Home", TUBE), link("Mix", TUBE + "watch?v=mmmmmmmmmmm&list=RDEMabc&start_radio=1"), dict(role="Text", label="Mira Vale \u00b7 Artist")]
+    try:                                        # a search for a band: its picture fills the screen, and the songs begin below it
+        FOUND, playit.Playit.all = head, staticmethod(lambda page: Page(*RESULTS).rows.values() if page.url.startswith(TUBE + "results") else [])
+        for t in ("find me a good Mira Vale song and play it", "play Paper Lanterns by Mira Vale on YouTube"): r = rig(tubes(), t); check(f"the songs begin further down: {t!r}", played(r) == "aaaaaaaaaaa", (r.did, r.reply))
+        r = rig(news(), "find me a good song by Mira Vale on YouTube"); check("found further down, and offered", offers(r) and "Paper Lanterns" in r.reply["say"], (r.did, r.reply))
+    finally: FOUND, playit.Playit.all = RESULTS, whole
     for t in ("find me the lyrics of a song by Mira Vale", "find the name of this song", "find me my song files", "find something by Sam", "find me a song by Mira Vale and send it to Sam", "find me a good restaurant", "find the invoice from Sam", "what is a good song by Mira Vale?", "don't find me a song by Mira Vale", "find a song by Mira Vale later", "find me a song by Mira Vale on my computer", "get rid of the song by Mira Vale", "find me a song by Mira Vale that fits this page"):
         check(f"no such search: {t!r}", not (P.quick(t, win) or {}).get("seek"), P.quick(t, win))
         r = rig(news(), t, steps=[dict(do="answer", say=say)]); check(f"nor by the net: {t!r}", not r.did, (r.did, r.reply))

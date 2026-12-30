@@ -154,6 +154,12 @@ def edges():
     r = a.says("the coin from yesterday"); check("three coins: he is asked which, the last one first", r["say"] == "Which one: Popcat (X), Moodeng (X) or Bonkler (X)?" and not a.went, r)
     a.says("Moodeng"); check("and his answer opens it", [u for u, _ in a.went] == [COIN % "AAA1"], a.went)
     for said in ("the news from yesterday", "the meeting from yesterday", "what did I miss yesterday", "the file I downloaded yesterday"): a.clear(); a.says(said); check(f"no page of his: {said}", not a.went, a.went)
+    for n, (said, url, other) in enumerate((("the pull request from yesterday", "https://github.com/a/game/pull/41", "https://github.com/a/game/issues/7"), ("open the PR from yesterday", "https://github.com/a/game/pull/41/files", "https://github.com/a/game"), ("go back to the issue I was looking at yesterday", "https://github.com/a/game/issues/7", "https://github.com/a/game/pull/41"),
+                                            ("the ticket from yesterday", "https://linear.app/acme/issue/GAM-12/jump-feels-late", "https://linear.app/acme/inbox"), ("show me the repo from yesterday", "https://github.com/a/game", "https://github.com/notifications"), ("the sheet from yesterday", "https://docs.google.com/spreadsheets/d/1AbC/edit", "https://docs.google.com/document/d/1AbC/edit"))):
+        a = fresh(f"work{n}"); a.ago = 1
+        for u in (url, other): a.page = window(u, "Something"); a.says("what is this")
+        a.ago, a.page = 0, window(); a = Life(a.data); a.says(said); check(f"at work: {said}", [u for u, _ in a.went] == [url], a.went)
+    a = fresh("trello", "My board is on Trello"); a.says("open my board"); check("open my board, and Trello is no app here", a.went or a.opened, (a.went, a.opened, a.l.brain.asked[:1]))
     a = fresh("kim"); a.says("message Kim happy birthday"); a.says("never mind"); r = a.says("message Kim happy birthday"); check("asked once and no more", r["status"] == "done" and a.l.brain.asked, r)
     check("nothing is noted without an answer", not notes_of(a), notes_of(a))
     a = fresh("kim2"); a.says("text my mom that I am late"); a.says("on WhatsApp please"); check("the request goes on by itself with his answer in it", "text my mom on WhatsApp that I am late" in "\n".join(a.l.brain.asked) and notes_of(a) == ["My mom is on WhatsApp"], (a.l.brain.asked[:1], notes_of(a)))
