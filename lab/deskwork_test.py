@@ -44,6 +44,7 @@ class Desk(unittest.TestCase):
                 ('winword.exe', 'Close the document I have open right now.', 'office close'),
                 ('explorer.exe', "Start Visual Studio Code in the directory I'm looking at.", 'folder'),
                 ('notepad.exe', 'Condense what you just wrote into a two-sentence version.', 2),
+                ('notepad.exe', 'Trim what you just wrote to two sentences.', 2),
                 ('notepad.exe', 'I only need two sentences instead of that long version.', 2),
                 ('browser', 'Copy the first example then paste it', None),
                 ('code.exe', 'Save changes to a different file', None),
