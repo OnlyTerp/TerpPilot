@@ -1290,6 +1290,8 @@ over = ["(приключи|спри) теста", "стига въпроси", "
 
 # what the bar says in the first minutes
 [bg.bar]
+"Connect ChatGPT or Claude" = "Свържи ChatGPT или Claude"
+"For longer tasks, now or later" = "За по-дълги задачи, сега или по-късно"
 "Call disconnected" = "Разговорът прекъсна"
 "Connected again" = "Отново свързан"
 "Please repeat anything I missed" = "Повтори, ако съм пропуснал нещо"

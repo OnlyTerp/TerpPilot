@@ -1133,6 +1133,8 @@ over = ["(τέλειωσε|σταμάτα) (το τεστ|το κουίζ)", "ό
 
 # what the bar says in the first minutes
 [el.bar]
+"Connect ChatGPT or Claude" = "Σύνδεσε το ChatGPT ή το Claude"
+"For longer tasks, now or later" = "Για πιο μεγάλες εργασίες, τώρα ή αργότερα"
 "Call disconnected" = "Η κλήση αποσυνδέθηκε"
 "Connected again" = "Συνδέθηκε ξανά"
 "Please repeat anything I missed" = "Επανάλαβε ό,τι έχασα"

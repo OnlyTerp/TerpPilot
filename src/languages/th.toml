@@ -1168,6 +1168,8 @@ over = ["(จบ|หยุด)แบบทดสอบ", "ไม่เอาค�
 
 # what the bar says in the first minutes
 [th.bar]
+"Connect ChatGPT or Claude" = "เชื่อมต่อ ChatGPT หรือ Claude"
+"For longer tasks, now or later" = "สำหรับงานที่ยาวขึ้น ตอนนี้หรือทีหลังก็ได้"
 "Call disconnected" = "สายหลุด"
 "Connected again" = "เชื่อมต่ออีกครั้งแล้ว"
 "Please repeat anything I missed" = "ช่วยพูดสิ่งที่ฉันพลาดไปอีกครั้ง"

@@ -69,6 +69,7 @@ repo.heard(LONG * 5, 10)
 check("a whole minute of talking costs less than half a second", time.perf_counter() - start < .6, time.perf_counter() - start)
 
 # ---- 3. what may not get lost ------------------------------------------------------------
+check("change sixty to ninety", ramble.edit("Allow 60 calls per minute.", "change sixty to ninety") in (None, "Allow 90 calls per minute.") and ramble.edits("Allow 60 calls per minute.", "change sixty to ninety"))
 check("a number that is gone is noticed", ramble.lost("raise it to 60 and keep 8 workers", "Raise it to 60.") == ["8"])
 check("one that he corrected is not", not ramble.lost("make it 100, no sorry, 60 per minute", "Make it 60 per minute."))
 check("a don't that is gone is noticed", ramble.lost("fix the header but don't touch the tests", "Fix the header.") != [])
@@ -88,7 +89,7 @@ for said, want in (("no, drop the second one", "Three things for the shop:\n1. T
                    ("forget number two", None), ("take out the last point please", "Three things for the shop:\n1. The buy button needs a sound.\n2. Show how many coins I have.\nDon't touch the tests."),
                    ("drop the one about the coins", None), ("put the third one first", "Three things for the shop:\n1. The close button is behind the title on phones.\n2. The buy button needs a sound.\n3. Show how many coins I have.\nDon't touch the tests."),
                    ("also say do not touch the shop file", LIST + "\nDo not touch the shop file."), ("Also say, do not touch the shop file.", LIST + "\nDo not touch the shop file."), ("take out the part about the coins", None), ("And also don't touch the cart slice.", LIST + "\nDon't touch the cart slice."), ("and also tell it not to push anything", LIST + "\nDo not push anything."), ("Oh, and tell it to run the linter.", LIST + "\nRun the linter."),
-                   ("change coins to gems", LIST.replace("coins", "gems")), ("just send what I said", "RAW")):
+                   ("change coins to gems", LIST.replace("coins", "gems")), ("also say run the linter", LIST + "\nRun the linter."), ("just send what I said", "RAW")):
     got = ramble.edit(LIST, said, "RAW")
     check(f"change: {said}", got == (want or "Three things for the shop:\n1. The buy button needs a sound.\n2. The close button is behind the title on phones.\nDon't touch the tests."), got)
 for said in ("drop the seventh one", "make it shorter", "change it to something nicer", "drop the one about the button"):

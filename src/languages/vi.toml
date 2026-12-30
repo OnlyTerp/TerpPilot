@@ -1089,6 +1089,8 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 
 # what the bar says in the first minutes
 [vi.bar]
+"Connect ChatGPT or Claude" = "Kết nối ChatGPT hoặc Claude"
+"For longer tasks, now or later" = "Cho việc dài hơn, bây giờ hoặc sau này"
 "Call disconnected" = "Cuộc gọi bị ngắt"
 "Connected again" = "Đã kết nối lại"
 "Please repeat anything I missed" = "Hãy nhắc lại điều tôi bỏ lỡ"

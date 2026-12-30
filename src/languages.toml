@@ -5729,6 +5729,8 @@ every = ["ogni {d}", "tutti i {d}"]
 # What it suggests, its first hello and "what can you do?" are in hello. A line of the first minutes without a translation fails lab/tongue_test.py. The bar is 380 points wide and has two lines, so keep them short.
 
 [es.bar]
+"Connect ChatGPT or Claude" = "Conecta ChatGPT o Claude"
+"For longer tasks, now or later" = "Para tareas más largas, ahora o luego"
 "Call disconnected" = "Llamada desconectada"
 "Connected again" = "Conectado de nuevo"
 "Please repeat anything I missed" = "Repite lo que me haya perdido"
@@ -5900,6 +5902,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
+"Connect ChatGPT or Claude" = "ChatGPT oder Claude verbinden"
+"For longer tasks, now or later" = "Für längere Aufgaben, jetzt oder später"
 "Call disconnected" = "Anruf getrennt"
 "Connected again" = "Wieder verbunden"
 "Please repeat anything I missed" = "Bitte wiederhole, was ich verpasst habe"
@@ -6063,6 +6067,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Noch einmal"
 
 [fr.bar]
+"Connect ChatGPT or Claude" = "Connecte ChatGPT ou Claude"
+"For longer tasks, now or later" = "Pour des tâches plus longues, maintenant ou plus tard"
 "Call disconnected" = "Appel déconnecté"
 "Connected again" = "De nouveau connecté"
 "Please repeat anything I missed" = "Répète ce que j'ai manqué, s'il te plaît"
@@ -6226,6 +6232,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Réessayer"
 
 [pt.bar]
+"Connect ChatGPT or Claude" = "Conecte o ChatGPT ou o Claude"
+"For longer tasks, now or later" = "Para tarefas mais longas, agora ou depois"
 "Call disconnected" = "Chamada desligada"
 "Connected again" = "Ligado de novo"
 "Please repeat anything I missed" = "Repita o que eu tiver perdido"
@@ -6389,6 +6397,8 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Tentar de novo"
 
 [it.bar]
+"Connect ChatGPT or Claude" = "Collega ChatGPT o Claude"
+"For longer tasks, now or later" = "Per compiti più lunghi, ora o più tardi"
 "Call disconnected" = "Chiamata interrotta"
 "Connected again" = "Di nuovo connesso"
 "Please repeat anything I missed" = "Ripeti quello che mi sono perso"

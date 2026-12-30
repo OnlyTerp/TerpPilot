@@ -1084,6 +1084,8 @@ over = ["stop (de toets|de quiz)", "geen vragen meer", "genoeg vragen"]
 
 # what the bar says in the first minutes
 [nl.bar]
+"Connect ChatGPT or Claude" = "Verbind ChatGPT of Claude"
+"For longer tasks, now or later" = "Voor langere taken, nu of later"
 "Call disconnected" = "Gesprek verbroken"
 "Connected again" = "Weer verbonden"
 "Please repeat anything I missed" = "Herhaal wat ik gemist heb"

@@ -1108,6 +1108,8 @@ over = ["(lopeta|päätä) (koe|testi|visa)", "ei enää kysymyksiä"]
 
 # what the bar says in the first minutes
 [fi.bar]
+"Connect ChatGPT or Claude" = "Yhdistä ChatGPT tai Claude"
+"For longer tasks, now or later" = "Pidempiä tehtäviä varten, nyt tai myöhemmin"
 "Call disconnected" = "Puhelu katkesi"
 "Connected again" = "Yhteys palasi"
 "Please repeat anything I missed" = "Toista, mitä minulta jäi kuulematta"

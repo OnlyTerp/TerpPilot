@@ -1102,6 +1102,8 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 
 # what the bar says in the first minutes
 [id.bar]
+"Connect ChatGPT or Claude" = "Hubungkan ChatGPT atau Claude"
+"For longer tasks, now or later" = "Untuk tugas yang lebih panjang, sekarang atau nanti"
 "Call disconnected" = "Panggilan terputus"
 "Connected again" = "Tersambung lagi"
 "Please repeat anything I missed" = "Tolong ulangi yang terlewat olehku"

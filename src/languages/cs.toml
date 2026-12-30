@@ -1124,6 +1124,8 @@ over = ["skonči (test|kvíz)", "konec (testu|kvízu)", "už žádné otázky", 
 
 # what the bar says in the first minutes
 [cs.bar]
+"Connect ChatGPT or Claude" = "Připoj ChatGPT nebo Claude"
+"For longer tasks, now or later" = "Pro delší úkoly, teď nebo později"
 "Call disconnected" = "Hovor se odpojil"
 "Connected again" = "Znovu připojeno"
 "Please repeat anything I missed" = "Zopakuj prosím, co mi uniklo"

@@ -1216,6 +1216,8 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 
 # what the bar says in the first minutes
 [ro.bar]
+"Connect ChatGPT or Claude" = "Conectează ChatGPT sau Claude"
+"For longer tasks, now or later" = "Pentru sarcini mai lungi, acum sau mai târziu"
 "Call disconnected" = "Apel deconectat"
 "Connected again" = "Conectat din nou"
 "Please repeat anything I missed" = "Repetă ce am pierdut"

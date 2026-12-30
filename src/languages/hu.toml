@@ -1157,6 +1157,8 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 
 # what the bar says in the first minutes
 [hu.bar]
+"Connect ChatGPT or Claude" = "Kösd össze a ChatGPT-vel vagy a Claude-dal"
+"For longer tasks, now or later" = "Hosszabb feladatokhoz, most vagy később"
 "Call disconnected" = "A hívás megszakadt"
 "Connected again" = "Újra kapcsolódva"
 "Please repeat anything I missed" = "Ismételd meg, amiről lemaradtam"
