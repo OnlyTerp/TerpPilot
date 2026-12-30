@@ -349,7 +349,7 @@ class SearchScope(unittest.TestCase):
                 self.out.clear()
                 self.job.services[channel] = lambda s, w: self.out.append(s["do"]) or "drafted"
                 self.assertEqual(self.request(goal, [dict(do="ask", say=question)]), "ask")
-                self.request(answer, [dict(do=channel, act="write", text="Draft"), dict(do="answer", say="Ready.")])
+                self.request(answer, [dict(do=channel, act="write" if channel == "mail" else "send", text="Draft"), dict(do="answer", say="Ready.")])
                 self.assertEqual(self.out, [channel])
 
     def test_site_search_stays_on_the_site(self):
