@@ -6,6 +6,8 @@ Ask it any time: **"What leaves this PC?"** and **"What do you have on me?"**
 
 ## What goes where
 
+**Think ahead while I speak** lets the AI see unfinished requests, including words you take back. It starts on only when the live voice and planner both use OpenAI or speech and planning stay on this PC.
+
 | | Everything local | Local brain, ChatGPT voice | Claude, local voice | Claude, ChatGPT voice (the default) | API key, local voice |
 |---|---|---|---|---|---|
 | Your microphone, during a call, except while you dictate and after "hold on a second" | stays | OpenAI | stays | OpenAI | stays |

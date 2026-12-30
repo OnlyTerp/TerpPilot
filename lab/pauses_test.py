@@ -35,9 +35,11 @@ class Brain:
 
 
 class Call:
-    def __init__(c, halves, kind="chatgpt", think=.9, steps=1, pace=.4, ears=True, do="click"):
+    def __init__(c, halves, kind="chatgpt", think=.9, steps=1, pace=.4, ears=True, do="click", ahead=True):
         c.do = do; c.halves, c.think, c.steps, c.pace, c.did, c.kind, c.log = halves, think, steps, pace, [], kind, []
         s = c.s = app.Session.__new__(app.Session)
+        if ahead is not None:           # the timing tests exercise early planning; privacy_cases uses the real policy
+            s.think_ahead = lambda: ahead
         s.odd, s.ringing = {}, False
         c.terppilot = pilot.TerpPilot(Fake(call=lambda *a, **k: dict(ok=True, data={}, image=None)), Brain(c), lambda *a: False)
         c.terppilot.act = lambda step, w, *_: (c.terppilot.check(), c.did.append((c.now(), step["id"], c.terppilot.goal)), c.terppilot.steps.append(dict(step, ms=1)))
@@ -87,6 +89,49 @@ ids = lambda c: [i for _, i, _ in c.did]
 
 def one_request(kind, gap, turns, halves, **more):
     c = Call(halves, kind, **more).play(gap, turns=turns); check(f"{kind}{', passed on in two' if turns else ''}, {gap} s: {halves[0][:18]} | {halves[1][:18]}", ids(c) == [2] and c.s.jobs.empty() and words.clean(c.did[0][2]) == words.clean(" ".join(halves)), (c.did, c.log))
+
+
+def privacy_cases():
+    """Count calls at the model boundary, including any empty prompt with a draft picture."""
+    old = app.parts.NOW
+    try:
+        for kind, use, choice, route, allowed in [
+            ("chatgpt", "chatgpt", None, "normal", True), ("chatgpt", "claude", None, "normal", False),
+            ("local", "claude", None, "normal", False), ("local", "local", None, "normal", True),
+            ("local", "claude", True, "normal", True), ("chatgpt", "chatgpt", False, "normal", False),
+            ("chatgpt", "claude", None, "split", False), ("local", "claude", None, "shortcut", False),
+        ]:
+            setup = dict(voice=dict(use=kind), brain=dict(use=use, model="test"))
+            if choice is not None:
+                setup["privacy"] = dict(think_ahead=choice)
+            app.parts.NOW = app.parts.read(said=setup)
+            halves = ("Click Add.", "in the other window.") if route == "shortcut" else ("Set the item to coffee.", "with cream.")
+            c = Call(halves, kind, think=.55, pace=.02, do="set", ahead=None)
+            asked, brain = [], c.terppilot.brain
+            send = brain.ask
+            def ask(prompt, feed, picture=None):
+                asked.append((c.now(), c.terppilot.goal, picture is not None))
+                return send(prompt, feed, picture)
+            brain.ask = ask
+            if not allowed and kind == "local":
+                brain.reads_ahead = True
+                c.s.rests()
+                c.s.begins()
+            c.play(.72, long=.6, turns=route == "split")
+            early = [t for t, _, _ in asked if t < c.end]
+            complete = [words.clean(goal) == words.clean(" ".join(halves)) for _, goal, _ in asked]
+            check(f"{kind} -> {use}, choice={choice}, {route}: {len(early)} calls before last word",
+                  bool(early) == allowed and any(complete) and (allowed or all(complete)), (asked, c.log))
+        app.parts.NOW = app.parts.read(said={})  # the live voice and the default planner are different companies
+        c = Call(("Set the item to coffee.", "with cream."), ahead=None)
+        s = c.s
+        h = s.going = app.Head(c.halves[0])
+        h.begun, h.ended = True, time.perf_counter() - 1.5
+        added = s.adds(c.halves[1], h.ended + .7, h.ended + 1.24)
+        check("a reread for work in progress still waits for the rest", added and s.unfinished(h))
+        s.state = "over"
+    finally:
+        app.parts.NOW = old
 
 
 def pauses():
@@ -309,6 +354,8 @@ def promises():
 
 if __name__ == "__main__":
     parts = [rule, promises, fast_steps, nothing_on_half, free_at_once, read_as_one, softly, his_own_pauses, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
+    if not sys.argv[1:] or "privacy_cases" in sys.argv[1:]:
+        privacy_cases()
     todo = [f for f in parts if not sys.argv[1:] or f.__name__ in sys.argv[1:]]
     for f in (promises, pauses):            # the first one speaks other languages, and there is one for the whole program
         if f in todo: f(); todo.remove(f)

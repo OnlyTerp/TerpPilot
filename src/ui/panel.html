@@ -375,7 +375,8 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
  if(P.wrong)out.append(P.wrong);
  group('Sound',set_('Silent','No microphone and no sound, until you switch this off. What would ring or speak is on the bar.','Press '+(writeKey||'the keyboard on the bar')+' and type. Alarms show too, but cannot wake you. "Be silent from now on" and "talk to me again" do the same.',flip('Silent',!!set.silent,on=>{set.silent=on;if(on)stopSample();send({t:'set',silent:on});draw()})),
   also(set_('Audio output','Choose speakers or headphones for TerpPilot only. If they disconnect, replies and rings stay quiet until they return.','',null,speakers(),el('p','no')),'sound playback headset device'));
- group('What it runs on',P.brain,P.thinker,P.voice,P.ears,tongue());
+ group('What it runs on',P.brain,P.thinker,P.voice,P.ears,
+  C&&C.ahead_title&&also(set_(C.ahead_title,C.ahead_hint,'',flip(C.ahead_title,C.think_ahead,on=>send({t:'choose',do:'use',what:'privacy',id:'think_ahead',on}))),'privacy think ahead while I speak'),tongue());
  const say=el('input');say.id='own-phrase';say.value=set.phrase||'';say.maxLength=40;say.spellcheck=false;say.setAttribute('aria-label','Your start phrase');say.onchange=()=>send({t:'set',phrase:say.value});
  group('Keys',!set.silent&&set_('Start and end a call','Works in any app, games included.','',shortcut('callkey','Change the key for calls',keyName),keyIssue('callkey')),
   !set.silent&&set_('Hold to talk','Hold '+(!keyName||/^Taken/.test(keyName)?'the call key':keyName)+', speak, let go. You are heard only while it is down.','A tap still starts and ends a call.',sw('Hold to talk','talk',!!set.talk)),

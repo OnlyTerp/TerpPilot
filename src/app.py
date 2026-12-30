@@ -2149,19 +2149,27 @@ class Session:
             text = data["text"] if new[:len(had)] == had else box["text"] if had[-len(new):] == new else f"{box['text'].rstrip(' .')} {data['text']}"
             box.update(data, text=text)
             return True
-        if words.is_stop(data["text"]) or not self.may_go_on():
+        def waiting():
+            if self.may_go_on():
+                return True
+            # A service can finish its first turn while the microphone is
+            # already hearing the rest. Join its handoffs before planning.
+            text, ended = self.piece
+            return text and not self.think_ahead() and (self.ears.talking and not self.far() or self.quiet_left(text, ended))
+
+        if words.is_stop(data["text"]) or not waiting():
             return False
         self.put_by = box = dict(data, epoch=self.epoch)
 
         def later():
             end = time.perf_counter() + 30
-            while self.may_go_on() and self.put_by is box and box["epoch"] == self.epoch and time.perf_counter() < end:
+            while self.put_by is box and box["epoch"] == self.epoch and waiting() and time.perf_counter() < end:
                 time.sleep(.03)
             with self.lane:
                 if self.put_by is not box:
                     return
                 self.put_by = None
-                if box["epoch"] != self.epoch or self.state != "live":
+                if box["epoch"] != self.epoch or self.state != "live" or waiting():
                     return                      # he said stop meanwhile
                 if self.trying:
                     self.held_over = box
@@ -2587,7 +2595,10 @@ class Session:
                     # The first half is still queued. Give the joined question its own quiet interval.
                     self.head.until = max(self.head.until, time.perf_counter() + max(2.5, rest_of(text) + .5) + words.extra())
                 if self.owed:                   # a longer order: a little more quiet first, he may still be thinking
-                    t = threading.Timer(rest_of(text) or (1.3 if advice else 1.1 if words.lacks(text) else .45) + words.extra(), self.whole, (text, ended, self.epoch))
+                    wait = rest_of(text) or (1.3 if advice else 1.1 if words.lacks(text) else .45) + words.extra()
+                    if not agent_turn and not self.think_ahead():
+                        wait = max(wait, self.quiet_left(text, ended))
+                    t = threading.Timer(wait, self.whole, (text, ended, self.epoch))
                     t.daemon = True
                     t.start()
                 return
@@ -2611,8 +2622,19 @@ class Session:
                     and self.jobs.empty() and ended >= self.covered and self.place(text)[1] is not None):
                 self.tries(text, ended)
 
+    def think_ahead(self):
+        """Use the actual voice and planner, including temporary replacements."""
+        return parts.think_ahead(spare.setup("brain") or parts.now(), "local" if self.alone else self.voice.kind)
+
+    def quiet_left(self, text, ended, ready=0.0):
+        """Sending unfinished words away is just as irreversible as pressing Send."""
+        quiet = max(1.1, words.rest(text, self.habit.rest(), ready))
+        return max(0.0, ended + quiet + words.extra() - time.perf_counter())
+
     def ahead(self, text, ended, *, preview=False):
         """The voice service needs a second to pass his words on, or to answer them itself. The brain reads them meanwhile. Nothing at all is done until it is clear whose they are."""
+        if not self.think_ahead():
+            return self.no_head()
         now = time.perf_counter()
         until = now + max(2.5, rest_of(text) + .5) + words.extra()
         if self.head and self.head.more(text):
@@ -2780,6 +2802,9 @@ class Session:
                 head.disputed = True
             self.append_words(head, text)
             head.ended, head.hold, head.again = ended, ended + rest_of(text), (0.0, 0.0)
+            if not self.think_ahead():
+                # A correction to work in progress can be a fragment too.
+                head.hold = max(head.hold, time.perf_counter() + self.quiet_left(text, ended))
             self.handed, self.kept, self.owed, self.piece, self.asked = words.clean(f"{head.text} {head.added}"), "", 0.0, ("", 0.0), (ended, time.perf_counter())
             self.log("added", text=text)
             return True
@@ -2840,7 +2865,7 @@ class Session:
                     return
                 self.no_head()          # a speculative look in another window cannot answer this turn
         if (self.state == "live" and self.mode != "hold" and not (self.playing or self.active or self.pending or self.head or self.piece[0]) and self.jobs.empty()
-                and getattr(self.terppilot.brain, "reads_ahead", False)):
+                and getattr(self.terppilot.brain, "reads_ahead", False) and self.think_ahead()):
             self.head = Head("")
             self.jobs.put((self.epoch, "", self.recent[-8:], self.head))
 
@@ -2848,7 +2873,7 @@ class Session:
         """Nothing to do for a moment. A model on his own PC reads the window now, so that his next words are all it still has to read."""
         with self.lane:
             if (self.alone and self.state == "live" and self.mode != "hold" and not (self.practising or self.standing or self.active or self.pending or self.head or self.his_part()) and self.jobs.empty()
-                    and getattr(self.terppilot.brain, "reads_ahead", False)):
+                    and getattr(self.terppilot.brain, "reads_ahead", False) and self.think_ahead()):
                 self.head = Head("")
                 self.head.idle = not self.ears.talking
                 self.head.origin = self.speech_window() if self.head.idle else self.spoken_at
@@ -2858,7 +2883,7 @@ class Session:
         """It has read the window and nobody said anything, or there is something else to do. Or he has said something, and its first step is there:
         now every moment of waiting is one too many, so a whole sentence is closed after a third of a second. Until then closing it would win nothing, and he may go on.
         Gives the moment when it will be closed, if only that is still to come."""
-        if head.early and self.terppilot.has_read():
+        if head.early and self.terppilot.has_read() and self.think_ahead():
             head.early, old = False, self.stale()
             with self.lane:
                 if old and self.head is head and head.waits and not head.text:      # he opened something else since, and is still talking: that is read meanwhile, and not after his last word
@@ -3222,7 +3247,10 @@ class Session:
         quick = literal or short or wake.preference(text) is not None or addressed.candidate(self, text) or words.is_complaint(text) or words.SHUT_IT.fullmatch(text)
         if epoch != self.epoch or self.piece != (text, ended):
             return True
-        if self.head and (quick and not self.head.text or self.head.more(text)):
+        ahead = self.think_ahead()
+        if not ahead:
+            self.no_head()
+        elif self.head and (quick and not self.head.text or self.head.more(text)):
             pass                                # what needs no model waits for the end, it does not send one thinking
         elif not self.active and self.jobs.empty() and not quick:
             self.head = Head(text)              # it can think while it waits to see whether that was all of it
@@ -3234,7 +3262,12 @@ class Session:
             # "Open Calculator ... Plus": a title can extend across a breath.
             # Count time already spent recognizing it. Stop still acts above.
             wait = max(wait, ended + .75 - time.perf_counter())
-        self.later(wait + words.extra())        # at the latest: see rested()
+        wait += words.extra()
+        # A short command can miss its local shortcut and fall through to
+        # the planner. Don't commit its words to history early either.
+        if not ahead and (not quick or short):
+            wait = max(wait, self.quiet_left(text, ended))
+        self.later(wait)                        # at the latest: see rested()
         return True
 
     def as_one(self, glued, began):
@@ -3338,8 +3371,7 @@ class Session:
         if step.get("do") == "timer" and not words.promises(text):
             return 0.0                          # it is heard at once, and one word ends it again
         # A polite ending isn't a commitment either. Allow for voice detection after he resumes.
-        quiet = max(1.1, words.rest(text, self.habit.rest(), head.ready))
-        return max(0.0, ended + quiet + words.extra() - time.perf_counter())
+        return self.quiet_left(text, ended, head.ready)
 
     def went_on(self, head, step=None):
         """The brain has a step ready. Many a pause is as long as it thinks, so this is the last moment to notice that he went on: then it starts over with all of it,
@@ -3383,6 +3415,8 @@ class Session:
         """May he be in the middle of that request again?"""
         now = time.perf_counter()
         if head.drag_change and not head.added and (now < head.drag_change or self.delivering):
+            return True
+        if head.added and now < head.hold and not self.think_ahead():
             return True
         if self.alone and not head.begun:
             return self.piece[0] or self.delivering or self.ears.talking and not self.distant()       # delivering: what he added is on its way from one to the other
@@ -4117,7 +4151,7 @@ class Session:
         """A clear order, and nothing said since. The voice would pass it on a second from now; the hands start already."""
         with self.lane:
             if (self.piece != (text, ended) or self.ears.talking or epoch != self.epoch or self.state != "live" or self.pending or self.active
-                    or self.trying or self.claim or not self.jobs.empty() and not self.head or not self.owed or ended < self.covered or words.only_complaint(text)):
+                    or self.trying or self.claim or self.put_by or not self.jobs.empty() and not self.head or not self.owed or ended < self.covered or words.only_complaint(text)):
                 return                          # he went on, or the voice was faster
             if self.place(text)[1] is None:
                 return
@@ -6161,6 +6195,19 @@ class Session:
                 if errand:
                     errand.put(dict(status="stopped", say="Stopped before it began."))
                 continue
+            if head and not self.think_ahead():
+                # A provider or the user's choice changed while this job
+                # was queued. The final transcript gets its own normal job.
+                with self.lane:
+                    if head.waits:
+                        if self.head is head:
+                            self.no_head()
+                        else:
+                            head.over(None)
+                        continue
+                    if not head.text:
+                        continue
+                    goal, talk, head = head.text, self.recent[-8:], None
             if isinstance(upto, outside.Job):
                 self.outside.visit(upto)
                 continue

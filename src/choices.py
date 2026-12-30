@@ -42,6 +42,7 @@ import scribe
 import silent
 import sites
 import speech
+import tongue
 import welcome
 import whynot
 from host import ADDONS
@@ -1053,6 +1054,8 @@ class Choices:
                 news[n] = "its files changed while it was on"
         rows = self.rows(s)
         self.server.push(t="choices", wrong=wrong, looking=self.found is None, told=configure.display_routes(s), leaves=parts.leaves(s), doing=self.doing, tried=self.tried,
+                         think_ahead=parts.think_ahead(s), ahead_title=tongue.say("Think ahead while I speak"),
+                         ahead_hint=tongue.say("The AI can see unfinished requests, including words you take back."),
                          brains=rows, brain=source(s["brain"]), thinker=source(s["thinker"]) if file.get("thinker", {}).get("use") else "same",
                          absent=[SERVERS[a] for a in SERVERS if f and f[a] is None and not any(r["id"] == "at " + a for r in rows)],
                          live=accounts.words("chatgpt", f["chatgpt"])[0] if f.get("chatgpt") in ("out", "key", "missing") else "",
@@ -1328,6 +1331,13 @@ class Choices:
             self.halt = threading.Event()       # a stopped request keeps its own signal
             self.doing = dict(what=what, id=id, say="Trying it" if what in ("brain", "thinker") or id.startswith("at ") else "Getting it ready")
             self.show()
+            if what == "privacy":
+                if do != "use" or id != "think_ahead" or type(d.get("on")) is not bool:
+                    raise No("There is no such choice.")
+                original = configure.setup_snapshot()
+                said = self.said(repair=False)
+                said.setdefault("privacy", {})[id] = d["on"]
+                return self.put(said, original=original)
             if do == "address":
                 return self.serve(what, id) if what in ("ears", "voice") else self.address(id)
             if do == "get":

@@ -28,6 +28,7 @@ CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): (*BR
 HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # the usual model of a [helper], where one is known
 FIELDS["helper"] = MIND
 FIELDS["brain"] = dict(MIND, fast=bool)
+FIELDS["privacy"] = dict(think_ahead=bool)
 CHOICES |= {("helper", k): v for (table, k), v in CHOICES.items() if table == "thinker"}
 LENT = "tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about"      # what a helper does, see helper.py
 
@@ -353,9 +354,13 @@ def called(model):
     return f"GPT {m[1]}" + (f" {m[2].title()}" if m[2] else "") if m else model
 
 
+def cloud_name(model):
+    """Ollama lists cloud models at the same address as local ones."""
+    return bool(re.search(r"(?i)[:-]cloud$", model))
+
+
 def cloud(m):
-    """Ollama lists models that run on its own servers beside the ones on this PC, at the same address. Only the name tells them apart."""
-    return m["use"] == "local" and bool(re.search(r"(?i)[:-]cloud$", m.get("model", "")))
+    return m["use"] == "local" and cloud_name(m.get("model", ""))
 
 
 def here(host):
@@ -439,6 +444,31 @@ def served(s):
     far = lambda table, on: urlsplit(table["address"]).hostname if on and not at_home(table) else ""
     ears = s.get("ears", {})
     return dict(ears="ElevenLabs" if ears.get("use") == "elevenlabs" else far(ears, ears.get("use") == "server"), voice=far(s["voice"], s["voice"]["use"] == "local" and s["voice"].get("engine") == "server"))
+
+
+def think_ahead(s, voice=None):
+    """May the planner see unfinished speech? Only an explicit choice survives a change of provider."""
+    if "think_ahead" in s.get("privacy", {}):
+        return s["privacy"]["think_ahead"]
+    voice = s["voice"]["use"] if voice is None else voice
+    brain = s["brain"]
+
+    def same(m):
+        if voice == "local":
+            model = m.get("extra", {}).get("model", m.get("model"))
+            return m["use"] == "local" and at_home(m) and isinstance(model, str) and not cloud_name(model)
+        if voice != "chatgpt":
+            return False
+        if m["use"] == "chatgpt":
+            return True
+        if m["use"] != "api" or m.get("maker") != "openai":
+            return False
+        address = m.get("address") or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com/v1"
+        return address.lower().rstrip("/") in ("https://api.openai.com", "https://api.openai.com/v1")
+
+    if voice == "local" and any(served(s).values()):
+        return False
+    return same(brain) and (not brain.get("fast") or same(s["helper"]))
 
 
 def redirected(m):
