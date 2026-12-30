@@ -19,7 +19,7 @@ def finish_parts(order, parts):
     for role, labels in [('roof|roofs', ('Roof',)), ('blade', ('Blade', 'Tip')),
                          ('grip|handle|hilt', ('Grip',)), ('guard|crossguard', ('Guard',)),
                          ('pommel', ('Pommel',)), ('lock|latch|clasp', ('Latch',)),
-                         ('trim|bands?|straps?|binding', ('Band', 'Strap', 'Binding'))]:
+                         ('trim(?:med)?|bands?|straps?|binding', ('Band', 'Strap', 'Binding'))]:
         color = re.search(COLORS + r'(?:[ -](?:metal|leather|stone|wooden|tiled|cross))?[ -](?:' + role + r')\b', text)
         if color:
             for part in parts:
@@ -38,9 +38,12 @@ def grove(text, colors):
         return ''
     evergreen = bool(re.search(r'\b(?:pine|fir|spruce|evergreen|conifer)s?\b', text))
     broad = bool(re.search(r'\b(?:oak|maple|deciduous|birch|round|broadleaf)s?\b', text))
+    species = re.search(r'\b(willow|palm|birch|cypress)(?:es|s)?\b', text)
+    if species:
+        colors = [c for c in colors if c not in ('edf3ff', '804728', '432831')]
     if not colors:
         colors = ['c84328', 'e98a27', 'dbab32'] if re.search(r'\b(?:autumn|fall)\b', text) else ['206d57', '6b9b38', '428749']
-    columns = min(amount, math.ceil(math.sqrt(amount * 1.5)))
+    columns = amount if 'row' in text else min(amount, math.ceil(math.sqrt(amount * 1.5)))
     parts = []
     for i in range(amount):
         pine = evergreen if evergreen != broad else i % 2 == 0
@@ -48,19 +51,27 @@ def grove(text, colors):
         y = (i // columns) * 3.2 + .35 * (i % 2)
         height = (5 if pine else 4) * (1 - .09 * ((i * 3) % 4))
         width = (2 if pine else 2.9) * (1 - .08 * (i % 3))
-        parts.append(row('pine' if pine else 'oak', colors[i % len(colors)], x, y, 0, width, width, height))
+        kind = species[1] if species else 'pine' if pine else 'oak'
+        if kind == 'cypress':
+            width *= .5
+        parts.append(row(kind, colors[i % len(colors)], x, y, 0, width, width, height))
     return '\n'.join(parts)
 
 
 def square(text, colors):
     count = re.search(r'\b(\d+) (?:[a-z-]+ ){0,3}(?:houses|cottages|buildings)\b', text)
     homes = int(count[1]) if count else 3
-    if not 1 <= homes <= 4:
+    if not 1 <= homes <= 6:
         return ''
     roofs = colors or ['a9382b', '256177', 'b36924', '61733b']
     parts = ['box 9ca193 0 0 0 14 12 .18', 'box ccb398 0 0 .17 12 .18 .03', 'box ccb398 0 0 .17 .18 11 .03']
-    for i, (x, y) in enumerate(((-4.4, 3.3), (4.4, 3.3), (-4.4, -2.3), (4.4, -2.3))[:homes]):
-        parts.append(row('house', roofs[i % len(roofs)], x, y, .18, 3.7, 3.6, 4.2 - .42 * (i % 2)))
+    sites = ((-4.6, 3.6), (4.6, 3.6), (-4.6, -2.5), (4.6, -2.5), (-4.6, .55), (4.6, .55))
+    for i, (x, y) in enumerate(sites[:homes]):
+        parts.append(row('house', roofs[i % len(roofs)], x, y, .18, 3.3, 2.75, 4.2 - .42 * (i % 2)))
+    if re.search(r'\b(?:stall|awning|marketplace)\w*\b', text):
+        parts += ['box 8b5827 0 4 .18 3 1 .92', 'roof c34132 0 4 2.4 3.6 2 .86']
+        for x in (-1.35, 1.35):
+            parts.append(row('box', '7b4b24', x, 4, 1, .15, .15, 1.42))
     if 'well' in text:
         parts += ['cylinder 91705b 0 0 .18 2.25 2.25 .95', 'cylinder 257c99 0 0 1.12 1.88 1.88 .04',
                   'ring c8ae8d 0 0 1.09 2.45 2.45 .24', 'roof 9e3930 0 0 2.6 3 2 .88']
@@ -71,12 +82,13 @@ def square(text, colors):
                   'ring d0c3ab 0 0 .62 3.4 3.4 .28', 'stump c0ada1 0 0 .7 .6 .6 1',
                   'cylinder d0c3ab 0 0 1.64 1.58 1.58 .25', 'cylinder 39acc6 0 0 1.86 1.38 1.38 .08',
                   'ball 56c6e5 0 0 1.92 .26 .26 .58']
-    for sign in (-1, 1):
-        x = sign * 2
-        parts += [row('box', '93572b', x, -3.7, .6, 1.65, .5, .13), row('box', '754126', x, -3.92, .67, 1.65, .1, .53),
-                  row('cylinder', '3d3435', x, 1.8, .18, .14, .14, 2.2), row('ball', 'ffcf62', x, 1.8, 2.34, .52, .52, .56)]
+    for x in (-2, 2):
+        parts += [row('cylinder', '3d3435', x, 1.8, .18, .14, .14, 2.2), row('ball', 'ffcf62', x, 1.8, 2.34, .52, .52, .56)]
+    count = re.search(r'\b(\d+) (?:\w+ )?benches\b', text)
+    for x, y in ((-1.5, -3.7), (1.5, -3.7), (-1.5, -5), (1.5, -5))[:int(count[1]) if count else 2]:
+        parts += [row('box', '93572b', x, y, .6, 1.65, .5, .13), row('box', '754126', x, y-.22, .67, 1.65, .1, .53)]
         for leg in (-.62, .62):
-            parts.append(row('box', '4e3330', x+leg, -3.7, .18, .15, .37, .45))
+            parts.append(row('box', '4e3330', x+leg, y, .18, .15, .37, .45))
     if homes < 4:
         parts.append('oak 438847 4.5 -2.7 .18 2.9 2.9 3.8')
     return '\n'.join(parts)
@@ -85,21 +97,24 @@ def square(text, colors):
 def layout(order):
     text = numbers(order.lower())
     colors = [PALETTE[c] for c in re.findall(COLORS, text)]
-    if re.search(r'\b(?:village|town|market) (?:square|plaza)\b', text):
+    if re.search(r'\b(?:(?:village|town|market) square|plaza|square with)\b', text):
         return square(text, colors)
     if re.search(r'\b(?:trees?|pines?|firs?|oaks?|spruces?|grove|forest)\b', text) and not re.search(r'\b(?:sword|chest|house|cottage|building|hut)\b', text):
         return grove(text, colors)
     if re.search(r'\bchest\b', text) and not re.search(r'\b(?:sword|armor|armour|plate|piece)\b', text):
         wood = next((c for c in colors if not c.endswith('m')), '944924')
-        body = row('chest', wood, 0, 0, 0, 1.15, .7, .78)
+        kind = 'vault' if re.search(r'\b(?:round\w*|domed?|barrel|arch\w*|curved)\b', text) else 'chest'
+        body = row(kind, wood, 0, 0, 0, 1.15, .7, .78)
         opening = re.search(r'\b(?:open\w*|hinge\w*|animated)\b', text)
         if re.search(r'\b(?:gem|ruby|jewel|crystal|emerald)\w*\b', text):
             body += '\n' + row('+gem' if opening else 'gem', '1aa37b' if 'emerald' in text else 'b51638',
                                0, -.37, .42, .13, .074, .12)
-        return body + ('\n@ open X -105 0 0 0' if opening else '')
-    if re.search(r'\b(?:sword|longsword|broadsword)\b', text) and not re.search(r'\b(?:shield|scabbard|rack|stone|pedestal)\b', text):
+        angle = re.search(r'\b(\d+) degrees?\b', text)
+        return body + (f'\n@ open X -{angle[1] if angle else 105} 0 0 0' if opening else '')
+    if re.search(r'\b(?:sword|longsword|broadsword|saber|sabre|scimitar|dagger)\b', text) and not re.search(r'\b(?:shield|scabbard|rack|stone|pedestal)\b', text):
         color = re.search(COLORS + r' (?:long|broad)?sword', text)
-        blade = row('sword', PALETTE[color[1]] if color else 'c0cedem', 0, 0, 0, .32, .073, 1.2)
+        kind = 'saber' if re.search(r'\b(?:curved|saber|sabre|scimitar)\b', text) else 'sword'
+        blade = row(kind, PALETTE[color[1]] if color else 'c0cedem', 0, 0, 0, .32, .073, 1.2)
         if re.search(r'\b(?:gem|ruby|jewel|crystal|emerald)\w*\b', text):
             blade += '\n' + row('gem', '1aa37b' if 'emerald' in text else 'b51638', 0, -.036, .25, .072, .055, .088)
         if re.search(r'\b(?:swing|slash|sway)\w*\b', text):

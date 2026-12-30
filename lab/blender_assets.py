@@ -156,3 +156,42 @@ with bridge.studio(ctx):
     ctx.scene.frame_set(25)
     assert latch.matrix_world.translation.z > .9
 print('PASS: chest trim, moving clasp, reject over-budget geometry')
+
+with bridge.studio(ctx):
+    wish = 'Make a copper-trimmed domed chest that opens ninety degrees with glowing loot'
+    design = solids(layout(wish))
+    requirements(wish, design)
+    bridge.validate_design(design, 'unity')
+    bridge.seat(design)
+    objects = bridge.assemble(ctx, design)
+    bridge.audit(ctx, objects, 'unity')
+    top = next(o for o in objects if '.Lid' in o.name)
+    assert len(set(round(v.co.z, 3) for v in top.data.vertices)) >= 5
+    assert top.parent and abs(design['motion'][2] + 90) < .01
+    assert all(o.active_material.metallic > .5 for o in objects if '.Band' in o.name)
+    ctx.scene.frame_set(25)
+    assert abs(top.matrix_world.to_euler().x + 1.5708) < .001
+    ctx.scene.frame_set(1)
+    for obj in objects:
+        obj.select_set(True)
+    ctx.view_layer.objects.active = top
+    assert 'FBX reopened' in bridge.roundtrip(ctx, objects, 'unity', 'fbx', False)
+print('PASS: curved lid and exact hinge angle')
+
+for order in ('A curved saber that swings', 'A row of five willow trees', 'A grove of six palm trees',
+              'A small village square with six cottages, a market stall, a well and four benches'):
+    design = solids(layout(order))
+    requirements(order, design)
+    bridge.validate_design(design, 'godot')
+    bridge.seat(design)
+    with bridge.studio(ctx):
+        objects = bridge.assemble(ctx, design)
+        bridge.audit(ctx, objects, 'godot')
+        if 'trees' in order:
+            assert len([o for o in objects if 'Bark' in o.name]) == (6 if 'palm' in order else 5)
+        if 'saber' in order:
+            blade = next(o for o in objects if '.Blade' in o.name)
+            assert blade.parent and len(set(round(v.co.x, 3) for v in blade.data.vertices)) >= 6
+        if 'village' in order:
+            assert len([o for o in objects if '.Door' in o.name]) == 6
+print('PASS: curved blade, distinct tree species, village with six houses')

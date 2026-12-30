@@ -401,11 +401,11 @@ pending_asset = {}
 def validate_design(design, engine):
     require(engine in LIMITS, 'Unknown game target.')
     parts, motion = design['parts'], design['motion']
-    require(1 <= len(parts) <= 80, 'Use at most 80 solids.')
+    require(1 <= len(parts) <= 128, 'Use at most 128 expanded solids.')
     for row in parts:
         name, shape, color, moving, *coords = row
         require(re.fullmatch(r'[\w.-]{1,40}', name) and type(moving) is bool and
-                shape in ('box', 'roof', 'cylinder', 'stump', 'cone', 'ball', 'gem', 'ring') and
+                shape in ('box', 'roof', 'cylinder', 'stump', 'cone', 'ball', 'gem', 'ring', 'arch', 'curve') and
                 re.fullmatch('[0-9a-f]{6}m?', color), 'Use a short name, a listed shape and six hex digits.')
         require(len(coords) == 9 and all(type(x) in (int, float) and abs(x) <= 360 for x in coords)
                 and all(.001 <= x <= 150 for x in coords[3:6]), 'Check the dimensions in metres.')
@@ -481,6 +481,21 @@ def solid(shape, size, angles):
             bmesh.ops.create_cube(bm, size=1)
         elif shape == 'ball':
             bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
+        elif shape in ('arch', 'curve'):
+            if shape == 'arch':
+                profile = [(math.cos(i*math.pi/10), math.sin(i*math.pi/10)) for i in range(11)]
+                points = [(x, y, z) for x in (-1, 1) for y, z in profile]
+            else:
+                profile = [(t*t + side*.16*(1-t**5), t) for side in (-1, 1)
+                           for t in ([i/10 for i in range(11)] if side < 0 else [i/10 for i in reversed(range(10))])]
+                points = [(x, y, z) for y in (-1, 1) for x, z in profile]
+            n = len(profile)
+            vs = [bm.verts.new(v) for v in points]
+            bm.faces.new(vs[:n])
+            bm.faces.new(vs[n:])
+            for i in range(n):
+                j = (i + 1) % n
+                bm.faces.new([vs[i], vs[j], vs[n+j], vs[n+i]])
         elif shape == 'roof':
             vs = [bm.verts.new((x, y, z)) for y in (-1, 1) for x, z in ((-1, -1), (1, -1), (0, 1))]
             for face in ((0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)):
@@ -512,6 +527,11 @@ def solid(shape, size, angles):
         for v in bm.verts:
             v.co = rotation @ Vector(tuple(((v.co[i] - lo[i]) / (hi[i] - lo[i]) - .5) * size[i] for i in range(3)))
         bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        # These generated primitives are single closed shells. Recalculation
+        # alone can choose the inside of a thin, rotated frond.
+        bm.normal_update()
+        if bm.calc_volume(signed=True) < 0:
+            bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
         return mesh_from(bm)
     finally:
         bm.free()
@@ -681,7 +701,10 @@ def audit(ctx, objects, engine):
         mesh = evaluated.data
         total += triangles(mesh)
         require(total <= LIMITS[engine], f'Over the {LIMITS[engine]} triangle asset budget.')
-        check_mesh(mesh)
+        try:
+            check_mesh(mesh)
+        except ValueError as exc:
+            raise ValueError(f'{obj.name}: {exc}') from exc
         points.extend(evaluated.matrix_world @ v.co for v in mesh.vertices)
     low, high = extent(points)
     dimensions = (high - low) * ctx.scene.unit_settings.scale_length
@@ -900,7 +923,7 @@ def asset(ctx, cmd):
     require(act == 'install' and job.get('ready'), 'Preview the new design first.')
     design, engine, say = job['ready'], job['engine'], job['say']
     job.clear()
-    fmt = 'glb' if engine == 'godot' else 'fbx'
+    fmt = cmd['export'] if isinstance(cmd['export'], str) else ('glb' if engine == 'godot' else 'fbx')
     with studio(ctx):
         objects = assemble(ctx, design, source)
         checked, _ = audit(ctx, objects, engine)

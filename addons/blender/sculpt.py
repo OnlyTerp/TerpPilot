@@ -33,6 +33,7 @@ NEW = '\nIf this is not a request for a new 3D asset, respond only DECLINE.\nNew
 def wish(text):
     if not text or len(text) > 500:
         return None
+    text = re.sub(r'(?i)^(?:hey[, ]+|would you )+', '', text.strip())
     t = LEAD.sub('', ' '.join(text.split()).rstrip('.?!')).casefold().replace('’', "'")
     wear = re.fullmatch(r'(?:make|give) (?:this|the|my|that) ([\w.-]{1,48}) (?:look |a )?(?:worn|weathered|battle[ -]worn|aged)(?: look)?', t)
     if wear:
@@ -42,7 +43,7 @@ def wish(text):
     target = re.findall(r'\b(roblox|godot|unity)\b', t)
     if len(set(target)) > 1:
         return None
-    if not re.match(r"(?:make|create|build|model|sculpt|design|craft|generate|draw|give me|put together|"
+    if not re.match(r"(?:make|create|build|model|sculpt|design|craft|generate|draw|give me|put together|assemble|lay out|produce|"
                     r"i (?:need|want)|i'd (?:like|love)|(?:can|could) i (?:get|have)|add|construct|"
                     r"whip (?:me )?up|mock up|an?|some|low[ -]poly|for (?:roblox|unity|godot))\b", t):
         return None
@@ -50,7 +51,15 @@ def wish(text):
         return None
     if re.match(r'\w+ (?:this|that|it|my|selected)\b', t):
         return None
-    return dict(engine=target[0] if target else '', wear='', export=bool(re.search(r'\bexport\b', t)))
+    export = bool(re.search(r'\bexport\b', t))
+    if export:
+        if re.search(r'\b(obj|stl|dae|usd[acz]?|blend)\b', t):
+            return None
+        formats = {'glb' if f == 'gltf' else f for f in re.findall(r'\b(fbx|glb|gltf)\b', t)}
+        if len(formats) > 1:
+            return None
+        export = next(iter(formats), True)
+    return dict(engine=target[0] if target else '', wear='', export=export)
 
 
 def solids(text):
@@ -87,7 +96,11 @@ def solids(text):
 def requirements(order, design):
     text = numbers(order.lower())
     finish_parts(order, design['parts'])
-    if not design['motion'] and re.search(r'\b(opens|swings|hovers|spins|rotates|turns|animate|animated|animation)\b', text):
+    if re.search(r'\b(?:hover\w*|bobbing|floats? up and down)\b', text):
+        if not design['motion'] or design['motion'][0] != 'hover':
+            raise ValueError('Include vertical bobbing with @ hover Z and prefix the floating parts with +.')
+        design['motion'][1] = 'Z'
+    if not design['motion'] and re.search(r'\b(open|swing|hover|spin|rotate|turn|animate|animation)\w*\b', text):
         raise ValueError('Include an @ motion row and prefix every moving part with +.')
     dimensions = re.findall(rf'\b(\d+(?:\.\d+)?)[ -]?({UNIT})[ -](tall|high|wide|deep|long)\b', text)
     if len(dimensions) == 1:
@@ -144,7 +157,7 @@ def build(addon, window, order, spec):
                   'if present. Do not demand realism or extra detail. Measured: ' + draft['say'] +
                   '\nIf there is a major defect reply FIX: followed by a precise correction. Otherwise reply exactly OK.')
         verdict = brain.ask(review, picture=draft['picture'])['text'].strip()
-        if verdict == 'OK':
+        if verdict.split('\n')[-1] == 'OK' and not re.search(r'(?i)\b(?:FIX\s*:|UNSEEN\b)', verdict):
             return send('install', ticket=ticket, export=spec['export'])
         if verdict == 'UNSEEN':
             raise RuntimeError('Choose a brain that can see the Blender preview.')

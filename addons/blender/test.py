@@ -112,7 +112,7 @@ def handoff(at, command):
     assert command["ticket"] == "scene"
     if command["action"] == "draft":
         return dict(picture="isolated", say="52 triangles")
-    assert command == dict(action="install", ticket="scene", export=False)
+    assert command["action"] == "install"
     return dict(say="Added two parts.")
 
 
@@ -136,7 +136,7 @@ def answer(text, picture=None):
 
 host.yes = True
 host.brain = lambda *args: SimpleNamespace(ask=answer)
-answers = iter(["FIX: Lid floating", design, "OK"])
+answers = iter(["FIX: Lid floating", design, "The hinge is now attached.\n\nOK"])
 seen.clear()
 assert addon.serve(step, window) == "Added two parts."
 assert [c["action"] for c in seen] == ["begin", "draft", "draft", "install"]
@@ -144,8 +144,9 @@ assert pictures == ["isolated", None, "isolated"]
 assert seen[1]["design"]["motion"][0] == "open"
 assert seen[2]["design"]["motion"] == ["open", "X", -95, 0, .3, .5]
 assert seen[1]["engine"] == "godot"
+assert seen[-1] == dict(action="install", ticket="scene", export=False)
 host.order = "Blender, build a cabinet that opens for Godot"
-answers = iter(["run python", design, "wrong size", design, "missing lid"])
+answers = iter(["run python", design, "FIX: wrong size\nOK", design, "missing lid"])
 seen.clear()
 try:
     addon.serve(step, window)
@@ -154,6 +155,13 @@ except RuntimeError as exc:
 else:
     raise AssertionError("Never install a rejected asset")
 assert [c["action"] for c in seen] == ["begin", "draft", "draft"]
+host.order = "Hey, could you build a tiny gold trimmed chest that opens for Unity and export as GLB?"
+answers = iter(["OK"])
+seen.clear()
+step = addon.quick(host.order, window)
+assert step and addon.serve(step, window) == "Added two parts."
+assert seen[-1]["export"] == "glb"
+host.order = "Blender, build a cabinet that opens for Godot"
 answers = iter(["box 847242 0 0 0 .6 .4 .2\n+box a97d43 0 0 .2 .6 .4 .1\n@ open X -95 0 .2 .2"])
 seen.clear()
 
