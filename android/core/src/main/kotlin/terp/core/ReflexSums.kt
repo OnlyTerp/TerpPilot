@@ -96,6 +96,11 @@ internal fun sumAnswer(s: String): String? {
     }
     if ('/' in words) fractionSum.matchEntire(words)?.let { return calculateFractions(it) }
     val (first, sign, second) = when {
+        asked && words.startsWith("the sum of ") -> {
+            if (" to " in words) return null
+            val (a, b) = addends(words.removePrefix("the sum of ")) ?: return null
+            Triple(a, "+", b)
+        }
         does == null && words.startsWith("add ") -> {
             val (a, b) = addends(words.removePrefix("add ")) ?: return null
             Triple(a, "+", b)
