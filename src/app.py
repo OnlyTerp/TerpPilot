@@ -497,6 +497,11 @@ class PlannerTalk(list):
     """A reply can resolve 'that'. Keep it out of the lines used to decide what he ordered or agreed to."""
     reply = None
 
+    @staticmethod
+    def doubt(goal):
+        """For words that come after the brain has begun: a note when they may have been others."""
+        return ""
+
 
 def last_reply(session, result, rules):
     if (result["status"] not in ("done", "answer") or result.get("addressed") or agent_readback(result)
@@ -941,6 +946,12 @@ class Session:
         for who, said in reversed(self.recent):
             if who == "user" and (m := re.search(rf"\b(un)?{verb}\b(.*)", " ".join(words.clean(said)))) and (what in it or m[2].strip() in it or what in m[2]):
                 return twins.AMID if m[1] else twins.SURE
+        for d in reversed(getattr(undo.past(self), "done", ())):                                     # before the call began
+            if time.time() - d.at < 180 and re.search(r"\bmic", d.said) and re.search(r"\bmi[ck]", what):
+                now = getattr(d, "now", None)
+                if now is True or isinstance(now, tuple) and now and all(now):         # muted; in OBS there may be several
+                    return twins.SURE
+                break
         return twins.SURE if what in it | {"the sound", "sound", "the audio", "the volume", "the music"} and (pc.volume() or (0, False))[1] else None
 
     def heard_twice(self, text):
@@ -5895,14 +5906,21 @@ class Session:
             if who == "assistant" and previous and text[:360] == previous.text:
                 continue                        # also transcribed by the voice, or written back into the bar
             lines.append(f"{who}: {text}")
+        if note := self.doubt(goal):
+            lines.append(note)
+        lines.doubt = self.doubt
+        return lines
+
+    def doubt(self, goal):
+        """What the brain hears about last words that may have been others, see twins.py."""
         wrote, other, at = self.doubted
         said, his = " ".join(words.clean(wrote)), " ".join(words.clean(goal))
-        if said and his and time.perf_counter() - at < 20 and (said.endswith(his) or his.endswith(said)):        # with or without "Hey Terp"
-            wrote, other = json.dumps(wrote), json.dumps(other)
-            lines.append(f"note: The ears are not sure of his last words. {other} sounds the same as {wrote}, and there is something just now that it would be about. " + (
-                f"That is muted already: it was {other}, unless he clearly means something else that is not muted yet." if "unmute" in other.lower() else
-                f"If the last reply offers, asks for or promises something more that is not done yet, he answers that: it was {wrote}. If it only says what was done, {wrote} would mean nothing: it was {other}, and you do that without asking what he said."))
-        return lines
+        if not (said and his and time.perf_counter() - at < 20 and (said.endswith(his) or his.endswith(said))):        # with or without "Hey Terp"
+            return ""
+        wrote, other = json.dumps(wrote), json.dumps(other)
+        return f"note: The ears are not sure of his last words. {other} sounds the same as {wrote}, and there is something just now that it would be about. " + (
+            f"That is muted already: it was {other}, unless he clearly means something else that is not muted yet." if "unmute" in other.lower() else
+            f"If the last reply offers, asks for or promises something more that is not done yet, he answers that: it was {wrote}. If it only says what was done, {wrote} would mean nothing: it was {other}, and you do that without asking what he said.")
 
     # ---- work -------------------------------------------------------------
     def his_part(self):

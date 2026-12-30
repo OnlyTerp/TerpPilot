@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]
-import app, twins, words
+import app, twins, undo, words
 
 failed = []
 def check(name, ok, seen=""):
@@ -81,6 +81,11 @@ s = call(done=900); s.twin(doubt, far); check("nothing was done: no note", not l
 with patch.object(app.pc, "volume", lambda: (40, False)):
     s = call(recent=[("user", "Mute my mic."), ("assistant", "Done.")]); s.twin(*judge(9)("And mute my mic.")); check("he had it muted before", len(lines(s, "And mute my mic.")) == 1)
     check("and the brain hears that it is muted already", "muted already" in lines(s, "And mute my mic.")[0], lines(s, "And mute my mic."))
+    s = call(); s.terppilot.past = undo.Past(); mic = [True]; undo.setting(s, "other", "your microphone in OBS", (False,), lambda: (mic[0],), None, now=(True,))
+    check("muted before the call began", s.speaks_for("mute", "my mic in obs") == twins.SURE)
+    undo.setting(s, "other", "your microphone in OBS", (True,), lambda: (mic[0],), None, now=(False,)); check("and unmuted since", s.speaks_for("mute", "my mic in obs") is None)
+    s = call(recent=[("user", "Mute my mic.")]); s.service_rules = s.last_reply = s.job = None; early = s.planner_talk([], "Hate her."); s.twin(*judge(9)("I mute my mic."))
+    check("words that come after the brain has begun bring their doubt along", "muted already" in early.doubt("Hate her. I mute my mic.") and early.doubt("Open the door.") == "", early.doubt("Hate her. I mute my mic."))
     for begun, there in (("Hate her.", twins.SURE), ("Open the mixer", twins.AMID)):
         s = call(recent=[("user", "Mute my mic in OBS.")]); s.piece = (begun, 1.0); got = s.speaks_for("mute", "my mic in obs"); check(f"{begun!r} before it", got == there, got)
     s = call(recent=[("user", "Unmute my mic.")]); check("he had it unmuted before", s.twin(*judge(0)("And mute my mic.")) == "And mute my mic." and not lines(s, "And mute my mic."))
