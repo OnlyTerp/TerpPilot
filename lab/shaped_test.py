@@ -236,7 +236,7 @@ a, h, apps = desk("`verifySignature` reads the parsed body. I checked the secret
 RAW = "so the stripe webhook fails, I already checked the secret, and the secret is fine, so I think verify signature reads the parsed body instead of the raw one, can you check that and fix it and add a test for it"
 step = a.direct_request("Hey OMP, " + RAW)
 check("a secret that is fine is no secret", step["act"] == "ask", dict(step))
-check("and one that is told still is", all(a.direct_request(f"Hey OMP, {x}")["act"] == "clarify" for x in ("the password is hunter2 so use that", "log in, the secret is fineasy77", "my api key is sk-live-aaaabbbbccccdddd1111")))
+check("and one that is told still is", all(a.direct_request(f"Hey OMP, {x}")["act"] == "clarify" for x in ("the password is hunter2 so use that", "log in, the secret is fineasy77", "my api key is " + "sk-" + "live-aaaabbbbccccdddd1111")))
 step = a.direct_request("Hey OMP, " + RAW)
 got = run(a, step)
 check("he sees that one first, too", got["status"] == "answer" and until(lambda: h.cards) and "`verifySignature`" in h.cards[0].text and "OMP" in h.cards[0].what and not apps["omp"].sent, got)

@@ -142,6 +142,8 @@ It sends your model a request as long as a real one and checks that it saw the b
 
 An independently maintained adapter can use this same setting. Install it separately and follow its own setup instructions. For a server on this PC only, bind it to `127.0.0.1` and enter its base address, including `/v1` if the server uses it. Check where the adapter sends audio and whether it switches to a different engine if the first one fails.
 
+One example is [terppilot-780m-stt](https://github.com/fylim/terppilot-780m-stt/tree/f43460de97dfd1aeb78aa976344a641e51d921d8) by fylim: English only, for a Radeon 780M graphics chip. You build its worker yourself from the source; there is no ready-made program. We read this version on 30 December 2026 and ran its tests, but did not try it on that chip, and we do not check later versions. In this version the sound stays on this PC, and it keeps neither the sound nor your words. When its worker stops, it tries to start it again, and until then TerpPilot hears you with its own speech model. Its author tried an earlier version with TerpPilot 0.4.22 on Windows 11 with a Ryzen 7 PRO 8845HS.
+
 Windows' own voice needs nothing and is quick, but plain. A voice model on your graphics card sounds better, and the small ones fit beside the model that plans. It runs in a program of its own, a speech server. Look under **Voice**, press **Hear it**, then click the row.
 
 **KoboldCpp** is one file for Windows and needs no installation. Download `koboldcpp.exe` from [its releases](https://github.com/LostRuins/koboldcpp/releases) (`koboldcpp-nocuda.exe` for cards that are not NVIDIA's) and a voice from [its collection](https://huggingface.co/koboldcpp/tts/tree/main). Then:
