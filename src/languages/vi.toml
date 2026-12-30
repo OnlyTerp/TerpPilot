@@ -680,6 +680,8 @@ blank = "chỗ trống"
 "Let the AI read even short requests while you speak, including words you take back?" = "Cho AI đọc cả những yêu cầu ngắn khi bạn đang nói, kể cả lời bạn rút lại?"
 
 [vi.cards]
+"Do something that you did not ask for" = "Làm việc mà bạn không yêu cầu"
+"Mark as unread: {}" = "Đánh dấu chưa đọc: {}"
 "Add \"{}\" to your calendar in {}" = "Thêm \"{}\" vào lịch của bạn trong {}"
 "Move the event \"{}\"" = "Dời sự kiện \"{}\""
 "Move the event \"{}\" and tell {}" = "Dời sự kiện \"{}\" và báo cho {}"

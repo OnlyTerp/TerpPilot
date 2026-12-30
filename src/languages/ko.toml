@@ -709,6 +709,8 @@ blank = "빈칸"
 "Let the AI read even short requests while you speak, including words you take back?" = "말하는 동안 짧은 요청도, 취소한 말까지 AI가 읽게 할까요?"
 
 [ko.cards]
+"Do something that you did not ask for" = "요청하지 않은 일 하기"
+"Mark as unread: {}" = "읽지 않음으로 표시: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" 일정을 캘린더에 추가하기, 앱: {}"
 "Move the event \"{}\"" = "일정 \"{}\" 옮기기"
 "Move the event \"{}\" and tell {}" = "일정 \"{}\" 옮기고 {}에게 알리기"

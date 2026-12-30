@@ -709,6 +709,8 @@ blank = "空欄"
 "Let the AI read even short requests while you speak, including words you take back?" = "話している間に、短い依頼や取り消した言葉も AI に読ませますか？"
 
 [ja.cards]
+"Do something that you did not ask for" = "頼まれていないことをする"
+"Mark as unread: {}" = "未読にする: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" を {} のカレンダーに追加します"
 "Move the event \"{}\"" = "予定 \"{}\" の時間を変更します"
 "Move the event \"{}\" and tell {}" = "予定 \"{}\" の時間を変更し、{} に知らせます"

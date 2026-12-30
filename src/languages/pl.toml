@@ -901,6 +901,8 @@ blank = "luka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Czy AI ma czytać też krótkie prośby, gdy mówisz, razem ze słowami, które cofasz?"
 
 [pl.cards]
+"Do something that you did not ask for" = "Zrobić coś, o co nie prosiłeś"
+"Mark as unread: {}" = "Oznacz jako nieprzeczytane: {}"
 "Add \"{}\" to your calendar in {}" = "Dodać \"{}\" do twojego kalendarza w {}"
 "Move the event \"{}\"" = "Przenieść wydarzenie \"{}\""
 "Move the event \"{}\" and tell {}" = "Przenieść wydarzenie \"{}\" i powiadomić, kogo: {}"

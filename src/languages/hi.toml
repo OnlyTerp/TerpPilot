@@ -755,6 +755,8 @@ blank = "खाली जगह"
 "Let the AI read even short requests while you speak, including words you take back?" = "क्या AI आपके बोलते समय छोटे अनुरोध भी पढ़े, वे शब्द भी जो आप वापस लेते हैं?"
 
 [hi.cards]
+"Do something that you did not ask for" = "कुछ ऐसा करना जो आपने नहीं कहा"
+"Mark as unread: {}" = "बिना पढ़ा चिह्नित करें: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" को आपके कैलेंडर में जोड़ना, {} में"
 "Move the event \"{}\"" = "इवेंट \"{}\" का समय बदलना"
 "Move the event \"{}\" and tell {}" = "इवेंट \"{}\" का समय बदलना और {} को बताना"

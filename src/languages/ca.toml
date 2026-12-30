@@ -674,6 +674,8 @@ blank = "buit"
 "Let the AI read even short requests while you speak, including words you take back?" = "Vols que la IA llegeixi també les peticions curtes mentre parles, incloses les paraules que retires?"
 
 [ca.cards]
+"Do something that you did not ask for" = "Fer una cosa que no has demanat"
+"Mark as unread: {}" = "Marcar com a no llegit: {}"
 "Add \"{}\" to your calendar in {}" = "Afegir \"{}\" al teu calendari a {}"
 "Move the event \"{}\"" = "Canviar d'hora l'esdeveniment \"{}\""
 "Move the event \"{}\" and tell {}" = "Canviar d'hora l'esdeveniment \"{}\" i avisar {}"

@@ -744,6 +744,8 @@ blank = "praznina"
 "Let the AI read even short requests while you speak, including words you take back?" = "Smije li AI čitati i kratke zahtjeve dok govoriš, i riječi koje povučeš?"
 
 [hr.cards]
+"Do something that you did not ask for" = "Učiniti nešto što nisi tražio"
+"Mark as unread: {}" = "Označi kao nepročitano: {}"
 "Add \"{}\" to your calendar in {}" = "Dodati \"{}\" u tvoj kalendar u {}"
 "Move the event \"{}\"" = "Premjestiti događaj \"{}\""
 "Move the event \"{}\" and tell {}" = "Premjestiti događaj \"{}\" i to javiti, prima: {}"

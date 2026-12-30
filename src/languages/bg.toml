@@ -879,6 +879,8 @@ blank = "празно място"
 "Let the AI read even short requests while you speak, including words you take back?" = "Да чете ли ИИ и кратките молби, докато говориш, включително думите, които оттегляш?"
 
 [bg.cards]
+"Do something that you did not ask for" = "Да направя нещо, което не си поискал"
+"Mark as unread: {}" = "Отбелязване като непрочетено: {}"
 "Add \"{}\" to your calendar in {}" = "Добавяне на \"{}\" в календара ти в {}"
 "Move the event \"{}\"" = "Преместване на събитието \"{}\""
 "Move the event \"{}\" and tell {}" = "Преместване на събитието \"{}\" и уведомяване на {}"

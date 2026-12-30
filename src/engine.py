@@ -1752,7 +1752,7 @@ class Engine:
             raise Trouble(f"{path.name} has nothing in it that a game can use")
         if sum(size for _, size, _ in some) > 1_000_000_000 or len(some) > 8000:
             raise Trouble(f"{path.name} is too large to copy in one go: {len(some)} files")
-        if not path.resolve().is_relative_to(e.folder.resolve()) and not self.host.approve(f"Copy {path.name} into the project", f"{len(some)} file{'s' * (len(some) != 1)} from {path}"):
+        if not path.resolve().is_relative_to(e.folder.resolve()) and not self.host.approve(f"Copy {path.name} to {e.folder.name}", f"{path} ({len(some)})"):
             raise Declined("I copied nothing")
         half = to.with_name(to.name + ".tmp")
         count = {}
@@ -1810,7 +1810,7 @@ class Engine:
             more = "binary_format/embed_pck=true\n" if to in ("windows", "linux") else ""
             new = text + ("\n" if text else "") + f'[preset.{n}]\n\nname="{called}"\nplatform="{platform}"\nrunnable=true\ndedicated_server=false\ncustom_features=""\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter="addons/terppilot/*"\nexport_path=""\n\n[preset.{n}.options]\n\n{more}'
         out = (e.folder / path).resolve() if path else e.folder / "build" / to / ("index.html" if to == "web" else stem + end)
-        if out.exists() and not self.host.approve(f"Export the game for {platform} over the last one", f"It replaces {out}"):
+        if out.exists() and not self.host.approve(f"Replace {out.name}", str(out)):
             raise Declined("I left the last one as it is")
         if new:
             presets.write_text(new, "utf-8", newline="\n")

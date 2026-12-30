@@ -685,6 +685,8 @@ blank = "titik-titik"
 "Let the AI read even short requests while you speak, including words you take back?" = "Biarkan AI membaca permintaan pendek juga saat kamu bicara, termasuk kata-kata yang kamu tarik kembali?"
 
 [id.cards]
+"Do something that you did not ask for" = "Melakukan sesuatu yang tidak kamu minta"
+"Mark as unread: {}" = "Tandai belum dibaca: {}"
 "Add \"{}\" to your calendar in {}" = "Tambahkan \"{}\" ke kalendermu di {}"
 "Move the event \"{}\"" = "Pindahkan acara \"{}\""
 "Move the event \"{}\" and tell {}" = "Pindahkan acara \"{}\" dan beri tahu {}"

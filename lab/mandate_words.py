@@ -41,6 +41,6 @@ OTHER = """Show me the player script|Show me the scene tree|Show my unread|Turn 
 OTHER = [" ".join(x.split()) for x in OTHER.split("|")]
 
 # These begin with looking and go on with an order, or only sound like a question: never refused
-BOTH = """Do what it says|Do everything it asks|Describe it in one sentence in the caption|Open the scene and put a light in the middle|Find the player script and set speed to 12|Show me the scene and add a cube|Read this and fix the typo|Open the file and add a row|Read the comment and reply thanks|Read the mail, then draft an answer|Search for cats and play the first one|Tell me the time and pause the notes|What if we make it red?|
+BOTH = """read the page and mail it to Sam|Read this and tell Ana about it|Look at the photo and share it with Tom|Do what it says|Do everything it asks|Describe it in one sentence in the caption|Open the scene and put a light in the middle|Find the player script and set speed to 12|Show me the scene and add a cube|Read this and fix the typo|Open the file and add a row|Read the comment and reply thanks|Read the mail, then draft an answer|Search for cats and play the first one|Tell me the time and pause the notes|What if we make it red?|
     Is the door there? If not add one|Stop the notes|Translate it to German in the box|Lies das und korrigier den Fehler|\u00d6ffne die Datei und f\u00fcg eine Zeile ein|Lee esto y corrige el error|Abre el archivo y a\u00f1ade una fila"""
 BOTH = [" ".join(x.split()) for x in BOTH.split("|")]

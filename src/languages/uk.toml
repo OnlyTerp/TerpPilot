@@ -863,6 +863,8 @@ blank = "пропуск"
 "Let the AI read even short requests while you speak, including words you take back?" = "Дозволити ШІ читати й короткі прохання, поки ти говориш, разом зі словами, які ти забираєш назад?"
 
 [uk.cards]
+"Do something that you did not ask for" = "Зробити те, про що ти не просив"
+"Mark as unread: {}" = "Позначити як непрочитане: {}"
 "Add \"{}\" to your calendar in {}" = "Додати \"{}\" до твого календаря в {}"
 "Move the event \"{}\"" = "Перенести подію \"{}\""
 "Move the event \"{}\" and tell {}" = "Перенести подію \"{}\" і повідомити, кого: {}"

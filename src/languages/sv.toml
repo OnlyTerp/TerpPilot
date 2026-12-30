@@ -666,6 +666,8 @@ blank = "lucka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Ska AI:n läsa även korta önskemål medan du talar, också ord som du tar tillbaka?"
 
 [sv.cards]
+"Do something that you did not ask for" = "Göra något du inte bett om"
+"Mark as unread: {}" = "Markera som oläst: {}"
 "Add \"{}\" to your calendar in {}" = "Lägga till \"{}\" i din kalender i {}"
 "Move the event \"{}\"" = "Flytta händelsen \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytta händelsen \"{}\" och meddela {}"

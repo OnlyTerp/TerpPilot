@@ -691,6 +691,8 @@ blank = "mezera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI číst i krátké požadavky, zatímco mluvíš, včetně slov, která vezmeš zpět?"
 
 [cs.cards]
+"Do something that you did not ask for" = "Udělat něco, o co jsi nežádal"
+"Mark as unread: {}" = "Označit jako nepřečtené: {}"
 "Add \"{}\" to your calendar in {}" = "Přidat \"{}\" do tvého kalendáře v {}"
 "Move the event \"{}\"" = "Přesunout událost \"{}\""
 "Move the event \"{}\" and tell {}" = "Přesunout událost \"{}\" a dát vědět, komu: {}"

@@ -722,6 +722,8 @@ blank = "κενό"
 "Let the AI read even short requests while you speak, including words you take back?" = "Να διαβάζει η τεχνητή νοημοσύνη και τα σύντομα αιτήματα όσο μιλάς, μαζί με τα λόγια που παίρνεις πίσω;"
 
 [el.cards]
+"Do something that you did not ask for" = "Να κάνω κάτι που δεν ζήτησες"
+"Mark as unread: {}" = "Σήμανση ως μη αναγνωσμένο: {}"
 "Add \"{}\" to your calendar in {}" = "Προσθήκη \"{}\" στο ημερολόγιό σου στο {}"
 "Move the event \"{}\"" = "Μετακίνηση του συμβάντος \"{}\""
 "Move the event \"{}\" and tell {}" = "Μετακίνηση του συμβάντος \"{}\" και ενημέρωση, για: {}"

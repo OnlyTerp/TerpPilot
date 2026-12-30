@@ -826,6 +826,8 @@ blank = "חסר"
 "Let the AI read even short requests while you speak, including words you take back?" = "לאפשר לבינה המלאכותית לקרוא גם בקשות קצרות בזמן הדיבור, כולל מילים שחזרת בך מהן?"
 
 [he.cards]
+"Do something that you did not ask for" = "לעשות משהו שלא ביקשת"
+"Mark as unread: {}" = "סימון כלא נקרא: {}"
 "Add \"{}\" to your calendar in {}" = "להוסיף את \"{}\" ליומן שלך ב-{}"
 "Move the event \"{}\"" = "להזיז את האירוע \"{}\""
 "Move the event \"{}\" and tell {}" = "להזיז את האירוע \"{}\" ולהודיע ל-{}"

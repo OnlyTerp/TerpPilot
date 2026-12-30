@@ -745,6 +745,8 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Do something that you did not ask for" = "Olyasmit tenni, amit nem kértél"
+"Mark as unread: {}" = "Megjelölés olvasatlanként: {}"
 "Add \"{}\" to your calendar in {}" = "\"{}\" felvétele a naptáradba itt: {}"
 "Move the event \"{}\"" = "A(z) \"{}\" esemény áthelyezése"
 "Move the event \"{}\" and tell {}" = "A(z) \"{}\" esemény áthelyezése és értesítés neki: {}"

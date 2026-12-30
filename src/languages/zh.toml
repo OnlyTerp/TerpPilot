@@ -702,6 +702,8 @@ blank = "空格"
 "Let the AI read even short requests while you speak, including words you take back?" = "让 AI 在你说话时也读取简短的请求，包括你收回的话吗？"
 
 [zh.cards]
+"Do something that you did not ask for" = "做一件你没有要求的事"
+"Mark as unread: {}" = "标为未读：{}"
 "Add \"{}\" to your calendar in {}" = "把 \"{}\" 添加到你在 {} 中的日历"
 "Move the event \"{}\"" = "更改日程 \"{}\" 的时间"
 "Move the event \"{}\" and tell {}" = "更改日程 \"{}\" 的时间并通知 {}"

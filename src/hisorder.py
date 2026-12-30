@@ -117,7 +117,7 @@ def looks(order):
 
 
 # Behind "read it" or "find it" these begin an order of its own again
-DOES = re.compile(r"(?:please |then |bitte |dann |luego )?(?:put|set|add|fix|make|reply|answer|draft|write|play|pause|stop|save|send|delete|remove|archive|mark|change|move|rename|copy|insert|replace|type|fill|run|start|export|build|turn|mend|repair|correct|forward|keep|accept|translate|book|schedule|close|create|"
+DOES = re.compile(r"(?:please |then |bitte |dann |luego )?(?:put|set|add|fix|make|reply|answer|draft|write|play|pause|stop|save|send|delete|remove|archive|mark|mail|e-?mail|print|post|share|tell (?!me)|ask (?!me)|message|text|pin|upload|attach|note|check off|give|show \w+ to|turn|change|move|rename|copy|insert|replace|type|fill|run|start|export|build|turn|mend|repair|correct|forward|keep|accept|translate|book|schedule|close|create|"
                   r"setz|f\u00fcg|mach|antwort|schreib|spiel|speicher|send|schick|l\u00f6sch|entfern|archivier|markier|\u00e4nder|verschieb|kopier|ersetz|start|exportier|bau|repariere?|korrigier|leg|stell|"
                   r"pon|a\u00f1ad|haz|respond|contest|escrib|reproduc|guard|env\u00ed|borr|elimin|archiv|marc|cambi|muev|copi|reemplaz|ejecut|inici|export|arregl|corrig|cre)(?:e|en|t|a|s|es|ed|ing|lo|la|los|las|alo|ala|elo|ela)?\b|\w+(?:l[oa]s?)\b(?! )")
 # What an act is about. Without a thing of its own, or "it", it is about something else: "start Chrome", "keep going"

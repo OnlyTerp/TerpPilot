@@ -793,6 +793,8 @@ blank = "فراغ"
 "Let the AI read even short requests while you speak, including words you take back?" = "هل تسمح للذكاء الاصطناعي بقراءة الطلبات القصيرة أيضًا أثناء حديثك، بما فيها الكلمات التي تتراجع عنها؟"
 
 [ar.cards]
+"Do something that you did not ask for" = "القيام بشيء لم تطلبه"
+"Mark as unread: {}" = "وضع علامة غير مقروء: {}"
 "Add \"{}\" to your calendar in {}" = "إضافة \"{}\" إلى تقويمك في {}"
 "Move the event \"{}\"" = "نقل الموعد \"{}\""
 "Move the event \"{}\" and tell {}" = "نقل الموعد \"{}\" وإبلاغ {}"

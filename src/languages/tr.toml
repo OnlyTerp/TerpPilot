@@ -731,6 +731,8 @@ blank = "boşluk"
 "Let the AI read even short requests while you speak, including words you take back?" = "Yapay zekâ sen konuşurken kısa istekleri de, geri aldığın sözlerle birlikte okusun mu?"
 
 [tr.cards]
+"Do something that you did not ask for" = "İstemediğin bir şeyi yapmak"
+"Mark as unread: {}" = "Okunmadı olarak işaretle: {}"
 "Add \"{}\" to your calendar in {}" = "Takvimine eklemek: \"{}\", uygulama: {}"
 "Move the event \"{}\"" = "\"{}\" etkinliğinin saatini değiştirmek"
 "Move the event \"{}\" and tell {}" = "\"{}\" etkinliğinin saatini değiştirmek ve haber vermek, alıcı: {}"

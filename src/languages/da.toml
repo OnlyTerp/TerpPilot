@@ -673,6 +673,8 @@ blank = "tomt felt"
 "Let the AI read even short requests while you speak, including words you take back?" = "Skal AI'en også læse korte ønsker, mens du taler, også ord, du tager tilbage?"
 
 [da.cards]
+"Do something that you did not ask for" = "Gøre noget, du ikke har bedt om"
+"Mark as unread: {}" = "Markér som ulæst: {}"
 "Add \"{}\" to your calendar in {}" = "Tilføje \"{}\" til din kalender i {}"
 "Move the event \"{}\"" = "Flytte begivenheden \"{}\""
 "Move the event \"{}\" and tell {}" = "Flytte begivenheden \"{}\" og give besked til {}"
