@@ -1081,6 +1081,8 @@ class Results:
         if window is None or not hasattr(window, "tap") or str(window.app).casefold() not in reflex.BROWSERS:
             return None
         whole = reflex.START.sub("", " ".join(words.clean(said)) + " ").strip()          # with "on this page", which plain() takes away and which decides here
+        if time.monotonic() - getattr(getattr(self.host, "terppilot", None), "compared", -1e9) < 180 and not re.search(r"\b(?:here|this (?:page|site|shop|store|list))\b", whole):
+            return None                         # he has just had several windows compared: "which one is the cheapest" is about those, and the brain knows what it told him
         return meant(whole) or meant(reflex.plain(said))
 
     def read(self, page):
