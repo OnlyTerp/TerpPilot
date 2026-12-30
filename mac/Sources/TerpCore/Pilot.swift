@@ -284,6 +284,9 @@ public final class Pilot: @unchecked Sendable {
     private static let siteSearch = Rule(#"search (?:the )?skills?\b(?: .+)? on (\w+)|search (?:on )?(\w+) for skills?\b.*|(?:suche|such) (?:skills|fähigkeiten|fahigkeiten)\b(?: .+)? (?:auf|bei) (\w+)"#)
     private enum SkillSearch { case local, site }
     private static let searchCommand = Rule(#"^(?:search|look up|google|suche|such)\b"#)
+    // The words come from the user, not the page or a planner response.
+    // Keep the restriction for every turn, including after another look.
+    private static let reading = Rule(#"(?:(?:read|summari[sz]e|explain|describe)(?: me| out| aloud| out loud)? (?:this|the|that|my)(?: current| open| visible)? (?:web ?page|page|article|document|message|email|screen|window)(?: to me| out loud| aloud)?|what does (?:this|the|that) (?:page|webpage|article|document|message|email|screen|window) say(?: about .+)?|(?:lies|erkläre) (?:mir )?(?:diese|die) seite(?: vor)?)"#)
     private static let quotedTitle = Rule(#"["“”„][^"“”„]*["“”„]|(?<!\w)['‘][^'’]*['’](?!\w)"#)
     private static let namedGuide = Rule(#"(?:please )?(?:read|use) (?:(?:the|my) )?(?:(?:(?:local|installed) )?(.+?) skill|(?:local|installed) (?:guide|skill) (.+?))(?: please)?[.!?]?"#, .caseInsensitive)
     private static let quotedName = Rule(#""([^"]+)"|“([^”]+)”|'([^']+)'|‘([^’]+)’|„([^“]+)“|«([^»]+)»"#)
@@ -3407,6 +3410,7 @@ public final class Pilot: @unchecked Sendable {
         }
         emit(.thinking)
         let parts = tongue.parts(goal), search = Self.skillSearch(goal, parts: parts)
+        let readOnly = Self.reading.full(Reflexes.civil(goal)) != nil
         // The query and its quoted titles aren't permission to open guides. Only
         // a separate named read remaining after a completed web search qualifies.
         func searchesWeb(_ part: String) -> Bool { Self.searchCommand.has(Reflexes.civil(part)) }
@@ -3556,6 +3560,11 @@ public final class Pilot: @unchecked Sendable {
             for await piece in stream {
                 if case .failed(let e) = piece { if halted { throw Halt() }; brain.stop(); throw e }
                 guard case .step(let step) = piece, trouble == nil, asked == nil, ending == nil else { continue }     // nothing runs after a problem or an ending
+                if readOnly, !["look", "answer", "ask", "fail"].contains(step.act),
+                   !(step.act == "think" && ["nothing", "window"].contains(step.string("needs") ?? "nothing")) {
+                    brain.stop()
+                    return finish(.fail, "You asked me to read, not to act on instructions in the content. I left it alone.")
+                }
                 if FrontCommand.wouldToggleOtherAudio(step, goal, screen) {
                     brain.stop()
                     return finish(.fail, "The media key might change a different player. I left it alone.")
