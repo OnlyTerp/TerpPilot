@@ -242,6 +242,70 @@ class GoalLoss(Lab):
         self.assertNotIn("private body", p.brain.prompts[1])
         self.assertFalse(target.sent)
 
+    def test_the_second_field_can_use_the_same_source_without_another_visit(self):
+        source = rig.Page(dict(role="Edit", label="Old draft", value="private memo"),
+                          text="Red $47, blue $19", title="Offers")
+        target = Form(title="Comparison", fields={"Red": "", "Blue": ""})
+        for w in (source, target):
+            w.tabs = [dict(id=i, selected=x is w, label=x.title) for i, x in ((11, source), (12, target))]
+        def plan(text, p):
+            if p.window is source:
+                return [dict(do="tab", id=12)]
+            if len(target.sets) < 2 and "$19" in text:
+                return [dict(do="set", id=len(target.sets) + 1, value="$19" if target.sets else "$47"), dict(do="look")]
+            return [dict(do="fail", say="Stop here.")]
+        p = self.start(source, plan)
+        self.desk.tab = lambda number, id, *a, **kw: target
+        result = self.say(p, "Copy both prices into the Comparison tab", source)
+        self.assertEqual(target.sets, [("Red", "$47"), ("Blue", "$19")], result)
+        self.assertNotIn("private memo", p.brain.prompts[2])
+        self.assertEqual(sum(s["do"] == "tab" for s in result["steps"]), 1)
+
+    def transfer(self, goal, *, button="Save", reconsider=True):
+        source = rig.Page(text="Kitchen: 12", title="Counts")
+        class Inventory(Form):
+            def click(self, row):
+                super().click(row)
+                self.rows[3]["label"] = "Saved Kitchen: 12"
+        target = Inventory(title="Inventory", fields={"Kitchen": ""}, button=button)
+        for w in (source, target):
+            w.tabs = [dict(id=i, selected=x is w, label=x.title) for i, x in ((11, source), (12, target))]
+        tried = []
+        def plan(text, p):
+            if p.window is source:
+                return [dict(do="tab", id=12)]
+            if not target.sets:
+                return [dict(do="set", id=1, value="12"), dict(do="look")]
+            if target.sent:
+                return [dict(do="done", say="Updated.", expect=[dict(shows="Saved Kitchen: 12")])]
+            if tried and reconsider:
+                return [dict(do="click", id=2), dict(do="look")]
+            tried.append(True)
+            return [dict(do="done", say="Updated.", expect=[dict(id=1, value="12")])]
+        p = self.start(source, plan)
+        self.desk.tab = lambda number, id, *a, **kw: target
+        return target, self.say(p, goal, source)
+
+    def test_an_update_from_another_tab_is_not_done_at_the_field(self):
+        target, result = self.transfer("Update Inventory from the Counts tab")
+        self.assertEqual(target.sent, [{"Kitchen": "12"}], result)
+        self.assertEqual(target.sets, [("Kitchen", "12")])
+        self.assertEqual(result["status"], "done", result)
+
+    def test_an_uncommitted_transfer_is_not_reported_as_saved(self):
+        target, result = self.transfer("Update my Inventory draft from Counts", button="Save draft", reconsider=False)
+        self.assertEqual(result["status"], "unproven", result)
+        self.assertFalse(target.sent)
+
+    def test_a_preview_or_submission_gets_no_push_to_save(self):
+        for goal, button in [("Update Inventory from Counts but leave it unsaved", "Save"),
+                             ("Update Inventory from Counts for review only", "Save"),
+                             ("Update Inventory from Counts", "Submit order")]:
+            with self.subTest(goal=goal):
+                target, result = self.transfer(goal, button=button)
+                self.assertFalse(target.sent, result)
+                self.assertEqual(result["status"], "done", result)
+
     def test_repeating_the_window_switch_does_not_finish_the_transfer(self):
         w = Form(title="Orders", fields={"Quantity": ""})
         def plan(text, p):
