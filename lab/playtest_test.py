@@ -146,6 +146,20 @@ def goes_wrong():
     check("no agent on this PC: a sentence, no question", refuses(lambda: p.serve(dict(do="loop", act="fix"), None), "no coding agent") is True and not h.cards)
 
 
+def once_more():
+    """"Still crashes" goes back to the same agent with what was tried, and what he adds meanwhile waits for its turn with a yes of its own."""
+    h, p, root = fix_game("more", "n = len(ask); time.sleep(1); pathlib.Path('main.py').write_text(pathlib.Path('main.py').read_text() + '# touched\\n'); print('Moved the call to the end.')")
+    p.serve(dict(do="loop", act="fix"), None); over(p); h.order = "it still crashes"
+    p.serve(dict(do="loop", act="fix"), None); first = p.job
+    heard = first.ask.read_text("utf-8")
+    check("still crashes: the agent hears what was tried, and the error of now", all(x in heard for x in ("Before this he asked: it crashes when I jump, fix it", "Moved the call to the end.", "Files changed then: main.py", "main.py line 5")), heard)
+    h.order = "tell it to also add a pause key"; h.said.clear(); p.serve(dict(do="loop", act="fix"), None)
+    check("one more meanwhile is asked and waits", p.job is first and p.waits and "gets that next" in h.said_ and "When the first one is done" in h.cards[-1], (h.said, h.cards[-1]))
+    until(lambda: p.job is not first); over(p)
+    check("then it is done as well, and the game is run once, at the end", p.job.words == h.order and p.job.state == "done" and len(h.cards) == 3 and "The next one is under way." in h.said_ and len(list((h.data / "playtest").glob("run-*.log"))) == 2, (h.said, h.cards))
+    p.close()
+
+
 def in_a_chat():
     """The chat that is open in that folder gets it, through agents.py, and no other chat."""
     h, p, root = fix_game("chat"); sent = []
@@ -198,7 +212,7 @@ def what_he_says():
 
 
 try:
-    for part in (what_he_says, loop, going_back, no_means_no, goes_wrong, in_a_chat, a_page): part()
+    for part in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, in_a_chat, a_page): part()
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))
