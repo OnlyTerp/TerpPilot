@@ -121,6 +121,7 @@ from whose import Whose
 import terppilot
 import system
 import tongue
+import tradinghours
 import turns
 import twins
 import undo
@@ -7209,7 +7210,7 @@ class Session:
             if over():
                 return ""
             self.check_search(brain)
-        reply = brain.ask(text + tongue.note(), heard, picture=shot)
+        reply = brain.ask(text + tongue.note() + tradinghours.rule(question), heard, picture=shot)
         if over():
             return ""
         answer = reply["final"].strip()

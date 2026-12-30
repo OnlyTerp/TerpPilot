@@ -78,6 +78,7 @@ import small
 import tastes
 import terminal
 import tongue
+import tradinghours
 import truth
 import unasked
 import undo
@@ -5462,7 +5463,7 @@ class TerpPilot:
         if head:
             spared(goal)                    # so that it does not think about what is done already
         slow, place, aware = getattr(self.brain, "slow", False), listing(), list(already)      # aware: what it is told is done
-        advice = lambda: ('' if self.guest else tongue.note()) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
+        advice = lambda: ('' if self.guest else tongue.note() + tradinghours.rule(goal)) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
                   'He has just begun to say something. This is how it looks now, so that you know it when he is done. Reply with look only.\n' + (little or "\n" + view + place))
