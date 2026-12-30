@@ -236,7 +236,8 @@ class Form:
 
     def field(self, r, kind, by):
         name = self.group(r, by) if kind == "choice" else words.shown(r.get("label")) or self.beside(r) or words.shown(called(r) if re.search(r"[A-Za-z]{3}", r.get("hint") or "") else "")
-        must = bool(MARK.search(name))
+        from formcheck import NEEDED, OPTIONAL
+        must = not OPTIONAL.search(name) and bool(MARK.search(name) or NEEDED.search(name))
         name = MAYBE.sub("", MARK.sub("", name)).strip(" :*") or name
         return Bag(kind=kind, row=r, rows=[r], name=short(name, 80), must=must, his=self.mine(r, name))
 
@@ -297,7 +298,7 @@ class Form:
         return next((f for f in self.all if any(r.get("focused") for r in f.rows)), None) or next((f for f in self.all if f.kind != "choice" and inner(f)), None)
 
     def required(self, f):
-        return f.must or any(asked(r, REQUIRED) is True for r in f.rows[:1])
+        return f.must or any(r.get("required") or asked(r, REQUIRED) is True for r in f.rows)
 
     def ticked(self, f):
         """None means partly ticked. A missing reading is no evidence either way."""
@@ -525,10 +526,85 @@ def spoken(text, f):
 DRAFT = re.compile(r"(?i)(?:please )?fill (?:in |out )?(?:this(?: form)?|the form)(?: in| out)? (like last time|(?:from|using|with) .+)")
 REPEAT = re.compile(r"(?:do )?the same for these (\d{1,3}) (?:customers|people|rows|clients)(?: in the (?:open )?sheet)?")
 DOCUMENT = re.compile(r"""(?ix)(?<![\w./\\:@-])(?:"([^"/\\:\n]+\.(?:eml|pdf|xlsx|csv|tsv))"|([\w-]+(?:\.[\w-]+)*\.(?:eml|pdf|xlsx|csv|tsv)))(?![\w/\\-]|\.\w)""")
-FILL = re.compile(r"(?i)\b(?:fill(?:ing)?|populate|draft(?:ed)?|enter|copy|register|log|pull|grab|start|put together|update|pick (?:the )?(?:right )?row)\b")
+FILL = re.compile(r"(?i)\b(?:fill(?:ing)?|populate|draft(?:ed)?|enter|copy|register|log|pull|grab|start|complete (?:my|this|the)|put together|update|pick (?:the )?(?:right )?row)\b")
 LEAVE = re.compile(r"(?i)\b(?:how (?:to|do|can|would|should)|explain|summari[sz]e|read (?:me |out )?(?:the |this )?draft|instead of|rather than|except|avoid|stop|skip|says? to|told|never|without|do not|don['’]t|not|no)\b(?! (?:submit|send|pay|sign|the old|the previous)\b)")
 LAST = {"submit this form": "Submit", "send this form": "Send", "sign this form": "Sign", "pay this form": "Pay", "next form page": "Next"}
 MEMORY = {"turn on form memory": "enable", "forget my saved forms": "forget", "turn off form memory": "forget"}
+
+
+# Only his own order can narrow the draft. Leave an unrecognized restriction
+# alone for him to clarify, rather than letting the model interpret it.
+ONLY = re.compile(r"\b(?:only (?:need|want|use)|(?:only|just) the) ([\w ,'-]+?)(?: are needed| filled in| should go in| fields?\b|, i[' ]|[.!?]|$)"
+                  r"|(?:^|[.?!;]\s+)([\w ,'-]+?) only(?=[.!?]|$)")
+OMIT = re.compile(r"\b(?:skip |omit |exclude |(?:don't|do not) (?:touch|pick|choose) |leave (?!out\b))([\w '-]+?)(?: alone| (?:blank|empty)| for me| since\b|,|[.!?]|$)")
+ADDRESS_FIELDS = {"address", "address 1", "address 2", "address line 1", "address line 2", "city", "county", "state", "zip", "country"}
+CONTACT_FIELDS = {"name", "first name", "last name", "email", "phone"}
+
+
+def scope(order, form):
+    text = DOCUMENT.sub("the file", order.lower().replace("’", "'"))
+    allowed, omitted = None, set()
+    names = {formdata.key(f.name) for f in form.all}
+
+    def labels(group, excluding=False):
+        result = set()
+        for part in re.split(r"\s*(?:,|\band\b|\bor\b)\s*", group):
+            if not part:
+                continue
+            k = formdata.key(re.sub(r"^(?:a |the )| (?:dropdown|fields?|box)$", "", part))
+            if k in ("billing details", "contact details", "address details"):
+                if k != "contact details":
+                    result.update(ADDRESS_FIELDS)
+                if k != "address details":
+                    result.update(CONTACT_FIELDS)
+            elif excluding and k in ("preferences", "preferences part", "choices"):
+                result.update(formdata.key(f.name) for f in form.all if f.kind in ("choice", "list") or "preference" in f.name.lower())
+            elif excluding and k == "current role":
+                result.update(n for n in names if "role" in n.split())
+            elif k in names or k == "password":
+                result.add(k)
+            elif k in ("complaint", "complaint line") and "message" in names:
+                result.add("message")
+            elif excluding and (matches := {n for n in names if k in n.split()}):
+                result.update(matches)
+            else:
+                raise Trouble("name just the fields you want filled")
+        return result
+
+    # Treat a deliberate omission as a limit even if a stale copy of the value exists in the file.
+    def absent(m):
+        omitted.update(labels(re.sub(r"^note (?:that )?", "", m[1]), excluding=True))
+        return ""
+
+    text = re.sub(r"\b(?:the )?([\w -]{1,30}?) (?:isn't|is not) (?:listed )?in (?:the )?(?:file|sheet|there),? so (?:please )?(?:don't add one|leave that field alone)\b", absent, text)
+    text = re.sub(r"\b([\w -]{1,30}?) is (?:outdated|obsolete|stale)[^.,!?;]{0,32}\bso skip it\b", absent, text)
+    text = re.sub(r"\bonly use (?:the )?(?:current|latest|new) (?:one|version|record)\b", "", text)
+    if m := re.search(r"\bpull (?:the )?([\w ,'-]+?) (?:from it )?into (?:this|the) ", text):
+        allowed = labels(m[1])
+    for m in ONLY.finditer(text):
+        selected = labels(m[1] or m[2])
+        allowed = selected if allowed is None else allowed & selected
+
+    def omit(m):
+        if m[1] in ("anything else", "the other stuff") and allowed:
+            return ""
+        if m[1] == "the rest" and "only fill what" in text:
+            return ""
+        omitted.update(labels(m[1], excluding=True))
+        return ""
+
+    text = OMIT.sub(omit, text)
+    text = re.sub(r"\bno passwords?(?: stuff)?(?=[.,!?;]|$)", "", text)
+    if omitted:
+        text = re.sub(r"\b(?:they're|it's) not in (?:the )?(?:file|sheet)\b", "", text)
+    text = re.sub(r"\b(?:don't|do not) (?:invent (?:a |an )?\w+|make (?:one|anything) up)\b|\bno submitting\b", "", text)
+    if allowed and allowed <= CONTACT_FIELDS | ADDRESS_FIELDS:
+        text = re.sub(r"\bnot (?:giving|providing|including) (?:any )?(?:card|payment) (?:information|info|details)\b", "", text)
+    if LEAVE.search(text):
+        if re.search(r"\b(?:do not|don't) fill anything\b", text) and re.search(r"\b(?:which one|doubt about who|same name)\b", text):
+            raise settled.Unsettled("ask", "I left the form untouched. Which person or record should I use?")
+        raise Trouble("ask me to fill this form from one named file")
+    return allowed, omitted
 
 
 class Request(dict):
@@ -547,12 +623,15 @@ def snapshot(form):
 class Draft:
     """One draft in memory, bound to its page. Every further action uses a fresh read."""
 
-    def __init__(self, form, host, values, again=False, earlier=()):
+    def __init__(self, form, host, values, again=False, previous=None, limits=(None, ())):
         self.target = horizon.target(form.window)
         self.title = None if form.page else getattr(form.window, "title", "")
         self.identity = formdata.identity(form)
         self.last = formdata.previous(host, self.identity)
-        self.again, self.earlier = again, earlier
+        self.again = again
+        self.earlier = previous.lines if previous else ()
+        self.asked = previous.asked if previous else False
+        self.allowed, self.omitted = (previous.allowed, previous.omitted) if previous else limits
         self.values = {k: (v, "last time") for k, v in self.last.items()} if again else values
         self.wrote = {}
         self.expires = 0
@@ -563,6 +642,9 @@ class Draft:
     def check(self, form):
         if not self.here(form) or self.expires <= time.monotonic() or self.page != snapshot(form):
             raise Trouble("the page or the draft changed; review it again first")
+
+    def wanted(self, key):
+        return key not in self.omitted and (self.allowed is None or key in self.allowed)
 
     def fill(self, fields, form):
         from collections import Counter
@@ -576,7 +658,7 @@ class Draft:
             counts = Counter(formdata.key(f.name) for f in form.all)
             for f in form.all:
                 k = formdata.key(f.name)
-                if not k or counts[k] != 1 or k in self.wrote or f.his or not form.empty(f):
+                if not k or counts[k] != 1 or k in self.wrote or f.his or not self.wanted(k) or not form.empty(f):
                     continue
                 raw, source = self.values.get(k, ("", ""))
                 if value := formdata.normalized(form, f, raw):
@@ -590,19 +672,32 @@ class Draft:
         form.read()
         if not self.here(form):
             raise Trouble("the page changed before I could read it back")
-        lines, missing, kept = [], [], {}
+        lines, missing, skipped, kept = [], [], [], {}
         counts = Counter(formdata.key(f.name) for f in form.all)
         for f in form.all:
-            k, name = formdata.key(f.name), f.name or "unnamed field"
+            k, name = formdata.key(f.name), f.name.rstrip(" ?") or "unnamed field"
             if f.his or f.kind == "tick":
-                lines.append(f"{name}: yours only" if f.his else f"{name}: {form.value(f)} (on the form)")
+                detail = "yours only" if f.his else f"{form.value(f)} (on the form)"
+                if form.required(f) and form.empty(f):
+                    detail += "; still required"
+                lines.append(f"{name}: {detail}")
                 continue
             value, source = form.value(f), "on the form"
-            if k in self.wrote and counts[k] == 1 and self.wrote[k][0] == value and not form.fault(f):
-                kept[k], source = self.wrote[k]
             if not value or form.fault(f):
-                missing.append(name)
+                required = form.required(f)
+                if required and f.kind == "choice" and not f.name:
+                    name = "the choice of " + many(form.choices(f), "or")
+                if required and self.wanted(k):
+                    missing.append(name)
+                elif required:
+                    lines.append(f"{name}: left for you; still required")
+                elif value:
+                    lines.append(f"{name}: check the value on the form")
+                else:
+                    skipped.append(name)
                 continue
+            if k in self.wrote and counts[k] == 1 and self.wrote[k][0] == value:
+                kept[k], source = self.wrote[k]
             change = ("; changed" if value != self.last[k] else "; same") + " since last time" if k in self.last else "; no previous value"
             lines.append(f"{name}: {value} ({source}{change})")
         lost = self.wrote.keys() - kept.keys()
@@ -615,10 +710,15 @@ class Draft:
         fields.review = self
         formdata.remember(host, self.identity, kept)
         said = "Draft, not sent. " + (". ".join(self.lines) or "No values were clear enough to enter")
+        if skipped:
+            said += ". Left blank: " + many(skipped)
         if missing:
-            host.terppilot.open = True
-            raise settled.Unsettled("ask", f"{said}. What should go in {many(missing)}? Give each name and value.")
-        raise settled.Unsettled("answer", said)
+            names = count.listed(missing)
+            if not self.asked:
+                self.asked = host.terppilot.open = True
+                raise settled.Unsettled("ask", f"{said}. What should go in {names}?")
+            said += ". Still required: " + names
+        raise settled.Unsettled("answer", stop(said))
 
     def press(self, fields, form, label):
         import bulk
@@ -626,6 +726,8 @@ class Draft:
         self.check(form)
         if self.missing or form.faults()[1] or any(form.required(f) and form.empty(f) for f in form.all):
             raise Trouble("there are still empty or invalid fields; check the form first")
+        if not self.earlier and not any(not f.his and f.kind != "tick" and not form.empty(f) for f in form.all):
+            raise Trouble("there is nothing to send in this draft")
         b = bulk.Bulk(fields.host)
         b.terppilot, b.window, b.web = fields.host.terppilot, form.window, form.page
         b.where = b.place()
@@ -660,7 +762,7 @@ class Draft:
                 if self.target[:3] != target[:3] or self.target[4] != target[4] or origin(self.target[3]) != origin(target[3]):
                     break
                 if form.all and old != [(f.kind, f.name) for f in form.all] and not form.faults()[1]:
-                    return Draft(form, fields.host, self.values, self.again, self.lines).fill(fields, form)
+                    return Draft(form, fields.host, self.values, self.again, self).fill(fields, form)
             raise settled.Unsettled("unproven", "I could not verify the next page. Check it before continuing.")
         if why := b.saved([], dict(parts=(), row=button), before):
             raise settled.Unsettled("unproven", f"I pressed {label} once but cannot confirm it: {why}. Check before trying again.")
@@ -672,7 +774,7 @@ class Fields:
     BRIEF = Brief(
         "Draft the form already in front of him from the one local PDF, spreadsheet, CSV or saved email he names.",
         (dict(do="field", act="draft"), "Copy the details from intake.eml into this application. Register this customer from the booking sheet. Fill what you can."),
-        fields="No other fields. The step itself reads his file, checks names and choices, asks once about missing or conflicting details and shows the draft, never submits. Use it first, even for ambiguous records: do not open the file or type values yourself.",
+        fields="No other fields. The step itself reads his file, checks names and choices, fills known details and asks at most once about required blanks. It shows the draft, never submits. Use it first, even for partial files or ambiguous records: do not open the file or type values yourself.",
         isnt="a request to read a document, create a new form, send, sign or pay.",
         front=lambda host, w: pointing.local(host) and any(r["role"] in FILLED for r in (getattr(w, "rows", None) or {}).values()),
         words="support ticket contact populate enter copy data record mail xlsx address event registration job employee file details pull grab sheet draft", least=2)
@@ -786,6 +888,7 @@ class Fields:
             values = formdata.labelled(formdata.pairs(step.arg, True), "you")
             review.values.update({k: v for k, v in values.items() if k in map(formdata.key, review.missing)})
             return review.fill(self, form)
+        limits = scope(host.terppilot.order.partition(" user: ")[0], form) if act == "source" else (None, ())
         if act in ("source", "rows"):
             source, rows = formdata.source(host, "open sheet" if act == "rows" else step.arg)
             if act == "rows":
@@ -802,16 +905,30 @@ class Fields:
                 values = formdata.named_row(rows, host.terppilot.order)
                 if values is None:
                     raise settled.Unsettled("ask", f"There are {len(rows)} rows. Which one should I use?")
+            # A note written on another day may still be labelled "tonight".
+            if "date" in values:
+                import paperwork
+                from datetime import date, timedelta
+                days = re.findall(r"\b(today|tonight|tomorrow)\b", host.terppilot.order.lower())
+                if days:
+                    today = date.today()
+                    expected = {(today + timedelta(days=int(day == "tomorrow"))).isoformat() for day in days}
+                    if expected != {paperwork.value("date", values["date"][0])}:
+                        values = {k: v for k, v in values.items() if k != "date"}
+            # Bare From and To in a sheet are not stations unless both ends and the train are explicit.
+            if ({"train", "from", "to"} <= values.keys() and not {"from station", "to station"} & values.keys()
+                    and {"train", "from station", "to station"} <= {formdata.key(f.name) for f in form.all}):
+                values = {"from station": values["from"], "to station": values["to"], **values}
         else:
             values = formdata.labelled(formdata.pairs(step.arg, True), "you")
         if step.target != horizon.target(form.read().window):
             raise Trouble("the form changed while I was reading")
-        return Draft(form, host, values, act == "again").fill(self, form)
+        return Draft(form, host, values, act == "again", limits=limits).fill(self, form)
 
-    def batch(self, form, source, rows, count):
+    def batch(self, form, source, rows, size):
         import bulk
-        if count != len(rows) or not 1 <= count <= bulk.MOST:
-            raise Trouble(f"the sheet has {len(rows)} records; I need exactly {count}, at most {bulk.MOST}")
+        if size != len(rows) or not 1 <= size <= bulk.MOST:
+            raise Trouble(f"the sheet has {len(rows)} records; I need exactly {size}, at most {bulk.MOST}")
         keys = [formdata.key(f.name) for f in form.all]
         if not all(keys) or len(set(keys)) != len(keys) or any(f.his or f.kind not in ("text", "list") for f in form.all):
             raise Trouble("a repeated, private or unsupported field needs your attention before a batch")
@@ -821,10 +938,12 @@ class Fields:
         table, missing = [[f.name for f in form.all]], []
         for n, row in enumerate(rows, 2):
             values = [formdata.normalized(form, f, row.get(k, ("", ""))[0]) for f, k in zip(form.all, keys)]
-            missing.extend(f"{f.name} in row {n}" for f, v in zip(form.all, values) if not v)
+            missing.extend(f"{f.name} in row {n}" for f, v in zip(form.all, values) if not v and form.required(f))
             table.append(values)
         if missing:
-            raise settled.Unsettled("ask", f"Nothing sent. What should go in {many(missing)}?")
+            raise settled.Unsettled("ask", f"Nothing sent. What should go in {count.listed(missing)}?")
+        if not all(any(row) for row in table[1:]):
+            raise Trouble("a row had no clear values for this form; nothing sent")
         part = self.host.addons.get("bulk")
         if not part:
             raise Trouble("turn on the part for lists to fill several rows")
@@ -833,7 +952,7 @@ class Fields:
         step.columns = [(f.row["role"], f.row["label"], f.row.get("hint")) for f in form.all]
         step.update(do="each", rows=table, then=[buttons[0]["label"]], fill={str(f.row["id"]): f.name for f in form.all})
         report = part.serve(step, form.window)
-        if len(part.done) != count:
+        if len(part.done) != size:
             raise settled.Unsettled("unproven", report)
         return report
 
@@ -851,12 +970,16 @@ class Fields:
                 order = self.host.terppilot.order.partition(" user: ")[0]
                 files = DOCUMENT.findall(order)
                 name = (files[0][0] or files[0][1]) if len(files) == 1 else ""
-                if (not name or self.walk.on or step.keys() - {"do", "act", "text", "say", "file", "source", "row", "record"}
-                        or any(step[key] != name for key in ("file", "source") if key in step)
-                        or not FILL.search(order) or LEAVE.search(order)
-                        or not re.search(r"(?i)\b(?:form|application|registration|booking|ticket|postcard|fill|populate)\b", order)):
-                    raise Trouble("ask me to fill this form from one named file")
-                return self.draft(Request("source", window, name), window)
+                command = DOCUMENT.sub("", order)
+                if (not name or self.walk.on or any(step[key] != name for key in ("file", "source") if key in step)
+                        or not FILL.search(command)
+                        or not re.search(r"(?i)\b(?:form|application|registration|account setup|booking|ticket|postcard|checkout|survey|fill|populate)\b", command)):
+                    raise settled.Unsettled("fail", "Ask me to fill this form from one named file.")
+                try:
+                    return self.draft(Request("source", window, name), window)
+                except Trouble as e:
+                    # Don't let a rejected draft fall through to unreviewed planner steps.
+                    raise settled.Unsettled("fail", f"Draft not sent: {e}.") from e
             if act not in ("empty", "wrong", "what"):
                 self.review = None
             form = Form(window)

@@ -20,7 +20,7 @@ import words
 from pc import Trouble
 
 
-PERSONAL = re.compile(r"(?i)\b(?:id(?:number)?|identification|identity|passport|ssn|social security|national insurance|taxpayer|tin|ein|(?:driver'?s?|driving) licen[cs]e|account (?:no|number)|iban|routing number|signature|sign here|signed by|signatory|i (?:hereby )?(?:declare|certify|attest)|cv[cv]2?|pin|password|passcode|card ?(?:no|num(?:ber)?)|cc ?(?:exp|num(?:ber)?|csc))\b")
+PERSONAL = re.compile(r"(?i)\b(?:id(?:number)?|identification|identity|passport|ssn|social security|national insurance|taxpayer|tin|ein|aadhaar|aadhar|otp|(?:driver'?s?|driving) licen[cs]e|account (?:no|number)|iban|routing number|signature|sign here|signed by|signatory|i (?:hereby )?(?:declare|certify|attest)|cv[cv]2?|pin|password|passcode|card ?(?:no|num(?:ber)?)|cc ?(?:exp|num(?:ber)?|csc))\b")
 PRIVATE = 'form-values.bin'
 LOCK = threading.RLock()
 LABEL = r"[\w][\w .'’&/#()\-]{0,78}?"
@@ -42,16 +42,23 @@ def personal(row, name=''):
 
 # Drop format examples, not qualifiers like "billing" and "shipping".
 HINT = re.compile(r'(?i)\s*\((?:yyyy[-/]mm[-/]dd|dd[-/]mm[-/]yyyy|hh:mm|including area code|digits only|between -?\d+ and \d+ by step [\d.]+|(?:e\.g\. )?[\w.]+@[\w.]+)\)$')
-ALIASES = {'full name': 'name', 'your name': 'name', 'requester name': 'name', 'your email': 'email', 'requester email': 'email',
-           'contact number': 'phone', 'town or city': 'city', 'zip canada': 'zip', 'enter address': 'address', 'pincode': 'zip',
+ALIASES = {'full name': 'name', 'requester name': 'name', 'requester email': 'email',
+           'contact number': 'phone', 'town or city': 'city', 'zip canada': 'zip', 'pincode': 'zip',
            'number of guests': 'guests', 'position registered as': 'position', 'describe the issue': 'description',
            'phone preferred': 'preferred phone', 'landline secondary': 'secondary phone', 'phone secondary': 'secondary phone',
-           'vorname first name': 'first name', 'nachname last name': 'last name', 'geburtsdatum': 'birthday'}
+           'vorname first name': 'first name', 'nachname last name': 'last name', 'geburtsdatum': 'birthday',
+           'firstname': 'first name', 'lastname': 'last name', 'applicant name': 'name', 'guest name': 'name', 'caller': 'name',
+           'contact email': 'email', 'applicant email': 'email', 'work email': 'email', 'contact line': 'phone', 'ph no': 'phone',
+           'student d o b': 'birthday', 'student birthday': 'birthday', 'street': 'address', 'street address': 'address',
+           'whatsapp number': 'whatsapp', 'traveler': 'name', 'passenger': 'passenger name', 'input your age years': 'age',
+           'no of guests': 'guests', 'party size': 'guests', 'guests in party': 'guests', 'requested username': 'username',
+           'check in': 'check in date', 'check out': 'check out date', 'arrival': 'check in date', 'departure': 'check out date'}
 
 
 def key(label):
     from formfill import like
-    k = like(HINT.sub('', label))
+    k = like(HINT.sub('', re.sub(r'(?i)\s*\(\s*optional\s*\)\s*$', '', label)).replace('_', ' '))
+    k = re.sub(r'^(?:(?:enter|type|select) (?:your )?|your )', '', k)
     return ALIASES.get(k, k)
 
 
@@ -62,10 +69,11 @@ def pairs(text, spoken=False):
         line = line.strip()
         if not spoken:
             # An old record may have exactly the same labels as the new one.
-            if re.match(r'(?i)^(?:previous|old|former|superseded|outdated|stale)\b[^:]*:?\s*$', line):
+            heading = line.strip(' =#-')
+            if re.match(r'(?i)^(?:previous|old|former|superseded|outdated|stale)\b[^:]*:?\s*$', heading):
                 stale = True
                 continue
-            if not line or re.match(r'(?i)^(?:new|current|updated)\b', line):
+            if not line or re.match(r'(?i)^(?:new|current|updated)\b', heading):
                 stale = False
             if stale:
                 continue
@@ -78,11 +86,14 @@ def pairs(text, spoken=False):
                     value = ''
             # A mailing address with a separate unit, town, county and UK postcode.
             # Only use this structured layout when the source identifies it as current.
-            if not spoken and re.fullmatch(r'(?i)(?:current|new) address(?: effective \d{4}-\d\d-\d\d)?', label):
+            if not spoken and re.fullmatch(r'(?i)(?:current|new) address(?: effective \d{4}-\d\d-\d\d| \(updated \d{1,2} [a-z]+ \d{4}\))?', label):
                 parts = [part.strip() for part in value.split(',')]
                 if (len(parts) == 5 and re.match(r'^\d+\w? ', parts[0]) and re.match(r'(?i)^(?:flat|apt|unit|suite) ', parts[1])
                         and re.fullmatch(r'(?i)[a-z]{1,2}\d[a-z\d]? \d[a-z]{2}', parts[-1])):
                     out.extend(zip(('Address line 1', 'Address line 2', 'City', 'County', 'Postcode'), parts))
+                elif (len(parts) == 2 and re.fullmatch(r"(?i)\d+\w? [\w .'-]+ (?:street|road|row|lane|avenue|way|drive|court)", parts[0])
+                      and re.fullmatch(r"[^\W\d_]+(?:[ '-][^\W\d_]+)*", parts[1])):
+                    out.extend(zip(('Address', 'City'), parts))
             out.append((label, value))
     return out
 
@@ -102,7 +113,9 @@ def labelled(items, source):
         text = str(value if value is not None else '').strip()
         international = 'phone' in k.split() and re.fullmatch(r'\+[1-9](?:[ .()-]*\d){6,14}', text)
         if (not text or len(text) > 240 or not text.isprintable() or private_value(text) or LONG.search(text) and not international
-                or re.search(r'(?i)^[=@]|\b(?:unknown|missing|unreadable|n/a|none|not applicable|unsure|or|superseded|obsolete|unconfirmed|tentative|stale)\b|[?;\ufffd]', text)):
+                or re.search(r'^[=@]|\ufffd', text)
+                or re.search(r'(?i)\b(?:unknown|unreadable|n/a|not applicable|unsure|superseded|obsolete|unconfirmed|tentative|stale|outdated|maybe|uncertain|not sure)\b', text)
+                or k != 'message' and re.search(r'(?i)\b(?:none|missing|or)\b|[?;]', text)):
             text = ''
         if k in out and out[k][0] != text:
             text = ''
@@ -113,7 +126,7 @@ def labelled(items, source):
 def mail_values(message, source, order):
     """One message, never a quoted conversation. Its sender need not be the person filling the form."""
     part = message.get_body(('plain',))
-    if not part:
+    if part is None:
         raise Trouble('that message needs a plain-text body')
     text = part.get_content()
     if re.search(r'(?im)^(?:>+|from:|on .+ wrote:|[- ]+(?:original|forwarded) message)', text) or re.search(
@@ -135,12 +148,19 @@ def mail_values(message, source, order):
                     if not PERSONAL.search(body) and not privacy.BOX.search(body):
                         items.append(('Your message', ' '.join(body.split())))
             # A business mailbox, a forwarded request and an address in a footer are not proof of identity.
-            if (re.search(rf'(?i)\bmy name is {re.escape(name)}\b', text)
+            if (re.search(rf"(?i)\b(?:my name is|i am|i'm) {re.escape(name)}(?=[,.\n]|$)", text)
+                    or re.search(r"(?i)\bi (?:would like|want) to register\b", text) and re.search(rf'(?im)^{re.escape(name)}\s*$', text)
                     or re.search(rf'(?i)\b(?:named|called|from) {re.escape(name)}\b', order)
                     or re.search(r'(?i)\b(?:please )?book me (?:in )?for\b', text)):
                 items.extend((('Name', name), ('Email', who.addr_spec)))
-    for m in re.finditer(r'(?i)\bmy (?:phone|mobile|telephone)(?: number)? is (\+?\d[\d .()-]*\d)(?= if\b|[.!?,]|$)', text):
+    for m in re.finditer(r"(?i)\b(?:my account is under the name|the contact I'd like on file is) ([^\W\d_]+(?:[ '-][^\W\d_]+)+)(?=[.!?\n]|$)", text):
+        items.append(('Name', m[1]))
+    for m in re.finditer(r'(?i)\b(?:my (?:desk )?(?:phone|mobile|telephone)(?: number)? is|you can reach me on) (\+?\d[\d .()-]*\d)(?= if\b|[.!?,]|$)', text):
         items.append(('Phone', m[1]))
+    for m in re.finditer(r'(?i)\bthe event is on (\d{4}-\d\d-\d\d)(?= and |[.\n]|$)', text):
+        items.append(('Event date', m[1]))
+    for m in re.finditer(r'(?i)\b(?:my session|the session I want) starts at (\d\d:\d\d)(?=\.|$)', text):
+        items.append(('Time slot', m[1]))
     for m in re.finditer(r'(?i)\bbook me (?:in )?for (event \d+)\b', text):
         items.append(('Event', m[1]))
     for m in re.finditer(r'(?i)\bcontact(?: email)? is ([\w.+-]+@[\w-]+(?:\.[\w-]+)+)(?=[.,;\s]|$)', text):
@@ -186,10 +206,15 @@ def normalized(form, f, text):
     if re.search(r'\b(?:date|birthday)\b', k):
         import paperwork
         text = paperwork.value('date', text) or ''
-    elif 'phone' in k.split():
-        text = re.sub(r'[() .-]', '', shape(text, f))
-        if not re.fullmatch(r'\+?\d{5,15}', text):
+    elif k in ('time', 'time slot'):
+        if not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', text):
             return ''
+    elif 'phone' in k.split():
+        text = re.sub(r'[() .-]', '', text if re.fullmatch(r'\+?[\d() .-]+', text) else shape(text, f))
+        if not re.fullmatch(r'\+?\d{5,15}', text) or private_value(text):
+            return ''
+        if f.row['role'] == 'Spinner' and text.startswith(('+', '0')):
+            return ''   # a number control cannot preserve the calling prefix
     elif 'email' in k.split():
         text = shape(text, f)
         if not re.fullmatch(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+', text):
@@ -198,6 +223,8 @@ def normalized(form, f, text):
         if not re.fullmatch(r'(?i)[a-z\d][a-z\d -]{0,11}', text):
             return ''
     elif f.row['role'] in ('Spinner', 'Slider') or re.search(r'\b(?:quantity|qty|amount|total|price|hours|rating|age|height|weight|guests)\b', k):
+        if k == 'guests':
+            text = re.sub(r'(?i)(?<=\d) guests?$', '', text)
         if re.fullmatch(r'[A-Za-z ]+', text):
             tokens = words.numbers(text)
             if len(tokens) == 1:
@@ -342,6 +369,13 @@ def source(host, name):
             raise Trouble('I could not read that document') from e
     if len(grid) < 2 or len(grid) > 1000 or any(len(row) != len(grid[0]) for row in grid):
         raise Trouble('I need one table with headings and complete rows')
+    if len(grid[0]) == 2 and key(grid[0][0]) in ('field', 'label') and key(grid[0][1]) == 'value':
+        return title, [labelled(grid[1:], title)]
+    # A trailing note isn't another person. Never select a row by how complete it looks.
+    if len(grid) > 2:
+        columns = [i for i, h in enumerate(grid[0]) if key(h) not in ('notes', 'note', 'comment', 'comments')]
+        while columns and len(grid) > 2 and not any(str(grid[-1][i]).strip() for i in columns):
+            grid.pop()
     return title, [labelled(zip(grid[0], row), f'{title}, row {n}') for n, row in enumerate(grid[1:], 2)]
 
 
