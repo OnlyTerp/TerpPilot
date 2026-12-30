@@ -116,6 +116,23 @@ def folder_jobs():
         try:
             host.terppilot = Fake(past=undo.Past(), check=lambda: None)
             host.terppilot.past.begin()
+            choose(4, 1)
+            def selected():
+                return {Path(x) for x in carry.shows(h, "", selection=True)[1]}
+            request("Select Teal 1.txt and Teal 3.txt")
+            check("only the named pair in Details", selected() == {files[1], files[3]} and not asked, selected())
+            for p in files:
+                os.utime(p, (1600000000, 1600000000))
+            for order in ("Select the two text files", "The three newest", "Select Teal 2 and Teal 5"):
+                try:
+                    request(order)
+                except system.Trouble:
+                    check("ambiguous count, date tie or missing file leaves the selection alone: " + order,
+                          selected() == {files[1], files[3]} and not asked, selected())
+                else:
+                    check("no guess: " + order, False)
+            request("All but the last one")
+            check("all but the last uses view order", selected() == set(files[:-1]), selected())
             source, target = root / "Green crate", root / "Storage"
             source.mkdir()
             target.mkdir()
