@@ -469,6 +469,7 @@ class Session:
     line = functools.cached_property(late.Line)         # what waits for its turn
     lined = -99.0                       # when he last said something about it
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
+    countdown = None                     # the one ordinary countdown this request just set, with its Undo receipt
     hushed = ()                                         # and what it was
     weighed = "", 0.0, False                    # what was heard last beside the video he follows, when, and was it the video
     besides, soft = "", None    # soft: put_off, when it holds no stop
@@ -883,7 +884,8 @@ class Session:
         alarm, had = step.get("alarm") is True, self.timers.list
         new = self.timers.set(step) if step.get("at") or step.get("days") or step.get("every") else \
             self.timers.add(60 * float(step.get("minutes") or 0) + float(step.get("seconds") or 0), step.get("for"), "alarm" if alarm else None)
-        undo.rings(self, self.timers, had, new, f"Cancelled: {when.told(new)}." if new.get("kind") else f"Cancelled the timer {new['what']}.")
+        deed = undo.rings(self, self.timers, had, new, f"Cancelled: {when.told(new)}." if new.get("kind") else f"Cancelled the timer {new['what']}.")
+        self.countdown = (new, deed) if deed and not new.get("kind") and new.get("long") else None
         loud = pc.volume() if alarm else None
         return " ".join(filter(None, (new.get("kind") and f"Okay, {when.told(new)}.", self.timers.trouble, alarm and silent.on and "It will show and make no sound, so it will not wake you." or loud and (loud[1] or not loud[0]) and "The PC is muted, so you would not hear it."))) or None
 
@@ -3582,6 +3584,18 @@ class Session:
         if current:
             self.stop(revision=revision)
 
+    def cancel_countdown(self, text):
+        """'Cancel that' right after setting a timer: use only the Undo offered for that one result.
+        A bare Stop, an older timer with the same name, a schedule or a mixed job never qualifies."""
+        if not self.countdown or self.mode or " ".join(words.clean(text)) not in ("cancel that", "cancel it"):
+            return False
+        row, deed = self.countdown
+        if (deed.job != self.offered or self.timers.mentioned.get(self.timers.name(row), 0) <= time.monotonic()
+                or next(iter(undo.past(self).jobs()), []) != [deed]):
+            return False
+        threading.Thread(target=self.unwanted, args=(deed.job,), daemon=True).start()
+        return True
+
     def called_off(self, text, began):
         """"Cancel that and go home": what is running ends now, and this gives his new words. "" if there are none, None if he takes nothing back.
         Once for each time he says it: two listeners write it down, and by the time the slower one has it the new request may be running."""
@@ -3603,6 +3617,8 @@ class Session:
         rest = self.cancellation(text, self.active or self.his_part() or self.off[1], bool(self.pending))
         done = self.off[0] > began              # the voice service's words were faster
         if rest is None or not (done or self.running(text)):
+            if self.countdown and not done and not self.at_work() and not self.quoting(began) and self.cancel_countdown(text):
+                return ""
             return None
         if self.piece[0] and self.waiting() and not self.alone:
             self.spend(*self.piece)             # the voice service writes those words down as well, and they are not to come back
@@ -5376,7 +5392,11 @@ class Session:
                     self.drop_speech()          # the ears may still be reading the first phrase
                 elif live and not self.alone:
                     self.discard_piece()
-                return door.ask(self.host, "captions", "off") if door.ask(self.host, "captions", "on") else self.push(t="note", text="Nothing is running")
+                if door.ask(self.host, "captions", "on"):
+                    return door.ask(self.host, "captions", "off")
+                if self.cancel_countdown(text):
+                    return
+                return self.push(t="note", text="No task is running. Your timers are still set." if self.timers and self.timers.list else "Nothing is running")
             self.stop(said=text)
             return
         if submitted != self.epoch or self.left_out(text):
