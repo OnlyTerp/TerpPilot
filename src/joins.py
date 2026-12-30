@@ -159,6 +159,8 @@ def left(had, text):
         tag, i1, i2, j1, j2 = difflib.SequenceMatcher(None, a[i:], b[i:], False).get_opcodes()[-1]
         if tag == "insert" or tag == "replace" and j2 - j1 > i2 - i1:
             at = i + j1
+        elif tag == "replace" and a[-1] and b[i + j2 - 1] != a[-1] and b[i + j2 - 1].startswith(a[-1]):         # only the beginning of its last word is there: he went away before it was heard to its end
+            at = i + j2 - 1
     return text[spans[at][0]:] if at < len(spans) else ""
 
 
