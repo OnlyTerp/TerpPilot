@@ -221,15 +221,16 @@ class Editor:
         if (not self.path or playtest.SECRET.search(self.path) or not r or not window.monaco(r)
                 or not window.url.startswith('vscode-file://vscode-app/')
                 or not (r['label'] + ',').startswith(os.path.basename(self.path) + ',')):
-            return 'fail', 'I need the cursor in an open VS Code file to edit it.', 0
+            if discard:
+                return 'fail', 'I need the cursor in an open VS Code file to edit it.', 0
+            return None
         self.guard()
         me.host.private()
         pattern = r['el'].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
-        mark = window.marked(r)
-        with borrow.Clip(window) as self.clip:
-            text = self.buffer()
         save = False
         if discard:
+            with borrow.Clip(window) as self.clip:
+                text = self.buffer()
             disk = self.disk()
             if disk is None or not text or len(text) > 48000 or len(disk) > 48000:
                 return 'fail', 'I could not safely compare this file with its saved copy.', 0
@@ -247,12 +248,16 @@ class Editor:
                 return 'declined', 'I left the file alone.', 0
             say = f'Discarded {"unstaged" if save else "unsaved"} changes in {os.path.basename(self.path)}.'
         else:
+            # A tentative match may concern another app. Do not touch the cursor
+            # or clipboard until there is an actual replacement to verify.
+            text = pattern.DocumentRange.GetText(-1)
+            mark = window.marked(r)
             cursor = {}
             if mark and text.endswith(mark[0] + mark[1]):
                 cursor.update(selection=mark[0], line=text.count('\n', 0, len(text) - len(mark[0]) - len(mark[1])) + 1)
             edit = codepatch.plan(me.host, me.goal, os.path.basename(self.path), text, self.guard, **cursor)
             if not edit:
-                return 'fail', 'I could not match a safe edit to that file.', 1
+                return None
             if isinstance(edit, str):
                 return 'ask', edit, 1
             old, new, say = edit
@@ -284,6 +289,8 @@ class Editor:
                 # Monaco's UIA Select on DocumentRange can omit the final line break.
                 self.key('ctrl+a')
             else:
+                if self.buffer() != text:
+                    return 'fail', 'I could not verify the entire file, so I did not paste.', calls
                 match = pattern.DocumentRange.FindText(old, False, False)
                 if not match or match.GetText(-1) != old:
                     return 'fail', 'I could not select the exact text in VS Code.', calls

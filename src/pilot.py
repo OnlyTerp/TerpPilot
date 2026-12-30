@@ -7844,7 +7844,10 @@ class TerpPilot:
                         status, say, calls = result
                     elif action in ("edit", "discard"):
                         import codewindow
-                        status, say, calls = codewindow.Editor(self, page.read()).change(discard=action == "discard")
+                        result = codewindow.Editor(self, page.read()).change(discard=action == "discard")
+                        if result is None:
+                            return None
+                        status, say, calls = result
                     else:
                         status, say = deskwork.perform(self, page, desktop, action)
                         calls = 0
