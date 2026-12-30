@@ -539,7 +539,7 @@ if ($window) {          # it only waits for the network, so it comes while the r
     $coming = Start-Fetch "$from/$name" $zip
 }
 
-$long = if ($uses -notcontains 'ears') { '2 to 5' } elseif ($card) { '5 to 15' } else { '2 to 15' }          # the first and the last as measured on new PCs with a fast line, results/2026-12-29-setup-github.json. Those for a card are reckoned, from its 2.8 GB more
+$long = if ($uses -notcontains 'ears') { '2 to 5' } elseif ($card) { '5 to 15' } else { '2 to 15' }          # the first and the last as measured on new PCs with a fast line, results/2026-12-30-setup-github.json. Those for a card are reckoned, from its 2.8 GB more
 Say "$(if (-not $Yes) { 'No more questions until it is done. ' })$(if ($good) { "Much of it is here already, so it takes less than the $long minutes of a first time" } else { "It takes $long minutes. You can do something else meanwhile" })"
 
 Step 'Python packages. The first time that is a few hundred MB, so it takes some minutes'

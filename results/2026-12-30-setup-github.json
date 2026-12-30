@@ -6,6 +6,18 @@
  },
  "results": [
   {
+   "run": "52819697017",
+   "version": "0.5.4, before its release",
+   "setup": "plans",
+   "seconds": 169
+  },
+  {
+   "run": "52819697017",
+   "version": "0.5.4, before its release",
+   "setup": "local",
+   "seconds": 932
+  },
+  {
    "run": "52537275882",
    "version": "0.5.2",
    "setup": "one line",
