@@ -98,6 +98,7 @@ def song(window):
     title = str(getattr(window, "title", "") or "")
     if str(getattr(window, "app", "") or "").casefold() == tunes.APP:
         return title
+    title = named_tab(title)
     url = str(getattr(window, "url", "") or "")
     if not MEDIA.search(urlsplit(url if "//" in url else "//" + url).hostname or "") or not (any(rule.search(url) for rule in VIDEOS) or SOUNDCLOUD.search(url)):
         return ""
@@ -507,7 +508,7 @@ class Playit:
             if not fits and not watching:
                 every = things(self.all(page), page.url)         # further down
                 fits = self.fits(name, every)
-            if len(fits) > 1 and not self.searched(name, page) and not self.alike(fits, name):
+            if len(fits) > 1 and not self.searched(name, page) and not self.alike(fits, name) and any(share(core(name), x._replace(by="")) == 1 for x in fits):        # "the one by them", and several are: the first
                 self.choice = time.time(), sorted(fits[:2], key=lambda x: x.row["id"])
                 return "ask"
             return fits[0] if fits else None
@@ -685,10 +686,10 @@ class Playit:
         """A search for the words of the song that plays. Only what the player shows goes into it: its title, and who it is by."""
         if not song(page):
             raise Unsure("no song is open here")
-        shown = str(page.title or "")
+        shown = title = named_tab(page.title)
         while (bare := TRIMMED.sub("", shown).strip()) != shown:
             shown = bare
-        by = song(page).removeprefix(str(page.title or "")).strip()
+        by = song(page).removeprefix(title).strip()
         name = f"{by} {shown}" if by and not set(core(by)) <= set(core(shown)) else shown
         self.where = f"the lyrics of {name[:80]}"
         self.check()

@@ -26,7 +26,7 @@ def front(url, title, body=(), app="chrome.exe"):
 
 VIDEO = [row("Text", "Blue Lantern (Official Video)", (40, 700, 600, 730)), row("Hyperlink", "Mira Vantongeren", (90, 750, 300, 770), "https://www.youtube.com/@miravantongeren"),
          row("Hyperlink", "pin4471 account 88213", (90, 1400, 300, 1420), "https://www.youtube.com/@writer"), row("Text", "call me at 555 0134 Oduya", (90, 1430, 600, 1450))]
-TUBE = front("https://www.youtube.com/watch?v=abcdefghijk", "(3) Blue Lantern (Official Video) - YouTube", VIDEO)
+TUBE = front("https://www.youtube.com/watch?v=abcdefghijk", "(3) Blue Lantern (Official Video) - YouTube - Google Chrome", VIDEO)
 G = "https://www.google.com/search?q="
 
 
