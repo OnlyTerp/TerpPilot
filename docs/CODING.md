@@ -160,13 +160,21 @@ Say any small part of a game in one sentence. Connect Studio as above, choose a 
 - Try "I want a blue door that only opens for people with 10 coins, and it should shut again after five seconds." You hear in one line what you will get, and see what is not possible. After your yes it takes half a minute to a few minutes, depending on your model.
 - Your sentence becomes a list of things to check. Your model writes the parts and scripts. A program on your PC then plays the list in a rehearsal, with a made-up player: it touches, waits, presses, dies and collects. What fails goes back to the model with the exact failure, at most three times. Then it goes into the place: parts in one folder in Workspace, server scripts in ServerScriptService, what only the player sees in StarterPlayerScripts and StarterGui.
 - In a new Baseplate without other scripts it also presses Play, does the same there and stops. Keep Studio in front and leave the controls alone. In a place with scripts of your own it does not press Play, and says so.
-- At the end you hear what works and what does not. The rehearsal is no copy of Roblox: bodies are simple boxes, and it can't judge how something looks or feels. Look at it yourself.
+- A passing rehearsal also has to fail with the build missing and with the build damaged. A check that passes without the feature proves nothing. The rehearsal isn't Roblox: a friction setting doesn't prove how far you slide on ice. Listen for “not tried” and check those things yourself in Studio.
 - "Make the door red." "It should stay open longer." "The third step is too high." Only what you name changes, and everything else is tried again. If you moved or repainted that part yourself, it leaves it alone and says so.
 - "Undo that" takes out the whole build, or the last change, in one step. Nothing is saved or published.
 - Not possible: anything with Robux, saving between visits, music, pictures, meshes and animations from the store.
 - What leaves your PC: your sentence, the list, the code of this build and the names of earlier builds from here go to the brain you chose. Your own scripts and parts do not. What it writes may not use the internet, purchases, saved data, other places or code by number, and is refused if it tries.
 
 One course is ready at once and needs no model: "Build an obby with five jumps that get harder, a checkpoint in the middle and a red kill brick under it, then play it and prove it can be finished." TerpPilot finishes it in Play with real W and Space. "No, make the last two moving platforms and the kill brick lava." "The third jump is too far, fix it." "Prove the obby again."
+
+### Make a small game
+
+In a fresh local Baseplate, try “A tycoon with three upgrades and a shop” or “An obby with checkpoints, coins and a leaderboard.” You can also collect items, sell them and buy upgrades. Check the place, parts and numbers on the card. A shop is pretend: only play coins, no purchase or product ID.
+
+Your model picks the parts. TerpPilot rehearses each, then plays through them together before putting anything into Studio. Press Play yourself. Walk into pickups, jump with the usual controls and tap the prompt or use X on a gamepad at a stand. “Undo that” takes out one part at a time, newest first. To replace a whole game, start in another empty Baseplate.
+
+The server keeps the scores. In Studio progress lasts only for that test. If you publish the game yourself, it saves progress between visits. If a load fails, players can still play, see a warning and won't overwrite their saved progress. If the place already has scripts, TerpPilot asks about your save system instead of adding another.
 
 ## What leaves your PC
 

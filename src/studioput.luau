@@ -76,6 +76,12 @@ local function holds()                          -- read it all back
     return true
 end
 if game:GetService('RunService'):IsRunning() then return 'TP:playing' end
+if q.clean then
+    if game.PlaceId ~= 0 or game.GameId ~= 0 then return 'TP:local' end
+    for _, name in q.clean do
+        if game:GetService(name):FindFirstChildWhichIsA('LuaSourceContainer',true) then return 'TP:saves' end
+    end
+end
 for _, op in q.ops do                           -- what is to change has to be as it was left
     if op.op ~= 'new' then
         local x = at(op.at)

@@ -217,6 +217,15 @@ end
 
 local function stat(name)
     local want = plain(name)
+    if want:sub(1,5) == 'board' then
+        local stats = me:FindFirstChild('leaderstats')
+        if stats then
+            for _, v in stats:GetChildren() do
+                if v:IsA('ValueBase') and plain(v.Name) == want:sub(6) then return v.Value end
+            end
+        end
+        return nil
+    end
     local function search(top)
         for _, v in top:GetDescendants() do if v:IsA('ValueBase') and plain(v.Name) == want then return v.Value end end
         for k, v in top:GetAttributes() do if plain(k) == want then return v end end
@@ -280,6 +289,16 @@ local other = {
     end},
 }
 local function short(n) return math.floor(n * 100 + .5) / 100 end
+local function component(x, class)
+    return if x:IsA(class) then x else x:FindFirstChildWhichIsA(class, true)
+end
+local function setting(class, key)
+    return function(x)
+        local item = component(x, class)
+        if item then return item[key] end
+        return nil
+    end
+end
 local fact = {
     there = there, gone = function(x) return not there(x) end, open = open,
     x = function(x) local p = box(x) return p and p.X end, y = function(x) local p = box(x) return p and p.Y end, z = function(x) local p = box(x) return p and p.Z end,
@@ -314,13 +333,29 @@ local fact = {
         if h then return h.Health end
         return x:GetAttribute('Health')
     end,
-    speed = function(x) local h = x:FindFirstChildWhichIsA('Humanoid', true) return if h then h.WalkSpeed else x:GetAttribute('Speed') end,
+    rate = setting('ParticleEmitter', 'Rate'), pitch = setting('Sound', 'PlaybackSpeed'), volume = setting('Sound', 'Volume'),
+    brightness = setting('Light', 'Brightness'), range = setting('PointLight', 'Range'), fontsize = setting('TextLabel', 'TextSize'),
+    friction = function(x)
+        local p = component(x, 'BasePart')
+        local custom = p and p.CustomPhysicalProperties
+        return custom and custom.Friction
+    end,
+    velocity = function(x)
+        local p = component(x, 'BasePart')
+        return p and p.AssemblyLinearVelocity.Magnitude
+    end,
+    speed = function(x)
+        local h, e = component(x, 'Humanoid'), component(x, 'ParticleEmitter')
+        if h then return h.WalkSpeed end
+        if e then return (e.Speed.Min + e.Speed.Max) / 2 end
+        return nil
+    end,
     parts = function(x) return #partsOf(x) end, class = function(x) return x.ClassName end,
     value = function(x) if x:IsA('ValueBase') then return x.Value end return nil end,
 }
 
 -- One reading: a list of values, one for each thing of that name
-local function read(who, what, picked)
+local function read(who, what, picked, otherName)
     if who == 'me' then
         local f = mine[string.lower(what)]
         local v
@@ -330,6 +365,13 @@ local function read(who, what, picked)
         return {other[who][string.lower(what)]()}
     end
     local list = all(who)
+    if otherName then
+        local targets = all(otherName)
+        if #targets ~= 1 or #list ~= 1 then return {'expected one of each name'} end
+        local a, b = box(list[1]), box(targets[1])
+        if a and b then return {(a - b).Magnitude} end
+        return {'nothing'}
+    end
     if what == 'count' then
         local n = 0
         for _, x in list do if there(x) then n += 1 end end
@@ -421,13 +463,13 @@ local met = {}                                  -- the parts he ran into, for th
 local watch, sampling = {}, true
 local function sample()
     for _, w in watch do
-        local now = read(w.line.who, w.line.what, chosen[w.line.who])
+        local now = read(w.line.who, w.line.what, chosen[w.line.who], w.line.other)
         w.last = now
         if w.line.with then w.line.want = read(w.line.with[1], w.line.with[2], chosen[w.line.with[1]])[1] end
         local differs = #now ~= #w.base
         for i, v in now do
             if w.base[i] == nil or not same(v, w.base[i]) then differs = true end
-            if fits(v, w.line) then w.hit = true end
+            if fits(v, w.line) and (w.base[i] == nil or not fits(w.base[i], w.line)) then w.hit = true end
             if type(v) == 'number' and type(w.base[i]) == 'number' then
                 -- the way up and the way down since the step, so a jump rises and then falls
                 w.top, w.low = math.max(w.top or w.base[i], v), math.min(w.low or w.base[i], v)
@@ -529,7 +571,7 @@ local function put(at)
     if human() then human():MoveTo(at) end      -- or he goes on to where he was walking
     for _, w in watch do                        -- being set down there is no jump and no fall
         if PLACED[string.lower(w.line.what)] then
-            w.base = read(w.line.who, w.line.what, chosen[w.line.who])
+            w.base = read(w.line.who, w.line.what, chosen[w.line.who], w.line.other)
             w.top, w.low, w.most, w.least, w.hit, w.differs = nil, nil, nil, nil, nil, nil
         end
     end
@@ -650,6 +692,28 @@ end
 local acts
 acts = {
     touch = function(line, x) return touch(x) end,
+    cross = function(line, x)
+        -- Jump and land on the next platform. Unlike touch/walk, no placement fallback is allowed.
+        local at, size = box(x)
+        if not at or not alive() then return 'there is no platform or player' end
+        local actor = human()
+        actor:MoveTo(at)
+        task.wait(.1)
+        host.key('Space', true)
+        task.wait(.1)
+        host.key('Space', false)
+        local since = host.clock()
+        while host.clock() - since < 2 do
+            if human() ~= actor or actor.Health <= 0 or not body() then return 'the player died' end
+            local delta = body().Position - at
+            if math.abs(delta.X) < 2 and math.abs(delta.Z) < 2 and actor.FloorMaterial ~= Enum.Material.Air and delta.Y > size.Y/2+2 then
+                task.wait(.25)
+                return
+            end
+            task.wait(.05)
+        end
+        return `could not jump to {x.Name}`
+    end,
     stand = function(line, x) local bad = touch(x, true) if line.n then task.wait(line.n) end return bad end,
     leave = function()
         local far = home + Vector3.new(0, .3, 45)
@@ -705,6 +769,7 @@ acts = {
     type = function(line, x) local b = find(x, 'TextBox')
         if not b then for _, y in gui:GetDescendants() do if y:IsA('TextBox') and onScreen(y) then b = y break end end end      -- the box that is open now
         if not b then return `{x.Name} is no box to type in` end host.write(b, line.text) return nil end,
+    unequip = function() alive() human():UnequipTools() end,
     equip = function(line, x)
         alive()
         local tool = if x:IsA('Tool') then x else x:FindFirstAncestorWhichIsA('Tool')
@@ -777,7 +842,7 @@ while i <= #demand do
     for k = i, last do
         if demand[k].see then
             local s = demand[k]
-            watch[k] = {line = s, base = read(s.who, s.what, chosen[s.who])}
+            watch[k] = {line = s, base = read(s.who, s.what, chosen[s.who], s.other)}
         end
     end
     sampling = true

@@ -62,7 +62,8 @@ AMEND = re.compile(r"(?i)\b(?:too|more|less|slower|faster|bigger|smaller|higher|
 
 def wish(text):
     bare = LEAD.sub("", " ".join(text.split()))
-    if 3 <= len(bare.split()) <= 120 and WANT.search(bare) and not ASKS.match(bare) and not ELSEWHERE.search(bare) and not re.match(rf"(?i)(?:make|turn|paint|color|colour|move|put) {THIS}(?: |$)", bare):
+    game = re.match(r"(?i)(?:a |an )?(?:tycoon|obby|obstacle course|simulator|mini ?game|game) (?:with|where)\b", bare)
+    if 3 <= len(bare.split()) <= 120 and (game or WANT.search(bare)) and not ASKS.match(bare) and not ELSEWHERE.search(bare) and not re.match(rf"(?i)(?:make|turn|paint|color|colour|move|put) {THIS}(?: |$)", bare):
         return dict(act="wish")
 
 

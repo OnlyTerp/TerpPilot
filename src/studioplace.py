@@ -6,15 +6,20 @@ import uuid
 from dataclasses import dataclass, replace
 
 import pc
+import studiomulti
 import studiowish
 import undo
 from studiowish import literal, source
 
 FAILURES = {"playing": "Stop the test first so the build stays in the place.", "moved": "You changed that part in Studio since I built it, so I left it alone.", "taken": "Something of that name is in the place already.",
             "busy": "Studio couldn't start an undo record. Finish the current edit first.", "local": "I couldn't find a free spot on a Baseplate in this place."}
+FAILURES["saves"] = "There is already code in this place. Which module and calls should I use to load and save? I won't add a second save system."
+PROJECT = ("Workspace", "ServerScriptService", "ServerStorage", "StarterPlayer", "StarterGui", "StarterPack", "ReplicatedFirst", "ReplicatedStorage", "Lighting", "SoundService", "Teams")
 SERVER = {
     "kill": "local h = game:GetService('Players'):GetPlayers()[1].Character:FindFirstChildOfClass('Humanoid') h.Health = 0 return 'TP:OK'",
     "give": """local p, want = game:GetService('Players'):GetPlayers()[1], (string.lower(q.name):gsub('[%s_%-]', ''))
+if q.name == 'sky.time' then game:GetService('Lighting').ClockTime = q.n return 'TP:OK' end
+if want == 'health' then p.Character:FindFirstChildOfClass('Humanoid').Health = q.n return 'TP:OK' end
 for _, x in p:GetDescendants() do if x:IsA('ValueBase') and (string.lower(x.Name):gsub('[%s_%-]', '')) == want then x.Value = q.n return 'TP:OK' end end
 for _, x in {p, p.Character} do for k in x:GetAttributes() do if (string.lower(k):gsub('[%s_%-]', '')) == want then x:SetAttribute(k, q.n) return 'TP:OK' end end end
 return 'TP:none'""",
@@ -34,7 +39,7 @@ def studio(conn, name, q, model="Edit", code=None):
 
 
 def survey(conn, ours):
-    got = studio(conn, "studiosurvey", dict(ours=ours))
+    got = studio(conn, "studiosurvey", dict(ours=ours, services=PROJECT))
     if not got.startswith("place:"):
         raise pc.Trouble(FAILURES.get(got, "Studio couldn't tell me what is in the place."))
     row = json.loads(got[6:])
@@ -125,13 +130,13 @@ def strayed(old, new, names):
 
 
 # ---- into the place ----------------------------------------------------------------------
-def put(owner, window, conn, ops, fresh=()):
+def put(owner, window, conn, ops, fresh=(), clean=False):
     owner.confirm_target(window, conn)
     if conn.playing():
         raise pc.Trouble(FAILURES["playing"])
     owner.front(window, conn.title)
     mark = "TerpPilot build " + uuid.uuid4().hex[:12]
-    got = studio(conn, "studioput", dict(mark=mark, ops=ops, fresh=[list(f) for f in fresh]))
+    got = studio(conn, "studioput", dict(mark=mark, ops=ops, fresh=[list(f) for f in fresh], clean=PROJECT if clean else False))
     if got != "built:" + mark:
         raise pc.Trouble(FAILURES.get(got, "Studio did not take it as I wrote it, so I took it back out" + (f": {got[7:]}" if got.startswith("unlike:") else ".")))
     return mark
@@ -214,7 +219,18 @@ def report(made, live=None):
     tried = sum(1 for v in live if v is not None)
     n, good = len(wish.demands), len(wish.demands) - len(bad)
     where = "in Studio's Play" if tried == n and n else f"in a rehearsal on this PC, {tried} of them in Studio's Play too" if tried else "in a rehearsal on this PC, not in Studio yet: press Play to see it"
-    said = [f"{wish.name} is in the place. " + ("What I could check works" if not bad and not made.done else "Both things you asked for work" if not bad and n == 2 else f"All {n} things you asked for work" if not bad and n > 1 else "It works" if not bad else f"{good} of {n} things you asked for work") + f", tried {where}."]
+    if bad:
+        status = f"{good} of {n} things you asked for work"
+    elif not made.done or tried < n:
+        status = f"{good} rehearsal checks passed"
+    else:
+        status = "Both things you asked for work" if n == 2 else f"All {n} things you asked for work" if n > 1 else "It works"
+    said = [f"{wish.name} is in the place. {status}, tried {where}."]
+    untried = list(wish.untried) + [f'"{d.quote}" in Studio' for d, seen in zip(wish.demands, live) if seen is None]
+    if untried:
+        said.append("Not tried: " + join(untried) + ".")
+    if any(live):
+        said.append('For a script error in Output, keep Studio in front and say "Fix that error".')
     if bad:
         said.append("Not right yet: " + join([f'"{d.quote}"' if d.quote else d.want for d in bad]) + ".")
     if made.faults:
@@ -254,11 +270,50 @@ def failures(made, live):
     return replace(made, verdicts=tuple(v or (f"in Studio's Play: {seen}" if seen else "") for v, seen in zip(made.verdicts, live)))
 
 
+def new_game(owner, window, conn, text):
+    def check_place():
+        spot = survey(conn, [])
+        if spot["scripts"]:
+            raise pc.Trouble(FAILURES["saves"])
+        if not spot["alone"] or tuple(spot["origin"]) != (0, 0, 0):
+            raise pc.Trouble("Open a fresh local Baseplate with a clear spawn first. Nothing changed.")
+
+    check_place()
+    plan = studiomulti.plan(asker(owner), text)
+    wish = studiowish.Wish(text, say=plan.describe())
+    confirm(owner, window, conn, f"Build a game in {conn.title}", wish,
+            f"{len(plan.pieces)} undo steps, one per part. The game will save players' progress in a published game. "
+            "In Studio it uses memory only. I won't publish, charge anyone, or save the place.")
+    game = studiomulti.assemble(plan)
+    check_place()
+    roots = [[*op["up"], [op["name"], 1]] for part in game for op in part.tree
+             if op["op"] == "new" and not isinstance(op["up"], int)]
+    for i, made in enumerate(game):
+        name = made.wish.name
+        fresh = roots if not i else [ref for ref in roots if ref[-1][0] == name]
+        try:
+            mark = put(owner, window, conn, made.tree, fresh, clean=not i)
+        except pc.Trouble as e:
+            if not i:
+                raise
+            raise pc.Trouble(f"Stopped at {name}. {i} parts already went in, one undo step each. {e}") from None
+        before = owner.placed
+        owner.placed = before + [Placed(conn.id, made, mark, False)]
+        if i and undo.past(owner.host):
+            undo.past(owner.host).begin()
+        noted(owner, window, conn, mark, before, name)
+    return (f"{len(game)} parts in {conn.title}. Each passed in rehearsal, then I played them together there. "
+            'Not tried: Studio Play, phone, controller or live saving. Say "Undo that" once per part. '
+            'If a server script errors in Play, leave its path and line in Output and say "Fix that error" with Studio in front.')
+
+
 def build(owner, window, conn, text):
     here = [p for p in owner.placed if p.studio == conn.id]
     if conn.playing():
         raise pc.Trouble(FAILURES["playing"])
     studiowish.tool("luau")                      # before anything is read, asked or written
+    if studiomulti.requested(text):
+        return new_game(owner, window, conn, text)
     spot = survey(conn, [p.made.wish.name for p in here])
     ask, lines = asker(owner), outline(here)
     wish, _ = studiowish.listen(ask, text, lines)
@@ -318,6 +373,8 @@ def change(owner, window, conn, text):
     if conn.playing():
         raise pc.Trouble(FAILURES["playing"])
     old = meant(here, text)
+    if not old.made.parts:
+        raise pc.Trouble("That part shares the game's save and scoring rules. Use Undo for the latest part, not a single-script rewrite.")
     others = [p.made.tree for p in here if p is not old]
     ask = asker(owner)
     made, names = studiowish.changed(ask, old.made, text, others, strayed)

@@ -2732,6 +2732,8 @@ local host = {
             if not found then for k in x:GetAttributes() do if (k:lower():gsub('[%s_%-]', '')) == want then x:SetAttribute(k, n) found = true end end end
         end
         if name:lower() == 'health' and not found then X.setHealth(humanOf(get(me, 'Character')), n) found = true end
+        if name == 'sky.time' then services.Lighting.ClockTime = n found = true end
+        if q.control and not found then me:SetAttribute(name,n) found = true end
         ctx = was
         return if found or n == 0 then nil else `the player has no {name} to set`
     end,

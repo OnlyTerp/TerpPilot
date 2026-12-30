@@ -2,7 +2,7 @@
 local json = game:GetService('HttpService')
 if game:GetService('RunService'):IsRunning() then return 'TP:playing' end
 local scripts, taken, middle = 0, {}, true
-for _, name in {'Workspace', 'ServerScriptService', 'StarterPlayer', 'StarterGui', 'StarterPack', 'ReplicatedFirst', 'ReplicatedStorage'} do
+for _, name in q.services do
     for _, x in game:GetService(name):GetDescendants() do
         if x:IsA('LuaSourceContainer') then
             local ours = false

@@ -13,6 +13,7 @@ import host
 import pc
 import pilot
 import studiobuild
+import studiomulti
 import studioplace
 import studiowish
 import undo
@@ -436,6 +437,31 @@ def grown(tree):
 class List(unittest.TestCase):
     """His sentence as checks, before any code is run."""
 
+    def test_a_wrong_result_cannot_be_reworded_away(self):
+        gate, _ = studiowish.understood("a gate that opens", 'DEMAND "a gate that opens" | opens\n  touch Gate\n  Gate.open is yes')
+        self.assertEqual(studiowish.bent(gate, 'DEMAND 1 "a gate that opens" | does not\n  touch Gate\n  Gate.open is no')[1], 0)
+        for request, check, answer in (
+                ("add a checkpoint", "Checkpoint.there is yes", "respawn"),
+                ("a lamp next to the dock", "Lamp.glows is yes", "distance"),
+                ("give me a health bar", 'screen.text contains "100"', "health")):
+            wish, _ = studiowish.understood(request, f'DEMAND "{request}" | x\n  {check}')
+            self.assertIn(answer, " ".join(studiowish.lint(wish)))
+        wish, _ = studiowish.understood("put music on the stage", 'DEMAND "music on the stage" | x\n  sound.playing is yes')
+        self.assertTrue(wish.untried)
+        self.assertEqual(studiowish.read("Beam.width is under 3 studs")["op"], "<")
+        self.assertEqual(studiowish.read("unequip")["act"], "unequip")
+
+    def test_game_contract_rejects_unpriced_or_external_work(self):
+        for body in (dict(kind="gather", pickups=True, item="Gem';print(1)"), dict(kind="tycoon", levels=500),
+                     dict(kind="tycoon", productId=42), dict(kind="obby", levels=1), dict(kind="obby", missing=["a moving lift"])):
+            with self.assertRaises(pc.Trouble):
+                studiomulti.plan(lambda _: json.dumps(body), "make me a game")
+        self.assertTrue(studiowish.allowed("server", "Steal", 'local s = game:GetService("DataStoreService")'))
+        for text, body in (("a tycoon with three upgrades and a shop", dict(kind="tycoon", levels=1)),
+                           ("an obby with checkpoints, coins and a leaderboard", dict(kind="obby", pickups=True))):
+            with self.assertRaises(pc.Trouble):
+                studiomulti.plan(lambda _: json.dumps(body), text)
+
     def test_the_lists_own_holes_are_found(self):
         wish, wrong = studiowish.understood(WISH, LIST)
         self.assertEqual((wrong, studiowish.lint(wish), wish.left), ([], [], ()))
@@ -463,6 +489,32 @@ class List(unittest.TestCase):
             self.assertEqual(studiowish.bent(plain, f'DEMAND 1 "x" | y\n  {easy}')[1], 0, easy)
         fresh, count = studiowish.bent(wish, 'DEMAND 2 "other words" | y\n  set Coins to 10\n  touch Door\n  Door.open becomes yes\n  wait 7\n  Door.open is no')
         self.assertEqual((count, fresh.demands[1].quote), (1, wish.demands[1].quote))
+
+    def test_speed_setting_is_not_a_slide_test(self):
+        text = "Can the ice floor slide a little less so the precision jumps are fair?"
+        wish, _ = studiowish.understood(text, '''NAME Ice
+DEMAND "the ice floor" | ice
+  IceFloor.material is Ice
+DEMAND "slide a little less so the precision jumps are fair" | stops after release
+  hold W
+  release W
+  wait 1.5
+  me.speed is 0
+  me.y stays 0''')
+        made = studiowish.Made(wish, verdicts=("", ""))
+        self.assertFalse(made.done)
+        self.assertIn("not tried", studioplace.report(made).lower())
+        self.assertNotIn("Both things", studioplace.report(made, ["", ""]))
+
+    def test_bad_check_is_not_silently_dropped(self):
+        wish, _ = studiowish.listen(lambda _: 'NAME Lamp\nDEMAND "a pulsing lamp" | lamp pulses\n Lamp.there is yes\n Lamp.pulses is yes', "a pulsing lamp")
+        self.assertFalse(studiowish.Made(wish, verdicts=("",)).done)
+
+    def test_partial_play_does_not_say_everything_worked(self):
+        made = studiowish.Made(studiowish.understood(WISH, LIST)[0], verdicts=("", ""))
+        said = studioplace.report(made, ["", None])
+        self.assertNotIn("Both things", said)
+        self.assertIn("not tried", said.lower())
 
     def test_the_allow_list(self):
         for kind, code, word in (("server", 'game:GetService("HttpService"):GetAsync("x")', "HttpService"), ("server", 'local s = "Http" .. "Service" game:GetService(s)', "service"), ("server", 'game:GetService("MarketplaceService"):PromptPurchase(p, 1)', "MarketplaceService"),
@@ -552,6 +604,28 @@ class Whole(Ground):
 
     def tree(self):
         return [x for t in self.part.placed for x in t.made.tree if x["op"] == "new"]
+
+    def test_one_game_one_named_approval_and_an_undo_for_each_part(self):
+        self.answers = ['{"kind":"tycoon","levels":3}']
+        said = self.say("a tycoon with three upgrades and a shop")
+        self.assertIn("Not tried: Studio Play", said)
+        self.assertIn("Obby Rush", self.cards[-1][0])
+        self.assertIn("pretend shop", self.cards[-1][1])
+        self.assertIn("save players' progress", self.cards[-1][1])
+        self.assertNotIn("start_stop_play", self.run.calls)
+        self.assertEqual([x.made.wish.name for x in self.part.placed], ["PilotProgress", "PilotFactory", "PilotShop"])
+        last = self.owner.past.done[-3:]
+        self.assertEqual(len({d.job for d in last}), 3)
+        for remaining, deed in zip([2, 1, 0], reversed(last)):
+            self.host.order = self.host.goal = "undo that"
+            deed.back()
+            self.assertEqual((len(self.run.edits), len(self.part.placed)), (remaining, remaining))
+
+    def test_never_installs_a_second_save_system(self):
+        self.run.before = 'local m=Instance.new("ModuleScript") m.Name="ProfileStore" m.Parent=game:GetService("ServerStorage")'
+        with self.assertRaisesRegex(pc.Trouble, "Which module"):
+            self.say("an obby with checkpoints, coins and a leaderboard")
+        self.assertEqual((self.run.edits, self.asked), ([], []))
 
     def test_one_sentence_two_questions_one_undo(self):
         self.answers = [LIST, DOOR]
@@ -697,6 +771,40 @@ class Rehearsed(unittest.TestCase):
         self.assertEqual(studiowish.checked(wish, studiowish.merged((), studiowish.sections(DOOR))).verdicts, ("", ""))     # beside the door that does open, it does
         jumpy = DOOR + '\n=== server Jump\ngame:GetService("Players").PlayerAdded:Connect(function(p) p.CharacterAdded:Connect(function(c) c:WaitForChild("Humanoid").UseJumpPower = false c.Humanoid.JumpHeight = 15 end) end)'
         self.assertEqual(self.faults(jumpy, "jump\n  me.y rises by at least 10"), "")
+
+    def test_progress_failure_contention_leave_and_migration(self):
+        module = studiowish.source("studioprogress")
+        fixture = Path(ROOT).parent.joinpath("lab", "studioprogress_test.luau").read_text("utf-8")
+        result = studiowish.launch("local Progress = (function()\n" + module + "\nend)()\n" + fixture, 10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("invalid data: OK", result.stdout)
+
+    def test_obby_jump_and_pickup_order_matter(self):
+        p = studiomulti.Plan("obby", count=5, checkpoints=2, pickups=True, board=True, lava=True, timed=True)
+        built = studiomulti.assemble(p)
+        game = studiowish.Wish("Obby", "Obby", demands=(studiomulti.combined(p),))
+        # The finish can still be seen, and the coins and leaderboard still work, but jump 2 is out of reach.
+        course = built[1].tree
+        broken = [x | dict(props=x["props"] | dict(CFrame=["CF", 0, 80, -20])) if x["name"] == "Pad2" else x for x in course]
+        others = [part.tree for part in built if part is not built[1]]
+        with self.assertRaisesRegex(pc.Trouble, "jump to Pad2"):
+            studiomulti.prove(game, broken, others)
+
+    def test_empty_and_damaged_controls(self):
+        lamp = '''=== build
+make("Part",root,{Name="Bulb", Size=v3(2,2,2), Position=v3(0,2,-20), Color=rgb(255,30,20), Material="Neon"})'''
+        self.assertIn("empty", self.faults(lamp, "me.speed is 16"))
+        self.assertIn("damaged", self.faults(lamp, "Bulb.count >= 0\n  Bulb.height > 0"))
+        self.assertEqual(self.faults(lamp, "Bulb.color is red\n  Bulb.glows is yes"), "")
+        self.assertIn("failed", self.faults(lamp, "touch Bulb\n  Bulb.glows becomes yes"))
+
+    def test_particles_and_sound_are_measured_not_inferred_from_a_name(self):
+        effects = '''=== build
+local cloud=make("Part",root,{Name="Cloud", Size=v3(3,1,2), Position=v3(0,7,-15), Color=rgb(80,100,140)})
+make("ParticleEmitter",cloud,{Name="Rain", Rate=20, Speed=NumberRange.new(8)})
+make("Sound",cloud,{Name="Ping",Volume=.15, PlaybackSpeed=.7, SoundId="rbxasset://sounds/button.wav"})'''
+        self.assertEqual(self.faults(effects, "Rain.rate is 20\n  Rain.speed is 8\n  Ping.pitch < 1\n  Ping.volume is 0.15"), "")
+        self.assertIn("failed", self.faults(effects.replace("Rate=20", "Rate=3"), "Rain.rate is 20"))
 
     def test_two_anchored_parts_never_touch(self):
         code = DOOR.replace("door.Touched:Connect(function(hit)", "build.Lamp.Touched:Connect(function(hit) door.Color = Color3.new(1, 0, 0) end)\nbuild.Lamp.Position = door.Position\ndoor.Touched:Connect(function(hit)")
