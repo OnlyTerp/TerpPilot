@@ -263,6 +263,7 @@ private func blank() -> Fake { let s = Fake([]); s.app = "Chess"; s.bundle = "te
     @Test func nothingChanged() async {
         let s = blank(), l = #"{"do":"point","x":500,"y":500,"on":"the lamp"}"# + "\n" + #"{"do":"done","expect":[{"changed":0}]}"#, (p, _) = pilot(Desk(s), [l, l, l, l])
         p.sight = { _ in see([("Lamp", 500, 500)]) }; let o = await p.run("switch on the lamp"); #expect(o?.status == .unproven)
+        #expect(s.touched.count == 1)
     }
     @Test func asksAndDropsAYesThatCameTooLate() async {
         for changes in [false, true] {

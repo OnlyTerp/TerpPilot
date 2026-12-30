@@ -52,6 +52,14 @@ import Testing
         #expect(proof() == nil)
     }
 
+    @Test func newNamedHelperUnderstandsSpokenSetupWithoutForwardingIt() {
+        #expect(Helpers.asked("Launch a brand new Codex coding agent and have it explain eclipses", []) == .start("explain eclipses", who: ["chatgpt"], compares: false))
+        #expect(Helpers.asked("I'd like a new Claude research helper asked directly to explain eclipses", []) == .start("explain eclipses", who: ["claude"], compares: false))
+        #expect(Helpers.asked("Kick off a fresh Codex agent that explains eclipses", []) == .start("explains eclipses", who: ["chatgpt"], compares: false))
+        #expect(Helpers.asked("Send a brand new Claude helper a request to explain this screen", []) == .cannot)
+        #expect(Helpers.asked("Send a new Claude helper my files to explain eclipses", []) == .cannot)
+    }
+
     @Test func helperAndAgentAreNotArbitraryChats() {
         #expect(Helpers.asked("In a fresh chat ask Claude as a research helper to explain red giants", []) == .start("explain red giants", who: ["claude"], compares: false))
         #expect(Helpers.asked("Start a fresh chat with a Claude helper to explain this screen", []) == .cannot)

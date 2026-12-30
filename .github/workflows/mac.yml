@@ -25,6 +25,8 @@ jobs:
           persist-credentials: false
       - run: sw_vers; xcodebuild -version; swift --version
       - run: swift build --build-tests
+      - name: Focused Mac regressions
+        run: swift test --skip-build --no-parallel --filter 'politeLater|thePlannerIsNotTooLong|inAGame|countAtTheEndRunsLocallyAfterTheAppOpens|nothingChanged|/stay\(|aStaleApprovalRequiresANewQuestionBeforeTheRadioPress|anAttemptedRadioPressIsSpentEvenIfAccessibilityThrows|shortCommands|DoctorsReport|newNamedHelperUnderstandsSpokenSetupWithoutForwardingIt'
       # Several suites measure elapsed time on the same runner (a 300 ms
       # first chunk, admission cancellation, click guards). Keep the real
       # deadlines and all test cases, without racing other suites for CPU.
