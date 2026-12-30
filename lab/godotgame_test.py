@@ -168,6 +168,23 @@ class Plans(unittest.TestCase):
             told = iter([first, *answers(second)])
             self.assertEqual(gamebuild.wanting('', plan, lambda _: next(told)), left)
 
+    def test_a_title_and_a_story_prove_nothing(self):
+        plan = gameplan.compile({'kind': 'platformer', 'title': 'Cake Guardian', 'extras': {'story': 'A rocket defends a birthday cake.'}}, 'a rocket defends a birthday cake')
+        for text in (gameplan.judge_prompt('x', plan, []), gameplan.second_prompt('x', plan, ['y'])):
+            self.assertNotIn('Cake Guardian', text)
+            self.assertNotIn('birthday cake', text)
+
+    def test_a_small_extra_that_fails_does_not_speak_for_the_thing(self):
+        form = json.loads(json.dumps(FORM)) | {'rules': [{'when': 'pickup taken', 'then': 'shield'}], 'asked': [{'words': 'a shield pickup', 'by': 'things'}]}
+        form['things'].append({'is': 'pickup', 'name': 'shield', 'gives': 'shield'})
+        def trial(files, plan):
+            p = proof(plan)
+            p['seen']['rule'] = {}
+            return p
+        self.assertEqual(gamebuild.craft(form, 'x', None, trial).left, [])
+        form['things'].pop()
+        self.assertEqual(gamebuild.craft(form, 'x', None, trial).left, ['a shield pickup'])
+
     def test_every_figure_a_game_names_is_in_its_files(self):
         forms = [{'kind': 'brick breaker'}, {'kind': 'sorting', 'things': [{'is': 'pickup', 'name': 'sock'}]}, {'kind': 'clicker'}, {'kind': 'platformer', 'hero': {'name': 'girl', 'with': {'name': 'umbrella', 'how': 'holds'}}, 'extras': {'ending': {'text': 'Home.', 'look': 'house'}}}]
         for form in forms:

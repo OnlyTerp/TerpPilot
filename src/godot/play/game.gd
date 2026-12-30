@@ -45,6 +45,8 @@ var left := 0.0
 var safe := 0.0
 var shield := 0
 var pace := 1.0
+var rewards := 0            # one for each solved puzzle
+var stars := 0              # three for a quick level, one for a slow one
 var tempo := 1.0            # the speed from the settings
 var why := ""
 var shaking := 0.0
@@ -110,6 +112,8 @@ func remember():
 func begin(index := 0):
 	level = clampi(index, 0, level_count - 1)
 	score = 0
+	rewards = 0
+	stars = 0
 	hp = lives
 	load_level()
 
@@ -255,6 +259,11 @@ func done():
 	for tint in ["gold", "pink", "sky"]:
 		burst(spot(), tint, 20)
 	opened = maxi(opened, mini(level + 2, level_count))
+	rewards += 1
+	var quick: float = options.get("par", 45)
+	var earned := 3 if clock < quick else 2 if clock < 2 * quick else 1
+	stars += earned
+	tell("stars")
 	tell("level")
 	if level + 1 < level_count:
 		level += 1
@@ -262,7 +271,7 @@ func done():
 		var kept := score
 		load_level()
 		score = kept
-		toast("Level %d" % (level + 1))
+		toast("Level %d" % (level + 1) + ("   " + "*".repeat(earned) if options.get("stars") else ""))
 	else:
 		finish(true)
 		tell("win")

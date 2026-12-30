@@ -15,6 +15,8 @@ extends "board.gd"
 @export var rows := 0
 @export var boss := {}
 @export var grows := false
+## Stands at the bottom and must not be hit: name, look, tint
+@export var guard := {}
 var items := []
 var shots := []
 var next_in := 0.0
@@ -66,7 +68,7 @@ func spawn():
 		pool = kinds
 	var kind: Dictionary = pool[made % pool.size()]
 	var at := Vector2(dice.randf_range(50, 910), 50 if way == "down" else 530) if way != "left" else Vector2(990, dice.randf_range(95, 470))
-	if kind.role == "bad" and made % 4 == 0:            # now and then right at the hero, so that standing still is no plan
+	if kind.role == "bad" and made % 4 == 0 and not guard:            # now and then right at the hero, so that standing still is no plan
 		at = Vector2(hero.x, at.y) if way != "left" else Vector2(at.x, hero.y)
 	items.append(_item(kind, at))
 
@@ -129,6 +131,13 @@ func _meet():
 						game.beat(kind.name, int(kind.get("points", 1)), item.at, kind.tint)
 						break
 					game.sound.play("bump")
+		if guard and kind.role == "bad" and item.at.y > 440 and absf(item.at.x - 480) < 48:
+			item.hp = 0
+			game.burst(item.at, guard.tint, 14)
+			game.tell("hit", guard.name)
+			if game.hurt("hit on the %s" % guard.name) and game.state != "play":
+				return
+			continue
 		var reach: float = item.size + size() * .66
 		if item.hp > 0 and item.at.distance_to(hero) < reach:
 			if kind.role == "good":
@@ -208,6 +217,8 @@ func _draw():
 	for i in 26:
 		var p := Vector2((i * 197) % 960, 64 + fposmod(i * 83 + game.clock * 150 * (.5 + (i % 3) * .3) * (1 if way == "down" else -1), 440)) if way != "left" else Vector2(960 - fposmod(i * 131 + game.clock * 220 * (.5 + (i % 3) * .3), 960), 74 + (i * 97) % 420)
 		draw_line(p, p - heading() * 16, Color(1, 1, 1, .22), 3)
+	if guard:
+		Art.figure(self, guard.look, guard.tint, Vector2(480, 462), 34, game.clock)
 	for item in items:
 		Art.figure(self, item.kind.look, item.kind.tint, item.at, item.size, game.clock + item.age, 0, -1.0 if way == "left" else 1.0, item.age * 1.4 if item.kind.look in ["rock", "saw", "ball"] else 0.0)
 	for shot in shots:

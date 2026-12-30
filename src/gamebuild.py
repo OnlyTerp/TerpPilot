@@ -267,6 +267,8 @@ def settle(plan, order, trial, check=lambda: None, compile_=gameplan.compile, mo
             else:
                 for key, name in reversed(loose):
                     form = without(form, key, name)
+                    if key[0] == 'rule' and gameplan.told(plan, his_words(plan, name)):
+                        continue            # the thing he asked for is there, only the little extra is not
                     if words := his_words(plan, name):
                         made.left.append(f'{name}: I never saw it working' if words == name else words)
         else:

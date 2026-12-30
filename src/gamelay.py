@@ -493,6 +493,7 @@ def files(plan, ease=1.0):
     for name in names:
         out[name] = (PLAY / name).read_text('utf-8')
     looks = {plan['hero']['look'], plan['goal']['look'], 'heart', 'clock', 'star', 'ball', 'bolt', 'flag', 'key', plan['options'].get('cover', {}).get('look', 'star')}
+    looks |= {plan['options'][k]['look'] for k in ('reward',) if plan['options'].get(k)}
     looks |= {plan['raft']['look']} if plan.get('raft') else set()
     looks |= {plan['hero']['with']['look']} if plan['hero'].get('with') else set()
     looks |= {t['look'] for t in plan['things']} | {plan['hero']['shot']['look'], plan['walls']['look']} | set(plan['looks']) | ({plan['options']['ending']['look']} if plan['options'].get('ending') else set()) | ({plan['waves']['look']} if plan['waves'] else set())
@@ -522,7 +523,8 @@ def files(plan, ease=1.0):
     main.node('Back', 'Sky', 'sky.gd')
     fields = dict(plan['board'])
     if walks:
-        fields = dict(speed=round((250.0 if kind == 'trail' else 215.0) * hero['speed'], 1), jump=round((500.0 if kind == 'trail' else 430.0) * math.sqrt(hero['jump']), 1),
+        light = hero.get('gravity', 1.0)
+        fields = dict(gravity=round(1240.0 * light, 1), speed=round((250.0 if kind == 'trail' else 215.0) * hero['speed'], 1), jump=round((500.0 if kind == 'trail' else 430.0) * math.sqrt(hero['jump'] * light), 1),
                       moves=Raw(f'PackedStringArray({lit(hero["moves"])[1:-1]})'), waves={**plan['waves'], 'size': 20.0} if plan['waves'] else {})
         if kind == 'trail':
             fields['way'] = 'up' if plan['shape'] == 'up' else 'across'

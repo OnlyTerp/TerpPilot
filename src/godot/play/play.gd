@@ -803,6 +803,17 @@ func board():
 func bot_shower():
 	if ticks % 3:
 		return
+	if world.guard and not danger and not (world.chief and world.chief.here):
+		# First what would fall on the guarded one, the lowest before the others
+		var one = null
+		for item in world.items:
+			if item.kind.role == "bad" and item.at.y < world.hero.y - 40:
+				var haste: float = item.at.y + (600 if absf(item.at.x - 480) < 70 else -absf(item.at.x - world.hero.x))
+				if one == null or haste > one[0]:
+					one = [haste, item.at.x]
+		var off: float = (one[1] if one else 480.0) - world.hero.x
+		only([KEY_SPACE] + ([LEFT] if off < -9 else [RIGHT] if off > 9 else []))
+		return
 	var best := -INF
 	var pick := Vector2.ZERO
 	var ways := [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT]
@@ -828,7 +839,7 @@ func bot_shower():
 					if danger and item.kind.role == "bad" or not danger and item.kind.role == "good":
 						worth -= off * .1
 					elif not danger and world.shooting:
-						worth += maxf(0, 60 - off) * (.6 if world.rows == 0 else 1.0)
+						worth += maxf(0, 60 - off) * (.6 if world.rows == 0 else 1.0) * (5.0 * item.at.y / 200 if world.guard and absf(item.at.x - 480) < 60 else 1.0)
 				if world.chief and world.chief.here and not danger:
 					worth -= (absf(world.chief.at.x - at.x) if world.way != "left" else absf(world.chief.at.y - at.y)) * .3
 				if world.rows and not danger and world.items:

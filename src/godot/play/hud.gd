@@ -222,6 +222,17 @@ func _paint():
 		bar.draw_rect(Rect2(x + wide - 100, 25, 86, 14), Color("39415f"))
 		bar.draw_rect(Rect2(x + wide - 98, 27, 82 * game.gauge, 10), Art.TINT.red if game.gauge < .3 else Art.TINT.green)
 		x = next
+	if game.options.get("reward"):
+		var gift: Dictionary = game.options.reward
+		var next := chip(x, 74)
+		Art.figure(bar, gift.look, gift.tint, Vector2(x + 24, 32), 12)
+		Art.words(bar, str(game.rewards), Vector2(x + 46, 39), 20)
+		x = next
+	if game.options.get("stars"):
+		var next := chip(x, 74)
+		Art.figure(bar, "star", "gold", Vector2(x + 24, 32), 12)
+		Art.words(bar, str(game.stars), Vector2(x + 46, 39), 20)
+		x = next
 	var right := 946.0
 	if game.goal.get("kind") != "clicks":
 		var text := "Score %d" % game.score
