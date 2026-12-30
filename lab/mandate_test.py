@@ -47,7 +47,7 @@ class Gate(unittest.TestCase):
         cards = []
         yes = [False]
         host = Fake(order="write AGENTS.md", said="write AGENTS.md", approve=lambda what, item="", **k: cards.append((what, item, k.get("many"))) or yes[0])
-        for x in ("AGENTS.md", "CLAUDE.md", ".cursorrules", "copilot-instructions.md", "SKILL.md", "hooks.json", "package.json", ".github/workflows/ci.yml", ".vscode/tasks.json", ".claude/agents/x.md", ".cursor/rules/a.mdc", "mcp.json"):
+        for x in ("AGENTS.md", "CLAUDE.md", ".cursorrules", "copilot-instructions.md", "SKILL.md", "hooks.json", "package.json", ".github/workflows/ci.yml", ".vscode/tasks.json", ".claude/agents/x.md", ".cursor/rules/a.mdc", "mcp.json", "agents.MD. ", "Claude.md::$DATA"):
             self.assertTrue(mandate.steers(Path("/p/game") / x, Path("/p/game")), x)
         for x in ("README.md", "src/agents.py", "hooks/useThing.ts", "skills.txt", "notes/claude.txt", "settings.py"):
             self.assertFalse(mandate.steers(Path("/p/.check-1/game") / x, Path("/p/.check-1/game")), x)

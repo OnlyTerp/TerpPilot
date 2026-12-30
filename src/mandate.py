@@ -568,7 +568,8 @@ def steers(path, root=None):
     path, home = Path(path), Path.home()
     top = next((r for r in (root, home) if r and path.is_relative_to(r)), None)
     way = path.relative_to(top).parts[:-1] if top else path.parts[-3:-1]
-    return bool(STEERS.fullmatch(path.name) or any(re.match(r"\.[A-Za-z]", x) for x in way))
+    name = path.name.split(":")[0].rstrip(". ")               # Windows drops these at the end
+    return bool(STEERS.fullmatch(name) or any(re.match(r"\.[A-Za-z]", x) for x in way))
 
 
 def steered(host, path, text, root=None):
