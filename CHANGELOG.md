@@ -26,6 +26,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A new calendar confirmation with a time like “9:00 am” no longer looks like an old save.
 - Boxes in web mail: new messages that arrive meanwhile no longer stop it from ticking the one you meant.
 - What a coding agent answered while no call was open is told once, not twice.
 
