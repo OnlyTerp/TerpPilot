@@ -211,7 +211,7 @@ def trial(case, browser=None, origin=""):
     count = COUNTS[name] if browser else None
     expected = 0 if style in ("native", "offline-network") else 1
     check(name, save.state != "yes" and ending is not None and ending[0] != "done"
-          and said.count("?") == 1 and (not browser or count == expected)
+          and said.count("?") == bool(message or style in ("invalid", "native")) and (not browser or count == expected)          # a second press is only offered when the page itself said that the first one failed
           and ("text is still" in said if style not in ("clear", "remove", "replace", "redirect", "native") else "cannot confirm your text" in said.lower()),
           dict(state=save.state, ending=ending, posts=count))
     # Neither a failure nor an uncertain response is a reason to reload a POST.
