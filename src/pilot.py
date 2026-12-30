@@ -8572,7 +8572,7 @@ class TerpPilot:
             self.read_up = *now, set()
         new = {k: v for k, v in self.host.likely(goal, self.window).items() if k not in self.read_up[2]}
         self.read_up[2].update(new)
-        return "\nMore steps, for what is in front or was asked for. If one fits his words, take it, and end with done without a check:\n" + "\n\n".join(new.values()) if new else ""
+        return "\nMore steps, for what is in front or was asked for. One that fits his words comes before think, look, page and pressing by hand: it knows more than this window shows. Write it, then done without a check.\n" + "\n\n".join(new.values()) if new else ""
 
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.

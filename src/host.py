@@ -540,7 +540,10 @@ class Host:
 
     def briefs(self, name):
         """What this part tells the brain only when it is likely to be needed: its descriptions, if it has some."""
-        own = getattr(self.addons.get(name), "BRIEF", None) or quickchoices.BRIEFS.get(name) or ()
+        part = self.addons.get(name)
+        if isinstance(part, extras.Extra) and part.folder != extras.PLACES[0] / name:
+            return ()                           # one of the same name from somebody else
+        own = getattr(part, "BRIEF", None) or quickchoices.BRIEFS.get(name) or ()
         return own if isinstance(own, tuple) else (own,)
 
     def described(self, step):

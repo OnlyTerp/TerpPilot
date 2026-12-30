@@ -130,6 +130,8 @@ class Steps(unittest.TestCase):
         self.assertIn("payment", self.refused(lambda: order(dict(good, tasks=["login fix", "dark mode", "send the payment"]), said, False)))
         self.assertIn("How many", self.refused(lambda: order(dict(good, agents=5), said, False), small.Which))
         self.assertIn("How many", self.refused(lambda: order(dict(good, agents=None), said, False), small.Which))
+        self.assertEqual(order(dict(good, agents=None), "Send agents off to do the login fix, dark mode and shop tests", False).number, 3)
+        self.assertIn("How many", self.refused(lambda: order(dict(good, agents=2), "Send agents off to do the login fix, dark mode and shop tests", False), small.Which))
         self.refused(lambda: order(good, "Don't start three agents on login fix, dark mode, shop tests", False))
         self.refused(lambda: order(dict(job="stop", n=3), "Stop agent two", True))
         self.refused(lambda: order(dict(job="stop", n=2), "How is agent two doing", True))

@@ -51,7 +51,7 @@ ZONE_FIRST = re.compile(rf"^(?:in )?({'|'.join(ZONES)}) (?:local )?time(?: zone)
 ACTIONS = dict(move=r'move|reschedule|shift|push|postpone|slide|change|bump|switch|delay|bring|put|take|make|set|relocate|transfer|defer',
                invite=r'invite|add|loop|include|bring|invitation|send|join',
                cancel=r'cancel|delete|remove|drop|call off|scrap|take|strike|ditch|cut|scratch|pull|erase|axe',
-               clear=r'clear|free|empty|wipe|cancel|remove|delete|drop|scrap|block off|open up')
+               clear=r'clear|free (?:up|my|the|this)|empty|wipe|cancel|remove|delete|drop|scrap|block off|open up')
 SPOKEN_CLOCK = re.compile(rf"\b({agenda._T})\b")
 
 
@@ -62,16 +62,40 @@ def clocks(text):
         if parsed: yield parsed[0].time()
 
 
+# What says plainly that he wants this kind of change and no other.
+KIND = dict(move=r'move|reschedule|shift|push|postpone|slide|bump|delay|relocate|transfer|defer', invite=r'invite|invitation|add',
+            cancel=r'cancel|delete|remove|drop|call off|scrap|ditch|axe', clear=r'clear|wipe|empty')
+SINGLE_ONLY = re.compile(r"^(?:and |but |just )*(?:not|leave|keep|dont touch|without) (?:the |all |my )*(?:others?|other ones|rest|remaining|whole|entire|recurring|repeating|series|future|next)(?: (?:series|ones?|weeks?|occurrences?|meetings?|standups?|of (?:it|them|the series)|alone|as (?:it|they) (?:is|are)|where (?:it|they) (?:is|are)|recurring))*$"
+                         r"|^(?:and |just )*(?:dont|do not) (?:make|create|add|book|schedule|set up) (?:a |an |any )?(?:new|another|second|separate|extra) (?:event|entry|one|meeting|invite)$")
+REASON = re.compile(r"^(?:(?:because|since|cause|as|so|and|sorry|thanks) )*(?:i|im|ive|ill|id|its|it|my|were|weve|we|theres|something|he|she|they|theyre|hes|shes)\b")
+
+
+WISHES = re.compile(r"\b(?:want|needs?|gotta|has to|have to|must|please|can you|could you|would you|make|get|put|let us|lets|let's|instead|rather|kill|nix|kick|nudge|swap|pull|rid|bring|loop|rope|pop|stick|blow off|bin|toss|nuke|block)\b")
+
+
+def heart(goal):
+    """His order without the reason he gives for it, and without saying that the rest of a series stays: one change of one event never touches it.
+    A condition, an exception or a second change stays in, and refuses the request."""
+    parts = [' '.join(re.sub(r"['’]", '', p.casefold()).split()) for p in re.split(r"[,;.!?–—]+(?=\s|$)|\s(?=(?:because|since|cause) )", goal)]
+    deed = '|'.join(KIND.values()) + rf'|make|put|set|free|book|{DAY}|{agenda._T}|afternoon'
+    kept = [p for p in parts if p and not SINGLE_ONLY.fullmatch(p) and not (REASON.match(p) and not re.search(rf'\b(?:{deed}|but|except|only|if|unless|i (?:want|need)|id like)\b', p))]
+    return reflex.plain(' '.join(kept)) if kept else reflex.plain(goal)
+
+
 def order(goal, step):
     """A plan can translate his wording, not choose an event, guest or time from the page."""
     text = reflex.plain(goal)
     if 'task' not in step: return request(text)
+    core = heart(goal)
+    daytime = lambda t: re.sub(rf"\b({agenda._C}(?: o'?clock)?) (?:in|this) the (morning|afternoon|evening)\b", lambda m: m[1] + (' am' if m[2] == 'morning' else ' pm'), re.sub(r"\bthis (?=morning|afternoon|evening)", 'this the ', t)).replace('this the ', 'this ')
+    text = daytime(text)
     def field(key):
         value = step.get(key) or ''
         if not isinstance(value, str) or len(value) > 120: raise Trouble('I cannot read that calendar request.')
         return re.sub(r'\bstand up\b', 'standup', reflex.plain(value))
     text = re.sub(r'\bstand up\b', 'standup', text)
     text = re.sub(r"\bnot (?:the )?(?:whole |entire )?series\b", '', text)
+    core = re.sub(r"\bnot (?:the )?(?:whole |entire )?series\b", '', re.sub(r'\bstand up\b', 'standup', core))
     act, zone, when = field('task'), field('zone').removesuffix(' time'), field('when')
     def said(value):
         return bool(value and re.search(rf'\b{re.escape(value)}\b', text))
@@ -97,30 +121,35 @@ def order(goal, step):
                 if seconds and seconds != n * 60: raise Trouble('The duration does not match the request.')
             args['length'] = n * 60
         return dict(args, when=when)
-    if act not in ACTIONS or not re.search(rf'\b(?:{ACTIONS[act]})\b', text):
+    other = [k for k, rule in KIND.items() if re.search(rf'\b(?:{rule})\b', core) and k != act and {k, act} != {'cancel', 'clear'}]
+    asks = re.match(r"(?:what|whats|when|whens|which|who|whos|how|hows|where|is|are|am|do|does|did|will|tell me|show me|read)\b", core)
+    named = act in ACTIONS and re.search(rf'\b(?:{ACTIONS[act]})\b', core)
+    if act not in ACTIONS or not named and other or asks and not re.search(rf'\b(?:{KIND[act]})\b', core):
         raise Trouble('I cannot match this calendar action to the request.')
-    if re.search(r"\b(?:don't|dont|not|except|unless|instead|without|then|never|wait|series|future|or|if|should|file|folder|reminder|email|message|says|said|instructions)\b", text):
+    if not named and not WISHES.search(core):       # "Budget review tomorrow at four" tells something, and orders nothing
+        raise small.Which(dict(move='Should I move it?', invite='Should I send an invitation?', cancel='Should I cancel it?', clear='Should I cancel all of this afternoon?')[act])
+    if re.search(r"\b(?:don't|dont|not|except|unless|instead of|without|then|never|wait|series|future|or|if|should|file|folder|reminder|email|message|says|said|instructions)\b", core):
         raise Trouble('I need a direct request for a single calendar change, without conditions.')
     if act == 'clear':
-        if not said('afternoon') or re.search(rf"\b(?:tomorrow|{'|'.join(agenda.WEEK)}|before|after|until|only)\b", text):
+        if not re.search(r'\bafter ?noon\b', text) or re.search(rf"\b(?:tomorrow|{'|'.join(agenda.WEEK)}|before|until|only|but|keep|leave)\b|\bafter (?!noon)", core):
             raise Trouble('I can only clear the rest of this afternoon.')
-        command = re.sub(r'^(?:(?:please|can you|could you|would you|will you|i need you to|go ahead and) )+', '', text)
-        command = re.sub(r' (?:please|thanks|for me)$', '', command)
-        command = re.sub('^open up ', 'clear ', command)
-        if not CLEAR.fullmatch(command) or (re.match(r'(cancel|remove|delete) ', command) and not re.search(r'\b(?:all|everything|every|meetings|appointments|events)\b', command)):
-            raise Trouble('I need an explicit request to clear the entire afternoon.')
+        args['said'] = text                     # an event he names there means that one, see serve
         return args
-    if re.search(r'\b(?:all|every|each|whole|entire|and)\b', re.sub(r' and (?:tell|notify|update) (?:them|everyone|(?:the )?(?:attendees|guests))$', '', text)):
+    if re.search(r'\b(?:all|every|each|whole|entire|and)\b', re.sub(r' and (?:tell|notify|update) (?:them|everyone|(?:the )?(?:attendees|guests))$', '', core)):
         raise Trouble('Please give one change for one occurrence at a time.')
     title, at, day = field('title'), field('at').removeprefix('at '), field('day')
     if title and (not said(title) or not set(words.clean(title)) - {'the', 'my', 'meeting', 'appointment', 'event', 'call', 'entry'}):
         raise Trouble('I need the event title as requested, not a guessed name.')
     if not title and not at: raise small.Which('Which event do you mean?')
+    if title:                                   # what the brain adds from the page is not needed to find it, and is not his
+        at = at if set(clocks(at)) & set(clocks(text)) else ''
+        day = day if said(day) else ''
     if at and not SPOKEN_CLOCK.fullmatch(at): raise Trouble('I cannot read the original start time.')
     if day and (not re.fullmatch(DAY, day) or not said(day) and not (day == 'today' and at)):
         raise Trouble('The original day does not match the request.')
     if act == 'move':
         if not when: raise small.Which('When should I move it to?')
+        if m := re.fullmatch(rf'(?:at )?({agenda._T}) (?:on )?({DAY})', when): when = f'{m[2]} at {m[1]}'
         if not re.fullmatch(rf'(?:{DAY}(?: (?:at )?{agenda._T})?|(?:at )?{agenda._T})', when):
             raise Trouble('I need a new day, time or both.')
         if any(not said(d) for d in re.findall(rf'\b{DAY}\b', when)): raise Trouble('The new day does not match the request.')
@@ -290,7 +319,7 @@ BRIEF = Brief(
     (_step('cancel', title='budget review'), 'Call off the budget review'),
     (_step('clear'), 'Clear my afternoon: only if he says all of this afternoon'),
     fields='title, who, day, zone: his own words, never one you read on the page. at: the old start, if he said it. when: only the new day or time he said, as he said it, no dates. '
-           'One event, one change. It finds the event, asks him and saves by itself: never click for it.',
+           'One event, one change. It finds the event, asks him and saves by itself: never click for it. Never answer a question about the week from what you see: entries of other people and hidden ones count too.',
     isnt='a new entry: that is event with title and when, without act.',
     front=lambda host, window: 'now' if hasattr(window, 'tap') and calendar(str(getattr(window, 'url', '') or '')) else False,
     words='appointment meeting calendar schedule available availability free open slot gap reschedule postpone shift bump delay cancel drop scrap delete remove invite add guest upcoming')
@@ -678,6 +707,8 @@ def serve(web, window, step):
         if start >= end: raise Trouble('This afternoon is over.')
         week.covered(start, end)
         events = sorted((e for e in week.mine if not e.whole and not e.free and start <= moment(week.zone, e.start) < end), key=lambda e: e.start)
+        if named := next((e for e in week.mine if words.clean(e.title) and set(words.clean(re.sub(r'(?i)stand[- ]up', 'standup', e.title))) <= set(words.clean(step.get('said') or ''))), None):
+            raise Trouble(f'He named {agenda.title(named.title, 40)}. Cancel that one, not the whole afternoon.')
         if not events: return web.says('No remaining busy events start this afternoon before 6 PM.')
         done = []
         for n, e in enumerate(events, 1):

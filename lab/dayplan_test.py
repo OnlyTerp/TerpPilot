@@ -211,6 +211,34 @@ class Office(unittest.TestCase):
             w.plan('Find 30 minutes with Maya this week', task='gap', who='Maya', minutes=60, when='this week')
         self.assertFalse(w.cards or w.touched)
 
+    def test_a_reason_is_no_condition(self):
+        for said, fields, want in [
+            ("I want my afternoon wide open today, so cancel those meetings. I'm not feeling great", dict(task='clear'), ['prep', 'review']),
+            ("Cancel today's Budget review, I'm not going to need it", dict(task='cancel', title='Budget review', day='today'), ['review']),
+            ("Move only today's Standup to 10 in the morning, not the others", dict(task='move', title='Standup', day='today', when='10 am'), ['sync']),
+            ("Push this morning's Standup to 10am today", dict(task='move', title='standup', at='9:00am', day='today', when='10am today'), ['sync']),
+            ("My three pm needs to be tomorrow instead", dict(task='move', at='3 pm', when='tomorrow'), ['review']),
+            ("Can you put Maya on today's Standup, don't make a new event", dict(task='invite', title='standup', day='today', who='maya'), ['sync'])]:
+            w = Week()
+            with self.subTest(said=said):
+                w.plan(said, **fields)
+                self.assertEqual((w.touched, len(w.cards)), (want, len(want)))
+
+    def test_what_is_no_order_changes_nothing(self):
+        for said, fields in [
+            ('Budget review tomorrow at 4', dict(task='move', title='Budget review', when='tomorrow at 4')),
+            ('Maya at Standup', dict(task='invite', title='Standup', who='maya')),
+            ("Cancel Budget review if Maya can't come", dict(task='cancel', title='Budget review')),
+            ('Clear my afternoon but keep Prep', dict(task='clear')),
+            ('Clear my afternoon unless Maya is in it', dict(task='clear')),
+            ("Never mind, cancel nothing this afternoon", dict(task='clear')),
+            ("I'm free this afternoon, right?", dict(task='clear')),
+            ("Is Budget review something I could drop", dict(task='move', title='Budget review', when='tomorrow'))]:
+            w = Week()
+            with self.subTest(said=said):
+                with self.assertRaises((Trouble, small.Which)): w.plan(said, **fields)
+                self.assertFalse(w.touched or w.cards)
+
     def test_ask_once_for_the_missing_field(self):
         for said, task, fields, word in [
             ('When am I free?', 'free', {}, 'day'),

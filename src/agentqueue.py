@@ -192,21 +192,21 @@ def here(host, window):
 
 
 BRIEF = Brief(
-    'The list of coding agents for the project in front: several agents side by side, each with one job.',
+    'The list of coding agents for the project in front: several agents side by side, each with one job. "The second agent", "agent two", "the agents", "the list" mean this one, whatever chats are open.',
     (dict(do='agent', act='queue', job='batch', agents=3, tasks=['fix the login', 'dark mode', 'tests for the shop']), 'Three agents: fix the login, dark mode, tests for the shop'),
     (dict(do='agent', act='queue', job='status'), 'How far are the agents, what is left to do'),
     (dict(do='agent', act='queue', job='waiting'), 'Does an agent need an answer from me, is one stuck'),
     (dict(do='agent', act='queue', job='overlap'), 'Do two agents work on the same files'),
-    (dict(do='agent', act='queue', job='next'), 'Start the next job in the list. "look":true if he only asks which one that is'),
+    (dict(do='agent', act='queue', job='next'), 'Start the next job in the list. "look":true only if he asks which one it is and wants nothing started'),
     (dict(do='agent', act='queue', job='stop', n=2), 'Stop agent two'),
     (dict(do='agent', act='queue', job='add', tasks=['the invoices']), 'One more agent, for the invoices'),
     (dict(do='agent', act='queue', job='join'), 'Put the finished branches together here and test them'),
-    fields='agents and n: only a number he said. tasks: his words for each job, nothing added. It asks him itself before anything starts, stops or is joined.',
-    isnt='one certain app or chat that he names, such as Claude or Codex: ask or send. Not for pushing or publishing.',
+    fields='agents and n: a number he said; agents is one for each job if he says none. tasks: his words for each job, nothing added. It asks him itself before anything starts, stops or is joined.',
+    isnt='one certain app or chat that he names, such as Claude or Codex: ask or send. status, waiting, cancel and work without queue do not know this list. Not for pushing or publishing.',
     front=here, least=1, words='worker job task parallel queue running finished progress branch merge combine kill halt cancel conflict clash collide overlap blocked input reply decision pending')
 PLAIN = frozenset('the and for with into from that this one job task agent agents work'.split())
 NO = re.compile(r"\b(?:do not|don[\'’]?t|never|not to|stop short|wait before|without) (?:\w+ ){0,2}?(?:start|stop|kill|cancel|halt|launch|run|add|join|merge|combine|begin|spin|kick)\b|\b(?:never ?mind|scratch that|cancel that|wait no|no wait)\b", re.I)
-STOPPING = re.compile(rf'(?i)\b(?:{STOP_VERB}|pull the plug|pull|end|quit|shut|knock|call off|take|bring down|axe|ditch)\b')
+STOPPING = re.compile(rf'(?i)\b(?:{STOP_VERB}|pull the plug|pull|end|quit|shut|knock|call off|take|bring down|axe|ditch|pause|freeze|hold)\b')
 JOINING = re.compile(r'(?i)\b(?:join|merg\w*|combin\w*|integrat\w*|together|bring|fold|unite|consolidat\w*|roll|pull|collect|into one)\b')
 
 
@@ -258,8 +258,8 @@ def order(step, raw, contextual):
         return Request('add', tasks=tasks)
     if len(tasks) < 2:
         raise pc.Trouble('batch takes two jobs or more. For one more agent use add')
-    limit = step.get('agents')
-    if limit is None or limit not in numbers and not (limit == len(tasks) and sum(n == 1 for n in numbers) >= limit - 1):
+    limit = step.get('agents') or (None if numbers else len(tasks))
+    if limit is None or limit not in numbers and not (not numbers and limit == len(tasks)) and not (limit == len(tasks) and sum(n == 1 for n in numbers) >= limit - 1):
         raise small.Which('How many agents at once?')
     return Request('batch', limit, tasks)
 
