@@ -79,6 +79,9 @@ def copies():
     w = World(); got = w.say("reply that it works and cc Zoe Quist", act="reply", text="It works.", send=True); check("somebody unknown: he is asked, and nothing is written", "no Zoe Quist" in got and w.open is None and not w.sent, got)
     w = World(); got = w.say("reply all that it works and cc Anna Bergmann", act="reply", text="It works.", all=True, send=True); check("she is in it already: once", w.sent and w.sent[0][0] == [ANNA[1], OTHER[1]], (got, w.sent))
     w = World(); got = w.say("answer everybody except Anna Bergmann that it works, and cc Lena Hofmann", act="reply", text="It works.", send=True); check("one out and one in, though the planner forgets both: the card and the mail have the same two", w.sent and w.sent[0][0] == [ANNA[1], LENA[1]] and OTHER[1] not in w.asked[0], (got, w.sent, w.asked))
+    w = World(); got = w.say("reply to her and Anna Bergmann both that it works", act="reply", text="It works.", send=True); check("both that he names get it, though the step answers one", w.sent and w.sent[0][0] == [ANNA[1], OTHER[1]] and OTHER[1] in w.asked[0], (got, w.sent))
+    w = World(); got = w.say("reply to Anna Berger and Lena Hofmann that it works", act="reply", text="It works.", send=True); check("and by name", w.sent and w.sent[0][0] == [ANNA[1], LENA[1]], (got, w.sent))
+    for line in ("reply to Tom and tell him yes", "reply to her and attach the file", "answer him and archive it", "reply to Anna and forward it to Tom", "write him and Thursday works", "reply to Lena and say thanks"): check(f"nobody more: {line}", World().web.more.named(line) is None, World().web.more.named(line))
     w = World(); got = w.say("reply to everybody but Bergmann gladly", act="reply", text="I'm in.", send=True); check("a word too many behind her name does not leave her in it", w.sent and w.sent[0][0] == [ANNA[1]], (got, w.sent))
     w = World(); got = w.say("tell them all I'm in, except Anna Bergmann", act="reply", text="I'm in.", send=True); check("the one he does not want is named at the end", w.sent and w.sent[0][0] == [ANNA[1]], (got, w.sent))
     for line in ("tell them all it works except Thursday", "reply that all is fine", "tell everyone lunch is on me", "keep it short and leave out the price"): w = World(); w.job.goal = line; check(f"nobody is named: {line}", not [x for x in (w.web.more.named(line) or ([], []))[1] if x != "Thursday"] and not (w.web.more.named(line) or ([], []))[0], w.web.more.named(line))
@@ -106,7 +109,11 @@ def waits():
     switch("waits"); w = World(); check("asked in his words, it needs no planner", w.web.quick("who is still waiting for an answer from me", w.window) == dict(do="mail", act="waiting"))
     got = w.say("who is still waiting for an answer from me", act="waiting"); check("who waits for him: all by name, and not the one who owes him", "Anna Berger" in got and "Anna Bergmann" in got and "Lena" not in got and "for an answer from you" in got, got)
     got = w.say("who hasn't answered me yet", act="silent"); check("whose answer he waits for: the other way round", "Lena Hofmann" in got and "Anna" not in got, got)
-    hint = w.hints("Who's been sitting there without an answer from me the longest?"); a, _, b = hint.partition("And these owe HIM"); check("other words: the planner gets both lists, each with its direction", "he owes it" in a and "Anna Bergmann, since" in a and "Lena Hofmann" in b and "Anna" not in b, hint[-900:])
+    tail = lambda line: w.hints(line).partition("Counted from his mail")[2]
+    for line in ("Who's been sitting there without an answer from me the longest?", "what's waiting on me today, just the important stuff", "who have I not answered yet", "which people haven't heard back from me", "who hasn't got an answer from me", "who do I still owe a reply"):
+        got = tail(line); check(f"he owes: {line}", "he owes it" in got and "Anna Bergmann, since" in got and "Lena" not in got, got)
+    for line in ("Who hasn't replied to me about anything this week?", "who still owes me an answer", "whose answer am I waiting for", "did anyone never get back to me, who was it"):
+        got = tail(line); check(f"they owe: {line}", "they owe him" in got and "Lena Hofmann" in got and "Anna" not in got, got)
 
 
 if __name__ == "__main__":
