@@ -1297,7 +1297,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         said, names = [w for w in text.split() if w not in FILLER], [spelled(r["title"], True) for r in rows]
         signed = {w for w in said if re.search(r"[^\W\d_][+#]", w)}
         if signed and not any(signed <= set(n) for n in names):
-            raise pc.Trouble(f"I could not find {' '.join(said)!r}{place}")
+            raise pc.Unmatched(f"I could not find {' '.join(said)!r}{place}")
         near = next((r for r, n in zip(rows, names) if n != said and [self.unsigned(w) for w in n] == said), None)
         if near:
             raise pc.Trouble(f"Do you mean {clear(near['title'], 50)} in {APPS[near['app']]}? That is another name, so I did nothing yet")
@@ -1527,7 +1527,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             fits = [r for r in (self.digest_fits if digest else self.fit)(want, rows, original) if not several or not (its := pulls.titled(r["title"]) - {"it"}) or several <= its]
             fits += [r for r in exact if r not in fits]
             if not fits:
-                raise pc.Trouble(f"I could not find {' '.join(want)!r}{place}" + "".join(f"; {APPS[a['app']]}: {a['why']}" for a in shut))
+                raise pc.Unmatched(f"I could not find {' '.join(want)!r}{place}" + "".join(f"; {APPS[a['app']]}: {a['why']}" for a in shut))
         elif digest and hosted:
             fits = rows  # A provider name is not a title or permission to choose its newest thread.
         elif not apps or digest:

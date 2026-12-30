@@ -846,10 +846,10 @@ class ExplorerFiles(dict):
                         hits[key].append(entry.path)
             if len(names) > 1 and hits[literal]:
                 if any(hits[n] for n in names):
-                    raise Trouble("That could name one file or several. Select the files first.")
+                    raise pc.Unmatched("That could name one file or several. Select the files first.")
                 names = [literal]
             if any(len(hits[n]) != 1 for n in names):
-                raise Trouble("I couldn't match each name to one file in this folder. Select the files and try again.")
+                raise pc.Unmatched("I couldn't match each name to one file in this folder. Select the files and try again.")
             paths = [hits[n][0] for n in names]
         if not paths or len(set(paths)) != len(paths) or any(
                 Path(p).parent != Path(folder) or not os.path.isfile(p) or words.shown(p) != p for p in paths):
@@ -3056,12 +3056,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             to = step.to.removesuffix(" folder")
             if (not to or ".." in Path(to).parts or words.shown(to) != to or to.startswith(("\\", "/"))
                     or Path(to).drive and not Path(to).is_absolute()):
-                raise Trouble("Please name the destination folder directly.")
+                raise pc.Unmatched("Please name the destination folder directly.")
             folder = source / to
             if not folder.is_dir():
                 choices = self.files.where(to)
                 if len(choices) != 1:
-                    raise Trouble("Which destination folder do you mean?")
+                    raise pc.Unmatched("Which destination folder do you mean?")
                 folder = choices[0]
             if (not folder.is_dir() or folder == source or folder.drive.casefold() != source.drive.casefold()
                     or envelope.away(folder, self.host.order) or tidy.windows_own(folder)):

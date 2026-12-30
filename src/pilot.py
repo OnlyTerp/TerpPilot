@@ -328,6 +328,15 @@ OPENS = re.compile(r"(?i)(?:^|(?<=[.!?:\n]))\W*(?:the|this|that|these|those|it|i
 WHOLE = re.compile(r"\d+(?:[.,]\d+)*|[^\W\d_]\w{2,}")
 
 
+def unmatched(error, step):
+    """Did a quick step only not know what he named? A message to an agent is not handed on: it must not go to another one that a brain thinks near."""
+    if step["do"] == "agent" and step.get("act") not in ("go", "read", "doing", "watch", "catchup"):
+        return False
+    while error and not isinstance(error, pc.Unmatched):
+        error = error.__cause__ or error.__context__
+    return bool(error)
+
+
 def backed(say, there):
     """Do all the names and numbers of this answer stand in that text, and are there at least two? Whole ones: 8,210 is not in 48,210."""
     whole = lambda x: WHOLE.findall(re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", x or ""))
@@ -7358,8 +7367,15 @@ class TerpPilot:
                 if independent and not self.windowless(extra, goal, shortcut=True):
                     return end("fail", CLOSED_ORIGIN)
                 pressed = True
-                self.told, had = [], len(self.steps)
-                self.serve(extra, page)
+                self.told, had, asked = [], len(self.steps), self.waited
+                try:
+                    self.serve(extra, page)
+                except (Stop, pc.Trouble) as e:
+                    if len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
+                        raise
+                    self.stuck = None
+                    self.emit("repair", why=f"reflex: {e!r}"[:300])
+                    return None                 # nothing was done, and the brain can look at what there is
                 self.first = self.first or spent()
                 text = "; ".join(self.told) or self.plainly()
                 if extra["do"] in ("pointed", "playit", "before") and text.endswith("?"):         # two things were as near
