@@ -12,7 +12,7 @@ and for a no. That nobody can see something is no doubt: then the end stands as 
 
 This look only looks. It sends the planner back only for a part that is surely missing: a file that he named and that is not there, a change that stands in no file, or a part that was said to be missing
 in two fresh looks and that no step and no change speaks of. In such a repair allows() lets only steps through that name this very part and can be done twice. Everything else is one sentence for him.
-A file that he wanted left alone and that this job moved goes back. A job of one part, and an ordinary one of two that ended well, costs no question here.
+A file that he wanted left alone and that this job moved goes back. On a page in the browser it only sees and says. A job of one part, and an ordinary one of two that ended well, costs no question here.
 
 The points are plain data (Wish.as_dict), so that whoever plans a job of many days can keep them in its own journal and hold the end against them. Nothing in here gives leave for anything.
 """
@@ -578,7 +578,7 @@ class Wish:
                 out.append(f"DOCUMENT in {json.dumps(str(window.title)[:100], ensure_ascii=False)}, read by the program itself" + (f", {'with changes that are not saved in its file' if file[1] else 'all of it saved in its file'} {Path(file[0]).name}" if file else ", which may not be saved yet") + ".\n" + "\n".join(program_now)[:6000] +
                            ("\nnew since the job began: " + (" / ".join(new)[:1500] or "nothing") + "\nno longer there: " + (" / ".join(old)[:1500] or "nothing") + "\nEverything else in it is as it was before the job." if self.programs.get(at) else ""))
                 continue
-            if hasattr(window, "tap") and hasattr(window, "url"):
+            if paged(window):
                 import across
                 out.append(f"PAGE {json.dumps(str(getattr(window, 'title', ''))[:100], ensure_ascii=False)} shows now:\n" + "\n".join(across.page_evidence(pilot, window, was))[:6000])
                 continue
@@ -825,6 +825,28 @@ def allows(pilot, step, row):
     return "" if target & things(" ".join(only.what)) else no + "That step is about something else. End now and say what is done and what is not"
 
 
+def paged(window):
+    """Is it a page in his browser? There this look sees and says, and nothing is done: a page belongs to others too, and what a press does there nobody can take back."""
+    return hasattr(window, "tap") and bool(getattr(window, "url", ""))
+
+
+KEEP_IT = re.compile(r"(?i)\W*(?:save|publish|submit|update|speichern|ver\u00f6ffentlichen|enregistrer|publier|guardar|publicar|salva|salvar|opslaan)\b(?! (?:as|for later|search|to))")
+NO_SAVE = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|without|not|never)\b.{0,20}\b(?:sav|publish|submit|send|updat)")
+
+
+def unsaved(pilot, wish):
+    """The page where his text stands in a box, with a Save beside it that nobody has pressed since. Its title, or "" where that is not certain."""
+    window = pilot.window
+    if not paged(window) or NO_SAVE.search(wish.said()):
+        return ""
+    rows, last = getattr(window, "rows", None) or {}, max((n for n, s in enumerate(pilot.steps) if s["do"] in ("set", "type")), default=None)
+    if last is None or any(s["do"] not in QUIET for s in pilot.steps[last + 1:]):
+        return ""
+    held = any(at == window.at["window_id"] and flat(text) and flat(text) in flat((rows.get(i) or {}).get("value")) for (at, i), (_, text, _) in pilot.filled.items())
+    press = any(x["role"] == "Button" and x.get("enabled") is not False and KEEP_IT.match(str(x.get("label") or "")) for x in rows.values())
+    return str(getattr(window, "title", "") or "")[:80] if held and press else ""
+
+
 def repair(pilot, wish, go_on, missing, done):
     """The planner does what is surely missing. Gives how that ended, or None where it broke off."""
     wish.rounds += 1
@@ -860,7 +882,7 @@ def finish(pilot, wish, done, go_on):
             first = [x for x in first if x[0] in again]
         return first
     back, owed, parts = wish.keep(pilot), owes(), []
-    while owed and wish.rounds < ROUNDS and not pilot.halted:
+    while owed and wish.rounds < ROUNDS and not pilot.halted and not paged(pilot.window):
         had = len(pilot.steps)
         last = repair(pilot, wish, go_on, owed, done)
         if last and last["status"] in ("stopped", "declined", "ask"):
@@ -887,7 +909,7 @@ def finish(pilot, wish, done, go_on):
             no = [x for x in parts if x[1] is False and any(y[1] is False and tokens(x[0]) - SMALL & tokens(y[0]) for y in again)]
             parts = [x if x[1] is not False or x in no else (x[0], None, "") for x in parts]
             sure = [x for x in no if never_done(pilot, wish, x, changes)]
-            if sure and wish.rounds < ROUNDS and not pilot.halted:
+            if sure and wish.rounds < ROUNDS and not pilot.halted and not paged(pilot.window):
                 had, last = len(pilot.steps), repair(pilot, wish, go_on, sure, done)
                 if last and last["status"] in ("stopped", "declined", "ask"):
                     return last
@@ -901,6 +923,8 @@ def finish(pilot, wish, done, go_on):
     pilot.emit("repair", code="last_look", why=json.dumps([[w, so] for w, so, _ in parts] + [[w, "owed"] for w, _, _ in owed], ensure_ascii=False)[:600])
     out = dict(done, total_ms=(done.get("total_ms") or 0) + round(1000 * (time.perf_counter() - began)))
     broken = [(p.what, False, p.why) for p in wish.keeps if p.state is False]
+    if page := unsaved(pilot, wish):
+        broken.append((f"{page} saved", False, ""))
     missing, unsure = [*owed, *broken], [x for x in no if not any(names(w) <= tokens(x[0]) for w, _, _ in (*owed, *broken))]
     yes = [x for x in parts if x[1]]
     if not missing and not unsure and not back:

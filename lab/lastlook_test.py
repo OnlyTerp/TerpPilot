@@ -32,7 +32,7 @@ class Desk(rig.Page):
 
     def __init__(self, folder, **does):
         self.folder, self.does = folder, does
-        super().__init__(*[dict(label=x) for x in does], dict(role="Text", label="Ready"), title="Files", app="files.exe")
+        super().__init__(*[dict(label=x) for x in does], dict(role="Text", label="Ready"), title="Files", app="files.exe", url="")
 
     def click(self, row):
         super().click(row)
@@ -156,6 +156,28 @@ class Looks(ledger_test.Lab):
             r = self.board([[*moved, wrong]] * 4, again)
             self.assertEqual({x for x in self.there() if x.startswith("Passed/")}, {f"Passed/{x}.txt" for x in self.CARDS[:3]}, r)
             self.assertNotEqual(r["say"], "Done.")
+
+    def test_on_a_page_it_only_sees_and_says(self):
+        """Surely missing twice, and still no step: in the browser nothing is pressed for him."""
+        no = self.RIGHT[:2] + [so("a list called totals", "no", "Ready after", "make a file called totals")]
+        with ledger_test.patch.object(Desk, "url", "https://board.example/", create=True), ledger_test.patch.object(lastlook, "paged", lambda window: True), \
+                ledger_test.patch.object(__import__("across"), "page_evidence", lambda *a: ["Ready after Rename notes"]):
+            r = self.job(JOB, [self.ALL[:4] + [dict(do="look")], ["done"], ["Make totals", dict(do="look")], ["done"]], [no] * 4)
+        self.assertEqual((self.rounds(), (self.folder / "totals.txt").exists()), (0, False), r)
+        self.assertIn("I'm not sure about this: a list called totals", r["say"])
+
+    def test_a_page_that_was_not_saved(self):
+        """Seen in WholeWeb's run: the text stood in the wiki's box, and he heard "Done."."""
+        def wiki(goal, steps, button="Save page", value="Bring the key"):
+            window = ledger_test.Form(title="Packing list - Wiki", url="https://wiki.example/edit", button=button, fields={"Text": ""})
+            window.set(window.rows[1], value)
+            p = Fake(window=window, steps=steps, filled={(7, 1): ("set", "Bring the key", "Text")})
+            return lastlook.unsaved(p, Fake(said=lambda: goal))
+        filled, pressed = [dict(do="set", id=1), dict(do="look")], [dict(do="set", id=1), dict(do="click", id=2)]
+        goal = "Add Bring the key to the packing list and tell Ben"
+        self.assertEqual(wiki(goal, filled), "Packing list - Wiki")
+        for args in ((goal, pressed), (goal, filled, "Search"), (goal, filled, "Save as template"), (goal, filled, "Save page", "something else"), (goal + ", but don't save it yet", filled), (goal, [dict(do="look")])):
+            self.assertEqual(wiki(*args), "", args)
 
     def test_in_a_repair_only_the_missing_part_moves(self):
         """The planner is sent on for one thing, and the program holds back every other step."""
