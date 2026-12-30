@@ -10,7 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-26.04]
-        n: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -22,6 +21,7 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update -qq
       - run: sudo apt-get install -y --no-install-recommends $(./install.sh --list) python3-pytest mousepad xvfb openbox x11-utils x11-xserver-utils xterm dbus-x11 fonts-dejavu-core bubblewrap
-      - run: rm -f /tmp/brain.log; /usr/bin/python3 lab/desk_live.py /tmp/shot.png
-      - run: head -c 60000 /tmp/brain.log
-        if: always()
+      - run: /usr/bin/python3 lab/probe_apps.py
+      - run: sudo dmesg | grep -i "apparmor=.DENIED" | tail -30; dpkg -l | grep -i "at-spi\|dbus" | cut -c1-90
+      - name: And without the protection, on this throw-away machine, to compare
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; /usr/bin/python3 lab/probe_apps.py
