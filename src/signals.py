@@ -34,7 +34,12 @@ THING = re.compile(r"(?<!\w)(?:this|that|it|the|a|one|here|his|her|their|its|my|
                    r"deze?|dit|dat|het|afbeelding|bericht|filmpje|account|kanaal|ten|tę|ta|to|tego|zdjęcie|film|konto|kanał)(?!\w)", re.I)
 NTH = {n: re.compile(rf"(?<!\w)(?:{v})(?!\w)", re.I) for n, v in enumerate((r"first|top|1st|erste[nrs]?|oberste[nrs]?|primer[oa]?|première?|premier|primeir[oa]|prim[oa]|eerste|pierwszy|pierwszą", r"second|2nd|zweite[nrs]?|segund[oa]|deuxième|second[oa]?|tweede|drugi|drugą", r"third|3rd|dritte[nrs]?|tercer[oa]?|troisième|terceir[oa]|terz[oa]|derde|trzeci|trzecią"))}
 OTHER = re.compile(r"(?<!\w)(?:last|bottom|next|previous|other|another|fourth|fifth|letzte[nrs]?|nächste[nrs]?|andere[nrs]?|últim[oa]|siguiente|otr[oa]|dernière?|dernier|suivante?|autre|outr[oa]|próxim[oa]|ultim[oa]|altr[oa]|laatste|volgende|ander|ostatni\w*|następn\w*)(?!\w)", re.I)
-MONEY = re.compile(r"[$€£¥]\s?\d|\d\s?(?:[$€£¥]|usd|eur|gbp|kr|zł)(?!\w)|(?:/|per |a |pro |por |par |al )(?:mo|month|year|yr|monat|jahr|mes|año|mois|an|mês|ano|mese|anno)(?!\w)|free trial|card number|payment|probemonat|prueba gratis|essai gratuit", re.I)
+MONEY = re.compile(r"[$€£¥₹]\s?\d|(?<!\w)(?:usd|eur|gbp|chf|inr|rs\.?)\s?\d|(?<!\w)\d[\d.,]* (?:dollars|euros|bucks|pounds|francs|rupees)(?: \w+)? (?:a|per|each|every|im|pro) (?:month|year|week|monat|jahr)(?!\w)|\d\s?(?:[$€£¥]|usd|eur|gbp|kr|zł)(?!\w)|(?:/|per |a |pro |por |par |al )(?:mo|month|year|yr|monat|jahr|mes|año|mois|an|mês|ano|mese|anno)(?!\w)|free trial|card number|payment|probemonat|prueba gratis|essai gratuit", re.I)
+
+# Words that only stand beside something that takes money, whatever the button itself says
+CHARGED = re.compile(r"(?<!\w)(?:billed|(?:be|is|are|get) charged|charged (?:today|now|at once|monthly|yearly|every|to your)|(?:your|saved|the) card (?:is|will|ending|on file)|card ending|costs? (?:you )?(?:[$€£¥₹]\s?)?\d[\d.,]*|you(?:['\u2019]ll| will)? pay|(?:paid|premium) (?:membership|subscription|plan)|renews? automatically|auto-?renew\w*|"
+                     r"one[- ](?:tap|click) (?:buy\w*|order\w*|purchase\w*|checkout)|kostenpflichtig\w*|abgebucht|verlängert sich automatisch|(?:se )?(?:te |le )?cobrar(?:á|emos)|se renueva automáticamente|sera (?:débité|facturé)\w*|verrà addebitat\w+|será cobrad\w+)(?!\w)", re.I)
+DEARER = re.compile(r"(?<!\w)(?:premium|paid|vip|pro|plus|gold|patrons?|members?(?:hip)?|exclusive|subscription|bezahlt|de pago|payant)(?!\w)", re.I)          # "Follow Mara Lens Premium" is not her, but what she sells
 
 
 FREE = re.compile(r"(?i)(?:un)?follow(?:ing)?|folgen|gefolgt|nicht mehr folgen|seguir|siguiendo|dejar de seguir|suivre|suivi|ne plus suivre|seguindo|segui|segui già|volgen|volgend|obserwuj|obserwujesz")
@@ -93,9 +98,11 @@ def asked(kind, said, window, id, same):
     to = named(kind, said)
     if to is None or id not in same:
         return False
-    if kind == "subscribe" and (MONEY.search(getattr(window, "text", "") or "") or any(FREE.fullmatch(str(r.get("label") or "").strip()) for r in window.rows.values())):
+    if kind == "subscribe" and (MONEY.search(text := getattr(window, "text", "") or "") or CHARGED.search(text) or any(FREE.fullmatch(str(r.get("label") or "").strip()) for r in window.rows.values())):
         return False                            # where one can follow as well, a subscription is the one that costs
     label, rest = str(window.rows[id].get("label") or ""), to
+    if (dearer := DEARER.search(label)) and not re.search(rf"(?<!\w){re.escape(dearer[0])}(?!\w)", said, re.I):
+        return False
     nth = [n for n, x in NTH.items() if x.search(rest)]
     if len(nth) > 1 or OTHER.search(rest):
         return False

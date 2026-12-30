@@ -732,7 +732,8 @@ function finishType(locked){
  if(!locked&&typing&&!holding&&now()<pending.end&&$('box').value.trim()===pending.text)submitType(pending.text)}
 function submitType(v){
  if(ws?.readyState!==1)return;
- send({t:'type',text:v});keepIt(v);wrote=v;$('box').value=draft='';write(false)}
+ // Practice can open before the next draft tick. The command that opens it is not a draft of the first lesson.
+ $('box').value=draft='';drafts();send({t:'type',text:v});keepIt(v);wrote=v;write(false)}
 $('type').onsubmit=e=>{
  e.preventDefault();const v=$('box').value.trim();if(!v||holding)return;
  if(ready)return submitType(v);

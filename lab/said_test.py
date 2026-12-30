@@ -692,6 +692,13 @@ def guarded_controls(s):
                  "play Mira Vale on the TV", "play Mira Vale tomorrow", "play Mira Vale on Spotify later", "press play", "hit play"):
         did, _, _ = say(s, text)
         check(text, "playit" not in did, STEP)
+    for text in ("Please type everything I say when I get home.", "type everything I say, if that's okay with you.",
+                 "type everything I say when the build is finished", "take down every word I say after the meeting"):
+        did, _, _ = say(s, text)
+        check(text, not did, did)
+    for text, first in (("Type everything I say until I say done", ""), ("Type what I say: When I get home, call Sam.", "When I get home, call Sam.")):
+        did, _, _ = say(s, text)
+        check(text, "mode dictate" in did and words.behind(text) == first, (did, words.behind(text)))
     # A destination is not permission to open a new homepage instead of going back.
     for text in ("go back to Google", "go back to the YouTube page", "scroll to the topic", "look for updates"):
         did, _, _ = say(s, text, key("Refresh the page."))
@@ -739,6 +746,16 @@ def everyday_controls(s):
         check(text, not did, STEP)
 
 
+def live_figures(s):
+    with patch.object(s, "think", side_effect=lambda *args: s.mind_for("web")), patch.object(app.spare, "setup", return_value={"brain": {"use": "local"}}):
+        for question, expected in (("What is the current price of gold?", "price of gold"), ("What's the USD to EUR exchange rate today?", "usd to eur"),
+                                   ("What is the current price of my shares?", ""), ("What is the price of gold and send it to Sam?", ""),
+                                   ("What is the price of gold from this file?", ""), ("What's my account balance?", "")):
+            Brain.says = '{"do":"think","needs":"web"}\n'
+            did, _, saw = say(s, question)
+            check(question, len(STEP) == 1 and STEP[0][0] == "site" and expected in STEP[0][1].lower() if expected else "go" not in did, (STEP, saw))
+
+
 def main():
     every = {k: v for k, v in quotes(documents()).items() if k not in QUOTES}
     known = json.loads(KNOWN.read_text("utf-8")) if KNOWN.is_file() else {}
@@ -752,6 +769,7 @@ def main():
         lookup.assert_called_once_with(WEB_GOAL, [], "web")
         check("the web model declined and the desktop stayed private", not did and not asked and not front.called
               and any(m.get("status") == "fail" and m.get("text") == unavailable for m in saw), saw)
+    live_figures(s)
     destinations(s)
     conversational(s)
     guarded_controls(s)

@@ -199,6 +199,19 @@ def deeds():
     for t in ("Show me the lyrics.", "pull up the lyrics to this song", "I need the lyrics"): check(f"{t!r}", P.other(t) == dict(do="playit", lyrics=True), P.other(t))
     for t, on in (("Turn on subtitles.", True), ("put subtitles on this video", True), ("display subtitles", True), ("gimme subtitles", True), ("kill the subtitles", False), ("subtitles off", False), ("take the subtitles off this video", False), ("turn the subtitles off", False), ("put some subs on", True), ("Can I get subtitles for this video", None), ("give me subtitles for this video", True), ("hide the cc", False)):
         check(f"{t!r}", P.other(t) == (dict(do="playit", subs=on) if on is not None else P.other(t)), P.other(t))
+    class Late:
+        """The player's button. It says that there are none until they are loaded."""
+        def __init__(self, looks): self.looks = looks
+        @property
+        def CurrentName(self): self.looks -= 1; return "Subtitles/closed captions " + ("unavailable" if self.looks > 0 else "(c)")
+    def shown(looks):
+        me = Fake(check=lambda: None); p = playit.Playit(Fake(terppilot=me)); p.ticked = lambda el: True
+        page_ = Fake(url="https://www.youtube.com/watch?v=abcdefghijk", body=[dict(id=1, role="Button", label="Subtitles/closed captions unavailable", el=Late(looks))])
+        try: p.subs(page_, True); return p.outcome
+        except pilot.Unsure: return "unsure"
+    check("subtitles that are still being loaded are waited for", shown(4) == "The subtitles are on already.", shown(4))
+    check("and none is claimed to be missing", shown(9999) == "unsure")
+    check('"find me a good song on YouTube" is no search for "me a good song"', not reflex.HUNT.fullmatch("find me a good song on youtube") and reflex.HUNT.fullmatch("find cats on youtube"))
     for t in ("Turn off the lyrics", "write me some lyrics", "show me the lyrics of Hello"): check(f"{t!r} is for the brain", not (P.other(t) or {}).get("lyrics"), P.other(t))
     for t in ("Download this video", "download that song", "download this shit"): check(f"{t!r}", P.other(t) == dict(do="playit", fetch=True), P.other(t))
     for t in ("repeat after me", "loop in Sam", "download the report", "repeat that", "save this"): check(f"left alone: {t!r}", not P.other(t), P.other(t))
