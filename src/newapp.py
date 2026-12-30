@@ -493,7 +493,8 @@ def colours(plan, wish_=''):
     hexed = lambda c: '#' + ''.join(f'{round(v * 255):02x}' for v in c)
     got = {k: rgb(v) if isinstance(v := plan.get(k), str) and re.fullmatch(r'#[0-9a-fA-F]{6}', v) else rgb(other) for k, other in (('paper', '#f6f7f4'), ('ink', '#1c2321'), ('accent', '#0f6b4f'))}
     pick, own = zlib.crc32(wish_.encode()), re.search(r'(?i)\b(?:cream|beige|brown|warm|orange|rust|colou?rs?|white|black|dark|light|blue|green|red|yellow|pink)\b', wish_)
-    if common(got) and not own:
+    brown = re.search(r'(?i)\b(?:coffee|cafe|beans?|chocolate|wood\w*|bread|bak\w+|cookies?|leather|autumn|horses?|beer|tea)\b', wish_)
+    if common(got) and not own and not brown:
         got = dict(zip(got, map(rgb, OTHERS[pick % len(OTHERS)])))
     elif cream(got['paper']) and not own:                   # the paper of every second generated page: a tint of its own colour instead
         h, _, s = colorsys.rgb_to_hls(*got['accent'])
