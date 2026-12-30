@@ -706,6 +706,8 @@ TESTS.append("dictabroad_test.py")
 TESTS.append("onward_test.py"); STRICT.add("onward")
 TESTS.append("facts_test.py"); STRICT.add("facts")
 TESTS.append("outline_test.py")
+TESTS.append("points_test.py")
+ELSEWHERE["newpoint"] = "Chrome and a hidden desktop"
 TESTS.append("mixed_test.py")
 TESTS.append("writing_safe_test.py"); STRICT.add("writing_safe")
 TESTS.append("marked_test.py")

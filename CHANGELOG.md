@@ -72,6 +72,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
+- **A new point in a list** of a document gets a line of its own with the list's own mark or number, and not a second line in the last point. If it could not be put there, you hear that. Try this in Writer or Word: "Add a point to the end of the list: call the van."
 - The bar goes on taking clicks after several quick ones.
 - Writing into a file in VS Code no longer stops with a false alarm that something lies over it.
 - After your no to a step, nothing that depended on it is done either, and nothing is sent, published or deleted on top of a step that failed. Try this: "Commit my changes and push them", and then say no.
