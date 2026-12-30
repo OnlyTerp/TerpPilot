@@ -3076,6 +3076,20 @@ class TerpPilot:
             return self.hands.call(tool, **args)       # never fall back to typing into the editor
         return deaf.deliver(self, window, tool, args)
 
+    brought = None                      # the window that the last press brought up, in a program that was not brought to the front for it
+
+    def follow_dialog(self, desktop):
+        """Go on in the dialog that a press opened behind the window he works in, and back in the window it belonged to when it is closed. Nothing comes to the front for that."""
+        w = self.window
+        hwnd = w.at["window_id"]
+        if hasattr(w, "tap"):
+            return
+        new, self.brought = self.brought, None
+        if not native.u.IsWindow(hwnd):
+            new = getattr(w, "home", None)
+        if new and new != hwnd and native.u.IsWindowVisible(new) and (there := desktop.known(new)):
+            self.window = there
+
     def lent_scroll(self, tool, **args):
         """The wheel, for a program that hears it only in front."""
         return deaf.front(self, self.window, tool, dict(args, amount=min(10, args.get("amount", 3))))
@@ -3665,7 +3679,7 @@ class TerpPilot:
         if do in ("click", "menu", "key", "set", "type") and native.kind(native.home(window.at["window_id"]) or window.at["window_id"]) == "SALFRAME":
             import libre
             listed = native.home(window.at["window_id"]) or window.at["window_id"]
-            had_undo = libre.trace(listed)
+            had_undo, stood_there = libre.trace(listed), set(knobs.tops(deaf.owner(listed)))
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale
@@ -3815,7 +3829,8 @@ class TerpPilot:
             if re.fullmatch(r"(?i)\s*(?:enter|return)\s*", step["keys"]) and runs(window):
                 window.ran = window.term.before if getattr(window, "term", None) else terminal.standing(window) or window.ran
         if r.get("opened"):
-            self.told.append(f"That opened the window {json.dumps(r['opened'], ensure_ascii=False)}")
+            self.brought = r["opened"][1]
+            self.told.append(f"That opened {json.dumps(r['opened'][0], ensure_ascii=False)}")
         if r.get("menu"):                       # it opened a menu that closes when his mouse goes back: the rest of the way is told, and chosen in one go
             opener = (row or {}).get("label") or step.get("keys") or step.get("target") or "?"
             self.led, self.offers, self.popped = True, [[opener, name] for name in r["menu"]], (window.at["window_id"], opener)
@@ -3824,6 +3839,8 @@ class TerpPilot:
         if isinstance(r.get("back"), str):
             self.told.append(r["back"])
             self.unseen = self.unseen or r["back"].endswith(chords.UNKNOWN)         # "saved" was written before anybody knew that the program does not listen to ctrl+s
+        if listed and r["ok"] and (new := [(t, h) for h in knobs.tops(deaf.owner(listed)) if h not in stood_there and (t := native.title(h))]):
+            r["opened"] = new[0]
         if listed and r["ok"] and (new := libre.news(listed, had_undo)):
             self.told.append(f"LibreOffice carried it out: its undo list now begins with {json.dumps(new, ensure_ascii=False)}")
         stir()                                  # what was read while it was being done does not count either
@@ -5206,6 +5223,8 @@ class TerpPilot:
                 return "The notes are only a reminder label. Use timer or ask for the time. No screen is needed."
             if self.window is None:
                 return "No window is open in front."
+            if desktop:
+                self.follow_dialog(desktop)
             w = self.window
             if not scope.allows(w):
                 source["question"] = across.EXCLUDED
