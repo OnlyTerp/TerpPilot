@@ -8,7 +8,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.re
 import reflex
 
 
-def row(i, role, label, value=None): return dict(id=i, role=role, label=label, value=value, web=True, enabled=True, selected=None)
+def row(i, role, label, value=None): return dict(id=i, role=role, label=label, value=value, web=True, enabled=True, selected=None, at=[0, 0, 9, 9])
 def tab(i, label, on=False): return dict(id=i, label=label, selected=on, role="TabItem")
 
 
