@@ -65,7 +65,7 @@ TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py",
 STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
-TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "teamchat_test.py words"]
+TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "maildesk_test.py", "dayplan_test.py", "teamchat_test.py words", "sentproof_test.py"]
 TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
 TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")          # an order for his calendar or his mail is done when it stands there
@@ -205,6 +205,7 @@ ELSEWHERE["web_refused"] = "browser mode: Playwright and real Google Chrome on a
 TESTS.insert(10, "forgetdeep_test.py"); STRICT.add("forgetdeep")
 TESTS.append("realgate_test.py"); STRICT.add("realgate"); ELSEWHERE["real"] = "a Windows that is thrown away afterwards; it has a workflow of its own"
 ELSEWHERE["mailweb"] = "Chrome and a hidden desktop"
+ELSEWHERE["dayplan"] = "Chrome and a hidden desktop"
 ELSEWHERE["teamchat"] = "Chrome and a hidden desktop"
 ELSEWHERE["chat"] = "Chrome and a hidden desktop"
 ELSEWHERE["camera"] = "ffmpeg and a hidden desktop"
@@ -686,7 +687,7 @@ TESTS.append("figures_test.py")
 TESTS.insert(14, "extrasdeep_test.py"); STRICT.add("extrasdeep")
 TESTS.insert(14, "undodeep_test.py"); STRICT.add("undodeep")
 TESTS += ["mend_test.py", "launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
-TESTS += ["idle_test.py", "field_test.py"]
+TESTS += ["idle_test.py", "field_test.py", "longlife_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
 TESTS.append("plaintalk_test.py")
 TESTS.append("formboxes_test.py")
@@ -834,6 +835,8 @@ TESTS.append("alike_test.py")
 STRICT.add("delivery")
 TESTS += ["project_start_test.py"]
 STRICT.add("project_start")
+TESTS += ["agent_queue_test.py"]
+STRICT.add("agent_queue")
 TESTS += ["agent_voice_test.py requests", "agent_voice_test.py origin", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
           "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
 STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}

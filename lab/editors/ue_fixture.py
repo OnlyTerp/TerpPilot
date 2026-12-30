@@ -1,10 +1,10 @@
 """A tiny loaded map, assets and Slate tick for the actual init_unreal.py. Run by prove.py only."""
+from copy import copy, deepcopy
 import json
 import os
 import runpy
 import sys
 import time
-from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -61,9 +61,77 @@ class Editable:
 
 
 class Texture2D(Editable): srgb = True
-class LightComponent(Editable): intensity = 1
+class Color:
+    def __init__(self, r, g, b): self.r, self.g, self.b = r, g, b
+class LightComponent(Editable):
+    intensity = 1
+    light_color = Color(1, 1, 1)
 class PointLightComponent(LightComponent): attenuation_radius = 1000
 class CameraComponent(Editable): field_of_view = 90
+class ParticleSystemComponent(Editable): custom_time_dilation = 1
+
+
+class Named:
+    def __init__(self, name): self.name = name
+    def get_name(self): return self.name
+
+
+class MaterialInterface(Named): pass
+class Material(MaterialInterface):
+    def __init__(self, name, tint):
+        super().__init__(name)
+        self.tint = tint
+
+
+class MaterialEditingLibrary:
+    @staticmethod
+    def get_vector_parameter_names(mat): return ['Base Color'] if isinstance(mat, Material) else []
+    @staticmethod
+    def get_material_default_vector_parameter_value(mat, key):
+        assert key == 'Base Color'
+        return mat.tint
+
+
+class MeshComponent(Editable):
+    def __init__(self, color):
+        self.override_materials = []
+        self.base = Material(color, Color(1, 0, 0) if color == 'Red' else Color(0, 0, 1))
+    def get_num_materials(self): return 1
+    def get_material(self, index):
+        return (self.override_materials or [self.base])[index]
+    def set_material(self, index, material):
+        assert self.changed and index == 0
+        self.override_materials = [material]
+
+
+class StaticMeshComponent(MeshComponent):
+    static_mesh = Named('Cube')
+
+
+class TextRenderComponent(Editable):
+    text = 'Start'
+    def set_text(self, text):
+        assert self.changed
+        self.text = text
+
+
+Text = str
+
+
+class Key(Editable):
+    key_name = 'SpaceBar'
+    changed = True
+
+
+class Mapping(Editable):
+    action = Named('Jump')
+    key = Key()
+    changed = True
+    def copy(self): return copy(self)
+
+
+class InputMappingContext(Editable):
+    def __init__(self): self.mappings = [Mapping()]
 
 
 class Actor(Editable):
@@ -91,6 +159,10 @@ class StaticMeshActor(Actor): pass
 class PlayerStart(Actor): pass
 class TargetPoint(Actor): pass
 class Pickup(Actor): pass
+class Emitter(Actor):
+    def __init__(self): self.part = ParticleSystemComponent()
+class TextRenderActor(Actor):
+    def __init__(self): self.part = TextRenderComponent()
 
 
 class EditorActorSubsystem:
@@ -103,22 +175,45 @@ class EditorActorSubsystem:
         self.get_all_level_actors().append(actor)
         level.dirty = True
         return actor
+    def destroy_actor(self, actor):
+        self.get_all_level_actors().remove(actor)
+        return True
 
 
 class EditorAssetLibrary:
     @staticmethod
     def list_assets(root, recursive, include_folder):
         assert root == '/Game' and recursive and not include_folder
-        return list(maps) + ['/Game/Props/Pickup.Pickup', '/Game/Grass.Grass']
+        return list(maps) + ['/Game/Props/Pickup.Pickup', '/Game/Grass.Grass'] + list(assets)
     does_asset_exist = staticmethod(lambda path: path in maps)
     load_blueprint_class = staticmethod(lambda path: Pickup if path == '/Game/Props/Pickup' else None)
-    load_asset = staticmethod(lambda path: grass if path == '/Game/Grass' else None)
+    load_asset = staticmethod(lambda path: grass if path == '/Game/Grass' else assets.get(path))
 
 
-@contextmanager
-def ScopedEditorTransaction(title):
-    history.append(title)
-    yield
+class ScopedEditorTransaction:
+    def __init__(self, title): self.title = title
+    def __enter__(self):
+        history.append(deepcopy((maps, assets, actors.selected)))
+        return self
+    def cancel(self): history.pop()
+    def __exit__(self, *exc): return False
+
+
+def extended():
+    assets.update({'/Game/' + k: MaterialInterface(k) for k in ('Stone', 'Copper')})
+    assets['/Game/Controls'] = InputMappingContext()
+    for label, cls, offset in (('Player', Actor, 0), ('Alder', StaticMeshActor, -20), ('Birch', StaticMeshActor, 20),
+                               ('Lamp', PointLight, -10), ('Torch', PointLight, 10), ('Lens', CameraActor, 0),
+                               ('Banner', TextRenderActor, 0), ('Sparks', Emitter, 0)):
+        a = actors.spawn_actor_from_class(cls, Vector(0, offset, 0))
+        a.label = label
+        if cls is StaticMeshActor:
+            a.part = StaticMeshComponent('Red' if offset < 0 else 'Blue')
+            if offset > 0: a.scale = Vector(3, 3, 3)
+        if cls is PointLight:
+            a.part.intensity = 4 if offset < 0 else 10
+    actors.selected = [maps[level.path][0]]
+    level.dirty = False
 
 
 def get_editor_subsystem(cls): return {EditorActorSubsystem: actors, LevelEditorSubsystem: level}[cls]
@@ -131,13 +226,16 @@ def register_slate_post_tick_callback(callback):
 
 def snapshot():
     state = dict(playing=level.playing, scene=level.path, saved=level.saved, lighting=level.lighting, srgb=grass.srgb)
+    state['undo'] = len(history)
+    if assets: state['key.Jump'] = assets['/Game/Controls'].mappings[0].key.key_name
     if actors.selected: state['selected'] = actors.selected[0].label
     for a in actors.get_all_level_actors():
         state[a.label] = type(a).__name__
         for key in ('location', 'scale', 'rotation'):
             state[a.label + '.' + key] = list(vars(getattr(a, key)).values())
         if a.part:
-            for key in ('intensity', 'attenuation_radius', 'field_of_view'):
+            if isinstance(a.part, MeshComponent): state[a.label + '.material'] = a.part.get_material(0).get_name()
+            for key in ('intensity', 'attenuation_radius', 'field_of_view', 'custom_time_dilation', 'text'):
                 if hasattr(a.part, key): state[a.label + '.' + key] = getattr(a.part, key)
     Path('frame.tmp').write_text(json.dumps(state))
     os.replace('frame.tmp', 'snapshot.json')
@@ -147,12 +245,18 @@ if __name__ == '__main__':
     level, actors, grass = LevelEditorSubsystem(), EditorActorSubsystem(), Texture2D()
     maps, history, callbacks = {'/Game/Main': []}, [], []
     actors.selected = []
+    assets = {}
+    if os.getenv('EDITOR_ROUNDS') == '1':
+        extended()
     sys.modules['unreal'] = sys.modules[__name__]
     runpy.run_path('Content/Python/init_unreal.py')
     print('ready', flush=True)
     for _ in range(30000):
         for callback in callbacks:
             callback(.01)
+        if Path('undo.request').exists():
+            maps, assets, actors.selected = history.pop()
+            Path('undo.request').unlink()
         if Path('snapshot.request').exists():
             snapshot()
             Path('snapshot.request').unlink()

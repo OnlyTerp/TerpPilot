@@ -20,7 +20,7 @@ import words
 DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
 MONTHS = "january february march april may june july august september october november december".split()
 SPANS = dict(daily=[0, 1, 2, 3, 4, 5, 6], weekdays=[0, 1, 2, 3, 4], weekends=[5, 6])
-KEYS = ("kind", "days", "clock", "on", "long", "every", "rang", "left")       # what a line may have besides its moment and what it is about. left: it is paused, with so many seconds to go
+KEYS = ("kind", "days", "clock", "on", "long", "every", "rang", "left", "mail")       # what a line may have besides its moment and what it is about. left: it is paused, with so many seconds to go. mail: whose answer it waits for, see maildesk.py
 FAR = 5 * 366 * 86400
 
 # ---- reading ---------------------------------------------------------------
@@ -515,6 +515,8 @@ def sound(t):
     """A line from the file, if it makes sense. Raises whatever it likes otherwise."""
     out = dict(at=float(t["at"]), what=str(t["what"]), **{k: t[k] for k in KEYS if t.get(k)})
     dt.datetime.fromtimestamp(out["at"])       # a number can still be no date, and stop the other timers
+    if "mail" in out and not (isinstance(out["mail"], dict) and all(isinstance(out["mail"].get(k), str) for k in ("name", "mail", "subject")) and isinstance(out["mail"].get("since"), (int, float))):
+        raise ValueError("not the answer that is waited for")
     if "days" in out and "every" in out or "left" in out and "rang" in out:
         raise ValueError("conflicting timer settings")
     if out.get("days") and not (isinstance(out["days"], list) and all(type(d) is int and 0 <= d < 7 for d in out["days"])):

@@ -339,8 +339,14 @@ class ClaudeBrain(Numbered):
         if self.plan_only and (how := accounts.claude_plan()) != "in":
             head, why, _ = accounts.words("claude", how)
             raise Down(f"{head}. {why}.")
-        self.p, self.err, self.stops, self.stopped = self.start(), [], 0, 0         # how often it was told to stop, and how often it said that it heard
-        threading.Thread(target=lambda p=self.p, err=self.err: err.extend(p.stderr), daemon=True).start()
+        self.p, self.err, self.stops, self.stopped = self.start(), bytearray(), 0, 0         # how often it was told to stop, and how often it said that it heard
+
+        def drain(pipe, tail):
+            # Never wait for a newline. Keep enough bytes for the last 600 UTF-8 characters of this process only.
+            while block := pipe.read1(4096):
+                tail.extend(block)
+                del tail[:-2400]
+        threading.Thread(target=drain, args=(self.p.stderr, self.err), daemon=True).start()
 
     def cut_off(self, n):
         """Ends answer n within milliseconds. The next question waits until the program says it has heard this, so it cannot end that one."""
@@ -391,7 +397,7 @@ class ClaudeBrain(Numbered):
             fresh = False
             self.paper and self.read()
             if not got:
-                raise RuntimeError("claude exited: " + b"".join(self.err).decode("utf-8", "replace")[-600:])
+                raise RuntimeError("claude exited: " + self.err.decode("utf-8", "replace")[-600:])
             event = json.loads(got)
             if search and event.get("type") in ("assistant", "user"):
                 search.claude(event)
