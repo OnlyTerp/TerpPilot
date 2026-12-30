@@ -259,6 +259,18 @@ def always():
     """What listens all the time does it with the model on this PC. The server gets only what he says to TerpPilot."""
     import hearsay, wake
     Fake = types.SimpleNamespace; Whisper.made = 0; A = serve(); told = []; before, parts.NOW, nearby.AGAIN = parts.NOW, None, .3; sent = lambda: len(A.got)
+    # With wake enabled, starting the ears must not wait for, or send silence to, a speech server.
+    load = ears.load
+    ears.load = lambda use="auto", *a, **k: load(use, *a, **k) if use == "server" else Whisper()
+    try:
+        e = ears.Ears(lambda *a: None, want=dict(use="server", device="auto", address=A.at), local_first=True)
+        check("the start phrase is ready here before any network request", e.up.wait(5) and not e.failed and Whisper.made == 1 and not sent(), (e.failed, Whisper.made, sent()))
+        check("the first order uses the server and keeps the local model warm", ears.read(e.model, SOUND) == "open the calculator" and sent() == 1 and ears.own(e.model) and Whisper.made == 1)
+        e.close()
+        A.got.clear()
+        Whisper.made = 0
+    finally:
+        ears.load = load
     far = nearby.Hears(dict(address=A.at), Whisper, lambda text, bad: told.append(text)); mine = ears.own(far); check("the model on this PC comes along when something needs it", isinstance(mine, Whisper) and not sent() and ears.own(mine) is mine)
     near = Fake(mend=lambda said, judge, spare: f"{said} by {judge}"); mine.judge = "its judge"; check("he himself is still heard by the server, and nothing here has a say in it", ears.read(far, SOUND, near) == "open the calculator" and sent() == 1); check("     and it stays, for the next word", ears.own(far) is mine and Whisper.made == 1)
     # the start phrase, with the real thread that waits for it

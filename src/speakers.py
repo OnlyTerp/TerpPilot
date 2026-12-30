@@ -181,6 +181,7 @@ class Speakers:
 
     def __init__(self):
         self.lock, self.shut, self.on, self.failed = threading.Lock(), threading.Event(), False, None
+        self.changed = None                    # Tell the start phrase as soon as playback can be checked, or no longer can.
         self.talking = -1e9                     # when somebody was last heard. Kept when the sound card changes in the middle of a call
         self.forget()
 
@@ -201,8 +202,12 @@ class Speakers:
             threading.Thread(target=self.keep, args=(wanted, tell, tap, sources), daemon=True).start()
 
     def keep(self, wanted, tell, tap, sources):
-        from ears import voices                 # both take a while, so not when a call opens
-        self.talks = voices()
+        def detector():
+            from ears import voices
+            self.talks = voices()
+        # Until the detector loads, played() counts any loud sound as a voice.
+        # Waiting for the model import here would delay the playback guard itself.
+        threading.Thread(target=detector, daemon=True).start()
         if not tap:
             from listen import Tap as tap
             sources = Sources
@@ -215,24 +220,33 @@ class Speakers:
                 ear, who = tap(skip), sources and sources(skip)
                 if who:                         # the first list takes longest, so not when he already talks
                     who.handed_on(np.ones(1, np.float32), time.perf_counter())
-                self.monitor_since = time.perf_counter()
+                self.monitor_since, self.priming = time.perf_counter(), True
                 self.on, self.failed = True, None
                 while wanted() and skip == self.skip and not self.shut.is_set():
                     x, at = ear.take(), time.perf_counter()
                     self.played(x, at, bool(who) and who.handed_on(x, at))
+                    # Capture arrives in bursts. Have playback history for the first syllable
+                    # even when the first packets arrive close together.
+                    if self.priming and at - self.monitor_since >= .128:
+                        self.priming = False
+                        if self.changed:
+                            self.changed()
             except Exception as e:              # no sound card right now, or a Windows too old for this
                 if not self.failed:
                     tell(f"cannot tell what the PC plays: {e!r}"[:200])
                 self.failed = repr(e)
-                self.shut.wait(5)
             finally:
                 self.on = False
+                if self.changed:
+                    self.changed()
                 self.forget()
                 if ear:
                     try:
                         ear.close()
                     except Exception:
                         pass
+            if self.failed:
+                self.shut.wait(5)
 
     talks = None
     own = None                                  # [sound, when it began, in a loop?, how much of it was put in]

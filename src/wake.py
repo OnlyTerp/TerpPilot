@@ -338,6 +338,8 @@ class Wake:
 
     def __init__(self, session):
         self.s, self.sound, self.phrase, self.told = session, queue.Queue(), "", None
+        self.change = threading.RLock()
+        self.starting, self.early, self.overflow = False, None, False
         self.spoken = False                     # what the program is given now he has said, and not typed
         self.request = threading.local()        # a delayed spoken request must not cancel an unrelated typed one
         self.reading = self.handing = False     # is it at work on a piece of sound just now; or on what came of it
@@ -348,34 +350,78 @@ class Wake:
         threading.Thread(target=self.run, daemon=True).start()
 
     # ---- from outside ------------------------------------------------------
-    def use(self, on, phrase):
-        self.phrase, self.own_phrase = phrase if on else "", phrase
-        self.look()
+    def use(self, on, phrase, *, starting=False):
+        with self.change:
+            self.starting = starting
+            self.phrase, self.own_phrase = phrase if on else "", phrase
+            self.look()
 
-    def look(self):
-        """Should it wait for the phrase now? Asked every two seconds; the bar opens and closes the microphone."""
-        model = getattr(self.s.ears, "model", None)
-        want = self.phrase if self.phrase and model and not getattr(model, "lacks", False) and native.locked() is False else ""
-        # The monitor must start and retry while the microphone is still closed.
-        self.monitor_wanted = bool(want)
-        if want and not monitor_ready(self.s.speakers, time.perf_counter()):
-            want = ""
-        if not want and not self.mode:
-            self.judge = None                   # it holds on to the model, and with it to the memory on the graphics card
-        if want != self.told:
-            if self.told and self.mode != "held":
-                # Discard captured speech and queued requests even if wake is immediately re-enabled.
+    def changed(self):
+        if self.phrase:
+            self.look()
+
+    def look(self, *, reconnect=False):
+        """The monitor and ears tell us when they start. The idle check still covers lock and unlock."""
+        with self.change:
+            listener = self.s.ears
+            model = getattr(listener, "model", None)
+            loading = not model and getattr(listener, "up", None) and not listener.up.is_set() and listener.want["use"] != "off"
+            want = self.phrase if self.phrase and (model or loading) and not getattr(model, "lacks", False) and native.locked() is False else ""
+            # Start the playback monitor alongside the recognizer, never the microphone ahead of the monitor.
+            self.monitor_wanted = bool(want)
+            if want and (getattr(self.s.speakers, "priming", False) or not monitor_ready(self.s.speakers, time.perf_counter())):
+                want = ""
+            if not want and not self.mode:
+                self.judge = None
+            early = bool(want and (loading or self.starting))
+            if want == self.told and early == (self.early is not None) and not reconnect:
+                return
+            if self.told and (reconnect or want != self.told) and self.mode != "held":
                 self.hang_up()
+            if early:
+                self.early, self.overflow = collections.deque(maxlen=6 * RATE // FRAME), False
+                self.told = want
+                self.s.push(t="wait", phrase=want, on=True, starting=True)
+                return
             self.told = want
-            self.s.push(t="wait", phrase=want, on=bool(self.phrase))
             if want:
                 self.sound.put("ready")
+                if self.early is not None and self.s.state != "live" and not self.mode:
+                    # Do not run a stale request, or one older than the playback monitor's history.
+                    if not self.overflow and (not self.early or time.perf_counter() - self.early[0][0] <= 6):
+                        for packet in self.early:
+                            self.sound.put(packet)
+                    else:
+                        self.s.push(t="note", text="My ears took too long to start. Please say that again")
+            elif self.early and not model and listener.up.is_set():
+                self.s.push(t="note", text="I couldn't start speech recognition. Type instead")
+            self.early = None
+            self.s.push(t="wait", phrase=want, on=bool(self.phrase))
 
     def listens(self):
         return bool(self.mode or self.told)
 
     def takes(self, data):
         """The microphone. True when the sound is for here and for nobody else."""
+        if self.early is not None and not self.mode:
+            with self.change:
+                if self.early is not None and self.s.state != "live":
+                    # Never treat the tail of a truncated request as a new command.
+                    if not self.overflow:
+                        self.early.append((time.perf_counter(), data))
+                        if len(self.early) == self.early.maxlen:
+                            # Forget quiet lead-in, not the start of a breath. Keep the last
+                            # few frames for the next onset even in a room without a sound.
+                            while len(self.early) > SOFT:
+                                x = np.frombuffer(self.early[0][1], np.int16)
+                                if x.max(initial=0) > 65 or x.min(initial=0) < -65:
+                                    break
+                                self.early.popleft()
+                            if len(self.early) == self.early.maxlen:
+                                self.overflow = True
+                                self.s.slow_ears(self.early[0][0], self.early[-1][0])
+                                self.early.clear()
+                    return True
         if self.mode or self.told and self.s.state != "live":
             self.sound.put((time.perf_counter(), data))
             return True
@@ -395,10 +441,15 @@ class Wake:
     def hang_up(self):
         """He hung up in the middle of the request behind his phrase. What comes next needs a phrase of its own."""
         # It can still be looking for the start phrase, before mode is set.
-        self.hung_up = time.perf_counter()
-        self.sound.put((self.hung_up, b""))
+        with self.change:
+            if self.early is not None:
+                self.early.clear()
+                self.overflow = False
+            self.hung_up = time.perf_counter()
+            self.sound.put((self.hung_up, b""))
 
     def close(self):
+        self.hang_up()
         self.sound.put(None)
 
     def hears_now(self):

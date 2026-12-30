@@ -586,7 +586,7 @@ class Session:
     background = False
     service_failure = ("", 0.)
 
-    def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, gone=(), lacking=(), background=False):
+    def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, gone=(), lacking=(), background=False, opening=None):
         """gone: what did not answer just now, see missing(). lacking: what only he can put right before the planner answers, see offline.wants()."""
         self.data = Path(logs).parent
         privacy.names = privacy.Names(self.data / "private.txt")
@@ -599,7 +599,7 @@ class Session:
         self.whose = Whose(self.mixed)
         self.background = background
         self.push, self.logs, self.file = push, logs, None
-        self.ears = self.new_ears()
+        self.ears = self.new_ears(local_first=bool(opening))
         self.lane = door.Lane()   # one decision at a time about whose turn it is with the latest words
         self.offered = None             # the request that Undo on the bar is about
         self.asked = (0.0, 0.0)         # for the trace: when he stopped talking, when the request got here
@@ -617,9 +617,6 @@ class Session:
         self.goes_on, self.opened, self.tick, self.full_at, self.odd = False, 0.0, None, 0.0, {}     # goes_on: the call dropped, but what he asked for goes on
         self.ringing = False                # a call that dropped is about to come back by itself
         self.fell = 0.0                     # when the last call ended
-        self.hands = Hands("terppilot-live")         # without the driver he can still talk, see hands.py
-        self.hands.call("set_agent_cursor_enabled", enabled=False)
-        handless = getattr(self.hands, "lack", "")          # a stand-in in a test has none
         self.shell_pid, self.real = window_pid, self.data == DATA and not os.environ.get("TERPPILOT_DATA")       # real: not a test with a folder of its own
         self.speakers = Speakers()
         self.usual = collections.deque(maxlen=320)      # the last ten seconds of the usual track, in memory only
@@ -628,6 +625,13 @@ class Session:
         self.speakers.start(window_pid or os.getpid(),
                             lambda: self.state == "live" or self.dictation.on or self.wake and (self.wake.monitor_wanted or self.wake.mode == "held"),
                             lambda why: self.log("note", text=why))
+        if opening:
+            self.wake = wake.Wake(self)
+            self.speakers.changed = self.ears.changed = self.wake.changed
+            opening(self.wake)                  # capture only, before the driver, add-ons or trial-start checks
+        self.hands = Hands("terppilot-live")         # without the driver he can still talk, see hands.py
+        self.hands.call("set_agent_cursor_enabled", enabled=False)
+        handless = getattr(self.hands, "lack", "")          # a stand-in in a test has none
         self.own, self.asking = {window_pid, os.getpid()}, threading.Lock()       # programs that are us, never a target
         self.desktop = Desktop(self.hands, DATA / "menus", LazyEyes(lambda t: self.push(t="note", text=t)),
                                mine=lambda pid: pid in self.own, only=only)
@@ -721,7 +725,10 @@ class Session:
         self.terppilot.save_game_reminder = self.save_game_reminder
         self.terppilot.services = dict(pc=self.pc, timer=self.timer, feedback=self.feedback,
                                     remember=self.memory.serve, forget=self.memory.serve)
-        self.wake, self.standin = wake.Wake(self), fallback.Spare(self)
+        if not opening:
+            self.wake = wake.Wake(self)
+            self.speakers.changed = self.ears.changed = self.wake.changed
+        self.standin = fallback.Spare(self)
         self.listening = Listening(self)
         if not os.environ.get("TERPPILOT_LAB"):
             self.listening.start()
@@ -828,17 +835,19 @@ class Session:
             thinker.interactive = self.still_waiting
         return thinker.warm()
 
-    def new_ears(self, setup=None):
+    def new_ears(self, setup=None, *, local_first=False):
         s = setup or parts.now()
+        if self.wake:
+            local_first = bool(self.wake.phrase)
         local = s["voice"]["use"] == "local"
         def heard(text, began, ended):
             # A replaced listener can finish after the new microphone takes over.
             callback = self.turn_here if local else self.here
             callback(text, began, ended, capture=self.voice_capture(ears))
         if not local:
-            ears = Ears(heard, want=s["ears"], tell=self.served, waited=lambda: self.mode == "hold" and words.returns)
+            ears = Ears(heard, want=s["ears"], tell=self.served, waited=lambda: self.mode == "hold" and words.returns, local_first=local_first)
         else:
-            ears = Ears(heard, whole=True, begins=self.begins, nothing=self.nothing, watch=lambda: self.speaking and not self.far(), partly=self.partly, want=s["ears"], tell=self.served)
+            ears = Ears(heard, whole=True, begins=self.begins, nothing=self.nothing, watch=lambda: self.speaking and not self.far(), partly=self.partly, want=s["ears"], tell=self.served, local_first=local_first)
         ears.approving = lambda: self.pending is not None or bool(self.room and self.room.busy)
         ears.whose = self.whose
         if local:                               # behind a voice service what he said is not written down by these ears
@@ -851,7 +860,25 @@ class Session:
             if not (sure and self.unheard_title(ears, began) or self.unclear_words(ears.vague, began)) and sure:
                 self.unheard_request(ears, began)
         ears.unheard = unheard
+        if self.wake:
+            ears.changed = self.wake.changed
         return ears
+
+    def slow_ears(self, began, ended):
+        """The playback history cannot cover this much more waiting. No call or network to say so."""
+        def prompt():
+            if silent.on or parts.now()["voice"]["use"] == "none" or not wake.clear_source(self.speakers, began, ended):
+                return
+            try:
+                reader = speech.Engine()
+                words = tongue.say(WAIT[0]) if reader.speaks(tongue.code) else WAIT[0]
+                wav = reader.wav(words)
+            except Exception as e:              # Windows speech is optional; the bar also asks him to repeat
+                self.log("note", text=f"no local voice yet: {whynot.note(e)}")
+                return
+            if not silent.on and self.wake.early is not None and self.wake.hung_up < began and native.locked() is False:
+                self.push(t="slow ears", wav=base64.b64encode(wav).decode())
+        threading.Thread(target=prompt, daemon=True).start()
 
     def voice_capture(self, ears=None):
         """A new phrase, changed model or dropped audio retires a yes. Silence does not."""
@@ -1685,7 +1712,7 @@ class Session:
                 if VOICE_COMPANION:
                     # Only lifecycle flags, never session names, words or sound.
                     now = time.monotonic()
-                    armed = bool(self.wake and self.wake.told)
+                    armed = bool(self.wake and self.wake.told and self.wake.early is None)
                     monitoring = bool(self.speakers.on and not self.speakers.failed)
                     idle = (armed and monitoring and self.state == "idle" and not self.wake.mode
                             and not self.dictation.on and not silent.on and not self.gone)
@@ -1771,6 +1798,10 @@ class Session:
     def slept(self, gap):
         """The PC was asleep, and every connection from before is dead without knowing it. The microphone does not open again by itself after that."""
         self.log("note", text=f"the PC was asleep for {gap:.0f} s")
+        if self.wake and self.wake.phrase:
+            self.wake.hang_up()
+            self.wake.look()
+            self.push(t="resume microphone")
         late, self.ringing = gap > LATE, False
         with self.door:
             self.finish(ASLEEP, kept=not late)
@@ -7388,6 +7419,7 @@ class Server:
     def __init__(self, port=PORT, only=None, clips=None, logs=DATA / "calls", test=True):
         self.port, self.key, self.clips = port, secrets.token_urlsafe(24), clips
         self.socket, self.loop, self.session, self.seen, self.test = None, None, None, queue.Queue(), test
+        self.opening_wake = None                # only local, guarded start-phrase audio, never a half-built Session
         self.only, self.logs, self.closed = only, logs, threading.Event()
         self.callers = concurrent.futures.ThreadPoolExecutor(12)       # other programs wait here for their answers, and nobody else does
         self.hooks = concurrent.futures.ThreadPoolExecutor(8)          # and here what Claude Code asks him waits, see waits.py
@@ -7860,9 +7892,15 @@ class Server:
         return (f"On. Hang up, then say {addressed.named(self.settings['phrase'])} and what you want. The microphone stays open on this PC between calls, except while it is locked."
                 if on else "Start phrase listening is off. This call stays open.")
 
+    def listen_first(self, listener):
+        self.opening_wake = listener
+        self.waits_for()
+
     def waits_for(self):
         if self.session:
             self.session.wake.use(self.settings["wake"] is True and not silent.on, self.settings["phrase"])
+        elif self.opening_wake:
+            self.opening_wake.use(self.settings["wake"] is True and not silent.on, self.settings["phrase"], starting=True)
 
     def talk(self, down, held=False):
         """The call key, once he has switched on that it can be held. Down: he is heard from now on. Up after a moment: only until the next time. A tap is what it always was.
@@ -8031,7 +8069,6 @@ class Server:
                 await asyncio.get_running_loop().run_in_executor(None, over)
         if self.session and self.session.wake:  # this page knows nothing yet
             self.session.wake_ack = self.session.wake_check = None
-            self.session.wake.told = None
         await ws.send_json(dict(t="silent", on=silent.on))
         if tongue.code != "en" or self.offer.state:     # before anything it could show in English
             await ws.send_json(self.offer.told())
@@ -8039,6 +8076,8 @@ class Server:
         if self.failed_start and not self.session:
             await ws.send_json(self.failed_start)
         await ws.send_json(access.told())
+        if listener := self.session.wake if self.session else self.opening_wake:
+            listener.look(reconnect=True)
         if (short := getattr(self.session, "limited", None)) and short.shown:
             await ws.send_json(short.card())
         if self.session and (rings := self.session.rings()):
@@ -8050,8 +8089,15 @@ class Server:
             run(None, self.session.back_again)
         async def take(m, d):
             if d is None:                       # the microphone, for this PC's own ears
-                if self.session and self.socket is ws:
-                    self.session.sound(m.data)
+                if self.socket is ws:
+                    if self.session:
+                        self.session.sound(m.data)
+                    elif (listener := self.opening_wake) and listener.told and not silent.on and len(m.data) == 2 * wake.FRAME:
+                        listener.takes(listener.s.speakers.clean(m.data))
+                return
+            if d["t"] == "input changed" and self.socket is ws:
+                if listener := self.session.wake if self.session else self.opening_wake:
+                    listener.hang_up()
                 return
             if d["t"] == "wake checked":
                 s = self.session
@@ -8152,6 +8198,8 @@ class Server:
             await asyncio.wait({coming})
         if self.socket is ws:
             self.socket = None
+            if listener := self.session.wake if self.session else self.opening_wake:
+                listener.hang_up()
             if self.session:
                 self.session.wake_ack = self.session.wake_check = None
                 self.session.drafting = False
@@ -8672,7 +8720,9 @@ class Server:
             self.first.clear()                  # that was asked for what he had chosen before
         background = not trying
         def available(ask):
-            if not background:
+            # The trial still validates sign-in and the actual planner before accepting an
+            # update. Its speculative reachability probe must not hold up the microphone.
+            if not background and (ask is not missing or self.settings["wake"] is not True or silent.on):
                 return self.answer(ask)
             probe = self.first.pop(ask, None)
             return probe.result() if probe and probe.done() and not probe.exception() else []
@@ -8701,7 +8751,15 @@ class Server:
             lacking = offline.wants(parts.now()["brain"], dict(wanting))
         self.early = []
         with self.choices.starts:               # what he chooses while this is built comes after it, not half into it
-            self.session = Session(self.push, self.only, self.logs, window_pid, gone, lacking, background)
+            first = self.listen_first if self.settings["wake"] is True and not silent.on else None
+            try:
+                self.session = Session(self.push, self.only, self.logs, window_pid, gone, lacking, background, first)
+            finally:
+                listener, self.opening_wake = self.opening_wake, None
+                if listener and not self.session:
+                    listener.use(False, "")
+                    listener.close()
+                    listener.s.speakers.close()
             self.session.spoken_wake = self.spoken_wake
             self.session.switches = self.choices
         if window_pid and "listen" in self.session.host.addons:
@@ -8710,13 +8768,13 @@ class Server:
         threading.Thread(target=lambda: line.sees(parts.reaches()), daemon=True).start()
         door.ask(self.session.host, "hello", "begin", lambda: self.learned, lambda: self.learn(3))
         self.push(t="ready", shut=bool(native.locked()), voices=VOICES, voice=parts.now()["voice"]["use"], learned=self.learned)
+        self.waits_for()
         if (short := getattr(self.session, "limited", None)) and short.shown:
             self.push(**short.card())
         elif lacks := offline.lacks(self.session, gone):
             self.push(t="note", text=lacks)
         if background and short:
             short.begin()
-        self.waits_for()
         if self.settings["phone"] is True:
             self.phone_line()
         early, self.early = self.early, None

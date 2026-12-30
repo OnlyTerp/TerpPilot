@@ -107,6 +107,45 @@ class Proof(Joined):
         self.w.judge.request=lambda *a:'Hey Hermes, draft a test plan.'
         self.begin();self.settle()
         self.assertEqual(self.sink,[('hermes','new','draft a test plan.')])
+    def before_ready(self):
+        self.s.speakers=SimpleNamespace(required=True,on=True,monitor_since=0.,theirs=lambda *a:False)
+        self.s.ears.model,self.s.ears.up,self.s.ears.want=None,threading.Event(),dict(use='auto')
+        self.w.hears=lambda x:True
+        self.w.look()
+        self.frames(13,True);self.frames(wake.DONE+1)
+        self.assertFalse(self.handlers)
+    def ready(self):
+        self.s.ears.model=True
+        self.s.ears.up.set()
+        self.w.look()
+        self.settle()
+    def test_first_request_while_loading(self):
+        self.before_ready()
+        self.ready()
+        self.assertEqual(self.sink,[('hermes','new','draft a test plan.')])
+    def test_replaced_input_while_loading(self):
+        self.before_ready()
+        self.w.hang_up()
+        self.ready()
+        self.assertFalse(self.handlers)
+    def test_monitor_gap_while_loading(self):
+        self.before_ready()
+        self.s.speakers.monitor_since=wake.time.perf_counter()
+        self.ready()
+        self.assertFalse(self.handlers)
+    def test_lock_while_loading(self):
+        self.before_ready()
+        with patch.object(wake.native,'locked',return_value=True):self.w.look()
+        self.ready()
+        self.assertFalse(self.handlers)
+    def test_wait_too_long(self):
+        self.before_ready()
+        self.s.slow_ears=Mock()
+        self.frames(200)
+        self.ready()
+        self.assertFalse(self.handlers)
+        self.assertIn('say that again',str(self.h.pushed))
+        self.s.slow_ears.assert_called_once()
     def test_monitor_retry(self):
         self.s.speakers=SimpleNamespace(failed="unavailable")
         self.w.look()

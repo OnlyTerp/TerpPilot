@@ -108,14 +108,15 @@ def exact():
     return "float16" if "float16" in ctranslate2.get_supported_compute_types("cuda") else "int8_float32"
 
 
-def load(use="auto", device="auto", other=False, want=None, tell=None):
+def load(use="auto", device="auto", other=False, want=None, tell=None, *, local_first=False):
     """auto: the large model on a graphics card, a small one without. Only models that are already on this PC are used; nothing is downloaded here.
     other: he does not speak English, or not only. "translate": what somebody else says is put into English.
     server: the one that want, or else the setup, names. It is asked once, so that it is ready, or this PC's own model is.
     want: his [ears] table. It may name another engine than Whisper, and then the rest says which Whisper stands beside it."""
     if use == "server":
         far = nearby.Hears(want or parts.now()["ears"], lambda: load("auto", device, other), tell)
-        far.write(np.zeros(RATE, np.float32), "", lambda mine: ([], ""))
+        if not local_first:                     # the local wake model comes before a speech server's network probe
+            far.write(np.zeros(RATE, np.float32), "", lambda mine: ([], ""))
         return far
     if (want or {}).get("engine") == "parakeet":
         import parakeet                                     # only who chose it pays for it
@@ -405,7 +406,7 @@ def voices():
 class Ears:
     spoke = 0                                   # in how many frames of the phrase there was a voice
 
-    def __init__(self, heard, model=None, whole=False, begins=lambda: None, nothing=lambda: None, watch=lambda: False, partly=lambda text: None, want=None, ending=None, tell=None, waited=None):
+    def __init__(self, heard, model=None, whole=False, begins=lambda: None, nothing=lambda: None, watch=lambda: False, partly=lambda text: None, want=None, ending=None, tell=None, waited=None, local_first=False):
         """want: another [ears] table than the one in force. tell(text, bad): how a speech server is doing, if he has one. whole: there is nobody else to listen, so long sentences count as well. begins: somebody is really talking now. nothing: there were no words in it.
         watch: is it worth knowing what he says before he has said it all? Then partly gets the words so far, a few times in the first two seconds.
         ending: the place for a small model that hears whether a sentence is over. It gets the phrase so far, 16,000 numbers a second, and gives 0 to 1; words.patience() makes the wait of it.
@@ -434,6 +435,7 @@ class Ears:
         self.waited = waited or (lambda: None)  # gives a test for how a sentence begins that is wanted whole, however long it is. Else nothing
         self.want, self.tell = want or parts.now()["ears"], tell
         self.up = threading.Event()             # set once it listens, or cannot
+        self.local_first, self.changed = local_first, None
         self.talking, self.since = False, 0.0   # is somebody speaking right now, and since when
         self.took = 0.0                         # seconds the model needed for the latest phrase
         self.said = collections.deque()         # the sound of his latest phrases, when each began and ended, for once_more(). In memory only, and never more than one long sentence
@@ -455,6 +457,8 @@ class Ears:
         self.up.clear()                         # first, so that nothing is lost in between, see feed()
         old, self.sound, self.model, self.failed = self.sound, queue.Queue(), None, None
         old.put(None)
+        if self.changed:
+            self.changed()
         threading.Thread(target=self.listen, daemon=True).start()
 
     def once_more(self, began):
@@ -542,13 +546,23 @@ class Ears:
                             self.tell(reason + (". This PC listens by itself" if want.get("spare", True) else ". Local fallback is off. Type instead."), "ElevenLabs")
                         except Exception:       # nobody to tell: that is no reason to be without ears
                             pass
-                model = model or load(kind, want["device"], self.other, want, self.tell)
+                if not model:
+                    if self.local_first and kind == "server":
+                        model = load(kind, want["device"], self.other, want, self.tell, local_first=True)
+                    else:
+                        model = load(kind, want["device"], self.other, want, self.tell)
+                if self.local_first and model and not own(model):   # server or Parakeet: keep Whisper warm for the phrase
+                    model.lacks = True
+                    if self.tell:
+                        self.tell("The start phrase needs a speech model on this PC, and there is none", "this PC")
         except Exception as e:                  # then everything goes through the voice, as before
             failed = repr(e)[:300]
         if self.sound is not sound:             # another language again, meanwhile
             return nearby.shut(model)
         self.model, self.failed, self.missed = model, failed, False
         self.up.set()
+        if self.changed:
+            self.changed()
         if not model:
             sound.queue.clear()                 # nobody will read what was kept
             return
