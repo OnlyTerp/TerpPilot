@@ -48,6 +48,12 @@ def boxes():
     box = lambda name: next(r for r in P.read().body if r["role"] == "Edit" and r["label"] == name)
     shows = lambda name: tab.js({"Notes": "lines.join('\\n')", "Post": "[...post.querySelectorAll('li')].map(x=>'• '+x.innerText).join('\\n')||post.innerText", "Message": "plain.value", "Readme": "readme.value"}[name]).rstrip("\n")
 
+    tab.js("window.ups=0;document.addEventListener('keyup',()=>ups++,true)")
+    def arrives(press, keys):
+        """This key was pressed before he leaves. Chrome has it when the program goes on, and the page a moment later: a cursor moved by script overtook it then. A click of his cannot, it stands in the same line behind the key."""
+        before, end = tab.js("ups"), time.time() + 5; press(keys)
+        while tab.js("ups") == before and time.time() < end: time.sleep(.005)
+
     def flow(r, text, add=False, late=0):
         """As from a model: a few letters at a time, also in the middle of a sign."""
         f = Flow(""); f.may = lambda _: None
@@ -62,7 +68,7 @@ def boxes():
         except page.Stop as e: return str(e)
         return ""
     try:
-        if "first" not in sys.argv: more(P, tab, box, shows, flow, said)
+        if "first" not in sys.argv: more(P, tab, box, shows, flow, said, arrives)
         if "second" in sys.argv: return
         for how, put in (("typed at once", lambda r, t: P.set(r, t)), ("typed while it is written", flow)):
             for text, notes in (("- milk\n- eggs\n- tea", "• milk\n• eggs\n• tea"), ("Buy:\n1. milk\n2. eggs\nThanks", "Buy:\n1. milk\n2. eggs\nThanks"), ("- milk\n- eggs\n\nThanks, Ada", "• milk\n• eggs\n\nThanks, Ada"), ("No list here - only 2 lines.\nThat is all.", "No list here - only 2 lines.\nThat is all."),
@@ -110,7 +116,7 @@ def boxes():
     finally: tab.close(); h.close(); lc.stop()
 
 
-def more(P, tab, box, shows, flow, said):
+def more(P, tab, box, shows, flow, said, arrives):
     """What Neon, looking for gaps, found: letters for signs, signs that cannot be read, spaces in front, an empty entry, and the cursor going elsewhere in the middle."""
     ways = ("at once", lambda r, t: P.set(r, t)), ("while it is written", flow)
     for how, put in ways:
@@ -129,7 +135,7 @@ def more(P, tab, box, shows, flow, said):
         for where in ("another box", "the address field"):
             tab.js("lines=[''];show();plain.value='1. Mine'"); real, n = P.chord, [0]
             def chord(keys):
-                real(keys); n[0] += keys == "shift+enter"
+                n[0] += keys == "shift+enter"; arrives(real, keys) if n[0] == 4 else real(keys)
                 if n[0] == 4: n[0] = 99; tab.js("plain.focus();plain.setSelectionRange(7,7)") if where == "another box" else real("ctrl+l"); time.sleep(.15)
             P.chord = chord; url = page.field(P.at["window_id"]).GetCurrentPropertyValue(page.VALUE)
             try: why = said(lambda: put(box("Notes"), long)) if how == "at once" else said(lambda: put(box("Notes"), long))
@@ -145,7 +151,7 @@ def more(P, tab, box, shows, flow, said):
             for where, id_ in (("a button", "send"), ("a list of mails", "inbox")):
                 tab.js("lines=[''];show();plain.value='';send.got.length=inbox.got.length=send.sent=0"); begins and P.set(box(name), begins); real, n = P.chord, [0]
                 def chord(keys):
-                    real(keys); n[0] += keys == "shift+enter"
+                    n[0] += keys == "shift+enter"; arrives(real, keys) if n[0] == 4 else real(keys)
                     if n[0] == 4: n[0] = 99; tab.js(id_ + ".focus()"); time.sleep(.15)
                 P.chord = chord
                 try: why = said(lambda: put(box(name), text))
@@ -156,7 +162,7 @@ def more(P, tab, box, shows, flow, said):
         for how, put in (("at once", (lambda r, t: P.add(r, t)) if begins else ways[0][1]), ("while it is written", (lambda r, t: flow(r, t, True)) if begins else flow)):
             tab.js("lines=['Hello'];show();plain.value='Hello';send.got.length=send.sent=0"); begins and P.set(box(name), begins); real, left = (P.chord, "chord") if begins else (P.mark, "mark"), [1]
             def leaves(*a):
-                real[0](*a)
+                arrives(real[0], *a) if left and a[:1] == ("ctrl+end",) else real[0](*a)
                 if left and (real[1] == "mark" or a[0] == "ctrl+end"): left.pop(); tab.js("send.focus()"); time.sleep(.15)
             setattr(P, real[1], leaves)
             try: why = said(lambda: put(box(name), text))
@@ -182,7 +188,7 @@ def more(P, tab, box, shows, flow, said):
             for how, put in (("at once", lambda r, t: P.add(r, t)), ("while it is written", lambda r, t: flow(r, t, True))):
                 tab.js("readme.value='Dear Ada, my own words\\n'"); time.sleep(.2); real, left = getattr(P, moment), [1]
                 def goes(*a):
-                    got = real(*a)
+                    got = arrives(real, *a) if left and moment == "chord" and a[0] == "shift+home" else real(*a)
                     if left and (moment != "chord" or a[0] == "shift+home"): left.pop(); tab.js(f"readme.focus();readme.setSelectionRange({spot},{spot})"); time.sleep(.08)
                     return got
                 setattr(P, moment, goes)
@@ -195,7 +201,7 @@ def more(P, tab, box, shows, flow, said):
         while P.value_of(box("Readme")) != "Dear Ada" and time.time() < end: time.sleep(.02)          # until Chrome tells it, the text of the one before stands there, and that ends in a sign that waits
         real, left = P.chord, [1]
         def goes(keys):
-            real(keys)
+            arrives(real, keys) if left and keys == "shift+home" else real(keys)
             if left and keys == "shift+home": left.pop(); tab.js("plain.focus();plain.setSelectionRange(5,5)"); time.sleep(.08)
         P.chord = goes
         try: why = said(lambda: put(box("Readme"), "1. milk\n2. eggs\nThanks"))
@@ -207,7 +213,7 @@ def more(P, tab, box, shows, flow, said):
         for how, put in ways:
             tab.js("lines=[''];show();ask.got.length=0"); real, n = P.chord, [0]
             def chord(keys):
-                real(keys); n[0] += keys == "shift+enter"
+                n[0] += keys == "shift+enter"; arrives(real, keys) if n[0] == 3 else real(keys)
                 if n[0] == 3: n[0] = 99; tab.js(where + ".focus()"); time.sleep(.15)
             P.chord = chord
             try: why = said(lambda: put(box("Notes"), long))
@@ -221,7 +227,7 @@ def more(P, tab, box, shows, flow, said):
         except StopIteration: check("the box around a box is found", False, [x["label"] for x in P.body]); break
         tab.js("inner.innerText='Hi';stray.length=0"); real, n = P.chord, [0]
         def chord(keys):
-            real(keys); n[0] += keys == "shift+enter"
+            n[0] += keys == "shift+enter"; arrives(real, keys) if n[0] == 2 else real(keys)
             if n[0] == 2: n[0] = 99; tab.js("inner.blur()"); time.sleep(.15)
         P.chord = chord
         try: why = said(lambda: put(r, lots))
@@ -233,11 +239,7 @@ def more(P, tab, box, shows, flow, said):
             tab.js("inner.innerText='Hi';lines=['Hi'];show();plain.value='Hi';stray.length=0"); time.sleep(.2); moment = "mark" if how == "at once" else "chord"; real, left = getattr(P, moment), [1]
             def leaves(*a):
                 first = left and moment == "chord" and a[0] == "ctrl+end"
-                if first: tab.js("window.ends=0;document.addEventListener('keydown',e=>{ends+=e.key=='End'},{capture:true,once:true})")
-                real(*a)
-                if first:                       # Chrome takes the key before the page has it. That one was still meant for the box: the cursor goes only behind it
-                    end = time.time() + 2
-                    while not tab.js("ends") and time.time() < end: time.sleep(.01)
+                arrives(real, *a) if first else real(*a)
                 if left and (moment == "mark" or first): left.pop(); tab.js(inside + ".blur()"); time.sleep(.1)
             setattr(P, moment, leaves)
             try: why = said(lambda: put(box(name), "line 1\nline 2"))
