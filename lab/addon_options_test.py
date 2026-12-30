@@ -135,7 +135,7 @@ import contextlib, io
 def run(name):
     with contextlib.redirect_stdout(out := io.StringIO()): r = kit.check(name, False, 1)
     return r, out.getvalue()
-TEMPLATE = Path(kit.ROOT) / "kit" / "template"; NEW = Path(tempfile.mkdtemp(prefix="options-", dir=(Path(kit.ROOT) / "data").mkdir(exist_ok=True) or Path(kit.ROOT) / "data")); kit.OWN = (NEW,); extras.PLACES = (NEW,)
+TEMPLATE = Path(kit.ROOT) / "kit" / "template"; NEW = Path(tempfile.mkdtemp(prefix="options-")); kit.OWN = (NEW,); extras.PLACES = (NEW,)
 try:
     with contextlib.redirect_stdout(io.StringIO()): kit.new("cubes")
     toml, code = NEW / "cubes" / "addon.toml", NEW / "cubes" / "addon.py"; r, w = run("cubes"); check("an add-on without options has no line about them", r and "options" not in w, w)

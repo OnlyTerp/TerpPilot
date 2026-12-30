@@ -35,6 +35,8 @@ FORMAT = "This document may contain formatting or content that cannot be saved i
 
 
 KNOWN = [
+    (q("Non-standard file format This document may contain formatting or content that cannot be saved in the currently selected file format \u201cWord 2007 (*.xlsx)\u201d. Use the default ODF file format (*.odt) to be "
+       "sure that the document is saved correctly.", "Use ODF Format", "Use Word 2007 Format"), "Use Word 2007 Format"),          # as it was read in LibreOffice 26.8, in a window without a title
     (q(FORMAT, "Use ODF Format", "Use Excel 2007 Format", title="Non-standard file format"), "Use Excel 2007 Format"),
     (q("The file budget.xlsx already exists. Do you want to replace it?", "Yes", "No"), "No"),
     (q("Q3 budget.xlsx already exists.\nDo you want to replace it?", "Yes", "No", title="Confirm Save As"), "No"),
@@ -133,6 +135,19 @@ class Answers(unittest.TestCase):
                 q("Name of the new sheet", "OK", "Cancel", fills=True, boxes=True),
                 q("Welcome back. Your license has expired.", "Buy", "Close", title="Welcome")]:
             self.assertIsNone(pressed(question), question.text)
+
+    def test_a_greeting_never_closes_his_document(self):
+        import gaming
+        import handover
+        hello = next(question for question, button in KNOWN if button == "closed")
+        self.assertIsNone(pressed(hello._replace(buttons=[])))          # still coming up: nothing in it is known yet
+        for tops, closed in (({hello.hwnd}, []), ({99}, [hello.hwnd])):          # shown inside the window of his document, and as a window of its own
+            posted, me = [], types.SimpleNamespace(asked_by=types.SimpleNamespace(tops=tops), check=lambda: None)
+            u = types.SimpleNamespace(PostMessageW=lambda h, *a: posted.append(h), IsWindow=lambda h: False)
+            with mock.patch.object(gaming, "closed", lambda h: False), mock.patch.object(handover, "above", lambda pid: False), mock.patch.object(asking, "pid_of", lambda h: 1), \
+                    mock.patch.object(asking, "sheet", lambda h: hello), mock.patch.object(asking, "read", lambda h, wait=0: hello), mock.patch.object(asking, "u", u):
+                self.assertEqual(asking.press(me, hello, asking.SHUT), bool(closed))
+            self.assertEqual(posted, closed)
 
     def test_two_buttons_alike_are_no_answer(self):
         self.assertIsNone(pressed(q("a.txt already exists. Replace it?", "Yes", "No", "No")))

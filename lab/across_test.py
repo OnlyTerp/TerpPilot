@@ -379,7 +379,7 @@ def note_planner(history_only=False):
             sent = []
             reads.clear()
             s = app.Session.__new__(app.Session)
-            s.host, s.desktop, s.terppilot, s.notes = h, d, p, Fake(fit=lambda *args: [])
+            s.host, s.desktop, s.terppilot, s.memory = h, d, p, Fake(general=lambda *args: [])
             s.thinker, s.searcher, s.waking, s.pictures, s.alone = None, None, None, 0, False
             s.push, s.speak, s.draws = lambda **kw: None, lambda cue: None, lambda text: False
             s.new_thinker = lambda: Fake(gone=lambda: False, ask=lambda text, *a, **kw: sent.append(text) or dict(final="Answer."))
@@ -500,7 +500,7 @@ def note_thinker():
             return Fake(at=dict(window_id=n, pid=100 + n), app=app_name, title=app_name, describe=lambda: text)
 
         s = app.Session.__new__(app.Session)
-        s.host, s.notes = Fake(), Fake(fit=lambda *args: [])
+        s.host, s.memory = Fake(), Fake(general=lambda *args: [])
         s.thinker, s.searcher, s.waking, s.pictures, s.alone = None, None, None, 0, False
         s.terppilot = Fake(goal=prior, halted=False, gone=lambda: False, window=window("Obsidian.exe", secret, 3), came=[])
         s.new_thinker, s.search_brain = thinker, searcher
@@ -540,7 +540,7 @@ def note_thinker():
             return
         if history == "context":
             s.terppilot.came = [secret]
-            s.notes.fit = lambda *args: [secret]
+            s.memory.general = lambda *args: [secret]
         answer = s.think(question, talk, needs)
         if history == "context":
             check("an allowed window still reaches the isolated thinker", "ALLOWED_BODY" in sent[0][-1])
@@ -561,8 +561,90 @@ def note_thinker():
         case("a current allowed window cannot import unscoped memories", "context", "window")
 
 
-def cell_guard():
+def tab_reads():
     from across import Across
+    from unittest.mock import patch
+
+    a = Across(Fake(terppilot=Fake(check=lambda: None)))
+    a.until = lambda test, wait: any(test() for _ in range(6))
+    tabs = [dict(id=i, selected=i == 10, label=str(i)) for i in (10, 20, 30)]
+    w = Fake(tabs=tabs)
+    w.glance = lambda: w
+    def choose(tab):
+        for t in tabs:
+            t["selected"] = t == tab
+    def read():
+        here = next((t["id"] for t in tabs if t["selected"]), None)
+        w.url, label = next(paint, ("orders", "June total 47")) if here == 20 else ("shop", "July total 33")
+        w.body = [dict(role="Text", label=label)]
+        return w
+    w.click, w.read, w.steady = choose, read, read
+    a.whole = lambda window, where: window.body[0]["label"]
+    peek = lambda: a.glimpse(w, tabs[1], "orders")
+    with patch("across.everything", lambda window: [window.body[0]["label"]]):
+        paint = iter([("orders", "Loading…")] * 3)
+        got = peek()
+        check("a slow tab is read after its loading notice clears and the first tab returns",
+              got == "June total 47" and tabs[0]["selected"], got)
+        paint = iter([("shop", "July total 33")] * 12)
+        check("a tab still showing the previous document is not quoted as a second source",
+              refuses("tab", peek) and tabs[0]["selected"])
+        paint = iter([("orders", "Please wait…")] * 12)
+        check("the loading notice alone is not the answer when the wait expires",
+              refuses("tab", peek) and tabs[0]["selected"])
+        paint = iter([("orders", f"Live total {n}") for n in range(6)])
+        check("a live counter does not make the loaded tab unreadable", peek() == "Live total 5")
+        def switched(window, where):
+            a.count += 1
+            a.tables[f"t{a.count}"] = "unrelated table"
+            choose(tabs[2])
+            return "unrelated page"
+        a.whole = switched
+        check("a switch during the read discards the page and table and leaves his choice alone",
+              refuses("tab", peek) and tabs[2]["selected"] and not a.tables)
+        choose(tabs[0])
+        def changed():
+            w.steady = read
+            choose(tabs[1])
+            return read()
+        w.steady = changed
+        check("the user got there first; do not switch him back", refuses("tab", peek) and tabs[1]["selected"])
+        choose(tabs[2])
+        tabs[2]["selected"] = False
+        check("no selected tab is not permission to quote the page as the requested tab",
+              refuses("tab", peek) and not any(t["selected"] for t in tabs))
+
+
+def cell_guard():
+    from across import Across, page_evidence
+    def line(s, role="Text", **kw):
+        return dict(role=role, label=s, **kw)
+    board = Fake(at=dict(window_id=7), title="Launch Board", url="https://board.invalid/launch",
+                 tabs=[dict(id=8, label="Huddle", selected=False), dict(id=9, label="Launch Board", selected=True)],
+                 body=[line("Map — Approved"), line("Badges — Approved"), line("Tickets — Approved"),
+                       line("Sponsor — To DoMove Sponsor to Approved"), line("To Do"), line("Move Sponsor to Approved", "Button"),
+                       line("Parking — To DoMove Parking to Approved"), line("To Do"), line("Move Parking to Approved", "Button"),
+                       line("Password", "Edit", value="never show this", is_password=True)])
+    before = Fake(url="https://board.invalid/notes", body=[line("Huddle"), line("Parking remains in To Do."),
+                                                         line("Private memo", "Edit", value="do not carry")])
+    job = Fake(steps=[dict(do="tab", id=9)], saves={}, guest=False, goal="Move the cards from Huddle to Approved, except Sponsor.")
+    evidence = "\n".join(page_evidence(job, board, before))
+    check("an available move on the redrawn board is not the card's column",
+          all(x in evidence for x in ("Map — Approved", "Badges — Approved", "Tickets — Approved", "Parking — To Do", "Sponsor — To Do", "Launch Board"))
+          and "Move Parking" not in evidence and "Move Sponsor" not in evidence, evidence)
+    check("a tab change is not deletion of the Huddle instructions", "Parking remains in To Do." in evidence and "no longer" not in evidence, evidence)
+    check("review never repeats password or another tab's edit box", "never show this" not in evidence and "do not carry" not in evidence, evidence)
+    job.steps.clear()
+    check("an unrelated old page is not a source", "Parking remains" not in "\n".join(page_evidence(job, board, before)))
+    board.body = [line("Paid", "Edit", value="73"), line("Save", "Button")]
+    check("a draft by itself has no save receipt", "receipt" not in "\n".join(page_evidence(job, board, None)).lower())
+    job.saves[7] = Fake(page=True, hwnd=7, state="yes", how="Saved: 73", press=Fake(url=board.url, rows={9: line("Launch Board", "TabItem", selected=True)}))
+    check("a verified receipt belongs only to its page", "Saved: 73" in "\n".join(page_evidence(job, board, None)))
+    board.tabs[0]["selected"], board.tabs[1]["selected"] = True, False
+    check("a different tab on the same URL has no receipt", "Saved: 73" not in "\n".join(page_evidence(job, board, None)))
+    board.tabs[0]["selected"], board.tabs[1]["selected"] = False, True
+    board.url += "/another"
+    check("a different page does not inherit the receipt", "Saved: 73" not in "\n".join(page_evidence(job, board, None)))
     checked, wrote = [], []
     def left_tab():
         checked.append(True)
@@ -751,6 +833,7 @@ def goals(R, names, plain):
 
 
 if "cell" in sys.argv:
+    tab_reads()
     cell_guard()
     sys.exit(0 if all(good) else 1)
 if "note-thinker" in sys.argv:

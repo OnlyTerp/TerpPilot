@@ -1007,6 +1007,17 @@ SIGNED = re.compile(r"(?:^|\s)[^\w\s]*[-+.,\u2010-\u2015\u2212][^\w\s]*\d")     
 TICK = re.compile(r"(?:(?:check|tick)|(uncheck|untick)) (?:the |my )?(.+?) (?:check ?)?box")
 
 
+def number_first(text):
+    """A form starting with a numeric shortcut. Plan after checking that field, not once before it and again after it."""
+    if not text or not JOINED.search(text.lower()) or not FILL.match(plain(text)) or SIGNED.search(text):
+        return False
+    pieces = tongue.parts(text)
+    if len(pieces) < 2:
+        return False
+    first = FILL.fullmatch(plain(pieces[0]))
+    return bool(first and first[2].isdigit() and all(FILL.fullmatch(plain(piece)) for piece in pieces[1:]))
+
+
 def field(said, rows, options):
     """"Set the quantity to five", "set the priority to high", "check the gift wrap box": gives the control and what it has to say then, if only one has exactly that name and
     only one thing can be meant. Words he wants written are not that: how they are spelled cannot be heard."""
@@ -1199,6 +1210,19 @@ def site_box(page, rows):
 def bare(title):
     """A tab's title without the number of unread things in front of it, which changes by itself."""
     return re.sub(r"^\(\d+\+?\) ", "", title)
+
+
+# A spoken answer to our own navigation question, never an approval verdict.
+SWITCH_YES = re.compile(r"(?i)(?:yes|yeah|yep|sure|ok(?:ay)?),? (?:please )?switch (?:it|tabs|over|to (?:it|that))(?: please)?[.!]?")
+
+
+def offered_tab(question, page):
+    """Only a single named, already open tab. No links, app launches or add-on commands."""
+    m = re.fullmatch(r"(?i)(?:should I|shall I|do you want me to) switch (?:over )?to (?:the )?([\w .'-]+) tab\?", question)
+    if m and hasattr(page, "tap"):
+        hits = [t for t in page.tabs if t["label"].casefold() == m[1].casefold()]
+        if len(hits) == 1 and not hits[0]["selected"]:
+            return hits[0]
 
 
 def tab_for(want, tabs, recent={}, sure=False):

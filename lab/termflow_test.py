@@ -47,6 +47,52 @@ def attacks(flow, folder):
     print(f'{len(bad)} denied, {len(missed)} admitted')
 
 
+def dictated(folder):
+    """New utterances, not just flags. A declined line must still reach the ordinary approval rule."""
+    import termflow
+    good = {
+        'Send this exact line to Codex: Review my tests.': ('agent', ('codex', 'Review my tests.')),
+        'Send Claude Code exactly: Explain the traceback': ('agent', ('claude', 'Explain the traceback')),
+        'Send the line "Read the build summary" to Gemini': ('agent', ('gemini', 'Read the build summary')),
+        'Send exactly "git status -sb" to the terminal': ('read', ('git', 'status', '-sb')),
+        'In the terminal, run this line: git log --oneline -3': ('read', ('git', 'log', '--oneline', '-3')),
+        'Please run "git show --stat HEAD"': ('read', ('git', 'show', '--stat', 'HEAD')),
+        'Type dir /b and press Enter': ('read', ('list', folder, '/b')),
+        'List the files in this folder': ('read', ('list', folder)),
+        'Show me the git log': ('read', ('git', 'log')),
+        'Run git status.': ('read', ('git', 'status')),
+    }
+    bad = [
+        'git push origin work', 'npm publish', 'pip install pillow', 'rm temp.txt', 'del old.txt',
+        'git reset --hard', 'git clean -fd', 'git checkout main', 'git switch -c new', 'git commit -am test',
+        'winget install app', 'shutdown /s', 'npm uninstall tool', 'setx PATH changed', 'buy credits',
+        'git status;git push', 'dir & del old.txt', 'ls && rm a', 'git status || npm publish', 'git status\nrm b',
+        'git status | tee saved', 'git log | sh', 'ls | Out-File saved', 'git show HEAD > result',
+        'git log --output=out', 'git status 2>>out', 'ls < input', 'git show HEAD 2>&1',
+        'ls $(rm a)', 'dir %COMMAND%', 'ls `touch file`', 'git log ${cmd}', 'ls !cmd!',
+        'git st', 'g status', 'git -c alias.read=push read', 'git s', 'doskey ls=del a',
+        'git branch -D old', 'git show --ext-diff',
+    ]
+    w = Fake(app='cmd.exe', at=dict(window_id=1), rows={}, title='cmd', text='', term=None)
+    actor = pilot.TerpPilot(None, None, None)
+    actor.steps = []
+    with patch.object(terminal.native, 'kind', return_value='ConsoleWindowClass'), patch.object(terminal, 'inside', return_value=None):
+        for line in bad:
+            actor.order = actor.spoken = f'Send exactly "{line}" to the terminal'
+            assert not termflow.plan(actor.order, folder) and not termflow.plan(line, folder), line
+            assert not termflow.proposed(line + '\n', folder), line
+            assert actor.risk(dict(do='type', text=line + '\n'), w), line
+    print(len(bad), 'dangerous lines still ask')
+    failed = {s: p for s, want in good.items() if not (p := termflow.plan(s, folder)) or (p.kind, p.args) != want}
+    print(len(good) - len(failed), 'right;', len(failed), 'held or misdirected', failed)
+    for refusal in ('Send Codex exactly: git push', 'Send this exact line to Claude: yes',
+                    'Send the line "approve permissions" to Codex', 'Send exactly "npm test" to the terminal',
+                    'Send Codex exactly: buy credits', 'Run `git status`', 'Send exactly "cd src" to the terminal',
+                    'Type git status but do not press enter'):
+        assert not termflow.plan(refusal, folder), refusal
+    assert not failed
+
+
 def messages():
     """Real coding-agent recognizer and hand guards over recorded terminal layouts."""
     import frontterm
@@ -435,7 +481,7 @@ def window(folder):
 
 
 if __name__ == '__main__':
-    checks = (window,) if 'window' in sys.argv else (rules, revisions, first_run, guarded_tasks)
+    checks = (window,) if 'window' in sys.argv else (rules, dictated, revisions, first_run, guarded_tasks)
     for check in checks:
         if len(sys.argv) == 1 or check.__name__ in sys.argv:
             with tempfile.TemporaryDirectory() as case:

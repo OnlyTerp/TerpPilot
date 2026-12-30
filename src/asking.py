@@ -53,7 +53,7 @@ IS_THERE = (rf"(?:(?:(?:a|the|this) )?(?:file |document )?(?:(?:named|called) )?
             rf"|there is already a file (?:(?:named|called|with the name) {NAME}|with (?:this|that|the same) name){IN}")
 REPLACE = rf"(?:(?:do you want to|would you like to|are you sure you want to) )?(?:replace|overwrite)(?: (?:it|(?:the |this )?(?:existing |old )?(?:file|one)(?: {NAME})?|{NAME}))?\?"
 THERE = re.compile(rf"(?i)(?:(?:{IS_THERE})[.,;:]? )?{REPLACE}(?: The file already exists{IN}\.)?(?: Replacing it will overwrite its (?:current )?contents\.)?")
-FORMAT = re.compile(rf"(?i)This document may contain formatting or content that cannot be saved in the currently selected file format {QUOTED}\.(?: Use the default ODF file format(?: \(\*\.\w+\))? to be \w+ that the document is saved correctly\.?)?"
+FORMAT = re.compile(rf"(?i)(?:Non-standard file format )?This document may contain formatting or content that cannot be saved in the currently selected file format {QUOTED}\.(?: Use the default ODF file format(?: \(\*\.\w+\))? to be \w+ that the document is saved correctly\.?)?"
                     r"|This (?:workbook|document|presentation) may lose some features in the current format\.?")
 OVER = re.compile(rf"(?i)(?:(?:(?:the|your|this) )?(?:file|document|workbook|spreadsheet|sheet|presentation|picture|image|video|sound|audio|project|scene|model|{NAME}) (?:was|has been|is) (?:successfully )?(?:saved|exported)(?: successfully)?(?: (?:to|as) {NAME})?"
                   r"|(?:the )?(?:export|saving|bake|baking|render|rendering) (?:(?:is|was|has) )?(?:been )?(?:complete|completed|finished|done|successful)(?: successfully)?"
@@ -251,7 +251,7 @@ def decide(q, goal="", ext=""):
     names, text = [n for n, _ in q.buttons], " ".join(q.text.split())
     if tip(q):
         return None if WEIGHTY.search(text) or (i := pick(names, FINE)) is None else Answer(i)
-    if GREETING.fullmatch(q.title) and not text and not q.boxes and all(GREETS.fullmatch(n) for n in names):
+    if GREETING.fullmatch(q.title) and names and not text and not q.boxes and all(GREETS.fullmatch(n) for n in names):
         return Answer(SHUT)
     if q.fills or q.boxes or not q.whole or not names or WEIGHTY.search(q.title) or not all(AGAIN.fullmatch(t.strip(" .\u2026")) for t in q.ticks):
         return None
@@ -384,6 +384,8 @@ def press(me, q, i):
     if gaming.closed(q.hwnd) or handover.above(pid_of(q.hwnd)):
         return False
     inside = q.hwnd in me.asked_by.tops if me.asked_by else False         # a sheet has the handle of the window it is in
+    if inside and i == SHUT:
+        return False                    # that frame is the one of his document
     now = sheet(q.hwnd) if inside else read(q.hwnd, 0)
     if not now or says(now) != says(q) or [n for n, _ in now.buttons] != [n for n, _ in q.buttons]:
         return False

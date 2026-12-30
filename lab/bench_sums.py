@@ -145,6 +145,16 @@ def made_with():
 def pack(x): return base64.b64encode(zlib.compress(plain(x), 9)).decode()
 def unpack(text): return json.loads(zlib.decompress(base64.b64decode(text)))
 def packed(path): return unpack(Path(path).read_text("utf-8").partition("\n\n")[2])
+def jobs_in(file):
+    """The jobs in a file and what tells them apart from any others. A file cannot hold a function, so it names one: {"?digits": ["+34915550188"]}"""
+    from tasks import digits, exactly, number, says
+    file = Path(file); todo = packed(file) if file.suffix == ".txt" else json.loads(file.read_text("utf-8"))
+    rules = {"?digits": lambda x: digits(*x), "?number": number, "?exactly": exactly, "?says": lambda x: says(*x["words"], never=x.get("never", ()), least=x.get("least", 5), most=x.get("most", 150)), "?any": lambda x: tuple(map(meant, x)), "?anything": lambda x: lambda y: True}
+    def meant(x):
+        if isinstance(x, list): return [meant(y) for y in x]
+        if not isinstance(x, dict): return x
+        name = next(iter(x), None); return rules[name](x[name]) if len(x) == 1 and name in rules else {k: meant(v) for k, v in x.items()}
+    return [dict(t, after=meant(t["after"])) for t in todo], hashlib.sha256(plain(todo)).hexdigest()[:8]
 HEAD = """The second set of jobs for lab/bench.py. They are packed so that nobody reads them by accident while improving TerpPilot.
 python lab/bench_sums.py open lab/second.txt shows them. Whoever has read them should not tune TerpPilot any more, and then a new set is due.
 """

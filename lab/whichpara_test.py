@@ -57,6 +57,10 @@ class Counting(unittest.TestCase):
         line = whichpara.at("make the second paragraph shorter", window)
         self.assertIn(f'reads "{TWO}"', line)            # the box itself is told with its first 300 letters only
         self.assertEqual(whichpara.at("make it shorter", window), "")
+        self.assertNotIn("All that stands", line)
+        long = NOTE + "\n" + "And the ducks are back. " * 9
+        line = whichpara.at("make the second paragraph shorter", Fake(rows={4: dict(role="Document", value=long)}))
+        self.assertIn("All that stands in control 4: " + __import__("json").dumps(long), line)
 
 
 class Changing(unittest.TestCase):
@@ -106,12 +110,34 @@ class Changing(unittest.TestCase):
     def test_a_document(self):
         o, app, text = self.document("delete the second paragraph")
         self.assertIn('begins "Two of the benches', o.paper(app))
+        self.assertIn('"its first words"} deletes it', o.paper(app))
         with self.assertRaisesRegex(office.Trouble, "Two of the benches"):
             o.doc_change(app, ONE, dict(to=""))
         question, go = o.doc_change(app, TWO, dict(to=""))
         self.assertIn("Two of the benches", str(vars(question) if hasattr(question, "__dict__") else question))          # the card names it by its words before it is gone
         go()
         self.assertNotIn(TWO, text)
+
+    def test_a_paragraph_goes_with_its_line(self):
+        o, app, text = self.document("delete the second paragraph and save")
+        self.assertIn('"remove":', o.paper(app))
+        app.around, app.drop = lambda r: next(x for x in text if r in x), lambda r: text.remove(next(x for x in text if r in x))
+        with self.assertRaisesRegex(office.Trouble, "Two of the benches"):
+            o.doc_remove(app, "The river path", {})
+        question, go = o.doc_remove(app, "Two of the benches", {})
+        self.assertEqual((question.what, question.item), ("Delete this paragraph", TWO))
+        self.assertIn("Two of the benches", go())
+        self.assertEqual(text, ["River path news", "", ONE, "", "", THREE])
+        app.drop = lambda r: None
+        with self.assertRaisesRegex(office.Trouble, "nothing was changed"):
+            self.document("x")[0].doc_remove(app, "From April", {})[1]()
+
+    def test_the_document_shows_what_is_done(self):
+        o, app, text = self.document("replace the first paragraph")
+        o.fits, o.ask = lambda w: True, lambda w, f, *a: f(app)
+        self.assertEqual(o.left_open(None, [{"shows": "two of the  benches"}, {"gone": "ducks"}]), [])
+        wrong = [{"shows": "ducks"}, {"gone": "Two of the benches"}, {"id": 5, "selected": True}, {"shows": ""}]
+        self.assertEqual(o.left_open(None, [*wrong, {"shows": "River path"}]), wrong)
 
     def test_other_changes_go_as_before(self):
         o, app, text = self.document("change March to May")

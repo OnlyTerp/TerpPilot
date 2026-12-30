@@ -28,6 +28,7 @@ def kinds():
                 for name, value in pairs:
                     if getattr(name, "id", "") == "DO":
                         taken |= set(ast.literal_eval(value))
+    shown |= {"peek", "fault"}                # told as data and not as a line of text: the other window in across.py, and the Brief of bugmate.py
     return taken, shown
 
 
@@ -56,8 +57,8 @@ class Untold(unittest.TestCase):
             with self.subTest(step["act"]):
                 did = []
                 part = before.Before.__new__(before.Before)
-                part.host = Fake(do=lambda text, **k: did.append(text), addons={})
-                part.memory, part.wait, part.asked = Fake(put=lambda step, note: did.append(note)), None, set()
+                part.host = Fake(do=lambda text, **k: did.append(text), addons=dict(memory=Fake(put=lambda step, note: did.append(note))))
+                part.wait, part.asked = None, set()
                 Rig(Page(text="hi"), [dict(step, do="before"), dict(do="done", say="ok")], "What does this mail say?", parts=dict(before=part))
                 self.assertEqual(did, [])
 
