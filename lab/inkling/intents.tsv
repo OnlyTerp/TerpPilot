@@ -1,0 +1,111 @@
+mute	silence the PC's speakers
+unmute	sound back on
+louder	volume up (any amount without a number)
+quieter	volume down (any amount without a number)
+volume_set	volume to {n}
+volume_max	volume as loud as it goes
+pause	pause what plays
+resume	carry on playing what was paused
+next_song	next song/track
+prev_song	previous song/track
+ahead	skip forward {dur} in the video/song
+rewind	go back {dur} in the video/song
+restart_video	play the video/song again from its beginning
+loop	repeat this song/video over and over
+skip_ad	skip the ad
+play	play {q} (a song, artist, genre, album)
+scroll_down	scroll down
+scroll_up	scroll up
+scroll_top	to the top of the page
+scroll_bottom	to the end of the page
+scroll_down_bit	scroll down only a little
+scroll_up_bit	scroll up only a little
+scroll_on	keep scrolling by itself
+back	previous page in the browser
+forward	forward again in the browser
+reload	reload the page
+zoom_in	page bigger
+zoom_out	page smaller
+next_tab	next browser tab
+prev_tab	previous browser tab
+close_tab	close this tab
+new_tab	open an empty new tab
+reopen_tab	bring back the tab that was just closed
+goto_tab	go to the open tab with {q}
+noisy_tab	which tab is making noise
+count_tabs	how many tabs are open
+minimize	minimize this window
+maximize	maximize this window
+fullscreen	full screen
+exit_full	leave full screen
+snap_left	this window on the left half
+snap_right	this window on the right half
+desktop	show the desktop, hide all windows
+other_monitor	move this window to the other monitor
+close_window	close this window
+close_app	close {app}
+open_app	open or bring up {app} (a program or website)
+snap_app_left	put {app} on the left half
+snap_app_right	put {app} on the right half
+timer	timer for {dur}
+timer_for	timer for {dur}, for {what}
+alarm	alarm / wake me {time}
+remind	remind me {time} to {what}
+timer_left	how long is left on the timer
+alarms	which alarms/timers are set
+clock	what time is it
+date	what day or date is today
+weather	what's the weather; may name {place} and/or {day}
+rain	will it rain; may name {day}
+umbrella	do I need an umbrella; may name {day}
+coat	do I need a coat / is it cold out; may name {day}
+sunset	when does the sun set / when does it get dark; may name {day}
+shop_add	{item} onto the shopping list
+todo_add	{item} onto the to-do list
+list_add	{item} onto the {list} list
+shop_read	what is on the shopping list
+todo_read	what is on the to-do list
+shop_remove	{item} off the shopping list
+todo_remove	{item} off the to-do list
+note	write down a note: {what}
+notes_read	read my notes
+remember	remember for good that {what}
+recall	what do you know/remember about {q}
+search	search the web for {q}
+search_youtube	search YouTube for {q}
+my_day	what's in my calendar; may name {day}
+next_meeting	when is my next meeting/appointment
+screenshot	take a screenshot
+open_folder	open my {q} folder (downloads, documents, pictures...)
+newest_download	find the file I downloaded last
+copy	copy what is marked
+paste	paste
+dark	dark mode for Windows
+light	light mode for Windows
+lock	lock the PC
+screen_off	turn the monitor off
+settings	open the Windows settings page for {q} (bluetooth, wifi, display, sound, mouse...)
+bright_up	screen brighter
+bright_down	screen dimmer
+bright_set	brightness to {n}
+slow	why is my PC slow
+disk	how much disk space is left
+battery	how much battery is left
+no_sound	help, there is no sound at all from my PC
+internet_down	help, my internet/wifi does not work
+read_page	read this page/article aloud
+summarize	sum up this page
+screen_say	what is on my screen / describe it
+say_again	repeat what you (the assistant) just said
+mic_mute	mute my microphone (in a call)
+camera_off	turn my camera off (in a call)
+undo	undo the last thing you did
+agents	what are my (coding) agents doing
+clear_drawing	remove what you drew on the screen
+help	what can you do
+numbers_show	show numbers on the things I can click
+numbers_hide	hide those numbers
+score	what's the score in my game
+health	how much health do I have in my game
+did	what did you just do
+missed	what notifications did I miss

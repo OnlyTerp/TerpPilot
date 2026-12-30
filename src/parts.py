@@ -27,7 +27,7 @@ CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): (*BR
 
 HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # the usual model of a [helper], where one is known
 FIELDS["helper"] = MIND
-FIELDS["brain"] = dict(MIND, fast=bool)
+FIELDS["brain"] = dict(MIND, fast=bool, inkling=bool)
 FIELDS["privacy"] = dict(think_ahead=bool)
 CHOICES |= {("helper", k): v for (table, k), v in CHOICES.items() if table == "thinker"}
 LENT = "tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about"      # what a helper does, see helper.py

@@ -1,0 +1,1366 @@
+mute	shush the computer for me the baby just dropped off
+mute	my boss is walking over kill the sound quick
+mute	i need dead silence out of these speakers right now
+mute	could you hush the pc i'm picking up the phone
+mute	take the audio off altogether please love
+mute	not another peep out of this machine
+unmute	okay call's over you can let the speakers talk again
+unmute	i silenced this thing earlier and now i'd like to hear it again
+unmute	give me my sound back would ya
+unmute	baby's awake anyway so put the audio back on
+unmute	take the computer off mute please
+unmute	right un mute it i want to hear this bit
+louder	i can barely make out what he's saying give it some more oomph
+louder	the dishwasher's drowning this out bump the sound up a touch
+louder	crank it
+louder	my hearing's not what it was could we have the sound up a wee bit
+louder	pump up the volume a notch or two mate
+louder	it's a bit faint isn't it bring the sound up
+quieter	ooh that's blasting my ears take it down a peg
+quieter	the neighbours are gonna complain soften the sound a little
+quieter	bit much that noise can you ease the volume off some
+quieter	not so loud please i've got a headache
+quieter	turn that racket down a smidge
+quieter	could the music be a tad gentler on the ears i mean less loud
+volume_set	stick the sound on [n:thirty five] per cent
+volume_set	volume at fifty no sorry [n:forty]
+volume_set	let's have the speakers sitting at around [n:a quarter]
+volume_set	i reckon [n:sixty two] would be a good loudness for this
+volume_set	put the audio level to [n:15] please
+volume_set	half volume is too much make the volume [n:twenty]
+volume_max	all the way up with the sound i wanna feel it in the floor
+volume_max	give me every last bit of volume you've got
+volume_max	sound on full blast please this is my song
+volume_max	turn the speakers up as far as they'll go
+volume_max	volume to the absolute limit darling the kids are out
+volume_max	this one goes to eleven full volume
+pause	hang on somebody's at the door hold the film there
+pause	freeze the video a second i need a wee
+pause	stop the music for a moment i'll come back to it
+pause	can you put the podcast on hold while i take this
+pause	whoa whoa stop it right there i want to look at this frame
+pause	paws the video please
+resume	right i'm back with my tea carry on with the film
+resume	okay you can let it run again from where we stopped
+resume	unpause it
+resume	doorbell was nothing keep the video going from where i left it
+resume	where were we go on play the rest of it
+resume	let the podcast continue now please
+next_song	i can't stand this tune give me whatever's after it
+next_song	ugh not this one again move along to the following track
+next_song	skip this song would you
+next_song	nah heard it a thousand times what else is in the queue put the next one on
+next_song	on to the next number please maestro
+next_song	next tack please i mean track
+prev_song	wait i loved the one that was on just before this put that back on
+prev_song	go one track back please
+prev_song	hop back to whatever song was playing before this one
+prev_song	i skipped too fast take me to the song before
+prev_song	previous tune if you don't mind
+prev_song	the one before this was better return to that track
+ahead	this intro drags on jump [dur:ninety seconds] further in
+ahead	hop forward [dur:two minutes] in the video would you
+ahead	move the film on by [dur:a minute and a half]
+ahead	he's still waffling leap [dur:five minutes] ahead
+ahead	scoot this podcast forward like [dur:thirty secs]
+ahead	skip ahead ten no make that [dur:twenty seconds]
+rewind	i didn't catch what she said go back [dur:fifteen seconds]
+rewind	wind the video back [dur:a minute] i was looking at my phone
+rewind	sorry i sneezed hop back [dur:ten seconds] in this
+rewind	take the film back by about [dur:three minutes]
+rewind	back it up [dur:half a minute] i missed the joke
+rewind	pull the episode back twenty or rather [dur:forty seconds]
+restart_video	i wasn't paying attention at all start this video over from the top
+restart_video	play this one again from the very first second
+restart_video	take it back to the start of the song would you
+restart_video	begin the clip afresh please
+restart_video	gran's just sat down so run the film from the beginning again
+restart_video	from zero again please this video
+loop	i could listen to this all night just keep playing this same song over and over
+loop	put this track on repeat
+loop	don't ever let this song end when it finishes start it again every time
+loop	this lullaby keeps him asleep so keep it going round and round
+loop	have this one video repeat itself endlessly please
+loop	stick this tune on a loop pal
+skip_ad	oh for heaven's sake get rid of this advert
+skip_ad	i don't want to buy a mattress skip the commercial
+skip_ad	add again skip it please the ad i mean
+skip_ad	past this advertisement please
+skip_ad	press that skip ads button for me
+skip_ad	bloody sponsors jump over this advert will you
+play	i'm in the mood for some [q:miles davis]
+play	stick on [q:dancing queen] would you
+play	could we have a bit of [q:nineties hip hop] in here
+play	let me hear that album [q:rumours by fleetwood mac]
+play	put some [q:dolly parton] on love it's cleaning day
+play	we're cooking italian so play [q:pavarotti]
+scroll_down	okay i've read this bit show me what's further down the page
+scroll_down	move the page down for me my hands are covered in dough
+scroll_down	what comes below this scroll on down
+scroll_down	down the page please
+scroll_down	slide down to the next part of the page
+scroll_down	scrawl down please
+scroll_up	hang on i missed something further up go up the page
+scroll_up	page up please
+scroll_up	scroll back upwards
+scroll_up	i want to see the bit above this again move the page up
+scroll_up	up a screenful would you
+scroll_up	shift the page upwards for us
+scroll_top	take me right back to where this page starts
+scroll_top	all the way up to the headline please
+scroll_top	i'm lost jump to the very top of the page
+scroll_top	get me to the top of this website
+scroll_top	whizz up to the beginning of the article
+scroll_top	top of the page chop chop
+scroll_bottom	skip all the waffle and take me to the very end of this page
+scroll_bottom	i just want to see the footer go right to the bottom
+scroll_bottom	all the way down as far as the page goes
+scroll_bottom	drop me at the end of the article
+scroll_bottom	bottom of the page please
+scroll_bottom	where the comments finish the very last line of the page go there
+scroll_down_bit	just a hair further down the page
+scroll_down_bit	the last line's cut off nudge the page down a smidgen
+scroll_down_bit	scroll down a teeny bit
+scroll_down_bit	down by a couple of lines please not a whole page
+scroll_down_bit	inch it downwards for me
+scroll_down_bit	tiny scroll down please
+scroll_up_bit	ooh went slightly too far bring the page up a touch
+scroll_up_bit	two lines back up please that's all
+scroll_up_bit	scroll up just a tad
+scroll_up_bit	nudge the page upwards a fraction
+scroll_up_bit	a smidge higher on the page
+scroll_up_bit	up a little little bit on this page not much
+scroll_on	keep the page rolling slowly while i read
+scroll_on	my hands are full so just let it scroll by itself
+scroll_on	scroll continuously please until i say stop
+scroll_on	could the page creep down on its own like a teleprompter
+scroll_on	start auto scrolling
+scroll_on	don't stop scrolling just keep it moving nice and steady
+back	that's not what i clicked for take me to the page i was on before
+back	return to the previous webpage
+back	oops wrong link go back a page
+back	i want the search results again so one page back
+back	hit the browser's back button
+back	take me back to the last page i was looking at
+forward	no actually i did want that page i just came back from go forward again
+forward	press the forward arrow in the browser
+forward	one page forward please
+forward	i went back one too many go forward a page
+forward	the page i was on before i hit back put me on that again so forward
+forward	browser forward please
+reload	this page looks stuck load it afresh
+reload	hit refresh for me
+reload	the prices may have changed get me a fresh copy of this page
+reload	f five
+reload	half the pictures didn't come through try loading the page again
+reload	re load this website please
+zoom_in	these letters are like ants make the page bigger
+zoom_in	i haven't got my glasses on blow the text up on this site
+zoom_in	enlarge this webpage a bit
+zoom_in	zoom in for your old dad
+zoom_in	magnify the page would you please
+zoom_in	can't read a thing the print's too tiny make it larger
+zoom_out	everything's gigantic on this site shrink the page
+zoom_out	zoom back out a little
+zoom_out	i want to fit more of the page in make it all smaller
+zoom_out	pull the page out so i can see the whole table smaller i mean
+zoom_out	the text is comically huge make it tinier
+zoom_out	reduce the page size a step
+next_tab	hop over to the tab right after this one
+next_tab	one tab to the right please
+next_tab	next tab
+next_tab	flick along to the following tab in chrome
+next_tab	go to whichever tab comes next
+next_tab	tab over to the next one in the browser
+prev_tab	one tab to the left
+prev_tab	go to the tab just before this one
+prev_tab	previous tab please
+prev_tab	i overshot step back a tab
+prev_tab	slide back over to the tab on the left of this
+prev_tab	not the next tab the one before this one please
+close_tab	i'm finished with this tab get rid of it
+close_tab	shut this tab please
+close_tab	done reading this one bin the tab
+close_tab	close the tab i'm on
+close_tab	this tab can go now
+close_tab	kill this browser tab ta
+new_tab	give me a blank tab
+new_tab	i want to look something up so open a fresh tab
+new_tab	start another tab for me an empty one
+new_tab	pop open a new tab
+new_tab	another browser tab please
+new_tab	control t
+reopen_tab	damn i closed that by accident bring that tab back
+reopen_tab	i shouldn't have shut that page can you get the closed tab back
+reopen_tab	resurrect the tab i just killed
+reopen_tab	un close that tab please
+reopen_tab	the tab that vanished a second ago when i closed it i need it again
+reopen_tab	reopen the last closed tab
+goto_tab	i've got [q:the bbc] open somewhere among these tabs switch to it
+goto_tab	jump to my [q:gmail] tab
+goto_tab	find the tab with [q:the train times] and go there
+goto_tab	flip over to the tab that has [q:my bank statement] in it
+goto_tab	which one of my tabs is [q:the lasagna recipe] take me to it
+goto_tab	back to the [q:github] tab please
+noisy_tab	something in my browser is playing music and i can't find where
+noisy_tab	where's that sound coming from which tab is it
+noisy_tab	there's a voice coming out of some tab or other which is it
+noisy_tab	which of my tabs is the one with the audio
+noisy_tab	one of these pages is blaring show me which one
+noisy_tab	find the noisy tab
+count_tabs	be honest how bad is my tab problem how many have i got open
+count_tabs	count my open tabs
+count_tabs	what number of browser tabs am i up to
+count_tabs	how many tabs is that now
+count_tabs	tell me the total of tabs open in this browser
+count_tabs	i bet my wife i have over fifty tabs open how many is it
+minimize	tuck this window away down in the taskbar
+minimize	get this window out of my face but don't close it
+minimize	minimise this
+minimize	shrink this window down to the taskbar please
+minimize	drop this window down to the bar at the bottom for now
+minimize	put this one window away without shutting it
+maximize	make this window fill the desktop but leave the taskbar there
+maximize	maximise the window
+maximize	this window's a silly little size make it as large as it'll go
+maximize	blow this window up to its biggest
+maximize	expand the window i'm in to take up all the room
+maximize	hit that square button at the top right to maximize it
+fullscreen	i want the video over the whole screen with nothing around it
+fullscreen	go full screen
+fullscreen	film time fill the entire screen no bars no borders
+fullscreen	fool screen please
+fullscreen	press f eleven for me
+fullscreen	put this in fullscreen mode
+exit_full	get me out of full screen
+exit_full	i need my taskbar back so stop with the full screen
+exit_full	come out of fullscreen please
+exit_full	leave full screen mode
+exit_full	put the video back to normal size it's covering the whole screen
+exit_full	escape from this full screen thing
+snap_left	park this window on the left half of the screen
+snap_left	this window goes to the left side please half the screen
+snap_left	shove what i'm looking at over to the left half
+snap_left	snap this one left
+snap_left	dock the current window along the left hand side
+snap_left	left half for this window
+snap_right	put this window over on the right half
+snap_right	i need the left side free so stick this window to the right
+snap_right	snap this to the right would you
+snap_right	have this window take up the right hand half of the display
+snap_right	dock the window i'm in on the right
+snap_right	right half of the screen for this one please
+desktop	i just want to see my wallpaper hide everything
+desktop	get all these windows out of the way so i can see my icons
+desktop	show me the desktop
+desktop	clear the decks minimise every single window
+desktop	someone's coming hide all my windows
+desktop	take me to the desktop please i need an icon there
+other_monitor	send this window across to my second screen
+other_monitor	throw this over onto the other monitor
+other_monitor	i'd rather have this window on my other display
+other_monitor	this belongs on the big screen next door move the window to the other monitor
+other_monitor	shift the window to screen number two
+other_monitor	can this window hop over to the monitor beside it
+close_window	i'm done with this window close it
+close_window	shut the window i'm looking at
+close_window	get rid of this window completely i don't need it anymore
+close_window	close this window please i've seen enough
+close_window	press the x on this window please
+close_window	this window you can shut it now ta very much
+close_app	i'm finished gaming for tonight so shut [app:steam]
+close_app	quit [app:excel] please
+close_app	[app:spotify] can go away now close it
+close_app	kill [app:discord] it keeps pinging
+close_app	would you be a dear and exit [app:photoshop]
+close_app	close word no wait i mean close [app:outlook]
+open_app	i need to crunch some numbers fire up [app:the calculator]
+open_app	bring up [app:netflix] for us
+open_app	let's have [app:notepad] open
+open_app	can you get [app:spotify] going the program i mean just open it
+open_app	where's my [app:slack] put it in front of me
+open_app	time to edit some photos launch [app:lightroom]
+snap_app_left	put [app:word] on the left half of my screen
+snap_app_left	i'd like [app:chrome] sitting on the left hand side
+snap_app_left	have [app:discord] take the left half would you
+snap_app_left	[app:excel] to the left side please
+snap_app_left	stick [app:the file explorer] on the left half so i can drag stuff
+snap_app_left	dock [app:teams] left
+snap_app_right	i want [app:spotify] living on the right half of the monitor
+snap_app_right	[app:notepad] goes on the right side please
+snap_app_right	stick [app:firefox] over on the right half
+snap_app_right	chuck [app:whatsapp] to the right hand side of the screen
+snap_app_right	let me have [app:outlook] on the right no the right half yes
+snap_app_right	snap [app:powerpoint] right
+timer	gimme [dur:twenty five minutes] on the clock would you
+timer	count down [dur:three minutes] for me starting now
+timer	beep at me once [dur:forty five seconds] have gone by
+timer	set a time her for [dur:ten minutes]
+timer	timer eight minutes no sorry [dur:nine minutes]
+timer	i need a [dur:quarter of an hour] countdown please
+timer_for	the [what:pasta] needs [dur:eleven minutes] set a timer for it
+timer_for	start a [dur:four minute] timer for my [what:tea]
+timer_for	[what:eggs] are in the water give them [dur:six and a half minutes] on the timer
+timer_for	[dur:thirty minute] timer please that's for the [what:laundry]
+timer_for	timer called [what:pizza] for [dur:twelve minutes]
+timer_for	time [dur:forty minutes] for my [what:hair dye] would you
+alarm	i've got a flight so get me up [time:at quarter to five]
+alarm	don't let me sleep past [time:seven thirty tomorrow] wake me then
+alarm	alarm [time:for six fifteen] please
+alarm	i'm having a nap wake me [time:in forty minutes]
+alarm	set the alarm for eight actually no [time:half past eight]
+alarm	can you ring an alarm [time:at noon on saturday]
+remind	i always forget so give me a nudge [time:at four] to [what:take my tablets]
+remind	[time:tomorrow morning] tell me to [what:put the bins out]
+remind	poke me [time:in twenty minutes] to [what:check on the soup]
+remind	the dentist wants a call back remind me [time:on monday at nine] to [what:ring them]
+remind	make sure i [what:text my sister] [time:at six tonight] just ping me then
+remind	remind me at three no hang on [time:at half three] to [what:pick up the kids]
+timer_left	how much longer on that countdown
+timer_left	is my timer nearly done how many minutes has it got
+timer_left	what's the timer at
+timer_left	when's that timer gonna go off how long to go
+timer_left	how's the egg timer doing much left on it
+timer_left	time remaining on my timer please
+alarms	what have i got set to go off tell me my alarms
+alarms	did i set an alarm for the morning which ones are there
+alarms	list any timers and alarms that are on
+alarms	which alarms are active at the moment
+alarms	i can't remember what i set go through my alarms for me
+alarms	have i got any alarms on at all
+clock	have you got the time please
+clock	i've lost all track what hour is it
+clock	is it lunchtime yet what's the clock say
+clock	tell us the time will you
+clock	what time do we have
+clock	wot time is it now
+date	what day of the week are we on i'm all muddled
+date	i have to write a cheque what's today's date
+date	is it the twelfth or the thirteenth today
+date	which day is it holidays make them all blur together
+date	tell me today's date
+date	what's the date the day and the month
+weather	is it nice out in [place:lisbon]
+weather	what's it going to be like outside [day:tomorrow]
+weather	we're having a barbecue [day:on sunday] how's the forecast looking
+weather	what's the weather up to in [place:glasgow] [day:this weekend]
+weather	give me the forecast please
+weather	how hot is [place:phoenix] going to get [day:today]
+rain	i've got washing on the line is it going to pour
+rain	will it stay dry [day:this afternoon] or are we getting rain
+rain	any showers expected [day:tomorrow]
+rain	is it meant to chuck it down [day:tonight]
+rain	the grass needs it are we due any rain
+rain	chance of rain [day:on thursday]
+umbrella	should i bring a brolly
+umbrella	is it an umbrella kind of day
+umbrella	do i want the umbrella with me [day:tomorrow]
+umbrella	can i leave the umbrella at home [day:this evening]
+umbrella	heading out now umbrella or no umbrella
+umbrella	will i be sorry [day:on friday] if i don't pack an umbrella
+coat	is it jacket weather
+coat	will i freeze if i go out in a t shirt
+coat	do i need to wrap up warm [day:tonight]
+coat	is it cold out there coat or no coat
+coat	should the kids wear their winter coats [day:tomorrow]
+coat	is it chilly outside do i want my big coat
+sunset	how long have i got before it's dark outside
+sunset	when's the sun going down
+sunset	what time does it get dark these days
+sunset	i want to walk the dog in daylight when is sunset
+sunset	when will we lose the light this evening
+sunset	sundown is at what time today
+shop_add	we're out of [item:milk] stick it on the shopping list
+shop_add	put [item:two tins of tomatoes and some basil] on the groceries list would you
+shop_add	shopping list add [item:toilet roll]
+shop_add	i used up the last of the [item:olive oil] so get that down on the shopping list
+shop_add	next time i'm at the shops i need [item:batteries] add them to the list for shopping
+shop_add	add butter no [item:margarine] to my shopping list
+todo_add	[item:fix the garden gate] needs to go on my to do list
+todo_add	put [item:renew passport] on the to do list
+todo_add	one more for the to do list [item:email the landlord]
+todo_add	add [item:clean the gutters] to my two do list
+todo_add	i keep putting it off so to do list please [item:book an eye test]
+todo_add	chuck [item:sort out the garage] onto my to dos
+list_add	put [item:sunscreen] on my [list:holiday packing] list
+list_add	i've heard [item:the bear] is good add it to the [list:shows to watch] list
+list_add	[item:a lego castle] goes on the [list:christmas presents] list
+list_add	add [item:uncle ray] to the [list:wedding guests] list please
+list_add	my [list:books] list needs [item:middlemarch] on it
+list_add	on the [list:camping] list write [item:tent pegs]
+shop_read	what do i need to buy read me the shopping list
+shop_read	i'm at the store in a minute what's on the grocery list
+shop_read	tell me everything on my shopping list
+shop_read	did we have anything on the shopping list what's there
+shop_read	run through the shopping list with me
+shop_read	how does the shopping list look at the moment
+todo_read	what am i supposed to be getting done today off my to do list
+todo_read	read out my to dos
+todo_read	what's still on the to do list
+todo_read	go through my to do list for me
+todo_read	remind me what's sitting on my to do list right now
+todo_read	my to do list let's hear it
+shop_remove	we've got [item:eggs] already so take them off the shopping list
+shop_remove	scratch [item:bread] from the shopping list
+shop_remove	i picked up [item:the bananas] cross them off the shopping list
+shop_remove	no need for [item:cat food] any more remove it from the groceries list
+shop_remove	shopping list lose the [item:yoghurt]
+shop_remove	delete [item:coffee filters] off my shopping list
+todo_remove	[item:calling the plumber] is sorted tick it off my to do list
+todo_remove	take [item:mow the lawn] off the to do list
+todo_remove	i finally did [item:the tax return] cross that off my to dos
+todo_remove	drop [item:paint the fence] from my to do list
+todo_remove	[item:the vet appointment] can come off the to do list
+todo_remove	strike [item:washing the car] off my to do list please
+note	jot this down [what:the wifi code at mum's is on the fridge]
+note	make a note [what:the engine rattles when it's cold]
+note	quick note [what:sarah prefers the blue tiles]
+note	write down that [what:the plumber quoted two hundred]
+note	note to self [what:never order the fish there again]
+note	scribble a note for me saying [what:parking bay forty two level three]
+notes_read	what did i write in my notes
+notes_read	read me back my notes
+notes_read	let me hear the notes i took
+notes_read	go over my notes out loud
+notes_read	what have i got jotted down in my notes
+notes_read	notes please read them
+remember	for future reference [what:i'm allergic to walnuts] don't ever forget that
+remember	keep in mind from now on that [what:my daughter's called imogen]
+remember	remember that [what:i take my coffee black]
+remember	store this in your memory [what:our anniversary is the ninth of june]
+remember	i want you to always know [what:i work nights]
+remember	commit to memory that [what:my car is a red skoda]
+recall	what have i told you about [q:my sister]
+recall	do you still know anything about [q:my allergies]
+recall	what do you remember about [q:the kitchen renovation]
+recall	tell me whatever you've got in your memory on [q:the boat]
+recall	did i ever tell you about [q:my knee operation] what do you know
+recall	what's in your memory regarding [q:our landlord]
+search	look up [q:how to get candle wax out of carpet] on the internet
+search	google [q:cheap flights to oslo]
+search	do a web search for [q:second hand canoes]
+search	see what the internet says about [q:keto diets]
+search	i'm curious so look online for [q:who invented the zip]
+search	goggle [q:best hiking boots] for me
+search_youtube	find me some [q:chair yoga] on youtube
+search_youtube	youtube search [q:how to change a bike tyre]
+search_youtube	have a look on youtube for [q:baby otters]
+search_youtube	look for [q:old top gear episodes] on you tube
+search_youtube	i want to see what youtube has on [q:sourdough]
+search_youtube	search you tube for [q:guitar lessons for beginners]
+my_day	what have i got on [day:tomorrow]
+my_day	am i busy [day:on wednesday]
+my_day	how's my calendar looking
+my_day	talk me through my schedule [day:for today]
+my_day	anything in the diary [day:friday afternoon]
+my_day	what appointments do i have [day:this week]
+next_meeting	when do i have to be in a meeting next
+next_meeting	how long until my next appointment
+next_meeting	what time's my next call according to the calendar
+next_meeting	when's the next meeting
+next_meeting	is there a meeting coming up soon when is it
+next_meeting	my next appointment when is that again
+screenshot	capture what's on my display as an image
+screenshot	grab a picture of the screen
+screenshot	screenshot please
+screenshot	snap the screen for me i want to keep this as a picture
+screenshot	screen shot this
+screenshot	take a screen grab before it disappears
+open_folder	where do my [q:downloads] live open that folder
+open_folder	i want to look at my [q:pictures] folder
+open_folder	pop open [q:documents] the folder
+open_folder	get me into the [q:music] folder
+open_folder	show me the folder with my [q:videos]
+open_folder	open up my [q:invoices] folder please
+newest_download	i just downloaded something and now i can't find it where did it go
+newest_download	show me the most recent thing i downloaded
+newest_download	that pdf i downloaded a second ago dig it out
+newest_download	what was the last file i downloaded find it for me
+newest_download	get me the newest file in my downloads
+newest_download	where's that file that just finished downloading
+copy	copy that
+copy	put what i've highlighted on the clipboard
+copy	i've selected the text now copy it
+copy	control c please
+copy	copy the highlighted bit
+copy	take a copy of the selected text onto the clipboard
+paste	drop what i copied in here
+paste	control v
+paste	now paste it
+paste	put the clipboard contents right where my cursor is
+paste	stick that copied text in here please
+paste	paced it here please i mean paste
+dark	this white is burning my eyes make windows dark
+dark	switch the computer to dark mode
+dark	i'd like the dark theme on
+dark	turn windows black instead of all this white
+dark	night time look please dark mode for the whole system
+dark	go over to the dark side the theme i mean
+light	i can't see a thing with this black theme give me light mode
+light	switch windows to the light theme
+light	back to the bright white look for windows please
+light	turn dark mode off
+light	put the pc in light mode
+light	light theme please the sun's shining on my screen
+lock	i'm off to lunch lock the computer
+lock	lock my pc
+lock	stop anybody getting on here while i'm away so lock it
+lock	make it so you need my password to get back in lock the screen
+lock	nosy colleagues about lock up the pc please
+lock	windows l
+screen_off	turn the display off but leave the pc running
+screen_off	switch my monitor off
+screen_off	make the screen go black i'm going to sleep but keep the download going
+screen_off	kill the monitor
+screen_off	screen off please
+screen_off	the glow is keeping me up put the monitor to sleep
+settings	where do i change stuff for [q:bluetooth] open that settings page
+settings	take me to the [q:display] settings
+settings	i need to get into the [q:mouse] settings
+settings	open windows settings on [q:sound]
+settings	bring up the [q:wifi] settings please
+settings	get me the page where you set up [q:printers] in the windows settings
+bright_up	it's too dim i can't see make the screen brighter
+bright_up	turn the screen's brightness up a bit
+bright_up	could the display be a little lighter it's gloomy the brightness i mean
+bright_up	sun's pouring in give the monitor more brightness
+bright_up	more light from the screen please raise the brightness
+bright_up	brighten the display
+bright_down	this screen is blinding me dim it
+bright_down	lower the brightness
+bright_down	make my display less bright please
+bright_down	take the brightness down a notch my eyes are sore
+bright_down	dial the screen glow back a little
+bright_down	bring the monitor's brightness down some
+bright_set	brightness at [n:seventy] per cent
+bright_set	set the screen brightness to thirty no [n:thirty five]
+bright_set	i'd like the display at [n:half] brightness
+bright_set	make the monitor's brightness [n:10] please
+bright_set	put the brightness on [n:eighty]
+bright_set	screen brightness [n:forty five] thank you
+slow	why's this computer crawling
+slow	everything takes forever on this pc today what's going on
+slow	this machine is like treacle what's hogging it
+slow	what's making my laptop so sluggish
+slow	my computer's lagging something awful find out why
+slow	how come the pc has got so slow
+disk	am i running out of room on this computer
+disk	how much space have i got left on the hard drive
+disk	is my disk nearly full
+disk	how many gigs are free on the c drive
+disk	how much storage does this pc have left
+disk	can i still fit a big game on here how much free disk space is there
+battery	how much juice is left in the laptop
+battery	what's my battery on
+battery	will i need the charger soon what percentage is the battery
+battery	is the battery about to die
+battery	how charged is this laptop
+battery	battery level please
+no_sound	i can't hear anything from my computer no matter what i do
+no_sound	help the pc's gone completely silent and i didn't mute it
+no_sound	there's no audio coming out at all can you fix it
+no_sound	my speakers aren't working nothing's coming out
+no_sound	sound's broken not a thing out of the headphones
+no_sound	the computer has lost its voice zero sound please sort it out
+internet_down	the wifi's packed up can you help
+internet_down	no page will load i think we've lost the internet
+internet_down	i'm offline and don't know why sort it out please
+internet_down	why can't i get online
+internet_down	the internet's dead on this computer
+internet_down	my connection has dropped and won't come back what's wrong with it
+read_page	my eyes are tired read this article to me
+read_page	read this page out loud
+read_page	i'd rather listen than read so speak this article for me
+read_page	narrate what's written on this webpage
+read_page	can you read the whole page to me while i iron
+read_page	be my audiobook read out this article
+summarize	too long didn't read what's the gist of this page
+summarize	boil this article down for me
+summarize	give me the short version of this page
+summarize	sum this page up in a few sentences
+summarize	i haven't got time to read all this what are the main points of this article
+summarize	what's this page basically saying in a nutshell
+screen_say	i can't see well tell me what's showing on the screen
+screen_say	describe what i've got on my screen
+screen_say	what am i looking at here on the display
+screen_say	what's on my screen right now
+screen_say	give me a description of the screen please i'm blind
+screen_say	tell me what you can see on my monitor
+say_again	pardon
+say_again	sorry what was that you just said
+say_again	i didn't catch that say it once more
+say_again	come again love i wasn't listening to you
+say_again	repeat your last answer please
+say_again	eh what did you say
+mic_mute	i'm about to cough turn my microphone off in this call
+mic_mute	mute me the dog's barking and they can all hear
+mic_mute	stop them hearing me for a minute mute my mic
+mic_mute	put me on mute in the meeting
+mic_mute	i don't want the others on the call to hear this kill my mike
+mic_mute	mute myself please
+camera_off	i look a mess switch my webcam off
+camera_off	stop my video in the meeting please i'm eating
+camera_off	i don't want them to see me on this call camera off
+camera_off	hide my face from the call turn the cam off
+camera_off	kill my camera for a bit the kids just ran in in their pants
+camera_off	turn off my video in this call
+undo	no no no that's not what i wanted put it back how it was
+undo	undo that
+undo	reverse what you just did
+undo	oops take that back that last thing you did
+undo	whatever you just changed change it back
+undo	that was a mistake undo the last action
+agents	what are my agents up to
+agents	how are the coding agents getting on
+agents	is any of my agents finished yet or stuck
+agents	give me a status on the agents
+agents	any news from the bots that are writing my code
+agents	check in on my coding agents for me
+clear_drawing	wipe those marks you made off my screen
+clear_drawing	get rid of the arrow you drew
+clear_drawing	i've seen the circle you drew you can rub it out now
+clear_drawing	erase your scribbles from the screen
+clear_drawing	take the drawing away please it's in my way
+clear_drawing	clean off everything you've drawn on my display
+help	what kind of things can i ask you to do
+help	i'm new here what are you able to do
+help	tell me what you're good for
+help	what are all the things you can do
+help	what commands do you know
+help	how can you help me what's in your repertoire
+numbers_show	put numbers on everything i can click
+numbers_show	label the buttons and links with numbers so i can pick one by voice
+numbers_show	i can't use the mouse today show me the click numbers
+numbers_show	number all the clickable things
+numbers_show	give each link a number please
+numbers_show	show the numbers
+numbers_hide	take those numbers off the links again
+numbers_hide	hide the numbers
+numbers_hide	i don't need the click numbers any more
+numbers_hide	all these little numbers are cluttering my screen make them go away
+numbers_hide	get rid of the number labels on the buttons
+numbers_hide	numbers off please
+score	am i winning what's the score in my game
+score	how many points have i got in this game
+score	what's the score right now in my match
+score	who's ahead in my game tell me the score
+score	read me the scoreboard in this game
+score	i'm too busy dribbling what's the game score at
+health	how close am i to dying in this game
+health	how much hp have i got
+health	what's my health at in the game
+health	how many hearts do i have left in the game
+health	check my life bar am i alright
+health	is my character nearly dead how's my health bar looking
+did	hang on what did you just do there
+did	what was that something changed what have you done
+did	tell me what action you just took
+did	which thing did you just do i wasn't watching
+did	um did you do something just then what was it
+did	explain what you just did
+missed	i was away from the desk what notifications came in
+missed	did anything pop up while i was gone
+missed	what have i missed notification wise
+missed	any alerts i didn't see
+missed	catch me up on the notifications that i missed
+missed	read me the notifications from while i was in the shower
+none	don't mute it i'm listening
+none	please don't pause the film i can hear it from the kitchen
+none	no need to turn the volume up it's fine as it is
+none	leave the music on don't skip this one
+none	don't close that window whatever you do
+none	i never said to scroll down
+none	i don't want a timer
+none	you mustn't lock the pc while the backup is running
+none	do not take a screenshot of this it's private
+none	no don't open spotify
+none	i'm not asking you for the weather
+none	please stop reading things out when i haven't asked
+none	don't you dare close chrome
+none	there's no need to remind me about the dentist i know
+none	leave the brightness alone
+none	don't add anything to the shopping list yet
+none	keep your hands off my tabs
+none	i didn't ask you to play anything
+none	don't go back i'm still reading this page
+none	no don't reload it i'll lose the form
+none	i'd rather you didn't turn the screen off
+none	don't put it in full screen i need to see the chat
+none	nobody told you to minimise that
+none	it doesn't need zooming in i can read it fine
+none	don't note that down it was a joke
+none	please never remember anything about my ex
+none	don't bother with an umbrella forecast i'm staying in
+none	no more alarms i beg you
+none	you don't have to repeat it i heard you
+none	do not paste that in the group chat
+none	don't undo it i like it that way
+none	i don't care what the score is
+none	don't read this page out there are people here
+none	not now with the notifications
+none	i wouldn't touch the volume if i were you
+none	stop asking me if i want a summary
+none	don't look that up i was only wondering
+none	it's not that i want you to stop the music it's just my mood
+none	no i don't want the next song this is my favourite
+none	don't show me the desktop i'm presenting
+none	you needn't check the battery it's plugged in
+none	please don't turn my camera off i was in the middle of waving
+none	don't move this window to the other monitor that one's broken
+none	there's no point refreshing the page the site's down for everyone
+none	don't wake me tomorrow it's my day off
+none	i said not to scroll
+none	whatever you do don't restart the video
+none	never play that song again
+none	i don't need to know what time it is thank you
+none	don't take eggs off the list we still need them
+none	nah i wasn't asking for help
+none	don't search for that on this computer the kids will see it
+none	if the phone rings pause the music
+none	when the film finishes turn the screen off
+none	once this download is done open the folder
+none	mute the pc as soon as the meeting starts
+none	in ten minutes turn the volume down
+none	if it rains tomorrow wake me half an hour earlier
+none	when i get home remind me to feed the cat
+none	after this song play some jazz
+none	later on tonight switch to dark mode
+none	at sunset turn the brightness down
+none	next time an ad comes on skip it without asking
+none	every time i open steam put discord on the right
+none	close chrome when the clock hits five
+none	if my battery drops below twenty let me know
+none	as soon as mum emails read it to me
+none	when i say the word banana lock the computer
+none	if the wifi goes down again tell me
+none	turn the music back on after my call
+none	unless i'm in a meeting read out my messages as they come in
+none	at midnight shut all the windows
+none	the moment the timer ends start the next video
+none	in an hour or so i might want you to read this article to me
+none	every morning at eight open my calendar
+none	from now on whenever i sit down show me the weather
+none	if there's nothing in my calendar tomorrow set an alarm for ten
+none	tomorrow evening put the football on
+none	whenever the volume goes above fifty bring it back down
+none	if this tab is still open in an hour close it
+none	wait until i've finished typing and then paste it
+none	before i go to bed remind me to charge the laptop if it's under half
+none	remind me about the milk when i'm at the supermarket
+none	on fridays switch the speakers to twenty per cent
+none	when the kids are back mute the tablet
+none	let me know when the page has changed
+none	as long as the video is playing keep the screen bright
+none	if i haven't moved for ten minutes turn off the monitor
+none	once the timer goes off add pasta to the list again
+none	give it a minute then go to the next tab
+none	when agent two is finished tell agent three to begin
+none	if anyone calls say i'm not here
+none	should i fall asleep turn the film off
+none	at the end of the chapter stop the audiobook
+none	if you hear me snoring turn the volume down
+none	when this meeting is over take a note of who was there
+none	write to dave that he should turn the volume down
+none	send anna a message saying close the window it's cold
+none	type please scroll down to see the full list
+none	text my husband remind me to buy milk
+none	tell the team that i'll share my screen in five minutes
+none	put in the email that the next meeting is on tuesday
+none	write the sentence open the settings and choose bluetooth
+none	reply to him it's going to rain so bring a coat
+none	type the words next page at the bottom
+none	say to grandma in the chat that she has to press the mute button
+none	draft an email about the timer on the oven being broken
+none	write copy and paste in capital letters
+none	answer her with what time is it over there
+none	type take a screenshot and send it to support
+none	put a comment that says undo this later
+none	message ben what's the score
+none	tell jen on whatsapp to set an alarm for six
+none	add a line to the document that reads go back to step one
+none	write in the chat brb pausing for a minute
+none	dictate dear sir please close my account
+none	type in the search box how to lock a pc but don't press enter
+none	the caption should say play it again sam
+none	write a text to my boss that my camera is off because i'm ill
+none	send a reply saying i can't open the folder you shared
+none	put zoom in on the third paragraph as a comment
+none	tell my son i said lights out and screen off
+none	write that the battery lasts nine hours
+none	email the group what did i miss yesterday
+none	type out full screen mode is recommended
+none	let karen know the volume was too loud last night
+none	say in the message please don't mute me
+none	in the title put how to turn off dark mode
+none	text rob play your next song at the wedding
+none	write her a note that dinner's in the fridge and send it
+none	add to the letter i look forward to our next appointment
+none	write a haiku with the words scroll up and slow down in it
+none	type new tab colon and then a dash
+none	change the sentence to he closed the window slowly
+none	tell the support guy my internet is down
+none	write back who's winning
+none	post in the channel that the agents are done
+none	quote him as saying turn it up to eleven
+none	put a sticky label on it that says do not close this window
+none	the heading is what can i do for you
+none	respond with no umbrella needed
+none	type rain comma snow comma wind
+none	write to the school that tom forgot his coat
+none	have the email end with remember to lock up
+none	dictation start open quote skip the ad close quote
+none	type the letters c t r l and a plus sign and v
+none	ask lucy in the chat whether it's raining at hers
+none	the subject line is shopping list for saturday
+none	tell them loud and clear on slack the page needs a reload
+none	write a tweet about how many tabs i have open
+none	finish the paragraph with and then the screen went black
+none	leave a comment under the video that says loop this forever
+none	mail my sister the forecast says sun so bring sunscreen
+none	say hello to everyone in the meeting chat and that my mic is broken
+none	type back in five minutes
+none	write timer in the first column and alarm in the second
+none	put the word maximize in bold
+none	translate where is the next tab into german
+none	spell umbrella for me
+none	how does the shuffle button decide what's next
+none	why do videos have ads in them
+none	is dark mode better for your eyes
+none	why does it get dark earlier in winter
+none	how do weather forecasts work
+none	do timers keep running when the pc is locked
+none	how is wifi different from bluetooth
+none	which is better chrome or firefox
+none	is it true that you should let the battery run flat
+none	why is it called scrolling
+none	how many tabs can chrome handle before it falls over
+none	does full screen use more power
+none	how do you spell calendar
+none	is there a limit to how long a note can be
+none	why do they call it a mouse
+none	what did they use before shopping lists
+none	when was light mode invented
+none	how did sailors know the time of sunset
+none	what's the point of maximising a window on a tiny screen
+none	why is the button for closing always red
+none	what is the oldest playlist in the world
+none	who reads the shipping forecast
+none	what makes a computer slow down over the years
+none	how much disk space did computers have in nineteen eighty
+none	what does undo do if you haven't done anything
+none	which came first the alarm or the clock
+none	why do health bars in games go red
+none	what percentage of people read the terms and conditions
+none	how old is youtube
+none	does anyone still use bookmarks
+none	why do songs get stuck in your head
+none	how do you say good night in portuguese
+none	what's the capital of mongolia
+none	who won the world cup in ninety eight
+none	what's twelve times seventeen
+none	how tall is the eiffel tower
+none	i had to close the window last night because of the mosquitoes
+none	she paused for a second and then burst out laughing
+none	the alarm went off at three and it was only the cat
+none	he turned the volume right up and the whole street heard
+none	i was scrolling on my phone and missed my stop
+none	he's got a photo of the sunset as his wallpaper
+none	the dog ate the shopping list
+none	your turn to do the dishes
+none	hiya love how was school
+none	he said he'd remember and of course he didn't
+none	yeah yeah no i know
+none	my agent says the part is mine
+none	i've got so much on my plate this week
+none	that's what i said
+none	oh my god is that the time
+none	no way he actually said that
+none	you're muted dave
+none	is my mic on can you all hear me
+none	next slide please janet
+none	could everyone turn their cameras on for the photo
+none	let's take that offline and pick it up on monday
+none	i'll send you the notes after the call
+none	have you got a minute to look at my page
+none	thanks everybody bye bye bye
+none	so the client wants it bigger and bluer
+none	okay so
+none	where was i
+none	well that's just great isn't it
+none	bless you
+none	good boy sit
+none	no put it down put it down now
+none	i swear this chair is getting lower
+none	ouch my knee
+none	mmm that smells nice
+none	open your mouth here comes the aeroplane
+none	lock the back door when you leave will you
+none	the page boy at the wedding fell asleep
+none	he's always late with the rent
+none	my back is killing me
+none	i've been looking forward to this all month
+none	forward march said the sergeant
+none	it's a page turner that book
+none	she's the light of my life
+none	those two are playing up again
+none	he skips every monday morning
+none	take the next left after the church
+none	we drove right to the end of the road
+none	the weather girl is getting married
+none	did you do that yourself it's gorgeous
+none	i missed you so much
+none	he's missed three penalties in a row
+none	we scored in the last minute it was mental
+none	health and safety came round this morning
+none	your health comes first remember that sweetheart
+none	the shop was closed when i got there
+none	that coat looks fab on you
+none	it's raining cats and dogs says my gran
+none	at the end of the day it's just a game
+none	the window cleaner's coming thursday
+none	wind the window down it's boiling in this car
+none	he put the desktop computer in the loft
+none	i can't find my glasses
+none	so i said to him i said where's my money
+none	she's very bright for her age
+none	i did copy you in on that
+none	we copied the recipe from the telly
+none	she hit a high note and the glass cracked
+none	i've forgotten what i came in here for
+none	the volume of the box is six litres
+none	i'm full i couldn't eat another thing
+none	the zoom call was a disaster yesterday
+none	tabs or spaces honestly who cares
+none	i lost a fiver on that match
+none	your score on the spelling test was brilliant well done
+none	i hide the chocolate behind the porridge
+none	the remote's down the back of the sofa
+none	the settings on the washing machine are baffling
+none	settle down please class
+none	a slow cooker changed my life
+none	unmute yourself gary
+none	he resumed his career after the injury
+none	the track by the river is flooded
+none	the next song is for my wife said the singer
+none	the ad agency lost the contract
+none	drop me a line when you're there
+none	she's got a loop of ribbon in her hair
+none	i'm out of the loop what happened
+none	tick tock tick tock went the clock
+none	a photo album would be a nice present
+none	i downloaded that app you told me about
+none	i'm feeling a bit under the weather
+none	can't talk now i'm driving
+none	one two three testing testing
+none	that's my cousin's boat not mine
+none	he never remembers my birthday
+none	i remember when this was all fields
+none	do you remember that holiday in greece
+none	i recall him being much taller
+none	the internet ruined politics if you ask me
+none	they called off the search at dawn
+none	bring a coat it's nippy at the stadium she told me
+none	the summary was longer than the report ha
+none	to sum up i'm against it
+none	that's the last time i lend him my drill
+none	the speaker at the conference was a bore
+none	two speakers dropped out so i'm filling in
+none	we're going to need a bigger table
+none	quiet please the exam has started
+none	it's quieter at my mum's
+none	sound advice that is
+none	does that sound alright to you susan
+none	sound asleep the lot of them
+none	my blood pressure monitor is broken
+none	i'll monitor the situation
+none	he left without saying goodbye
+none	i was up till two watching youtube
+none	my niece is a youtuber apparently
+none	mute the sound and open netflix
+none	set a timer for ten minutes and play some jazz
+none	close this tab and go to my email
+none	turn the volume down and the brightness up
+none	scroll down a bit and then take a screenshot
+none	add milk to the shopping list and remind me at five to go to the shop
+none	put word on the left and chrome on the right
+none	go back two pages and zoom in
+none	copy this and paste it into notepad
+none	wake me at seven and tell me the weather when i'm up
+none	open excel then maximise it
+none	skip this song and make it louder
+none	lock the pc and turn the monitor off
+none	read my notes and then my to do list
+none	undo that and do it again but slower
+none	summarise this page and email it to phil
+none	mute my mic and turn off my camera
+none	close spotify and also discord
+none	show me the desktop and open the downloads folder
+none	rewind thirty seconds and turn on full screen
+none	how much battery and how much disk space is left
+none	take bread off the list and put rolls on it instead
+none	dark mode please and dim the screen while you're at it
+none	reload the page then scroll to the bottom
+none	cancel the alarm for six and set one for seven instead
+none	what's the score and how much health have i got
+none	note that the meeting was moved and put it in my calendar
+none	search for flights to rome and read me the first result
+none	stop the timer and carry on with the video
+none	new tab and look up the opening hours of the pool
+none	play abba at volume thirty
+none	remind me at six to call jo and at seven to call pete
+none	snap this to the left and open a second one on the right
+none	do i need a coat and what's on my calendar tomorrow
+none	tell me what i missed and what my agents are doing
+none	turn bluetooth on and connect my headphones
+none	next tab and then close it
+none	save this and shut the window
+none	open youtube and play the newest video from my favourite channel
+none	what's the weather in paris and in rome
+none	unmute and set volume to forty
+none	screenshot this and send it to maria
+none	go to the top and read it out loud
+none	pause this and remind me in ten minutes to carry on
+none	which of my tabs is about holidays and how old is it
+none	play whatever my wife was listening to yesterday
+none	which of these two laptops on the screen is better value
+none	compare the prices in my open tabs
+none	write a polite answer to this email
+none	summarise the last five emails from my boss
+none	what's the best day this week for a run given the weather
+none	move my meeting with claire to thursday
+none	put lunch with sam in my calendar on friday
+none	find a free hour next week when both of us can do it
+none	how many hours did i spend in meetings last month
+none	sort my downloads folder by project
+none	rename all these pictures by date
+none	find that spreadsheet with the budget from last spring
+none	translate this page into spanish
+none	explain the third paragraph to me like i'm five
+none	is this article telling the truth
+none	fill in this form with my address
+none	scroll to the part about refunds
+none	go to the third result
+none	read only the comments
+none	read me the email from the bank
+none	what can i cook with what's on my shopping list
+none	order my to do list by how urgent things are
+none	which of my to dos can i finish before lunch
+none	work out how long this playlist will last
+none	set a timer for as long as it takes to boil an ostrich egg
+none	wake me up twenty minutes before sunrise
+none	set the volume the way it was yesterday
+none	make the volume the same as the brightness
+none	lower the volume of discord only and leave the game alone
+none	change my wallpaper to something with mountains
+none	has it rained more this year than last year
+none	what should i wear to a wedding in june
+none	which app is draining my battery the most and why since the update
+none	how do i beat this boss
+none	what's the best weapon for this level
+none	why did my agent fail the tests
+none	have the agents rewrite the login page
+none	write me a script that takes a screenshot every hour
+none	fix the bug on line forty two
+none	make this slide look nicer
+none	put this window exactly in the middle and a third as wide
+none	arrange my windows like yesterday
+none	draw a circle round the start button
+none	show me where to click to change the font
+none	what does this error message want from me
+none	what's the name of the actor in this scene
+none	who's singing this
+none	find the bit in the video where he adds the eggs
+none	play the video at double speed
+none	turn on subtitles
+none	open the last three files i was working on
+none	open the document that jess sent me on monday
+none	book me a table for four at eight
+none	how long does it take to walk to the station
+none	give me directions to the nearest petrol station
+none	call me a taxi
+none	write a note summarising everything i did today
+none	make a list of the notes that mention money
+none	remember what's on my screen and compare it with tomorrow
+none	what was the weather like on my birthday last year
+none	count the words on this page
+none	how many times does the word tab appear in this article
+none	when's the best time to buy a new laptop
+none	invent a bedtime story about a dragon who hates scrolling
+none	tell me a joke
+none	sing me happy birthday
+none	flip a coin
+none	what do you think of my haircut
+none	am i a good person
+none	plan my weekend
+none	quiz me on french verbs
+none	convert fifty euros into dollars
+none	how many days until christmas
+none	what time was it when i started this game
+none	what week number is it and how many are left
+none	set an alarm for every weekday except bank holidays
+none	snooze it for another five minutes
+none	add ten minutes to the timer
+none	stop the timer
+none	delete the alarm for tomorrow
+none	change my alarm to a nicer sound
+none	make a new list called birthday ideas
+none	clear the whole shopping list
+none	delete all my notes
+none	forget everything you know about me
+none	empty the recycle bin
+none	format the usb stick
+none	clear my browser history
+none	throw away those old pictures
+none	delete my account on this website
+none	remove the last commit and force push
+none	install the latest windows update
+none	download and install zoom for me
+none	update my graphics driver
+none	restart the computer
+none	shut the pc down please
+none	turn the computer off i'm going to bed
+none	log me out
+none	put the laptop into hibernation
+none	kill every process that's running
+none	close everything even what's not saved
+none	send this email now
+none	send the screenshot to my boss
+none	post this photo on instagram
+none	forward this to the whole company
+none	ring my mother
+none	answer the call
+none	hang up
+none	leave the meeting
+none	end the call for everybody
+none	unmute my microphone
+none	turn my mic on so they can hear me
+none	turn my camera on
+none	start recording the meeting
+none	share my screen in the call
+none	let the people in the waiting room in
+none	buy the cheapest one
+none	order more printer ink
+none	put two of these in my basket and check out
+none	pay the electricity bill
+none	transfer two hundred to my brother
+none	renew my subscription to netflix
+none	cancel my gym membership
+none	sell all my bitcoin
+none	accept the terms and conditions
+none	click yes on whatever pops up
+none	submit the form
+none	change my password to something easier
+none	tell me my wifi password
+none	turn off the firewall
+none	switch off the antivirus for a bit
+none	disconnect me from the internet
+none	turn off the wifi
+none	give the website access to my location
+none	let him take control of my pc
+none	buy the album that's playing
+none	bid fifty on that lamp
+none	sign the contract for me
+none	merge the agent's pull request
+none	deploy it to production
+none	stop all my agents
+none	turn off the lights in the living room
+none	make the bedroom lamp a bit dimmer
+none	turn the heating up to twenty one
+none	set the oven timer for thirty minutes
+none	pause the dishwasher
+none	tell the robot hoover to do the hall
+none	lock the front door
+none	open the garage
+none	turn up the radio in the kitchen
+none	put the kettle on
+none	switch the tv to channel four
+none	what's the temperature in the fridge
+none	is the washing machine finished
+none	open the bedroom window it's stuffy
+none	bring the sound up on the soundbar downstairs
+none	start the coffee machine
+none	who's at the front door show me the camera
+none	turn the fan down
+none	find my phone it's somewhere in the sofa
+none	dim the hall lights to forty per cent
+none	charge the car tonight
+none	is the oven still on
+none	play this on the speaker in the garden
+none	what's the battery of my watch
+none	turn my phone to silent
+none	mute the no actually leave it
+none	open oh forget it
+none	set a timer for actually don't bother i'll watch the clock
+none	scroll down no never mind i found it
+none	hey can you oh it doesn't matter
+none	remind me tomorrow at no you know what i'll remember
+none	play some ah no let's have silence and leave it
+none	turn the brightness up wait no it's fine
+none	close this ta actually no keep it
+none	search for hmm no i know the answer
+none	add cheese to the no we've got cheese forget that
+none	next song no stay i like this one after all
+none	could you lock the oh wait i'm staying scrap that
+none	take a screenshot nah not worth it
+none	i was going to ask for the weather but i can see it out the window
+none	what's the oh i've got it here
+none	volume to sixty no leave it where it is
+none	wake me at six no hang on i'm off tomorrow no alarm then
+none	go back no no stay here stay on this page
+none	read this to me oh never mind the kids are asleep
+none	full screen no don't it's alright small
+none	make a note that oh i've forgotten what it was
+none	zoom in please oh wait my glasses are here no need
+none	put chrome on the left eh no leave everything
+none	new tab no hold on i don't need it
+none	dark mode on second thoughts no keep it as it is
+none	undo no wait don't undo it it's right
+none	what's on my calendar no don't tell me i don't want to know
+none	is it raining oh i can hear it never mind
+none	rewind a bit no it's okay i understood
+none	nothing forget i spoke
+none	false alarm ignore that
+none	no stop cancel what i said
+none	sorry i wasn't talking to you
+none	i meant to say something but it's gone
+none	i might turn the volume up in a bit let me see
+none	one day i'll clean up these tabs
+none	i wish it wasn't so dark at four in the afternoon
+none	i really ought to write a shopping list
+none	the alarm this morning nearly gave me a heart attack
+none	i closed that tab ages ago
+none	i already turned the volume down myself
+none	i've just paused it so you don't need to
+none	my brother scrolls through his phone all through dinner
+none	you did open the right folder well done
+none	thanks for the reminder earlier
+none	the timer already went off and the eggs are lovely
+none	good job with that screenshot
+none	the page has loaded now
+none	oh the sound's back brilliant
+none	the internet's working again thank goodness
+none	i took a screenshot already
+none	i know how much battery is left it says so in the corner
+none	i love this song
+none	this page is far too long
+none	these ads are getting worse every year
+none	this window is a funny shape isn't it
+none	that's a lot of tabs you've got there dad
+none	you've got the brightness up really high mate doesn't it hurt
+none	she's got her desktop full of icons it drives me mad
+none	he works on two monitors like a stockbroker
+none	my laptop at work is even slower than yours
+none	your camera's off is that on purpose lisa
+none	are you muted or just ignoring me
+none	we lost the wifi at the cottage and it was bliss
+none	the forecast was wrong as usual
+none	the umbrella stand needs a clean
+none	the sunset over the harbour was unreal
+none	my reminder to you all is that lunch is at one
+none	jump forward two years and they're married
+none	rewind to nineteen eighty five and i had hair
+none	fast forward to today and he's the manager
+none	pause for thought isn't it
+none	hit pause on the wedding plans she told me
+none	let's circle back to page nine of the report
+none	turn to page twenty in your books children
+none	if you look at the top of the page you'll see the logo
+none	as you can see at the bottom of this slide profits are up
+none	scroll down with me and you'll notice the red line everybody
+none	click on settings and then on sound that's how you do it nan
+none	press the back button mum the arrow the arrow on the left
+none	no mum you have to close the other window first
+none	press control v grandad that's paste
+none	then you go to your downloads and double click it alright
+none	have you tried turning it off and on again
+none	did you copy that alpha two over
+none	roger that over and out
+none	once upon a time there was a little girl who lived by a forest
+none	breaking news from westminster this evening
+none	the time sponsored by nobody is six o'clock
+none	and now the weather with tom
+none	this programme contains flashing images
+none	this video is brought to you by a vpn
+none	don't forget to like and subscribe
+none	your call is important to us please hold
+none	mind the gap between the train and the platform
+none	alexa set a timer for five minutes
+none	hey siri what's the weather tomorrow
+none	ok google play my workout playlist
+none	the assistant on my phone can set alarms too you know
+none	my old computer could read pages out loud in the nineties
+none	someone should invent an umbrella that doesn't break
+none	imagine if you could skip the ads in real life
+none	imagine you're a pirate and tell me the date
+none	pretend you muted the computer
+none	would you be able to skip ads if i asked you to
+none	suppose i wanted to reopen a tab what would i have to say
+none	how would you go about finding a file i downloaded
+none	is it possible to snap three windows at once
+none	are you the one who turned the brightness down or was it windows
+none	why did you open that folder
+none	why did you think i wanted the next song
+none	that wasn't very helpful was it
+none	you're useless
+none	you're a star
+none	good night then
+none	thank you that's everything
+none	maybe
+none	the second one
+none	yes
+none	seven
+none	the other thing we talked about
+none	do the thing
+none	make it better
+none	not that one the other
+none	a little more of the same i suppose
+none	turn it
+none	put it over there
+none	that one yeah
+none	can you sort this out for me it's a nightmare
+none	get everything ready for my presentation
+none	tidy up my pc
+none	make my computer safe
+none	set me up for work the usual way
+none	do what you did last tuesday
+none	find out who keeps messing with my settings
+none	is my computer infected
+none	print this page twice
+none	scan the letter in the printer
+none	save this page as a pdf
+none	turn the page upside down
+none	mute only this tab but not the others
+none	bookmark this page
+none	open this link in a private window
+none	open a new window for work and one for private stuff
+none	change the default browser to firefox
+none	pin this tab and group the others by topic
+none	move this tab to the front
+none	highlight the first paragraph
+none	select all the text in the box
+none	make the mouse pointer bigger
+none	change the keyboard to french
+none	write the date in the top right corner of the document
+none	put a reminder on the fridge will you
+none	the timer app on her phone plays bagpipes
+none	that alarm clock was a wedding present
+none	who ate the last yoghurt own up
+none	we need milk don't we
+none	do we still have olive oil in the cupboard
+none	somebody ought to do the bins
+none	i'm supposed to call the bank at some point
+none	i've got a meeting about a meeting
+none	my next appointment with that dentist will be my last
+none	i have no idea what today's going to bring
+none	it's friday thank god
+none	nobody told me it was wednesday already
+none	half past nine and he's still in bed
+none	time flies
+none	time out said the coach
+none	long time no see
+none	the light in here is terrible for photos
+none	light bulbs cost a fortune now
+none	dark chocolate or milk
+none	it's pitch dark in the cellar
+none	bright and early tomorrow then
+none	a bright spark that lad
