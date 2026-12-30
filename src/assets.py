@@ -45,7 +45,7 @@ PATTERNS = {key: re.compile(pattern) for key, pattern in {
     'loop': rf"(?:{TRIM} (?:and |then |and then )?)?{LOOP}|{LOOP} and {TRIM}",
     'trim': TRIM,
     'leading': rf"(?:cut|remove|trim|strip|take)(?: off| out| away)? (?:only |just )?(?:the |any )?(?:(?:leading|initial|starting) (?:silence|dead air)|(?:silence|dead air) (?:only )?(?:at|from|off) (?:the )?(?:start|beginning|front))(?: (?:of|off|from|on|in) {THESE})?",
-    'louder': rf"(?:make {THESE} (?:a (?:little|bit) )?louder|(?:boost|increase|raise) (?:the )?(?:volume|gain) (?:of|on|in) {THESE})",
+    'louder': rf"(?:make {THESE} (?:a (?:little|bit) )?louder|(?:boost|increase|raise|turn up) (?:the )?(?:volume|gain) (?:of|on|in) {THESE})",
     'crop': rf"(?:auto ?crop(?: {THESE})?|(?:crop|trim)(?: {THESE})? (?:(?:down )?to|so it only keeps) (?:just )?(?:(?:the |its )?(?:visible )?(?:contents?|part|pixels|subject)|what(?:'s| is) visible)|(?:crop|trim|remove)(?: off| away)? (?:the )?(?:transparent|empty) (?:edges|border|space|padding)(?: around the content)?(?: (?:off|from|around|in) {THESE})?)",
     'ogg': rf"(?:batch )?(?:turn|convert|export|save|encode|make) {THESE}(?: all)? {TO} (?:an? )?o ?g ?g(?: vorbis)?(?: files?| format)?",
     'audit': rf"(?:(?:which|what|are there any|are any of|show me|list|find)(?: of)? {THESE}(?: (?:are|that are|is|exceed))? (?:too (?:big|large|high res) for roblox|(?:over|bigger than|larger than|above) (?:4 ?k|4096)(?: pixels?)?(?: for roblox)?)|(?:check|audit|scan) {THESE} for roblox(?: texture)?(?: size)?(?: limits?)?)",
@@ -75,11 +75,12 @@ NOUN = r"(?:file|sprite|texture|image|photo|picture|png|sound|audio|sample|clip|
 ONE = rf"(?:it|this|that|(?:(?:this|that|the|my) )?(?:(?:selected|open|current|marked) )?{NOUN}(?: file| clip| sample)?)"
 # Short, noun-only questions in either order: "sample duration", "dimensions of this".
 SHORT = {op: re.compile(rf"(?:{ONE}(?:'s)? (?:{prop})|(?:{prop}) (?:of |for )?{ONE})") for op, prop in PROPERTIES.items()}
-CONTEXT = re.compile(rf"\b({NOUN}) (?:on (?:the )?screen|in (?:the |my )?viewer|i(?:'m| am) (?:viewing|looking at|playing)|i(?:'ve| have)? (?:got )?(?:picked|selected|opened|marked))\b")
+COMPOUND = re.compile(r"\b(sprite|texture) image\b")
+CONTEXT = re.compile(rf"\b({NOUN}) (?:on (?:the )?screen|in (?:the |my )?viewer|i(?:'m| am) (?:viewing|looking at|playing)|i(?:'ve| have)? (?:got )?(?:picked|selected|open|opened|marked))\b")
 COUNTED = re.compile(r'\b(these|those|the selected) (\d{1,3}|eight)(?: selected)?\b')
 WHAT = r"(?:what(?:'s|s| is| are)?|which|tell me|give me|show me|check|get|list)"
 DETAIL = r"(?:the |its )?(?:pixel )?(?:dimensions|resolution|size|width|height|width and height)"
-PALETTE = r"(?:the |its )?(?:(?:main |dominant |(?:most )?common )?colou?rs|(?:colou?r )?palette)"
+PALETTE = r"(?:the |its )?(?:main |dominant |(?:most )?common )?(?:colou?rs|(?:colou?r )?palette)"
 TRANSPARENCY = r"(?:(?:transparent|see through)(?: background| pixels)?|transparency|alpha(?: channel)?)"
 STEREO = r"(?:mono|stereo)(?: or (?:stereo|mono))?"
 QUESTIONS = {key: re.compile(pattern) for key, pattern in {
@@ -89,13 +90,16 @@ QUESTIONS = {key: re.compile(pattern) for key, pattern in {
               rf"|(?:is )?{ONE}(?:'s background)? (?:is )?(?:transparent|opaque)(?: or (?:opaque|does it have a solid background))?"
               rf"|(?:does )?(?:the background of )?{ONE} (?:have|has|use) (?:an? |any )?{TRANSPARENCY}(?: in (?:its|the) background)?"
               rf"|is there (?:any |a )?{TRANSPARENCY}(?: in {ONE})?"),
-    'colors': rf"(?:{WHAT} )?{PALETTE}(?: (?:are |are used |used |show up most |make up )?(?:(?:in|of|on|for|from) )?(?:the palette of )?{ONE}(?:'s (?:colou?r )?palette)?| does {ONE} (?:use|have)| are used)?(?: the main colou?rs)?",
+    'colors': (rf"(?:{WHAT} )?{PALETTE}(?: (?:are |are used (?:most )?|used |show up most |make up )?"
+               rf"(?:(?:in|of|on|for|from) )?(?:the palette of )?{ONE}(?:'s (?:colou?r )?palette)?"
+               rf"| does {ONE} (?:use|have)| is {ONE} using| are used)?(?: the main colou?rs)?"),
     'duration': rf"how long (?:is {ONE}|does {ONE} (?:last|run)|{ONE} (?:lasts|runs))|how many seconds (?:long )?(?:is|are in) {ONE}|{WHAT} (?:the |its )?(?:length|duration)(?: (?:of |for |is )?{ONE})?",
     'channels': (rf"(?:is {ONE}|{ONE} is) (?:in )?{STEREO}|how many (?:audio )?channels (?:does {ONE} have|are (?:there )?in {ONE})"
                  rf"|mono or stereo|stereo or mono|does {ONE} have (?:one|1) channel or (?:two|2)|are there {STEREO} channels in {ONE}"
-                 rf"|are (?:the channels (?:on|in) {ONE}|{ONE}'s channels) {STEREO}|{WHAT} (?:the )?channels (?:on|in|of) {ONE}"),
+                 rf"|are (?:the channels (?:on|in) {ONE}|{ONE}'s channels) {STEREO}|{WHAT} (?:the )?channels (?:on|in|of) {ONE}"
+                 rf"|{WHAT} channels does {ONE} (?:use|have)"),
     'clip': (rf"(?:(?:does|did) {ONE} (?:clip|distort from clipping)|{ONE} clips)(?: anywhere| when it plays)?"
-             rf"|(?:is {ONE}|{ONE} is) (?:clipping|clipped|going to clip)|(?:is there|check for) (?:any )?clipping(?: (?:on|in) {ONE}| here)?"
+             rf"|(?:is {ONE}|{ONE} is) (?:clipping|clipped|going to clip)(?: anywhere)?|(?:is there|check for) (?:any )?clipping(?: (?:on|in) {ONE}| here)?"
              rf"|check {ONE} for clipping|does {ONE} have (?:any )?clipping"),
 }.items()}
 
@@ -125,8 +129,10 @@ def parse(said, window):
             return
     text = re.sub(r'\bartwork\b', 'image', text)
     text = re.sub(r'\b(this|that) one\b', r'\1', text).replace('visible area', 'visible content')
-    text = CONTEXT.sub(r'\1', text).removesuffix(' nothing else')
-    text = re.sub(rf'\bviewer (?={NOUN}\b)', '', text)
+    # Keep the kind of file when dropping a redundant noun or the viewer qualifier.
+    text = CONTEXT.sub(r'\1', COMPOUND.sub(r'\1', text)).removesuffix(' nothing else')
+    if name:
+        text = re.sub(rf'(?<= )(?:open|viewer) (?={NOUN}\b)', '', text)
     count = None
     if 'sheet' in text and (m := COUNTED.search(text)):
         count = 8 if m[2] == 'eight' else int(m[2])
