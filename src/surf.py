@@ -214,6 +214,8 @@ class Surf:
         what = re.sub(rf"^(?:the|a|an{'' if exact else '|some|any'}|where it says) ", "", m["w"]) if m else ""
         if not exact or exact[0] in ("text ", "word "):         # "the text formatting section" is a part of the page
             what = re.sub(r" (?:section|part|heading)$", "", what)
+        if not exact and not sure and text.startswith("scroll ") and what in ("topic", "section", "heading", "part", "paragraph"):
+            return None                         # no words saying which part; not a search for the word “section”
         if what and what not in EDGES and what not in reflex.IT and what.split()[-1] not in reflex.UNFINISHED and len(what.split()) <= 6 + bool(exact) and not re.match(r"(?:about|where|when|how|what|who|why)\b", what):
             return go("find", text=what, brief=True, **({} if sure else dict(loose=True)), **({"exact": True} if exact and " " in what else {}))
         return None

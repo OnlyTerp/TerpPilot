@@ -668,6 +668,13 @@ def conversational(s):
         check(text, reflex.plain(text) == text, reflex.plain(text))
 
 
+def guarded_controls(s):
+    # A destination is not permission to open a new homepage instead of going back.
+    for text in ("go back to Google", "go back to the YouTube page", "scroll to the topic", "look for updates"):
+        did, _, _ = say(s, text, key("Refresh the page."))
+        check(text, not did, STEP)
+
+
 def main():
     every = {k: v for k, v in quotes(documents()).items() if k not in QUOTES}
     known = json.loads(KNOWN.read_text("utf-8")) if KNOWN.is_file() else {}
@@ -683,6 +690,7 @@ def main():
               and any(m.get("status") == "fail" and m.get("text") == unavailable for m in saw), saw)
     destinations(s)
     conversational(s)
+    guarded_controls(s)
     came, thought = tries(s, every)
     web = sum(route == "web search" for route in came.values())
     print(f"      {len(every)} sentences in {time.time() - start:.1f} s: {len(came) - len(thought)} without the planner (including {web} direct to a web model), {len(thought)} for the planner")
