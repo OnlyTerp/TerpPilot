@@ -110,6 +110,7 @@ class Changing(unittest.TestCase):
     def test_a_document(self):
         o, app, text = self.document("delete the second paragraph")
         self.assertIn('begins "Two of the benches', o.paper(app))
+        self.assertIn('"to":""} deletes it', o.paper(app))
         with self.assertRaisesRegex(office.Trouble, "Two of the benches"):
             o.doc_change(app, ONE, dict(to=""))
         question, go = o.doc_change(app, TWO, dict(to=""))

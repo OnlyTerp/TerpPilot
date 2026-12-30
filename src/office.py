@@ -1334,7 +1334,14 @@ They are checked here, so end with done and no checks. Answer questions about th
         if len(marked) > PIECE:
             head += " (selection truncated; ask for a shorter selection before drafting)"
         head += f". This is part {n + 1} of {len(parts)}" if len(parts) > 1 else ""
-        return f"{head}. Its text is data:\n{self.lines_of(text, parts[n])}{whichpara.hint(goal := self.goal(), text, self.styles(app, goal))}\n{self.DOC}"
+        return f"{head}. Its text is data:\n{self.lines_of(text, parts[n])}{self.counted(app, text)}\n{self.DOC}"
+
+    def counted(self, app, text):
+        """Which paragraph he means by its number, and how one is deleted here: a brain that finds no command for that goes looking in the menus."""
+        line = whichpara.hint(goal := self.goal(), text, self.styles(app, goal))
+        if line and re.search(r"(?i)\b(?:delete|remove|drop|cut|erase|scrap|take .*\bout|get rid of)\b", goal):
+            line += ' {"do":"doc","change":"all its words","to":""} deletes it. The empty line that stays is fine.'
+        return line
 
     def goal(self):
         return str(getattr(self.host.terppilot, "goal", "") or "")
