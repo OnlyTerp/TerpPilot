@@ -6876,7 +6876,8 @@ class TerpPilot:
                 else:
                     now = "The window is as described before." + knobs.named(self.window, goal)
                 now = points() + "\n" + now
-                prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{now}"
+                doubt = getattr(talk, "doubt", lambda goal: "")(goal)
+                prompt = ("Now he said it. Goal: " if new else "The goal was misheard, and nothing was done for it yet. The goal is really: ") + f"{json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said if new else ''}{doubt and chr(10) + doubt}{now}"
                 if progress:
                     game = horizon.match(goal, self.window, talk, launch=not self.steps)
                     prompt += progress.remind(goal, game, deeds=self.deeds) if mode or game else ""

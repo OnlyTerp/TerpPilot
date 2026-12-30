@@ -219,7 +219,7 @@ class Past:
                 if self.recent(d, time.time(), later.get(d.job)):
                     later[d.job] = d
                 elif d.kind != "files":
-                    d.back = d.settle = d.was = None
+                    d.back = d.settle = d.was = d.now = None
                     d.waits = bool          # no longer
 
     def drop(self, deed):
@@ -646,7 +646,7 @@ def setting(host, kind, said, was, read, write, same=lambda a, b: a == b, now=No
         write(was)
         if not until(lambda: same(read(), was), 1):
             raise pc.Trouble("it did not change")
-    note(host, kind, said, back)
+    note(host, kind, said, back, now=now)
 
 
 def rings(host, timers, had, new, said):
