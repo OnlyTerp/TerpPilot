@@ -7269,6 +7269,11 @@ class TerpPilot:
                     return finish("unproven", gap[1])
             if kind in ("fail", "ask", "answer") and not trouble and local and calls == 1 and not re.search(r"\balready\b", str(ending.get("say"))) and not (self.steps or acted or self.told or game or mode or went or begun or source or self.drafts) and (done := self.after_all(goal, str(ending.get("say") or ""), start, desktop)):
                 return dict(done, calls=calls)
+            if (kind in ("fail", "ask", "think") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
+                    and (why := onejob.look_first(ending, self))):
+                self.warned.add("look first")
+                sent_on.append(len(self.steps))         # two ways without a step are enough, see cannot_here for the other
+                trouble, kind, fault = why, None, False
             if unclear and not trouble and not recovery.settled(ending):
                 was = recovery.active
                 if looking := recovery.advance(self, ending, bool(desktop)):
@@ -7280,11 +7285,6 @@ class TerpPilot:
                 looked_on = True                # once: what it says after that is the end
                 sent_on.append(len(self.steps))
                 trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
-            if (kind in ("fail", "ask", "think") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
-                    and (why := onejob.look_first(ending, self))):
-                self.warned.add("look first")
-                sent_on.append(len(self.steps))         # two ways without a step are enough, see cannot_here for the other
-                trouble, kind, fault = why, None, False
             if (kind in ("fail", "ask", "answer") and not trouble and local and calls < turns and "try first" not in self.warned and self.host and not (self.guest or game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
                     and (why := onejob.cannot_here(ending, self))):
                 self.warned.add("try first")
