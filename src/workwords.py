@@ -38,7 +38,7 @@ def play(editor, studio=False):
                 begin=BEGIN + r'|hit play|press play|run|play(?! ?test)|^(?:play ?test|test)(?= (?:my|the|this|a) )', target=subject,
                 omit=FRONT + r'|so i can (?:try it(?: out| all)?|test it|play (?:it|through it))|from (?:the )?(?:beginning|main entry point)|and play it|by playing it',
                 ignore=game + ' as into through out new standard normal covering',
-                reject=r'^(?:is|was|are|what|why|when|where|has|did)\b|^(?!.*\b(?:play(?:ing)?|playtest(?:ing)?|test(?:ing)?|run(?:ning)?|start|launch|execute|boot|preview|simulation)\b)'),
+                reject=r'^(?:is|was|are|what|why|when|where|has|did)\b|\bnew\b.*\bproject\b|\bwith me\b|^(?!.*\b(?:play(?:ing)?|playtest(?:ing)?|test(?:ing)?|run(?:ning)?|start|launch|execute|boot|preview|simulation)\b)'),
         Meaning(editor + ' stop', 'stop the playtest', 'stop playing', end=END, target=subject + r'|playing|running|the run|play',
                 omit=FRONT + r"|i(?:'m| am) (?:finished|done)(?: (?:testing|playing|playtesting))?(?: so)?|so i can (?:keep working|make changes|edit)|i started|" + WANT,
                 ignore=game + ' down ongoing going underway progress still out of make',
@@ -96,8 +96,10 @@ CODE_REVIEW = HERE + (" code editor local locally working pending uncommitted un
                       "high level concise simple and of do does to me without navigation only pc computer machine that's you can just know like see hear key main new")
 CODE_REVIEW += (" gist amount waiting version overview readout outline highlights shown reviewing under review touch touches contain them work editor's "
                 "session progress your loud aloud tab screen view out sitting")
-LOCAL = Meaning('local diff', 'summarize my changes', 'what changed', 'explain the diff',
-                diff=CHANGES, ask=REVIEW, omit=r'without opening anything else|keep it (?:short|brief)|' + NO_MOVE, ignore=CODE_REVIEW)
+# "What did I change?" is a question for the add-on git, which tells the files.
+LOCAL = Meaning('local diff', 'summarize my changes', 'what is different', 'explain the diff',
+                diff=CHANGES, ask=REVIEW, omit=r'without opening anything else|keep it (?:short|brief)|' + NO_MOVE, ignore=CODE_REVIEW,
+                reject=r'^(?:what (?:did i change|have i changed|has changed|changed)(?: here| so far)?|show me my changes)$')
 PULL = Meaning('pull diff', 'review this PR', 'summarize the changes in this PR', 'what changed in this pull request',
                pr=r"(?:pull request|pr|p r)(?:'s)?", ask=REVIEW, diff=CHANGES, omit=NO_MOVE,
                ignore=CODE_REVIEW + " github git hub open its introduces introduce makes being proposed by contains includes included brings doing")

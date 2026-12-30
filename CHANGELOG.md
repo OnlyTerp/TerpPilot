@@ -7,16 +7,22 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### New
 
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
-- **Say it your way.** Saving, closing a document, bringing a program back, copying the first code example and shortening its last text understand many more ways to say it. Try this: "Get OBS back up on my screen." or "Trim what you just wrote to two sentences."
+- **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
+- **Several coding agents from one list.** With Codex or OMP connected to the project in your editor, each task gets a local branch and folder of its own, after your yes. "What's left?" and "Who is waiting for me?" tell you more, and finished work is tested before it is joined on a new local branch. Nothing is pushed. Try this: "Fix the login bug, add dark mode and write tests for the shop, three agents."
 - **A sheet from your invoices.** Select PDFs or receipt pictures in File Explorer. Each row links to its file, and what is missing, there twice or does not add up is marked. Windows reads the pictures on your PC. Try this: "Put these invoices into a sheet." [What it checks](docs/APPS.md)
 - **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
 - **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
 - **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
 
+### Fixed
+
+- **Writing in VS Code.** The text of an open file is no longer taken for something that lies over it. What really lies over it still stops the change.
+
 ### Known gaps
 
 - Pointing at a list and the many new ways to say an order are English only.
 - The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
+- The list for several coding agents was tried with stand-ins, not yet with real accounts.
 - Reading invoices was tried with invented ones and simple layouts. Check scans before you use the numbers.
 - The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
 

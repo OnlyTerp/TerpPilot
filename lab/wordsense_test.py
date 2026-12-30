@@ -312,6 +312,10 @@ class Fast(unittest.TestCase):
                      'Delete overdue invoices', 'Pay the biggest balance', 'Show me the current month',
                      'Close this file without saving it', 'Close the program', 'Save as final.xlsx'):
             self.assertIsNone(daywords.classify('excel.exe', text), text)
+        # The add-on git answers the first ones; a new project, a game with him and a message of his are no playtest and no last answer.
+        for app, text in (('code.exe', 'What changed?'), ('code.exe', 'What did I change?'), ('code.exe', 'Show me my changes'),
+                          ('godot.exe', 'Start a new game project'), ('godot.exe', 'Play a game with me'), ('explorer.exe', 'Read my last message')):
+            self.assertIsNone(daywords.classify(app, text), text)
         for text in ('Undo the most recent change you made and delete the file', 'Copy the top code snippet and run it',
                      'Tell my agents to ship it', 'Mute the mic in OBS', 'Unmute my microphone', 'Minimize everything except this',
                      'Save my work to a new file', 'Please publish the current file', 'Push this document', 'Go ahead and merge',
