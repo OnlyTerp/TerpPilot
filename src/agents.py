@@ -4048,7 +4048,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         whole = ramble.addressed(order)         # the planner may have shortened it. All of it is only his to one agent when no other one is named
         if whole and len(names) == 1 and re.search(rf"\b(?:{CALLED[whole[0]]})\b", names[0].lower()):
             return whole[1]
-        return text if ramble.needs(text) and ramble.count(text) > .6 * ramble.count(order) else ""
+        some, his = spelled(text.casefold()), set(spelled(order.casefold()))         # what an add-on or a planner put together itself is in order already
+        return text if ramble.needs(text) and ramble.count(text) > .6 * ramble.count(order) and sum(w in his for w in some) > .6 * len(some) else ""
 
     def shown_first(self, step, prepare):
         """"Hey OMP, ..." and then half a minute of thinking aloud: it is put in order and he sees it before it goes, like every other one. None: it goes as he said it."""
