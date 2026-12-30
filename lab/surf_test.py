@@ -210,6 +210,11 @@ def phrases():
     for ask, pieces, expected in (
             ("find the words no on this page", ["Notes", "No"], [1]),
             ("find not on this page", ["Notable", "Not"], [1]),
+            ("scroll to trades", ["Traders", "Trade now", "Top traders", "Txns"], [3]),
+            ("scroll to trades", ["Transactions", "Recent trades"], [1]),
+            ("scroll to trades", ["Transactions", "Top traders"], [0]),
+            ("scroll to orders", ["Preorder", "Orderly", "My order"], [2]),
+            ("scroll to orders", ["Orderly"], []),
             ("find the phrase no refunds on this page", [("No", (300, 0, 330, 18)), ("Refunds", (0, 0, 90, 18))], []),
             ("find the phrase gift card on this page", [("Gift", a), ("cards", b)], [0]),
             ("find the phrase 5 metres on this page", ["2.5 metres"], []),
