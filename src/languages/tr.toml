@@ -731,7 +731,7 @@ blank = "boşluk"
 "Let the AI read even short requests while you speak, including words you take back?" = "Yapay zekâ sen konuşurken kısa istekleri de, geri aldığın sözlerle birlikte okusun mu?"
 
 [tr.cards]
-"Put a small game into a new folder and start it in your browser" = "Yeni bir klasöre küçük bir oyun koyup tarayıcında başlatmak"
+"Make a small game in a new folder and start it in your browser" = "Yeni bir klasöre küçük bir oyun koyup tarayıcında başlatmak"
 "It is ready-made. Nothing leaves this PC." = "Oyun zaten hazır. Bu bilgisayardan hiçbir şey çıkmaz."
 "Queue for {}: up to {} at once this session" = "{} için sıra: bu oturumda aynı anda en çok {}"
 "Stop agent {} in {}" = "{} numaralı aracıyı {} içinde durdur"

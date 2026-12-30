@@ -666,7 +666,7 @@ blank = "lucka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Ska AI:n läsa även korta önskemål medan du talar, också ord som du tar tillbaka?"
 
 [sv.cards]
-"Put a small game into a new folder and start it in your browser" = "Lägga ett litet spel i en ny mapp och starta det i webbläsaren"
+"Make a small game in a new folder and start it in your browser" = "Lägga ett litet spel i en ny mapp och starta det i webbläsaren"
 "It is ready-made. Nothing leaves this PC." = "Det är redan färdigt. Inget lämnar den här datorn."
 "Queue for {}: up to {} at once this session" = "Kö för {}: upp till {} samtidigt i den här sessionen"
 "Stop agent {} in {}" = "Stoppa agent {} i {}"

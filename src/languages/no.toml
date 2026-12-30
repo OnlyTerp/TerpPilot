@@ -673,7 +673,7 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
-"Put a small game into a new folder and start it in your browser" = "Legge et lite spill i en ny mappe og starte det i nettleseren"
+"Make a small game in a new folder and start it in your browser" = "Legge et lite spill i en ny mappe og starte det i nettleseren"
 "It is ready-made. Nothing leaves this PC." = "Det er allerede laget. Ingenting forlater denne PC-en."
 "Queue for {}: up to {} at once this session" = "Kø for {}: opptil {} samtidig i denne økten"
 "Stop agent {} in {}" = "Stopp agent {} i {}"

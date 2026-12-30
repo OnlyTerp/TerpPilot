@@ -708,7 +708,7 @@ blank = "medzera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI čítať aj krátke požiadavky, kým hovoríš, vrátane slov, ktoré vezmeš späť?"
 
 [sk.cards]
-"Put a small game into a new folder and start it in your browser" = "Dať malú hru do nového priečinka a spustiť ju v prehliadači"
+"Make a small game in a new folder and start it in your browser" = "Dať malú hru do nového priečinka a spustiť ju v prehliadači"
 "It is ready-made. Nothing leaves this PC." = "Je už hotová. Nič neopustí tento počítač."
 "Queue for {}: up to {} at once this session" = "Rad pre {}: v tejto relácii až {} naraz"
 "Stop agent {} in {}" = "Zastaviť agenta {} v {}"

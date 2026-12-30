@@ -680,7 +680,7 @@ blank = "chỗ trống"
 "Let the AI read even short requests while you speak, including words you take back?" = "Cho AI đọc cả những yêu cầu ngắn khi bạn đang nói, kể cả lời bạn rút lại?"
 
 [vi.cards]
-"Put a small game into a new folder and start it in your browser" = "Đặt một trò chơi nhỏ vào thư mục mới và mở nó trong trình duyệt"
+"Make a small game in a new folder and start it in your browser" = "Đặt một trò chơi nhỏ vào thư mục mới và mở nó trong trình duyệt"
 "It is ready-made. Nothing leaves this PC." = "Trò chơi đã làm sẵn. Không có gì rời khỏi máy tính này."
 "Queue for {}: up to {} at once this session" = "Hàng đợi cho {}: tối đa {} cùng lúc trong phiên này"
 "Stop agent {} in {}" = "Dừng tác nhân {} trong {}"

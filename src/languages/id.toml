@@ -685,7 +685,7 @@ blank = "titik-titik"
 "Let the AI read even short requests while you speak, including words you take back?" = "Biarkan AI membaca permintaan pendek juga saat kamu bicara, termasuk kata-kata yang kamu tarik kembali?"
 
 [id.cards]
-"Put a small game into a new folder and start it in your browser" = "Menaruh game kecil di folder baru dan menjalankannya di browser"
+"Make a small game in a new folder and start it in your browser" = "Menaruh game kecil di folder baru dan menjalankannya di browser"
 "It is ready-made. Nothing leaves this PC." = "Sudah jadi. Tidak ada yang keluar dari PC ini."
 "Queue for {}: up to {} at once this session" = "Antrean untuk {}: hingga {} sekaligus dalam sesi ini"
 "Stop agent {} in {}" = "Hentikan agen {} di {}"

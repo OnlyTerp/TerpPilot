@@ -176,6 +176,7 @@ class Projects:
         self.owner, self.host = owner, owner.host
         self.last = saved[0] if saved else None
         self.pending = self.preview = self.failure = None
+        self.front = self.shown = None  # the window with his page, and the browser of its own that it is in
         self.agreed = None             # the page and the model that he said yes to for changes
         self.starting = threading.Lock()
 
@@ -226,7 +227,7 @@ class Projects:
         if re.search(r'\bgodot\b', raw, re.I) and not godot:
             raise projectrun.missing('Godot')
         folder = self.free('small-game', SELF, stopped)
-        what = f'Put a small game into a new folder and start it in {"Godot" if godot else "your browser"}'
+        what = f'Make a small game in a new folder and start it in {"Godot" if godot else "your browser"}'
         if not self.host.approve(what, folder.name, many=[str(folder), *[godot] * bool(godot), tongue.card('It is ready-made. Nothing leaves this PC.')], literal_lines=True):
             return LEFT
         record = self.put(folder, ownpage.start(raw, bool(godot)), raw, stopped)
@@ -292,21 +293,52 @@ class Projects:
         return fault
 
     def open(self, preview):
-        from pilot import Stop
+        import system
         window, url = preview.window, ''
         if not window:
             url = f'http://127.0.0.1:{preview.port}/'
-            try:
-                window = self.host.desktop.go(url).at['window_id']
-            except (RuntimeError, Stop):
-                raise pc.Trouble(f'It is ready in {preview.plan.file.parent}, but I couldn’t open the browser.') from None
+            window = self.frame(url) or self.tab(preview, url)
+            self.front = window
+        native.u.IsWindow(window) and system.lift(window)
         if loop := self.host.addons.get('playtest'):
             preview.handoff(loop, window, url)
 
+    def frame(self, url):
+        """A window of its own for his page. In his browser each change would leave a dead tab, one that was never opened shows its welcome instead,
+        and a page that a model wrote has no business near his sign-ins. It reaches nothing but this preview."""
+        import playtest
+        import workers
+        if not (exe := playtest.browser()):
+            return None
+        home = Path(self.host.data) / 'preview'
+        home.mkdir(parents=True, exist_ok=True)
+        try:
+            self.shown = playtest.Running([exe, f'--app={url}', f'--user-data-dir={home / "browser"}', '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions',
+                                           '--disable-background-networking', '--disable-component-update', '--window-size=960,760', '--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1'],
+                                          str(home), home / 'browser.log', env=workers.plain_env())
+        except (OSError, pc.Trouble):
+            return None
+        until = time.monotonic() + 15
+        while time.monotonic() < until and self.shown.alive:
+            pids = self.shown.pids()
+            if found := next((h for h, pid, _ in native.titles() if pid in pids), None):
+                return found
+            time.sleep(.1)
+        self.shown.stop(kindly=0)
+        self.shown = None
+
+    def tab(self, preview, url):
+        from pilot import Stop
+        try:
+            return self.host.desktop.go(url).at['window_id']
+        except (RuntimeError, Stop):
+            raise pc.Trouble(f'It is ready in {preview.plan.file.parent}, but I couldn’t open the browser.') from None
+
     def mine(self, window):
         """Is the page in front the one that TerpPilot wrote and is showing?"""
-        return bool(self.last and self.last['app'] == SELF and self.preview and self.preview.server
-                    and str(getattr(window, 'url', '') or '').startswith(f'http://127.0.0.1:{self.preview.port}/'))
+        at = getattr(window, 'at', None) or {}
+        return bool(self.last and self.last['app'] == SELF and self.preview and self.preview.server and self.front and at.get('window_id') == self.front
+                    and (self.shown or str(getattr(window, 'url', '') or '').startswith(f'http://127.0.0.1:{self.preview.port}/')))
 
     def change(self, raw, stopped):
         record, to = self.last, self.mind()
@@ -563,6 +595,9 @@ class Projects:
         return f'“{project}” is running as a {plan.kind}' + (' beside Agents.' if together else ', but I couldn’t arrange both windows.')
 
     def close(self):
+        if self.shown:
+            self.shown.stop(kindly=.5)
+        self.front = self.shown = None
         if self.preview:
             self.preview.close()
             self.preview = None

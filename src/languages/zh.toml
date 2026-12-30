@@ -702,7 +702,7 @@ blank = "空格"
 "Let the AI read even short requests while you speak, including words you take back?" = "让 AI 在你说话时也读取简短的请求，包括你收回的话吗？"
 
 [zh.cards]
-"Put a small game into a new folder and start it in your browser" = "把一个小游戏放进新文件夹，并在浏览器中打开"
+"Make a small game in a new folder and start it in your browser" = "把一个小游戏放进新文件夹，并在浏览器中打开"
 "It is ready-made. Nothing leaves this PC." = "它是现成的。没有任何内容离开这台电脑。"
 "Queue for {}: up to {} at once this session" = "{} 的队列：本次会话最多同时 {} 个"
 "Stop agent {} in {}" = "停止代理 {}，在 {} 中"

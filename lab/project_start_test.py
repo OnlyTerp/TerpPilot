@@ -55,6 +55,7 @@ class Projects(unittest.TestCase):
         self.enterContext(patch.object(Path, 'home', return_value=self.home))
         self.enterContext(patch.object(agents.parts, 'stays', return_value=True))
         self.enterContext(patch.object(agents.native, 'locked', return_value=False))
+        self.enterContext(patch('playtest.browser', return_value=''))          # his page goes into the made-up browser of these tests
         self.enterContext(patch('agent_connect.hub.get_adapter', side_effect=AssertionError('a test may not reach a real agent')))
         self.writer = Writer('codex', [])
         self.h = Host(yes=True)
@@ -201,13 +202,16 @@ class Projects(unittest.TestCase):
         deeds = []
         self.enterContext(patch('undo.note', side_effect=lambda host, kind, said, back: deeds.append(back)))
         self.a.serve(self.request('make me a game about cats'))
-        front = SimpleNamespace(url=self.opened[-1])
+        front = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7))
         def say(raw, window):
             self.h.order = self.h.said = self.h.goal = raw
-            return host.Host.quick(self.h, agents.reflex.gist(raw), window)
+            cards, step = self.h.asked, host.Host.quick(self.h, agents.reflex.gist(raw), window)
+            self.h.asked = cards            # Host.quick keeps something of its own under that name
+            return step
         self.assertIsNone(say('make the cats faster', None))
         self.assertIsNone(say('make the window bigger', front))
         self.assertIsNone(say('turn it down a bit', front))
+        self.assertIsNone(say('make the cats faster', SimpleNamespace(url=front.url, at=dict(window_id=8))))
         self.h.yes = False
         self.assertEqual(projectstart.LEFT, self.a.team_request(say('make the cats faster', front), front))
         self.assertEqual(len(self.asked), 1)
@@ -215,7 +219,7 @@ class Projects(unittest.TestCase):
         self.a.team_request(say('make the cats faster', front), front)
         self.assertIn('Anthropic', self.h.asked[-1])
         self.assertIn('Faster', self.got()[0])
-        front, cards = SimpleNamespace(url=self.opened[-1]), len(self.h.asked)
+        front, cards = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7)), len(self.h.asked)
         with patch.object(projectcheck, 'inspect', return_value=projectcheck.Result(fault='the page threw a TypeError on line 3')):
             self.assertIn('as it was before', self.a.team_request(say('add a dog', front), front))
         self.assertEqual(len(self.h.asked), cards)

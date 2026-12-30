@@ -826,7 +826,7 @@ blank = "חסר"
 "Let the AI read even short requests while you speak, including words you take back?" = "לאפשר לבינה המלאכותית לקרוא גם בקשות קצרות בזמן הדיבור, כולל מילים שחזרת בך מהן?"
 
 [he.cards]
-"Put a small game into a new folder and start it in your browser" = "לשים משחק קטן בתיקייה חדשה ולהפעיל אותו בדפדפן"
+"Make a small game in a new folder and start it in your browser" = "לשים משחק קטן בתיקייה חדשה ולהפעיל אותו בדפדפן"
 "It is ready-made. Nothing leaves this PC." = "הוא כבר מוכן. שום דבר לא יוצא מהמחשב הזה."
 "Queue for {}: up to {} at once this session" = "תור עבור {}: עד {} בו-זמנית בהפעלה הזאת"
 "Stop agent {} in {}" = "לעצור את הסוכן {} ב-{}"

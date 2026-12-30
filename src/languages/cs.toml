@@ -691,7 +691,7 @@ blank = "mezera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI číst i krátké požadavky, zatímco mluvíš, včetně slov, která vezmeš zpět?"
 
 [cs.cards]
-"Put a small game into a new folder and start it in your browser" = "Dát malou hru do nové složky a spustit ji v prohlížeči"
+"Make a small game in a new folder and start it in your browser" = "Dát malou hru do nové složky a spustit ji v prohlížeči"
 "It is ready-made. Nothing leaves this PC." = "Je už hotová. Nic neopustí tento počítač."
 "Queue for {}: up to {} at once this session" = "Fronta pro {}: v této relaci až {} najednou"
 "Stop agent {} in {}" = "Zastavit agenta {} v {}"

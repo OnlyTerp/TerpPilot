@@ -690,7 +690,7 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
-"Put a small game into a new folder and start it in your browser" = "Laittaa pieni peli uuteen kansioon ja käynnistää se selaimessa"
+"Make a small game in a new folder and start it in your browser" = "Laittaa pieni peli uuteen kansioon ja käynnistää se selaimessa"
 "It is ready-made. Nothing leaves this PC." = "Se on valmis. Mitään ei lähde tältä koneelta."
 "Queue for {}: up to {} at once this session" = "Jono: {}, enintään {} yhtä aikaa tässä istunnossa"
 "Stop agent {} in {}" = "Pysäytä agentti {}, sovellus {}"
