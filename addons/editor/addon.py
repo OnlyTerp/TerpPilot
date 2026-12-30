@@ -32,6 +32,11 @@ bare = lambda x: re.sub(r"^[\w /]+: ", "", str(x)).strip().casefold()          #
 spoken = lambda keys: " and then ".join(re.sub(r"\b[a-z]\b|\bf\d+\b", lambda m: m[0].upper(), k.replace("+", " ")) for k in keys.split())
 
 
+class Task(str):
+    """Choosing a task in the editor is not proof that it succeeded."""
+    verdict = "editor", "unknown", 0
+
+
 class Addon:
     DO = {"editor"}
     WHOLE = True        # keep the spelling in userCount and lib/cart.js
@@ -149,7 +154,10 @@ class Addon:
         if act in ("line", "file", "symbol", "search", "rename", "command"):
             return getattr(self, "to_" + act)(ed, window, way, step)
         if act in ("debug", "go_on", "stop", "over", "into", "out"):
-            return self.program(ed, window, act, way)
+            note = Task(self.program(ed, window, act, way))
+            if act == "stop":
+                note.verdict = "editor", "stopped", 0
+            return note
         doubt = (act in HERE or act == "save_all") and not at and ed.shell and (ed.kind != "wpf" or PANEL.search(str(window.text or "")))
         if doubt and ed.kind != "page" and "ctrl+d" in way["keys"].split():       # TerpPilot asks about that key itself, outside of a page. One question is enough
             way = dict(way, careful=True)
@@ -526,4 +534,6 @@ class Addon:
         return f"Renamed to {to}. Control Z takes it back." if said()[0] > yes else f"I gave {ed.name} the new name {to}, but I cannot see whether it changed the code. Have a look. Control Z takes it back."
 
     def to_command(self, ed, window, way, step):
-        return f"Chose {self.run(ed, window, self.text(step))} from the list of commands in {ed.name}."
+        name = self.text(step)
+        said = f"Chose {self.run(ed, window, name)} from the list of commands in {ed.name}."
+        return Task(said) if re.search(r"(?i)\b(?:run|rerun|build|rebuild|compile|lint|tests?|type[ -]?check|check types|ci|checks|debug|terminate task)\b", name) else said

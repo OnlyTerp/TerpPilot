@@ -1114,6 +1114,13 @@ class Session:
         return bell.Bell(self.data, kind) if self.real else None
 
     def ring(self, what, late, t={}):
+        if wait := t.get("mail"):               # "if she has not answered by Thursday, remind me": his mail is looked at first
+            got = door.ask(self.host, "mailweb", "answered", wait, wait=8, other="", broke="", right=door.text)
+            if got == "yes":
+                self.log("note", text="a reminder was not needed: the answer is there")
+                return self.timers.quiet(t)
+            what = f"{wait['name']} has not answered yet" + (f': "{wait["subject"]}"' if wait["subject"] else "") if got in ("no", "other") else what
+            t = dict(t, what=what)
         self.rang = time.perf_counter()
         text = self.call_out(what, late, t)
         if text != (full := self.call_out(what, late, t, True)):
@@ -2269,6 +2276,16 @@ class Session:
             if self.piece[0] and (before is None or self.piece[1] <= before):
                 self.piece, self.owed = ("", 0.0), 0.0
 
+    def stops_held(self, before=None):
+        """A stop for a request that nothing is done for yet. The voice service passes it on a second later, stop and all, and then it must not be carried out."""
+        with self.lane:
+            text, ended = self.piece
+            self.discard_piece(before)
+            if text and not self.piece[0]:
+                self.no_head()
+                self.spend(text, ended)
+                self.handed, self.kept = words.clean(text), ""
+
     def previewing(self):
         head = getattr(self, "head", None)
         return bool(head and head.waits and head.preview)
@@ -2630,7 +2647,7 @@ class Session:
         if (not self.alone and not quoted and earlier and not rest and words.is_stop(text)
                 and not self.in_video(text, began, ended)):
             self.voice_app = None
-            self.discard_piece(began)
+            self.stops_held(began)
             return
         if words.is_goodbye(text):
             return self.log("far", text=text) if self.made_up(text) else self.goodbye(text)
@@ -4397,7 +4414,7 @@ class Session:
     def whole(self, text, ended, epoch):
         """A clear order, and nothing said since. The voice would pass it on a second from now; the hands start already."""
         with self.lane:
-            if (self.piece != (text, ended) or self.ears.talking or epoch != self.epoch or self.state != "live" or self.pending or self.active
+            if (self.piece != (text, ended) or self.ears.talking and not self.distant() or epoch != self.epoch or self.state != "live" or self.pending or self.active
                     or self.trying or self.claim or self.put_by or not self.jobs.empty() and not self.head or not self.owed or ended < self.covered or words.only_complaint(text)):
                 return                          # he went on, or the voice was faster
             if self.place(text)[1] is None:
@@ -5190,7 +5207,7 @@ class Session:
             return
         if (not self.alone and not preview and self.piece[0] and words.is_stop(text)
                 and not self.quoting(began) and not self.in_video(text) and not stale()):
-            self.discard_piece(began)
+            self.stops_held(began)
         if words.is_goodbye(text):
             return self.played(text) or self.goodbye(text)
         p = self.pending
@@ -5652,6 +5669,10 @@ class Session:
         if (self.mode == "hush" or reads) and not aside:    # it asks with the card alone, so a spoken yes counts from now on
             p["put"], p["unread"] = p["at"], True
         by = lent and lent["by"] or self.behind(who, own)
+        if p["job"] and (warning := getattr(self.terppilot, "run_warning", "")):
+            warning = tongue.say(warning)
+            p["question"] = question = f"{warning} {question}"
+            by = "\n".join(filter(None, (warning, by)))
         if p["job"] and (phone := self.from_phone()):          # he may be in the middle of something of his own, and would take it for that
             p["question"] = question = f"{tongue.say('This comes from your phone.')} {question}"
             by = "\n".join(filter(None, (tongue.say(f"Asked from the phone {phone}."), by)))
@@ -6151,7 +6172,7 @@ class Session:
                 if live and self.alone and not self.mode:
                     self.drop_speech()          # the ears may still be reading the first phrase
                 elif live and not self.alone:
-                    self.discard_piece()
+                    self.stops_held()
                 if door.ask(self.host, "captions", "on"):
                     return door.ask(self.host, "captions", "off")
                 if self.cancel_countdown(text) or self.forgets_note(text):
@@ -8231,12 +8252,37 @@ class Server:
     async def other(self, ws, role):
         """The drawing windows, the panel and the Electron program itself."""
         self.others[ws] = role
+        tasks = {}
+        room = getattr(self.session, "room", None) if role == "practice" else None
+        try:
+            if role == "practice":
+                return await self.practice(ws, room)
+            await self.window_messages(ws, role, tasks)
+        finally:                                # also a reset during the opening messages or cancellation while waiting for the next
+            self.others.pop(ws, None)
+            for task in tasks.values():
+                task.cancel()
+            if room and "practice" not in self.others.values():
+                asyncio.get_running_loop().run_in_executor(None, room.there, False)
+        if role == "shell":
+            p = self.program                    # main() starts another one only when this one is off the list
+            if isinstance(ws.exception(), asyncio.TimeoutError):       # it did not answer: the PC was waking up, or had no memory left. It comes back by itself, and if it is gone for good, main() sees that. Counted, as above
+                for _ in range(240):
+                    await asyncio.sleep(.25)
+                    if "shell" in self.others.values() or self.closed.is_set():
+                        return ws
+            for _ in range(12):                 # its end code comes a moment after its connection went
+                if not p or self.left or self.closed.is_set() or p.poll() is not None:
+                    break
+                await asyncio.sleep(.25)
+            if self.left or not p or not fell(p):           # one that crashed is brought back by main()
+                self.closed.set()
+        return ws
+
+    async def window_messages(self, ws, role, tasks):
         if role == "shell":
             await ws.send_json(dict(t="shell", do="capture", on=self.captured(), bar=self.broadcast))
-        if role == "practice":
-            return await self.practice(ws)
-        beats = asyncio.create_task(self.beat(ws)) if role == "shell" else None         # kept in a name, or it might be cleared away while it runs
-        hears = checking = None
+            tasks["beat"] = asyncio.create_task(self.beat(ws))
         links = None
         if role == "panel":
             try:
@@ -8244,7 +8290,7 @@ class Server:
             except (OSError, ValueError):
                 version = "unknown"        # a damaged version file must not keep anyone out of Settings
             await ws.send_json(dict(t="settings", **self.current_settings(), version=version, tongues=tongue.choices(), wrong=tongue.WRONG, connect=terppilot.connect()))
-            hears = asyncio.create_task(self.tell_ears(ws))
+            tasks["ears"] = asyncio.create_task(self.tell_ears(ws))
             for m in [*self.latest.values(), self.phone_state()]:
                 await ws.send_json(m)
         async for m in ws:
@@ -8263,8 +8309,8 @@ class Server:
                     self.session.stream_bar(d["on"])
                 continue
             if d["t"] == "check updates":
-                if role == "panel" and (checking is None or checking.done()):
-                    checking = asyncio.create_task(self.check_updates(ws))
+                if role == "panel" and ("check" not in tasks or tasks["check"].done()):
+                    tasks["check"] = asyncio.create_task(self.check_updates(ws))
                 continue
             if d["t"] == "agent link":
                 # Only this authenticated local panel sees the project list or a review token.
@@ -8329,30 +8375,12 @@ class Server:
                 self.push(t="shell", do="hide-overlay", screen=d.get("screen"))
             else:
                 self.asks(d)
-        p = self.program                        # by now, because main() starts another one only when this one is off the list
-        self.others.pop(ws, None)
-        beats and beats.cancel()
-        hears and hears.cancel()
-        checking and checking.cancel()
-        if role == "shell":
-            if isinstance(ws.exception(), asyncio.TimeoutError):       # it did not answer: the PC was waking up, or had no memory left. It comes back by itself, and if it is gone for good, main() sees that. Counted, as above
-                for _ in range(240):
-                    await asyncio.sleep(.25)
-                    if "shell" in self.others.values() or self.closed.is_set():
-                        return ws
-            for _ in range(12):                 # its end code comes a moment after its connection went
-                if not p or self.left or self.closed.is_set() or p.poll() is not None:
-                    break
-                await asyncio.sleep(.25)
-            if self.left or not p or not fell(p):           # one that crashed is brought back by main()
-                self.closed.set()
-        return ws
 
-    async def practice(self, ws):
+    async def practice(self, ws, room):
         """The practice window asks for its own things and for nothing else. Without it practice is over: his words may not go on vanishing in there."""
-        run, room = asyncio.get_running_loop().run_in_executor, getattr(self.session, "room", None)
+        run = asyncio.get_running_loop().run_in_executor
         if room:
-            run(None, room.there, True, self.keys.get("name", ""))
+            await run(None, room.there, True, self.keys.get("name", ""))
         async for m in ws:
             if m.type != WSMsgType.TEXT:
                 break
@@ -8360,9 +8388,6 @@ class Server:
                 d = json.loads(m.data)
                 if room and isinstance(d, dict):
                     run(None, room.clicked, d)
-        self.others.pop(ws, None)
-        if room and "practice" not in self.others.values():
-            run(None, room.there, False)
         return ws
 
     def trouble(self, d):

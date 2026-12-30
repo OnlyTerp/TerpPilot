@@ -47,7 +47,7 @@ MAY = dict(
     network=("use the internet", set()),
     sites=("use the internet, only the sites it names", {"fetch"}),         # which ones: may() below
     private=("keep what it finds out of TerpPilot's own logs", set()))
-ALWAYS = {"approve", "log", "data", "keep", "here", "name", "options"}
+ALWAYS = {"approve", "log", "data", "keep", "here", "name", "options", "diffread"}
 PLAIN = set("""__future__ abc array base64 bisect calendar collections colorsys contextlib copy dataclasses datetime decimal difflib enum fractions functools hashlib heapq html
     itertools json locale logging math numbers operator queue random re secrets statistics string struct textwrap threading time tomllib traceback typing unicodedata uuid zoneinfo numpy""".split())
 WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tarfile tempfile zipfile PIL".split(), "files"),
@@ -476,6 +476,22 @@ class Lent(fence.Closed):
             pc.keep(Path(at), str.encode(text, "utf-8") if isinstance(text, str) else bytes(text))
         except pc.Trouble as e:                 # a kind of error that an add-on can name
             raise RuntimeError(str(e)) from e
+
+    def diffread(self, files):
+        """Only the caller's text. No paths are resolved, and no object from either side crosses the fence."""
+        self._asks("diffread", "diffread")
+        if type(files) is not list:
+            raise Bad("host.diffread needs a list of changes")
+        # Snapshot both levels before checking. Do not pass a mutable add-on object to the reader.
+        changes = files[:129]
+        for i, item in enumerate(changes):
+            if type(item) is list:
+                item = tuple(item[:4])
+            if type(item) is not tuple or len(item) != 3 or any(type(x) is not str for x in item):
+                raise Bad("host.diffread needs plain text for the name, status and patch")
+            changes[i] = item
+        import diffread
+        return diffread.read(changes)
 
     def brain(self, kind="fast"):
         self._asks("brain", "brain")

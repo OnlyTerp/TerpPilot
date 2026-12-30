@@ -296,6 +296,15 @@ def build(name, make):
     return part
 
 
+class Run(str):
+    """A part's sentence and a separate result. No command, log text or proposed step becomes a result."""
+
+
+def verdict(result):
+    return (type(result) is tuple and len(result) == 3 and type(result[0]) is str and type(result[1]) is str
+            and type(result[2]) is int)
+
+
 class Left(str):
     """What a part still says after his no: it left the thing alone, so nothing may be built on that step."""
 
@@ -311,7 +320,13 @@ def serve(part, step, window):
     was, ASKING.yes = getattr(ASKING, "yes", None), None
     try:
         back = part.serve(step, window)
-        return Left(back or "") if ASKING.yes is False and (back is None or isinstance(back, str)) else back
+        if ASKING.yes is False and (back is None or isinstance(back, str)):
+            return Left(back or "")
+        if isinstance(back, str) and type(back) is not str and verdict(result := getattr(back, "verdict", None)):
+            note = Run(str.__str__(back))
+            note.verdict, note.pending = result, back if result[1] == "running" else None
+            return note
+        return back
     except Exception as e:
         e.refused = ASKING.yes is False
         raise

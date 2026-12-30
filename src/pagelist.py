@@ -19,6 +19,7 @@ from urllib.parse import parse_qsl, urljoin, urlsplit
 
 import page as pages
 import reflex
+import pointing
 import words
 from pc import Trouble
 from pilot import Unsure
@@ -1266,10 +1267,22 @@ class Pagelist:
             row = self.which(step, page)
         except (pages.comtypes.COMError, ValueError, StopIteration):
             raise Unsure("the page changed while I read it") from None
-        self.press(page, row, bool(step.get("shut")))
+        def recheck(click):
+            now = page.steady().rows.get(click["id"])
+            if click["id"] != row["id"] or pointing.check(self.host, step, page) != pointing.row_key(now):
+                raise Trouble("That result changed or is gone. Ask me for the list again.")
+            return now
+        self.press(page, row, bool(step.get("shut")), recheck if isinstance(step, pointing.Pick) else None)
 
     def which(self, step, page):
         self.named = False
+        if isinstance(step, pointing.Pick):
+            key = pointing.check(self.host, step, page)
+            rows = [r for r in every(page) if pointing.row_key(r) == key]
+            if len(rows) != 1:
+                raise Trouble("That result changed or is gone. Ask me for the list again.")
+            self.named = rows[0]["role"] == "Hyperlink" and bool(rows[0]["label"])
+            return rows[0]
         if step.get("shut"):
             return closes(page)
         if step.get("colour"):
@@ -1282,10 +1295,11 @@ class Pagelist:
             if not row:
                 raise Unsure("it has nothing of that name")
             return row
+        pointing.page(self.host, page, ((t.row, t.title) for t in g.things), g.things.index(hit))
         self.named = not g.alike and (not hit.row["label"] or letters(hit.row["label"]) == letters(hit.title))
         return hit.row
 
-    def press(self, page, row, closing=False):
+    def press(self, page, row, closing=False, recheck=None):
         """In view, still the same, and only what opens, closes, shows or plays something. All else, and all that would need his yes, is for the model, which knows what he asked for."""
         import surf
         me = self.host.terppilot
@@ -1300,7 +1314,7 @@ class Pagelist:
             raise Unsure("that moved")
         if not harmless(now, self.named, closing) or me.risk(dict(do="click", id=now["id"]), page):
             raise Unsure("that does more than show something")
-        me.act(dict(do="click", id=now["id"]), page)
+        me.act(dict(do="click", id=now["id"]), page, **({"before_press": recheck} if recheck else {}))
         self.outcome = f"Opened {words.shown(now['label'])[:80]}." if now["role"] == "Hyperlink" and now["label"] else f"Pressed {words.shown(now['label'])[:60]}." if now["label"] else "Pressed it."
 
     def around(self):

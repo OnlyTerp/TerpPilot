@@ -15,6 +15,7 @@ from ctypes import wintypes as w
 import page                                 # first: it decides how COM runs in this program
 import gaming
 import native
+import pointing
 import reflex
 import tongue
 import words
@@ -464,7 +465,7 @@ class Outline:
         if m := STEP.fullmatch(t):
             way = m["way"] or "previous"
             return go("move", way=way, kind=self.kind) if self.kind else go("more", back=way == "previous") if talk else None
-        if talk and talk.those and talk.what in ("heading", "link", "button", "table", "part") and (m := PICK.fullmatch(t) or BARE.fullmatch(t)) and int(m["n"] or 1):       # there is no number 0, and that is not the last one
+        if talk and talk.those and pointing.active(self.host, "headings") and talk.what in ("heading", "link", "button", "table", "part") and (m := PICK.fullmatch(t) or BARE.fullmatch(t)) and int(m["n"] or 1):       # there is no number 0, and that is not the last one
             of = re.search(r"\b(link|button|heading|part)\b", t)
             if not of or of[1] == talk.what:
                 got = m.groupdict()
@@ -495,7 +496,7 @@ class Outline:
         if getattr(self.host.terppilot, "guest", None) or act not in ("list", "more", "move", "go", "part", "section", "table", "row", "column", "where", "pick", "it"):
             raise RuntimeError("Only the user can ask for that.")
         if act not in ("pick", "it", "where") or step.get("verb") == "read":
-            self.host.private()                 # the page may be a letter to him
+            pointing.private(self.host, step)   # the page may be a letter to him
         self.mine = True
         try:
             tree = self.TREE(window)
@@ -512,6 +513,8 @@ class Outline:
         except page.comtypes.COMError:
             raise Trouble("the page is changing just now, say it again in a moment")
         self.when, self.last = time.time(), tree.hwnd
+        if act in ("list", "more") and self.talk and self.talk.what in ("heading", "link", "button", "table", "part") and self.talk.those:
+            pointing.show(self.host, "headings", (((x["kind"], x["id"]), x["name"]) for x in self.talk.those), window=window, seconds=FRESH)
         while len(self.places) > 20:
             self.places.pop(next(iter(self.places)))
         return out
@@ -748,6 +751,10 @@ class Outline:
             raise Trouble(f"the page changed since I read that out, say list the {t.what}s again")
         if n > len(t.those):
             return f"I read out only {len(t.those)}, so there is no number {n}."
+        if isinstance(step, pointing.Pick):
+            if pointing.check(self.host, step, tree.window) != (t.what, t.those[n-1]["id"]):
+                raise Trouble("That changed. Ask me for the list again.")
+            tree.pick = step
         return self.take(t.those[n - 1], step["verb"], tree, place)          # the last one is number 0
 
     def it(self, step, tree, place):
@@ -796,16 +803,20 @@ class Outline:
         state = lambda: (getattr(window, "url", ""), window.title, [(r["role"], r.get("label"), r.get("value"), r.get("selected"), r.get("focused")) for r in list(window.rows.values())[:300]], len(getattr(window, "labels", ())))
         before, title, had, said = state(), window.title, L.pressed, short(x["name"], 60)
 
+        pick = getattr(tree, "pick", None)
+        binding = pointing.row_key(window.rows[id]) if pick else None
         def recheck(step):
             # A refresh or highlight can outlive the control, even when another Open still occupies its slot.
             current = window.read().rows.get(step["id"])
+            pointing.check(self.host, pick, window)
             if (not current or current.get("enabled") is False or step["id"] != id
-                    or target(window, current) != x["target"]):
+                    or ("target" in x and target(window, current) != x["target"])
+                    or (pick and pointing.row_key(current) != binding)):
                 raise Trouble("that control changed since I read it out, ask me for the list again")
             return current
 
         try:
-            L.act(dict(do="click", id=id), window, **({"before_press": recheck} if "target" in x else {}))
+            L.act(dict(do="click", id=id), window, **({"before_press": recheck} if pick or "target" in x else {}))
         except PermissionError as e:
             raise No(str(e))
         except His as e:                        # the long way tells him what to do, and waits for him
@@ -833,7 +844,7 @@ class Outline:
     # ---- the end ----------------------------------------------------------
     def noted(self, goal, r):
         """Something else was done in between, so "the third one" is not one of these any more. Hearing it again is nothing else."""
-        if not self.mine and not any(s.get("do") == "narrate" for s in r.get("steps") or []):
+        if not self.mine and not pointing.answering(self.host, "headings") and not any(s.get("do") == "narrate" for s in r.get("steps") or []):
             self.forget_talk()
         self.mine = False
 

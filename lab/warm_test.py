@@ -162,6 +162,17 @@ def corrections():
     b.kill()
 
 
+def handed_on():
+    """The next question has begun before the thread of the old one hears that it was given up: Windows may well wake that one last."""
+    b = made("hooks"); b.ask("hello x1"); until(lambda: not b.late); old = asked(b, "old x60"); until(lambda: len(old.got) > 5)
+    with b.news:                                # the old one waits for this, so it cannot hear anything yet
+        n = b.number; b.drop(); had = len(old.got); new = asked(b, "new x60"); until(lambda: b.number > n)
+    until(lambda: old.end is not None, 1)
+    check("given up while the next one begins already: nothing more of it arrives", old.end is not None and len(old.got) <= had + 1 and b.number == n + 1, (old.end, had, len(old.got)))
+    until(lambda: len(new.got) > 5); b.drop(); until(lambda: new.end is not None, 1); got = len(new.got)
+    check("  and the next one can be given up as well", new.end is not None and got < 60, (new.end, got)); b.kill()
+
+
 def random_order():
     """Given up at any moment, or not at all. Whoever is asked next must know the same as if there were only one conversation."""
     import random
@@ -327,5 +338,5 @@ if __name__ == "__main__":
     elif "real" in sys.argv: real_one()
     elif "window" in sys.argv: in_chrome()
     else:
-        for part in (primed, right_after, corrections, random_order, others, last_moment, dictated, app): part()
+        for part in (primed, right_after, corrections, handed_on, random_order, others, last_moment, dictated, app): part()
     print(f"{len(failed)} failed: {failed}" if failed else "all good"); sys.stdout.flush(); shutil.rmtree(OUT, ignore_errors=True); os._exit(bool(failed))

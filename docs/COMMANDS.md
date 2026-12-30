@@ -259,6 +259,9 @@ More: [Routines and reminders](ROUTINES.md).
 - "Fill in this form, my name is Ada Lovelace and I live in Oslo." It fills in a copy of the PDF, tells you what is still empty, and never signs by itself.
 - "What did I miss in design?" "Who is waiting for me?" "Tell Ana I'm five minutes late." "Answer in the thread: the lighter one." With Slack, Discord or Microsoft Teams in front, or named: "Anything important in Slack?" Before it sends you see the person and the place, and what you had not read stays unread. "Thumbs up on that", "Mute this until tomorrow", "Mark that as unread" and "Set my status to lunch till one" need no yes.
 - "Find the email from Katrin about the deposit." "Write her that Friday works." In Thunderbird, or Gmail or Outlook in your browser. The answer is written and not sent. Then "shorter", "a bit warmer", and "send it", which asks first.
+- "Reply that it works and cc Tom." "Loop in Priya." "Reply to everyone except Omar." "Take Tom off." "Send Tom the invoice from Lena." "Forward this to Tom Reed." Before it sends you see everybody who gets it.
+- "Who is waiting for an answer from me?" "What needs me today, in order?" "Who hasn't answered me yet?" "If she hasn't answered by Thursday, remind me." With Thunderbird or Outlook open on this PC.
+- "Accept it." "Decline the meeting." "Propose Monday at 3 instead." With an invitation open.
 - "What needs an answer today?" "Save the attachment to my invoices folder." "Archive all of these." "Move the 3 o'clock to tomorrow and tell them." With your mail or calendar in front.
 - "What did I miss?" "Tell me when Sam writes." Switch on "Read my notifications" first.
 - "Check this before I send it." It underlines a wrong weekday, a total that does not add up, a missing attachment. It changes and sends nothing.
@@ -321,6 +324,7 @@ More: [Windows, files and clips](PC.md).
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).
 - "Make three short vertical clips of the best parts with small white subtitles."
 - With [Godot](GODOT.md) in front: "Run it." "Why did it crash?" "Add a camera to this." "Set the speed to 300." "Let me jump with W too." "Export it for Windows."
+- [Unity and Unreal](EDITORS.md) preview, not tried in real editors: "Install your editor helper." In Unity: "Create a cube named Crate." In Unreal: "Spawn a point light named Lamp."
 - With [OBS connected](GAMES.md#on-a-stream): "Switch to the BRB scene." "Mute my mic in OBS." "Clip that." "Am I live?" While it records: "Mark that: great fight."
 - "Read this page to me."
 - "Tell me when they say my name." It follows what your PC plays, a meeting for example, and shows on the bar that it does. "Play that again" repeats the last seconds.

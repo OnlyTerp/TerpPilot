@@ -83,6 +83,8 @@ def requests():
     check("done by hand, and the calendar file has it: nobody says that it is not there", "not in your calendar" not in r["say"] and "not saved" not in r["say"], r)
     r, p, b = run("send it", FIND + '\n{"do":"done","say":"It is sent."}', DONE); check("a mail that was only opened is not sent", r["status"] != "done", r)
     r, p, b = run("send it", '{"do":"mail","act":"send"}\n{"do":"done"}'); check("a mail that went out is", r["status"] == "done" and p.sent and "Sent to Maya" in r["say"], r)
+    r, p, b = run("send it", '{"do":"mail","act":"send"}\n{"do":"done","expect":[{"shows":"Sent to Maya Lind."}],"say":"Sent."}'); check("it went out and was read back: words that no window shows make no doubt of it", r["status"] == "done" and p.sent and "Sent to Maya" in r["say"], r)
+    r, p, b = run("send it", '{"do":"mail","act":"reply","text":"Yes"}\n{"do":"done","expect":[{"shows":"Sent to Maya Lind."}],"say":"It is sent."}', DONE); check("only written: that is not sent, whatever is claimed", r["status"] != "done" and not p.sent, r)
     r, p, b = run("move the 3 o'clock to tomorrow", FIND + "\n" + DONE, DONE); check("nor is a meeting moved by a look at a mail", r["status"] != "done" and "moved" in r["say"], r)
     r, p, b = run("find the last mail from Maya about lunch", FIND + "\n" + DONE); check("he only wanted to see the mail: done, at once", r["status"] == "done" and len(b.asked) == 1, r)
     r, p, b = run("what does Maya want", FIND, '{"do":"answer","say":"Maya asks for lunch on Friday."}'); check("a question is answered", r["status"] == "answer", r)
