@@ -145,7 +145,8 @@ def install(folder, previous, test):
         def inspect(value, *args, **kwargs):
             if not isinstance(value, int):
                 text = os.fsdecode(value)
-                if '..' in text or text.startswith('\\\\') or os.path.normcase(text).startswith(previous):
+                # Linux' realpath looks at each part of a path. That the tree has a data folder is no secret.
+                if ('..' in text or text.startswith('\\\\') or os.path.normcase(text).startswith(previous)) and normal(text) != data:
                     path(text)
             return func(value, *args, **kwargs)
         return inspect
