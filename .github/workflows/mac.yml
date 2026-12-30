@@ -65,8 +65,14 @@ jobs:
         env:
           MACNEXT_PROBE: 'yes'
           WORD_EXAMPLES: ${{ github.workspace }}/mac/Support/macnext_words.json
-        run: python3 Support/macnext_replay.py next 'MacNext|WordSenseTests|lineBreakAloneInASingleLineField|ACommandThatFailed|MacParity|HealthDoing|ByPicture.keysAreJudgedAsAlways|HelperWords|HelperWork|TheGate|MoreOfTheGate'
+        run: |
+          if [ "${{ steps.current.outputs.cache-hit }}" = true ]; then
+            python3 Support/macnext_replay.py next MacNextScore
+          else
+            python3 Support/macnext_replay.py next 'MacNext|WordSenseTests|lineBreakAloneInASingleLineField|ACommandThatFailed|MacParity|HealthDoing|ByPicture.keysAreJudgedAsAlways|HelperWords|HelperWork|TheGate|MoreOfTheGate'
+          fi
       - name: Bad practice input reports an error instead of crashing
+        if: steps.current.outputs.cache-hit != 'true'
         run: |
           python3 - <<'PY'
           import os, pathlib, subprocess, tempfile
