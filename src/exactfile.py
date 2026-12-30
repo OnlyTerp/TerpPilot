@@ -655,7 +655,7 @@ file: his own name and ending; without an ending the one of the program he named
         for m in files_kept.NAME.finditer(said):
             bits = m[1].split()                 # words of the sentence can stand before the name
             ways = [" ".join(bits[n:]) for n in range(len(bits))]
-            if files_kept.ending(ways[-1]) != files_kept.ending(base) or re.search(r"(?i)\b(?:like|such as|not|than)\W*$", said[:m.end() - len(ways[-1])]):
+            if files_kept.ending(ways[-1]) != files_kept.ending(base) or re.search(r"(?i)\b(?:like|such as|not|than)\W+(?:[\w'-]+ ){0,3}$", said[:m.end() - len(ways[-1])]):
                 continue
             if base.casefold() in map(str.casefold, ways) or any((folder / x).exists() for x in ways):
                 return
