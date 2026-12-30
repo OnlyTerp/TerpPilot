@@ -89,7 +89,7 @@ class Editor:
 IDEA = dict(idea="IntelliJ", pycharm="PyCharm", webstorm="WebStorm", phpstorm="PhpStorm", clion="CLion", goland="GoLand", rustrover="RustRover", datagrip="DataGrip", rubymine="RubyMine", dataspell="DataSpell", studio="Android Studio")
 APPS = {"code": Editor("VS Code", "page", CODE), "code - insiders": Editor("VS Code Insiders", "page", CODE), "vscodium": Editor("VSCodium", "page", CODE), "codium": Editor("VSCodium", "page", CODE),
         "windsurf": Editor("Windsurf", "page", CODE), "windsurf - next": Editor("Windsurf", "page", CODE), "cursor": Editor("Cursor", "page", CURSOR),
-        "antigravity": Editor("Antigravity", "page", CODE),
+        "antigravity ide": Editor("Antigravity IDE", "page", CODE),
         **{x + bits: Editor(name, "java", JETBRAINS) for x, name in IDEA.items() for bits in ("", "64")}, "rider": Editor("Rider", "java", RIDER), "rider64": Editor("Rider", "java", RIDER),
         "devenv": Editor("Visual Studio", "wpf", STUDIO), "sublime_text": Editor("Sublime Text", "sublime", SUBLIME, False), "notepad++": Editor("Notepad++", "npp", NOTEPAD, False)}
 

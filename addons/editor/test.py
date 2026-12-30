@@ -193,7 +193,8 @@ name = lambda app, title="": getattr(keys["which"](SimpleNamespace(app=app, titl
 check("editors by their program", [name(x) for x in ("Code.exe", "Cursor.exe", "Windsurf.exe", "VSCodium.exe", "idea64.exe", "pycharm64.exe", "rider64.exe", "devenv.exe", "sublime_text.exe", "notepad++.exe", "chrome.exe", "notepad.exe")] ==
       ["VS Code", "Cursor", "Windsurf", "VSCodium", "IntelliJ", "PyCharm", "Rider", "Visual Studio", "Sublime Text", "Notepad++", None, None])
 check("a title counts for nothing", name("", "\u25cf a.py - Visual Studio Code") is None and name("msedge.exe", "a.py - Visual Studio Code") is None)
-for app in ("Code.exe", "VSCodium.exe", "Cursor.exe", "Windsurf.exe", "Antigravity.exe"):
+check("Antigravity desktop is not the separate IDE", not a.quick("format", Code("Antigravity.exe")))
+for app in ("Code.exe", "VSCodium.exe", "Cursor.exe", "Windsurf.exe", "Antigravity IDE.exe"):
     w = use(Code(app))
     for said, expect in [
         ("Go to that function.", dict(act="definition")), ("show me where that one is defined", dict(act="definition")),
@@ -289,6 +290,7 @@ check("file: dot py", do(w, "file", what="main dot py") == "main.py is open." an
 check("file: words run together", do(w, "file", what="deploy script") == "deploy_script.py is open.")
 check("file: two of that name", "src" in (x := do(w, "file", what="util.py")) and "lib" in x and "Say which" in x and not w.box, x)
 check("file: with its folder", do(w, "file", what="lib/util.py") == "util.py is open.")
+check("file: wrong folder is no fallback", "finds no file" in do(w, "file", what="ops/main.py") and w.title.startswith("util.py"))
 check("file: none", "finds no file called nothing.py" in do(w, "file", what="nothing.py") and not w.box)
 for evil in (">Developer: Reload Window", "task rm", "@main", "?", "ext install evil.pack", ":9", "debug main", "%secret"):
     w = use(Code())
@@ -377,6 +379,8 @@ for act, label in (("accept", "Keep"), ("reject", "Undo")):
     check("only that edit, no claim on unchanged controls", "cannot" in do(w, act) and w.did == [label], w.did)
     w.more[80] = dict(role="Button", label=label)
     check("ambiguous edit left alone", "change" in do(w, act) and w.did == [label])
+    w.more = {77: dict(role="Button", label="Keep (all changes)"), 78: dict(role="Button", label="Undo (all changes)"), 79: dict(role="Button", label="1 of 2 changes")}
+    check("no bulk actions even in parentheses", "change" in do(w, act) and w.did == [label])
 w = use(Code(fkeys=True))
 w.pressed = lambda k: setattr(w, "extra", "Found 5 references in 2 files")
 check("reports new reference count", "5 references in 2 files" in do(w, "references"))

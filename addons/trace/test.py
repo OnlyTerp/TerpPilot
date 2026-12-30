@@ -168,7 +168,7 @@ ok("nothing that reader.py takes", not twice, twice)
 said_ = term("$ git log --oneline\n1a2b3c4 fix error in cart\n9f8e7d6 handle TypeError in the form\n$ ")
 ok("quick leaves the word error in a commit message", a.quick("what went wrong", said_) is None and a.quick("what went wrong", page("fix error in cart")) is None)
 ok("quick in an editor", a.quick("what went wrong", page(bug.text)) == dict(do="trace", act="explain") and a.quick("what went wrong", page("all good")) is None)
-for w in (bug, page(bug.text, "Antigravity.exe"), page(bug.text, "Code.exe")):
+for w in (bug, page(bug.text, "Antigravity IDE.exe"), page(bug.text, "Code.exe")):
     ok("explicit terminal error", a.quick("explain this terminal error", w) == dict(do="trace", act="explain"))
 ok("a browser is no terminal", not a.quick("explain this terminal error", page(bug.text, "chrome.exe")))
 LEFT = """what is this error|what's the error|what does the error say|explain the exception|explain this crash|explain this error|what does this error mean|how do i fix this error|what does this error say|take me home|take me to school|go to line 40|go to line forty|go to the end|go to the top|open the file|which line is longer|what went wrong with my order|what went wrong in the second world war|why did he stop

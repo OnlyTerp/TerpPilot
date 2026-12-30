@@ -176,17 +176,22 @@ class Addon:
             window.read()
             return [int(m[2]) for r in self.rows(window) if r["role"] in ("Button", "Text") and (m := CHANGE.fullmatch(str(r.get("label") or "")))]
         before = counts()
-        for keep, undo in (("Keep Change", "Undo Change"), ("Accept Change", "Reject Change"), ("Keep", "Undo")):
-            if keep == "Keep" and len(before) != 1:
-                continue
-            yes, no = self.button(window, keep), self.button(window, undo)
-            if yes and no:
-                hit = yes if act == "accept" else no
-                self.host.step(dict(do="click", id=hit["id"], careful=True), window)
-                if len(before) == 1 and self.until(lambda: counts() == [before[0] - 1], .7):
-                    return f"Clicked {hit['label']}. {before[0] - 1} changes left."
-                return f"Clicked {hit['label']}, but I cannot verify the change."
-        raise RuntimeError("I cannot see one pair of buttons for this change. Show the edit in the file first")
+        buttons = collections.defaultdict(list)
+        for row in self.rows(window):
+            if row["role"] == "Button" and row.get("enabled") is not False:
+                label = re.sub(r" \((?:(?:Ctrl|Alt|Shift)\+)+\w+\)$", "", str(row.get("label") or ""), flags=re.I)
+                buttons[label.casefold()].append(row)
+        pairs = [("keep change", "undo change"), ("accept change", "reject change")]
+        if len(before) == 1:
+            pairs.append(("keep", "undo"))
+        choices = [buttons[keep if act == "accept" else undo][0] for keep, undo in pairs if len(buttons[keep]) == len(buttons[undo]) == 1]
+        if len(choices) != 1 or len(before) > 1:
+            raise RuntimeError("I cannot see one pair of buttons for this change. Show the edit in the file first")
+        hit = choices[0]
+        self.host.step(dict(do="click", id=hit["id"], careful=True), window)
+        if before and self.until(lambda: counts() == [before[0] - 1], .7):
+            return f"Clicked {hit['label']}. {before[0] - 1} changes left."
+        return f"Clicked {hit['label']}, but I cannot verify the change."
 
     def ask(self, window, what):
         """His yes, for this window as it is now."""

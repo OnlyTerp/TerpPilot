@@ -529,7 +529,7 @@ class Addon:
 # What is certain without a model. "Open port 3000" can also mean the firewall.
 def here(window):
     """Only a project title in an editor or an actual path in a prompt."""
-    if bare(getattr(window, "app", "")) in ("code", "code - insiders", "cursor", "windsurf", "vscodium", "antigravity"):
+    if bare(getattr(window, "app", "")) in ("code", "code - insiders", "cursor", "windsurf", "vscodium", "antigravity ide"):
         parts = re.split(r" [-\u2013\u2014] ", str(window.title or ""))
         if len(parts) >= 3:
             return parts[-2].strip().casefold()

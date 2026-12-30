@@ -23,7 +23,7 @@ OPEN = re.compile(rf"(?:take me|bring me|go|jump|get me|navigate|scroll) (?:righ
                   rf"open (?:the file|the line|it) (?:where it|that|at the line where it) (?:crashed|failed|broke)|show me (?:the line that crashed|where it (?:crashed|failed|broke))(?: in (?:the|my) (?:editor|code))?")
 THERE = re.compile(r"(?:take me|bring me|go|jump|get me) (?:right |straight )?(?:to (?:it|that|that line|that file|the line|the file|that place)|there)|open (?:that|the) (?:file|line)|open (?:it|that) (?:in|at) (?:my|the) (?:editor|code|line)|show me (?:that|the) line")
 SIGNS = re.compile(r"Traceback \(|\b[A-Za-z]*(?:Error|Exception)\b|\berror\b|\bERR!|\bfatal\b|\bpanick?(?:ed)?\b|^CONFLICT |not recognized|not found|denied|[Ss]egmentation|Unresolved|refused|Unable to connect|FAILED|--- FAIL", re.M)
-PROGRAMS = re.compile(r"(?i)\b(?:code|cursor|windsurf|antigravity|vscodium|devenv|idea|pycharm|webstorm|rider|clion|goland|studio64|zed|sublime|notepad\+\+|(?:windows)?terminal|powershell|pwsh|cmd|conhost|alacritty|wezterm|mintty|putty|warp|tabby)(?![a-z])")
+PROGRAMS = re.compile(r"(?i)\b(?:code|cursor|windsurf|antigravity ide|vscodium|devenv|idea|pycharm|webstorm|rider|clion|goland|studio64|zed|sublime|notepad\+\+|(?:windows)?terminal|powershell|pwsh|cmd|conhost|alacritty|wezterm|mintty|putty|warp|tabby)(?![a-z])")
 FRESH = 600                             # so long "take me to it" means the error that was told last
 
 
