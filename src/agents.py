@@ -252,7 +252,7 @@ def spelled(text, signs=False):
     return "".join(c if i in kept or unicodedata.category(c)[0] in "LMN" else " " for i, c in enumerate(text)).split()
 
 
-def spoken_title(name):
+def spoken_title(name, *, framed=True):
     """The app and title of a spoken reply request. Only remove words framing the title."""
     text = " ".join(spelled(name, True))
     title, app = Agents.title_place(text, CALLED)
@@ -268,10 +268,11 @@ def spoken_title(name):
                 if title in ("actually", "already", "really", "exactly", "finally"):
                     title = ""
                 break
-    if re.search(rf"(?:^| ){CHAT}$", title):
-        title = re.sub(rf"(?:^| ){CHAT}$", "", title)
-    else:
-        title = re.sub(rf"^{CHAT} (?:called |named |about (?:the )?)?", "", title)
+    if framed:
+        if re.search(rf"(?:^| ){CHAT}$", title):
+            title = re.sub(rf"(?:^| ){CHAT}$", "", title)
+        else:
+            title = re.sub(rf"^{CHAT} (?:called |named |about (?:the )?)?", "", title)
     return app, title or None
 
 
@@ -2432,8 +2433,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if not prior or self.lately() != prior or not (row := self.still_open(prior, allow_closed=kind not in ("tell", "nudge"))):
                 raise pc.Trouble("Which agent do you mean?")
         else:
-            title = re.sub(r" (?:agent|session)$", "", name.lower())
-            app, title = spoken_title(title)
+            # The outer "agent"/"session" or choice's "one" is the only
+            # framing noun. "Build One" and "Build" are different chats.
+            title = name if step.kind == "choice" else re.sub(r" (?:agent|session)$", "", name, flags=re.I)
+            app, title = spoken_title(title, framed=False)
             if not title or app and app not in self.hub.apps:
                 raise pc.Trouble("Say the agent's full title.")
             got = self.look(only=[app] if app else None, exhaustive=True)

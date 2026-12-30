@@ -1047,6 +1047,15 @@ def team_requests():
             assert app.sent[0][:2] == ("api", "Run only the tests. Don't push or make other changes.")
             app.sent.clear()
             h.asked.clear()
+            app.rows = [("b", "Build", WORKING, 1, "busy"), ("b1", "Build One", WORKING, 1, "busy"),
+                        ("b2", "Build Agent Two", WORKING, 1, "busy"), ("it", "IT Support", WORKING, 1, "busy")]
+            say("Tell the Build One agent to check tests.")
+            say("Tell the Build Agent Two agent to check CI.")
+            say("Tell IT Support agent to check the VPN.")
+            assert [i for i, *_ in app.sent] == ["b1", "b2", "it"], app.sent
+            app.sent.clear()
+            h.asked.clear()
+            app.rows = [a1, a2, ask]
             report = say("Tell the login agent to check tests.")
             assert "Login API" in report and "Login UI" in report and not app.sent and not h.asked
             say("The login UI one.")
