@@ -58,33 +58,39 @@ def notepad():
 
 class Chrome:
     """He leaves this window right before letter number `leaves`. From then on it gives letters to no box, until it is told that it is in front."""
-    def __init__(self, leaves, back=None, same=False): self.same, self.leaves, self.back, self.text, self.front, self.told, self.n, self.said = same, leaves, back, "", True, False, 0, []
+    def __init__(self, leaves, back=None, same=False, key=None, tab=None, tells=True):
+        self.leaves, self.back, self.same, self.key, self.tab, self.tells = leaves, back, same, key, tab, tells; self.text, self.astray, self.front, self.told, self.n, self.said, self.heard = "", "", True, False, 0, [], 8
     def SendMessageTimeoutW(self, h, message, x, *_):
         if message == 6: self.told = bool(x); self.said.append(x)
         if message == 0x102:
             if self.n == self.leaves: self.front = self.told = False
             if self.n == self.back: self.front = True
+            if self.away(): self.astray += chr(x)
+            elif self.front or self.told: self.text += chr(x)
             self.n += 1
-            if self.front or self.told: self.text += chr(x)
         return 1
+    def away(self): return self.tab is not None and self.n >= self.tab
     def SendNotifyMessageW(self, h, message, x, *_): self.said.append(x)
-    GetAsyncKeyState = staticmethod(lambda k: 0)
+    def GetAsyncKeyState(self, k): return 1 if k == 0x54 and self.key is not None and self.n == self.key and self.heard < 10 else 0
+    def GetLastInputInfo(self, info):
+        info[1] = 8 if self.key is None or self.n < self.key else 9; self.heard = info[1] + (self.heard >= 9); return 1
+    GetCursorPos = staticmethod(lambda p: 1)
     GetForegroundWindow = lambda s: 5 if s.front else 9 if s.same else 8
     GetWindowThreadProcessId = staticmethod(lambda h, p: 1 if getattr(h, "value", h) in (5, 9) else 2)
 
 
-def browser(leaves, text="the lamp keeper wrote letters to the harbor", box=True, back=None, touched=None, gone=False, same=False):
-    c = Chrome(leaves, back, same)
+def browser(leaves=-1, text="the lamp keeper wrote letters to the harbor", box=True, **more):
+    c, proven = Chrome(leaves, **more), []
     whole = types.SimpleNamespace(DocumentRange=types.SimpleNamespace(GetText=lambda n: c.text)); el = types.SimpleNamespace(GetCurrentPropertyValue=lambda p: c.text, GetCurrentPattern=lambda p: types.SimpleNamespace(QueryInterface=lambda i: whole))
     class Tab(page.Page):
         fox = False
         def __init__(self): self.at = dict(window_id=5)
-        stir = lambda s: None; aimed = lambda s: None; hears = lambda s, *a: True; in_front = lambda s: c.front; gone_from = lambda s, b: gone; had_stop = lambda s: False
+        stir = lambda s: None; aimed = lambda s: None; hears = lambda s, *a: True; in_front = lambda s: c.front; had_stop = lambda s: False
         held = lambda s, *a, **k: contextlib.nullcontext(True)
+        def elsewhere_now(s, front): proven.append(c.n); return "You went to another tab" if c.away() else ""
     t = Tab(); why = ""
-    with patch.object(page, "u", c), patch.object(page.time, "sleep", lambda s: None), patch.object(page.letgo, "pause", lambda s: None):
+    with patch.object(page, "u", c), patch.object(page.time, "sleep", lambda s: None), patch.object(page.letgo, "pause", lambda s: None), patch.object(page.native, "title", lambda h: "New Tab" if c.tells and c.away() else "Pad"):
         try:
-            t.touched = touched
             with t.goes_on(dict(el=el) if box else None) if hasattr(t, "goes_on") else contextlib.nullcontext(): t.chars(text)
         except page.Stop as e: why = str(e)
     return c, text, why
@@ -94,12 +100,22 @@ def chrome():
     for n in (0, 1, 15, 22, 42):
         c, text, _ = browser(n); check(f"he goes to another window at letter {n}: all of it arrives, each letter once", c.text, text)
     c, text, _ = browser(12); check("the window is told that it is in front once, and that it is not when the text is there", c.said, [1, 0])
-    c, text, _ = browser(-1); check("he stays: nothing is told", (c.text, c.said), (text, []))
+    c, text, _ = browser(); check("he stays: nothing is told", (c.text, c.said), (text, []))
     c, text, _ = browser(9, back=20); check("he comes back: the window is left alone after that", (c.text, c.said), (text, [1]))
     c, text, why = browser(9, same=True); check("he goes to another window of the same browser, which has the same keyboard: it stops there and says so, and his letters stay his", ("another window of this browser" in why, c.text, c.said), (True, text[:9], []))
-    marks = iter([1, 1, 1, 2] + [2] * 99); c, text, why = browser(-1, touched=lambda: next(marks), gone=True)
-    check("he goes to another box or tab of that window: it stops there and says so", ("another box or tab" in why, len(c.text) < 5), (True, True))
-    marks = iter([1, 1, 1, 2] + [2] * 99); c, text, why = browser(-1, touched=lambda: next(marks)); check("he only scrolls in it: it goes on", (c.text, why), (text, ""))
+    long_ = "a lamp by the sea " * 180
+    c, text, why = browser(text=long_, tab=1546); check("another tab comes up, whoever opened it: not one letter lands there, and he hears how far it came", (c.astray, len(c.text), why), ("", 1546, "You went to another tab, so I stopped typing. About 1,500 letters are in the box."))
+    c, text, why = browser(text=long_, tab=1546, key=1546, tells=False); check("he presses a key that moves the cursor: it waits for that before the next letter", (c.astray, len(c.text)), ("", 1546))
+    c, text, why = browser(text=long_, tab=1546, tells=False); check("nothing tells of it at all: it is seen at the next piece", (len(c.astray) <= 8, len(c.text), "so I stopped typing" in why), (True, 1546, True))
+    c, text, why = browser(key=9); check("he presses a key, and the cursor stays: it goes on", (c.text, why), (text, ""))
+    said = lambda n, there="x" * 40: str(page.Left("The page changed", "x" * n, there)); check("what he hears of a few letters, of one, of none, and when the box is gone", (said(37), said(1), said(0), said(2230, None), said(37, "")),
+        ("The page changed, so I stopped typing. 37 letters are in the box.", "The page changed, so I stopped typing. 1 letter is in the box.", "The page changed, so I stopped typing. I had not typed anything yet.",
+         "The page changed, so I stopped typing. About 2,200 letters had been typed, and the box is gone.", "The page changed, so I stopped typing. 37 letters had been typed, and the box is gone."))
+    def write(text, many): raise page.Left("You went to another tab", "x" * 3104, "x" * 3104)
+    L = types.SimpleNamespace(check=lambda: None); W = types.SimpleNamespace(value_of=lambda r: "", lines=lambda r: True, write=write)
+    try: got = pilot.TerpPilot.on_page(L, dict(do="type", text="x"), W, dict(role="Edit", is_password=False))
+    except pilot.small.Left as e: got = str(e)
+    check("the request ends with that, and the brain is not asked what to say", got, "You went to another tab, so I stopped typing. About 3,100 letters are in the box.")
 
 
 notepad(); chrome()
