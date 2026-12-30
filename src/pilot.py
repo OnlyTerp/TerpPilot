@@ -1070,7 +1070,8 @@ def checkbox_snapshot(window, index, planned, pressed, previous):
             if not item["el"]:
                 return
         if i == pressed and (i != index or pending == (window.snapshot, i)) and r["role"] == "CheckBox" and type(r.get("selected")) is bool:
-            item["selected"] = not r["selected"]
+            was = getattr(window, "ticked", ())         # a page may have been read again since the press: then its row shows the new state already
+            item["selected"] = not (was[1] if was and was[0] == i and type(was[1]) is bool else r["selected"])
             if r.get("value") == str(r["selected"]):
                 item["value"] = str(item["selected"])  # some lists expose both representations
         if i in radio:
@@ -3527,6 +3528,8 @@ class TerpPilot:
             self.switches.chosen(window, step["path"], had)
             press.switches = self.switches
         window.old = do not in ("set", "scroll")
+        if do == "click" and row and row.get("role") == "CheckBox":
+            window.ticked = step["id"], row.get("selected")         # as it was before
         if (do == "click" and isinstance(window, Window) and not page and row
                 and row.get("role") in ("CheckBox", "RadioButton")):
             window.pending_press = window.snapshot, step["id"]
@@ -4775,6 +4778,8 @@ class TerpPilot:
                 if hit := self.reply_link(goal, reply):
                     return self.reflex(goal, start, desktop, sure=hit)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
+            if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "agents", "whole", goal):
+                pieces = [goal]                 # "who finished and what changed?"
             if len(pieces) > 1 and any(when.asked(x) or reflex.clock(x) for x in (reflex.plain(tongue.en(p)) for p in pieces[:-1])):
                 return None                     # "wake me at seven and play music": the music is for seven, too. "Ein Timer auf 1 Stunde und 30 Minuten" is one timer
             if quick and len(pieces) > 1:
