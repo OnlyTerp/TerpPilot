@@ -414,6 +414,12 @@ def rows_of(found, known, web):
     return out
 
 
+def main_part(doc):
+    """A single main landmark, not the first of several competing regions."""
+    found = doc.FindAll(4, client().CreatePropertyCondition(30157, 80002))
+    return found.GetElement(0) if found.Length == 1 else None
+
+
 def ask_ahead(doc):
     """Where single words stand, and which of them are in view, Firefox only begins to note when it is asked for the first time, and gives no answer then."""
     try:

@@ -4233,7 +4233,7 @@ class TerpPilot:
                     page, steps = self.window, done.get("steps") or ()
                     last = steps[-1] if steps else {}
                     scroll = last.get("do") == "scroll" and last.get("way") in ("down", "up") and last.get("id") is None
-                    read = (not steps or last.get("do") in ("look", "results", "read")) and re.search(
+                    read = last.get("do") == "page" or (not steps or last.get("do") in ("look", "results", "read")) and re.search(
                         r"(?i)\b(?:read|summari[sz]e|on (?:this|the) page|this (?:page|article|site))\b", self.goal)
                     if (done.get("status") in ("done", "answer") and not self.guest and (scroll or read)
                             and getattr(page, "url", "") and hasattr(page, "which") and (doc := page.which())):

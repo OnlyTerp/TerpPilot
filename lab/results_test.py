@@ -294,7 +294,7 @@ def opening():
             if self.goes: self.url = r["value"]
     risk, yes = [None], [True]
     me = types.SimpleNamespace(check=lambda: None, risk=lambda step, w: risk[0]); host = types.SimpleNamespace(terppilot=me, approve=lambda what: asked.append(what) or yes[0])
-    old = R.every, R.surf.seen, page.box_of; R.every, R.surf.seen = lambda p: all_, lambda p, r: (0, 0, 9, 9)
+    old = R.every, R.surf.seen, page.box_of; R.every, R.surf.seen = lambda p: (all_, False), lambda p, r: (0, 0, 9, 9)
     try:
         r, g = R.Results(host), Fake(); step = r.quick("open the cheapest one", g)
         check("it opens the cheapest one", r.serve(step, g) is None and "/dp/B01011" in g.url and len(pressed) == 1 and not asked, pressed); check("and says which", r.told(step).startswith("Opened Pennant Kettle Descaler"), r.told(step))
@@ -334,6 +334,15 @@ def pages_too():
         for name, said, want in (("shop", "what's the cheapest one", "Descaler"), ("list", "cheapest one with free shipping", "Damenrad"), ("stays", "best rated under 150", "Loft"), ("flights", "cheapest one that is nonstop", "$198"), ("jobs", "read me the first four", "Garden designer")):
             g = s.show(f"results-{name}.html"); t = clock(); got = r.serve(r.quick(said, g), g); check(f"{name}: {said}", want in got, got); print(f"     {1000 * (clock() - t):.0f} ms")
         g = s.show("results-shop.html"); step = r.quick("open the cheapest one", g); r.serve(step, g); check("one below the edge is scrolled to and opened", s.did == ["open 11"] and not asked, s.did)
+        g = s.show("results-shop.html?second")
+        got = r.serve(dict(do="results", act="best", by="dear"), g)
+        check("the larger list beside the main one does not compete", "Trivet" in got and "Kettle" not in got, got)
+        import reader
+        text = reader.Read(text="Kettle", near="Kettle")
+        reader.Reader.ranked(text, g, "Which has the most reviews in the sidebar?")
+        check("a question about the sidebar can still see it", text.text == "Kettle")
+        reader.Reader.ranked(text, g, "Which has the most reviews on this page?")
+        check("the reader uses the same list, even for what is nearby", "Trivet" in text.text and "Kettle" not in text.text + text.near, text.text[:120])
     finally: s.tab.close(); lab.lc.stop(); h.close()
 
 
