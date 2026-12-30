@@ -1692,7 +1692,7 @@ def find(text, page, look=None, desktop=None):
             return Reflex("pace", "slower", "slower") if "slow" in said else Reflex("pace", "faster", "faster") if re.search(r"\b(?:fast|quick)", said) else Reflex("roll", (None, None), "until you say stop")
         return Reflex("roll", (way, "slower" if "slow" in said else "faster" if re.search(r"\b(?:fast|quick)", said) else None), "until you say stop")
     over = lambda label: re.search(r"(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bSt)(?<!\bJr)(?<!\bProf)(?<!\b\w)[.!?]\s+\w", label)        # "for the pasta. Liam, stop that": the next sentence is not what it is for
-    timed = pointed(text, said)
+    timed = when.worded(pointed(text, said))
     if step := when.asked(timed):               # "wake me at half past six", "remind me every day at nine to ..."
         if "for" in step:
             step["for"] = (re.search(r"\W+".join(map(re.escape, step["for"].split())), text, re.I) or [step["for"]])[0]

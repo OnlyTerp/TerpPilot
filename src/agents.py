@@ -83,7 +83,7 @@ STATUS = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:what (?:are|re) (?:all )?(?
                     r"(?:do|does) any(?:one)?(?: of)? my agents need me|(?:which|what) agents? (?:are|is|needs?) (?:done|finished|working|running|waiting|me)|"
                     r"(?:are|is) any(?: of)? my agents (?:done|finished|waiting(?: (?:on|for) me)?))")
 # "for me" is taken off the end before it gets here
-WAITING = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:who(?:s| is| are) (?:all )?(?:waiting|blocked|stuck)(?: (?:on|for) me)?(?: right now| now)?|who (?:all )?needs (?:me|my (?:help|answer|input))(?: right now| now)?|"
+WAITING = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:who(?:s| is| are) (?:all )?(?:waiting|blocked|stuck)(?: (?:on|for) me)?(?: right now| now)?|who (?:all )?needs? (?:me|my (?:help|answer|input))(?: right now| now)?|"
                      r"(?:is|are) (?:anyone|anybody|any agents?) waiting(?: (?:on|for) me)?|does (?:anyone|anybody|any agent) need (?:me|my (?:help|answer|input))|"
                      r"what(?:s| is) (?:still )?(?:waiting|queued)|(?:what|which) agents? (?:is|are) (?:blocked|stuck))")
 REST = re.compile(r"(?:(?:okay|ok|and|now|yes|yeah|sure) )*(?:(?:read|tell|give|say)(?: me| out)? )?(?:whats |what is |what was )?the (?:rest|whole answer|full answer)(?: of (?:it|that|the answer|what (?:it|they|he|she) said))?|"

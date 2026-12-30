@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, quote, urlsplit
 
 import deck
 import page as pages
+import phrasing
 import reflex
 import sent
 import tongue
@@ -22,12 +23,10 @@ from pc import Trouble
 from pilot import Halt, No, Stop, Unsure
 
 # ---- his words ----------------------------------------------------------------
-MASKED = [(re.compile(p, re.I), w) for p, w in ((r"\bs(?:h?\*+t?|h\*+)(?!\w)", "shit"), (r"\bf\*+(?:k|c?king|ing|in'?)?(?!\w)", "fucking"), (r"\bb\*+h?(?!\w)", "bitch"))]         # as the voice services write them
 FRONT = re.compile(r"^(?:(?:yeah|yea|yes|yep|yup|ya|sure|okay|ok|k|bet|alright|all right|cool|nice|great|perfect|dope|sick|word|fine|no|nah|well|so|and|then|now|just|please|also|oh|ooh|uh|um|uhm|hmm|hey|yo|hell yeah|fuck yeah|hell yes|fuck it|screw it|man|bro|bruh|dude|"
                    r"terp ?pilot|terp|can you|could you|would you|will you|can we|could we|i want you to|i need you to|i want to|i wanna|let's|lets|go ahead and|go on and|go on|do me a favor and|for me|actually|maybe|like|sounds good|that works|that one's good|good one|for the love of god) )+")
 BACK = re.compile(r"(?: (?:please|thanks|thank you|right now|already|then|man|bro|bruh|dude|buddy|mate|my guy|yo|for me|for us|real quick|quickly|terp ?pilot|terp|will you|would you|can you|okay|ok|yeah|instead|there|right there|over there|up there|down there|on (?:the|this|that) (?:page|screen|list|site|website|tab)|from the list|in the list|"
                   r"on there|on here|lol|haha))+$")
-SWEARS = re.compile(r"\b(?:(?:mother ?)?fuck(?:ing|in|in')|fucken|god ?damn(?:ed)?|goddam|damned|damn|freaking|freakin|frickin|friggin|fricking|bloody|(?<=\w )ass)\b (?=(?!by\b)\w)")
 CURSE = r"(?:shit|crap|bitch|mother ?fucker|fucker|sucker|joint|banger|jawn|mf|bad boy|bastard|thing|stuff)"
 KIND = r"(?:one|ones|song|track|tune|music video|video|vid|clip|music|record|cut|jam|episode|movie|film|show|stream|live ?stream|trailer|result|mix|performance)"
 PLAY = r"(?:play|put on|throw on|watch|bump|blast|spin|listen to|(?:hit|press|click|smash|tap|push) play(?: on)?|hear|see|start playing|begin playing)"
@@ -92,12 +91,12 @@ RECENT = 600                                # seconds in which what was named la
 
 
 def clean(text):
-    for rule, word in MASKED:
+    for rule, word in phrasing.MASKED:
         text = rule.sub(word, text)
     text = re.sub(r"\byou tube\b", "youtube", " ".join(words.clean(text)))
     while (bare := BACK.sub("", FRONT.sub("", text + " ").strip())) != text:
         text = bare
-    return SWEARS.sub("", text).strip()
+    return phrasing.SWEARS.sub("", text).strip()
 
 
 def tokens(text):
@@ -148,7 +147,7 @@ def meant(text):
     got = wanted(what)
     if got and "name" in got and not how.startswith(("play", "watch", "listen", "start playing")) and HOUSE.search(got["name"]) and " by " not in got["name"]:
         got = dict(got, seen=True)
-    if got and "name" in got and (how == "watch" and MINDS.search(got["name"]) or how == "bump" and RAISES.search(got["name"])):
+    if got and "name" in got and (how == "watch" and (MINDS.search(got["name"]) or re.match(r"(?:me|us|him|her|them|how|what|while|closely|carefully)\b", what)) or how in ("put on", "throw on") and HOUSE.search(got["name"]) and " by " not in got["name"] or how == "bump" and RAISES.search(got["name"])):
         got, weak = dict(got, seen=True), True
     elif weak and got and "name" in got and how not in ("put", "throw"):      # "open the Miles Davis one", if it is there. "Show me the lyrics" and "turn on subtitles" are about something else
         got = dict(got, seen=True) if got.get("shown") else None
@@ -164,6 +163,8 @@ def wanted(what, hunt=False):
     if QUOTED.fullmatch(what):
         return None
     if not hunt:
+        if re.fullmatch(rf"(?:{IT.pattern})(?: again)? from the (?:very )?(?:start|beginning|top)", what):
+            return None                         # the one that is open, over again: the player's, see reflex.moves()
         if PLACED.fullmatch(one := NEAR_IT.sub("", what)):
             what = one
         if (m := AWAY.fullmatch(what)) and (not (now := wanted(m["rest"])) or "name" not in now or now.get("shown") or now.get("some")):
@@ -354,12 +355,12 @@ def told(things, text):
 
 
 LOOP = rf"(?:{IT.pattern}|(?:the|this|that) (?:whole )?(?:{KIND}|thing))"
-LOOPS = re.compile(rf"(?P<on>(?:loop {LOOP}|repeat (?:the|this|that) (?:whole )?{KIND})(?: (?:forever|over and over|for me|non ?stop|again and again|on repeat))?|(?:put|play|keep|set|have|leave) {LOOP} (?:on (?:a )?(?:loop|repeat)|over and over(?: again)?|again and again|looping|looped|repeating|playing over and over)|keep (?:playing|looping|repeating) {LOOP} (?:over and over(?: again)?|again and again|on (?:loop|repeat)|forever)|keep (?:looping|repeating) {LOOP}|turn (?:on )?(?:the )?(?:loop|repeat)(?: on)?|loop)"
-                   rf"|(?P<off>(?:stop|quit) (?:looping|repeating)(?: {LOOP})?|(?:turn|switch) (?:off (?:the )?(?:loop|loop mode|repeat|looping)|(?:the )?(?:loop|repeat|looping) off)|(?:loop|repeat) off|(?:don't|do not) (?:loop|repeat) {LOOP}(?: any ?more)?|un ?loop {LOOP}|take {LOOP} off (?:loop|repeat))")
+LOOPS = re.compile(rf"(?P<on>(?:loop {LOOP}|repeat (?:the|this|that) (?:whole )?{KIND})(?: (?:forever|over and over|for me|non ?stop|again and again|on repeat))?|(?:put|play|keep|set|have|leave) {LOOP} (?:on (?:a )?(?:loop|repeat)|over and over(?: again)?|again and again|looping|looped|repeating|playing over and over)|keep (?:playing|looping|repeating) {LOOP} (?:over and over(?: again)?|again and again|on (?:loop|repeat)|forever)|keep (?:looping|repeating) {LOOP}|turn (?:on )?(?:the )?(?:loop|repeat)(?: on)?|(?:make|set) {LOOP} (?:to )?loop|enable (?:the )?loop|play {LOOP} on (?:loop|repeat) forever|loop)"
+                   rf"|(?P<off>(?:stop|quit) (?:looping|repeating)(?: {LOOP})?|(?:turn|switch) (?:off (?:the )?(?:loop|loop mode|repeat|looping)|(?:the )?(?:loop|repeat|looping) off)|(?:loop|repeat) off|(?:stop|cancel|end|kill) the loop|turn (?:loop mode|the loop mode) off|(?:don't|do not) (?:loop|repeat) {LOOP}(?: any ?more)?|un ?loop {LOOP}|take {LOOP} off (?:loop|repeat))")
 FETCH = re.compile(rf"(?:download (?:me )?{LOOP}|save (?:the|this|that) {KIND})(?: (?:to|on) (?:my|the|this) (?:pc|computer|laptop|disk|drive|desktop|downloads(?: folder)?))?(?: as (?:an? )?(?:mp3|mp4|video|file))?")
-LYRICS = re.compile(rf"(?:show|get|give|find|open|bring up|pull up|look up|search(?: up)?(?: for)?|google)(?: me| us)? (?:the |its |his |her |their )?lyrics(?: (?:to|of|for|from) {LOOP})?|i (?:want|need|wanna see|want to see) the lyrics(?: (?:to|of|for) {LOOP})?")
+LYRICS = re.compile(rf"(?:show|get|give|find|open|bring up|pull up|look up|search(?: up)?(?: for)?|google)(?: me| us)? (?:the |its |his |her |their )?lyrics(?: (?:to|of|for|from) {LOOP})?|(?:i )?(?:want|need|wanna see|want to see|see) the (?:song )?lyrics|(?:show|give) me the song lyrics(?: (?:to|of|for) {LOOP})?")
 SUBS = r"(?:the |some |any )?(?:subtitles?|subs|closed captions?|cc)"
-WRITTEN = re.compile(rf"(?P<on>(?:turn|switch|put) (?:on {SUBS}|{SUBS} on)|(?:enable|show|add|give) (?:me |us )?{SUBS}|(?:i )?(?:want|need) {SUBS})(?: (?:for|on|to|in) {LOOP})?|(?P<off>(?:turn|switch|take) (?:off {SUBS}|{SUBS} off)|(?:disable|hide|remove|get rid of) {SUBS})(?: (?:for|on|to|in|from) {LOOP})?")
+WRITTEN = re.compile(rf"(?P<on>(?:turn|switch|put) (?:on {SUBS}|{SUBS} on)|(?:enable|show|add|give|display|gimme|put) (?:me |us )?{SUBS}|(?:i )?(?:want|need) {SUBS})(?: (?:for|on|to|in) {LOOP})?|(?P<off>(?:turn|switch|take) (?:off {SUBS}|{SUBS} off)|(?:disable|hide|remove|get rid of|kill) {SUBS}|{SUBS} off)(?: (?:(?:for|on|to|in|from) )?{LOOP})?")
 SUBTITLED = re.compile(r"(?i)(?:subtitles/)?closed captions\b.*|subtitles\b.*|untertitel\b.*|sous-titres\b.*|subt[i\u00ed]tulos\b.*|sottotitoli\b.*|legendas\b.*")
 TRIMMED = re.compile(r"(?i)^\(\d+\) |\s*[\[(][^\])]*\b(?:official|video|audio|visuali[sz]er|remaster(?:ed)?|lyrics?|hd|4k)\b[^\])]*[\])]|\s*[|\u2013-] (?:youtube(?: music)?|vimeo|dailymotion|twitch|spotify)$")
 REPEATS = re.compile(r"(?i)(?:(?:enable|disable|turn (?:on|off)) )?(?:repeat|loop|wiederholen|r\u00e9p\u00e9ter|repetir|ripeti)\b.*")

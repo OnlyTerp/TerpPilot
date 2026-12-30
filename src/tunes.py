@@ -30,7 +30,7 @@ PLACES = {"spotify": Place("Spotify", re.compile(r"(?i)(?:^|\W )spotify(?: [-\u2
 APP = "spotify.exe"
 AT = r"(?: (?:on|in|from|with|using|over|en|auf|sur|em|no|su) (?:the |my )?(?P<{}>youtube music|you ?tube|spotify)(?: app)?)".format
 ASK = re.compile(rf"(?:play|put on){AT('first')} (?P<that>.+)|(?:play|put on|throw on|start playing|listen to|blast)(?: me| us)? (?P<what>.+?){AT('last')}?|(?:put|throw) (?P<it>some .+?) on{AT('end')}?")
-SOME = re.compile(r"^(?:some|something|a little|a bit of|a little bit of)(?: (?:good|nice|more|random))?(?: (?=\w)|$)")
+SOME = re.compile(r"^(?:some|something|a little bit of|a little|a bit of)(?: (?:good|nice|more|random))?(?: (?=\w)|$)")
 KIND = r"(?:music|songs?|tunes?|beats|tracks?|radio|playlists?|mix(?:tape)?|soundtrack|albums?|instrumentals?)"
 GENRE = (r"(?:jazz|lo ?fi|hip ?hop|r (?:n )?b|rnb|edm|techno|trance|reggae(?:ton)?|dubstep|drum and bass|phonk|synthwave|chillhop|classical|bossa nova|k ?pop|j ?pop|blues|afrobeats?|ambient|"
          r"(?:classic|punk|indie|soft|hard|yacht) rock|(?:smooth|cool) jazz|(?:death|heavy|black) metal|(?:deep|tech) house|christmas|mozart|bach|beethoven|chopin)")
@@ -50,7 +50,7 @@ LATER = re.compile(r"(?<! by) (?:later(?: on)?|in the (?:morning|evening|afterno
 START = re.compile(r"(?:play|start) (?:the|this|that|my)? ?(?:\w+ )?(?:music|song|track|mix|album|playlist|soundtrack|video) from the (?:very )?(?:start|beginning|top)")
 HERE = re.compile(r"\b(?:page|screen|site|website|tab|here|there)\b")        # "play some music on this page" is about that page
 ANY = re.compile(rf"(?:a |some )?(?:random )?{KIND}|the music|(?:something|anything)(?: (?:nice|good))?")
-ELSE = re.compile(r"(?:(?:play|put on|try) )?(?P<song>(?:another|a different|some other) (?:song|track|tune|mix|playlist|music)|(?:something|anything) (?:else|different))|(?:(?:play|try) )?(?:another|a different) one|not this (?:one|song|track)|(?:i )?don't like (?:this|that) (?:song|track|music)")
+ELSE = re.compile(r"(?:(?:play|put on|try|give me|gimme) )?(?P<song>(?:another|a different|some other) (?:song|track|tune|mix|playlist|music)|(?:something|anything) (?:else|different))|(?:(?:play|try) )?(?:another|a different) one|not this (?:one|song|track)|(?:i )?don't like (?:this|that) (?:song|track|music)")
 
 # ---- the pages ------------------------------------------------------------------
 PLAYS = re.compile(r"(?i)(?:play|reproducir|reproduce|abspielen:?|lire|\u00e9couter|riproduci|reproduzir|tocar|ouvir) (?P<a>\S.*)|(?P<b>\S.*) (?:abspielen|wiedergeben)")

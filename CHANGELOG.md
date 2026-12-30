@@ -17,6 +17,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- Timers, alarms, reminders, sums, the weather, the clock, quiet mode and your agents understand many more ways of asking, slang and swearing included, at once and without your AI. Try this: "Gimme a ten minute timer for the pasta", "Don't let me forget to call Sam in half an hour", "What the hell is 15 percent of 80?" or "Get the timer going again."
 - Many more ways to ask for the next tab, the volume, a jump in a video, the brightness and Windows settings are done at once, without waiting for your AI. Try this: "Turn that shit up", "kill this tab", or "jump to two minutes and thirty seconds".
 - Searches and web addresses work again in Chrome with the new address bar. A box on the page that looks just like the address bar does not count. Try this on Wikipedia: "Search for red pandas."
 - A stop with a swear word in it is a stop: "stop that shit", "cut that out", "stop fucking everything", "knock that off", "hands off my mouse". Before, these went to your AI as a new request while the job went on. Try this while it works: "Quit that shit."
