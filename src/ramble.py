@@ -24,7 +24,7 @@ LONG, SOME = 30, 12             # so many words are a ramble whatever is in them
 MOST = 28                       # names that the model gets to see
 WIDE = 6                        # words of one spoken name
 SURE = .77                      # a name that fits less well is not told
-ENOUGH = .35                    # seconds that looking for names may take in a huge project
+ENOUGH = .7                     # seconds that looking for names may take in a huge project
 
 # He takes something back while he speaks. "Actually" alone is no correction, and "no" only where a new try follows
 TURNS = re.compile(r"(?i)(?:^|[\s,.;:!?-])(?:(?:no|nope|oh|oops),? (?:wait(?! (?:time|list|state)s?\b)|sorry|actually|scratch|not|make that|to the|the|in the|on the|i mean)|(?:wait|sorry|hold on),? (?:no|actually|not|make|i mean)|scratch that|strike that|forget (?:that|it|the)|never ?mind|"
@@ -163,9 +163,9 @@ class Repo:
             self.of, self.twigs = now, Names(sorted(self.trees))
         return now
 
-    def heard(self, text, wait=1.0):
+    def heard(self, text, wait=None):
         """[(what he said, the name, what it is, where)], in the order he said them. Many only sound alike: which he means, the sense of the sentence says."""
-        if not (now := self.ready(wait)):
+        if not (now := self.ready(wait or (.5 if self.project.now else 3))):          # what it knew a moment ago is good enough. The first look at a project was begun while he spoke
             return []
         odd = _heard()
         until, match, found = time.perf_counter() + ENOUGH, _find("match"), {}
