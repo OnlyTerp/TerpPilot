@@ -1,7 +1,7 @@
 name: mac
 on:
   push:
-    branches: [try-mac, main]
+    branches: [try-mac, main, omp/next-macnext]
     paths: ['mac/**', .github/workflows/mac.yml, LICENSE, NOTICE]
   pull_request:
     paths: ['mac/**', '.github/workflows/mac.yml', LICENSE, NOTICE]
@@ -25,6 +25,17 @@ jobs:
           persist-credentials: false
       - run: sw_vers; xcodebuild -version; swift --version
       - run: swift build --build-tests
+      - name: Focused Mac regressions
+        run: swift test --skip-build --no-parallel --filter 'politeLater|thePlannerIsNotTooLong|inAGame|countAtTheEndRunsLocallyAfterTheAppOpens|nothingChanged|/stay\(|aStaleApprovalRequiresANewQuestionBeforeTheRadioPress|onlyAFreshStableRadioApprovalCanPress|anAttemptedRadioPressIsSpentEvenIfAccessibilityThrows|shortCommands|DoctorsReport|MacNext|ACommandThatFailed'
+      - name: Replay the frozen Mac comparison
+        if: github.event_name == 'push' && github.ref == 'refs/heads/omp/next-macnext'
+        run: python3 Support/replay_test.py
+      - uses: actions/upload-artifact@v5
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/omp/next-macnext'
+        with:
+          name: Mac-replay-${{ github.sha }}
+          path: ${{ runner.temp }}/score
+          retention-days: 7
       # Several suites measure elapsed time on the same runner (a 300 ms
       # first chunk, admission cancellation, click guards). Keep the real
       # deadlines and all test cases, without racing other suites for CPU.
@@ -34,10 +45,19 @@ jobs:
         run: swift run TerpPilot --try "$RUNNER_TEMP/terppilot-practice"
       - name: The app itself, as somebody builds it at home
         run: ./build.sh --dmg --install && ls -la build && codesign -dv --entitlements - /Applications/TerpPilot.app
+      - name: Start the installed app and check its window and doctor
+        timeout-minutes: 4
+        run: python3 Support/launch_test.py
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Mac-window-${{ github.sha }}
+          path: ${{ runner.temp }}/TerpPilot.png
+          if-no-files-found: warn
+          retention-days: 7
       - name: What build.sh does with a certificate, with stand-ins for Apple
         run: ./Support/build_test.sh
       - name: Verify the disk image and record its source
-        if: github.event_name == 'push' && github.ref == 'refs/heads/try-mac'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/try-mac' || github.ref == 'refs/heads/omp/next-macnext')
         shell: bash
         run: |
           set -euo pipefail
@@ -59,7 +79,7 @@ jobs:
           git rev-parse HEAD:mac >> build/REVISION
           (cd build && shasum -a 256 TerpPilot.dmg REVISION > SHA256SUMS.txt)
       - name: Retain the tested image for release review
-        if: github.event_name == 'push' && github.ref == 'refs/heads/try-mac'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/try-mac' || github.ref == 'refs/heads/omp/next-macnext')
         uses: actions/upload-artifact@v5
         with:
           name: TerpPilot-Mac-${{ github.sha }}-${{ github.run_attempt }}
