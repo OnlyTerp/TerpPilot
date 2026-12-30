@@ -25,7 +25,7 @@ class Addon:
     PROMPT = '''
     {"do":"blender","words":"move this up 2 meters"}  One edit in the Blender window in front, word for word: select Barrel; select this (under the mouse); move this up 2 meters (down, left, right, forward, back; mm, cm, units; or: move this 2 meters on x); rotate this 90 degrees around z; scale this by 1.5 (or: on z); extrude the top face 0.5 meters; extrude this face 0.5 meters; bevel this by 5 mm with 3 segments (or these edges); mirror this on x; make this matte red (glossy, metallic; one plain color); make this low poly (half the triangles); unwrap this; apply scale; put the origin at the bottom (or center); fix the origin and scale for unity; rename this to Crate; check this mesh (counts triangles); point the camera at this; render a preview; export this as fbx for roblox (glb; unity, godot); undo everything.
     Also: add a cube (plane, cone, cylinder, UV sphere, ico sphere, torus; at the 3D cursor); switch to front view (back, top, bottom, left, right; not the camera).
-    Sized, colored GLB copy without changing the selected mesh: ONE step {"do":"blender","words":"export a green copy 1.5 meters tall as glb in Props"} (his final values; omit "in Props" unless a new folder was named).
+    Sized, colored GLB copy of the selected mesh: ONE step {"do":"blender","words":"export a green copy 1.5 meters tall as glb in Props"} (his final values; omit "in Props" unless a new folder was named).
     Smaller or bigger without a number is 1.25 or 0.8. One step for each edit, only what he asked for. It reports itself: end with done, no expect. Never type scripts or keys for these. If none fits, say so and stop.
     '''
 
