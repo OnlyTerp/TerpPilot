@@ -79,6 +79,7 @@ class Table:
         print("add-ons", len(self.s.host.addons), self.s.host.failed)
         self.tabs = [self.url("x", "home"), self.url("youtube", "home"), self.url("gmail", "inbox")]
         p, self.web = lc.start(self.s.hands, *self.tabs); self.pids.add(p.pid)
+        self.d.here = lambda address, current: self.d.opener(address)
         self.d.opener = lambda address: lc.tab(address, False)          # his own browser is never asked
         self.d.open = self.only(self.d.open)
         until(lambda: len(self.windows()) >= 3); time.sleep(2)
@@ -193,7 +194,7 @@ def main():
             check("nothing is at work now", not x.s.host.busy(), [n for n, a in x.s.host.addons.items() if getattr(a, "busy", bool)()])       # one add-on that always says yes: every request waited for its answer, and "say that again" went to the model
             p = x.tab("x", "home"); [native.c.windll.user32.SetWindowPos(native.w.HWND(h), native.w.HWND(1), 0, 0, 0, 0, 0x13) for h, _, name in native.titles() if h != p.at["window_id"]]        # what the wheel turns is what can be seen there, and "maximize" has laid a window over all of it
             r = x.ask("start scrolling"); on = x.s.terppilot.roll.on; x.marks = []; x.s.written("stop"); check("a typed stop ends the scrolling", on and until(lambda: not x.s.terppilot.roll.on, 3) and not any("Nothing" in str(m.get("text")) for _, m in x.marks), (r["say"], [m for _, m in x.marks]))
-            x.s.written("stop"); check("and once more: there is nothing to stop", any(m.get("text") == "Nothing is running" for _, m in x.marks), [m for _, m in x.marks])
+            x.s.written("stop"); check("and once more: there is nothing to stop", any(m.get("text") in ("Nothing is running", "No task is running. Your timers are still set.") for _, m in x.marks), [m for _, m in x.marks])
             x.tab("youtube", "results?q=seeds"); Site.asked.clear(); r = x.ask("search for seeds"); check("the same search again loads its page once", r["status"] == "done" and sum("results" in a for a in Site.asked) == 1, (r["say"], r["end"], Site.asked))
             p = x.tab("youtube", "slowly"); r = x.ask("search for lofi"); check("what was there before is not taken for the results", r["status"] == "done" and r["end"] >= 1000 and p.steady().links()[0].endswith("/found"), (r["say"], r["end"], p.links()[:2]))
             x.tab("wiki"); Site.gone = True; r = x.ask("go to wikipedia"); Site.gone = False; check("a page that does not come any more is not said to be open", r["status"] != "done" and "Opening wikipedia" in r["words"], (r["say"], r["words"], r["end"]))

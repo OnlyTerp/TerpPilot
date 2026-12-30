@@ -56,7 +56,7 @@ def page():
             drag(f"a card to the other column, {n + 1}", {"from": "Film the intro", "to": "Cut the video" if n % 2 == 0 else "Write the script"}, lambda: "Film the intro" in inside(b) and "Film the intro" not in inside(a))
         for _ in range(20):             # a busy PC: the page hears of the end later than Windows
             end = js("log")
-            if [x[0] for x in end][-1:] == ["end"]: break
+            if end and end[-1][0] == "end": break
             time.sleep(.1)
         check("the page saw a real one, start to end, with its own data", [x[0] for x in end][0] == "start" and [x[0] for x in end][-2:] == ["drop", "end"] and all(x[1] for x in end) and end[-1][2] == "move" and "application/x-card" in js("got"), str((js("got"), end)))
         drag("with ctrl held", {"from": "Write the script", "to": "Doing", "hold": "ctrl"}, lambda: "Write the script" in inside("doing")); drag("and back", {"from": "Write the script", "to": "Film the intro"}, lambda: "Write the script" in inside("todo"))

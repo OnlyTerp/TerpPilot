@@ -54,7 +54,7 @@ def main():
     h = Hands("weblab"); h.call("set_agent_cursor_enabled", enabled=False)
     pid, hwnd = lc.reuse(h, "https://news.ycombinator.com")
     only = {pid}; d = Desktop(h, only=only); d.front = hwnd
-    d.opener = lc.tab; guard = lc.Guard()
+    d.opener = lc.tab; d.here = lambda url, current: lc.tab(url); guard = lc.Guard()
     keep = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]          # tests never bring a window to the front
     d.front_of = keep
     asked = []; brain = ClaudeBrain(DEFAULT, SYSTEM + DESK); brain.ask('Warm up. Reply with {"do":"look"} only.')
