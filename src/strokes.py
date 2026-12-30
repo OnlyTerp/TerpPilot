@@ -501,7 +501,7 @@ class Real:
             going()
             completed = True
         except DragCorrected:
-            if down and not taken(current):
+            if down and not taken(do.at if isinstance(do, physical.Session) else current):
                 do.move(*path[0], target=True)
             raise
         finally:
@@ -1267,6 +1267,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if session.going is head and not session.pending:
                 text = head.added
                 if head.drag_change or text and words.corrects(text) and words.goes_on(head.text, text):
+                    head.drag_change = head.drag_change or time.perf_counter() + 1.2
                     self.dragging = None         # allow the guarded move back before letting go
                     raise DragCorrected("you changed the move")
 
@@ -1458,6 +1459,51 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     (l - 9 if start[0] - l < r - start[0] else r + 9, start[1]))        # all of it is full: outside of the page
 
     # ---- dragging
+    def real_drag(self, window, points, button, same, source, target, child, child_was, target_hint, control):
+        """Only after an inert drag. A changed endpoint or delayed effect cancels the handoff."""
+        import deaf
+        me, hwnd = self.host.terppilot, window.at["window_id"]
+        identity = native.keep_focus.identity(hwnd)
+        if me.guest or not identity[1] or window.at.get("pid", identity[1]) != identity[1] or not deaf.available(hwnd):
+            raise Trouble("I cannot use the real mouse in this window.")
+        self.going()
+        if not MINE.search(self.host.said or "") and not self.ask("Move your own mouse for this"):
+            raise Declined("I left your mouse alone")
+        fast = access.wants["hand_speed"] == "fast"
+
+        def safe():
+            self.going()
+            if (native.keep_focus.identity(hwnd) != identity or not deaf.available(hwnd) or
+                    any(u.GetAncestor(u.WindowFromPoint(w.POINT(round(x), round(y))), 2) != hwnd for x, y in points)):
+                raise Trouble("The window moved or was covered, so I left your mouse alone.")
+
+        def act(hand):
+            safe()
+            window.read()
+            if self.meant(window, *points) or any(
+                picked and not any(self._box(hit) == self._box(picked) for hit in self._alike(window.rows.values(), picked))
+                for picked in (source, target)
+            ):
+                raise Trouble("The drag target changed, so I stopped.")
+            now, place = picture(hwnd, quick=fast)
+            if (place != same.origin or now.shape != same.look.shape or
+                    any(self.ink_at(same.look, now, place, p) for p in points)):
+                raise Trouble("The endpoints changed before I could drag, so I stopped.")
+            safe()
+            Real(hand).stroke(points, 160 if fast else 400, button, self.going, safe)
+
+        result = deaf.lend(me, window, "mouse", act)
+        if not result["ok"]:
+            raise Trouble(result["text"])
+        self.going()
+        if same():
+            raise Trouble("The real drag didn't change the window.")
+        if not self.landed_native(window, source, *points, target, child, child_was, target_hint):
+            if (same.place != same.origin or same.now.shape != same.look.shape or
+                    not self.ink_at(same.look, same.now, same.origin, points[-1])):
+                return self.hazy_drop(window, points)
+        deaf.remember(hwnd, control, "front")
+
     def drag(self, step, window, asked=False):
         guard = getattr(step, "before_drag", None)
         page, target, far = hasattr(window, "tap"), None, None
@@ -1505,9 +1551,12 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 raise BoardChanged("Another window covered that square.")
             self.going()
         checks = {"before_down": before_down} if guard else {}
-        if step.get("real"):
+        explicit = step.get("real") and not (guard or asked or page or step.get("points") or step.get("hold"))
+        if step.get("real") and not explicit:
             if not MINE.search(self.host.said or "") and not self.ask("Move your own mouse for this"):
                 raise Declined("I left your mouse alone")
+            import deaf
+            deaf.idle(self.going)
             gaming.keys_free()                  # it may lie over the window this is meant for
             r, root = self.rect(window), lambda h: u.GetAncestor(h, 3)          # 3: a small window that belongs to it counts as the window itself
             spots = points[:1] + [p for p in points[-1:] if r.left <= p[0] < r.right and r.top <= p[1] < r.bottom]        # an end outside of it is meant
@@ -1518,7 +1567,7 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 if covered():
                     raise Trouble("another window lies over that place, so I left your mouse alone")
             return Real(hwnd=window.at["window_id"]).stroke(points, 400, step.get("button") or "left", self.going, **checks)
-        if native.kind(window.at["window_id"]) == PAINT:
+        if not explicit and native.kind(window.at["window_id"]) == PAINT:
             raise Trouble("Paint takes no strokes from here. Use sketch, with picture for a thing or with scene for plain shapes. No tool or colour has to be picked first")
         if not page:
             if len(points) > 2 or step.get("hold"):
@@ -1558,6 +1607,12 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if source is None and hasattr(window, "rows"):
                 source = next((r for r in self.under(window, points[0]) if self._box(r)), None)
             (ax, ay), (bx, by) = points
+            import deaf
+            control = "drag:" + ((source or {}).get("role") or "canvas")
+            def real():
+                return self.real_drag(window, points, step.get("button") or "left", same, source, target, child, child_was, target_hint, control)
+            if explicit or not (guard or asked) and deaf.preferred(hwnd, control) == "front":
+                return real()
             if not guard and leaf:
                 moved = False
 
@@ -1612,6 +1667,9 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                     if here:
                         return None
                     raise Trouble("I dragged it, but the app put it back: it did not land there")
+                if asked:
+                    raise Trouble("The approved drag had no visible effect, so I didn't repeat it.")
+                return real()
             if guard:
                 origin = r.left, r.top, r.right, r.bottom
                 before_down()
@@ -1626,11 +1684,14 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                                     to_x=(bx - r.left) * scale, to_y=(by - r.top) * scale, duration_ms=300)
             if not got["ok"]:
                 why = " ".join(str(got.get("text") or "").split())[:240]
-                code = (got.get("data") or {}).get("code", "")
-                real = code == "background_unavailable" or "background" in why.casefold()
-                raise Trouble("this window did not take the drag" + (f": {why}" if why else "") + ("; it may need a real mouse" if real else ""))
+                if hwnd and not (guard or asked) and deaf.unsent(got):
+                    return real()
+                raise Trouble("this window did not take the drag" + (f": {why}" if why else "") +
+                              ("; it may need a real mouse" if deaf.unsent(got) else ""))
             if same():                          # sent is not taken: many programs only listen to a real mouse
-                raise Trouble("I dragged it, but nothing in the window changed. It may only listen to a real mouse; if he says use my mouse, add real")
+                if hwnd and not (guard or asked):
+                    return real()
+                raise Trouble("I dragged it, but nothing in the window changed.")
             if not guard and not self.landed_native(window, source, (ax, ay), (bx, by), target, child, child_was, target_hint):
                 return self.told_apart(window, same, r, points)
             return None
@@ -1986,7 +2047,17 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         if to is None:
             raise Trouble("say where the file goes")
         if here:                                # its rows are files and folders
-            what, to = [(window.rows.get(v) or {}).get("label") if isinstance(v, int) and not (own and step.get("file")) else v for own, v in ((True, what), (False, to))]
+            def entry(v):
+                if isinstance(v, int):
+                    return (window.rows.get(v) or {}).get("label")
+                if not isinstance(v, (tuple, list)):
+                    return v
+                at, _ = self.find(window, v)
+                hits = [r["label"] for r in self.under(window, at) if r["role"] == "ListItem" and r.get("label")]
+                if len(hits) != 1:
+                    raise Trouble("I couldn't identify a single Explorer item there.")
+                return hits[0]
+            what, to = what if step.get("file") else entry(what), entry(to)
         paths, place = self.picked(what, window), None
         if not here:
             try:

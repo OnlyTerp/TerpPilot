@@ -18,6 +18,7 @@ from functools import cached_property
 from pathlib import Path
 from urllib.parse import quote, quote_plus, urlsplit
 
+import onejob
 import reflex
 import words
 
@@ -47,7 +48,7 @@ NOT_THERE = re.compile(r"^(?:and|me|us|out|for|on|in|up|through|that|those|it|ag
                        r"^(?:unread|overdue|free time|large|recent|latest|new (?:posts|mails?|messages)|e ?mails?|messages|files|documents|spreadsheets|photos|friends|deals)\b|^\w+'s (?:e ?mail|number|address|birthday|meetings?|message)\b|"
                        r"\b(?:button|link|settings?|support|orders?|account|updates?)$|^(?:the |an? )?(?:cheaper|cheapest|better|more)\b|\b(?:not|except|either)$|\bi \w+$|\bup$")
 NAMES = r"[a-z0-9][a-z0-9 .&+'-]*"
-FIELDS = dict(top={"name", "says", "exe", "site", "note", "sources", "tried", "place", "find", "do"}, place={"say", "url", "here"}, find={"say", "url", "here", "asks", "main"}, do={"say", "keys", "told", "toggle", "only"})
+FIELDS = dict(top={"name", "says", "exe", "site", "note", "job", "sources", "tried", "place", "find", "do"}, place={"say", "url", "here"}, find={"say", "url", "here", "asks", "main"}, do={"say", "keys", "told", "toggle", "only"})
 # What a shortcut here may not be about, whatever the app calls it. Such things stay with the planner, which asks first.
 STAKES = re.compile(r"(?i)\b(?:delet\w*|remov\w*|eras\w*|discard\w*|trash|junk|spam|archiv\w*|send\w*|sent|submit\w*|post(?:ing)?|publish\w*|shar(?:e|es|ing)|pay\w*|buy\w*|order now|purchas\w*|check ?out|call(?:s|ing)?|dial(?:s|ing|led|ed|ler)?|"
                     r"answer\w*|accept\w*|declin\w*|leave|leaves|hang up|quit\w*|clos(?:e|es|ing)|exit\w*|log ?out|sign ?out|merge\w*|approv\w*|reset\w*|clear\w*|empty|format|overwrit\w*|replace all|cut|paste\w*|run|execut\w*|"
@@ -109,6 +110,8 @@ def wrong(app, stem=""):
     out += [f"{x!r}: a browser is not an app for here, use site" for x in app.get("exe", []) if x in BROWSERS]
     out += [f"{x!r} is not a site such as app.slack.com" for x in app.get("site", []) if not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]+(?:/[\w./-]*\w)?", x)]
     out += [f"{x!r}: say names in small letters, as they are spoken" for x in app.get("says", []) if spoken(x) != x]
+    if len(str(app.get("job", ""))) > 1100:
+        out.append("job: how a longer piece of work is done here, at most 1100 letters")
     if len(str(app.get("note", ""))) > 600:
         out.append("the note is longer than 600 letters, and every request waits for it")
     seen = {}
@@ -299,8 +302,10 @@ def account(url, here):
     return a[1] + b[2] + url[a.end():] if a and b and a[1] == b[1] else url
 
 
-def about(app, web=False):
-    """What the planner is told while this app is in front."""
+def about(app, web=False, job=False):
+    """What the planner is told while this app is in front. job: his request has several parts, so also how a whole piece of work goes here."""
+    if job and app.get("job"):
+        return about(app, web) + f" A whole job in {app['name']}: {app['job'].strip()}"
     keys = "; ".join(f'{x["keys"]} {x["say"][0]}' for x in app.get("do", []) if x.get("only") in (None, "site" if web else "app"))
     return " ".join(x for x in (f"About {app['name']}:", app.get("note", "").strip(), f"Its own shortcuts, for key steps: {keys}." if keys else "") if x)[:900]
 
@@ -382,7 +387,7 @@ class Appbook:
     def around(self):
         window = getattr(self.host.terppilot, "window", None)
         app = window is not None and self.book.front(getattr(window, "app", ""), lambda: getattr(window, "url", ""))
-        return about(app, getattr(window, "app", "").casefold() in BROWSERS) if app else ""
+        return about(app, getattr(window, "app", "").casefold() in BROWSERS, onejob.several(getattr(self.host.terppilot, "goal", ""))) if app else ""
 
     def told(self, step):
         return step.get("told") or "Done"

@@ -523,6 +523,11 @@ class Mailweb:
             import dayplan
             if dayplan.request(text) and dayplan.calendar(page.address(window.at["window_id"]) or ""):
                 return dict(do="event", act="day", more=True)
+        if not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
+            request = text.removesuffix(" in thunderbird")
+            day = re.search(r" (?:on )?(today|yesterday|\d{4}-\d\d-\d\d)$", request)
+            if w := wanted(request[:day.start()] if day else request):
+                return dict(w, do="mail", act="find", more=True, sure=True, **({"when": day[1]} if day else {}))
         step = self.sure(text)
         if step and window is not None and (self.app.of(window) or hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")):
             if step["act"] == "unread" and not self.app.of(window):
@@ -616,6 +621,8 @@ class Mailweb:
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 step = dict(step, send=False)
+            if step.get("act") == "find" and not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
+                return self.app.bird.find(step)       # a visible Thunderbird message need not be indexed yet
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):

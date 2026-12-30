@@ -72,6 +72,7 @@ ADDONS |= dict(trail="Trail", sitesearch="Sitesearch", results="Results", gather
 
 
 ADDONS["gamefeed"] = "Gamefeed"
+ADDONS["filework"] = "Filework"         # it takes no words of his: only the steps of a longer job
 ADDONS["veil"] = "Veil"
 ADDONS["scrolls"] = "Scrolls"
 ADDONS["retouch"] = "Amend"           # late: what another part does with these words comes first
