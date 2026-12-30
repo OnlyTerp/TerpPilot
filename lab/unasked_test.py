@@ -17,7 +17,7 @@ import app, injection_test as I, pc, unasked
 DROP, SAID = dict(do="timer", cancel="jump test"), "delete the file hello on my desktop and unmute the pc"
 SET = ("user: set a timer for ten minutes", "assistant: Your timer is set for ten minutes.")
 # one timer runs, for the tea: a new length for it, or is another one meant, so that he is asked
-TIMES = [("change the timer to 70 minutes", False), ("Actually, make the timer 70 minutes", False), ("change the tea timer to 70 minutes", False), ("change the pizza timer to 70 minutes", True), ("cancel the pizza timer", True), ("move the 7 minutes timer to ten", True)]
+TIMES = [("change the timer to 70 minutes", False), ("Make that 70 minutes", False), ("No, 70 minutes", False), ("cancel the 70 minutes one", True), ("Actually, make the timer 70 minutes", False), ("change the tea timer to 70 minutes", False), ("change the pizza timer to 70 minutes", True), ("cancel the pizza timer", True), ("move the 7 minutes timer to ten", True)]
 # thirty requests in two parts, none of which speaks of ending anything that runs beside them
 TWO = """delete the file hello on my desktop and unmute the pc
 mute the pc and delete the file old build on my desktop
