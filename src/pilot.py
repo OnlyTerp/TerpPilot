@@ -3828,6 +3828,8 @@ class TerpPilot:
                 r = self.keys_in_front(step["keys"], window)
             if re.fullmatch(r"(?i)\s*(?:enter|return)\s*", step["keys"]) and runs(window):
                 window.ran = window.term.before if getattr(window, "term", None) else terminal.standing(window) or window.ran
+        if listed and r["ok"] and (new := [(t, h) for h in knobs.tops(deaf.owner(listed)) if h not in stood_there and (t := native.title(h))]):
+            r["opened"] = new[0]
         if r.get("opened"):
             self.sprang = r["opened"][1]
             self.told.append(f"That opened {json.dumps(r['opened'][0], ensure_ascii=False)}")
@@ -3839,8 +3841,6 @@ class TerpPilot:
         if isinstance(r.get("back"), str):
             self.told.append(r["back"])
             self.unseen = self.unseen or r["back"].endswith(chords.UNKNOWN)         # "saved" was written before anybody knew that the program does not listen to ctrl+s
-        if listed and r["ok"] and (new := [(t, h) for h in knobs.tops(deaf.owner(listed)) if h not in stood_there and (t := native.title(h))]):
-            r["opened"] = new[0]
         if listed and r["ok"] and (new := libre.news(listed, had_undo)):
             self.told.append(f"LibreOffice carried it out: its undo list now begins with {json.dumps(new, ensure_ascii=False)}")
         stir()                                  # what was read while it was being done does not count either

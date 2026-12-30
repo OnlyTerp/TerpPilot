@@ -207,11 +207,12 @@ def put(window, row, text):
         if not r["ok"]:
             raise ValueError(r["text"][:240])
         time.sleep(.08)
-        chords.strike(hwnd, frozenset({"ctrl"}), 65)
-        r = call("type_text", **window.at, text=text)
-        if not r["ok"]:
-            raise ValueError(r["text"][:240])
-        chords.settled(hwnd)
+        with deaf.told(hwnd):                   # it only came to the front itself when he was not typing just then
+            chords.strike(hwnd, frozenset({"ctrl"}), 65)
+            raw = text.replace("\r\n", "\n").replace("\n", "\r").encode("utf-16-le")
+            for i in range(0, len(raw), 2):
+                chords.post(hwnd, 0x102, raw[i] | raw[i + 1] << 8, 1)
+            chords.settled(hwnd, 3000)
     quietly(hwnd, bringer(window), go)
     end = time.perf_counter() + .8
     while True:
