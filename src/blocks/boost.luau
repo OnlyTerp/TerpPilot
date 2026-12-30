@@ -1,6 +1,6 @@
 -- boost | changes the player for a while: faster, slower, higher jumps, less gravity, healing, bigger, smaller. As a pad, as water or mud he wades through, or without a look for links (a potion, a shop, a power-up)
 -- has | look in out react
--- style | none pad ring water mud | none | what it looks like. none = only a linked block gives it
+-- style | none pad ring water mud hidden | none | what it looks like. hidden = an area nobody sees. none = only a linked block gives it
 -- what | speed jump gravity heal size | speed | what changes
 -- to | 0..500 | 32 | speed: studs a second, 16 is usual. jump: studs high, 7.2 is usual. gravity: percent, 100 is usual. heal: health points. size: percent, 100 is usual
 -- seconds | 0..600 | 5 | how long, 0 = until he dies
@@ -11,6 +11,7 @@
 local wet = STYLE == "water" or STYLE == "mud"
 local heart
 if STYLE == "none" then heart = ghost("Middle", v3(1, 1, 1), v3(0, -3, 0)) heart.CanTouch = false
+elseif STYLE == "hidden" then heart = ghost("Area", v3(WIDTH, 8, WIDTH), v3(0, 4, 0))
 elseif wet then
     part("Water", v3(WIDTH, 2.4, WIDTH), v3(0, 1.2, 0), COLOR, if STYLE == "water" then "Glass" else "Ground", {CanCollide = false, Transparency = if STYLE == "water" then .35 else 0})
     heart = ghost("Area", v3(WIDTH, 8, WIDTH), v3(0, 4, 0))
