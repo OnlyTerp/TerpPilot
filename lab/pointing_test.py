@@ -122,6 +122,8 @@ def names():
     check("the number of View with the word File: File is pointed at", g.step and g.step.row["id"] == 5, g.step and g.step.row)
     g, out = start(); says(g, dict(on=9, act="click", say="Click Chart on the toolbar, it's after Image."))
     check("a name that is not here is asked about, not pointed at", g.step is None and not any(out.drawn) and "Border Style" in out.asked[-1], (out.drawn, out.asked))
+    h, seen = start(); says(h, dict(on=9, act="type", text="8:8", say="Type 8:8 in the Name Box, top left, to select row 8."))
+    check("nothing is typed into a button that is not the box it names", h.step is None and not any(seen.drawn) and seen.asked, (seen.drawn, seen.asked))
     says(g, dict(on=9, act="click", say="Click Chart on the toolbar."))
     check("if it stays with it, he hears that it is not sure", g.step and out.said[-1].startswith("I'm not sure"), out.said)
     for on, say in ((8, "Open the View menu, at the top."), (10, "Click the Terminal tab in the bottom panel."), (9, "Click the small arrow beside the lines.")):
@@ -132,7 +134,7 @@ def endings():
     """It says that it is done only once that was seen."""
     g, out = lesson(); says(g, dict(on=3, act="click", say="Open Object.")); g.reply(g.asked, dict(then=dict(end="It is round now."))); out.asked.clear()
     g.did(g.step); g.since -= 9; g.looked = time.perf_counter(); g.arrive(time.perf_counter())
-    check("a foreseen end that nothing has shown is asked about first", g.open and out.asked and not any("round now" in x for x in out.said), (g.open, out.asked, out.said))
+    check("a foreseen end that nothing has shown is asked about first", g.open and out.asked and "last step you planned" in out.asked[-1] and not any("round now" in x for x in out.said), (g.open, out.asked, out.said))
     g, out = lesson(); says(g, dict(on=3, act="click", say="Open Object.")); g.doubt = g.turn = 1; key = (1, 1, 2, "deep", "painted", g.step)
     g.did(g.step); out.asked.clear()
     g.reply(key, dict(did=True, on=1, act="click", say="Click the round one.")); g.reply(key, dict(then=dict(end="It is round now.")))

@@ -126,6 +126,7 @@ WHATS = re.compile(rf"^{SOFT}(?:what (?:does|do|is|would) {NAMELESS}(?: (?:even|
 TOLD = re.compile(rf"^{SOFT}(?:how (?:do|can|would|could) (?:i|you)|where (?:is|are|do|can|would|could)|wheres) ")
 PLACES = re.compile(r"(?i)\b(?:click|press|select|choose|pick|open|go to|use|look|is|under|in)\b.*\b(?:menu|button|icon|tab|toolbar|ribbon|sidebar|panel|dropdown|dialog|checkbox|ctrl|shortcut)\b")
 NAMES = re.compile(r"\b(?:click|open|press|choose|pick|tick|untick|select|hit|expand|tap|check|uncheck)(?: on)?(?: the)? (.+)")
+INTO = re.compile(r"\b(?:in|into|to)(?: the| this)? (.+)")
 PRESSES = re.compile(r"(?i)^(?:press|hit) (?:the )?(escape|esc|enter|tab)\b(?! \w+ (?:button|tab|key on))")
 CONTROL = re.compile(r"\b(?:button|icon|symbol|tool|switch|slider|thing)\b|\bdo$")
 ADRIFT = re.compile(rf"^{SOFT}(?:im|i am) (?:(?:so|totally|completely|kinda|a bit) )?(?:lost|stuck)(?: (?:here|in here|in this|now))?(?: (?:what now|what do i do(?: now)?|what|help(?: me)?|now what|how do i get (?:back|out)(?: of (?:this|here))?))*$|^{SOFT}(?:where am i|what (?:is|has) happened here|how do i get (?:back|out of (?:this|here)))$")
@@ -145,7 +146,7 @@ def meant(s, row, rows):
     """The control that the line of a step names, if that is another one than the step gives: "Open File" with the number of View. (row, whether it has to be asked).
     A row without words, or a line that only describes it, tells nothing against it."""
     say, own = flat(s.say), flat(row["label"])
-    if not own or not (m := NAMES.search(say)) or s.act not in ("click", "choose", "type"):
+    if not own or not (m := s.act == "type" and INTO.search(say) or NAMES.search(say)) or s.act not in ("click", "choose", "type"):
         return row, False
     mine = set(own.split())
     if f" {own} " in f" {say} " or 2 * len(mine & set(say.split())) >= len(mine):
@@ -796,7 +797,7 @@ class Lesson:
                 if self.vainly[same] > 3:       # round and round. A switch that is pressed again is off again
                     return self.finish("I'm going in circles here, so I stopped. I don't know the right button for this.", False)
                 if self.vainly[same] > 1:
-                    self.what += f" That was the same control for the {('second', 'third')[self.vainly[same] - 2]} time, and it did not get him there. If it is a switch, it may be back as it was. Take another way, or answer with stuck."
+                    self.what += f" That was the same control for the {('second', 'third')[self.vainly[same] - 2]} time. If it is a switch, it may be back as it was. If this leads nowhere, take another way, or answer with stuck."
         if s.pick and flat(s.pick) not in flat((self.touch(s) or {}).get("name")):
             self.turn += 1                      # the list is open, and picking from it is a step of its own: what was foreseen comes after that
             self.ahead = {self.n: Step(dict(on=s.pick, act="click", say=f"And pick {s.pick}.")), **{k + 1: x for k, x in self.ahead.items() if k >= self.n}}
@@ -827,7 +828,9 @@ class Lesson:
         if s and s.end and s.born >= self.n - 1 and self.past and self.past[-1].proved:
             return self.finish(s.end, True)
         if s and s.end:                         # foreseen from too far away, or nothing has shown it: it once said "Done" with the form not saved yet. The brain looks first
-            s = self.ahead.pop(self.n) and None
+            end = self.ahead.pop(self.n).end
+            s, self.what = None, (f"{self.what} That was the last step you planned; then you wanted to say: {json.dumps(end, ensure_ascii=False)} Much leaves no sign in a list of controls. Unless the window shows that it did not work, end now, "
+                                  'with "unsure":true and what he can check. Never have him press something a second time only to make sure: a switch would be off again.')
         row = self.find(s) if s else None
         if row and meant(s, row, self.sight.rows)[0] is not row:
             row = s = self.ahead.pop(self.n) and None
