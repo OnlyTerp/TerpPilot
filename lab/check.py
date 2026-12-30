@@ -52,6 +52,7 @@ STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(10, "termflow_test.py"); STRICT.add("termflow")
 TESTS.insert(11, "outcomes_test.py"); STRICT.add("outcomes")
+TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")
@@ -158,6 +159,7 @@ TESTS[8:8] = ["renew_test.py words download look news stage signature leaving sw
 TESTS.append("signing_test.py"); STRICT.add("signing")          # which jobs of a release run, and who gets at the secrets
 TESTS.append("key_test.py"); STRICT.add("key")
 TESTS.append("toolrisk_test.py"); STRICT.add("toolrisk")
+TESTS.append("refund_test.py"); STRICT.add("refund")          # money to a customer needs his yes
 TESTS.append("servers_late_test.py"); STRICT.add("servers_late")          # what a server that is still starting may not hide
 TESTS.append("geometry_test.py")
 TESTS.append("results_test.py")

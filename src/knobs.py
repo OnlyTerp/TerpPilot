@@ -1346,23 +1346,30 @@ def choose(page, r, value):
         shut()
         return True
     if isinstance(hit, dict):
-        for _ in range(20):                         # many draw their list anew with every answer: the same name in it, once two looks agree
+        from page import Stop
+        for left in range(20, -1, -1):              # many draw their list anew with every answer: the same name in it, once two looks agree. It can be empty in between
             matches = [x for label, x in offered() if flat(label) == flat(name)]
-            if len(matches) != 1 or matches[0]["id"] == hit["id"] or matches[0]["role"] != hit["role"]:
+            if not left or len(matches) > 1:
                 break
-            hit = matches[0]
-            time.sleep(.03)
-            linked = owned()[1] if linked is not None else None
-        else:
-            raise ValueError(f"the choices for {r['label']!r} were still changing")
+            if not matches or matches[0]["id"] != hit["id"] and matches[0]["role"] == hit["role"]:
+                hit = matches[0] if matches else hit
+                time.sleep(.03)
+                linked = owned()[1] if linked is not None else None
+                continue
+            try:
+                spot = page.point(matches[0])
+            except Stop:                            # it was taken away just now
+                time.sleep(.03)
+                continue
+            break
         box = page.rows.get(r["id"])
-        if (getattr(page, "url", "") != address or not box or box["role"] != r["role"] or box["label"] != r["label"]
+        if (not left or getattr(page, "url", "") != address or not box or box["role"] != r["role"] or box["label"] != r["label"]
                 or len(matches) != 1 or matches[0]["id"] != hit["id"] or matches[0]["role"] != hit["role"]
                 or matches[0]["label"] != name or not matches[0].get("enabled", True) or matches[0].get("is_password")
                 or linked is not None and not a.CompareElements(linked, matches[0]["el"])):
             raise ValueError(f"the choices for {r['label']!r} changed before I could pick one")
         letgo.check()
-        page.tap(*page.point(matches[0]))
+        page.tap(*spot)
     else:
         pick = not page.fox and pattern(hit, 10010, U.IUIAutomationSelectionItemPattern)        # in Firefox that only marks it
         pick.Select() if pick else invoke(hit)
@@ -1443,6 +1450,7 @@ def into(page, x):
         return
     page.tap(*page.point(x))
     time.sleep(.05)
+    page.on_to(x)
 
 
 def fill(page, r, fields, value):
