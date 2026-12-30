@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Correct a Godot position before or after saving.** The helper checks the saved scene against the latest edit, not just the Inspector. Try this: "In Tower.tscn move the Beacon to position (2,4,-3). Use height 6 instead."
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
 - **Godot collisions and sounds.** A disabled collision shape can explain why the player falls through a platform. A sound set on a pickup's child now stays there when you save the level, without changing the original pickup. Try this: "Why does the player fall through the floor?"
