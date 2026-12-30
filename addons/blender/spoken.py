@@ -103,7 +103,8 @@ def hued(phrase, order):
     """Are these the colour words he used last? "Red, no, blue" is not red."""
     if m := re.search(r'#[0-9a-f]{6}\b', phrase.casefold()):
         return re.findall(r'#[0-9a-f]{6}\b', order.casefold())[-1:] == [m[0]]
-    said, want = re.findall(r'[a-z]+', order.casefold()), re.findall(r'[a-z]+', phrase.casefold())
+    order = re.sub(r'\b(?:rather than|instead of|in place of) (?:[a-z]+ ){0,2}?(?:' + '|'.join(SHADES) + r')\b', ' ', order.casefold())          # "dark green rather than red" names one colour
+    said, want = re.findall(r'[a-z]+', order), re.findall(r'[a-z]+', phrase.casefold())
     spots = [i for i in range(len(said)) if said[i] in want and said[i] in SHADES]
     if not want or any(w not in said for w in want) or not spots:
         return False
@@ -124,7 +125,7 @@ WAYS = dict(tall='height', high='height', wide='width', across='longest', deep='
 def check_copy(order, command):
     """Only the user's own dimensions, material and destination, never a planner path."""
     text = numbers(order.lower())
-    text = re.sub(rf'\bnot (?:{COLOR}|{N} ?{UNIT})\b', '', text)
+    text = re.sub(rf'\b(?:not|instead of|rather than) (?:{COLOR}|{N} ?{UNIT})\b', '', text)
     if not FOR_GAME.search(text):
         raise RuntimeError('He did not ask for a file for a game. Do the edit he asked for.')
     if command.get('value'):

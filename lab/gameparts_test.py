@@ -99,6 +99,32 @@ class Names(Case):
         self.assertTrue(made.crosses("Make the teapot cream and put it on the floor in the scene"))          # Blender is in front
         self.assertFalse(made.crosses("Make the teapot cream"))
 
+    def test_a_model_stands_on_the_floor_by_itself(self):
+        look = dict(nodes=[dict(path=".", kind="Node3D"), dict(path="World", kind="Node3D"), dict(path="Hero", kind="CharacterBody3D"), dict(path="Hero/Hand", kind="Node3D")])
+        part = Fake(words_=lambda: "Put the barrel from Blender into the level")
+        on = lambda path, scene="res://models/Barrel-1.glb", **s: gameparts.Parts.stands(part, s, scene, path, look)
+        self.assertTrue(on("Barrel") and on("World/Barrel") and on("World/Barrel", beside="Hero"))
+        self.assertFalse(on("Hero/Hand/Barrel") or on("Hero/Barrel") or on("Barrel", position=[0, 3, 0]) or on("Barrel", ground=False) or on("Barrel", "res://coin.tscn"))
+        part.words_ = lambda: "Hang the lantern from the ceiling in the level"
+        self.assertFalse(on("Lantern"))
+
+    def test_only_terppilot_says_that_a_copy_is_for_the_game(self):
+        self.addCleanup(made.opened, [])
+        pilot = Fake(guest=None, goal="The big saguaro in my Blender file, I want that standing in the arena as my cactus")
+        words = lambda said: (step := dict(do="blender", words=said), made.meant(pilot, step))[0]["words"]
+        self.assertEqual(words("export a copy of Saguaro as glb for godot in Props"), "export a copy of Saguaro as glb in Props")
+        made.opened(["Arena", "Cactus"])
+        self.assertEqual(words("export a copy of Saguaro as glb in Props"), "export a copy of Saguaro as glb for godot in Props")
+        self.assertEqual(spoken.parse(words("export a copy of Saguaro as glb in Props"))["folder"], "Props")
+
+    def test_a_change_of_mind_belongs_to_the_order(self):
+        first = "Put the soldier from Blender into the Godot scene, two metres tall."
+        for more in (" Actually, make it three metres tall", " no wait, three metres", " Make it green instead"):
+            self.assertTrue(made.corrects(first + more, more), more)
+        self.assertFalse(made.corrects(first + " Actually, delete the soldier", " Actually, delete the soldier"))          # that is asked about
+        self.assertFalse(made.corrects(first + " What time is it?", " What time is it?"))
+        self.assertFalse(made.corrects("Write Tom that I am late. Actually, delete the mail", " Actually, delete the mail"))
+
     def test_an_order_inside_the_editor_alone_is_as_before(self):
         self.assertEqual(self.why("Move it left", "Lantern"), "")
 
@@ -143,6 +169,7 @@ class Copies(unittest.TestCase):
         for said in ("make the vase about one and a half metres tall in the game", "the vase into the scene, 150 centimeters", "the vase into the scene, one point five meters high"):
             with self.subTest(said=said):
                 spoken.check_copy(said, spoken.parse("export a copy of Vase about 1.5 meters tall as glb"))
+        spoken.check_copy("the vase into the scene, 2 metres tall. Actually 1.5 metres instead of 2 metres", spoken.parse("export a copy of Vase 1.5 meters tall as glb"))
         late = spoken.parse("export a copy of Vase 1.5 meters tall in dark green as glb in Props")
         self.assertEqual((late["name"], late["color"], late["value"], late["folder"]), ("Vase", "dark green", 1.5, "Props"))
 

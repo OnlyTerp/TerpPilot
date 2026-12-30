@@ -511,7 +511,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             look = e.ask("look", .5) if e and e.engine == "godot" and e.ready() else None
         except (Trouble, OSError):
             look = None
-        made.opened([self.title(n, look) for n in look["nodes"][:200]] if look and not look.get("truncated") else [], other=self.at(window) is None)
+        made.opened([self.title(n, look) for n in look["nodes"][:200]] if look and not look.get("truncated") else [], other=self.at(window) is None, goal=text)
 
     def local(self, e, some):
         """Without a live helper, only an entire request we can carry out directly. Never offer an install on a guess."""
@@ -1362,7 +1362,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     note += self.instead_of(e, request["scene"], group["made"][0])
             if len(plans) == 1 and request["count"] == 1 and (request["scene"].casefold().endswith((".glb", ".gltf")) or s.get("ground") or s.get("beside") or s.get("size")):
                 try:
-                    b = self.settle(e, group["made"][0], s)
+                    b = self.settle(e, group["made"][0], {**s, "ground": True} if self.stands(s, request["scene"], group["made"][0], look) else s)
                 except Trouble as why:
                     if any(s.get(k) for k in ("ground", "beside", "size", "position")):
                         raise Trouble(f"{group['made'][0]} is in the scene now, but its place is not done: {why}")

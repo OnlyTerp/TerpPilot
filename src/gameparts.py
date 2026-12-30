@@ -26,7 +26,9 @@ ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight
 FOLDERS = dict(sound=("audio", "sounds", "sound", "sfx"), picture=("art", "sprites", "images", "textures", "graphics"), model=("models", "meshes", "props"))
 PRESSED = {"press", "pressed", "click", "clicked", "clicks", "tap", "tapped", "presses"}
 TOUCHED = {"touch", "touched", "touches", "enter", "entered", "enters", "collect", "collected", "collects", "pickup", "picked up", "hit", "hits", "body entered", "body_entered"}
-BESIDES = re.compile(r"(?i)\b(?:both|two|three|four|several|copies|another|also|as well|one more|(?<!a )(?<!per )(?<!each )second)\b|\btoo(?=\s*(?:[.,!?]|$))")          # he wants the new one next to the first. "Ten frames a second" is none of it
+BESIDES = re.compile(r"(?i)\b(?:both|two|three|four|five|six|several|a (?:few|row|couple)|either side|each side|one (?:on|at|by|in|left|right)|copies|another|also|as well|one more|(?<!a )(?<!per )(?<!each )second)\b|\btoo(?=\s*(?:[.,!?]|$))")          # he wants the new one next to the first. "Ten frames a second" is none of it
+ALOFT = re.compile(r"(?i)\b(?:hang\w*|float\w*|hover\w*|fly\w*|air|sky|above|ceiling|wall|on top|over the|in (?:his|her|its|the) hand|hold\w*|carr\w*)\b")          # it does not stand on the floor then
+CARRIES = {"CharacterBody3D", "RigidBody3D", "Skeleton3D", "BoneAttachment3D", "Camera3D", "XRController3D"}
 STARTS = {"start", "starts", "begin", "begins", "ready", "game starts", "scene starts", "game start", "scene start", "autoplay"}
 BODY = {"jump": "jumps", "jumps": "jumps", "jumped": "jumps", "land": "lands", "lands": "lands", "landed": "lands"}
 SCRIPT = '''extends AudioStreamPlayer
@@ -449,11 +451,11 @@ class Parts:
         """He changed his mind, and the same object came again: the one this job had put there goes, unless he wants several."""
         rows, leaf = self.job(), lambda x: str(x).rsplit("/", 1)[-1]
         of = {leaf(x["name"]): x.get("of") for x in rows if x["kind"] == "file" and x.get("of") and not str(x["name"]).startswith("res://")}
-        thing = of.get(leaf(scene))
-        if not thing or BESIDES.search(self.words_()):
+        thing = of.get(leaf(scene)) or leaf(scene)
+        if BESIDES.search(self.words_()):
             return ""
         now = {n["path"] for n in self.look(e)["nodes"]}
-        old = [x for x in rows if x["kind"] == "node" and x["name"] != path and x["name"] in now and of.get(x.get("of")) == thing]
+        old = [x for x in rows if x["kind"] == "node" and x["name"] != path and x["name"] in now and thing in (of.get(x.get("of")), x.get("of"))]
         if not old:
             return ""
         d = e.ask("remove", nodes=[x["name"] for x in old])
@@ -461,6 +463,12 @@ class Parts:
         for x in old:
             rows.remove(x)
         return f" It takes the place of the {thing} that this job had put there before."
+
+    def stands(self, s, scene, path, look):
+        """Does this new model belong on the floor, though nobody said so? Its middle would lie at floor height otherwise, half of it under it. Not what hangs or flies, and not what a figure carries."""
+        above = {n["path"]: n.get("kind", "") for n in look["nodes"]}
+        carried = any(above.get("/".join(path.split("/")[:n]), "") in CARRIES for n in range(1, path.count("/") + 1))
+        return scene.casefold().endswith((".glb", ".gltf")) and not s.get("position") and s.get("ground") is None and not carried and not ALOFT.search(self.words_())
 
     # ---- a model in its place -----------------------------------------------------------
     def settle(self, e, path, s):

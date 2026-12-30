@@ -64,7 +64,7 @@ class Addon:
         if not command:
             raise RuntimeError('Say one Blender edit at a time, including its amount and axis.')
         if command['action'] == 'gamecopy':
-            check_copy(all_, command)
+            check_copy(all_ + ' for godot' * (' for godot' in str(step.get('words') or '').lower()), command)          # TerpPilot itself adds that where his words lead into the open scene
         reply = self.exchange(window.at, command)
         if reply.get('error'):
             raise RuntimeError(reply['error'])

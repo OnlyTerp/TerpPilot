@@ -26,6 +26,7 @@ def cut(text):
 
 COMMON = set("main root floor ground level world scene label button timer table music sound sounds audio node stage camera light sprite player props items menu title text back home start game area body wall door".split()) - {"player"}
 away = False                        # is another program in front, such as Blender or a folder, while his one game editor stands behind it
+asked = ""                          # for which order that was looked up
 scene = set()                       # the names in the scene that is open in his game editor, each as its words. Engine keeps them, and they are only compared with
 
 
@@ -36,9 +37,20 @@ def crosses(goal):
     return bool((away or OUTSIDE.search(goal)) and (GAME.search(goal) or scene and any(name <= set(cut(goal)) for name in scene)))
 
 
-def opened(names, other=False):
+MIND = re.compile(r"(?i)\W*(?:oh |ah |hm+ |um+ |and |but )?(?:actually|no\b|wait|sorry|hold on|scratch that|on second thoughts?|make (?:it|that|the)|let['\u2019]?s make|instead|rather|change (?:it|that))\b")
+
+
+def corrects(goal, more):
+    """He went on while such a job runs, "Actually, make it 1.5 metres tall": that is his order now, as what he said first is.
+    What cannot be taken back is asked about, as words.adds has it."""
+    import words
+    return bool(MIND.match(more)) and not words.DEED.search(more) and crosses(goal)
+
+
+def opened(names, other=False, goal=""):
     """The scene that is open now, by the names of its nodes. Everyday words among them say nothing. other: he is in another program."""
-    global scene, away
+    global scene, away, asked
+    asked = goal
     away = other and bool(names)
     scene = {frozenset(w) for n in names if (w := [x for x in cut(n) if not x.isdigit()]) and not set(w) <= COMMON and len("".join(w)) > 3}
 
@@ -80,9 +92,20 @@ def of(pilot):
     return pilot.made
 
 
-def begin(pilot, goes_on):
+def begin(pilot, goes_on, goal="", window=None):
     if not goes_on or not isinstance(getattr(pilot, "made", None), Made):
         pilot.made = Made()
+    engine = (getattr(getattr(pilot, "host", None), "addons", None) or {}).get("engine")
+    if goal and asked != goal and not pilot.guest and hasattr(engine, "scan"):       # another part had the first word on it, and then nobody has looked
+        engine.scan(goal, window)
+
+
+def meant(pilot, step):
+    """Our Blender half makes a file for a game only if he wants one. "Put it in the arena" says so just where an arena stands in the open scene, and Blender cannot know that.
+    The planner cannot claim it by itself."""
+    if step.get("do") == "blender" and isinstance(said := step.get("words"), str) and re.match(r"(?i)\s*export\b.*\bcopy\b.*\bas glb\b", said):
+        bare = re.sub(r"(?i) for godot\b", "", said)
+        step["words"] = re.sub(r"(?i)\bas glb\b", "as glb for godot", bare, count=1) if not pilot.guest and crosses(getattr(pilot, "goal", "")) else bare
 
 
 def heard(pilot, step, back):
@@ -146,15 +169,15 @@ def past_blender(host, args, script):
     if not any(str(a).startswith("--python") for a in args) or not crosses(getattr(pilot, "goal", "")) or not blender_open(host):
         return ""
     if re.search(r"\bsave(?:_as)?_mainfile\b", script):
-        return "that script writes over the file he has open in Blender. For the game a copy is enough: " + COPY
+        return "that script writes over the file he has open in Blender. A copy is enough: " + COPY
     some = of(pilot)
     if not some.sent:
         some.sent = True
-        return "his Blender is open, so what counts is there and not in the file on the disk. " + COPY
+        return "Blender is open, and what counts is there. " + COPY
     return ""
 
 
-COPY = 'with the Blender window in front {"do":"blender","words":"export a dark green copy of NAME 1.5 meters tall as glb"}, colour and size only as he said them. It leaves his own object and file as they are'
+COPY = 'with its window in front {"do":"blender","words":"export a green copy of NAME 1.5 meters tall as glb"}, colour and size as he said them'
 PLACE = re.compile(r"(?i)\b(?:next to|beside|near(?: to)?|close to|behind|(?:left|right) of|above|below|under(?:neath)?|on top of|in front of|between)\s+(?:the |my |a |that )?\w+(?:\s+(?!and\b|so\b|but\b|then\b|with\b|at\b|in\b)\w+)?")
 
 
