@@ -86,9 +86,22 @@ def proposal(reply):
     return plan if isinstance(plan, dict) else {}
 
 
-def resolve(editor, action):
+# A model sometimes re-aligns a trailing comment when it changes a number.
+# Keep the original whitespace, even when that moves the comment one column.
+ASSIGNMENT = re.compile(rf'([^\n]*?[:=][ \t]*)({codevalue.NUMBER})[ \t]*((?:#|//|--|;)[^\n]*)')
+
+
+def replacement(old, new):
+    first = ASSIGNMENT.fullmatch(old)
+    if first and (last := ASSIGNMENT.fullmatch(new)) and first[1] == last[1] and first[3] == last[3]:
+        return old[:first.start(2)] + last[2] + old[first.end(2):]
+    return new
+
+
+def resolve(editor, action, *, edit_only=False):
     me = editor.me
-    if not editor.path or openfile.private(editor.path) or os.path.splitext(editor.path)[1].casefold() not in bugmate.PROJECT_SOURCE:
+    if (not editor.path or openfile.private(editor.path) or not openfile.focused(editor)
+            or os.path.splitext(editor.path)[1].casefold() not in bugmate.PROJECT_SOURCE):
         return None
     me.host.private()
     goal, name = me.goal, os.path.basename(editor.path)
@@ -97,29 +110,37 @@ def resolve(editor, action):
         file = openfile.snapshot(editor)
         text = file.text
         field, value = action
-        if field is None and value in text:
+        if field is None and not edit_only and value in text:
             if ask := question(text, value):
                 return 'ask', ask, 0
             return *editor.mark(value), 0
-        if field and file.whole and file.language in codevalue.LEX and codevalue.find(text, file.language, field):
+        if field and not hisorder.looks(goal) and file.whole and file.language in codevalue.LEX and codevalue.find(text, file.language, field):
             return *editor.edit(field, value, None), 0
     # Decide the requested action and extent without letting a comment, string or file name choose either.
     app = codeapps.APPS[editor.window.app.casefold()]
     reply, calls = codepatch.ask(me.host, f'The current editor is {app.name}. ' + INTENT, goal, '', None, editor.guard)
     intent = proposal(reply)
     kind = intent.get('kind')
+    if edit_only and kind not in ('one', 'all'):
+        return None
     if kind in ('one', 'all', 'discard') and hisorder.looks(goal):
         return 'fail', 'I did not change the file for a question.', calls
     if kind == 'discard':
+        if (not re.search(r'(?i)\b(?:discard|revert|reload|restore|undo|throw away|go back|bring back|abandon)\b', goal)
+                or re.search(r"(?i)\b(?:not|never|without|don['’]?t|unless|if)\b", goal)):
+            return None
         status, say, _ = editor.change(discard=True, unsaved_only=True)
         return status, say, calls
     target = intent.get('target')
     if kind not in ('answer', 'select', 'go', 'one', 'all') or not isinstance(target, str) or not target.strip():
         return None
     scope = intent.get('scope')
-    everywhere = kind == 'all' and isinstance(scope, str) and scope.strip() and scope.casefold() in goal.casefold()
+    everywhere = (kind == 'all' and isinstance(scope, str) and scope.casefold() in goal.casefold()
+                  and re.search(r'(?i)\b(?:all|every|everywhere|each|both|wherever|throughout|across|globally|whole|entire)\b', scope)
+                  and not re.search(r"(?i)\b(?:except|leave|skip|not|exclude|excluding|but|don['’]?t)\b", goal))
     if kind == 'all' and not everywhere:
-        return 'ask', 'Should I change one place or all of them?', calls
+        # A quoted field name proves only that the field was mentioned. It never authorizes other matches.
+        kind, target = 'one', goal
     file = file or openfile.snapshot(editor)
     text = file.text
     if not text.strip() or len(text) > openfile.MOST:
@@ -134,7 +155,7 @@ def resolve(editor, action):
                 return 'ask', f'Do you mean line {a} or line {b}?', calls
     if kind == 'select' and len(target) <= 500 and target in goal and target in text and not question(text, target):
         return *editor.mark(target), calls
-    if selfcode.request(codeapps.local(editor.window.app.casefold(), goal)) == ('value', '') and not action:
+    if not action and selfcode.request(codeapps.local(editor.window.app.casefold(), goal)) == ('value', ''):
         if me.host.approve('Share this source with your brain for a proposed edit?', editor.path) is not True:
             return 'declined', 'I left the source alone.', calls
     numbered = '\n'.join(f'{n}: {line}' for n, line in enumerate(text.split('\n'), 1))
@@ -146,6 +167,8 @@ def resolve(editor, action):
                                  line=file.line, selection=file.selection, language=file.language)
     calls += count
     plan = proposal(reply)
+    if not plan:
+        return None
     if kind == 'answer' and plan.keys() == {'answer'} and isinstance(plan['answer'], str) and plan['answer'].strip():
         if openfile.snapshot(editor).text != text:
             return 'fail', 'The file changed while I was reading it.', calls
@@ -175,8 +198,12 @@ def resolve(editor, action):
         return 'fail', 'The proposed change did not match the file. I left it alone.', calls
     if not everywhere and (ask := question(text, old)):
         return 'ask', ask, calls
-    after = text.replace(old, new, -1 if everywhere else 1)
     if not file.whole:
         return 'fail', 'I could not verify the entire file. I left it alone.', calls
+    after = text.replace(old, replacement(old, new), -1 if everywhere else 1)
+    try:
+        selfcode.validate(name, after)
+    except (SyntaxError, ValueError, selfcode.Uncertain):
+        return 'fail', 'I could not verify the syntax of the proposed change. I left the file alone.', calls
     status, say = editor.apply(text, after)
     return status, f'Changed {name} in the editor.' if status == 'done' else say, calls

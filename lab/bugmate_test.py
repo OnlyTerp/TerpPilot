@@ -604,6 +604,28 @@ class Repair(unittest.TestCase):
         self.assertNotIn('ttoal', result['say'])
         self.assertEqual(self.old, self.path.read_bytes())
 
+    def test_named_dirty_edit_and_undo_both_review_the_live_buffer(self):
+        from codewindow import Editor
+        self.w.rows = {}
+        self.w.title = '● order.py - project - Visual Studio Code'
+        editor = object.__new__(Editor)
+        editor.path, editor.dirty = str(self.path), True
+        current = ['retries = 3\n# pending\n']
+        def write(before, after):
+            self.assertEqual(before, current[0])
+            current[0] = after
+            return True
+        editor.read_buffer, editor.write_buffer = lambda: current[0], write
+        self.actor.approve = lambda *card: self.cards.append(card) is None
+        with patch('codewindow.Editor', return_value=editor):
+            self.assertEqual('done', self.ask('Change retries in order.py to 8')['status'])
+            self.assertEqual(current[0], 'retries = 8\n# pending\n')
+            self.actor.past.jobs()[0][0].back()
+        self.assertEqual(current[0], 'retries = 3\n# pending\n')
+        self.assertEqual(self.old, self.path.read_bytes())
+        self.assertIn('+retries = 8', self.cards[0][1])
+        self.assertIn('+retries = 3', self.cards[1][1])
+
     def test_unsaved_forks_and_non_workbench(self):
         self.w.rows = {}
         editor = Fake(path=str(self.path), dirty=True, read_buffer=lambda: 'pending = 71\n')
@@ -832,6 +854,17 @@ class Repair(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), self.old.replace(b'7', b'9'))
         self.assertEqual(other.read_bytes(), b'total = 9\n')
         self.assertEqual([d.count('@@ -') for _, d in self.cards], [0, 2])
+
+    def test_dirty_sibling_tab_prevents_the_project_share_card(self):
+        self.w.rows = {}
+        self.w.body = [dict(role='TabItem', label='other.py', el=Fake(CurrentClassName='tab dirty'))]
+        (self.root / 'other.py').write_text('total = 7\n')
+        editor = Fake(path=str(self.path), dirty=False)
+        with patch('codewindow.Editor', return_value=editor):
+            result = self.ask('Change total to 9 in order.py and other.py in this project.')
+        self.assertIn('unsaved', result['say'])
+        self.assertFalse(self.cards)
+        self.assertEqual(self.path.read_bytes(), self.old)
 
     def test_multi_file_orders_are_not_questions_or_permissions_to_run_code(self):
         from codejob import compound

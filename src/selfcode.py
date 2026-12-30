@@ -14,11 +14,13 @@ import bugcause
 import bugmate
 import bugrun
 import codeapps
+import codepatch
 import codevalue
 import diffread
 import frontterm
 import gaming
 import native
+import openfile
 import pc
 import playtest
 import termflow
@@ -84,7 +86,7 @@ def project(actor, window):
         if playtest.lent('build', 'project').REMOTE.search(window.title):
             raise Uncertain('I can only work with a local project.')
     if playtest.TERMINALS.fullmatch(app) or code and frontterm.editor(window):
-        if code and re.search(r'[●•]|^\*', window.title):
+        if code and openfile.unsaved(window):
             raise Uncertain('Focus the unsaved file in the editor first. I will not work from a stale copy.')
         bound = frontterm.session(window)
         root = bound and frontterm.directory(window, bound)
@@ -283,6 +285,18 @@ def checked(goal, seen, source, patch, action):
     return result
 
 
+def validate(name, text):
+    """Reject a broken proposal before offering to replace the source."""
+    ext = Path(name).suffix.casefold()
+    try:
+        if ext == '.py':
+            ast.parse(text)
+        elif ext == '.json':
+            json.loads(text)
+    except RecursionError:
+        raise Uncertain('The source is too deeply nested to check.') from None
+
+
 def review(name, old, new):
     lines = list(difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm=''))
     patch = '\n'.join(lines[2:])
@@ -319,7 +333,7 @@ def handle(actor, window, goal, start):
                          (direct == 'edit' or action == 'value' and not CHECK.search(goal)) and codeintent.owns(window, goal, direct)):
             return None
     hwnd = window.at['window_id']
-    changed = False
+    changed = dirty = False
     calls = 0
 
     def result(status, say):
@@ -337,6 +351,8 @@ def handle(actor, window, goal, start):
         root, active_editor, now = project(actor, window)
         if root != folder or now != identity:
             raise Uncertain(CHANGED)
+        if active_editor and not dirty and action not in ('read', 'search') and openfile.unsaved(window):
+            raise Uncertain('An editor has unsaved changes. Save them before a disk operation.')
         if action == 'task':
             active_editor.guard()
 
@@ -416,6 +432,8 @@ def handle(actor, window, goal, start):
             if termflow.private(text):
                 raise Uncertain('This file may contain private information.')
             return result('answer', f'{name}: ' + frontterm.report(text))
+        if editor and not dirty and openfile.unsaved(window):
+            raise Uncertain('An editor has unsaved changes. Save them before a disk operation.')
         if dirty and action in ('merge', 'restore', 'run', 'fix'):
             raise Uncertain('That file has unsaved changes. Please save it before a disk check or Git operation.')
         if action not in ('run', 'restore') and diffread.TEST.search(name):
@@ -474,26 +492,26 @@ def handle(actor, window, goal, start):
             calls += 1
         if new == body:
             return result('answer', 'That source already has the requested value.')
-        if source.path.suffix == '.py':
-            ast.parse(new)
-        elif source.path.suffix == '.json':
-            json.loads(new)
-        patch, summary = review(name, body, new)
-        if actor.approve('Change the unsaved editor buffer' if dirty else 'Save these changes and keep a local backup for undo', str(source.path) + '\n' + patch) is not True:
-            return result('declined', 'I left the source alone.')
-        unchanged()
+        validate(name, new)
         if dirty:
-            if not editor.write_buffer(body, new):
-                return result('unproven', 'I could not verify the editor change. Inspect it before saving.')
+            status, say = codepatch.apply(actor, str(source.path), body, new, unchanged, editor.write_buffer,
+                                          'Change the unsaved editor buffer')
+            if status != 'done':
+                return result(status, say)
             def back():
-                if not actor.approve('Undo my unsaved editor change', str(source.path)):
+                status, say = codepatch.apply(actor, str(source.path), new, body, current, editor.write_buffer,
+                                              'Undo my unsaved editor change')
+                if status == 'declined':
                     raise PermissionError('source change')
-                current()
-                if not editor.write_buffer(new, body):
-                    raise undo.Left('I could not verify the original buffer.')
+                if status != 'done':
+                    raise undo.Left(say)
             actor.past.add('files', 'the editor change to ' + name, back)
             unchanged()
-            return result('unproven' if CHECK.search(goal) else 'done', f'{summary} in the unsaved {name} buffer; disk tests have not run.')
+            return result('unproven' if CHECK.search(goal) else 'done', f'Changed the unsaved {name} buffer; disk tests have not run.')
+        patch, summary = review(name, body, new)
+        if actor.approve('Save these changes and keep a local backup for undo', str(source.path) + '\n' + patch) is not True:
+            return result('declined', 'I left the source alone.')
+        unchanged()
         if '\r\n' in raw:
             new = new.replace('\n', '\r\n')
         after = bugmate.edited(actor, seen, source, bugcause.Change(0, raw.removeprefix('\ufeff'), new), current)

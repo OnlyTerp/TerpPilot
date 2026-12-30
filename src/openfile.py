@@ -49,7 +49,10 @@ class File:
 
 def private(name):
     from playtest import SECRET
-    return bool(name and SECRET.search(name))
+    from termflow import PRIVATE
+    # Example files are deliberately readable; a private directory anywhere above one is not.
+    public = re.sub(r'(?i)(^|[/\\])\.env\.(?:example|sample|template)$', r'\1', name or '')
+    return bool(SECRET.search(name or '') or PRIVATE.search(public))
 
 
 def fits(window):
@@ -71,6 +74,15 @@ def shows_private(title):
     return bool(m) and private(m[1])
 
 
+def unsaved(window):
+    """Disk operations must also respect changes in an inactive tab."""
+    if re.search(r'[●•]|^\*', getattr(window, 'title', '') or ''):
+        return True
+    return fits(window) and any(
+        row.get('role') == 'TabItem' and 'dirty' in (getattr(row.get('el'), 'CurrentClassName', '') or '').split()
+        for row in getattr(window, 'body', ()))
+
+
 def protected(window):
     """A second editor group can contain private text even with a public tab in focus."""
     return shows_private(getattr(window, "title", "")) or (fits(window) and any(
@@ -79,9 +91,6 @@ def protected(window):
 
 def script_input(window, step):
     """Do not let a generic planner paste or type past the reviewed editor writer."""
-    if step["do"] not in ("type", "set", "paste") and not (
-            step["do"] == "key" and str(step.get("keys", "")).lower() in ("ctrl+v", "shift+insert")):
-        return False
     app = (getattr(window, "app", "") or "").casefold()
     if app.startswith("godot"):
         return bool(re.search(r"(?i)\.(?:gd|cs)\b", window.title))
@@ -108,7 +117,7 @@ def without(window, rows):
     import page
     mine = [r for r in rows if r.get("role") == "Edit" and private(its_name(r))] if fits(window) else []
     for r in [r for r in mine if window.monaco(r)]:
-        r.pop("value", None)
+        r["value"] = ""
         inside = {" ".join(x.split()) for x in page.written(r["el"], -1).split("\n")}
         rows = [x for x in rows if x.get("role") != "Text" or not any(" ".join(y.split()) in inside for y in (x.get("label") or "").split("\n") if y.strip())]
     return rows
@@ -214,6 +223,17 @@ def fill(file, disk, dirty):
     else:
         file.whole = disk is None and bool(file.line) and first and shown.count("\n") < PAGE - 1      # a new file without a name is all there; one that is not what is on disk may be another
     return file
+
+
+def focused(editor):
+    """Only the code pane, including the offscreen Monaco input outside Page's visible rows."""
+    window = editor.window
+    if not fits(window):
+        return True
+    row = window.cursor()
+    if row:
+        return window.monaco(row)
+    return bool(hasattr(window, 'chord') and editor.focused())
 
 
 def snapshot(editor):

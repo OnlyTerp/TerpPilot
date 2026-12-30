@@ -1,5 +1,4 @@
 """Which file is open in VS Code, and what of it is read: the saved copy only where it surely is that file. No window and no network."""
-import json
 import sys
 import tempfile
 import unittest
@@ -75,7 +74,7 @@ class Known(unittest.TestCase):
             self.assertTrue(openfile.shows_private(title))
 
     def test_private_files(self):
-        for name in ('.env', '.env.local', 'id_rsa', 'server.pem', 'credentials.json'):
+        for name in ('.env', '.env.local', 'id_rsa', 'server.pem', 'credentials.json', '.npmrc', 'api_key.py', r'C:\.ssh\config'):
             self.assertTrue(openfile.private(name), name)
             window = Box(app='Code.exe', url=openfile.INSIDE + 'x', monaco=lambda r: True)
             self.assertTrue(openfile.hides(window, dict(role='Edit', label=name + ', Editor Group 1')))

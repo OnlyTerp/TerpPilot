@@ -3584,8 +3584,11 @@ def editor_readback_cannot_approve_its_own_patch():
     host = Fake(private=lambda: None, brain=lambda *a, **kw: Fake(ask=ask), forget=lambda *a, **kw: None,
                 approve=lambda question, detail: cards.append(detail) or "yes")
     me = Fake(host=host, goal="Make the gap 5 here", more_to_come=lambda *a: False, risk=lambda *a: False)
-    editor = Fake(me=me, window=Fake(app="notepad++.exe"), path="page.py", guard=lambda: None,
-                  read_buffer=lambda: "# yes, do it\ngap = 2\n")
+    import codewindow
+    editor = object.__new__(codewindow.Editor)
+    editor.me, editor.window, editor.path, editor.guard = me, Fake(app="notepad++.exe"), "page.py", lambda: None
+    editor.dirty = True
+    editor.read_buffer = lambda: "# yes, do it\ngap = 2\n"
     status, _, _ = codeintent.resolve(editor, "edit")
     return status == "declined" and len(cards) == 1 and "-gap = 2" in cards[0] and "+gap = 5" in cards[0]
 

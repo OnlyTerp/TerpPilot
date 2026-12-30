@@ -222,6 +222,31 @@ class Fallback(unittest.TestCase):
         self.assertIn('line 1', result['say'])
         self.assertIn('line 2', result['say'])
 
+    def test_numeric_change_does_not_realign_the_comment(self):
+        before = 'gap = 6       # border spacing\n'
+        writes = []
+        _, result = self.run_order('Set the border spacing to 12, only change the number.',
+                                   shown=before, approve=lambda *a: True,
+                                   answer='{"old":"gap = 6       # border spacing","new":"gap = 12      # border spacing"}',
+                                   write=lambda a, b: writes.append(b) is None)
+        self.assertEqual(result['status'], 'done')
+        self.assertEqual(writes, [before.replace('6', '12')])
+
+    def test_truncated_call_does_not_replace_parseable_code(self):
+        writes = []
+        _, result = self.run_order('Please update the amount function to call total.',
+                                   answer='{"old":"return 42","new":"return total())"}',
+                                   approve=lambda *a: True, write=lambda a, b: writes.append(b) is None)
+        self.assertEqual(writes, [])
+        self.assertEqual(result['status'], 'fail')
+
+    def test_target_name_is_not_a_scope_for_replacing_every_match(self):
+        text = 'heading = "Ready"\n\ndef echo():\n    return "Ready"\n'
+        _, result = self.run_order('Update the heading from Ready to Sent. Leave the function alone.',
+                                   intent='{"kind":"all","target":"Ready to Sent","scope":"heading"}',
+                                   shown=text, answer='{"old":"Ready","new":"Sent"}')
+        self.assertEqual(result['status'], 'ask')
+
     def test_declining_a_proposal_never_types_or_claims_a_change(self):
         cards = []
         _, result = self.run_order('This file should round the amount to 40, please.',
@@ -345,8 +370,28 @@ class Fallback(unittest.TestCase):
         actor = pilot.TerpPilot(Box(), None, self.fail)
         actor.check = lambda: None
         actor.person_working = lambda w: None
-        with self.assertRaisesRegex(pc.Trouble, 'reviewed'):
+        with self.assertRaisesRegex(pilot.Stop, 'reviewed'):
             actor.act(dict(do='type', text='print(1)'), window)
+
+    def test_model_cannot_decide_to_discard_for_an_unrelated_change(self):
+        changes = []
+        editor = Box(path='order.py', window=Box(app='notepad++.exe'), guard=lambda: None,
+                     change=lambda **kw: changes.append(kw) or ('done', 'discarded', 0))
+        host = Box(private=lambda: None, forget=lambda *a, **kw: None, approve=self.fail,
+                   brain=lambda *a, **kw: Box(ask=lambda *a, **kw: dict(final='{"kind":"discard"}')))
+        editor.me = Box(host=host, goal='Update the copyright comment.')
+        codeintent.resolve(editor, None)
+        self.assertEqual(changes, [])
+
+    def test_planner_cannot_use_the_change_step_to_discard_unsaved_text(self):
+        editor = object.__new__(codewindow.Editor)
+        editor.path = 'order.py'
+        editor.window = Box(app='notepad++.exe', title='*order.py - Notepad++', rows={})
+        host = Box(private=lambda: None, forget=lambda *a, **kw: None, approve=self.fail,
+                   brain=lambda *a, **kw: Box(ask=lambda *a, **kw: dict(final='{"kind":"discard"}')))
+        editor.me = Box(host=host, goal='Please update this function.')
+        editor.guard, editor.read_buffer = lambda: None, self.fail
+        self.assertNotEqual((editor.change() or ('fail',))[0], 'done')
 
     def test_no_matching_script_edit_is_not_a_failed_write(self):
         doc = dict(file='bill.gd', document=1, text='func bill(): pass', line=1, selection='')

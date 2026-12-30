@@ -585,6 +585,8 @@ class Reader:
         file = openfile.of(window.read()) if openfile.fits(window) else None
         if not file:
             raise Trouble("openfile works only in the file that is open in VS Code")
+        if file.private or openfile.protected(window):
+            raise Trouble("I cannot use a private file.")
         if isinstance(line, bool) or not str(line).isdigit() or not 0 < int(line) <= (file.text.count("\n") + 1 if file.whole else 10 ** 6):
             raise Trouble("there is no such line in this file")
         self.UNSEEN = False

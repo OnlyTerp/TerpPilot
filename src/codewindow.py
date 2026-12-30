@@ -169,10 +169,9 @@ class Editor:
             return el
 
     def guard(self):
-        import playtest
         self.me.check()
         self.me.person_working(self.window)
-        if (not self.path or playtest.SECRET.search(self.path) or not codeapps.workbench(self.window.app, self.window.url)
+        if (not self.path or openfile.private(self.path) or not codeapps.workbench(self.window.app, self.window.url)
                 or not hasattr(self.window, 'chord') or not self.focused() or self.path != self.file()):
             raise pc.Trouble('The same file must still have the cursor in the editor.')
         self.me.check()
@@ -226,11 +225,12 @@ class Editor:
     def apply(self, before, after, title=None, restore=None):
         if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
             return 'fail', 'I left the file alone.'
-        write = self.write_buffer
         if restore:
             def write(old, new):
                 restore()
                 return self.write_buffer(old, new, restore=restore)
+        else:
+            write = self.write_buffer
         name = os.path.basename(self.path)
         result = codepatch.apply(self.me.host, self.path, before, after, self.guard, write, title or f'Change {name}?')
         if result[0] == 'done':
@@ -238,8 +238,7 @@ class Editor:
         return result
 
     def mark(self, literal):
-        import playtest
-        if not self.path or playtest.SECRET.search(self.path):
+        if not self.path or openfile.private(self.path):
             return 'fail', 'I need a non-private file in the editor.'
         self.guard()
         return self.select_literal(literal)
@@ -353,7 +352,13 @@ class Editor:
         """A single reversible paste. Only an approved Git discard writes to disk."""
         import codeintent
         if not discard:
-            return codeintent.resolve(self, 'edit') if codeintent.source(self.window, self.me.goal) else None
+            import deskwork
+            action = deskwork.intent(self.window.app.casefold(), self.me.goal)
+            if codeintent.owns(self.window, self.me.goal, action):
+                return codeintent.resolve(self, action, edit_only=True)
+            return None
+        if not openfile.focused(self):
+            return 'fail', 'I need the cursor in the file.', 0
         self.me.host.private()
         text = self.read_buffer()
         disk = self.disk()

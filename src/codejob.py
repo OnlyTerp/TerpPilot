@@ -25,6 +25,7 @@ import frontterm
 import gaming
 import hisorder
 import native
+import openfile
 import pc
 import playtest
 import selfcode
@@ -44,11 +45,17 @@ def compound(goal):
         return None
     words = NO_PUSH.sub('', goal)
     if (termflow.private(words) or BLOCK.search(words)
-            or re.match(r'''(?i)^(?:explain|read|how|what|why|quote|type|say|tell|draft|imagine|describe|summarize|if|["'“])''', words)
-            or not re.search(r'(?i)\b(?:fix|repair|resolve|finish|sort out|get|make|change|bump|update|correct|complete|implement|add|rename|replace|set|switch|swap|edit|adjust)\b', words)):
+            or re.match(r'''(?i)^(?:explain|read|how|what|why|quote|type|say|tell|draft|imagine|describe|summarize|if|["'“])''', words)):
         return None
     files = list(dict.fromkeys(selfcode.FILE.findall(words)))
     commit = re.search(r'(?i)\bcommit\b', words)
+    if (2 <= len(files) <= 3 and len({f.casefold() for f in files}) == len(files) and not commit and not hisorder.looks(words)
+            and not re.search(r'(?i)\b(?:run|execute|launch|open|tests?|build|check|show|explain|if|not|instead|or|copy|move|create|tag|merge)\b', words)
+            and re.search(r'(?i)\b(?:rename|replace|set|switch|swap|edit|adjust|change|update|make|bump|fix)\b', words)
+            and all(Path(f).suffix.casefold() in bugmate.PROJECT_SOURCE and not openfile.private(f) for f in files)):
+        return 'batch', files[0], files[1], files[2] if len(files) == 3 else ''
+    if not re.search(r'(?i)\b(?:fix|repair|resolve|finish|sort out|get|make|change|bump|update|correct|complete|implement|add)\b', words):
+        return None
     if re.search(r'(?i)\bmerge\b', words) and re.search(r'(?i)\bconflict\b', words) and len(files) == 1 and commit:
         return 'merge', files[0], '', ''
     if (re.search(r'(?i)\bchangelog\b', words) and 'package.json' in files and VERSION.search(words)
@@ -56,11 +63,6 @@ def compound(goal):
         return 'version', 'package.json', '', ''
     if re.search(r'(?i)\b(?:tag|merge)\b', words):
         return None
-    if (2 <= len(files) <= 3 and not commit and not hisorder.looks(words)
-            and not re.search(r'(?i)\b(?:run|execute|launch|open|tests?|build|check|show|explain|if|not|instead|or|copy|move|create)\b', words)
-            and re.search(r'(?i)\b(?:rename|replace|set|switch|swap|edit|adjust|change|update|make|bump|fix)\b', words)
-            and all(Path(f).suffix.casefold() in bugmate.PROJECT_SOURCE and not playtest.SECRET.search(f) for f in files)):
-        return 'batch', files[0], files[1], files[2] if len(files) == 3 else ''
     scripts = [f for f in files if Path(f).suffix in ('.py', '.js', '.mjs', '.cjs')]
     if len(scripts) != len(files):
         return None
@@ -205,7 +207,7 @@ class Job:
             self.revision = more
             raise Revised()
 
-    def check(self):
+    def foreground(self):
         self.current()
         window = self.actor.window
         if self.front:
@@ -218,8 +220,11 @@ class Job:
                 raise Uncertain(CHANGED)
         if (getattr(window, 'app', '') or '').casefold() in codeapps.APPS:
             window.read()
-            if re.search(r'[●•]|^\*', window.title):
+            if openfile.unsaved(window):
                 raise Uncertain('An editor has unsaved changes; save them before a disk check or Git operation.')
+
+    def check(self):
+        self.foreground()
         if selfcode.inventory(self.folder, self.current) != self.files:
             raise Uncertain('The project changed outside the approved edit.')
 
@@ -301,7 +306,7 @@ class Job:
         for seen, src, new in edits:
             self.check()
             change = bugcause.Change(0, src.text.removeprefix('\ufeff'), new.removeprefix('\ufeff'))
-            after = bugmate.edited(self.actor, seen, src, change, self.current)
+            after = bugmate.edited(self.actor, seen, src, change, self.foreground)
             self.changed[seen.file] = after
             self.files[seen.file] = after.stamp[-1]
         self.check()
@@ -368,10 +373,7 @@ class Job:
         edits = []
         for (seen, src), body, patch in zip(sources, bodies, patches):
             after = selfcode.checked(request, seen, body, patch, 'batch')
-            if src.path.suffix == '.py':
-                ast.parse(after)
-            elif src.path.suffix == '.json':
-                json.loads(after)
+            selfcode.validate(seen.file, after)
             edits.append((seen, src, after.replace('\n', '\r\n') if '\r\n' in src.text else after))
         if not self.save(edits):
             return 'declined', 'I left the sources alone.'
@@ -398,10 +400,7 @@ class Job:
                 return 'declined', 'I left the source alone.'
             if body == raw:
                 return 'answer', 'The source already has that value.'
-            if source.path.suffix == '.py':
-                ast.parse(body)
-            elif source.path.suffix == '.json':
-                json.loads(body)
+            selfcode.validate(seen.file, body)
             if '\r\n' in source.text:
                 body = body.replace('\n', '\r\n')
             if not self.save([(seen, source, body)]):

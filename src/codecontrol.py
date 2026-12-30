@@ -10,7 +10,6 @@ import knobs
 import native
 import openfile
 import pc
-import playtest
 
 CHANGED = 'The focused document changed. I stopped before typing.'
 
@@ -29,7 +28,7 @@ class Native(Editor):
         self.hwnd = window.at['window_id']
         self.cannot = f'I cannot verify the focused file and selection in {name}. Focus its code pane or open the file in a supported editor.'
         self.path = self.attach()
-        if (not self.path or not re.match(r'^[a-zA-Z]:[\\/]', self.path) or playtest.SECRET.search(self.path)
+        if (not self.path or not re.match(r'^[a-zA-Z]:[\\/]', self.path) or openfile.private(self.path)
                 or not os.path.isfile(self.path)):
             raise pc.Trouble(self.cannot)
         self.guard()

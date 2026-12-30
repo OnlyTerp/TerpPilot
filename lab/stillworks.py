@@ -205,7 +205,7 @@ class Exchange:
                 self.caret += 1
             elif key == 'ctrl+v':
                 self.buffer = self.buffer.replace(self.selected, self.clip, 1)
-                self.events.append(('edit', self.clip))
+                self.events.append(('edit', self.buffer.rsplit(' ', 1)[-1]))
             else:
                 raise ValueError(key)
         def position(scope, label):
@@ -219,12 +219,19 @@ class Exchange:
         def attach(editor, me, window):
             editor.me, editor.window, editor.path, editor.hwnd = me, w, 'game.py', 7
             editor.guard, editor.selection = me.check, lambda: self.selected
+            editor.dirty = False
             editor.uia = Box(CreatePropertyCondition=lambda name, label: label)
             editor.root = Box(FindFirst=position)
         self.editor_type, self.attach = codewindow.Editor, attach
         self.borrow, self.clipboard = codewindow.borrow, lambda w: nullcontext(clip)
         def patch(text, before):
             before()
+            if (Path.cwd() / 'src/codeintent.py').exists():
+                import codeintent
+                if codeintent.INTENT in text:
+                    return dict(final=json.dumps(dict(kind='one', target=self.goal)))
+                if codeintent.PROMPT in text:
+                    return dict(final=json.dumps(dict(old=old, new=self.arg)))
             return dict(final=json.dumps(dict(old=old, new=self.arg, say='Changed timeout.')))
         self.job.host.brain = lambda *a, **kw: Box(ask=patch)
         self.job.host.forget = lambda *a, **kw: None
@@ -386,6 +393,13 @@ class Exchange:
         from unittest.mock import patch
         if hasattr(self, 'attach'):
             with patch.object(self.editor_type, '__init__', self.attach), patch.object(self.borrow, 'Clip', self.clipboard):
+                if (Path.cwd() / 'src/openfile.py').exists():
+                    import openfile
+                    def live(window, **kw):
+                        file = openfile.File('game.py', 'game.py', self.buffer, window.rows[1])
+                        return openfile.fill(file, BUFFER, self.buffer != BUFFER)
+                    with patch.object(openfile, 'of', live):
+                        return self.exchange()
                 return self.exchange()
         return self.exchange()
 

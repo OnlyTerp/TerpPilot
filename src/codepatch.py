@@ -3,6 +3,8 @@ import json
 import os
 import re
 
+import openfile
+
 
 EDIT = re.compile(r'(?:(?:please|just|could you|can you|would you|will you|(?:in|inside) (?:vscode|(?:this|the|my) (?:open |current )?(?:file|editor))) )*'
                   r'(rename|change|update|replace|swap|trim|make|add|insert|put|edit|fix|give|modify|rewrite|set) (.+)')
@@ -101,7 +103,7 @@ If the answer isn't clear from the file, say so. Return plain text only."""
 
 def unfit(request, file, text):
     import playtest
-    return (not text.strip() or len(text) > 48000 or playtest.SECRET.search(file) or
+    return (not text.strip() or len(text) > 48000 or openfile.private(file) or
             any(playtest.clean(s) != s for s in (request, file, text)))
 
 
@@ -121,7 +123,7 @@ def ask(host, prompt, request, file, text, guard, *, tail='', part=None, near=''
     """The next edit must not inherit this buffer or its conversation. text: what the edit has to fit. part: what of it is sent, where it is too long."""
     import playtest
     sent = text if part is None else part
-    if (sent is not None and (not sent.strip() or len(sent) > MOST) or playtest.SECRET.search(file) or
+    if (sent is not None and (not sent.strip() or len(sent) > MOST) or openfile.private(file) or
             any(playtest.clean(s) != s for s in (request, file, sent or '', near, cursor.get('selection', ''), cursor.get('target', '')))):
         return '', 0
     data = dict(request=request) if sent is None else {**dict(request=request, file=file, buffer=sent), **cursor}
@@ -144,7 +146,7 @@ def plan(host, request, file, text, guard, *, linked_scene=None, literal=None, *
     prompt, tail = PROMPT, ''
     if linked_scene:
         import playtest
-        if unfit(request, file, text) or playtest.SECRET.search(linked_scene) or playtest.clean(linked_scene) != linked_scene:
+        if unfit(request, file, text) or openfile.private(linked_scene) or playtest.clean(linked_scene) != linked_scene:
             return None
         if literal:
             _, name, value = literal
@@ -178,7 +180,7 @@ def apply(host, path, before, after, guard, write, title):
     if host.approve(title, path + '\n' + patch) is not True:
         return 'declined', 'I left the file alone.'
     guard()
-    if not write(before, after):
+    if write(before, after) is not True:
         return 'unproven', 'I could not verify the change. Check the file before saving.'
     return 'done', 'Changed the open file.'
 

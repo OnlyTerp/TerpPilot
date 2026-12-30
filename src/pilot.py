@@ -3346,8 +3346,8 @@ class TerpPilot:
         """anew: he has said yes to this already, and then something changed. part: what scrolls there, if that was looked up just now."""
         self.check()
         self.person_working(window)
-        if openfile.script_input(window, step):
-            raise pc.Trouble("Use a reviewed change in the open file, not automatic typing.")
+        if (step["do"] in ("type", "set") or pastes(step, window)) and openfile.script_input(window, step):
+            raise Stop("Use a reviewed change in the open file, not automatic typing.")
         if getattr(self, "handwritten", None):
             self.keep_his_text(step, window)
         if step["do"] == "menu" and hasattr(window, "tap"):
@@ -5823,6 +5823,8 @@ class TerpPilot:
                 w.read()
             elif not (first and w is self.glanced and not self.steps and w.lately()):
                 getattr(w, "recent", w.read)()
+            if openfile.protected(w):
+                raise Stop("A private file is open in this editor.")
             if watched_page is not None and horizon.target(w) != watched_page:
                 raise Stop("the watched page changed")
             eyes = getattr(w, "eyes", None) and w.see()

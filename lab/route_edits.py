@@ -77,6 +77,10 @@ def vscode(host, doc):
         return Box(GetText=lambda n: old, Select=select) if old in text else None
 
     def key(name, ready=None):
+        nonlocal selected
+        if name == 'left':
+            selected = ''
+            return
         if name == 'ctrl+a':
             find(doc['text']).Select()
             return
@@ -96,6 +100,10 @@ def vscode(host, doc):
     editor.me = Box(host=host, goal=host.goal, more_to_come=lambda _: False, risk=lambda *a: None)
     editor.path, editor.guard, editor.key = doc['file'], lambda: None, key
     editor.buffer, editor.selection = lambda: doc['text'], lambda: selected
+    def navigate(text, start, end):
+        find(text[start:end]).Select()
+        return lambda: selected == text[start:end]
+    editor.navigate = navigate
     with patch.object(codewindow.borrow, 'Clip', lambda w: nullcontext(clip)):
         if hasattr(codewindow, 'openfile'):
             reader = codewindow.openfile
