@@ -1802,6 +1802,8 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             raise Trouble("that place does not take files")
         if same():
             raise Trouble("I dropped the file there, but nothing on the page changed")
+        if hasattr(window, "steady"):
+            window.steady()                     # that it looks different says nothing about where it is now
         end = time.perf_counter() + (.4 if getattr(window, "fox", False) else 0)
         while time.perf_counter() < end and window.url == url:          # Firefox says a moment later that it went to another page
             time.sleep(.05)

@@ -109,7 +109,7 @@ def real():
         seen, done, why = go("Send", "yes", ("Body", "Noon at the usual place?")); check("another name in the To box by the time he says yes: not sent", done == "" and why, (seen, done, why))
         # by voice
         s.voice, s.epoch, s.active = Fake(hush=lambda: None), 1, None; it.roll = Fake(on=False)
-        s.ears = Fake(sound=object(), since=0., talking=False)
+        s.ears = Fake(sound=object(), since=0., talking=False, level=1.)
         for said, what, want in [("keep it", "Delete", False), ("keep", "Delete", False), ("don't delete", "Delete", False), ("stay signed in", "Sign out", False), ("yes", "Delete", True), ("keep it on the list", "Delete", None), ("delete", "Delete", None)]:
             it.card = effects.card(what, {}, [], label=what); out = []; t = threading.Thread(target=lambda: out.append(s.approve(what)), daemon=True); t.start(); until(lambda: s.pending)
             p = s.pending; p["put"] = time.perf_counter()
