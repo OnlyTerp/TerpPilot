@@ -102,6 +102,20 @@ class Files(unittest.TestCase):
             self.backs[0][2]()
         self.assertEqual((self.shop / "cart.js").read_text("utf-8"), "his own")
 
+    def test_what_is_taken_out_again_leaves_no_trace(self):
+        """It put a label into a file. "Skip the label": it took the lines out and left a blank one behind."""
+        path = self.shop / "cart.js"
+        before = path.read_bytes()
+        last = [x for x in before.decode().splitlines() if x.strip()][-1]
+        self.do("change", "Documents/shop-page/cart.js", old=last, new=last + "\n\n// label")
+        self.do("change", "Documents/shop-page/cart.js", old="\n// label", new="\n")
+        self.assertEqual(path.read_bytes(), before)
+        self.do("change", "Documents/shop-page/cart.js", old=last, new=last + "\n// label")
+        path.write_bytes(path.read_bytes() + b"\n\n")          # his own blank lines in between are his
+        self.do("read", "Documents/shop-page/cart.js")
+        self.do("change", "Documents/shop-page/cart.js", old="\n// label", new="")
+        self.assertTrue(path.read_bytes().endswith(b"\n\n"))
+
     def test_one_place_only(self):
         self.refused("2 times", "change", "Documents/shop-page/cart.js", old="items", new="rows")
         self.refused("no such lines.*(?s:.*)toFixed", "change", "Documents/shop-page/cart.js", old="return 7", new="return 8")
@@ -156,6 +170,8 @@ class Files(unittest.TestCase):
         self.assertEqual(len(self.cards), 2)                                    # one yes is for one run
         (self.shop / "test.py").write_text("raise SystemExit(3)\n", "utf-8")
         self.assertIn("ended with 3 (it did NOT work)", self.do("run", "Documents/shop-page", command="python test.py"))
+        self.do("write", "scratch/quiet.py", text="print('OSError: no such file')\n")
+        self.assertIn("ended with 0, but it speaks of an error", self.do("run", "Documents/shop-page", command="python scratch/quiet.py"))          # as Blender does
         (self.shop / "test.py").write_text("open('ran.txt', 'w')\n", "utf-8")
         self.yes = False
         with self.assertRaises(Declined):
@@ -208,6 +224,12 @@ class Files(unittest.TestCase):
         self.do("run", "Documents/shop-page", command="git add cart.js")
         self.assertIn("it worked", self.do("run", "Documents/shop-page", command='git commit -m "Round the total"'))
         self.assertEqual((git("log", "-1", "--format=%s"), git("status", "--porcelain")), ("Round the total", ""))
+        git("switch", "-q", "-c", "dark", "HEAD~1"); (self.shop / "dark.css").write_text("a{}\n", "utf-8"); git("add", "."); git("commit", "-qm", "Dark")
+        main = next(b for b in ("main", "master") if git("rev-parse", "--verify", b))
+        self.do("run", "Documents/shop-page", command=f"git rebase {main}")
+        self.assertEqual(git("log", "--format=%s").splitlines(), ["Dark", "Round the total", "first"])
+        for line in (f"git rebase -x evil {main}", f"git rebase --exec=evil {main}", "git rebase --skip"):
+            self.refused("throws work away", "run", "Documents/shop-page", command=line)
 
     def test_no_commit_on_top_of_red_tests(self):
         """Red holds the commit back. The same tests green again let it go, another green command does not."""

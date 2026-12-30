@@ -30,9 +30,10 @@ TEXTS = set("""txt md rst csv tsv json jsonc yaml yml toml ini cfg conf xml html
 r pl ics vcf svg srt vtt log tex gitignore gitattributes editorconfig properties gradle cmake make mk shader gdshader glsl""".split())
 RUNS = ("python", "python3", "py", "node", "npm", "git", "pytest", "godot", "blender", "gimp", "soffice")
 APPS = dict(godot=("godot", "*_console.exe"), blender=("blender", "blender.exe"), gimp=("gimp", "gimp-console*.exe"), soffice=("libreoffice", "soffice.com"))         # programs with windows that can also work without one: their name in the Start menu, and what of them prints what it does
+FAULT = re.compile(r"^(?:Traceback \(most recent|(?:\w+\.)*\w*(?:Error|Exception)\b:|ERROR:|Error:)", re.M)          # Blender and others end with 0 all the same
 LIMIT = 150                                         # seconds for a command
-GIT = {"status", "diff", "log", "show", "branch", "add", "commit", "tag", "merge", "switch", "stash", "rev-parse", "blame", "ls-files", "mv", "init", "push"}
-NOT_GIT = re.compile(r"^(?:-f|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
+GIT = {"status", "diff", "log", "show", "branch", "add", "commit", "tag", "merge", "rebase", "fetch", "pull", "switch", "stash", "rev-parse", "blame", "ls-files", "mv", "init", "push"}
+NOT_GIT = re.compile(r"^(?:-f|-x\S*|--skip|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
 SPARED = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without|not|leave|keep)\s+(?:even\s+)?(?:to\s+)?(?:(?:touch|chang|edit|alter|modif)\w*\s+)?(?P<what>[^.;!?]*)")
 
 
@@ -65,12 +66,13 @@ class Filework:
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
-{"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge --continue). He sees it and says yes. No pipes, no &&
+{"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
 A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Not for Word, Excel, LibreOffice, pictures, sounds or Blender files: open those in their program.'''
 
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
+        self.first = {}                             # of a file that was changed here: how it was before, and what was written last
 
     def quick(self, text, window):
         return None
@@ -204,7 +206,12 @@ After list, read and run write look: the answer comes next turn. change and writ
         if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
-        raw = new.encode("utf-8")
+        raw, key = new.encode("utf-8"), os.path.normcase(path)
+        was, ours = self.first.get(key, (None, None))
+        if had is None or ours != had:
+            was = had
+        elif [x for x in was.splitlines() if x.strip()] == [x for x in raw.splitlines() if x.strip()]:
+            raw = was                           # "no, leave the label out": what was put in is taken out again, and the file is as it was, down to the last blank line
 
         def same():
             pilot.check()
@@ -219,9 +226,11 @@ After list, read and run write look: the answer comes next turn. change and writ
             register.replace(path, raw, same)
         if path.read_bytes() != raw:
             raise Trouble(f"I could not write {path.name}")
-        self.seen[os.path.normcase(path)] = raw
+        self.seen[key] = raw
         if base == self.scratch():
             return
+        if was is not None:
+            self.first[key] = was, raw
 
         def back():
             if not path.is_file() or path.read_bytes() != raw:
@@ -391,6 +400,18 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise RuntimeError(f"that {name} lies in the project itself")
         return str(exe)
 
+    def means(self):
+        """Which programs for such work this PC has. Without them it says "I can't run that from here"."""
+        import shutil
+        desktop = getattr(self.host, "desktop", None)
+        try:
+            apps = desktop.installed() if desktop else {}
+        except Exception:                       # the driver is busy or gone: the commands are known without it
+            apps = {}
+        there = [n for n in ("terminal", "windows powershell", "visual studio code", "cursor", "windsurf", "blender", "gimp", "audacity", "godot", "libreoffice") if apps and desktop.meant_app(n, apps) or n == "windows powershell" and os.name == "nt"]
+        tools = [n for n in ("git", "python", "node", "npm") if shutil.which(n)]
+        return (f"This PC has: {', '.join(there + tools)}. " if there or tools else "") + (f"{', '.join(tools)} run with file run in the folder of the project, with his yes. " if tools else "") + "A terminal or an editor opens in a folder that sys find found: sys file with that n, how open, with \"Terminal\" or the editor's name."
+
     def script(self, argv):
         """What the planner itself wrote and is about to run: he sees that too, not only its name."""
         own = [p for x in argv[1:] for p in re.findall(r"[^\s'\"()]+/[\w.-]+\.\w+", x.replace("\\", "/")) if Path(p).parent == self.scratch() and Path(p).is_file()]
@@ -422,5 +443,6 @@ After list, read and run write look: the answer comes next turn. change and writ
         out = privacy.scrub(playtest.bare(work.text())).strip()
         self.seen.clear()                       # it may have written into any of them
         good, kind = work.code == 0, settled.command_kind(shown, "")          # tests, a build: nothing is committed or pushed while the last run of it was red
-        return Outcome("done" if good else "failed", f"{shown[:80]} {'worked' if good else 'did not work'}.", self.PROOF["run"] if good else "", run=(kind, "good" if good else "failed", 0) if kind else None,
-                       brain=f"{shown[:200]} ended with {work.code}{' (it worked)' if good else ' (it did NOT work)'}. " + (f"It said:\n{out[-5700:]}" if out else "It said nothing."))
+        sore = good and FAULT.search(out)
+        return Outcome("done" if good else "failed", f"{shown[:80]} {'worked' if good else 'did not work'}.", self.PROOF["run"] if good and not sore else "", run=(kind, "good" if good else "failed", 0) if kind else None,
+                       brain=f"{shown[:200]} ended with {work.code}{' (it did NOT work)' if not good else ', but it speaks of an error: read it' if sore else ' (it worked)'}. " + (f"It said:\n{out[-6000:]}" if out else "It said nothing."))
