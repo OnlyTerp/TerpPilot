@@ -85,6 +85,17 @@ def plain():
         check(f"{text} -> {want}", lambda: ask(text) == want)
     web = types.SimpleNamespace(at=dict(window_id=0), tap=None); H.talk = lambda: ["he: give me the short version"]
     check("the short version, on a page: of the page", lambda: S.quick("give me the short version", web) == dict(do="page", ask="give me the short version", about="sum") and S.quick("give me the short version", win) is None)
+    for question in ("Is this shit a rug?", "Does this token look like a rug pull?", "Compare these two coins",
+                     "Which of these two tokens has the bigger market cap?", "How far is this down from the all time high?"):
+        check(f"{question} reads this page, without going out to search", lambda: (S.quick(reflex.plain(question), web) or {}).get("do") == "page")
+    for question in ("Compare these two documents", "is this a rug for my kitchen", "compare these two coins then buy one", "open the ATH chart"):
+        check(f"{question} isn't just a market question", lambda: S.quick(reflex.plain(question), web) is None)
+    def drawdown():
+        page = reader.Read("Example coin", "24h change 8.12%\nAll-Time High\n$3.49 84.2%\nAll-Time Low\n$0.13 324.1%")
+        with patch.object(S, "read", return_value=page):
+            S.serve(S.quick("how far is this down from the all time high", web), web)
+        return "84.2%" in S.outcome and "8.12%" not in S.outcome and "324" not in S.outcome
+    check("the drop from the high, not today's change or the gain from the low", drawdown)
     H.talk = lambda: ["he: how do tides work", "you: " + "The moon pulls at the sea. " * 12, "he: give me the short version"]; check("the short version of a long answer is for the planner", lambda: S.quick("give me the short version", web) is None); del H.talk
     check("what a page in another language says", lambda: ask("What does this say in English?") == "page" and ask("what does this page say in german") == "page")
     check("a failed comment read returns to the same place even after the page grows", comment_scroll)

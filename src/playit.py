@@ -55,6 +55,8 @@ AWAY = re.compile(r"(?P<rest>.+?) (?:later(?: on| today)?|tonight|tomorrow(?: \w
                   rf"at (?:\d[\d:]*(?: ?[ap] ?m)?|noon|midnight|\w+ (?:o'?clock|thirty|fifteen))|(?:when|once|if|whenever|as soon as|while|until|till|every ?time) {_WHO}\b.*|every (?:day|night|morning|evening|hour)|"
                   r"on (?:my|the|his|her|our|their) (?:\w+ )?(?:phone|iphone|ipad|tablet|laptop|tv|telly|television|chromecast|xbox|playstation|fire ?stick|watch))")
 QUOTED = re.compile(r"(?:it|this|that) (?:is|was) (?:what|how|why|where) (?:i|he|she|you|they|we)\b.*(?:said|say|says|told|asked|meant|wrote)")
+# A reported command, a question or an explicit deferral is not a title to search for.
+ASIDE = re.compile(r" (?:(?:he|she|they|i|we) (?:said|asked|wrote|told (?:me|us|him|her|them))$|or (?:should|could|would|can|do) (?:i|we|you)\b|(?:but )?not(?:$| (?:now|yet|before|right now)\b)|(?:after|once|when|if|until|as soon as) (?:i|i'm|i've|we|we're|you|he|she|they)\b)")
 NEAR_IT = re.compile(r" not the (?:\w+)(?: \w+)?$")          # "the second one, not the first"
 # What one keeps an eye on, or minds: "watch my sessions", "watch out". And what one bumps up
 MINDS = re.compile(r"\b(?:sessions?|agents?|builds?|render(?:ing|s)?|downloads?|uploads?|install\w*|prices?|charts?|portfolio|inbox|logs?|terminal|tests?|deploy\w*|pipeline|progress|timers?|clock|screen|windows?|tabs?|pages?|folders?|kids|until|out|back|step|mouth|language|tone|head)\b")
@@ -140,6 +142,8 @@ def meant(text):
         return None
     how, what = m["how"], m.groupdict().get("what") or ""
     weak = bool(re.fullmatch(WEAK, how)) or how in ("turn", "see", "hear", "put", "throw")
+    if ASIDE.search(what) or how == "watch" and MINDS.search(what) and AWAY.fullmatch(what):
+        return None
     if what.endswith(" again"):                 # from its start, or on from here? That is not for here
         return None
     if not what:
@@ -388,23 +392,33 @@ class Playit:
         if self.choice and time.time() - self.choice[0] < 90 and (step := self.chosen(said)):
             return step
         web = window is not None and hasattr(window, "tap")
-        if web and self.media(window) and (deed := self.other(tongue.en(said))):
+        text, front = tongue.en(said), web and self.media(window)
+        if front and (deed := self.other(text)):
             return deed
-        plain, front = reflex.plain(tongue.en(said)), web and self.media(window)
+        plain = reflex.plain(text)
         if tunes.ELSE.fullmatch(plain) and not front:
             return None                         # the next of the music behind what he does: tunes.py
-        if any(rule.fullmatch(plain) for rule, *_ in reflex.FIXED) and not (front and PRESSED.fullmatch(clean(tongue.en(said))) and not SHOWN_AT.search(str(window.url or ""))):
+        if any(rule.fullmatch(plain) for rule, *_ in reflex.FIXED) and not (front and PRESSED.fullmatch(clean(text)) and not SHOWN_AT.search(str(window.url or ""))):
             return None                         # "play the next song", "resume": the player's own keys, see reflex.py
-        got = self.abroad(said) or meant(tongue.en(said))
+        got = self.abroad(said) or meant(text)
         if not got:
             return None
         name = "name" in got
         if got.pop("weak", False) and not front:
             return None
+        if not front and got.get("it") and re.fullmatch(r"(?:hit|press|click|smash|tap|push) play", clean(text)):
+            return None                         # a button or a media key, not a search
+        if name and plain.startswith("play "):
+            # Leave a game or a replay of the PC's last seconds to the part that knows it.
+            parts = getattr(self.host, "addons", {})
+            if "hearsay" in parts and parts["hearsay"].replay(plain) or "2048" in plain and "react" in parts and parts["react"].quick(said, window):
+                return None
+        if name and not front and got.get("seen"):
+            return None
         if name and not front:
             if got.get("on") not in (None, *tunes.PLACES) or got.get("shown"):
                 return dict(got, do="playit", more=True)
-            if tunes.wish(reflex.plain(said)) or not web and got.get("seen"):
+            if tunes.wish(reflex.plain(said)):
                 return None                     # music behind what he does: tunes.py
         if not web and not name and not (got.get("it") and self.named()):
             return None

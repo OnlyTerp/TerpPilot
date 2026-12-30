@@ -72,6 +72,22 @@ ABOUT = re.compile(rf"(?!.*\b(?:should|would|you|click|press|change|fix|write|ad
                    rf"(?:what|when|who|why|which|does|did|is|are|was|were|where(?:'s| is| does| did)|(?:when |what )?can i|how (?:much|many|big|long|old|often|far|high|low|soon|late|does|did|is|are|was))\b.{{4,110}} (?:in|of|from|according to) (?:this|the) (?!screen|window|site|chat)(?:whole |entire )?{THING}|according to (?:this|the) (?:{THING} )?.{{6,110}})")
 
 
+# These are questions about the figures in front, not requests to trade or search.
+MARKET = {
+    "risk": re.compile(r"(?:is (?:this|that|it)(?: (?:shit|coin|token|project|thing))?|does (?:this|that|it)(?: (?:coin|token|project|thing))? look like) (?:a )?rug(?: ?pull)?(?: or not)?"),
+    "ranking": re.compile(r"(?:compare (?:these|the first|the top) (?:two|2) (?:coins|tokens|cryptos)(?: here| by (?:price|market cap|volume))?|"
+                          r"which of these (?:two|2) (?:coins|tokens|cryptos) has (?:the |a )?(?:bigger|larger|higher) (?:market cap|price|volume))"),
+    "peak": re.compile(r"(?:how (?:far|much)(?: (?:is|are|has) (?:this|it|we)(?: (?:coin|token))?(?: down| fallen)?)? (?:down from|from|below|off)|"
+                       r"what percent(?:age)? has (?:this|it) (?:fallen|dropped) from) (?:its |the )?(?:ath|all time high|peak)(?: (?:is (?:this|it)(?: (?:coin|token))?|are we))?"),
+}
+MARKET_HELP = {
+    "risk": "Assess rug-pull risk, not whether a rug is proved. Give a cautious read from the actual figures: liquidity, top holders' share, age and buys vs sells. Say which checks are missing. Holder count isn't concentration. Never call it safe or certain, recommend trading or offer to search. ",
+    "ranking": "Use the first two coins of the main numbered ranking, not featured or trending cards. Name both and say you used ranks one and two. Compare figures from the same column, with units. ",
+    "peak": "Report how far below the all-time high it trades in percent. Prefer an explicit drawdown; otherwise use 100 times (high minus current price) divided by high, only with both prices in the same units. ",
+}
+PEAK_DROP = re.compile(r"(?im)^[ \t]*(?:all[- ]time high|ath):?\s*\$\s*[\d,.]+\s+[-−]?(\d{1,2}(?:\.\d+)?|100)\s*%[ \t]*$")
+
+
 class Read:
     """What a window says. text: all of it; near: what shows right now; gaps: what could not be read, as he should hear it."""
 
@@ -530,6 +546,10 @@ class Reader:
         if about == "marked" or about in ("sum", "") and re.search(r"\b(?:this|that|it)\b", ask) and not re.search(rf"\b(?:{THING}|whole)\b", ask):
             marked = self.marked(window)
         self.still(turn)
+        if about == "peak":
+            drops = set(PEAK_DROP.findall(got.text))
+            if len(drops) == 1:
+                return self.tell(f"It's {drops.pop()}% below its all-time high.")
         if about == "marked" and not marked:
             return self.tell("Nothing is marked in this window. Mark the part you mean, then ask me again.")
         if about == "change":
@@ -583,7 +603,7 @@ class Reader:
             long = part < 1
             if long:
                 gaps.append(f"only about {max(1, round(100 * part))} percent of it, " + ("taken from all over, because it is too long to read whole" if about == "sum" else "the parts with your words in them, because it is very long"))
-            look = got.thin or bool(LOOKS.search(ask))
+            look = got.thin or about not in MARKET and bool(LOOKS.search(ask))
             more = not look and self.pictures(window, got.text)
         else:
             look = more = False
@@ -616,7 +636,7 @@ class Reader:
                  ". Then at most three short sentences with what else he should know: the real numbers, names and dates. Menus, buttons and lists of other pages are not part of it. " if about == "sum" else
                  ". Then, only if it helps him, at most two short sentences more. ") +
                 "Plain talk: no list, no heading, no symbols, no address, no \"the text says\". " + ("Name the page it stands on. " if got.pages and about not in ("sum", "change") else "") +
-                ("" if about == "error" else "Use only what stands above and guess nothing. ") +
+                ("" if about == "error" else "Use only what stands above and guess nothing. ") + MARKET_HELP.get(about, "") +
                 f"If the answer is not in it, begin with {NOTHING} and say in one sentence what " + ("you did not find in the parts you read" if long else "it does not say") + (" or what you cannot make out." if look else "."))
 
     lender = "read"             # whose conversation the open question is in
@@ -703,6 +723,8 @@ class Reader:
         if window is None or len(text) > 170:
             return None
         about = next((name for name, rule in (("error", ERROR), ("change", CHANGE), ("marked", MARKED), ("sum", SUM), ("", ABOUT), ("", ABROAD)) if rule.fullmatch(text)), None)
+        if about is None and hasattr(window, "tap"):
+            about = next((kind for kind, rule in MARKET.items() if rule.fullmatch(text)), None)
         if about is None and BRIEF.fullmatch(text) and hasattr(window, "tap") and not any(len(x) > 240 for x in self.host.talk()[-3:]):
             about = "sum"
         if about is None or ORDER.search(text) or about in ("sum", "") and "listen" in self.host.addons and self.host.listen.tube(window):       # a video: its words are not in the window
