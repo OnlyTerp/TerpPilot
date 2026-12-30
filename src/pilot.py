@@ -4282,6 +4282,8 @@ class TerpPilot:
         drawn, stood = (window.drawn(row), str(window.all_of(row) or "")) if point else ([], "")
         try:
             if drawn and (do == "type" or step.get("add")):
+                if len(points.lines(step.get("value", step.get("text")))) > 1:
+                    raise Stop("nothing was typed: here each new point needs a line of its own that the editor begins. Do one point after the other")
                 window.ready_for_point(row, drawn, do == "set")
                 step = dict(step, do="type", text=" ".join(points.bare(x) for x in points.lines(step.get("value", step.get("text")))))
                 do = "type"

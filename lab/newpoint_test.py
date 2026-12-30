@@ -41,6 +41,7 @@ try:
     why = does("Steps", do="set", value="1. Count the till\n2. Switch off the lights\n3. Lock the door"); check("the whole text anew would lose the drawn list: not done", "would lose it" in why and points("n") == '["Count the till","Switch off the lights"]', (why, points("n")))
     does("Steps", do="set", value="Lock the door", add=True); P.chord("end"); P.key("enter"); time.sleep(.2); why = does("Steps", do="type", text="3. Lock the door")
     check("a numbered list: the empty point says its number, and the new one is one more", not why and points("n") == '["Count the till","Switch off the lights","Lock the door"]', (why, points("n")))
+    had = points("a"); why = does("Paper", do="type", text="- tea\n- cups"); check("two points at once would become one: not done", "one point after the other" in why and points("a") == had, (why, points("a")))
     was = tab.js("b.innerText"); why = does("Trip", do="set", value="water the plants", add=True); check("the list is not at the end: nothing is written behind it", "in no list" in why and tab.js("b.innerText") == was, (why, tab.js("b.innerText")))
     why = does("Outline", do="set", value="Two", add=True); check("an editor that begins a new point with shift+enter gets it at once", not why and points("c") == '["One","Two"]', (why, points("c")))
     why = does("Markdown", do="set", value="ask Ben", add=True); check("Markdown in a plain box: a line of its own with the mark", not why and tab.js("d.value") == "- fix the box\n- check the links\n- ask Ben", (why, tab.js("d.value")))
