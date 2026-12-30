@@ -18,7 +18,7 @@ def check(what, ok, more=""):
 IT = """Yeah, play that shit.|Play it.|Play that.|play this|Play this one.|play that one|Play that song.|Put it on.|Start it.|Yeah, play that|yo play that sh*t bro|Play the s**t|okay cool play that one|Hell yeah, play it.|Yes please play it|Can you play that for me?|play that fucking song|Play the goddamn video|let's hear it|hit play
 press play on that|play the one you said|play the one you just found|yeah, put that on|Turn that shit on|throw it on|um, play it, please|Alright, go ahead and play it now|play that bitch|play that banger|watch it|play the damn thing|bump that shit|nah man just play it|sure, play it|play the song right there|give it a listen""".replace("\n", "|").split("|")
 NTH = {"Play the first one.": 0, "play the second one": 1, "play the third video please": 2, "play number two": 1, "Play the fucking second one": 1, "watch the 2nd one": 1, "play that first video": 0, "put on the first song": 0, "play the top one": 0, "play video three": 2, "yeah play the first result": 0}
-NAMES = {"Play the Harbour one.": "harbour", "play the one by Mira Vale": "mira vale", "Play Paper Lanterns.": "paper lanterns", "put on Paper Lanterns by Mira Vale": "paper lanterns by mira vale", "Put on some Mira Vale": "mira vale", "play that Mira Vale song": "mira vale", "play a good Mira Vale song": "mira vale song",
+NAMES = {"Play the Harbour one.": "harbour", "play the one by Mira Vale": "mira vale", "Play Paper Lanterns.": "paper lanterns", "put on Paper Lanterns by Mira Vale": "paper lanterns by mira vale", "Put on some Mira Vale": "mira vale", "play that Mira Vale song": "mira vale", "play that Lullaby song the kids like": "lullaby song the kids like", "play that Mira Vale one, the one about the harbour": "mira vale one the one about the harbour", "play a good Mira Vale song": "mira vale song",
          "find me a fire-ass Mira Vale song and play it": "mira vale song", "search for paper lanterns and play the first one": "paper lanterns", "play the video about tide pools": "tide pools", "play me something good by Mira Vale": "mira vale", "Play Damn by Mira Vale": "damn by mira vale", "play the video called Me and the sea": "me and the sea"}
 TITLES = ("Play Not Like Us", "Never Gonna Give You Up", "Don't Stop Me Now", "Blinding Lights by The Weeknd", "Blinding Lights", "Back in Black", "Around the World by Daft Punk", "When I Come Around", "My Way by Frank Sinatra", "Hold On", "The Sound of Silence", "Stop by the Spice Girls", "Before I Forget by Slipknot")         # real songs, whose names have words in them that mean something else elsewhere
 NONE = """play the next song please|play the previous song|don't play that|play|stop playing|no wait, don't play it|play it when I say go|what's playing|I like to play the piano|the kids play outside|how do I play this?|play it and email it to Sam tomorrow|never play that again|open the door|close it|start the timer""".split("|")
@@ -28,6 +28,7 @@ def words_alone():
     for t in IT: check(f"it: {t!r}", (playit.meant(t) or {}).get("it"), playit.meant(t))
     for t, n in NTH.items(): check(f"{t!r}", (playit.meant(t) or {}).get("n") == n, playit.meant(t))
     for t, n in NAMES.items(): check(f"{t!r}", (playit.meant(t) or {}).get("name") == n, playit.meant(t))
+    for t in ("play that Lullaby song the kids like", "play that Mira Vale one, the one about the harbour"): check(f"he describes it, so it is searched for: {t!r}", not playit.meant(t).get("seen"), playit.meant(t))
     for t in TITLES: t = "Play " + t.removeprefix("Play "); got = playit.meant(t) or {}; check(f"a title: {t!r}", got.get("name") == " ".join(I.words.clean(t))[5:].removeprefix("the ") or got.get("name") == " ".join(I.words.clean(t))[5:], got); check(f"to be searched for: {t!r}", not got.get("seen"), got)
     for t in ("play my playlist", "play the recording from yesterday", "play some jazz when I say go", "play some jazz in ten minutes", "play around with the colors", "play dead", "play that again", "put on the kettle", "put my coat on", "turn on the lights", "put it on my calendar", "play Mira Vale tomorrow", "play a game", "play the piano"): got = playit.meant(t); check(f"only if it is there: {t!r}", not got or got.get("seen") or got.get("weak"), got)
     for t in ("Show me the lyrics.", "Turn on subtitles.", "turn on the captions", "Open my list.", "show me the comments", "play the lyrics", "open the description", "show me his channel", "open settings", "see the comments", "Show me Paper Lanterns", "start Paper Lanterns", "put the subtitles on"): check(f"no thing to play: {t!r}", not playit.meant(t), playit.meant(t))
@@ -169,6 +170,19 @@ def deeds():
     for t in ("repeat after me", "loop in Sam", "download the report", "repeat that", "save this"): check(f"left alone: {t!r}", not P.other(t), P.other(t))
 
 
+def takes_back():
+    """What "undo that" finds after each of them, and what it then does."""
+    last = lambda r: (r.L.past.done or [None])[-1]
+    r = rig(Page(dict(role="Text", label="Storm at the coast"), dict(role="Button", label="Play video", web=True), url="https://news.example/a", title="Storm"), "play the video"); d = last(r); check("a Play button was pressed: undo has a way back", d and d.back and d.kind == "sound", d)
+    d and d.back and d.back(); check("and that pauses it", r.did[-1:] == ["pause"], r.did)
+    r = rig(Page(dict(role="Text", label="Quarterly report"), url="https://docs.example/", title="Report"), "play it"); check("nothing was pressed: undo is about what came before", not last(r), last(r))
+    P, page = r.P, Page(dict(role="CheckBox", label="Repeat"), url="https://soundcloud.com/miravale/paper-lanterns", title="x"); on = [False]; page.click = lambda row: on.__setitem__(0, not on[0]); P.ticked = lambda el: on[0]
+    P.loop(page, True); d = last(r); check("a loop was switched on: noted, with a way back", on[0] and d and d.back, (on, d)); n = len(r.L.past.done)
+    P.loop(page, True); check("it looped already: nothing to note", len(r.L.past.done) == n and on[0], r.L.past.done)
+    d and d.back(); check("undo switches it off", not on[0], on)
+    r = rig(Page(url=TUBE + "watch?v=eeeeeeeeeee", title="Mira Vale - YouTube"), "download this video"); check("no button for it: nothing to take back", not last(r) and "no download button" in r.reply["say"], (r.reply, last(r)))
+
+
 def lists():
     """How other sites write what they have, as their pages said it in December 2026. The names are made up."""
     G = "https://www.google.com/goto?url="; text = lambda t: dict(role="Text", label=t, web=True); side = lambda n, y: link(f"{n} Chatting Live 4K viewers", f"https://www.twitch.tv/{n}", at=(0, y, 240, y + 40))
@@ -196,5 +210,5 @@ def names():
 
 
 if __name__ == "__main__":
-    words_alone(); abroad(); names(); lists(); deeds(); pages()
+    words_alone(); abroad(); names(); lists(); deeds(); takes_back(); pages()
     print(f"{sum(good)} of {len(good)}"); sys.exit(not all(good))

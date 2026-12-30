@@ -149,6 +149,8 @@ def wanted(what, hunt=False):
     name = name[3:] if some and name.startswith("by ") else name             # "something good by Miles Davis"
     if not name or not core(name) or name.split()[-1] in OPEN or PARTS.fullmatch(name):
         return None
+    if re.match(rf"(?:that|this) .*\b{KIND}\b", name) and not re.search(r"\b(?:again|back)\b", name):
+        name = name[5:]                         # "that lullaby song the kids like": he describes it, and a search finds it
     title, by, maker = name.rpartition(" by ")
     seen = bool(NOT.search(maker if by else name) or tunes.GAME.search(name) or tunes.CARDS.fullmatch(what) or tunes.LATER.search(name) or tunes.BACK.search(name))
     return dict(name=name, **more, **(dict(some=True) if some else {}), **(dict(seen=True) if seen else {}), **(dict(shown=True) if m else {}), **(dict(hunt=True) if hunt else {}), **(dict(ends=True) if m and m["b"] and not m["by"] else {}))
@@ -547,7 +549,10 @@ class Playit:
         return f"Which one: \u201c{a}\u201d or \u201c{b}\u201d?"
 
     def media_key(self, act, page):
-        self.host.terppilot.services["pc"](dict(do="pc", act=act), page)
+        me, step = self.host.terppilot, dict(do="pc", act=act)
+        known = undo.before(me, step, page)
+        me.services["pc"](step, page)
+        undo.after(me, step, page, known)
         return "Next one." if act == "next" else "It plays."
 
     def go_on(self, page):
@@ -555,8 +560,13 @@ class Playit:
         if deck.Deck(page).look():
             return self.media_key("play", page)
         self.where = named_tab(page.title)[:90]
-        self.runs(page, Thing(key_of(page.url), self.where, "", None))
+        if self.runs(page, Thing(key_of(page.url), self.where, "", None)):
+            self.stoppable(page)
         return f"Playing {self.where}."
+
+    def stoppable(self, page):
+        """It was started where it stands, so "undo that" stops it."""
+        undo.note(self.host, "sound", "Stopped it.", lambda: self.host.terppilot.services["pc"](dict(do="pc", act="pause"), page))
 
     def start(self, page, thing):
         """Presses it, and sees that it plays."""
@@ -574,8 +584,10 @@ class Playit:
                 page.visit(link)                # the press went astray, and the link says where it leads
                 if not self.until(there, 5):
                     raise Trouble(f"{thing.title[:60]!r} did not open")
-        undo.went(me, self.host.desktop, was)
-        return self.runs(page, thing)
+            undo.went(me, self.host.desktop, was)
+        else:
+            self.stoppable(page)
+        self.runs(page, thing)
 
     def loop(self, page, on):
         """Over and over, by what the player itself has for it: a Repeat button, or on YouTube the Loop in the menu that a right click on the video opens."""
@@ -587,7 +599,7 @@ class Playit:
         item = self.menu(page)
         if not item:
             raise Trouble("the player does not show its Loop just now")
-        if self.ticked(item) != on:
+        if changed := self.ticked(item) != on:
             item.GetCurrentPattern(10015).QueryInterface(pages.U.IUIAutomationTogglePattern).Toggle()
             self.until(lambda: self.ticked(item) == on or not self.shown_now(item), 1)
             item = self.menu(page) if not self.shown_now(item) else item       # the menu closes with the press, so it is asked once more
@@ -595,7 +607,12 @@ class Playit:
                 raise Trouble("the player did not take that")
         if self.shown_now(item):
             page.key("escape")
+        if changed:
+            self.looped(page, on)
         self.outcome = "It loops now." if on else "It no longer loops."
+
+    def looped(self, page, on):
+        undo.note(self.host, "sound", "It no longer loops." if on else "It loops again.", lambda: self.loop(page.steady(), not on))
 
     def repeat(self, page, row, on):
         """A button that goes through off, all and one. How it is set, it says itself."""
@@ -603,11 +620,13 @@ class Playit:
             label = (r["label"] or "").casefold()
             word = "all" if "repeat one" in label and label.startswith("enable") else "off" if re.search(r"^enable|\boff\b|^turn on", label) else "one" if re.search(r"\bone\b|^disable|^turn off", label) else "all" if re.search(r"\ball\b", label) else ""
             return word or {True: "one", False: "off"}.get(self.ticked(r["el"]), "")
-        for _ in range(4):
+        for n in range(4):
             now = next((r for r in page.steady().body if r["role"] == row["role"] and REPEATS.fullmatch(r["label"] or "")), None)
             if not now:
                 break
             if state(now) == ("one" if on else "off"):
+                if n:
+                    self.looped(page, on)
                 self.outcome = "It loops now." if on else "It no longer loops."
                 return
             was = now["label"], self.ticked(now["el"])
@@ -658,10 +677,11 @@ class Playit:
         if (what := me.risk(dict(do="click", id=row["id"]), page)) and not self.host.approve(what):
             raise No(what)
         page.click(row)
+        undo.note(self.host, "other", "That download was started. Delete the file if you do not want it.")
         self.outcome = f"I pressed {row['label']}."
 
     def runs(self, page, thing):
-        """Does it run? An advert in front of it counts. One that stands still is started, and what the page says instead he hears."""
+        """Does it run? An advert in front of it counts. One that stands still is started, and what the page says instead he hears. Gives whether a Play button had to be pressed."""
         begun, pressed = time.perf_counter(), False
         rows = lambda pattern: [r for r in page.body if r["role"] == "Button" and re.match(pattern, r["label"] or "")]
         while (spent := time.perf_counter() - begun) < 6:
@@ -674,7 +694,7 @@ class Playit:
                 d = deck.Deck(page).look() if page.doc else None
                 if d and d.playing or not d and (page.sounding() or rows(tunes.STOPS.pattern) or pressed and spent > pressed + 1 and not rows(BUTTON + "$")):       # the button that was pressed is gone, or says Pause now
                     deck.begun(page)
-                    return None
+                    return bool(pressed)
                 if not pressed and spent > (1.5 if d else 2):
                     play = rows(BUTTON + "$")
                     if d and d.press(True) or play and (len(play) == 1 or thing.key in page.url) and not page.click(play[0]):
@@ -685,7 +705,7 @@ class Playit:
                 pass
             time.sleep(.08)
         self.outcome = f"{thing.title[:70]} is open. I cannot tell from here whether it plays."
-        return None
+        return bool(pressed)
 
     def find(self, page, name, on, some, shown=False):
         """Looks for it on the site he uses, and plays the best of what comes."""
