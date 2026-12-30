@@ -43,6 +43,15 @@ def several(goal):
     return len(str(goal or "").split()) >= 12 and len(parts(goal)) >= 2
 
 
+TEXT_KIND = re.compile(r"(?i)\b(?:csv|tsv|json|ya?ml|toml|text file)\b|\w\.(?:csv|tsv|json|txt|md|ya?ml|toml|ini|py|js|ts)\b")
+MADE_OF = re.compile(r"(?i)\b(?:as|to|into) (?:an? |the )?(?:new )?(?:csv|tsv|json|ya?ml|text file)\b|\b(?:export|download|upload|attach|send)\b")
+
+
+def names_text(goal):
+    """An order of one part about a text file that he names as one: "the chain in the parts csv is wrong". Then the file steps are the way, and the planner has to know them. Not for a table on a page that shall become one."""
+    return bool(TEXT_KIND.search(goal)) and not MADE_OF.search(goal) and not LOOKS_FOR.match(LEAD.sub("", goal))
+
+
 LOOKS_FOR = re.compile(r"(?i)(?:find|search|look for|locate|where|show|open|is there|do i have)\b")
 
 
@@ -79,7 +88,7 @@ ONLY_HIS = re.compile(r"(?i)\b(?:password|sign(?:ed)? in|log(?:ged)? in|(?:verif
 
 # "I can't find a deposits sheet open. Open the spreadsheet and ask me again": it could have looked for it
 OPEN_IT = re.compile(r"(?i)\b(?:open|bring up|bring|put|show)\b[^.?!]{0,70}\b(?:first|again|yourself|(?:in|to|at) (?:the )?front|then|and (?:ask|tell|try|leave|say)|so (?:that )?i)\b|\b(?:is(?:n['\u2019]t| not)|no|not|can(?:['\u2019]t|not) (?:see|find))\b[^.?!]{0,60}\bopen\b|\b(?:tell|say|give) me\b[^.?!]{0,40}\b(?:where|which folder|the (?:path|folder))\b")
-THING = re.compile(r"(?i)\b(?:files?|levels?|posters?|labels?|timesheets?|columns?|folders?|documents?|docs?|sheets?|spreadsheets?|tables?|workbooks?|projects?|repos?\w*|scripts?|scenes?|images?|pictures?|photos?|pdfs?|letters?|lists?|notes?|templates?|presentations?|slides?|recordings?|sounds?)\b")
+THING = re.compile(r"(?i)\b(?:files?|csv|tsv|ics|levels?|posters?|labels?|timesheets?|columns?|folders?|documents?|docs?|sheets?|spreadsheets?|tables?|workbooks?|projects?|repos?\w*|scripts?|scenes?|images?|pictures?|photos?|pdfs?|letters?|lists?|notes?|templates?|presentations?|slides?|recordings?|sounds?)\b")
 PERSON = re.compile(r"(?i)\b(?:who|whom|whose|contacts?|address(?:es)?|e-?mails?|inbox|persons?|people|phone|chats?|tabs?|page|site|website)\b")
 
 
@@ -109,9 +118,9 @@ def look_first(ending, pilot):
     elif ending["do"] == "fail":
         may = about and bool(HERE.search(say))
     elif ending["do"] == "think":               # a job with his files is nothing to think about in the window that happens to be in front
-        may = about and (git or bool(VERBS & set(re.findall(r"[a-z]+", pilot.goal.casefold()))) and not ASKS.match(pilot.goal)) and ending.get("needs") not in ("web", "picture")
+        may = about and not re.search(r"(?i)\b(?:this|here|page|screen|window)\b", pilot.goal) and ending.get("needs") not in ("web", "picture")
     else:                                       # what several files can tell is not asked of him, but who is meant is
-        may = bool(APP.search(say)) or several(pilot.goal) and not PERSON.search(say)
+        may = bool(APP.search(say)) or bool(HERE.search(say) and CANNOT.search(say)) or several(pilot.goal) and not PERSON.search(say)
     if not asks and (not may or pilot.steps):
         return ""
     system = (getattr(pilot.host, "addons", None) or {}).get("system")

@@ -8927,7 +8927,7 @@ class TerpPilot:
 
     def ways(self, goal):
         """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""
-        if self.guest or not self.host or not onejob.several(goal):
+        if self.guest or not self.host or not (long := onejob.several(goal)) and not onejob.names_text(goal):
             return ""
         now = self.brain, getattr(self.brain, "cut", 0)
         if self.read_up[:2] != now:
@@ -8936,7 +8936,7 @@ class TerpPilot:
             return ""
         self.read_up[2].add("a whole job")
         part = (getattr(self.host, "addons", None) or {}).get("filework")
-        return "\n" + onejob.HOW + (f"\n{part.means()}\n{part.STEPS}" if part else "")
+        return ("\n" + onejob.HOW if long else "") + (f"\n{part.means()}\n{part.STEPS}" if part else "")
 
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.

@@ -27,6 +27,12 @@ class Words(unittest.TestCase):
         for x in ("open Spotify", "Find the notes about the roof", "turn on dark mode", "Open the March report and print it", "what is the weather in Rome tomorrow and is it going to rain there in the evening as well"):
             self.assertFalse(onejob.several(x), x)
 
+    def test_a_text_file_that_he_names_as_one(self):
+        for x in ("In the parts csv the code of the chain is wrong, it should be 0042", "beans go to bed 4 in plants.csv", "set the volume in settings.json to 40"):
+            self.assertTrue(onejob.names_text(x), x)
+        for x in ("open plants.csv", "save this table as a csv", "export the orders to csv", "find the json of the robot", "turn on dark mode", "send Anna the plants.csv"):
+            self.assertFalse(onejob.names_text(x), x)
+
     def test_what_belongs_to_it(self):
         asked = "Which folder is demo in?"
         for x in ("it's on my desktop", "the second one", "Desktop, demo", "keep the size as it is"):
@@ -184,6 +190,8 @@ class Gives(ledger_test.Lab):
         ("which of the deposits in my sheet are late", "answer", "I can't see the deposits in this window. Open the sheet and I'll take a look.", "deposits.ods"),
         ("Tag the last commit of the pond world as v1.0", "fail", "This window is an email inbox, so I can't tag a commit here.", "pond_world"),
         ("What did I change in pond world since the last commit?", "think", "", "pond_world"),
+        ("How many of the singers sing alto?", "ask", "I can't see any singers in this window. Which message did you mean?", "singers.ods"),
+        ("What does the fee letter say about late fees?", "think", "", "fee_letter.odt"),
         ("copy the lighthouse picture into the Flats folder", "fail", "This window is Audacity, so it cannot copy the picture. Open its folder first.", "lighthouse.png"),
     )
 
