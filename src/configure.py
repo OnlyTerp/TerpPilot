@@ -729,7 +729,7 @@ def found_at(a):
         print(f"\n    {text}")
         back = getattr(a, "back", False)            # only where the setup asked who should think
         if back and waited:
-            print("    Then TerpPilot starts without it: short commands work already. Once your model runs, choose it in the settings, under Brain")
+            print("    Then TerpPilot starts without it: short commands work already. Once your model runs, choose it in the settings, under Planning")
             raise Later
         after = "Then press Enter, and I look again. Still nothing? Then TerpPilot starts without a model for now, and you connect it later." if back else "Then press Enter, and I look again."
         said = typed(f"    {after} {'Type a new address or type here to look on this PC instead.' if a.address else 'Is the model on another PC? Type the address of that one.'}{' Type back to choose something else.' if back else ''} Ctrl+C stops: ")
