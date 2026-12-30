@@ -23,6 +23,22 @@ class SpokenVolumeQuestionTest {
         }
     }
 
+    @Test fun aSecondCommandDoesNotResolveTheVolumeChoice() = runBlocking {
+        for (words in listOf("Set volume to thirty percent and go home", "Set volume to 30 percent and go home")) {
+            val phone = FakePhone(fields).apply { onServe = { "Done." } }
+            val result = Pilot(phone, phone, { null }, { null }, { false }).run(words)
+            assertEquals(words, Status.ASK, result.status)
+            assertTrue(words, phone.served.isEmpty() && phone.did.isEmpty())
+        }
+    }
+
+    @Test fun directionIsNotPartOfAFieldName() = runBlocking {
+        val phone = FakePhone(fields)
+        val result = Pilot(phone, phone, { null }, { null }, { false }).run("Set volume down to 40%")
+        assertEquals(Line.Key.CLARIFY_VOLUME.english, result.english)
+        assertTrue(phone.served.isEmpty())
+    }
+
     @Test fun leaveUnambiguousControlsAlone() = runBlocking {
         for ((words, rows) in listOf("Set brightness to 40%" to fields, "Set the phone volume to 40%" to fields,
             "Set volume to fifty percent" to emptyList())) {

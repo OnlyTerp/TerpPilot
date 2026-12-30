@@ -357,6 +357,9 @@ class Pilot(
             val parts = Reflexes.split(goal).takeIf { it.size > 1 || !Reflexes.hasJoin(goal) }
                 ?: Reflexes.split(goal, runCatching { runInterruptible { phone.apps() } }.getOrDefault(emptyList()))
             val reply = asking?.let { answered(it) }
+            // Resolve a bare volume choice before any other command can change the screen.
+            if (reply == null && parts.size > 1 && parts.any { Reflexes.bareVolume(it) != null } &&
+                Gate.volumeChoice(look().screen, "volume")) throw NeedField(Line(Line.Key.CLARIFY_VOLUME))
             val moves = reply?.let(::listOf) ?: parts.map { part ->
                 Reflexes.read(part, null, emptyList())?.let { move ->
                     if (move is Move.Do && move.steps.singleOrNull()?.act == "settings") {
@@ -1437,9 +1440,9 @@ class Pilot(
             "navigate" -> {
                 // The directions service takes one destination and one optional mode.
                 // Never drop a waypoint, origin or route restriction on the way there.
-                if (raw.keys.any { it !in setOf("do", "to", "how", "say") }) invalid()
+                if (!routeFields.containsAll(raw.keys)) invalid()
                 need("to")
-                if ("how" in raw && need("how") !in setOf("drive", "walk", "bike", "transit")) invalid()
+                if ("how" in raw && need("how") !in travelModes) invalid()
             }
             "dial" -> need("number")
             "settings" -> need("page", true)
@@ -1452,14 +1455,15 @@ class Pilot(
             }
             "alarm" -> { need("time"); days ?: invalid() }
             "timer" -> {
-                if (listOf("cancel", "seconds", "minutes").count { it in raw } != 1) invalid()
-                when {
-                    "cancel" in raw -> need("cancel")
-                    "seconds" in raw -> if (int("seconds") !in 1..86400) invalid()
-                    else -> {
-                        val seconds = ((double("minutes") ?: invalid()) * 60).roundToInt()
-                        if (seconds !in 1..86400) invalid()
-                    }
+                if ("cancel" in raw) {
+                    if (!cancelFields.containsAll(raw.keys)) invalid()
+                    need("cancel")
+                } else {
+                    if (!timerFields.containsAll(raw.keys) || ("seconds" in raw) == ("minutes" in raw)) invalid()
+                    if ("for" in raw) need("for", true)
+                    val seconds = if ("seconds" in raw) int("seconds") ?: invalid()
+                        else ((double("minutes") ?: invalid()) * 60).roundToInt()
+                    if (seconds !in 1..86400) invalid()
                 }
             }
             "key" -> PhoneKey.of(need("keys")) ?: invalid()
@@ -1490,6 +1494,10 @@ class Pilot(
 
     private companion object {
         val files = setOf("com.android.documentsui", "com.google.android.documentsui")
+        val routeFields = setOf("do", "to", "how", "say")
+        val travelModes = setOf("drive", "walk", "bike", "transit")
+        val timerFields = setOf("do", "seconds", "minutes", "for", "say")
+        val cancelFields = setOf("do", "cancel", "say")
         val number = Regex("""\+?[0-9](?:[0-9 .()-]{0,28}[0-9])?""")
         val folders = mapOf(
             "Recent" to listOf("Recent", "Zuletzt verwendet", "Zuletzt", "Recientes", "Récents", "Recentes", "Recenti"),

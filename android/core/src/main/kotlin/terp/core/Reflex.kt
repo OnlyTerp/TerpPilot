@@ -218,14 +218,28 @@ object Reflexes {
         return move
     }
 
+    private fun levelValue(hit: MatchResult): Int? {
+        val target = hit.groupValues[1]
+        val value = hit.groupValues[2]
+        // "Audio 2" can be a track label. Require a control word, command, preposition or unit.
+        if (!target.endsWith("brightness") && !target.endsWith("volume") && hit.value == "$target $value") return null
+        return when (value) {
+            "max", "maximum", "full" -> 100
+            // Half a percent is not halfway up the scale.
+            "half", "halfway", "half way" -> if (hit.groups[3] == null) 50 else null
+            else -> spokenInt(value)?.takeIf { it in 0..100 }
+        }
+    }
+
+    internal fun controlLevel(text: String) = level.matchEntire(text)?.let(::levelValue) != null
+
     // Recognise the same bare volume targets for field checks and the answer to our question.
     internal fun bareVolume(said: String): Pair<String, Int>? {
-        val target = level.matchEntire(plain(said).lowercase())?.groupValues?.get(1)
-            ?.removePrefix("the ")?.removePrefix("my ") ?: return null
+        if (said.length > 320 || ".." in said || '…' in said || actionQuestion(said)) return null
+        val hit = level.matchEntire(plain(said).lowercase()) ?: return null
+        val target = hit.groupValues[1].removePrefix("the ").removePrefix("my ")
         if (target != "volume" && target != "sound") return null
-        val step = (read(said, null, emptyList()) as? Move.Do)?.steps?.singleOrNull() ?: return null
-        if (step.act != "phone" || step.string("act") != "volume") return null
-        return target to (step.int("to") ?: return null)
+        return target to (levelValue(hit) ?: return null)
     }
 
     private fun shortcut(said: String, screen: Screen?, apps: List<AppInfo>): Move? {
@@ -254,14 +268,7 @@ object Reflexes {
         level.matchEntire(s)?.let {
             val target = it.groupValues[1]
             val name = if (target.endsWith("brightness")) "brightness" else "volume"
-            // "Audio 2" can be a track label. Require a volume word, command, preposition or unit.
-            if (name == "volume" && !target.endsWith("volume") && s == "$target ${it.groupValues[2]}") return null
-            val n = when (val value = it.groupValues[2]) {
-                "max", "maximum", "full" -> 100
-                // "Half percent" means 0.5%, which the whole-number control cannot represent.
-                "half", "halfway", "half way" -> if (it.groups[3] == null) 50 else null
-                else -> spokenInt(value)?.takeIf { it in 0..100 }
-            }
+            val n = levelValue(it)
             if (n != null && name == "volume" && Gate.volumeChoice(screen, it.groupValues[1].removePrefix("the ").removePrefix("my ")))
                 return Move.Tell(Line(Line.Key.CLARIFY_VOLUME))
             if (n != null) return move("phone", "act" to name, "to" to n)
@@ -428,7 +435,7 @@ object Reflexes {
         if (fixed.any { (rule, move) -> move is Move.Do && rule.matches(s) }) return true
         if (time.matches(s) || sumAnswer(s) != null) return true
         if (ReflexTimes.read(s)?.string("for") == "") return true
-        if (level.matches(s) && read(s, null, emptyList()) != null) return true
+        if (controlLevel(s)) return true
         if (apps.isNotEmpty() && launch.matches(s)) {
             val (_, hits) = launchMatches(text, s, apps) ?: return false
             val app = hits.singleOrNull() ?: return false

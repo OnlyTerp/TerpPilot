@@ -18,6 +18,15 @@ class DirectionsSearchTest {
         }
     }
 
+    @Test fun homeWithAnOriginOrTimeIsNotAPlaceSearch() {
+        for (request in listOf("walking directions home from City Hall", "cycling directions home tomorrow",
+            "transit directions home at noon")) {
+            assertNull(request, read("Show me $request on Google Maps"))
+        }
+        val literal = read("Show me \"Walking Directions Home\" on Maps") as Move.Do
+        assertEquals("go", literal.steps.single().act)
+    }
+
     @Test fun ordinaryRoutesAndPlaceSearchesStillWork() {
         assertEquals(Move.Do(listOf(Step("do" to "navigate", "to" to "Central Station", "how" to "walk"))),
             read("Show me walking directions to Central Station on Google Maps"))

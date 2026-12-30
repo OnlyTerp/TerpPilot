@@ -13,6 +13,14 @@ class DraftRecipientTest {
             assertNull(words, read(words))
     }
 
+    @Test fun aFormattedCopyAddressCannotBecomeVisibleMessageText() {
+        for (text in listOf("Bcc: <second@example.org>", "CC : second@example.org",
+            "Bcc Sam Lee <second@example.org>")) {
+            assertNull(text, read("Plan body Hello $text"))
+            assertNull(text, read("Plan $text body Hello"))
+        }
+    }
+
     @Test fun explicitLiteralContentStaysInItsField() {
         val email = Step("do" to "app", "kind" to "email", "to" to "first@example.org",
             "subject" to "Plan", "text" to "Hello cc second@example.org")

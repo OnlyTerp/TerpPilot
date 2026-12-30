@@ -18,6 +18,7 @@ object ReflexApps {
     // A step for directions only carries a place and one way to travel.
     private val travelOption = pattern("""\S (?:riding|taking) (?:(?:a|the|my) )?(?:bike|bicycle)\b|\S taking (?:(?:a|the) )?(?:public transport(?:ation)?|bus|train|subway|metro|tram|ferry)\b""")
     private const val TRAVEL = "(?:walking|cycling|biking|driving|transit)"
+    private val modeDirections = pattern("""^$TRAVEL directions\b""")
     private val routeLimit = pattern(
         """\S (?:inside|within|avoid|avoiding|through|past|leaving|departing|arriving|every|fastest|quickest|shortest|scenic)\b|""" +
             """\b(?:$TRAVEL|now|today|tonight)$|\b(?:$TRAVEL|bike|bicycle|cycle|walk|drive) (?:route|mode|directions)$"""
@@ -54,7 +55,7 @@ object ReflexApps {
     private const val ADDRESS = """[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,24}"""
     private const val BODY = "(?:body|text|message|saying)"
     private val anotherBody = pattern("""(?:^| )$BODY \S""")
-    private val extraRecipient = pattern("""(?:^|\s)(?:bcc|cc|to)(?:\s+|:\s*)$ADDRESS\b""")
+    private val extraRecipient = pattern("""(?:^|\s)(?:bcc|cc|to)(?:\s*:\s*|\s+)(?:[^<>@]*<)?$ADDRESS\b""")
     private val email = pattern(
         "(?:(?:draft|compose|write) (?:an? )?)?e-?mail (?:to )?($ADDRESS),? (?:with )?(?:the )?subject ($QUOTE|.+?)(,? (?:and )?)$BODY ($QUOTE|.+)"
     )
@@ -130,6 +131,7 @@ object ReflexApps {
             return Step("do" to "navigate", "to" to name, "how" to how)
         }
         place.matchEntire(mapText)?.let {
+            if (modeDirections.containsMatchIn(it.groupValues[1])) return null
             val query = destination(it.groupValues[1]) ?: return null
             return Step("do" to "go", "url" to (ReflexPlaces.search("search Maps for \"$query\"") ?: return null))
         }

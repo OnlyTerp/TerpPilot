@@ -35,6 +35,16 @@ class TimerFieldsTest {
         }
     }
 
+    @Test fun aDurationOrLabelCannotBeSilentlyDiscarded() = runBlocking {
+        for (fields in listOf(""" "hours":1,"minutes":30 """, """ "seconds":90,"repeat":3 """,
+            """ "cancel":"tea","for":"pasta" """, """ "minutes":5,"for":["tea"] """)) {
+            val phone = FakePhone()
+            val brain = Planner("""{"do":"timer",$fields}""")
+            Pilot(phone, phone, { brain }, { null }, { true }).run("Manage my tea countdown")
+            assertTrue(fields, phone.served.isEmpty() && phone.did.isEmpty())
+        }
+    }
+
     @Test fun fractionalMinutesAndTheUpperLimitStillWork() = runBlocking {
         for (value in listOf(1.5, 1440.0)) {
             val phone = FakePhone().apply { onServe = { "The timer is running." } }
