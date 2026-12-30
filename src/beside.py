@@ -161,7 +161,7 @@ class Rest:
 
 
 class Beside:
-    """One thread, and it sleeps while nothing is played. found(since): somebody talks beside the program's voice. gives(sound, at, anew): what the ears get from then on, in place of the other track.
+    """One thread, and it sleeps while nothing is played. found(since): somebody talks beside the program's voice. gives(sound, at, anew): what the ears get from then on, in place of the other track. anew: with the first of it, since when its own voice was in that one.
     voices: makes a function that hears whether there is a voice in 32 ms. near: how loud he usually is on the other track."""
 
     def __init__(self, found=None, gives=None, voices=None, near=lambda: 0.0):
@@ -273,10 +273,10 @@ class Beside:
                 self.gain = min(30.0, self.ratio or max(1.0, (self.near() or .05) / level))
                 self.spans.append((self.end - (len(self.mic) - since) / RATE, self.end + 60))
                 self.found(self.end - (len(self.mic) - voice[k][0]) / RATE)
-                self.give(True)
+                self.give(min(self.done, self.spans[-1][0]))
                 return
 
-    def give(self, anew=False):
+    def give(self, anew=0.0):
         """What came since the last time. The last half window waits for the rest of it."""
         start = max(0, len(self.mic) - self.given)
         lead = max(0, start - 2 * WIN)

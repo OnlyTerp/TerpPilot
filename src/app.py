@@ -1876,6 +1876,8 @@ class Session:
         if waits and time.perf_counter() - self.asked_again > 10:   # once. After that it only listens, so that its own voice cannot be in the way
             self.asked_again = time.perf_counter()
             self.speak("Was that you? Please say it again.")
+            if self._stop_doubt:
+                self._stop_doubt["asked"] = time.perf_counter()
         return True
 
     def on_usual(self, text, began, ended):
@@ -1891,7 +1893,7 @@ class Session:
             return False
         now = time.monotonic()
         with self.showing:
-            state = self._stop_doubt = dict(owner=object(), epoch=self.epoch, cut=self.speech_cut, created=now, deadline=now + 6, until=ended, words=words.clean(text))
+            state = self._stop_doubt = dict(owner=object(), epoch=self.epoch, cut=self.speech_cut, created=now, deadline=now + 6, until=ended, words=words.clean(text), asked=0.0)
             if not self.terppilot.hold(state["owner"], "uncertain stop", timeout=20):
                 self._stop_doubt = None
                 return False
