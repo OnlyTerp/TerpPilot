@@ -193,7 +193,10 @@ def pages():
     check("an explicit toggle is different", view("Toggle the Atlas Grid view", "Atlas Grid", selected=True).did == ["Atlas Grid"])
     for text in ("Do not turn on the Atlas Grid view", "How do I turn on the Atlas Grid view?", "Enable the Atlas Grid view and send it"):
         check(text, not view(text, "Atlas Grid").did)
-    for name in ("Send", "Publish", "Merge", "Push", "Delete", "Pay", "Allow access", "Invite Ada"):
+    for name in ("Render Log", "Tool Call History"):
+        r = view(f"Get the {name} view turned on", name)
+        check(f"one check, not two: {name}", r.did == [name] and r.reply["status"] == "done" and name in r.reply["say"], (r.did, r.reply))
+    for name in ("Send", "Publish", "Merge", "Push", "Delete", "Pay", "Allow access", "Invite Ada", "Call Ada", "Log in", "Send log", "Share call history"):
         check(f"no rescue for {name}", not view(f"Turn on the {name} view", name).did)
     on("the brain refused: the one it named itself", "Would you be so kind and play Paper Lanterns for my cat", "aaaaaaaaaaa", brain=True)
     on("the brain refused", "Yeah, play that shit.", "aaaaaaaaaaa", brain=True)

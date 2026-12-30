@@ -59,6 +59,7 @@ def view_order(goal):
     if "?" in goal and not re.match(r"(?i)\W*(?:hey\W+)?(?:(?:can|could|would|will) you|mind)\b", goal) and not re.search(r"(?i), would you\?$", goal):
         return
     said = re.sub(r"^(?:(?:would you )?mind |go ahead and |let's )| (?:would you|thanks)$", "", said)
+    said = re.sub(r"^get (.+ view) (?:turned|switched) on$", r"turn on \1", said)
     if not re.search(r"\b(?:not|don't|dont|never|if|when|until|unless|or|later|tomorrow)\b", said):
         return VIEW.fullmatch(said)
 
@@ -69,7 +70,10 @@ def view(order, window, rows):
     name = order[1] or order[3]
     if not order[1] and not (order[4] or "").startswith("view") and not name.endswith((" panel", " board", " viewer", " layout")):
         return
-    if CARE.search(name) or SENSITIVE.search(name) or acts(name) or proof.COMMITS.search(name) or signals.CHARGED.search(name):
+    # A log or call history at the end of a view name is a noun. Keep the
+    # complete label for all effect and approval checks, including the click.
+    subject = re.sub(r" (?:log|call history)$", "", name) if order[4] == "view" else name
+    if CARE.search(subject) or SENSITIVE.search(name) or acts(name) or proof.COMMITS.search(name) or signals.CHARGED.search(name):
         return
     matches = [r for r in rows if r["role"] != "Text" and " ".join(words.clean(r.get("label") or "")) == name]
     if len(matches) != 1:
