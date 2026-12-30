@@ -26,6 +26,8 @@ FORM = "part of page.set: pilot.act asks before it, and any other part that call
 OWN = "its own tab and the browser's bar"
 # "module.function": who asks, or why nobody has to. OPEN means: it can press something that needs a yes, and nobody asks. That is a fault to mend, not a reason.
 REVIEWED = {
+    "codewindow.Editor.key": "pilot.risk, then only the same focused VS Code buffer and a verified selection. No terminal or Enter.",
+    "codewindow.Editor.replace": "navigation with arrows only, before checking the selected number and position; Editor.key guards the paste",
     "across.Across.glimpse": "harmless: brings up a tab to read it, and then the one he had",
     "across.Across.write": "asks in Across.fill, by risk() and approve(), for formulas and addresses. Cells only, left with tab, never with enter",
     "app.Session.pc": "harmless: volume, back, forward, reload, close one tab or request a normal window close. The browser asks by itself where something typed would be lost",

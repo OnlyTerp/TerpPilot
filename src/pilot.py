@@ -38,6 +38,7 @@ import door
 import checkout
 import course
 import chords
+import codewindow
 import deaf
 import handover
 import heed
@@ -7615,6 +7616,20 @@ class TerpPilot:
                 return end("done" if self.past.report[0] else "ask" if self.open else "answer", self.past.report[1] + self.past.hint, quick=self.past.report[0], proof=["read back"])
             if back and "n" in back:
                 return end("answer", "There is nothing of mine left to take back.", quick=False)
+            if not (sure or self.shy or self.guest or independent or self.open) and page and goal == self.goal:
+                action = codewindow.match(self, page, goal)
+                if action and not self.more_to_come(dict(do="type")):
+                    pressed = True
+                    self.roll.stop()
+                    if shut := gaming.closed(page.at["window_id"]):
+                        raise Private(shut)
+                    if handover.above(page.at["pid"]):
+                        raise His("admin")
+                    self.check()
+                    status, say = codewindow.perform(self, page, desktop, action)
+                    self.open = status == "ask"
+                    self.first = self.first or spent()
+                    return end(status, say, quick=False, proof=["read back"] if status == "done" else [])
             extra = sure or (self.host.quick(goal, page) if self.host else None)
             if self.shy and (extra or self.recollect("knows", goal)):
                 return None
