@@ -1649,6 +1649,38 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         # A row left at the old spot can still line up on one axis after
         # the destination moves. Check the current distance on both axes.
         by = lambda r, x: all(gap(r, x, i) < (x["at"][i + 2] - x["at"][i]) / 2 for i in (0, 1))
+
+        def holders(r):
+            """What this stands in, from the inside out, as the page itself says it."""
+            out, up, a = [], r.get("el"), pages.client()
+            try:
+                ask = a.CreateCacheRequest()
+                for p in (30000, 30003):        # which one it is, and its kind
+                    ask.AddProperty(p)
+                while up and len(out) < 60 and (up := a.RawViewWalker.GetParentElementBuildCache(up, ask)) and up.CachedControlType not in (50030, 50032):       # the page, the window
+                    out.append(tuple(up.GetCachedPropertyValue(30000)))
+            except (comtypes.COMError, ValueError, AttributeError, TypeError):
+                pass
+            return out
+
+        def under(rows, me, it):
+            """The target is the heading of a column, and the card now stands further down in it. It counts when the card was not in that column before, wherever that is now,
+            and no other heading stands between the two. Or the page says that both stand in the same thing now, in which the card was not before."""
+            if column and column & {*holders(me)}:
+                return True
+            return (it["role"] != me["role"] and over(me, it, 0) and not over(row, it, 0) and not over(row, target, 0) and me["at"][1] >= it["at"][3] - 5 and
+                    not any(r["role"] == it["role"] and it["at"][3] <= r["at"][1] < me["at"][1] and over(r, it, 0) and not over(r, me, 1) for r in rows))
+
+        def texts(r):
+            """What stands inside of it now, by name. A link that is dropped on a shelf leaves a copy there, and stays where it was."""
+            try:
+                found = r["el"].FindAll(4, pages.client().CreateTrueCondition())
+                return {" ".join((found.GetElement(i).CurrentName or "").split()) for i in range(min(found.Length, 200))}
+            except (KeyError, comtypes.COMError, ValueError, AttributeError):
+                return set()
+        dropped = {x for x in (name(row), str(row.get("value") or "")) if x} if row["role"] in ("Hyperlink", "Image") and not edge else set()
+        inside = texts(target) if dropped else set()
+        column = {*holders(target)} - {*holders(row)} if not edge and target.get("el") and row.get("el") else set()
         n = 0 if way == "across" else 1
         rows, rolled = window.steady().body, self.rolled(window, row)
         many, before = {id(x): sum(same(r, x) for r in rows) for x in (row, target)}, rolled()
@@ -1656,7 +1688,14 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
 
         def seen():
             rows = window.steady().body
-            return rows, *[next((r for r in rows if r["id"] == x["id"] and same(r, x)), None) or next((r for r in rows if same(r, x)), None) if many[id(x)] < 2 else None for x in (row, target)]
+            me, it = [next((r for r in rows if r["id"] == x["id"] and same(r, x)), None) or next((r for r in rows if same(r, x)), None) if many[id(x)] < 2 else None for x in (row, target)]
+            if me and not it and not edge and target.get("el"):          # an empty column that has something in it now is no row any more, but still there
+                try:
+                    if " ".join((target["el"].CurrentName or "").split()) == name(target) and (at := pages.box_of(target["el"]))[2] > at[0]:
+                        it = dict(target, at=at)
+                except (comtypes.COMError, ValueError, AttributeError):
+                    pass
+            return rows, me, it
 
         def look(got, late):
             """None: it is there. Else what is wrong."""
@@ -1697,23 +1736,32 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             if not it:
                 return "I let it go, but I can no longer see the target to check where it landed"
             if me and moved(me):
-                return None if by(me, it) else "it did not land there: it is somewhere else on the page now"
+                return None if by(me, it) or under(rows, me, it) else "it did not land there: it is somewhere else on the page now"
             if me:
                 # The original is still in place. A highlight, a badge, or the
                 # target moving out of its old rectangle is not a copy.
                 if late and not edge and any(
                         r is not me and same(r, row) and all(over(r, it, i) for i in (0, 1)) for r in rows):
                     return None
+                if late and got and dropped and (any(x in t for t in texts(it) - inside for x in dropped) or aim.before is not None and aim.differ(aim.look(aim.goal), aim.before)):
+                    return None                 # a link stays where it was, and a shelf that took a copy can keep to itself what is on it: then it has to look different, long after the pointer has gone
                 return self.nothing(got)
             return "I let it go, but I can't tell where it landed"
 
         def landed(got):
             if got is False:                    # Windows refused it, even if a hover preview remains for a moment
                 return self.nothing(got)
-            began = time.perf_counter()
-            while why := look(got, time.perf_counter() - began > .3):         # what a page only shows during a drag is gone by then
-                if time.perf_counter() - began > .9 + 2 * aim.slow:
-                    return why
+            began, there = time.perf_counter(), None
+            while True:
+                why, now = look(got, time.perf_counter() - began > .3), time.perf_counter()         # what a page only shows during a drag is gone by then
+                if why:
+                    there = None
+                    if now - began > .9 + 2 * aim.slow:
+                        return why
+                elif there is None:         # what it showed on the way can still be seen for a moment, and then it goes somewhere else
+                    there = now
+                elif now - there > .2 + aim.slow:
+                    return None
                 time.sleep(.04)
         return landed
 
