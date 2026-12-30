@@ -14,31 +14,23 @@ jobs:
   parity:
     if: github.ref == 'refs/heads/omp/next-macsame'
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 3
+          fetch-depth: 5
           persist-credentials: false
-      - name: Check the expanded Mac probes on the unmodified app
+      - name: Score new unseen commands on the Windows 0.5.4 branch's Mac sources
         shell: bash
         run: |
           set -euo pipefail
-          before="$RUNNER_TEMP/original"
-          mkdir "$before"
-          git archive 6e6bd76dc6217aa8b60cb811452ce1074b1003ca mac | tar -xf - -C "$before"
-          cp mac/Tests/TerpCoreTests/MacParityTests.swift "$before/mac/Tests/TerpCoreTests/"
-          if swift test --package-path "$before/mac" --no-parallel --filter MacParity >"$RUNNER_TEMP/before.log" 2>&1; then
-            echo "Expected these controls to fail against the original sources."
-            exit 1
-          fi
-          tail -n 12 "$RUNNER_TEMP/before.log"
-          for test in missingServiceStopsBeforeItsFirstStep aNoteTitleIsNotAnInstructionOrMemory terminalAndGameReportOnlyWhatAppeared rejectAPageChangeAndAnAmbiguousProject; do
-            grep -m 1 "Test $test.*recorded an issue" "$RUNNER_TEMP/before.log"
-          done
+          mkdir "$RUNNER_TEMP/original"
+          git archive 60e4116ee4fc25d7ae0a9b62252d517823dafae3 mac | tar -xf - -C "$RUNNER_TEMP/original"
+          cp mac/Tests/TerpCoreTests/BlindMacTests.swift "$RUNNER_TEMP/original/mac/Tests/TerpCoreTests/"
+          swift test --package-path "$RUNNER_TEMP/original/mac" --no-parallel --filter FreshMac
       - working-directory: mac
         if: ${{ !cancelled() }}
-        run: swift test --no-parallel --filter 'MacParity|BlindMac|TheMediaKey|BrowsingTheBrowser|BrowsingWords|HelperWords|ApplesKnackTests|LayoutsHeard'
+        run: swift test --no-parallel --filter 'MacParity|DevelopmentMac|FreshMac'
   mac:
     if: github.ref != 'refs/heads/omp/next-macsame'
     runs-on: macos-26

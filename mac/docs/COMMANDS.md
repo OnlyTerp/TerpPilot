@@ -6,6 +6,38 @@ The Mac app is a separate Swift program. This compares the [Windows voice guide]
 - **Windows** means the named TerpPilot feature isn't in this Mac app. The example is a request to the assistant, not text to dictate. A refusal is not a successful action. For similar names, the distinction matters: a helper is **not** your existing chat, Quiet is **not** microphone-off, and a menu press is **not** a successful build.
 - **Read** means checked in the Mac source or manual, not exercised here. Source names below are under [TerpCore](../Sources/TerpCore) or [its built-in commands](../Sources/TerpCore/Knacks). **Runner** means a focused Swift test on GitHub macOS 26, with synthetic transcriptions and app controls. It tests the specified command or refusal, not every paraphrase, live audio, a signed-in account or an installed third-party app.
 
+## Commands where the Mac answer matters
+
+The examples below are in [MacParityTests](../Tests/TerpCoreTests/MacParityTests.swift). **Runner** here means the exact example or its named test case, in English. For the Windows-only cases the test gives the planner an incorrect “Done” to return and checks that TerpPilot instead explains the limit aloud, without asking the planner or taking a desktop action. The live Quiet control, unlike the test harness, displays its explanation silently.
+
+| Try saying | On Mac | Before → current answer or action | Evidence |
+|---|---|---|---|
+| “Open a new terminal tab”, “New terminal window” | Mac | Could fall through to the planner → requests Terminal's Shell menu command, only in Apple Terminal. | Runner: menu path, no success claim with unchanged controls. |
+| “New terminal here”, “Open the command palette”, “Go to the definition” | Mac | Could miss the editor command → requests Terminal, View or Go in the foreground VS Code window. | Runner: exact menu, ignores a matching History entry. |
+| “Run it”, “Play this scene” | Mac | Could miss or guess the target → asks before Run Project or Run Current Scene in Godot, using the menu or one named native toolbar button. | Runner: decline, changed project, incomplete speech, missing/duplicate command and wrong app. No blind function key. |
+| “Ask Claude as a helper to explain TCP”, “Have Codex as a research helper compare Swift and Kotlin” | Mac | No single named route → starts a new text-only helper, not an existing chat. Codex selects the ChatGPT provider. | Runner: helper selection and rejection of “run the build”; provider sign-in not tested. |
+| “What's my tab count?” | Mac | Missed the question or counted a partial strip as one → counts only verified native tabs in this window. If the tab bar is hidden, says it can't count. | Runner: partial strip, complete native retry, empty bar. |
+| “Dock the current window to the left half”, “Snap the active window to the right half” | Mac | Could misread the target → places the front window, no app called “active”. | Runner: destination and half. Read: Layouts for corners, thirds, other monitors and saved layouts. |
+| “Make an Apple note called Sprint”, “In Apple Notes, create a note called Sprint that says ship Friday” | Mac | Could miss the Notes request → uses the Notes action, separating title and text. | Runner: action, title, body, rejects a second instruction and an Obsidian target. Read: ApplesMac uses Automation. |
+| “Pause this video” | Mac | No page-specific pause → requires one enabled Play/Pause button on a fully read page. Only confirms the same button changing state on the same page. | Runner: changed, ignored, already paused, ambiguous and partial page. Read: Play, Resume, Mute and Unmute use this route too. |
+| “Pause”, “Play” without naming a player | Mac (limited) | An unknown audio state could flip the media key the wrong way → leaves it alone. | Runner: unknown and known state decisions. Read: a global media, skip or brightness key without feedback is reported as unverified. For a specific player, name Music or Spotify. |
+| “Watch my Codex sessions …”, “Handle my sessions while I'm gone” | Windows | No existing-session monitor. Can watch for text in an open window instead. | Runner |
+| “Tell Claude Code to fix the build”, “Hey OMP …”, “Go to the login one in Tern”, “Catch me up on Codex” | Windows | No directing, routing between, navigating or reading history from existing coding agents. | Runner. Read: same limit for Hermes, Antigravity, T3 Code and PR threads. |
+| “Show me what the agent changed”, “Show me before and after”, “Connect Roblox Studio”, “Tell me when I respawn” | Windows | No agent review snapshots, Studio connector, Counter-Strike 2 or Dota 2 game feed. | Runner |
+| “Switch to the BRB scene in OBS”, “Am I live in OBS?” | Windows | No OBS control or live status. Opening OBS is a different request. | Runner |
+| “Cut the first ten seconds off my last recording and add subtitles”, “Make three short vertical clips of the best parts” | Windows | No recording editor, highlights or subtitle export. | Runner |
+| “Tell me when they say my name”, “Take notes on this call”, “What did we decide on this call?” | Windows | No app-audio listener, recording replay or call transcript. Can summarize text you supply. | Runner |
+| “Put captions on this video”, “Translate this Spanish stream into English”, “Follow this video with me” | Windows | No live caption overlay, stream translation or synchronized lesson. | Runner |
+| “Close the duplicate tabs”, “Close everything except my mail and this one”, “How many tabs do I have open across all windows?” | Windows | No bulk close or cross-window inventory. Try the current window count. | Runner |
+| “Watch me do this …”, “Make a lesson out of that”, “Make a skill out of what we just did”, “What have you noticed?” | Windows | No recording, learning, proposing or exporting work from observation. Explicit routines are separate. | Runner |
+| “Let me count into this table”, “I'll do the first one, you do the rest”, “Make a pie chart of this” | Windows | No spoken inventory mode, row learning or data plots. | Runner |
+| “Send this to my phone …”, “Read my notifications”, “Count my hours”, “Install the Obsidian add-on” | Windows | No phone relay, notification reader, app-time tracker or Windows add-on loader. | Runner |
+| “Turn on the magnifier”, “Click when I rest the mouse” | Windows | No Windows accessibility controls. Try macOS Zoom or Dwell Control. | Runner |
+| “What did I say yes to today?”, “How much of my plan have I used?”, “Back up my documents every Sunday” | Windows | No decision ledger, plan balance or unattended backup service. | Runner |
+| “Be silent from now on” | Windows | Quiet mode could be mistaken for microphone-off → explains that replies are silenced, not the microphone. End the call and disable wake listening yourself. | Runner: core response. Read: Assistant shows the notice without speaking. |
+
+A command that can't find a unique control should stop, not guess a shortcut. “I pressed … but I couldn't verify the result” means **check before repeating it**. These command matches aren't a language-wide guarantee. A different wording can reach the planner.
+
 ## Coding and games
 
 | What you ask for | On Mac | Evidence and limits |

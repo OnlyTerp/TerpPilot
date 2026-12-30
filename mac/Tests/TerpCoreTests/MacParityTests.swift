@@ -47,6 +47,55 @@ import Testing
         #expect(brain.asked.isEmpty && s.did.isEmpty && d.did.isEmpty)
     }
 
+    @Test(arguments: [
+        "Start a new note in Apple Notes, title it Atlas, no body text?",
+        "Add a new Apple Notes note, the title should be exactly Atlas, and don't write anything in the body.",
+        "Create a fresh note titled Atlas with nothing in it in Apple Notes",
+        "In Apple Notes, add a note named Atlas and leave it blank",
+        "Open Apple Notes and create a fresh note titled Atlas with nothing in it",
+        "Make a note in Apple Notes with the exact title Atlas and no body",
+        "New blank note in Apple Notes called Atlas"
+    ]) func titleInstructionsAreNotBodyText(_ text: String) {
+        #expect(Knacks.asked(text) == ["do": "notes", "how": "new", "name": "Atlas"])
+        #expect(Reflexes.kept(text) == nil)
+    }
+
+    @Test(arguments: [
+        "Start a note in Apple Notes title it",
+        "Make a note in Apple Notes and send my files",
+        "Create a note in Apple Notes named Atlas then publish it",
+        "Make a note in Apple Notes called Atlas not Alpha",
+        "Create a note in Apple Notes called Atlas and no body. Open Mail."
+    ]) func noUncertainWrite(_ text: String) {
+        #expect(Knacks.asked(text) == nil)
+        #expect(Reflexes.kept(text) == nil)
+    }
+
+    @Test(arguments: [
+        ("com.apple.Terminal", "With Apple Terminal focused, create a new terminal tab, not a window.", "Shell", "New Tab"),
+        ("com.apple.Terminal", "Terminal's active, so make a new tab in there. Don't open a separate window.", "Shell", "New Tab"),
+        ("com.microsoft.VSCode", "With VS Code focused, open a new integrated terminal in this editor.", "Terminal", "New Terminal"),
+        ("com.microsoft.VSCode", "VS Code's up, so start a new integrated terminal in this editor window.", "Terminal", "New Terminal"),
+        ("org.godotengine.godot", "With Godot focused, start running the entire game project, not just a scene.", "Run", "Run Project"),
+        ("org.godotengine.godot", "Godot's in front, so run the whole project for me, not only the current scene.", "Run", "Run Project")
+    ]) func spokenScopeIsNotANewAction(_ bundle: String, _ words: String, _ menu: String, _ item: String) async {
+        let s = Fake(form); s.bundle = bundle; s.menus = [[menu, item]]
+        let (p, brain) = pilot(Desk(s), [])
+        p.approve = { _ in true }
+        let o = await p.run(words, direct: true)
+        #expect(s.did == ["menu \(menu)/\(item)"] && brain.asked.isEmpty)
+        #expect(o?.status == .unproven)
+        if menu == "Run" { #expect(o?.askedApproval == true) }
+    }
+
+    @Test func otherNaturalCommands() {
+        #expect(Helpers.asked("Hey Claude, as a research helper, can you explain recursion to me?", []) == .start("explain recursion to me?", who: ["claude"], compares: false))
+        #expect(Helpers.asked("Ask Claude in its research helper role to explain recursion", []) == .start("explain recursion", who: ["claude"], compares: false))
+        #expect(Helpers.asked("As a research helper, explain recursion", []) == nil)
+        #expect(Knacks.asked("Count the open tabs of this browser window")?["act"] == "count tabs")
+        #expect(Knacks.asked("Count how many tabs I've got open in this window")?["act"] == "count tabs")
+    }
+
     @Test func aNoteTitleIsNotAnInstructionOrMemory() {
         let request = "Make a note in Apple Notes titled Launch with no body"
         #expect(Knacks.asked(request) == ["do": "notes", "how": "new", "name": "Launch"])
