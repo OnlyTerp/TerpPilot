@@ -259,12 +259,22 @@ def mend(page, box, value):
                 return False
         return False
 
-    def select(part):
-        """Only when the browser says itself that this is marked, or that the cursor is there, is anything typed."""
-        said, end = flat(part.GetText(-1)), time.perf_counter() + .8
+    def select(part, line=None):
+        """Only when the browser says itself that this is marked, or that the cursor is there, is anything typed. line: the cursor goes behind this one.
+        Firefox takes the end of a line for the beginning of the next one, so there the last letter is taken with a key."""
+        said, end, short = flat(part.GetText(-1)), time.perf_counter() + .8, None
+        if page.fox and (line or said):
+            short = (line or part).Clone()
+            short.MoveEndpointByUnit(1, 0, -1)
+            if line:
+                short.MoveEndpointByRange(0, short, 1)
         while time.perf_counter() < end:
-            part.Select()
+            (short or part).Select()
             time.sleep(.04)
+            if short:
+                here()
+                page.chord("right" if line else "shift+right")
+                time.sleep(.04)
             its = box["el"].GetCurrentPattern(10014).QueryInterface(page_.U.IUIAutomationTextPattern).GetSelection()
             if its.Length == 1 and bare((it := its.GetElement(0)).GetText(-1)) == bare(said) and (said or it.CompareEndpoints(0, part, 0) == 0 or near(it, part)):
                 return here()
@@ -298,22 +308,31 @@ def mend(page, box, value):
                 lines = now(stood)
             elif step == "drop":
                 part = lines[at].at.Clone()
-                if at:
+                if page.fox:
+                    select(part)                # its words, and then what is left of it
+                    page.key("backspace")
+                    now(stood)
+                elif at:
                     part.MoveEndpointByRange(0, lines[at - 1].at, 1)
                 elif at + 1 < len(lines):
                     part.MoveEndpointByRange(1, lines[at + 1].at, 0)
                 del goal[at]
-                select(part)
+                if page.fox:
+                    here()
+                else:
+                    select(part)
                 page.key("backspace")
                 lines = now(stood)
             else:
                 new = [want[m] for m in to]
                 goal[at:at] = new
                 for text, rich, before in ways(new, stood[at - 1] if at else None, stood[at] if at < len(stood) else None):
+                    if page.fox and not rich:
+                        continue                # there plain lines are one line with breaks in it
                     part = lines[at if before else at - 1].at.Clone()
                     part.MoveEndpointByRange(1 if before else 0, part, 0 if before else 1)
                     clip.put(text, rich)
-                    select(part)
+                    select(part, lines[at - 1].at if not before and lines[at - 1].words else None)
                     if not clip.ours():
                         raise undone("the clipboard changed at that moment")
                     page.chord("ctrl+v")
