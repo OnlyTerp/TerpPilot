@@ -110,6 +110,17 @@ class Whose:
                 return False
             return a.shape is None or b.shape is None or float(np.sqrt(np.mean((a.shape - b.shape) ** 2))) < RINGS
 
+    def another(self):
+        """Is the latest phrase another voice, by its ring, or by its height and its ring, however loud it is? Nothing before it is known how he sounds. For words that nobody waits for when they are also softer than his:
+        of 122 later phrases of his own, made 2.5 times softer, 4 were taken for somebody else's, and 256 of 288 of others in the room were found (made voices)."""
+        with self.lock:
+            p = next(reversed(self.phrases), None)
+            if p is None or p.aside or len(self.rings) < FEW:
+                return False
+            p.look()
+            ring = 0 if p.shape is None else float(np.sqrt(np.mean((p.shape - np.mean(self.rings, 0)) ** 2))) / RINGS
+            return ring > .7 or ring > .45 and len(self.high) >= FEW and p.voiced >= VOICED and self.away(p) > .8 * HIGHER
+
     def away(self, p):
         return abs(math.log(p.pitch / np.median(self.high)))
 

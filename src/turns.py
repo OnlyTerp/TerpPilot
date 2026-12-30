@@ -53,7 +53,19 @@ def one(glued, said):
     a, b = words.clean(glued), words.clean(said)
     alike = lambda x, y: difflib.SequenceMatcher(None, "".join(x), "".join(y), autojunk=False).ratio()
     n = max(2, len(a) // 3)
-    return said if b and .6 * len(a) <= len(b) <= 1.3 * len(a) + 1 and not settled(said) and alike(a, b) > .7 and alike(a[-n:], b[-n:]) > .55 and alike(a[:n], b[:n]) > .55 else glued
+    return said if b and .6 * len(a) <= len(b) <= 1.3 * len(a) + 1 and not settled(said) and alike(a, b) > .7 and alike(a[-n:], b[-n:]) > .55 and alike(a[:n], b[:n]) > .55 and not left_out(a, b) else glued
+
+
+GAP = 4                         # so many words in a row that one reading has and the other does not are no other spelling
+
+
+def left_out(a, b):
+    """Did the long reading skip a part of what he said? Of half a minute of speech the model sometimes writes down all but one sentence in the middle, and nobody would know which wish is gone."""
+    lost = 0
+    for kind, i, j, k, m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        # "sales march dot csv" and "salesmarch.csv" are two spellings of the same: compared by their letters
+        lost = max(lost, 0 if kind == "equal" else (j - i) - (m - k) if len("".join(a[i:j])) > 1.6 * len("".join(b[k:m])) + 6 else 0)
+    return lost >= GAP
 
 
 def settled(text):
