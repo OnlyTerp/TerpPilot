@@ -724,7 +724,17 @@ def menu(window, path, row=None, check=lambda: None):
     if row is None and (done := bar(top, path, window, check)) is not None:
         return done
     before, shown = tops(window.at["pid"]), []
-    opened = None
+    opened = qt_thread = None
+
+    def qt_popup():
+        # Qt popups have no owner. Only the single new menu on this window's own thread can be ours.
+        hits = [h for h in tops(window.at["pid"]) if h not in before
+                and u.GetWindowThreadProcessId(h, None) == qt_thread
+                and re.fullmatch(r"Qt\d+QWindowPopup\w*", native.kind(h))]
+        if len(hits) == 1:
+            with contextlib.suppress(COMError):     # already closed
+                if uia()[0].ElementFromHandle(hits[0]).CurrentControlType == MENU:
+                    return hits[0]
 
     def state_of(pattern):
         with contextlib.suppress(COMError):
@@ -765,11 +775,11 @@ def menu(window, path, row=None, check=lambda: None):
                         # Ask only the exact menu we expanded, never scan other windows on Stop.
                         if opened is not None and state_of(opened) == 1:
                             opened.Collapse()
-                        elif late := until(late_popup, .25):
+                        elif late := until(qt_popup if qt_thread else late_popup, .25):
                             shown.append(late)
                 raise
-            for h in tops(window.at["pid"]):
-                if h in before:
+            for h in ([qt_popup()] if qt_thread else tops(window.at["pid"])):
+                if not h or h in before:
                     continue
                 try:
                     if native.kind(h) == POPUP:
@@ -809,14 +819,31 @@ def menu(window, path, row=None, check=lambda: None):
     f = frame(row) if row else None
     if row is None:
         items = [r for r in window.rows.values() if r["role"] == "MenuItem"]
-        first = [r for r in items if flat(r.get("label")) == flat(path[0])]
-        el = element(window, first[0]) if len(first) == 1 else None
-        if not el or not (expand := opener(el)):
+        want = flat(path[0])
+        first = [r for r in items if flat(r.get("label")) == want]
+        if not first and want:
+            first = [r for r in items if bare(flat(r.get("label"))) == want]
+        if len(first) > 1:
+            raise ValueError(f"{len(first)} entries fit {want!r} in the menu bar")
+        if not first or not (el := element(window, first[0])):
             return None
-        if state_of(expand) == 0:               # don't close one that was already open
-            opened = expand
-        check()
-        expand.Expand()
+        if expand := opener(el):
+            if state_of(expand) == 0:               # don't close one that was already open
+                opened = expand
+            check()
+            expand.Expand()
+        elif re.fullmatch(r"Qt\d+QWindow\w*", native.kind(top)):
+            # Qt offers Invoke for both commands and menus. Never press a command to discover what is behind it.
+            legacy = pattern(el, 10018, uia()[1].IUIAutomationLegacyIAccessiblePattern)
+            if not legacy or legacy.CurrentDefaultAction != "ShowMenu":
+                return None
+            qt_thread = u.GetWindowThreadProcessId(top, None)
+            if not qt_thread or not el.CurrentIsEnabled or el.CurrentName != first[0]["label"]:
+                raise ValueError("the menu changed before it could be opened")
+            check()
+            invoke(el)
+        else:
+            return None
         left, said = path[1:], path[:1]
     else:
         if row["role"] in ("Button", "SplitButton") and "expand" in (row.get("actions") or []):       # the arrow is at its right end. Asking a split button to open can press it instead
@@ -834,7 +861,7 @@ def menu(window, path, row=None, check=lambda: None):
         while True:
             h, m, got = popped(.8 if row is None and len(said) == 1 else 3)        # the first from a bar: there is another way for those
             if not got:
-                if row is None and len(said) == 1:
+                if row is None and len(said) == 1 and not qt_thread:
                     return None
                 raise ValueError(f"no menu came up for {(row or {}).get('label') or said[-1]!r}")
             if not left:
@@ -1122,6 +1149,7 @@ def choose(page, r, value):
     if not typed:
         shut()                                      # an open one cannot be opened, and what is new in it could not be told
     had = {x["id"] for x in page.steady().body}
+    address = getattr(page, "url", "")
     parts = lambda text: {flat(x) for x in re.split("[,;]", text)} - {""}
     before = parts(page.value_of(r))
     if typed:                                       # typing narrows the list down, and what counts for the page is the entry that is picked
@@ -1134,23 +1162,44 @@ def choose(page, r, value):
     else:
         p.Expand() if p and not opened() else page.tap(*page.point(r))
 
+    def offered():
+        return [(x["label"], x) for x in page.steady().body if x["id"] not in had and x["role"] in ("ListItem", "MenuItem", "TreeItem", "RadioButton")]
+
     def options():
         kids = elements(r["el"], 50007) or ([] if typed or not opened() else page.dropped())
-        return [(e.CurrentName or "", e) for e in kids] if kids else [(x["label"], x) for x in page.steady().body if x["id"] not in had and x["role"] in ("ListItem", "MenuItem", "TreeItem", "RadioButton")]
-    got, end = [], time.perf_counter() + (.7 if typed else 1.2)
-    while time.perf_counter() < end:                # a long list comes in pieces: it is there when two looks agree
+        return [(e.CurrentName or "", e) for e in kids] if kids else offered()
+    got, start = [], time.perf_counter()
+    end, extend = start + (.7 if typed else 1.2), typed
+    while True:                                    # a long list comes in pieces: it is there when two looks agree
         try:
             last, got = got, options()
         except COMError:                            # it is being drawn right now
             last, got = got, []
-        if got and [g[0] for g in got] == [g[0] for g in last] and (not typed or any(flat(g[0]) == flat(value) for g in got) or all(flat(value) in flat(g[0]) for g in got)):        # typed: until the answer from its server is there, the list shows what it had before. One where every entry has these words in it is the answer
-            break
-        time.sleep(.025)
+        if got and [g[0] for g in got] == [g[0] for g in last]:
+            # Keep the short wait for old suggestions, but give a list that
+            # has not appeared yet time to answer its first query.
+            if (not typed or any(flat(g[0]) == flat(value) for g in got)
+                    or all(flat(value) in flat(g[0]) for g in got) or time.perf_counter() >= start + .7):
+                break
+        if time.perf_counter() >= end:
+            if got:
+                raise ValueError(f"the choices for {r['label']!r} were still changing")
+            # A plain editable box can accept free text. Wait longer only
+            # if the control itself advertises a popup list.
+            if not extend:
+                break
+            aria = getattr(r["el"], "CurrentAriaProperties", "") or ""
+            if not opened() and not re.search(r"(?i)\b(?:autocomplete=(?:list|both)|haspopup=(?:true|listbox|menu|tree|grid)|expanded=true)\b", aria):
+                break
+            end, extend = start + 2, False
+        time.sleep(.025 if got else .06)
     names = {flat(g[0]) for g in got}
     if typed:
         got = [g for g in got if flat(g[0]) == flat(value)]
         if not got:
             return True                             # no such entry: what was typed stands there, and the page may take that too
+        if len(got) != 1:
+            raise ValueError(f"{len(got)} choices have the same name in {r['label']!r}")
         i = 0
     else:
         try:
@@ -1159,7 +1208,8 @@ def choose(page, r, value):
             i = one(value, [g[0] for g in got], "one of the options", loose=True)
             from outside import FIRM
             from pilot import risky                # he was asked about the words that were given, so they must be all of it
-            if flat(got[i][0]) != flat(value) and (risky(got[i][0]) or FIRM.search(got[i][0])):
+            from effects import LOCATE
+            if flat(got[i][0]) != flat(value) and (risky(got[i][0]) or FIRM.search(got[i][0]) or LOCATE.match(got[i][0])):
                 raise ValueError(f"write the whole name of the option: {got[i][0]!r}")
         except ValueError:
             with contextlib.suppress(Exception):    # which one was not there is what he should hear
@@ -1176,9 +1226,14 @@ def choose(page, r, value):
         shut()
         return True
     if isinstance(hit, dict):
-        if hit["id"] not in page.steady().rows:     # the page has drawn its list anew
-            hit = next((x for x in page.body if x["id"] not in had and x["label"] == name), hit)
-        page.tap(*page.point(hit))
+        matches = [x for label, x in offered() if flat(label) == flat(name)]
+        box = page.rows.get(r["id"])
+        if (getattr(page, "url", "") != address or not box or box["role"] != r["role"] or box["label"] != r["label"]
+                or len(matches) != 1 or matches[0]["id"] != hit["id"] or matches[0]["role"] != hit["role"]
+                or matches[0]["label"] != name or not matches[0].get("enabled", True) or matches[0].get("is_password")):
+            raise ValueError(f"the choices for {r['label']!r} changed before I could pick one")
+        letgo.check()
+        page.tap(*page.point(matches[0]))
     else:
         pick = not page.fox and pattern(hit, 10010, U.IUIAutomationSelectionItemPattern)        # in Firefox that only marks it
         pick.Select() if pick else invoke(hit)

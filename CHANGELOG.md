@@ -13,6 +13,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Check several fields at once.** TerpPilot can read back the changes together without asking its AI again. Try this on a form with two text boxes: "Set City to Oslo and set Topic to Rail."
 - **OBS and stream chat.** Ask for scenes, sources, mute status or the recording folder, add a marker to a recording, or ask to hear Twitch or YouTube chat aloud. Try this with the OBS replay buffer running: "Clip the last 30 seconds." The full replay stays too.
 - **Streamer mode.** TerpPilot hides its windows from capture when it detects a stream or screen share, including portable OBS. Try this before going live: "Turn on streamer mode." That keeps the windows out of captures even before you start, and turns off sound and the microphone. Type "Talk to me again" to bring sound back without showing the windows.
+- **Check several fields at once.** TerpPilot can read back the changes together on a form without asking its AI again. Try this: "Set City to Oslo and set Topic to Rail."
+- **Fill several forms together.** Try this: "Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins." Name two to five empty text boxes, then the choices, in each window. If your AI sees pictures, it gets the named controls together in one picture. TerpPilot asks you about the last change in each window separately and never presses Send. It checks the results itself and asks your AI again only about unexpected changes.
 
 ### Fixed
 
@@ -21,6 +23,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back".
 - TerpPilot asks before pressing “Use my location”. When you ask for places “near me”, it asks once per site until you close TerpPilot. Your browser may still ask separately.
 - **Typing in Notepad++.** A suggested word no longer swallows the line break or tab that comes after it. Try this: "Write four lines ending with the same word."
+- On forms, TerpPilot waits for suggestions that load late, leaves duplicate choices alone and tells you which step it couldn't finish. Try this: "Set the city to Boston and check Free delivery."
+- **Menus in VLC.** TerpPilot can open menus even when the app reads out a shortcut with each name. Try this: "Open Tools, then Preferences."
 
 ### Known gaps
 
@@ -48,6 +52,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - "Play that shit" plays it even when TerpPilot hears "play that should" or "play that ship", and also when your AI says that it can't play songs. TerpPilot then looks for the title itself. Try this: "Yeah, play that shit."
 - An order you give just as TerpPilot begins to talk is no longer lost. Its echo canceller made you sound far away, so it took you for somebody else in the room. Try this: ask "What version of Windows am I running?" and say "Open Chrome" over the answer.
+- "See, this is what I mean" no longer ends the conversation when TerpPilot hears "See you" at its start. "See you" by itself still does, a second later.
 - Ask for a song and you get it on YouTube, not only a tip in words. TerpPilot says what it found and asks whether to play it. Try this: "Find me a good song by Miles Davis on YouTube", and then "Yeah."
 - Go to another program while TerpPilot types into a box in Chrome: the whole text still arrives in its own box, and what you type stays in yours. It used to break off without a word. If you go to another tab, or to another window of the same browser, it stops and says so. Try this: "Write a long thank-you note here", then click into Notepad.
 - A long text typed into Notepad arrives whole and once. Line breaks used to land a few letters late, and a text of more than 4,000 letters got a piece of itself twice. Try this in an empty Notepad: "Write me a long story about a lighthouse."

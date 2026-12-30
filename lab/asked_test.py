@@ -112,6 +112,45 @@ def job(goal, *said, careful=True, yes=False):
 click, done = lambda i: json.dumps(dict(do="click", id=i)) + "\n", lambda say="Done.", **x: json.dumps(dict(do="done", expect=[x] if x else [], say=say))
 put = lambda i, v: json.dumps(dict(do="set", id=i, value=v)) + "\n"
 
+class LoadingForm(Form):
+    reads = 0
+
+    def call(self, what, **k):
+        answer = super().call(what, **k)
+        if what == "get_window_state":
+            self.reads += 1
+            answer["data"]["elements_complete"] = self.reads > 1 and self.mode != "partial"
+            if self.reads > 1 and self.mode == "changed":
+                answer["data"]["elements"][-1]["label"] = "Another account"
+        return answer
+
+
+for mode in ("ready", "changed", "partial"):
+    f = LoadingForm()
+    f.mode = mode
+    m = Model(True, click(3) + done(id=3, selected=True), done(id=3, selected=True))
+    r = pilot.TerpPilot(f, m, lambda *a: False).run("Tick Take out the bins", pilot.Window(f, 1, 1), 9)
+    check("a second look at an incomplete form: " + mode,
+          f.v["bins"] and r["status"] == "done" if mode == "ready" else
+          not f.v["bins"] and r["status"] != "done" and "Take out the bins" in r["say"], r)
+
+f = LoadingForm()
+f.mode = "partial"
+m = Model(True, put(2, "3") + click(3) + done())
+r = pilot.TerpPilot(f, m, lambda *a: False).run("Set Seats to 3 and tick Take out the bins", pilot.Window(f, 1, 1), 9)
+check("a partial form: tell him where it stopped", f.v["seats"] == "3" and not f.v["bins"]
+      and "Seats" in r["say"] and "Take out the bins" in r["say"] and r["status"] != "done", r)
+
+f, r, m = job("Set Note to lavender and open the next page", put(5, "lavender"), '{"do":"fail","say":"Next is missing."}')
+check("a later failure reports the field, not its contents", f.v["note"] == "lavender" and "Note" in r["say"]
+      and "Next" in r["say"] and "lavender" not in r["say"] and r["status"] != "done", r)
+f, r, m = job("Tick Take out the bins", '{"do":"fail","say":"I found no way to do that."}')
+check("no step taken: name the missing change, not a retry of the whole job",
+      not f.v["bins"] and "Take out the bins" in r["say"] and "off" in r["say"] and "found no way" not in r["say"], r)
+f, r, m = job("Set Note to lavender and tick Take out the bins", put(5, "lavender"), '{"do":"fail","say":"I found no way to do the rest."}')
+check("a field is filled, a named tick is still missing", f.v["note"] == "lavender" and "Note" in r["say"]
+      and "Take out the bins" in r["say"] and "off" in r["say"] and "lavender" not in r["say"], r)
+
 for goal, act, field, want in [
         ("Set Note to lavender", put(5, "lavender"), "note", "lavender"),
         ("Tick Take out the bins", click(3), "bins", True)]:
