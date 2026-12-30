@@ -313,6 +313,7 @@ ON_SCREEN = re.compile(r"(?i)\b(?:this|these|those|it|here|marked|selected|highl
 WHAT_SONG = re.compile(r"(?i)\b(?:lyrics?|songtext|liedtext|paroles|(?:what|which|name of|title of|called)\b.{0,20}\b(?:song|track|tune)|who(?:'s| is| are|'re)? (?:sings?|singing|rapping|raps|this by|this artist|the (?:artist|singer))|who(?:'s| is) this (?:song|track|tune) by|who made this (?:song|track|beat|tune))\b")
 TIME = re.compile(r"(?i)\d|\b(?:timer?|alarm|remind\w*|wake|ping|second|minute|hour|half|quarter|noon|midnight|tonight|tomorrow|morning|" + "|".join(x for x in words.DIGITS) + r")s?\b")
 ROWS = {"ListItem", "DataItem", "TreeItem"}
+NAMES = {"TreeItem", "DataItem", "HeaderItem", "Header", "TabItem", "Tree", "Table", "List", "Document", "Window"}        # in a program these are called what he called them, or only show something: a part called Stake, a tab called Orders
 ROW_NAME = re.compile(r"(?i)\b(?:name|id|identifier|recipient|customer|payee|account|e-?mail)\b|\b(?:invoice|order)\s*(?:number\b|no\b|#)")
 ENGLISH = {"System", "Minimize", "Maximize", "Restore", "Close"}
 
@@ -2500,6 +2501,8 @@ class TerpPilot:
             raise His("other", effects.SENSITIVE_WHY["password_change"])
         kind = effects.sensitive(label, nearby, dialog, window)
         if kind == "password_change" and row["role"] == "Hyperlink" and re.match(r"(?i)https?://[^#]+$", str(row.get("value") or "")):
+        if row["role"] == "ListItem" and not hasattr(window, "tap") and not window.blind:
+            return None                         # the name of a thing in a program's list
             kind = None                         # it only leads to that page
         if kind in ("unsafe", "password_change"):
             raise His("other", effects.SENSITIVE_WHY[kind])
@@ -2552,6 +2555,8 @@ class TerpPilot:
             return what
         if effects.signal(dict(row, label=called(row)), window) in ("repost", "subscribe") and not getattr(window, "asks", ""):
             return None                         # he asked for exactly this one, see signals.py
+        if role in NAMES and not page and not window.blind or role == "TreeItem" and openfile.fits(window):
+            return None                         # picking one is no deed, whatever it is called
         if page and role in ("Button", "SplitButton") and effects.PLAYS.match(name) and (why := self.baited(row, window, id)):
             return f"{name}: {why}"
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
@@ -2564,7 +2569,7 @@ class TerpPilot:
                 return asks                     # "\u540c\u610f\u3059\u308b" is a plain yes in its language, and agreeing asks with no question above it as well
             few = lambda x: len(x.split()) <= 4 and (page or window.blind or role in ("Image", "Text")) and ((STRONG.search if window.blind else STRONG.match)(x) or FIRST.search(x) or (role != "Text" or window.blind and len(x.split()) < 3) and (effects.effect(x) or deed(x)))
             ends = lambda x: role != "TabItem" and len(x.split()) <= 4 and (page or window.blind or not effects.about(x)) and self.unasked(x)       # in a normal window "Block Tom" can be the name of a file
-            return name if some(few) or some(effects.alone) or some(ends) else None
+            return name if some(few) or some(lambda x: (kind := effects.alone(x)) and (kind != "buy" or page or window.blind or role != "ListItem")) or some(ends) else None
         if role == "Hyperlink":
             if effects.LEAVES.search(to) or some(lambda x: not (re.match(r"(?i)https?://[^#]+$", to) and effects.titled(x, acts)) and ((RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(tongue.spare(x)) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or deed(x) == "end" or len(x.split()) <= 4 and self.unasked(x)))):
                 return name or f"Open {whole(to, 80)}"
