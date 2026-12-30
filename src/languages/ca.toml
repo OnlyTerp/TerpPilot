@@ -1093,6 +1093,13 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 
 # what the bar says in the first minutes
 [ca.bar]
+"Connect ChatGPT or Claude" = "Connecta ChatGPT o Claude"
+"For longer tasks, now or later" = "Per a tasques més llargues, ara o més tard"
+"Call disconnected" = "Trucada desconnectada"
+"Connected again" = "Connectat de nou"
+"Please repeat anything I missed" = "Repeteix el que m'hagi perdut"
+"Please repeat anything I missed when connected" = "Quan hi hagi connexió, repeteix el que m'hagi perdut"
+"Microphone stopped. Please say that again." = "El micròfon s'ha aturat. Torna-ho a dir, si us plau."
 "Connect" = "Connecta"
 "Click Type, then press Enter" = "Fes clic a Escriu i prem Retorn"
 "Practice" = "Pràctica"

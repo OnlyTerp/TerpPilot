@@ -1208,6 +1208,13 @@ over = ["(أنه|أوقف) الاختبار", "لا مزيد من الأسئلة
 
 # what the bar says in the first minutes
 [ar.bar]
+"Connect ChatGPT or Claude" = "وصّل ChatGPT أو Claude"
+"For longer tasks, now or later" = "للمهام الأطول، الآن أو لاحقًا"
+"Call disconnected" = "انقطعت المكالمة"
+"Connected again" = "عاد الاتصال"
+"Please repeat anything I missed" = "كرّر ما فاتني من فضلك"
+"Please repeat anything I missed when connected" = "كرّر ما فاتني عند عودة الاتصال من فضلك"
+"Microphone stopped. Please say that again." = "توقف الميكروفون. قل ذلك مرة أخرى من فضلك."
 "Connect" = "توصيل"
 "Click Type, then press Enter" = "انقر اكتب ثم اضغط Enter"
 "Practice" = "تدريب"

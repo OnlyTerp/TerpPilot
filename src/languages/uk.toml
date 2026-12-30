@@ -1281,6 +1281,13 @@ over = ["(закінчи|заверши) (тест|вікторину)", "дос
 
 # what the bar says in the first minutes
 [uk.bar]
+"Connect ChatGPT or Claude" = "Підключи ChatGPT або Claude"
+"For longer tasks, now or later" = "Для довших завдань, зараз або згодом"
+"Call disconnected" = "Дзвінок перервався"
+"Connected again" = "Знову на зв'язку"
+"Please repeat anything I missed" = "Повтори, якщо я щось пропустив"
+"Please repeat anything I missed when connected" = "Коли зв'язок повернеться, повтори, що я пропустив"
+"Microphone stopped. Please say that again." = "Мікрофон зупинився. Повтори, будь ласка."
 "Connect" = "Підключити"
 "Click Type, then press Enter" = "Натисни «Писати», потім Enter"
 "Practice" = "Тренування"

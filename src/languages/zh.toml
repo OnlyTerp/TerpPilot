@@ -1155,6 +1155,13 @@ over = ["(结束|停止)(测试|测验)", "不要再问了", "问题够多了"]
 
 # what the bar says in the first minutes
 [zh.bar]
+"Connect ChatGPT or Claude" = "连接 ChatGPT 或 Claude"
+"For longer tasks, now or later" = "用于较长的任务，现在或以后都行"
+"Call disconnected" = "通话已断开"
+"Connected again" = "已重新连接"
+"Please repeat anything I missed" = "请重复我错过的内容"
+"Please repeat anything I missed when connected" = "连接后请重复我错过的内容"
+"Microphone stopped. Please say that again." = "麦克风停了。请再说一遍。"
 "Connect" = "连接"
 "Click Type, then press Enter" = "点“打字”，再按回车键"
 "Practice" = "练习"

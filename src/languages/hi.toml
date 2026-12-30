@@ -1169,6 +1169,13 @@ over = ["टेस्ट खत्म करो", "और सवाल नही
 
 # what the bar says in the first minutes
 [hi.bar]
+"Connect ChatGPT or Claude" = "ChatGPT या Claude कनेक्ट करें"
+"For longer tasks, now or later" = "लंबे कामों के लिए, अभी या बाद में"
+"Call disconnected" = "कॉल कट गई"
+"Connected again" = "फिर से जुड़ गया"
+"Please repeat anything I missed" = "जो मुझसे छूट गया, कृपया दोहराएँ"
+"Please repeat anything I missed when connected" = "जुड़ने पर जो मुझसे छूट गया, कृपया दोहराएँ"
+"Microphone stopped. Please say that again." = "माइक्रोफ़ोन रुक गया। कृपया फिर से कहें।"
 "Connect" = "कनेक्ट करें"
 "Click Type, then press Enter" = "लिखें पर क्लिक करें, फिर एंटर दबाएँ"
 "Practice" = "अभ्यास"

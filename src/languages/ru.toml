@@ -1297,6 +1297,13 @@ over = ["(закончи|заверши) (тест|викторину)", "хва
 
 # what the bar says in the first minutes
 [ru.bar]
+"Connect ChatGPT or Claude" = "Подключи ChatGPT или Claude"
+"For longer tasks, now or later" = "Для долгих задач, сейчас или потом"
+"Call disconnected" = "Звонок прервался"
+"Connected again" = "Снова на связи"
+"Please repeat anything I missed" = "Повтори, если я что-то пропустил"
+"Please repeat anything I missed when connected" = "Когда связь вернётся, повтори, что я пропустил"
+"Microphone stopped. Please say that again." = "Микрофон остановился. Повтори, пожалуйста."
 "Connect" = "Подключить"
 "Click Type, then press Enter" = "Нажми «Писать», потом Enter"
 "Practice" = "Тренировка"

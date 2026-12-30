@@ -1168,6 +1168,13 @@ over = ["(จบ|หยุด)แบบทดสอบ", "ไม่เอาค�
 
 # what the bar says in the first minutes
 [th.bar]
+"Connect ChatGPT or Claude" = "เชื่อมต่อ ChatGPT หรือ Claude"
+"For longer tasks, now or later" = "สำหรับงานที่ยาวขึ้น ตอนนี้หรือทีหลังก็ได้"
+"Call disconnected" = "สายหลุด"
+"Connected again" = "เชื่อมต่ออีกครั้งแล้ว"
+"Please repeat anything I missed" = "ช่วยพูดสิ่งที่ฉันพลาดไปอีกครั้ง"
+"Please repeat anything I missed when connected" = "เมื่อเชื่อมต่อแล้ว ช่วยพูดสิ่งที่ฉันพลาดไปอีกครั้ง"
+"Microphone stopped. Please say that again." = "ไมโครโฟนหยุดทำงาน ช่วยพูดอีกครั้ง"
 "Connect" = "เชื่อมต่อ"
 "Click Type, then press Enter" = "คลิกพิมพ์แล้วกด Enter"
 "Practice" = "ฝึกใช้งาน"

@@ -8,7 +8,7 @@ from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "src")]
 import forget_test as whole
 from forget_test import OUT, app, check, tell
-import reflex, results
+import memory, reflex, results
 
 # "Delete the file old build on my desktop": the yes was given and the file is in the Recycle Bin, but no window showed it before or after
 for name in ("downloads", "documents"): (OUT / "files" / name).mkdir(parents=True, exist_ok=True)
@@ -28,6 +28,13 @@ web, shops = Fake(tap=1, app="chrome.exe"), lambda ago: results.Results(Fake(ter
 check("the cheapest of what was compared is not looked up in the page in front", shops(20).quick("which one is the cheapest", web) is None)
 check("on this page means this page", shops(20).quick("which one is the cheapest on this page", web))
 check("and later it is about the page again", shops(400).quick("which one is the cheapest", web) and results.Results(Fake()).quick("which one is the cheapest", web))
+
+# "Open the brawl folder in my documents": the brain once stopped at Documents and called it done. Learned, that was the answer for good
+opens = lambda name: dict(path=[dict(do="open", name=name)])
+check("half of what he asked for is no way to it", not memory.arrives("open the brawl folder in my documents", opens("Documents")))
+for goal, name in {"open my documents folder": "Documents", "open the brawl folder": "Brawl", "open my mail": "Outlook", "open the folder with my recordings": "Clips"}.items():
+    check(f"still a way: {goal}", memory.arrives(goal, opens(name)))
+check("nor where more was done than opening", memory.arrives("open the brawl folder in my documents", dict(path=[dict(do="open", name="Documents"), dict(do="click", name="brawl")])))
 
 # He begins his sentence in the last second before a quiet call ends
 ends = []; s.after_silence = ends.append; s.state, s.idle, s.mode = "live", app.BRIEF, ""; ears, s.ears = s.ears, Fake(talking=True)
