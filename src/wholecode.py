@@ -1456,7 +1456,7 @@ def work(actor, folder, order, correction, before=None):
                 actor.host.forget(job, finished=True)
 
 
-GOES_ON = re.compile(r"(?i)^(?:(?:oh|ah|um|ok(?:ay)?|hey),? )*(?:actually|wait|hold on|no\b|also|and\b|but\b|instead|rather|make (?:it|that|them)|only\b|if\b|one more thing|scratch that|sorry|by the way|don['’]?t|keep\b|leave\b)")
+GOES_ON = re.compile(r"(?i)^(?:(?:oh|ah|um+|uh+|hm+|mm+|eh|ok(?:ay)?|hey|yeah|so|well|please)[,.…]* )*(?:actually|do (?:the same|that|it|them)\b|(?:the )?same (?:for|thing|with)\b|wait|hold on|no\b|also|and\b|but\b|instead|rather|make (?:it|that|them)|only\b|if\b|one more thing|scratch that|sorry|by the way|don['’]?t|keep\b|leave\b)")
 
 
 def goes_on(text):

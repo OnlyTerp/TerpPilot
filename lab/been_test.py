@@ -151,10 +151,16 @@ check("a tarp and the turf stay what they are", words.names("Put the tarp on the
 
 
 # ---- falling silent, going deaf, typing along and hanging up: only when he means it, and always a way out
-def turned(said, opening=None):
-    c = Call(); c.mode, c.active, c.pending, c.terppilot, c.dictate, c.no_ears, c.dictation, c.state, c.wake, c.host = "", None, None, NS(roll=NS(on=False)), lambda first="": opening.append(first) if opening is not None else None, lambda: None, NS(add=c.did.append), "live", None, NS(addons={})
+def turned(said, opening=None, addons=None):
+    c = Call(); c.mode, c.active, c.pending, c.terppilot, c.dictate, c.no_ears, c.dictation, c.state, c.wake, c.host = "", None, None, NS(roll=NS(on=False)), lambda first="": opening.append(first) if opening is not None else None, lambda: None, NS(add=c.did.append), "live", None, NS(addons=addons or {})
     return c.moded(said, "here") and c.mode or ""
 app.held.on = lambda: False
+import obs
+def stream(live):
+    o = obs.Obs.__new__(obs.Obs); o.reach = lambda: NS(ask=lambda kind: dict(outputActive=live)) if live is not None else None
+    return dict(obs=o)
+for said in ("Be right back.", "brb"):
+    check(f"on hold, or his stream goes to its break: {said}", [turned(said, addons=stream(live)) for live in (True, False, None)] == ["", "hold", "hold"], [turned(said, addons=stream(live)) for live in (True, False, None)])
 opening = []
 check("the opening words go to dictation once", turned("Type what I say. Hello John.", opening) == "dictate" and opening == ["Hello John."], opening)
 for said, first in (("Take this down: book the flight.", "book the flight."), ("Write this exactly where the cursor is: Thank you.", "Thank you."),

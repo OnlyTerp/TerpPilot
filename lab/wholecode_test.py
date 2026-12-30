@@ -282,6 +282,12 @@ class Shop(unittest.TestCase):
         for text in ('find out why and fix it', 'can you add a login?', 'make the tests quick', 'invoices need a due date', 'commit and tell me the hash', 'the list is too long. Can you cut it down to ten and make help 2 show the next?', 'could you please double the coins there?'):
             self.assertFalse(wholecode.only_asks(text), text)
 
+    def test_words_for_the_job_that_runs(self):
+        for said in ("Hmm, but don't spam that, only send it once a minute.", 'Do the same for invoices too.', 'Uh, actually make it six.', 'And if there is none, use six.', 'Scratch that, use the mail address.'):
+            self.assertTrue(wholecode.goes_on(said), said)
+        for said in ('Open Discord.', 'What is on my list for today?', 'Play some music while that runs.', 'Close this window.'):
+            self.assertFalse(wholecode.goes_on(said), said)
+
     def test_a_pure_question_changes_nothing_and_fix_it_goes_on(self):
         status, say = self.order('why does total add the items', self.TAX + '<done>I doubled it.</done>', '<done>It sums them in price.py.</done>', '<done>It sums them in price.py.</done>')
         self.assertEqual('answer', status)

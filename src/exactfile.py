@@ -31,7 +31,13 @@ DAY = re.compile(r"(\d{4})-(\d\d)-(\d\d)")
 
 
 # ---- what it is given --------------------------------------------------------------
-MAKES = re.compile(r"(?i)\b(?:make|making|create|write|build|generate|put|save|export|turn|convert|draft|prepare|produce|compile|collect|gather|list|copy|set up|give me|need|want|like)\b")
+# A word for making something is an order for a file only with what is to come of it: "Put Rome into the City box" makes none.
+MAKES = re.compile(r"""(?ix) \b(?:
+    (?:make|making|create|build|prepare|draft|generate|compile|produce|write|give|need|want|like)\s+(?:(?:me|us|out|up|to\s+have)\s+){0,2}(?:an?|some|two|three|new|another)\s+
+      (?!(?:\w+\s+)?(?:message|e?-?mail|reply|answer|comment|post|call|branch|tag|commit|issue|folder|event|meeting|appointment|reminder|timer|alarm|note\s+to|account|channel|playlist|tab|window|hand|minute|moment|second|look)\b)
+    | (?:make|making|create|build|prepare|draft|generate|compile|produce|write|export|convert|put|save|turn|collect|gather|list|copy|set\s+up|give|need|want|like)\b (?:(?!\b(?:then|(?:and|,)\s+(?:read|open|find|tell|go|look|check|send|play|set|type|click|press|fill|show|start|search|run|summari[sz]e))\b|[,;:!?]\s|\.\s).)*?
+      (?:\b(?:files?|docs?|docx?|documents?|(?:spread|work|time)?sheets?|workbook|excel|word|csv|xlsx?|pptx?|powerpoint|pdf|txt|markdown|slides?|slideshow|presentation|deck|tables?|letters?|reports?|summar(?:y|ies)|overview|budget|invoices?|schedule|agenda
+         |checklist|plan|template|minutes|resume|cv|desktop|downloads)\b | \.(?:docx?|xlsx?|csv|tsv|pptx?|txt|md|pdf|html?|json|odt|ods|odp|rtf)\b))""")
 NOT = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without)\s+(?:\w+\s+){0,2}?(?:make|creat|writ|sav|export|chang|edit)\w*")
 
 
@@ -491,14 +497,17 @@ file: his own name and ending; without an ending the one of the program he named
 
     outcome = property(lambda self: self.line)
 
-    def agreed(self, step, base):
+    def agreed(self, step, base, path=None):
         """A file that he did not order, because his words ask for none and a page or a mail may have, and formulas that reach out of the file, are his to say."""
         cells = "\n".join(" ".join(str(x).split()) for x in flat_cells(step))
         out = effects.reaches(cells)
         said = str(self.host.terppilot.order or self.host.terppilot.goal or "")
         ordered = MAKES.search(tongue.en(said)) and not NOT.search(said)
-        what = f"{effects.reaching(out)}: {', '.join(out)[:300]}" if out else f"Make the file {base}"
-        if (out or not ordered) and not self.host.approve(what, cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
+        what = f"{effects.reaching(out)}: {', '.join(out)[:300]}" if out else f"Make the file {base}" + (f" in {path.parent.name}" if path else "")
+        # Some names are orders for a program that finds them there, such as AGENTS.md for a coding agent.
+        import mandate
+        steers = path and mandate.trapdoor(path.parent, [base], [p for some in getattr(getattr(getattr(self.host, "system", None), "files", None), "places", {}).values() for p in some])
+        if (out or steers or not ordered) and not self.host.approve(what, cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
             raise Declined("he does not want that file")
 
     def serve(self, step, window):
@@ -519,7 +528,7 @@ file: his own name and ending; without an ending the one of the program he named
             raise Trouble(f"a .{end} file needs {KIND[end]!r}")
         path = Path(self.where(str(step.get("in") or "").strip() or folder or "documents")) / base
         was = self.free(path)
-        self.agreed(step, base)
+        self.agreed(step, base, path)
         before = undo.mark(path) if was is not None else None
         self.host.terppilot.check()
         try:

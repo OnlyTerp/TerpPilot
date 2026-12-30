@@ -18,7 +18,7 @@ from pc import Declined
 HOME = Path(tempfile.mkdtemp(prefix="openwith", dir=SCRATCH))
 atexit.register(shutil.rmtree, HOME, ignore_errors=True)
 APPS = {k: dict(name=n, launch_path=f'"C:\\Apps\\{x}"', bundle_id="") for k, n, x in (("visual studio code", "Visual Studio Code", "Code.exe"), ("visual studio code insiders", "Visual Studio Code - Insiders", "Code - Insiders.exe"), ("cursor", "Cursor", "Cursor.exe"),
-        ("windsurf", "Windsurf", "Windsurf.exe"), ("jetbrains rider 2025 1", "JetBrains Rider 2025.1", "rider64.exe"), ("godot", "Godot", "godot.exe"), ("blender 4 5", "Blender 4.5", "blender.exe"), ("terminal", "Terminal", "wt.exe"), ("vlc media player", "VLC media player", "vlc.exe"))}
+        ("windsurf", "Windsurf", "Windsurf.exe"), ("jetbrains rider 2025 1", "JetBrains Rider 2025.1", "rider64.exe"), ("godot", "Godot", "godot.exe"), ("blender 4 5", "Blender 4.5", "blender.exe"), ("terminal", "Terminal", "wt.exe"), ("google chrome", "Google Chrome", 'chrome.exe" --source-shortcut-location="start-menu'), ("discord", "Discord", 'Update.exe" --processStart "Discord.exe'), ("vlc media player", "VLC media player", "vlc.exe"))}
 
 
 class Opens(unittest.TestCase):
@@ -54,7 +54,32 @@ class Opens(unittest.TestCase):
         self.assertEqual(self.ran(self.game, "Godot"), ("godot.exe", f"--path {self.game} -e"))
         self.assertEqual(self.ran(self.game / "project.godot", "Godot"), ("godot.exe", f"--path {self.game} -e"))
         self.assertIsNone(self.ran(self.shop, "Godot"))
+        (self.game / "levels").mkdir(exist_ok=True)
+        for scene in (self.game / "main.tscn", self.game / "levels" / "forest.tscn"):
+            scene.write_text("", "utf-8")
+            self.assertEqual(self.ran(scene, "Godot"), ("godot.exe", f"--path {self.game} -e {scene}"))
+        (self.shop / "lone.tscn").write_text("", "utf-8")
+        self.assertIsNone(self.ran(self.shop / "lone.tscn", "Godot"))
         self.assertEqual(self.ran(self.game / "crate.blend", "Blender"), ("blender.exe", str(self.game / "crate.blend")))
+
+    def test_a_godot_project_opens_without_a_name_of_the_app(self):
+        class Started(Exception):
+            pass
+        got = []
+
+        def start(*a):
+            got.append(a)
+            raise Started
+        self.s.windows = lambda: []
+        with patch.object(os, "startfile", start), self.assertRaises(Started):
+            self.s.open(str(self.game / "project.godot"))
+        self.assertEqual(got[0][2:], (f"--path {self.game} -e",))
+
+    def test_a_shortcut_with_an_argument_of_its_own(self):
+        page = self.shop / "index.html"
+        page.write_text("", "utf-8")
+        self.assertEqual(self.ran(page, "Chrome"), ("chrome.exe", f'--source-shortcut-location="start-menu" "{page}"'))
+        self.assertIsNone(self.ran(page, "Discord"))        # it starts another program, which never sees the file
 
     def test_a_terminal_there_is_asked_for(self):
         self.assertEqual(self.ran(self.shop, "terminal"), ("wt.exe", f'-d "{self.shop}"', str(self.shop)))
