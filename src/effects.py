@@ -376,7 +376,7 @@ PUBLIC_REQUEST = {k: re.compile(rf"\W*(?:please |bitte |por favor )?(?:{v})(?: p
 UNCLEAR_ACCOUNT = re.compile(r"choose (?:an? |the )?account|which account|switch account|konto (?:auswählen|wechseln)|cuenta (?:a usar|seleccionada)|(?:elegir|cambiar) cuenta", re.I)
 
 
-WALLET_VERB = re.compile(r"\W*(?:connect|sign)\W*", re.I)
+WALLET_VERB = re.compile(r"\W*(?:connect(?:\s+.+)?|sign)\W*", re.I)
 WALLET_CONTEXT = re.compile(r"\b(?:wallets?|walletconnect|(?:block)?chains?|dapps?|tokens?|web3|solana|ethereum|bitcoin|polygon network|arbitrum|"
                             r"phantom|metamask|solflare|backpack|rabby|trustwallet|coinbase wallet|ledger live|trezor|keplr|exodus|okx wallet)\b", re.I)
 
@@ -392,13 +392,13 @@ def sensitive(label, around="", dialog=False, window=None):
             return "unsafe"
         if kind := next((k for k, pattern in SENSITIVE.items() if pattern.search(around)), None):
             return kind
-        if not re.search(r"\b(?:connect|sign)\W*$", around, re.I):
+        if not re.search(r"\b(?:connect|sign)\b", around, re.I):
             return None
     elif not WALLET_VERB.fullmatch(label):
         return None
     # The same words connect a printer or sign a document. Leave those to the
     # ordinary rules; only the current page or dialog can make this a wallet.
-    if WALLET_CONTEXT.search(around) or any(WALLET_CONTEXT.search(getattr(window, key, "") or "") for key in ("title", "text", "asks")):
+    if WALLET_CONTEXT.search(label) or WALLET_CONTEXT.search(around) or any(WALLET_CONTEXT.search(getattr(window, key, "") or "") for key in ("title", "text", "asks")):
         return "wallet"
     return None
 
