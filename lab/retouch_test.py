@@ -73,6 +73,14 @@ ORDERS = ["Delete the last word.", "Delete the last sentence.", "Replace Tuesday
 
 
 def rules():
+    for said in ("Change the word grey to orange in this document.", "Replace grey with orange here.",
+                 "Change grey to orange in the text.", "Replace grey with orange in my document."):
+        check(said, after(said, "painted grey"), "painted orange|")
+    for said in ("Change grey to orange in the second paragraph.", "Replace grey with orange everywhere.",
+                 "Change home to home in Paris.", "Replace home with home in Paris."):
+        check(f"leave the scope to the planner: {said}", readings(said), [])
+    for said in ('Change grey to "orange in this document".', 'Replace grey with “orange here” in this document.'):
+        check(said, after(said, "grey"), "orange in this document|" if "Change" in said else "orange here|")
     for said, before, want in MEANT:
         got = after(said, before)
         check(f"{said} -- {before}", got, want)
@@ -93,6 +101,15 @@ def rules():
     check("nothing written, nothing refused", retouch.unhandled("Split the last paragraph.", False), False)
     import tongue
     for lang, said, before, want in (("de", "Ersetze Dienstag durch Donnerstag.", "Am Dienstag ist es so weit.", "Am Donnerstag ist es so weit.|"),
+                                     ("de", "Ersetze grau durch orange in diesem Dokument.", "Farbe grau", "Farbe orange|"),
+                                     ("es", "Cambia gris por naranja en este documento.", "Color gris", "Color naranja|"),
+                                     ("fr", "Remplace gris par orange dans ce document.", "Couleur gris", "Couleur orange|"),
+                                     ("de", "Ersetze grau durch „orange in diesem Text“.", "Farbe grau", "Farbe orange in diesem Text|"),
+                                     ("es", "Cambia gris por «naranja aquí».", "Color gris", "Color naranja aquí|"),
+                                     ("fr", "Remplace gris par «orange dans ce document».", "Couleur gris", "Couleur orange dans ce document|"),
+                                     ("de", "Ersetze grau durch orange überall.", "Farbe grau", None),
+                                     ("es", "Cambia gris por naranja en el segundo párrafo.", "Color gris", None),
+                                     ("fr", "Remplace gris par orange dans Paris.", "Couleur gris", None),
                                      ("es", "Cambia martes por jueves.", "El martes es el día.", "El jueves es el día.|"),
                                      ("fr", "Remplace mardi par jeudi.", "Le mardi, on se voit.", "Le jeudi, on se voit.|"),
                                      ("pt", "Troca terça por quinta.", "Na terça tem reunião.", "Na quinta tem reunião.|"),

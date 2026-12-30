@@ -33,8 +33,8 @@ POPUP = re.compile(r"(?:get rid of|close|dismiss|clear|exit)(?: out of)?(?: the|
 ZOOM = re.compile(r"(?:zoom|make (?:the (?:text|page|font|site|website)|this (?:text|page|site|website))(?= bigger| larger| smaller))(?: the page| this page| it)?(?: (?P<a>in|out|bigger|larger|smaller))?(?: (?:a (?:little|bit)(?: more)?|a little bit(?: more)?|some more|more|again))?(?: (?:to|at) (?P<b>[\w ]+?)(?: percent)?)?|"
                   r"(?:reset|undo) (?:the )?zoom|(?P<c>normal|default) zoom")
 TAB = re.compile(r"(?:(?:go|switch|get|jump|take me|bring me)(?: back)?(?: over)? to|open|show(?: me)?|find(?: me)?|bring up|pull up|where is|where'?s|which is) (?:the|that|my) (?:other )?tab (?:with|about|for|of|on|where|that has|that says|that mentions|containing|called|that's|that is)"
-                 r"(?: (?:the|my|a|an|some|that|his|her))? (?P<w>.+)|(?:which|what) tab (?:is|has|mentions|says|shows)(?: (?:the|my|a|an))? (?P<x>.+)")
-SOUND = re.compile(r"(?:playing|making)(?: (?:the|some|a|all the|that))?(?: (?:noise|sound|music|audio|song|video))?|(?:noise|sound|music)")
+                 r"(?: (?:the|my|a|an|some|that|his|her))? (?P<w>.+)|(?:which|what) tab (?:is(?: (?:showing|displaying|about|called))?|has|mentions|says|shows|displays)(?: (?:the|my|a|an))? (?P<x>.+)")
+SOUND = re.compile(r"(?:playing|making)(?: (?:the|some|a|all the|that))?(?: (?:noise|sound|music|audio|song|video))?|noise|sound|music|noisy|loud")
 EDGES = {"top", "bottom", "end", "start", "beginning", "next", "left", "right", "far left", "far right", "very left", "very right"}
 SPREAD, TRIES, LOOK = 25, 60, 20            # seconds an endless page may take, how often it is asked for more, and seconds for looking into tabs
 ZOOMS = (25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500)
@@ -209,11 +209,13 @@ class Surf:
         if m and self.last and self.last.window == window.at["window_id"] and time.time() - self.last.when < 180:
             return go("find", text=self.last.text, step=-1 if "previous" in m[0] else 1, **({"exact": True} if self.last.exact else {}))
         sure = next((m for rule in HERE for m in [rule.fullmatch(whole)] if m), None)
-        m = sure or next((m for rule in FIND for m in [rule.fullmatch(text)] if m), None)
+        m = sure or not reflex.ALL_LATER.search(said) and next((m for rule in FIND for m in [rule.fullmatch(text)] if m), None)
         exact = m and (PHRASE.search(m.groupdict().get("how") or "") or re.match("where it says ", m["w"]))          # then "any" and "section" are his words too
         what = re.sub(rf"^(?:the|a|an{'' if exact else '|some|any'}|where it says) ", "", m["w"]) if m else ""
         if not exact or exact[0] in ("text ", "word "):         # "the text formatting section" is a part of the page
             what = re.sub(r" (?:section|part|heading)$", "", what)
+        if not exact and not sure and text.startswith("scroll ") and what in ("topic", "section", "heading", "part", "paragraph"):
+            return None                         # no words saying which part; not a search for the word “section”
         if what and what not in EDGES and what not in reflex.IT and what.split()[-1] not in reflex.UNFINISHED and len(what.split()) <= 6 + bool(exact) and not re.match(r"(?:about|where|when|how|what|who|why)\b", what):
             return go("find", text=what, brief=True, **({} if sure else dict(loose=True)), **({"exact": True} if exact and " " in what else {}))
         return None

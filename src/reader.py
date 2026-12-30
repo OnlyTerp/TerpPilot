@@ -262,30 +262,35 @@ class Reader:
                         return e, bool(m["n"] or m["of"])
             return None, False
         rest = lambda: max(1e-6, 100 / max(1, roll.CurrentVerticalViewSize) - 1)       # how much there is beyond what shows, in screens
-        size, at, went, far = len(whole(window.doc)), was, None, was * rest()
-        back = lambda: roll.SetScrollPercent(-1, min(100, far / rest()))           # the page is longer by then, so the same percent would be another place
-        for _ in range(4):                      # the headline itself can be further down, and come in late as well
-            e, there = heading()
-            if e or off() or at >= 99:
-                break
-            at = min(100, at + .8 * roll.CurrentVerticalViewSize)
-            roll.SetScrollPercent(-1, at)
-            went = roll.CurrentVerticalScrollPercent
-            time.sleep(.25)
-        if not e or there:
-            went is None or back()
-            return
-        item = e.GetCurrentPattern(10017)
-        item and item.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
-        end, last, since = time.perf_counter() + FETCH, size, 0.0
-        while time.perf_counter() < end and not off():
-            time.sleep(.1)
-            now = len(whole(window.doc))
-            if now != last:
-                last, since = now, time.perf_counter()
-            elif last > size + 200 and time.perf_counter() - since > .3:
-                break
-        back()
+        size, at, moved, far = len(whole(window.doc)), was, False, was * rest()
+        try:
+            for _ in range(4):                  # the headline itself can be further down, and come in late as well
+                e, there = heading()
+                if off() or there:
+                    return
+                if e or at >= 99:
+                    break
+                at = min(100, at + .8 * roll.CurrentVerticalViewSize)
+                moved = True
+                roll.SetScrollPercent(-1, at)
+                time.sleep(.25)
+            if not e:
+                return
+            item = e.GetCurrentPattern(10017)
+            if item and not off():
+                moved = True
+                item.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
+            end, last, since = time.perf_counter() + FETCH, size, 0.0
+            while time.perf_counter() < end and not off():
+                time.sleep(.1)
+                now = len(whole(window.doc))
+                if now != last:
+                    last, since = now, time.perf_counter()
+                elif last > size + 200 and time.perf_counter() - since > .3:
+                    break
+        finally:
+            if moved:                           # the page may have grown even if the read failed
+                roll.SetScrollPercent(-1, min(100, far / rest()))
 
     @staticmethod
     def boxes(hwnd):

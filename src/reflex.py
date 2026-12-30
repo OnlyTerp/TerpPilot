@@ -14,6 +14,8 @@ from urllib.parse import quote_plus, urlsplit
 import disguise
 import effects
 import monitors
+import phrasing
+from phrasing import START, END
 import tongue
 import words
 
@@ -22,12 +24,6 @@ import words
 #       list (a name further up or down in a list of this app), close (a window), close tab (a tab), erase, item (a link among results), roll (which way, how fast: scrolls by itself until he says stop), pace (faster or slower)
 Reflex = namedtuple("Reflex", "kind value name")
 
-START = re.compile(r"^(?:(?:hey|hi|okay|ok|alright|all right|cool|perfect|nice|great|now|and|then|so|yo|please|terp ?pilot|terp|just|also|here|man|bro|dude|actually|uh|um|uhm|er|hmm|oh|well|"
-                   r"thanks|thank you|gotcha|got it|sorry|my bad|like(?= (?:can|could|just|uh|um|go|open|close|click|play|search|scroll|refresh|reload|pause|start|keep|turn|show)\b)|"
-                   r"no(?! (?:cookies?|alarms?|reminders?|timers?)\b)|yeah|yep|yes|can you|could you|would you|will you|i want you to|i need you to|i want to|let's|lets|go ahead and|try to|try and) )+")
-END = re.compile(r"(?: (?:it's a (?:web ?)?site|the (?:web ?)?site|please|(?<=please )(?:my )?dear|(?<=thank you )dear|too|as well|for me|for now|now|right now|real quick|quickly|thanks|thank you|bro|man|dude|terp ?pilot|terp|on (?:the|this|that) (?:page|screen|site|website)|"
-                 r"if you (?:can|could|don't mind|would)|if possible|(?:thank you|thanks) (?:so much|a lot)|(?:please|thank you|thanks) (?:love|honey)|thanks dear|(?:can|could|will|would) you|real fast|mate|buddy|"
-                 r"(?<!^click )(?<!^press )(?<!^tap )(?<!^hit )(?:in|on) (?:the|my|that) (?:\w+ )?tab|(?:it's|its|that's|thats) (?:already )?open|there(?:'s| is) already (?:(?:a|one) (?:tab )?open|a tab)|(?:in|on|from|using|with) (?:google )?chrome|(?:in|on|from|using) (?:the|my) browser|on here|right there|over there|there|up there))+$")
 NUMBERS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
                                       "seventeen eighteen nineteen".split())}
 TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
@@ -127,7 +123,7 @@ ALL_LATER = re.compile(rf"\b(?:{LATER_SUFFIX}|(?:whenever|each time|every ?time)
 ENGINES = {"youtube": "https://www.youtube.com/results?search_query=", "twitter": "https://x.com/search?q=", "x": "https://x.com/search?q=", "google": "https://www.google.com/search?q=",
            "reddit": "https://www.reddit.com/search/?q=", "github": "https://github.com/search?q=", "twitch": "https://www.twitch.tv/search?term=", "amazon": "https://www.amazon.com/s?k="}
 WHERE = "|".join(ENGINES)
-HUNT = re.compile(rf"(?:search|look)(?: up)?(?: (?:on )?({WHERE}))? for (.+?)(?: on ({WHERE}))?|search(?: up)? (?!for\b)(.+?)(?: on ({WHERE}))?|look up (.+?) on ({WHERE})|(google)(?: search(?! (?:console|engine|bar|history|operators?|trends|ads|lens|api|results|quality|party)\b))?(?: for(?! (?:education|work|work ?space|startups|business)\b))? (.+)")
+HUNT = re.compile(rf"(?:search|look)(?: up)?(?: (?:on )?({WHERE}))? for (.+?)(?: on ({WHERE}))?|search(?: up)? (?!for\b)(.+?)(?: on ({WHERE}))?|(?:look up|find) (.+?) on ({WHERE})|(google)(?: search(?! (?:console|engine|bar|history|operators?|trends|ads|lens|api|results|quality|party)\b))?(?: for(?! (?:education|work|work ?space|startups|business)\b))? (.+)")
 ODD = re.compile(r"[+#@$%&/\\*=<>]")                # "C++" and "$SOL" do not survive being cut to plain words
 HOMEPAGE = re.compile(r"(?:(?:go|take me|bring me|get me)(?: back)?(?: over)? to |open |show me )?(?:the |my )?(?:(?:home ?page|home|main page|front page) (?:of|on|for) (?:the )?([a-z ]+)|([a-z ]+?)(?:'s)? (?:home ?page|main page|front page))")
 VERBS = re.compile(rf"^{VERB}\b")
@@ -482,6 +478,8 @@ HUSHES = re.compile(r"(?:(?:turn|make|set|put) (?:it|this|that|the (?:volume|sou
 def ended(said):
     """Without what is only said along with it. "Mute it in Chrome" is about Chrome and not about the whole PC, so there the place stays."""
     m = END.search(said)
+    if m and said[:m.start()].endswith(" just") and m[0].startswith(" now"):
+        return said[:m.start() + 4]
     if m and re.search(r"\b(?:chrome|browser|tab|page|site|website)\b", m[0]) and BRIGHT.fullmatch(said[:m.start()]):
         return said                         # a change inside the browser is not a change to every monitor
     return said if not m or HUSHES.match(EASY.sub("", said)) and re.search(r"\b(?:chrome|browser)\b", m[0]) else said[:m.start()]
@@ -513,14 +511,22 @@ def plain(text):
 
 
 @functools.lru_cache(64)                # a dozen parts ask this about the same words, many times a second while he talks
-def bared(text, _):
+def bared(text, language):
     if why := reasoned(text):
         return why
+    conversational = language == "en" and not LITERAL.search(text) and not phrasing.DECISION.search(text)
+    if conversational and "*" in text:
+        text = phrasing.masked(text)
     text = words.steadied(text)
     text = NONE_OF_IT.sub(r"\1i do not want any ", ADDED.sub("", text))
     text = re.sub(rf"\bvolume (?:but|too|two) (?=(?:(?:about|around|like) )?{FIGURE})", "volume to ", " ".join(words.clean(words.pluses(once(smooth(text))))))        # how "volume to 30" is often misheard. "Volume two please" is 2
     text = anew(re.sub(r"\byou tube\b", "youtube", text))
-    said = casual(ended(text).strip())
+    text = ended(text).strip()
+    if conversational:
+        text = phrasing.itself(phrasing.bare(text))
+        if text in ("open it up", "open up it"):
+            text = "open it"
+    said = casual(text)
     easy = casual(eased(said))
     return easy if easy != said and any(rule.fullmatch(easy) for rule, *_ in FIXED) else unaccented(said)
 
@@ -1314,8 +1320,9 @@ LOCAL_FILES = re.compile(rf"search (?:(?:in|on|through|across) )?{_LOCAL} for\b"
 LOCAL_AFTER = re.compile(rf"(?:search|look) for (.+?) (?:in|on|across) {_LOCAL}")
 # Reserve even incomplete vault requests for Files. Stop at "for" so a web
 # query about a vault never supplies a local folder.
-VAULT_SEARCH = re.compile(r'(?:please\s+)?search\s+(?:(?:in|through)\s+)?(?:my|our|the)\s+'
+VAULT_SEARCH = re.compile(r'(?:please\s+)?(?:search|look)\s+(?:(?:in|through)\s+)?(?:my|our|the)\s+'
                           r'("[^"]+"\s+|(?:(?!for\b)\S+\s+)*?)vaults?\b', re.I)
+VAULT_TAIL = re.compile(r'(?:find|search for|look for) ("[^"]+"|.+?) in ((?:my|our|the) .+? vault)[?.!]?$', re.I)
 WEB_END = re.compile(rf" (?:on|in) (?:(?:{WHERE})(?: (?:dot )?(?:com|tv))?|the web|the internet)$")
 
 
@@ -1567,7 +1574,7 @@ def hunt(text, page, look, tabs, recent, desktop):
         look()                                  # the name of a tab is anybody's words. Which site it is, its address says
         if re.search(r"(?:^|\.)(?:youtube\.com|wikipedia\.org)$", urlsplit(getattr(page, "url", "") or "").hostname or ""):
             said = "search " + said[8:]         # on these two that is what it means. Elsewhere it can be a question to answer
-    said = re.sub(r"^(?:search|look)(?: (?:on|in|through))?(?: the)? (?:whole )?(?:web|internet|net) for ", "search google for ", said)
+    said = re.sub(r"^(?:search|look)(?: (?:on|in|through))?(?: the)? (?:whole )?(?:web|internet|net|online) for ", "search google for ", said)
     m = HUNT.fullmatch(said)
     if not m or ODD.search(text) or len(parts(text)) > 1 or m[8] and tongue.code != "en":
         return None                                 # "Google ist heute langsam" is a remark. "Google mal Wetter Wien" has come here as "search google for ..."
@@ -1652,7 +1659,7 @@ def find(text, page, look=None, desktop=None):
         # plain() would turn 'Open Disc. "Open Discord."' into "open discord".
         return None
     said = plain(text)
-    if VAULT_SEARCH.match(said) or local_files(text) or re.match(r"look for (?:my |the |a )?(?:markdown|obsidian) note\b", said):
+    if VAULT_SEARCH.match(said) or VAULT_TAIL.fullmatch(said) or local_files(text) or re.match(r"look for (?:my |the |a )?(?:markdown|obsidian) note\b", said):
         return None                             # even a trailing "on Google" cannot turn a local request into a web search
     look, tabs, web = look or (lambda: getattr(page, "body", [])), getattr(page, "tabs", ()), hasattr(page, "tap")
     recent, raw = getattr(desktop, "seen", {}), " ".join(words.clean(text))
@@ -1669,6 +1676,8 @@ def find(text, page, look=None, desktop=None):
     if site:                                        # he did not say what for: the site comes up, and the rest may follow
         r = find("go to " + site, page, look, desktop)
         return r if r and not (r.kind == "tab" and r.value["selected"]) else None
+    if said in ("look for updates", "look for software updates", "look for app updates"):
+        return None                             # a request to check for updates, not a query to send to a website
     if HUNT.fullmatch(said):
         return hunt(text, page, look, tabs, recent, desktop)
     if said.startswith("look up ") and (r := hunt(text, page, look, tabs, recent, desktop)):
@@ -1764,6 +1773,8 @@ def find(text, page, look=None, desktop=None):
             return Reflex("close tab", t, t["label"]) if t and len(tabs) > 1 else None
         x = desktop.running(m[1]) if desktop and m[1] not in IT else None
         return Reflex("close", x, m[1]) if x else None        # browsers, with all their tabs, are not among these
+    if said.startswith("go back to ") and not said.endswith((" tab", " app", " window")):
+        return None                             # browser history or a new visit? Never guess a homepage
     aim = AIM.fullmatch(said)
     titled = getattr(desktop, "titled", lambda name: None)
     if not aim:                                     # just "notifications", or "no, the home button"

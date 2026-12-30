@@ -337,6 +337,7 @@ class Words:
         alone, within = ([x for x in d.get("refers", []) if x.startswith("=") is whole] for whole in (True, False))
         self.refers = re.compile(rf"(?:{either(alone)})$|(?:.* )?(?:{either(within)})(?: |(?<=')|$)")
         self.here = re.compile(rf"(?:{either(d.get('here', []))})(?: |$)")
+        self.edit_scope = re.compile(rf"(?:^| )(?:{either(d.get('edit_scope', []))})(?: |$)")
         self.brings = {name: re.compile(r"\b(?:" + "|".join(".*".join(re.escape(plain(b)) + r"\w*" * b.endswith("*") for b in x.split("...")) for x in d["brings"][name]) + r")\b") for name in d.get("brings", ())}
         self.fixed, self.open = {}, []          # whole sentences, and those with something in them to fill in
         endings = []
@@ -524,6 +525,14 @@ class Words:
                     return None                 # "Google ist heute langsam", and "Google öffnen" is no search either
                 elif notes and (self.join.match(got) or self.second(got) or any(self.many.match(x) or self.does.match(x) for x in map(plain, text[where[a]:].split(",")[1:])) or self.apart.search(", ".join(plain(x) for x in text[where[a]:].split(",")))):
                     return None                 # "en una hora y media llamar a Paco", "... für die Nudeln und 5 Minuten für die Soße", "... pour les pâtes, non, douze", "... se piove": a second one, another time or a condition
+                if slot == "words" and english.startswith(("replace ", "change ")):
+                    quote = next((q for q in reflex.LITERAL.finditer(text) if q.start() < where[a] < q.end()), None)
+                    if quote:
+                        # A more specific rule may have eaten the end of his literal as a place.
+                        fill[slot] = '"' + quote[0][1:-1] + '"' if plain(quote[0]) == got else None
+                        continue
+                    if self.edit_scope.search(got):
+                        return None             # a narrower scope or more than one occurrence: let the planner read it
                 if not got or self.more.search(got):
                     return None                 # he is not done
                 fill[slot] = text[where[a]:where[b] if b < len(where) else None].rstrip(" .,!?;:\u2026\"\u00bb\u201c\u201d")      # as he wrote it: "C++" stays that

@@ -620,9 +620,22 @@ class Wake:
 
     def surest(self, text):
         """More of the quiet behind a word can make the model write nothing at all, or something else. What it wrote at his first pause is not lost by that, least of all a stop, a yes or a no."""
-        said, had = words.clean(self.words_of(text)), words.clean(self.words_of(self.former))
-        lost = had and (not said or self.answer(self.former) is not None and not set(had) & set(said))
-        return self.former if lost else text
+        if not self.former or text == self.former:
+            return text
+        final = self.words_of(text)
+        said = words.clean(final)
+        if not said:
+            return self.former
+        # Two readings of one breath disagree. A stop takes precedence over
+        # either answer, and a refusal over a yes, whichever came first.
+        early = self.answer(self.former)
+        if early is None or words.is_stop(final):
+            return text
+        if words.verdict(final) is False and early != "stop":
+            return text
+        if early is not True and words.only_answer(final) or not set(words.clean(self.words_of(self.former))) & set(said):
+            return self.former
+        return text
 
     def heard(self):
         """What he has said so far, all of it read in one go. The address that called keeps its place, also where the model writes it down as something else now."""

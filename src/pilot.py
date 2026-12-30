@@ -2944,20 +2944,13 @@ class TerpPilot:
             if page:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
-        def verified(step, row, done=None):
-            try:
-                check(final=True)
-            except (DirectionChanged, bars.Said):
-                if done is not None:
-                    done(None)
-                raise
+        def verified(step, row):
+            check(final=True)
             gate.activity = getattr(self, "activity", None)
             gate.full = gate.full or bool(what) or bool(keeps)
             try:
                 id = gate.verify(step.get("id"))
             except stepfresh.Stale as e:
-                if done is not None:
-                    done(None)
                 raise Stop(str(e)) from e
             if row and not painted and id is not None:      # pressed as it was read just now, and not with a number from before
                 step, row = dict(step, id=id), window.rows[id]
@@ -3039,10 +3032,13 @@ class TerpPilot:
                 if says != said:                # the numbers moved while this was got ready: the question would be about one control and the press on another
                     raise Stop(f"that control now says {says!r}")
                 of, mark = which = which_one(window, step["id"], chosen)
-            meant, self.meant = self.meant, None
-            stands = {e.get("label") for e in window.rows.values()}         # a row that was opened loses its "(unread)", and is still the row he agreed to
-            if meant and meant[0] == what and meant[1] and meant[1] != chosen and not (len(chosen) == len(meant[1]) and all(a == b or b and a and a.endswith(b) and a not in stands for a, b in zip(meant[1], chosen))):      # somebody selected another row meanwhile, and the brain did not notice
-                raise Stop(f"not done, because now {json.dumps(chosen, ensure_ascii=False)} is selected and it was about {json.dumps(meant[1], ensure_ascii=False)}. Select the right one first")
+            meant = self.meant
+            if meant and meant[0] == what and meant[1] and meant[1] != chosen:
+                stands = {e.get("label") for e in window.rows.values()}
+                if not stepfresh.same_chosen(meant[1], chosen, stands):
+                    # Keep the original selection across retries until the planner corrects it.
+                    raise Stop(f"not done, because now {json.dumps(chosen, ensure_ascii=False)} is selected and it was about {json.dumps(meant[1], ensure_ascii=False)}. Select the right one first")
+            self.meant = None
             # Keep the exact row behind this question. A read while he decides
             # can replace the list, or edit a row in the same dictionary.
             asked = {i: dict(r) for i, r in window.rows.items()} if native_row else None
@@ -3145,40 +3141,32 @@ class TerpPilot:
             name = step["path"][0]
         stood = self.past.count
         done = undo.about(self, step, window, row, bool(what))
-        press = proof.Press(step, name or step.get("keys") or step.get("target") or " > ".join(step.get("path", ())), window, self.steps) if \
-            do in ("key", "point") or do == "menu" and step["path"] or do == "click" and row["role"] not in (("Edit",) if painted else ("Edit", "Text", "ComboBox")) else None
-        if do in ("click", "set") or painted:
-            self.touch(window.rows.get(step.get("id")) or row, hwnd=outline_hwnd)
-        held.let_go(window.at["window_id"])         # a key that stays down would go on into whatever this opens
-        save = saves.Save(keeps, press, window, [(l, t) for (at, _), (_, t, l) in self.filled.items() if at == window.at["window_id"]]) if keeps and press else None
-        if save:
-            self.emit("saving")                 # the bar says so from here on, however long it takes
-        begun, stir, slid = time.perf_counter(), getattr(window, "stir", int), None
-        stir()
-        # The highlight, save notification or last refresh can outlive Stop.
-        if save and page and do == "click" and press.name.casefold() == "save" and tongue.code == "en":
-            truth.refresh_choice(self.wish(), self.steps, window, press)
-        if before_press:
-            try:
+        try:
+            press = proof.Press(step, name or step.get("keys") or step.get("target") or " > ".join(step.get("path", ())), window, self.steps) if \
+                do in ("key", "point") or do == "menu" and step["path"] or do == "click" and row["role"] not in (("Edit",) if painted else ("Edit", "Text", "ComboBox")) else None
+            if do in ("click", "set") or painted:
+                self.touch(window.rows.get(step.get("id")) or row, hwnd=outline_hwnd)
+            held.let_go(window.at["window_id"])         # a key that stays down would go on into whatever this opens
+            save = saves.Save(keeps, press, window, [(l, t) for (at, _), (_, t, l) in self.filled.items() if at == window.at["window_id"]]) if keeps and press else None
+            if save:
+                self.emit("saving")                 # the bar says so from here on, however long it takes
+            begun, stir, slid = time.perf_counter(), getattr(window, "stir", int), None
+            stir()
+            # The highlight, save notification or last refresh can outlive Stop.
+            if save and page and do == "click" and press.name.casefold() == "save" and tongue.code == "en":
+                truth.refresh_choice(self.wish(), self.steps, window, press)
+            if before_press:
                 check(final=True)
                 if painted:
                     raise CountChanged("I couldn't verify that control against the current count.")
                 row = before_press(step)
                 check(final=True)
-            except Exception:
-                done(None)
-                raise
-        elif before_setting:
-            try:
+            elif before_setting:
                 check(final=True)
                 if not row or row.get("is_password") or window.rows.get(step.get("id")) is not row:
                     raise small.Which("I couldn't verify which field to edit. Which one should I use?")
                 before_setting(step)
-            except Exception:
-                done(None)
-                raise
-        elif before_typing:
-            try:
+            elif before_typing:
                 check(final=True)
                 current = cursor(window)     # a browser can refresh its rows while resolving focus
                 focused = [(i, r) for i, r in window.rows.items() if r.get("focused")]
@@ -3187,47 +3175,30 @@ class TerpPilot:
                     raise small.Which("I couldn't verify where the text would go. Which field should I use?")
                 check()
                 before_typing(*focused[0])
-            except Exception:
-                done(None)
-                raise
-        elif bare_point:
-            try:
+            elif bare_point:
                 check(final=True)
                 self.check_canvas(window, self.sheet, sent=True)
                 if not watch.unchanged(window):
                     raise Stop("the canvas changed since the picture was sent; look again")
                 self.check_canvas(window, self.sheet, sent=True)
                 check(final=True)
-            except Exception:
-                done(None)
-                raise
-            # A bare coordinate has no control identity. Spend the frame
-            # before dispatch, even if the driver loses its receipt.
-            self.sheet = self.pictured = window.unmarked = None
-        elif colour_point is None:
-            try:
+                # A bare coordinate has no control identity. Spend the frame
+                # before dispatch, even if the driver loses its receipt.
+                self.sheet = self.pictured = window.unmarked = None
+            elif colour_point is None:
                 check(final=True)
-            except (DirectionChanged, bars.Said):
-                done(None)
-                raise
-        else:
-            try:
+            else:
                 check(final=True)
                 if not what or window.blind or step["id"] != given["id"] or window.rows.get(step["id"]) is not row:
                     raise Stop("the approved button at that spot changed")
                 x, y = colour_point(row)
-            except Exception:
-                done(None)                      # no tap was attempted, drop the provisional Undo
-                raise
-        if gate:
-            step, row = verified(step, row, done)
-        if watch and painted and not bare_point and not watch.same_target(window, row):
-            done(None)
-            raise Stop("the painted target changed before the press; look again")
-        try:
+            if gate:
+                step, row = verified(step, row)
+            if watch and painted and not bare_point and not watch.same_target(window, row):
+                raise Stop("the painted target changed before the press; look again")
             out = self.bars.let_out(doing, name, stood, save)
-        except bars.Said:
-            done(None)
+        except BaseException:
+            done(None, attempted=False)
             raise
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
         if menu_offer or discover:
@@ -4359,6 +4330,11 @@ class TerpPilot:
         self.more_to_come = more_to_come
         local = turns is LOCAL_TURNS and not self.guest
         live = getattr(self, "live_task", None) if local else None
+        origin = getattr(getattr(self, "live_task", None), "origin", None)
+        lost_message = "That window was closed. I left the other windows alone."
+
+        def lost_origin():
+            return origin and not reminder and not self.steps and (not window or owner(origin[0]) != origin[1])
         self.first_sessions = self.session_reads = self.session_report = self.session_live = None
         self.session_action = False
         self.session_incomplete = getattr(returning, "incomplete", frozenset())
@@ -4490,6 +4466,11 @@ class TerpPilot:
 
         def quickly(goal):
             """What needs no model. Gives how it ended, or nothing if there is something left for the brain."""
+            if lost_origin():
+                # With no target, only a self-contained shortcut may still run.
+                self.window = None
+                done = self.reflex(goal, start, desktop, independent=True)
+                return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
             # Pressing a square can complete a move without ever reaching
             # the planner. Honor a queued "ask me first" at that boundary too.
             if not self.guest and (second or late) and (horizon.chess_window(self.window) or horizon.CHESS.search(goal)):
@@ -4506,6 +4487,8 @@ class TerpPilot:
                 return self.close_opened(None if "?" in goal else voice_app, desktop, start)
             left = spared(goal)
             done = hurried(left) if not already or words.clean(left) else dict(status="done", say=f"Done: {begun.done[len(already) - 1].name[:60]}.", steps=self.steps, calls=0, repairs=0, first_action_ms=None, total_ms=0, focus_ms=0, quick=True, proof=["seen"])
+            if (not done or done["status"] == "fail") and lost_origin():
+                return dict(status="fail", say=lost_message, steps=[], calls=0)
             if done and odd and done["status"] == "done":
                 told = " and ".join(p.told() for p in odd)
                 done.update(say=f"{done['say']} {told[0].upper() + told[1:]} before you were done, and I left it as it is.", quick=False)
@@ -4729,6 +4712,8 @@ class TerpPilot:
             import manyeyes
             choices = manyeyes.select(goal, desktop, self.window.at, initial_windows)
             if choices is manyeyes.CLOSED:
+                if origin:
+                    return dict(status="fail", say=lost_message, steps=[], calls=0)
                 self.window = desktop.current()
             elif choices:
                 if not choices[0]:
@@ -5092,9 +5077,11 @@ class TerpPilot:
             self.shown = self.telling = self.pictured = self.sheet = None
             self.read_up = None, 0, set()
             self.ledger.job = None
-            current = desktop.current()
+            current = desktop.known(origin[0]) if origin else desktop.current()
             if self.halted or self.gone():
                 return finish("stopped", "")
+            if origin and (not current or lost_origin()):
+                return finish("fail", lost_message)
             elapsed = round(1000 * (time.perf_counter() - start))
             result = self._work(goal, current, LOCAL_TURNS, desktop, talk, second=second, late=late, voice_app=voice_app, was_open=was_open)
             result["calls"] += calls
@@ -5299,6 +5286,9 @@ class TerpPilot:
                         if not cut and (len(behind) >= BEHIND or any(isinstance(v, Flow) for v in item.values())):
                             cut, kept = True, self.drop()       # a long text, or a plan in which some small models go round for minutes, and none of it would run
                     continue
+                if lost_origin():
+                    self.drop()
+                    return finish("fail", lost_message)
                 if reading and not (acted or self.steps) and reading.closed():
                     # Drain even a multi-step answer without dispatching its first step.
                     stale, kept = True, self.drop()
@@ -6045,7 +6035,12 @@ class TerpPilot:
                 if not (fresh and kept) or already or self.ahead or mode == "sessions":     # he talked for a while, or "open the shop and ..." led to another window
                     if not already:
                         first_look.clear()
-                        self.window = None if reminder or mode == "sessions" else desktop.current() or self.window
+                        if lost_origin():
+                            return finish("fail", lost_message)
+                        if reminder or mode == "sessions":
+                            self.window = None
+                        elif not origin:
+                            self.window = desktop.current() or self.window
                     try:
                         view = look()
                     except Stop as e:
@@ -6817,12 +6812,12 @@ class TerpPilot:
         self.emit("repair", why=f"it gave up on {goal!r} without trying: {say[:120]!r}"[:300])
         return self.reflex(goal, start, desktop, sure=step or reflex.Reflex("click", row, row["label"]))
 
-    def reflex(self, goal, start, desktop=None, sure=None):
+    def reflex(self, goal, start, desktop=None, sure=None, *, independent=False):
         """Short commands about what is on the screen need no model. Gives nothing when it is not sure, and then the brain does it. sure: what it comes to is known already."""
         if self.open and not self.guest and not self.chess_question and reflex.search_name(goal, bool(self.name_question or self.search_question)):
             return None                     # a clarification, not a new public query
         points = self.host and getattr(self.host, "addons", {}).get("pointat")
-        if points:
+        if points and not independent:
             self.window = points.home(goal, self.window)        # "close this", said with the mouse on a window behind
         page, pressed, moved, there = self.window, False, True, False
         self.saves, self.kept, self.glanced = {}, None, None
@@ -6858,6 +6853,8 @@ class TerpPilot:
                 return None
             hit = extra if isinstance(extra, reflex.Reflex) else None       # what his mouse was on, to be pressed like any other name
             if extra and not hit:               # an add-on knows exactly what this is
+                if independent and extra["do"] not in ("weather", "sums", "timer") and (extra["do"], extra.get("act")) != ("narrate", "clock"):
+                    return None
                 pressed = True
                 self.told, had = [], len(self.steps)
                 self.serve(extra, page)
@@ -6871,7 +6868,7 @@ class TerpPilot:
                 page.glance()
                 if not page.tabs and page.app.casefold() in reflex.BROWSERS and not reflex.anywhere(goal) and not self.shy and pc.covers(page.at["window_id"]):
                     page.leave_full()           # a full screen video hides the tabs and everything else he may mean
-            if not hit and self.recollect("knows", goal):
+            if not independent and not hit and self.recollect("knows", goal):
                 done = self.retrace(goal, page, end, desktop)
                 if done or self.ahead:
                     return done
@@ -6879,6 +6876,8 @@ class TerpPilot:
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
+            if independent and hit and hit.kind not in ("app", "app on", "go", "search", "timer"):
+                return None
             if hit and hit.kind == "list":      # further up or down in one of the app's lists
                 row = page.find(hit.value, self.check, 2.5, True)
                 hit = row and reflex.Reflex("click", row, row["label"])
