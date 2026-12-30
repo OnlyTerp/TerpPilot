@@ -46,14 +46,14 @@ steps = [
 language = {is = "English", about = "The language your update is written in"}
 ```
 
-- **Start from one that works:** `python kit/kit.py new NAME --like standup`, or `proofread`, or `followup`. Or make the folder by hand and write the file in Notepad. `name` is the folder's name.
+- **Start from one that works:** `.venv\Scripts\python kit\kit.py new NAME --like standup`, or `proofread`, or `followup`. Or make the folder by hand and write the file in Notepad. `name` is the folder's name.
 - **`say`**: one to eight sentences of two words or more, 80 letters at most. Other words for the same are understood too, so three are plenty. Take none that means something already, such as *next song*.
 - **`steps`**: one to twelve, each one sentence or two, 300 letters at most. Name things as they are called on the screen, and say what to do when something is missing. End with how to see that it worked. Stay in one or two windows.
 - **`{language}`** in a step is what the user set for that [option](#what-the-user-can-set). Nothing else goes into braces.
 - **`may` is always `["windows"]`.** What needs Python, a site or a file of its own is an add-on like those below.
 - **It cannot agree to anything for the user.** Sending, buying, deleting and the like ask as they always do, whatever a step says. Better still, stop before that and leave it to them.
 
-`python kit/kit.py try NAME` shows what the AI model gets to read. `python kit/kit.py check NAME` looks for mistakes. For that it wants at least three sentences of its own, and two that sound close and are not meant:
+`.venv\Scripts\python kit\kit.py try NAME` shows what the AI model gets to read. `.venv\Scripts\python kit\kit.py check NAME` looks for mistakes. For that it wants at least three sentences of its own, and two that sound close and are not meant:
 
 ```toml
 [[try]]
