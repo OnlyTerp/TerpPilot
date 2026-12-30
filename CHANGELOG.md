@@ -18,6 +18,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - "Play the one that's by Miles Davis" and "play Miles Davis Spotify" no longer search for all of these words. "Which tab is the invoice on?" finds the tab, and "you can talk to Sam now" no longer ends quiet mode. Try this in quiet mode: "You can talk to me again."
+- When you ask for one field or tick, TerpPilot looks at it again even if your AI forgot to check. Try this: "Set Quantity to 3."
+- After reading or scrolling a page, "show more" keeps scrolling on that page. Try this: "Scroll down", then "More."
 - A site's search dialog no longer needs a yes just to look up your words. A message or a form with other details still does. Try this: "Search this site for spare parts."
 - Timers, alarms, reminders, sums, the weather, the clock, quiet mode and your agents understand many more ways of asking, slang and swearing included, at once and without your AI. Try this: "Gimme a ten minute timer for the pasta", "Don't let me forget to call Sam in half an hour", "What the hell is 15 percent of 80?" or "Get the timer going again."
 - Many more ways to ask for the next tab, the volume, a jump in a video, the brightness and Windows settings are done at once, without waiting for your AI. Try this: "Turn that shit up", "kill this tab", or "jump to two minutes and thirty seconds".
