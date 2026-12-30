@@ -313,7 +313,7 @@ def settle(raw, kind):
         if out["pages"][0]["page"] != "title":
             raise ValueError("the first page is not the title page")
         first = out["pages"][0]
-        if {w[:5] for w in re.findall(r"\w{4,}", first["sub"].casefold())} <= {w[:5] for w in re.findall(r"\w+", first["title"].casefold())} and not amounts(first["sub"]):
+        if {w[:5] for w in re.findall(r"\w{4,}", first["sub"].casefold())} <= {w[:5] for w in re.findall(r"\w+", first["title"].casefold())} and all(many & {n for _, seen in amounts(first["title"]) for n in seen} for _, many in amounts(first["sub"])):
             first["sub"] = ""                   # the title said that already
         out.update({k: "" for k in ("by", "date") if out[k] and out[k].casefold() in first["sub"].casefold()})
         return out
