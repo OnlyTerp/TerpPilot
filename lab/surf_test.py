@@ -17,6 +17,8 @@ def check(what, ok, more=""):
 
 
 def words_alone():
+    link, head, more = (dict(label=x, heading=h, at=(0, 0, 90, 30), role=r) for x, h, r in (("Threats", False, "Hyperlink"), ("Threats", True, "Text"), ("Other threats", True, "Text")))
+    check("scroll to the threats: the heading, not the link in the table of contents above it", sorted([link, more, head], key=lambda r: surf.rank(r, "threats")) == [head, link, more])
     B, T = (lambda x, role="Button", **k: dict(dict(role=role, label=x, web=True, enabled=True, id=x, at=(0, 0, 90, 30)), **k)), lambda x: dict(role="Text", label=x, at=(0, 0, 90, 30))
     said = lambda rows, k: ((overlay.notice(rows) or {}).get(k) or {}).get("label")
     ask = "We use cookies to improve your visit."
