@@ -24,6 +24,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Typing in Notepad++.** A suggested word no longer swallows the line break or tab that comes after it. Try this: "Write four lines ending with the same word."
 - On forms, TerpPilot waits for suggestions that load late, leaves duplicate choices alone and tells you which step it couldn't finish. Try this: "Set the city to Boston and check Free delivery."
 - **Menus in VLC.** TerpPilot can open menus even when the app reads out a shortcut with each name. Try this: "Open Tools, then Preferences."
+- In Windows Settings you can go straight to a page without saying “settings” again. Try this: "Take me to installed apps."
 
 ### Known gaps
 

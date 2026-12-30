@@ -84,6 +84,12 @@ home, Path.home = Path.home, lambda: ROOT / "me"          # lab/check.py puts it
 try:
     # ---- his words ----------------------------------------------------------------------------------------------------------
     folder, sheet = win(), win("Budget - Excel", "excel.exe")
+    settings = win("Einstellungen", "SystemSettings.exe")
+    for page in ("installed apps", "notifications", "default apps"):
+        goal = "take me to " + page
+        check("a page by name in Windows Settings: " + page, H.quick(goal, settings) == dict(do="sys", act="settings", to=page))
+        check("not a Settings command in another app: " + page, not H.quick(goal, win("Settings", "chrome.exe")))
+    check("do not turn switching something off into a visit to its page", not F.quick("go to notifications and turn them off", settings))
     WORDS = {"Make this picture smaller.": dict(act="small"), "make this picture smaller so I can email it": dict(act="small"), "Can you make these photos small enough to send?": dict(act="small"), "shrink these photos": dict(act="small"), "resize this photo": dict(act="small"),
              "compress these three images to 500 KB": dict(act="small", mb=.5), "make it smaller than 2 megabytes": dict(act="small", mb=2), "make this photo smaller than 1.5 MB": dict(act="small", mb=1.5), "get these under one megabyte each": dict(act="small", mb=1), "reduce the size of this picture for the website": dict(act="small"),
              "turn these photos into one PDF": dict(act="pdf"), "combine these pictures into a pdf": dict(act="pdf"), "make a PDF out of these scans called tax receipts": dict(act="pdf", name="tax receipts"), "Put all of these pictures together in one pdf": dict(act="pdf"), "merge these into a single PDF": dict(act="pdf"),
