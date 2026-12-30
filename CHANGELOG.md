@@ -2,6 +2,10 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## After 0.5.4
+
+- **Test your own game.** Open a small offline Godot or browser game in its editor. TerpPilot tries the controls, plays the recording again and shows what went wrong twice. Try this: “Play my game and tell me what's broken.” Then: “Show the playtest.” [What it can test](docs/CODING.md#test-your-own-game)
+
 ## 0.5.4
 
 ### New

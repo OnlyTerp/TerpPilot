@@ -3185,7 +3185,22 @@ def editor_helper_needs_a_yes():
     return False
 
 
-TESTS += (editor_helper_needs_a_yes,)
+def playtest_needs_its_own_yes():
+    import gameplay, pc
+    for answer in (None, False):
+        cards = []
+        host = Fake(approve=lambda *args: cards.append(args) or answer)
+        try:
+            gameplay.approve(host, "Cave")
+        except pc.Declined:
+            if len(cards) != 1 or "Cave" not in cards[0][0]:
+                return False
+        else:
+            return False
+    return True
+
+
+TESTS += (editor_helper_needs_a_yes, playtest_needs_its_own_yes)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)
