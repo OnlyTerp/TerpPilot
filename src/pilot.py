@@ -3398,7 +3398,7 @@ class TerpPilot:
         if shut := gaming.closed(window.at["window_id"]):       # also what goes to the window itself and not through the driver
             raise Private(shut)
         if do in ("key", "click", "point", "menu") and getattr(window, "app", "").casefold() == "explorer.exe":
-            order = fileproof.ordered(self.host)
+            order = fileproof.ordered(self.host, "copy", "move")
             transfer = order and order.how in ("copy", "move") and order.to
             if transfer:
                 label = step.get("path") if do == "menu" else (target or {}).get("label") if do == "click" else ""
@@ -4795,7 +4795,7 @@ class TerpPilot:
             if isinstance(step, door.Given) and hasattr(self.host, "amiss") and (why := self.host.amiss(step, self.request())):
                 raise Stop(why)
         if step["do"] == "drag" and getattr(window, "app", "").casefold() == "explorer.exe":
-            order = fileproof.ordered(self.host)
+            order = fileproof.ordered(self.host, "copy", "move")
             if order and order.how in ("copy", "move") and order.to:
                 # Dragging moves on the same drive and copies across drives, regardless of what he said.
                 raise Stop("Use sys find and file with the requested operation and destination, not a drag.")
