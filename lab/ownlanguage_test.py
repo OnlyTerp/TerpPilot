@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 import soak_test as soak                        # the app with every program around it as a stand-in
-import bulk, host, late, parts, plain, playtest, proof, reflex, tongue, when, words
+import bulk, daywords, host, late, parts, plain, playtest, proof, reflex, tongue, when, words
 CODES = "en de es fr pt it".split()
 good = bad = 0
 
@@ -64,6 +64,7 @@ def asked(s, said, going=""):
     if len(pieces) > 1 and any(when.asked(x) or reflex.clock(x) for x in (reflex.plain(tongue.en(p)) for p in pieces[:-1])): return [None]
     for p in pieces:
         page = Page(); step = s.terppilot.past.meant(reflex.plain(p), p) or s.host.quick(p, page)
+        if isinstance(step, daywords.Pick) and step.hit: step = [step.hit.kind, step.hit.value]          # the same order in other words
         if not step: hit = reflex.find(p, page, desktop=Desktop()); step = hit and [hit.kind, hit.value]
         out.append(step)
     return out
@@ -141,7 +142,7 @@ GAP = "Zebra"
 ASKED = {("backup", "yes"), ("meetings", "yes"), ("mailweb", "ask"), ("workers", "allow")}          # these hand it on to approve()
 OPEN = {f"{GAP} {GAP}", f"{GAP} {GAP} to {GAP}", f"{GAP} {GAP} things to {GAP}", f"{GAP} {GAP} in OBS", f"{GAP}, do this", f"Turn {GAP} {GAP}", f"Do that with all {GAP} pictures {GAP}", f"Rename {GAP} file",      # the verb or the day comes from the code around it: written out below
         f"The add-on {GAP}",                    # whose words are its own
-        f"{GAP}, and {GAP} more cells", f"{GAP}, {GAP} and so on", f"{GAP}{GAP}. {GAP}", f"{GAP}, in {GAP}", f"Delete {GAP}", f"Unsubscribe from these {GAP}", f"Turn your {GAP} on in {GAP}", f"Change your {GAP} {GAP}", f"Change the {GAP} {GAP} of {GAP}", f"Start the {GAP} card again"}       # only names
+        f"{GAP}, and {GAP} more cells", f"{GAP}, {GAP} and so on", f"{GAP}{GAP}. {GAP}", f"{GAP}. {GAP}", f"{GAP}, in {GAP}", f"Delete {GAP}", f"Unsubscribe from these {GAP}", f"Turn your {GAP} on in {GAP}", f"Change your {GAP} {GAP}", f"Change the {GAP} {GAP} of {GAP}", f"Start the {GAP} card again"}       # only names
 MORE = ["Move Zebra to Kiwi", "Copy 7 things to Kiwi", "Show Zebra in OBS", "Hide Zebra in OBS", "Every day at 9:00, do this", "Tomorrow at 9:00, do this", "Turn Wi-Fi off", "Turn Bluetooth on", "Do that with all 60 pictures in Kiwi", "Rename 1 file",
         'Press "Zebra" on each of these 12', 'Press "Zebra", then "Kiwi" on each of these 12', "Press each of these 12", 'Press "Zebra" on this one', 'Press each of these 5, then "Zebra"', 'Press enter in Zebra, after "...kiwi and lime"',
         'Type "Zebra\nKiwi" in Discord, where a new line may send it', 'Send "see you at 7" to Zebra', "Open zebra.example/logout, which can sign you out", "Clear your shopping list, 5 things", "Clear your notes, 1 thing", "Take this off the schedule, every Monday at 9:00",

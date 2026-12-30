@@ -12,7 +12,7 @@ from types import SimpleNamespace as Fake
 from here import ROOT
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
 OUT = Path(tempfile.mkdtemp(prefix="forgetdeep-")); os.environ["TERPPILOT_SETUP"] = str(OUT / "own" / "setup.toml")
-import privacy, agentlog, lists, memory, meter, parts, pc, pins, reflex, sent, undo, weather, workers
+import privacy, agentlog, lists, memory, meter, parts, pc, pins, reflex, sent, sentproof, undo, weather, workers
 random = random.Random(41)
 parts.NOW = parts.read("none"); parts.NOW["voice"]["use"] = "none"
 NOON = time.mktime((2025, 6, 18, 15, 0, 0, 0, 0, -1)); clock = [NOON]; real = time.localtime, time.strftime
@@ -115,6 +115,9 @@ def used(name, began=NOON - 3 * HOUR, spoke=NOON - 20 * MINUTE, more=False):
             put(data / file, json.dumps(dict(kept=[dict(at=old, app="editor", name="note", id="earlier", answer=None, text="his message")], open=[]), indent=2))
         elif file == "hermes_chats.json":       # no recent chat here, even the formatting must survive
             hermes_refs(data, [(old, "Earlier")])
+        elif file == "deliveries.db":           # an earlier send stays on record, and nothing else in it changes
+            data.mkdir(parents=True, exist_ok=True)
+            with sentproof.book(data) as (db, _): db.execute("insert into attempts values ('f', 'gmail', ?, 'c', 'seen', 'm1')", (old,))
         elif file == "habits.new":              # an unfinished save from before the cutoff must also survive byte for byte
             put(data / file, f"his {file}", old)
         elif "." in file or file in ("learned", "port"): put(data / file, f"his {file}")
@@ -163,7 +166,7 @@ def say(s, text):
 
 def words_of(data):
     """Everything with OLD in it, each by its own number."""
-    return sorted(set(re.findall(OLD + r" (\w\d)", " ".join(x.decode("utf-8") for x in (data if isinstance(data, dict) else all_of(data)).values()))))
+    return sorted(set(re.findall(OLD + r" (\w\d)", " ".join(x.decode("utf-8", "replace") for x in (data if isinstance(data, dict) else all_of(data)).values()))))
 
 
 MOVES = {"calls", "memory", "lists", "agents.jsonl", "agents.old.jsonl", "feedback.md", "memory.md", "weather.json", "system.json", "rows.log"}             # what goes by time. Everything else has to stay byte for byte

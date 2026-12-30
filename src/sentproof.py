@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import settled
+import tongue
 import words
 from pc import Trouble
 
@@ -108,10 +109,17 @@ def book(data):
 
 
 def forget(data, since):
-    if (Path(data) / BOOK).exists():
+    path = Path(data) / BOOK
+    if not path.exists():
+        return
+    try:
         with book(data) as (db, _):
             db.execute('pragma secure_delete=ON')
             db.execute('delete from attempts where at>=?', (since,))
+    except Trouble as e:
+        if type(e.__cause__) is not sqlite3.DatabaseError:          # held by somebody, or the disk is full
+            raise
+        path.unlink()                                               # no record can be read out of it any more, so none is kept back from what he wants forgotten
 
 
 def prior(db, content):
@@ -213,8 +221,7 @@ class Ticket:
                 raise settled.Unsettled('unproven', "I already handled this attempt. Check its receipt; I won't repeat it.")
         self.warning = ''
         if self.previous:
-            self.warning = (' The earlier one may still arrive. This could make two copies.' if self.previous[1] == 'unknown'
-                            else ' I verified this once already. Make another copy?')
+            self.warning = '. ' + (tongue.MAY_COME if self.previous[1] == 'unknown' else tongue.IS_THERE)
 
     def digest(self, target, text, subject=''):
         return mark(self.key, self.place, target, subject, len(text), text)

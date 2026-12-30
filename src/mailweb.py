@@ -337,7 +337,7 @@ def moved(text, start, end, now):
     return new, new + (got[1] - got[0] if both else long)
 
 
-def which(entries, step, now):
+def which(entries, step, now, *, ambiguous=None):
     """The entry he means, out of [(what, title, start, end)]: by its time, its name, or both. Never the nearest one."""
     clock, name = str(step.get("at") or "").strip(), set(words.clean(str(step.get("title") or ""))) - {"the", "my", "meeting", "appointment", "event", "call", "entry"}
     got = [e for e in entries if e[3] > now or e[2].date() == now.date()]
@@ -358,6 +358,8 @@ def which(entries, step, now):
         got = [e for e in got if e[2].time() == t[0].time() or not exact and e[2].minute == t[0].minute and e[2].hour % 12 == t[0].hour % 12]
     if not name and not clock and not day:
         raise Trouble("say which entry: title, at or day")
+    if len(got) > 1 and ambiguous:
+        raise ambiguous(got)
     if len(got) != 1:
         raise Trouble(("several entries fit: " + "; ".join(f'"{agenda.title(e[1], 50)}", {said_time(e[2], e[3], False, now)}' for e in got[:5]) + ". Ask him which one") if got else "there is no such entry in the calendar that shows")
     return got[0]
@@ -652,7 +654,7 @@ class Mailweb:
                     return self.save_open(step, window)
                 if step.get("act") == "day":
                     import dayplan
-                    order = dayplan.request(reflex.plain(self.terppilot.goal))
+                    order = dayplan.order(self.terppilot.goal, step)
                     if not order:
                         raise Trouble("I need the event and what you want to do with it.")
                     return dayplan.serve(self, window, sentproof.carry(step, order))
@@ -681,8 +683,8 @@ class Mailweb:
         self.ask((f"Send your email to {to}, in copy {copies}" if to and copies else f"Send your email to {to or copies}") + warning, maildesk.body(draft))
 
     def answering(self, act, title, who, item, warning=""):
-        verb = dict(accept='Accept', decline='Decline', maybe='Accept tentatively')[act]
-        self.ask(f'{verb} the invitation to "{agenda.title(title, 60)}" and tell {who}' + warning, item)
+        title = agenda.title(title, 60)
+        self.ask((f'Accept the invitation to "{title}" and tell {who}' if act == "accept" else f'Decline the invitation to "{title}" and tell {who}' if act == "decline" else f'Accept tentatively the invitation to "{title}" and tell {who}') + warning, item)
 
     def ask(self, what, item="", lines=()):
         """Blocks until he answered. The clock does not count this against the request."""
@@ -1868,7 +1870,7 @@ class Mailweb:
         """The question before an entry is moved. entries: what else there is, as (title, start, end)."""
         clash = [t for t, a, b in entries if a < until and b > new and (a, b) != (start, end)]
         people = ", ".join(dict.fromkeys(others))          # each of them by name: "5 things" would say nothing about who hears of it
-        self.ask(f'Move the event "{agenda.title(title, 60)}"{occurrence}' + (f" and tell {people}" if tell else "") + warning,
+        self.ask(f'Move the event "{agenda.title(title, 60)}"' + occurrence + (f" and tell {people}" if tell else "") + warning,
                  f"It is now {said_time(start, end, whole, now)}. The new time is {said_time(new, until, whole, now)}" + (f" ({zone})" if zone else "") + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {people} will not be told" if others and not tell else ""))
 
     def moved_it(self, title, start, end, new, until, told, now, whole=False):

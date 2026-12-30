@@ -49,11 +49,11 @@ def install(game, e, op):
     if had != remove:
         return 'My helper is already in this project.' if had else 'There is no helper here.'
     if remove:
-        title, why = 'Remove my editor helper from', 'I delete only this script. Restart the editor to finish removing it.'
+        title, why = f'Remove my editor helper from {e.folder.name}', 'I delete only this script. Restart the editor to finish removing it.'
     else:
-        title = 'Install my editor helper in'
+        title = f'Install my editor helper in {e.folder.name}'
         why = 'It runs in this editor for this project, can edit and save your work and run project code during play or a build. Use only in a trusted project.'
-    if not game.host.approve(f'{title} {e.folder.name}', f'{path}. {why}'):
+    if not game.host.approve(title, f'{path}. {why}'):
         raise Declined('I left the project as it is')
     checked(game, e)
     if had != present():
@@ -134,8 +134,8 @@ def serve(game, e, request):
         if op == 'errors' and (e.engine == 'unreal' or not session(e)):
             return game.do_error(e, {})
         if op in ('build', 'lighting'):
-            what = 'Build the saved scene for Windows in a fresh Builds folder' if op == 'build' else 'Build the light maps for this level'
-            if not host.approve(f'{what} in {e.folder.name}', 'This can run project code and take a while. Nothing is published.'):
+            what = f'Build the saved scene for Windows in a fresh Builds folder in {e.folder.name}' if op == 'build' else f'Build the light maps for this level in {e.folder.name}'
+            if not host.approve(what, 'This can run project code and take a while. Nothing is published'):
                 raise Declined('I did not start a build')
         said = ask(game, e, action, 1800 if op in ('build', 'lighting') else 10)
         if op == 'errors' and said == 'none':
