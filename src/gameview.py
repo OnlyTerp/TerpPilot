@@ -16,7 +16,7 @@ from gamecheck import Unsafe, action
 
 
 @contextmanager
-def godot(files, exe, check, clean, headless=False):
+def godot(files, exe, check, clean):
     with tempfile.TemporaryDirectory() as tmp:
         box = Path(tmp)
         game = box / 'game'
@@ -27,43 +27,51 @@ def godot(files, exe, check, clean, headless=False):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
         script = Path(__file__).with_name('godot') / 'gamecheck.gd'
-        cmd = [str(exe), '--path', str(game), '--fixed-fps', '60', '--disable-vsync', '--audio-driver', 'Dummy',
-               '--headless' if headless else '--windowed', '--script', str(script), '--', tmp]
-        env = {k: v for k, v in os.environ.items() if k.upper() in ('SYSTEMROOT', 'WINDIR', 'PATH', 'LANG', 'TEMP', 'TMP')}
+        cmd = [str(exe), '--path', str(game), '--fixed-fps', '60', '--disable-vsync', '--audio-driver', 'Dummy', '--windowed']
+        env = {k: v for k, v in os.environ.items() if k.upper() in (
+            'SYSTEMROOT', 'WINDIR', 'PATH', 'LANG', 'TEMP', 'TMP', 'DISPLAY', 'XAUTHORITY', 'LIBGL_ALWAYS_SOFTWARE', 'LP_NUM_THREADS')}
+        if env.get('LIBGL_ALWAYS_SOFTWARE') == '1':
+            cmd.extend(['--rendering-method', 'gl_compatibility'])
+        cmd.extend(['--script', str(script), '--', tmp])
         env.update(APPDATA=tmp, LOCALAPPDATA=tmp, HOME=tmp, USERPROFILE=tmp)
         check()
         with (box / 'engine.log').open('wb') as log, subprocess.Popen(cmd, cwd=game, env=env, stdin=subprocess.DEVNULL,
                 stdout=log, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as process:
             try:
-                yield Godot(box, process, check, clean, headless)
+                yield Godot(box, process, check, clean)
             finally:
                 if process.poll() is None:
                     process.kill()
 
 
 class Godot:
-    def __init__(self, box, process, check, clean, headless):
-        self.box, self.process, self.check, self.clean, self.headless = box, process, check, clean, headless
+    def __init__(self, box, process, check, clean):
+        self.box, self.process, self.check, self.clean = box, process, check, clean
         self.index = self.offset = 0
         self.keys = {}
 
-    def start(self):
-        path = self.box / f'{self.index}.state'
+    def wait(self, path):
         end = time.monotonic() + 12
         while not path.exists():
             self.check()
             if self.process.poll() is not None or time.monotonic() > end:
                 raise Unsafe('Godot stopped answering. Check the saved main scene and Output in the editor.')
             time.sleep(.005)
+
+    def start(self):
+        path = self.box / f'{self.index}.state'
+        self.wait(path)
         data = json.loads(path.read_text('utf-8'))
         if not self.index:
-            self.keys = {action(k): v for k, v in data.pop('keys').items() if action(k) and v}
+            for k, v in data.pop('keys').items():
+                if v and (what := action(k)):
+                    self.keys.setdefault(what, v)
         with (self.box / 'engine.log').open('rb') as out:
             out.seek(self.offset)
             log = out.read(65536).decode('utf-8', 'replace')
             self.offset = out.tell()
-        error = re.search(r'(?m)^(?:SCRIPT ERROR|USER ERROR|ERROR): [^\n]+(?:\n\s+[^\n]+){0,3}', log)
-        data['error'] = self.clean(error[0]) if error and 'res://' in error[0] else ''
+        errors = re.finditer(r'(?m)^(?:SCRIPT ERROR|USER ERROR|ERROR): [^\n]+(?:\n[ \t]+[^\n]+){0,4}', log)
+        data['error'] = next((self.clean(m[0]) for m in errors if 'res://' in m[0]), '')
         return data
 
     def step(self, step):
@@ -75,39 +83,57 @@ class Godot:
         return self.start()
 
     def picture(self, path, state):
-        if not self.headless:
-            frame = self.box / 'frame.png'
-            if frame.is_file():
-                shutil.copyfile(frame, path)
-            return
-        # Dummy has no framebuffer. Keep an explicitly labelled scene diagram, never call it a screenshot.
-        from PIL import Image, ImageDraw
-        image = Image.new('RGB', (min(1920, state['width']), min(1080, state['height'] + 24)), '#171923')
-        pen = ImageDraw.Draw(image)
-        for n in state['nodes']:
-            if 'color' in n:
-                x, y = n['x'], n['y'] + 24
-                pen.rectangle((x, y, x + n['w'], y + n['h']), fill='#' + n['color'])
-        pen.text((5, 3), 'Headless scene diagram, not a screenshot', fill='orange')
-        pen.text((5, 26), state['text'][:250], fill='white')
-        image.save(path)
+        self.check()
+        frame = self.box / 'frame.png'
+        (self.box / 'capture').touch()
+        self.wait(frame)
+        shutil.move(frame, path)
 
 
 ORIGIN = 'https://game.invalid/'
 CSP = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 SCENE = '''() => {
     const nodes = [];
-    for (const el of document.querySelectorAll('[id],button,[role=button],[class]')) {
+    for (const el of document.querySelectorAll('[id],button,[role=button],[class],canvas')) {
         if (nodes.length >= 300) break;
         const {x,y,width:w,height:h} = el.getBoundingClientRect();
         if (!w || !h || !el.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
         const name = el.id || (typeof el.className === 'string' ? el.className : '');
         const button = el.matches('button:enabled,[role=button]') && el.innerText;
-        nodes.push({name,x,y,w,h,button});
+        const row = {name,x,y,w,h,button,tag:el.localName};
+        if (/^(player|hero|avatar|character)$/i.test(name) && el.parentElement &&
+            getComputedStyle(el.parentElement).overflowX === 'hidden') {
+            const frame = el.parentElement.getBoundingClientRect();
+            row.clip = [frame.left,frame.right];
+        }
+        if (/^(score|coins?|health|money|level|blocks|lives|gold|experience|seeds|water)$/i.test(name)) {
+            const value = el.innerText?.match(/^\\s*\\$?(-?\\d+)\\s*$/);
+            if (value) row.counter = Number(value[1]);
+        }
+        nodes.push(row);
     }
-    const hero = window.player || window.game?.player || window.state?.player;
-    if (Number.isFinite(hero?.x) && Number.isFinite(hero?.y)) nodes.push({name:'player',x:hero.x,y:hero.y});
-    return {text:document.body.innerText.slice(0,4000),nodes};
+    // A top-level const in a classic script isn't a window property.
+    try {
+        const hero = typeof player !== 'undefined' ? player : window.game?.player || window.state?.player;
+        if (!(hero instanceof Element) && Number.isFinite(hero?.x) && Number.isFinite(hero?.y))
+            nodes.unshift({name:'player',x:hero.x,y:hero.y});
+        if (typeof currentBlock !== 'undefined' && currentBlock) {
+            if (Number.isFinite(currentBlock.x) && Number.isFinite(currentBlock.y))
+                nodes.push({name:'block',x:currentBlock.x,y:currentBlock.y});
+            else if (Number.isNaN(currentBlock.x) || Number.isNaN(currentBlock.y))
+                nodes.push({name:'block',invalid:true});
+        }
+        if (typeof bullets !== 'undefined' && Array.isArray(bullets) && bullets.length === 1) {
+            const b = bullets[0];
+            if (Number.isFinite(b?.x) && Number.isFinite(b?.y) && Number.isFinite(b?.dy))
+                nodes.push({name:'projectile',x:b.x,y:b.y,dy:b.dy});
+        }
+    } catch (error) {
+        // An earlier script error can leave a binding uninitialized. Keep the original page error.
+        if (!(error instanceof ReferenceError)) throw error;
+    }
+    return {text:document.body.innerText.slice(0,4000),nodes,
+            width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight};
 }'''
 
 
@@ -162,12 +188,16 @@ class Browser:
 
     def start(self):
         self.ready()
-        scene = self.page.evaluate(SCENE)
+        # A local game can reload itself immediately on death. Resolve the
+        # document at observation time, rather than holding the outgoing one.
+        scene = self.page.locator('body').evaluate(SCENE)
+        self.ready()
         scene['error'] = self.clean(self.errors[0][:500].replace(ORIGIN + ':', '/index.html:')) if self.errors else ''
         self.errors.clear()
         return scene
 
     def step(self, step):
+        from playwright.sync_api import Error
         self.ready()
         for key in self.held:
             if key not in step['keys']:
@@ -178,16 +208,28 @@ class Browser:
                 self.ready()
                 self.page.keyboard.down(key)
         self.held = step['keys']
+        if 'pointer' in step:
+            self.ready()
+            self.page.mouse.move(*step['pointer'])
         if 'click' in step:
             self.ready()
             self.page.mouse.click(*step['click'])
         for frame in range(0, step['frames'], 30):
             self.ready()
             end = self.frames + min(30, step['frames'] - frame)
-            self.page.clock.run_for(round(end * 1000 / 60) - round(self.frames * 1000 / 60))
+            # Exceptions from a scheduled callback come back on the clock
+            # command itself, not necessarily via the pageerror listener.
+            try:
+                self.page.clock.run_for(round(end * 1000 / 60) - round(self.frames * 1000 / 60))
+            except Error as exc:
+                message = str(exc).removeprefix('Clock.run_for: ')
+                if not re.match(r'\w*Error:', message) or ORIGIN not in message:
+                    raise
+                self.errors.append(message)
+                return dict(self.start(), halted=True)
             self.frames = end
         return self.start()
 
     def picture(self, path, state):
         self.ready()
-        self.page.screenshot(path=path)
+        self.page.screenshot(path=path, full_page=max(state['width'], state['height']) <= 2048)

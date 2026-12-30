@@ -15,7 +15,7 @@ def request(words):
     words = re.sub(r'^(?:please |can you |could you |will you )', '', words)
     if re.fullmatch(r"(?:play ?test|test|play|try) (?:my|this|our) game(?: and (?:tell me (?:what'?s|what is) (?:broken|wrong)|find (?:the )?bugs))?|(?:try to )?beat level (?:\d{1,2}|one|two|three)|is (?:it|my game|this level) too hard|(?:try to )?break (?:my|the) shop", words):
         return 'play'
-    if words in ('replay the playtest', 'repeat the playtest', 'replay the game test'):
+    if words in ('replay the playtest', 'repeat the playtest', 'replay the game test', 'compare with the last playtest'):
         return 'replay'
     if words in ('show the playtest', 'show the playtest report', 'show me the playtest'):
         return 'report'
@@ -48,7 +48,7 @@ def project(root, kind, check=None):
                 continue
             if name.lower().endswith(('.dll', '.exe', '.pck', '.gdextension', '.so', '.wasm', '.gdc')) or ONLINE.search(rel):
                 raise Unsafe('Use a local single-player project without plug-ins, anti-cheat or online play.')
-            if not name.lower().endswith(CODE + ('.tscn', '.tres', '.godot', '.css', '.png', '.webp', '.jpeg', '.jpg', '.svg', '.ogg', '.wav', '.ttf', '.woff2', '.json', '.inputactions', '.import')):
+            if not name.lower().endswith(CODE + ('.tscn', '.tres', '.godot', '.mesh', '.glb', '.css', '.png', '.webp', '.jpeg', '.jpg', '.svg', '.ogg', '.wav', '.ttf', '.woff2', '.json', '.inputactions', '.import')):
                 continue
             if not path.is_file() or re.search(r'(?i)secret|credential|token|password', name):
                 raise Unsafe('I cannot test a project with private configuration files.')
@@ -59,7 +59,7 @@ def project(root, kind, check=None):
                 raise Unsafe('Use a smaller standalone copy of this game.')
             data = path.read_bytes()
             if kind == 'godot' and name.endswith('.import'):
-                for asset in re.findall(rb'path(?:[.]\w+)?="res://([.]godot/imported/[^"/\\:]+[.](?:ctex|fontdata|oggvorbisstr|sample))"', data):
+                for asset in re.findall(rb'path(?:[.]\w+)?="res://([.]godot/imported/[^"/\\:]+[.](?:ctex|fontdata|oggvorbisstr|sample|scn))"', data):
                     dest = root / asset.decode()
                     if not dest.exists():
                         continue
@@ -100,7 +100,9 @@ def fingerprint(files):
     return digest.hexdigest()
 
 
-ACTIONS = {'start': 'start|play|begin|accept', 'right': 'right|east', 'left': 'left|west', 'jump': 'jump|leap|hop|up',
+ACTIONS = {'start': 'start|play|begin|accept', 'up': 'up|north|forward', 'down': 'down|south|back|backward',
+           'right': 'right|east', 'left': 'left|west', 'jump': 'jump|leap|hop', 'fire': 'shoot|fire', 'attack': 'attack|strike',
+           'interact': 'interact|use|open', 'damage': 'simulate_damage',
            'restart': 'restart|retry|respawn|reset', 'menu': 'menu|pause', 'shop': 'shop|store', 'buy': 'buy|purchase'}
 KEY = r'Key[A-Z]|Arrow(?:Left|Right|Up|Down)|Space|Enter|Escape|[a-z0-9]'
 
@@ -119,9 +121,13 @@ def controls(files):
         for m in re.finditer(rf'''(?i)\b(\w+)['"]?\s*[:=]\s*['"]({KEY})['"]''', text):
             if what := action(m[1]):
                 out.setdefault(what, m[2])
+        if re.search(r'\b(?:InputEventMouseMotion|mousemove|pointermove)\b', text):
+            out['pointer'] = 'motion'
+        if re.search(r'''keys\[['"]Space['"]\]''', text) and re.search(r'(?i)bullet|shoot|fire', text):
+            out.setdefault('fire', 'Space')
         for line in text.splitlines():
             match = re.search(rf'''(?i)(?:\b(?:code|key)\s*===?\s*['"]|keys\[['"]|KeyCode\.|\bKEY_)({KEY})\b''', line)
-            if match and (what := action(line)):
+            if match and (what := action(match[1]) or action(line)):
                 out.setdefault(what, match[1])
     return out
 
@@ -131,10 +137,15 @@ def node(state, names):
 
 
 def player(state):
-    return node(state, r'player|hero|avatar|character|protagonist')
+    return (node(state, r'^(player\d*|hero|avatar|character|protagonist)$')
+            or next((n for n in state['nodes'] if n.get('type') in ('CharacterBody2D', 'CharacterBody3D')), None)
+            or node(state, r'^(player|hero|avatar|character|protagonist)'))
 
 
 def balance(state):
+    for n in state['nodes']:
+        if 'counter' in n and n['name'].lower() in ('coins', 'money', 'gold', 'balance', 'cash'):
+            return n['counter']
     match = re.search(r'(?i)\b(?:coins?|cash|balance|gold)\s*[:=x]?\s*(-?\d+)\b', state['text'])
     return int(match[1]) if match else None
 
@@ -156,7 +167,8 @@ def detect(old, state, step, keys):
     """Report observations, not guesses about the designer's intent."""
     hits = {}
     if state['error'] and state['error'] != old.get('error'):
-        hits['error'] = 'A script error appeared during ' + step['action'] + ': ' + state['error'].splitlines()[0][:120]
+        phase = step['action'] if step['keys'] or 'click' in step or 'pointer' in step else 'a wait'
+        hits['error'] = 'A script error appeared during ' + phase + ': ' + state['error'].splitlines()[0][:120]
     if step['action'] == 'idle' and re.search(r'(?i)\bloading\b', state['text']) and old['text'] == state['text']:
         hits['loading'] = 'The loading message was unchanged after 30 seconds standing still.'
     if step['action'] == 'restart' and (keys.get('restart') in step['keys'] or 'click' in step):
@@ -169,6 +181,8 @@ def detect(old, state, step, keys):
             hits['restart'] = f"The win screen stayed up for {elapsed} after {control}."
     a, b = balance(old), balance(state)
     if b is not None and a is not None:
+        if step['action'] == 'place purchase' and b > a and re.search(r'\b(?:bought|purchased)\b', state['text'], re.I):
+            hits['shop'] = f"A purchase increased the balance from {a} to {b}."
         if a >= 0 > b and step['action'] == 'buy':
             hits['shop'] = f'The shop took the balance from {a} to {b}.'
         if b - a > 1 and re.search(r'(?i)\b(?:coin|token|pickup)\s*[:=]?\s*\+1\b', old['text']):
@@ -176,15 +190,62 @@ def detect(old, state, step, keys):
             if len(coins(old) - coins(state)) == 1:
                 hits['coin'] = f'One +1 pickup disappeared but coins went from {a} to {b}.'
     p = player(state)
+    if p and 'clip' in p and step['action'] == 'edge' and not dead(state):
+        left, right = p['clip']
+        if p['x'] + p['w'] <= left or p['x'] >= right:
+            hits['edge'] = f"Repeated {step['keys'][0]} presses moved the player completely outside the visible game."
+    if step['action'] == 'forward' and 'forward' in old:
+        previous = player(old)
+        if p and previous and 'z' in p and 'z' in previous and p['name'] == previous['name']:
+            dx, dz = p['x'] - previous['x'], p['z'] - previous['z']
+            fx, fz = old['forward']
+            if dx * fx + dz * fz < -.1:
+                hits['forward'] = f"Pressing {step['keys'][0]} for forward moved the player back relative to the camera, by {dx:g}, {dz:g} in X and Z."
+    shot, now = node(old, '^projectile$'), node(state, '^projectile$')
+    if (shot and now and shot.get('dy') and shot['dy'] == now.get('dy')
+            and shot['y'] == now['y'] and abs(shot['x'] - now['x']) >= 1):
+        hits['shot'] = f"The shot had vertical speed {shot['dy']:g} but moved sideways at y={shot['y']:g}."
+    if any(n.get('invalid') for n in state['nodes']):
+        hits['position'] = 'The moving block had a NaN coordinate.'
+    if step['action'] in ('probe', 'move') and step['keys'] and not dead(state) and not won(state):
+        direction = step.get('direction', 'right')
+        a = player(old) or node(old, r'^(left|paddle)$')
+        p2 = p or node(state, r'^(left|paddle)$')
+        if a and p2 and a['name'] == p2['name'] and 'z' not in a:
+            axis = 'x' if direction in ('right', 'left') else 'y'
+            coord = 'world_' + axis if 'world_' + axis in a else axis
+            delta = p2.get(coord, a[coord]) - a[coord]
+            if delta * (1 if direction in ('right', 'down') else -1) <= -1:
+                hits['direction'] = f"Pressing {step['keys'][0]} for {direction} moved {a['name']} the other way, {axis} {a[coord]:g} to {p2[coord]:g}."
+    if step['action'] == 'probe':
+        # On a sliding puzzle a single arrow can only exchange the blank with a neighbour.
+        blank = node(old, r'\btile\b.*\bempty\b')
+        after = node(state, r'\btile\b.*\bempty\b')
+        if blank and after and 'w' in blank:
+            dx, dy = abs(after['x'] - blank['x']), abs(after['y'] - blank['y'])
+            direction = step['direction']
+            if (dx and dy or dx > 2 * blank['w'] or dy > 2 * blank['h']
+                    or dx and direction in ('up', 'down') or dy and direction in ('right', 'left')):
+                hits['direction'] = f"One {direction} press moved the empty tile by {dx:g}, {dy:g}."
+    if re.search(r'\b(?:NaN|undefined)\b', state['text']) and not re.search(r'\b(?:NaN|undefined)\b', old['text']):
+        hits['number'] = 'The display showed a missing value after ' + step['action'] + '.'
     floor = node(state, r'^(floor|ground|platform)\d*$')
     if p and floor and floor.get('w', 0) > 0 and floor['x'] < p['x'] < floor['x'] + floor['w'] and p['y'] > floor['y'] + max(10, floor.get('h', 0)):
         hits['floor'] = f"The player went below the floor at x={round(p['x'])}, y={round(p['y'])}."
     return hits
 
 
-HINT = {'loading': 'load', 'coin': r'(?:coins?|balance|cash|gold)\s*(?:\+|=)', 'shop': r'(?:coins?|balance|cash|gold)\s*-',
+HINT = {'loading': 'load', 'coin': r'(?:coins?|balance|cash|gold)\s*(?:\+|=)',
         'restart': r'restart|retry|reset|respawn', 'floor': r'floor|gravity|ground|fall|\by\s*>=', 'jump': 'jump|barrier|wall', 'error': 'error|throw'}
 
+
+HINT.update(direction=r'get_axis|get_action_strength|Arrow(?:Left|Right|Up|Down)|move_(?:left|right|up|down)|velocity\.x\s*[-+]=',
+            edge=r'Arrow(?:Left|Right)|playerX\s*[-+]=',
+            shop=r'(?:coins?|cash|balance|gold|money)\s*[-+]=',
+            number=r'textContent|innerText|\.text\s*=',
+            change=r'position|velocity|player|\.x\s*[-+]?=|\.y\s*[-+]?=|score|money|health|level',
+            forward=r'\.z\s*=.*(?:input|get_axis)', shot=r'\.[xy]\s*[-+]?=.*\.dy\b',
+            position=r'\.[xy]\s*[-+]?=.*(?:speed|direction)')
 
 def location(files, kind, error):
     error = error.replace('https://game.invalid/:', '/index.html:')
@@ -199,6 +260,12 @@ def location(files, kind, error):
             if not re.search(HINT[kind], row, re.I):
                 continue
             score = 1 + bool(re.search(r'\b(?:if|elif|case)\b', row))
+            if kind == 'shop' and re.search(r'\b(?:cost|price)\b', row, re.I):
+                score += 3
+            if kind == 'direction' and re.search(r'velocity\.x\s*[-+]=', row):
+                score += 2
+            if kind == 'change' and re.search(r'\.[xyz]\s*[-+]?=|get_axis\(', row):
+                score += 3
             if (kind == 'coin' and re.search(r'\+=|\+\+', row) or kind == 'shop' and '-=' in row
                     or kind == 'floor' and re.search(r'\by\s*>=', row)
                     or kind == 'restart' and re.search(r'\b(?:key|code|is_action_\w+)\b', row)
@@ -215,19 +282,56 @@ def repeated(first, second):
 
 def itinerary(state, keys, target):
     """Each yield is one bounded chord/click and its duration at 60 Hz. No planner in the control loop."""
+    def center(n):
+        return [round(n[c] + n[d] / 2) for c, d in [('x', 'w'), ('y', 'h')]]
+
     def command(what, frames=6, *held):
         names = (what, *held)
         step = dict(action=what, frames=frames, keys=list(dict.fromkeys(keys[n] for n in names if n in keys)))
+        if 'MouseLeft' in step['keys']:
+            step['keys'].remove('MouseLeft')
+            step['click'] = [state['width'] // 2, state['height'] // 2]
+            return step
         if not step['keys'] and what in ACTIONS:
             button = next((n for n in state['nodes'] if n.get('button') and action(n['button']) == what), None)
             if button:
-                step['click'] = [round(button[c] + button[d] / 2) for c, d in [('x', 'w'), ('y', 'h')]]
+                step['click'] = center(button)
         return step
 
     yield command('start', 24)
     if not re.search(r'(?i)\bloading\b', state['text']):
-        yield command('move', 4, 'right')
-        for attempt in range(3):
+        if 'up' in keys and 'forward' in state and 'z' in (player(state) or {}):
+            yield command('forward', 15, 'up')
+            yield command('release', 20)
+        if 'pointer' in keys:
+            for x, y in ((.5, .5), (.75, .25), (.25, .75)):
+                yield dict(command('aim', 12), pointer=[round(state.get('width', 800)*x), round(state.get('height', 600)*y)])
+        platform = 'jump' in keys and 'right' in keys
+        if platform:
+            yield command('move', 4, 'right')
+        else:
+            canvas = next((n for n in state['nodes'] if n.get('tag') == 'canvas'), None)
+            if canvas and not keys:
+                yield command('wait', 36)
+                yield dict(command('place', 30), click=center(canvas))
+                yield dict(command('place', 30), click=center(canvas))
+            for direction in ('right', 'down', 'left', 'up'):
+                if direction in keys and not dead(state):
+                    yield dict(command('probe', 12, direction), direction=direction)
+                    yield command('release', 12)
+            if 'left' in keys and 'clip' in (player(state) or {}):
+                for _ in range(12):
+                    if dead(state) or won(state):
+                        break
+                    yield command('edge', 2, 'left')
+                    yield command('release', 1)
+            if 'right' in keys:
+                for _ in range(10):
+                    if dead(state) or won(state):
+                        break
+                    yield command('right', 5, 'fire')
+                    yield command('release', 2)
+        for attempt in range(3 if platform else 0):
             if attempt:
                 yield command('restart', 60)
                 if dead(state):
@@ -247,6 +351,9 @@ def itinerary(state, keys, target):
             if won(state) or target and (level(state) or 0) > target:
                 break
         yield command('release', 2)
+        for name in ('up', 'down', 'fire', 'attack', 'interact', 'damage'):
+            if name in keys:
+                yield command(name, 15)
         yield command('restart', 60)
         yield command('lose', 150, 'right')
         if not dead(state):
@@ -257,24 +364,64 @@ def itinerary(state, keys, target):
         yield command('menu')
         yield command('shop')
         for _ in range(3):
-            yield command('buy')
+            purchase = command('buy')
+            yield purchase
+            if 'click' in purchase:
+                target_cell = node(state, r'\b(?:cell|tile)\b.*\bempty\b')
+                if target_cell and 'w' in target_cell:
+                    yield dict(command('place purchase'), click=center(target_cell))
             yield command('release', 2)
         yield command('shop')
+        # Try a tool, then its target, rather than cycling toolbar buttons only.
+        for tool in ('plant', 'water', 'harvest', 'upgrade', 'feed', 'collect', 'sell', 'shuffle'):
+            button = next((n for n in state['nodes'] if n.get('button') and re.search(rf'\b{tool}\b', n['button'], re.I)), None)
+            if button:
+                yield dict(command(tool), click=center(button))
+                cell = node(state, r'\b(?:cell|tile)\b')
+                if cell and 'w' in cell:
+                    yield dict(command('select'), click=center(cell))
         yield command('left', 90)
         yield command('opposites', 10, 'right', 'left', 'jump')
         yield command('corner', 12, 'left', 'jump')
     yield command('idle', 1800)
 
 
-def tour(game, files, folder, target, tape, check):
+def readings(state):
+    """Only game coordinates and counters, not a second copy of the scene or its scripts."""
+    values = {}
+    hero = player(state)
+    for n in state['nodes']:
+        if hero is n or re.fullmatch('ball|paddle|left|right|block', n['name'], re.I):
+            name = 'player' if n is hero else n['name']
+            for axis in 'xyz':
+                if axis in n:
+                    values.setdefault(name + ' ' + axis, round(n.get('world_' + axis, n[axis]), 2))
+        if 'counter' in n:
+            values[n['name']] = n['counter']
+    for key, value in re.findall(r'(?i)\b(score|coins?|health|level|blocks|lives|gold)\s*[:=]\s*(-?\d+)\b', state['text']):
+        values[key] = int(value)
+    return values
+
+
+def difference(previous, now, step):
+    for key, then in previous.items():
+        if key in now and abs(now[key] - then) >= .1:
+            return (f"After {step['action']}, {key} was {now[key]:g}, versus {then:g} with the same inputs last time. "
+                    "I can't tell if the change was intended.")
+
+
+def tour(game, files, folder, target, tape, check, baseline=None):
     from PIL import Image
     state = game.start()
     keys = controls(files)
     keys.update(game.keys)
     hits, events, deaths, tries, ticks, peak, route_ticks = {}, [], [], 0, 0, 0, 0
     evidence = {}
+    samples = []
     start = time.monotonic()
     initial_error = state['error']
+    moved = False
+    door = False
     current = dict(state)
     launch, highest, jumps, finished = None, None, 0, None
     for i, step in enumerate(tape or itinerary(current, keys, target)):
@@ -290,12 +437,23 @@ def tour(game, files, folder, target, tape, check):
         events.append(step)
         ticks += step['frames']
         found = detect(old, state, step, keys)
+        sample = readings(state)
+        samples.append(sample)
+        if baseline and not found and not evidence and not initial_error and not state['error']:
+            if change := difference(baseline[i], sample, step):
+                found['change'] = change
         if i == 0 and initial_error:
             state['error'] = initial_error
             found['error'] = 'A script error appeared at start: ' + initial_error.splitlines()[0][:120]
-        if step['action'] in ('move', 'right', 'jump'):
-            if step['keys'] or 'click' in step:
+        door |= node(state, r'door|gate') is not None
+        if step['action'] in ('move', 'right', 'jump', 'probe', 'aim', 'place', 'forward'):
+            a, b = player(old), player(state)
+            if a and b:
+                moved |= any(a.get(k) != b.get(k) for k in ('x', 'y', 'z', 'world_x', 'world_y'))
+            if step['keys'] or 'click' in step or 'pointer' in step:
                 route_ticks += step['frames']
+                if not tries or (events[-2]['action'] == 'restart' and (events[-2]['keys'] or 'click' in events[-2])):
+                    tries += 1
             p, wall = player(state), node(state, 'wall|barrier|fence')
             if p and wall and wall.get('h') and -5 <= wall['x'] - p['x'] <= 50:
                 if step['action'] == 'jump':
@@ -310,8 +468,6 @@ def tour(game, files, folder, target, tape, check):
                         launch = None
             else:
                 launch = None
-            if 'right' in keys and (i == 1 or events[-2]['action'] == 'restart'):
-                tries += 1
             if dead(state) and not dead(old):
                 pos = player(state) or player(old) or {}
                 deaths.append([pos.get('x'), pos.get('y')])
@@ -324,7 +480,7 @@ def tour(game, files, folder, target, tape, check):
             if not path.is_file():
                 continue
             with Image.open(path) as image:
-                if all(lo == hi for lo, hi in image.convert('RGB').getextrema()):
+                if kind != 'error' and all(lo == hi for lo, hi in image.convert('RGB').getextrema()):
                     continue
                 # Don't assert an unchanged loading screen if the actual pictures show progress.
                 if kind == 'loading' and image.resize((32, 18)).convert('RGB').tobytes() != before:
@@ -332,28 +488,50 @@ def tour(game, files, folder, target, tape, check):
             hits[i, kind] = (text, state['error'][:500] if kind == 'error' else '')
             evidence[kind] = dict(observed=text, picture=path.name, error=state['error'][:500] or 'none printed',
                                   likely=location(files, kind, state['error'] if kind == 'error' else ''), through=i + 1)
-        if step['action'] in ('move', 'right', 'jump') and (step['keys'] or 'click' in step):
+        if state.get('halted'):
+            break
+        if step['action'] in ('move', 'right', 'jump', 'probe', 'aim', 'place', 'forward') and (step['keys'] or 'click' in step or 'pointer' in step):
             if won(state) and not won(old):
                 finished = level(state) or 'unlabelled'
             elif target and level(old) == target and peak > target:
                 finished = target
-    return dict(events=events, keys=keys, hits=hits, evidence=evidence, attempts=tries, deaths=deaths, level=peak,
+    if state.get('halted'):
+        blocked = "I stopped when the game update failed."
+    elif not tries:
+        blocked = "I couldn't find movement controls."
+    elif door:
+        blocked = "I couldn't find out how to get past the door."
+    elif not moved and player(state):
+        blocked = "I couldn't get the player moving."
+    elif node(state, r'goal|finish|exit'):
+        blocked = "I couldn't find a route to the goal."
+    else:
+        blocked = "I couldn't tell how to finish this game."
+    return dict(events=events, keys=keys, hits=hits, evidence=evidence, samples=samples, attempts=tries, deaths=deaths,
+                level=peak, blocked=None if finished else blocked,
                 finished=finished, seconds=round(ticks / 60, 2), route_seconds=round(route_ticks / 60, 2),
                 wall=round(time.monotonic() - start, 3))
 
 
-def run(factory, files, folder, check, target=None, tape=None):
+def run(factory, files, folder, check, target=None, tape=None, compare=None):
     attempts = []
+    if compare:
+        tape, target = compare['events'], compare['target']
     for name in ('first', 'repeat'):
         check()
         dest = folder / name
         dest.mkdir(parents=True)
         with factory() as game:
-            result = tour(game, files, dest, target, tape, check)
+            result = tour(game, files, dest, target, tape, check, compare and compare['samples'])
         attempts.append(result)
         tape = result['events']
     first, second = attempts
     common = repeated(first.pop('hits'), second.pop('hits'))
+    for i, a in enumerate(first['samples']):
+        b = second['samples'][i] if i < len(second['samples']) else {}
+        first['samples'][i] = {k: v for k, v in a.items() if b.get(k) == v}
+    if compare:
+        first['compared_to'] = compare['project']
     evidence = first.pop('evidence')
     first['findings'] = {kind: evidence[kind] for _, kind in common}
     for path in folder.glob('*/*.png'):
@@ -361,6 +539,7 @@ def run(factory, files, folder, check, target=None, tape=None):
             path.unlink()
     if first['finished'] != second['finished']:
         first['finished'] = None
+        first['blocked'] = "I couldn't repeat the finish."
     first['target'] = target
     first['project'] = fingerprint(files)
     check()
@@ -376,13 +555,11 @@ def summary(report):
     target = report['target']
     if target:
         said += f' I {"beat" if report["finished"] == target else "did not verify beating"} level {target}.'
-    elif not report['finished']:
-        said += ' I did not verify a finish.'
+    if report.get('blocked'):
+        said += ' ' + report['blocked']
     if report['attempts']:
         tries = report['attempts']
         said += f" {tries} {'try' if tries == 1 else 'tries'}, {report['route_seconds']:g} game seconds toward the goal."
-    else:
-        said += ' I could not start a movement attempt.'
     if report['deaths']:
         n = len(report['deaths'])
         x, y = report['deaths'][-1]

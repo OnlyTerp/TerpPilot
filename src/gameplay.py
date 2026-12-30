@@ -156,6 +156,72 @@ def unity(loop, window, root, check, files, folder, tape):
     return report
 
 
+def script_fix(loop, window, previous, exe):
+    """Give a single saved parse diagnostic to BugMate. A playtest is not permission to edit."""
+    import bugcause
+    import bugmate
+    import bugrun
+    actor = loop.host.terppilot
+    root, report = previous.root, previous.report
+    fault = bugcause.diagnose(report['findings']['error']['error'])
+    if not fault or fault.kind != 'Parse Error' or bugmate.loaded_by_agent(actor, root):
+        return None
+    seen = bugmate.Seen(fault, root, (window.at['window_id'], window.at['pid']),
+                        ('godot', '--headless', '--check-only', '--script', fault.file), executable=str(exe))
+    source = bugmate.Source.load(seen)
+    if not source:
+        return None
+    change = bugcause.suggest(source.text.removeprefix('\ufeff'), fault, '.gd')
+    if not change:
+        return None
+    try:
+        run = bugrun.replay(seen, source)
+    except RuntimeError:
+        # A portable editor need not have the same executable on PATH.
+        return None
+    if not run:
+        return None
+
+    def front():
+        actor.check()
+        if (loop.interrupted.is_set() or loop.off.is_set() or actor.said_more() or loop.trial is not previous
+                or current(loop, window) != (root, 'godot', exe) or not run.current() or bugmate.loaded_by_agent(actor, root)):
+            raise Unsafe(bugmate.CHANGED)
+        actor.person_working(window)
+
+    def unchanged():
+        front()
+        if report['project'] != gamecheck.fingerprint(gamecheck.project(root, 'godot')):
+            raise Unsafe(bugmate.CHANGED)
+        front()
+
+    after = None
+    try:
+        unchanged()
+        if actor.approve('Reproduce the playtest error with a script check?', run.card) is not True:
+            raise pc.Declined('I did not run or change anything.')
+        unchanged()
+        if not run.reproduces(source, front):
+            raise Unsafe('I could not reproduce the same script error, so I changed nothing.')
+        unchanged()
+        if actor.approve(change.describe() + f' on line {fault.line}?', str(source.path)) is not True:
+            raise pc.Declined('I reproduced the error and left the script alone.')
+        after = bugmate.edited(actor, seen, source, change, unchanged)
+        if actor.approve('Check the changed script with Godot?', run.card) is not True:
+            return 'I changed one place but did not check it. Say undo that to put it back.'
+        front()
+        if not run.proves(after, front):
+            return 'The script check did not prove the fix. Say undo that to put it back.'
+        front()
+        return f'Godot now accepts {source.path.name}. I did not retest gameplay. Say undo that to put it back.'
+    except (bugmate.Uncertain, Unsafe, OSError, ValueError, RuntimeError, pc.Trouble) as why:
+        if after:
+            return 'I changed one place but could not verify it. Say undo that to put it back.'
+        if isinstance(why, (Unsafe, pc.Trouble)):
+            raise
+        raise Unsafe('I could not verify the script or the diagnostic.') from why
+
+
 def serve(loop, step, window):
     from playtest import clean, plain, Place, browser_exe
     host = loop.host
@@ -183,6 +249,9 @@ def serve(loop, step, window):
             report = previous.report
             if not report['findings'] or report['project'] != gamecheck.fingerprint(gamecheck.project(root, kind)):
                 raise Unsafe('I need a repeatable fault on the current project first.')
+            if kind == 'godot' and set(report['findings']) == {'error'}:
+                if result := script_fix(loop, window, previous, exe):
+                    return result
             facts, files = [], []
             for hit in report['findings'].values():
                 files.append(hit['likely'].rsplit(':', 1)[0])
@@ -206,9 +275,11 @@ def serve(loop, step, window):
         target = None
         if match := re.search(r'level (\d+|one|two|three)$', words):
             target = int({'one': '1', 'two': '2', 'three': '3'}.get(match[1], match[1]))
-        tape = None
+        tape = compare = None
         if act == 'replay':
-            if gamecheck.fingerprint(files) != previous.report['project']:
+            if words == 'compare with the last playtest' and kind != 'unity':
+                compare = previous.report
+            elif gamecheck.fingerprint(files) != previous.report['project']:
                 raise Unsafe('The saved game changed. Ask for a new playtest.')
             target, tape = previous.report['target'], previous.report['events']
         folder = loop.home / ('trial-' + uuid.uuid4().hex)
@@ -218,7 +289,7 @@ def serve(loop, step, window):
             if kind == 'unity':
                 report = unity(loop, window, root, check, files, folder, tape)
             else:
-                report = gamecheck.run(lambda: adapter(files, exe, check, clean), files, folder, check, target, tape)
+                report = gamecheck.run(lambda: adapter(files, exe, check, clean), files, folder, check, target, tape, compare)
             check()
             hit = next(iter(report['findings'].values()), None)
             # Use only our own snapshot, not a file replaced after we told him the result.
@@ -242,7 +313,8 @@ def serve(loop, step, window):
 def describe(events):
     parts = []
     for step in events:
-        action = '+'.join(step['keys']) or ('click ' + str(step['click']) if 'click' in step else 'idle')
+        pointer = 'click ' + str(step['click']) if 'click' in step else 'aim ' + str(step['pointer']) if 'pointer' in step else ''
+        action = '+'.join(step['keys'] + ([pointer] if pointer else [])) or 'idle'
         if parts and parts[-1][0] == action:
             parts[-1][1] += step['frames']
         else:

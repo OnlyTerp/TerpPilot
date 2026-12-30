@@ -14,6 +14,8 @@ func _initialize():
         if action.begins_with('ui_'):
             continue
         for event in InputMap.action_get_events(action):
+            if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+                bindings[action] = 'MouseLeft'
             if event is InputEventKey:
                 bindings[action] = OS.get_keycode_string(event.physical_keycode if event.physical_keycode else event.keycode)
                 break
@@ -22,6 +24,9 @@ func _initialize():
         quit(2)
         return
     change_scene_to_packed(scene)
+    # In a software display render on demand rather than drawing every idle tick.
+    if OS.get_environment('LIBGL_ALWAYS_SOFTWARE') == '1':
+        RenderingServer.render_loop_enabled = false
 
 func collect(n, rows, labels):
     if rows.size() >= 300 or (n is CanvasItem and not n.is_visible_in_tree()):
@@ -31,6 +36,16 @@ func collect(n, rows, labels):
         var pos = n.get_global_transform_with_canvas().origin
         row.x = round(pos.x)
         row.y = round(pos.y)
+    if n is Node3D:
+        row.x = snapped(n.global_position.x, 0.001)
+        row.y = snapped(n.global_position.y, 0.001)
+        row.z = snapped(n.global_position.z, 0.001)
+    if n is CharacterBody2D or n is CharacterBody3D:
+        row.floor = n.is_on_floor()
+        row.vy = snapped(n.velocity.y, 0.001)
+        if n is CharacterBody2D:
+            row.world_x = snapped(n.global_position.x, 0.01)
+            row.world_y = snapped(n.global_position.y, 0.01)
     if n is Control:
         row.w = round(n.size.x)
         row.h = round(n.size.y)
@@ -38,8 +53,8 @@ func collect(n, rows, labels):
         labels.append(n.text.left(160))
     if n is Button and not n.disabled:
         row.button = n.text
-    if n is ColorRect:
-        row.color = n.color.to_html(false)
+    if n is AnimatedSprite2D:
+        row.frame = n.frame
     rows.append(row)
     for child in n.get_children():
         collect(child, rows, labels)
@@ -72,13 +87,13 @@ func _process(_delta):
     var labels := []
     if current_scene:
         collect(current_scene, rows, labels)
-    if DisplayServer.get_name() != 'headless':
-        var view = root.get_texture().get_image()
-        if view and not view.is_empty():
-            view.save_png(box + '/frame.png')
     var payload = {'keys': bindings, 'nodes': rows, 'text': '\n'.join(labels),
         'width': ProjectSettings.get_setting('display/window/size/viewport_width', 1152),
         'height': ProjectSettings.get_setting('display/window/size/viewport_height', 648)}
+    var camera := root.get_camera_3d()
+    if camera:
+        var forward := -camera.global_basis.z
+        payload.forward = [forward.x, forward.z]
     var path = box + '/' + str(serial)
     var out = FileAccess.open(path + '.tmp', FileAccess.WRITE)
     out.store_string(JSON.stringify(payload))
@@ -86,6 +101,13 @@ func _process(_delta):
     DirAccess.rename_absolute(path + '.tmp', path + '.state')
     var deadline = Time.get_ticks_msec() + 10000
     while not FileAccess.file_exists(path + '.input'):
+        if FileAccess.file_exists(box + '/capture'):
+            DirAccess.remove_absolute(box + '/capture')
+            RenderingServer.force_draw(false)
+            var view = root.get_texture().get_image()
+            if not view or view.is_empty() or view.save_png(box + '/new.png') != OK:
+                return true
+            DirAccess.rename_absolute(box + '/new.png', box + '/frame.png')
         if Time.get_ticks_msec() > deadline:
             return true
         OS.delay_msec(2)
@@ -97,6 +119,13 @@ func _process(_delta):
         if code not in held:
             key(code, true)
     held = step.keys
+    if step.has('pointer') or step.has('click'):
+        var point = step.get('pointer', step.get('click'))
+        var motion := InputEventMouseMotion.new()
+        motion.position = Vector2(point[0], point[1])
+        motion.global_position = motion.position
+        motion.relative = motion.position - root.get_mouse_position()
+        Input.parse_input_event(motion)
     click = step.get('click')
     if click != null:
         mouse(click, true)

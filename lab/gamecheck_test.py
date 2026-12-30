@@ -67,6 +67,62 @@ class Checks(unittest.TestCase):
         self.assertEqual(next(game.itinerary(dict(nodes=buttons), {}, None))['click'], [33, 25])
         self.assertNotIn('click', next(game.itinerary(dict(nodes=[]), {}, None)))
 
+    def test_reversed_motion_is_not_a_camera_pan(self):
+        keys = game.controls({'game.js': b'if (e.key === "ArrowRight") player.x -= 3;'})
+        old = dict(nodes=[dict(name='Player', x=50, y=40, world_x=5)], text='', error='')
+        step = dict(action='probe', keys=[keys['right']], frames=12, direction='right')
+        now = dict(old, nodes=[dict(name='Player', x=50, y=40, world_x=2)])
+        self.assertIn('direction', game.detect(old, now, step, keys))
+        now['nodes'][0].update(x=40, world_x=8)
+        self.assertNotIn('direction', game.detect(old, now, step, keys))
+        self.assertFalse(game.detect(old, old, step, keys))
+
+    def test_compare_repeated_observations_only(self):
+        step = dict(action='jump')
+        old = game.readings(dict(nodes=[dict(name='Player', x=4, y=5)], text='Lives: 3'))
+        self.assertIsNone(game.difference(old, {'score': 20}, step))
+        self.assertIsNone(game.difference(old, dict(old), step))
+        self.assertIn('versus 5', game.difference(old, {'player y': 2}, step))
+        self.assertEqual(game.request('compare with the last playtest'), 'replay')
+        self.assertIsNone(game.request('compare with a public game'))
+
+    def test_lost_is_not_a_difficulty_verdict(self):
+        report = dict(findings={}, target=2, attempts=1, route_seconds=5, deaths=[], finished=None,
+                      blocked="I couldn't find out how to get past the door.")
+        said = game.summary(report)
+        self.assertIn('past the door', said)
+        self.assertIn('1 try, 5 game seconds', said)
+        self.assertNotIn('too hard', said)
+
+    def test_paddle_input_and_pointer_tape(self):
+        self.assertEqual(game.action('left_move_down'), 'down')
+        keys = game.controls({'cursor.gd': b'if event is InputEventMouseMotion:\n    position = event.position'})
+        state = dict(nodes=[], text='', width=400, height=200)
+        points = [s['pointer'] for s in game.itinerary(state, keys, None) if 'pointer' in s]
+        self.assertIn([200, 100], points)
+        self.assertTrue(any(x != 200 for x, y in points))
+
+    def test_camera_relative_forward(self):
+        step = dict(action='forward', keys=['w'], frames=15)
+        old = dict(nodes=[dict(name='Player', x=1, y=0, z=3)], text='', error='', forward=[1, 0])
+        now = dict(old, nodes=[dict(name='Player', x=0, y=0, z=3)])
+        self.assertIn('forward', game.detect(old, now, step, {}))
+        self.assertFalse(game.detect(dict(old, forward=[-1, 0]), now, step, {}))
+
+    def test_clipping_requires_whole_player_outside(self):
+        step = dict(action='edge', keys=['a'], frames=2)
+        old = dict(nodes=[dict(name='Player', x=8, y=5, w=4, clip=[10, 70])], text='', error='')
+        self.assertFalse(game.detect(old, old, step, {}))
+        now = dict(old, nodes=[dict(old['nodes'][0], x=4)])
+        self.assertIn('edge', game.detect(old, now, step, {}))
+
+    def test_credit_is_only_a_purchase_when_confirmed(self):
+        step = dict(action='place purchase', keys=[], frames=6)
+        old = dict(nodes=[dict(name='money', counter=100)], text='', error='')
+        now = dict(old, nodes=[dict(name='money', counter=120)])
+        self.assertFalse(game.detect(old, now, step, {}))
+        self.assertIn('shop', game.detect(old, dict(now, text='Bought a chicken'), step, {}))
+
     def test_coin_needs_evidence(self):
         old = dict(text='Coins: 2', nodes=[], error='')
         now = dict(old, text='Coins: 4')
