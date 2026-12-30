@@ -161,7 +161,7 @@ def commits(step, row):
     """Is this one of those that are not to be done a second time?"""
     do, name = step["do"], label(step, row)
     if do in ("doc", "cells"):                  # the others change what is there, and twice is the same as once
-        return bool(step.get("add" if do == "doc" else "insert"))
+        return bool(step.get("add") or step.get("row")) if do == "doc" else bool(step.get("insert"))
     if do in SENDS:
         return str(step.get("act") or "") not in READS
     if do == "key":

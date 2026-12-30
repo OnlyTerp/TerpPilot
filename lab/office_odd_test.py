@@ -400,6 +400,31 @@ def one_word_heading():
     check("two headings alike are still a question", "there 2 times" in str(got), got)
 
 
+def tables_in_a_text():
+    """A row and a cell of a table in a document. The stand-in keeps the cells as lists; the real Writer was tried by hand, Word was not."""
+    import office
+    def fresh(): return [[["Kind", "Price"], ["Oak", "58"], ["Elm", "45"], ["Oak bark", "58"]], [["Total", "9"]]]
+    def ask(act, what, tables, **step):
+        app = types.SimpleNamespace(tables=lambda: tables, grid=lambda t: [list(r) for r in t], new_row=lambda t, n: t.insert(n, [""] * len(t[0])), cell=lambda t, y, x: (t, y, x),
+                                    change=lambda at, v: at[0][at[1]].__setitem__(at[2], v))
+        me = types.SimpleNamespace(table_row=office.Office.table_row, line_of=office.Office.line_of)
+        try: return getattr(office.Office, act)(me, app, what, step)[1]()
+        except office.Trouble as e: return f"NO: {e}"
+    t = fresh(); got = ask("doc_row", ["Ash", 75.0], t, after="oak")
+    check("a new row goes under the one he means, not under one that only begins alike", t[0][2] == ["Ash", "75"] and len(t[0]) == 5 and t[1] == fresh()[1], (got, t))
+    t = fresh(); got = ask("doc_cell", {"row": "Oak", "column": "price"}, t, to=85)
+    check("the 58 of that row, not the other one", t[0][1] == ["Oak", "85"] and t[0][3] == ["Oak bark", "58"], (got, t))
+    for act, what, step, why in (("doc_row", ["Ash", 1], {}, "2 tables"), ("doc_row", ["Ash"], dict(after="Elm"), "2 columns"), ("doc_row", ["Ash", 1], dict(after="58"), "in 2 rows"), ("doc_row", ["Ash", 1], dict(after="Yew"), "no row"),
+                                 ("doc_cell", {"row": "Oak", "column": "Size"}, dict(to=1), "no one column"), ("doc_cell", {"row": "Oak"}, dict(to=1), "which cell"), ("doc_row", ["Ash", "1\n2"], dict(after="Elm"), "one line")):
+        t = fresh(); got = ask(act, what, t, **step)
+        check(f"table: {why}", got.startswith("NO:") and why in got and t == fresh(), got)
+    t = fresh()[1:]; got = ask("doc_row", ["x", 1], t)
+    check("nothing goes below the total unasked", "last row is Total" in got and t == fresh()[1:], got)
+    app = types.SimpleNamespace(around=lambda r: r)
+    look = lambda hits: office.Office.whole_words(types.SimpleNamespace(spots=lambda app, w: hits), app, "Price")
+    check("the heading Price, not the start of Prices", look(["Prices are in euro", "Price", "The Price list"]) == ["Price"] and look(["Prices", "The Price list"]) == ["The Price list"] and look(["Prices", "Pricey"]) == ["Prices", "Pricey"])
+
+
 def displayed_amounts():
     x = Excel([["Item", "Charge"], ["Fee", 41.3], ["Rent", 200]], printed={(2, 2): "41.30", (3, 2): "200"})
     x.book.FullName, x.book.Hwnd = "Bills.xlsx", 5
@@ -941,7 +966,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, column_money, one_word_heading, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, column_money, one_word_heading, tables_in_a_text, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

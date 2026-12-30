@@ -213,6 +213,8 @@ def put_in(s):
         return [str(v) for row in put for v in (row if isinstance(row, list) else [row]) if isinstance(v, (str, int, float)) and not isinstance(v, bool)]
     if s.get("do") == "cells" and isinstance(s.get("set"), dict):
         return [str(v) for v in s["set"].values() if isinstance(v, (str, int, float)) and not isinstance(v, bool)]
+    if s.get("do") == "doc" and isinstance(s.get("row"), list):
+        return [str(v) for v in s["row"]]
     if s.get("do") in ("cells", "doc"):
         return [t for t in (s.get("add"), s.get("to")) if isinstance(t, str)]
     return []
