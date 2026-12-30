@@ -206,6 +206,7 @@ BRIEF = Brief(
     front=here, least=1, words='worker job task parallel queue running finished progress branch merge combine kill halt cancel conflict clash collide overlap blocked input reply decision pending')
 PLAIN = frozenset('the and for with into from that this one job task agent agents work'.split())
 NO = re.compile(r"\b(?:do not|don[\'’]?t|never|not to|stop short|wait before|without) (?:\w+ ){0,2}?(?:start|stop|kill|cancel|halt|launch|run|add|join|merge|combine|begin|spin|kick)\b|\b(?:never ?mind|scratch that|cancel that|wait no|no wait)\b", re.I)
+CORRECTS = re.compile(r"(?i)\b(?:scratch that|never ?mind|on second thoughts?|actually|wait|i mean(?:t)?|make that|nope|instead)\b|[,.;]\s*no\b")
 STOPPING = re.compile(rf'(?i)\b(?:{STOP_VERB}|pull the plug|pull|end|quit|shut|knock|call off|take|bring down|axe|ditch|pause|freeze|hold)\b')
 JOINING = re.compile(r'(?i)\b(?:join|merg\w*|combin\w*|integrat\w*|together|bring|fold|unite|consolidat\w*|roll|pull|collect|into one)\b')
 

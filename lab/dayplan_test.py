@@ -224,6 +224,16 @@ class Office(unittest.TestCase):
                 w.plan(said, **fields)
                 self.assertEqual((w.touched, len(w.cards)), (want, len(want)))
 
+    def test_the_older_step_to_move_is_held_against_his_words_too(self):
+        for said, good in (('My three pm needs to be tomorrow instead', True), ('Is my three pm tomorrow', False)):
+            w = Week()
+            w.p.goal, w.p.window = said, w
+            step = dict(do='event', act='move', title='Budget review', at='3 pm', when='tomorrow')
+            with self.subTest(said=said), patch.object(__import__('dayplan'), 'time', Fake(time=lambda: dt.datetime(2027, 3, 10, 13, 45, tzinfo=dt.timezone.utc).timestamp())):
+                if good: w.web.serve(step, w)
+                else: self.assertRaises(Trouble, w.web.serve, step, w)
+                self.assertEqual(w.touched, ['review'] * good)
+
     def test_what_is_no_order_changes_nothing(self):
         for said, fields in [
             ('Budget review tomorrow at 4', dict(task='move', title='Budget review', when='tomorrow at 4')),

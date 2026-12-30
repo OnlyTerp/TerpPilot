@@ -142,6 +142,12 @@ class Steps(unittest.TestCase):
         self.refused(lambda: order(dict(job="status"), "How is it going", False))
         self.assertTrue(order(dict(job="next", look=True), "What comes after this", True).looks)
 
+    def test_a_correction_in_the_same_breath_reaches_no_agent(self):
+        for words in ("Stop agent two, no, three", "Kill number two. Actually leave it", "Three agents: login, shop, wait, never mind"):
+            self.assertTrue(agentqueue.CORRECTS.search(words), words)
+        for words in ("Okay, send agents to fix the login, add dark mode and run shop tests", "Who is waiting on me", "Start the next one, then tell me"):
+            self.assertFalse(agentqueue.CORRECTS.search(words), words)
+
     def test_money_and_months_have_to_be_his(self):
         w = paperwork.written
         self.assertEqual(w(dict(job="spend", month="November"), "What went to apps in November"), ("spend", (11, None)))

@@ -111,7 +111,8 @@ def order(goal, step):
         args['who'] = who
     if act in ('free', 'gap'):
         if not when: raise small.Which('Which day should I check?')
-        if not re.fullmatch(WHEN, when) or not said(when): raise Trouble('I need the day or week as requested.')
+        his = {w.removesuffix("'s") for w in text.split()}         # "tomorrow's morning hours"
+        if not re.fullmatch(WHEN, when) or not set(when.split()) - {'in', 'the'} <= his: raise Trouble('I need the day or week as requested.')
         if act == 'gap':
             n = step.get('minutes')
             if n is None: raise small.Which('How many minutes do you need?')
@@ -138,6 +139,8 @@ def order(goal, step):
     if re.search(r'\b(?:all|every|each|whole|entire|and)\b', re.sub(r' and (?:tell|notify|update) (?:them|everyone|(?:the )?(?:attendees|guests))$', '', core)):
         raise Trouble('Please give one change for one occurrence at a time.')
     title, at, day = field('title'), field('at').removeprefix('at '), field('day')
+    if title and not said(title) and set(clocks(at)) & set(clocks(text)):
+        title = ''                              # he named it by its time, and the brain read its name on the page
     if title and (not said(title) or not set(words.clean(title)) - {'the', 'my', 'meeting', 'appointment', 'event', 'call', 'entry'}):
         raise Trouble('I need the event title as requested, not a guessed name.')
     if not title and not at: raise small.Which('Which event do you mean?')

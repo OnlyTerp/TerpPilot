@@ -1869,7 +1869,7 @@ class Mailweb:
         import dayplan
         goal = reflex.plain(self.terppilot.goal)
         if not MOVES.match(re.sub("^" + _PLEASE, "", goal)) or re.search(r"\b(?:never|don't|not|except|unless|wait)\b", goal):
-            raise Trouble("I need a request to move that event.")
+            return dayplan.serve(self, window, sentproof.carry(step, dayplan.order(self.terppilot.request(), dict(step, task="move"))))          # in other words, so each field is held against them
         return dayplan.serve(self, window, sentproof.carry(step, {k: step[k] for k in ("act", "title", "at", "day", "when", "tell") if k in step}))
 
     def moving(self, title, start, end, new, until, others, tell, entries, now, occurrence="", zone="", whole=False, warning=""):

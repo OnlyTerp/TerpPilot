@@ -2441,7 +2441,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if kind == "project" and name != "build":
             return self.projects.handle(name, stopped)
         if kind in ("tell", "nudge", "stop", "start", "project") or kind == "queue" and not getattr(step.choice, "looks", False):
-            if (not raw or raw.strip() != step.raw.strip() or held_back(raw) or redirected(body)
+            if (not raw or raw.strip() != step.raw.strip() or held_back(raw) or (bool(agentqueue.CORRECTS.search(body)) if kind == "queue" else redirected(body))      # "okay, send agents to ..." goes to the list and to no address
                     or _private_value(body) or privacy.scrub(body) != body
                     or re.search(r"(?i)\b(?:never ?mind|scratch that|cancel that|wait no|no wait)\b", raw)):
                 return "Nothing was sent. Please say the agent and task again."
