@@ -7464,7 +7464,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         to = step.get("to") or step.get("app") or "them"
         to = " and ".join(to) if isinstance(to, list) else to
         return dict(send=f"Told {to}", ask=f"Asked {to}", compare=f"Comparing {to}", new=f"Started a chat in {to}", brief=f"Writing a briefing for {to}", check=f"Checking {to}", changed=f"Looked at what {to} changed", read=f"Read {to}", go=f"Opened {to}", which="Looked who that is", more="Read the answer", told="Looked up what was sent", day="Looked up what the agents did", doing=f"Looked at {to}", yet="Not there yet", hook="Claude Code's settings", watch=f"Watching {to}", pulls="Looked at your pull requests", catchup="Reading your chats",
-                    drop="Stopped waiting", show="Here are your agents").get(step.get("act"), "Checked your agents")
+                    drop="Stopped waiting", show="Here are your agents").get(step.get("act"), "Worked on your project" if getattr(step, "kind", "") == "project" else "Checked your agents")
 
     def stop_notice(self):
         """Only known, accepted work; stopping our wait is not a remote abort."""

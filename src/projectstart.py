@@ -352,6 +352,13 @@ class Projects:
         return bool(self.last and self.last['app'] == SELF and self.preview and self.preview.server and self.front and at.get('window_id') == self.front
                     and (self.shown or str(getattr(window, 'url', '') or '').startswith(f'http://127.0.0.1:{self.preview.port}/')))
 
+    def untouched(self):
+        """Is this still the ready-made game, word for word?"""
+        try:
+            return (self.folder(self.last) / 'index.html').read_bytes() == ownpage.start('')[0][1]
+        except (OSError, pc.Trouble):
+            return False
+
     def change(self, raw, stopped):
         record, to = self.last, self.mind()
         folder = self.folder(record)

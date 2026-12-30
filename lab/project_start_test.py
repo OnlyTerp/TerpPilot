@@ -153,6 +153,29 @@ class Projects(unittest.TestCase):
         self.a.serve(self.request('make me a small game'))
         self.assertTrue((self.home / 'Projects' / 'small-game-2' / 'index.html').is_file())
 
+    def test_next_thing_to_try_is_a_change_only_while_the_new_game_is_in_front(self):
+        import hello
+        self.alone([self.PAGE])
+        self.h.live = False
+        tips = hello.Hello(self.h)
+        tips.engine, tips.level, tips.told_ = False, lambda: 2, ['game']
+        self.a.serve(self.request('make me a small game'))
+        game = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7), app='msedge.exe')
+        self.assertEqual(tips.tip(game), hello.FASTER)
+        self.assertIsNotNone(host.Host.quick(self.h, hello.FASTER, game))
+        self.h.s.limited = SimpleNamespace(text=lambda: '')
+        self.assertEqual(tips.tip(game), 'let me practise')
+        self.h.s.limited = None
+        self.h.addons = {'agents': self.a}
+        self.a.team_request(self.changing(hello.FASTER, game), game)
+        self.assertEqual(tips.tip(SimpleNamespace(url=self.opened[-1], at=dict(window_id=7), app='msedge.exe')), 'let me practise')
+
+    def changing(self, raw, window):
+        self.h.order = self.h.said = self.h.goal = raw
+        cards, step = self.h.asked, host.Host.quick(self.h, agents.reflex.gist(raw), window)
+        self.h.asked = cards            # Host.quick keeps something of its own under that name
+        return step
+
     def test_offered_game_does_not_go_to_a_connected_agent_but_an_own_idea_does(self):
         self.h.s = SimpleNamespace(limited=None)
         self.h.desktop = SimpleNamespace(windows=lambda age=0: [], go=lambda url: SimpleNamespace(at=dict(window_id=7), url=url))
@@ -207,11 +230,7 @@ class Projects(unittest.TestCase):
         self.enterContext(patch('undo.note', side_effect=lambda host, kind, said, back: deeds.append(back)))
         self.a.serve(self.request('make me a game about cats'))
         front = SimpleNamespace(url=self.opened[-1], at=dict(window_id=7))
-        def say(raw, window):
-            self.h.order = self.h.said = self.h.goal = raw
-            cards, step = self.h.asked, host.Host.quick(self.h, agents.reflex.gist(raw), window)
-            self.h.asked = cards            # Host.quick keeps something of its own under that name
-            return step
+        say = self.changing
         self.assertIsNone(say('make the cats faster', None))
         self.assertIsNone(say('make the window bigger', front))
         self.assertIsNone(say('turn it down a bit', front))

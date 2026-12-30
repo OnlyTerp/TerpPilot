@@ -55,6 +55,7 @@ SURE = [("", "set a timer for ten minutes"), ("system", "take a screenshot"), ("
 BROWSER = "open YouTube"
 FIRST = "open Notepad"      # what somebody new tries first: every Windows has it, he sees at once that it worked, and it needs no model, no account and no internet
 GAME = "make me a small game"         # the first whole job: ready-made, see ownpage.py, so it works at once on every PC, with a model and without
+FASTER = "make the stars faster"        # and the next step in that game, while it is in front: his model changes it
 GODOT = "make me a small Godot game"  # the same in his own engine, where that is on this PC
 LATER = {"what are my agents doing"}           # nothing to see for somebody who has just begun
 SAFE_APPS = [("spotify", "Spotify"), ("notepad", "Notepad"), ("calculator", "Calculator"), ("paint", "Paint")]          # to open one of these is no harm, and everybody sees at once that it worked
@@ -281,10 +282,17 @@ class Hello:
             return his([FIRST if self.place(window) != "notepad" else SURE[0][1]])[0]
         if self.level() == 1 and "game" not in (self.told_ or []) and "agents" in self.host.addons and his([self.game()]):
             return his([self.game()])[0]
+        if tongue.code == "en" and self.level() > 1 and not self.alone() and self.playing(window):
+            return FASTER
         if tongue.code == "en" and self.level() and "practice" not in (self.told_ or []):
             return "let me practise"
         three, n = self.three(window), min(self.level(), LESSONS - 1)
         return (his(three[n:n + 1]) or his([x for x in [BROWSER] * online() + self.sure() if x not in three[:n]]) or three[n:n + 1])[0]
+
+    def playing(self, window):
+        """Is the ready-made game in front, as he got it?"""
+        made = getattr(self.host.addons.get("agents"), "projects", None)
+        return bool(window is not None and made and made.mine(window) and made.untouched())
 
     def game(self):
         if self.engine is None:
