@@ -128,6 +128,7 @@ import whynot
 import when
 import went
 import words
+import terminal
 from host import ADDONS, Host, instructions
 from stage import fell, film, shell
 import terppilot
@@ -2527,6 +2528,8 @@ class Session:
             self.put_off = self.soft = words.clean(text)[:-len(words.clean(more))]      # "be quiet and open YouTube": the voice service still writes the first half down
             text, earlier = more, ""
         quoted = self.quoting(began) or self.playing and " ".join(words.clean(text)) in " ".join(words.clean(self.saying))
+        if not quoted and self.stop_front(text, began):
+            return
         rest = self.called_off(text, began) if words.is_stop(text) or not quoted else None
         if rest == "":
             return
@@ -3189,6 +3192,8 @@ class Session:
                         agents.direct_clear()
         self.voice.hush()
         self.raw, self.wrote, self.his = text, now, time.time()
+        if not talked and self.stop_front(text, began):
+            return
         rest = self.called_off(text, began) if words.is_stop(text) or not self.quoting(began) else None
         if rest == "":
             return
@@ -4047,6 +4052,25 @@ class Session:
                 or next(iter(undo.past(self).jobs()), []) != [deed]):
             return False
         threading.Thread(target=self.unwanted, args=(deed.job,), daemon=True).start()
+        return True
+
+    def stop_front(self, text, began):
+        """Only an idle, final, local 'stop it' is a request to the window. Never steal a cancellation."""
+        if not terminal.STOP_IT.fullmatch(text):
+            return False
+        if began < getattr(self, "front_cut", 0):
+            return True                         # second transcript of the same utterance
+        if (self.state != "live" or self.mode or self.off[0] > began or self.cut > began or self.quoting(began)
+                or self.in_video(text) or self.from_phone() or self.running(text) or self.at_work()):
+            return False
+        self.front_cut = time.perf_counter()
+        self.voice_app = None
+        self.no_head()
+        self.piece, self.owed = ("", 0.0), 0.0
+        self.recent = (self.recent + [("user", text)])[-8:]
+        self.push(t="job", text=text)
+        self.asked = (began, self.front_cut)
+        self.jobs.put((self.epoch, text, self.voice_history(self.recent), None))
         return True
 
     def called_off(self, text, began):
@@ -4946,6 +4970,9 @@ class Session:
             return
         if self.ends(text):
             return self.enough(text)
+        if not preview and not stale() and self.stop_front(text, began):
+            self.release_transcript(revision)
+            return
         if self.running(text) and self.over < began and self.cancellation(text, self.active or self.his_part(), bool(self.pending), preview=preview) == "" and not self.in_video(text):
             self.stop(said=text, revision=revision)
             self.release_transcript(revision)
@@ -5902,6 +5929,11 @@ class Session:
                     return door.ask(self.host, "captions", "off")
                 if self.cancel_countdown(text):
                     return
+                if not self.mode and terminal.STOP_IT.fullmatch(text):
+                    request = Errand()
+                    request.here, request.entered, request.submitted = True, entered, submitted
+                    request.wake_valid, request.asks = spoken, (text, spoken or still)
+                    return request
                 return self.push(t="note", text="No task is running. Your timers are still set." if self.timers and self.timers.list else "Nothing is running")
             self.stop(said=text)
             return
@@ -6363,10 +6395,12 @@ class Session:
                         valid = getattr(errand, "wake_valid", None)
                         gone = self.terppilot.gone
                         entered = talk.entered if isinstance(talk, self._VoiceHistory) else getattr(errand, "entered", None)
-                        if direct_result := addressed.run(self, goal, lambda: gone() or bool(valid and not valid()),
-                                                         entered=entered,
-                                                         wake_request=errand if valid else None):
-                            return direct_result
+                        import frontterm
+                        if not frontterm.addressed_here(goal, live.origin, self.desktop):
+                            if direct_result := addressed.run(self, goal, lambda: gone() or bool(valid and not valid()),
+                                                             entered=entered,
+                                                             wake_request=errand if valid else None):
+                                return direct_result
                     search = direct and not ahead and words.web_question(goal)
                     if search or local_command and more and not ahead and session_words(goal):
                         # A late correction can change a search or supply the
