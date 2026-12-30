@@ -9,6 +9,7 @@ import android.speech.RecognizerIntent
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewStub
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -36,7 +37,20 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
-        setContentView(R.layout.request)
+        val paired = AgentLink.paired(this)
+        val connection = if (paired) scope.async(Dispatchers.IO) { AgentLink.load(this@MainActivity) } else null
+        setContentView(R.layout.preview)
+        agents = AgentPage(this, scope, connection)
+        if (paired) agents.open() else localRequests()
+    }
+
+    internal fun localRequests() {
+        if (::session.isInitialized) {
+            findViewById<View>(R.id.page).visibility = View.VISIBLE
+            return
+        }
+        findViewById<ViewStub>(R.id.local_requests).inflate()
+        findViewById<Button>(R.id.agents).setOnClickListener { if (inFront) agents.open() }
         field = findViewById(R.id.request)
         result = findViewById(R.id.result)
         field.setText(lastNonConfigurationInstance as? String)
@@ -46,7 +60,6 @@ class MainActivity : Activity() {
         session = Session(scope, null, null, History(memory), settings, says = ::say) { ask, emit ->
             Pilot(phone, phone, { null }, { null }, ask, emit, says = ::say)
         }
-        agents = AgentPage(this, scope)
         val scroll = findViewById<ScrollView>(R.id.page)
         val compose = findViewById<View>(R.id.compose)
         val review = findViewById<View>(R.id.review)
@@ -151,7 +164,7 @@ class MainActivity : Activity() {
 
     private fun loseFocus() {
         inFront = false
-        if (!handedOff && session.view.value.mode in setOf(State.Mode.ASKING, State.Mode.WORKING)) session.stop()
+        if (::session.isInitialized && !handedOff && session.view.value.mode in setOf(State.Mode.ASKING, State.Mode.WORKING)) session.stop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -179,10 +192,10 @@ class MainActivity : Activity() {
         if (requestCode == 25) agents.notices(grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
     }
 
-    override fun onRetainNonConfigurationInstance() = field.text.toString()
+    override fun onRetainNonConfigurationInstance() = if (::field.isInitialized) field.text.toString() else lastNonConfigurationInstance
 
     override fun onDestroy() {
-        session.stop()
+        if (::session.isInitialized) session.stop()
         scope.cancel()
         super.onDestroy()
     }

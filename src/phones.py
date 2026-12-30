@@ -771,6 +771,13 @@ class Phones:
 
     def sweep(self):
         """Forgets connections that are gone, and ends those that have been silent, or are sending a request drop by drop."""
+        for phone in list(self.phones.values()):
+            if phone.agents and self.crew and not self.busy.get("crew " + phone.id):
+                now = time.monotonic()
+                if (card := getattr(phone, "review", None)) and now >= card[2]:
+                    phone.review = None
+                if (targets := getattr(phone, "targets", None)) and now - next(iter(targets.values()))[-1] >= 90:
+                    phone.targets, phone.reading, phone.review = {}, None, None
         for peer, line in list(self.lines.items()):
             if line.way and not line.busy and not line.way.is_closing() and time.monotonic() - line.since > (IDLE if line.ours else SLOW):
                 line.way.abort()

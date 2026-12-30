@@ -30,7 +30,19 @@ TerpPilot changes nothing about the firewall itself, and you never have to switc
 
 What you allow there is Python, not TerpPilot alone. Another program that runs in the same Python can then be reached from your network too, if it opens a port. Windows also keeps the permission after you switch the phone off here. To take it back, remove the tick in the same list.
 
+## PC agents in the Android preview
+
+The [Android preview](../android/README.md) has a separate pairing just for your coding agents. A browser pairing won’t do. Switch on **Agents** and **Use it from your phone** on the PC. Choose **Pair a phone**. In **PC agents** on Android, enter the PC’s address (just the numbers and dots), the first 32 letters and digits of the fingerprint under **More**, and the ten-character code. Press **Allow** on the PC only if both show the same three digits and the question is about reading agent questions, replying and requesting stops. To revoke access choose **Remove** on the PC. **Forget this PC** only clears this phone.
+
+The next time you open the preview it checks who needs you, what failed and who is done. If the PC can’t be reached you see when you last heard from it. **Check again** gets a fresh list. It doesn’t resend a reply.
+
+- Read an agent’s question. For an ordinary question the PC can verify, type your answer, review the exact words and the name, then tap **Send reply**. A changed question or restarted PC cancels that review. **Permission to run, push, delete or do anything else stays at the PC.** If the PC can’t tell what kind of question it is, answer there too.
+- Ask one agent to stop, or choose **Stop all** and check each one separately. Some agents can be interrupted; others only get a message asking them to stop after this step. Check back to see what stopped.
+- In **Connection settings**, turn on one quiet notice for all agents waiting. It contains a count, never names or messages. Android checks in the background about every 15 minutes, sometimes later. Turn it back on after restarting the phone.
+
 ## What a phone can do
+
+These controls are for the browser pairing only.
 
 - **Ask for something**, as if you had typed it on the PC. It gets in line behind what you are doing there, and waits while you dictate. One request from a phone runs at a time.
 - **Talk**, up to 30 seconds at a time, when this PC has a speech model of its own. Hold the button while you talk, or tap it to begin and again to send. The sound goes to the PC and is written down there. It never goes to a speech service or to a speech server that you chose for yourself. Without such a model, use the microphone on the phone's keyboard. That one belongs to the phone, and its maker decides where the sound goes.

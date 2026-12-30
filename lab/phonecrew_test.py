@@ -153,6 +153,55 @@ class Android(unittest.TestCase):
         self.post('send', of=card['of'], status=409)
         self.assertFalse(self.crew.effects)
 
+    def test_question_becomes_permission_before_dispatch(self):
+        card = self.draft()
+        self.crew.hold = lambda: setattr(self.crew, 'said_in', lambda *a, **k: [dict(role='tools', text=self.crew.question)])
+        self.post('send', of=card, status=409)
+        self.assertFalse(self.crew.effects)
+
+    def test_pc_refusal(self):
+        q = self.post('read', of=self.row('Checkout')['of'])
+        self.desk.refuses = lambda text: 'Only on the PC'
+        self.post('review', of=q['of'], text='Dark green', status=400)
+
+    def test_queue(self):
+        job = dict(task='Run tests', id='Tests', state='working', receipt='tests1', turn='')
+        pack = dict(app='omp', jobs=[job, dict(task='Readme', state='joined')])
+        def current(pack, n, job, group):
+            return next(r for r in group['rows'] if r['id'] == job['id'])
+        queue = self.crew.queue = SimpleNamespace(lists=[pack], gate=threading.RLock(), current=current, hidden=lambda p: False)
+        self.assertEqual(self.row('2. Readme')['state'], 'done')
+        card = self.post('stop', of=self.row('Tests')['of'])
+        job.update(receipt='new')
+        self.post('send', of=card['of'], status=409)
+        self.assertFalse(self.crew.effects)
+        queue.hidden = lambda p: True
+        board = str(self.post())
+        self.assertNotIn('Readme', board)
+        self.assertNotIn('Tests', board)
+
+    def test_pc_answer_while_reviewing(self):
+        card = self.draft()
+        self.post('check', of=card)
+        self.crew.rows[0].update(state='working', updated=2)
+        self.post('check', of=card, status=409)
+        self.crew.rows[0].update(state='needs_you', updated=1)
+        self.post('send', of=card, status=409)
+        self.assertFalse(self.crew.effects)
+
+    def test_second_phone_and_restart(self):
+        first = self.draft()
+        self.phone, other = self.join(), self.phone
+        second = self.draft()
+        self.post('send', of=second)
+        self.phone = other
+        self.post('send', of=first, status=409)
+        wire.run(self.line.close(leaving=True))
+        self.line = phones.Phones(self.line.file.parent, self.desk, port=self.line.port, address=self.line.address)
+        wire.run(self.line.open())
+        self.assertFalse(self.post('read', of=self.row('Checkout')['of'])['reply'])
+        self.assertEqual(self.crew.effects, [('Checkout', 'Use  deep green')])
+
     def test_restart(self):
         card = self.draft()
         wire.run(self.line.close(leaving=True))

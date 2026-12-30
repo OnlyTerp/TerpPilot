@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.IOException
 import java.net.InetAddress
@@ -77,8 +79,10 @@ internal class AgentLink(val address: String, private val pin: String, private v
         } finally { c.disconnect() }
     }
 
-    fun crew(action: String, of: String? = null, text: String? = null) =
+    // A foreground action and Android's quiet periodic check share one phone at the PC.
+    suspend fun crew(action: String, of: String? = null, text: String? = null) = requests.withLock {
         post("/crew", JSONObject().put("action", action).put("of", of).put("text", text))
+    }
 
     fun remember(context: Context) {
         val generator = KeyGenerator.getInstance("AES", "AndroidKeyStore")
@@ -92,6 +96,7 @@ internal class AgentLink(val address: String, private val pin: String, private v
 
     companion object {
         private const val KEY = "agent-link"
+        private val requests = Mutex()
         fun prefs(context: Context) = context.getSharedPreferences(KEY, Context.MODE_PRIVATE)
         fun paired(context: Context) = prefs(context).contains(KEY)
         fun load(context: Context): AgentLink {

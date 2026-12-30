@@ -42,7 +42,7 @@ def ui(label, tap=False, shot=None):
         xml = adb('exec-out', 'cat', '/sdcard/window.xml')
         root = ET.fromstring(xml)
         for node in root.iter('node'):
-            if node.get('text', '').startswith(label) and (not tap or node.get('clickable') == 'true'):
+            if node.get('text', '').casefold().startswith(label.casefold()) and (not tap or node.get('clickable') == 'true'):
                 if shot: capture(shot)
                 if tap:
                     x, y, r, b = map(int, re.findall(r'\d+', node.get('bounds')))
@@ -87,18 +87,16 @@ def walk():
     ui('Checkout', shot='04-home-light')
     shell('cmd', 'uimode', 'night', 'yes'); start()
     ui('Checkout', shot='05-home-dark')
-    log = shell('logcat', '-d', '-s', 'ActivityTaskManager:I')
-    times = [s for s in log.splitlines() if 'Fully drawn' in s and APP in s]
-    print(times); (OUT / 'timing.txt').write_text('\n'.join(times))
+    ui('Build', True); ui('Cancel', True, '05-stop-one'); assert not TEAM.effects
     ui('Ship', True); ui('Waiting for you at the PC', shot='06-permission'); ui('Back to agents', True)
     draft('07'); TEAM.rows[0].update(state='working', status='working', updated=2)
-    ui('Send reply', True); ui('That changed', shot='08-PC-answered'); assert not TEAM.effects
+    ui('That changed', shot='08-PC-answered'); assert not TEAM.effects
     TEAM.rows[0].update(state='needs_you', status='idle', updated=3)
     ui('Check again', True); draft('09'); TEAM.question = 'Which color should the $92 button for Ada use?'
-    ui('Send reply', True); ui('That changed', shot='10-amount-changed'); assert not TEAM.effects
+    ui('That changed', shot='10-amount-changed'); assert not TEAM.effects
     ui('Check again', True); draft('11'); wire.run(line.close(leaving=True))
     line = phones.Phones(line.file.parent, line.desk, address=line.address); wire.run(line.open())
-    ui('Send reply', True); ui('That changed', shot='12-restarted'); assert not TEAM.effects
+    ui('That changed', shot='12-restarted'); assert not TEAM.effects
     ui('Check again', True); draft('13'); ui('Send reply', True)
     ui('Reply submitted', shot='14-sent'); assert TEAM.effects == [('Checkout', 'Use green')]
     TEAM.rows[0].update(state='done', updated=4)
@@ -107,9 +105,16 @@ def walk():
     adb('reverse', '--remove', 'tcp:47625'); start(); ui('PC cannot be reached', shot='18-offline')
     adb('reverse', 'tcp:47625', 'tcp:47625'); ui('Check again', True); ui('Checkout', shot='19-reconnected')
     ui('Connection settings', True); ui('Turn notices on', True, '20-settings')
+    TEAM.rows[0].update(state='needs_you', updated=5)
     ui('Allow', True); ui('Back to agents', True); ui('Checkout')
-    shell('cmd', 'statusbar', 'expand-notifications'); ui('One agent needs you', shot='21-quiet'); shell('cmd', 'statusbar', 'collapse')
+    shell('cmd', 'statusbar', 'expand-notifications'); ui('2 agents need you', shot='21-quiet')
+    notification = adb('exec-out', 'cat', '/sdcard/window.xml').decode()
+    assert notification.count('2 agents need you') == 1 and not any(x in notification for x in ['Checkout', 'Use green', 'Ada', 'Push release'])
+    shell('cmd', 'statusbar', 'collapse')
     TEAM.rows.clear(); start(); ui('Start a chat', shot='22-empty')
+    log = shell('logcat', '-d', '-s', 'ActivityTaskManager:I')
+    times = [s for s in log.splitlines() if ('Fully drawn' in s or 'Displayed' in s) and APP in s]
+    print(times); (OUT / 'timing.txt').write_text('\n'.join(times))
     line.desk.shut = True; start(); ui('The PC is locked', shot='23-locked')
     line.remove(line.list()[0]['id']); ui('Check again', True); ui('This phone is not paired', shot='24-revoked')
     wire.run(line.close()); print('PASS: exact reply once, stops once, PC answer, price change and restart void, lock, removal, reconnect')

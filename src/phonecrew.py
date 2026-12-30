@@ -32,11 +32,11 @@ def fingerprint(*parts):
 
 def binding(row):
     return fingerprint(*(row.get(k) for k in ('app', 'id', 'title', 'by', 'extra', 'place', '_path', '_project',
-        '_binding', '_connection', '_pid', '_file', 'status', 'state', 'steps', 'updated', '_request', '_live_turn',
+        '_binding', '_connection', '_pid', '_file', '_uri', 'status', 'state', 'steps', 'updated', '_request', '_live_turn',
         '_question', '_stop_source', '_stop_ref', '_stopping', '_activity_unknown')))
 
 
-def queued(team, groups):
+def queued(team, groups, only=None):
     """Join only through AgentQueue's own privacy and worktree checks. Never start or resume a list."""
     queue = getattr(team, 'queue', None)
     if not queue:
@@ -45,12 +45,19 @@ def queued(team, groups):
         raise No(503, 'The agent list is changing. Try again.')
     try:
         for pack in queue.lists:
-            if queue.hidden(pack):
+            app = pack['app']
+            if only and app != only[0]:
                 continue
-            group = groups.get(pack['app'])
+            hidden = queue.hidden(pack)
+            group = groups.get(app)
             for n, job in enumerate(pack['jobs'], 1):
+                if only and job.get('id') != only[1]:
+                    continue
+                if hidden:
+                    yield None, app, None, {'id': job.get('id')}
+                    continue
                 row = queue.current(pack, n, job, group) if group and job.get('id') else None
-                yield row, pack['app'], n, job.copy()
+                yield row, app, n, dict(job, list_key=pack.get('key'), number=n)
     finally:
         queue.gate.release()
 
@@ -79,7 +86,7 @@ class Board:
 
     def handle(self, phone, data):
         action = data.get('action')
-        if action not in ('list', 'read', 'review', 'stop', 'send') or set(data) != (
+        if action not in ('list', 'read', 'review', 'stop', 'check', 'send') or set(data) != (
                 {'action'} if action == 'list' else {'action', 'of', 'text'} if action == 'review' else {'action', 'of'}):
             raise No(400, 'Choose an agent on the list.')
         session = self.desk.s
@@ -109,13 +116,17 @@ class Board:
 
     def list(self, phone, team, stamp):
         groups = {g['app']: g for g in team.look(wait=.45, exhaustive=True)}
-        tasks, items, incomplete = {}, [], False
+        tasks, withheld, items, incomplete = {}, set(), [], False
         names, scrub = self.desk.agent_names, self.desk.agent_words
         for row, app, n, job in queued(team, groups):
-            if row:
-                tasks[app, row['id']] = job
-            elif job['state'] in ('done', 'joined', 'failed', 'limited', 'stopped', 'question', 'unknown', 'queued'):
-                state = {'question': 'waiting', 'joined': 'done'}.get(job['state'], job['state'])
+            identity = app, job.get('id')
+            if row and identity not in tasks:
+                tasks[identity] = job
+                continue
+            if job.get('id'):
+                withheld.add(identity)
+            if n:
+                state = {'question': 'waiting', 'joined': 'done', 'working': 'checking'}.get(job['state'], job['state'])
                 items.append(dict(app=names[app], name=scrub(f"{n}. {job['task']}"), state=state))
         previous = getattr(phone, 'targets', {})
         seen = {target[0]: key for key, target in previous.items()}
@@ -128,15 +139,15 @@ class Board:
             incomplete |= bool(group.get('partial'))
             counts = Counter(r['id'] for r in group['rows'])
             for row in group['rows']:
-                if team.digest_private(row):
+                if (app, row['id']) in withheld or team.digest_private(row):
                     continue
                 job = tasks.get((app, row['id']), {})
                 state = {NEEDS_YOU: 'waiting', WORKING: 'working', DONE: 'done'}.get(row['state'])
                 if state not in ('working', 'waiting'):
                     if row['status'] in ('failed', 'systemError', 'error') or job.get('state') == 'failed':
                         state = 'failed'
-                    elif job.get('state') == 'question':
-                        state = 'waiting'
+                    elif job:
+                        state = {'question': 'waiting', 'joined': 'done'}.get(job['state'], job['state'])
                 if not state:
                     continue
                 name = scrub(words.shown(row['title']))
@@ -147,7 +158,7 @@ class Board:
                         or row.get('_activity_unknown') or row.get('_stopping') or row['status'] in ('closed', 'not connected')):
                     continue
                 stop = self.stop_kind(team, row, job) if state == 'working' else ''
-                revision = fingerprint(stamp, binding(row), job.get('receipt'), job.get('turn'), state, stop)
+                revision = fingerprint(stamp, binding(row), job, state, stop)
                 key = seen.get(revision) or secrets.token_urlsafe(18)
                 targets[key] = revision, stamp, row, stop, job, time.monotonic()
                 item.update(of=key, stop=bool(stop and self.claim_key(row, stop) not in self.claims()))
@@ -200,13 +211,13 @@ class Board:
             return THERE, False
         shown = self.desk.agent_words(text)
         allowed = (verified and shown == text and len(text) <= 4000 and text.isprintable() and QUESTION.fullmatch(text)
-                   and not PERMISSION.search(text) and self.claim_key(row, '') not in self.claims())
+                   and not PERMISSION.search(text))
         return shown[:4000] or THERE, bool(allowed)
 
     def act(self, phone, team, stamp, data, gone):
         action, key = data['action'], data['of']
         now = time.monotonic()
-        if action == 'send':
+        if action in ('send', 'check'):
             card, phone.review = getattr(phone, 'review', None), None
             if not card or key != card[0] or now >= card[2]:
                 raise No(409, CHANGED)
@@ -214,7 +225,7 @@ class Board:
         else:
             phone.review = None
         target = getattr(phone, 'targets', {}).get(key)
-        if not target or target[1] != stamp or now - target[-1] >= 60:
+        if not target or target[1] != stamp or now - target[-1] >= 90:
             raise No(409, CHANGED)
         _, _, row, kind, job, _ = target
         app = row['app']
@@ -227,8 +238,14 @@ class Board:
             if cancelled():
                 raise No(409, CHANGED)
             fresh = team.still_open(row, unique=True)
-            if not fresh or binding(fresh) != binding(row) or cancelled():
+            if not fresh or binding(fresh) != binding(row) or team.digest_private(fresh) or cancelled():
                 raise No(409, CHANGED)
+            groups = {app: dict(ok=True, app=app, rows=[fresh])}
+            jobs = [task if match else None for match, _, _, task in queued(team, groups, (app, row['id']))]
+            if jobs != ([job] if job else []):
+                raise No(409, CHANGED)
+            if app == 'claude' and fresh.get('_stop_source'):
+                fresh['_in_project'] = True
             return fresh
 
         fresh = current()
@@ -237,37 +254,47 @@ class Board:
             if row['state'] != NEEDS_YOU and job.get('state') != 'question':
                 raise No(409, CHANGED)
             question, reply = self.question(team, fresh, job)
+            reply = reply and self.claim_key(row, '') not in self.claims()
             phone.reading = (key, question) if reply else None
             return dict(where, of=key, question=question, reply=reply)
         if action == 'review':
+            reading = getattr(phone, 'reading', None)
+            if not reading or reading[0] != key or self.claim_key(row, '') in self.claims():
+                raise No(409, CHANGED)
             question, reply = self.question(team, fresh, job)
-            if not reply or getattr(phone, 'reading', None) != (key, question):
+            if not reply or reading[1] != question:
                 raise No(409, CHANGED)
             text, stop = data['text'], ''
             if (not isinstance(text, str) or not text.strip() or not text.isprintable() or len(text) > 2000
-                    or self.desk.agent_words(text) != text or words.verdict(text) is True or PERMISSION.search(text)):
+                    or self.desk.agent_words(text) != text or self.desk.refuses(text) or PERMISSION.search(text)):
                 raise No(400, 'Only a plain answer, not a permission or private text. Check it on the PC.')
         elif action == 'stop':
             if not kind or self.stop_kind(team, fresh, job) != kind or self.claim_key(row, kind) in self.claims():
                 raise No(409, CHANGED)
             question, text, stop = '', STOP if kind == 'request' else 'Interrupt this running turn.', kind
-        if action != 'send':
+        if action in ('review', 'stop'):
             token = secrets.token_urlsafe(24)
             phone.review = token, key, now + 90, question, text, stop
             return dict(where, of=token, text=text, question=question, stop=bool(stop))
 
-        def recheck():
-            live = current()
+        def verify(live):
             if stop:
                 if self.stop_kind(team, live, job) != stop:
                     raise No(409, CHANGED)
-            elif self.question(team, live, job)[0] != question:
+            elif self.desk.refuses(text) or self.question(team, live, job) != (question, True):
                 raise No(409, CHANGED)
             return live
 
-        if not stop and self.question(team, fresh, job) != (question, True):
-            raise No(409, CHANGED)
+        def recheck():
+            return verify(current())
+
+        verify(fresh)
         claim = self.claim_key(row, stop)
+        if action == 'check':
+            if claim in self.claims():
+                raise No(409, CHANGED)
+            phone.review = card
+            return dict(current=True)
         with self.line.lock:
             used = self.claims()
             if claim in used or cancelled():

@@ -21,7 +21,9 @@ import java.security.GeneralSecurityException
 import javax.net.ssl.SSLException
 
 /** A list, a question and a literal review. No external intents, approvals or editable destination. */
-internal class AgentPage(private val host: MainActivity, private val scope: CoroutineScope) {
+internal class AgentPage(
+    private val host: MainActivity, private val scope: CoroutineScope, private var connection: Deferred<AgentLink>?
+) {
     private val dark = host.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private val ink = Color.parseColor(if (dark) "#F5F7F1" else "#151A10")
     private val quiet = Color.parseColor(if (dark) "#BCC5B5" else "#495343")
@@ -31,8 +33,6 @@ internal class AgentPage(private val host: MainActivity, private val scope: Coro
     private val prefs = AgentLink.prefs(host)
     private val page = host.findViewById<ScrollView>(R.id.agents_page)
     private val body = host.findViewById<LinearLayout>(R.id.agents_body)
-    private val local = host.findViewById<View>(R.id.page)
-    private val switch = host.findViewById<Button>(R.id.agents)
     private var link: AgentLink? = null
     private var task: Job? = null
     private var current = ""
@@ -44,12 +44,11 @@ internal class AgentPage(private val host: MainActivity, private val scope: Coro
 
     init {
         page.setBackgroundColor(Color.parseColor(if (dark) "#0B0D0A" else "#F7FAF3"))
-        switch.setOnClickListener { if (host.inFront) open() }
-        if (AgentLink.paired(host)) open()
     }
 
-    private fun open() {
-        local.visibility = View.GONE
+    fun open() {
+        host.findViewById<View>(R.id.page)?.visibility = View.GONE
+        if (Build.VERSION.SDK_INT < 33) host.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         page.visibility = View.VISIBLE
         if (AgentLink.paired(host)) home() else pair()
     }
@@ -57,8 +56,9 @@ internal class AgentPage(private val host: MainActivity, private val scope: Coro
     private fun local() {
         task?.cancel()
         page.visibility = View.GONE
-        local.visibility = View.VISIBLE
         body.removeAllViews()
+        if (Build.VERSION.SDK_INT < 33) host.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        host.localRequests()
     }
 
     private fun clear(screen: String) {
@@ -75,13 +75,16 @@ internal class AgentPage(private val host: MainActivity, private val scope: Coro
         body.addView(this, -1, -2)
     }
 
-    private fun button(title: String, primary: Boolean = false, action: () -> Unit) = Button(host).apply {
+    private fun pairOfButtons() = LinearLayout(host).also { body.addView(it, -1, -2) }
+
+    private fun button(title: String, primary: Boolean = false, row: LinearLayout = body, action: () -> Unit) = Button(host).apply {
         text = title; textSize = 17f; isAllCaps = false; minHeight = dp(60)
         filterTouchesWhenObscured = true
         setTextColor(if (primary) Color.parseColor("#151A10") else ink)
         backgroundTintList = android.content.res.ColorStateList.valueOf(if (primary) Color.parseColor("#C4FF50") else tint)
-        setOnClickListener { if (front && !sending && parent === body) action() }
-        body.addView(this, -1, -2)
+        setOnClickListener { if (front && !sending && isShown) action() }
+        if (row === body) body.addView(this, -1, -2)
+        else row.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
     }
 
     private fun field(hint: String, limit: Int, secret: Boolean = false): EditText {
@@ -125,7 +128,7 @@ internal class AgentPage(private val host: MainActivity, private val scope: Coro
                     if (e.status == 401) forget()
                     error(e.message ?: "Check the PC.")
                 }
-            } catch (_: SSLException) { if (isActive) error("Check the PC fingerprint before pairing again.") }
+            } catch (_: SSLException) { if (isActive) error("PC cannot be reached securely. Check the fingerprint on your PC.") }
             catch (_: IOException) { if (isActive) error("PC cannot be reached") }
             catch (_: GeneralSecurityException) { if (isActive) error("Pair this phone again in Connection settings.") }
             catch (_: JSONException) { if (isActive) error("Update TerpPilot on the PC.") }
@@ -167,7 +170,9 @@ internal class AgentPage(private val host: MainActivity, private val scope: Coro
     }
 
     private suspend fun fetch(action: String, of: String? = null, text: String? = null): JSONObject {
-        val pc = link ?: withContext(Dispatchers.IO) { AgentLink.load(host) }.also { link = it }
+        val pc = link ?: (connection?.await() ?: withContext(Dispatchers.IO) { AgentLink.load(host) }).also {
+            connection = null; link = it
+        }
         val response = withContext(Dispatchers.IO) { pc.crew(action, of, text) }
         prefs.edit().putLong("last", System.currentTimeMillis()).apply()
         return response
@@ -194,12 +199,13 @@ internal class AgentPage(private val host: MainActivity, private val scope: Coro
                     if (message.isNotBlank()) label(message)
                     if (result.optBoolean("partial")) label("Some agents couldn’t be checked.", 15, alert)
                     if (all.isEmpty()) label("Start a chat on your PC. Open agents will appear here.")
-                    if (stops.size > 1) button("Stop all · review ${stops.size} one by one") { stop(stops) }
                     for (row in all) {
                         val state = row.getString("state")
                         val name = "${row.getString("name")} · ${row.getString("app")}"
                         when {
-                            state == "waiting" && row.has("of") -> button("$name\nRead question") { read(row) }
+                            state == "waiting" && row.has("of") -> button("$name\nRead question") { read(row) }.apply {
+                                setTextColor(green)
+                            }
                             row.optBoolean("stop") -> button("$name\nWorking · Stop…") { stop(listOf(row)) }
                             else -> label("$name\n" + when (state) {
                                 "waiting" -> "Waiting for you at the PC"
@@ -208,9 +214,14 @@ internal class AgentPage(private val host: MainActivity, private val scope: Coro
                             }, 17, if (state == "failed") alert else ink)
                         }
                     }
-                    button("Connection settings") { settings() }
-                    button("On this phone") { local() }
-                    host.reportFullyDrawn()
+                    if (stops.size > 1) button("Stop all · review ${stops.size} one by one") { stop(stops) }
+                    val options = pairOfButtons()
+                    options.setPadding(0, dp(16), 0, 0)
+                    button("Connection settings", row = options) { settings() }
+                    button("On this phone", row = options) { local() }
+                    body.viewTreeObserver.registerFrameCommitCallback {
+                        if (front && current == "list") host.reportFullyDrawn()
+                    }
                     if (y > 0) page.post { if (current == "list") page.scrollTo(0, y) }
                 }
                 delay(3500)
@@ -248,8 +259,10 @@ internal class AgentPage(private val host: MainActivity, private val scope: Coro
         if (!stop) label(card.getString("question"), 17, quiet)
         label(card.getString("text"), 21)
         if (rest.isNotEmpty()) label("${rest.size} more to review after this one", 15, quiet)
-        button("Cancel") { home() }
-        val confirm = button(if (stop) "Request stop" else "Send reply", true) {
+        val actions = pairOfButtons()
+        actions.setPadding(0, dp(12), 0, 0)
+        button("Cancel", row = actions) { home() }
+        val confirm = button(if (stop) "Request stop" else "Send reply", true, actions) {
             sending = true
             run {
                 val result = fetch("send", card.getString("of"))
@@ -257,13 +270,18 @@ internal class AgentPage(private val host: MainActivity, private val scope: Coro
             }
         }
         confirm.isEnabled = false
-        confirm.postDelayed({ if (confirm.parent === body) confirm.isEnabled = true }, ViewConfiguration.getDoubleTapTimeout().toLong())
-        confirm.postDelayed({ if (confirm.parent === body && !sending) home("Review expired. Choose the agent again.") }, 90000)
+        confirm.postDelayed({ if (actions.parent === body) confirm.isEnabled = true }, ViewConfiguration.getDoubleTapTimeout().toLong())
+        run {
+            while (front && !sending && actions.parent === body) {
+                delay(4000)
+                fetch("check", card.getString("of"))
+            }
+        }
     }
 
     private fun forget() {
         AgentNotice.enable(host, false)
-        prefs.edit().clear().apply(); link = null
+        prefs.edit().clear().apply(); link = null; connection = null
     }
 
     private fun settings() {

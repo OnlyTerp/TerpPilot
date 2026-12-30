@@ -69,7 +69,7 @@ class Desk:
             gone.set()
         late.start()
         try:
-            what = (f'Let "{called(name)}" read agent questions, reply and request stops'
+            what = (f'Let the phone "{called(name)}" read agent questions, reply and request stops'
                     if agents else f'Let the phone "{called(name)}" give me orders')
             return s.wanted(what, f"It shows {str(number)[:3]}. Press Allow only if your own phone shows that number now", gone=gone, press=True) is True and not self.closed and not gone.is_set() and not self.locked()
         finally:
