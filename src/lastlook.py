@@ -90,7 +90,7 @@ def names(text):
     return {w for w in said if not (w in LONG and w[:3] + "#" in said)}
 
 
-DOING = tokens(re.sub(r"[^a-z]+", " ", VERBS)) | set("just him her me instead wait actually no not say saying want need".split())        # what is done to a thing does not say which thing
+DOING = (tokens(re.sub(r"[^a-z]+", " ", VERBS)) | set("called named made done moved just him her me instead wait actually no not say saying want need".split())) - set("list total sum label group filter link number mail count".split())        # what is done to a thing does not say which thing
 
 
 VAGUE = set("it that them usual well a an the after with by like go goes and something".split())
@@ -782,13 +782,13 @@ def open_(missing):
 def touched(pilot, wish, changes):
     """All that the steps and the changes of this job speak of."""
     return tokens(" ".join([*(json.dumps({k: str(v)[:4000] for k, v in s.items() if k != "ms"}, ensure_ascii=False) for s in pilot.steps), *(x for x in pilot.deeds if x), *(f"{t.get('name')} {t.get('place')}" for t in pilot.trail if isinstance(t, dict)),
-                            *(" ".join(map(str, c)) for _, c in changes), *(str(x) for x in (*(getattr(pilot, "came", None) or ()), *pilot.told))]))
+                            *(" ".join(map(str, c)) for _, c in changes), *map(str, getattr(pilot, "came", None) or ())]))
 
 
 def never_done(pilot, wish, part, changes):
-    """Is this a thing that he spoke of and that nothing in this job has to do with? Then it is surely missing, whatever anybody read."""
-    own = (tokens(part[0]) - SMALL - DOING) & (tokens(wish.said()) - SMALL - DOING)
-    return bool(own) and not own & touched(pilot, wish, changes)
+    """Is this a thing in his own words, and nothing in this job has to do with it? A name that only the reader brings up is no part of his job."""
+    own = tokens(part[0]) - SMALL - DOING
+    return bool(own) and own <= tokens(wish.said()) and not own & touched(pilot, wish, changes).union(*(names(p.what) for p in wish.keeps))
 
 
 QUIET = {"look", "scroll", "answer", "ask", "fail", "done", "window", "tab", "think", "more", "peek"}
@@ -901,6 +901,8 @@ def finish(pilot, wish, done, go_on):
     missing, unsure = [*owed, *broken], [x for x in no if not any(names(w) <= tokens(x[0]) for w, _, _ in (*owed, *broken))]
     yes = [x for x in parts if x[1]]
     if not missing and not unsure and not back:
+        if wish.rounds and done["status"] == "done" and yes:
+            return dict(out, say=sentence(yes), report=True)          # the last round speaks only of what it did itself
         if done["status"] in ("done", "answer") or not yes or len(yes) < len(parts) or not proven(pilot, state):
             return out                          # nothing speaks against it, so it ends with its own words
         return dict(out, status="done", say=sentence(yes), proof=["read back"], report=True)         # it could not tell, and here it stands

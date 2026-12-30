@@ -102,7 +102,7 @@ WORK = re.compile(r"(?i)\b(?:run|execute|terminal|shell|command(?: line)?s?|git|
 def cannot_here(ending, pilot):
     """For any order: it says that it cannot do some work with files, code or a program, and has not taken one step. It goes back once, with what this PC has for it."""
     say = str(ending.get("say") or "")
-    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or pilot.refused is not None or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
+    if ending["do"] not in ("fail", "ask", "answer") or pilot.steps or not CANNOT.search(say) or ONLY_HIS.search(say) or PERSON.search(say) or not WORK.search(say) or ASKS.match(pilot.goal):
         return ""
     part = (getattr(pilot.host, "addons", None) or {}).get("filework")
     if not part:

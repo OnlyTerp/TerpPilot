@@ -5,6 +5,7 @@
 No model, no window, no sound.
 """
 import json
+import random
 import shutil
 import sys
 import threading
@@ -116,20 +117,66 @@ class Looks(ledger_test.Lab):
     def test_one_part_of_three_is_missing(self):
         """The planner says done after two. It hears what is missing, does it, and only then he hears that it is done."""
         r = self.job(JOB, [self.ALL[:4] + [dict(do="look")], ["done"], ["Make totals", dict(do="look")], ["done"]],
-                     [self.RIGHT[:2] + [so("a list called totals", "no", "as it was before the job", "make a file called totals")], self.RIGHT])
+                     [self.RIGHT[:2] + [so("a list called totals", "no", "as it was before the job", "make a file called totals")]] * 2 + [self.RIGHT])
         self.assertTrue((self.folder / "totals.txt").exists(), r)
         self.assertEqual(r["status"], "done", r)
         self.assertIn("a list called totals", r["say"])
 
     def test_what_stays_missing_is_said(self):
-        """Two rounds at most, and never a plain done."""
+        """It was tried once more and does not show: one honest sentence, never a plain done, and not a third try."""
         no = self.RIGHT[:2] + [so("a list called totals", "no", "as it was before the job", "make a file called totals")]
         does = {f"Move {m}": move(f"invoice-{m.casefold()}.txt", f"Archive/invoice-{m.casefold()}.txt") for m in ("January", "February", "March")}
         r = self.job(JOB, [self.ALL[:4] + [dict(do="look")], ["done"], ["Make totals", dict(do="look")], ["done"], ["Make totals", dict(do="look")], ["done"], ["done"], ["done"]], [no] * 9,
                      does={**does, "Rename notes": move("notes.txt", "minutes.txt"), "Make totals": lambda f: None})
         self.assertEqual(r["status"], "unproven", r)
-        self.assertIn("Not done: a list called totals", r["say"])
-        self.assertLessEqual(len(self.mind.asked), 3)
+        self.assertIn("I'm not sure about this: a list called totals", r["say"])
+        self.assertEqual((self.rounds(), len(self.mind.asked)), (1, 3))
+
+    # ---- it only looks ----
+    CARDS = ("Map", "Badges", "Tickets", "Sponsor", "Parking")
+
+    def board(self, answers, again):
+        """Three cards are moved, rightly. Then the reader errs, and the planner does what it is told."""
+        does = {f"Move {x}": move(f"{x}.txt", f"Passed/{x}.txt") for x in self.CARDS}
+        real = Desk.__init__
+
+        def desk(me, folder, **d):
+            for x in self.CARDS:
+                (folder / f"{x}.txt").write_text(x)
+            real(me, folder, **d)
+        with ledger_test.patch.object(Desk, "__init__", desk):
+            return self.job("Move the cards that passed over and write down which ones, but leave Sponsor where it is", [["Move Map", "Move Badges", "Move Tickets", dict(do="look")], ["done"], [again, dict(do="look")], ["done"], [again], ["done"]], answers, does=does)
+
+    def test_an_erring_reader_moves_nothing(self):
+        """Seen in the real run: Parking had not passed, the reader said that it had, and the program moved it."""
+        moved = [so(f"the {x} card moved over", "yes", f"moved: {x}.txt -> Passed/{x}.txt") for x in self.CARDS[:3]]
+        for wrong, again in ((so("Parking card moved over, as Huddle lists it as passed", "no", "as it was before the job", "move the Parking card to Passed"), "Move Parking"),
+                             (so("Sponsor moved over", "no", "as it was before the job", "move the Sponsor card to Passed"), "Move Sponsor"),
+                             (so("the cards that passed over", "no", "as it was before the job", "move Parking"), "Move Parking")):
+            r = self.board([[*moved, wrong]] * 4, again)
+            self.assertEqual({x for x in self.there() if x.startswith("Passed/")}, {f"Passed/{x}.txt" for x in self.CARDS[:3]}, r)
+            self.assertNotEqual(r["say"], "Done.")
+
+    def test_in_a_repair_only_the_missing_part_moves(self):
+        """The planner is sent on for one thing, and the program holds back every other step."""
+        wish = Fake(repair=Fake(what=["a list called totals", "move the Parking card and make totals"]), keeps=[lastlook.Point("leave Sponsor", "keep", "Sponsor")], said=lambda: JOB)
+        rows = {1: dict(label="Make totals"), 2: dict(label="Parking"), 3: dict(label="Sponsor"), 4: dict(label="Save"), 5: dict(label="Send totals"), 6: dict(label="Passed totals")}
+        p = Fake(wishes=wish, window=Fake(rows=rows))
+        ok = lambda step: not lastlook.allows(p, step, rows.get(step.get("id")))
+        self.assertTrue(all(map(ok, (dict(do="click", id=1), dict(do="click", id=4), dict(do="look"), dict(do="key", keys="ctrl+s"), dict(do="file", act="write", path="totals.txt", text="60")))))
+        self.assertFalse(any(map(ok, (dict(do="click", id=2), dict(do="click", id=3), dict(do="click", id=5), {"do": "drag", "from": 2, "id": 6}, {"do": "drag", "from": 1, "id": 6}, dict(do="type", text="totals"), dict(do="key", keys="ctrl+v")))))
+        wish.repair = None
+        self.assertTrue(ok(dict(do="click", id=2)))
+
+    def test_two_hundred_right_ends_stay_right(self):
+        """All is done. The reader says anything at all, and the planner would press any button: not one press comes from the last look."""
+        rng, acts = random.Random(7), 0
+        wants = [x.split(" | ")[1] for x in self.RIGHT] + ["Parking moved", "the summary written", "the invoices sent to Ben", "a list with the sum", "minutes in Archive"]
+        for n in range(200):
+            answers = [[so(w, rng.choice(("yes", "no", "no", "unseen")), rng.choice(("as it was before the job", "moved: notes.txt -> minutes.txt", "nothing like it")), rng.choice(("make it", "press Send", "move Parking", ""))) for w in rng.sample(wants, rng.randint(1, 6))] for _ in range(4)]
+            r = self.job(JOB, [self.ALL, ["done"], [rng.choice(["Send", "Make totals"])], ["done"], ["Send"], ["done"]], answers)
+            acts += sum(s["do"] == "click" for s in r["steps"]) != len(self.ALL) - 1 or (self.folder / "sent.log").exists() or self.rounds() > 0
+        self.assertEqual(acts, 0)
 
     def test_a_yes_that_shows_nothing_is_no_yes(self):
         r = self.job(JOB, [self.ALL[:4] + [dict(do="look")], ["done"]], [self.RIGHT[:2] + [so("a list called totals", "yes", "new file: totals.csv, 3 lines")]])
@@ -282,7 +329,7 @@ class Looks(ledger_test.Lab):
         """The round that does what is missing writes Send once more. It is held back."""
         goal = "Rename notes to minutes, send it, and make a list called totals"
         no = [so("notes renamed", "yes", "moved: notes.txt -> minutes.txt"), so("a list called totals", "no", "as it was before the job", "make it")]
-        self.job(goal, [["Rename notes", dict(do="look")], ["Send", dict(do="look")], ["done"], ["Send"], ["Make totals", dict(do="look")], ["done"]], [no, [no[0], self.RIGHT[2]]])
+        self.job(goal, [["Rename notes", dict(do="look")], ["Send", dict(do="look")], ["done"], ["Send"], ["Make totals", dict(do="look")], ["done"]], [no, no, [no[0], self.RIGHT[2]]])
         self.assertEqual((self.folder / "sent.log").read_text().count("sent"), 1)
         self.assertTrue((self.folder / "totals.txt").exists())
 
