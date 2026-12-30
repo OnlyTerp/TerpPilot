@@ -6,7 +6,7 @@ import org.junit.Test
 
 class FlowchartRepeatTest {
     @Test fun repeatedStepsStayInOrderInOneAnswer() {
-        val request = "Sketch a flowchart showing Inspect then Repair and then Inspect"
+        val request = "Sketch a flowchart showing Inspect → Repair → Inspect"
         assertEquals(listOf(request), Reflexes.split(request))
         assertEquals(
             Move.Tell("[ Inspect ]\n  ↓\n[ Repair ]\n  ↓\n[ Inspect ]"),
@@ -16,7 +16,7 @@ class FlowchartRepeatTest {
 
     @Test fun tooManyStepsNeverProduceAPartialDraft() {
         val labels = (1..13).map { "Stage $it" }
-        val request = "Make a flowchart of " + labels.joinToString(" then ")
+        val request = "Make a flowchart of " + labels.joinToString(" -> ")
         assertNull(Reflexes.read(request, null, emptyList()))
     }
 }
