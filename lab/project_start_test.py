@@ -116,11 +116,14 @@ class Projects(unittest.TestCase):
         def ask(question, before=None):
             before()
             self.asked.append(question)
-            return answers.pop(0)
+            return dict(final=answers.pop(0))              # as brain.py gives it
         self.h.s = SimpleNamespace(limited=limited)
         self.h.brain = lambda kind, whose=None: SimpleNamespace(ask=ask)
+        self.h.forget = lambda owner, finished=False: None
         self.opened = []
-        self.h.desktop = SimpleNamespace(go=lambda url: self.opened.append(url) or SimpleNamespace(at=dict(window_id=7), url=url))
+        self.fronted = []
+        self.h.desktop = SimpleNamespace(windows=lambda age=0: [dict(window_id=7)], front_of=lambda row: self.fronted.append(row['window_id']),
+                                         go=lambda url: self.opened.append(url) or SimpleNamespace(at=dict(window_id=7), url=url))
         self.enterContext(patch.object(projectcheck, 'inspect', side_effect=lambda *a: projectcheck.Result(fault=faults.pop(0) if faults else '')))
         self.enterContext(patch.object(agents.parts, 'goes', return_value=goes))
         self.addCleanup(self.a.projects.close)
@@ -145,13 +148,14 @@ class Projects(unittest.TestCase):
         self.assertIn(str(self.home / 'Projects' / 'small-game'), self.h.asked[-1])
         self.assertIn('Nothing leaves', self.h.asked[-1])
         self.assertIn('Star catcher', self.got()[0])
+        self.assertEqual(self.fronted, [7])             # so that Space plays, and the next words are about it
         self.assertFalse(self.asked)
         self.a.serve(self.request('make me a small game'))
         self.assertTrue((self.home / 'Projects' / 'small-game-2' / 'index.html').is_file())
 
     def test_offered_game_does_not_go_to_a_connected_agent_but_an_own_idea_does(self):
         self.h.s = SimpleNamespace(limited=None)
-        self.h.desktop = SimpleNamespace(go=lambda url: SimpleNamespace(at=dict(window_id=7), url=url))
+        self.h.desktop = SimpleNamespace(windows=lambda age=0: [], go=lambda url: SimpleNamespace(at=dict(window_id=7), url=url))
         self.a.serve(self.request('make me a small game'))
         self.addCleanup(self.a.projects.close)
         self.assertFalse(self.writer.sent)

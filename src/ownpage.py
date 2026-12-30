@@ -5,8 +5,6 @@ One folder, one yes, no installs. A page that a model wrote is looked at in a th
 import re
 from pathlib import Path
 
-import pc
-
 READY = Path(__file__).with_name("starter")
 SMALL = re.compile(r"(?:(?:lets|please|can you|could you) )?(?:make|build|create|write)(?: me)? a (?:small|little|simple|tiny)(?: ready made)?(?: (?:godot|browser|web))? game(?: (?:in|for|with) (?:godot|my browser|the browser))?(?: please)?")
 OTHER = re.compile(r"\b(?:godot|unity|unreal|python|flask|fastapi|django|node|react|vite|next\.?js|vue|svelte|express|npm|typescript|c\+\+|c#|java|rust|server|api|script|discord|telegram|bot|database|roblox|android|ios|iphone|windows app|desktop app)\b", re.I)
@@ -38,6 +36,7 @@ def start(raw, godot=False):
 
 def page(answer):
     """The document in a model's answer, or trouble."""
+    import pc                                       # hello.py reads this module too, where no desktop is
     found = re.search(r"<!doctype html.*</html\s*>", answer or "", re.I | re.S)
     if not found or len(found[0]) > MOST or not re.search(r"<body\b", found[0], re.I):
         raise pc.Trouble("My model did not write a whole page. Nothing was changed. Say it once more, a little simpler.")

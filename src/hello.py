@@ -15,7 +15,6 @@ from urllib.parse import urlsplit
 import accounts
 import ownpage
 import parts
-import projectrun
 import rehearsal
 import reflex
 import silent
@@ -289,6 +288,7 @@ class Hello:
 
     def game(self):
         if self.engine is None:
+            import projectrun                   # it needs what only a desktop has
             self.engine = bool(projectrun.godot())
         return GODOT if self.engine and tongue.code == "en" else GAME
 

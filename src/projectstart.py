@@ -1,4 +1,5 @@
 """The first coding request and its local preview, bound to the same new folder."""
+import contextlib
 import os
 import re
 import threading
@@ -257,7 +258,11 @@ class Projects:
             if stopped():
                 raise pc.Declined('Stopped.')
         self.host.push(t='step', text=says)
-        answer = self.host.brain('fast', whose='projects').ask(question, before=check)
+        owner = object()                # a conversation of its own: the next page has nothing to do with this one
+        try:
+            answer = self.host.brain('fast', whose=owner).ask(question, before=check)['final']
+        finally:
+            self.host.forget(owner, finished=True)
         check()
         return ownpage.page(answer)
 
@@ -293,15 +298,22 @@ class Projects:
         return fault
 
     def open(self, preview):
-        import system
         window, url = preview.window, ''
         if not window:
             url = f'http://127.0.0.1:{preview.port}/'
             window = self.frame(url) or self.tab(preview, url)
             self.front = window
-        native.u.IsWindow(window) and system.lift(window)
+        self.forward(window)
         if loop := self.host.addons.get('playtest'):
             preview.handoff(loop, window, url)
+
+    def forward(self, window):
+        """He asked for it to be started, so it is what he works in now: Space plays, and "make it faster" is about it."""
+        from pilot import Stop
+        desktop = self.host.desktop
+        if row := next((x for x in desktop.windows(age=0) if x['window_id'] == window), None):
+            with contextlib.suppress(RuntimeError, Stop):          # Windows kept another one in front: it is there all the same
+                desktop.front_of(row)
 
     def frame(self, url):
         """A window of its own for his page. In his browser each change would leave a dead tab, one that was never opened shows its welcome instead,
