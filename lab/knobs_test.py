@@ -427,6 +427,43 @@ def stopped_custom():
 stopped_custom()
 
 
+def qt_bar():
+    """The menu bar gives Invoke even for a submenu. A neighbouring command must never be tried to see what it does."""
+    for case in ("choose", "stop", "command", "duplicate", "other thread", "renamed", "not a menu"):
+        hits, keys, clock = [], [], Fake(now=0.)
+        clock.perf_counter = lambda: clock.now
+        clock.sleep = lambda n: setattr(clock, "now", clock.now + n)
+        api = Fake(IsWindowEnabled=lambda h: True, IsWindowVisible=lambda h: not keys,
+                   GetWindowThreadProcessId=lambda h, _: 2 if h == 2 and case == "other thread" else 1,
+                   PostMessageW=lambda h, *a: keys.append(h))
+        kind = lambda h: "Qt5QWindowIcon" if h == 1 else "Qt5QWindowPopupDropShadowSaveBits"
+        root = Fake(CurrentName="Tools Alt+s" if case != "renamed" else "Help Alt+h", CurrentIsEnabled=True)
+        item = Fake(CurrentName="Preferences Ctrl+P", CurrentIsEnabled=True)
+        legacy = Fake(CurrentDefaultAction="Press" if case == "command" else "ShowMenu")
+        client = Fake(ElementFromHandle=lambda h: Fake(CurrentControlType=50003 if case == "not a menu" else knobs.MENU))
+        w = Fake(at=dict(window_id=1, pid=1), rows={1: dict(role="MenuItem", label="Tools Alt+s")})
+        if case == "duplicate":
+            w.rows[2] = dict(role="MenuItem", label="Tools Alt+t")
+
+        def stop():
+            if hits and case == "stop":
+                raise ValueError("stopped")
+
+        with patch.multiple(knobs, time=clock, u=api, native=Fake(kind=kind),
+                            tops=lambda pid: [1, 2] if hits and not keys else [1], java=lambda h: None,
+                            bar=lambda *a: None, element=lambda *a: root, elements=lambda *a: [item],
+                            opener=lambda el: None, pattern=lambda *a: legacy, ticked=lambda *a: False,
+                            uia=lambda: (client, Fake(IUIAutomationLegacyIAccessiblePattern=object)),
+                            invoke=lambda el: hits.append(el.CurrentName)):
+            err = why(lambda: knobs.menu(w, ["Tools", "Preferences"], check=stop))
+        want = ["Tools Alt+s", "Preferences Ctrl+P"] if case == "choose" else ["Tools Alt+s"] if case in ("stop", "other thread", "not a menu") else []
+        check("Qt menu: " + case, hits == want and keys == ([2] if case == "stop" else []) and
+              (case != "stop" or err == "stopped"), (hits, keys, err))
+
+
+qt_bar()
+
+
 # ---- lists and pages that scroll
 class Part:
     CurrentVerticalViewSize, at, due = 10, 20.0, None
