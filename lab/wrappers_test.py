@@ -47,6 +47,12 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     def made():
         return {p.name: p.read_bytes() for p in gen.glob("*.py")}
 
+    def complete(file):
+        """Its last lines are there and Python can read it. The order of the names in it differs each time."""
+        text = file.read_text("mbcs")
+        compile(text, file.name, "exec")
+        return "\n__all__ = [" in text and len(text) > 500
+
     failed, spoilt, left = [], 0, 0
     for n in range(ROUNDS):
         shutil.rmtree(gen, ignore_errors=True)
@@ -66,7 +72,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             whole = good[name]
             (gen / name).write_bytes(whole[:whole.index(b"__all__")] if cut is None else whole[:int(len(whole) * cut)])
             failed = ends([start(NEW, time.time() + 1) for _ in range(6)])
-            check(f"{what} from before is made anew", not failed and len((gen / name).read_bytes()) == len(whole), f"{failed} {len((gen / name).read_bytes())} of {len(whole)}")
+            check(f"{what} from before is made anew", not failed and complete(gen / name), str(failed))
         when = {p.name: p.stat().st_mtime_ns for p in gen.glob("*.py")}
         check("what is whole is not written again", not ends([start(NEW)]) and when == {p.name: p.stat().st_mtime_ns for p in gen.glob("*.py")})
 

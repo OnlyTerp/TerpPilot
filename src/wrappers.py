@@ -50,8 +50,6 @@ def whole(name):
     if hasattr(module, "__all__"):          # its last lines
         return module
     del sys.modules[module.__name__]
-    with contextlib.suppress(OSError):
-        os.remove(module.__file__)
     return None
 
 
@@ -66,7 +64,7 @@ def moved(new, to):
                 time.sleep(.05)
 
 
-def make(dll, tidy):
+def make(name, dll, tidy):
     import comtypes.client
     import comtypes.gen
     to, path = Path(comtypes.client.gen_dir), comtypes.gen.__path__
@@ -75,6 +73,8 @@ def make(dll, tidy):
             shutil.rmtree(old, ignore_errors=True)
     new = to / f"new-{os.getpid()}"
     new.mkdir(exist_ok=True)
+    with contextlib.suppress(OSError):
+        os.remove(to / f"{name}.py")            # one that was cut off between two lines can be read, and would be taken for a good one
     comtypes.gen.__path__, comtypes.client.gen_dir = [str(new), *path], str(new)
     try:
         module = comtypes.client.GetModule(dll)
@@ -86,13 +86,23 @@ def make(dll, tidy):
         importlib.invalidate_caches()
 
 
+def there():
+    """All of them as they lie there, or None."""
+    import comtypes.client
+    if not getattr(comtypes.client, "gen_dir", None):           # nothing is written then, only kept in memory
+        return {name: comtypes.client.GetModule(dll) for name, dll in NEEDED.items()}
+    importlib.invalidate_caches()
+    found = {name: whole(name) for name in NEEDED}
+    return found if all(found.values()) else None
+
+
 def ready():
-    """All of them, made if need be."""
+    """All of them, made if need be. Where they lie there whole, as at nearly every start, nobody waits for anybody."""
+    first = Path(importlib.util.find_spec("comtypes").origin).parent / "gen" / "__init__.py"           # importing comtypes.client makes it, and that is for one program alone as well
+    if first.exists() and (found := there()):
+        return found
     with alone() as mine:
-        import comtypes.client          # in here, because the first time this makes the folder
-        if not comtypes.client.gen_dir:         # it only keeps them in memory
-            return {name: comtypes.client.GetModule(dll) for name, dll in NEEDED.items()}
-        return {name: whole(name) or make(dll, mine) for name, dll in NEEDED.items()}
+        return there() or {name: whole(name) or make(name, dll, mine) for name, dll in NEEDED.items()}
 
 
 if __name__ == "__main__":
