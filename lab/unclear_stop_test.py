@@ -75,6 +75,8 @@ s = busy(); says(s, "No, wait."); says(s, "No.", .8); s.ears.talking = True; tim
 s = busy(); says(s, "No, wait."); says(s, "No!", .1); check("a second no before he can have heard the question: it stops", s.terppilot.halted, s.told)
 s = busy(); says(s, "No, wait."); time.sleep(.8); s.pause_doubt("No", time.perf_counter(), preview=True); time.sleep(2); check("\"No\" as a tentative piece neither stops nor lets go", held(s) and not s.terppilot.halted, s.told); s.stop()
 s = busy(); at = time.perf_counter(); s.alone, s.usual, s.voice.times = True, [], Fake(between=lambda *a: ""); s.under = Fake(covers=lambda *a: True, too_new=lambda t: False, nobody=lambda t: False, echo=Fake(there=True)); s.over_its_voice("Stop.", at, at + .1); s.under.covers = lambda *a: False; says(s, "No.", .8); check("a stop over its own voice, then a no in the silence: that no is heard", held(s) and not s.terppilot.halted and goes_on(s), s.told); s.stop()
+s = busy(); at = time.perf_counter(); s.alone, s.usual, s.voice.times = True, [], Fake(between=lambda *a: ""); s.under = Fake(covers=lambda *a: True, too_new=lambda t: False, nobody=lambda t: False, echo=Fake(there=True)); s.over_its_voice("Stop.", at, at + .1)
+check("a stop over its own voice: it holds and asks", held(s) and not s.terppilot.halted, s.told); s.over_its_voice("Stop.", at, at + .1); check("  the same one written down twice is still one", not s.terppilot.halted); s.over_its_voice("Stop!", at + 1, at + 1.2); check("  said again, over the question itself: it stops", s.terppilot.halted, s.told)
 s = busy(); says(s, "No, wait."); says(s, "Yes.", .8); check("\"Yes.\": it stops", s.terppilot.halted, s.told)
 s = busy(); says(s, "No, wait."); time.sleep(6.6); check("no answer: it stops", s.terppilot.halted, s.told)
 

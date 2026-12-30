@@ -1910,6 +1910,10 @@ class Session:
         if yes and p and p.get("put") is None:  # it is still being read to him, and before its end no yes counts
             return False
         doubted = self._stop_doubt
+        if doubted and began > doubted["until"] and (words.is_stop(text) or words.named_stop(text)):       # twice in six seconds, and not among its own words: that is he
+            self._stop_doubt = None
+            self.stop(revision=(self.speech_cut, self.transcript_revision))
+            return True
         waits = p or choosing or self.address_doubt or doubted or words.offers(self.saying) or self.mode
         if stop:
             waits = waits or self.timers and self.timers.ringing or self.doubt_stop(text, began, ended)
