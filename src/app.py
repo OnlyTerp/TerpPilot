@@ -1836,9 +1836,11 @@ class Session:
             return False
         return self.under.nobody(began) or self.under.too_new(began) and (words.verdict(text) is True or words.within(text, self.saying))
 
-    def repeats(self, text, began):
-        """Is that its own sentence after all, out of the track that beside.py cleaned, or right behind it? By the whole sentence: of one that he broke off, `saying` has only the part he is thought to have heard."""
-        return (self.under.covers(began) or self.under.covers(began - 1.5)) and not words.quiets(text) and words.verdict(text) is None and not words.not_own(text, self.full_line)
+    def repeats(self, text, began, ended):
+        """Is that its own sentence after all, out of the track that beside.py cleaned, or right behind it? By the whole sentence: of one that he broke off, `saying` has only the part he is thought to have heard.
+        "Open the first file" behind "The first bed has tomatoes" is his: nothing of its own sounded then, or he has headphones on, or it is far louder than a rest could be."""
+        times = getattr(self.voice, "times", None)
+        return (not times or bool(times.between(began, ended))) and self.under.echo.there is not False and not self.under.surely(began) and (self.under.covers(began) or self.under.covers(began - 1.5)) and not words.quiets(text) and words.verdict(text) is None and not words.not_own(text, self.full_line)
 
     def over_its_voice(self, text, began, ended):
         """A yes, a no, a stop or a goodbye that came while its own voice talked. None: it is his, and the usual rules hold. False: its own words. True: taken care of here.
@@ -2896,7 +2898,7 @@ class Session:
             if not self.rung(text, began):
                 self.counts(text, began)
             return True
-        if self.repeats(text, began):
+        if self.repeats(text, began, ended):
             self.log("beside", own=True)
             return
         over = False
@@ -2992,7 +2994,7 @@ class Session:
             return self.log("far", text=kept)           # somebody at the other end of the room, or a television. A yes from there counts even less
         if not asked:
             self.moved = time.time()                    # he dictates. Else what comes of his words counts, in work() and on_voice()
-        if self.mode != "hold" and (not self.far() or words.has_order(text)):       # an order from over there: that is where he is now
+        if self.mode != "hold" and (not self.far() or words.has_order(text)) and not (self.near and self.under.covers(began)):       # an order from over there: that is where he is now. How loud he is on the second track is only worked out
             self.near = (self.near + self.ears.level) / 2 if self.near else self.ears.level
         talked = self.speaking or self.cut > began
         if self.alone and (opening := addressed.salutation(earlier)):

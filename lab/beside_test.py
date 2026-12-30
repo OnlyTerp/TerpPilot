@@ -155,10 +155,13 @@ s = session()
 s.under.nobody = lambda t: True
 check("what was left of its own voice is nobody's words", s.its_own("Okay.", 1.0))
 
-s = session(full_line="OMP in the main window says: Here is what I found. There is more.")
-s.under.covers = lambda t: t < 5
-check("its own sentence is not his, also when he broke it off", s.repeats("MP and the main window says", 1.0) and s.repeats("Here is what I", 6.0))
-check("  his own words are, and a stop always is", not s.repeats("Will it rain in Chicago tomorrow?", 1.0) and not s.repeats("Stop.", 1.0) and not s.repeats("MP and the main window says", 9.0))
+s = session(full_line="OMP in the main window says: Here is what I found. There is more.", voice=types.SimpleNamespace(times=types.SimpleNamespace(between=lambda a, b: "what i found" if a < 50 else "")))
+s.under.covers, s.under.echo, s.under.surely = lambda t: t < 5 or t > 50, types.SimpleNamespace(there=True), lambda t: t == 2.0
+check("its own sentence is not his, also when he broke it off", s.repeats("MP and the main window says", 1.0, 1.9) and s.repeats("Here is what I", 6.0, 6.9))
+check("  his own words are, and a stop always is", not s.repeats("Will it rain in Chicago tomorrow?", 1.0, 1.9) and not s.repeats("Stop.", 1.0, 1.9) and not s.repeats("MP and the main window says", 9.0, 9.9))
+check("  and so is what sounds like it but is far louder, or came when it had been quiet for a while", not s.repeats("Here is what I need", 2.0, 2.9) and not s.repeats("Here is what I need", 60.0, 60.9))
+s.under.echo.there = False
+check("  or with headphones on", not s.repeats("Here is what I need", 1.0, 1.9))
 
 import speech  # noqa: E402
 import struct  # noqa: E402

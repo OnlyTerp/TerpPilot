@@ -23,6 +23,7 @@ SHAPE = np.sqrt(np.hanning(WIN + 1)[:-1]).astype(np.float32)
 BANDS = np.unique(np.round(np.geomspace(4, 224, 19)).astype(int))       # 125 Hz to 7 kHz
 LOUDER, RUN = 6.0, 4    # dB over all that could be left of its own voice, for so many frames of 32 ms with a voice in them: 1 in 100 of its own sentences got there, and of his 88
 FRESH = 9.0             # as long as it does not know the room yet
+HIS = 20.0              # and so far over it even a yes is his. Of its own voice there were 14 in 32 hours, the loudest at 14.6; of his 2 in 3 are over it
 SAME, SURELY = 10.0, 14.0      # see alike(): of 6000 looks at two people 60 get over the first and 1 over the second
 BEFORE = 6400           # so much from before he was noticed goes along: a soft first sound
 AFTER = .6              # seconds after its last sound in which it still rings in the room
@@ -172,6 +173,7 @@ class Beside:
         self.echo, self.rest, self.pairs = Echo(), Rest(), queue.Queue()
         self.on = False                         # do the ears get their sound from here
         self.sure = 0.0                         # by how much it was somebody else, the last time
+        self.came = -99.0                       # and when that one began
         self.thread = None
         self.done = 0.0                         # up to there the ears have had it, from here or before its voice began: that is not looked at twice
         self.born = 0.0                         # when it heard its own voice for the first time
@@ -195,6 +197,10 @@ class Beside:
     def covers(self, began, ended=None):
         """Was that phrase heard here, and so with its beginning? With ended: any part of it."""
         return any(a - .1 <= (began if ended is None else max(began, ended)) and began <= b + .1 for a, b in list(self.spans))
+
+    def surely(self, began):
+        """Is it this very phrase that was noticed, and far louder than all that could be left of its own voice? Then it is his, whatever he says."""
+        return self.sure >= HIS and abs(self.came - began) < .5
 
     def nobody(self, began):
         """Did its own voice come out of a loudspeaker when that began, with nobody beside it? Then the words are what was left of it. False as well if that cannot be told."""
@@ -271,8 +277,10 @@ class Beside:
                 self.given = len(self.mic) - since
                 level = float(np.sqrt(np.mean(sound[voice[k][0]:voice[k + RUN - 1][0] + WIN] ** 2))) + 1e-6
                 self.gain = min(30.0, self.ratio or max(1.0, (self.near() or .05) / level))
+                at = self.end - (len(self.mic) - voice[k][0]) / RATE
                 self.spans.append((self.end - (len(self.mic) - since) / RATE, self.end + 60))
-                self.found(self.end - (len(self.mic) - voice[k][0]) / RATE)
+                self.came = at
+                self.found(at)
                 self.give(True)
                 return
 
