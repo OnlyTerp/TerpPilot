@@ -22,7 +22,7 @@ import points
 Line = collections.namedtuple("Line", "kind words at", defaults=(None,))        # kind: ("point", how deep, numbered), ("heading", level), ("more",) for a second line within a point, ("text",)
 MARK = re.compile(r"^\s*(?:[-*+\u2022\u25e6\u25aa\u25cf\u25cb\u25a0]|\d{1,3}[.)]|[a-z][.)])(?:\s+|$)")
 MOST = 400                                      # more lines than this take too long to look at one by one
-LEVEL = 30173                                   # UI Automation: the level of a heading
+LEVEL, ROLE = 30173, 30101                      # UI Automation: the level of a heading, and what the page calls a thing
 flat = lambda t: " ".join(re.sub("[\u200b\ufeff\ufffc]", "", str(t or "")).split())
 bare = lambda t: flat(MARK.sub("", flat(t)))
 CHANGE = "nothing was changed: "
@@ -38,7 +38,7 @@ def drawn(page, box):
     from page import client
     try:
         a, el = client(), box["el"]
-        if el.FindFirst(4, a.CreatePropertyCondition(30003, 50007)):
+        if el.FindFirst(4, a.CreateOrCondition(a.CreatePropertyCondition(30003, 50007), a.CreatePropertyCondition(ROLE, "heading"))):
             return True
         return bool(el.FindFirst(4, a.CreateNotCondition(a.CreateOrCondition(a.CreatePropertyCondition(LEVEL, 80050), a.CreatePropertyCondition(LEVEL, 0)))))
     except (COMError, ValueError, AttributeError):
@@ -56,6 +56,8 @@ def kind(a, part, box):
             deep, point = deep + 1, point or e
         elif not point and 80051 <= (level := e.GetCurrentPropertyValue(LEVEL) or 0) <= 80059:
             return ("heading", level - 80050), None
+        elif not point and e.GetCurrentPropertyValue(ROLE) == "heading":
+            return ("heading", 0), None             # Firefox does not say which
         e = up(e)
     return (("point", deep) if point else ("text",)), point
 
@@ -92,6 +94,8 @@ def read(page, box):
                 part = part.FindText(words, True, False) or part            # from behind: "1. 1" is the second one
             if point and out and out[-1].kind == ("text",) and MARK.fullmatch(out[-1].words + " "):
                 out.pop()                       # an editor that keeps the marks in elements of their own: "1." and then the words
+            if what == ("more",) and flat(said) and out and not out[-1].words and out[-1].kind[0] == "point":
+                what = out.pop().kind           # the mark, and then the words in a paragraph of their own
             if flat(said) or what != ("more",):
                 out.append(Line(what, bare(said) if mark else flat(said), part))
             last = point or None
@@ -262,7 +266,7 @@ def mend(page, box, value):
             part.Select()
             time.sleep(.04)
             its = box["el"].GetCurrentPattern(10014).QueryInterface(page_.U.IUIAutomationTextPattern).GetSelection()
-            if its.Length == 1 and flat((it := its.GetElement(0)).GetText(-1)) == said and (said or it.CompareEndpoints(0, part, 0) == 0 or near(it, part)):
+            if its.Length == 1 and bare((it := its.GetElement(0)).GetText(-1)) == bare(said) and (said or it.CompareEndpoints(0, part, 0) == 0 or near(it, part)):
                 return here()
         raise undone("the browser did not mark the line that has to change")
 

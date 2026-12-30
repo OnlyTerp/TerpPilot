@@ -46,7 +46,7 @@ await go('ql',async()=>{const Q=(await import('https://esm.sh/quill@2')).default
 await go('lx',async()=>{const v='@0.21.0',d='?deps=lexical'+v;const L=await import('https://esm.sh/lexical'+v),R=await import('https://esm.sh/@lexical/rich-text'+v+d),I=await import('https://esm.sh/@lexical/list'+v+d),G=await import('https://esm.sh/@lexical/html'+v+d),Y=await import('https://esm.sh/@lexical/history'+v+d);
  const e=L.createEditor({nodes:[R.HeadingNode,I.ListNode,I.ListItemNode],onError:x=>err.textContent+=x});e.setRootElement(lx);R.registerRichText(e);I.registerList&&I.registerList(e);Y.registerHistory(e,Y.createEmptyHistoryState(),300);e.update(()=>{const n=G.$generateNodesFromDOM(e,new DOMParser().parseFromString(T,'text/html'));L.$getRoot().clear().append(...n)})});
 document.title='Ready'</script>"""
-SHAPE = "(b=>JSON.stringify([...b.querySelectorAll('h1,h2,h3,li,p,div')].filter(e=>e.tagName=='LI'||!e.querySelector('p,div,ul,ol')&&!e.closest('li')).map(e=>[e.tagName=='DIV'||e.closest('li')&&e.tagName=='P'?e.closest('li')?'LI':'P':e.tagName,[...e.childNodes].filter(n=>!['UL','OL'].includes(n.nodeName)).map(n=>n.textContent).join('').trim()]).filter(x=>x[1]&&x[1]!='\\u2022')))"
+SHAPE = "(b=>JSON.stringify([...b.querySelectorAll('h1,h2,h3,li,p,div')].filter(e=>e.tagName=='LI'||!e.closest('li')&&(!e.querySelector('p,div,ul,ol')||[...e.childNodes].some(n=>n.nodeType==3&&n.data.trim()))).map(e=>[e.tagName=='DIV'||e.closest('li')&&e.tagName=='P'?e.closest('li')?'LI':'P':e.tagName,[...e.childNodes].filter(n=>!['UL','OL'].includes(n.nodeName)).map(n=>n.textContent).join('').trim()]).filter(x=>x[1]&&x[1]!='\\u2022')))"
 
 
 def boxes(real):
