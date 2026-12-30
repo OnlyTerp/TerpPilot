@@ -566,12 +566,22 @@ class Checklist:
         return [f"put {name} back as it was" for name in sorted(self.blocked)] + [
             x for x, start in self.wants.items() if not any((i >= start or x in self.held) and self.covers(x, e) for i, e in checked)]
 
+    def same(self):
+        """The results that his correction leaves as they are: "leave the sitemap as it is" about one that is not written yet."""
+        files = {x.partition(" ")[2].casefold(): x.partition(" ")[2] for x in self.wants if x.startswith("write ")}
+        out = []
+        for clause in CUT.split(self.changed):
+            if re.search(r"(?i)\b(?:leave|keep|stays?|same|unchanged|untouched|alone)\b", clause):
+                words = set(re.findall(r"[^\W_]+", clause.casefold()))
+                out += [name for low, name in files.items() if low in clause.casefold() or words & set(re.findall(r"[^\W\d_]{4,}", low.rpartition(".")[0]))]
+        return list(dict.fromkeys(out))
+
     def told(self):
         if not self.changed:
             return ""
         return ("\nHis latest correction takes precedence: " + json.dumps(self.changed, ensure_ascii=False) +
                 ". Keep checked work that still fits; do not start over. Do not recreate anything he took back." +
-                (" What it leaves as it is counts as he ordered it before: if that is still to be made, make it that way." if self.wants and re.search(r"(?i)\b(?:leave|leaves|keep|stays?|rest|same|everything else|other)\b", self.changed) else "") +
+                (f" \"As it is\" means as he ordered it first for {' and '.join(same)}: not to leave it out. Write it too if this job has not written it yet." if (same := self.same()) else "") +
                 "\nCurrent results wanted (use his correction for the details): " + json.dumps(list(self.wants), ensure_ascii=False) +
                 ("\nAlready taken back: " + json.dumps(sorted(self.withdrawn - self.blocked)) if self.withdrawn - self.blocked else ""))
 

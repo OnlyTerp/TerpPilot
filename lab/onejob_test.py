@@ -116,6 +116,12 @@ class Words(unittest.TestCase):
         for said in ("No, leave it as a draft", "Hold on, not yet", "Take Ana off, send it to Ben", "Actually, use offer.pdf", "Not report.pdf, offer.pdf", "Open the report", "hmm"):
             self.assertFalse(onejob.surely_new(said, goal), said)
 
+    def test_what_a_correction_leaves_as_it_is_still_has_to_be_made(self):
+        plan = onejob.Checklist("In Documents/Web, write footer.md with the links and sitemap_stub.txt with one url per line.")
+        plan.revise("Only take links that do not start with Shop, and leave the sitemap as it is", SimpleNamespace(more=0, did=[]), lambda name: True)
+        self.assertIn("write sitemap_stub.txt", plan.wants)
+        self.assertEqual(plan.same(), ["sitemap_stub.txt"])
+
     def test_a_draft_that_is_to_go_out_after_all(self):
         import mailweb
         for goal, held in (("Write him a short reply in drafts, don't send it, I'll look first. Scratch the lunch draft, reply that Thursday works and send it.", False), ("Send it, no wait, don't send it", True),
