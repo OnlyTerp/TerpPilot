@@ -2,6 +2,7 @@
 
     python lab/tradinghours_test.py [TREE]        TREE: another copy of the program, to see it fail there
 """
+import contextlib
 import datetime as dt
 import sys
 from pathlib import Path
@@ -61,7 +62,7 @@ def prompt(said):
     rig.L.brain = Mind([dict(do="answer", say="Fine.")])
     desk = Fake(describe=lambda w: "", current=lambda: window, windows=lambda: [], rolling=lambda: False, has=lambda n: False, titled=lambda n: None, running=lambda n: None, elsewhere=lambda *a: None, seen={}, usual=lambda *a: None, view=lambda *a: window)
     r = rig.L.run(said, window, 4, desk, [])
-    check(f"one question, one answer: {said}", len(heard) == 1 and r["say"] == "Fine.", r)
+    check(f"one question: {said}", len(heard) == 1, r)
     return heard[0]
 
 
@@ -88,8 +89,10 @@ def thinker(question):
     """What whoever thinks is asked about it."""
     heard, window = [], Fake(at=dict(window_id=7), describe=lambda: "Shopping ideas")
     s = app.Session.__new__(app.Session)
-    s.__dict__.update(terppilot=Fake(window=window, halted=False, gone=lambda: False), desktop=None, host=Fake(), memory=Fake(general=lambda *a: []), voice=Fake(flow=lambda: str), mode="", pictures=0, draws=lambda q: False)
-    s.thought(Fake(ask=lambda text, *a, **k: heard.append(text) or dict(final="Fine."), drop=lambda: None, sees=True), question, [], "window")
+    s.__dict__.update(terppilot=pilot.TerpPilot(None, None, lambda *a, **k: False), desktop=None, host=Fake(), memory=Fake(general=lambda *a: []), voice=Fake(flow=lambda: str), mode="", pictures=0, draws=lambda q: False)
+    s.terppilot.window = window
+    with contextlib.suppress(app.NoSearch):     # there is nothing to answer from
+        s.thought(Fake(ask=lambda text, *a, **k: heard.append(text) or dict(final="Fine."), drop=lambda: None, sees=True), question, [], "window")
     return heard[0]
 
 

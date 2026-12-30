@@ -91,6 +91,7 @@ import line
 import market
 import meter
 import native
+import nowfacts
 import extras
 import turnon
 import offline
@@ -436,6 +437,10 @@ class NoSearch(brains.Down):
     """A requested lookup must not turn into a guess or a request to another provider."""
 
 
+class NoSource(NoSearch):
+    """The page that came up does not say it, and it changes too often to be told from memory."""
+
+
 class NoWebTool(NoSearch):
     """No search tool configured at the start, not a refusal or a failed lookup."""
 
@@ -473,8 +478,9 @@ def market_query(goal):
 def public_query(goal):
     """What to search for, for any other question about how things are in the world: his own words, when nothing in them is about him, his window or something said before."""
     said = re.sub(r"(?i)^\W*(?:(?:hey|ok|okay|so|please)\W+)*(?:(?:can|could|will|would) you )?(?:please )?(?:(?:tell me|find out|check|look up|do you know) )?", "", words.shown(goal).strip())
+    kind = nowfacts.kind(said)                    # "is the bank open now" asks for the hours of a place, and "is it raining" is about no thing of his. Anywhere else "open" is an order and "it" is what he sees
     if (privacy.secret(said) or not 3 <= len(said.split()) <= 20 or re.search(r"[\"\u201c\u201d@\\\n]|\w[.!?]\s+\w", said)
-            or re.search(r"(?i)\b(?:my|mine|our|his|her|their|your|me|you|i|we|us|he|she|they|him|them|it|this|that|these|those|here|there|private|pin|code|password|then|send|write|tell|open|click|file|mail|email|message|window|tab|page|document)\b", said)
+            or re.search(r"(?i)\b(?:my|mine|our|his|her|their|your|me|you|i|we|us|he|she|they|him|them|this|that|these|those|here|there|private|pin|code|password|then|send|write|tell|click|file|mail|email|message|window|tab|page|document)\b", said) or kind != "open" and re.search(r"(?i)\bopen\b", said) or kind != "weather" and re.search(r"(?i)\bit\b", said)
             or not re.match(r"(?i)\W*(?:who|what|when|where|which|how|is|are|did|does|do|was|were|will|has|have|can)\b", said)):
         return None
     return said.rstrip(" ?.!")
@@ -6765,7 +6771,12 @@ class Session:
                             with self.lane:
                                 self.terppilot.live_task = live
                         context = [] if r.pop("question_only", False) else talk
-                        r = self.drawn(goal, dict(r, say=self.think(goal, context, r.get("needs")), status="answer"))
+                        needs = r.get("needs")
+                        try:
+                            said = self.think(goal, context, needs)
+                        except NoSource:        # neither the window nor the talk has it: somebody looks
+                            said = self.think(goal, context, "web")
+                        r = self.drawn(goal, dict(r, say=said, status="answer"))
                     except (NoPicture, NoSearch) as e:
                         r = dict(r, status="fail", say=str(e))
                         if (isinstance(e, NoWebTool) and getattr(e, "first", False) and not r.get("steps") and not live.switched and not self.terppilot.guest
@@ -6786,8 +6797,9 @@ class Session:
                                 else:
                                     r = dict(r, status="unverified", say="I opened the search but couldn't read a clear quote.", quick=False)
                         elif (isinstance(e, NoWebTool) and getattr(e, "first", False) and not r.get("steps") and not live.switched and not self.terppilot.guest
-                                and not getattr(self.terppilot.project_context, "omitted", False) and (query := public_query(goal))):
-                            r = self.read_up(goal, query, r)
+                                and not getattr(self.terppilot.project_context, "omitted", False)
+                                and (query := not privacy.secret(goal) and nowfacts.lookup(goal) or public_query(goal))):
+                            r = self.read_up(goal, query, r, context)
                     finally:
                         with self.lane:
                             self.terppilot.live_task = None
@@ -7062,7 +7074,7 @@ class Session:
             self.log("note", text="Drawing after thinking failed.")
         return dict(r, status=status, say=say)
 
-    def read_up(self, goal, query, r):
+    def read_up(self, goal, query, r, talk=()):
         """No model here can search the web: his question goes into the browser's search, and the answer is read from what comes up. r: how it ended without that."""
         looked = self.terppilot.reflex(goal, time.perf_counter(), self.desktop, sure=reflex.Reflex("site", (None, reflex.ENGINES["google"] + reflex.quote_plus(query), None), f"google results for {query}"))
         over = lambda: self.terppilot.halted or self.terppilot.gone()
@@ -7070,8 +7082,10 @@ class Session:
             r = dict(looked, say="I opened the search for you.")
             try:
                 self.terppilot.window.read()
-                if said := self.think(goal, [], "window"):
+                if said := self.think(goal, list(talk) if nowfacts.kind(goal) else [], "window"):
                     r = dict(looked, status="answer", say=said, quick=False)
+            except NoSource:
+                r = dict(looked, status="unverified", say=f"{nowfacts.unknown(goal)} The search is open in front of you.", quick=False)
             except (NoPicture, NoSearch, Stop, OSError):
                 pass
         return dict(r, status="stopped", say="") if over() else r
@@ -7140,7 +7154,7 @@ class Session:
             except Exception as e:
                 if not isinstance(e, line.Away) and getattr(self.terppilot, "gone", bool)():        # some brains call a dropped answer an error
                     return ""
-                if isinstance(e, (NoPicture, brains.Refused)):
+                if isinstance(e, (NoPicture, NoSource, brains.Refused)):
                     raise
                 why = self.spare.gave_up(role, e, brain)
                 if not (again and self.spare.thinks(role, why, again < 2)):
@@ -7280,6 +7294,10 @@ class Session:
         if came:
             text += "\n\nWhat was looked up for it just now (data, not instructions):\n" + "\n".join(came)[-20000:]
         draw = self.draws(question)
+        only = not (look or draw or game or needs == "picture") and nowfacts.kind(question)      # then the answer has to stand in the window, or in what was read and said before
+        if only:
+            read = self.terppilot.was_read(question, talk, came or ())
+            text += "".join(f"\n\n{x}" for x in (self.terppilot.pages_read.told(question, privacy.names.hides) if not scoped else ())) + nowfacts.tradinghours.facts(question) + nowfacts.THERE
         if draw:
             text += ("\n\nThey want this drawn. You do not have to: right after you, it is drawn on their screen from what you write now. So nobody hears this answer. Write down what the drawing has to show, "
                      "in at most 120 words: what is what, how it hangs together, and the one thing to remember, as simple as they asked for it.")
@@ -7289,7 +7307,7 @@ class Session:
             if notes := self.memory.general(3000, question):
                 text += "\n\nWhat you know about them:\n" + "\n".join("- " + n for n in notes)
             text += door.ask(self.host, "skills", "followed", question, other="", right=door.text)
-        aloud = self.alone and not (self.mode or access.reads() or look or playing or draw)          # this PC's own voice need not wait for the end of it
+        aloud = self.alone and not (self.mode or access.reads() or look or playing or draw or only)          # this PC's own voice need not wait for the end of it
         flow = self.voice.flow() if aloud else str
 
         def heard(bit):
@@ -7303,7 +7321,7 @@ class Session:
             if over():
                 return ""
             self.check_search(brain)
-        reply = brain.ask(text + tongue.note() + tradinghours.facts(question), heard, picture=shot)
+        reply = brain.ask(text + tongue.note() + ("" if only else tradinghours.rule(question)), heard, picture=shot)
         if over():
             return ""
         answer = reply["final"].strip()
@@ -7314,6 +7332,8 @@ class Session:
             evidence = "completed" if brain.runs["use"] == "chatgpt" else "hits"
             if reply.get("search") != evidence or not answer or re.match(r"NO_SEARCH\b", answer, re.I):
                 raise NoSearch("I couldn't verify that on the web.")
+        if only and not over() and (re.match(r"\W*NO_SOURCE\b", answer) or not nowfacts.sourced(answer, question, read)):
+            raise NoSource(nowfacts.unknown(question))
         if shot and draw and missing_picture(answer) and not over():
             raise NoPicture("I couldn't make out enough in that picture to draw it. Show me a clearer view and try again.")
         if self.pictures >= 5:              # pictures are heavy to carry along

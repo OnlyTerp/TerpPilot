@@ -247,6 +247,7 @@ KEY_HINT = re.compile(r"sk[-_]|rk_|pk_|whsec_|sb_secret_|fw_|gh[pousr]_|github_p
 TESTS.insert(8, "callers_test.py"); STRICT.add("callers")
 TEXT = {".py", ".md", ".toml", ".json", ".js", ".cjs", ".mjs", ".ts", ".luau", ".html", ".css", ".ps1", ".cmd", ".yml", ".txt", ".svg", ".java", ".cs", ""}
 TESTS.append("sums_test.py")
+TESTS.append("nowfacts_test.py")          # made-up pages and a scripted brain
 TESTS.append("tradinghours_test.py")
 TESTS.append("bykeys_test.py")          # a window made of a list, and a scripted brain
 TESTS.append("gamefeed_test.py")

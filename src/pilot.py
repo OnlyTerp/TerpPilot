@@ -57,6 +57,7 @@ import letgo
 from letgo import clock as time
 import line
 import native
+import nowfacts
 import asking
 import onejob
 import onhand
@@ -86,7 +87,6 @@ import small
 import tastes
 import terminal
 import tongue
-import tradinghours
 import truth
 import unasked
 import undo
@@ -2105,6 +2105,7 @@ class TerpPilot:
         self.bars = bars.Bars()             # what he said not to do while it worked
         self.sent = 0                       # a job can fail before the first planner request
         self.project_context = None
+        self.pages_read = nowfacts.Pages()  # what was read in this talk, for a price or a rate that he asks about later
         self.posed = None                   # the lines of the last question that went to the brain
         self.posing = threading.Lock()
         self.services = {}                  # what the HOST steps call, by name
@@ -5059,6 +5060,13 @@ class TerpPilot:
             self.drop()
         return None, 1
 
+    def was_read(self, goal, talk=(), came=()):
+        """All that an answer about a price, a score or the like can rest on: the window, what the steps brought back, what was said before, and the pages read earlier in this talk."""
+        said = [x for x in (x if isinstance(x, str) else f"{x[0]}: {x[1]}" for x in talk) if not x.endswith(goal)]
+        said += [f"{a}\n{b}" for a, b in zip(said, said[1:])]           # "what's solana at", "it's at 61.40 dollars"
+        window = f"{getattr(self.window, 'title', '') or ''}\n{getattr(self.window, 'text', '') or ''}"
+        return [window, *map(str, came), *map(str, self.told or ()), *said, *self.pages_read.told(goal, privacy.names.hides)]
+
     def separate_project(self, notes=None):
         """A planner remembers previous windows and answers even without Recent talk.
         Give each explicit note exclusion its own conversation, including across retries."""
@@ -5074,6 +5082,7 @@ class TerpPilot:
                 return False
         self.shown = self.telling = self.pictured = None
         self.read_up = None, 0, set()
+        self.pages_read.clear()
         self.project_context = context
         return True
 
@@ -5166,6 +5175,8 @@ class TerpPilot:
                 asking.begin(self, given[1] if len(given) > 1 else None)
                 done = asking.finish(self, self._work(*given, **more))
                 if done:
+                    if not (self.guest or more.get("quick") or self.project_context):
+                        self.pages_read.saw(self.window)
                     self.more_page = None
                     page, steps = self.window, done.get("steps") or ()
                     last = steps[-1] if steps else {}
@@ -5888,7 +5899,7 @@ class TerpPilot:
         if head:
             spared(goal)                    # so that it does not think about what is done already
         slow, place, aware = getattr(self.brain, "slow", False), listing(), list(already)      # aware: what it is told is done
-        advice = lambda: ('' if self.guest else tongue.note() + tradinghours.facts(goal)) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
+        advice = lambda: ('' if self.guest else tongue.note() + ('' if game or mode else nowfacts.rule(goal))) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
         # A one-off plan has its own conversation, with no earlier screen.
         little = self.little(view + place, False if reading and reading.plan_rules else None)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
@@ -7659,6 +7670,16 @@ class TerpPilot:
                     and (why := onejob.not_yet(ending, self, sent_on))):
                 sent_on.append(len(self.steps))
                 trouble, kind, fault = why, None, False
+            if kind in ("answer", "ask", "fail", "think") and not (trouble or self.guest or game or mode or scope.omitted or restrict_web or at_home or WRITES.search(goal)) and nowfacts.kind(goal):       # an answer or a job about something of his never becomes a web search
+                read = self.was_read(goal, talk, came)
+                if kind == "think":
+                    if ending.get("needs") in (None, "nothing") and not nowfacts.known(goal, read):
+                        ending = dict(ending, needs="web")
+                elif not (self.sheet or nowfacts.sourced(ending.get("say"), goal, read) if kind == "answer" else kind == "ask" and not nowfacts.UNKNOWN.search(str(ending.get("say")))):
+                    if not self.steps:          # out of its memory, or it only says that it has no figure: then somebody looks
+                        kind, ending = "think", dict(do="think", needs="web")
+                    elif kind == "answer":      # it was out looking already
+                        return finish("unverified", nowfacts.unknown(goal))
             if kind in ("declined", "ask", "fail", "answer") and not trouble:
                 if kind == "answer" and self.report != known_report:           # written before the brain knew what came of its step
                     return finish("done", "")

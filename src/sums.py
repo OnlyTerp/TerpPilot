@@ -1,11 +1,11 @@
-"""Questions with one certain answer, without a model: "what's 17 times 23", "how many ounces in a pound", "how many days until Easter", "what's the date in three weeks".
+"""Questions with one certain answer, without a model: "what's 17 times 23", "how many ounces in a pound", "how many days until Easter", "what's the date in three weeks", "is the stock market open".
 
     answer(text, now)    the answer as one says it, or nothing
 
 No token, no wait, and it works without the internet. It only speaks when it has understood every word and there is one right answer. "Add 5 percent to this cell" is for
 the window in front, "20 pounds in euros" changes by the day, "what's 17 times..." is not over: all of that goes to the brain, as before. English only.
 Numbers are fractions, so nothing is rounded before the end. Whatever is rounded then is said with "about". Nothing of what he says is ever run as code.
-Clocks in other towns are left out: Windows has no list of time zones that Python could read, and the package with one is not here.
+Clocks in other towns are left out, but for the hours of the American exchanges (tradinghours.py): Windows has no list of time zones that Python could read, and the package with one is not here.
 """
 import calendar
 import datetime as dt
@@ -16,6 +16,7 @@ from math import isqrt
 
 import reflex
 import tongue
+import tradinghours
 import when
 import words
 from pilot import Unsure
@@ -811,6 +812,8 @@ def clocks(t, now):
 # ---- all of it ---------------------------------------------------------------------------
 def answer(text, now=None, land=None, bare=True):
     """What is said, or None: then it is for the brain. bare: may "17 times 23" stand there without a question around it?"""
+    if hours := tradinghours.answer(str(text), now and now.timestamp()):
+        return hours
     if tongue.code != "en" or not (got := said(str(text))):
         return None
     (t, joined), now = got, now or dt.datetime.now()
@@ -842,7 +845,7 @@ class Sums:
         calculator = re.search(r"(?i)calc|excel|soffice", str(getattr(window, "app", "") or ""))         # and there he may want it in the window
         if not (back := answer(text, bare=not his and not calculator)):
             return None
-        plain = said(str(text))[0]              # without the "hey" and the "thanks", if that is still the same question
+        plain = (said(str(text)) or (text,))[0]              # without the "hey" and the "thanks", if that is still the same question
         return dict(do="sums", of=plain if answer(plain) == back else text, aloud=True)
 
     def serve(self, step, window):
