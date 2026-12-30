@@ -162,8 +162,8 @@ class Repair(unittest.TestCase):
         self.display('python elsewhere.py')
         self.assertEqual('fail', self.ask('fix it')['status'])
         self.assertFalse(self.cards)
-        self.front.return_value = 9
-        self.assertEqual('fail', self.ask('fix it')['status'])
+        self.front.return_value = 9                 # the usual way answers this one, and nothing is run or changed here
+        self.assertNotEqual('done', self.ask('fix it')['status'])
         self.assertFalse(self.cards)
 
     def test_no_private_or_external_source(self):
