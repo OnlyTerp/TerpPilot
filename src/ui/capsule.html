@@ -302,8 +302,8 @@ function paint(){
  const spoken=!many&&(kind==='you'||kind==='it'),tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!(yours&&live())&&!text[1]&&!trailed(tools).length&&wide(line,15)<130&&!stacked;stacked=!!over&&(stacked||tools&&!inline);
  /* at rest and without a call it has no business over a film or a game: gone until the key, or until there is something to tell */
  const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&mood!=='calling'&&!poked&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
- if(inked&&!holding){wipe.classList.toggle('left',screenX+innerWidth/2+310*zoom>screen.availLeft+screen.availWidth);wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
- undoes();
+ if(inked&&!holding){wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
+ undoes();sideButton();
  if(!queue.children.length)queue.remove();else if(!queue.isConnected)$('chips').append(queue);
  if(!greets)tongue.remove();else if(!tongue.isConnected)$('chips').append(tongue);
  if(!hears.text)ears.remove();else if(!ears.isConnected)$('chips').prepend(ears);
@@ -354,7 +354,11 @@ function offered(){const t=now(),near=undo.isConnected&&(over||undo.matches(':ho
 /* What he says next, and what is said about the result, does not make it older. Anything else that comes up on the bar does. */
 function about(line,as){if(as==='you')return true;if(as!=='it'||now()-offer.at>(live()?4000:1500)&&!line.startsWith(offer.said||'\n'))return false;offer.said=offer.said||line.slice(0,12);return true}
 function undoes(){if(undo.classList.contains('taken'))return;const on=!!offer&&ready&&!holding&&!ringer&&!inked&&!$('wrap').hidden&&(!!over||!offer.theirs&&!full);if(on===undo.isConnected)return;if(!on)return undone();
- undo.classList.toggle('left',screenX+innerWidth/2+270>screen.availLeft+screen.availWidth);undoAt=now();window.shell?$('wrap').append(undo):$('chips').prepend(undo)}
+ undoAt=now();window.shell?$('wrap').append(undo):$('chips').prepend(undo)}
+/* The bar can move between screens without a resize. Allow for a full line, not an intermediate width as it opens. */
+function sideButton(){const b=inked?wipe:undo;if(!window.shell||!b.isConnected)return;
+ const right=screen.availLeft+screen.availWidth-screenX-innerWidth/2;
+ b.classList.toggle('left',right<screen.availWidth/2&&right<(WORDS/2+8+b.offsetWidth+8)*zoom)}
 function undone(){const had=document.activeElement===undo&&has();undo.classList.remove('taken');undo.remove();if(had)typing?$('box').focus():back()}
 /* The second click of a double one lands on it as well, and not in the app under it. */
 undo.onclick=()=>{if(!offer||now()-undoAt<700)return;const n=offer.n;offers();undo.classList.add('taken');wrote='undo that';send({t:'undo',n});setTimeout(()=>{if(undo.classList.contains('taken'))undone()},500)};
@@ -632,7 +636,7 @@ function worker(m){const id='work/'+m.id,was=crew.get(id),over_=['done','stopped
   else{const good=m.state==='done';news(a,good?'replied':'failed',good?'done':'failed');note(a,good?'them':'bad',m.result||(good?'Done.':'It failed.'))}}
  crews(fresh)}
 const dot=s=>{const i=document.createElement('i');i.className='state '+s;return i};
-function crews(fresh){const t=now();expireGlance();sized();
+function crews(fresh){const t=now();expireGlance();sized();sideButton();
  for(const[k,a]of crew)if(cur!==k&&a.state!=='waiting'&&t>a.until&&t-a.at>(a.unread?30*MINUTE:a.log.length?10*MINUTE:0))crew.delete(k);
  const all=[...crew.values()].reverse(),shown=cur||direct?[]:all.filter(a=>a.until>t||over).slice(0,3);
  for(const[k,b]of boxes)if(!shown.some(a=>a.key===k)){b.remove();boxes.delete(k)}

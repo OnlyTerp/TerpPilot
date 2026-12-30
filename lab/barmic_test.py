@@ -243,6 +243,25 @@ def spoken(chrome):
         b.say(t="hold", what="Post", head="Sign in to GitHub", item=""); b.p.wait_for_timeout(200); check("  a question that waits for a yes is never one of these lines", b.seen()[0] == "Sign in to GitHub", b.seen()); check("  nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 
+def edges(chrome):
+    """The second display is to the left. Move the bar without changing its size or its message."""
+    b = Bar(chrome).ready()
+    b.p.set_viewport_size(dict(width=1140, height=1140))
+    b.js("""Object.defineProperties(screen,{availWidth:{value:1280},availHeight:{value:682},availLeft:{value:-1280}})
+        window.moveBar=x=>Object.defineProperty(window,'screenX',{value:x-innerWidth/2,configurable:true});moveBar(-310);1""")
+    b.say(t="access", size=150, mode="", shut=False, answer="usual", pace=2)
+    b.say(t="job", text="Move the report").say(t="result", status="done", text="Done: Moved the report to Documents.", ms=1300, undo=4)
+    b.p.wait_for_timeout(350)
+    fits = """id=>{const r=$(id).getBoundingClientRect();return r.width>0&&screenX+r.left>=screen.availLeft&&screenX+r.right<=screen.availLeft+screen.availWidth}"""
+    check("Undo fits beside a 150% bar at the right edge of a second monitor", b.p.evaluate(fits, "undo"))
+    b.js("moveBar(-970);1")
+    check("Undo follows the bar to the opposite edge", b.wait(f"({fits})('undo')", 1000))
+    b.say(t="drawn", on=True)
+    b.js("moveBar(-310);1")
+    check("Clear drawing follows a move too", b.wait(f"({fits})('wipe')", 1000))
+    b.p.close()
+
+
 def team(chrome):
     b = Bar(chrome).ready()
     row = dict(id="b", name="Blue", title="Compare prices", state="done", took=2000, tone="#5c9dff")
@@ -301,6 +320,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, team, practice, window): part(chrome)
+        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, edges, team, practice, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
