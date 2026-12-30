@@ -378,6 +378,9 @@ def says(label):
     return bool(MONEY.search(label) or TAKES.search(label) or any(rule.search(label) for rule in RATED[:5]))
 
 
+LEADS_ON = re.compile(r"(?i)\W*(?:view|see|open|show|go|learn|read|visit|explore|discover|click|shop|buy|order|reserve|book|more|details|ansehen|mehr|zum|zur|voir|ver|vai|vedi)\b")
+
+
 def named(rows, title):
     """(its name, the row that carries it)"""
     link = title if title is not None and title["role"] != "Text" and proper(title["label"]) else None
@@ -387,6 +390,9 @@ def named(rows, title):
     wraps = lambda x: len({r["label"] for r in rows if r["role"] == "Text" and pages.inside(r["at"], x["at"]) and letters(r["label"]) not in letters(x["label"])}) > 1
     if link and wraps(link):
         link = None
+    if not link:                                # or it is only its name, and what stands inside is all about something else than the name: "Dennis B&K" around "Pizza restaurant", on a map
+        apart = lambda x: not any(r["role"] == "Text" and len(letters(r["label"])) > 2 and pages.inside(r["at"], x["at"]) and letters(r["label"]) in letters(x["label"]) for r in rows)
+        link = next((r for r in rows if leads(r) and proper(r["label"]) and not says(r["label"]) and not NOISE.fullmatch(r["label"]) and not LEADS_ON.match(r["label"]) and wraps(r) and apart(r)), None)
     if not link:
         here = [r for r in rows if leads(r) and proper(r["label"]) and not says(r["label"]) and not NOISE.fullmatch(r["label"]) and not wraps(r)]
         link = max(here, key=lambda r: len(r["label"]), default=None)

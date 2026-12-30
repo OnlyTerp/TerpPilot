@@ -61,6 +61,8 @@ ERROR = re.compile(rf"(?:what(?:'s| is| does| do)|explain|why (?:am i|do i|did i
 ONE = rf"(?:this|(?:this|that|the)(?: (?:whole|entire|full))?(?: {THING}){{1,2}}|all of this)"      # "sum it up" can be about the talk, so that one is for the planner
 SUM = re.compile(rf"(?:sum|summari[sz]e|recap)(?: up)? {ONE}(?: up)?(?: (?:for me|quickly|briefly|real quick|in (?:a|one|two|three|a few) sentences?))*|tl ?dr(?: {ONE})?|"
                  rf"(?:give me |what'?s |what is )?(?:the |a )?(?:short version|gist|summary|tl ?dr) of {ONE}")
+BRIEF = re.compile(r"(?:(?:give|tell) me |what'?s |what is |just )?the (?:short version|gist|summary)(?: please)?")         # of what? Of the page, unless something long was just said
+ABROAD = re.compile(rf"what(?:'s| is| does) (?:this|(?:this|the) {THING}) (?:say|mean|saying) ?(?:here )?in (?:english|german|spanish|french|italian|portuguese|dutch|polish|turkish|my language|plain english)")
 CHANGE = re.compile(rf"what(?:'s| is| has|'s been)?(?: been)? (?:changed|different|new)(?: (?:here|in here|(?:on|in) (?:this|the) {THING}))?,? since (?:i|we) (?:last |was last |were last )?(?:looked|checked|saw|was|were|left|been|opened|read)\b.{{0,30}}|"
                     rf"(?:what(?:'s| has)? changed|did anything change|has anything changed) (?:here|in here|(?:on|in) (?:this|the) {THING})|did anything change|has anything changed")
 MARKED = re.compile(rf"(?:can you )?(?:explain|what does|what do|what is|what'?s|what are|sum up|summari[sz]e|tell me about|simplify)(?: to me)? (?:(?:the|this|that|these|those) )?(?:(?:part|bit|text|sentence|paragraph|passage|word|words|thing|section|line|lines|code|stuff)s? )?(?:that |which |what )?"
@@ -695,7 +697,9 @@ class Reader:
     def quick(self, text, window):
         if window is None or len(text) > 170:
             return None
-        about = next((name for name, rule in (("error", ERROR), ("change", CHANGE), ("marked", MARKED), ("sum", SUM), ("", ABOUT)) if rule.fullmatch(text)), None)
+        about = next((name for name, rule in (("error", ERROR), ("change", CHANGE), ("marked", MARKED), ("sum", SUM), ("", ABOUT), ("", ABROAD)) if rule.fullmatch(text)), None)
+        if about is None and BRIEF.fullmatch(text) and hasattr(window, "tap") and not any(len(x) > 240 for x in self.host.talk()[-3:]):
+            about = "sum"
         if about is None or ORDER.search(text) or about in ("sum", "") and "listen" in self.host.addons and self.host.listen.tube(window):       # a video: its words are not in the window
             return None
         return dict(do="page", ask=text, **(dict(about=about) if about else {}))

@@ -4256,9 +4256,10 @@ class Page(Window):
         p = scrolling(part, self.doc)
         return p if p and p.CurrentVerticallyScrollable and p.CurrentVerticalViewSize < 95 else None
 
-    def find(self, what, check=lambda: None, wait=15, exact=False, test=None):
+    def find(self, what, check=lambda: None, wait=None, exact=False, test=None):
         """Bring into view what is further up or down in a list. Apps with long lists keep only the rows near those that can be seen, so it goes through them:
         small lists first, because they hold the names, and the big one last. Gives the row, or nothing, and then every list is where it was.
+        A web page tells of all its parts at once: what is not among them can only be loaded further down, and a page without an end is not gone through for long.
         If the time was not enough, self.far says how far it got; the next search goes on from there. test: which of the names that have it in them can be meant."""
         want = " ".join(words.clean(what))
 
@@ -4275,6 +4276,7 @@ class Page(Window):
         here = {r["label"] for r in self.body}
         if hit:
             return hit
+        wait = wait or (5 if not self.fox and self.doc and scrolling(self.doc) and not exact else 15)
         end = time.perf_counter() + wait
         try:
             parts = self.parts(True)

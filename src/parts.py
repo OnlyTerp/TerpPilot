@@ -583,8 +583,14 @@ def about(setup=None, short=False):
     return ("\n\nAbout yourself, only for when somebody asks: TerpPilot, called Terp, is a free voice assistant for Windows by OnlyTerp, open source under Apache 2.0, at github.com/OnlyTerp/TerpPilot. "
             "Its brain can be a Claude plan, a ChatGPT plan, any model with an API key, or a local model through Ollama, LM Studio, llama.cpp or vLLM. Its voice can be ChatGPT's, one on the PC itself, or a speech server of their own, which can hear as well. With all of it on the PC, nothing leaves the PC. "
             "It works in apps and browsers in the background, draws on the screen, messages other AI agents and runs its own, and other agents can use it through MCP. It asks before it sends, posts, buys or deletes. "
-            f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']};{small} voice {t['voice']}; speech recognition {t['ears']}." + takes_over(t) +
-            f"\n\nThis PC has Windows on {chip()}. When they want a program, download its finished installer for exactly that, without asking which one. Only they can ask for another system, a portable copy or the source code.")
+            f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']};{small} voice {t['voice']}; speech recognition {t['ears']}." + takes_over(t))
+
+
+def installer(goal, text):
+    """For the planner, where a download is in question."""
+    if not re.search(r"(?i)download|install|herunterlad|descarg|t\u00e9l\u00e9charg|scarica|baixar", f"{goal} {text}"):
+        return ""
+    return f"\nThis PC has Windows on {chip()}. When he wants a program, download its finished installer for exactly that, without asking which one. Only he can ask for another system, a portable copy or the source code."
 
 
 def chip():

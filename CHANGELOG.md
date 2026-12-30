@@ -20,6 +20,14 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "What are people saying about it?" reads the comments under a video, also when you have not scrolled down to them yet. It used to know only the word "Comments". Your place on the page stays. Try this on any YouTube video.
 - When your AI is busy the moment TerpPilot starts, it starts all the same. Short commands work at once, a line says that your AI is busy, and the rest works by itself as soon as it answers. It used to say "Could not start".
 - When your AI says that it cannot do something on a web page, you hear that once. It used to ask again, wait, and say the same a second time.
+- "Show me the lyrics" searches for them right away while a song plays, with its title and who sings it, and without a question. From any other page, such as a mail or your bank, it asks first, as before. Try this on a music video.
+- "Open a new tab and go to Reddit" opens it in the browser you are in, also when Windows uses another one for links.
+- On Google Maps a place is called by its name. "Which one has the best rating?" used to answer "Pizza restaurant".
+- "What does this say in English?" on a page in another language tells you what the page says, and not only the word that your mouse happens to lie on.
+- When something is not on a web page, you hear that after about 5 seconds. On a page without an end it used to look for 15.
+- "Turn on subtitles" and "turn off the subtitles" press the player's own button at once. It used to go through the settings of the player, for 8 seconds and more. Try this on a YouTube video.
+- "Give me the short version" on a page starts to read it right away. If TerpPilot has just told you something long, it still means that.
+- "Go to his channel" is done when the channel is there. It used to wait and think once more, because the address was not the one it had guessed.
 - "Nearly there" is no longer among the words you hear while you wait. Often it was not true.
 - "Scroll down to the threats" goes to that section, not to its line in the table of contents at the top. Try this on a long Wikipedia page.
 - "Download this for me" takes the installer for your PC. It used to ask whether you want the one for Windows or the source code, or which processor you have. Try this on the page of a free program.

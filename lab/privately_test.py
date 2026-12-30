@@ -53,6 +53,11 @@ check("every browser has a word for it, or is refused", set(desktop.PRIVATELY) |
 for exe in ("C:\\Apps\\arc.exe", "C:\\Tor Browser\\Browser\\firefox.exe"):
     d = Desk(exe); got = go(d); check(f"{exe}: nothing opens anywhere, and it says why", isinstance(got, str) and "private window" in got and not d.started and not d.opened, (got, d.started, d.opened))
 d = Desk(AT + "chrome.exe", front=NORMAL); got = go(d); check("a normal window in front: as ever", d.opened == [NEWS] and not d.started and got.at["window_id"] == NORMAL, (d.opened, d.started))
+was_usual = desktop.usual
+for usual, exe, his, there in (("msedge.exe", "chrome.exe", (), True), ("chrome.exe", "chrome.exe", (), False), ("", "firefox.exe", ("-P", "work"), True), ("msedge.exe", "arc.exe", (), False)):
+    desktop.usual = lambda: usual; d = Desk(AT + exe, his, front=NORMAL); w = d.window(NORMAL, "https://other.example/"); go(d, current=w)
+    check(f"he is in {exe}, and Windows would take {usual or 'who knows'}: it opens {'where he is' if there else 'as ever'}", (d.started == [f'"{AT}{exe}" ' + " ".join([*his, NEWS])] and not d.opened) if there else (d.opened == [NEWS] and not d.started), (d.started, d.opened))
+desktop.usual = was_usual
 d = Desk(AT + "chrome.exe", front=None); go(d); check("no window at all: as ever", d.opened == [NEWS] and not d.started)
 was = desktop.owner, privacy.file, sent.BOOK.shut; desktop.owner, privacy.file, sent.BOOK.shut = lambda h: h, lambda pid: AT + "notepad.exe", lambda h: True
 check("a program that is no browser: as ever", Desk(AT + "notepad.exe").veiled() is None); desktop.owner, privacy.file, sent.BOOK.shut = was

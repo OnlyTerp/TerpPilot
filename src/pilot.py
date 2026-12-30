@@ -80,6 +80,7 @@ from fresh import Fresh, owner
 import stepfresh
 from knobs import in_view
 from letgo import Halt
+from parts import installer
 from roll import Roll
 from steps import Flow, Steps, brief, mend, proper         # mend: for lab/parts_test.py
 
@@ -289,6 +290,8 @@ PLAYER = re.compile(r"(?i)\b(?:youtube|youtu|twitch|netflix|vimeo|spotify|disney
 NUMBER = re.compile(r"(?i)\b(?:numbers?|codes?|id|orders?|reference|tracking|phone|e-?mails?|address(?:es)?|invoices?)\b")
 PRESSES = re.compile(r"(?i)\b(?:keys?|keyboard|(?:hot|short)cuts?|hotkeys?|type|letter|hold)\b")      # "hit play" and "tap the first mail" are about a button, and "press e" names the letter
 KNOWN = re.compile(r"(?:^|\.)(?:google|bing|duckduckgo|youtube|wikipedia)\.(?:com|org|(?:com?\.)?[a-z]{2})$")      # where a search goes
+# The words of a song, or which one it is
+WHAT_SONG = re.compile(r"(?i)\b(?:lyrics?|songtext|liedtext|paroles|(?:what|which|name of|title of|called)\b.{0,20}\b(?:song|track|tune)|who(?:'s| is| are|'re)? (?:sings?|singing|rapping|raps|this by|this artist|the (?:artist|singer))|who(?:'s| is) this (?:song|track|tune) by|who made this (?:song|track|beat|tune))\b")
 TIME = re.compile(r"(?i)\d|\b(?:timer?|alarm|remind\w*|wake|ping|second|minute|hour|half|quarter|noon|midnight|tonight|tomorrow|morning|" + "|".join(x for x in words.DIGITS) + r")s?\b")
 ROWS = {"ListItem", "DataItem", "TreeItem"}
 ROW_NAME = re.compile(r"(?i)\b(?:name|id|identifier|recipient|customer|payee|account|e-?mail)\b|\b(?:invoice|order)\s*(?:number\b|no\b|#)")
@@ -2466,6 +2469,18 @@ class TerpPilot:
         there = [x for x in dict.fromkeys(new) if x in there and x not in words.SMALL and x not in cut(spoken)]
         return new if len(there) > few or any(re.fullmatch(r"\d{4,}", x) and not re.fullmatch(r"(?:19|20)\d\d", x) for x in there) else []
 
+    def names_song(self, url):
+        """He asks for the lyrics, or what song this is, and the player in front shows it: then its title and who it is by go into a search without a question. One word more, or any other page, and he is asked."""
+        import playit                           # it needs this file, so not at the top
+        parts = urlsplit(url)
+        if not WHAT_SONG.search(tongue.en(self.order or self.spoken)) or not (KNOWN.search(parts.hostname or "") and RESULTS.search(url)) or parts.fragment:
+            return False
+        asked = parse_qsl(parts.query, True)
+        if len(asked) != 1:                     # something else would go along with it
+            return False
+        shown = playit.tokens(playit.song(self.window))
+        return bool(shown) and {*playit.tokens(asked[0][1])} <= {*shown, *playit.tokens(self.spoken), "lyrics", "lyric", "song", "by", "artist", "singer", "who", "sings"}
+
     @classmethod
     def carries(cls, url, spoken, seen=""):
         """A web address can carry things out. Which words in it did the user not say?"""
@@ -2545,7 +2560,7 @@ class TerpPilot:
                 rows = [(i, r) for i, r in self.window.rows.items() if len(r.get("at") or ()) == 4 and r["at"][0] <= under[0] < r["at"][2] and r["at"][1] <= under[1] < r["at"][3]]
                 best = min(rows, key=lambda x: (x[1]["at"][2] - x[1]["at"][0]) * (x[1]["at"][3] - x[1]["at"][1]), default=None)
                 if best:
-                    out.append(f"His mouse is on [{best[0]}] {best[1]['role']} {json.dumps((best[1].get('label') or best[1].get('value') or '')[:160], ensure_ascii=False)}. \"This\" and \"here\" can mean that, if it fits.")
+                    out.append(f"His mouse is on [{best[0]}] {best[1]['role']} {json.dumps((best[1].get('label') or best[1].get('value') or '')[:160], ensure_ascii=False)}. \"This\" and \"here\" can mean that, if it fits. Since when it lies there nobody knows: what \"this\" says or is about is the whole page.")
         except Exception as e:
             self.emit("note", text=f"mouse: {e!r}"[:200])
         marked = door.ask(self.host, "system", "selected", self.window, other="", right=door.text).strip()
@@ -4582,7 +4597,7 @@ class TerpPilot:
                 w.sight.told(w.painted)
             own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb") if not self.guest and hasattr(w, "tap")]
             view = w.describe()
-            view += knobs.named(w, goal) + lies(w, view) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
+            view += knobs.named(w, goal) + lies(w, view) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
                 view += self.real_names(w)
             pages.add(w, view)
@@ -6185,7 +6200,7 @@ class TerpPilot:
                         url = web_address(str(ending.get("url")))
                         host, here = (urlsplit(x if "//" in x else "//" + x).hostname for x in (url, getattr(self.window, "url", "") or ""))
                         seen = self.window.text if self.window and host != here else ""       # this site knows what it shows
-                        new = [] if self.was_there(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1])
+                        new = [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1])
                         acts = disguise.acts(url, self.order or self.spoken)
                         far = "" if self.guest else envelope.where(url, self.spoken, self.spoken if led else goal, [w for w in (self.window, *first_look.values()) if w], here)
                         what = f'Open {host} with "{whole(" ".join(new), 200)}" in the address' if new else f"Open {whole(url, 200)}, which can sign you out" if effects.LEAVES.search(url) else f"Open {whole(url, 200)}, which can {acts.casefold()} something by itself" if acts else f"Open {whole(url, 200)}" if far else ""
