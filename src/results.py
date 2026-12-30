@@ -1095,6 +1095,7 @@ def every(page):
 
 class Results:
     DO, WHOLE = {"results"}, True
+    PROOF = "pressed the matched row"           # a silent end: pagelist.py did it
     PROMPT = """
     {"do":"results","act":"best","by":"price"}     finds the best in a list of results (shop, flights, stays) and says it. "by": price, dear, rating, reviews, time. Limits: "under":100, "stars":4, "free":true (delivery), "ad":false. "act" also: open, list or compare with "n":3, count."""
     SHORT = '''results: {"do":"results","act":"best","by":"price"} in this list; or rating. "under":100.'''

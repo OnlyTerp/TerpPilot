@@ -374,7 +374,7 @@ class ClaudeBrain(Numbered):
         search = Lookup() if self.web else None
         content = [dict(type="text", text=text)]
         if picture and self.sees:                 # base64 png
-            content.insert(0, dict(type="image", source=dict(type="base64", media_type="image/png", data=picture)))
+            content.insert(0, picture_block(picture))
         message = dict(type="user", message=dict(role="user", content=content))
         line, why, said, whole = json.dumps(message).encode() + b"\n", None, 0, 0
         self.rest()
@@ -717,7 +717,7 @@ class CodexBrain(Numbered):
         dropped = lambda: self.unwanted >= mine         # and not self.dropped: that is about the newest question, and when that one has begun, this one was given up all the same
         t, last, begun, given_up = Timed(on_text), "", None, lambda: self.several and dropped()        # begun: the piece of its answer that is still being written
         search = Lookup() if "webSearch" in self.fine else None
-        picture = "data:image/png;base64," + picture if picture and self.sees else None
+        picture = picture_url(picture) if picture and self.sees else None
         asked = [*([dict(type="input_image", image_url=picture, detail="high")] if picture else []), dict(type="input_text", text=text)]
         # Create the temporary conversation under the same lock as tidy().
         # It has no earlier questions and must never feed an ordinary side.
@@ -898,6 +898,79 @@ def kept_open(lib, **way):
                   event_hooks=dict(request=[watch_request], response=[watch_response, whole]), **way)
 
 
+def picture_data(picture, *, again=False):
+    """Keep the exact grid the planner points into. Small flat PNGs often beat JPEG."""
+    if again or len(picture) > 96_000:
+        import base64
+        import cv2
+        import numpy as np
+        try:
+            page = cv2.imdecode(np.frombuffer(base64.b64decode(picture, validate=True), np.uint8), cv2.IMREAD_COLOR)
+            if page is None:
+                raise ValueError
+            ok, packed = cv2.imencode(".jpg", page, [cv2.IMWRITE_JPEG_QUALITY, 28 if again else 88])
+            if ok and 4 * ((packed.size + 2) // 3) < len(picture):
+                return "image/jpeg", base64.b64encode(packed).decode("ascii")
+        except (ValueError, cv2.error):
+            raise Down("I couldn't read the picture to send it. Please look again.") from None
+    return "image/png", picture
+
+
+def picture_block(picture):
+    mime, data = picture_data(picture)
+    return dict(type="image", source=dict(type="base64", media_type=mime, data=data))
+
+
+def picture_url(picture):
+    mime, data = picture_data(picture)
+    return f"data:{mime};base64,{data}"
+
+
+def fit_pictures(talk, error=None, retried=False):
+    """Bound *all* the pictures in a question. On an explicit size refusal try just once,
+    with only the latest picture at lower quality. Never silently lose the current one."""
+    if error is not None:
+        status = busy.status(error)
+        if busy.full(error) or status != 413 and not (status in (400, 422) and re.search(
+                r"(?i)(?:image|payload|body|request|entity).{0,60}(?:too (?:large|big)|exceeds?|size limit)", busy.said(error))):
+            return False
+    size, pictures = 0, []
+    for message in talk:
+        content = message["content"]
+        if message["role"] == "user" and isinstance(content, list) and content and content[0]["type"] in ("image", "image_url"):
+            block = content[0]
+            length = len(block["source"]["data"] if "source" in block else block["image_url"]["url"])
+            size += length
+            pictures.append((message, length))
+    if not pictures:
+        return False
+    if retried:
+        raise Down("The model server still says the picture is too large. Try a smaller window or a shorter question.") from None
+    changed = False
+    for message, length in pictures:
+        if error is None and size <= 3_200_000:
+            break
+        content = message["content"]
+        if message is not talk[-1]:
+            message["content"] = [*content[1:], dict(type="text", text="(The earlier picture is no longer attached.)")]
+            size -= length
+            changed = True
+        elif error is not None:
+            block = content[0]
+            source = block.get("source")
+            data = source["data"] if source else block["image_url"]["url"].partition(",")[2]
+            mime, smaller = picture_data(data, again=True)
+            if len(smaller) < len(data):
+                if source:
+                    source.update(media_type=mime, data=smaller)
+                else:
+                    block["image_url"]["url"] = f"data:{mime};base64,{smaller}"
+                changed = True
+    if error is not None and not changed:
+        raise Down("The model server says the picture is too large. Please try a smaller window.") from None
+    return changed
+
+
 class Web(Warm):
     """What the two brains that are reached over HTTP have in common. They start nothing and keep the conversation here."""
     dead, stream, rules, asking, dropped, guess = False, None, "", False, False, False
@@ -983,8 +1056,9 @@ class AnthropicBrain(Web):
         search = Lookup() if self.tools else None
         content = [dict(type="text", text=text)]
         if picture and self.sees:
-            content.insert(0, dict(type="image", source=dict(type="base64", media_type="image/png", data=picture)))
+            content.insert(0, picture_block(picture))
         before, tries, a = len(self.talk), busy.Tries(self, "Anthropic"), self.lib
+        retried = False
         self.asking, self.dropped = True, False
         self.talk.append(dict(role="user", content=content))
 
@@ -995,6 +1069,7 @@ class AnthropicBrain(Web):
         try:
             while True:
                 wanted()                        # including a retry or search continuation
+                fit_pictures(self.talk)
                 n = len(t.out)
                 try:
                     with self.client.messages.stream(model=self.name, max_tokens=32000, system=self.system, messages=self.talk, cache_control=dict(type="ephemeral"),
@@ -1006,6 +1081,9 @@ class AnthropicBrain(Web):
                         m = self.stream.get_final_message()
                     wanted()
                 except Exception as e:
+                    if not t.out and not self.dropped and not self.dead and fit_pictures(self.talk, e, retried):
+                        retried = True
+                        continue
                     if (not n and t.retry(e, tries)) or (n and len(t.out) == n and tries.again(e)):
                         continue
                     if self.dropped:            # while it waited
@@ -1298,10 +1376,12 @@ class OpenBrain(Web):
             text, picture = text + sent.NO_PICTURE, None
         if picture:                             # each goes out again with every question after it, half a megabyte or more. A server refuses the whole talk above a few
             self.unseen([m for m in self.talk if not isinstance(m["content"], str)][:-1])
-        self.talk.append(dict(role="user", content=[dict(type="image_url", image_url=dict(url="data:image/png;base64," + picture)), dict(type="text", text=text)] if picture else text))
+        self.talk.append(dict(role="user", content=[dict(type="image_url", image_url=dict(url=picture_url(picture))), dict(type="text", text=text)] if picture else text))
+        self.repacked = False
         while len(self.talk) > 2 and sum(map(self.size, self.talk)) > self.room:
             del self.talk[1:3]                  # the oldest question and its answer
             self.cut += 1
+        fit_pictures(self.talk)
         t = Timed(on_text)
         # drop() tells the planner whether it can refer back to this question.
         # Starting the SDK alone is no evidence that the server received it.
@@ -1457,6 +1537,9 @@ class OpenBrain(Web):
                 self.went = before              # nobody was reached, so nothing went
             if not (isinstance(e, o.APIError) or busy.cut(e) or busy.late(e)):          # the last two: the line broke in the middle of an answer, and the library lets that through as it is
                 raise
+            if not t.out and not wrote and not self.cancelled() and fit_pictures(self.talk, e, self.repacked):
+                self.repacked = True
+                return True
             if t.retry(e, self.tries):
                 return True
             if self.dead:                       # maybe while it waited

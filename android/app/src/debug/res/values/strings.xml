@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">TerpPilot Preview (Debug)</string>
     <string name="title">TerpPilot</string>
+    <string name="agents">PC agents</string>
+    <color name="crew_ink">#151A10</color>
     <string name="request_label">What do you need?</string>
     <string name="request_hint">Set a ten minute timer</string>
     <string name="submit">Ask</string>

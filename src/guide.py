@@ -1561,6 +1561,7 @@ class Lesson:
 
 class Guide:
     DO = {"guide"}
+    PROOF = "the guide has it"                  # it goes on by itself and tells him what happens
     SHORT = '''guide: {"do":"guide","goal":"turn on dark mode"} "show me how to", "how do I ... here". "keys":true by keyboard, "slow":true slowly. {"do":"guide","where":"export button"} "where is ...?" "what":true "what does this button do?" "lost":true "I'm lost". No say.'''
     PROMPT = '''{"do":"guide","goal":"turn on dark mode"}  the user wants to be SHOWN or TAUGHT how to do something himself in a program: "show me how to", "teach me", "how do I do a pivot table", "show me, don't do it". It points at one control at a time and waits for him. Put the whole goal in, with every detail he gave. Never do the steps yourself, and never answer with a list of steps or a place in words: pointing is better. "with the keyboard", "without the mouse": add "keys":true. "do it for me, slowly", "slowly, so I can follow": add "slow":true, then it does each step itself and tells it.
 {"do":"guide","where":"the export button"}  "where is ...?", "where do I press ...?" about a button, setting or thing in the window, also if you know the place or do not see it.

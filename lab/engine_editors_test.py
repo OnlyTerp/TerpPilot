@@ -37,6 +37,14 @@ def check(root, which, app, path):
         place = game.quick(host.asked, window)
         assert place and place['operation'] == dict(op='add', kind='pointlight', name='PointLight')
         assert not game.quick('Move Door to z 3 y 4 x 5', window)
+        # Words that belong to the rest of a request, or point at something, are never part of a name.
+        for text in ('Create a new scene called dungeon_04 from the template', 'Rename this variable to ammo count', 'Add a box collider to the crate prefab',
+                     'Scale the tree prefabs down by ten percent', 'Add a skybox material to the night level', 'Open the level blueprint for the test arena',
+                     'Rename that door to Exit', 'Make the health bar sprite scale from the left edge', 'Create a scene called Cave with two lights'):
+            assert not game.quick(text, window), text
+        assert game.quick('Create a new scene called dungeon_04', window)['operation'] == dict(op='new', name='Dungeon04')
+        assert game.quick('Rename Point A to Point B', window)['operation'] == dict(op='rename', name='PointA', other='PointB')
+        assert game.quick('Rename this to ammo count', window)['operation'] == dict(op='rename', name='@', other='AmmoCount')
         # The second half must follow the object, not the current selection.
         host.asked = 'Move the leftmost light up 4 units and double its intensity'
         pair = game.quick(host.asked, window)
@@ -115,6 +123,18 @@ def check(root, which, app, path):
         host.approve = lambda *args: True
         serve()
         assert not target.exists()
+        # A project switch during the card cancels even an accepted install.
+        host.asked = 'Install your editor helper'
+        step = game.quick(host.asked, window)
+        other = root / 'other' / which
+        (other / path).parent.parent.mkdir(parents=True)
+        with patch.object(engine, 'project', return_value=project) as current:
+            def switch(*args):
+                current.return_value = (which, str(other), app)
+                return True
+            host.approve = switch
+            refuse(serve)
+            assert current.return_value[1] == str(other) and not target.exists() and not (other / path).exists()
         print('PASS', which, 'install once, refusal, change of mind, wrong project, changed file and removal')
 
 

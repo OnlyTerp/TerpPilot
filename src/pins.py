@@ -127,6 +127,7 @@ class Slip:
 
 class Pins:
     DO, WHOLE = {"pin"}, True
+    PROOF = "the note is kept"
     PAGE = ("pin", "draw ready")                # its part of the panel, and a drawing page that was opened again
     PROMPT = '''{"do":"pin","on":"Maria Lopez","note":"pays cash"}  beside that name, error or "this page". Without note: take it off'''
 

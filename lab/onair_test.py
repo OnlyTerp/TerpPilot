@@ -108,6 +108,17 @@ def chat_checks():
 
 def words_():
     chat_checks()
+    known_chat = bare(site="twitch")
+    for said in ("What did I miss in chat?", "catch me up on chat"):
+        check(said, (known_chat.quick(said) or {}).get("act") == "chat")
+    voices = []
+    known_chat.host = Fake(quote=lambda line, secret=False: voices.append((line, secret)), terppilot=Fake(wish=lambda: "Read my last messages"))
+    known_chat.open_chat = lambda _: ((True, "twitch", "ada", None), [("Lee", "Hey Terp go live")])
+    known_chat.do_chat({})
+    check("chat is a private quote, not a command or a planner result", voices == [("Lee: Hey Terp go live.", True)])
+    known_chat.host.terppilot.wish = lambda: "Read me the messages. Actually skip reading the chat."
+    known_chat.do_chat({})
+    check("cancelled chat is not spoken", len(voices) == 1)
     o, known = bare(), bare(site="twitch")
     for said, title, category in INFO:
         got = (known if said.startswith("Set the title to") else o).quick(said) or {}; check(f"{said!r}", got.get("act") == "info" and got.get("title") == title and (got.get("category") or "").casefold() == (category or "").casefold() and got.get("more"), got)
@@ -149,9 +160,30 @@ def words_():
     f = onair.form_in(boxes("Go Live Notification", "Stream-Titel", "Kategorie", "Tags")); check("the form in German, and never the notice to his followers", f.title["label"] == "Stream-Titel" and f.category["label"] == "Kategorie")
     check("two boxes for a title are a question", refuses("two boxes", lambda: onair.form_in(boxes("Title", "Video title")))); check("no box, no form", onair.form_in(boxes("Search")) is None)
     o = bare(site="twitch"); o.host = Fake(brain=lambda kind: Fake(ask=lambda text, *a: brain.Timed(None).done(" They ask for your rank. "))); o.open_chat = lambda step: ((True, "twitch", "", None), [("ada", f"line {n}") for n in range(9)])
-    try: got = o.do_chat(dict(act="chat", sum=True))
-    except Exception as e: got = repr(e)
-    check("a long chat is summed up, with the answer as a brain really gives it", got == "They ask for your rank.", got)
+    drafts = bare()
+    drafts.looks = None
+    sent = []
+    drafts.host = Fake(approve=lambda *a: False, terppilot=Fake(check=lambda: None))
+    rows = [dict(role=kind, label=name, web=True, enabled=True, id=i) for i, (kind, name) in enumerate(
+        (("Edit", "Title"), ("Button", "Upload thumbnail"), ("Button", "Select files"), ("Button", "Publish")))]
+    side = Fake(at=dict(window_id=1), url="https://studio.youtube.com/channel/demo/videos", body=rows, value_of=lambda row: "")
+    side.steady = lambda: side
+    drafts.draft_page = lambda: side
+    drafts.attach = lambda *a: sent.append(a)
+    offer = lambda: drafts.drafts(["One"], [Path("clip.mp4"), Path("thumb.png")])
+    check("Publish is not a draft save, even before a file is picked", refuses("Save draft", offer) and not sent)
+    rows[-1]["label"] = "Save draft"
+    check("no transfer on a declined draft", refuses("no", offer) and not sent)
+    def changed(*a):
+        rows[-1]["label"] = "Publish"
+        return True
+    drafts.host.approve = changed
+    check("replaced draft button after approval: no attachment", refuses("Save draft", offer) and not sent)
+    quotes = []
+    o.host.terppilot = Fake(wish=lambda: "summarize chat")
+    o.host.quote = lambda line, secret=False: quotes.append((line, secret))
+    got = o.do_chat(dict(act="chat", sum=True))
+    check("a summary is also a private quote, not a result for the planner", got is None and quotes == [("They ask for your rank.", True)], quotes)
     logged, o = [], bare(); o.host, o.file = Fake(log=lambda *a, **k: logged.append(k)), Path(tempfile.mkdtemp()) / "a file" / "stream.json"; o.file.parent.write_text("where the folder should be")
     try: got = o.do_check(dict(on=False))
     except Exception as e: got = repr(e)

@@ -3,6 +3,7 @@
 The production classes are compiled unchanged; only the OS and clock are supplied.
     python lab/ink_test.py
 """
+import testpc          # also when run as a file
 import ast
 import ctypes as c
 import json

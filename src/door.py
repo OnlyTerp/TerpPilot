@@ -13,6 +13,9 @@ import operator
 import threading
 import time
 
+import outcome
+from outcome import Outcome
+
 WAIT, LOST, START, END = 2.0, 8.0, 30.0, 15.0       # seconds: for a short question; until one that has not come back counts as broken, a step after Stop as well; to begin with; to close
 LEAVE, TICK = .04, .01                    # seconds that a part has after his stop, until nobody waits for it any more; how often that is looked at
 SLIPS = (AttributeError, LookupError, NameError, TypeError, ArithmeticError, AssertionError, UnicodeError)        # a mistake in the code, never a sentence for the user
@@ -296,19 +299,6 @@ def build(name, make):
     return part
 
 
-class Run(str):
-    """A part's sentence and a separate result. No command, log text or proposed step becomes a result."""
-
-
-def verdict(result):
-    return (type(result) is tuple and len(result) == 3 and type(result[0]) is str and type(result[1]) is str
-            and type(result[2]) is int)
-
-
-class Left(str):
-    """What a part still says after his no: it left the thing alone, so nothing may be built on that step."""
-
-
 def answered(yes):
     """He was asked by the part that this thread works for."""
     ASKING.yes = bool(yes)
@@ -316,17 +306,17 @@ def answered(yes):
 
 
 def serve(part, step, window):
-    """The step itself, and whether the last thing he said to it was no. Kept with this call: another request can be running on another hand."""
+    """The step itself, and whether the last thing he was asked in it got a yes. Kept with this call: another request can be running on another hand.
+    Gives an Outcome, or what the part said when nothing more is known about it here."""
     was, ASKING.yes = getattr(ASKING, "yes", None), None
     try:
         back = part.serve(step, window)
-        if ASKING.yes is False and (back is None or isinstance(back, str)):
-            return Left(back or "")
-        if isinstance(back, str) and type(back) is not str and verdict(result := getattr(back, "verdict", None)):
-            note = Run(str.__str__(back))
-            note.verdict, note.pending = result, back if result[1] == "running" else None
-            return note
-        return back
+        if isinstance(back, Outcome) or not (back is None or isinstance(back, str)):
+            return back
+        if ASKING.yes is not False and not hasattr(back, "verdict") and isinstance(hazy := getattr(part, "unproven", ""), str) and hazy:
+            return Outcome("unsure", hazy, brain=back or "")
+        proof = outcome.named(getattr(part, "PROOF", ""), step.get("act") or "")
+        return outcome.of(back, proof, ASKING.yes is False) if ASKING.yes is False or proof or hasattr(back, "verdict") else back
     except Exception as e:
         e.refused = ASKING.yes is False
         raise
@@ -343,6 +333,11 @@ class Lacks(KeyError):
 
     def __str__(self):
         return f'the step needs "{self.args[0]}", and that was left out'
+
+
+# Kinds of step that no text for a brain names: quick() makes them from his own words. Text on a page can talk a brain into writing one, and "before" starts a request in his name, so none is taken from it.
+OURS = frozenset(("appbook", "before", "dwell", "gamefeed", "gaming", "headings", "hello", "his turn", "java", "keyboard", "lift", "listed", "menuing", "meter", "narrate", "notice",
+                  "numbers", "page state", "patience", "playit", "pointed", "pointer", "recall", "renew", "retouch", "scrolls", "spell", "sums", "windowing"))
 
 
 class Given(dict):

@@ -39,7 +39,7 @@ def refuses(f, says=""):
     print("   it did not refuse")
 class Host:                         # says what he said, and answers for him only here
     def __init__(s, data, hands=None):
-        s.said, s.yes, s.asked, s.hands, s.data, s.terppilot = "", True, [], hands, Path(data), types.SimpleNamespace(past=undo.Past()); s.desktop = types.SimpleNamespace(only=set(), numbers={}, front=None, open=s.none); s.desktop.allowed = lambda p: p in s.desktop.only
+        s.said, s.yes, s.asked, s.hands, s.data, s.terppilot = "", True, [], hands, Path(data), types.SimpleNamespace(past=undo.Past()); s.desktop = types.SimpleNamespace(only=set(), numbers={}, front=None, open=s.none, starting=lambda since: False); s.desktop.allowed = lambda p: p in s.desktop.only
     def none(s, name): raise RuntimeError("not installed")
     def approve(s, what, item="", many=()): s.asked.append((what, "\n".join(many) or item)); return s.yes
 class Quiet:                        # no clipboard, no sound, no power
@@ -223,8 +223,12 @@ check("the day, and a name that does not count up", lambda: do("file", n="all", 
 was = names(); do("find", kind="picture"); check("two with the same name: nothing at all happens", lambda: refuses(lambda: do("file", n="all", how="rename", swap=["2", "7"]), "already is") and names() == was)
 H.yes = False; check("no means no", lambda: refuses(lambda: do("file", n="all", how="rename", to="X {n}")) and names() == was); H.yes = True
 for i in range(20): put(f"Pictures/more/shot {i}.png", str(i))
-time.sleep(.2); H.said, H.asked = "move all of them to my documents", []; do("find", words="shot", kind="picture"); check("20 found, 8 are named, all of them count", lambda: len(S.found) == 8 and "and 12 more" in S.around())
-step = dict(do="sys", act="file", n="all", how="move", to="documents/shots"); check("more than he has seen: asked, though he said move", lambda: S.serve(step, None) is None and H.asked[0][0].startswith("Move 20") and len(list((D / "Documents/shots").iterdir())) == 20); check("undo the move", lambda: "20" in back(step) and not (D / "Documents/shots").exists() and len(list((D / "Pictures/more").iterdir())) == 20)
+time.sleep(.2); H.said, H.asked = "move all of them to my documents", []; listed = do("find", words="shot", kind="picture")
+check("20 found, 5 are named, all of them count", lambda: listed.count(".png") == len(S.found) == 5 and "and 15 more" in S.around())
+step = dict(do="sys", act="file", n="all", how="move", to="documents/shots")
+check("more than he has seen: asked, though he said move", lambda: S.serve(step, None) is None and H.asked[0][0].startswith("Move 20") and "5 were named" in H.asked[0][0] and len(list((D / "Documents/shots").iterdir())) == 20)
+check("the answer accounts for the whole selection", lambda: "all 20" in S.told(step) and "5 were named" in S.told(step))
+check("undo the move", lambda: "20" in back(step) and not (D / "Documents/shots").exists() and len(list((D / "Pictures/more").iterdir())) == 20)
 do("find", words="shot", kind="picture"); real, n = S.carry, []; S.carry = lambda *a: (real(*a), n.append(1), len(n) == 3 and S.stop()); step = dict(do="sys", act="file", n="all", how="move", to="documents/shots"); check("stop in the middle of a move, and put back what had moved", lambda: refuses(lambda: S.serve(step, None), "stopped. 3 of 20") and len(list((D / "Documents/shots").iterdir())) == 3); S.carry = real; check("put back", lambda: "Put back 3" in do("put back") and len(list((D / "Pictures/more").iterdir())) == 20)
 do("find", words="shot", kind="picture"); H.yes, H.said = False, "copy all of them"; check("20 copies are asked about as well", lambda: refuses(lambda: do("file", n="all", how="copy", to="documents/shots"), "said no") and H.asked[-1][0].startswith("Copy 20") and not (D / "Documents/shots").exists()); H.yes = True
 do("find", words="shot 3", kind="picture"); step = dict(do="sys", act="file", n=1, how="delete"); check("delete, and undo brings it back", lambda: S.serve(step, None) is None and not (D / "Pictures/more/shot 3.png").exists() and back(step) == "Put back 1 file." and (D / "Pictures/more/shot 3.png").read_text() == "3", 1500)
@@ -238,7 +242,7 @@ def zipped(name, files):
 zipped("trip.zip", [("a.txt", "a"), ("sub/b.txt", "b")]); check("unpack beside it", lambda: do("file", how="unzip") == "Unpacked 2 files into trip." and (D / "Documents/trip/sub/b.txt").read_text() == "b" and S.found == [str(D / "Documents/trip")], 300)
 zipped("net.zip", [("tool.exe", "x"), ("sub/read me.txt", "y")]); (D / "Documents/net.zip:Zone.Identifier").write_text("[ZoneTransfer]\nZoneId=3\n"); check("one from the internet: all that comes out of it has Windows' mark for that, too", lambda: do("file", how="unzip") and [(D / f"Documents/net/{n}:Zone.Identifier").read_text() for n in ("tool.exe", "sub/read me.txt")] == ["[ZoneTransfer]\nZoneId=3\n"] * 2 and not os.path.exists(D / "Documents/trip/a.txt:Zone.Identifier"))
 name = "n" * (252 - len(str(D / "Documents/far")) - 1); zipped("far.zip", [(name, "x")]); (D / "Documents/far.zip:Zone.Identifier").write_text("[ZoneTransfer]\nZoneId=3\n"); check("one whose file only just fits: it is unpacked, and has the mark", lambda: do("file", how="unzip") and open("\\\\?\\" + str(D / "Documents/far" / name) + ":Zone.Identifier").read() == "[ZoneTransfer]\nZoneId=3\n")
-zipped("trip.zip", [("a.txt", "new")]); check("a folder that is there is not touched", lambda: "trip (2)" in do("file", how="unzip") and (D / "Documents/trip/a.txt").read_text() == "a")
+zipped("trip.zip", [("a.txt", "new")]); check("an existing folder is not touched or silently numbered", lambda: refuses(lambda: do("file", how="unzip"), "already exists") and (D / "Documents/trip/a.txt").read_text() == "a" and not (D / "Documents/trip (2)").exists())
 zipped("own.zip", [("own/x.txt", "x")]); check("one that brings its own folder", lambda: do("file", how="unzip") and (D / "Documents/own/x.txt").exists() and not (D / "Documents/own/own").exists())
 zipped("evil.zip", [("ok.txt", "x"), ("../../out.txt", "x")]); check("one that wants out of its folder is left packed", lambda: refuses(lambda: do("file", how="unzip"), "somewhere else") and not (D / "Documents/evil").exists() and not (D / "out.txt").exists())
 put("Documents/bad.zip", b"PK\3\4" + b"x" * 90); time.sleep(.15); do("find", words="bad", kind="zip"); check("a damaged one", lambda: refuses(lambda: do("file", how="unzip")) and not (D / "Documents/bad").exists())

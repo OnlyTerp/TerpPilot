@@ -2,6 +2,7 @@
 
     python lab/cutstart_test.py          with a pretend ffmpeg that knows what it was told; then, where there is a real one, small clips as well
 """
+import testpc          # also when run as a file
 import json, os, re, shutil, subprocess, sys, tempfile, types
 from pathlib import Path
 from unittest import mock

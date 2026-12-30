@@ -932,7 +932,7 @@ def offline():
     print("status:", said)
     assert len(said.split()) <= 25 and said.startswith("Six are waiting")
     apps["claude"].rows = apps["claude"].rows[:-5]
-    assert a.serve(a.quick("show me my agents")) is None and any(d.get("shell") == "open-panel" and d["page"] == "agents" for d in h.pushed)
+    assert a.serve(a.quick("show me my agents list")) is None and any(d.get("shell") == "open-panel" and d["page"] == "agents" for d in h.pushed)
     apps["codex"].available = lambda: False
     a.clicked(dict(t="agent", do="list"))
     got = {x["app"]: x for x in h.pushed[-1]["apps"]}
@@ -2099,6 +2099,18 @@ def chief():
     assert "has not heard it: Billing in Codex" in b.around() and "in four minutes" in b.missed() and "in four minutes" in b.missed()     # that call did not open: the next one says it
     b.began()
     assert b.missed() == "" and "has not heard" not in b.around()
+    # a call begins and tells it while it is still being put away: the next one does not tell it again
+    real, told_ = b.save, []
+    def save(*a, **k):
+        if not told_:
+            told_.append(1)
+            told_.append(b.missed())
+            b.began()
+        return real(*a, **k)
+    b.save = save
+    b.arrived(dict(app="codex", id="x1", title="Billing"), "The build is green again.", "", defer=True)
+    b.save = real
+    assert "green again" in told_[1] and b.missed() == "", (told_, b.missed())
     b.close()
 
     # a kept message never goes out on an old yes, a yes for another chat, or after he let go of it

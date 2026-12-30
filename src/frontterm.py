@@ -3,6 +3,7 @@ import hashlib
 import json
 import subprocess
 import stat
+from outcome import Outcome
 from pathlib import Path
 import re
 import tempfile
@@ -16,7 +17,7 @@ import native
 import privacy
 import terminal
 from terminal import EDITORS
-from termflow import AGENT, DANGER, contents, lent, local, plan, private, proposed
+from termflow import DANGER, addressed, contents, lent, local, plan, private, proposed
 
 
 SHELLS = {'pwsh', 'powershell', 'cmd', 'bash'}
@@ -25,7 +26,7 @@ CHANGED = 'The foreground terminal or its input changed, so I stopped.'
 
 def addressed_here(goal, origin, desktop):
     """A named CLI in front takes precedence over its namesake desktop app."""
-    if not (m := AGENT.fullmatch(goal)):
+    if not (target := addressed(goal)):
         return False
     hwnd = native.u.GetForegroundWindow()
     if not hwnd or origin and origin[0] != hwnd or gaming.closed(hwnd):
@@ -44,7 +45,7 @@ def addressed_here(goal, origin, desktop):
         except (OSError, ValueError, psutil.Error, Stop):
             return False
     seen = term and lent('pair', 'screens').look(term.lines, native.title(hwnd), term.at, term.before)
-    return bool(seen and seen.who == m[1].lower().split()[0])
+    return bool(seen and seen.who == target[0])
 
 
 def editor(window):
@@ -278,7 +279,7 @@ def first_run(pilot, folder, action, argv, check):
     return True
 
 
-def run_task(pilot, key, folder, action, check):
+def run_task(pilot, key, folder, action, check, *, from_editor=False):
     kind, name, *rest = action.args
     argv = [*program(name, folder), *rest]
     jobs = pilot.__dict__.setdefault('terminal_jobs', {})
@@ -286,9 +287,16 @@ def run_task(pilot, key, folder, action, check):
         if jobs[old].over.is_set():
             del jobs[old]
     if key in jobs:
-        raise RuntimeError('I already have a task running for this terminal. Say stop it first.')
+        raise RuntimeError('I already have a task running here. Say stop it first.')
     check()
-    if not first_run(pilot, folder, action, argv, check):
+    if from_editor:
+        # A file is not a trusted terminal session. Ask every time and do not remember this yes.
+        if pilot.approve(f'Run {subprocess.list2cmdline(argv)} in {folder}? Only run code you trust.', []) is not True:
+            return None
+        check()
+        if [*program(name, folder), *rest] != argv:
+            raise RuntimeError(CHANGED)
+    elif not first_run(pilot, folder, action, argv, check):
         return None
     work = jobs[key] = lent('build', 'runner').Work(argv, str(folder), kind, 14400 if kind == 'dev' else 900, lambda job: None)
     work.known.set()
@@ -316,6 +324,8 @@ def agent(pilot, window, bound, args, check):
     # Reuse the agent-specific cursor, draft, permission, echo and send checks. The two
     # hand actions have separate guards and no continuation can reuse either one.
     class Front(pair.Addon):
+        result = Outcome
+
         def read(self, x, known=None):
             check()
             term = shown(window)
@@ -441,7 +451,7 @@ def playback(pilot, window, goal, start, desktop):
 def handle(pilot, window, text, start, desktop, *, suggestion=None):
     if suggestion is not None:
         if (not re.match(r"(?ai)^(?:what|where|which|how|show|list|check|read|tell me)\b", text)
-                or private(text) or DANGER.search(text) or AGENT.fullmatch(text)):
+                or private(text) or DANGER.search(text) or addressed(text)):
             return None
         resolve = proposed
     else:
@@ -449,6 +459,8 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
     stop = suggestion is None and terminal.STOP_IT.fullmatch(text)
     hwnd = window.at['window_id']
     def result(status, say):
+        if isinstance(say, Outcome):
+            status, say = say.end()
         return dict(status=status, say=say, calls=0, steps=pilot.steps, quick=False, repairs=0,
                     total_ms=round((time.perf_counter() - start) * 1000), proof=['seen'] if status == 'done' else [])
 
@@ -458,6 +470,13 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
             raise RuntimeError(CHANGED)
         pilot.person_working(window)
     try:
+        if stop:
+            task = getattr(pilot, 'terminal_jobs', {}).get((hwnd, 'editor', window.at.get('pid')))
+            if task and not task.over.is_set():
+                front()
+                if task.stop(3):
+                    return result('done', 'Stopped the task I started from this editor.')
+                return result('unproven', 'I could not verify that the task stopped.')
         if window.app.casefold() in EDITORS and not editor(window.read()):
             return result('fail', 'Focus the terminal first.') if stop else None
         if hwnd != native.u.GetForegroundWindow() or gaming.closed(hwnd):
@@ -479,7 +498,7 @@ def handle(pilot, window, text, start, desktop, *, suggestion=None):
             if terminal.WINDOW.match(native.kind(hwnd)):
                 window.read()
             return result('done', interrupt(pilot, window, key, bound, check))
-        folder = None if AGENT.fullmatch(text) else directory(window, bound)
+        folder = None if addressed(text) else directory(window, bound)
         line = text if suggestion is None else suggestion
         action = resolve(line, folder)
         if not action:

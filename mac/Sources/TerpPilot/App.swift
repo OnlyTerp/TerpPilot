@@ -26,15 +26,27 @@ struct TerpPilotApp: App {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         #if DEBUG
-        if let i = CommandLine.arguments.firstIndex(of: "--shots") { Shots.run(to: CommandLine.arguments[i + 1]); return }
-        if let i = CommandLine.arguments.firstIndex(of: "--models") {       // what a server offers, asked as the app asks it
-            Task { do { let m = try await WebBrain.models(address: CommandLine.arguments[i + 1], key: ""); print(m.address, m.names) } catch { print("BAD", error) }; exit(0) }; return
+        func argument(_ flag: String) -> String? {
+            let args = CommandLine.arguments
+            guard let i = args.firstIndex(of: flag) else { return nil }
+            guard args.indices.contains(i + 1), !args[i + 1].isEmpty else { print("Missing value for \(flag)"); exit(2) }
+            return args[i + 1]
         }
-        if let i = CommandLine.arguments.firstIndex(of: "--type") { Shots.type(Int(CommandLine.arguments[i + 1]) ?? 10); return }
-        if let i = CommandLine.arguments.firstIndex(of: "--idle") { Shots.idle(Double(CommandLine.arguments[i + 1]) ?? 5); return }
-        if let i = CommandLine.arguments.firstIndex(of: "--drag") { Shots.drag(to: CommandLine.arguments[i + 1]); return }
-        if let i = CommandLine.arguments.firstIndex(of: "--demo") { Demo.run(to: CommandLine.arguments[i + 1]); return }
-        if let i = CommandLine.arguments.firstIndex(of: "--try") { Shots.live(to: CommandLine.arguments[i + 1]); return }
+        if let path = argument("--shots") { Shots.run(to: path); return }
+        if let address = argument("--models") {
+            Task { do { let m = try await WebBrain.models(address: address, key: ""); print(m.address, m.names) } catch { print("BAD", error) }; exit(0) }; return
+        }
+        if let text = argument("--type") {
+            guard let n = Int(text), n >= 0 else { print("Expected a nonnegative count"); exit(2) }
+            Shots.type(n); return
+        }
+        if let text = argument("--idle") {
+            guard let seconds = Double(text), seconds >= 0, seconds < Double(Int64.max) else { print("Expected seconds"); exit(2) }
+            Shots.idle(seconds); return
+        }
+        if let path = argument("--drag") { Shots.drag(to: path); return }
+        if let path = argument("--demo") { Demo.run(to: path); return }
+        if let path = argument("--try") { Shots.live(to: path); return }
         #endif
         Grip.helper = Bundle.main.executableURL.map { ($0, ["--let-go"]) }
         terp = Assistant()

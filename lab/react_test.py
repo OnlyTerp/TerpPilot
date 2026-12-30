@@ -3,6 +3,7 @@
     python lab/react_test.py                              the words, the rules and the board, no window
     TERPPILOT_LAB=react python lab/aside.py lab/react_test.py page [names]      the whole session with a real Chrome; names: once safe each groups window stop games play planner call odd, long (a button that takes 12 minutes, or TERPPILOT_MINUTES; COVERED=1 with a window over it), and today for how it was before; EDGE=1 takes Edge
 """
+import testpc          # also when run as a file
 import json, os, random, statistics, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake

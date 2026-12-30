@@ -1,10 +1,12 @@
 """Short requests about the current document. Never infer a save destination."""
 import os
+from pathlib import Path
 import re
 import time
 import urllib.parse
 
-
+import codeapps
+import codepatch
 import codevalue
 from wordsense import Meaning, match as meaning, phrase
 
@@ -56,7 +58,7 @@ CLOSE = Meaning('office close', 'close this file', 'shut the workbook', 'I need 
                 ignore=DOCUMENT + " saved out down only just already alone",
                 reject=r"^open\b|\b(?:worksheet|sheet)\b|\b(?:close|shut) (?:down )?(?:the )?(?:office|excel|word|libreoffice)$|\b(?:is|was) (?:it|this|the)\b")
 FOLDER = Meaning('folder', 'open this folder in VS Code', 'open VS Code here',
-                 editor=r"vs ?code|visual studio code", folder=r"folder|directory|project|here|location",
+                 editor=codeapps.FAMILY_NAME, folder=r"folder|directory|project|here|location",
                  launch=r"open|launch|bring|pull|show|start|load|edit|use|fire|pop|put|get|import",
                  omit=IN_FRONT + r"|i (?:want|need) to|i'd like(?: to)?|i'm (?:in|browsing)|and open|that's showing", ignore=HERE + " inside where located explorer windows file from into path going editor")
 TERMINAL = Meaning('terminal', 'close the integrated terminal',
@@ -79,7 +81,9 @@ EXAMPLE = Meaning('example', 'copy the first code snippet', 'put the first examp
                   "document browser window tab article viewer help coding",
                   reject=r"^open\b|\b(?:from|off) (?:my |the )?clipboard\b|\b(?:copy|grab) (?:my |the )?clipboard\b")
 OFFICE = ('soffice.bin', 'winword.exe', 'excel.exe')
-PARTS = {'browser': (EXAMPLE,), 'explorer.exe': (FOLDER,), 'code.exe': (SAVE, TERMINAL),
+EDITOR_REQUESTS = ('edit', 'discard', 'explain')
+PARTS = {'browser': (EXAMPLE,), 'explorer.exe': (FOLDER,),
+         **dict.fromkeys(codeapps.APPS, (SAVE,)), **dict.fromkeys(codeapps.MONACO, (SAVE, TERMINAL)),
          **dict.fromkeys(OFFICE, (SAVE, CLOSE))}
 
 SENTENCES = ('zero', 'one', 'two', 'three', 'four', 'five')
@@ -142,20 +146,57 @@ def intent(app, goal):
         return restart(goal)
     if app not in PARTS:
         return None
-    if app == 'code.exe' and (number := codevalue.request(goal)):
-        return number                  # literal property and signed number, never inferred
-    if '+' in goal and (app == 'code.exe' or app in OFFICE):
+    editor = app in codeapps.APPS
+    if editor:
+        goal = codeapps.local(app, goal)
+        if number := codevalue.request(goal) or codevalue.pair(goal):
+            return number                  # literal property and signed number, never inferred
+        if mark := re.fullmatch(r'(?i)(?:please )?(?:mark|select|highlight) (?:the text )?["“]([^"”\r\n]{1,160})["”](?: in this file)?[.!]?', goal):
+            return None, mark[1]
+        if mark := re.fullmatch(r'(?i)(?:please |(?:could|can|would) you )?(?:find and (?:highlight|select)|select|highlight|find(?= .+ and (?:select|highlight) it)) '
+                                r'(?:the exact text )?([^\r\n]{1,160}?) in (?:this|the) (?:open |current )?file'
+                                r'(?: and (?:select|highlight) it)?(?: for me)?[.!?]?', goal):
+            if not re.search(r'(?i)\b(?:and|then|instead|or|replace|delete|change)\b', mark[1]):
+                return None, mark[1]
+        if re.fullmatch(r'(?i)(?:please )?(?:replace|change) ["“][^"”\r\n]+["”] (?:with|to) ["“][^"”\r\n]+["”](?: in this file)?[.!]?', goal):
+            return 'edit'
+    if '+' in goal and (editor or app in OFFICE):
         goal = re.sub(r'(?i)\b(?:ctrl|control) *\+ *s\b', 'ctrl s', goal)
     text = phrase(goal)
+    if editor and not text:
+        # Only the final quoted replacement is data; keep the surrounding order intact.
+        text = phrase(re.sub(r'(?i) (to|with) ["“][^"”\r\n]+["”]([.!?]?)$', r' \1 literal\2', goal))
     if not text:
         return None
-    if app == 'code.exe' and re.search(r'\b(?:commit|office|libreoffice)\b', text):
+    if editor and re.search(r'\b(?:commit|office|libreoffice)\b', text):
         return None
-    if app in ('code.exe', 'winword.exe') and re.search(r'\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', text):
+    if (editor or app == 'winword.exe') and re.search(r'\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', text):
         return None
-    if app in ('code.exe', 'excel.exe') and re.search(r'\b(?:word|writer)\b', text):
+    if (editor or app == 'excel.exe') and re.search(r'\b(?:word|writer)\b', text):
         return None
     action = meaning(text, PARTS[app])
+    if action == 'folder' and not codeapps.destination(goal):
+        return None
+    if editor and not action:
+        if where := re.fullmatch(r"(?:(?:find )?where(?:'s| is)?|which line is) ([^\W\d]\w*) (?:gets? |getting )?assigned"
+                                 r"(?: on)?(?: in (?:this|the open) file)?(?: which line is it on| give me the line number|"
+                                 r" find it for me in this file| and tell me what line)?", text):
+            return where[1], None
+        function = r'(?:the )?[^\W\d]\w* (?:function|method)'
+        if re.fullmatch(rf"(?:what does {function} do|what(?:'s| is) {function} doing|(?:explain|walk me through) {function}|"
+                        rf"explain how (?:{function}|[^\W\d]\w*) works in this file)"
+                        r"(?: here| in (?:this|the open) file)?(?: explain it| walk me through it(?: quick)?)?", text):
+            return 'explain'
+        source = r'(?:in|to|from|on) (?:this (?:open |current )?|the (?:current|open|active) )file'
+        saved = r"and (?:(?:go back|get back|return|revert) to|reload) (?:what's saved|the saved (?:version|file))"
+        if (re.fullmatch(r'(?:throw away|discard|revert|toss) (?:(?:my|the|all|unsaved) )*'
+                         rf'(?:changes|edits) {source}(?: {saved})?', text)
+                or re.fullmatch(rf'(?:discard|throw away|toss) (?:the |my )?unsaved (?:changes|edits|stuff) {saved}', text)
+                or re.fullmatch(rf"undo everything i(?:'ve| have) changed {source} {saved}", text)):
+            return 'discard'
+        if not re.search(r'\bsave\b|\b(?:can|could|will|would) i\b', text) and codepatch.requested(text, goal):
+            return 'edit'
+        return None
     return 'office save' if action == 'save' and app in OFFICE else action
 
 
@@ -172,8 +213,15 @@ def bind(me, window, action, goal):
         return None
     if app in reflex.BROWSERS:
         app = 'browser'
-    if app in ('code.exe', 'browser') and not hasattr(window, 'tap'):
+    if (app in codeapps.MONACO or app == 'browser') and not hasattr(window, 'tap'):
         return None
+    if app in codeapps.APPS and (action in ('edit', 'explain') or isinstance(action, tuple)):
+        # A title may rule out a source edit. It can never establish the file
+        # to edit: that still needs the focused editor's own checks.
+        title = getattr(window, 'title', '') or ''
+        if re.search(r'(?i)\.(?:txt|md|markdown|rtf|log|csv)\*?(?: - |$)', title) or (
+                app == 'notepad++.exe' and re.match(r'(?i)^\*?new \d+ - Notepad\+\+$', title)):
+            return None
     if action == 'example' and not getattr(me.host, 'system', None):
         return None
     if action in ('office save', 'office close'):
@@ -186,7 +234,7 @@ def bind(me, window, action, goal):
             if (re.search(r'(?i)\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', goal) and not title.endswith('libreoffice calc')
                     or re.search(r'(?i)\b(?:writer|word)\b', goal) and not title.endswith('libreoffice writer')):
                 return None
-    if isinstance(action, tuple) and not action[0]:
+    if isinstance(action, tuple) and action[0] == '':
         previous = getattr(me, 'last_number', None)
         if not previous or previous[5] != me.past.job - 1 or previous[4] < time.monotonic():
             return None
@@ -341,44 +389,6 @@ def keep(text, buttons, ext):
     return hits[0] if len(hits) == 1 else None
 
 
-def dialogs(window):
-    # LibreOffice's format question is an untitled top-level SALSUBFRAME;
-    # unlike most modal dialogs it does not disable the main window.
-    import native
-    u, found, pid = native.u, [], native.w.DWORD()
-    def visit(h, _):
-        if u.IsWindowVisible(h) and native.home(h) == window.at['window_id']:
-            u.GetWindowThreadProcessId(h, native.c.byref(pid))
-            if pid.value == window.at['pid'] and native.kind(h) in ('SALSUBFRAME', '#32770', 'NUIDialog', 'bosa_sdm_XL9', 'bosa_sdm_msword'):
-                found.append(h)
-        return True
-    u.EnumWindows(native.PROC(visit), 0)
-    return found
-
-
-def answer_format(me, window, h, ext):
-    import knobs
-    import page
-    a = page.client()
-    all_rows = a.ElementFromHandle(h).FindAll(4, a.CreateTrueCondition())
-    descriptions, buttons = [], []
-    for i in range(all_rows.Length):
-        e = all_rows.GetElement(i)
-        if e.CurrentControlType == 50020:
-            descriptions.append(e.CurrentName or '')
-        elif e.CurrentControlType == 50000 and e.CurrentIsEnabled:
-            buttons.append(e)
-        elif e.CurrentControlType in (50004, 50003):
-            return False
-    labels = [e.CurrentName or '' for e in buttons]
-    i = keep(' '.join(descriptions), labels, ext)
-    if i is None or dialogs(window) != [h] or buttons[i].CurrentName != labels[i] or not buttons[i].CurrentIsEnabled:
-        return False
-    me.check()
-    knobs.invoke(buttons[i])
-    return True
-
-
 def file_state(app):
     if app.app == 'LibreOffice':
         return urllib.parse.unquote(urllib.parse.urlsplit(app.doc.getURL()).path), not app.doc.isModified()
@@ -387,21 +397,26 @@ def file_state(app):
 
 
 def office(me, window, close):
+    import asking
+    import files_kept
     import native
     import pc
+    import saves
     adapter = me.host.office
     if not adapter.fits(window):
         return 'ask', 'Which document do you want? There is a dialog in front.'
     h = window.at['window_id']
     title = native.title(h)
-    pending = dialogs(window)
+    asking.clear(me)
+    pending = saves.boxes(h)
     state = None if pending else adapter.ask(window, file_state, 2, True)
     if close:
-        if not state or not state[1] or dialogs(window):
+        if not state or not state[1] or saves.boxes(h):
             return 'ask', 'Should I save this document before closing it?'
         me.check()
         pc.frame('close', h)
         return 'done', 'Closed the document.'
+    began = time.time()
     if pending:
         path = re.split(r' [—–-] ', title)[0].strip('* ')
     elif not state or not state[0]:
@@ -410,24 +425,24 @@ def office(me, window, close):
         path = state[0]
         if state[1]:
             return 'done', f'{os.path.basename(path)} is already saved.'
-        if me.risk(dict(do='key', keys='ctrl+s'), window) or dialogs(window) or native.title(h) != title:
+        if me.risk(dict(do='key', keys='ctrl+s'), window) or saves.boxes(h) or native.title(h) != title:
             return 'ask', 'Please check the document before I save it.'
         me.check()
         if not me.shortcut('ctrl+s', window)['ok']:
             return 'unproven', 'I could not send Save to this document.'
-    ext = os.path.splitext(path)[1]
-    answered, end = None, time.monotonic() + 6
+    end = time.monotonic() + 6
     while time.monotonic() < end:
         me.check()
         time.sleep(.1)
-        if visible := dialogs(window):
-            if answered and visible == [answered]:
-                continue
-            if answered or len(visible) != 1 or not answer_format(me, window, visible[0], ext):
-                return 'ask', 'The save dialog needs your choice. I left it open.'
-            answered = visible[0]
+        if visible := saves.boxes(h):
+            q = asking.read(visible[0])
+            if q and not asking.settle_one(me, q):
+                return 'ask', f'The save dialog needs your choice: {asking.says(q)}. I left it open.'
             continue
         now = adapter.ask(window, file_state, .7, True)
-        if now and now[1] and (now[0] == path or pending and os.path.basename(now[0]) == path) and not dialogs(window):
-            return 'done', f'Saved {os.path.basename(path)}.' + (f' Kept the current {ext} format.' if answered else '')
+        if now and now[1] and (now[0] == path or pending and os.path.basename(now[0]) == path) and not saves.boxes(h):
+            local = re.sub(r'^/(?=[A-Za-z]:)', '', now[0])
+            if no := files_kept.judge([Path(local)] if os.path.isfile(local) else [], local, began):
+                return 'unproven', no
+            return 'done', f'Saved {os.path.basename(path)}.'
     return 'unproven', 'The document has not confirmed the save.'

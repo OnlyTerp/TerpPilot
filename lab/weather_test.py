@@ -466,6 +466,8 @@ def research():
                 say = s.think(goal if needs == "web" else "Give me general steps without a search", history or [("me", "Earlier context")], needs)
                 if history:
                     prior = history + [("user", goal), ("assistant", say)]
+                    if state == "clarified":
+                        prior += [("assistant", "Which local project?"), ("user", "Cedar Workshop")]
                     if state in ("voice", "handoff", "intervening"):
                         import queue
                         s.latest, s.recent = (goal, 100), prior
@@ -492,6 +494,10 @@ def research():
           len(requests) == 2 and all("Canary" not in text and "Orchid" not in text for text, _ in requests), status)
     check("a web follow-up retains the previous web question and answer",
           len(requests) == 2 and all(x in requests[-1][0] for x in (goal, answer, "And tomorrow?")), status)
+    status, say, events, requests = run(history=private, state="clarified")
+    check("a local answer between searches is not part of the next web question",
+          status == "answer" and len(requests) == 2 and "And tomorrow?" in requests[-1][0]
+          and not any(x in requests[-1][0] for x in ("Cedar Workshop", "Which local project?", goal, answer)), status)
     for state in ("voice", "handoff", "intervening"):
         status, say, events, requests = run(history=private, state=state)
         check("web continuation after a pause: " + state,

@@ -27,6 +27,7 @@ def allowed():
         print("This changes Windows for good: it installs and removes programs, stops services and fills a drive. It runs only on GitHub's own machines, and this is none.\n"
               "What it would do: python lab/real_test.py list", file=sys.stderr, flush=True)
         raise SystemExit(2)
+    import testpc          # after the stronger hosted-only gate, never when just listing
 
 
 class Left(Exception):

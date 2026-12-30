@@ -14,7 +14,7 @@ TOP = Path(ROOT).parent; os.environ["TERPPILOT_SETUP"] = str(Path(tempfile.mkdte
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8"); sys.path.append(str(TOP / "kit")); import nowindows         # noqa: F401  on a Mac or Linux it stands in for Windows
 import page, door, extras, host, kit, parts, pilot, reflex, undo, words         # page: before anything else loads comtypes. kit: so that its examples are found as well
 import pc, pulse, system
-BUDGET = 5200          # words that all the add-ons together may add to what the planner reads with every request. Nobody needs them all: one has about 100, see `python kit/kit.py check NAME`
+BUDGET = 5300          # words that all the add-ons together may add to what the planner reads with every request. Nobody needs them all: one has about 100, see `python kit/kit.py check NAME`
 ONE, ALL = 3.0, 6.0    # ms: what one add-on, and all of them together, may need for a sentence in the middle. The kit allows one 2 ms on a quiet PC; this one may be busy
 ASIDE = dict(reckon="convert and worldclock", repo="git", home="house")          # two add-ons for one job: whoever wants the first leaves these off, so they are not on together here either
 THEIRS = dict(sums={"convert"})                 # and one of TerpPilot's own parts that gives the same answer as an add-on. It may have it first

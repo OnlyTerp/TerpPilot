@@ -2,6 +2,7 @@
 
     python lab/jobs_real_test.py [folder for pictures]
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import asyncio, json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 import aiohttp

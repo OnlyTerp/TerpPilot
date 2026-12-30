@@ -63,6 +63,9 @@ PERCENT = {
     "what's 10 percent of $3.459": "About $0.35.", "what's 2.12345 percent of 100": "About 2.12.",
     "What's 10 dollars divided by 2?": "$5.", "how much is 90 euros divided by 4": "\u20ac22.50.", "what's 10 dollars divided by 2 dollars": None}
 UNITS = {
+    "whats 16 ms in frames per second": "62.5 frames per second.", "convert 60 fps to ms": "About 16.67 milliseconds per frame.",
+    "what is eight milliseconds per frame in fps": "125 frames per second.", "what's 125 frames per second in milliseconds per frame": "8 milliseconds per frame.",
+    "0 ms in fps": None, "minus 12 fps to ms": None, "what is my 16 ms ping in fps": None, "16 ms in frames": None,
     "how many ounces in a pound": "16 ounces.", "How many ounces are there in a pound?": "16 ounces.", "convert 5 miles to km": "About 8.05 kilometers.", "what's five miles in kilometers": "About 8.05 kilometers.", "5km in miles": "About 3.11 miles.",
     "72 fahrenheit in celsius": "About 22.2 degrees Celsius.", "what's 20 degrees celsius in fahrenheit": "68 degrees Fahrenheit.", "what's 72 degrees in celsius": "About 22.2 degrees Celsius.", "350\u00b0F in \u00b0C": "About 176.7 degrees Celsius.",
     "minus 40 celsius in fahrenheit": "Minus 40 degrees Fahrenheit.", "convert 0 kelvin to celsius": "Minus 273.15 degrees Celsius.", "how many feet in a mile": "5,280 feet.", "how many inches in a foot": "12 inches.", "how many cm is 5 inches": "12.7 centimeters.",
@@ -181,6 +184,11 @@ def path():
     me.goal = ""
     me.open = True; check("a bare sum may be his answer to a question of ours", s.quick("12 plus 3", None) is None and s.quick("15 percent of 80", None) is None and s.quick("what's 12 plus 3", None)); me.open = False
     check("and in the calculator it is for the window", s.quick("12 plus 3", Fake(app="CalculatorApp.exe")) is None and s.quick("12 plus 3", Fake(app="chrome.exe")))
+    for text in ("split 86 by 4", "16ms to fps"):
+        check("not a calculator or spreadsheet command: " + text, not s.quick(text, Fake(app="Excel.exe")))
+        me.open = True
+        check("may be a reply: " + text, not s.quick(text, None))
+        me.open = False
     reflex.EXTRA[:] = [lambda text: bool(s.quick(text, None))]
     check("his ears take it for finished", reflex.shaped("what's 17 times 23") and not reflex.shaped("what's 17 times") and not reflex.shaped("what's 17 times 23 and open YouTube"))
     reflex.EXTRA.clear()
@@ -203,6 +211,55 @@ def whole():
         except Exception as e: return dict(status=repr(e), say="", calls=1, steps=[]), asked
     r, asked = run("What's 17 times 23?"); check("a request: answered with no model", r["status"] == "done" and r["say"] == "391." and r["calls"] == 0 and not asked, r)
     check("the step says that it is to be told aloud", any(x.get("do") == "sums" and x.get("aloud") for x in r["steps"]), r)
+    for text, want in {
+        "what's twelve plus nineteen": "31.", "what is 73 minus 9": "64.",
+        "eight times eleven": "88.", "calculate 121 divided by 11": "11.",
+        "what's six times four plus one": "25.", "multiply 3.5 by two": "7.",
+        "what's the square root of 144": "12.", "what's 6.75 plus 2.5": "9.25.",
+        "split 86 by 4": "21.5.", "split eighty-six by four": "21.5.",
+        "hey Terp, could you split sixty by three please": "20.", "split 12.5 by five": "2.5.",
+        "split $86 by 4": "$21.50.", "split thirty dollars by six": "$5.",
+        "split 55 euros by two": "\u20ac27.50.", "split $10 by 3": "About $3.33.",
+        "what's 15 percent of 240": "36.", "fifteen percent of two hundred and forty": "36.",
+        "what is 25 percent off $80": "$60.", "what's twenty percent of fifty dollars": "$10.",
+        "what percentage of 80 is 20": "25 percent.", "what is 60 increased by 10 percent": "66.",
+        "what's a 20 percent tip on $45": "$9 tip, $54 in all.",
+        "a fifteen percent tip on sixty dollars": "$9 tip, $69 in all.",
+        "what's the tip on $50 at 18 percent": "$9 tip, $59 in all.",
+        "20 percent tip on 64.50": "12.9 tip, 77.4 in all.",
+        "ten percent tip for 35 euros": "\u20ac3.50 tip, \u20ac38.50 in all.",
+        "convert three hours to minutes": "180 minutes.", "how many inches in seven feet": "84 inches.",
+        "what is 500 milliseconds in seconds": "0.5 seconds.", "convert five kilometers to meters": "5,000 meters.",
+        "convert two kilograms to grams": "2,000 grams.",
+        "16ms to fps": "62.5 frames per second.", "what's sixteen milliseconds in FPS": "62.5 frames per second.",
+        "convert 20 milliseconds per frame to frames per second": "50 frames per second.",
+        "what is 60 fps in ms": "About 16.67 milliseconds per frame.",
+        "convert fifty frames per second into milliseconds per frame": "20 milliseconds per frame.",
+        "125 fps as ms": "8 milliseconds per frame.", "1000 ms to fps": "1 frame per second.",
+        "1000 fps to ms": "1 millisecond per frame.",
+    }.items():
+        r, asked = run(text)
+        check("answered locally: " + text, r["status"] == "done" and r["say"] == want and not asked and r["calls"] == 0, (r, asked))
+    for text in (
+        "compare $86 and $40", "which is cheaper, 15 percent off $240 or $190", "is $86 a good price",
+        "what's 15 percent off the price on screen", "tip 15 percent on my last order",
+        "add 5 to the boss's health", "raise the boss's health by 15 percent", "multiply my speed by 3 in the game",
+        "write a script to split 86 by 4", "in the script convert 16 ms to fps",
+        "set the game to 60 fps", "cap fps at 60", "change 60 fps to 120 fps", "convert this video to 60 fps",
+        "how many frames in 16 ms", "is 16 ms good for 60 fps", "what's my fps in ms", "16 ms to fps in Godot",
+        "0 fps to ms", "zero milliseconds to frames per second", "negative 30 fps in ms", "minus 16 ms to fps",
+        "split 86 by 0", "split 86 by half", "split 86 by 2.5", "split 86 by $4", "split $86 by 4 dollars",
+        "split 86 by 4 people and send the requests", "split the check by 4", "split 86 by the number here",
+        "split 86 by 4 in Excel", "split 86 by 4 and open the calculator", "split 86 by 4 and",
+        "split $10 and 20 euros by 2", "split 4/5 by 2", "split 2026-12-30 by 2",
+        "what's 3/4/27", "move my meeting to 3/4", "schedule 15 minutes on May 4", "what's 15 percent of 240 tomorrow",
+    ):
+        r, asked = run(text)
+        check("left for the brain: " + text, asked and not any(x.get("do") == "sums" for x in r["steps"]), (r, asked))
+    r, asked = run("whats 16 ms in frames per second")
+    check("a frame budget needs no model", r["status"] == "done" and r["say"] == "62.5 frames per second." and not asked, r)
+    r, asked = run("what's 16 ms in frames per second and change my settings")
+    check("a frame budget with a second request goes to the planner", asked and "62.5" not in r["say"], (r, asked))
     for text in ("What's 5 plus the total here?", "Add 5 percent to this cell", "What's 17 times 23 and open YouTube"): r, asked = run(text); check("the brain is asked: " + text, asked and "391" not in r["say"], (r, asked))
 
 

@@ -156,6 +156,7 @@ MORE += ["Change the build in Zebra", "Add a model and a checked server script i
 MORE += ["Archive 5 emails", "Archive 1 email", "Delete 5 emails", "Delete 1 email", "Repair formula in Zebra: =A1 → =A2", "Clean up names in Zebra", "Monthly totals for Zebra",
          "Flag overdue rows in Zebra", "Chart for Zebra", "Change Zebra with 51 objects selected in Roblox Studio",
          "Undo the last edit in Zebra in Studio"]
+MORE += ["Make the file Zebra", "Put in a formula that can reach outside this file", "Put in 3 formulas that can reach outside this file", "Put in a formula that can reach outside this file: Zebra", "Put in 3 formulas that can reach outside this file: Zebra"]          # effects.reaching()
 
 
 def questions():
@@ -319,7 +320,7 @@ def way(s):
     for c, (put_, clear, want, no, yes) in asks.items():
         tongue.use(c); told.clear(); lists = s.host.lists
         r = soak.ask(s, put_, 20); check(f"{c}: {put_!r} without the brain, and told in his language", r[0] == "done" and len(lists.items("shopping")) == 2 and not any(re.search("Added|shopping", x) for x in told), (r, told))
-        said_and(want, clear, no); check(f"{c}: {no!r} keeps the list", len(lists.items("shopping")) == 2)
+        said_and(want, clear, no, "declined"); check(f"{c}: {no!r} keeps the list", len(lists.items("shopping")) == 2)
         said_and(want, clear, yes); check(f"{c}: {yes!r} clears it", not lists.items("shopping"), told)
         soak.how(steps=[dict(do="timer", minutes=50, **{"for": "Zebra crossing"}), dict(do="answer", say="Gut.")])       # the brain wants a timer that he never spoke of
         timers = lambda: [x for x in s.timers.list if "Zebra" in x["what"]]
