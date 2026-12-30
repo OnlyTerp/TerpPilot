@@ -107,10 +107,10 @@ def parse(text):
     t = numbers(t)
     if m := re.fullmatch(rf'extrude (?:(?:the )?(top) face(?: up)?|(?:this|that|the selected) face|{THING})(?: by)? ({N}) ?({UNIT})?', t):
         return dict(action='extrude', top=bool(m[1]), **distance(m[2], m[3])) if float(m[2]) else None
-    if m := re.fullmatch(rf'bevel(?: ({THING}|(?:these|those|the selected) edges))?(?: (?:by )?({N}) ?({UNIT})?)?(?: (?:with )?(\d+) segments?)?', t):
+    if m := re.fullmatch(rf'bevel(?: ({THING}|(?:this|that|the selected) edge|(?:these|those|the selected) edges))?(?: (?:by )?({N}) ?({UNIT})?)?(?: (?:with )?(\d+) segments?)?', t):
         width = distance(m[2] or '.02', m[3])
         if 0 < width['value'] <= 100 and 1 <= int(m[4] or 2) <= 12:
-            return dict(action='bevel', edges=(m[1] or '').endswith('edges'), segments=int(m[4] or 2), **width)
+            return dict(action='bevel', edges=(m[1] or '').endswith(('edge', 'edges')), segments=int(m[4] or 2), **width)
     if cmd := transform(t):
         if 0 < abs(cmd['value']) <= 10000 and (cmd['action'] != 'scale' or .001 <= cmd['value'] <= 100):
             return cmd

@@ -6,6 +6,12 @@ An add-on teaches TerpPilot something new, such as converting units or keeping s
 
 ## Try one now
 
+You can ask for the job first. Try *why is the build red?* in VS Code or *bevel this edge* in Blender. For requests it recognizes, TerpPilot offers a matching add-on that came with it and tells you what it can access. This also happens if its files have changed since you last agreed. **Yes** switches on just that add-on and continues the request. It doesn't answer any later questions for you. You still need the program, account or connection the add-on uses.
+
+**No** tries the usual way and silences offers for that add-on for 30 days. **Later** skips just this offer. **Stop** cancels the request. Ask *what can you do here?* for three things to say. You may also see one suggestion the first time you work in a supported editor, at most one a day across programs, not while TerpPilot is busy, you are playing or your screen is being shared.
+
+You can always choose an add-on yourself:
+
 1. Click TerpPilot's icon next to the clock, then **Open**, and go to the settings. Or say *open your settings*.
 2. Under **Add-ons**, find `convert` and flip its switch. It says what the add-on may do. This one needs access to nothing. Like every add-on, it can look at what you say to TerpPilot, to see whether it is meant.
 3. Click **Switch on**.
