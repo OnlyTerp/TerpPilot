@@ -94,7 +94,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - A Godot scene in a folder of the project opens in Godot, and "open project.godot" no longer stops at Windows asking which program to use.
 - On a busy PC it waits for a button to light up, a panel to finish loading or a save to come back, without pressing twice. If local speech or your local model keeps falling behind, it suggests one change.
 - Where a press could not be made, it no longer says "done" because the words it looked for stood in the window before.
-- What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it, and a new kind of step that you did not ask for is shown to you first. Try this with a mail in front: "What does this mail say?"
+- What a mail, a page or a file tells your AI to do is no order of yours. If you only ask something, nothing is changed, sent or started for it. When you order a job, what can be undone goes along with it; sending, deleting, running, installing or changing a setting that you did not ask for is shown to you first, with all that it would do. Files from outside go to no folder where they would start by themselves unless you say yes. Try this with a mail in front: "What does this mail say?"
 - Whether you ordered a step or only asked is told apart in English, German and Spanish. In other languages it asks you more often.
 
 ### Known gaps

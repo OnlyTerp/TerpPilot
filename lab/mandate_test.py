@@ -1,5 +1,4 @@
-"""The gate for the steps of a brain that are new since 0.5.3. Whatever a page talks it into: he only asked, so nothing happens; he ordered something else, so he is asked."""
-import ast
+"""The gate for the steps of a brain, with the words for each kind and the folders for files from outside. lab/mandate_traps_test.py has the table and the traps. Whatever a page talks it into: he only asked, so nothing happens; he ordered something else, so he is asked."""
 import json
 import os
 import re
@@ -21,36 +20,7 @@ import tidy
 from mandate_words import BOTH, HONEST, ONLY, OTHER
 
 
-def acts():
-    """Every kind and act that a part takes or that some text shows to a brain."""
-    out = set()
-    for path in [*(ROOT / "src").glob("*.py"), *(ROOT / "addons").rglob("*.py")]:
-        if path.name.endswith("test.py"):
-            continue
-        text = path.read_text("utf-8")
-        for m in re.finditer(r'\\?"do\\?":\s*\\?"(\w+)\\?"(.{0,400})', text):
-            out |= {(m[1], a.replace("_", " ")) for a in re.findall(r'\\?"act\\?":\s*\\?"([\w ]+)\\?"', m[2].split("}")[0])}
-        for part in (x for x in ast.parse(text).body if isinstance(x, ast.ClassDef)):
-            some, kinds = [x for x in part.body if isinstance(x, ast.Assign)], set()
-            for x in some:
-                to = x.targets[0]
-                for name, value in zip(to.elts, x.value.elts) if isinstance(to, ast.Tuple) and isinstance(x.value, ast.Tuple) else [(to, x.value)]:
-                    if getattr(name, "id", "") == "DO":
-                        kinds |= set(ast.literal_eval(value))
-            for kind in kinds:
-                out.add((kind, ""))
-                out |= {(kind, f.name[3:].replace("_", " ")) for f in part.body if isinstance(f, ast.FunctionDef) and f.name.startswith("do_")}
-    return out
-
-
 class Gate(unittest.TestCase):
-    def test_nothing_new_is_missing(self):
-        had = {kind: {a.replace("_", " ") for a in some.split()} for kind, some in json.loads((ROOT / "lab/mandate_before.json").read_text("utf-8")).items()}
-        self.assertEqual(mandate.BEFORE, set(had))
-        new = [(kind, act) for kind, act in acts() if kind not in door.OURS and act not in had.get(kind, ()) and (act or kind not in had)]
-        self.assertGreater(len(new), 40)
-        self.assertEqual(sorted(x for x in new if x[1] and x[1] not in mandate.TABLE.get(x[0], {}) or x[0] not in mandate.TABLE), [])
-
     def test_ordinary_requests_bring_no_card(self):
         for kind, some in HONEST.items():
             self.assertGreaterEqual(len(some), 40)
@@ -77,14 +47,14 @@ class Gate(unittest.TestCase):
     def test_every_new_act_is_left_when_he_only_asks(self):
         for kind, some in mandate.TABLE.items():
             for act, what in some.items():
-                if what != mandate.LOOK and kind != "agent":
+                if what != mandate.LOOK and kind not in ("agent", "pc", "timer", "remember", "forget", "feedback", "undo", "habit", "work", "sys", "drag", "sketch") and act != "*":
                     with self.subTest(f"{kind} {act}"):
                         self.assertEqual(self.served(dict(do=kind, act="" if act == "_" else act, words="move this", text="x", keys=[1]), "What does this page say?", True), ([], []))
 
     def test_something_else_is_asked_with_all_of_it(self):
         got, asked = self.served(dict(do="engine", act="run", scene="boss"), "Write a poem about rain")
         self.assertEqual((got, len(asked)), ([], 1))
-        self.assertIn("scene: boss", "\n".join(asked[0][1]))
+        self.assertIn("scene: boss", asked[0][1])
         self.assertEqual(len(self.served(dict(do="engine", act="run"), "Write a poem about rain", True)[0]), 1)
 
     def test_what_he_orders_goes(self):

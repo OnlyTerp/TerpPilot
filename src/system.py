@@ -39,6 +39,7 @@ import gaming
 import monitors
 import knobs
 import door
+import mandate
 import native
 import openfile
 import page                                 # sets up COM and the accessibility client the same way everywhere
@@ -3982,6 +3983,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         elif not paste and (how == "move" or not usual):        # paste already showed every path on its card
             group = f"all {len(paths)} ({len(self.found)} were named): {whole(names, 200)}" if more else whole(names, 200)
             self.allowed(how, f"{how.capitalize()} {group} to {folder.name or folder}", to if re.match(r"[a-zA-Z]:", to) else re.split(r"[\\/]", to)[0])       # "documents/2026": a new folder in one he named
+        mandate.moves(self.host, folder, paths)
         if not folder.is_dir():
             if not folder.parent.is_dir():
                 raise Trouble(f"there is no folder {to!r}")

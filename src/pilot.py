@@ -2152,6 +2152,9 @@ class TerpPilot:
     proven = ()                         # what the parts of this request were told to do and have proven, in words, see settled.py
     doubt = idle = None                 # the step of this request that is not settled, see settled.py; the last one that had nothing to do
     inner = hazy = None                 # what a step inside the one that is going on gave back; the one of them that nobody could see the end of
+    mandated = frozenset()              # what he said yes to in this request although he had not ordered it, see mandate.py
+    mandate_goal = ""                   # his own words of the job that he goes on with
+    giving = None                       # the step of a brain that is going on
     in_steps = 0                        # how many steps of parts are going on, one inside the other
     _halted = False
     _report = ""
@@ -4846,7 +4849,7 @@ class TerpPilot:
                 # Dragging moves on the same drive and copies across drives, regardless of what he said.
                 raise Stop("Use sys find and file with the requested operation and destination, not a drag.")
         extra = self.host and self.host.owner(step["do"])
-        given = isinstance(step, door.Given) and not self.past.busy
+        given = isinstance(step, door.Given) and not (self.guest or self.past.busy)
         if given and (why := mandate.left(self, step, extra)):
             raise Stop(why)
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
@@ -4863,24 +4866,14 @@ class TerpPilot:
         card = given and mandate.asks(self, step, extra)
         what = self.wanted(step) or doubtful or card or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
-            t = time.perf_counter()
-            self.emit("hold", what=what, selected=[])
-            self.bars.weighed = doing
-            try:
-                yes = self.approve(what, getattr(what, "lines", []))
-            finally:
-                self.bars.weighed = set()
-            self.waited += time.perf_counter() - t
-            self.check()
-            self.bars.heed(doing)
-            if not yes:
-                raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
+            self.consent(what, doing)
         if not self.past.busy and unasked.about(step) and (tongue.code != "en" or named is None):
             self.meant = step, bool(doubtful)
         outer = self.bars.leaving
         out = self.bars.let_out(doing, step["do"], self.past.count)
         try:
             self.serving, went = extra, False
+            self.giving = step if self.in_steps < 2 else self.giving
             if getattr(self, "tracking_sessions", False) and (step["do"] != "agent" or step.get("act") not in ("status", "waiting", "read", "more")):
                 # A timeout can lose the receipt even though the other end acted.
                 self.session_action = True
@@ -4964,6 +4957,7 @@ class TerpPilot:
             raise stop
         finally:
             self.serving = None
+            self.giving = None if self.in_steps < 2 else self.giving
             self.bars.is_out(out, outer, went, self.past.count)
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
@@ -4980,6 +4974,23 @@ class TerpPilot:
             self.idle = (self.idle[0] if self.idle else 0) + len(self.steps) - ran, result
         self.even = self.past.count
         return result
+
+    def consent(self, what, doing=frozenset()):
+        """Asks him before a step that is not one of the hands. Without his yes it ends here. One that he did not order comes with all that it would do, and his yes counts for that deed in this request."""
+        t = time.perf_counter()
+        self.emit("hold", what=what, selected=[])
+        self.bars.weighed = doing
+        try:
+            yes = self.approve(what, "\n".join(what.lines) if isinstance(what, mandate.Card) else [])
+        finally:
+            self.bars.weighed = set()
+        self.waited += time.perf_counter() - t
+        self.check()
+        self.bars.heed(doing)
+        if not yes:
+            raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
+        if isinstance(what, mandate.Card):
+            self.mandated = {*self.mandated, *what.keys}
 
     def midway(self):
         """He said stop in the middle of a step. Gives whether something of it may be there, and whether "undo that" can take it away."""
@@ -5442,6 +5453,7 @@ class TerpPilot:
         self.earlier = " ".join(str(e.get("what")) for e in led.get("did") or () if e.get("ok")) if led else ""         # what of this job was done before it stopped
         if joined:                              # his own words of a minute ago, and it is the same job
             self.spoken, self.order = goal + " " + spoken, goal
+        self.mandated, self.mandate_goal, self.giving = frozenset(), goal if led else "", None
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
         self.came = []                      # what the steps of this request brought back so far
@@ -6984,6 +6996,8 @@ class TerpPilot:
                     barred = self.guest and step.get("do") not in ("look", "done", "ask", "fail", "answer", "more") and self.guest.barred(step)
                     if not (barred or self.guest or led or went or begun) and (why := onlyasked.left(goal, talk, step, self.window)):
                         raise Hint(why)
+                    if not (barred or self.guest) and step.get("do") in ACTIONS and (what := mandate.hands(self, step, self.window)):
+                        self.consent(what)
                     if barred:
                         trouble = barred
                     elif guard and calls > 1 and step.get("do") == "look" and not glance and len(self.steps) == had:

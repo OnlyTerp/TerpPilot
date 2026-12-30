@@ -1,0 +1,16 @@
+{
+ "agenda": ["brief", "day", "find", "free", "gaps", "next", "read", "when"],
+ "checkout": ["check", "extras"],
+ "follow": ["end", "next", "where"],
+ "formcheck": ["first", "next"],
+ "gather": ["best"],
+ "guide": ["again", "back", "back to me", "next", "rest", "says", "skip", "stop", "why"],
+ "lesson": ["again", "back", "back to me", "next", "rest", "says", "skip", "why"],
+ "listen": ["jump", "just", "read", "stop", "video", "voice"],
+ "quiz": ["again", "counts", "cover", "hint", "missed", "number", "over", "say", "show", "wait"],
+ "results": ["best", "compare", "count", "list", "open"],
+ "review": ["brief", "exact", "file", "next", "risks", "start"],
+ "sift": ["filter", "price", "rating", "sort"],
+ "skill": ["about", "list"],
+ "trail": ["more", "next", "next result", "open", "page", "previous", "previous result", "results"]
+}
