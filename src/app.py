@@ -6736,8 +6736,11 @@ class Session:
                         if self.terppilot.halted or self.terppilot.gone():
                             return dict(status="stopped", say="", steps=[], calls=0)
                         if goal == original or turnon.match(goal, page) == name:
-                            if not turnon.before(self, name, page, epoch):
-                                return dict(status="stopped", say="", steps=[], calls=0)
+                            try:
+                                if not turnon.before(self, name, page, epoch):
+                                    return dict(status="stopped", say="", steps=[], calls=0)
+                            except pc.Trouble as e:
+                                return dict(status="fail", say=str(e), steps=[], calls=0)
                             if name in self.host.addons:
                                 goal = turnon.command(goal)
                     address = None

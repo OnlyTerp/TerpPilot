@@ -2178,7 +2178,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
     def do_agent(self, e, s):
         part = getattr(self.host, "addons", {}).get("playtest")
         if not part:
-            raise Trouble("the part that hands work to your coding agent is switched off")
+            raise pc.Unmatched("the part that hands work to your coding agent is switched off")
         facts, paths = self.facts(e)
         who = s.get("who") or ""
         said = self.host.asked or self.host.goal or f"{who}: {s.get('then') or 'fix it'}"

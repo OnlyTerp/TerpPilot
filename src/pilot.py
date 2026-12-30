@@ -37,6 +37,7 @@ import byname
 import disguise
 import door
 import checkout
+import codetyped
 import mandate
 import course
 import chords
@@ -67,6 +68,7 @@ import asking
 import onejob
 import onhand
 import onlyasked
+import openfile
 import outcome
 import effects
 import envelope
@@ -359,7 +361,7 @@ def unmatched(error, step):
     """Did a quick step only not know what he named? A message to an agent is not handed on: it must not go to another one that a brain thinks near."""
     if step["do"] == "agent" and step.get("act") not in ("go", "read", "doing", "watch", "catchup"):
         return False
-    while error and not isinstance(error, (pc.Unmatched, Unsure)):
+    while error and not (isinstance(error, (pc.Unmatched, Unsure)) or getattr(error, "untouched", False)):         # the last: an add-on says that it has not begun
         error = error.__cause__ or error.__context__
     return bool(error)
 
@@ -3577,6 +3579,8 @@ class TerpPilot:
                 return window.title, [(r["role"], r.get("label")) for r in window.rows.values()], window.term and window.term.sign()
             if painted:
                 return window.look().sight.scene(step, window)
+            if do == "type" and codetyped.fits(window):
+                return codetyped.Seen(window)
             if page:
                 return window.read().signature(step), has() and window.look().painted and window.sight.around(window)
             return (window.look if has() else window.read)().describe(), window.text, [(r.get("selected"), r.get("enabled")) for r in window.rows.values()]       # the last: of a very full window not every line is described
@@ -3996,7 +4000,8 @@ class TerpPilot:
                 settled.enter(self, window, entered)
             code = box and remarks.wanted(self.goal) and self.remark_in(window, box)
             stood = str(box["value"]) if box and (code or self.listy(window, box)) else ""
-            r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else self.type_out(window, str(step["text"]))
+            r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else (
+                codetyped.fits(window) and len(str(step["text"])) > 1 and codetyped.put(self, window, str(step["text"])) or self.type_out(window, str(step["text"])))
             if r["ok"] and stood:         # the words are there, but where?
                 def amiss(goal=self.goal):
                     now = next((x for x in window.rows.values() if x["role"] == box["role"] and x.get("label") == box.get("label")), None)
@@ -4630,6 +4635,8 @@ class TerpPilot:
             return False
         if self.guest or getattr(window, "painted", None) and (not box or box.get("seen")) or step["do"] == "set" and (not box or box["role"] not in ("Edit", "Document") or box.get("is_password") or box.get("enabled") is False):
             return False
+        if step["do"] == "type" and codetyped.fits(window):
+            return False                            # it goes in as one piece
         if step["do"] == "type" and (not page or window.blind) and not takes_lines(window):
             return False                            # there a new line can send it, so all of the text has to be known first
         if step.get("late") and (window.value_of(box) if page else box.get("value")):
@@ -5845,7 +5852,7 @@ class TerpPilot:
                 w.sight.told(w.painted)
             own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb", "teamchat") if not self.guest and hasattr(w, "tap")]
             view = w.describe()
-            view += knobs.named(w, goal) + lies(w, view) + whichpara.at(goal, w) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
+            view += ("" if self.guest else openfile.note(w)) + knobs.named(w, goal) + lies(w, view) + whichpara.at(goal, w) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
                 view += self.real_names(w)
             if not self.guest and knobs.windows_settings(w):
@@ -8732,8 +8739,10 @@ class TerpPilot:
                             return None
                         status, say, calls = result
                     else:
-                        status, say = deskwork.perform(self, page, desktop, action)
-                        calls = 0
+                        result = deskwork.perform(self, page, desktop, action)
+                        if result is None:
+                            return None
+                        status, say, calls = *result, 0
                     self.open = status == "ask"
                     self.first = self.first or spent()
                     return end(status, say, quick=False, calls=calls, proof=["read back"] if status == "done" else [])

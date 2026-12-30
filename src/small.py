@@ -221,6 +221,8 @@ def schema(system, *, sees=False):
     known = list(dict.fromkeys(re.findall(r'"do":"(\w+)"', system)))
     if sees and "click" in known and "point" not in known:
         known.append("point")      # the full rules introduce it with the picture, in Window.about_painted
+    if "page" in known:
+        known.append("openfile")   # reader.py tells of it with the file itself
     other = [n for n in known if n not in own]
     kinds = [own[n] for n in known if n in own] + ([dict(type="object", properties=dict(do=dict(enum=other)), required=["do"], additionalProperties=True)] if other else [])
     if "point" in known:

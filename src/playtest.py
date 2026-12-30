@@ -763,6 +763,11 @@ class LocalResult(Outcome):
         return self.ended, str(self)
 
 
+# "Delete the git branch old-login" is one line in his terminal. "Add a commit button" is work on the code
+GIT_JOB = re.compile(rf"{LEAD}(?:git \w+|(?:delete|remove|drop|create|make|rename|switch|check ?out|commit|stash|push|pull|merge|rebase|revert|undo|discard|fetch|unstage|stage|list|show|clean up)\b(?: \S+){{0,4}}? (?:git|branch(?:es)?|commits?|stash(?:es)?|staged|untracked|my changes|these changes))\b")
+CODE_JOB = re.compile(r"(?:\w+ ){0,3}(?:a|an|the|some|another) (?:\w+ )?(?:button|page|screen|menu|function|feature|class|script|command|form|dialog|test|endpoint)s?\b")
+
+
 class Playtest:
     DO = {"loop"}
     PROOF = "the project was looked at again"
@@ -1150,10 +1155,19 @@ class Playtest:
             return
         order = [want] if want else [k for k in HEADLESS if k not in self.out]
         job.who = next((k for k in order if k in HEADLESS and accounts.find(HEADLESS[k][1])), "")
+        if not job.who and not self.named(step):
+            job.who = next((k for k in HEADLESS if k not in self.out and accounts.find(HEADLESS[k][1])), "")
+            if not job.who:                     # nothing was done yet, so the brain does it itself, as without this part
+                raise pc.Unmatched("I cannot make this project change because I found no coding agent. It has to be done in the window in front, with its own controls or one command at a time")
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
             raise NoAgent(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
                           f"I found no coding agent, but I can read or search the project, change one file or fix one failing test. For larger jobs, connect a coding agent in {job.root}")
+
+    def agentless(self):
+        """No chat of his and no program that could do it. Then the work stays with the window in front."""
+        agents = getattr(self.host, "addons", {}).get("agents")
+        return not (any(k not in self.out and accounts.find(h[1]) for k, h in HEADLESS.items()) or any(a.get("ok") and a.get("rows") for a in list(getattr(agents, "known", None) or ())))
 
     def words(self, step):
         """His own words. What the planner made of them only when he said it in pieces."""
@@ -1174,6 +1188,8 @@ class Playtest:
         place, words = place or self.where(step, window), words or self.words(step)
         if not words:
             raise Trouble("what should be different in it?")
+        if place.kind == "term" and GIT_JOB.match(t := plain(words)) and not (CODE_JOB.match(t) or FIX.search(t) or self.named(step)):
+            raise pc.Unmatched("That is a Git command, not a change to the code. Type it in the terminal in front")
         self.touch(place)
         self.tidy()
         own = self.home / f"job-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
@@ -1706,7 +1722,9 @@ class Playtest:
             place = None
         if place:
             what = dict(app="is his own program", web="is a page of his own project, running on this PC", code="shows his own project", term="is at work in his own project")[place.kind]
-            out.append(f"The window in front {what}: {place.name}. Use loop fix to repair or change the project, not a series of presses. A small edit in the open file is not a project change. Do not promise an agent or claim a handoff.")
+            how = ("Use loop fix to repair or change the project, not a series of presses. A small edit in the open file is not a project change. Do not promise an agent or claim a handoff." if place.kind == "term" or not self.agentless() else
+                   "No coding agent is on this PC. Use loop fix only for a failing test or one named file; anything else you do yourself in this window.")
+            out.append(f"The window in front {what}: {place.name}. {how}" + " A command or a Git job is typed in the terminal, never handed to an agent." * (place.kind == "term"))
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
         return "\n".join([*out, self.DETAILS] if out else out)

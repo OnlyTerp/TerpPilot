@@ -18,6 +18,11 @@ PACK = 'TerpPilot for Blender.zip'
 SETUP = f"In Blender choose Edit, Preferences, Add-ons, Install from Disk in the drop-down menu, take {PACK} from TerpPilot Exports in your home folder, and switch TerpPilot on. Keep Blender in front."
 
 
+class NoHelper(RuntimeError):
+    """Nothing was sent, so the planner does the edit with what is on the screen, as before there was a helper."""
+    untouched = True
+
+
 class Addon:
     WHOLE = True
     DO = {"blender"}
@@ -26,7 +31,7 @@ class Addon:
     {"do":"blender","words":"move this up 2 meters"}  One edit in the Blender window in front, word for word: select Barrel; select this (under the mouse); move this up 2 meters (down, left, right, forward, back; mm, cm, units; or: move this 2 meters on x); rotate this 90 degrees around z; scale this by 1.5 (or: on z); extrude the top face 0.5 meters; extrude this face 0.5 meters; bevel this by 5 mm with 3 segments (or these edges); mirror this on x; make this matte red (glossy, metallic; one plain color); make this low poly (half the triangles); unwrap this; apply scale; put the origin at the bottom (or center); fix the origin and scale for unity; rename this to Crate; check this mesh (counts triangles); point the camera at this; render a preview; export this as fbx for roblox (glb; unity, godot); undo everything.
     Also: add a cube (plane, cone, cylinder, UV sphere, ico sphere, torus; at the 3D cursor); switch to front view (back, top, bottom, left, right; not the camera).
     Sized, colored GLB copy of the selected mesh: ONE step {"do":"blender","words":"export a green copy 1.5 meters tall as glb in Props"} (his final values; omit "in Props" unless a new folder was named).
-    Smaller or bigger without a number is 1.25 or 0.8. One step for each edit, only what he asked for. End with done, no expect. Never type scripts or keys for these. If none fits, say so and stop.
+    Smaller or bigger without a number is 1.25 or 0.8. One step for each edit, only what he asked for. End with done, no expect. Without the helper or for other jobs, use visible controls, checking each effect. Never run scripts.
     '''
 
     def __init__(self, host):
@@ -48,7 +53,7 @@ class Addon:
         self.back = {}
         self.halt.clear()
         if self.by_hand:
-            raise RuntimeError('No Blender helper this session. Use visible controls and check the result.')
+            raise NoHelper('No Blender helper this session. Use visible controls and check the result.')
         if not window or (window.app or '').casefold() != 'blender.exe':
             raise RuntimeError('Bring the Blender scene to the front first.')
         # Pilot strips mark from all but its own undo records. The planner may only put his words into one of
@@ -113,7 +118,7 @@ class Addon:
         folder = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender'
         slot = folder / str(int(at['pid']))
         if not slot.is_dir():
-            raise RuntimeError(self.setup())
+            raise NoHelper('No helper in this Blender. Use visible controls and check the result. ' + self.setup())
         tag = secrets.token_hex(16)
         out, pending, reply = slot / (tag + '.tmp'), slot / 'request', slot / (tag + '.reply')
         expiry = time.monotonic() + 2
