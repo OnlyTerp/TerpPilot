@@ -1982,68 +1982,112 @@ def menu_dialog(menu):
     return None
 
 
+_FILE_REPLY = re.compile(r"(?i)\\|(?:^|\s)(?:/|~/)|\.(?:pdf|txt|md|csv|docx?|xlsx?|pptx?|odt|rtf|zip|png|jpe?g|mp[34]|wav|psd|blend|py|js|json|html?)\b")
+_ENGINE = re.compile(r"^(?:newtab|new-tab-page|local-ntp)$|^(?:(?:www|m|search|images)\.)?(?:google|bing|duckduckgo|yahoo|ecosia|startpage|yandex|baidu|qwant|brave)\.")
+_PUBLIC_JOB = re.compile(r"(?:search|google|look (?:up|for)|find (?:me|us|out)|compare (?:prices|the prices)|book a table|"
+                         r"open (?:a |the )?(?:web ?site|web ?page)|go to|visit|play|watch|listen to|what(?:'s| is)|how (?:much|many|tall|far|old)|where is)\b")
+
+
 def _private_answer(text):
     """'Mark Strong' and 'Open House.pdf' start with verbs too. Only a separate public order releases a lookup."""
-    if reflex.search_name(text, True) or not words.has_order(text):
+    if reflex.search_name(text, True) or _FILE_REPLY.search(text):
         return True
     said = reflex.plain(tongue.en(text))
     if re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", said):
         return True
-    return not (reflex.HUNT.fullmatch(said) or re.match(
-        r"(?:open|visit|go to|look up|search)\b.*\b(?:public|web|internet|online|website|search page)\b", said))
+    if (m := re.fullmatch(r"(?:open|visit|go to) (.+)", said)) and (m[1] in reflex.HOMES or re.search(r"\w\.\w{2,}\W*$", text)):
+        return False
+    if _PUBLIC_JOB.match(said) and not re.search(r"\b(?:my|our|local)\b", said) and not all(w[0].isupper() for w in text.split()):
+        return False
+    return not (words.has_order(text) and (reflex.HUNT.fullmatch(said) or re.match(
+        r"(?:open|visit|go to|look up|search)\b.*\b(?:public|web|internet|online|website|search page)\b", said)))
 
 
-def _reply_destination(text, window):
+def _reply_channel(said):
     """Only the user's original order can name a destination, never our question or the page."""
-    said = reflex.plain(tongue.en(text))
-    said = re.sub(r"^(?:(?:please|can you|could you|would you|now|just) )+", "", said)
-    if getattr(window, "url", "") and re.match(r"(?:fill(?: in| out)? (?:this|the) form|(?:book|reserve) (?:a |the )?table)\b", said):
-        return horizon.target(window)
     if re.match(r"(?:e ?mail|mail|forward|(?:send|draft|write|reply to) (?:an? |the |this )?e?mail)\b", said):
         return "mail"
     if re.match(r"(?:ask|tell|message) (?:claude|codex|omp|hermes|antigravity|tern|t3 code)\b", said):
         return "agent"
-    if re.match(r"(?:message|text|(?:send|write|post) (?:a |the |this )?message)\b", said):
+    if re.match(r"(?:message|text|(?:send|write|post) (?:a |the |this )?message|(?:write to|tell|send to|reply to) .+ (?:in|on|using) (?:slack|discord|teams|whatsapp|telegram))\b", said):
         return "chat"
     if re.match(r"(?:have|ask|tell|start) (?:an? |the )?(?:background )?agent\b", said):
         return "work"
     return ""
 
 
-def _form_answer(step, window, destination):
-    """The very form he asked us to fill, never the address bar or a search box."""
-    if not isinstance(destination, tuple) or destination != horizon.target(window):
-        return False
-    row = (window.rows.get(step.get("id")) if step.get("do") == "set" else
-           window.cursor() if step.get("do") == "type" else None)
-    if not row or not row.get("web") or not row.get("el") or row.get("role") != "Edit":
-        return False
-    label = (row.get("label") or "").strip()
-    return (bool(label) and not effects.searchy(label) and not effects.talks(label)
-            and window.seeks(row["el"]) is False)
+def _reply_place(window):
+    """The same tab can go on to another page of the same site."""
+    if not window or not getattr(window, "at", None):
+        return None
+    hwnd, pid, tab, url, app = horizon.target(window)
+    return hwnd, pid, tab, disguise.split(url, True).hostname or "", (app or "").casefold()
 
 
-def _outside_reply(step, window, channel):
-    """Do not turn private job details into a public lookup or an unrelated handoff."""
-    do, act = step.get("do"), str(step.get("act") or "").strip().casefold()
-    if do in ("go", "sitesearch", "appbook", "playit") or do == "think" and step.get("needs") == "web":
-        return True
-    if do == "agent":
-        return channel != do and act not in ("status", "read", "go", "watch", "catchup", "changed")
-    if do == "work":
-        return channel != do and act in ("start", "tell")
-    if do in ("mail", "chat"):
-        return channel != do and (step.get("send") or act in ("send", "write", "reply", "redo", "forward", "status"))
-    if do in ("set", "type", "key", "field", "spell", "saved", "paste") or do == "sys" and act == "paste":
-        # A field may submit on the first keystroke, without Enter. Check the
-        # destination on every step, including after switching windows.
+class _ReplyScope:
+    """What the order was about. Retain across follow-up questions only, never as permission to send."""
+    def __init__(self, order, first, current):
+        # reflex.plain deliberately drops "the website" from "open the website".
+        said = re.sub(r"^(?:(?:please|can you|could you|would you|now|just) )+", "", " ".join(words.clean(tongue.en(order))))
+        self.channel = _reply_channel(said)
+        lookup = _PUBLIC_JOB.match(said) or re.match(r"(?:order|shop for|show me an?|find an?|check (?:the )?.*(?:score|weather|price|forecast))\b", said)
+        self.public = bool(lookup and not reflex.local_search(order) and not _FILE_REPLY.search(order)
+                           and not re.search(r"\b(?:my|our|local|files?|folders?|documents?|projects?|contacts?|messages?|notes?|e?mails?|contracts?|invoices?|passwords?)\b", said))
+        self.places = {_reply_place(first), _reply_place(current)}
+        self.named = set(re.findall(r"\b(?:in|on|using|with|open|go to) (?!the |this |that |our )([\w-]{3,})\b", said))
+        self.terms = set()
+
+    def at_job(self, place):
+        if not place:
+            return False
+        host, app = place[3:]
+        return place in self.places or (host.split(".")[-2] if "." in host else app.removesuffix(".exe")) in self.named
+
+    def outside(self, step, window, answer):
+        """Let the job continue in its own app. Do not repurpose the answer as a lookup or handoff."""
+        do, act = step.get("do"), str(step.get("act") or "").strip().casefold()
+        if do == "agent":
+            return self.channel != do and act not in ("status", "read", "go", "watch", "catchup", "changed")
+        if do == "work":
+            return self.channel != do and act in ("start", "tell")
+        if do in ("mail", "chat"):
+            return self.channel != do and (step.get("send") or act in ("send", "write", "reply", "redo", "forward", "status"))
+        if self.public and not _FILE_REPLY.search(answer):
+            return False
+        if do == "go" or do == "appbook" and step.get("go"):
+            address = urllib.parse.unquote_plus(str(step.get("url") or step.get("go") or "")).casefold()
+            if RESULTS.search(address) or _ENGINE.match(disguise.split(address, True).hostname or ""):
+                return True
+            # Match path segments, host names, query values and fragments, even after another question.
+            parts = set(words.clean(address))
+            return any(w in parts or len(w) >= 3 and w in address for w in self.terms.union(words.clean(answer)))
+        if do == "playit" and not (step.get("seen") or step.get("key")) or do == "think" and step.get("needs") == "web":
+            return True
+        if do == "tool":
+            return bool(re.search(r"(?:web|internet|google|bing|brave|duckduckgo|tavily|perplexity).*search|search.*(?:web|internet|google|bing)", str(step.get("name")), re.I))
+        if do not in ("sitesearch", "set", "type", "key", "field", "spell", "saved", "paste") and not (do == "sys" and act == "paste"):
+            return False
         app = (getattr(window, "app", "") or "").casefold()
-        if app in reflex.BROWSERS or hasattr(window, "tap") and (not app or getattr(window, "url", "")):
-            return not _form_answer(step, window, channel)
-        return (app in ("searchhost.exe", "searchapp.exe", "slack.exe", "discord.exe", "ms-teams.exe",
-                        "outlook.exe", "thunderbird.exe", "claude.exe", "codex.exe")
-                or app == "explorer.exe" and not _explorer_search(window, step))
-    return False
+        if app in ("searchhost.exe", "searchapp.exe"):
+            return True
+        if do == "key" and str(step.get("keys")).casefold() not in ("enter", "ctrl+v", "shift+insert"):
+            return False
+        place = _reply_place(window)
+        browser = app in reflex.BROWSERS or hasattr(window, "tap") and (not app or getattr(window, "url", ""))
+        if do == "sitesearch" or browser:
+            if not self.at_job(place) or _ENGINE.match(place[3]):
+                return True
+            if do == "sitesearch":
+                return not place[3]
+        if browser or app == "explorer.exe":
+            # Browser chrome (especially the address bar) is not the site's search field.
+            row = (window.rows.get(step.get("id")) if do == "set" else window.cursor() if browser
+                   else next((r for r in window.rows.values() if r.get("focused")), None))
+            return (not row or browser and not row.get("web")
+                    or bool(re.match(r"(?i)^(?:address(?: and search)? bar|omnibox|search or enter address)\b", row.get("label") or ""))
+                    or app == "explorer.exe" and (row.get("label") or "").casefold().startswith("address"))
+        return (app in ("slack.exe", "discord.exe", "ms-teams.exe", "outlook.exe", "thunderbird.exe", "claude.exe", "codex.exe")
+                and not self.at_job(place))
 
 
 def _explorer_search(window, step):
@@ -2126,7 +2170,7 @@ class TerpPilot:
         self.chess_question = False        # a bare yes or “play it” is not a named move
         self.open = False                   # the last job ended with a question of ours, so a bare name can be his answer
         self.field_question = ""            # only the state, never the field name or its value
-        self.question_channel = ""          # destination of the original request, never the answer
+        self.question_scope = None         # destination of the original request, never authority from the answer
         self.search_question = False        # carry only the local restriction, never the query text
         self.name_question = ""             # app or file name requested, no answer text retained
         self.skill_question = False         # only a question from the planner can continue use of a skill
@@ -4979,19 +5023,21 @@ class TerpPilot:
         local_reply = choosing and self.search_question
         name_reply = self.name_question if choosing else ""
         reminder_reply = answering and self.reminder_question
-        channel = self.question_channel if choosing else ""
-        private_reply = False
+        reply_scope = (self.question_scope or _ReplyScope("", window, window)) if choosing else None
+        private_reply = warned_reply = False
 
         joined = (led or {}).get("joined")      # his answer to a question about a job of several parts, or a change of it: that job goes on, see onejob.py
 
         def local_lookup(text):
-            if joined or onejob.several(text):
-                return False                    # one of its parts may be to find something of his. The others are none, see at_home
-            if choosing and reflex.search_name(text, bool(name_reply or local_reply)):
+            # A request to look something up stays read-only. Asking for a
+            # filename in the middle of another job does not change that job.
+            if local_reply and reflex.search_name(text, True):
                 return True
+            if not local_reply and (joined or onejob.several(text)):
+                return False                    # one of its parts may be to find something of his. The others are none, see at_home
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
                 return True
-            return bool(local_reply or name_reply) and (not words.has_order(text) or
+            return bool(local_reply) and (not words.has_order(text) or
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
@@ -5371,9 +5417,10 @@ class TerpPilot:
         if desktop and not self.guest and not head and not went and not led:
             done = quickly(goal)
             if done or quick:
-                if done and done["status"] == "done" and not self.shy and (name_reply or local_reply):
+                if done and done["status"] == "done" and not self.shy and choosing:
                     self.open = self.search_question = False
                     self.name_question = ""
+                    self.question_scope = None
                 return done
         if not head:
             self.roll.stop()
@@ -5877,9 +5924,11 @@ class TerpPilot:
             # clicking a bare name, never a move, pending action or approval.
             self.open = status == "ask" or (status == "stopped" and answering and not game and not self.steps and not receipts)
             self.search_question = self.open and local_lookup(goal)
-            self.question_channel = ""
+            self.question_scope = None
             if self.open and not self.guest:
-                self.question_channel = channel if private_reply else _reply_destination(goal, self.window)
+                self.question_scope = reply_scope if private_reply else _ReplyScope(goal, window, self.window)
+                if private_reply:
+                    reply_scope.terms.update(words.clean(goal))
             if (status == "ask" and say == small.NEW_VALUE) or (status == "stopped" and self.field_question):
                 self.field_question = "cancelled"
             elif status == "ask" and ((say or "").startswith(small.FIELD_QUESTION) or small.numeric_target(goal)):
@@ -6140,6 +6189,7 @@ class TerpPilot:
             local_only = local_lookup(goal)
             private_reply = private_reply or choosing and _private_answer(goal)
             at_home = not local_only and any(reflex.local_search(x) and not reflex.searches_here(x, self.window) for x in tongue.parts(goal))      # a job in which something of his own is looked for
+            restrict_web = local_only or private_reply and (not reply_scope.public or _FILE_REPLY.search(goal))
             if self.steps and self.steps[-1]["do"] == "tweak":
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
             lines, trouble, ending, misheard, more, opened, fault, stale = queue.Queue(), None, None, None, None, "", True, False        # opened: the text of a skill, for the next look; stale: this answer is about a page that is gone
@@ -6348,12 +6398,21 @@ class TerpPilot:
                             raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")
-                    if private_reply and not local_only and _outside_reply(step, self.window, channel):
-                        self.drop()
-                        return finish("ask", "I kept that answer private. What should I do next? For a web search, please give me a separate public query.")
+                    if private_reply and not local_only:
+                        wrong_app = (name_reply == "app" and step.get("do") == "open"
+                                     and str(step.get("app") or "").casefold() != goal.strip().strip('"“”').casefold())
+                        if wrong_app or reply_scope.outside(step, self.window, goal):
+                            if name_reply == "app":
+                                self.drop()
+                                return finish("ask", "Which app should I open? Please give its full name.")
+                            if not warned_reply and calls < turns:
+                                warned_reply = True
+                                raise Hint("That answer belongs to the original job. Continue there without a web lookup or a new recipient. If a web search is necessary, ask first and quote the exact query")
+                            self.drop()
+                            return finish("ask", f'Shall I search the web for “{goal}”? To do that, say “Search Google for {goal}”.')
                     # A shortcut declining a local search does not authorize a
                     # web search. A field write can submit text as it is typed.
-                    if (local_only or private_reply) and step.get("do") == "tool" and self.host and getattr(self.host, "servers", None) and self.host.owner("tool") is self.host.servers:
+                    if restrict_web and step.get("do") == "tool" and self.host and getattr(self.host, "servers", None) and self.host.owner("tool") is self.host.servers:
                         step["_local_lookup"] = True  # require fresh consent even for a previously approved read
                     elif (local_only and step.get("do") not in ("look", "ask", "answer", "done", "fail", "scroll", "window")      # those only read
                             and not (step.get("do") == "fill" and reflex.writes_after(goal))      # from one table he can see into another
@@ -7284,7 +7343,7 @@ class TerpPilot:
                 return dict(done, calls=calls)
             if unclear and not trouble and not recovery.settled(ending):
                 was = recovery.active
-                if looking := recovery.advance(self, ending, bool(desktop)):
+                if looking := recovery.advance(self, ending, bool(desktop) and not restrict_web):
                     trouble, kind, fault = "that is no reason to give up yet", None, False
                     turns = max(turns, recovery_limit)
                 elif was:
@@ -7356,7 +7415,7 @@ class TerpPilot:
                         if launch_question(goal, name):
                             return finish("ask", "I left the app alone. Do you want me to open it?")
                         approval = not self.guest and envelope.launches(name, self.order or self.spoken)
-                        bind_reply = local_only and name_reply == "app"
+                        bind_reply = (local_only or private_reply) and name_reply == "app"
                         launch = self.prepare_open(desktop, str(name), approval=approval or bind_reply)
                         if approval and not agrees(f"Open {whole(name, 80)}", whole(name, 80)):
                             return finish("declined", "Okay, I left it closed.")
@@ -7389,6 +7448,8 @@ class TerpPilot:
                         return clarify(across.EXCLUDED, calls)
                     self.stuck = None
                     self.lap("steps")
+                    if private_reply and kind in ("go", "open"):
+                        reply_scope.places.add(_reply_place(self.window))
                     self.steps.append(dict({k: v for k, v in ending.items() if k != "say"}, ms=round(1000 * (time.perf_counter() - t))))
                     undo.went(self, desktop, was)
                     self.served += 1            # the host itself saw it come up
@@ -7562,7 +7623,7 @@ class TerpPilot:
                     recovery.reword, looking = False, True
                 elif recovery.failures >= (1 if recovery.active else 2):
                     was = recovery.active
-                    if looking := recovery.advance(self, web=bool(desktop) and not (local_only or private_reply)):
+                    if looking := recovery.advance(self, web=bool(desktop) and not restrict_web):
                         turns = max(turns, recovery_limit)
                     elif was and onejob.more_tries(goal, self.fell) and len(self.fell) < 10 and not recovery.asked and not recovery.unsure:
                         recovery.afresh()       # one part of the job cannot be done that way. There are others
@@ -8151,7 +8212,7 @@ class TerpPilot:
                 return end("ask", extra.present(self.host), quick=False)
             hit = extra if isinstance(extra, reflex.Reflex) else None       # what his mouse was on, to be pressed like any other name
             if extra and not hit:               # an add-on knows exactly what this is
-                if choosing and _private_answer(goal) and _outside_reply(extra, page, self.question_channel):
+                if choosing and _private_answer(goal) and (self.question_scope or _ReplyScope("", page, page)).outside(extra, page, goal):
                     return None
                 if independent and not self.windowless(extra, goal, shortcut=True):
                     return end("fail", CLOSED_ORIGIN)
@@ -8231,7 +8292,8 @@ class TerpPilot:
                     preference = goal, tastes.swapped(goal, his)
             if hit is None or hit is not extra and self.open and (hit.kind == "item" or hit.kind in ("click", "app") and not reflex.aims(goal)):     # "Kim Osei" after "Which Kim?" is not a row to press, and "the second one" no post on the page
                 return None
-            if choosing and hit.kind in ("go", "site", "search") and _private_answer(goal):
+            if (choosing and hit.kind in ("go", "site", "search") and _private_answer(goal)
+                    and not (self.question_scope and self.question_scope.public and not _FILE_REPLY.search(goal))):
                 return None
             if independent:
                 if hit.kind == "pc":
