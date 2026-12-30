@@ -162,6 +162,8 @@ REVIEWED = {
     "manytabs.Closer.open": "harmless: opens again the tabs it closed a moment ago, when he says undo that",
     "manytabs.Closer.close": "asked before: the card names every tab, and each is looked up again right before it is closed",
     "surf.Surf.zoom": "harmless: the browser's zoom",
+    "pagekeep.Keeper.invoke": "harmless: the browser's own star, menu and window for saving a page, which he asked for; pdf() never presses a printer that makes paper",
+    "pagekeep.Keeper.download": "only the link to a file that he asked for: what pressing() would ask about, and a program, is left to pilot.act",
     "surf.Surf.by_keys": "harmless: the browser's zoom, by its own keys",
     "system.System.do_record": "OBS recording controls. System.serve checks his words or asks in allowed for a start. Undo can only stop it",
     "system.System.do_paste": "asks right there, by risk() and formula(): in a terminal, with new lines, and for formulas. A picture or files that are copied go in without a question, as with a ctrl+v step",

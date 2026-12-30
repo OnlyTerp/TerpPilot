@@ -168,7 +168,7 @@ Most of these need no AI model. Where a page is not clear, the brain looks at it
 - "What's still missing in this form?" It names the empty and wrong fields and shows the first. It fills in nothing.
 - "Why won't this page load?" "Is this site down?"
 - "How many tabs do I have open?" "Close the YouTube tabs." "Close everything except my mail and this one." You see the list before more than one is closed. Pinned tabs, a tab in a call and pages you keep private stay open.
-- "Find refund policy on this page." "Zoom in." "Close the popup." "Go to the tab with the invoice." "Which tab is making noise?"
+- "Find refund policy on this page." "Zoom in." "Close the popup." "Go to the tab with the invoice." "Which tab is making noise?" "Bookmark this page." "Save this page as a PDF." "Download this as plain text."
 - "Close the duplicate tabs." "Close all the YouTube tabs." One card lists them, 30 at most, one yes closes them, "undo that" opens them again. It works in the browser window in front. The tab you are in stays open, and so does one that is pinned, plays sound or has text typed in it, as far as the browser shows that. To compare addresses it shows tabs with the same name for a moment. So far tried only with a stand-in for the browser.
 - "Sum this page up." "Explain the part I marked." "What changed since I last looked?"
 - "What is this error and how do I fix it?"

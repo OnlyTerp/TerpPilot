@@ -8,6 +8,7 @@ from collections import namedtuple
 import manytabs
 import overlay
 import page as pages
+import pagekeep
 import reflex
 import undo
 import words
@@ -188,7 +189,8 @@ class Surf:
     PROMPT = """
     {"do":"web","act":"tab","text":"invoice"}     the open tab with this on its page, when no tab's name says so.
     {"do":"web","act":"close tabs","of":"duplicates"}     or of a site, "youtube": he sees the list and says yes there, so do not ask yourself.
-    {"do":"web","act":"no cookies"}     turns down a cookie notice. Also "close popup", and zoom with "to":"in", "out" or 150."""
+    {"do":"web","act":"no cookies"}     turns down a cookie notice. Also "close popup", and zoom with "to":"in", "out" or 150.
+    {"do":"web","act":"bookmark"}     this page. Also "pdf" (with "name"), and "download" with "kind":"plain text": the one file this page is about, into Downloads."""
 
     def __init__(self, host):
         self.host, self.last, self.where, self.kept = host, None, "", False
@@ -205,6 +207,8 @@ class Surf:
             return go("no cookies")
         if POPUP.fullmatch(text):
             return go("close popup")
+        if keep := pagekeep.asked(text, str(getattr(window, "url", "") or "")):
+            return dict(do="web", **keep)
         m = ZOOM.fullmatch(text)
         if m and (m[0] != "zoom" and not (m["b"] and number(m["b"]) is None and not re.fullmatch(r"[1-5]\d\d", m["b"]))):
             return go("zoom", to=m["b"] or {"bigger": "in", "larger": "in", "smaller": "out"}.get(m["a"], m["a"]) or "normal")
@@ -247,7 +251,22 @@ class Surf:
             return self.away(window, act == "no cookies")
         if act == "zoom":
             return self.zoom(window, step.get("to"))
+        if act in ("bookmark", "pdf", "download"):
+            return self.keep(act, step, window)
         raise Trouble(f"there is no web step {act!r}")
+
+    def keep(self, act, step, page):
+        """What the file or the star shows is what he hears."""
+        keeper = pagekeep.Keeper(self.host, page, self.check)
+        try:
+            told = keeper.bookmark() if act == "bookmark" else keeper.pdf(" ".join(str(step.get("name") or "").split())[:100]) if act == "pdf" else keeper.download(" ".join(str(step.get("kind") or "").casefold().split()))
+        except (comtypes.COMError, ValueError) as e:        # it closed, or has no such button after all
+            raise Unsure("the browser changed in the middle") from e
+        except Trouble as e:                    # none of this does harm twice, so the brain may find another way
+            raise Unsure(str(e)) from e
+        self.where = told.rstrip(".")
+        self.host.terppilot.report = told
+        return told
 
     # ---- words on the page ------------------------------------------------
     def find(self, step, page):
@@ -571,7 +590,7 @@ class Surf:
 
     def told(self, step):
         act, where = str(step.get("act") or "").replace("_", " "), self.where
-        return (dict(find=f"Went to {json.dumps(where, ensure_ascii=False)}", tab=f"Switched to {where}", zoom=f"Zoomed to {where}").get(act) or
+        return (dict(find=f"Went to {json.dumps(where, ensure_ascii=False)}", tab=f"Switched to {where}", zoom=f"Zoomed to {where}", bookmark=where, pdf=where, download=where).get(act) or
                 ("Closed it" if act != "no cookies" or overlay.kind(where) == "close" else
                  "Turned the cookies down" + (". What it calls \"legitimate interest\" is on a page of its own, and I did not look there" if self.kept else "")))
 
