@@ -19,6 +19,7 @@ import parts
 import pc
 import plain
 import pointing
+import quickchoices
 import reflex
 import spare
 import tongue
@@ -97,6 +98,7 @@ ADDONS["windowing"] = "Windowing"         # after system: "show desktop" and "br
 ADDONS = dict(formcheck="Formcheck", **ADDONS)         # before surf: "scroll to the first missing field" is about the form
 ADDONS["appbook"] = "Appbook"         # late: what an add-on does better than a shortcut comes first
 ADDONS["pagelist"] = "Pagelist"       # after everything that knows its own list: the first one, the newest one, the one on the left of any page
+ADDONS["bugmate"] = "Bugmate"         # says nothing by itself: the pilot asks it first, and the brain reaches it by its step
 ADDONS = dict(engine="Engine", **ADDONS)         # early: in Godot "copy this" and "go to line 20" are about the game. It takes nothing while no engine is open
 
 
@@ -251,7 +253,18 @@ _reply_numbers = itertools.count(1)
 _reply_order = threading.RLock()
 
 
+LIKELY = 8          # so many descriptions go along with a question at most
+
+
+class Front:
+    """Asks a description, the way every part is asked, whether it works in this window: True, or "now" if he hardly needs to name it."""
+    def __init__(self, front, host, window):
+        self.BRIEF = lambda: front(host, window)
+
+
 class Host:
+    used = ""                                  # the part that did the last request's last step
+
     @staticmethod
     def owns_reply(host, of):
         """Only the agent's actual retained answer, never a copy or a speech transcript."""
@@ -495,8 +508,11 @@ class Host:
 
     def prompt(self, addons=None, home=False):
         """What every request carries of the abilities. home: for a model at home, in short. One without a short form, such as somebody else's, is told in full."""
-        addons = self.addons if addons is None else addons
-        told = [(name, a, inspect.cleandoc(text)) for name, a in list(addons.items()) if (text := door.ask(self, name, "PROMPT", part=a, right=door.text))]
+        # Keep the cacheable rules in the same order even after a reload.
+        # This does not change which ability gets to hear his words first.
+        addons = dict(self.addons if addons is None else addons)
+        names = [name for name in ADDONS if name in addons] + sorted(addons.keys() - ADDONS.keys())
+        told = [(name, addons[name], inspect.cleandoc(text)) for name in names if (text := door.ask(self, name, "PROMPT", part=addons[name], right=door.text))]
         if not home:
             fits = ["- " + line for need, line in FITS if need in addons]
             return "".join("\n\n" + p for p in [text for _, _, text in told] + (["Which step fits:\n" + "\n".join(fits)] if fits else []))
@@ -523,6 +539,30 @@ class Host:
             if fit:
                 fits.append((-fit, n))
         return [n for _, n in sorted(fits)[:2]]
+
+    def briefs(self, name):
+        """What this part tells the brain only when it is likely to be needed: its descriptions, if it has some."""
+        part = self.addons.get(name)
+        if isinstance(part, extras.Extra) and part.folder != extras.PLACES[0] / name:
+            return ()                           # one of the same name from somebody else
+        own = getattr(part, "BRIEF", None) or quickchoices.BRIEFS.get(name) or ()
+        return own if isinstance(own, tuple) else (own,)
+
+    def described(self, step):
+        """Is this one of the steps that a description gave the brain? Then the part checks its fields itself, and says what is wrong with them."""
+        return any(x["do"] == step.get("do") and x.get("act") == step.get("act") for name, a in list(self.addons.items()) if step.get("do") in a.DO for brief in self.briefs(name) for x, _ in brief.steps)
+
+    def likely(self, goal, window):
+        """The descriptions that this question needs, the likeliest first, as {(part, which of its): text}. By his words, by what is in front, and by what he did last.
+        What everybody needs stands in the instructions, which stay the same from question to question. These would make each of them longer."""
+        fits, goal = [], goal if len(goal) < 600 else goal[:300] + "\n" + goal[-300:]
+        for name in list(self.addons):
+            for n, brief in enumerate(self.briefs(name)):
+                here = brief.front and door.ask(self, name, "BRIEF", part=Front(brief.front, self, window), other=False, broke=False, wait=.3)
+                score = brief.score(goal) if here or not brief.front else 0
+                if score >= brief.least or here == "now":
+                    fits.append((-score - 3 * bool(here) - (name == self.used), len(fits), (name, n), brief.text))
+        return {key: text for _, _, key, text in sorted(fits)[:LIKELY]}
 
     def quick(self, text, window, wait=None):
         """The step an add-on is certain about, without a model."""
@@ -575,6 +615,7 @@ class Host:
     def noted(self, goal, r):
         """A request is finished. Habits keeps the last ones, for "remember what I just did"."""
         do = next((s.get("do") for s in reversed(r.get("steps") or [])), None)
+        self.used = next((n for n, a in list(self.addons.items()) if do and do in a.DO), "")
         name = "scrolls" if do == "scroll" else next((n for n in LATELY if do and n in self.addons and do in self.addons[n].DO), None)
         if name:
             self.lately = [(name, time.monotonic()), *(x for x in self.lately if x[0] != name)]

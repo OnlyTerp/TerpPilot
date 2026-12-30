@@ -58,6 +58,7 @@ TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
 TESTS.insert(13, "whichtimer_test.py"); STRICT.add("whichtimer")
 TESTS += ["alltongues_test.py" + (codes or " en es de fr pt it") for codes in LANGUAGE_GROUPS]; STRICT.add("alltongues")          # the same rule and all the others about his say, in every language of the program
 TESTS.insert(13, "bugmate_test.py"); STRICT.add("bugmate")
+TESTS.insert(14, "brainsteps_test.py"); STRICT.add("brainsteps")          # what each part tells the brain, and that a new one does
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")

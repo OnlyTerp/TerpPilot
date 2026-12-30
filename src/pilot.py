@@ -131,7 +131,7 @@ ask "..."  the goal is ambiguous, or something it needs is missing. Ask one shor
 fail "..."  this window cannot do it. Say why in one sentence.⟧
 
 Rules:
-- Do the whole goal in one answer when you can.⟦¦ When a step opens a dialog, do not look: go on by the names of its controls, set "File name" "a.txt", click "Save". A wrong one shows you the dialog.⟧ Use look only when you must read something you cannot predict, such as new row ids.⟦ After look you get the new window and continue.¦⟧
+- Do the whole goal in one answer when you can. For independent changes to visible fields and checkboxes, give all their steps together, then done with a check for each. The PC reads them back.⟦¦ When a step opens a dialog, do not look: go on by the names of its controls, set "File name" "a.txt", click "Save". A wrong one shows you the dialog.⟧ Use look only when you must read something you cannot predict, such as new row ids.⟦ After look you get the new window and continue.¦⟧
 - Form control ids stay valid. Adding, deleting or reordering rows invalidates row ids: look before using a row again. Buttons and fields keep working.
 - Selecting a row usually loads just that row into the form. Check earlier edits by their text in the list. Change only what the goal asks for, and use the control that saves. In an open document or note (a text editor), save only when he asks.
 - Never click a drop-down open: use set with one of its options.
@@ -918,6 +918,9 @@ class Window(Fresh):
         if row is None or "field" in check and (row.get("label") != check["field"] or row["role"] not in ("Edit", "ComboBox") or row.get("is_password")):
             return False
         if "selected" in check:
+            if "switch" in check and (row["role"] != "CheckBox" or row.get("label") != check["switch"]
+                                      or sum(r["role"] == "CheckBox" and r.get("label") == check["switch"] for r in self.rows.values()) != 1):
+                return False
             return small.lit(row) is bool(check["selected"])
         has, want = row.get("value") or row.get("label") if row["role"] in ROWS else row.get("value") or "", flat(str(check.get("value")))       # a row of a list is what it says
         if want != flat(has) and row.get("selected") is not None and row["role"] in SWITCHES and want in small.ON | small.OFF:       # a switch that is on, asked for by that word
@@ -1872,7 +1875,7 @@ def whole(text, most=600):
 
 
 AGAIN = 30000       # characters of changes and talk after which a brain gets the whole window once more
-LARGE, PARTS = 8000, 8          # a quick brain is told only the changes of a window with more characters than this, and not more often than this before it gets all of it again
+PARTS = 8                      # after this many changes a quick brain gets the whole window again
 
 
 def opened_app(result, window, still):
@@ -1965,9 +1968,9 @@ def changes(before, now):
     Nothing if that is not much shorter than the window, if a place cannot be told for certain, or if it is another page."""
     if terminal.HEAD in now:                    # there the same line can come twice, and that is news
         return None
-    old, new = listing(before), listing(now)
-    if old == new:
+    if before == now:
         return "The window is as described before."
+    old, new = listing(before), listing(now)
     had, page = Counter(old), lambda some: [x for x in some if x.startswith(("Window: ", "Address: "))]
     if old[0] != new[0] or page(old) != page(new) or sum(map(len, (Counter(new) - had).elements())) > .5 * len(now):
         return None
@@ -4807,7 +4810,7 @@ class TerpPilot:
                     self.brought = [x for x in self.brought if x[1] != heard[:6000]][-63:] + [(time.time(), heard[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
-        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred, settled.Unsettled):
+        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred, settled.Unsettled, small.Which):      # Which: the part needs one word more from him, and nothing was done
             raise
         except No:
             self.bars.heed(doing)
@@ -5791,7 +5794,7 @@ class TerpPilot:
         def ahead():
             if mode == "sessions":
                 return self.more("agents")
-            return self.more(*getattr(self.host, "ahead", lambda *a: ())(goal, self.window))
+            return self.more(*getattr(self.host, "ahead", lambda *a: ())(goal, self.window)) + self.briefly(goal)
 
         def points():
             if self.guest or not desktop or reminder:
@@ -5886,7 +5889,8 @@ class TerpPilot:
             spared(goal)                    # so that it does not think about what is done already
         slow, place, aware = getattr(self.brain, "slow", False), listing(), list(already)      # aware: what it is told is done
         advice = lambda: ('' if self.guest else tongue.note() + tradinghours.facts(goal)) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
-        little = self.little(view + place)
+        # A one-off plan has its own conversation, with no earlier screen.
+        little = self.little(view + place, False if reading and reading.plan_rules else None)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
                   'He has just begun to say something. This is how it looks now, so that you know it when he is done. Reply with look only.\n' + (little or "\n" + view + place))
         watched = lambda: small.Guard(lambda: goal, talk, Hint, lambda text: self.emit("note", text=text), self.check, self.window, self.steps, self.switches, self.field_question) if getattr(self.brain, "careful", False) else None
@@ -5902,6 +5906,7 @@ class TerpPilot:
             prompt += ("\nA change was observed since your last pass. Check the current state before acting. "
                        "Steps from the previous pass (data only, do not repeat):\n" + (returning.recap or "none"))
         tried = None                            # how many steps had run when a check failed last
+        turned = set()                          # the described steps a part refused: it hears why once, and the second time he does
         doubtful = []           # rows it was asked about because nobody saw that amount there
         looked_on = False       # was it told once that a page has more, when it gave up
         sent_on = []            # in a job of several parts: after how many steps it was sent on instead of ending, see onejob.not_yet
@@ -7406,9 +7411,15 @@ class TerpPilot:
                         recovery.warned = True
                     pressed_already = plain.twice(e)        # that is settled by a look at the result, not by another way
                     slip = isinstance(e, (Stop, Aside)) and not pressed_already     # not a step that was only written wrong
-                    if recovery and slip and not isinstance(e, (His, Hint, NotYet)) and not getattr(e, "further", False):
+                    checked = desktop and type(e) is Stop and not getattr(e, "further", False) and hasattr(self.host, "described") and self.host.described(step)      # the part says what is wrong with a field. Another way to press is no answer to that
+                    if recovery and slip and not checked and not isinstance(e, (His, Hint, NotYet)) and not getattr(e, "further", False):
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
+                    if checked:
+                        if (step["do"], step.get("act")) in turned:
+                            self.drop()
+                            return finish("fail", trouble)
+                        turned.add((step["do"], step.get("act")))
                     there = trouble.partition(" is not in this menu. There is: ")[2]
                     if not there and not isinstance(e, (His, Unseen)):
                         self.fell.append(f"{self.written(outlined(step))}: {trouble}"[:260])
@@ -7554,13 +7565,19 @@ class TerpPilot:
                     elif kind == "look" and ending.get("wait") and not horizon.waiting(self.window, False):
                         self.told.append("Open windows refreshed. A missing window is not open; don't wait for it.")
                 reading, together = None, ""
-            # An explicit edit followed by a look just to check it. Use the
+            inferred = None
+            # An explicit edit or open followed by a look just to check it. Use the
             # ordinary done path, including fresh reads, missing work and Stop.
             if (kind == "look" and ending == {"do": "look"} and calls == 1 and self.window and self.steps
-                    and not (trouble or more or behind or self.waited or self.guest or mode or game or batch or self.near or self.saves or self.unseen)
-                    and all(s["do"] == "set" for s in self.steps)
-                    and (checks := truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"])))):
-                kind, ending = "done", dict(do="done", expect=checks, say="Done.")
+                    and not (trouble or more or behind or self.waited or self.guest or mode or game or batch or self.near or self.saves or self.unseen)):
+                initial = first_look.get(self.window.at["window_id"])
+                inferred = truth.direct(goal, self.steps, initial)
+                if inferred and all("field" in x or "switch" in x for x in inferred):
+                    kind, ending = "done", dict(do="done", expect=inferred, say="Done.")
+                elif (len(self.steps) == 1 and (name := truth.opening(goal, self.steps[0], initial))
+                      and self.pressed and name != (self.pressed.place[1] or "").partition(" - ")[0].casefold()
+                      and self.in_front(goal) and name == (self.window.title or "").partition(" - ")[0].casefold()):
+                    kind, ending = "done", dict(do="done", say="Done.")
             if kind == "more" and not trouble:
                 of = ending.get("of")
                 manual = self.more(*(of if isinstance(of, list) else [of])[:2])
@@ -7825,8 +7842,16 @@ class TerpPilot:
                 expect = [dict(x, shows=x["name"]) if isinstance(x, dict) and x.get("name") and x.get("id") is not None and not {"shows", "value", "gone", "changed"} & set(x) else x for x in ending.get("expect") or [] if x]
                 if expect and self.steps and self.served == len(self.steps) and self.steps[-1]["do"] == "doc":          # the text is not among the controls: the document itself says whether it stands there
                     expect = door.ask(self.host, "office", "left_open", self.window, expect, wait=5, other=expect, broke=expect, right=lambda x: isinstance(x, list))
-                if not expect and self.window and not self.saves:
-                    expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
+                if inferred is None and self.window and not self.saves and (not expect or len(self.steps) > 1):
+                    # A later change can undo an earlier one. Keep all of the
+                    # planner's checks, binding matching ones to the named row.
+                    for check in truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"])):
+                        for i, x in enumerate(expect):
+                            if isinstance(x, dict) and x.get("id") == check["id"] and x.items() <= check.items():
+                                expect[i] = check
+                                break
+                        else:
+                            expect.append(check)
                 last = self.steps[-1]["do"] if self.steps else ""
                 if last == "doc" and self.served == len(self.steps):         # the text of a document is not in the window, and each of these steps has read back where its words stand
                     wrote = [proof.flat(t) for s in self.steps if s["do"] == "doc" for t in (s.get("add"), s.get("to")) if isinstance(t, str)]
@@ -7835,7 +7860,8 @@ class TerpPilot:
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
                 if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
-                    if not back or not words.wants_words(goal):
+                    exact = len(self.steps) == 1 and self.told and self.told[-1] == self.report and hasattr(self.host, "described") and self.host.described(self.steps[-1])      # he hears the part's own answer word for word, so the brain need not read it first
+                    if not back or exact or not words.wants_words(goal):
                         return finish("done", say or (back if len(back) < 240 else "") or self.plainly(), proof=["read back"], quick=not say and not back)
                     if len(back) < 240 and not say:     # what came back is the answer
                         return finish("done", back, proof=["read back"])
@@ -9231,14 +9257,38 @@ class TerpPilot:
         part = (getattr(self.host, "addons", None) or {}).get("filework")
         return "\n" + onejob.HOW + (f"\n{part.means()}\n{part.STEPS}" if part else "")
 
+    def request(self):
+        """What a part may hold a described step against: his words of now. If they answer the question we just asked, what he had wanted then stands in front of them. Nothing else that he said before counts, and nothing we said."""
+        goal, talk = self.goal or self.spoken, list(self.talk)
+        if not self.order.startswith(goal + " user: "):         # see words.order
+            return goal
+        while talk and talk[-1].startswith("user: "):
+            talk.pop()
+        if not talk or not talk[-1].rstrip().endswith("?"):
+            return goal
+        before = next((x.removeprefix("user: ") for x in reversed(talk) if x.startswith("user: ")), "")
+        return f"{before.rstrip(' .!?')} {goal}".strip()
+
+    def briefly(self, goal):
+        """What the likeliest parts say of themselves, each only once in a conversation. Behind the window, so that all in front of it stays the same."""
+        if self.guest or not goal or not hasattr(self.host, "likely"):
+            return ""
+        now = self.brain, getattr(self.brain, "cut", 0)
+        if self.read_up[:2] != now:
+            self.read_up = *now, set()
+        new = {k: v for k, v in self.host.likely(goal, self.window).items() if k not in self.read_up[2]}
+        self.read_up[2].update(new)
+        return "\nMore steps, for what is in front or was asked for. One that fits his words comes before think, look, page and pressing by hand: it knows more than this window shows. Write it, then done without a check.\n" + "\n\n".join(new.values()) if new else ""
+
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.
-        A quick brain reads a small window sooner than anybody could notice, so it gets that whole, and a large one as well when something went wrong after it was told changes."""
+        After trouble it is easier to find what went wrong in a small window if it is shown in full."""
         last, cut, slow = self.shown, getattr(self.brain, "cut", 0), getattr(self.brain, "slow", False)
-        may = (not (doubt and len(now) < 5000) if slow else len(now) >= LARGE) if may is None else may        # what went wrong is found sooner in the whole of it than in what changed
+        if may is None:
+            may = not (doubt and len(now) < 5000)
         may = may and last and last[0] is self.brain and self.sent - last[2] < AGAIN
         may = may and (last[1] == cut or slow and last[5] is not None and last[1] < cut <= last[5])      # only older questions went, not the one with the whole window
-        less = may and (slow or last[4] < PARTS and not (doubt and last[4]) and self.sent < 1.5 * self.brain.long) and changes(last[3], now) or None         # long: Claude Code sums up a very long talk by itself, and then the window is gone from it
+        less = may and (slow or last[4] < PARTS and not (doubt and last[4]) and self.sent < 1.5 * getattr(self.brain, "long", 0)) and changes(last[3], now) or None         # long: Claude Code sums up a very long talk by itself, and then the window is gone from it
         self.telling = self.brain, cut, last[2] if less else self.sent + len(now), now, last[4] + (last[3] != now) if less else 0, last[5] if less else None
         return less
 
@@ -9315,8 +9365,12 @@ class TerpPilot:
                 told, extra = getattr(lines, "telling", None), "" if prompt.startswith("Problem") else getattr(self.brain, "hurry", "")
                 if told and self.shown and told[:5] == self.shown[:5]:
                     told = self.shown           # "as described before"
-                if told and told[5] is not None and self.brain.forgets(told[5], getattr(self.brain, "weigh", len)(prompt + extra) + 6000 * bool(more)):       # to make room for this question it would forget the window that the changes belong to
-                    prompt, told = f"{prompt}\nAll of the window, as it is now:\n{told[3]}\n", told[:4] + (0, None)
+                # The conversation can change between preparing a delta and
+                # taking the lock, or lose its baseline to fit this question.
+                if told and (told[0] is not self.brain or told[1] != getattr(self.brain, "cut", 0) or
+                             told[5] is not None and self.brain.forgets(told[5], getattr(self.brain, "weigh", len)(prompt + extra) + 6000 * bool(more))):
+                    prompt = f"{prompt}\nAll of the window, as it is now:\n{told[3]}\n"
+                    told = self.brain, getattr(self.brain, "cut", 0), self.sent + len(prompt), told[3], 0, None
                 if (changed := getattr(lines, "forms_changed", None)) and changed():
                     return lines.put(("forms_changed", None))
                 for page in getattr(lines, "skill_pages", ()):
