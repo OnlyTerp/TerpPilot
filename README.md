@@ -157,7 +157,7 @@ The scores of the 48 jobs are the last of six runs: what went wrong in the ones 
 ### What it cannot do yet
 
 - In programs made with Tk it can choose from a plain menu, after your yes, but not from one with submenus and not from drop-down lists. Real Excel, Word, PowerPoint and Roblox Studio and remote desktops have not been tried: those were stand-ins. In game programs it presses nothing, unless you switch that protection off; on a web page it can play 2048.
-- A long job can stop before all of it is done, and says what is open. Mail and chats were tried on copies of the pages, not with real accounts.
+- A long job can stop before all of it is done. Mail and chats were tried on copies of the pages, not with real accounts.
 - Google Sheets and Docs were tried on practice pages that are built like them, and only read on real ones.
 - Whole lists, copying between windows and drag and drop were tried on practice pages only.
 - Opening a menu can take the keyboard away for a moment.

@@ -132,7 +132,7 @@ Sending, posting, buying and deleting wait for your yes. Say it, or click it. [W
 
 **Take it back.** "Undo that" puts back all of your last request: text, files, windows, sound, drawings. Also "undo the last three", "undo everything" and "undo the rename". [What it cannot take back](APPS.md#undo).
 
-**A whole job in one breath.** "Open the shop page folder, make the total a number and run the tests." It does one part after the other. Before it changes a text file it shows you the lines, before it runs something the whole command. A long job can stop early, and then it says what is open. Ask "What did you change?", or say "Undo only the last part".
+**A whole job in one breath.** "Open the shop page folder, make the total a number and run the tests." It does one part after the other. Before it changes a text file it shows you the lines, before it runs something the whole command. A long job can stop early, so look whether all of it is there. Ask "What did you change?", or say "Undo only the last part".
 
 **A whole list at once.** If it is something that needs your yes, you see every item first, and the yes counts for those only.
 
