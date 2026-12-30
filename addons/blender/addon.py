@@ -6,11 +6,13 @@ from pathlib import Path
 import secrets
 import threading
 import time
+import zipfile
 
 from .spoken import parse
 from .sculpt import build, wish
 
-SETUP = "In Blender's Preferences, Add-ons, install kit/blender_pilot.py from disk and enable TerpPilot. Keep Blender in front."
+PACK = 'TerpPilot for Blender.zip'
+SETUP = f"In Blender choose Edit, Preferences, Add-ons, Install from Disk in the drop-down menu, take {PACK} from TerpPilot Exports in your home folder, and switch TerpPilot on. Keep Blender in front."
 
 
 class Addon:
@@ -45,8 +47,9 @@ class Addon:
             order = self.host.order.partition(' user: ')[0]
             command = parse(order)
             if not command and (spec := wish(order)):
-                self.back = None  # Blender's Undo History has a separate step per part
-                return build(self, window, order, spec)['say']
+                say, mark = build(self, window, order, spec)
+                self.back = dict(do='blender', mark=mark) if mark else None
+                return say
             if not command and order:
                 command = parse(re.sub(r'\s*\([^()]*\)', '', str(step.get('words') or '')))
         if not command:
@@ -66,11 +69,21 @@ class Addon:
     def stop(self):
         self.halt.set()
 
+    def setup(self):
+        """Packs the Blender half, so that he has one file to choose. Blender takes a zip with a folder in it."""
+        kit = Path(self.host.here).parents[1] / 'kit'
+        folder = Path.home() / 'TerpPilot Exports'
+        folder.mkdir(exist_ok=True)
+        with zipfile.ZipFile(folder / PACK, 'w', zipfile.ZIP_DEFLATED) as pack:
+            pack.write(kit / 'blender_pilot.py', 'terppilot_blender/__init__.py')
+            pack.write(kit / 'blender_props.py', 'terppilot_blender/blender_props.py')
+        return SETUP
+
     def exchange(self, at, command):
         folder = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender'
         slot = folder / str(int(at['pid']))
         if not slot.is_dir():
-            raise RuntimeError(SETUP)
+            raise RuntimeError(self.setup())
         tag = secrets.token_hex(16)
         out, pending, reply = slot / (tag + '.tmp'), slot / 'request', slot / (tag + '.reply')
         expiry = time.monotonic() + 2
@@ -96,7 +109,7 @@ class Addon:
                     break
             if pending.exists() and pending.read_text('utf-8') == json.dumps(request):
                 pending.unlink(missing_ok=True)
-                raise RuntimeError('Blender did not take this request. ' + SETUP)
+                raise RuntimeError('Blender did not take this request. ' + self.setup())
             raise RuntimeError('Blender already took the request. Check the scene before trying again.')
         finally:
             out.unlink(missing_ok=True)

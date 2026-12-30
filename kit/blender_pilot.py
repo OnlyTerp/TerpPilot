@@ -1,4 +1,4 @@
-"""Install this file in Blender. Only Blender's main thread touches the open scene.
+"""The Blender half of TerpPilot, installed together with blender_props.py. Only Blender's main thread touches the open scene.
 
 A local mailbox carries data, not scripts, paths, operator names or expressions.
 Blender's operator history owns undo, including edits to unsaved scenes.
@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import tempfile
 import time
 
@@ -21,10 +22,12 @@ import bmesh
 import bpy
 from bpy.app.handlers import persistent
 from bpy_extras import view3d_utils
-from mathutils import Euler, Matrix, Vector
+from mathutils import Matrix, Vector
+
+from . import blender_props as props
 
 bl_info = {
-    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 2, 0), 'blender': (4, 2, 0),
+    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 3, 0), 'blender': (4, 2, 0),
     'description': 'Voice edits to a game mesh from TerpPilot for Windows', 'category': 'Object',
 }
 
@@ -393,148 +396,100 @@ def output(ctx, cmd):
     return f'Saved {path.name} in TerpPilot Exports in your home folder.'
 
 
-# Conservative whole-asset budgets, not engine import guarantees.
+# Triangles in one mesh: what Roblox takes, and a sensible weight for the others. A whole scene has its own limit.
 LIMITS = {'roblox': 20000, 'unity': 60000, 'godot': 40000, '': 20000}
+SCENE = 220000
+CODE = re.compile('[0-9a-f]{6}[mge]?')
+SOLIDS = ('box', 'ball', 'cylinder', 'cone', 'stump', 'gem', 'ring', 'roof', 'arch')
 pending_asset = {}
 
 
+def numeric(value, low, high, what):
+    require(type(value) in (int, float) and low <= value <= high, f'{what} has to be a number from {low:g} to {high:g}.')
+
+
+def exact(data, allowed, where):
+    require(isinstance(data, dict) and set(data) <= set(allowed.split()), f'{where}: use only {allowed.replace(" ", ", ")}.')
+
+
+def sized(size, where):
+    exact(size, 'width depth height', where + ' size')
+    for value in size.values():
+        numeric(value, .01, 200, where + ' size in metres')
+
+
+def acting(spec, where):
+    actions = spec.get('action', [])
+    require(isinstance(actions, list) and all(a in props.ACTIONS for a in actions) and len(actions) == len(set(actions)) <= 3,
+            f'{where}: action is a list from {", ".join(props.ACTIONS)}.')
+    for key, low, high in (('degrees', 1, 360), ('travel', .005, 20), ('seconds', .1, 60), ('lift', 0, 50)):
+        if key in spec:
+            numeric(spec[key], low, high, f'{where} {key}')
+
+
 def validate_design(design, engine):
+    """A design is data from a model. Everything in it is checked against the library before anything is made."""
     require(engine in LIMITS, 'Unknown game target.')
-    parts, motion = design['parts'], design['motion']
-    require(1 <= len(parts) <= 128, 'Use at most 128 expanded solids.')
-    for row in parts:
-        name, shape, color, moving, *coords = row
-        require(re.fullmatch(r'[\w.-]{1,40}', name) and type(moving) is bool and
-                shape in ('box', 'roof', 'cylinder', 'stump', 'cone', 'ball', 'gem', 'ring', 'arch', 'curve') and
-                re.fullmatch('[0-9a-f]{6}m?', color), 'Use a short name, a listed shape and six hex digits.')
-        require(len(coords) == 9 and all(type(x) in (int, float) and abs(x) <= 360 for x in coords)
-                and all(.001 <= x <= 150 for x in coords[3:6]), 'Check the dimensions in metres.')
-    require(bool(motion) == any(r[3] for r in parts), 'Use + on the moving parts and supply one motion.')
-    if motion:
-        kind, axis, amount, *pivot = motion
-        require(kind in ('open', 'turn', 'swing', 'hover') and axis in ('X', 'Y', 'Z') and len(pivot) == 3 and
-                all(type(x) in (float, int) and abs(x) <= 360 for x in [amount, *pivot]) and
-                0 < abs(amount) <= (10 if kind == 'hover' else 360), 'Check motion and pivot.')
+    exact(design, 'items new arrange across ground paving seed fill homes', 'The design')
+    items, new = design.get('items', []), design.get('new', [])
+    require(isinstance(items, list) and isinstance(new, list) and 1 <= len(items) + len(new) <= 24, 'Use 1 to 24 items.')
+    require(design.get('arrange', 'single') in ('single', 'row', 'ring', 'grove', 'square'), 'arrange is single, row, ring, grove or square.')
+    require(design.get('ground', 'none') in props.SCENERY, f'ground is one of {", ".join(props.SCENERY)}.')
+    require(CODE.fullmatch(design.get('paving', 'b9b3aa')), 'paving is six hex digits.')
+    require(type(design.get('seed', 1)) is int and 0 <= design.get('seed', 1) < 10000 and type(design.get('fill', True)) is type(design.get('homes', True)) is bool, 'seed is a whole number, fill true or false.')
+    if design.get('across') is not None:
+        numeric(design['across'], 2, 200, 'across')
+    total = 0
+    for item in items:
+        exact(item, 'model kind count size vary exact colors options action degrees travel seconds lift place on', 'An item')
+        name = item.get('model')
+        require(name in props.MODELS, f'There is no model {name!r}. Use new for it, or one of {", ".join(props.MODELS)}.')
+        kinds, options = props.MODELS[name], item.get('options', {})
+        require(item.get('kind') is None or item['kind'] in kinds, f'{name} has the kinds {", ".join(kinds)}.')
+        count = item.get('count', 1)
+        require(type(count) is int and 1 <= count <= 40, 'count is 1 to 40.')
+        total += count
+        sized(item.get('size', {}), name)
+        if 'vary' in item:
+            vary = item['vary']
+            require(isinstance(vary, list) and len(vary) == 3 and vary[0] in ('width', 'depth', 'height'), 'vary is ["height", smallest, largest].')
+            numeric(vary[1], .01, 200, 'vary')
+            numeric(vary[2], vary[1], 200, 'vary')
+        parts = next(iter(kinds.values()))['colors']
+        require(isinstance(item.get('colors', {}), dict) and set(item.get('colors', {})) <= set(parts), f'{name} takes colors for {", ".join(parts)}.')
+        for value in item.get('colors', {}).values():
+            require(all(isinstance(c, str) and CODE.fullmatch(c) for c in (value if isinstance(value, list) else [value])) and value, 'A color is six hex digits, with m for metal, g for polished or e for glowing.')
+        allowed = props.SWITCHES.get(name, ())
+        require(isinstance(options, dict) and set(options) <= set(allowed), f'{name} takes the options {", ".join(allowed) or "none"}.')
+        for key, value in options.items():
+            if key == 'blade':
+                numeric(value, .05, 5, 'blade')
+            else:
+                require(value in {'design': ('plain', 'cross', 'stripe', 'quarters'), 'load': ('hay', 'apples', 'pumpkins', '')}.get(key, (True, False)), f'Unknown value for {key}.')
+        acting(item, name)
+        require('on' not in item or any(i.get('model') == item['on'] and 'on' not in i for i in items), f'{name}: on is the model it stands on, and that has to be an item too.')
+        require('open' not in item.get('action', []) or name in props.OPENS, f'A {name} has nothing that opens.')
+        if name == 'fence' and 'open' in item.get('action', []):
+            item.setdefault('options', {})['gate'] = True
+    require(total <= 60, 'Use at most 60 things.')
+    for thing in new:
+        exact(thing, 'name parts motion size action degrees travel seconds lift', 'A new thing')
+        require(re.fullmatch(r'[A-Za-z][\w -]{0,39}', str(thing.get('name'))), 'Give the new thing a short name.')
+        require(isinstance(thing.get('parts'), list) and 1 <= len(thing['parts']) <= 80, 'Use 1 to 80 solids.')
+        for shape, code, moving, *coords in thing['parts']:
+            require(shape in SOLIDS and CODE.fullmatch(code) and type(moving) is bool and len(coords) in (6, 9), 'Use a listed shape, six hex digits and 6 or 9 numbers.')
+            require(all(type(x) in (int, float) and abs(x) <= 360 for x in coords) and all(.002 <= x <= 150 for x in coords[3:6]), 'Check the dimensions in metres.')
+        sized(thing.get('size', {}), 'New thing')
+        acting(thing, 'New thing')
+        if motion := thing.get('motion'):
+            kind, axis, amount, *pivot = motion
+            require(kind in ('open', 'spin') and axis in ('X', 'Y', 'Z') and len(pivot) == 3 and any(p[2] for p in thing['parts']) and
+                    all(type(x) in (float, int) and abs(x) <= 360 for x in [amount, *pivot]) and amount, 'Check motion and pivot, and mark the moving parts.')
 
 
 def extent(points):
     axes = tuple(zip(*points))
     return Vector(tuple(map(min, axes))), Vector(tuple(map(max, axes)))
-
-
-def seat(design):
-    # Move disconnected stacks together. A vertical gap under a trunk should
-    # not be fixed by dropping each leaf independently or stretching the trunk.
-    parts, motion = design['parts'], design['motion']
-    boxes = []
-    for row in parts:
-        x, y, z, w, d, h, *angles = row[4:]
-        rotation = Euler(tuple(map(math.radians, angles))).to_matrix()
-        half = Vector(tuple(sum(abs(a) * b for a, b in zip(axis, (w, d, h))) / 2 for axis in rotation))
-        center = Vector((x, y, z + h/2))
-        boxes.append((center - half, center + half))
-    if not motion or motion[0] != 'hover':
-        remaining = set(range(len(parts)))
-        pivot_shift = None
-        while remaining:
-            first = min(remaining, key=lambda i: boxes[i][0].z)
-            remaining.remove(first)
-            stack = [first]
-            for i in stack:
-                lo, hi = boxes[i]
-                touching = [j for j in remaining if all(lo[k] <= boxes[j][1][k] + .0001 and
-                                                        boxes[j][0][k] <= hi[k] + .0001 for k in range(3))]
-                stack.extend(touching)
-                remaining.difference_update(touching)
-            gap = boxes[first][0].z
-            for i in stack:
-                low, _ = boxes[i]
-                for j, (_, high) in enumerate(boxes):
-                    if j not in remaining and j not in stack and high.z < low.z and all(
-                            low[k] < high[k] and boxes[j][0][k] < boxes[i][1][k] for k in (0, 1)):
-                        gap = min(gap, low.z - high.z)
-            for i in stack:
-                parts[i][6] -= gap
-                for corner in boxes[i]:
-                    corner.z -= gap
-            if motion and pivot_shift is None and any(parts[i][3] for i in stack):
-                motion[-1] -= gap
-                pivot_shift = gap
-    if 'size' in design:
-        label, size = design['size']
-        require(type(size) in (float, int) and .001 <= size <= 150, 'Check target size.')
-        lo, hi = extent(corner for box in boxes for corner in box)
-        span = hi - lo
-        ratio = size / {'wide': span.x, 'tall': span.z, 'high': span.z, 'deep': span.y, 'long': max(span)}[label]
-        for row in parts:
-            row[4:10] = [x * ratio for x in row[4:10]]
-        if motion:
-            motion[3:] = [x * ratio for x in motion[3:]]
-            if motion[0] == 'hover':
-                motion[2] *= ratio
-
-
-def solid(shape, size, angles):
-    bm = bmesh.new()
-    try:
-        if shape == 'box':
-            bmesh.ops.create_cube(bm, size=1)
-        elif shape == 'ball':
-            bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
-        elif shape in ('arch', 'curve'):
-            if shape == 'arch':
-                profile = [(math.cos(i*math.pi/10), math.sin(i*math.pi/10)) for i in range(11)]
-                points = [(x, y, z) for x in (-1, 1) for y, z in profile]
-            else:
-                profile = [(t*t + side*.16*(1-t**5), t) for side in (-1, 1)
-                           for t in ([i/10 for i in range(11)] if side < 0 else [i/10 for i in reversed(range(10))])]
-                points = [(x, y, z) for y in (-1, 1) for x, z in profile]
-            n = len(profile)
-            vs = [bm.verts.new(v) for v in points]
-            bm.faces.new(vs[:n])
-            bm.faces.new(vs[n:])
-            for i in range(n):
-                j = (i + 1) % n
-                bm.faces.new([vs[i], vs[j], vs[n+j], vs[n+i]])
-        elif shape == 'roof':
-            vs = [bm.verts.new((x, y, z)) for y in (-1, 1) for x, z in ((-1, -1), (1, -1), (0, 1))]
-            for face in ((0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)):
-                bm.faces.new([vs[i] for i in face])
-        elif shape == 'ring':
-            rows = []
-            for i in range(16):
-                a = math.tau * i / 16
-                row = []
-                for j in range(6):
-                    b = math.tau * j / 6
-                    r = 1 + .16 * math.cos(b)
-                    row.append(bm.verts.new((r * math.cos(a), r * math.sin(a), math.sin(b))))
-                rows.append(row)
-            for i in range(16):
-                for j in range(6):
-                    bm.faces.new([rows[i-1][j-1], rows[i][j-1], rows[i][j], rows[i-1][j]])
-        elif shape == 'gem':
-            belt = [bm.verts.new((math.cos(i * math.pi / 4), math.sin(i * math.pi / 4), .2)) for i in range(8)]
-            for z in (-1, 1):
-                tip = bm.verts.new((0, 0, z))
-                for i in range(8):
-                    bm.faces.new([tip, belt[i-1], belt[i]])
-        else:
-            bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=1,
-                                  radius2={'cylinder': 1, 'cone': 0, 'stump': .68}[shape], depth=2)
-        lo, hi = extent(v.co for v in bm.verts)
-        rotation = Euler(tuple(map(math.radians, angles))).to_matrix()
-        for v in bm.verts:
-            v.co = rotation @ Vector(tuple(((v.co[i] - lo[i]) / (hi[i] - lo[i]) - .5) * size[i] for i in range(3)))
-        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
-        # These generated primitives are single closed shells. Recalculation
-        # alone can choose the inside of a thin, rotated frond.
-        bm.normal_update()
-        if bm.calc_volume(signed=True) < 0:
-            bmesh.ops.reverse_faces(bm, faces=list(bm.faces))
-        return mesh_from(bm)
-    finally:
-        bm.free()
 
 
 def mesh_from(bm):
@@ -586,79 +541,108 @@ def worn(source, level):
     return mesh
 
 
-def animate(parent, motion, unit):
-    kind, axis, amount, *pivot = motion
-    parent.location = Vector(pivot) / unit
-    path = 'location' if kind == 'hover' else 'rotation_euler'
-    index = 'XYZ'.index(axis)
-    channel = getattr(parent, path)
-    start = channel[index]
-    delta = amount / unit if kind == 'hover' else math.radians(amount)
-    steps = {'turn': [0, .25, .5, .75, 1], 'open': [0, 1], 'swing': [0, 1, 0, -1, 0], 'hover': [0, 1, 0]}[kind]
-    for i, step in enumerate(steps):
-        channel[index] = start + delta * step
-        parent.keyframe_insert(data_path=path, index=index, frame=1 + i * (24 if kind == 'open' else 12))
-    channel[index] = start
-    parent.animation_data.action.name = kind.title()
+def keys(obj, path, index, frames, straight=False):
+    """frames: (seconds, value), at 24 to the second."""
+    for at, value in frames:
+        channel = getattr(obj, path)
+        channel[index] = value
+        obj.keyframe_insert(data_path=path, index=index, frame=1 + round(at * 24))
+    if straight:                              # a wheel turns evenly
+        action = obj.animation_data.action
+        curves = action.fcurves if hasattr(action, 'fcurves') else action.layers[0].strips[0].channelbag(obj.animation_data.action_slot).fcurves
+        for curve in curves:
+            if curve.data_path == path and curve.array_index == index:
+                for point in curve.keyframe_points:
+                    point.interpolation = 'LINEAR'
+    getattr(obj, path)[index] = frames[0][1]
 
 
-def assemble(ctx, design, source=None, install=False):
+def animate(spec, group, tall, unit):
+    """group: (object, motion that its piece is made for), the main piece first."""
+    root, held = group[0][0], spec['model'] in props.HELD
+    for act in spec.get('action', []):
+        seconds, turn = spec.get('seconds'), math.radians(spec.get('degrees', 0))
+        target = root
+        own = [(obj, motion) for obj, motion in group if motion and motion[0] == act]
+        if act == 'open':
+            require(own, 'Nothing on this one opens.')
+            for target, (_, axis, amount) in own:
+                angle = math.copysign(turn or math.radians(abs(amount)), amount)
+                index, start = 'XYZ'.index(axis), target.rotation_euler['XYZ'.index(axis)]
+                keys(target, 'rotation_euler', index, [(0, start), ((seconds or 1), start + angle)])
+        elif act == 'spin':
+            index = 2
+            if own and 'hover' not in spec['action']:
+                target, index = own[0][0], 'XYZ'.index(own[0][1][1])
+            start, seconds = target.rotation_euler[index], seconds or 4
+            keys(target, 'rotation_euler', index, [(seconds * i / 4, start + math.tau * i / 4) for i in range(5)], True)
+        elif act == 'swing':
+            start, seconds = root.rotation_euler[1], seconds or (.9 if held else 2.4)
+            wide = turn or math.radians(110 if held else 25)
+            steps = ((0, 0), (.3, -.3), (.55, 1), (.7, .94), (1, 0)) if held else ((0, 0), (.25, 1), (.5, 0), (.75, -1), (1, 0))
+            keys(root, 'rotation_euler', 1, [(seconds * a, start + wide * b) for a, b in steps])
+        elif act == 'thrust':
+            start, far = root.location.z, spec.get('travel', .4 * tall) / unit
+            keys(root, 'location', 2, [((seconds or .8) * a, start + far * b) for a, b in ((0, 0), (.3, -.15), (.55, 1), (1, 0))])
+        elif act == 'hover':
+            start, far = root.location.z, spec.get('travel', min(.3, max(.03, .16 * tall))) / unit
+            keys(root, 'location', 2, [((seconds or 3) * a, start + far * b) for a, b in ((0, 0), (.25, .5), (.5, 1), (.75, .5), (1, 0))])
+        else:
+            start = root.rotation_euler[0]
+            keys(root, 'rotation_euler', 0, [((seconds or 4) * a, start + math.radians(3) * b) for a, b in ((0, 0), (.25, 1), (.5, 0), (.75, -1), (1, 0))])
+    for obj, _ in group:
+        if obj.animation_data and obj.animation_data.action:
+            obj.animation_data.action.name = ' and '.join(spec['action']).title()
+
+
+def assemble(ctx, design, source=None):
+    """Makes the objects in the scene that is open now. Checks each body on the way."""
     scene = ctx.scene
     unit = scene.unit_settings.scale_length
-    if install:
-        forget()
-        require('FINISHED' in bpy.ops.ed.undo_push(message='Before game asset'), 'Cannot start Blender Undo.')
-        for old in ctx.selected_objects:
-            old.select_set(False)
     group_id = secrets.token_hex(12)
     collection = bpy.data.collections.new('Game asset')
     scene.collection.children.link(collection)
     objects = []
-    joint = None
-    for row in ([None] if source else design['parts']):
-        if source:
-            name, moving = 'Worn ' + source.name, False
-            mesh = worn(source, design['level'])
-            low, high = extent(v.co for v in mesh.vertices)
-            center = (low + high) / 2
-            mesh.transform(Matrix.Translation(-center))
-            width = min(high - low) * .045
-            if install:
-                center.x += (high.x - low.x) * 1.1
-        else:
-            name, shape, code, moving, x, y, bottom, w, d, h, *angles = row
-            mesh = solid(shape, (w/unit, d/unit, h/unit), angles)
-            paint(mesh, code)
-            center = Vector((x, y, bottom + h/2)) / unit
-            width = min(w, d, h) * .045 / unit if shape in ('box', 'roof', 'cylinder', 'stump') else 0
-        if moving and joint is None:
-            joint = bpy.data.objects.new('Action pivot', None)
-            joint['terppilot_set'] = group_id
-            collection.objects.link(joint)
-            animate(joint, design['motion'], unit)
-            objects.append(joint)
+
+    def add(name, mesh, spot, parent=None):
         obj = bpy.data.objects.new(name, mesh)
         obj['terppilot_set'] = group_id
         collection.objects.link(obj)
+        obj.location, obj.parent = spot, parent
         objects.append(obj)
-        foot = min(v.co.z for v in mesh.vertices)
-        mesh.transform(Matrix.Translation((0, 0, -foot)))
-        obj.location = center + Vector((0, 0, foot))
-        if moving:
-            obj.parent = joint
-            obj.location -= joint.location
-        if width:
-            mod = obj.modifiers.new('Edge highlights', 'BEVEL')
-            mod.width, mod.segments = width, 1
-            if source:
-                mod.material = 1
-        if install:
-            ctx.view_layer.update()
-            obj.select_set(True)
-            if moving:
-                joint.select_set(True)
-            ctx.view_layer.objects.active = obj
-            require('FINISHED' in bpy.ops.ed.undo_push(message='Add ' + obj.name), 'Check Blender Undo History.')
+        return obj
+    if source:
+        mesh = worn(source, design['level'])
+        low, high = extent(v.co for v in mesh.vertices)
+        center = (low + high) / 2
+        center.z = low.z
+        mesh.transform(Matrix.Translation(-center))
+        obj = add('Worn ' + source.name, mesh, center + Vector(((high.x - low.x) * 1.1, 0, 0)))
+        mod = obj.modifiers.new('Edge highlights', 'BEVEL')
+        mod.width, mod.segments, mod.material = min(high - low) * .045, 1, 1
+        ctx.view_layer.update()
+        return objects
+    palette = props.Palette()
+    for prop, x, y, turn, spec in props.compose(design, palette):
+        if spec['model'] == 'new':
+            lost = props.loose(prop)
+            require(not lost, f'{len(lost)} part(s) of {spec["name"]} touch nothing, one at {lost[0][1] if lost else ""}. Let every part overlap its neighbour.')
+        low, high = props.span(prop)
+        lift = spec.get('lift', .25 * min(1.6, high.z - low.z) if 'hover' in spec.get('action', []) else 0)
+        group, root = [], None
+        for piece in prop.pieces:
+            motion, pivot = piece.motion, piece.pivot.copy()
+            mesh = piece.mesh()
+            mesh.transform(Matrix.Scale(1 / unit, 4))
+            if root is None:
+                root, base = add(piece.name, mesh, (Matrix.Rotation(turn, 3, 'Z') @ pivot + Vector((x, y, lift))) / unit), pivot
+                root.rotation_euler.z = turn
+                group.append((root, motion))
+            else:
+                group.append((add(f'{root.name} {piece.name}'[:60], mesh, (pivot - base) / unit, root), motion))
+        if spec.get('action'):
+            animate(spec, group, high.z - low.z, unit)
+    palette.finish()
     ctx.view_layer.update()
     return objects
 
@@ -670,7 +654,7 @@ def check_mesh(mesh, *, needs_uv=True):
         bm.from_mesh(mesh)
         require(all(v.is_manifold and v.link_faces for v in bm.verts), 'Loose or non-manifold vertex.')
         require(all(e.is_manifold and e.is_contiguous for e in bm.edges), 'Hole or inconsistent normals.')
-        require(not bmesh.ops.find_doubles(bm, verts=list(bm.verts), dist=1e-7)['targetmap'], 'Doubled vertices.')
+        require(not props.twins(bm), 'Doubled vertices.')
         require(all(f.calc_area() > 0 for f in bm.faces), 'Zero area face.')
         # One inverted shell can hide inside a larger positive volume.
         seen = set()
@@ -691,24 +675,33 @@ def check_mesh(mesh, *, needs_uv=True):
         bm.free()
 
 
+def corners(objects, graph):
+    """The box around each mesh, in the scene. The ground is round, so its own points."""
+    return [obj.matrix_world @ Vector(c) for obj in objects if obj.type == 'MESH'
+            for c in ([v.co for v in obj.data.vertices] if obj.name.startswith('Ground') else obj.evaluated_get(graph).bound_box)]
+
+
 def audit(ctx, objects, engine):
     graph = ctx.evaluated_depsgraph_get()
-    total, points = 0, []
+    total, seen = 0, set()
     for obj in objects:
         if obj.type != 'MESH':
             continue
-        evaluated = obj.evaluated_get(graph)
-        mesh = evaluated.data
-        total += triangles(mesh)
-        require(total <= LIMITS[engine], f'Over the {LIMITS[engine]} triangle asset budget.')
-        try:
-            check_mesh(mesh)
-        except ValueError as exc:
-            raise ValueError(f'{obj.name}: {exc}') from exc
-        points.extend(evaluated.matrix_world @ v.co for v in mesh.vertices)
+        mesh = obj.evaluated_get(graph).data
+        count = triangles(mesh)
+        total += count
+        require(count <= LIMITS[engine], f'{obj.name} has {count:,} triangles, over the {LIMITS[engine]:,} for one mesh.')
+        if obj.data.name not in seen:
+            seen.add(obj.data.name)
+            try:
+                check_mesh(mesh)
+            except ValueError as exc:
+                raise ValueError(f'{obj.name}: {exc}') from exc
+    require(total <= SCENE, f'{total:,} triangles, over the {SCENE:,} for one scene. Use fewer things.')
+    points = corners(objects, graph)
     low, high = extent(points)
     dimensions = (high - low) * ctx.scene.unit_settings.scale_length
-    return f'{total} triangles, ' + ' x '.join(f'{x:.3g}' for x in dimensions) + ' metres.', points
+    return f'{total:,} triangles, ' + ' x '.join(f'{x:.3g}' for x in dimensions) + ' metres.', points
 
 
 @contextmanager
@@ -716,7 +709,7 @@ def studio(ctx):
     # Do not render the user's scene, compositor, lights, materials or background.
     original = ctx.window.scene
     existing = {item for store in (bpy.data.objects, bpy.data.meshes, bpy.data.materials, bpy.data.collections,
-                                    bpy.data.actions, bpy.data.lights, bpy.data.cameras, bpy.data.worlds) for item in store}
+                                    bpy.data.actions, bpy.data.lights, bpy.data.cameras, bpy.data.worlds, bpy.data.images) for item in store}
     stage = bpy.data.scenes.new('Isolated asset')
     stage.unit_settings.scale_length = original.unit_settings.scale_length
     ctx.window.scene = stage
@@ -735,71 +728,87 @@ def studio(ctx):
                 ids.add(obj.animation_data.action)
         if stage.world:
             ids.add(stage.world)
+        for mat in [m for m in ids if isinstance(m, bpy.types.Material) and m.node_tree]:
+            ids.update(n.image for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image)
         bpy.data.batch_remove(ids=ids - existing)
 
 
-def pictures(scene, points, motion=None):
-    side = 320
+def pictures(scene, points, side=400, views=4):
+    """Four sides in one light. With a motion every second view shows it on the way."""
     r = scene.render
     r.engine = 'CYCLES'
-    scene.cycles.samples, scene.cycles.use_denoising = 12, False
-    scene.cycles.device = 'CPU'
+    scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.device = 16, bool(getattr(bpy.app.build_options, 'openimagedenoise', True)), 'CPU'
     r.use_compositing = r.use_sequencer = False
     r.resolution_x = r.resolution_y = side
     r.resolution_percentage = 100
-    scene.world = bpy.data.worlds.new('Studio')
-    scene.world.color = (.29, .34, .42)
     scene.view_settings.view_transform = 'Standard'
-    frame = 1
-    if motion:
-        frame = {'open': 25, 'swing': 13, 'hover': 13, 'turn': 7}[motion[0]]
-        scene.frame_set(frame)
-        for obj in scene.objects:
-            if obj.type == 'MESH':
-                points.extend(obj.matrix_world @ v.co for v in obj.data.vertices)
+    scene.world = bpy.data.worlds.new('Studio')
+    scene.world.use_nodes = True
+    sky = scene.world.node_tree.nodes['Background'].inputs
+    sky['Color'].default_value, sky['Strength'].default_value = (.62, .76, 1, 1), .75
+    ctx = bpy.context
+    actors = [o for o in scene.objects if o.animation_data and o.animation_data.action]
+    half = 1
+    if actors:
+        end = max(o.animation_data.action.frame_range[1] for o in actors)
+        names = {o.animation_data.action.name for o in actors}
+        half = round(end if names == {'Open'} else 1 + (end - 1) * (.55 if any('Swing' in n or 'Thrust' in n for n in names) else .125 if names == {'Spin'} else .4))
+        scene.frame_set(half)
+        ctx.view_layer.update()
+        points = points + corners(scene.objects, ctx.evaluated_depsgraph_get())
         scene.frame_set(1)
     lo, hi = extent(points)
-    center = (lo + hi) / 2
-    span = (hi - lo).length
-    floor = bpy.data.objects.new('Shadow catcher', solid('box', (20 * span, 20 * span, .02 * span), (0, 0, 0)))
-    floor.location = (center.x, center.y, lo.z - .0101 * span)
-    paint(floor.data, 'a7b2c1')
+    center, span = (lo + hi) / 2, (hi - lo).length
+    far = 30 * span
+    mesh = bpy.data.meshes.new('Floor')
+    mesh.from_pydata([(-far, -far, 0), (far, -far, 0), (far, far, 0), (-far, far, 0)], [], [(0, 1, 2, 3)])
+    paint(mesh, 'c2c4cb')
+    floor = bpy.data.objects.new('Floor', mesh)
+    ground = min(lo.z, 0)
+    floor.location = (center.x, center.y, ground - .001 * span)
     scene.collection.objects.link(floor)
-    cam = bpy.data.objects.new('Review', bpy.data.cameras.new('Review'))
-    scene.collection.objects.link(cam)
-    scene.camera = cam
-    cam.data.type, cam.data.clip_start, cam.data.clip_end = 'ORTHO', span / 1000, 5 * span
-    for direction, energy in [((.6, -1, 1.5), 2.5), ((-.8, .5, 1), 1.65)]:
-        lamp = bpy.data.objects.new('Studio', bpy.data.lights.new('Studio', 'SUN'))
-        lamp.data.energy = energy
-        lamp.data.angle = .2
+    for direction, energy, soft in (((-.7, -1, 1.5), 3.1, .06), ((1, -.3, .6), .5, .6)):
+        lamp = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN'))
+        lamp.data.energy, lamp.data.angle, lamp.data.color = energy, soft, (1, .95, .86)
         lamp.rotation_euler = (-Vector(direction)).to_track_quat('-Z', 'Y').to_euler()
         scene.collection.objects.link(lamp)
-    sheet = bpy.data.images.new('Four sides', width=2 * side, height=2 * side)
-    pixels = array('f', [0]) * (side * side * 16)
+    cam = bpy.data.objects.new('Review', bpy.data.cameras.new('Review'))
+    cam.data.lens = 70
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    rise = .72 if hi.z - lo.z < .5 * max(hi.x - lo.x, hi.y - lo.y) and len(points) > 60 else .38
+    cols = 2 if views > 1 else 1
+    sheet = bpy.data.images.new('Four sides', width=cols * side, height=cols * side)
+    pixels = array('f', [0]) * (cols * cols * side * side * 4)
     try:
         with tempfile.TemporaryDirectory() as folder:
             path = str(Path(folder) / 'views.png')
-            for i in range(4):
-                if motion:
-                    scene.frame_set(frame if i % 2 else 1)
-                a = math.pi * (.13 + i * .5)
-                direction = Vector((math.sin(a), -math.cos(a), .42)).normalized()
+            for i in range(views):
+                scene.frame_set(half if i % 2 else 1)
+                a = math.radians(-28 + 90 * i)
+                direction = Vector((math.sin(a), -math.cos(a), rise)).normalized()
                 q = (-direction).to_track_quat('-Z', 'Y')
                 cam.rotation_euler = q.to_euler()
-                cam.location = center + 2 * span * direction
                 inverse = q.inverted()
-                cam.data.ortho_scale = 2.25 * max(max(abs(c) for c in (inverse @ (p - center))[:2]) for p in points)
+                aim = center.copy()
+                for _ in range(3):            # in the middle of the picture, and as large as it goes
+                    seen = [inverse @ (p - aim) for p in points]
+                    away = max(max(abs(p.x), abs(p.y)) * 1.05 * 70 / 18 + p.z for p in seen)
+                    low, high = extent([(p.x / (away - p.z), p.y / (away - p.z), 0) for p in seen])
+                    aim += q @ ((low + high) / 2 * away)
+                seen = [inverse @ (p - aim) for p in points]
+                away = max(max(abs(p.x), abs(p.y)) * 1.05 * 70 / 18 + p.z for p in seen)
+                cam.location = aim + away * direction
+                cam.data.clip_start, cam.data.clip_end = away / 100, away * 50
                 require('FINISHED' in bpy.ops.render.render(scene=scene.name), 'Four-side render failed.')
-                result = bpy.data.images['Render Result']
-                result.save_render(path, scene=scene)
+                bpy.data.images['Render Result'].save_render(path, scene=scene)
                 view = bpy.data.images.load(path, check_existing=False)
                 try:
                     row = side * 4
                     data = array('f', [0]) * (side * row)
                     view.pixels.foreach_get(data)
                     for y in range(side):
-                        offset = ((y + (1 - i // 2) * side) * 2 + i % 2) * row
+                        offset = ((y + (cols - 1 - i // 2) * side) * cols + i % 2) * row
                         pixels[offset:offset+row] = data[y*row:(y+1)*row]
                 finally:
                     bpy.data.images.remove(view)
@@ -809,23 +818,47 @@ def pictures(scene, points, motion=None):
             sheet.save()
             return base64.b64encode(Path(path).read_bytes()).decode('ascii')
     finally:
+        scene.frame_set(1)
         bpy.data.images.remove(sheet)
 
 
-def roundtrip(ctx, objects, engine, fmt, publish):
-    require(fmt in ('fbx', 'glb'), 'Choose FBX or GLB.')
+def exports():
+    folder = Path.home() / 'TerpPilot Exports'
+    folder.mkdir(exist_ok=True)
+    return folder
+
+
+def title(objects):
+    return re.sub(r'[^\w-]+', '-', next((o.name for o in objects if o.type == 'MESH' and o.name != 'Ground'), 'Asset').split('.')[0])[:40]
+
+
+def textures(meshes):
+    return list({n.image for o in meshes for m in o.data.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image})
+
+
+def roundtrip(ctx, objects, engine, fmt, publish, out=None):
+    """Writes the file, opens it again in an empty scene and compares. Only then it gets its name."""
+    require(fmt in ('fbx', 'glb', 'obj'), 'Choose FBX, GLB or OBJ.')
     meshes = [obj for obj in objects if obj.type == 'MESH']
-    animated = any(o.animation_data and o.animation_data.action for o in objects)
-    folder = Path.home() / 'TerpPilot Exports' if publish else None
-    if folder:
-        folder.mkdir(exist_ok=True)
+    animated = fmt != 'obj' and any(o.animation_data and o.animation_data.action for o in objects)
+    count, unit = sum(triangles(o.data) for o in meshes), ctx.scene.unit_settings.scale_length
+    low, high = extent(corners(meshes, ctx.evaluated_depsgraph_get()))
+    folder = exports() if publish else None
     with tempfile.TemporaryDirectory(dir=folder) as temp:
-        path = Path(temp) / ('Asset.' + fmt)
+        path = Path(temp) / f'{out.stem if out else title(objects)}.{fmt}'
+        images = textures(meshes)
+        if fmt == 'obj':                      # the colors lie beside it, an OBJ holds none
+            for i, img in enumerate(images):
+                img.filepath_raw, img.file_format = str(path.with_name(f'{path.stem}{i or ""}.png')), 'PNG'
+                img.save()
         if fmt == 'fbx':
             result = bpy.ops.export_scene.fbx(filepath=str(path), use_selection=True, object_types={'MESH', 'EMPTY'},
                                               bake_anim=animated, bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False,
-                                              use_mesh_modifiers=True, path_mode='STRIP', apply_scale_options='FBX_SCALE_UNITS',
+                                              use_mesh_modifiers=True, path_mode='COPY', embed_textures=True, apply_scale_options='FBX_SCALE_UNITS',
                                               axis_up='Y', axis_forward='Z' if engine == 'roblox' else '-Z')
+        elif fmt == 'obj':
+            result = bpy.ops.wm.obj_export(filepath=str(path), export_selected_objects=True, apply_modifiers=True, path_mode='COPY',
+                                           export_triangulated_mesh=False, forward_axis='NEGATIVE_Z', up_axis='Y')
         else:
             result = bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, use_active_scene=True,
                                                export_apply=True, export_animations=animated, export_yup=True)
@@ -833,18 +866,38 @@ def roundtrip(ctx, objects, engine, fmt, publish):
         with studio(ctx) as reopened:
             if fmt == 'fbx':
                 result = bpy.ops.import_scene.fbx(filepath=str(path), use_image_search=False)
+            elif fmt == 'obj':
+                result = bpy.ops.wm.obj_import(filepath=str(path))
             else:
                 result = bpy.ops.import_scene.gltf(filepath=str(path))
             copies = [obj for obj in reopened.objects if obj.type == 'MESH']
             require('FINISHED' in result and len(copies) == len(meshes) and
                     all(o.data.polygons and o.data.uv_layers and o.data.materials for o in copies),
                     'The exported meshes or UVs did not reopen correctly.')
+            require(sum(triangles(o.data) for o in copies) == count or any(o.modifiers for o in meshes), 'The exported file has other triangles.')
+            ctx.view_layer.update()
+            a, b = extent(corners(copies, ctx.evaluated_depsgraph_get()))
+            require(max(abs(x - y) for x, y in zip((b - a) * reopened.unit_settings.scale_length, (high - low) * unit)) <= .01 * (high - low).length * unit + .002,
+                    'The exported file has another size.')
+            got = textures(copies)
+            require(bool(got) == bool(images) and all(max(img.size) and img.has_data | (len(img.pixels) > 0) for img in got), 'The colors did not reopen.')
             require(not animated or any(o.animation_data and o.animation_data.action for o in reopened.objects),
                     'The exported animation did not reopen.')
+        if out:                               # a tool named the place
+            for part in Path(temp).iterdir():
+                shutil.copyfile(part, out if part == path else out.parent / part.name)
         if folder:
-            final = folder / f'Asset-{secrets.token_hex(5)}.{fmt}'
-            os.link(path, final)  # exclusive, never overwrite an existing file
-            return f'Saved and reopened {final.name} in TerpPilot Exports.'
+            final = folder / f'{title(objects)}-{secrets.token_hex(3)}{"" if fmt == "obj" else "." + fmt}'
+            if fmt == 'obj':                  # with its colors, so a folder
+                final.mkdir()
+                for part in Path(temp).iterdir():
+                    os.link(part, final / part.name)
+                final = final / path.name
+            else:
+                os.link(path, final)          # exclusive, never overwrite an existing file
+            shown = final.relative_to(folder).as_posix()
+            still = ' OBJ files carry no motion.' if fmt == 'obj' and any(o.animation_data for o in objects) else ''
+            return f'Saved and reopened {shown} in TerpPilot Exports.{still}'
         return f'Test {fmt.upper()} reopened.'
 
 
@@ -892,7 +945,7 @@ def asset(ctx, cmd):
         ticket = secrets.token_hex(16)
         pending_asset.update(ticket=ticket, scene=ctx.scene.as_pointer(), unit=ctx.scene.unit_settings.scale_length,
                              source=source_geometry(source), wear=cmd['wear'], expires=time.monotonic() + 600)
-        return dict(ticket=ticket)
+        return dict(ticket=ticket, catalog=props.catalog())
     job = pending_asset
     require(job and job['ticket'] == cmd['ticket'] and job['scene'] == ctx.scene.as_pointer()
             and job['unit'] == ctx.scene.unit_settings.scale_length and time.monotonic() < job['expires'],
@@ -908,21 +961,23 @@ def asset(ctx, cmd):
                 check_mesh(source.data, needs_uv=False)
             else:
                 validate_design(design, engine)
-                seat(design)
-                validate_design(design, engine)
             with studio(ctx) as stage:
                 objects = assemble(ctx, design, source)
                 say, points = audit(ctx, objects, engine)
-                picture = pictures(stage, points, design.get('motion'))
-                if design.get('motion'):
-                    say += ' Action: ' + design['motion'][0] + '.'
+                picture = pictures(stage, points)
         except ValueError as exc:
             return dict(problem=str(exc))
-        job.update(ready=design, engine=engine, say=say)
+        job.update(ready=design, engine=engine, say=say, picture=picture)
         return dict(say=say, picture=picture)
+    if act == 'picture':                      # shown to him, whatever becomes of the draft
+        require(job.get('picture'), 'There is no picture yet.')
+        path = exports() / f'Preview-{secrets.token_hex(3)}.png'
+        with path.open('xb') as f:
+            f.write(base64.b64decode(job['picture']))
+        return dict(say=f'The picture is {path.name} in TerpPilot Exports.')
     require(act == 'install' and job.get('ready'), 'Preview the new design first.')
     design, engine, say = job['ready'], job['engine'], job['say']
-    job.clear()
+    pending_asset.clear()
     fmt = cmd['export'] if isinstance(cmd['export'], str) else ('glb' if engine == 'godot' else 'fbx')
     with studio(ctx):
         objects = assemble(ctx, design, source)
@@ -932,8 +987,16 @@ def asset(ctx, cmd):
             obj.select_set(True)
         ctx.view_layer.objects.active = objects[-1]
         result = roundtrip(ctx, objects, engine, fmt, cmd['export'])
-    added = assemble(ctx, design, source, install=True)
-    return dict(say=f'Added {sum(o.type == "MESH" for o in added)} parts. {say} {result}')
+
+    def place(context):
+        for old in context.selected_objects:
+            old.select_set(False)
+        added = assemble(context, design, source)
+        for obj in added:
+            obj.select_set(True)
+        context.view_layer.objects.active = added[0]
+        return f'Added {len(added)} object{"s" if len(added) > 1 else ""}. {say} {result}'
+    return voiced(ctx, dict(make=place))
 
 
 class VoiceEdit(bpy.types.Operator):
@@ -947,7 +1010,7 @@ class VoiceEdit(bpy.types.Operator):
         if not job:
             return {'CANCELLED'}           # not callable from Repeat Last or a key binding
         try:
-            job['say'] = edit(context, job['command'], job['hwnd'])
+            job['say'] = job['make'](context) if 'make' in job else edit(context, job['command'], job['hwnd'])
         except ValueError as exc:
             job['error'] = str(exc)
             return {'CANCELLED'}
@@ -986,7 +1049,7 @@ def together(ctx):
 def dispatch(ctx, job):
     cmd = job['command']
     act = cmd['action']
-    if act in ('begin', 'draft', 'install'):
+    if act in ('begin', 'draft', 'picture', 'install'):
         return asset(ctx, cmd)
     if act == 'export' and any(o.get('terppilot_set') for o in ctx.selected_objects):
         return export_asset(ctx, cmd)
@@ -1001,6 +1064,11 @@ def dispatch(ctx, job):
         forget()
         require('FINISHED' in bpy.ops.ed.undo('EXEC_DEFAULT', True), 'Blender could not undo the voice edits.')
         return dict(say='Undid the last group of Blender edits. Exported files stay.')
+    return voiced(ctx, job)
+
+
+def voiced(ctx, job):
+    """One step in Blender's undo history. He takes it back with one word."""
     require(ctx.preferences.edit.use_global_undo and ctx.preferences.edit.undo_steps >= 2, 'Enable Global Undo in Blender first.')
     same = together(ctx)
     if not same:
@@ -1080,6 +1148,8 @@ def register():
     global slot
     slot = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender' / str(os.getpid())
     slot.mkdir(parents=True, exist_ok=True)
+    if __package__ and 'blender_pilot' in bpy.context.preferences.addons:
+        bpy.ops.preferences.addon_disable(module='blender_pilot')     # the single file of an older TerpPilot
     clear_file()
     bpy.utils.register_class(VoiceEdit)
     bpy.app.handlers.depsgraph_update_post.append(changed)
