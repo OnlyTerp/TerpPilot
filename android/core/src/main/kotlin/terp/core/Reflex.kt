@@ -226,6 +226,7 @@ object Reflexes {
         // Quoted words are data. Keep their spacing, punctuation and case.
         val literal = if ('"' in said || '“' in said) unwrapped(said.trim()) else text
         ReflexForms.read(literal, screen)?.let { return Move.Do(listOf(it)) }
+        if (s.contains("chart")) Flowchart.draft(said.flat.removeSuffix(".").removeSuffix("!").replace(start, ""))?.let { return it }
         val search = if ('‘' in said || " '" in said) unwrapped(said.trim()) else literal
         // Normalize the command before an opening quote, never the quoted search itself.
         val quote = search.indexOfAny(charArrayOf('"', '“', '‘', '\''))
