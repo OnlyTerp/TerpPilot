@@ -568,8 +568,8 @@ class Session:
     room = None                     # the practice window, once he has opened it: see rehearsal.py
     Errand = Errand                 # for phonedesk.py: this file runs as __main__, and imported there it would be here twice
 
-    def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, gone=()):
-        """gone: what did not answer just now, see missing()."""
+    def __init__(self, push, only=None, logs=DATA / "calls", window_pid=None, gone=(), lacking=()):
+        """gone: what did not answer just now, see missing(). lacking: what only he can put right before the planner answers, see offline.wants()."""
         self.data = Path(logs).parent
         privacy.names = privacy.Names(self.data / "private.txt")
         meter.book.open(self.data)
@@ -642,6 +642,10 @@ class Session:
         self.thinker, self.gone = None, False
         self.warm_thinker(gone)             # nobody waits for this one: Talk and everyday requests do without it
         builds = dict(voice=offline.unless(gone, "voice", call_up), brain=lambda: self.spare.first(offline.unless(gone, "brain", self.new_brain)))
+        if lacking:                         # no sign-in, no key or nothing chosen yet: short commands need none of that, and the planner joins when it is there
+            del builds["brain"]
+            self.limited = offline.Limited(self, *lacking)
+            up["brain"] = self.limited.brain
         threads = [threading.Thread(target=make, args=kv, daemon=True) for kv in builds.items()]
         [t.start() for t in threads]
         end = time.time() + (300 if "local" in (parts.now()[r].get("use") for r in ("brain", "spare") if parts.now().get(r)) else 60)      # a model on his own PC is loaded from disk first
@@ -3921,8 +3925,9 @@ class Session:
             return named[1]                    # the second listener must not stop the next job
         if named and (self.pending or self.cancellation(text, doing) is None):
             if (not self.pending or self.verdict(self.pending, text) is not False) and (not doing or not words.stop_matches(named[0], doing)):
-                if not named[1] and self.host.quick(words.steady(reflex.gist(text)), None):
-                    return None                # a setting or an add-on's own work belongs to that owner
+                own = self.host.quick(words.steady(reflex.gist(text)), None)
+                if own and (not named[1] or isinstance(own, dict) and own.get("do") in ("call", "callnotes")):
+                    return None                # a setting or an add-on's own work belongs to that owner. "Stop sharing, they've seen enough": those two know a reason behind it from a new order
                 if (not words.stop_ours(named[0]) or "wait" in words.stop_keys(named[0]) and not self.his_part()) and not (doing and words.stop_matches(named[0], doing) is None):
                     return None                # "kill my camera for a sec": something of his, so it is a request. So is "stop waiting for my agents", which are not at work here
             if words.stop_keys(named[0]) & {"timer", "alarm", "reminder"} and self.timers and self.timers.all:
@@ -8114,6 +8119,9 @@ class Server:
         """What the bar says under "Sign in" from now on, while the start waits for that."""
         self.under[who] = text
         self.hurry.set()
+        short = getattr(self.session, "limited", None)
+        if short and short.fix == who and text:
+            self.push(**dict(short.card(), sub=text, doing=True))
         if self.stuck and text:                 # nothing looks again there
             self.push(t="broken", head=accounts.words(who, "out")[0], why=text, waiting=True, fix=who)
 
@@ -8124,6 +8132,10 @@ class Server:
             self.push(t="warming")
             return again()
         self.push(t="signed in", who=accounts.NAMES[who])
+        if short := getattr(self.session, "limited", None):
+            if parts.now()["brain"]["use"] == "none":           # he had nothing yet and has just signed in here, so that is what he wants to use. It is tried first, as with a click on the settings page
+                self.choices.asked(dict(do="use", what="brain", id=who))
+            short.nudge.set()
 
     def pause(self, seconds):
         """Between two looks at what the start waits for. Over at once when he chose something else, or a sign-in ended."""
@@ -8188,15 +8200,19 @@ class Server:
                 self.waits = f"{e}."
                 self.push(t="broken", head="The setup file has a mistake", why=re.sub(r"^(\S+) cannot be read: (.*?) \(at line (\d+).*", r"\1, line \3: \2", str(e)), waiting=True)
                 self.pause(2)
-        while not self.closed.is_set() and (m := parts.now()["brain"])["use"] == "api" and not parts.key(m["key"]):         # it goes on by itself once he has set it, or chosen something else
+        trying = bool(os.environ.get("TERPPILOT_TRYING"))          # a new version that is only being tried is up when all of it is
+        while trying and not self.closed.is_set() and (m := parts.now()["brain"])["use"] == "api" and not parts.key(m["key"]):         # it goes on by itself once he has set it, or chosen something else
             self.waits = f"Your key is missing. Set {m['key']} in Windows."
             self.push(t="broken", head="Your key is missing", why=f"Click New there, name it {m['key']}", waiting=True, fix="key")
             self.pause(2)
             self.first.clear()                  # that was asked for what he had chosen before
         gone = [] if self.closed.is_set() else self.answer(missing)         # it starts all the same: short commands need nobody, and the rest joins by itself. See offline.py
-        wanting = []
+        wanting, lacking = [], ()
         while not self.closed.is_set() and (wanting := [w for w in self.answer(accounts.wanting) if not offline.later(*w, gone)]):       # a new PC: he signs in once, and it goes on by itself
             needs = {parts.now()[role]["use"] for role in ("brain", "thinker")}
+            if not trying and (it := offline.wants(parts.now()["brain"], dict(wanting))) and it[1]:
+                lacking = it
+                break                           # a click on the bar puts that right, and short commands work meanwhile
             if not (first := [x for x in wanting if x[0] in needs]):
                 break                           # the voice alone does not hold up the rest
             who, how = first[0]
@@ -8211,9 +8227,11 @@ class Server:
         if self.halted:                         # what it waited for is there: the button for it goes, or he clicks it again
             self.halted, self.waits = False, ""
             self.push(t="warming", local=parts.now()["brain"]["use"] == "local")
+        if not lacking and not trying or parts.now()["brain"]["use"] == "none":
+            lacking = offline.wants(parts.now()["brain"], dict(wanting))
         self.early = []
         with self.choices.starts:               # what he chooses while this is built comes after it, not half into it
-            self.session = Session(self.push, self.only, self.logs, window_pid, gone)
+            self.session = Session(self.push, self.only, self.logs, window_pid, gone, lacking)
             self.session.spoken_wake = self.spoken_wake
         if window_pid and "listen" in self.session.host.addons:
             self.session.host.listen.skip = self.session.shell_pid          # the voice comes out of that window; it must not hear itself
@@ -8240,7 +8258,7 @@ class Server:
         notes = [x for x in (lost, accounts.billed() and accounts.BILLED, getattr(getattr(self.session, "spare", None), "news", ""), *getattr(getattr(self.session, "host", None), "unsaid", ())) if x]         # and what could not start
         for text in notes:
             self.push(t="note", text=text, **(dict(page="settings/brain") if text == accounts.BILLED else {}))
-        if wanting:
+        if wanting and not lacking:             # else the bar has a button for that already
             self.callers.submit(self.voiceless, wanting[0][1], 8 if notes else 0)
 
     @property

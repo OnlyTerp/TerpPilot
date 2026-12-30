@@ -57,7 +57,7 @@ QUOTES = {
     "what it says or shows itself": "Go on with your own model?|I clicked Add.|not described|use my mouse|clicked a link",
     "another word for a sentence beside it, see receipts_test.py": "yesterday|this week",
     "it counts only right behind a request that opened the wrong app, see tastes_test.py": "no, I meant OBS",
-    "half a sentence, as an example": "my editor|my music app|send the invoice|in Paint|This|these three|there|even when you are closed",
+    "half a sentence, as an example": "my editor|my music app|send the invoice|in Paint|This|It|these three|there|even when you are closed",
     "needs a list of results that he saw before, or one with several pages: see trail_test.py and gather_test.py": "Next result|Back to the results|Go through all the pages and find the cheapest",
     "a word for a kind of model": "uncensored",
     "a step inside a routine, see cues_test.py and runs_test.py": "wait 10 seconds|wait until it says Ready|Wait until it says Ready, at most 2 minutes|if it says Offline, press Connect, otherwise open Twitch|ask me before you go on|repeat 3 times: press Refresh|say: we are live|if OBS is open, mute Discord|otherwise|open the chat with {who}|write {topic} is ready",
@@ -191,10 +191,35 @@ class Desktop:
     def close(s): pass
 
 
-OPEN = lambda desktop: [(7, 7, Desktop.page.app, Desktop.page.title), (8, 8, "Discord.exe", "#general - Discord"), (9, 9, "CalculatorApp.exe", "Calculator"), (10, 10, "soffice.bin", "Orders.ods - LibreOffice Calc")]
+def workbook():
+    """A selected Excel table. The real Office router reads the book, but never applies the edit."""
+    import office, office_stand
+    book = office_stand.Book()
+    rows = (("Date", "Customer", "Balance"), ("2026-03-03", "Ada", 48), ("2026-03-01", "Kim", 120))
+    book.ActiveSheet.raw.update({(y, x): value for y, row in enumerate(rows, 1) for x, value in enumerate(row, 1)})
+    book.RangeSelection = book.ActiveSheet.Range("A1:C3")
+    return put(Window(text="Orders", title="Orders.xlsx - Excel", app="EXCEL.EXE", url=""), excel=office.Excel(book),
+               others=[("EXCEL.EXE", f"{name}.xlsx - Excel") for name in ("Orders North", "Orders South")])
+
+
+def OPEN(desktop):
+    page = desktop.page
+    others = getattr(page, "others", (("Discord.exe", "#general - Discord"), ("CalculatorApp.exe", "Calculator"), ("soffice.bin", "Orders.ods - LibreOffice Calc")))
+    return [(7, 7, page.app, page.title)] + [(n, n, exe, title) for n, (exe, title) in enumerate(others, 8)]
 def put(page, **more): vars(page).update(more); return page
 tabbed = lambda *labels: [dict(role="TabItem", label=x) for x in labels]
 PAGES = dict(
+    workbook=workbook,
+    editor=lambda: Window(text="let count = 3;", title="counter.ts - Atlas - Visual Studio Code", url="", app="Code.exe"),
+    blender=lambda: Window(text="Barrel selected", title="Barrel.blend - Blender", url="", app="blender.exe"),
+    files=lambda: Window(text="Invoices, selected files", title="Invoices - File Explorer", url="", app="explorer.exe"),
+    form=lambda: Page(box("City"), box("Topic"), text="City, Topic", title="Registration", url="https://register.example/"),
+    notes=lambda: put(Window(box("Text", "Finish the demo"), text="Finish the demo", title="Sprint.txt - Notepad", url="", app="notepad.exe"),
+                      others=[("notepad.exe", f"{name}.txt - Notepad") for name in ("Art", "Code", "Test", "Bugs", "Gear")]),
+    books=lambda: put(Page(box("Search"), text="Books", title="North Books - Google Chrome", url="https://northbooks.example/"),
+                      others=[("chrome.exe", "City Library - Google Chrome")]),
+    shops=lambda: put(Page(text="Atlas, $18", title="Atlas - North Books - Google Chrome", url="https://northbooks.example/atlas"),
+                      others=[("chrome.exe", "Atlas - Bay Books - Google Chrome"), ("chrome.exe", "Atlas - Hill Books - Google Chrome")]),
     social=lambda: Page(link("Home"), link("Notifications (3 unread)"), *tabbed("For you"), button("Subscribe"), button("Export"), button("Post"), box("Search"), box("What is happening?"), button("Like, my cat Miso"), button("Like, cats of Lisbon"), button("Like, a bike ride"),
                         text="My cat Miso sleeps all day. Cats of Lisbon, a thread. A bike ride along the river. Refund policy: thirty days.", title="Home / X", url="https://x.com/home"),
     video=lambda: Page(*(link(x, value=f"https://www.youtube.com/watch?v=abcdef{n}") for n, x in enumerate(("lofi hip hop radio 3 hours", "Jazz for a rainy day 1 hour", "How candles are made 12 minutes"))), box("Search"), button("Subscribe"), text="lofi hip hop radio. The price of a candle. 1.2M views", title="lofi hip hop radio - YouTube - Google Chrome", url="https://www.youtube.com/results?search_query=lofi"),
@@ -294,6 +319,20 @@ WEB_PRIOR = "My private project is Garden"
 
 
 SCENES = [      # the page, what else is there, and the sentences
+    ("editor", None, "Where is this used?|Rename it everywhere to item count|New terminal here.|Show me what the agent changed"),
+    ("blender", None, "Blender, what's wrong with this mesh?|Blender, make it low-poly.|Blender, select that|Blender, select the barrel.|Move this up two meters.|Scale it on Z by three.|Rotate it ninety degrees around Y.|"
+                      "Extrude the top face up half a meter.|Extrude this face by point two.|Bevel those edges by two centimeters|Bevel this with three segments|Mirror it across X|Give it a blue metal material|Make it low-poly|"
+                      "Fix the origin and scale for Unity|Rename this to Supply Crate.|UV unwrap this|What's wrong with this mesh?|Point the camera at this.|Render a preview|Export this for Roblox|Export the selection for Unity|Export this for Godot|Blender, undo all of it in one go"),
+    ("workbook", None, "Total these by month.|Make a chart of that.|Which customer owes the most?|Highlight everything overdue|Clean up these names|Fix this formula|Put these three files together.|Summarize this in Word|Five slides from this"),
+    ("files", None, "Put these invoices in this sheet.|Turn these into a sprite sheet.|Put the data of these ten invoices into this sheet.|Fill this form from that PDF.|Rename these by date and customer.|Merge these PDFs and leave page three out."),
+    ("form", None, "Set City to Oslo and set Topic to Rail."),
+    ("notes", None, "Write Rig the dragon in Art.txt and write Fix spawn timer in Code.txt|Copy text from Sprint.txt into Art.txt, Code.txt and Test.txt.|Sort the lines in Bugs.txt and Gear.txt."),
+    ("books", None, "Search North Books and City Library for Atlas and tell me what each found."),
+    ("shops", None, "Compare the prices in these three shops."),
+    ("watch", None, "Loop this|stop looping|put on something else"),
+    ("social", diagram, "Get rid of that"),
+    ("social", lambda s: s.host.agents.about_these(s.host.agents.hub["codex"].list(1)), "What did it just ask?"),
+    ("social", lambda s: yesterday(s, "https://dexscreener.com/solana/" + "a" * 44, "Coin - SOL"), "the coin from yesterday"),
     ("social", hermes_running, "Stop Hermes."),
     ("social", fresh_t3, "Start a T3 Code thread to review my changes.|Hey, use T3 Code and review the tests."),
     ("social", talk(WEB_PRIOR, "Understood."), WEB_GOAL),
@@ -396,8 +435,11 @@ def world(follow=False):
     listen.Listen.tube = lambda s, w: w is not None and "youtube" in w.url
     gaming.closed, system.System.windows = lambda *a, **k: None, lambda s: OPEN(s.host.desktop)
     parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"] = "none", "off"
+    parts.NOW["addons"]["extra"] = ["blender", "editor", "review"]
     app.Session.approve = lambda s, what, chosen="", *a, **k: ASKED.append(f"{what} {chosen or ''}") and False          # he says no to everything
     s, L = app.Session(soak.push, set(), soak.OUT / "data/calls"), pilot.TerpPilot
+    s.host.office.fits = lambda window: hasattr(window, "excel")
+    s.host.office.ask = lambda window, read, *a: read(window.excel)
     # The direct path deliberately bypasses planner.serve. Observe its actual
     # transport boundary instead, using the same verified adapter doubles as
     # the direct-routing suite.
@@ -630,6 +672,11 @@ def tries(s, every):
             continue
         t = time.perf_counter(); did, asked, saw = say(s, said, k); ms = 1000 * (time.perf_counter() - t)
         came[k] = "planner" if asked else "+".join(did)
+        if k in MOMENT and MOMENT[k][0] in ("blender", "workbook", "files", "editor"):
+            route = {"blender": "blender", "workbook": "cells", "files": "chore", "editor": "review" if k == key("Show me what the agent changed") else "editor"}[MOMENT[k][0]]
+            check(f"the command reaches {route} without the planner: {said}", did == [route] and not asked, (at, did, STEP))
+        if k == key("Set City to Oslo and set Topic to Rail."):
+            check("both fields reach the planner, not the weather service", not did and asked and "City" in asked[-1] and "Topic" in asked[-1], (at, did, STEP))
         if k == key(WEB_GOAL):
             check("explicit web question goes straight to the web thinker", came[k] == "web search" and not HEARD, (at, came[k]))
         if k in (key("Search my Work vault for Roadmap 42."), key("Find the Markdown note Roadmap 42 in Documents/Work.")):

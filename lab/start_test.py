@@ -127,13 +127,13 @@ def parts_():
     except OSError: told = True
     check("trouble on the way ahead is not the last word", told and len(n) == 4, n)
     lost, signed, told, was = [[("model", "127.0.0.1", 1)]], [[("claude", "out")], []], [], (app.missing, app.accounts.wanting, app.accounts.words, app.Session)
-    def built(*a): raise KeyError(f"built without {a[-1][0][0]}")
-    app.missing, app.accounts.wanting, app.accounts.words, app.Session = lambda: lost.pop(0), lambda: signed.pop(0), lambda *a: told.append(a) or ("", "", ""), built
+    def built(*a): raise KeyError(f"built without {a[4][0][0]}, lacking {a[5]}")
+    app.missing, app.accounts.wanting, app.accounts.words, app.Session = lambda: lost.pop(0), lambda: signed.pop(0), lambda *a: told.append(a) or ("Sign in", "", True), built
     s.closed = Fake(is_set=lambda: False, wait=lambda t: None); s.ahead(); until(lambda: all(x.done() for x in s.first.values()))
     try: s.prepare()
     except KeyError as e: told.append(str(e))
     finally: app.missing, app.accounts.wanting, app.accounts.words, app.Session = was
-    check("a model that does not answer holds nothing up, a sign-in that can be done now does, and is asked about anew", told == [("claude", "out"), "'built without model'"] and not signed and not lost, (told, signed, lost))
+    check("neither a model that does not answer nor a sign-in holds the start up, and it is passed on what is missing", told == [("claude", "out"), repr("built without model, lacking ('Sign in.', 'claude')")] and signed == [[]] and not lost, (told, signed, lost))
 
 
 libraries(); door(); parts_()
