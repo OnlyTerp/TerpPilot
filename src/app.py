@@ -3154,9 +3154,9 @@ class Session:
                     self.delivering = None
 
     def speech_window(self):
-        """Desktop has already filtered out the bar, overlays and windows that only just popped up."""
+        """Desktop may track the shell itself when there is no work window."""
         hwnd = getattr(getattr(self, "desktop", None), "front", None)
-        return (hwnd, window_owner(hwnd)) if hwnd else None
+        return (hwnd, window_owner(hwnd)) if hwnd and not went.bare(hwnd) else None
 
     class _VoiceHistory(list):
         """The utterance's own window and end time travel with it through the queue."""
