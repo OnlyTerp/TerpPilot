@@ -335,6 +335,8 @@ def report(made, count, note):
     out = [f"Made {n} slides{' ' + made.brand.told if made.brand.told else ''}." if kind == "slides" else f"Made {CALLED[kind]}{' ' + made.brand.told if made.brand.told else ''}."]
     if kind == "slides" and count and n < count:
         out.append(f"You asked for {count}, but the notes carry {n} good ones.")
+    if kind == "slides" and count and n > count:
+        out.append(f"You asked for {count}. Say 'less text' for a shorter one.")
     if s["open"]:
         out.append(f"Still open: {'; '.join(s['open'])}.")
     if left := tale.unsaid(s, tale.Notes(made.notes, made.wish)):

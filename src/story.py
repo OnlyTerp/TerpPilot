@@ -619,7 +619,7 @@ def weigh(story, notes, count=None, pictures=()):
         weak.append("too much is left out. Find a place for what the reader needs of this: " + "; ".join(map(repr, left[:6])))
     elif left := unsaid(story, notes):
         weak.append("these facts are left out. Give each its place, unless he does not want it told: " + "; ".join(map(repr, left[:6])))
-    return story, not_there + opposite + gone + weak, 5 * len(not_there) + 3 * len(opposite) + 2 * len(gone) + len(weak)
+    return story, not_there + opposite + gone + weak, 5 * len(not_there) + 3 * len(opposite) + 2 * len(gone) + len(weak) + 2 * max(0, len(story.get("pages", ())) - (count or 99))       # the number he said comes before one more fact
 
 
 def mended(ask, story, notes, said, count=None, pictures=(), say=False, single=False, shorter=False, only=None):
