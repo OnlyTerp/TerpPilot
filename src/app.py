@@ -365,7 +365,8 @@ def hears(what):
     """These words are being looked at. Until that is over nobody else can see what they change, see Session.taken_back."""
     @functools.wraps(what)
     def told(self, text, *a, **k):
-        with self.looking_at(text):
+        with self.looking_at(text) as turn:
+            turn.told = what.__name__ == "turn_over" and a[-1:] != (self.epoch,)        # he has said stop since then, and heard that nothing comes of them
             return what(self, text, *a, **k)
     return told
 
@@ -3333,7 +3334,7 @@ class Session:
             self.habit.went_on(began - until)
             text = glued if literal else addressed.plain(self.as_one(glued, self.onset))
         else:
-            if earlier and self.pending and self.pending["job"] and self.no_answer(earlier):         # a second one while the same question is open: the first is in line now
+            if earlier and self.pending and self.pending.get("job") and self.no_answer(earlier):         # a second one while the same question is open: the first is in line now
                 with self.lane:
                     if self.piece == (earlier, until):
                         self.piece = ("", 0.0)
@@ -3441,7 +3442,7 @@ class Session:
         with self.lane:
             if not self.piece[0]:
                 return
-            t = threading.Timer(wait, lambda text, ended, epoch: epoch == self.epoch and self.turn_over(text, ended, epoch), (*self.piece, self.epoch))      # nothing to look at after a stop
+            t = threading.Timer(wait, self.turn_over, (*self.piece, self.epoch))
         t.daemon = True
         t.start()
 
@@ -4750,13 +4751,9 @@ class Session:
 
     def stop_by_hand(self):
         """Escape twice, or the button. That is about what he has just said as well, also when nothing has come of it yet: a voice service writes his words down and passes them on a moment later, and then it must not be done after all."""
-        if self.state == "live" and not self.alone:
-            with self.lane:
-                now = time.perf_counter()
-                if now - max(self.wrote, self.piece[1], getattr(self.ears, "since", 0.0)) < 12:
-                    self.spurned = self.unsaid() or self.piece[0], now
-                self.discard_piece()            # and no claim on what the service writes down next: that may be his new request
-                self.no_head()
+        now = time.perf_counter()               # no lock here: a stop waits for nobody
+        if self.state == "live" and not self.alone and now - max(self.wrote, self.piece[1], getattr(self.ears, "since", 0.0)) < 12:
+            self.spurned = self.unsaid() or self.piece[0], now
         self.stop()
 
     def spurned_yet(self, text):
@@ -4846,7 +4843,7 @@ class Session:
 
     def up_next(self, p, text):
         """He says what he wants next, while the work of the request before waits for his yes. It has its turn once that is answered, as it has when he types it, see turn_over. It answers nothing."""
-        return not p["done"].is_set() and p["job"] and not p.get("aside") and not self.far() and self.no_answer(text)
+        return not p["done"].is_set() and p.get("job") and not p.get("aside") and not self.far() and self.no_answer(text)
 
     def repeating(self, p, *, interrupted_at=None, **changes):
         """An old pause timer must not answer a second reading, even with the same card."""

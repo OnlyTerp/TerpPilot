@@ -258,7 +258,7 @@ def resting():
     cards, errors = [], []
     s.state, s.pending, s.early, s.drifted, s.deaf = "off", None, lambda: None, lambda: cards.append(1), lambda: ticks.append(1)
     s.overdue, s.line = lambda: "", types.SimpleNamespace(show=lambda: None)
-    s.wrote = 0.0; s.timers, s.at_work, s.log, s.stop, s.survive = None, lambda: True, lambda *a, **k: None, lambda: stopped.append(1), lambda *a: errors.append(a)
+    s.wrote, s.alone = 0.0, True; s.timers, s.at_work, s.log, s.stop, s.survive = None, lambda: True, lambda *a, **k: None, lambda: stopped.append(1), lambda *a: errors.append(a)
     s.pending = {"asked": 1}
     s.watch_order(4)
     check("a pending card is checked on the slow tick", cards == [1] and ticks == [1], (cards, ticks))
