@@ -136,6 +136,8 @@ def place(host):
 
 class Desktop:
     quit = staticmethod(lambda: False)      # did he say stop? Then what starts slowly is not waited for any longer
+    typing = staticmethod(lambda: False)    # do words grow on the bar that he has not sent yet. Only that is known here, never which
+    quietly = False                 # is it for those that windows are read ahead
     behind = None                   # the window that kept the keyboard when Windows refused to bring another one to the front
     listed = [], [], 0.0            # the last list of windows: what Windows said then, what the driver said, and when
 
@@ -226,10 +228,12 @@ class Desktop:
             self.notice(self.front)
         if self.eager and self.apps is None:
             self.installed()                    # nearly a second, so not when he asks for one
+        typing = self.typing()
         if self.eager and self.front:
             self.warm(self.front)
-            self.prepare(self.front)
-            if self.talking():
+        if (self.eager or typing or time.perf_counter() - self.spoke < 2.5) and self.front:
+            self.prepare(self.front, typing)
+            if typing or self.talking():
                 self.windows()                  # so that the list is there when he is done
 
     def notice(self, hwnd):
@@ -261,14 +265,18 @@ class Desktop:
             except Exception:       # it is only a head start
                 pass
 
-    def prepare(self, hwnd):
-        """A very long page takes a second to read. So it is read while he is still talking, and once more if it changes meanwhile."""
-        now, talking, web = time.perf_counter(), self.talking(), page.modern(hwnd)
+    def prepare(self, hwnd, typing=False):
+        """A very long page takes a second to read. So it is read while he is still talking, and once more if it changes meanwhile. The same while he types on the bar, but then never a private window.
+        What was read stays on this PC, and is only used when he sends his words and nothing changed there, see Fresh.still."""
+        now, talking, web = time.perf_counter(), typing or self.talking(), page.modern(hwnd)
         begins, self.spoke = talking and now - self.spoke > 1, now if talking else self.spoke
         if now - self.spoke > 2.5 or now < self.next or self.ahead.locked() or page.Known.of(hwnd).stirred > self.spoke or 0 < changes.quiet(hwnd) < .25:
             return                              # the last two: what he asked for is being done already; something moves all the time, or is just coming up
-        if not web and not (begins and self.idle() and native.kind(hwnd) in Window.TELL and native.table(hwnd) <= TABLE):
-            return                              # reading Explorer again takes away the numbers a job is working with, so only once and only before there is one. And asking for a huge table would stop that app for seconds
+        if not web and not ((begins or typing) and self.idle() and native.kind(hwnd) in Window.TELL and native.table(hwnd) <= TABLE):
+            return                              # reading Explorer again takes away the numbers a job is working with, so only before there is one, and only once while he speaks. And asking for a huge table would stop that app for seconds
+        self.quietly = typing or self.quietly and not talking       # he types, or did just now
+        if self.quietly and self.shy(hwnd):
+            return
 
         def go():
             with self.ahead:

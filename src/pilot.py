@@ -5088,6 +5088,26 @@ class TerpPilot:
             if reminder or detached() or mode == "sessions" or horizon.observing(mode, goal) or not desktop or getattr(self.brain, "given", False):
                 return ""
             return "\n" + (scope.describe() if scope.omitted else desktop.describe(self.window))
+        def meanwhile():
+            """The same list, begun now on a thread of its own, so that it is made while the window is read. Gives what waits for it."""
+            if reminder or detached() or mode == "sessions" or horizon.observing(mode, goal) or not desktop or scope.omitted or getattr(self.brain, "given", False):
+                return places
+            window, hidden, got, ready, who = self.window, lambda: {x["window_id"] for x in getattr(desktop, "listed", ((), ()))[1] if privacy.names.shut(x["window_id"])}, [], threading.Event(), getattr(door.ASKING, "who", "")
+            def go():
+                door.ASKING.who = who
+                try:
+                    before = hidden()
+                    got[:] = desktop.describe(window), before
+                except BaseException:           # places() finds it as well, and says so where it is waited for
+                    got.clear()
+                finally:
+                    ready.set()
+            door.hand(go)
+            def wait():
+                while not ready.wait(.01):
+                    self.check()
+                return "\n" + got[0] if got and self.window is window and hidden() <= got[1] else places()       # else: another window by now, or reading it showed that it is a private one
+            return wait
         said = ""
         if (talk or reply) and not (self.session_scope or scope.omitted):
             recent = list(talk)
@@ -5111,6 +5131,7 @@ class TerpPilot:
                     return clarify("I couldn't read the windows you named. Please bring one I can use to the front.", 0)
                 was_open = titles()         # a document may close while its reader is still starting
                 reading = manyeyes.Reading(self, desktop, *choices)
+        listing = meanwhile()
         try:
             view = look(True)
         except Stop as e:
@@ -5143,7 +5164,7 @@ class TerpPilot:
                 self.check()
         if head:
             spared(goal)                    # so that it does not think about what is done already
-        slow, place, aware = getattr(self.brain, "slow", False), places(), list(already)      # aware: what it is told is done
+        slow, place, aware = getattr(self.brain, "slow", False), listing(), list(already)      # aware: what it is told is done
         advice = lambda: ('' if self.guest else tongue.note()) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
@@ -7009,7 +7030,7 @@ class TerpPilot:
                             and self.pressed.busy(self.window)
                             and not (not self.guest and hasattr(self.window, "tap") and self.pressed.arrived(self.window)))
 
-            quiet = kind == "look" and not (trouble or opened or more or self.told or game or mode) and len(self.steps) == had
+            quiet, listing = kind == "look" and not (trouble or opened or more or self.told or game or mode) and len(self.steps) == had, places
             if not quiet:
                 vain, vainly = 0.0, 0
             try:
@@ -7036,6 +7057,7 @@ class TerpPilot:
                     if observer.wait_expired:
                         return finish("ask", f"I waited {horizon.WAIT_SECONDS} seconds for the app and it is still busy. Should I keep waiting?")
                 else:
+                    listing = places if game else meanwhile()
                     view = look()
                     if game and game.launching:
                         view = game.wait_for_board(self.window, view, lambda: self.halted or self.gone(), look)
@@ -7080,7 +7102,7 @@ class TerpPilot:
             if hasattr(self.window, "gist") and not self.window.bare() and lost < 4 and not getattr(self.brain, "given", False):        # ready steps are asked for once
                 press = self.pressed if self.pressed and self.pressed.window == self.window.at["window_id"] else None
                 basis = self.window, self.window.gist(), bool(press and press.nothing(self.window)), done
-            known = view + places()
+            known = view + listing()
             forgot = (stale or cut) and not kept         # with that answer the brain lost the question as well
             now = self.little(known, doubt=bool(trouble)) or f"The window now:\n{known}"
             told, self.told, self.unseen = self.told, [], False
