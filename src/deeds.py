@@ -142,7 +142,7 @@ def sums(folder, did):
     return dict(plus=plus, minus=minus, blind=blind, loose=len(loose), tests=any(map(TEST.search, files)))
 
 
-def told(folder, did, name, since, still=False, others=()):
+def told(folder, did, name, since, still=False, others=(), *, concise=False):
     """Two sentences for "what did the login one change". others: agents that worked in that folder as well."""
     import workers
     folder, files, n = Path(folder), did["files"], len(did["files"])
@@ -152,7 +152,6 @@ def told(folder, did, name, since, still=False, others=()):
     if not did["git"]:
         why = f"git cannot read {folder.name}" if any((p / ".git").exists() for p in (folder, *folder.parents)) else f"{folder.name} is not a git repository"
         return f"{lead}{why}, so I only see that {many(n, 'file') if n else 'no file'} {'was' if n < 2 else 'were'} written there since {since}. " + (f"I cannot tell which lines, and {who}." if n else "A deleted file would not show.")
-    x = sums(folder, did)
     inner = " I did not look inside its submodules." if (folder / ".gitmodules").exists() else ""
     if not n:
         return f"{lead}git sees no change in {folder.name} since {since}." + (f" {many(did['before'], 'file')} there had changes from before that." if did["before"] else "") + inner
@@ -161,6 +160,9 @@ def told(folder, did, name, since, still=False, others=()):
     plain = (Path(f).name for f in sorted(files, key=lambda f: (-size(f), f)) if re.fullmatch(r"[\w.-]{1,40}", Path(f).name) and not workers.private(folder / f))
     top = list(dict.fromkeys(islice(plain, 2)))             # two can have the same name, in two folders
     named = "" if not top else f", {'mostly' if n > len(top) else 'namely'} {' and '.join(top)}"
+    if concise:
+        return f"{lead}{many(n, 'file')} changed since {since}{named}. Git can't say who changed {'it' if n == 1 else 'them'}.{inner}"
+    x = sums(folder, did)
     lines_ = f"{many(x['plus'], 'line')} added and {x['minus']} removed" + (f", not counting {many(x['blind'], 'file')} without lines" if x["blind"] else "")
     c = len(did["commits"])
     commits = "20 commits or more" if c > 19 else many(c, "commit")

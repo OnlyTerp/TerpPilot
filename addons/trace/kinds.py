@@ -151,6 +151,7 @@ ALL = [
     (r"Assignment to constant variable|TS2588", "a constant gets a new value", "Likely it should be let instead of const."),
     (r"(?:Cannot find module|ERR_MODULE_NOT_FOUND.*?module|Cannot find package|Can't resolve|Could not resolve|Failed to resolve import) " + Q + f"(?P<f>(?:[A-Za-z]:)?[./\\\\]{IN})", "the file {f} that is imported is not found", "Likely the path is wrong, or the ending is missing."),
     (r"(?:Cannot find module|ERR_MODULE_NOT_FOUND.*?|Cannot find package|Can't resolve|Could not resolve|Failed to resolve import) " + Q + f"(?P<a>{IN})", "the module {a} is not found", "Likely it is not installed, or misspelled."),
+    (r"Cannot find (?:module|package) (?P<a>(?:@[\w.-]+/)?[\w-][\w.-]*)$", "the module {a} is not found", "Likely it is not installed, or misspelled."),
     (r"SyntaxError.*does not provide an export named " + Q + f"(?P<a>{IN})|has no exported member " + Q + f"(?P<b>{IN})|TS2614", "the file it imports from does not hand out {a}", "Likely it is the default export, or misspelled."),
     (r"SyntaxError: missing \) after argument list", "a closing bracket is missing", "Likely in that line or just before it."),
     (r"SyntaxError: Unexpected end of input|unexpected end of file|EOF while parsing|[Uu]nclosed delimiter|reached end of file while parsing", "the file ends in the middle of something", "Likely a closing bracket is missing."),

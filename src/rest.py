@@ -37,6 +37,7 @@ ONE = r"(?:the |this )?(?:first|one)(?: (?:one|row|of (?:them|these|those)))?"
 YOU = rf"(?:(?:and |then |now |so )*you (?:can |could |should )?(?:then |now )?(?:do|finish|take|fill in|enter|handle) {THE_REST})"
 START = re.compile(rf"(?:watch (?:me|how i) (?:do|fill in|enter|copy) {ONE}|let me show you {ONE})(?: {YOU})?|(?:i'll|i will|let me|i'm going to|i) (?:just )?(?:do|fill in|enter|copy) {ONE} {YOU}")
 EVERY = r"(?:for |with )(?:everybody|everyone|every (?:person|name|row|one|line)|each (?:person|name|row|one|line)|all (?:of them|the (?:people|names|rows|others)|rows|others))(?: else)?(?: (?:(?:in|on|from|of) )?(?:that|the|this|my) (?:google |other )?(?:sheet|spreadsheet|list|table))?"
+LIKE = re.compile(rf"(?:(?:okay|now|you) )*(?:(?:do )?the same(?: thing)?|same thing|repeat (?:it|that|this)) (?:for|with|on) {THE_REST}(?: please)?")
 GO = re.compile(rf"(?:i (?:did|have done) {ONE} )?(?:(?:and|then|now|so|okay) )*(?:you )?(?:can |could )?(?:now )?(?:(?:do|finish|take|fill in|enter|handle|go on with|continue with|carry on with) {THE_REST}|do (?:this|that|it|the same(?: thing)?) {EVERY})(?: (?:now|for me|please|like that|like this|the same way|too))*")
 ABOVE = re.compile(r"(?:and |also |now |you |do |take )*the (?:ones?|rows?) above(?: (?:it|too|as well|that))*")
 TURN = re.compile(r"(?:now )?(?:it's )?your turn(?: now)?|(?:you )?take (?:it|over)(?: from here)?|that(?:'s| is| was) (?:one|the first(?: one)?)")
@@ -582,6 +583,8 @@ class Rest:
         looking = bool(t.watch and t.watch.rows)
         if self.asked() and (n := self.answer(said)) is not None:
             return step("pick", n=n)
+        if LIKE.fullmatch(said) and (looking or self.seen() or self.left() or self.through()):
+            return step("go")
         if GO.fullmatch(said):
             if re.search(r"\bdo (?:this|that|it|the same)\b", said) and not (t.watch or t.draft or self.seen()):       # it can be about anything he just had done
                 return None

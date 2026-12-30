@@ -4,13 +4,13 @@
     TERPPILOT_LAB=NAME python lab/aside.py lab/narrate_test.py real    what is on the screen, on a practice page and in a practice window
 """
 from here import LAB, ROOT, SCRATCH
-import io, json, os, queue, re, shutil, sys, threading, time
+import io, json, os, queue, re, shutil, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import app, gaming, host, pilot, narrate, native, reflex, speech, tongue
 from pilot import TerpPilot
-HOME = Path(SCRATCH + "/steps")
+HOME = Path(tempfile.mkdtemp(dir=SCRATCH, prefix="steps-"))
 good = bad = 0
 
 
@@ -229,8 +229,8 @@ def did():
 GOALS = [("set the item to lamp", [dict(do="set", id=4, value="lamp"), done("It is a lamp now.")], ("Item", "lamp")), ("click refresh", "Refresh", ""), ("press print list", "Print list", ""), ("click add", "Add", "")] + [
     (f"order {n} for {who}", [dict(do="set", id=1, value=who), dict(do="set", id=4, value=n), dict(do="click", id=5), done(f"{who} gets a {n}.")], (who, n, "Add", "couldn't confirm the result")) for who, n in
     (("Ada", "lamp"), ("Theo", "chair"), ("Priya", "desk"), ("Maya", "mat"), ("Sam", "clock"), ("Lena", "shelf"), ("Omar", "stool"), ("Ivy", "rug"))] + [
-    (f"make {who} urgent", [dict(do="set", id=1, value=who), dict(do="set", id=3, value="High"), done(f"{who} comes first now.")], (who, "High", f"{who} comes first now.")) for who in ("Ada", "Theo", "Sam", "Ivy")] + [
-    (f"look up {who}", [dict(do="set", id=1, value=who), dict(do="click", id=6), done(f"{who} has one order.")], (who, "Refresh", f"{who} has one order.")) for who in ("Omar", "Lena", "Maya", "Priya")]
+    (f"make {who} urgent", [dict(do="set", id=1, value=who), dict(do="set", id=3, value="High"), done(f"{who} comes first now.")], (f"Customer to {who}", "Priority to High", "couldn't confirm the result")) for who in ("Ada", "Theo", "Sam", "Ivy")] + [
+    (f"look up {who}", [dict(do="set", id=1, value=who), dict(do="click", id=6), done(f"{who} has one order.")], (f"Customer to {who}", "Clicked Refresh", "couldn't confirm the result")) for who in ("Omar", "Lena", "Maya", "Priya")]
 
 
 def steps():
@@ -240,9 +240,19 @@ def steps():
             said, _ = c.ask(goal, *([script, script[-1:]] if script else []))
             text = " ".join(said); all_said.append(text); longest = max([longest] + [len(x.split()) for x in re.split(r"(?<=[.!?]) ", text)])
             if on and not all(w.casefold() in text.casefold() for w in want): missing.append((goal, text))
+            if on and not script:
+                check(f"{goal}: one press, said once", c.shop.did.count(want[0]) == 1 and text.casefold().count(want[0].casefold()) == 1, (c.shop.did, text))
+            if len(script) > 2:
+                result = next(m for m in reversed(c.pushed) if m["t"] == "result")
+                check(f"{goal}, steps {on}: no invented receipt", result["status"] == "unproven" and script[-1]["say"] not in text
+                      and script[-1]["say"] not in result["text"], (result, text))
+                if all(x["do"] == "set" for x in script[:-1]):
+                    check(f"{goal}, steps {on}: result keeps the two field names, not their contents",
+                          all(x in result["text"] for x in ("Customer", "Priority", "couldn't confirm"))
+                          and not any(x["value"] in result["text"] for x in script[:-1]), result)
         if on:
             check(f"{len(GOALS)} requests, every step out loud: what was done and what came of it is in what was said", not missing, missing); check("no sentence over 25 words", longest <= 25, longest)
-            check("the steps come before the result, not after it", all(x.rfind("Add") < x.rfind("gets a") for x in all_said if "gets a" in x), all_said); print("      ", all_said[0], "|", all_said[5])
+            check("the steps come before the result, not after it", all(0 <= x.lower().find("clicked add") < x.find("couldn't confirm") for x, (_, script, _) in zip(all_said, GOALS) if isinstance(script, list) and len(script) == 4), all_said); print("      ", all_said[0], "|", all_said[5])
             check("what the brain is told of the talk is only the results", not any("clicked" in t.lower() for _, t in c.s.recent), c.s.recent)
         else: check("the control, switch off: not one step is said", not any(re.search(r"(?i)\bclicked|set \w+ to", x) for x in all_said) and all_said[1] == "", all_said)
         c.close()

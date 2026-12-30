@@ -15,7 +15,7 @@ IN = r"(?: (?:in|on|from) (?:the|my|this) (?:console|shell|editor))?"
 OUT = r"(?: (?:in|on|from) (?:the|my|this) (?:terminal|console|shell|output|editor))?"
 EXPLAIN = re.compile(rf"(?:explain|break down|walk me through|what does|what do|what is|what's|what about|tell me about|make sense of|decode)(?: to me)? (?:this|that|the|these|my) (?:python |java |node |rust |go )?{TRACE}(?: (?:mean|say|about|telling me|tell me))?(?: to me)?{IN}|"
                      rf"what (?:just )?went wrong(?: (?:here|there|this time))?{IN}|what(?:'s| is| was) (?:the|that|my) (?:last|latest|newest) (?:error|exception)(?: message)?{IN}|why did (?:it|this|that|my (?:program|script|app|code|build)|the (?:program|script|app|code|build)) (?:just )?(?:crash|fail|break|blow up|die|stop)(?: here| there)?{IN}|"
-                     rf"what (?:made it|caused (?:it to|the)|is causing the) (?:crash|error)")
+                     r"what (?:made it|caused (?:it to|the)|is causing the) (?:crash|error)|(?:explain (?:the|this|that|my) terminal error|what does (?:the|this|that) terminal error mean)")
 WHERE = re.compile(rf"where (?:did|does|has) (?:it|this|that|my (?:program|script|app|code)|the (?:program|script|app|code)) (?:just )?(?:crash|crashed|fail|failed|break|blow up|go wrong|die){IN}|where (?:is|was|did) (?:the|that|this) {ERR}(?: (?:come from|happen|from))?{IN}|where(?:'s| is) (?:the|that) {ERR}{IN}|"
                    rf"(?:which|what) (?:line|file|line and file|file and line)(?: number)? (?:is it(?: (?:on|in|at))?|did it (?:crash|fail|break|die|happen)(?: (?:on|in|at))?|(?:is|was) (?:the|that|this) {ERR}(?: (?:on|in|at))?|crashed|failed|broke){IN}")
 READ = re.compile(rf"read (?:me |out |me out )?(?:the|that|this) (?:last |latest |newest )?(?:error(?: message)?|exception|{TRACE})(?: (?:to me|out|out loud|aloud))*{OUT}|what does (?:the|that|my) (?:last|latest|newest) error (?:message )?say{IN}|what are the exact words of (?:the|that) error")
@@ -23,8 +23,13 @@ OPEN = re.compile(rf"(?:take me|bring me|go|jump|get me|navigate|scroll) (?:righ
                   rf"open (?:the file|the line|it) (?:where it|that|at the line where it) (?:crashed|failed|broke)|show me (?:the line that crashed|where it (?:crashed|failed|broke))(?: in (?:the|my) (?:editor|code))?")
 THERE = re.compile(r"(?:take me|bring me|go|jump|get me) (?:right |straight )?(?:to (?:it|that|that line|that file|the line|the file|that place)|there)|open (?:that|the) (?:file|line)|open (?:it|that) (?:in|at) (?:my|the) (?:editor|code|line)|show me (?:that|the) line")
 SIGNS = re.compile(r"Traceback \(|\b[A-Za-z]*(?:Error|Exception)\b|\berror\b|\bERR!|\bfatal\b|\bpanick?(?:ed)?\b|^CONFLICT |not recognized|not found|denied|[Ss]egmentation|Unresolved|refused|Unable to connect|FAILED|--- FAIL", re.M)
-PROGRAMS = re.compile(r"(?i)\b(?:code|cursor|windsurf|vscodium|devenv|idea|pycharm|webstorm|rider|clion|goland|studio64|zed|sublime|notepad\+\+|terminal|powershell|pwsh|cmd|conhost|alacritty|wezterm|mintty|putty|warp|tabby)(?![a-z])")
+PROGRAMS = re.compile(r"(?i)\b(?:code|cursor|windsurf|antigravity ide|vscodium|devenv|idea|pycharm|webstorm|rider|clion|goland|studio64|zed|sublime|notepad\+\+|(?:windows)?terminal|powershell|pwsh|cmd|conhost|alacritty|wezterm|mintty|putty|warp|tabby)(?![a-z])")
 FRESH = 600                             # so long "take me to it" means the error that was told last
+
+
+def terminal(window):
+    if re.fullmatch(r"(?:code(?: - insiders)?|vscodium|cursor|windsurf|antigravity ide)(?:\.exe)?", str(getattr(window, "app", "")), re.I):
+        return next(((i, row["label"]) for i, row in window.rows.items() if row.get("focused") and row["role"] == "Edit" and re.match(r"Terminal \d+,", str(row.get("label") or ""))), None)
 
 
 class Addon:
@@ -52,12 +57,50 @@ class Addon:
             self.found, self.at = got, time.monotonic()
         return got
 
+    def panel(self, window, label):
+        """VS Code interleaves source, terminal rows and status text. Read only the terminal."""
+        shown = str(window.text or "")
+        end = shown.find("\n" + label)
+        start = shown.rfind("\nHide Panel", 0, end)
+        if 0 <= start < end:
+            lines = shown[start + 1:end].splitlines()[1:]
+            return [x for x in lines if x.strip()]
+        return []
+
+    def terminal_error(self, window):
+        self.over.clear()
+        focus = terminal(window)
+        if not focus:
+            raise RuntimeError("I cannot see which terminal has the cursor")
+        target, label = focus
+        lines = self.panel(window, label)
+        got = read.newest(lines, True)
+        if got and got.root.short:
+            self.host.step(dict(do="scroll", way="up", id=target), window)
+            until = time.monotonic() + 1
+            while time.monotonic() < until and not self.over.wait(.08):
+                window.read()
+                earlier = self.panel(window, label)
+                if earlier != lines:
+                    # Require overlapping frames, not a second, unrelated crash.
+                    for n in range(min(len(earlier), len(lines)), 1, -1):
+                        if earlier[-n:] == lines[:n]:
+                            got = read.newest(earlier[:-n] + lines, True) or got
+                            break
+                    break
+        if got:
+            self.found, self.at = got, time.monotonic()
+            return voice.explain(got)
+        return "I cannot see the error in this terminal. Scroll up to the message."
+
     def serve(self, step, window):
         act = str(step.get("act") or "explain")
         if act not in ("explain", "where", "read", "open"):
             raise RuntimeError(f"trace cannot {act[:30]}")
         if window is None and not self.found:
             raise RuntimeError("no window is open in front, so there is nothing to read")
+        if act == "explain" and step.get("panel"):
+            return self.terminal_error(window)
         got = self.look(window)
         if not got and time.monotonic() - self.at < FRESH and (act == "open" or act != "explain" and not getattr(window, "term", None)):
             got = self.found                    # the one told before. But a terminal without an error has none, whatever it showed earlier
@@ -110,6 +153,8 @@ class Addon:
             return None                         # on a page or among his files the same words belong to somebody else
         if act is None:
             return dict(do="trace", act="open") if self.found and time.monotonic() - self.at < FRESH / 4 and THERE.fullmatch(text) else None
+        if act == "explain" and "terminal error" in text and not term and terminal(window):
+            return dict(do="trace", act="explain", panel=True)
         shown = "\n".join(term.lines[-120:]) if term else str(getattr(window, "text", "") or "")[-12000:]
         if not SIGNS.search(shown):
             return None

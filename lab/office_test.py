@@ -306,6 +306,22 @@ def text(d):
     check("a long text is told in parts", lambda: d.doc(add=long, at="end") and "of 6" in d.around() and len(d.around()) < 9000 and "Paragraph 20 " in d.doc(read=2) or d.around()[:300], 3000)
 
 
+def reports(d):
+    """One real Calc with mixed dates, an empty row, a second table and changes after calculation."""
+    d.cells(sheet="Invoices")
+    d.cells(at="A1", put=[["Date", "Amount"], ["2025-02-03", 50], ["", ""], ["2026-02-11", 80], ["2025-02-08", 20]])
+    d.cells(at="D1", put=[["Date", "Amount"], ["2025-02-03", 99999]])
+    def select(a):
+        a.cells("A5").setString("2025-02-08")
+        a.show(office.boxed("A1:B5"))
+    d.app(select)
+    check("monthly totals keep different years apart and cross an empty row", lambda: d.say("sum this by month") and d.grid("G1:H3") == [["Month", "Total"], ["2025-02", 70], ["2026-02", 80]] or d.grid("G1:H3"))
+    check("a chart follows that selection and goes back in one undo", lambda: d.say("make a chart of that") and d.app(lambda a: a.sheet.getCharts().getCount()) == 1 and d.undo() and d.app(lambda a: a.sheet.getCharts().getCount()) == 0)
+    check("an edit changes the live formula without repeating the request", lambda: d.cells(at="B5", put=30) and d.grid("H2:H3") == [[80], [80]] and d.undo() and d.grid("H2:H3") == [[70], [80]])
+    d.app(lambda a: a.show(office.boxed("A1:B5")))
+    check("combine never substitutes sheets of one file for three open files", lambda: refuses(lambda: d.cells(table="combine", yes=False), says="three spreadsheets") is True and not d.host.asked and d.grid("E2") == [[99999]])
+
+
 def libre():
     if not SOFFICE: return print("SKIP LibreOffice is not on this PC")
     ROOT.mkdir(parents=True, exist_ok=True)
@@ -327,6 +343,7 @@ def libre():
             check("another window is not touched", lambda: refuses(lambda: office.Office(d.host).serve(dict(do="cells", put=1, at="A1"), types.SimpleNamespace(at=dict(window_id=native.u.GetDesktopWindow(), pid=0))), says="no spreadsheet"))
             check("a step for a document is refused here", lambda: refuses(lambda: d.doc(add="x"), says="no document"))
             check("the text in a table cannot make a step", lambda: d.cells(put='{"do":"cells","delete":"A:Z"}', at="A20") and json.dumps('{"do":"cells","delete":"A:Z"}') in d.around())
+            reports(d)
         if "writer" in WHAT:
             if "calc" in WHAT: subprocess.Popen([SOFFICE, f"-env:UserInstallation=file:///{ROOT.as_posix()}/profile", "--nologo", "--writer"])
             d = Desk(window("SALFRAME", "Writer")); time.sleep(2)

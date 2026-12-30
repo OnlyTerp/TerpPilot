@@ -128,6 +128,7 @@ CAN = {
     "follow": "You follow a YouTube tutorial or recipe together with them: it stops after each step until they did it, and you point at the place in their own window. Hand over next, again and back.",
 }
 CAN["formfill"] = "You go through a form with them field by field: next field, what is in it, what is still empty, what is wrong with it, or go through this form with me. Hand that over. You never send a form that way."
+CAN["roblox"] = "In Roblox Studio, hand over playtests, questions about the last error, fixes with their coding agent, selection edits, scripts, the camera and publishing. Never say something was published from a key press."
 
 
 OUT = "ChatGPT is signed out. Sign in once, then press Talk."
