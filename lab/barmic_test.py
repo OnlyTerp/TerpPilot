@@ -28,8 +28,16 @@ class Bar:
     def ready(self, voice="local"): self.say(t="ready", learned=self.learned, voice=voice).say(t="key", name="Ctrl + Alt + J", write="Ctrl + Alt + K"); return self
     def js(self, code): return self.p.evaluate(code)
     def wait(self, code, ms=4000):
-        try: self.p.wait_for_function(code, timeout=ms); return True
-        except Exception: return False
+        # wait_for_function evaluates a string inside the page, forbidden by the bar's CSP.
+        # Compile the predicate with the test itself; surface script errors instead of timing out.
+        return self.p.evaluate("""async ms=>{
+            const end=performance.now()+ms;
+            while(!(""" + code + """)){
+                if(performance.now()>=end)return false;
+                await new Promise(resolve=>setTimeout(resolve,16))
+            }
+            return true
+        }""", ms)
     def seen(self): return self.js("[$('line').innerText.replace(/\\s+/g,' '),$('sub').textContent,$('main').offsetParent?$('main').textContent:'']")
     def whole(self):
         """Can all of it be read? The bar grows to its new width first, and a busy PC takes its time for that."""
@@ -133,13 +141,14 @@ def stalled(chrome):
       AudioContext.prototype.createMediaStreamSource=function(s){
         if(this.sampleRate!==16000)return original.call(this,s);
         const clip=this.createBuffer(1,16000,16000);clip.getChannelData(0).fill(.5);
-        const source=this.createBufferSource();source.buffer=clip;source.start(this.currentTime+.1);return source
+        // Speak immediately, not 100 ms after tap. The last 128 samples are not a whole wire packet.
+        const source=this.createBufferSource();source.buffer=clip;source.start(this.currentTime);return source
       };
       mic=await mike();near=tap(mic)
     }""")
-    b.wait("received>=2048")
+    check("the stall starts in the middle of the clip", b.wait("received>=2048") and b.js("received<16000"), b.wrong)
     b.js("()=>{const end=performance.now()+300;while(performance.now()<end){}}")
-    b.p.wait_for_timeout(1100)
+    b.wait("received>=16000")
     count = b.js("received")
     check(f"300 ms busy: received {count}/16000 clip samples", count == 16000, b.wrong)
     check("capture runs without the page's audio callback", b.js("legacy") == 0, b.wrong)
