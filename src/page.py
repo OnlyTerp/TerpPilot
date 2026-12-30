@@ -4151,10 +4151,27 @@ class Page(Window):
         import borrow
         el = r["el"]
 
-        def guard():
+        def suggestion():
+            # A completion row can keep accessibility focus after the click.
+            # Dismiss only a suggestion belonging to this exact editor.
+            a = client()
+            parent = a.RawViewWalker.GetParentElement
+            owner, item = parent(parent(el)), self.has_it()
+            seen = False
+            for _ in range(8):
+                if not item:
+                    break
+                if a.CompareElements(item, owner):
+                    return seen
+                if "suggest-widget" in (item.CurrentClassName or "").split():
+                    seen = True
+                item = parent(item)
+            return False
+
+        def guard(dismiss=False):
             if self.quit() and not self.had_stop():
                 raise Stop("he said stop")
-            if (not self.holds_cursor(r) or el.CurrentIsPassword or self.named(r) != r["label"]
+            if (not (suggestion() if dismiss else self.holds_cursor(r)) or el.CurrentIsPassword or self.named(r) != r["label"]
                     or self.touched and self.touched() != self.touched_was):
                 raise Astray("the editor changed before I could finish")
 
@@ -4169,6 +4186,8 @@ class Page(Window):
                 raise Stop("the clipboard or the editor changed before I could paste")
 
         self.aim(r)
+        if not self.holds_cursor(r) and suggestion():
+            self.chord("escape", stay=lambda: guard(dismiss=True))
         end = time.perf_counter() + .6
         while not self.holds_cursor(r) and time.perf_counter() < end:
             time.sleep(.02)
