@@ -179,6 +179,63 @@ class Gives(ledger_test.Lab):
             r, prompts, _ = self.ends(said(x))
             self.assertEqual((r["status"], len(prompts)), ("ask", 1), x)
 
+    def test_five_checkpoints_do_not_split_a_job(self):
+        fields = dict(World="East", Stage="Vale", Music="Low", Sky="Clear", Water="Calm", Season="Winter")
+        w = Form(fields=fields)
+        goal = ", then ".join(f"set {k} to {v}" for k, v in fields.items())
+        def plan(text, p):
+            i = len(w.sets)
+            row = dict(id=i + 1, value=list(fields.values())[i])
+            return [dict(do="set", **row), dict(do="ask", say="Should I continue?") if i < 5 else dict(do="done", say="All six set.", expect=[row])]
+        p = self.start(w, plan)
+        r = self.say(p, goal, w)
+        self.assertEqual((w.sets, r["status"]), (list(fields.items()), "done"))
+
+    def test_check_before_retry_and_continue_the_order(self):
+        goal = "Set the Region to Frankfurt on this screen and set the Size to small"
+        for say in ("Should I try exporting again and save it as draft.pdf? After that I'd finish the other rows.",
+                    "Shall I move on to the next part?", "Should I check the file now, or re-export it?",
+                    "Should I keep trying to open it, or is there another template I should use?",
+                    "Shall I bring that window to the front and go on from there?"):
+            r, prompts, w = self.ends([dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say=say)],
+                                      [dict(do="set", id=2, value="small"), dict(do="done", say="Both set.", expect=[dict(id=2, value="small")])], goal=goal)
+            self.assertEqual((r["status"], w.sets), ("done", list(FIELDS.items())), say)
+        ask = [dict(do="ask", say="Should I go on?")]
+        r, prompts, _ = self.ends(ask, ask, goal=goal)
+        self.assertEqual((r["status"], len(prompts)), ("ask", 2))
+
+    def test_no_implicit_yes_or_choice(self):
+        for say in ("Should I continue and overwrite notes.txt?", "Shall I continue and publish the game?",
+                    "Should I continue and push to origin?", "Should I continue with the merge?",
+                    "Should I continue and send it to Sam?", "Should I keep the red one or try the blue one?",
+                    "Should I continue with this recipient?", "Which one is right? Shall I go on?",
+                    "Should I keep going or put the old value back first?", "Should I continue and delete temp.txt?",
+                    "Should I go on and pay?", "Should I keep trying to log in?",
+                    "I found two possible folders. Should I go on with the first?",
+                    "Should I go on with another contact?", "Should I open a different project?",
+                    "There are two versions. Which file should I open first?"):
+            r, prompts, w = self.ends([dict(do="ask", say=say)])
+            self.assertEqual((r["status"], len(prompts), w.sets), ("ask", 1, []), say)
+        r, prompts, w = self.ends([dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say="Shall I go on?")],
+                                  goal="Set the Region to Frankfurt then set the Size to small, but ask me before each step")
+        self.assertEqual((r["status"], len(prompts), len(w.sets)), ("ask", 1, 1))
+
+    def test_going_on_gives_no_leave_to_submit(self):
+        w = Form(fields=FIELDS)
+        plans = [[dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say="Should I go on?")],
+                 [dict(do="set", id=2, value="small"), dict(do="click", id=3), dict(do="look")]]
+        p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), 2) - 1], yes=False)
+        r = self.say(p, "Set the Region to Frankfurt, then set the Size to small and submit the form", w)
+        self.assertEqual((w.sets, len(self.asked), w.sent), (list(FIELDS.items()), 1, []))
+        self.assertNotEqual(r["status"], "done")
+
+    def test_look_up_the_inputs_before_asking(self):
+        ask = [dict(do="ask", say="I can't see the price list or the template. Where are they, and are the rates in the list?")]
+        goal = "Open the price list and fill out the template with all the prices"
+        r, prompts, _ = self.ends(ask, [dict(do="sys", act="find", words="price"), dict(do="look")],
+                                  [dict(do="ask", say="There are two lists. Which one?")], goal=goal, served=("sys",))
+        self.assertEqual((r["status"], len(prompts)), ("ask", 3))
+
     def test_i_will_go_on_is_not_going_on(self):
         """He took one part back. "Okay, I dropped it. I'll continue when you say go on", and that was all."""
         r, prompts, w = self.ends([dict(do="answer", say="Okay, I've dropped the output. I'll continue when you say go on.")], [dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value="small"), dict(do="look")], [dict(do="fail", say="Enough.")])
