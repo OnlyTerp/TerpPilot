@@ -293,7 +293,26 @@ def windows(path, stop, desktop):
         if isinstance(p, (bytes, str)):
             path(p)
 
-    _winapi.CreateFile = Checked(_winapi.CreateFile, file)
+    # asyncio and multiprocessing implement anonymous pairs on Windows by
+    # creating a named pipe and opening its other end in this very process.
+    # Match the successful creation, not just a plausible-looking pipe name.
+    create_pipe, open_file = _winapi.CreateNamedPipe, _winapi.CreateFile
+    pairs = set()
+
+    def create(name, *args):
+        handle = create_pipe(name, *args)
+        if name.startswith((rf'\\.\pipe\python-pipe-{os.getpid()}-', rf'\\.\pipe\pyc-{os.getpid()}-')):
+            pairs.add(name)
+        return handle
+
+    def connect(name, *args):
+        if name in pairs:
+            pairs.remove(name)
+        else:
+            path(name)
+        return open_file(name, *args)
+
+    _winapi.CreateNamedPipe, _winapi.CreateFile = create, connect
 
     def visible(args):
         if int(getattr(args[3], 'value', args[3])) & 0x10000000 and not desktop():
