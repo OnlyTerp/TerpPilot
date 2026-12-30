@@ -83,6 +83,9 @@ def standalone():
     env = environment(own, test)
     os.environ.clear()
     os.environ.update(env)
+    # A file may have been started from the caller's home. Relative names,
+    # and the empty entry on a Python child's import path, must not use it.
+    os.chdir(TOP)
     tempfile.tempdir = run.name
     install(run.name, previous, test)
 

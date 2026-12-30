@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 MARK = Path(os.environ.get("ProgramData") or r"C:\ProgramData") / "TerpPilotLab" / "test-machine"          # whoever makes a guest puts it there. Never on a PC that somebody uses
-WHY = "Run this on a disposable test machine, not on a PC with personal files or signed-in apps. GitHub runs the Windows tests on your pull request."
+WHY = "Run this on a disposable test machine, not on a PC with personal files or signed-in apps. GitHub runs the Windows tests on your pull request. For Linux tests use a disposable Docker container."
 WINDOWS = re.compile(r"CreateWindowEx|Windows\.Forms|PresentationFramework|\btkinter\b|PySide|PyQt")
 PROGRAMS = {"chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "electron.exe", "notepad.exe", "mspaint.exe", "calc.exe", "explorer.exe", "write.exe", "wt.exe", "soffice.exe", "soffice.bin", "cua-driver.exe"}
 QUIET = {"--headless", "--headless=new", "-headless", "--version"}
