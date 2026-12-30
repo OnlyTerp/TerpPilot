@@ -660,6 +660,15 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Write {} in Google Sheets and let Google save it" = "Skriv i {} i Google Regneark og la Google lagre endringen"
+"Remove the Excel chart I added" = "Fjern Excel-diagrammet jeg la til"
+"Append {} rows to {}" = "Legg til {} rader nederst i {}"
+"Make PDF {}" = "Lag PDF-filen {}"
+"Remove the appended invoice rows" = "Fjern fakturalinjene som ble lagt til"
+"Let TerpPilot look in {} through Roblox Studio for an hour" = "La TerpPilot se i {} via Roblox Studio i én time"
+"Change {} with {} objects selected in Roblox Studio" = "Endre {} med {} valgte objekter i Roblox Studio"
+"Undo the last edit in {} in Studio" = "Angre den siste endringen i {} i Studio"
+"{} from {} files in {}, keeping originals" = "Lag {} fra {} filer i {} og behold originalene"
 "Do {} once more" = "Gjøre {} en gang til"
 "Do {} once more, although it was done before the job stopped" = "Gjøre {} en gang til, selv om det alt ble gjort før arbeidet stoppet"
 "Do {} once more, although it was done before the job stopped ({})" = "Gjøre {} en gang til, selv om det alt ble gjort før arbeidet stoppet ({})"
@@ -897,6 +906,12 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Copy a table with the formula \"{}\" in it" = "Kopiere en tabell med formelen \"{}\" i"
 
 [no.about]
+"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "Les stedslisten, teststatusen, utvalget og utdataene fra Studio. Les feillinjen for å rette feilen."
+"Repair formula in {}: {} → {}" = "Rett formelen i {}: {} → {}"
+"Clean up names in {}" = "Rydd opp i navnene i {}"
+"Monthly totals for {}" = "Månedssummer for {}"
+"Flag overdue rows in {}" = "Merk forfalte rader i {}"
+"Chart for {}" = "Diagram for {}"
 "Hermes can use its own tools in this folder." = "Hermes kan bruke sine egne verktøy i denne mappen."
 "Work already done will remain" = "Det som allerede er gjort, blir stående"
 "Corrections: {}" = "Rettelser: {}"

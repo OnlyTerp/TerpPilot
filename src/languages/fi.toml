@@ -677,6 +677,15 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Write {} in Google Sheets and let Google save it" = "Kirjoita alueelle {} Google Sheetsissä ja anna Googlen tallentaa muutos"
+"Remove the Excel chart I added" = "Poista lisäämäni Excel-kaavio"
+"Append {} rows to {}" = "Lisää {} riviä tiedoston {} loppuun"
+"Make PDF {}" = "Luo PDF-tiedosto {}"
+"Remove the appended invoice rows" = "Poista lisätyt laskurivit"
+"Let TerpPilot look in {} through Roblox Studio for an hour" = "Anna TerpPilotin tarkastella kohdetta {} Roblox Studion kautta tunnin ajan"
+"Change {} with {} objects selected in Roblox Studio" = "Muokkaa kohdetta {} Roblox Studiossa, kun valittuna on {} objektia"
+"Undo the last edit in {} in Studio" = "Kumoa kohteen {} viimeisin muokkaus Studiossa"
+"{} from {} files in {}, keeping originals" = "Luo {} käyttäen {} tiedostoa kansiosta {} ja säilytä alkuperäiset"
 "Do {} once more" = "Tekisin {} uudelleen"
 "Do {} once more, although it was done before the job stopped" = "Tekisin {} uudelleen, vaikka se tehtiin jo ennen kuin työ pysähtyi"
 "Do {} once more, although it was done before the job stopped ({})" = "Tekisin {} uudelleen, vaikka se tehtiin jo ennen kuin työ pysähtyi ({})"
@@ -914,6 +923,12 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "Copy a table with the formula \"{}\" in it" = "Kopioi taulukko, jossa on kaava \"{}\""
 
 [fi.about]
+"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "Lue Studion paikkaluettelo, testin tila, valinta ja tuloste. Lue virherivi korjausta varten."
+"Repair formula in {}: {} → {}" = "Korjaa kaava kohdassa {}: {} → {}"
+"Clean up names in {}" = "Siisti nimet alueella {}"
+"Monthly totals for {}" = "Kuukausisummat alueelta {}"
+"Flag overdue rows in {}" = "Merkitse erääntyneet rivit alueella {}"
+"Chart for {}" = "Kaavio alueesta {}"
 "Hermes can use its own tools in this folder." = "Hermes voi käyttää omia työkalujaan tässä kansiossa."
 "Work already done will remain" = "Jo tehty työ säilyy"
 "Corrections: {}" = "Korjauksia: {}"
