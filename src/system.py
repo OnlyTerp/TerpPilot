@@ -3205,8 +3205,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             self.check_download(picked)
         if program and (not identity or pointing.stamp(path) != identity):
             raise Trouble("That program changed or is gone. I left it alone.")
-        since, seen = time.time(), {}
         start()
+        since, seen = time.time(), {}
 
         def new():
             """Its own window: the one that shows this file. Another new one, such as a question which program to take or a viewer that names no file, only once it has stayed for a moment:

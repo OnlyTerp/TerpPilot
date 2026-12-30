@@ -4,7 +4,6 @@
 """
 import datetime as dt
 import sys
-import time
 from pathlib import Path
 from types import SimpleNamespace as Fake
 
@@ -14,7 +13,6 @@ sys.path[:0] = [str(SRC), str(LAB)]
 sys.stdout.reconfigure(encoding="utf-8")
 import app
 import injection_test as I
-import pilot
 try:
     import tradinghours as T
 except ImportError:

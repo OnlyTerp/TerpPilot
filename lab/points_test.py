@@ -27,8 +27,17 @@ for had, value, want in (("- milk\n- eggs", "jam", "\n- jam"), ("- milk\n- eggs\
 check("another wish changes nothing", points.added("- a", "b", "add a smiley") == "b")
 try: points.added("- a\n- b\n\nBye", "c", GOAL); check("words behind a text that ends in no list are refused", False)
 except ValueError as e: check("words behind a text that ends in no list are refused", "'- b'" in str(e), str(e))
-for had, now, why in (("- a\n- b\n\nBye", "- a\n- b\n- c\n\nBye", ""), ("- a\n- b\n\nBye", "- a\n- b c\n\nBye", "of their own"), ("- a\n- b\n\nBye", "- a\n- b\nc\n\nBye", "of their own"), ("- a\n- b", "- c\n- a\n- b", "not be the last"), ("- a\n- b\n\nBye", "- a\n- b\n\nBye\n\n- c", "behind other words"), ("- a\n  more", "- a\n  more\n- c\n- d", ""), ("- a\n\n- b\n\nBye", "- a\n\n- b\n\n- c\n\nBye", ""), ("milk\neggs", "milk\neggs\njam", ""), ("- a\n- b\n\nBye", "- a\n- b\n\nBye\nc", "of their own")):
+for had, now, why in (("- a\n- b\n\nBye", "- a\n- b\n- c\n\nBye", ""), ("- a\n- b\n\nBye", "- a\n- b c\n\nBye", "of their own"), ("- a\n- b\n\nBye", "- a\n- b\nc\n\nBye", "of their own"), ("- a\n- b", "- c\n- a\n- b", ""), ("- a\n- b\n\nBye", "- a\n- b\n\nBye\n\n- c", "behind other words"), ("- a\n- b\n\nBye", "- a\n- b c\n\nBye now", ""), ("- a\n  more", "- a\n  more\n- c\n- d", ""), ("- a\n\n- b\n\nBye", "- a\n\n- b\n\n- c\n\nBye", ""), ("milk\neggs", "milk\neggs\njam", ""), ("- a\n- b\n\nBye", "- a\n- b\n\nBye\nc", "")):
     got = points.amiss(had, now, GOAL); check(f"{now!r} after {had!r}: {why or 'a new point'}", why in got if why else not got, got)
+
+
+# Orders about a list that are no wish for a new point. 0.5.3 does them, so nothing may stand in their way, not on the way to the box and not afterwards.
+MILK, CALL = "- milk\n- eggs\n- bread", "- milk\n- call Ben\n- bread"
+OPEN = (("Add a title to the top of the list", "# Shopping\n" + MILK), ("Add prices to the list", "- milk 1\n- eggs 2\n- bread 3"), ("Add numbers to the list", "1. milk\n2. eggs\n3. bread"), ("Put the items of the list in alphabetical order", "- bread\n- eggs\n- milk"),
+        ("Add a checkbox to every item", "- [ ] milk\n- [ ] eggs\n- [ ] bread"), ("Add a thank you under the list", MILK + "\nThank you"), ("Add a blank line after every item", "- milk\n\n- eggs\n\n- bread"), ("Add an emoji to each point", "- milk \u2b50\n- eggs \u2b50\n- bread \u2b50"),
+        ("Add a short intro to the list", "We need:\n" + MILK), ("Put a star in front of every item", "* milk\n* eggs\n* bread"), ("Add a due date to the task call Ben", "- milk\n- call Ben, due Friday\n- bread"), ("Put the last item first in the list", "- bread\n- milk\n- eggs"),
+        ("Add the price 3 euros to eggs in the list", "- milk\n- eggs, 3 euros\n- bread"), ("Add organic to the bread on the list", "- milk\n- eggs\n- organic bread"), ("Add a closing line below the list", MILK + "\nThat is all"), ("Add a deadline to the last step", MILK + " by May"),
+        ("Add who brings what to the list", "- milk (Ada)\n- eggs (Ben)\n- bread (Ada)"), ("Add jam to the list and thank Anna at the end", MILK + "\n- jam\nThanks, Anna"))
 
 
 class Me:
@@ -47,6 +56,10 @@ check("a box: the words get the mark of the list, and are not put behind the las
 check("a box: the whole text anew, with the words in the last line: not done", "NO" in step("- a\n- b", value="- a\n- b c"))
 check("a box: the whole text anew, with a new point", step("- a\n- b\n\nBye", value="- a\n- b\n- c\n\nBye") == "- a\n- b\n- c\n\nBye")
 check("a box: something else is asked for", step("- a\n- b", goal="fix the typo", value="- a\n- bc") == "- a\n- bc")
+for said, now in OPEN:
+    had = CALL if "Ben" in said and "call" in said else MILK
+    check(f"{said!r}: goes on", step(had, goal=said, title="list.txt - Notepad", value=now) == now and not points.amiss(had, now, said), (step(had, goal=said, value=now), points.amiss(had, now, said)))
+for said in ("Add a thank you under the list", "Add a title to the top of the list", "Add a closing line below the list"): check(f"{said!r} written behind the text: no mark is put before it", step(MILK, goal=said, value="Thank you", add=True) == "Thank you")
 ENUM = "/**\n * The colours.\n * Keep them short.\n */\nenum Colour {\n  Red,\n  Green,\n}\n"; FLOW = "on: push\njobs:\n  test:\n    steps:\n      - uses: checkout\n      - run: pytest\n"; CONF = "# 1. port\n# 2. host\nport = 1\nhosts:\n- a\n- b\n"
 for said, was, now in (("add an item to the enum: blue", ENUM, ENUM.replace("Green,\n", "Green,\n  Blue,\n")), ("add a step to the workflow that runs the linter", FLOW, FLOW + "        name: tests\n      # lint\n"), ("add an entry to the config: timeout 5", CONF, CONF + "timeout = 5\n")):
     for app, title, label in (("Code.exe", "● colour.ts - shop - Visual Studio Code", ""), ("Cursor.exe", "Untitled-1 - Cursor", ""), ("windsurf.exe", "shop - Windsurf", "ci.yml, Editor Group 1"), ("notepad++.exe", "C:\\shop\\app.ini - Notepad++", ""), ("Notepad.exe", "ci.yaml - Notepad", ""), ("chrome.exe", "Editing shop/.github/workflows/ci.yml at main", "")):

@@ -1891,7 +1891,7 @@ They are checked here, so end with done and no checks. Answer questions about th
         parts = [p.strip() for p in str(text).splitlines() if p.strip()]
         if not parts:
             raise Trouble("there is no text to write")
-        if points.row(self.goal()):
+        if points.row(self.goal()) and re.search(r"(?i)\b(?:to|in|into|of) (?:the |this |that |my )?(?:[\w'-]+ ){0,2}table\b", self.goal()):
             raise Trouble(f"add writes paragraphs, and that would be no {points.row(self.goal())} of a table. It cannot be done with these steps, so say that")
         if behind is not None:
             hits = self.spots(app, str(behind))
@@ -1955,6 +1955,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             if len(text) > 1500:
                 raise Trouble("this is a long document. Say after: the exact words of the last point of the list")
             ends = [i for i in range(1, len(text) + 1) if kind(i) and block(i)[1] == i]
+            if ends and (named or wish != "end" or len(ends) > 1) and not points.sure(self.goal()):
+                ends = []
             if ends and (named or wish != "end" or len(ends) > 1):
                 raise Trouble(f"that place is in no list, so it would be no point of it. The lists end with {'; '.join(json.dumps(text[i - 1][:80], ensure_ascii=False) for i in ends[:6])}. "
                               "Give the exact words of the point it comes behind as after. In front of the first point: change that point to the new words, a line break and its old words")
@@ -1972,12 +1974,20 @@ They are checked here, so end with done and no checks. Answer questions about th
         was, typed = kind(at), kind(at) and str(kind(at)[0]).startswith("typed")
         like = next((i for i in range(at, 0, -1) if kind(i) and kind(i)[1] == deep), at) if deep is not None else at
         new = points.signed(parts, text[like - 1]) if typed else [points.bare(p) for p in parts] if was else parts
+        outside = was and style not in ("bullet", "number") and points.outside(self.goal())           # "a thank you under the list"
+        if outside:
+            new, typed = parts, None
 
         def go():
             got = app.follow(spots[at - 1], new, None if typed or not was or deep == was[1] else deep)
             if len(app.spread()) != len(spots) + len(new) or [app.words(app.whole(x)).strip("\r\x07") for x in got] != new:
                 raise Trouble("it did not become a paragraph of its own")
-            if not was:
+            if outside:
+                for x in got:
+                    app.style(app.whole(x), "text")
+            if not was or outside:
+                if outside and any(map(app.point, got)):
+                    raise Trouble("it became a point of the list")
                 return "Wrote it as a paragraph of its own. It is in no list."
             marks = {kind(like)[2]}
             for x in got if not typed else ():
@@ -2016,11 +2026,12 @@ They are checked here, so end with done and no checks. Answer questions about th
         whole = lambda r: app.words(app.whole(r)).strip("\r\x07")
         point = (lines or points.wanted(self.goal())) and app.point(hits[0])
         listed = point or lines and points.sign(whole(hits[0]))
-        if listed and not lines and old in new and len(new.split()) > len(old.split()) and not old.isspace():
+        wish = points.wanted(self.goal())
+        if wish and point and not lines and old in new and points.longer(whole(hits[0]), whole(hits[0]).replace(old, new, 1), self.goal()):
             raise Trouble("that would only make the point longer that is there, and he wants one of its own. Use add with after")
         if lines and point:
             lines = [points.bare(x) for x in lines]
-        elif lines and listed and not all(map(points.sign, lines[1:])):
+        elif lines and listed and wish and lines[0] == old and not any(map(points.sign, lines[1:])):
             raise Trouble(f"the new lines would be no points of that list: each has to begin with its mark, as in {whole(hits[0])[:60]!r}. Better use add with after")
         new = "\r".join(lines) or new               # each line a paragraph of its own, and not a second line in this one
         question = (Ask(f"Delete these words{times}", old, str(app.text())) if not new.strip() else
@@ -2035,9 +2046,12 @@ They are checked here, so end with done and no checks. Answer questions about th
                 now = app.spread()
                 if len(now) != len(spots) + (len(lines) - 1) * len(hits) and (at or len(hits) > 1):
                     raise Trouble("the lines did not become paragraphs of their own")
-                for i in range(at, at + len(lines)) if at and point else ():
+                for i in range(at, at + len(lines)) if at and point and wish else ():
                     if (app.point(now[i - 1]) or ())[:2] != point[:2]:
                         raise Trouble("the lines did not become points of that list")
+                if at and point and points.TITLE.search(self.goal()) and lines[-1] == old:         # a title over the list is no point of it
+                    for i in range(at, at + len(lines) - 1):
+                        app.style(app.whole(app.spread()[i - 1]), "text")
             return f"Changed it{times}."
         return question, go
 
