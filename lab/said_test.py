@@ -684,7 +684,7 @@ def everyday_controls(s):
         ("Volume up.", "turn that shit up|turn that s**t up"),
         ("Volume up ten.", "bump the volume up ten|crank it up ten|turn it up another ten"),
         ("Volume to thirty.", "make the volume thirty|set that volume to thirty"),
-        ("Turn it down a bit.", "bring it down a little bit|lower it a bit"),
+        ("Turn it down a bit.", "bring it down a little bit"),
         ("Pause.", "pause that shit"), ("Resume.", "resume that shit|keep the video playing"),
         ("Jump to 2:30.", "jump to the 2:30 mark|jump to two minutes and thirty seconds"),
         ("Start it over.", "start that shit over"), ("Skip the ad.", "skip the damn ad"),
@@ -707,6 +707,10 @@ def everyday_controls(s):
         for text in variants.split("|"):
             _, asked, _ = say(s, text, key(documented))
             check(text, expected and not asked and STEP == expected, (STEP, expected))
+    for playing in (False, True):
+        with patch.object(Desktop, "media_playing", return_value=playing, create=True):
+            did, asked, _ = say(s, "lower it a bit")
+            check(f"lower it a bit, playing {playing}", STEP == [("pc", "quieter")] and not asked if playing else not did and asked, STEP)
     for text in ("kill this tab later", "don't kill this tab", "kill all the tabs", "kill the browser", "kill this tab without saving", "shut down my shit", "turn that shit up tomorrow", "turn that shit up on my phone", "send that shit", "delete that shit"):
         did, _, _ = say(s, text)
         check(text, not did, STEP)
