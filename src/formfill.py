@@ -578,9 +578,9 @@ class Fields:
         try:
             form = Form(window)
             if not form.all:
-                if act in ("go", "tick", "untick", "clear", "choices", "what", "empty", "wrong"):
-                    raise Unsure("no form here")        # then the words were about something else
-                raise Trouble("I see no form here that can be filled in")
+                if act == "choose":                    # an answer belongs only to the choices he heard
+                    raise Trouble("I see no form here that can be filled in")
+                raise Unsure("no form here")
             if act == "walk":
                 return self.walk.begin(form)
             return getattr(self, "do_" + act, self.do_next)(form, step)

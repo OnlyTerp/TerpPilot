@@ -938,7 +938,7 @@ class Amend:
         if not st.text.strip() and not sure:
             return None
         step, _ = first(steps, st)
-        return step or sure
+        return step         # the wording may be clear, but a missing target is not this box's to edit
 
     def serve(self, step, window):
         self.outcome = ""
