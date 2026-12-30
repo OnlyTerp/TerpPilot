@@ -326,6 +326,7 @@ class Watch:
         self.steps, self.left_out, self.ticks, self.box, self.last_box, self.snap, self.apps = [], [], [], None, None, {}, {}
         self.todo, self.on, self.start, self.last, self.calm_until = queue.Queue(), True, time.time(), time.time(), 0.0
         self.began = 0.0                        # when the mouse button went down last
+        self.came, self.looks_at = 0.0, {}      # when his last press or key was noticed; the last two looks at each window, with the time each was over
         self.texts, self.again = {}, 0.0        # documents he was in, and what they said, as a number only; when to look again
         self.threads = [threading.Thread(target=f, daemon=True, name="teach " + f.__name__) for f in (self.make, self.see, self.feel)]
         for t in self.threads:
@@ -334,6 +335,7 @@ class Watch:
     def feel(self):
         while self.on:
             for e in self.keys.look():
+                self.came = time.time()
                 self.todo.put(e)
             time.sleep(.008)
 
@@ -359,7 +361,13 @@ class Watch:
             if d["do"] == "go" and not d["url"] and d["hwnd"] == hwnd and address(sight.url) not in ("", d["from"]):
                 d["url"], d["title"] = address(sight.url), sight.title
         self.snap[hwnd] = sight
+        self.looks_at[hwnd] = [*self.looks_at.get(hwnd, ())[-1:], (time.time(), sight)]
         return sight
+
+    def ticked(self, row, hwnd):
+        """Was this box ticked before he pressed it? Only a look that was over by then can tell. Nothing if there is none."""
+        before = [sight for at, sight in self.looks_at.get(hwnd, ()) if at < self.came]
+        return next((r["selected"] for r in rows_in(before[-1]) if r["id"] == row["id"]), None) if before else None
 
     def app(self, hwnd):
         if hwnd not in self.apps:
@@ -503,7 +511,7 @@ class Watch:
         last = self.steps[-1] if self.steps else {}
         if role in LISTED and last.get("name") == one(label, 160) and time.time() - last["when"] < .6:
             return self.out("the second press of a double-click")
-        was = next((r["selected"] for r in rows_in(sight) if r["id"] == row["id"]), None) if sight else None
+        was = self.ticked(row, hwnd)
         self.add("click", self.about(row, hwnd), on=None)
         if role == "CheckBox":                  # as it was before he pressed, and the other way round until it says so itself
             self.ticks.append((time.time() + 1.5, self.steps[-1], row, row["selected"] if was is None else was))

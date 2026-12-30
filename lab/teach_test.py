@@ -230,13 +230,18 @@ def test_later():
     three = [(10, "Maya"), (20, "Theo"), (30, "Priya")]
     def whose(now, was=lines(three)):
         """He presses the second Delete, and by the time anybody looks the page is like this. Next to whom was it?"""
-        W = teach.Watch.__new__(teach.Watch); see = lambda rows: types.SimpleNamespace(body=rows, tabs=[], extra=[], title="", url=""); W.closed, W.steps = lambda h: "", []; W.snap, W.apps, W.host = {1: see(was)}, {1: ("chrome.exe", 1)}, types.SimpleNamespace(hands=None)
+        W = teach.Watch.__new__(teach.Watch); see = lambda rows: types.SimpleNamespace(body=rows, tabs=[], extra=[], title="", url=""); W.closed, W.steps, W.looks_at = lambda h: "", [], {}; W.snap, W.apps, W.host = {1: see(was)}, {1: ("chrome.exe", 1)}, types.SimpleNamespace(hands=None)
         at_ = next(r for r in was if r["id"] == 21)["at"]; x, y = at_[0] + 2, at_[1] + 2; W.row = lambda el, hwnd: el
         real = teach.Sight, page.client, teach.gaming.closed, W.snap[1]; teach.gaming.closed = lambda h: False; teach.Sight = lambda *a: types.SimpleNamespace(once=lambda: see(now))
         page.client = lambda: types.SimpleNamespace(wanted=0, ElementFromPointBuildCache=lambda p, w: Live(teach.hit(now, x, y)))
         try: return W.about(W.under(x, y, 1), 1)["side"]
         finally: teach.Sight, page.client, teach.gaming.closed = real[:3]
     class Live(dict): CachedControlType = 50000
+    def tick(*looks, came=5.0):
+        """A look at the window that was over at each of these times said whether the box was ticked. What was it before he pressed?"""
+        W = teach.Watch.__new__(teach.Watch); W.came, W.looks_at = came, {1: [(at, types.SimpleNamespace(body=[dict(box(1, "CheckBox", "Copy", 0, 0), selected=on)], tabs=[], extra=[])) for at, on in looks]}
+        return W.ticked(dict(id=1), 1)
+    ok("a box that was read again right after his press: how it was before counts", (tick((4.6, False), (5.1, True)), tick((4.2, True), (4.6, False)), tick((5.1, True)), tick()) == (False, False, None, None))
     ok("his press took the line away: the step is about that line, and not the one that moved up", whose(lines([three[0], three[2]])) == ["Theo"], whose(lines([three[0], three[2]])))
     ok("  nothing changed: his line", whose(lines(three)) == ["Theo"], whose(lines(three)))
     ok("  he had scrolled: the line that is there", whose(lines(three, up=40)) == ["Priya"], whose(lines(three, up=40)))
