@@ -2507,6 +2507,7 @@ function X.construct()                      -- run the model's plan here and giv
         local late = {}
         local function set(k, v)                -- all mistakes at once, not one in each round
             if k == 'AnchorPoint' and typeOf(v) == 'UDim2' then v = v2(v.X.Scale, v.Y.Scale)
+            elseif k == 'AnchorPoint' and typeOf(v) == 'Vector3' then v = v2(v.X, v.Y)
             elseif typeOf(v) == 'Vector2' and (k == 'Size' or k == 'Position') and isA(D(x), 'GuiBase') then v = ud2(0, v.X, 0, v.Y) end
             local ok, why = pcall(function() x[k] = v end)
             if not ok and #slips < 8 then table.insert(slips, `{debug.info(3, 's')}, line {debug.info(3, 'l')}: {(tostring(why):gsub('^[^:]*:%d+: ', ''))}`) end

@@ -240,6 +240,7 @@ local mine = {
     y = function() return if body() then body().Position.Y - 3 else nil end,
     x = function() return if body() then body().Position.X else nil end,
     z = function() return if body() then body().Position.Z else nil end,
+    moving = function() return if body() then body().Position else nil end, turn = function() return if body() then body().CFrame else nil end,
     velocity = function() return if body() then body().AssemblyLinearVelocity.Magnitude else 0 end,
     dead = function() return not human() or human().Health <= 0 end,
     deaths = function() return DEATHS end,
@@ -560,7 +561,7 @@ local function face(x)
     end
 end
 local function walk(to, limit, close, upto)
-    local since = host.clock()
+    local since, was, stuck = host.clock(), nil, 0
     while host.clock() - since < limit do
         local at = if typeof(to) == 'Instance' then box(to) else to
         local r, h = body(), human()
@@ -568,6 +569,12 @@ local function walk(to, limit, close, upto)
         if (Vector3.new(at.X, 0, at.Z) - Vector3.new(r.Position.X, 0, r.Position.Z)).Magnitude < close then break end
         h:MoveTo(at)
         task.wait(.1)
+        if not upto and body() then             -- a rim or a low wall: anybody would hop over it
+            if was and (body().Position - was).Magnitude < .3 then stuck += 1 elseif stuck < 5 then stuck = 0 end
+            was = body().Position
+            if stuck == 4 then host.key('Space', true) task.wait(.1) host.key('Space', false) stuck = 5 end
+            if stuck > 12 then break end
+        end
     end
     if human() and body() then human():MoveTo(body().Position) end
 end
@@ -586,7 +593,17 @@ local function touch(x, hold)
     for _, p in partsOf(x) do
         if not p.CanCollide and p.CanTouch and p.Size.Y >= 3 and p.Size.X * p.Size.Y * p.Size.Z >= 20 and (not zone or p.Size.Magnitude > zone.Size.Magnitude) then zone = p end
     end
-    if x:FindFirstChildWhichIsA('Humanoid', true) then
+    local stage                                 -- something with a roof: the floor inside is where one stands
+    if hold and #partsOf(x) > 1 then
+        for _, p in partsOf(x) do
+            local y = p.Position.Y + p.Size.Y / 2
+            if p.CanCollide and p.Size.X >= 3 and p.Size.Z >= 3 and (not stage or y < stage.Position.Y + stage.Size.Y / 2) and not cast(Vector3.new(p.Position.X, y + .3, p.Position.Z), Vector3.new(0, 4.6, 0)) then stage = p end
+        end
+    end
+    if stage then
+        put(stage.Position + Vector3.new(0, stage.Size.Y / 2 + 3.2, 0))
+        task.wait(.15)
+    elseif x:FindFirstChildWhichIsA('Humanoid', true) then
         put(at + Vector3.new(0, .5, 2)) task.wait(.05) walk(x, 1.5, .5)
     elseif zone and solid then
         put(Vector3.new(zone.Position.X, (ground(zone.Position, {zone}) or zone.Position.Y - 3) + 3.05, zone.Position.Z))
@@ -641,7 +658,11 @@ acts = {
     walk = function(line, x)
         local at, size = box(x)
         if not at then return `{x.Name} has no place to walk to` end
-        alive() walk(x, 12, math.max(1.5, math.min(size.X, size.Z) / 2 - .5))
+        alive()
+        local close = math.max(1.5, math.min(size.X, size.Z) / 2 - .5)
+        walk(x, 10, close)
+        local r = body()
+        if r and (Vector3.new(at.X, 0, at.Z) - Vector3.new(r.Position.X, 0, r.Position.Z)).Magnitude > close + 1 then return touch(x, true) end      -- a person finds a way round
         return nil
     end,
     near = function(line, x) local at = beside(x, line.n or 4) put(at) face(x) end,

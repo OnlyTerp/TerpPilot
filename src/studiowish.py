@@ -336,6 +336,8 @@ def read(line):
             row["what"] = dict(moving="moving", turning="turn")[fact]
             still = row["op"] == "stays" or want is False and row["op"] != "is not" or want is True and row["op"] == "is not"
             return row | dict(op="stays" if row["op"] == "stays" else "still" if still else "changes")
+        if low == "me" and fact.casefold() in ("distance", "there", "gone", "open", "solid", "count", "gap", "text", "material"):
+            raise ValueError(f"me.{what} is no check. How far a thing is from him is X.distance, where he is me.y")
         if low not in OWN and low != "me" and fact not in FACTS and fact != "closed":
             raise ValueError(f"X.{what} is no check. There are {', '.join(sorted(FACTS))}")
         if fact in ("health", "y"):
@@ -463,7 +465,10 @@ def uncovered(text, demands, cannot=(), given=()):
     """Words of his that name something and stand in no demand. Said aloud at the end, so that nothing drops out silently."""
     has = set(words(" ".join(d.quote + " " + d.want for d in demands) + " " + " ".join(q for q, _ in cannot)))
     stems = {w[:5] for w in has}
-    text = re.sub(r"(?i)(?<=\w)[, ]+(?:so (?:that )?(?=(?:people|players?|they|it|you|i|we|he|she|nobody|everyone)\b)|because|'?cause\b).*", "", text)     # why he wants it is no demand
+    for m in re.finditer(r"(?i)\b(?:so|because|since)\b", text):          # why he wants it is no demand
+        if m.start() and PURPOSE.match(text[m.start():]):
+            text = text[:m.start()]
+            break
     return tuple(w for w in dict.fromkeys(words(text)) if w not in SOFT and w not in has and w[:5] not in stems and len(w) > 2 and w not in given)
 
 
@@ -708,12 +713,13 @@ def launch(program, seconds, name="luau", args=()):
             raise pc.Trouble("The Luau checker did not run. Nothing changed.") from None
 
 
+HELPERS = "make weld npc root shared store rgb v3 v2 cf".split()
 GLOBALS = "game workspace script Vector3 Vector2 CFrame Color3 UDim UDim2 NumberRange NumberSequence NumberSequenceKeypoint ColorSequence ColorSequenceKeypoint Enum TweenInfo Font PhysicalProperties Rect Ray RaycastParams OverlapParams Random Instance task typeof time tick warn elapsedTime".split()
 
 
 def analyzed(kind, name, code):
     """Luau's own checker: syntax, and names that exist nowhere."""
-    have = GLOBALS + ("make weld npc root shared store rgb v3 v2 cf".split() if kind == "build" else [])
+    have = GLOBALS + (HELPERS if kind == "build" else [])
     used = {t for t, _ in tokens(code)}
     given = [g for g in have if g in used]
     head = f"local {', '.join(given)} = ...; " if given else ""
@@ -723,7 +729,9 @@ def analyzed(kind, name, code):
     wrong = []
     for line, text in re.findall(r"\((\d+),\d+\): (.+)", got.stdout + got.stderr):
         if text.startswith("SyntaxError") or "Unknown global" in text:
-            wrong.append(f"{name}, line {int(line) - 1}: {text.split('; consider')[0]}")
+            missing = re.search(r"Unknown global '(\w+)'", text)
+            own = missing and missing[1] in HELPERS and " It exists only in the build section: in a script use Instance.new, and make what is there from the start in the build section."
+            wrong.append(f"{name}, line {int(line) - 1}: {text.split('; consider')[0]}{own or ''}")
     return wrong
 
 
@@ -773,6 +781,9 @@ def merged(old, new):
     """The new sections in place of the old ones. A script is known by its kind and name, wherever it lies now."""
     parts = dict(old)
     for key, code in new.items():
+        before = next((c for k, c in parts.items() if k[:2] == key[:2]), None)
+        if code is not None and before and (not tokens(code) or re.search(r"(?i)--.*\b(?:see above|unchanged|same as (?:before|above)|rest of|as before|omitted)\b", code) and len(code) < .7 * len(before)):
+            continue                            # "-- (see above)" is no script: the old one stays
         for k in [k for k in parts if k[:2] == key[:2]]:
             if code is None or k != key:
                 del parts[k]
@@ -1019,12 +1030,17 @@ def write(ask, wish, outline="", others=(), origin=(0, 0, 0), rounds=2, news=lam
     now = best
     while (any(now.verdicts) or now.faults) and asked <= rounds:
         news(now)
-        reply = ask(AGAIN.format(faults=told(now), demands=listed(now.wish.demands), code=shown(now.parts), rules=RULES, how=HOW, hints=hints(now.wish)))
+        fresh = asked == rounds and best.tree   # mending did not do it: once more from the start, knowing what went wrong
+        if fresh:
+            reply = ask(BUILD.format(wish=wish.text, place=place(outline), demands=listed(best.wish.demands), name=wish.name, origin=where, hints=hints(best.wish))
+                        + "\n\nAn earlier build failed like this. Do it in another way, so that it can't happen:\n" + told(best))
+        else:
+            reply = ask(AGAIN.format(faults=told(now), demands=listed(now.wish.demands), code=shown(now.parts), rules=RULES, how=HOW, hints=hints(now.wish)))
         asked += 1
         new = sections(reply)
         if not new:
             continue
-        now = replace(checked(best.wish, merged(now.parts, new), others, origin), bent=best.bent)
+        now = replace(checked(best.wish, merged(() if fresh else now.parts, new), others, origin), bent=best.bent)
         if grade(now) >= grade(best):
             best = now
     return replace(best, asked=asked)
