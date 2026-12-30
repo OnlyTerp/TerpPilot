@@ -66,6 +66,16 @@ PLAIN = str.maketrans("\u2018\u2019\u201a\u201c\u201d\u201e\u2010\u2011\u2013\u2
 Ask = collections.namedtuple("Ask", "what item state")      # a question for him. state is what it was about: a yes counts only while that is still so
 
 
+def new_row(n, filled, above, table):
+    """Values for a new row of a table go into row n. That they stand there says nothing about the place, so this says no where it is none. filled: is something there already? above: what is in the row over it. table: is there anything higher up?"""
+    if filled:
+        raise Trouble(f"row {n} is filled already, and he wants a new one. Put it into the first free row under the table, or insert an empty row first")
+    if above is not None and not any(str(v) for v in above) and table():
+        raise Trouble(f"row {n - 1} above it is empty, so that would be no row of the table. Put it right under the last row of the table")
+    if above and (any(COLUMN_TOTAL.fullmatch(str(v)) for v in above) or ADDED.match(str(above[0]))):
+        raise Trouble(f"row {n - 1} holds the totals. Insert an empty row {n - 1} first, and put the values there")
+
+
 # ---- cells and their names ----------------------------------------------------
 def letters(n):
     out = ""
@@ -1730,13 +1740,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             raise Trouble(f"those values would go outside {called(at)}, so nothing was changed")
         new, was = [[cooked(v) for v in r + [None] * (wide - len(r))] for r in rows], app.formulas(box)
         if len(rows) == 1 and wide > 1 and points.row(self.goal()) == "row":         # that the values stand there says nothing about the place
-            if any(str(old) and v is not None for old, (v, _) in zip(was[0], new[0])):
-                raise Trouble(f"row {box[0] + 1} is filled already, and he wants a new one. Put it into the first free row under the table, or insert an empty row first")
-            above = app.formulas((box[0] - 1, box[1], box[0] - 1, box[3]))[0] if box[0] else [""]
-            if box[0] and not any(str(v) for v in above) and any(str(v) for r in app.formulas((0, box[1], box[0] - 1, box[3])) for v in r):
-                raise Trouble(f"row {box[0]} above it is empty, so that would be no row of the table. Put it right under the last row of the table")
-            if any(COLUMN_TOTAL.fullmatch(str(v)) for v in above) or ADDED.match(str(above[0])):
-                raise Trouble(f"row {box[0]} holds the totals. Insert an empty row {box[0]} first, and put the values there")
+            above = app.formulas((box[0] - 1, box[1], box[0] - 1, box[3]))[0] if box[0] else None
+            new_row(box[0] + 1, any(str(old) and v is not None for old, (v, _) in zip(was[0], new[0])), above, lambda: any(str(v) for r in app.formulas((0, box[1], box[0] - 1, box[3])) for v in r))
         shut = app.shut()
         if shut and not all(app.free((box[0] + y, box[1] + x, box[0] + y2, box[1] + x2)) for y, x, y2, x2 in self.pieces(new)):
             raise Trouble("this sheet is protected")

@@ -87,10 +87,9 @@ def read(page, box):
                 what = ("more",)
             elif point:
                 what += (bool(re.match(r"\s*\w", said)) and bool(mark),)
-            if mark and flat(said) and bare(said):          # the browser cannot select a mark that it draws, and then all of the selection is lost
-                part.MoveEndpointByUnit(0, 0, len(said) - len(re.sub(r"^\s*\S+\s+", "", said)))
-                if flat(part.GetText(-1)) != bare(said):
-                    raise ValueError("where the words of this point begin cannot be told")
+            if mark and bare(said):             # the browser cannot select a mark that it draws, and then all of the selection is lost
+                words = re.sub(r"^\s*\S+\s+", "", said).strip()
+                part = part.FindText(words, True, False) or part            # from behind: "1. 1" is the second one
             if flat(said) or what != ("more",):
                 out.append(Line(what, bare(said) if mark else flat(said), part))
             last = point or None
@@ -252,7 +251,7 @@ def mend(page, box, value):
             its = box["el"].GetCurrentPattern(10014).QueryInterface(page_.U.IUIAutomationTextPattern).GetSelection()
             if its.Length == 1 and flat((it := its.GetElement(0)).GetText(-1)) == said and (said or it.CompareEndpoints(0, part, 0) == 0 or near(it, part)):
                 return here()
-        raise stop("the browser did not mark that line, so I stopped")
+        raise undone("the browser did not mark the line that has to change")
 
     def near(it, part):
         """The end of one line and the beginning of the next can be told by two places that are one."""
@@ -265,6 +264,13 @@ def mend(page, box, value):
         raise stop(CHANGE + "the text did not take the cursor")
     lines = old
     goal = list(old)                            # what it has to be after each step
+    def undone(why):
+        """Nothing half done stays: his text is put back, and he hears why."""
+        try:
+            whole = back(old, 40)
+        except page_.Stop:                      # he went to another box
+            whole = False
+        return stop(CHANGE + why if whole else f"{why}, and not all of the text could be put back. Look at it")
     with borrow.Clip(page) as clip:
         for step, at, to in sorted(steps, key=lambda s: -s[1]):          # from the end, so the places before it stay right
             stood = lines
@@ -292,16 +298,14 @@ def mend(page, box, value):
                     clip.put(text, rich)
                     select(part)
                     if not clip.ours():
-                        raise stop("the clipboard changed at that moment, so I stopped")
+                        raise undone("the clipboard changed at that moment")
                     page.chord("ctrl+v")
                     lines = now(stood)
                     if alike(lines, goal):
                         break
                     if not back(stood):
-                        raise stop("the text did not take the change, and ctrl+z did not put all of it back. Look at the text")
+                        break
                     lines = now()
             if not alike(lines, goal):
-                if back(old, 40):
-                    raise stop(CHANGE + "that editor did not take the new line as what it has to be, a point of the list or a paragraph, so I put the text back")
-                raise stop("the text did not take the change, and ctrl+z did not put all of it back. Look at the text")
+                raise undone("that editor did not take the new line as what it has to be, a point of the list or a paragraph")
     return True
