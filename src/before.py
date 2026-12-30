@@ -18,6 +18,7 @@ from urllib.parse import parse_qsl, unquote
 
 import addressed
 import disguise
+import native
 import privacy
 import receipts
 import reflex
@@ -211,7 +212,8 @@ class Before:
         who, his, app = tastes.who(m["who"]), self.his(), re.sub(r"(?i)\.exe$", "", str(getattr(window, "app", "") or "")).casefold()
         if not (m["who"][:1].isupper() or " " in m["who"]) or who in OTHERS or "'" in who.replace("’", "'") or who in self.asked or who in addressed.NAMES or who in {x.casefold() for x in addressed.NAMES.values()} or who in tastes.KNOWN:
             return None
-        chat = tastes.KIND.get(app) == "chat" or re.search(rf"(?i)\b(?:{tastes.CHATS})\b", str(getattr(window, "title", "") or ""))
+        title = getattr(window, "title", "") or native.title(window.at["window_id"]) if getattr(window, "at", None) else getattr(window, "title", "")        # a window that nothing has read yet knows no title
+        chat = tastes.KIND.get(app) == "chat" or re.search(rf"(?i)\b(?:{tastes.CHATS})\b", str(title or ""))
         if his.get(("person", who)) or his.get(("kind", "chat")) or chat or any(who in words.clean(n) for n in self.memory.notes.all()):
             return None
         return dict(do="before", act="whom", who=m["who"], goal=text, at=m.end("who"), more=True)

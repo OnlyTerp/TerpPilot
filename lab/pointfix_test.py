@@ -44,6 +44,9 @@ class Preview(unittest.TestCase):
             self.assertEqual((self.loop.quick(text, self.page) or {}).get('act'), 'fix', text)
         for text in ('why is this list empty', 'which component renders this button'):
             self.assertEqual((self.loop.quick(text, self.page) or {}).get('act'), 'inspect')
+        for text in ('turn that up', 'move this to the left monitor', 'put this window on the right', 'make this text message shorter', 'give this link to Sam', 'add this title to my watch list', 'move the card game to Friday',
+                     'put the lamp to the right of the couch', 'I need that in red for the party', 'rename that photo to beach', 'where is that link I sent you', 'why is that card declined', 'that looks ugly on you', 'put the card under the vase', 'fix this mess'):
+            self.assertIsNone(self.loop.quick(text, self.page), text)
         self.page.url = 'https://example.org/'
         self.assertIsNone(self.loop.quick('move that below the picture', self.page))
         self.assertIsNone(self.loop.quick('back', self.page))

@@ -11,6 +11,7 @@ sys.path.insert(0, ROOT)
 import host
 import pc
 import pilot
+import studiobuild
 import undo
 
 
@@ -78,9 +79,8 @@ class Voice(unittest.TestCase):
         self.assertIn("roblox", host.ADDONS, "Studio has no foreground voice route")
         self.part = getattr(importlib.import_module("roblox"), host.ADDONS["roblox"])(self.host)
         self.host.addons["roblox"] = self.part
-        self.shut = patch("privacy.names.shut", return_value=False).start()
-        patch("native.title", return_value=self.window.title).start()
-        self.addCleanup(patch.stopall)
+        self.shut = self.enterContext(patch("privacy.names.shut", return_value=False))
+        self.enterContext(patch("native.title", return_value=self.window.title))
 
     def approve(self, what, item=""):
         self.cards.append((what, item))
@@ -98,6 +98,99 @@ class Voice(unittest.TestCase):
         step = self.part.quick(text, self.window)
         self.assertTrue(step, text)
         return self.part.serve(step, self.window)
+
+    def test_build_is_one_direct_request_and_needs_its_own_yes(self):
+        text = ("In this empty place build an obby with five jumps that get harder, a checkpoint in the middle "
+                "and a red kill brick under it, then play it and prove it can be finished")
+        self.host.goal = self.host.order = text
+        step = self.part.quick(text, self.window)
+        self.assertTrue(step, "The whole build fell through to the general planner")
+        with self.assertRaises(pc.Trouble):
+            self.part.serve(dict(do="roblox", words=text), self.window)
+        self.host.approve = lambda *args: self.approve(*args) or len(self.cards) == 1
+        self.host.say = lambda text: None
+        with self.assertRaises(pc.Declined):
+            self.say(text)
+        self.assertEqual(len(self.cards), 2)
+        self.assertFalse(self.run.writes or self.run.playing or self.keys)
+        for words in ("don't build an obby", "describe how to make a coin pickup",
+                      "find a button door", "build an obby and publish it", "make a shop pad with Robux purchases"):
+            self.assertIsNone(self.part.quick(words, self.window), words)
+
+    def test_a_wish_it_does_not_cover_is_not_half_built(self):
+        for words in ("Build an obby with a spinning saw", "Build an obby and put a dragon on it", "Build an obby with twelve jumps",
+                      "Build an obby with moving platforms", "Build an obby with two checkpoints", "Add three coins", "Build a door with a button that needs a key",
+                      "Make a round timer of two minutes", "Build a shop pad that sells swords", "Build an NPC that walks a path and sells potions"):
+            self.host.goal = self.host.order = words
+            self.assertFalse(self.part.whole(words, self.window), words)
+            for part in (words, words.partition(" and ")[0]):
+                self.assertIsNone(self.part.quick(part, self.window), words)
+
+    def test_revised_plan_preserves_the_course_and_play_request(self):
+        self.host.say = lambda _: None
+        self.host.approve = lambda *args: self.approve(*args) or len(self.cards) == 1
+        with self.assertRaises(pc.Declined):
+            self.say("Build an obby with five jumps, a checkpoint and a red kill floor, then play it")
+        with self.assertRaises(pc.Declined):
+            self.say("No, make the last two moving platforms and the kill brick lava")
+        self.assertIn("lava", self.cards[-1][1])
+        self.assertIn("last 2 moving", self.cards[-1][1])
+        self.assertIn("checkpoint", self.cards[-1][1])
+        self.assertIn("Play", self.cards[-1][1])
+        self.assertNotIn("execute_luau", self.run.calls)
+
+    def test_correction_has_no_target_without_a_build(self):
+        self.yes = True
+        with self.assertRaises(pc.Trouble):
+            self.say("the third jump is too far, fix it")
+        self.assertFalse(self.run.writes or self.run.playing or self.keys)
+
+    def test_only_the_requested_handler_can_reach_studio(self):
+        self.yes = True
+        self.host.say = lambda _: None
+        for code in ('open(root.Button, root.Door)\nrequire(123)', 'collect(root.Coin)',
+                     'game:GetService("HttpService"):GetAsync("somewhere")',
+                     'game:GetService("MarketplaceService"):PromptPurchase(p, 1)',
+                     'open(root.Button, root.Door); publish()', 'open(root.Door, root.Button)'):
+            self.host.brain = lambda *a, **kw: Box(ask=lambda *a, **kw: dict(final=code))
+            with self.assertRaises(pc.Trouble):
+                self.say("Build a door with a button")
+        self.assertNotIn("execute_luau", self.run.calls)
+        self.assertFalse(self.keys)
+
+    def test_no_checker_no_write_and_a_replacement_draft_needs_a_new_yes(self):
+        self.yes = True
+        self.host.say = lambda _: None
+        self.host.brain = lambda *a, **kw: Box(ask=lambda *a, **kw: dict(final="open(root.Button, root.Door)"))
+        with patch.dict("os.environ", TERPPILOT_LUAU="luau-analyze.exe"), self.assertRaisesRegex(pc.Trouble, "TERPPILOT_LUAU"):
+            self.say("Build a door with a button")
+        self.yes = False
+        with self.assertRaises(pc.Declined):
+            self.say("Make the button blue")
+        self.assertNotIn("execute_luau", self.run.calls)
+
+    def test_jump_proof_needs_a_live_landing_not_a_tool_acknowledgement(self):
+        self.yes = True
+        self.part.built = studiobuild.Build("studio-1", "test", studiobuild.Plan("obby"), "checked")
+        with patch("roblox.Connection.luau", side_effect=["safe:test", "ready:6,14,2,16,6.37,196.2", "aligned", "miss"]):
+            self.run.tools["user_keyboard_input"] = dict(name="user_keyboard_input", inputSchema=dict(type="object"))
+            ask = self.run.ask
+            batches = []
+
+            def input_or_ask(method, params, *args):
+                if params["name"] == "user_keyboard_input":
+                    batches.append(params["arguments"]["actions"])
+                    return dict(content=[dict(type="text", text="done")])
+                return ask(method, params, *args)
+
+            self.run.ask = input_or_ask
+            answer = self.say("prove the obby again")
+        self.assertIn("could not verify landing 1", answer)
+        self.assertFalse(self.run.playing)
+        self.assertEqual(len(batches), 1)
+        self.assertEqual([a.get("key_code") for a in batches[0] if a["action"] == "keyUp"], ["Space", "W"])
+        with self.assertRaises(pc.Trouble):
+            studiobuild.keys("6,18,6,8,3,196.2")
 
     def test_player_and_other_windows_never_count(self):
         for app in ("RobloxPlayerBeta.exe", "Code.exe", "chrome.exe"):
@@ -173,7 +266,7 @@ class Voice(unittest.TestCase):
         planned("let players walk through this", "turn off can collide")
         self.assertEqual([w["act"] for w in self.run.writes], ["anchor", "property"])
         self.assertEqual(len(self.cards), 1)
-        for order, say in (("what is this?", "publish"), ("what does the output say?", "have Codex fix this error"), ("nail this down", "delete everything"), ("nail this down", "")):
+        for order, say in (("what is this?", "publish"), ("what does the output say?", "have Codex fix this error"), ("nail this down", "delete everything"), ("zoom in on this part", "make this bigger"), ("turn collisions back on", "turn off can collide"), ("nail this down", "")):
             with self.assertRaises(pc.Trouble):
                 planned(order, say)
         self.yes = False

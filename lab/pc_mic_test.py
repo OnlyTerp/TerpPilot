@@ -122,6 +122,7 @@ const shown=()=>js('text.join(" ")'),out={};
  js("hang();phrase='';fail").call(0,none());out.far=[none()===TELL,js('text[0]')===TELL,js('kind')];
  const ids={},rows=[{textContent:''},{textContent:''}];g.document.getElementById=i=>ids[i]??=thing();const box=g.document.getElementById('told');box.children=rows;box.lastElementChild=rows[1];
  const over=()=>{js("deaf=true;busy='';typing=true;above()");return rows[1].textContent===TELL};
+ js('wished=false');out.only=over();js('wished=true');
  out.far.push(over());js('write(false)');out.far.push(over());far('');out.far.push(none()===out.here);
  console.log(JSON.stringify(out));process.exit()
 })().catch(e=>{console.log(String(e.stack));process.exit(1)})
@@ -151,6 +152,7 @@ def bar():
     check("his start phrase was just heard and the microphone changes: the voice service gets the new one only after that", out["caught"] == ["B live", 0, 1], out["caught"])
     check("after another microphone the program still hears when he begins and stops talking", out["talks"] == [True, False], out["talks"])
     check("over Remote Desktop with no microphone: all of where to let it through, not to plug one in", "Plug one in" in out["here"] and out["far"][:3] == [True, True, "it"], (out["here"], out["far"]))
+    check("  who only opens the box to type hears nothing of a microphone", out["only"] is False, out["only"])
     check("  it stands over the text box too, until he has read it once; back at the PC itself it is as before", out["far"][3:] == [True, False, True], out["far"])
     check("one that did not begin gets a sentence, not Chromium's own words", all("Another program holds the microphone" in x and len(x) < 140 for x in out["why"]), out["why"])
 

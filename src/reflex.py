@@ -520,6 +520,8 @@ def bared(text, language):
     conversational = language == "en" and not LITERAL.search(text) and not phrasing.DECISION.search(text)
     if conversational and "*" in text:
         text = phrasing.masked(text)
+    if conversational:
+        text = phrasing.APPOSED.sub(r"\1 app", phrasing.GLAD.sub("", text))
     text = words.steadied(text)
     text = NONE_OF_IT.sub(r"\1i do not want any ", ADDED.sub("", text))
     text = re.sub(rf"\bvolume (?:but|too|two) (?=(?:(?:about|around|like) )?{FIGURE})", "volume to ", " ".join(words.clean(words.pluses(once(smooth(text))))))        # how "volume to 30" is often misheard. "Volume two please" is 2
@@ -1021,6 +1023,29 @@ def field(said, rows, options):
     if n is None or r["role"] not in ("Edit", "Spinner") or not re.fullmatch(r"\d+", had) or not m[2].isdigit() and re.fullmatch(r"(?:19|20)\d\d", had):
         return None                         # a number has to stand in it now, and "twenty six" where 2024 stands is most likely 2026
     return r, str(n)
+CHAT_ROW = re.compile(r"(?:(?:switch|go|jump|get|take me|bring me)(?: back)?(?: over)? to|open(?: up)?|show(?: me)?|pull up|bring up) (?:the |my )?(.+?) (tab|chat|thread|conversation)")
+
+
+def chat_row(said, page, rows):
+    """"Switch to the Terp versus Blood tab" in a chat app: the one row of its list that begins with that name, whatever stands behind it, such as how it is going. One word of several may have been heard wrong.
+    In a browser a tab is the browser's own."""
+    m = CHAT_ROW.fullmatch(said)
+    if not m or getattr(page, "tabs", None):
+        return None
+    want = [w for w in words.clean(m[1]) if w not in words.THITHER]
+    if not want or set(want) & (WHICH_TAB | set(FIRSTS)):
+        return None
+    able = [(r, words.clean(r["label"])) for r in rows if r.get("label") and r["role"] in PRESSABLE and usable(r)]
+    seen, hits = {w for r in rows for w in words.clean(r.get("label") or "")}, {}
+    for r, name in able:
+        own = [w for w in name if w not in words.THITHER][:len(want)]
+        right = sum(a == b for a, b in zip(want, own))
+        if len(own) == len(want) and right and 2 * right >= len(want) and all(a == b or words.misheard(a, [b], seen) for a, b in zip(want, own)):
+            hits.setdefault((right, " ".join(name)), r)
+    best = [r for (right, _), r in hits.items() if right == max(n for n, _ in hits)]
+    return Reflex("click", best[0], best[0]["label"]) if len(best) == 1 else None
+
+
 def drawn_tab(name, rows):
     return any(r["role"] == "TabItem" and name in (label(r), lead(r)) for r in rows)
 
@@ -1345,6 +1370,34 @@ def home_of(said):
     m = HOMEPAGE.fullmatch(said)
     name = m and (m[1] or m[2]).strip()
     return name if name in HOMES else None
+
+
+# "Go to the homepage", without a name: the one of the site he looks at. A bare "go home" can be a route on a map, so that needs a link of this name
+HOME_HERE = re.compile(r"(?:(?:(?:go|jump|take me|bring me|get me)(?: back)?(?: over)? to|back to|open|show me|return to) )?(?:the |this (?:site|page)'s |its )?(?P<page>home ?page|main page|front page|start page)(?: (?:of|on) (?:this|the) (?:site|page|website))?|(?:go|take me|bring me|get me)(?: back)? home")
+HOME_NAME = re.compile(r"(?i)\b(?:home ?page|main page|start page|home)\b")
+HOME_LINK = re.compile(r"(?i)\W*(?:(?:visit|go to|back to|return to) )?(?:the )?(?:home ?page|main page|start page|home)\W*")
+
+
+def home_here(said, page, rows):
+    """The way to the front page of the site in front: its link called Home, or the one link that leads to the top of this very site, as a logo does. On a site that is known here, else its address. Nothing if there are two ways."""
+    m, at = HOME_HERE.fullmatch(said), urlsplit(getattr(page, "url", "") or "")
+    if not m or at.scheme not in ("http", "https"):
+        return None
+    if r := on_page("home", rows, True):
+        return Reflex("click", r, r["label"]) if usable(r) else None
+    top = {}
+    for r in rows:
+        to = urlsplit(r.get("value") or "") if r["role"] == "Hyperlink" and usable(r) else None
+        if to and to.hostname == at.hostname and to.port == at.port and not to.query and not to.fragment and (to.path in ("", "/") or HOME_LINK.fullmatch(r.get("label") or "")):
+            top.setdefault((to.path in ("", "/"), to.path or "/"), []).append(r)
+    ways = [v for (root, _), v in top.items() if root] or list(top.values())
+    if len(ways) == 1:
+        r = min(ways[0], key=lambda r: not HOME_NAME.search(r.get("label") or ""))
+        if (m["page"] or HOME_NAME.search(r.get("label") or "")) and (hit := safe_link(r)):
+            return hit
+    site = m["page"] and next((s for s, url in HOMES.items() if urlsplit(url).hostname == at.hostname), None)
+    tab = site and next((t for t in getattr(page, "tabs", ()) if t["selected"]), None)
+    return Reflex("site", (tab, HOMES[site], None), f"{site} home") if tab else None
 
 
 def far_from(site, page, desktop):
@@ -1896,8 +1949,10 @@ def find(text, page, look=None, desktop=None):
     site = home_of(said)
     if site:
         t = tab_for(site, tabs, recent)
-        r = on_page("home", look(), True) if t and t["selected"] else None
-        return Reflex("click", r, r["label"]) if r else Reflex("site", (t, HOMES[site], None if t else far_from(site, page, desktop)), f"{site} home")
+        near = home_here("homepage", page, look()) if t and t["selected"] else None
+        return near or Reflex("site", (t, HOMES[site], None if t else far_from(site, page, desktop)), f"{site} home")
+    if web and HOME_HERE.fullmatch(said) and (hit := home_here(said, page, look())):
+        return hit
     m = CLOSE.fullmatch(said)
     if m:
         if online and not m[1].endswith(" tab"):
@@ -1950,6 +2005,8 @@ def find(text, page, look=None, desktop=None):
             return None                             # "open Calculator in Chrome"
         if desktop and not folder and not tab and not online and not any(name in group for group in SAME) and desktop.has(name):
             return Reflex("app", name, name)
+        if desktop and not tab and name in HOMES and phrasing.APPOSED.search(text):
+            return Reflex("app", name, name) if titled(name) else None          # the desktop app he said, so not its web page
         if desktop and not tab and name in HOMES:
             return Reflex("go", HOMES[name], name)
         if name in SITES:
@@ -1961,6 +2018,8 @@ def find(text, page, look=None, desktop=None):
     bare_, kind = KINDWORD.sub("", want), (KINDWORD.search(want) or [""])[0].strip()
     if NAMELESS.fullmatch(said) or tab and want in PLACED or bare_ in COUNTED and kind not in ("", "page"):
         return None
+    if press and want.startswith("to ") and not on_page(want, rows) and (r := on_page(want[3:], rows)):
+        return Reflex("click", r, r["label"])       # "press the show 35 posts" is often heard as "press to show 35 posts"
     if press and (one := one_of(want, rows, page))[0]:
         return Reflex("click", one[1], one[1]["label"]) if one[1] else None
     r = on_page(want, rows, not press) or (None if called(want, rows) else on_page(bare_, rows, not press, kind))       # one of two "Next page" is not "Next"
@@ -1971,6 +2030,8 @@ def find(text, page, look=None, desktop=None):
             return Reflex("list", name, name)       # an app such as Discord shows only a part of its lists
     if r:
         return Reflex("click", r, r["label"])
+    if row := chat_row(said, page, rows):
+        return row
     t = tab_for(want, tabs, recent) if press and tab else None if press else tab_for(bare_, tabs)
     if desktop and not t and folder:
         # Desktop.open resolves these names as Windows folders even if an app or window shares the name.
