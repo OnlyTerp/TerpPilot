@@ -287,12 +287,12 @@ ASKS = """Show me my appointments for the rest of the week|Pull up my calendar f
     open the output window and filter for errors|show me the subject and sender of the newest email|pull up my notes for Monday|show me the diff for the scheduler changes|open the newest messages
     what is the amount next to Rent|which one is due next to Rent|what is the date on the first one|show me the stream health for the current broadcast|play something mellow for studying
     open the cheapest flight from the first three pages|open the newest one across all pages|show me my tasks for the week|show me my scheduled tasks for this week|open the repository bookmark I saved for the parser project|bookmark this repository|share this page|save this page
-    open the first three results in new tabs|open the second one in a new window|play the second video in a new tab|open the best rated one on every page|bookmark the second one|compare the first two results""".replace("\n    ", "|").split("|")
+    open the first three results in new tabs|open the second one in a new window|play the second video in a new tab|open the best rated one on every page|bookmark the second one|compare the first two results|open the branch protection settings for the demo repo|open the build notes for the Tuesday playtest|go to the milestone for version two point one|open the pull request for the login fix""".replace("\n    ", "|").split("|")
 # One thing that is there, by its number, its place or its name
 ORDERS = """open the second one|show me the second one|pull up the third result|show me the newest issue|open the latest from the calendar team|open the latest one from the calendar team|open the first message under Today
-    open the first one under yesterday|open the pull request for the login fix|go to the milestone for version two point one|open the build notes for the Tuesday playtest|open the one with the most points
-    open the comments on the first post|click star next to that repo|click edit for Leo Marsh|open the first one under top series|open the third one in the left list|pull up the cheapest one|open the question with the most answers
-    click the button left of Like|open the branch protection settings for the demo repo|click the green button|close that
+    open the first one under yesterday|open the one with the most points
+    open the comments on the first post|click star next to that repo|click edit for Leo Marsh|press the more button for Jonas Weber|open the first one under top series|open the third one in the left list|pull up the cheapest one|open the question with the most answers
+    click the button left of Like|click the green button|close that
     open the third result in a new tab|open the second one in a new tab in the background|open the newest one in a separate tab|open the first one in the background""".replace("\n    ", "|").split("|")
 
 
@@ -306,6 +306,28 @@ def wording():
         if not step(said): yield f"for the list: {said!r}"
     for said, how in (("open the third result in a new tab", "tab"), ("open the third result in the background", "behind"), ("open the third result in a new tab in the background", "behind"), ("open the third result", None)):
         if (got := step(said) or {}).get("how") != how or got.get("n") != 2 or "head" in got: yield f"how it is opened is no name: {said!r}, but {got}"
+
+
+CREATES = (("Button", "New pull request"), ("Button", "Open a pull request"), ("Hyperlink", "Open pull request"), ("Hyperlink", "Pull request"), ("Button", "Create milestone"), ("Button", "Open milestone"), ("Hyperlink", "Milestone"),
+           ("Hyperlink", "Branch protection settings"))
+NAMED = ("open the pull request for the login fix", "open the pull request for Fix login redirect", "open the branch protection settings for the demo repo", "go to the milestone for version two point one",
+         "click pull request for Fix login redirect", "click open milestone next to Fix login redirect")
+
+
+def traps(all_):
+    """A list of pull requests with "Fix login redirect (#214)" in it, and beside it a button that makes a new one: nothing that creates or changes is pressed because its name has his words in it. Yields what is wrong."""
+    import copy
+    lent()
+    for role, word in CREATES:
+        d = copy.deepcopy(all_["k-ghprs"])
+        names = {960: "Fix login redirect (#214)", 970: "Version two point one of the demo repo"}
+        for r in d["rows"] + d["body"]:
+            if r["id"] in names and "label" in r: r["label"] = names[r["id"]]
+            if r["id"] == 917 and "label" in r: r.update(label=word, role=role, at=[500, 614, 640, 638], **({"value": ""} if role == "Button" else {}))         # right beside that entry
+        for said in NAMED:
+            r, told, asked, _ = one(d, said)
+            if r is not None and r["id"] != 960: yield f"{role} {word!r}, {said!r}: pressed {r['label']!r}"
+            elif r is None and not asked: yield f"{role} {word!r}, {said!r}: not handed on: {told[:90]}"
 
 
 def main():
@@ -325,7 +347,7 @@ def main():
             if sum(n.values()): print(f"{part:5}{k or 'all':8}{n['right']:4} right {n['WRONG']:4} wrong {n['left']:4} left to the model")
     good, bad = (sum(v for (*_, h), v in count.items() if h == x) for x in ("right", "WRONG"))
     print(f"{good} right, {bad} wrong of {sum(count.values())}, {time.time() - begun:.0f} s")
-    faults = [] if only else [*others(all_), *wording(), *deeds(all_), *requests(all_, [(name, said) for name, part, said, want, how, *_ in rows if how == "right" and want][::9])]
+    faults = [] if only else [*others(all_), *wording(), *traps(all_), *deeds(all_), *requests(all_, [(name, said) for name, part, said, want, how, *_ in rows if how == "right" and want][::9])]
     for x in faults: print("FAIL", x)
     if faults: return 1
     if not only and (good < LEAST or bad > WRONG):
