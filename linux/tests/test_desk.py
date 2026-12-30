@@ -179,7 +179,9 @@ def test_its_programs_do_not_know_the_way_to_the_users_desktop(monkeypatch):
     for k, v in {**gone, "LANG": "de_DE.UTF-8"}.items():
         monkeypatch.setenv(k, v)
     env = desk.environment(k for k in ["MYSERVER"])
-    assert not set(gone) & set(env) and env["LANG"] == "de_DE.UTF-8" and env["TERPPILOT_HOME"] == "/tmp/desk/own"
+    assert not set(gone) & set(env) and env["LANG"] == "de_DE.UTF-8" and env["TERPPILOT_HOME"] == "/tmp/desk/own" and "TERPPILOT_SHUT_IN" not in env
+    monkeypatch.setattr(desk.layer, "shut_in", lambda: True)
+    assert desk.environment()["TERPPILOT_SHUT_IN"] == "1"
 
 
 # ---- what is offered ----

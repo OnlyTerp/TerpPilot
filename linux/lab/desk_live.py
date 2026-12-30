@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import pty
 import shlex
 import shutil
@@ -110,16 +111,24 @@ class Seen:
             time.sleep(.02)
 
 
-def there() -> list[int]:
-    """The programs on the second desk: all of them have its folder in their environment."""
+def nested() -> list[int]:
+    """The user's programs that have process numbers of their own, as all in a copy do. What a program is called and what it was started with cannot be seen from out here on every system."""
     out = []
     for p in Path("/proc").glob("[0-9]*"):
         try:
-            if b"TERPPILOT_HOME=/tmp/desk/own" in (p / "environ").read_bytes().split(b"\0"):
+            if p.stat().st_uid == os.getuid() and len(re.search(r"^NSpid:(.*)$", (p / "status").read_text(), re.M)[1].split()) > 1:
                 out.append(int(p.name))
-        except OSError:
+        except (OSError, TypeError):
             pass
     return out
+
+
+BEFORE = set(nested())                                  # a browser of the user's may have some, too
+
+
+def there() -> list[int]:
+    """The programs on the second desk."""
+    return [p for p in nested() if p not in BEFORE]
 
 
 def copies() -> list[str]:
@@ -195,6 +204,9 @@ def inside(shot: Path) -> int:
         tried("the real letter is not there while it works", lambda: not (docs / "Letter.txt").exists())
         q = tried("it asks what to keep", question)
         print(f"            after {time.monotonic() - start:.1f} s")
+        if not q:                                       # what it says of itself, and how it looks
+            print("            " + json.dumps(status())[:1500] + "\n            " + hand("desk").strip())
+            hand("desk", "show")
         tried("and says what it made, and where", lambda: "Letter.txt" in q and "Documents" in q and "Should I keep it?" in q)
         tried("before the yes, nothing is there", lambda: list(files()) == ["Documents/old.txt"])
         tried("no key, no mouse, no window and no focus moved on the user's desktop", lambda: not seen.events and len(seen.watched) == 1 and f"{len(seen.events)} events, {len(seen.watched[0][0])} window")

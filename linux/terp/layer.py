@@ -204,6 +204,19 @@ def why_not() -> str:
     return _why or _hangs()
 
 
+def held_back() -> bool:
+    """Ubuntu since 23.10: only programs that it knows may have namespaces of their own."""
+    try:
+        return Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1"
+    except OSError:
+        return False
+
+
+def shut_in() -> bool:
+    """Can no program in a copy make a sandbox of its own? Where Ubuntu holds them back, that is so for all that bubblewrap starts."""
+    return _by_bwrap and held_back()
+
+
 def bubblewrap() -> bool:
     """Is it here, and new enough to lay one folder over another? That came with 0.11, and one that is setuid must not do it."""
     try:

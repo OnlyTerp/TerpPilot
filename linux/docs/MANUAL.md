@@ -176,7 +176,7 @@ You need not read bash to say yes or no. Before Terp asks about a terminal comma
 - What needs the internet or another program can't be tried to its end. Then Terp says so, tells only what it saw, and can't take the command back. The same holds for commands that take longer than three seconds, such as converting a film, or moving many gigabytes: in the copy a moved file is copied.
 - Commands that name `/tmp`, `/proc`, a device, or a folder of yours outside of the home folder are asked about without a trial. USB sticks are part of the copy where their file system allows it. A script that hides such a place is tried, and what it wanted to do there is not told.
 - Changes to nothing but the date or the special attributes of a file are not told, and neither is what programs put into `~/.cache`.
-- It needs Linux 5.12 or newer and a system that lets ordinary programs make such a copy. **Ubuntu 23.10 and newer do not**, to protect your PC. Leave that protection on: Terp then asks as it did before, without the first words. It also can't be done while another disk is mounted somewhere inside of your home folder. `terppilot doctor` tells you which it is.
+- It needs Linux 5.12 or newer and a system that lets a program make such a copy. Ubuntu lets only programs do that which it knows, to protect your PC. **On Ubuntu 26.04 that works all the same:** Terp asks bubblewrap for the copy, a small program of Ubuntu's own, and the command runs under Ubuntu's rules for it. **Ubuntu 24.04 has no such way.** Leave the protection on there: Terp then asks as it did before, without the first words. It also can't be done while another disk is mounted somewhere inside of your home folder. `terppilot doctor` tells you which it is.
 
 To switch it off: **Settings → Shortcut and screen → Try commands on a copy first**.
 
@@ -203,7 +203,10 @@ What it cannot do, partly on purpose:
 It needs Linux 5.12, Xvfb and a small window manager such as openbox, which `./install.sh` offers. `terppilot doctor` says whether it works here. From Linux 6.12 on, programs there are also kept from the few doors of your desktop that lie in the network, such as the
 one that X11 has. On older kernels a program that is made for it could find that door.
 
-**Ubuntu 23.10 and newer** keep ordinary programs from making such a copy, to protect your PC, so there is no second desk there yet. Leave that protection on: everything else works without it.
+**On Ubuntu 26.04** the copy is made by bubblewrap, a small program of Ubuntu's own, and all that runs in it stays under Ubuntu's protection. Two things are different there. Chrome, Chromium and programs that are built on them, such as VS Code or Slack, do not start on the second desk, because they
+can't put up their own sandbox in there, and Terp says so and does not start them without it. And the part of the system that reads picture files for other programs runs without its own extra sandbox in there.
+
+**On Ubuntu 24.04** there is no second desk, because it keeps programs from making such a copy, to protect your PC. Leave that protection on: everything else works without it.
 
 ## Never look at
 

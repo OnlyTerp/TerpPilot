@@ -85,7 +85,7 @@ def environment(keys: Iterable[str] = ()) -> dict[str, str]:
     """The user's, without the ways to their desktop and without keys. `keys`: names of variables that hold one."""
     keys = set(keys)
     env = {k: v for k, v in os.environ.items() if not NOT_THERE.fullmatch(k) and k not in keys}
-    env.update(TERPPILOT_HOME=str(AT / "own"), PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1")
+    env.update(TERPPILOT_HOME=str(AT / "own"), PYTHONDONTWRITEBYTECODE="1", PYTHONUNBUFFERED="1", **({"TERPPILOT_SHUT_IN": "1"} if layer.shut_in() else {}))
     return env
 
 
