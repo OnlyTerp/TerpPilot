@@ -25,10 +25,10 @@ def check(name, good, more=""):
 
 class Script:
     """Presses the control with this name, and gives up after that."""
-    long, name, press, steps = 10 ** 9, "script", None, ()
+    long, name, press, steps, first = 10 ** 9, "script", None, (), ""
     kill = drop = staticmethod(lambda *a: True)
     def ask(self, text, on_text=None, picture=None):
-        self.told = text; ids = re.findall(rf"\[(\d+)\] \w+ {re.escape(json.dumps(self.press)[:-1])}", text) if self.press else []; self.press = None
+        self.told = text; self.first = text if self.press or self.steps else self.first; self.last = text; ids = re.findall(rf"\[(\d+)\] \w+ {re.escape(json.dumps(self.press)[:-1])}", text) if self.press else []; self.press = None
         on_text("".join(json.dumps(s) + "\n" for s in (list(self.steps) or ([dict(do="click", id=int(ids[-1])), dict(do="look")] if ids else [dict(do="fail", say="I can't do that.")])))); self.steps = ()
 
 
@@ -72,6 +72,7 @@ def shield():
     print("     ", w.app, title, was, switches[:12]); on = next((r for r in w.rows.values() if r.get("selected") is True and r["role"] in ("Button", "CheckBox")), None)
     if on:
         r = run(w, f"turn off {on['label']}", on["label"]); time.sleep(3)
+        print("      it was shown:", [x for x in it.brain.first.splitlines() if on["label"] in x][:6], "row", {k: on.get(k) for k in ("id", "role", "label", "selected", "enabled", "at")}, "steps", it.steps[:4], "then", it.brain.last[-500:])
         check(f"{on['label']} off: not pressed, no question, and he is told", state() == was and not asked and str(r.get("say")).startswith("Your turn: only you can switch off"), (was, state(), r.get("say"), asked))
     else: print("LOOK  Windows shows no switch of it to other programs, so only keys and the picture are left:", [(r["role"], r["label"]) for r in w.rows.values()][:8])
     for step in (dict(do="key", keys="space"), dict(do="point", target="Real-time protection switch", at=[500, 500])):
