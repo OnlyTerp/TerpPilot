@@ -211,6 +211,7 @@ FIELDS: dict[str, Field] = {
     "pointer": Field(True, "bool", (), "Show where something is pressed"),
     "recorded": Field(True, "bool", (), "The bar can be seen in recordings and shared screens"),
     "pictures": Field(False, "bool", (), "Pictures of a window may go to the brain"),
+    "try_first": Field(True, "bool", (), "Try a terminal command on a copy of your files before asking"),
     "sounds": Field(True, "bool", (), "Small sounds, and the sound of a timer"),
     "history": Field(True, "bool", (), "Keep what was asked and what came of it"),
     "history_days": Field(30, "number", (0, 3650), "Days until it is deleted. 0: never"),

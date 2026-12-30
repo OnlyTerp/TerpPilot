@@ -50,6 +50,19 @@ def spawn(*args: str) -> subprocess.Popen:
 ROOT = re.compile(r"(?:^|[\s;&|(`/\\'\"$={])(?:sudo|sudoedit|pkexec|doas|run0|su)(?=$|[\s;&|)`'\"\\}])", re.I)
 
 
+def shell(command: str) -> list[str]:
+    """How a command line is started, for real and on a copy."""
+    bash = shutil.which("bash")
+    return [bash, "--noprofile", "--norc", "-c", command] if bash else ["/bin/sh", "-c", command]
+
+
+def surroundings() -> dict[str, str]:
+    """The environment it runs in: the user's own, without what is TerpPilot's, and set so that nothing waits for an answer."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TERPPILOT_") and k not in ("VIRTUAL_ENV", "PYTHONHOME", "PYTHONPATH")}
+    env.update(PAGER="cat", GIT_PAGER="cat", SYSTEMD_PAGER="", GIT_TERMINAL_PROMPT="0", TERM="dumb", DEBIAN_FRONTEND="noninteractive")
+    return env
+
+
 class Commands:
     """Runs one command line after the user agreed to it: in a group of its own, without a terminal, with an end."""
     def __init__(self, stopped: Callable[[], bool] = lambda: False):
@@ -77,11 +90,8 @@ class Commands:
         at = Path(cwd).expanduser() if cwd else Path.home()
         if not at.is_dir():
             raise Trouble("the folder for that command is not there")
-        env = {k: v for k, v in os.environ.items() if not k.startswith("TERPPILOT_") and k not in ("VIRTUAL_ENV", "PYTHONHOME", "PYTHONPATH")}
-        env.update(PAGER="cat", GIT_PAGER="cat", SYSTEMD_PAGER="", GIT_TERMINAL_PROMPT="0", TERM="dumb", DEBIAN_FRONTEND="noninteractive")
-        shell = shutil.which("bash")
         try:
-            p = subprocess.Popen([shell, "--noprofile", "--norc", "-c", c] if shell else ["/bin/sh", "-c", c], cwd=at, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+            p = subprocess.Popen(shell(c), cwd=at, env=surroundings(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         except OSError as e:
             raise Trouble(f"the command could not be started ({e.strerror})") from None
         got, seen, late = bytearray(), threading.Event(), time.monotonic() + limit

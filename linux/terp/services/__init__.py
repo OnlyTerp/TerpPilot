@@ -1,6 +1,7 @@
 """Sound, power, files, timers, memory, routines and what is private: everything a step can ask for that is no window."""
 from __future__ import annotations
 
+import threading
 from datetime import datetime
 from typing import Any, Callable
 
@@ -22,6 +23,7 @@ class LinuxServices:
 
     def __init__(self, store: Any = None, settings: Any = None, system: Any = None, practice: bool = False, closed: Any = None, clock: Any = None, bell: Any = None):
         from ..closed import Closed
+        from ..tryout import Trials
         from .history import History
         from .notes import Notes
         from .routines import Routines
@@ -40,6 +42,7 @@ class LinuxServices:
         self.closed = closed if closed is not None else Closed(self.store.at / "private.json")
         later = Later(self.store.at, run=lambda args: (1, "")) if practice else None
         self.timers = Timers(self.store, clock, later, bell or Bell(lambda: not practice and bool(self.settings.get("sounds", True))), back)
+        self.trials = Trials(back, lambda: self.stopped(), lambda: not practice and bool(self.settings.get("try_first", True)))
         self.notes, self.routines = Notes(self.store, back), Routines(self.store, back)
         self.history = History(self.store, lambda: self.settings.get("history_days", 30), lambda: bool(self.settings.get("history", True)), self.timers.clock.now)
         for part in (self.timers, self.notes, self.routines, self.history):
@@ -66,7 +69,8 @@ class LinuxServices:
         if act == "run":
             if self.practice:
                 raise Trouble("run is not available here")
-            return self.system.run(str(step.get("command") or ""))
+            command = str(step.get("command") or "")
+            return self.trials.run(command, lambda: self.system.run(command))
         if act == "timer":
             return self.timers.serve(step)
         if act == "remember":
@@ -139,8 +143,11 @@ class LinuxServices:
     def start(self, ring: Callable[[Any], None] | None = None) -> None:
         """This is the program that runs: from now on it rings, and calls `ring` in a thread with what is due."""
         self.timers.start(ring)
+        if not self.practice:
+            threading.Thread(target=self.trials.start, name="trials", daemon=True).start()
 
     def close(self) -> None:
+        self.trials.close()
         self.timers.close()
         if self._system is not None:
             self._system.close()

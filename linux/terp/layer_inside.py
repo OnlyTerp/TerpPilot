@@ -40,7 +40,7 @@ def ok(r: int, what: str) -> int:
 
 
 def mount(src: str, at: str, kind: str = "", flags: int = 0, data: str = "", must: bool = True) -> bool:
-    r = libc.mount(src.encode(), at.encode(), kind.encode() or None, ctypes.c_ulong(flags), data.encode() or None)
+    r = libc.mount(os.fsencode(src), os.fsencode(at), kind.encode() or None, ctypes.c_ulong(flags), os.fsencode(data) or None)
     if r < 0 and must:
         fail(f"mount {kind or 'bind'} on {at}: {errno.errorcode.get(ctypes.get_errno(), '?')}")
     return r == 0
@@ -157,7 +157,7 @@ def inside(job: dict, trial: bool) -> None:
     roots, keep = job["roots"], []
     all_ = mounted()
     for r in roots:                                                             # a disk that hangs below a root would be an empty folder in the copy
-        keep += [m for m in all_ if m.startswith(r.rstrip("/") + "/") and m not in roots and m not in keep]
+        keep += [m for m in all_ if m.startswith(r.rstrip("/") + "/") and m not in keep]
     aside = {}
     for n, m in enumerate(keep):
         at = f"{hold}/aside{n}"
@@ -170,9 +170,14 @@ def inside(job: dict, trial: bool) -> None:
     # everything is read-only first, whatever hangs anywhere, but for the folder with the layers
     mount(job["at"], job["at"], flags=BIND)
     attr(b"/", 0x8000, 1, 0)
-    attr(job["at"].encode(), 0, 0, 1)
-    for r, (upper, work) in zip(roots, job["layers"]):
-        mount("overlay", r, "overlay", NOSUID | NODEV, f"lowerdir={opt(r)},upperdir={opt(upper)},workdir={opt(work)},userxattr")
+    attr(os.fsencode(job["at"]), 0, 0, 1)
+    bare = []                                                                   # a disk that cannot be copied this way, such as many a USB stick, is there to be read
+    for n, (r, (upper, work)) in enumerate(zip(roots, job["layers"])):
+        lost = n and r not in aside and any(r.startswith(x.rstrip("/") + "/") for x in roots)       # it hangs in another one, and could not be put aside
+        if not lost and mount("overlay", r, "overlay", NOSUID | NODEV, f"lowerdir={opt(aside.get(r, r))},upperdir={opt(upper)},workdir={opt(work)},userxattr", must=not n):
+            aside.pop(r, None)
+        else:
+            bare.append(r)
     for m, at in aside.items():
         mount(at, m, flags=BIND, must=False)
     if trial:
@@ -221,7 +226,7 @@ def inside(job: dict, trial: bool) -> None:
             os.execve(job["args"][0], job["args"], job["env"])
         finally:
             os._exit(127)
-    os.write(TELL, b'{"up": true}\n')
+    os.write(TELL, json.dumps({"up": True, "bare": bare}).encode() + b"\n")
     wake, tell = os.pipe()
     os.set_blocking(tell, False)
     signal.set_wakeup_fd(tell, warn_on_full_buffer=False)

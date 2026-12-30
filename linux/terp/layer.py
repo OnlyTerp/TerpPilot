@@ -12,6 +12,7 @@ The kernel does it, with namespaces and overlayfs, and without any rights that t
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
@@ -27,7 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
 
-from .core import Halt, Trouble, Unsure
+from .core import Halt, Trouble, Unsure, folder        # noqa: F401  (Unsure is for keep)
+from .services.commands import shell
 
 INSIDE = Path(__file__).with_name("layer_inside.py")
 SECONDS, ROOM = 10, 2 << 30             # what a trial may take: longer, or more on the disk, and it is given up
@@ -66,40 +68,132 @@ def home() -> str:
     return os.path.realpath(Path.home())
 
 
-def _disks() -> list[str]:
-    """USB sticks and other disks that the user can write on."""
+def _disks(below: str = "") -> list[str]:
+    """USB sticks and other disks that the user can write on. `below`: also those that hang somewhere in this folder."""
     out = []
     with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as f:
         for line in f:
             part = line.split(" ")
             at = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), part[4])
-            if re.match(r"/(?:run/media|media|mnt)/", at) and "rw" in part[5].split(",") and os.access(at, os.W_OK):
+            kind = part[part.index("-") + 1]
+            mine = below and at.startswith(below + "/") and not re.match(r"fuse|nfs|cifs|smb|autofs|overlay|tmpfs|9p", kind)
+            if (mine or re.match(r"/(?:run/media|media|mnt)/", at)) and "rw" in part[5].split(",") and os.path.isdir(at) and os.access(at, os.W_OK):
                 out.append(at)
     return [a for a in dict.fromkeys(out) if not any(a.startswith(b + "/") for b in out)]
+
+
+def _led_out(top: str) -> list[str]:
+    """Where links in the home folder lead: many people have their Documents or Videos on another disk that way."""
+    out = []
+    try:
+        with os.scandir(top) as all_:
+            for e in all_:
+                if e.is_symlink() and e.is_dir():
+                    to = os.path.realpath(e.path)
+                    if not (to + "/").startswith(top + "/") and not (top + "/").startswith(to.rstrip("/") + "/") and os.access(to, os.W_OK) and not any((to + "/").startswith(x + "/") for x in (*EMPTY, "/run", "/proc", "/sys", "/dev")):
+                        out.append(to)
+    except OSError:
+        pass
+    return out
+
+
+def covered() -> list[str]:
+    """The folders that a copy has, unless it is told otherwise: the home folder first, and nothing twice."""
+    out = [home()]
+    for d in sorted([*_disks(out[0]), *_led_out(out[0])], key=len):
+        if d not in out and not any((d + "/").startswith(o + "/") for o in out[1:]) and (not (d + "/").startswith(out[0] + "/") or os.path.ismount(d)):
+            out.append(d)
+    return out
+
+
+# ---- what a crash leaves behind ----
+
+def claim(at: str | Path) -> int:
+    """Holds a folder for as long as this process lives, so that nobody sweeps it away. Gives what to close at the end."""
+    f = os.open(at, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        pass                            # a file system without locks
+    return f
+
+
+def sweep(where: str | Path = "", prefix: str = "") -> int:
+    """Takes away folders of ours that nobody holds any more. Without `where`: the copies themselves. Gives how many."""
+    n = 0
+    for d in [str(where)] if where else ["/var/tmp", "/tmp"]:
+        try:
+            names = [x for x in os.listdir(d) if x.startswith(prefix or f"terppilot-{os.getuid()}-")]
+        except OSError:
+            continue
+        for name in names:
+            at = os.path.join(d, name)
+            try:
+                s = os.lstat(at)
+                if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid() or time.time() - s.st_ctime < 5:      # one that is being made right now
+                    continue
+                f = os.open(at, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            except OSError:
+                continue
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                wipe(at)
+                n += not os.path.lexists(at)
+            except OSError:
+                pass                    # somebody works in it, or nobody can tell
+            finally:
+                os.close(f)
+    return n
+
+
+def wipe(at: str | Path) -> None:
+    """Deletes a folder of ours, whatever rights the things in it have."""
+    def again(fn, path, _):
+        try:
+            os.chmod(os.path.dirname(path), 0o700)
+            if os.path.isdir(path) and not os.path.islink(path):
+                os.chmod(path, 0o700)
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                os.unlink(path)
+        except OSError:
+            pass
+    shutil.rmtree(at, onerror=again)
 
 
 def why_not() -> str:
     """Asked of the kernel itself, once: what a distribution allows is written down nowhere that all of them share."""
     global _why
     if _why is None:
-        with tempfile.TemporaryDirectory(prefix="terppilot-", dir=home()) as d:
-            open(f"{d}/a", "w").close()
-            try:
-                with Layer([d]) as lay:
-                    got = lay.run("rm a && : > b", cwd=d, limit=5)
-                    fine = got.whole and {(c.kind, os.path.basename(c.path)) for c in lay.changes()} == {("gone", "a"), ("new", "b")}
-                    _why = "" if fine else "a copy of your files does not work right here"
-            except Trouble as e:
-                _why = str(e)
-            except OSError as e:
-                _why = f"there is no room for a copy ({e.strerror})"
+        own = str(folder("cache"))
+        d = ""
+        try:
+            d = tempfile.mkdtemp(prefix=".terppilot-", dir=own if own.startswith(home() + "/") else home())
+            os.mkdir(f"{d}/c")
+            for n in ("a", "c/x"):
+                open(f"{d}/{n}", "w").close()
+            with Layer([d]) as lay:                 # a folder that is deleted and made again is what needs the most of the file system
+                got = lay.run("rm a && : > b && rm -r c && mkdir c && : > c/y", cwd=d, limit=5)
+                fine = got.whole and {(c.kind, os.path.relpath(c.path, os.path.realpath(d))) for c in lay.changes()} == {("gone", "a"), ("new", "b"), ("gone", "c/x"), ("new", "c/y")}
+                _why = "" if fine else "a copy of your files does not work right here"
+        except Trouble as e:
+            _why = str(e)
+        except OSError as e:
+            _why = f"there is no room for a copy ({e.strerror})"
+        finally:
+            if d:
+                shutil.rmtree(d, ignore_errors=True)
     return _why
 
 
 class Layer:
     def __init__(self, roots: Iterable[str | Path] | None = None):
-        self.roots = [os.path.realpath(r) for r in roots] if roots is not None else [home(), *_disks()]
+        self.roots = [os.path.realpath(r) for r in roots] if roots is not None else covered()
+        if any((self.roots[0] + "/").startswith(e + "/") for e in (*EMPTY, "/run", "/dev")):
+            raise Trouble("your files are in a folder for scratch files")
         self.at = Path(tempfile.mkdtemp(prefix=f"terppilot-{os.getuid()}-", dir=self._where()))
+        self.lock = claim(self.at)
+        self.bare: tuple[str, ...] = ()             # of the roots, those that could not be copied after all. They can only be read
         self.layers = []
         for n, _ in enumerate(self.roots):
             pair = [str(self.at / f"{n}{x}") for x in ("up", "work")]
@@ -146,6 +240,7 @@ class Layer:
         while not first.endswith(b"\n") and select.select([tell], [], [], 10)[0] and (c := os.read(tell, 1)):
             first += c
         said = json.loads(first) if first.endswith(b"\n") else {"why": "it did not answer"}
+        self.bare = tuple(said.get("bare", ()))
         if not said.get("up"):
             self._end()
             os.close(tell)
@@ -166,8 +261,7 @@ class Layer:
 
     def run(self, command: str, cwd: str | Path | None = None, env: dict[str, str] | None = None, limit: float = SECONDS, room: int = ROOM, stopped: Callable[[], bool] = lambda: False) -> Tried:
         """Tries it. Raises Trouble if there is no copy to try it on, and Halt."""
-        shell = shutil.which("bash")
-        args = [shell, "--noprofile", "--norc", "-c", command] if shell else ["/bin/sh", "-c", command]
+        args = shell(command)
         free = shutil.disk_usage(self.at).free
         room = min(room, free // 3)
         t = time.monotonic()
@@ -209,13 +303,20 @@ class Layer:
 
     # ---- what is different ----
 
-    def changes(self) -> list[Change]:
+    def changes(self, stopped: Callable[[], bool] = lambda: False) -> list[Change]:
+        """Raises Halt if `stopped` says so: with very many files, looking takes longer than the command did."""
+        self.stopped = stopped
         out: list[Change] = []
         for root, (up, _) in zip(self.roots, self.layers):
             self._walk(root, up, out)
         return sorted(self._moves(out), key=lambda c: c.path)
 
+    def _on(self) -> None:
+        if self.stopped():
+            raise Halt()
+
     def _walk(self, real: str, up: str, out: list[Change]) -> None:
+        self._on()
         with os.scandir(up) as all_:
             for e in all_:
                 at, now = os.path.join(real, e.name), e.stat(follow_symlinks=False)
@@ -258,8 +359,7 @@ class Layer:
         except OSError:
             return False
 
-    @staticmethod
-    def _same(a: str, x: os.stat_result, b: str, y: os.stat_result) -> bool:
+    def _same(self, a: str, x: os.stat_result, b: str, y: os.stat_result) -> bool:
         if stat.S_IFMT(x.st_mode) != stat.S_IFMT(y.st_mode):
             return False
         if stat.S_ISLNK(x.st_mode):
@@ -274,12 +374,14 @@ class Layer:
             while (c := f.read(1 << 20)) == g.read(1 << 20):
                 if not c:
                     return True
+                self._on()
         return False
 
     def _lost(self, at: str, old: os.stat_result, out: list[Change]) -> None:
         if not stat.S_ISDIR(old.st_mode):
             out.append(Change("gone", at, size=old.st_size))
             return
+        self._on()
         out.append(Change("gone", at, folder=True))
         with os.scandir(at) as all_:
             for e in all_:
@@ -322,13 +424,7 @@ class Layer:
                     os.chmod(d, 0o700)
                 except OSError:
                     pass
-
-        def again(fn, path, _):
-            try:
-                os.chmod(os.path.dirname(path), 0o700)
-                if not os.path.islink(path):
-                    os.chmod(path, 0o700)
-                fn(path)
-            except OSError:
-                pass
-        shutil.rmtree(self.at, onerror=again)
+        wipe(self.at)
+        if self.lock >= 0:
+            os.close(self.lock)
+            self.lock = -1
