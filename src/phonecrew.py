@@ -48,15 +48,21 @@ def place(value):
     return words.shown(re.split(r'[\\/]', str(value or '').rstrip('\\/'))[-1])[:120]
 
 
+def project(row, job):
+    if job.get('place') or row.get('place'):
+        return job.get('place') or place(row['place'])
+    extra = str(row.get('extra') or '')
+    return place(extra) if row.get('app') != 'grok' and re.match(r'^(?:[A-Za-z]:)?[\\/]', extra) else ''
+
+
 def details(row, job, state):
-    project = job.get('place') or place(row.get('place') or row.get('extra'))
     at = when(job.get('at')) or when(row.get('updated'))
     if state == 'working' and job.get('began'):
         at = when(job['began']) or at
     note = NOTES.get(job.get('state'), '')
     if state == 'failed' and not note:
         note = 'The app reported a system error.' if row.get('status') == 'systemError' else NOTES['failed']
-    return dict(place=project, since=int(at), note=note)
+    return dict(place=project(row, job), since=int(at), note=note)
 
 
 def fingerprint(*parts):
@@ -307,7 +313,7 @@ class Board:
 
         fresh = current()
         where = dict(name=destination(row, job), app=self.desk.agent_names[app],
-                     place=self.desk.agent_words(job.get('place') or place(row.get('place') or row.get('extra'))))
+                     place=self.desk.agent_words(project(row, job)))
         if action == 'read':
             if row['state'] != NEEDS_YOU and job.get('state') != 'question':
                 raise No(409, CHANGED)

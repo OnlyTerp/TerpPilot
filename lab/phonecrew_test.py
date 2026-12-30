@@ -128,6 +128,14 @@ class Android(unittest.TestCase):
         self.assertIn('system error', board[2]['note'])
         self.assertEqual(self.post('read', of=board[1]['of'])['place'], 'Storefront')
 
+    def test_free_form_metadata_is_not_a_project(self):
+        self.crew.rows[0].update(extra='My private note')
+        row = self.row('Checkout')
+        self.assertFalse(row['place'])
+        self.assertFalse(self.post('read', of=row['of'])['place'])
+        self.crew.rows[0].update(extra='/src/Storefront')
+        self.assertEqual(self.row('Checkout')['place'], 'Storefront')
+
     def test_background_count_does_not_open_questions_or_change_a_card(self):
         card = self.draft()
         read = self.crew.said_in

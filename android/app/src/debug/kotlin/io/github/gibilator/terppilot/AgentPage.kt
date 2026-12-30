@@ -134,9 +134,9 @@ internal class AgentPage(
         button("On this phone") { local() }
     }
 
-    private fun run(work: suspend () -> Unit) {
+    private fun run(start: CoroutineStart = CoroutineStart.DEFAULT, work: suspend () -> Unit) {
         task?.cancel()
-        task = scope.launch {
+        task = scope.launch(start = start) {
             try { work() }
             catch (e: CancellationException) { throw e }
             catch (e: PcError) {
@@ -195,9 +195,15 @@ internal class AgentPage(
     }
 
     private fun home(message: String = "", next: Boolean = false) {
-        clear("list"); label("Checking your agents…", 21, quiet)
+        if (current != "list" || body.childCount == 0 || lastBoard.isNotEmpty()) {
+            clear("list"); label("Checking your agents…", 21, quiet)
+        }
         if (!front) return
-        run {
+        // On the first focus callback the pinned request is usually complete. Build the
+        // rows now, without queuing an extra main-thread dispatch or another placeholder.
+        val first = connection != null
+        if (first) android.util.Log.i("PhoneStart", "Focus ${SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms since process start")
+        run(if (first) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT) {
             var advance = next
             while (front) {
                 val result = fetch("list")
@@ -227,10 +233,15 @@ internal class AgentPage(
                     }
                     val options = pairOfButtons()
                     fun option(text: String, action: () -> Unit) {
-                        button(text, row = options, action = action).apply {
-                            background = host.getDrawable(android.R.drawable.list_selector_background)
-                            stateListAnimator = null; elevation = 0f; textSize = 15f; setTextColor(quiet)
+                        val link = TextView(host).apply {
+                            this.text = text; textSize = 15f; setTextColor(quiet)
+                            gravity = android.view.Gravity.CENTER; minimumHeight = dp(56)
+                            isFocusable = true; filterTouchesWhenObscured = true
+                            setBackgroundResource(android.R.drawable.list_selector_background)
+                            setOnClickListener { if (front && isShown) action() }
                         }
+                        if (large) options.addView(link, -1, -2)
+                        else options.addView(link, LinearLayout.LayoutParams(0, -2, 1f))
                     }
                     option("Connection settings") { settings() }
                     option("On this phone") { local() }

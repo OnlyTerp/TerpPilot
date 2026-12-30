@@ -1,9 +1,12 @@
 """On an empty emulator only. Run the real TLS listener with a synthetic agent roster."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
+import zipfile
 import time
 import xml.etree.ElementTree as ET
 
@@ -75,7 +78,32 @@ def draft(prefix):
     ui('Send reply', shot=prefix + '-review')
 
 
+def speech_fixture():
+    """Build a permissionless speech stand-in outside of the app, never into either APK."""
+    sdk = Path(os.environ['ANDROID_HOME'])
+    platform = sdk / 'platforms/android-36/android.jar'
+    tools = max((p for p in (sdk / 'build-tools').iterdir() if re.fullmatch(r'\d+\.\d+\.\d+', p.name)),
+                key=lambda p: tuple(map(int, p.name.split('.'))))
+    source = ANDROID / 'lab/speech'
+    with tempfile.TemporaryDirectory() as work:
+        def run(*args):
+            subprocess.run(args, cwd=work, check=True, timeout=30)
+        run('javac', '--release', '11', '-classpath', platform, '-d', '.', source / 'Words.java')
+        run(tools / 'd8', '--lib', platform, '--min-api', '30', 'test/crew/speech/Words.class')
+        run(tools / 'aapt2', 'link', '--manifest', source / 'AndroidManifest.xml', '-I', platform, '-o', 'words.apk')
+        apk = Path(work) / 'words.apk'
+        with zipfile.ZipFile(apk, 'a', zipfile.ZIP_DEFLATED) as bundle:
+            bundle.write(Path(work) / 'classes.dex', 'classes.dex')
+        run('keytool', '-genkeypair', '-keyalg', 'RSA', '-keystore', 'test.jks', '-storepass', 'android',
+            '-keypass', 'android', '-dname', 'CN=Test', '-alias', 'test')
+        run(tools / 'apksigner', 'sign', '--ks', 'test.jks', '--ks-pass', 'pass:android', apk)
+        adb('install', '-r', apk)
+
+
 def walk():
+    if shell('getprop', 'ro.kernel.qemu').strip() != '1':
+        raise RuntimeError('Use an empty Android emulator')
+    speech_fixture()
     adb('install', next((ANDROID / 'app/build/outputs/apk/debug').glob('*.apk')))
     shell('wm', 'size', '800x1800'); shell('wm', 'density', '300')
     shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '0')
@@ -96,7 +124,8 @@ def walk():
     assert 'Which color' in board and 'system error' in board and 'Stop this agent' not in board
     shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1')
     shell('settings', 'put', 'system', 'font_scale', '1.5'); start()
-    ui('Checkout', True, '04-large-light'); ui('Your answer', shot='04-large-question')
+    ui('Checkout', True, '04-large-light'); ui('Your answer')
+    ui('Dictate answer', shot='04-large-question')
     shell('settings', 'put', 'system', 'font_scale', '1')
     shell('cmd', 'uimode', 'night', 'yes'); start()
     ui('Checkout', shot='05-home-dark')
@@ -111,7 +140,22 @@ def walk():
     assert not re.search(r'Stop (this agent|all)', work)
     ui('Stop this agent', True, '05-working-agent')
     ui('Cancel', True, '05-stop-one'); assert not TEAM.effects
-    ui('Ship', True); ui('Waiting for you at the PC', shot='06-permission'); ui('Back to agents', True)
+    ui('Ship', True); permission = ui('Waiting for you at the PC', shot='06-permission')
+    assert 'Dictate answer' not in permission and 'EditText' not in permission
+    ui('Back to agents', True)
+    ui('Checkout', True); ui('Dictate answer', True); ui('Return test words', True)
+    ui('Use green', shot='06-dictated')
+    assert not TEAM.effects
+    shell('input', 'keyevent', 'BACK')
+    ui('Review reply', True); ui('Cancel', True, '06-voice-review')
+    assert not TEAM.effects
+    ui('Checkout', True); ui('Dictate answer', True); ui('Return test words')
+    original = TEAM.question
+    TEAM.question = 'Which color for a different button?'
+    ui('Return test words', True); ui('That question changed', shot='06-voice-void')
+    assert not TEAM.effects
+    TEAM.question = original
+    ui('Check again', True)
     draft('07'); TEAM.rows[0].update(state='working', status='working', updated=now - 120)
     ui('That changed', shot='08-PC-answered'); assert not TEAM.effects
     TEAM.rows[0].update(state='needs_you', status='idle', updated=now - 60)
