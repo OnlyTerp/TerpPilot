@@ -77,7 +77,8 @@ internal object ReflexWorldTime {
     private val initials = Regex("""(?<!\S)(?:[a-z]\.){1,2}[a-z]\.?$""")
     private val question = Regex(
         "(?:(?:tell me )?what time is it|(?:tell me|do you know) what time it is|(?:(?:what's|what is|tell me|give me|show me) the )?(?:local |current )?time)" +
-            "(?: right now| now)? in (.+?)(?: right now| now)?|(.+?) time(?: right now| now)?"
+            "(?: right now| now)? in (.+?)(?: right now| now)?|" +
+            "(?:(?:what's|what is) )?(.+?)(?:'s)? (?:local |current )?time(?: right now| now)?"
     )
 
     private val dateQuestion = Regex(
