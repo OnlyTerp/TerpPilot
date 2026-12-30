@@ -40,6 +40,12 @@ def request(goal):
     if not goal.isprintable() or termflow.private(goal):
         return None
     words = re.sub(r'^' + bugmate.LEAD, '', goal.strip().rstrip(' .?!'), flags=re.I)
+    # An explicit report to the requester isn't permission to notify someone else.
+    order = re.sub(r'(?i) and (?:tell me|let me know) (?:if|whether) it (?:passed|passes)(?:,? (?:please|thanks))?$', '', words)
+    if task := re.fullmatch(r"(?i)(?:run|execute) (?:the )?(?:project(?:['’]s)? )?(?:(build|lint|test) )?task"
+                            r"(?: (?:for|on|in) this project)?", order):
+        if not NO.search(order):
+            return 'task', (task[1] or '').lower()
     names = list(dict.fromkeys(FILE.findall(words)))
     text = ' '.join(LIMIT.sub('', FILE.sub('@', words)).strip(' .,').split())
     if NO.search(text) or '@' in words or re.search(r'\.\.[/\\]|[/\\]{2}|:\\', words):
@@ -49,8 +55,6 @@ def request(goal):
         return 'folder', ''
     if READ.fullmatch(text) or re.fullmatch(r'(?i)(?:read|show me) (?:the |my )?unsaved text(?: aloud)?', text):
         return 'read', name
-    if task := re.fullmatch(r'(?i)(?:run|execute) (?:the )?(?:(build|lint|test) )?task', text):
-        return 'task', (task[1] or '').lower()
     if found := SEARCH.fullmatch(text):
         if re.search(r'(?i)\b(?:project|repo|codebase|code|function|variable|class|symbol|definition|defined|used)\b', text):
             return 'search', found[1]

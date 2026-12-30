@@ -591,6 +591,19 @@ class Repair(unittest.TestCase):
             self.assertEqual('fail', self.ask('Read this file')['status'])
         self.assertFalse(self.cards)
 
+    def test_editor_task_with_report_still_needs_permission(self):
+        self.w.rows = {}
+        self.w.app = 'Cursor.exe'
+        (self.root / 'pyproject.toml').write_text('[tool.pytest.ini_options]\n')
+        editor = Fake(path=str(self.path), dirty=False, guard=self.actor.check)
+        with patch('codewindow.Editor', return_value=editor), patch.object(frontterm, 'program', return_value=[sys.executable]):
+            self.ask("Don't run the test task and tell me if it passed")
+            self.ask('Run the test task and tell the team if it passed')
+            self.assertFalse(self.cards)
+            self.assertEqual('declined', self.ask('Run the test task for this project and tell me whether it passes')['status'])
+            self.assertEqual(len(self.cards), 1)
+            self.assertIn('pytest', str(self.cards))
+
     def test_editor_task_needs_exact_saved_project_and_one_approval(self):
         self.w.rows = {}
         self.w.app = 'VSCodium.exe'
