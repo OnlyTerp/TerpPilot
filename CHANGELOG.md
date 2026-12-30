@@ -20,6 +20,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - TerpPilot asks before pressing “Use my location”. When you ask for places “near me”, it asks once per site until you close TerpPilot. Your browser may still ask separately.
 - **Menus in VLC.** TerpPilot can open menus even when the app reads out a shortcut with each name. Try this: "Open Tools, then Preferences."
 - In Windows Settings you can go straight to a page without saying “settings” again. Try this: "Take me to installed apps."
+- Paint and VLC can bring up the file picker without searching through menus. Try this in Paint: "Open a photo."
 
 ### Known gaps
 
