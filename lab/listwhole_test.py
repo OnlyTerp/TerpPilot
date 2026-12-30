@@ -4,10 +4,11 @@
     python lab/aside.py lab/listwhole_test.py writer    500 made lists in LibreOffice Writer itself
     python lab/aside.py lab/listwhole_test.py boxes     500 made lists in Notepad and in a web editor
 """
-from here import LAB, ROOT, SCRATCH
+from here import LAB, ROOT
 import contextlib, os, random, subprocess, sys, tempfile, time, types
 from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
+if sys.platform != "win32": import native; native.k.GetUserDefaultUILanguage = lambda: 0x409          # for lab/elsewhere.py: the language of Windows
 import office, pc, points, undo
 good, WHAT = [], set(sys.argv[1:]) or {"plain", "writer", "boxes"}
 WORDS = "milk eggs bread butter rice tea salt soup jam honey flour Öl Äpfel 苹果 oat-milk".split()
