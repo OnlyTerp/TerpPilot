@@ -1358,7 +1358,7 @@ def tell(u, plan):
         tool=lambda: f"a {c} {s['style']} " + ("that every player has from the start" if s["from"] == "start" else f"that the player gets {when}") + f", with a pause of {s['wait']} seconds between two uses" + (f". A hit takes {s['damage']} health from an enemy" if s["damage"] else "") + (", with a shining trail behind the swing" if s["trail"] else "") + (f". It is used up after {many(s['uses'], 'use')}" if s["uses"] else ""),
         boost=lambda: (dict(none="", pad=f"{look}pad: ", ring=f"{look}ring on the ground: ", water="water to wade through: ", mud="mud to wade through: ", hidden="an invisible area on the ground: ")[s["style"]] or f"{when}: ") + dict(speed=f"the player walks at speed {s['to']} instead of 16", jump=f"the player jumps {s['to']} studs high instead of 7", gravity=f"the player has {s['to']} percent of the usual gravity", heal=f"the player gets {s['to']} health back", size=f"the player is {s['to']} percent of his size")[s["what"]]
             + ("" if s["what"] == "heal" else " while he is in it" if s["inside"] else f" for {s['seconds']} seconds" if s["seconds"] else " until he dies") + (", and the seconds left are on his screen" if s["shows"] else "") + (f". Also {when}" if source and s["style"] != "none" else ""),
-        npc=lambda: f"a {big}friendly figure in {s['shirt']} clothes named {s['label'] or u.name}. " + ("He speaks when a player comes close" if s["talks"] == "near" else "A player talks to him with a key") + ": " + " / ".join(f'"{x}"' for x in s["says"]) + (" ({name} becomes the player's name)" if any("{name}" in x for x in s["says"]) else "") + (". He waves with his arm when a player comes close" if s["waves"] else "") + (". He walks about around his place" if s["wanders"] else "")
+        npc=lambda: f"a {big}friendly figure in {s['shirt']} clothes named {s['label'] or u.name}. " + ("He speaks when a player comes close" if s["talks"] == "near" else "A player talks to him with a key") + ": " + " / ".join(f'"{x}"' for x in s["says"]) + (" ({name} becomes the player's name)" if any("{name}" in x for x in s["says"]) else "") + (". He turns to a player who comes close and looks at him" if (s["talks"] == "near" or s["waves"]) and not s["wanders"] else "") + (". He waves with his arm when a player comes close" if s["waves"] else "") + (". He walks about around his place" if s["wanders"] else "")
             + (". A shining ! is above his head until the player has talked to him" if s["mark"] else "") + (f". He wants {s['amount']} {s['needs']}" + (" and takes them" if s["takes"] else "") + f", then says \"{s['thanks']}\"" if s["needs"] else "") + (f". He also speaks {when}" if source else ""),
         enemy=lambda: f"{s['count']} {big}{(c + ' ') if 'color' in u.given else ''}{s['style']}{'s' if s['count'] > 1 else ''} with {s['health']} health" + (" and a health bar" if s["bar"] else "") + dict(chase=f" that run after players within {s['sees']} studs at speed {s['speed']}", patrol=f" that walk to and fro at speed {s['speed']}", still=" that stand still")[s["moves"]] + (f" and hit for {s['damage']}, with a pause of {s['wait']} seconds after each attack" if s["damage"] else "")
             + (f". It glows red {s['warns']} seconds before it hits" if s["warns"] else "") + (". Below half its health it turns red and gets faster" if s["rage"] else "") + (". It fades in and out" if s["fades"] else "") + (f". Beating one gives {s['worth']} {s['drops']}" if s["drops"] else "") + (f". A beaten one is back after {s['back']} seconds" if s["back"] else "") + (f". They come {when}, and the beaten ones come again each time" if s["begins"] == "signal" else ""),
@@ -1819,6 +1819,8 @@ def npc(u, plan, way):
     s, n = u.set, u.name
     hello = [f"use {n}"] if s["talks"] == "use" else ["leave", "wait 0.5", f"go near {n} 5"]
     out = []
+    if (s["talks"] == "near" or s["waves"]) and not s["wanders"]:
+        out.append(["leave", "wait 0.5", f"go near {n} 5", "wait 0.6", f"{n}.turn changes"])
     lines = [x for x in s["says"] if spoken(x)]
     out.append([x for line in lines for x in (*hello, f'{n}.text contains "{spoken(line)}"')])
     if any("{name}" in x for x in s["says"]):
@@ -2491,7 +2493,7 @@ def unseen(plan):
 
 THINGS = [("door|gate", "door"), ("shop|store|vending machine", "shop button npc"), ("shopkeeper|npc|villager|guide|wizard|merchant|blacksmith", "npc"), ("enem(?:y|ies)|zombies?|monsters?|boss|slimes?|ghosts?|guards?|spiders?", "enemy"), ("checkpoints?", "checkpoint"), ("coins?|gems?|crystals?", "pickup display machine quest shop button chest"),
           ("lava", "hazard"), ("pets?", "pet"), ("cars?|karts?|trucks?", "vehicle"), ("elevator", "mover"), ("teleporters?|portals?", "teleporter"), ("trampolines?|jump ?pads?", "bouncer"), ("leaderboard|scoreboard", "leaderboard"), ("obby|parkour|platforms?", "platforms mover"), ("sword|axe|wand", "tool"),
-          ("chests?", "chest"), ("bridge", "platforms prop"), ("potions?|elixir", "pickup shop tool chest button"), ("waterfall|cave|tower|windmill|campfire|ladder|fence|statue|fountain|bench|trees?|mushrooms?|walls?|ramps?|slides?", "button bouncer pickup"), ("roof|house", ""), ("fish", ""), ("(?:rotating|spinning|turning) platforms?", ""), ("pickaxe|drill|conveyor(?: belt)?", "tool machine"), ("gap|pit|cliff", "platforms"), ("signs?|board", "sign leaderboard")]
+          ("chests?", "chest"), ("bridge", "platforms prop"), ("potions?|elixir", "pickup shop tool chest button"), ("waterfall|cave|tower|windmill|campfire|ladder|fence|statue|fountain|bench|trees?|mushrooms?|walls?|ramps?|slides?", "button bouncer pickup"), ("roof|house", ""), ("fish", ""), ("tag|tagged|tagging", ""), ("(?:rotating|spinning|turning) platforms?", ""), ("pickaxe|drill|conveyor(?: belt)?", "tool machine"), ("gap|pit|cliff", "platforms"), ("signs?|board", "sign leaderboard")]
 
 
 def absent(plan):
@@ -2552,9 +2554,12 @@ def planned(ask, text, outline="", game=False):
         if p.uses and p.code:                   # models like to order code for what a block does already
             there = proven(ask, p, [q for q, _ in p.code], strict=not p.game)
             p = replace(p, code=tuple(x for x in p.code if x[0] not in there))
+        rest = []
         if p.game:                              # code beside a whole game breaks more than it brings: he hears what is not in it
+            rest = [(q, "no block that is chosen does it") for q, _ in p.code]
             p = replace(p, code=())
         gone = compared(ask, p)
+        gone += [x for x in rest if not any(x[0] in q or q in x[0] for q, _ in gone)]
         return p, gone + [x for x in holes(p) + absent(p) if not any(x[0] in q for q, _ in gone)]
     plan, gone = gaps(plan)
     if gone:

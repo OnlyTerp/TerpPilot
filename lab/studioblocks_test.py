@@ -189,6 +189,15 @@ class Words(unittest.TestCase):
         self.assertEqual(plan([B("door", "Gate", sound="creak")], say="a door").uses[0]["sound"], "none")      # he did not ask for one
         self.assertFalse(b.limits(plan([B("door", "Gate", sound="boom")])))
 
+    def test_what_a_game_left_out_is_told(self):
+        """A tag game without tagging was once called done: the model had ordered code for it, and nobody said that it was dropped."""
+        answer = json.dumps(dict(name="Hunt", blocks=[B("pickup", "Coin"), B("quest", "Goal", counts="Coins", target=3)], links=[], code=[["the last runner wins", "count who is alive"]], cannot=[]))
+        def ask(q):
+            return "1. NO" if "Is this fulfilled by a line" in q else "PLAY he collects.\nOK" if "First write PLAY" in q else answer
+        made, _ = b.planned(ask, "Make a game where players collect coins and the last runner wins", game=True)
+        self.assertEqual(made.code, ())
+        self.assertIn("the last runner wins", made.left)
+
     def test_the_scripts_are_his(self):
         for c in CASES:
             p, _ = b.laid(plan(c["blocks"], c.get("links", ())))
