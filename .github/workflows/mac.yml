@@ -1,7 +1,7 @@
 name: mac
 on:
   push:
-    branches: [try-mac, main, omp/next-macnext]
+    branches: [try-mac, main, omp/next-macnext, omp/tip-next2]
     paths: ['mac/**', .github/workflows/mac.yml, LICENSE, NOTICE]
   pull_request:
     paths: ['mac/**', '.github/workflows/mac.yml', LICENSE, NOTICE]
@@ -28,10 +28,10 @@ jobs:
       - name: Focused Mac regressions
         run: swift test --skip-build --no-parallel --filter 'politeLater|thePlannerIsNotTooLong|inAGame|countAtTheEndRunsLocallyAfterTheAppOpens|nothingChanged|/stay\(|aStaleApprovalRequiresANewQuestionBeforeTheRadioPress|onlyAFreshStableRadioApprovalCanPress|anAttemptedRadioPressIsSpentEvenIfAccessibilityThrows|shortCommands|DoctorsReport|MacNext|ACommandThatFailed'
       - name: Replay the frozen Mac comparison
-        if: github.event_name == 'push' && github.ref == 'refs/heads/omp/next-macnext'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/omp/next-macnext' || github.ref == 'refs/heads/omp/tip-next2')
         run: python3 Support/replay_test.py
       - uses: actions/upload-artifact@v5
-        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/omp/next-macnext'
+        if: always() && github.event_name == 'push' && (github.ref == 'refs/heads/omp/next-macnext' || github.ref == 'refs/heads/omp/tip-next2')
         with:
           name: Mac-replay-${{ github.sha }}
           path: ${{ runner.temp }}/score
@@ -57,7 +57,7 @@ jobs:
       - name: What build.sh does with a certificate, with stand-ins for Apple
         run: ./Support/build_test.sh
       - name: Verify the disk image and record its source
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/try-mac' || github.ref == 'refs/heads/omp/next-macnext')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/try-mac' || github.ref == 'refs/heads/omp/next-macnext' || github.ref == 'refs/heads/omp/tip-next2')
         shell: bash
         run: |
           set -euo pipefail
@@ -79,7 +79,7 @@ jobs:
           git rev-parse HEAD:mac >> build/REVISION
           (cd build && shasum -a 256 TerpPilot.dmg REVISION > SHA256SUMS.txt)
       - name: Retain the tested image for release review
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/try-mac' || github.ref == 'refs/heads/omp/next-macnext')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/try-mac' || github.ref == 'refs/heads/omp/next-macnext' || github.ref == 'refs/heads/omp/tip-next2')
         uses: actions/upload-artifact@v5
         with:
           name: TerpPilot-Mac-${{ github.sha }}-${{ github.run_attempt }}
