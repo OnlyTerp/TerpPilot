@@ -24,7 +24,7 @@ KEY = Path.home() / ".terppilot-release/key.pem"          # outside of every cop
 HYPE = r"(?i)\b(leverag\w*|seamless\w*|blazing\w*|revolution\w*|supercharg\w*|game.chang\w*|cutting.edge|effortless\w*|unleash\w*|robust\w*|world.class)\b"
 MEASURED = r"\b\d+ of \d+\b|\b\d+(?:\.\d+)? ?(?:%|percent|ms|milliseconds?|x\b|times (?:faster|quicker))"
 WHOLE = {"VERSION", "CHANGELOG.md", "README.md", "LICENSE", "get.ps1", "install.cmd", "start.cmd", "update.cmd", "requirements.txt", "src/app.py", "src/install.ps1", "src/doctor.py", "src/start.py", "src/swap.py", "src/shell/package.json",
-         "src/roblox.luau", "src/studiobuild.luau", "src/studiogame.luau", "src/studioplay.luau", "src/agent_connect/bridges/omp.ts", "src/agent_connect/bridges/tern/plugin.toml", "src/agent_connect/bridges/tern/window.luau"}
+         "src/roblox.luau", "src/studiobuild.luau", "src/studiogame.luau", "src/studioplay.luau", "src/blocks/common.luau", "src/agent_connect/bridges/omp.ts", "src/agent_connect/bridges/tern/plugin.toml", "src/agent_connect/bridges/tern/window.luau"}
 
 
 def notes_of(text):

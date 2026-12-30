@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass, replace
 
 import pc
-import studiomulti
+import studioblocks
 import studiowish
 import undo
 from studiowish import literal, source
@@ -38,8 +38,8 @@ def studio(conn, name, q, model="Edit", code=None):
     return conn.luau("local q = " + literal(q) + "\n" + (code or source(name)), model)
 
 
-def survey(conn, ours):
-    got = studio(conn, "studiosurvey", dict(ours=ours, services=PROJECT))
+def survey(conn, ours, reach=40):
+    got = studio(conn, "studiosurvey", dict(ours=ours, services=PROJECT, reach=reach))
     if not got.startswith("place:"):
         raise pc.Trouble(FAILURES.get(got, "Studio couldn't tell me what is in the place."))
     row = json.loads(got[6:])
@@ -145,7 +145,7 @@ def put(owner, window, conn, ops, fresh=(), clean=False):
 def playable(demand):
     """What Studio's Play can be asked about: no hours of waiting, and nothing whose effect a script can't read there."""
     waits = sum(x.get("n") or 0 for x in demand.lines if x.get("act") == "wait") + sum(x.get("wait") or 0 for x in demand.lines)
-    return waits <= 25 and not any(x.get("what") in ("sparks", "on") for x in demand.lines)
+    return waits <= 25 and not any(x.get("what") in ("sparks", "on") or x.get("act") in ("friends", "climb") for x in demand.lines)
 
 
 def played(owner, window, conn, demands, limit=150):
@@ -270,50 +270,13 @@ def failures(made, live):
     return replace(made, verdicts=tuple(v or (f"in Studio's Play: {seen}" if seen else "") for v, seen in zip(made.verdicts, live)))
 
 
-def new_game(owner, window, conn, text):
-    def check_place():
-        spot = survey(conn, [])
-        if spot["scripts"]:
-            raise pc.Trouble(FAILURES["saves"])
-        if not spot["alone"] or tuple(spot["origin"]) != (0, 0, 0):
-            raise pc.Trouble("Open a fresh local Baseplate with a clear spawn first. Nothing changed.")
-
-    check_place()
-    plan = studiomulti.plan(asker(owner), text)
-    wish = studiowish.Wish(text, say=plan.describe())
-    confirm(owner, window, conn, f"Build a game in {conn.title}", wish,
-            f"{len(plan.pieces)} undo steps, one per part. The game will save players' progress in a published game. "
-            "In Studio it uses memory only. I won't publish, charge anyone, or save the place.")
-    game = studiomulti.assemble(plan)
-    check_place()
-    roots = [[*op["up"], [op["name"], 1]] for part in game for op in part.tree
-             if op["op"] == "new" and not isinstance(op["up"], int)]
-    for i, made in enumerate(game):
-        name = made.wish.name
-        fresh = roots if not i else [ref for ref in roots if ref[-1][0] == name]
-        try:
-            mark = put(owner, window, conn, made.tree, fresh, clean=not i)
-        except pc.Trouble as e:
-            if not i:
-                raise
-            raise pc.Trouble(f"Stopped at {name}. {i} parts already went in, one undo step each. {e}") from None
-        before = owner.placed
-        owner.placed = before + [Placed(conn.id, made, mark, False)]
-        if i and undo.past(owner.host):
-            undo.past(owner.host).begin()
-        noted(owner, window, conn, mark, before, name)
-    return (f"{len(game)} parts in {conn.title}. Each passed in rehearsal, then I played them together there. "
-            'Not tried: Studio Play, phone, controller or live saving. Say "Undo that" once per part. '
-            'If a server script errors in Play, leave its path and line in Output and say "Fix that error" with Studio in front.')
-
-
 def build(owner, window, conn, text):
     here = [p for p in owner.placed if p.studio == conn.id]
     if conn.playing():
         raise pc.Trouble(FAILURES["playing"])
     studiowish.tool("luau")                      # before anything is read, asked or written
-    if studiomulti.requested(text):
-        return new_game(owner, window, conn, text)
+    if done := from_blocks(owner, window, conn, text, here):
+        return done
     spot = survey(conn, [p.made.wish.name for p in here])
     ask, lines = asker(owner), outline(here)
     wish, _ = studiowish.listen(ask, text, lines)
@@ -337,6 +300,54 @@ def build(owner, window, conn, text):
     owner.placed = before + [placed]
     noted(owner, window, conn, mark, before, wish.name)
     return report(made, live) + ' Say "Undo that" to take it all out.'
+
+
+def from_blocks(owner, window, conn, text, here):
+    """The usual way: finished blocks, chosen and set by the model, and new code only for the rest. None: no block fits any of it."""
+    game, names = studioblocks.requested(text), [p.made.wish.name for p in here]
+    spot = survey(conn, names)
+    ask, lines = asker(owner), outline(here)
+    plan, _ = studioblocks.planned(ask, text, lines, game)
+    if not plan or not plan.uses:
+        return None
+    taken = {x.casefold() for x in spot["taken"]} | {u.name.casefold() for u in plan.uses}
+    name, n = plan.name, 2
+    while plan.name.casefold() in taken:
+        plan, n = replace(plan, name=f"{name} {n}"), n + 1
+    saving = any(u.kind == "saving" for u in plan.uses)
+    if saving and spot["scripts"]:
+        raise pc.Trouble(FAILURES["saves"])
+    reach = studioblocks.laid(plan)[1]
+    if reach > 40:
+        spot = survey(conn, names, reach)
+    if game and tuple(spot["origin"]) != (0, 0, 0):
+        raise pc.Trouble("A whole game needs a Baseplate with room around the spawn. Open a fresh one. Nothing changed.")
+    extra = [f'New code, no finished block: "{q}".' for q, _ in plan.code] + [f'Not in it: "{q}".' for q in plan.left]
+    if any(u.kind == "shop" for u in plan.uses):
+        extra.append("The shop takes the game's own play money only.")
+    if saving:
+        extra.append("Players' numbers are kept between visits once you publish the game. In Studio nothing is kept.")
+    extra.append("It goes in as one undo step" + (", then I try it in Play and stop." if spot["alone"] and not game else ".") + " Nothing is saved or published.")
+    wish = studiowish.Wish(text, plan.name, studioblocks.said(plan), plan.cannot)
+    confirm(owner, window, conn, f"Build {plan.name} in {conn.title}", wish, " ".join(extra))
+    others, origin = [p.made.tree for p in here], tuple(spot["origin"])
+    made = studioblocks.completed(ask, plan, lines, others, origin, spot["taken"])
+    if not made or not made.tree or all(made.verdicts):
+        raise pc.Trouble("I could not get it to work in the rehearsal, so I put nothing in: " + (studiowish.told(made).splitlines() if made else ["no answer"])[0].strip("- ")[:200])
+    fresh = [[*x["up"], [x["name"], 1]] for x in made.tree if x["op"] == "new" and not isinstance(x["up"], int)]
+    mark = put(owner, window, conn, list(made.tree), fresh, clean=saving)
+    live = None
+    if spot["alone"] and not game:
+        try:
+            live = played(owner, window, conn, made.wish.demands, 60)
+        except pc.Declined:
+            raise
+        except pc.Trouble as e:
+            owner.host.say(f"I could not try it in Play. {e}")
+    before = list(owner.placed)
+    owner.placed = before + [Placed(conn.id, made, mark, spot["alone"])]
+    noted(owner, window, conn, mark, before, plan.name)
+    return studioblocks.report(made, live) + ' Say "Undo that" to take it all out.'
 
 
 def noted(owner, window, conn, mark, before, name):
@@ -373,11 +384,9 @@ def change(owner, window, conn, text):
     if conn.playing():
         raise pc.Trouble(FAILURES["playing"])
     old = meant(here, text)
-    if not old.made.parts:
-        raise pc.Trouble("That part shares the game's save and scoring rules. Use Undo for the latest part, not a single-script rewrite.")
     others = [p.made.tree for p in here if p is not old]
     ask = asker(owner)
-    made, names = studiowish.changed(ask, old.made, text, others, strayed)
+    made, names = studioblocks.changed(ask, old.made, text, others) if old.made.plan else studiowish.changed(ask, old.made, text, others, strayed)
     if not made or not made.tree:
         raise pc.Trouble("I could not get that change to work, so I left it as it was.")
     ops, _ = difference(old.made.tree, made.tree)
@@ -388,13 +397,13 @@ def change(owner, window, conn, text):
     live = None
     if old.alone:
         try:
-            live = played(owner, window, conn, made.wish.demands)
+            live = None if made.plan and made.plan.game else played(owner, window, conn, made.wish.demands, 60 if made.plan else 150)
         except pc.Trouble as e:
             owner.host.say(f"I could not try it in Play. {e}")
     before = list(owner.placed)
     owner.placed = [replace(p, made=made, mark=mark) if p is old else p for p in before]
     noted(owner, window, conn, mark, before, "the change to " + old.made.wish.name)
-    return report(made, live) + ' Say "Undo that" to put it back.'
+    return (studioblocks.report if made.plan else report)(made, live) + ' Say "Undo that" to put it back.'
 
 
 def names_of(placed):

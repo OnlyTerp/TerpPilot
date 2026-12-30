@@ -16,10 +16,10 @@ import pc
 COLORS = "red orange yellow gold brown green lime teal cyan turquoise blue purple violet pink magenta white black grey gray silver beige tan".split()
 YES = dict(yes=True, true=True, no=False, false=False)
 FLAGS = set("there gone open solid glows light sparks playing on dead sitting shaking dark locked".split())
-FACTS = FLAGS | set("count x y z top bottom height width depth size turn moving distance color material transparency text number health speed parts gap value".split())
+FACTS = FLAGS | set("count x y z top bottom height width depth size turn moving distance color material transparency text number health speed parts gap value times weight tint moon dimmed sees".split())
 MEASURED = set("rate pitch volume brightness range fontsize friction velocity".split())
 FACTS.update(MEASURED)
-COUNTED = MEASURED | set("count x y z top bottom height width depth size distance transparency number health speed parts gap maxhealth jump deaths facing".split())
+COUNTED = MEASURED | set("count x y z top bottom height width depth size distance transparency number health speed parts gap maxhealth jump deaths facing times weight moon dimmed".split())
 OWN = dict(sky={"time", "dark", "fog", "brightness"}, camera={"shaking", "fov", "locked"}, screen={"text", "number"}, sound={"playing"})
 KEYS = {"space": "Space", "shift": "LeftShift", "leftshift": "LeftShift", "ctrl": "LeftControl", "control": "LeftControl", "leftcontrol": "LeftControl", "enter": "Return", "return": "Return", "tab": "Tab", "click": "MouseButton1", "mouse": "MouseButton1",
         "leftclick": "MouseButton1", "mousebutton1": "MouseButton1", "rightclick": "MouseButton2", "up": "Up", "down": "Down", "left": "Left", "right": "Right", "escape": "Escape", "backspace": "Backspace"} | {str(i): n for i, n in enumerate("Zero One Two Three Four Five Six Seven Eight Nine".split())}
@@ -265,6 +265,7 @@ class Demand:
     want: str
     steps: tuple                                # his lines, as the model wrote them
     lines: tuple                                # the same, read
+    still: bool = False                         # a finished block without a script: what it is made of has to matter, not a script
 
 
 @dataclass(frozen=True)
@@ -276,10 +277,13 @@ class Wish:
     demands: tuple = ()
     left: tuple = ()                            # words of his that no demand covers
     unchecked: tuple = ()
+    limits: tuple = None                        # for finished blocks: studioblocks.py knows what of them can't be tried here
 
     @property
     def untried(self):
         """A setting is not a physics, rendering or audio measurement."""
+        if self.limits is not None:
+            return self.limits
         limits = list(self.unchecked)
         if re.search(r"(?i)\b(?:slipp\w*|skid\w*|friction|traction|sliding|slide[sd]?)\b", self.text) and re.search(r"(?i)\b(?:ice|icy|floor|ground|player\w*|feet|friction|traction|slipp\w*)\b", self.text):
             limits.append("sliding distance and grip on the surface in Studio")
@@ -325,6 +329,9 @@ class Made:
     asked: int = 0
     bent: int = 0                               # checks written anew on the way
     origin: tuple = (0, 0, 0)
+    plan: object = None                         # the blocks it was made of, see studioblocks.py
+    code: object = None                         # beside blocks: what is new code, as a build of its own
+    reach: int = 40                             # studs of free ground it needs on each side of its middle
 
     @property
     def done(self):
@@ -345,12 +352,12 @@ def value(text):
 
 NAME = r"[A-Za-z][\w]*"
 DO = [
-    ("cross", rf"cross ({NAME})"), ("unequip", rf"(?:unequip|put away)(?: {NAME})?"),
+    ("cross", rf"cross ({NAME})"), ("beat", rf"beat ({NAME})"), ("under", rf"go under ({NAME})"), ("unequip", rf"(?:unequip|put away)(?: {NAME})?"),
     ("stand", rf"stand (?:on|in|at) ({NAME})(?: (?:for )?([\d.]+)(?: seconds?| s)?)?"), ("touch", rf"(?:touch|step on|walk into) ({NAME})(?: again)?"), ("walk", rf"walk to ({NAME})"), ("stroll", r"walk()(?: (?:on |away )?(?:for )?([\d.]+)(?: studs)?)?"), ("near", rf"(?:go|stand|be) near (?:to )?({NAME})(?: ([\d.]+)(?: studs)?)?"),
     ("look", rf"look at ({NAME})"), ("use", rf"(?:use|click|sit on|open) ({NAME})(?: again)?"), ("equip", rf"(?:equip|hold up) ({NAME})"), ("attack", rf"(?:attack|hit) ({NAME})(?: with {NAME})?"), ("leave", r"leave(?: .*)?"), ("swing", r"swing(?: .*)?"), ("twice", r"(?:jump twice|double jump).*"), ("jump", r"jump()(?: ([\d.]+))?"),
     ("fall", rf"(?:drop|fall|land) (?:down )?(?:on|onto) ({NAME})(?: (?:from )?([\d.]+)(?: studs)?.*)?"), ("die", r"die"), ("respawn", r"respawn"), ("fall", r"fall()(?: (?:from )?([\d.]+)(?: studs)?)?"), ("wait", r"wait()(?: (?:for )?([\d.]+)(?: ?s| seconds?)?)"),
 ]
-CHECK = re.compile(rf"({NAME})\.(\w+)\s*(is not|isn't|is|contains|becomes|changes|stays|rises|falls|grows|shrinks|>=|<=|>|<|==|=)(?:\s+(.+?))?(?:\s+within ([\d.]+)(?: ?s| seconds)?)?")
+CHECK = re.compile(rf"({NAME})\.(\w+)\s*(is not|isn't|is|contains|becomes|changes|stays|rises|falls|grows|shrinks|>=|<=|>|<|==|=)(?:\s+(?!within )(.+?))?(?:\s+within ([\d.]+)(?: ?s| seconds)?)?")
 
 
 def read(line):
@@ -448,6 +455,10 @@ def read(line):
         return dict(act="set", stat=m[1], n=float(m[2]))
     if m := re.fullmatch(rf"(?:drop|fall) ([\d.]+)(?: studs)? (?:on|onto) ({NAME})", text, re.I):
         return dict(act="fall", name=m[2], n=float(m[1]))
+    if m := re.fullmatch(rf"friends (\d+)(?: on ({NAME})| with ({NAME}))?", text):
+        return dict(act="friends", n=float(m[1]), stat=m[3], **(dict(name=m[2]) if m[2] else {}))
+    if m := re.fullmatch(rf"climb ({NAME})( behind)?", text):
+        return dict(act="climb", name=m[1], back=bool(m[2]))
     if m := re.fullmatch(rf'type ["“](.+)["”] (?:in|into) ({NAME})', text, re.I):
         return dict(act="type", text=m[1], name=m[2])
     if m := re.fullmatch(r"(press|hold|release)(?: (?:the )?(?:key )?)([\w ]+?)(?: key)?(?: (?:for )?([\d.]+)(?: ?s| seconds?)?)?", text, re.I):
@@ -904,7 +915,7 @@ def damaged(tree):
         props = {}
         cls = op["class"]
         if cls in ("Part", "WedgePart", "CornerWedgePart", "Seat", "VehicleSeat", "TrussPart", "SpawnLocation"):
-            props = dict(Anchored=True, Transparency=1, CanCollide=False, Size=["V3", 1, 1, 1])
+            props = dict(Anchored=op["props"].get("Anchored", True), Transparency=1, CanCollide=False, Size=["V3", 1, 1, 1])
         elif cls in ("TextLabel", "TextButton", "TextBox"):
             props = dict(Visible=False, Text="")
         elif cls in ("Frame", "ImageLabel", "ImageButton"):
@@ -931,15 +942,15 @@ def proves(line):
 class Rehearsal:
     """Builds and plays one version. `others`: what stands in the place from earlier builds, so that they work together."""
 
-    def __init__(self, wish, parts, others=(), origin=(0, 0, 0)):
-        self.wish, self.parts, self.others, self.origin = wish, parts, others, origin
+    def __init__(self, wish, parts, others=(), origin=(0, 0, 0), ours=False):
+        self.wish, self.parts, self.others, self.origin, self.ours = wish, parts, others, origin, ours        # ours: hand-written blocks, read by Luau's checker in lab/roblox_test.py
 
     def tree(self):
         """The instances as data, or what is wrong with the code."""
         wrong = []
         if not any(k[0] == "build" for k, _ in self.parts):
             wrong.append("there is no === build section")
-        for (kind, name, _), code in self.parts:
+        for (kind, name, _), code in () if self.ours else self.parts:
             wrong += allowed(kind, name if kind != "build" else "build", code) or analyzed(kind, name if kind != "build" else "build", code)
         if wrong:
             return (), wrong[:12]
@@ -951,14 +962,14 @@ class Rehearsal:
         wrong = [f"{x} was put into workspace itself. Everything belongs into root" for x in got["stray"] if x != self.wish.name]
         if len(tree) > 1500:
             wrong.append(f"{len(tree)} instances are too many. Stay under 1500")
-        return tuple(tree), wrong + looks(tree)
+        return tuple(tree), wrong + ([] if self.ours else looks(tree))
 
     def played(self, tree, *, together=False):
         """Every demand in a world of its own, all at the same time. Gives why each is not met, and what else is wrong."""
         ops = [x | dict(source=guarded(x["source"])) if x.get("source") else x for x in tree]
         others = [[x | dict(source=guarded(x["source"])) if x.get("source") else x for x in t] for t in self.others]
         common = dict(mode="play", name=self.wish.name, trees=[*others, ops], writer=source("studioput"), judge=source("studiojudge"))
-        jobs = [common | dict(demand=d.lines, limit=60 + sum(x.get("n") or 0 for x in d.lines if x.get("act") == "wait") + 14 * len(d.lines)) for d in self.wish.demands]
+        jobs = [common | dict(demand=d.lines, limit=60 + sum(x.get("n") or 0 for x in d.lines if x.get("act") == "wait") + 14 * len(d.lines) + sum(x.get("wait") or 0 for x in d.lines) + 95 * sum(x.get("act") == "beat" for x in d.lines)) for d in self.wish.demands]
         with ThreadPoolExecutor(min(4, len(jobs) + 1)) as pool:
             idle, *plays = pool.map(rehearse, [common | dict(mode="idle"), *jobs])
             verdicts = self.proving([self.why(d, r) for d, r in zip(self.wish.demands, plays)], jobs, others, ops, pool, together)
@@ -987,7 +998,8 @@ class Rehearsal:
             d = self.wish.demands[i]
             dynamic = any(x.get("op") in ("becomes", "changes", "rises", "falls") for x in d.lines)
             response = acts(d) and any(proves(x) and x["what"] not in ("there", "color", "material", "count") for x in d.lines)
-            script = dynamic or response or scripted and len(jobs) == 1 and not any(x.get("what") in MEASURED for x in d.lines)
+            script = dynamic or response or scripted and not self.ours and len(jobs) == 1 and not any(x.get("what") in MEASURED for x in d.lines)
+            script = script and not d.still
             trials.append((i, "empty build", jobs[i] | dict(trees=[] if together else others, control=True)))
             if together:
                 # Leave the shared contract running; remove one server behaviour at a time.
@@ -1001,7 +1013,7 @@ class Rehearsal:
         for (i, label, _), result in zip(trials, pool.map(rehearse, [q for _, _, q in trials])):
             lines = result.get("lines")
             if result.get("bad") or result.get("errors") or result.get("stopped") or not lines:
-                verdicts[i] = f"not tried: the {label} comparison broke off"
+                verdicts[i] = f"not tried: the {label} comparison broke off: {result.get('bad') or result.get('errors') or result.get('stopped')}"
             elif lines[-1].get("ok"):
                 if label == "empty build":
                     verdicts[i] = "this also passes on an empty build with no scripts at all"

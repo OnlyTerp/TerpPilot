@@ -1073,7 +1073,13 @@ GET.BasePart = {
     AssemblyLinearVelocity = function(x) return if get(x, 'Anchored') then get(x, 'AssemblyLinearVelocity') else bodyOf(x).v end,
     AssemblyAngularVelocity = function(x) return if get(x, 'Anchored') then get(x, 'AssemblyAngularVelocity') else bodyOf(x).w end,
     AssemblyRootPart = function(x) return (rootOf(x)) end,
-    AssemblyMass = function(x) return x:GetMass() end,
+    AssemblyMass = function(x)
+        local root, all = rootOf(x)
+        if D(root).props.Name == 'HumanoidRootPart' then return 13.6 end
+        local mass = 0
+        for _, p in all do if not get(p, 'Massless') then mass += p:GetMass() end end
+        return mass
+    end,
     Mass = function(x) return x:GetMass() end,
     PivotOffset = function(x) return get(x, 'PivotOffset') end,
     BrickColor = function() fail('BrickColor is not used here, use Color with Color3.fromRGB', 3) end,
@@ -1353,7 +1359,7 @@ function X.setHealth(hu, n)
     if n == was then return end
     put(hu, 'Health', n)
     fire(sig(D(hu), 'HealthChanged'), n)
-    if n <= 0 and humans[hu] and not h.dead then
+    if n <= 0 and humans[hu] and not h.dead and not (D(hu).states and D(hu).states.Dead == false) then
         h.dead = true
         enterState(hu, 'Dead')
         fire(sig(D(hu), 'Died'))
@@ -1544,8 +1550,9 @@ function X.stepHuman(hu, h, dt)
     if go.Magnitude > 1e-6 then
         local reach = go + go.Unit * .6
         for _, up in {-h.foot + 1.3, 0, 1.4} do
-            local t, _, n = cast(pos + v3(0, up, 0), reach, solid)
+            local t, wall, n = cast(pos + v3(0, up, 0), reach, solid)
             if t and n.Y < .7 then
+                if way and D(wall).class == 'TrussPart' then vy, h.ground, h.v = 11, nil, v3(vx, 11, vz) end      -- a truss is climbed by walking against it
                 local into = -go:Dot(n)           -- as far as the wall, and along it
                 if into > 0 then go += n * (into - math.min(into, math.max(0, reach.Magnitude * t - .6) * into / go.Magnitude)) end
                 h.wall = now
@@ -2245,6 +2252,19 @@ function X.join(name, id)
     if get(players, 'CharacterAutoLoads') then load(p) end
     return p
 end
+function X.friend(i)                            -- joins while the clock is running, so nothing here may move the time on
+    local p = new('Player', 'Friend' .. i)
+    D(p).near = false
+    D(p).props.UserId, D(p).props.DisplayName = 100 + i, 'Friend' .. i
+    local gui, gear = new('PlayerGui'), new('StarterGear')
+    D(p).gui, D(p).gear = gui, gear
+    setParent(gui, p) setParent(gear, p)
+    setParent(p, players)
+    fire(sig(D(players), 'PlayerAdded'), p)
+    pause(.1)
+    load(p)
+    return p
+end
 API.classes.StarterGear = {up = 'Instance', props = {}, calls = {}, events = {}, old = {}}
 
 ---------------------------------------------------------------------------------------------- scripts
@@ -2736,6 +2756,19 @@ local host = {
         if q.control and not found then me:SetAttribute(name,n) found = true end
         ctx = was
         return if found or n == 0 then nil else `the player has no {name} to set`
+    end,
+    friends = function(n, stat, at)              -- more players come into the game: Friend1, Friend2 and so on
+        local was = ctx
+        for i = 1, n do
+            ctx = SERVER
+            local p = X.friend(i)
+            ctx = SERVER
+            if stat then p:SetAttribute(stat, i * 10) end
+            get(p, 'Character'):PivotTo(CF.new(if at then at + v3(i * 2.6 - 1, 0, 1.5) else v3(70, 3.1, 40 + i * 5)))
+        end
+        ctx = was
+        pause(.4)
+        return nil
     end,
     kill = function() local was = ctx ctx = SERVER X.setHealth(humanOf(get(me, 'Character')), 0) ctx = was end,
     write = function(b, text) b:CaptureFocus() pause(.05) put(b, 'Text', text) pause(.05) b:ReleaseFocus(true) end,
