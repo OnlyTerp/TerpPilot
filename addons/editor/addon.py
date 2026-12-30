@@ -21,8 +21,8 @@ PLACE = re.compile(r"\bLn\s*:?\s*(\d[\d,.]*)|\bLine (\d+), Column")
 PANEL = re.compile(r"\bDeveloper (?:PowerShell|Command Prompt)\b|\bTerminal\b")
 CLOCK = re.compile(r"(?<![\d:])(\d+):\d+(?![\d:])")        # how JetBrains says it. A time of day looks the same, so it only counts for the line he wanted
 FOUND = re.compile(r"\b[\d,.]+ results? in [\d,.]+ files?\b|\bNo results found\b", re.I)
-REFERENCES = re.compile(r"\b(?:[\d,]+|no) references?(?: in [\d,]+ files?)?\b|\bReferences \(\d+\)", re.I)
-CHANGE = re.compile(r"(\d+) of (\d+) changes?", re.I)
+REFERENCES = re.compile(r"\b(?:(?:[\d,]+|no) references?|(?<=Found )[\d,]+ symbols?)(?: in [\d,]+ files?)?\b|\bReferences \(\d+\)", re.I)
+CHANGE = re.compile(r"(\d+) of (\d+)(?: changes?)?", re.I)
 RENAMED = re.compile(r"Successfully renamed '[^'\n]*' to '([^'\n]*)'")       # what VS Code tells a screen reader
 UNNAMED = re.compile(r"Rename failed to \w+ edits|\bNo result\.|error occurred while resolving rename")
 RUNNING = re.compile(r"\((?:Debugging|Running)\) - ")          # in the title of Visual Studio
@@ -181,9 +181,8 @@ class Addon:
             if row["role"] == "Button" and row.get("enabled") is not False:
                 label = re.sub(r" \((?:(?:Ctrl|Alt|Shift)\+)+\w+\)$", "", str(row.get("label") or ""), flags=re.I)
                 buttons[label.casefold()].append(row)
-        pairs = [("keep change", "undo change"), ("accept change", "reject change")]
-        if len(before) == 1:
-            pairs.append(("keep", "undo"))
+        # VS Code's short titles "Keep"/"Undo" are identical for a hunk and the entire file.
+        pairs = [("keep this change", "undo this change"), ("keep change", "undo change"), ("accept change", "reject change")]
         choices = [buttons[keep if act == "accept" else undo][0] for keep, undo in pairs if len(buttons[keep]) == len(buttons[undo]) == 1]
         if len(choices) != 1 or len(before) > 1:
             raise RuntimeError("I cannot see one pair of buttons for this change. Show the edit in the file first")
@@ -428,9 +427,15 @@ class Addon:
             window.read()
             return f"You are in {self.file(ed, window)}." if act == "file" and flat(re.split(r"[/\\]", want)[-1]) in flat(self.file(ed, window)) else f"I looked for {want[:60]} in {ed.name}. Check whether it is the right one."
         hits = self.quickly(ed, window, way["keys"], want)
-        name, last = lambda r: str(r["label"]).split(",")[0].strip(), flat(re.split(r"[/\\]", want)[-1])
-        fits = [r for r in hits if flat(want if act == "symbol" else last) in flat(name(r)) or act == "symbol" and flat(want) in flat(r["label"])]
+        def name(row):
+            label = str(row["label"]).split(",")[0].strip()
+            return re.sub(r" \([^()]+\)$", "", label) if act == "symbol" else label
+        last = flat(re.split(r"[/\\]", want)[-1])
+        fits = [r for r in hits if last in flat(name(r))]
         exact = [r for r in fits if flat(name(r)) in (last, flat(want))]
+        if act == "symbol":
+            exact = [r for r in exact if name(r) == want] or exact
+            fits = exact
         folder = flat(want)[:-len(last)].strip("/\\") if act == "file" and last else ""
         if folder:
             exact = [r for r in exact if folder.replace("\\", "/") in [flat(x).replace("\\", "/") for x in str(r["label"]).split(",")[1:]]]
