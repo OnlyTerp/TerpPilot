@@ -91,7 +91,7 @@ def not_yet(ending, pilot, sent_on):
     if len(sent_on) > 2 or sent_on and sent_on[-1] >= len(pilot.steps) or ONLY_HIS.search(say) or pilot.refused is not None:
         return ""
     if ending["do"] == "ask":
-        if WHETHER.search(say) and not effects.effect(say) and not re.search(r"(?i)\b(?:send|delet|remov|replac|overwrit|pay|buy|install|push|or)\w*\b", say.rpartition(".")[2] or say):
+        if WHETHER.search(say) and not effects.effect(say) and not re.search(r"(?i)\b(?:send|delet|remov|replac|overwrit|pay|buy|install|push)\w*\b|\bor\b(?! (?:would|will|do|should|shall|stop|leave|try)\b)", say.rpartition(".")[2] or say):
             return "do not ask him whether to go on: he wants the whole job done. " + (f"What did not work: {json.dumps(pilot.fell[-4:], ensure_ascii=False)}. " if pilot.fell else "") + "Take another way and go on. If something could not be confirmed, look for it, such as with file list, and tell him at the end"
         return ""                               # what he alone can know, or it did look and found two: see look_first
     left = untouched(pilot, say if ending["do"] == "done" else "")

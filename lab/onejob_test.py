@@ -170,7 +170,7 @@ class Gives(ledger_test.Lab):
 
     def test_whether_to_go_on_is_no_question(self):
         said = lambda x: [dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say=x)]
-        r, prompts, _ = self.ends(said("I filled in the Region, but I cannot confirm the save. Should I keep trying the save?"), [dict(do="fail", say="Enough.")])
+        r, prompts, _ = self.ends(said("I filled in the Region, but I cannot confirm the save. Should I keep trying the save, or would you rather check the file yourself?"), [dict(do="fail", say="Enough.")])
         self.assertIn("do not ask him whether to go on", prompts[1])
         for x in ("Should I send it to Anna as well?", "Should I take the old one or the new one?", "Do you want me to delete the old list?", "Which size do you mean?"):
             r, prompts, _ = self.ends(said(x))
