@@ -227,7 +227,7 @@ function speaks(m){const more=(k,n)=>k.includes('{}')-n.includes('{}')||n.length
 /* ---- what it shows ------------------------------------------------------------------------------------------------- */
 const live=()=>!!pc&&mood!=='calling';
 /* The first three things to say, one at a time, until each kind of thing worked once. After that this bar never explains itself again. */
-const LESSONS=3;let learned=LESSONS,trying='open YouTube',done=false;      // what it is comes from hello.py, which looks at the window in front
+const LESSONS=3;let learned=LESSONS,trying='open Notepad',done=false;      // what it is comes from hello.py, which looks at the window in front
 const tip=()=>learned<LESSONS?'Try \u201c'+trying+'\u201d':'';
 let yours='';       // what only he can do; it stays until it is done
 /* What stands there while nothing goes on. With the microphone open for his start phrase it says so, all the time. */
