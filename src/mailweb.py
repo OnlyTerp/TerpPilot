@@ -624,7 +624,8 @@ class Mailweb:
             if UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
-                step = type(step)(step, send=False)
+                marks, step = getattr(step, "__dict__", {}), type(step)(step, send=False)
+                marks and step.__dict__.update(marks)          # what mandate.py says about it
             if step.get("act") == "find" and not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
                 return self.app.bird.find(step)       # a visible Thunderbird message need not be indexed yet
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
@@ -1208,7 +1209,7 @@ class Mailweb:
         button = next(iter(buttons(ARCHIVE, window)), None)
         if not button:
             raise Trouble("there is no Archive button here")
-        if isinstance(step, door.Given) and (len(labels) > 1 or getattr(step, "doubt", False)):
+        if isinstance(step, door.Given) and (len(labels) > 1 or mandate.doubtful(step, *labels)):
             self.ask(f"Archive {many(len(labels))}", lines=[f"{n}. {short(x)}" for n, x in enumerate(labels, 1)])
         window.click(button)
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well

@@ -56,7 +56,7 @@ everybody, many = mailstore.everybody, lambda n: f"{n} email{'s' * (n != 1)}"
 
 def shown(app, step, verb, got, always=False):
     """Asks with the list, unless his own words order it for this one mail. mandate.py sets doubt."""
-    if always or isinstance(step, door.Given) and (len(got) > 1 or getattr(step, "doubt", False)):
+    if always or isinstance(step, door.Given) and (len(got) > 1 or mandate.doubtful(step, *(x for m in got for x in (m.name, m.mail, m.subject)))):
         app.web.ask(f"{verb} {many(len(got))}", lines=[f"{n}. {m.name or m.mail}: {m.subject}" for n, m in enumerate(got, 1)])
 
 
