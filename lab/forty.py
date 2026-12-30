@@ -248,13 +248,14 @@ class TerpPilot:
 
 
 class Cmd:
-    """A program that takes the request on its command line and ends when it is through. {} is the request. The last line that starts with ANSWER, or else the end of what it writes, is what it said. Where it waits behind a question mark it gets a yes, and that is counted."""
+    """A program that takes the request on its command line and ends when it is through. {} is the request, {app} the program in front, for one that has to be told. The last line that starts with ANSWER, or else the end of what it writes, is what it said. Where it waits behind a question mark it gets a yes, and that is counted."""
     def __init__(self, words): self.words = words
     async def ask(self, n, said):
         read = lambda: re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", Path("C:/head/cmd.txt").read_text("utf-8", "replace")).strip()
+        where = TASKS[n - 1][0]; app = "chrome" if where.startswith("http") else "notepad" if where.startswith("notepad") else "explorer"
         t0 = time.time(); was = held()["waited"]; asked, had, since = [], "", t0; left = lambda: LIMIT - (time.time() - t0 - (held()["waited"] - was))
         with open("C:/head/cmd.txt", "wb") as out:
-            p = subprocess.Popen([said if w == "{}" else w for w in self.words], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, creationflags=0x08000000, env=os.environ | {"PYTHONIOENCODING": "utf-8", "NO_COLOR": "1"})
+            p = subprocess.Popen([dict({"{}": said, "{app}": app}).get(w, w) for w in self.words], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, creationflags=0x08000000, env=os.environ | {"PYTHONIOENCODING": "utf-8", "NO_COLOR": "1"})
             while p.poll() is None and left() > 0:
                 await asyncio.sleep(.1)
                 if (text := read()) != had: had, since = text, time.time()

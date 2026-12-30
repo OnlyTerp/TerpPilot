@@ -842,13 +842,31 @@ class ExplorerFiles(dict):
                     found[key].append(entry.path)
         return literal, names, found
 
+    KIND = {"picture": KINDS["picture"], "photo": KINDS["picture"], "image": KINDS["picture"], "video": KINDS["video"], "pdf": KINDS["pdf"], "spreadsheet": KINDS["spreadsheet"], "text file": {"txt"}, "zip file": {"zip"}}
+    SEVERAL = re.compile(rf"(?i)(?:all |every one )?(?:of )?(?:the |my |these |those )?({'|'.join(KIND)})s(?: (?:in here|here|in this folder))?")
+    ONE = re.compile(r"(?i)(?:the|my|that|this) (?:old |new )?([^,;]+?)(?: file| document)?")
+
+    def described(self, folder):
+        """All of a kind, "all the pictures", or the one file whose name has his words in it: "the old setup file" is setup-old.exe, if there is no other setup. Nothing where that is not certain."""
+        kind, one = self.SEVERAL.fullmatch(self.what), self.ONE.fullmatch(self.what)
+        want = set(re.findall(r"\w+", one[1].casefold())) if one else set()
+        if not kind and (not want or want & {"and", "or", "but", "not", "no", "all", "other", "others", "except", "than", "files", "file", "folder", "one", "last", "first", "latest"} or max(map(len, want)) < 3):
+            return []
+        with os.scandir(folder) as entries:
+            files = [e.path for e in entries if e.is_file() and not e.stat().st_file_attributes & 6]          # hidden, or Windows' own
+        stem = lambda p: os.path.splitext(os.path.basename(p))
+        if kind:
+            return sorted(p for p in files if stem(p)[1][1:].casefold() in self.KIND[kind[1].casefold()])
+        fits = [p for p in files if want <= set(re.findall(r"[^\W_]+", stem(p)[0].casefold()))]
+        return fits if len(fits) == 1 else []
+
     def names_none(self):
-        """"The old setup file", "all the pictures": he describes them, and nothing in the open folder has such a name. Then this is not for here, but for the brain, which sees the folder."""
+        """Neither a name nor a plain description of something in the open folder. Then this is not for here, but for the brain, which sees the folder."""
         if self.SELECTED.fullmatch(self.what):
             return False
         folder = carry.shows(self.h, "")[0]
         try:
-            return bool(folder) and not any(self.hits(folder)[2].values())
+            return bool(folder) and not any(self.hits(folder)[2].values()) and not self.described(folder)
         except OSError:
             return False
 
@@ -864,9 +882,10 @@ class ExplorerFiles(dict):
                 if any(hits[n] for n in names):
                     raise Trouble("That could name one file or several. Select the files first.")
                 names = [literal]
-            if any(len(hits[n]) != 1 for n in names):
+            paths = [] if any(hits.values()) else self.described(folder)
+            if not paths and any(len(hits[n]) != 1 for n in names):
                 raise Trouble("I couldn't match each name to one file in this folder. Select the files and try again.")
-            paths = [hits[n][0] for n in names]
+            paths = paths or [hits[n][0] for n in names]
         if not paths or len(set(paths)) != len(paths) or any(
                 Path(p).parent != Path(folder) or not os.path.isfile(p) or words.shown(p) != p for p in paths):
             raise Trouble("Select just the files you mean in this folder first.")
