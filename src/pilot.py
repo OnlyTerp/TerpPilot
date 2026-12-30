@@ -37,6 +37,7 @@ import byname
 import disguise
 import door
 import checkout
+import mandate
 import course
 import chords
 import daywords
@@ -4651,6 +4652,9 @@ class TerpPilot:
             if why := unasked.left(step, self.order, self.talk):
                 raise Stop(why)
         extra = self.host and self.host.owner(step["do"])
+        given = isinstance(step, door.Given) and not self.past.busy
+        if given and (why := mandate.left(self, step, extra)):
+            raise Stop(why)
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
             if isinstance(step.get("act"), str):        # "Mute" is mute
@@ -4662,13 +4666,14 @@ class TerpPilot:
         if call is None:
             raise Stop(f"{step['do']} is not available here")
         self.bars.heed(doing)
-        what = self.wanted(step) or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
+        card = given and mandate.asks(self, step, extra)
+        what = self.wanted(step) or card or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
             t = time.perf_counter()
             self.emit("hold", what=what, selected=[])
             self.bars.weighed = doing
             try:
-                yes = self.approve(what, [])
+                yes = self.approve(what, getattr(what, "lines", []))
             finally:
                 self.bars.weighed = set()
             self.waited += time.perf_counter() - t

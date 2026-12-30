@@ -32,7 +32,7 @@ import agenda
 import door
 import effects
 import envelope
-import hisorder
+import mandate
 import mailstore
 import mailapp
 import pilot
@@ -631,7 +631,6 @@ class Mailweb:
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):
                 raise Trouble("there is no Gmail or Outlook mail page in front")
-            step.get("act") == "archive" and mailapp.his(step, self.host)       # its delete shows the list and asks, always
             act = dict(find=self.find, reply=self.reply, delete=self.delete, unsubscribe=self.unsubscribe, redo=self.redo, write=self.write, forward=self.forward, send=self.send, archive=self.archive, files=self.attached).get(str(step.get("act")))
             if not act:
                 raise Trouble("a mail step has act find, reply, redo, write, forward, send, archive, files, unsubscribe or delete")
@@ -1101,6 +1100,7 @@ class Mailweb:
         inside = [] if some else [r for r in now.body if r["role"] == "ListItem" and re.match(r"(?i).+\.\w{2,5}\b", r["label"] or "") and not any(m["row"]["id"] == r["id"] for m in mails(now))]       # Outlook: each has a menu of its own
         if not some and not inside:
             raise Trouble("nothing is attached to this mail that I can download")
+        folder = mandate.place(self.host, to, names or [m[0] for r in inside if (m := re.search(r"[^\\/:*?\"<>|]+\.\w{2,5}(?=\b)", r["label"]))] or ["files that I cannot name yet"])
         here = lambda: {f.name: f.stat().st_mtime_ns for f in home.iterdir() if f.is_file()}
         had, came = here(), []
         for n, r in enumerate(some or inside):
@@ -1208,7 +1208,7 @@ class Mailweb:
         button = next(iter(buttons(ARCHIVE, window)), None)
         if not button:
             raise Trouble("there is no Archive button here")
-        if isinstance(step, door.Given) and (len(labels) > 1 or hisorder.ordered("archive", self.host.order) is not True):
+        if isinstance(step, door.Given) and (len(labels) > 1 or getattr(step, "doubt", False)):
             self.ask(f"Archive {many(len(labels))}", lines=[f"{n}. {short(x)}" for n, x in enumerate(labels, 1)])
         window.click(button)
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well

@@ -27,11 +27,9 @@ from pathlib import Path
 import psutil
 
 import codepatch
-import door
 import editorlink
 import enginewords as say
 import editorwords
-import hisorder
 import native
 import outcome
 import pc
@@ -380,9 +378,6 @@ def logged(e):
     return out[-30:]
 
 
-ASKED = {"run": "run the game", "save": "save the scenes in Godot", "key": "change the keys of the game", "export": "export the game", "import": "copy something into the project"}
-
-
 class Engine:
     DO, WHOLE = {"engine"}, True                # quick() gets his words as they came: "1.5" and "-20" count
     PROOF = "Godot answered how it is now"
@@ -644,14 +639,11 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             if sum(s["act"] in edits for s in some) > 1:
                 raise Trouble("I can't group those changes for one Undo. Ask for them separately")
         for s in some[:12]:
-            act = str(s.get("act") or "").casefold()
-            do = getattr(self, "do_" + act, None)
+            do = getattr(self, "do_" + str(s.get("act") or "").casefold(), None)
             if not do:
                 raise Trouble(f"there is no {s.get('act')!r} for engine")
             if e.engine != "godot" and s["act"] not in ("error", "find"):
                 raise Trouble("For editor changes, ask me directly with that editor in front")
-            if isinstance(step, door.Given):
-                self.his(act, s)
             try:
                 if e.engine == "godot" and not e.ready() and self.by_hand(s):
                     raise pc.Unmatched("use the open Godot editor for that, without installing anything")
@@ -671,17 +663,6 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     window = None                               # the one in front when he asked
     now = None                                  # the editor after it was started again
-
-    def his(self, act, s):
-        """What starts his game or stays outside the scene comes from a brain only when his own words order it."""
-        if act not in ASKED or act == "key" and not (s.get("keys") or s.get("new") or s.get("off")):
-            return
-        order = getattr(self.host, "order", "")
-        way = hisorder.ordered(act, order) if order else None
-        if way is False:
-            raise Trouble(f"he did not ask in this request to {ASKED[act]}, so nothing was done")
-        if way is None and not self.host.approve(ASKED[act].capitalize()):
-            raise Declined("I left the project as it is")
 
     # ---- the helper -------------------------------------------------------------
     @staticmethod
