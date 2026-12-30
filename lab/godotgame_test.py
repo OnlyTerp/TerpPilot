@@ -168,8 +168,14 @@ class Plans(unittest.TestCase):
             told = iter([first, *answers(second)])
             self.assertEqual(gamebuild.wanting('', plan, lambda _: next(told)), left)
 
+    def test_a_level_select_needs_levels(self):
+        plan = gameplan.compile({'kind': 'connect the dots', 'set': {'levels': 1}, 'extras': {'keep_progress': True}}, 'a puzzle with a level select')
+        self.assertEqual(plan['levels'], 3)
+        self.assertNotIn('unlock', ' '.join(gameplan.compile({'kind': 'snake', 'extras': {'keep_progress': True}}, 'snake').facts))
+
     def test_a_title_and_a_story_prove_nothing(self):
-        plan = gameplan.compile({'kind': 'platformer', 'title': 'Cake Guardian', 'extras': {'story': 'A rocket defends a birthday cake.'}}, 'a rocket defends a birthday cake')
+        plan = gameplan.compile({'kind': 'platformer', 'title': 'Cake Guardian', 'extras': {'story': 'A rocket defends a birthday cake.'}, 'rules': [{'when': 'every', 'seconds': 30, 'then': 'text', 'text': 'The birthday cake is in danger!'}],
+                                 'things': [{'is': 'friend', 'name': 'owl', 'says': 'Save the birthday cake!'}]}, 'a rocket defends a birthday cake')
         for text in (gameplan.judge_prompt('x', plan, []), gameplan.second_prompt('x', plan, ['y'])):
             self.assertNotIn('Cake Guardian', text)
             self.assertNotIn('birthday cake', text)

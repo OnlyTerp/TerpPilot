@@ -290,6 +290,8 @@ def compile(form, order='', seed=0):
     wanted = number(settings.get('levels'), 1, 999, 3 if part in ('crates', 'beams', 'links', 'pipes') else 1)
     if not re.search(r'level|stage|world|floors|rooms', order.casefold()) and order:
         wanted = min(wanted, 3 if puzzle else 1 if goal_kind == 'cover' else 2)
+    if wanted == 1 and re.search(r'\blevel select|\blevels\b', order.casefold()):
+        wanted = 3
     levels = min(wanted, 10 if puzzle else 8 if walks else 6)
     if wanted > levels:
         misses.append(f'{wanted} levels, there are {levels}')
@@ -1150,7 +1152,7 @@ def tell(plan):
     if plan['timer'] and goal['kind'] != 'survive':
         out.append(f'a clock: {plan["timer"]} seconds for each level')
     o = plan['options']
-    out += [text for on, text in ((o.get('watch'), 'a stopwatch that starts with the first move' + ('; the best time is saved' if o.get('best') else '')), (o.get('speedo'), 'a speedometer'), (o.get('hint'), 'a hint key, H, that shows ' + ('the way with dots on the floor' if part == 'field' else 'the next step')), (o.get('map'), 'a minimap in the corner of the screen'), (o.get('weather'), {'rain': 'it rains', 'snow': 'snow falls', 'storm': 'a storm with rain and lightning', 'leaves': 'leaves fall', 'wind': 'wind blows past'}.get(o.get('weather'))), (o.get('day'), f'day and night take turns, {o.get("day")} seconds a day'), (o.get('gauge'), f'a gauge at the top for {table(o.get("gauge")).get("name")} that drains and runs empty and is filled by {table(o.get("gauge")).get("refill") or "each pickup"}; empty costs a heart'), (outside, 'clouds move across the sky'), (part in WALKS, 'the camera follows the hero'), (o.get('story'), f'it begins with typed-out text: "{o.get("story")}"'), (o.get('best'), 'a high score list: the five best scores are saved and shown on the title screen'), (o.get('keep'), 'levels unlock one after another and stay unlocked after closing'), (o.get('hurry'), f'everything gets faster every {o.get("hurry")} seconds'),
+    out += [text for on, text in ((o.get('watch'), 'a stopwatch that starts with the first move' + ('; the best time is saved' if o.get('best') else '')), (o.get('speedo'), 'a speedometer'), (o.get('hint'), 'a hint key, H, that shows ' + ('the way with dots on the floor' if part == 'field' else 'the next step')), (o.get('map'), 'a minimap in the corner of the screen'), (o.get('weather'), {'rain': 'it rains', 'snow': 'snow falls', 'storm': 'a storm with rain and lightning', 'leaves': 'leaves fall', 'wind': 'wind blows past'}.get(o.get('weather'))), (o.get('day'), f'day and night take turns, {o.get("day")} seconds a day'), (o.get('gauge'), f'a gauge at the top for {table(o.get("gauge")).get("name")} that drains and runs empty and is filled by {table(o.get("gauge")).get("refill") or "each pickup"}; empty costs a heart'), (outside, 'clouds move across the sky'), (part in WALKS, 'the camera follows the hero'), (o.get('story'), f'it begins with typed-out text: "{o.get("story")}"'), (o.get('best'), 'a high score list: the five best scores are saved and shown on the title screen'), (o.get('keep') and plan['levels'] > 1, 'levels unlock one after another and stay unlocked after closing'), (o.get('hurry'), f'everything gets faster every {o.get("hurry")} seconds'),
                                     (o.get('dim'), f'it gets dark over {o.get("dim")} seconds'), (o.get('combo'), 'quick hits in a row multiply the points (a combo, shown as x2, x3)'), (o.get('stars'), 'one to three stars for how quickly each level is done, counted at the top'), (o.get('reward'), f'each solved level gives a {table(o.get("reward")).get("name")} as a reward, counted at the top'), (o.get('ending'), f'the ending: a giant picture of a {table(o.get("ending")).get("look")} and the words "{table(o.get("ending")).get("text")}"'), (o.get('fog'), 'fog'), (o.get('dark'), 'it is dark, and the hero has a circle of light around him that shows the way'), (o.get('bar'), 'the health is shown as a bar at the top'), (o.get('credits'), 'a credits page')) if on]
     back_when, back_then = {v: k for k, v in WHEN.items()}, {v: k for k, v in THEN.items()}
     out += [f'when {back_when[r["when"]] if r["when"] != "every" else "every %d seconds" % r["seconds"]}: {back_then[r["then"]]}' + (f' "{r.get("text")}"' if r['then'] == 'say' else f' of {r.get("name")} (made like a {r.get("sound")})' if r['then'] == 'sound' else '') for r in plan['rules']]
@@ -1166,7 +1168,7 @@ different where whats that's thats world place style kind sort something things 
 
 def evidence(plan):
     """The facts without the words that are only written there: a title and a story prove nothing."""
-    out = [re.sub(r'^"[^"]*": ', '', plan.facts[0])] + [re.sub(r'(it begins with typed-out text): .*', r'\1 (a story)', f) for f in plan.facts[1:]]
+    out = [re.sub(r'^"[^"]*": ', '', plan.facts[0])] + [re.sub(r'(it begins with typed-out text): .*', r'\1 (a story)', re.sub(r': text ".*', ': a short text is shown', re.sub(r', who says ".*', ', who says a sentence', f))) for f in plan.facts[1:]]
     return '\n'.join('- ' + f for f in out)
 
 
