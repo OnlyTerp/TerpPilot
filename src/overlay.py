@@ -447,6 +447,14 @@ def notice(rows, url=""):
     return found or None
 
 
+TAKES = re.compile(r"(?:accept|allow|take|agree to|ok(?:ay)?|say yes to)(?: all)?(?: (?:the|these|those|their|its|all|of))* cookies?(?: (?:banner|notice|popup|thing))?(?: (?:please|for me|here|on this (?:page|site)))*")
+
+
+def taken(said):
+    """Does he say himself that he takes the cookies?"""
+    return bool(TAKES.fullmatch(re.sub(r"^(?:(?:just|please|yeah|yes|ok|okay|can you|could you|go ahead and|and|then) )+", "", plain(said).strip())))
+
+
 def rank(label, what, soft):
     """Which of two buttons of the same kind is meant: the one for all before the one that asks more, or less."""
     text = plain(label)

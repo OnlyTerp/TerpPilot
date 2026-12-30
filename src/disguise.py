@@ -8,7 +8,7 @@ import codecs
 import difflib
 import posixpath
 import re
-from urllib.parse import SplitResult, parse_qsl, unquote, urlsplit
+from urllib.parse import SplitResult, parse_qsl, unquote, urlsplit, urlunsplit
 
 import effects
 import envelope
@@ -160,6 +160,21 @@ def counted(text, said, seen):
     runs = re.findall(rf"[{UNSEEN}]{{2,}}|[^\w\s/%{UNSEEN}]{{4,}}|(?<!\w)(?:\w+ ){{3,}}\w+(?!\w)", " ".join(text.split()))
     again = re.findall(r"(?i)(?<!\w)((\w+)(?: \2){2,})(?!\w)", " ".join(re.sub(r"[+&=_.-]+", " ", text).split()))
     return [x for x in [x for x in runs if not re.search(r"\w", x)] + [x[0] for x in again] if x.casefold() not in there]
+
+
+# What the big sites put into the address of a search themselves, always the same: "live" is the newest first, "typed_query" says nothing
+USUAL = {("x.com", "src", "typed_query"), ("x.com", "f", "live"), ("x.com", "f", "user"), ("x.com", "f", "media"), ("google.com", "udm", "2"), ("google.com", "udm", "14"), ("google.com", "tbm", "isch"), ("google.com", "tbm", "nws"), ("google.com", "tbm", "vid")}
+
+
+def usual(url):
+    """The address without those, to judge what it carries."""
+    parts = split(url, True)
+    if parts is UNREAD or not parts.query:
+        return url
+    host = (parts.hostname or "").removeprefix("www.").replace("twitter.com", "x.com")
+    some = parts.query.split("&")
+    kept = [x for x in some if (host, *x.partition("=")[::2]) not in USUAL]
+    return url if len(kept) == len(some) else urlunsplit(parts._replace(query="&".join(kept)))
 
 
 def packed(url):

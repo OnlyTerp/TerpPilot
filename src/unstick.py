@@ -111,7 +111,8 @@ class Ladder:
             self.unsure = True
 
     def after(self, step, pilot, agreed):
-        """A step went through."""
+        """A step went through. What did not go before it can go now, such as a box under a banner that is closed, and the window does not always say so. What may have been sent stays held."""
+        self.failed.clear()
         if agreed and pilot.pressed:
             self.asked, self.unsure = pilot.pressed, None
         elif step.get("do") in ("set", "type"):
@@ -135,7 +136,7 @@ class Ladder:
         do, window = step.get("do"), pilot.window
         if do in ENDINGS:
             return ""
-        if self.failed:
+        if self.failed or self.spent:
             this = control(step, window)
             if this in self.spent:
                 return "that step may have gone through already, so it is not done again. Look for its result"

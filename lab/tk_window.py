@@ -2,7 +2,7 @@
 
     python lab/tk_window.py state.json [blur] [cover]        blur: it does not know about display scaling, as most small tools. cover: only an empty window that lies over things
 """
-import ctypes, json, os, sys
+import ctypes, json, os, sys, time
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
@@ -10,7 +10,11 @@ if "blur" not in sys.argv: ctypes.windll.shcore.SetProcessDpiAwareness(2)
 S = dict(volume=0, name="", saved="", entered="", note="", mode="", tick=0, way="", fruit="", painted=0, second=0, menu="", right=0, focus=0)
 def save():
     with open(sys.argv[1] + ".new", "w", encoding="utf-8") as f: f.write(json.dumps(S))
-    os.replace(sys.argv[1] + ".new", sys.argv[1])
+    for left in range(20, -1, -1):          # not while the test is just reading it: that moment is short, and what was pressed would be written down nowhere
+        try: return os.replace(sys.argv[1] + ".new", sys.argv[1])
+        except PermissionError:
+            if not left: raise
+            time.sleep(.005)
 def do(**new): S.update(new); show["text"] = ", ".join(f"{k} {v}" for k, v in new.items()); save()
 top = tk.Tk(); font, dark = ("Segoe UI", 12), "#2b2d31"; top.configure(bg=dark)
 if "cover" in sys.argv:

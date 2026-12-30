@@ -49,7 +49,28 @@ def request(text):
             return 'names', (fields, bool(re.search(r'\b(?:this|that|one|file|invoice|pdf)\b', text.split(' by ')[0].split(' using ')[0])))
     if m := MERGE.fullmatch(text):
         omit = m[2] or m[1]
-        return 'merge', number(omit) if omit else None
+        return 'merge', [number(omit)] if omit else []
+
+
+def written(step):
+    """The same from the planner, for words that no rule here knows. It picks the operation; the files stay those he marked, and the card shows all of it before."""
+    listed = lambda x: x if isinstance(x, list) else [] if x in (None, '') else [x]
+    job = str(step.get('job') or '').casefold()
+    if job == 'rows':
+        return 'rows', (None, None)
+    if job == 'form':
+        return 'form', None
+    if job == 'names':
+        fields = tuple(field(str(x)) for x in listed(step.get('by')))
+        if len(fields) == 2 and len(set(fields)) == 2 and set(fields) <= {'date', 'customer', 'vendor'} and 'date' in fields:
+            return 'names', (fields, False)
+        raise Trouble('"by" takes "date" and one of "customer" and "vendor", in his order')
+    if job == 'merge':
+        try:
+            return 'merge', [int(x) for x in listed(step.get('skip'))]
+        except (TypeError, ValueError):
+            raise Trouble('"skip" takes page numbers of the joined PDF, -1 for the last') from None
+    raise Trouble('"job" is "merge", "names", "rows" or "form"')
 
 
 LABELS = {
@@ -307,26 +328,30 @@ class Batch:
         name = self.copy(target.stem + ' (filled).pdf', raw, plan)
         return f'Filled and checked {len(answers)} fields in {name}.'
 
-    def merge(self, omit):
+    def merge(self, skip):
         import pypdf
-        out, plan, n = pypdf.PdfWriter(), [], 0
+        out, plan, readers, n = pypdf.PdfWriter(), [], [], 0
         try:
             for path in self.docs:
                 reader = self.reader(self.read(path))
                 if reader.get_fields() or '/Perms' in reader.root_object:
                     raise Trouble('I cannot join signed or fillable PDFs without risking their contents')
+                readers.append((path, reader))
+            total = sum(len(reader.pages) for _, reader in readers)
+            left = {total if x == -1 else x for x in skip}
+            if not all(1 <= x <= total for x in left) or len(left) == total:
+                raise Trouble('that page is outside the combined document or would leave no pages')
+            for path, reader in readers:
                 start = n + 1
                 for page in reader.pages:
                     self.check()
                     n += 1
-                    if n != omit:
+                    if n not in left:
                         if page.get('/Annots') and page['/Annots']:
                             raise Trouble('a page has annotations or links. Use plain PDFs to keep the result unambiguous')
                         out.add_page(page, excluded_keys=('/AA',))
-                skip = f', skip its page {omit-start+1}' if omit and start <= omit <= n else ''
-                plan.append(f'{path.name}: pages {start} to {n}{skip}')
-            if omit is not None and not 1 <= omit <= n or not out.pages:
-                raise Trouble('that page is outside the combined document or would leave no pages')
+                its = [str(x - start + 1) for x in sorted(left) if start <= x <= n]
+                plan.append(f'{path.name}: pages {start} to {n}' + (f", skip its page{'s' * (len(its) > 1)} {', '.join(its)}" if its else ''))
             buf = io.BytesIO()
             out.write(buf)
             raw = buf.getvalue()
@@ -334,7 +359,7 @@ class Batch:
                 raise Trouble('the page count changed, so I saved nothing')
         except (pypdf.errors.PyPdfError, ValueError, IndexError, KeyError, TypeError, RecursionError) as e:
             raise Trouble('I could not join the selected PDFs. Check for a damaged file') from e
-        if omit:
-            plan.insert(0, f'Leave out page {omit} of the combined PDF')
+        if left:
+            plan.insert(0, f"Leave out page{'s' * (len(left) > 1)} {', '.join(map(str, sorted(left)))} of the combined PDF")
         name = self.copy('Combined.pdf', raw, plan)
         return f'Made {name} with {len(out.pages)} pages.'
