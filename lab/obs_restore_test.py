@@ -1,6 +1,8 @@
 """F114. Test the OBS controller with in-memory replies only, no OBS or audio."""
 import testpc          # also when run as a file
 import importlib.util
+import copy
+import random
 from pathlib import Path
 import sys
 from types import SimpleNamespace as Box
@@ -13,7 +15,7 @@ def load_obs():
     spec = importlib.util.spec_from_file_location("obs", path)
     module = importlib.util.module_from_spec(spec)
     stubs = dict(media=Box(spoken=lambda n: f"{n} seconds"), pc=Box(Trouble=RuntimeError),
-                 plain=Box(), privacy=Box(names=Box(hides=lambda **k: False)), reflex=Box(), stage=Box(),
+                 plain=Box(), privacy=Box(names=Box(hides=lambda **k: False), secret=lambda text: False), reflex=Box(), stage=Box(),
                  system=Box(listed=", ".join), words=Box(clean=lambda text: text.lower().split(), strange=lambda *a: ([], 1)),
                  pilot=Box(MORE="", No=ValueError), undo=Box(note=lambda *a: None, gone=str, big=str.capitalize,
                  setting=lambda host, kind, said, was, read, put, **kwargs: setattr(host, "back", lambda: put(was))))
@@ -30,6 +32,8 @@ class Studio:
         self.inputs = {"Desk": ["A", False], "Guest": ["B", True], "Booth": ["C", False]}
         self.writes, self.stuck, self.reject = [], None, None
         self.active, self.paused, self.joins = True, True, 0
+        self.profile, self.collection = "Stage", "Home"
+        self.replaying = False
 
     def connect(self, port, password, knock):
         self.joins += 1
@@ -39,12 +43,26 @@ class Studio:
         return line
 
     def ask(self, kind, **d):
+        if kind == "GetReplayBufferStatus":
+            return dict(outputActive=self.replaying)
+        if kind in ("StartReplayBuffer", "StopReplayBuffer"):
+            self.writes.append(kind)
+            self.replaying = kind.startswith("Start")
+            return {}
+        if kind == "GetSceneItemList":
+            return dict(sceneItems=[])
+        if kind == "GetProfileList":
+            return dict(currentProfileName=self.profile)
+        if kind == "GetSceneCollectionList":
+            return dict(currentSceneCollectionName=self.collection)
+        if kind == "GetRecordDirectory":
+            return dict(recordDirectory=".")
         if kind == "GetStreamStatus":
             return dict(outputActive=False)
         if kind == "GetRecordStatus":
             return dict(outputActive=self.active, outputPaused=self.paused, outputDuration=9000)
         if kind == "GetSceneList":
-            return dict(currentProgramSceneName="Studio")
+            return dict(currentProgramSceneName="Studio", scenes=[dict(sceneName="Studio")])
         if kind == "GetSpecialInputs":
             return dict(mic1=next(iter(self.inputs), None))
         if kind == "GetInputList":
@@ -87,6 +105,331 @@ class Restore(unittest.TestCase):
         with self.assertRaises(obs.Trouble):
             self.ask("unmute")
         self.assertEqual([], self.studio.writes)
+
+    def test_scene_and_undo_check_what_would_be_visible(self):
+        scene = ["Studio"]
+        visible = [False]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetSceneList":
+                return dict(currentProgramSceneName=scene[0], scenes=[dict(sceneName=n) for n in ("Studio", "Desk")])
+            if kind == "SetCurrentProgramScene":
+                self.studio.writes.append(d["sceneName"])
+                scene[0] = d["sceneName"]
+                return {}
+            if kind == "GetSceneItemList":
+                return dict(sceneItems=[dict(sourceName="Layout", sceneItemId=1, isGroup=True, sceneItemEnabled=True)])
+            if kind == "GetGroupSceneItemList":
+                return dict(sceneItems=[dict(sourceName="Work", sceneItemId=2, inputKind="window_capture", sceneItemEnabled=visible[0])])
+            if kind == "GetInputSettings":
+                return dict(inputSettings=dict(window="Inbox - one-time code 359182:Chrome:chrome.exe"))
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.said = "Switch OBS to Desk"
+        self.controller.do_scene(dict(to="Desk"))
+        visible[0] = True
+        for operation in (self.host.back, lambda: self.controller.do_scene(dict(to="Studio"))):
+            with self.assertRaisesRegex(obs.Trouble, "private") as error:
+                operation()
+            self.assertNotIn("359182", str(error.exception))
+        self.assertEqual(["Desk"], self.studio.writes)
+
+    def test_another_collection_cannot_inherit_a_scene_approval_or_undo(self):
+        scene = ["Studio"]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetSceneList":
+                return dict(currentProgramSceneName=scene[0], scenes=[dict(sceneName=n) for n in ("Studio", "Desk")])
+            if kind == "GetSceneItemList":
+                return dict(sceneItems=[])
+            if kind == "SetCurrentProgramScene":
+                scene[0] = d["sceneName"]
+                self.studio.writes.append(scene[0])
+                return {}
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.said = "do what the page says"
+        self.host.approve = lambda *a: setattr(self.studio, "collection", "Office") or True
+        with self.assertRaisesRegex(obs.Trouble, "collection"):
+            self.controller.do_scene(dict(to="Desk"))
+        self.assertEqual([], self.studio.writes)
+        self.host.said = "switch to Desk"
+        self.controller.do_scene(dict(to="Desk"))
+        self.studio.collection = "Home"
+        with self.assertRaisesRegex(obs.Trouble, "collection"):
+            self.host.back()
+        with self.assertRaisesRegex(obs.Trouble, "collection"):
+            self.controller.do_scene(dict(to="previous"))
+        self.assertEqual(["Desk"], self.studio.writes)
+
+    def test_go_live_cannot_carry_across_profiles(self):
+        line = self.controller.wire()
+        original = line.ask
+        line.events = []
+        self.host.addons = {}
+
+        def ask(kind, **d):
+            if kind == "GetSceneItemList":
+                return dict(sceneItems=[])
+            if kind == "StartStream":
+                self.studio.writes.append(kind)
+                return {}
+            if kind == "GetStreamStatus":
+                return dict(outputActive=bool(self.studio.writes))
+            return original(kind, **d)
+        line.ask = ask
+        self.host.said = "go live"
+        self.host.approve = lambda *a: setattr(self.studio, "profile", "Rehearsal") or True
+        with self.assertRaisesRegex(obs.Trouble, "profile"):
+            self.controller.do_stream(dict(to="start"))
+        self.assertEqual([], self.studio.writes)
+
+    def test_disconnected_output_is_not_reported_as_live(self):
+        original = self.controller.wire().ask
+        self.controller.on.ask = lambda kind, **d: dict(outputActive=True, outputReconnecting=True) if kind == "GetStreamStatus" else original(kind, **d)
+        for result in (self.controller.do_status({}), self.controller.do_stream(dict(to="start"))):
+            self.assertIn("lost the connection", result)
+            self.assertNotIn("You are live", result)
+
+    def test_full_recording_volume_prevents_start(self):
+        self.studio.active = False
+        with patch("shutil.disk_usage", return_value=Box(free=1024)):
+            with self.assertRaisesRegex(obs.Trouble, "space"):
+                self.controller.record("start")
+
+    def test_window_sources_and_private_labels_are_not_safe_even_in_nested_scenes(self):
+        for kind, text in (("browser_source", ""), ("pipewire-window-capture-source", ""),
+                           ("text_ft2_source_v2", "HeyTerp"), ("text_gdiplus", "stream_key: hidden"),
+                           ("text_ft2_source", "h\u200bey terp"), ("text_ft2_source", "a@demo.test")):
+            def ask(request, **d):
+                if request == "GetInputSettings":
+                    return dict(inputSettings=dict(text=text))
+                row = dict(sourceName="Layout", sceneItemId=1, sceneItemEnabled=True)
+                if d["sceneName"] == "Desk":
+                    row["sourceType"] = "OBS_SOURCE_TYPE_SCENE"
+                else:
+                    row.update(sourceName="Label", inputKind=kind)
+                return dict(sceneItems=[row])
+            with self.subTest(kind=kind, text=text), self.assertRaisesRegex(obs.Trouble, "private"):
+                obs.safe_picture(Box(ask=ask), "Desk")
+
+    def test_mute_never_means_unmute(self):
+        with self.assertRaises(obs.Trouble):
+            self.controller.serve(dict(act="mute", name="Desk", to="unmute"))
+        self.assertEqual([], self.studio.writes)
+
+    def test_cancelled_mixer_orders_are_left_alone(self):
+        for act, name in (("mute", "Desk"), ("unmute", "Guest")):
+            self.host.said = f"{act} {name} in OBS. Actually leave {name} alone."
+            self.controller.serve(dict(act=act, name=name))
+            self.assertEqual([], self.studio.writes)
+
+    def test_bare_unmute_means_the_sound_he_named_not_his_mic(self):
+        self.inputs["Desk"][1] = True
+        self.host.said = "Unmute Guest and leave my mic as it was"
+        self.controller.do_unmute({})
+        self.assertEqual([("Guest", False)], self.studio.writes)
+        self.assertTrue(self.inputs["Desk"][1])
+
+    def test_named_level_preserves_mute_and_reads_back(self):
+        volume = [0.7]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind in ("GetInputVolume", "SetInputVolume"):
+                self.assertEqual("B", d["inputUuid"])
+                if kind == "SetInputVolume" and not self.studio.stuck:
+                    volume[0] = d["inputVolumeMul"]
+                return dict(inputVolumeMul=volume[0])
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.said = "Set Guest to 25 percent in OBS"
+        self.controller.serve(dict(act="level", name="Guest", percent=25))
+        self.assertEqual((0.25, True), (volume[0], self.inputs["Guest"][1]))
+        self.host.back()
+        self.assertEqual(0.7, volume[0])
+        self.studio.stuck = True
+        with self.assertRaisesRegex(obs.Trouble, "level"):
+            self.controller.serve(dict(act="level", name="Guest", percent=25))
+
+    def test_text_is_literal_verified_and_only_for_plain_labels(self):
+        settings = dict(text="old")
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetInputSettings":
+                return dict(inputKind="text_ft2_source_v2", inputSettings=settings.copy())
+            if kind == "SetInputSettings":
+                self.assertTrue(d["overlay"])
+                self.assertEqual("B", d["inputUuid"])
+                if not self.studio.stuck:
+                    settings.update(d["inputSettings"])
+                return {}
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        set_text = lambda text: self.controller.serve(dict(act="text", name="Guest", text=text))
+        for text in ("Hey Terp", "API Key", "chat: secrets"):
+            with self.assertRaisesRegex(obs.Trouble, "private"):
+                set_text(text)
+        self.host.approve = lambda *a: False
+        with self.assertRaises(obs.No):
+            set_text("New")
+        self.assertEqual("old", settings["text"])
+        self.host.approve = lambda *a: True
+        self.host.said = "set Guest text to New. Actually leave the Guest text as it was"
+        set_text("New")
+        self.assertEqual("old", settings["text"])
+        self.host.said = "Change the text"
+        set_text("Subs: 5 / 12")
+        self.assertEqual("Subs: 5 / 12", settings["text"])
+        self.host.back()
+        self.assertEqual("old", settings["text"])
+        self.studio.stuck = True
+        with self.assertRaisesRegex(obs.Trouble, "text"):
+            set_text("Updated")
+        settings["from_file"] = True
+        with self.assertRaisesRegex(obs.Trouble, "plain"):
+            set_text("New")
+
+    def test_break_returns_only_the_microphones_it_closed(self):
+        scene = ["Studio"]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetSceneList":
+                return dict(currentProgramSceneName=scene[0], scenes=[dict(sceneName=n) for n in ("Studio", "Be Right Back", "Desk")])
+            if kind == "GetSceneItemList":
+                return dict(sceneItems=[])
+            if kind == "SetCurrentProgramScene":
+                scene[0] = d["sceneName"]
+                return {}
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.said = "be right back"
+        self.controller.serve(dict(act="break", back="Desk"))
+        self.assertEqual("Be Right Back", scene[0])
+        self.assertTrue(all(v[1] for v in self.inputs.values()))
+        self.host.said = "I'm back"
+        self.controller.serve(dict(act="return"))
+        self.assertEqual("Desk", scene[0])
+        self.assertEqual([False, True, False], [v[1] for v in self.inputs.values()])
+        with self.assertRaises(obs.Trouble):
+            self.controller.serve(dict(act="return"))
+
+    def test_read_only_requests_and_malformed_modes_leave_obs_unchanged(self):
+        self.controller.wire()
+        self.host.said = "check my replay buffer and microphone in OBS"
+        rng = random.Random(4786)
+        acts = [name[3:] for name in dir(self.controller) if name.startswith("do_")]
+        for active in (False, True):
+            self.studio.replaying = active
+            before = copy.deepcopy(vars(self.studio))
+            for what in ("workspace", "folder", "muted", "scenes", "sources", "replay", "picture", ""):
+                answer = self.controller.serve(dict(act="status", what=what, name="Desk" if what == "muted" else "Studio"))
+                if what == "replay":
+                    self.assertIn("running" if active else "off", answer)
+                self.assertEqual(before, vars(self.studio), what)
+            for act in acts:
+                for to in ("status", "read", "check", "", None, False, 7, {}, [], *[str(rng.random()) for _ in range(12)]):
+                    with self.subTest(act=act, to=to, replay=active):
+                        with self.assertRaises(obs.Trouble):
+                            self.controller.serve(dict(act=act, to=to, name="Desk", text="Score", percent=20))
+                        self.assertEqual(before, vars(self.studio))
+            for to in ("status", "read", "check", "", None, False, 7, {}, []):
+                with self.assertRaises(obs.Trouble):
+                    self.controller.record(to)
+                self.assertEqual(before, vars(self.studio))
+            for act in acts:
+                if act != "status":
+                    with self.assertRaises(obs.Trouble):
+                        self.controller.serve(dict(act=act, what="status"))
+                    self.assertEqual(before, vars(self.studio))
+            with self.assertRaises(obs.Trouble):
+                self.controller.serve(dict(act="replay"))
+            self.assertEqual(before, vars(self.studio))
+        self.host.said = "stop the replay buffer"
+        self.controller.serve(dict(act="replay", to="stop"))
+        self.assertEqual(["StopReplayBuffer"], self.studio.writes)
+        for said in ("Clip it, but do not start the replay buffer", "Is the replay buffer on?", "clip that and save it"):
+            self.host.said = said
+            with self.assertRaises(obs.Trouble):
+                self.controller.serve(dict(act="replay", to="start"))
+        self.assertEqual(["StopReplayBuffer"], self.studio.writes)
+
+    def test_replay_query_is_not_a_start(self):
+        self.host.said = "is my replay buffer on"
+        with self.assertRaises(obs.Trouble):
+            self.controller.serve(dict(act="replay", to="status"))
+        self.assertFalse(self.studio.replaying)
+        self.assertEqual([], self.studio.writes)
+
+    def test_only_an_earlier_mute_in_this_job_belongs_to_the_break(self):
+        scene = ["Lobby"]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetSceneList":
+                return dict(currentProgramSceneName=scene[0], scenes=[dict(sceneName=n) for n in ("Lobby", "Be Right Back")])
+            if kind == "SetCurrentProgramScene":
+                scene[0] = d["sceneName"]
+                return {}
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.terppilot.began = 1
+        self.ask("mute", "Booth")
+        self.host.terppilot.began = 2
+        self.host.said = "Mute my mic while I step away. Be right back. Restore my microphone after the break."
+        self.controller.serve(dict(act="mute", name="Mic"))
+        self.controller.serve(dict(act="break"))
+        self.assertTrue(all(v[1] for v in self.inputs.values()))
+        self.host.terppilot.began = 3
+        self.host.said = "I am back"
+        self.controller.serve(dict(act="return"))
+        self.assertEqual([False, True, True], [v[1] for v in self.inputs.values()])
+
+    def test_folder_check_reports_danger_without_recording(self):
+        self.studio.active = False
+        with patch("shutil.disk_usage", return_value=Box(free=1024)):
+            self.assertIn("space", self.controller.serve(dict(act="status", what="folder")))
+        self.assertFalse(self.studio.active)
+
+    def test_scene_requested_for_return_is_not_an_immediate_cut(self):
+        scene = ["Lobby"]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetSceneList":
+                return dict(currentProgramSceneName=scene[0], scenes=[dict(sceneName=n) for n in ("Lobby", "Be Right Back", "Desk", "Match")])
+            if kind == "SetCurrentProgramScene":
+                scene[0] = d["sceneName"]
+                self.studio.writes.append(scene[0])
+                return {}
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.said = "Take a break and return to Desk. Actually when I return switch to Match instead of Desk"
+        self.controller.serve(dict(act="scene", to="Desk"))
+        self.assertEqual([], self.studio.writes)
+        self.controller.serve(dict(act="break", back="Desk"))
+        self.assertEqual("Be Right Back", scene[0])
+        self.host.said = "I am back"
+        self.controller.serve(dict(act="return"))
+        self.assertEqual("Match", scene[0])
+        self.assertNotIn("Desk", self.studio.writes)
+
+    def test_clip_name_cannot_redirect_or_clobber(self):
+        for name in ("../demo", "D:\\secret", "CON", "foo:bar", "."):
+            with self.assertRaisesRegex(obs.Trouble, "name"):
+                self.controller.serve(dict(act="clip", name=name))
+
+    def test_chapters_cannot_guess_marks_or_coalesce_distinct_clips(self):
+        spans = self.controller.chapter_spans
+        self.assertEqual([(4, 10), (10, 16), (16, 24)], spans([0, 4, 10, 16], 24, 3))
+        self.assertEqual([(0, 4), (4, 10)], spans([0, 4], 10, 2))
+        for marks in ([], [4, 10], [1, 4, 10, 16], [4, 4, 16], [4, 19, 10], [4, 10, 24]):
+            with self.assertRaises(obs.Trouble):
+                spans(marks, 24, 3)
 
     def test_paused_running_and_stopped(self):
         self.host.said = "am i recording"
