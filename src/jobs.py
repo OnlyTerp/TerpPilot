@@ -274,7 +274,7 @@ class Jobs:
         if getattr(self.host, "by_phone", False):
             return None
         if self.asked(text) or self.asked(reflex.plain(text)):
-            if own := door.ask(self.host, "steps", "quick", text, window, right=lambda x: x is None or isinstance(x, dict)):
+            if own := door.ask(self.host, "steps", "quick", reflex.plain(text), window, right=lambda x: x is None or isinstance(x, dict)):
                 return own                      # he is in the middle of small steps, and they answer to these words too
             return Own(do="jobs", act="list", aloud=True)
         ids, at = self.shown
