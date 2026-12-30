@@ -54,7 +54,26 @@ class Opens(unittest.TestCase):
         self.assertEqual(self.ran(self.game, "Godot"), ("godot.exe", f"--path {self.game} -e"))
         self.assertEqual(self.ran(self.game / "project.godot", "Godot"), ("godot.exe", f"--path {self.game} -e"))
         self.assertIsNone(self.ran(self.shop, "Godot"))
+        (self.game / "levels").mkdir(exist_ok=True)
+        for scene in (self.game / "main.tscn", self.game / "levels" / "forest.tscn"):
+            scene.write_text("", "utf-8")
+            self.assertEqual(self.ran(scene, "Godot"), ("godot.exe", f"--path {self.game} -e {scene}"))
+        (self.shop / "lone.tscn").write_text("", "utf-8")
+        self.assertIsNone(self.ran(self.shop / "lone.tscn", "Godot"))
         self.assertEqual(self.ran(self.game / "crate.blend", "Blender"), ("blender.exe", str(self.game / "crate.blend")))
+
+    def test_a_godot_project_opens_without_a_name_of_the_app(self):
+        class Started(Exception):
+            pass
+        got = []
+
+        def start(*a):
+            got.append(a)
+            raise Started
+        self.s.windows = lambda: []
+        with patch.object(os, "startfile", start), self.assertRaises(Started):
+            self.s.open(str(self.game / "project.godot"))
+        self.assertEqual(got[0][2:], (f"--path {self.game} -e",))
 
     def test_a_terminal_there_is_asked_for(self):
         self.assertEqual(self.ran(self.shop, "terminal"), ("wt.exe", f'-d "{self.shop}"', str(self.shop)))

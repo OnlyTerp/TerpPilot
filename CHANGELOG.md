@@ -58,6 +58,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Your stream.** Get ready without going live, put a subscriber goal on screen, or step away for a moment. Try this: "Be right back." Then: "I'm back." Name replays as you save them. After recording, make clips from chapter marks with thumbnails and titles. Uploading needs your approval and a Studio form with a separate Save draft button.
 - **Work across tabs.** When you ask for something from one tab in another, TerpPilot waits past loading notices and checks which tab it read. If you switch away while it reads, it leaves your choice alone. Try this: "Put the date from the invitation tab into my calendar."
 - **Edit a set in Blender.** Select the parts first, then ask for one shared material, numbered names or three coloured GLB copies. An opening door or lid needs its pivot already on the hinge. Try this: "Give all the selected crates the same worn wood." [More Blender jobs](docs/APPS.md#game-props-in-blender)
+- **Prepare a model for your game in Blender.** Name a triangle limit, a height, a pivot, simpler copies for a distance or a collision shape. What you correct in the same sentence counts, and your originals stay beside the copies. Try this: "Get the selected model under 10,000 triangles, no, 8,000."
 - **Somebody more in the mail.** In Thunderbird, Outlook, Gmail and Outlook on the web, say who gets a copy or who should not get it, in the same breath or once the draft is open. The question before sending names everybody. Try this: "Reply that Thursday works and cc Tom." Then "Take Tom off again."
 - **Files in your email.** Check who gets it, the message and every file before the upload starts. If a file is missing, changes or cannot be verified in the draft, it does not send. Try this: "Attach the newest PDF to this draft and send it."
 - **Lists on web pages stay lists.** In an editor in Chrome, Edge or Firefox, a new or changed line of a list goes in by itself: the other points, headings and bold words stay, and nothing is sent. If an editor does not take it, your text is put back and you hear that. In a mail or a note. Try this: "Add a point to the end of the list: bring the projector."
@@ -88,6 +89,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - The board with your agents was tried with stand-ins for Codex, Claude and the others, not yet with real ones at work. Its words are English only.
 - A new calendar confirmation with a time like “9:00 am” no longer looks like an old save.
 - When you only ask something, nothing of yours is changed, moved or sent on the side. An earlier order is not carried out with it either: say it again if you still want it. English only. Try this in an open document: "What time is the meeting?"
+- A Godot scene in a folder of the project opens in Godot, and "open project.godot" no longer stops at Windows asking which program to use.
+- On a busy PC it waits for a button to light up, a panel to finish loading or a save to come back, without pressing twice. If local speech or your local model keeps falling behind, it suggests one change.
 
 ### Known gaps
 
