@@ -17,6 +17,17 @@ if q.act == "observe" then
         task.wait(2.5)
     end
     if q.token and (game:GetService("StudioTestService"):GetTestArgs() ~= q.token or #game:GetService("Players"):GetPlayers() ~= 2) then return "TP:moved" end
+    if q.spawn then
+        local seen=false
+        for _,o in workspace:GetDescendants() do
+            if o:IsA("Model") and o.Name==q.spawn.name then
+                local hum=o:FindFirstChildOfClass("Humanoid")
+                if seen or not hum or hum.MaxHealth~=q.spawn.hp then return "TP:unconfirmed" end
+                seen=true
+            end
+        end
+        if not seen then return "TP:unconfirmed" end
+    end
     local logs = game:GetService("LogService"):GetLogHistory()
     if #logs >= 512 or not run:IsRunning() then return "TP:full" end
     print(q.mark)
@@ -48,6 +59,10 @@ local function eligible(o)
     if q.kind == "button" then
         if not o:IsA("LocalScript") or not o.Enabled or not o:IsDescendantOf(game:GetService("StarterGui")) then return false end
         if not o.Parent:IsA("GuiButton") or not o.Parent.Active or not o.Parent.Visible then return false end
+    elseif q.kind=="layout" then
+        if not o:IsA("ModuleScript") or not o:IsDescendantOf(game:GetService("StarterGui")) then return false end
+    elseif q.kind=="combat" and not o:IsA("Script") then
+        return false
     elseif q.kind=="currency" then
         return o:IsA("ModuleScript") and matches(o)
     elseif not o:IsDescendantOf(game:GetService("ServerScriptService")) and not o:IsDescendantOf(workspace) then
@@ -115,23 +130,89 @@ if q.act == "uses" then
 end
 local rows={}
 local found
-if q.kind~="currency" and q.kind~="round" and not localCopy() then return "TP:local" end
+local reading={currency=true,round=true,trade=true,profile=true,pets=true,migration=true}
+if not reading[q.kind] and not localCopy() then return "TP:local" end
+local function bound(o)
+    return o.Parent and o:GetFullName()==q.name and o:GetDebugId(32)==q.id and o.ClassName==q.className
+        and o.Parent:GetDebugId(32)==q.parent and eligible(o)
+end
 for o in project() do
     if not o:IsA("LuaSourceContainer") then continue end
     if q.name and o:GetFullName()==q.name then
-        if found or o:GetDebugId(32)~=q.id or not eligible(o) then return "TP:moved" end
+        if found or not bound(o) then return "TP:moved" end
         found=o
     elseif not q.name and eligible(o) then
         if #rows>=8 then return "TP:many" end
         local source=editor:GetEditorSource(o)
         if #source>32000 then return "TP:long" end
         local button=o.Parent:IsA("GuiButton") and o.Parent
-        table.insert(rows,{name=o:GetFullName(),id=o:GetDebugId(32),source=source,class=o.ClassName,
+        table.insert(rows,{name=o:GetFullName(),id=o:GetDebugId(32),source=source,class=o.ClassName,parent=o.Parent:GetDebugId(32),
             button=if button and button.Active and button.Visible then button.Name else nil})
     end
 end
 if q.act=="locate" then return reply(rows) end
 if not found or editor:GetEditorSource(found)~=q.source then return "TP:moved" end
+-- A roster entry names a template, never an object to mutate. Bind the exact
+-- donor and its controller as well as the module that will receive a new row.
+local function original()
+    local model,controller
+    for o in project() do
+        if o:IsA("Model") and o:IsDescendantOf(workspace) then
+            if clean(o.Name)==clean(q.dest) then return end
+            if clean(o.Name)==clean(q.donor) then
+                if model then return end
+                model=o
+            end
+        elseif o:IsA("Script") and clean(o.Name)==clean(q.donor).."controller" then
+            if controller then return end
+            controller=o
+        end
+    end
+    if not model or not controller then return end
+    local hum=model:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    local code=editor:GetEditorSource(controller)
+    if #code>32000 then return end
+    return {name=model:GetFullName(),class=model.ClassName,id=model:GetDebugId(32),
+            script=controller:GetFullName(),type=controller.ClassName,object=controller:GetDebugId(32),source=code,
+            humanoid=hum:GetDebugId(32),health=hum.Health,maximum=hum.MaxHealth}
+end
+local function unchanged()
+    if not q.donor then return true end
+    local current=original()
+    if not current or not q.original then return false end
+    for k,v in q.original do if current[k]~=v then return false end end
+    return true
+end
+if q.act=="impact" or q.act=="change" and q.consumers then
+    local refs,ids={},{}
+    local bytes=0
+    for o in project() do
+        if o==found or not o:IsA("LuaSourceContainer") then continue end
+        local ok,code=pcall(editor.GetEditorSource,editor,o)
+        if not ok or not code then return "TP:partial" end
+        bytes+=#code
+        if bytes>16000000 then return "TP:partial" end
+        if code:find(found.Name,1,true) then
+            local id=o:GetFullName()..":"..o:GetDebugId(32)
+            table.insert(refs,{name=o:GetFullName(),id=id})
+            table.insert(ids,id)
+            if #refs>10 then return "TP:partial" end
+        end
+    end
+    if q.act=="impact" then
+        if q.donor then
+            local template=original()
+            if not template then return "TP:many" end
+            table.insert(refs,{name=template.name,original=template})
+        end
+        return reply(refs)
+    end
+    table.sort(ids)
+    if #ids~=#q.consumers then return "TP:moved" end
+    for i,id in ids do if id~=q.consumers[i] then return "TP:moved" end end
+end
+if not unchanged() then return "TP:donor" end
 if q.act=="verify" then return if localCopy() then "TP:OK" else "TP:local" end
 if q.act~="change" then return "TP:invalid" end
 local history=game:GetService("ChangeHistoryService")
@@ -140,13 +221,15 @@ if not recording then return "TP:busy" end
 local applied=false
 local ok=pcall(function()
     editor:UpdateSourceAsync(found,function(current)
-        applied=current==q.source and found:GetFullName()==q.name and eligible(found) and not run:IsRunning() and localCopy()
+        applied=current==q.source and bound(found) and not run:IsRunning() and localCopy() and unchanged()
         return if applied then q.replacement else nil
     end)
-    applied=applied and editor:GetEditorSource(found)==q.replacement and found:GetFullName()==q.name
+    applied=applied and editor:GetEditorSource(found)==q.replacement and bound(found)
 end)
-local commit=ok and applied
+local checked,same=pcall(unchanged)
+local commit=ok and applied and checked and same
 history:FinishRecording(recording,if commit then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
 local possible,mark=history:GetCanUndo()
+if not checked or not same then return "TP:donor" end
 if not commit then return "TP:failed" end
 return if possible and mark==q.mark then "TP:OK" else "TP:history"

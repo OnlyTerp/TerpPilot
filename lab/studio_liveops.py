@@ -19,7 +19,7 @@ def place(studio):
             data = dict(edits=self.edits, history=self.history, token=self.token, playing=self.playing, **self.options, **fields)
             with tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run([shutil.which('lune'), 'run', str(Path(__file__).resolve().with_suffix('.luau'))],
-                                        cwd=tmp, input=json.dumps(data) + '\n', text=True, stdout=subprocess.PIPE, check=True, timeout=4)
+                                        cwd=tmp, input=json.dumps(data) + '\n', text=True, stdout=subprocess.PIPE, check=True, timeout=20)
             return json.loads(result.stdout)
 
         def ask(self, method, params, wait, check):

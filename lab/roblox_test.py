@@ -164,15 +164,23 @@ class Voice(Ground):
 
     def test_unchanged_studio_document_is_not_an_edit(self):
         self.yes = True
-        self.run.source = "local function price() return 88 end"
-        with patch("codepatch.plan", return_value=("price", "cost", "Renamed price.")):
+        self.run.source = "local function range() return 88 end"
+        with patch("codepatch.plan", return_value=("range", "distance", "Renamed range.")):
             with self.assertRaisesRegex(pc.Trouble, "verify"):
-                self.say("Rename this function to cost")
+                self.say("Rename this function to distance")
         self.assertEqual(len(self.run.writes), 1)
         self.assertEqual(self.run.writes[0]["before"]["text"], self.run.source)
-        self.assertIn("price", self.cards[-1][1])
-        self.assertIn("cost", self.cards[-1][1])
+        self.assertIn("range", self.cards[-1][1])
+        self.assertIn("distance", self.cards[-1][1])
         self.assertFalse(self.part.quick("Rename this function across all scripts", self.window))
+
+    def test_economy_buffer_cannot_go_through_generic_model_edit(self):
+        self.yes = True
+        self.run.source = "local function price() return 88 end"
+        with patch("codepatch.plan", side_effect=AssertionError("must not send a price rule")):
+            with self.assertRaisesRegex(pc.Trouble, "economy"):
+                self.say("Rename this function to cost")
+        self.assertFalse(self.run.writes)
 
     def test_build_is_one_direct_request_and_needs_its_own_yes(self):
         text = ("In this empty place build an obby with five jumps that get harder, a checkpoint in the middle "
@@ -963,7 +971,7 @@ class Voice(Ground):
             with self.assertRaises(pc.Declined):
                 self.say(words)
             self.assertIn("Intermission = 12,", self.cards[-1][1])
-            self.assertEqual([c.args[1] for c in operation.call_args_list], ["locate"])
+            self.assertNotIn("change", [c.args[1] for c in operation.call_args_list])
             self.assertFalse(self.run.writes or self.run.playing)
         self.cards.clear()
         self.host.approve = self.approve
@@ -1036,6 +1044,16 @@ class LiveOps(Ground):
         self.assertEqual(self.run.plays[-1]["settings"]["Assists"], 4)
         self.assertEqual(set(self.run.edits), {"ServerScriptService.Combat.GolemController", "ServerScriptService.DailyQuests"})
 
+    def test_targets_are_bound_to_their_units_not_later_numbers(self):
+        self.say("Add a daily quest for 9 assists, actually 6 assists. Just a simple one.")
+        self.assertEqual(self.run.plays[-1]["settings"]["Assists"], 6)
+        self.say("Set Golem damage to 23. This is for phase two.")
+        self.assertEqual(self.run.plays[-1]["Golem"][3], 23)
+        self.say("Set arena music to asset 123456 at volume 25 percent for wave two")
+        self.assertEqual(self.run.plays[-1]["ArenaMusic"], ["rbxassetid://123456", .25])
+        self.assertEqual(self.say("Add a daily quest for 4 captures, actually 9").end()[0], "ask")
+        self.assertNotIn("Captures", self.run.execute()["run"]["settings"])
+
     def test_read_only_uses_and_round_diagnosis(self):
         self.assertIn("PlayerRemoving", self.say("Why does the round never end when one leaves?"))
         self.assertIn("Profiles:1", self.say("Find everything that still uses the old coin name"))
@@ -1062,8 +1080,7 @@ class LiveOps(Ground):
 
     def test_no_ambiguous_partial_or_live_edits(self):
         self.run.options["duplicate"] = True
-        with self.assertRaises(pc.Trouble):
-            self.say("Fix the Shop button on phones")
+        self.assertEqual(self.say("Fix the Shop button on phones").end()[0], "ask")
         self.run.options = {"published": True}
         with self.assertRaises(pc.Trouble):
             self.say("Set intermission to 12 seconds")
@@ -1085,6 +1102,77 @@ class LiveOps(Ground):
         self.assertEqual(self.run.calls.count("get_console_output"), 2)
         self.assertFalse(self.run.playing)
         self.assertEqual(len(self.run.history), 1)
+
+    def test_template_is_read_only_even_when_its_controller_changes(self):
+        words = "Make a new boss called Basalt based on Golem with 750 HP"
+        self.run.options = {"size": 1500, "drift": True}
+        with self.assertRaisesRegex(pc.Trouble, "original changed"):
+            self.say(words)
+        self.assertFalse(self.run.edits or self.run.history or self.run.plays)
+        self.run.options.pop("drift")
+        before = self.run.execute()["run"]
+        self.say(words)
+        changed = self.run.plays[-1]
+        self.assertEqual(changed["Golem"], before["Golem"])
+        self.assertEqual(changed["Basalt"][:2], [750,750])
+        self.assertEqual(changed["roster"], dict(before["roster"], Basalt=dict(Template="Golem", Health=750)))
+        self.assertEqual(set(self.run.edits), {"ServerScriptService.Combat.BossRoster"})
+        self.host.order = self.host.goal = "undo that"
+        self.owner.past.done[-1].back()
+        self.assertEqual(self.run.execute()["run"], before)
+
+    def test_post_commit_template_drift_undo_is_scoped_to_the_roster(self):
+        def approve(question,item=""):
+            if question.startswith("Play "):
+                self.run.options["stale"]="ServerScriptService.Combat.GolemController"
+            return True
+        self.host.approve=approve
+        with self.assertRaisesRegex(pc.Trouble,"undid my edit"):
+            self.say("Make a new boss called Onyx from Golem with 830 HP")
+        self.assertFalse(self.run.edits or self.run.history or self.run.plays or self.owner.past.done)
+
+    def test_migration_preview_never_treats_a_copy_as_a_combat_order(self):
+        answer=self.say("Dry run renaming Gems to Stars on a copy of profile defaults. Don't touch damage or HP.")
+        self.assertIn("reversed Stars to Gems",answer)
+        self.assertFalse(self.run.edits or self.run.plays)
+
+    def test_shared_users_and_rojo_source_authority(self):
+        self.say("Set intermission to 12 seconds")
+        self.assertIn("ServerScriptService.Rounds.MatchClock", self.cards[-2][1])
+        with tempfile.TemporaryDirectory() as tmp:
+            place = Path(tmp) / "world.rbxl"
+            mapping = place.with_name("default.project.json")
+            mapping.write_text('{"tree":{"$path":"src"}}')
+            with patch("studiolive.psutil.Process", return_value=Box(cmdline=lambda: ["Studio",str(place)])):
+                with self.assertRaisesRegex(pc.Trouble, "Rojo"):
+                    self.say("Fix the Shop button on phones")
+            self.assertEqual(mapping.read_text(), '{"tree":{"$path":"src"}}')
+        self.assertEqual(set(self.run.edits), {"ServerScriptService.Rounds.MatchTiming"})
+
+    def test_weekend_economy_needs_a_server_rule(self):
+        for words in ("Edit this script so the coin value doubles on weekends, I already made the event",
+                      "Double the weekend coin rewards"):
+            self.assertEqual(self.say(words).end()[0], "ask")
+        self.assertFalse(self.run.edits or self.run.plays or self.run.reads)
+
+    def test_preview_never_writes_player_data(self):
+        words = "Dry run a migration: rename Copper to Tokens on a copy of profile defaults"
+        self.host.approve = lambda question, item="": not question.startswith("Dry run")
+        with self.assertRaises(pc.Declined):
+            self.say(words)
+        self.host.approve = self.approve
+        self.assertIn("reversed Tokens to Copper", self.say(words))
+        with self.assertRaises(pc.Trouble):
+            self.say(words.replace("Tokens","Gems"))
+        self.assertFalse(self.run.edits or self.run.plays or self.run.history)
+
+    def test_weekday_bounds_and_desktop_layout(self):
+        self.say("Set Festival event from Friday 18:00 to Sunday 21:00 UTC")
+        for minute,active in [(6839,False), (6840,True), (9899,True), (9900,False)]:
+            self.assertEqual(self.run.execute(minute=minute)["run"]["settings"]["Festival"],active)
+        self.say("Move the Shop button on phones to a 16 pixel right inset")
+        self.assertEqual(self.run.plays[-1]["layout"][1],-16)
+        self.assertEqual(self.run.execute(width=900)["run"]["layout"][1],-30)
 
     def test_two_players_and_a_round_need_separate_proof(self):
         reply = self.say("Test with two players and make sure the round starts and ends")

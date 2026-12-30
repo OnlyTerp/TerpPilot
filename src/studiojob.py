@@ -9,6 +9,8 @@ import pc
 import privacy
 import reflex
 import studiobuild
+import studiolive
+from outcome import Outcome
 import studioplace
 import undo
 
@@ -20,26 +22,62 @@ NAME = r'[a-z][a-z0-9_]{1,48}'
 NUM = re.compile(r'\b(?:\d{1,9}|(?:one|two|three|four|five|six|seven|eight|nine) hundred(?: and [a-z]+)?|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\b')
 
 
-def numbers(text):
+class TemplateChanged(pc.Trouble):
+    """Only raised after an edit is committed and its donor no longer matches."""
+
+
+def operand(text, units, prefix=None, percentages=False):
+    """A number belongs to a field, not to the entire utterance."""
+    result = None
     for m in NUM.finditer(text):
-        if m[0] == 'one' and re.search(r'\b(?:the|this|that|which|only|same|another) $', text[:m.start()]):
-            continue
+        before, after = text[:m.start()], text[m.end():]
+        percent = bool(re.match(r'\s*(?:%|percent\b)', after))
+        restated = result and (re.search(r'\b(?:make (?:it|that)|go with) $', before)
+                               or re.match(r' is (?:right|correct)\b', after))
+        bound = (percent and percentages or re.match(rf'[ -](?:{units})\b', after)
+                 or prefix and re.search(rf'\b(?:{prefix})\s*$', before)
+                 or restated and re.match(r'(?:$|[,.;!?]| is (?:right|correct)\b)', after))
         value = int(m[0]) if m[0].isdigit() else reflex.hundreds(m[0].replace('-', ' '))
-        if value is not None:
-            yield value, bool(re.match(r'\s*(?:%|percent\b)', text[m.end():]))
+        if bound and value is not None:
+            result = value, percent
+        elif (result and value != result[0]
+              and re.search(r"\b(?:actually|no|wait|sorry|meant|make (?:it|that)|rather|instead)[,. ]*$", before)):
+            # A correction with no unit invalidates the old value. Don't guess.
+            result = None
+    return result
 
 
 def request(text):
     """Only one direct request. Keep restrictions out of the target and numeric operands."""
     if len(text) > 480:
         return
-    text = ' '.join(text.lower().replace('’', "'").split())
-    if OTHER.search(text) or 'studio settings' in text or re.search(r"^(?:how (?:can|do|would|to)|should|could i|don't|do not|never|stop)\b", text):
+    original = ' '.join(text.replace('’', "'").split())
+    text = original.lower()
+    if (re.search(r'\bplayers? (?:says?|said|reports?|reported)\b',text)
+            and re.search(r'\b(?:read|reading|look through|inspect|diagnose|explain)\b',text)):
+        report = studiolive.request(original, text)
+        if report and report.get('kind') in ('trade','pets'):
+            return report
+    if 'profiler' in text and re.search(r'\b(?:read|find|look|identify|explain|point|lag|which|why|show)\b',text):
+        report = studiolive.request(original,text)
+        if report and report.get('kind')=='profile':
+            return report
+    if OTHER.search(text.replace('save data','saved data')) or 'studio settings' in text or re.search(r"^(?:how (?:can|do|would|to)|should|could i|don't|do not|never|stop)\b", text):
         return
+    if re.search(r'\b(?:rojo|sourcemap|synced project|studio mirror)\b',text) and (CHANGE.search(text) or 'studio' in text):
+        return studiolive.question('A synced Studio can be a mirror. Neither side changed. Which project owns the source?')
+    if live := studiolive.request(original, text):
+        return live
+    if re.search(r'\b(?:copy of|clone|duplicate|based on|derived from|use .{1,25} as (?:a )?template)\b',text) and CHANGE.search(text):
+        return studiolive.question('I left the template alone. What is the separate new target?')
+    if (re.search(r'\b(?:double|halve|increase|decrease|edit|set|raise|change|lower|adjust)\b',text)
+            and re.search(r'\b(?:coins?|currency|rewards?|payouts?|prices?)\b',text)
+            and not re.search(r'\b(?:button|phone|mobile|find|list|search|where|trace)\b',text)):
+        return studiolive.question('I left prices, rewards and player data unchanged. Which server reward rule, schedule and limits should I review?')
     if (re.search(r'\b(?:play ?test|test|run|launch)\b', text) and re.search(r'\b(?:2|two) (?:players|clients)\b', text)
             and not re.search(r"\b(?:don't|not|except|instead|without|three|solo|or|only)\b", text)):
         return dict(act='multiplayer', watch_round=bool(re.search(r'\brounds?\b', text)))
-    if re.search(r'\brounds?\b', text) and re.search(r'\b(?:leaves?|disconnects?|quits?)\b', text) and re.search(r'\b(?:why|stuck|never ends?)\b', text):
+    if re.search(r'\brounds?\b', text) and re.search(r'\b(?:leaves?|leaving|disconnects?|disconnecting|quits?)\b', text) and re.search(r'\b(?:why|stuck|never ends?)\b', text):
         return dict(act='job', kind='round', terms=['round', 'match', 'gameflow'])
     if SEARCH.search(text):
         if m := re.search(rf'''\b(?:scripts?|modules?) (?:that |which )?(?:still )?(?:mentions?|references?|contains?|uses?) ["']?({NAME})\b''', text):
@@ -48,7 +86,7 @@ def request(text):
         match = re.search(rf'\b({NAME}) (remote(?:event|function)?|tag|coin|currency)\b', text)
         if not match or match[1] in ('the', 'old', 'legacy', 'this', 'our', 'a', 'that'):
             match = re.search(rf'\b(remote(?:event|function)?|tag|coin|currency)(?: name| key)?(?: named| called| is|:)? ["\']?({NAME})\b', text)
-            if match and match[2] not in ('name', 'gets', 'key', 'in', 'from', 'the', 'for', 'and', 'is', 'that', 'used'):
+            if match and match[2] not in ('name', 'gets', 'key', 'in', 'from', 'the', 'for', 'and', 'is', 'that', 'used', 'event', 'function', 'does', 'called'):
                 return dict(act='job', kind='uses', term=match[2], remote=match[1].startswith('remote'))
             if re.search(r'\b(?:legacy|old) (?:coin|currency) name\b', text):
                 return dict(act='job', kind='uses', term='', remote=False)
@@ -56,7 +94,7 @@ def request(text):
             return dict(act='job', kind='uses', term=match[1], remote=match[2].startswith('remote'))
     if re.search(r"\b(?:(?:don't|do not|never|without) (?:run|play|test|edit|change anything|change it|make changes)|read.only|just (?:look|explain|tell)|instead of|hold off)\b", text):
         return
-    main = re.split(r"\b(?:don't|do not|leave (?:the|my|our)|without (?:touching|changing)|keep (?:the|my|our)|but not)\b", text)[0]
+    main = re.split(r"\b(?:don't|do not|leave (?:the|my|our|its|his|her)|without (?:touching|changing)|keep (?:the|my|our|its|his|her)|but not)\b", text)[0]
     protected = re.split(r'[,.;]\s*just (?:the |my |our )?', text[len(main):], maxsplit=1)[0]
     if not CHANGE.search(main) or re.search(r'\b(?:not|except|either|or|unless|if|maybe|whether)\b|\d\.\d|[-+]\d', main):
         return
@@ -73,45 +111,51 @@ def request(text):
             name = buttons.pop()
             if not re.search(rf'\b(?:{name}|this|that) button\b', protected):
                 return dict(act='job', kind='button', terms=[name + 'button'])
-    if m := re.search(rf'\b({NAME}) (?:music|track|theme song|audio)\b', main):
+    if m := re.search(rf'\b({NAME}) (?:background )?(?:music|track|theme song|audio)\b', main):
         if (m[1] in ('the', 'my', 'this', 'that') or re.search(r'\b(?:by|less|more|half)\b', main)
                 or len(re.findall(r'\b\d{5,16}\b', main)) > 1 or re.search(r'\b(?:asset|volume|music|audio|track)\b', protected)):
             return
         asset = re.search(r'\b(?:asset(?: id)?|id|to|with)\s*[:#]?\s*(\d{5,16})\b', main)
-        volumes = list(numbers(main.replace(asset[1], '') if asset else main))
-        if 'volume' not in main and not any(percent for _, percent in volumes):
-            volumes.clear()
+        volume = operand(main.replace(asset[1], '') if asset else main, 'percent', r'volume(?: at| to| of)?', True)
         return dict(act='job', kind='music', terms=[m[1]+'music', m[1]+'theme', m[1]+'audio'],
-                    asset=asset[1] if asset else None, volume=volumes[-1][0] if volumes else None)
+                    asset=asset[1] if asset else None, volume=volume[0] if volume else None)
     if re.search(r'\bdaily (?:quest|challenge|objective|mission)s?\b', main):
         goals = re.findall(r'\b(assists?|wins?|kos?|captures?)\b', main)
         goal = goals[-1].rstrip('s') if goals else ''
         if len({g.rstrip('s') for g in goals}) > 1 or re.search(r'\b(?:daily|quests?|goals?)\b', protected):
             return
-        target = list(numbers(re.sub(r'\bin one day\b', '', main)))
+        target = operand(main, r'assists?|wins?|kos?|captures?')
+        if not goal or not target:
+            return studiolive.question('Which goal and target should the new daily quest use?')
         return dict(act='job', kind='daily', terms=['daily', 'quests', 'challenges'],
-                    goal={'ko':'KOs', 'win':'Wins', 'assist':'Assists', 'capture':'Captures'}.get(goal), target=target[-1][0] if target else None)
-    values = list(numbers(main))
-    if not values:
-        return
-    n, percent = values[-1]
+                    goal={'ko':'KOs', 'win':'Wins', 'assist':'Assists', 'capture':'Captures'}[goal], target=target[0])
     if re.search(r'\bseconds?\b', main) and (m := re.search(r'\b(intermission|warm[ -]?up|round(?: time| length| duration)?)\b', main)):
         if (len(set(re.findall(r'\b(?:intermission|warm[ -]?up|round)\b', main))) != 1
                 or m[1] in protected or re.search(r'\b(?:by|longer|shorter|more|less)\b', main)):
             return
-        times = list(numbers(main[:main.rindex('second')]))
-        if not times or times[-1][1] or times[-1][0] != n:
+        duration = operand(main, 'seconds?')
+        if not duration:
             return
         return dict(act='job', kind='timing', terms=['timing', 'round', 'timer', 'match', 'intermission', 'warmup'],
-                    field='RoundDuration' if m[1].startswith('round') else 'Intermission' if m[1]=='intermission' else 'Warmup', value=n)
+                    field='RoundDuration' if m[1].startswith('round') else 'Intermission' if m[1]=='intermission' else 'Warmup', value=duration[0])
     if re.search(r'\b(hp|health|damage|harder|tougher|stronger)\b', main):
+        value = operand(main, 'hp|health|damage|per hit|per strike',
+                        r'(?:damage|health|hp)(?: per strike| per hit)?(?: up| down)?(?: to| at| of)?|deals?(?: exactly)?|make (?:it|that)', True)
+        if not value:
+            return
+        n, percent = value
         target = re.search(rf"\b({NAME})(?:'s)? (?:boss|health|hp|damage|(?:\d+|[a-z]+) (?:percent|more health|more hp))\b", main)
         name = target[1] if target else ''
         if name in ('the', 'my', 'our', 'his', 'her', 'its', 'max', 'more', 'less', 'new', 'their', 'this', 'that', 'to', 'by') or reflex.number(name) is not None:
             name = ''
         if not name and 'boss' in main:
             name = 'boss'
+        if name and (re.search(r'\b(?:and|plus|along with) (?:the )?[a-z]+(?: boss)?(?: to| and| at|\'s)\b',main)
+                     or len(set(re.findall(rf'\b({NAME})(?:\'s)? boss\b', main))) > 1):
+            return studiolive.question('Which single boss should I change?')
         if name and re.search(r'\b(?:boss|npc|enemy|monster|health|hp|damage)\b', main):
+            if re.search(r'\b(?:clone|copy|duplicate|template|original|another|variant|based on|new)\b',text):
+                return studiolive.question('Which new target should I create? I left the original alone.')
             if re.search(r'\bdamage\b' if 'damage' in main else r'\b(?:hp|health)\b', protected):
                 return
             if ('damage' in main and re.search(r'\b(?:hp|health)\b', main)) or re.search(r'\b(?:hp|health|damage) (?:and|or)\b.*\d', main):
@@ -124,16 +168,22 @@ def request(text):
 
 
 def query(conn, act, **fields):
-    if act in ('uses', 'locate', 'change', 'verify'):
+    if act in ('uses', 'locate', 'change', 'verify', 'impact'):
         fields['services'] = studioplace.PROJECT
     result = studioplace.studio(conn, 'studiojob', dict(act=act, **fields), 'Server' if act == 'observe' else 'Edit')
     if act == 'observe':
         return result
     if result == 'local':
         raise pc.Trouble('Use an unpublished local copy disconnected from player data before editing or playing.')
+    if result == 'many' and act in ('locate','impact'):
+        return []
     if result == 'partial':
         raise pc.Trouble('I could not check all references. Narrow the search in Studio.')
-    if act in ('uses', 'locate'):
+    if result == 'donor':
+        if act=='verify':
+            raise TemplateChanged('The original changed after the edit.')
+        raise pc.Trouble('The original changed during review. I cancelled my change. Check Studio before continuing.')
+    if act in ('uses', 'locate', 'impact'):
         if not result.startswith('{'):
             raise pc.Trouble('I could not narrow this to a few readable scripts.')
         rows = json.loads(result)['rows']
@@ -184,8 +234,10 @@ def replace_one(code, pattern, replacement):
 def proposal(row, kind, terms, **data):
     import studiofix
     code = row['source']
-    if (studiofix.SENSITIVE.search(code) or privacy.secret(code) or re.search(r'\[=*\[|`|\\\n|\b(?:ProfileStore|ProfileService)\b', code)):
+    if (studiofix.SENSITIVE.search(code) or studiolive.PROTECTED_SOURCE.search(code) or privacy.secret(code) or re.search(r'\[=*\[|`|\\\n', code)):
         return
+    if kind in ('layout', 'roster', 'schedule') and row['class']=='ModuleScript':
+        return studiolive.proposal(code,kind,data,replace_one)
     if kind == 'button':
         if not row.get('button') or row['button'].lower() != terms[0] or '.Activated' in code:
             return
@@ -228,10 +280,10 @@ def proposal(row, kind, terms, **data):
             return new
 
 
-def output(conn, before, token=None, watch_round=False):
+def output(conn, before, token=None, watch_round=False, spawn=None):
     import roblox
     mark = 'TerpPilot checked ' + uuid.uuid4().hex[:12]
-    state = query(conn, 'observe', token=token, mark=mark, watchRound=watch_round)
+    state = query(conn, 'observe', token=token, mark=mark, watchRound=watch_round, spawn=spawn)
     fresh = conn.call('get_console_output').removeprefix(before)
     if state not in ('clear', 'round') or mark not in fresh or roblox.failure(fresh) or re.search(r'(?i)infinite yield|failed to load|\berror\b', fresh):
         raise pc.Trouble('I could not verify clean, fresh Output. Check Studio.')
@@ -253,7 +305,7 @@ def play(owner, window, conn, target):
                 raise pc.Trouble('Play never became ready.')
             time.sleep(.15)
         owner.confirm_target(window, conn)
-        output(conn, before)
+        output(conn, before, spawn=target.get('spawn'))
     finally:
         owner.confirm_target(window, conn)
         if conn.playing():
@@ -262,20 +314,27 @@ def play(owner, window, conn, target):
 
 
 def run(owner, window, conn, act, kind, **data):
+    if kind == 'clarify':
+        return Outcome('nothing', data['message'])
+    writing = kind not in studiolive.READS and kind not in ('uses','round')
+    if writing:
+        studiolive.require_studio(window,owner.host.goal)
     reading = 'Search the current place locally for text references' if kind == 'uses' else 'Read matching scripts locally by path or tag'
-    owner.confirm_target(window, conn, f'{reading} in {conn.title}', 'No source goes to a model. No edit or Play yet.')
+    owner.confirm_target(window, conn, f'{reading} in {conn.title}',
+                         'No source goes to a model. No edit or Play yet.' +
+                         (' Check local references to any proposed module before changing it.' if writing else ''))
     if kind == 'uses':
         return uses(conn, **data)
     rows = query(conn, 'locate', kind=kind, terms=data['terms'])
     if kind == 'round':
         return diagnose(rows)
-    if kind == 'daily' and not (data['goal'] and data['target']):
-        raise pc.Trouble('Which goal and target should the new daily quest use?')
+    if kind in studiolive.READS:
+        return studiolive.investigate(owner,window,conn,rows,kind,data)
     if kind == 'music' and not (data['asset'] and data['volume'] is not None):
         raise pc.Trouble('Which audio asset ID and volume percentage should I use?')
     options = [(row,new) for row in rows if (new := proposal(row, kind, **data))]
-    if len(options) != 1:
-        raise pc.Trouble('I could not identify just one safe change. Check the target script in Studio.')
+    if len(options) != 1 or (kind in ('combat','music','button','roster','layout','schedule') and len(rows) != 1):
+        return Outcome('nothing', 'I could not bind one safe target. Nothing changed. Which exact script should I use?')
     row, new = options[0]
     name, old = row['name'], row['source']
     if old == new:
@@ -283,15 +342,57 @@ def run(owner, window, conn, act, kind, **data):
     diff = '\n'.join(difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm=''))
     if len(diff) > 1200 or not all(line.expandtabs().isprintable() for line in diff.splitlines()):
         raise pc.Trouble('Check the proposed change in Studio instead.')
-    target = dict(name=name, id=row['id'], source=old, kind=kind, terms=data['terms'])
-    owner.confirm_target(window, conn, f'Change {name} in {conn.title}', diff + '\nOne undo. No save or publish.')
+    target = dict(name=name, id=row['id'], className=row['class'], parent=row.get('parent'),
+                  source=old, kind=kind, terms=data['terms'])
+    if kind=='roster':
+        target.update(donor=data['donor'], dest=data['dest'], spawn=dict(name=data['dest'], hp=data['hp']))
+    if row['class']=='ModuleScript' and re.search(r'\b(?:shared|other places?|cross.place|all places?)\b',owner.host.goal,re.I):
+        return Outcome('nothing', 'I cannot check consumers in other places. Which private copy should I inspect instead?')
+    impact=''
+    if row['class']=='ModuleScript':
+        refs=query(conn,'impact',**target)
+        if kind=='roster':
+            if not refs:
+                return Outcome('nothing', 'I left the original alone. Which exact model and controller should I use as the template?')
+            target['original']=refs.pop()['original']
+            if not refs:
+                raise pc.Trouble('I found no consumer of that roster. I left the original alone.')
+        names=sorted({r['name'] for r in refs})
+        if len(names)>10:
+            raise pc.Trouble('Too many possible consumers to review safely. Nothing changed.')
+        target['consumers']=sorted(r['id'] for r in refs)
+        impact='\nPossible local users: '+(', '.join(names) or 'none found')+'. Dynamic uses may be missing.'
+    if kind=='roster':
+        impact+=f'\nAdd {data["dest"]} to the server roster only. Template {data["donor"]} stays read-only.'
+    if kind=='schedule':
+        impact+='\nRecurring UTC minutes from Monday 00:00; the end is exclusive.'
+    if kind=='combat':
+        impact+='\nOnly the server script above will change.'
+    owner.confirm_target(window, conn, f'Change {name} in {conn.title}', diff + impact +
+                         '\nConfirm Studio is the source of truth, not Rojo, a synced file or a shared place dependency. Other places cannot be inspected. One undo. No save or publish.')
+    studiolive.require_studio(window,owner.host.goal)
     mark = 'TerpPilot change ' + uuid.uuid4().hex[:12]
     query(conn, 'change', **target, replacement=new, mark=mark)
-    undo.note(owner.host, 'other', f'the edit in {name}', lambda: owner.reverse(conn, window, mark), do='roblox')
     target['source'] = new
+    def remember():
+        undo.note(owner.host, 'other', f'the edit in {name}', lambda: owner.reverse(conn, window, mark), do='roblox')
     try:
         play(owner, window, conn, target)
+    except TemplateChanged:
+        # The Studio command compares the unique history mark before undo.
+        # Never back out someone else's edit to reach ours.
+        try:
+            owner.confirm_target(window, conn)
+            owner.done(conn.execute(act='undo',mark=mark))
+        except pc.Trouble:
+            remember()
+            raise pc.Trouble(f'The original changed. I could not safely undo {name}. Check Studio history.') from None
+        raise pc.Trouble(f'The original changed. I undid my edit in {name}. Check the original in Studio.') from None
     except (pc.Trouble, pc.Declined) as error:
+        remember()
         raise type(error)(f'Changed {name}, not verified. {error} Say “Undo that” to put it back.') from None
+    remember()
     reason = 'Switched mouse-only input to Activated. ' if kind == 'button' else ''
+    if kind=='roster':
+        reason=f'Added the {data["dest"]} roster entry. The {data["donor"]} template and controller still match. '
     return f'Changed {name}. {reason}Checked the edit and Play startup. No server warnings or errors in the Output sample. Gameplay not verified.'

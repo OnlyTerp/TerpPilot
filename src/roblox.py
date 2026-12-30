@@ -19,6 +19,7 @@ import reflex
 import servers
 import studiobuild
 import studiojob
+import studiolive
 import studioplace
 import undo
 from outcome import Outcome
@@ -265,6 +266,8 @@ def request(text):
 
 def short(text):
     if codepatch.script(text):
+        if studiolive.ECONOMY.search(text):
+            return studiolive.question("Which server-side rule should I review first? I won't edit saved data, rewards or prices from a general script request.")
         return dict(act="edit")
     text = " ".join(text.replace("’", "'").strip(" .!?").split())
     if len(text) > 160:
@@ -831,8 +834,11 @@ class Roblox:
         if act == "edit":
             if h.order != h.goal:
                 raise pc.Trouble("Ask for just the edit with the script open in Studio.")
+            studiolive.require_studio(window,h.goal)
+            if studiolive.ECONOMY.search(h.goal):
+                raise pc.Trouble("Ask for just the edit with the script open in Studio.")
             self.confirm_target(window, conn, f"Read the open script in {title} for this edit",
-                                "Send this script to your configured brain to propose one change.")
+                                "Confirm Studio owns this script, not Rojo or another place. Send this script to your configured brain to propose one change.")
             return self.edit(conn, window)
         if act in ("script", "find", "focus"):
             self.front(window, title)
@@ -884,12 +890,16 @@ class Roblox:
                 raise pc.Trouble("I need Studio in Edit mode.")
 
         def editor(act, **data):
+            if act=="patch":
+                studiolive.require_studio(window,self.host.goal)
             reply = conn.execute(act=act, **data)
             if act == "buffer" and reply in ("editor", "invalid"):
                 return None
             if act == "patch" or reply in FAILURES:
                 return self.done(reply)
             doc = decoded(reply)
+            if studiolive.PROTECTED_SOURCE.search(doc["text"]):
+                raise pc.Trouble("I left the script alone. Review saved data and economy rules on the server first.")
             if PRIVATE.search(doc["text"]) or privacy.secret(doc["text"]):
                 raise pc.Trouble("I cannot safely send this script for editing.")
             return doc

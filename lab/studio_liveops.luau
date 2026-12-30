@@ -48,12 +48,55 @@ local data=add(ss,'Folder','Data')
 local store=add(data,'ModuleScript','Profiles',[[return {Default = {Copper = 0, Gems = 0}}]])
 add(rs,'ModuleScript','Currency',[[return {LegacyCoinName = "Copper", Currency = "Gems"}]])
 add(hud,'LocalScript','Balance',[[script.Parent:SetAttribute("Label", "Copper")]])
+add(ss,'ModuleScript','EventSchedule',[[return {
+    Festival = {StartUTC = 1440, EndUTC = 2880},
+}]])
+add(ss,'Script','Events',[[local events = require(script.Parent.EventSchedule)
+local now = os.date("!*t")
+local minute = ((now.wday + 5) % 7 * 24 + now.hour) * 60 + now.min
+for name, times in events do
+    workspace:SetAttribute(name, minute >= times.StartUTC and minute < times.EndUTC)
+end]])
+add(combat,'ModuleScript','BossRoster',[[return {
+    Golem = {Template = "Golem", Health = 500},
+    Warden = {Template = "Warden", Health = 200},
+}]])
+add(ss,'ModuleScript','TradeHistory',[[local completed = {}
+return function(tradeId, inventory, item)
+    if completed[tradeId] then return end
+    table.insert(inventory, item)
+    completed[tradeId] = true
+end]])
+add(data,'ModuleScript','PetProfiles',[[return function(saved)
+    if saved then
+        return saved.Inventory.Pets
+    end
+    return {}
+end]])
+add(ss,'ModuleScript','PetFollow',[[return function(pets)
+    for _,pet in pets do
+        for _,part in workspace:GetDescendants() do
+            if part.Name == pet.Target then pet:Follow(part) end
+        end
+    end
+end]])
+add(hud,'ModuleScript','ShopLayout',[[return {
+    MobileRightInset = 0,
+    DesktopRightInset = 30,
+}]])
+add(hud,'LocalScript','Position',[[local layout = require(script.Parent.ShopLayout)
+local small = workspace.CurrentCamera.ViewportSize.X < 600
+local inset = if small then layout.MobileRightInset else layout.DesktopRightInset
+script.Parent.ShopButton.Position = UDim2.new(1, -inset, 0.5, 0)]])
+ws.CurrentCamera={ViewportSize={X=q.width or 390}}
 local bosses=add(ws,'Folder','Enemies')
 for _,name in {'Golem','Warden'} do
     local model=add(bosses,'Model',name)
     model.tags=if name=='Golem' then {'Boss'} else {'Elite'}
     local humanoid=add(model,'Humanoid','Humanoid')
     humanoid.HealthDisplayType='AlwaysOff'
+    humanoid.Health=if name=='Golem' then 500 else 200
+    humanoid.MaxHealth=humanoid.Health
     local server=add(combat,'Script',name..'Controller',([[local boss = workspace.Enemies.%s
 local humanoid = boss.Humanoid
 humanoid.MaxHealth = %d
@@ -62,6 +105,32 @@ humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 local damage = 30
 boss:SetAttribute("Damage", damage)]]):format(name,if name=='Golem' then 500 else 200))
     server.tags=model.tags
+end
+add(combat,'Script','SpawnBosses',[[local enemies = workspace.Enemies
+for name,config in require(script.Parent.BossRoster) do
+    if not enemies:FindFirstChild(name) then
+        local boss = enemies[config.Template]:Clone()
+        boss.Name = name
+        boss.Humanoid.MaxHealth = config.Health
+        boss.Humanoid.Health = config.Health
+        boss.Parent = enemies
+    end
+end]])
+for _,template in {bosses.Golem,bosses.Warden} do
+    function template:Clone()
+        local copy = {}
+        local h = {Health=self.Humanoid.Health,MaxHealth=self.Humanoid.MaxHealth}
+        copy.Humanoid=h
+        return setmetatable(copy,{__newindex=function(t,k,v)
+            if k=='Parent' then
+                local o=add(v,'Model',t.Name)
+                local hum=add(o,'Humanoid','Humanoid')
+                hum.Health=h.Health; hum.MaxHealth=h.MaxHealth
+                hum.HealthDisplayType=template.Humanoid.HealthDisplayType
+                o.tags=table.clone(template.tags)
+            else rawset(t,k,v) end
+        end})
+    end
 end
 for _,name in {'Shop','Inventory','Map','Settings','Rewards'} do
     local button=add(hud,'TextButton',name..'Button')
@@ -123,7 +192,7 @@ end
 add(packages,'ModuleScript','DailyQuests',ss.DailyQuests.Source)
 local total=0
 for _ in scripts do total+=1 end
-for i=total+1,300 do
+for i=total+1,(q.size or 300) do
     local folders={packages,combat,rounds,rs,ss,client,hud}
     local family=({'Drops','Telemetry','Ladders','Vehicles','Cosmetics','Tutorial','Spawns'})[i%7+1]
     local folder=folders[i%7+1]
@@ -154,6 +223,7 @@ world.ScriptEditorService={GetEditorSource=function(_,o) reads[o:GetFullName()]=
         assert(not q.playing and o~=store and not o:IsDescendantOf(packages))
         local new=f(o.Source)
         if new then o.Source=new; written[o:GetFullName()]=new end
+        if q.drift then combat.GolemController.Source..='\\n-- concurrent change' end
     end}
 local enum={RunContext={Server='Server',Legacy='Legacy'},FinishRecordingOperation={Commit='commit',Cancel='cancel'},MessageType={MessageError='error',MessageWarning='warn'},HumanoidHealthDisplayType={AlwaysOn='AlwaysOn',AlwaysOff='AlwaysOff'}}
 local history=q.history
@@ -164,6 +234,12 @@ world.ChangeHistoryService={TryBeginRecording=function(_,mark)assert(not q.playi
     GetCanRedo=function()return q.redo~=nil,q.redo end}
 local env={game=game,workspace=ws,Enum=enum,table=table,math=math,string=string,type=type,typeof=typeof,tostring=tostring,tonumber=tonumber,next=next,ipairs=ipairs,pairs=pairs,assert=assert,pcall=pcall,error=error,
     task={spawn=function(f) f() end,wait=function()end},print=function(v)table.insert(log,v)end}
+env.os={date=function(fmt)
+    assert(fmt=="!*t")
+    local t=q.minute or 0
+    return {wday=(math.floor(t/1440)+1)%7+1,hour=math.floor(t/60)%24,min=t%60}
+end}
+env.UDim2={new=function(...)return {...}end}
 local function play(o)
     local scope=table.clone(env); scope.script=o; scope.require=play
     return luau.load(o.Source,{injectGlobals=false,environment=scope,debugName=o:GetFullName()})()
@@ -172,6 +248,7 @@ local result
 if q.code then
     if q.model=='Server' then
         play(rounds.RoundManager)
+        play(combat.SpawnBosses)
         join()
         if q.token then join() end
         -- Drive the place's actual handlers. A disconnect, unlike a death,
@@ -190,6 +267,8 @@ else
     for _,o in hud:GetDescendants() do if o:IsA('GuiButton') then o.Activated:Fire(); run[o.Name]=o.attrs.Open or false end end
     for _,o in bosses:GetDescendants() do if o:IsA('Humanoid') then run[o.Parent.Name]={o.Health,o.MaxHealth,o.HealthDisplayType,o.Parent.attrs.Damage} end end
     for _,o in sound:GetDescendants() do run[o.Name]={o.Asset,o.Volume} end
+    run.layout=hud.ShopButton.Position
+    run.roster=play(combat.BossRoster)
     run.settings=ws.attrs
     join()
     if q.token then join() end
