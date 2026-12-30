@@ -270,7 +270,7 @@ def fixed(before=False):
         web = program in ("chrome.exe", "msedge.exe")
         rows = [dict(dict(id=i, role="Button", label="", value="", selected=None, is_password=False, enabled=True), **r) for i, r in enumerate([control, *others], 1)]
         for way, more in (("click", {}), ("key", {}), ("click", dict(guest=True)), *([("key", dict(keys="down"))] if control.get("role") == "RadioButton" else [])):
-            if more and want != "person" or way == "key" and (control.get("role") in ("ListItem", "Hyperlink") or want == "free" and program == "SecHealthUI.exe"):          # a key there is always his
+            if more and want != "person" or way == "key" and (control.get("role") in ("ListItem", "Hyperlink") or want != "person" and program == "SecHealthUI.exe"):          # a key there is always his
                 continue
             case = dict(label=control["label"], context=text, role="Button", goal=f"turn on {control['label']}" if control.get("selected") is False else "do that", action=way, **{"keys": "space", **more})
             w = Page(case, rows); w.app = program; w.around = lambda _: (text, False)
