@@ -2080,7 +2080,10 @@ class Page(Window):
         if p:
             p.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
             self.stands_still(el)
-            self.brought = tuple(el.GetRuntimeId() or ()), box_of(el)       # this move was ours, see stepfresh.live
+            try:
+                self.brought = tuple(el.GetRuntimeId() or ()), box_of(el)       # this move was ours, see stepfresh.live
+            except (comtypes.COMError, AttributeError):                 # only a note: without it stepfresh refuses, and within() still looks where the control is now
+                self.brought = None
 
     def stands_still(self, el, least=.15, most=1.5):
         """Waits while this moves, and a moment longer: a page tells where its parts are only now and then."""
