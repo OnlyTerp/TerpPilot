@@ -25,11 +25,11 @@ def routes():
     native.under_mouse = lambda hwnd: (5, 5)
     for text, want in (
             ("Show me how to add a chart here, don't do it for me.", dict(goal="add a chart here")), ("Show me how to turn on word wrap, do not do it.", dict(goal="turn on word wrap")),
-            ("How do I sort these by size?", dict(goal="sort these by size")), ("Do it for me, slowly, sort this by price.", dict(goal="sort this by price", slow=True)),
+            ("How do I sort these by size?", dict(goal="sort these by size")), ("Walk me through how to turn on the ruler step by step.", dict(goal="turn on the ruler step by step")), ("Do it for me, slowly, sort this by price.", dict(goal="sort this by price", slow=True)),
             ("Slowly add a new folder here for me, please.", dict(goal="add a new folder here", slow=True)), ("Turn on the ruler, step by step so I can follow.", dict(goal="turn on the ruler", slow=True)),
             ("What does this button do?", dict(what=True)), ("What's that little icon for?", dict(what=True)), ("I'm lost, what now?", dict(lost=True)), ("I am totally stuck, help me.", dict(lost=True))):
         check(text, says(text) == dict(do="guide", **want), says(text))
-    for text in ("What is this?", "What does this mean for the economy?", "How do I cook this?", "How do I fix this?", "Scroll down slowly.", "Turn the volume down slowly.", "I'm lost in thought about dinner.", "What do I do about this tax letter?", "How do I sort these in Excel?"):
+    for text in ("How do I set up a virtual environment for this project?", "What is this?", "What does this mean for the economy?", "How do I cook this?", "How do I fix this?", "Scroll down slowly.", "Turn the volume down slowly.", "I'm lost in thought about dinner.", "What do I do about this tax letter?", "How do I sort these in Excel?"):
         check(f"not for the guide: {text}", says(text) is None, says(text))
     native.under_mouse = lambda hwnd: None
     check("the mouse is on no control of this window", says("What does this button do?") is None)

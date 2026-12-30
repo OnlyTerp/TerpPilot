@@ -110,7 +110,7 @@ SHOW = re.compile(rf"^{SOFT}(?:show|teach|guide|walk) me (?:through )?(?:how (?:
 ON_PC = re.compile(r"^(?:change|turn|add|create|open|set|find|delete|remove|enable|disable|export|import|save|install|uninstall|connect|filter|sort|insert|rename|move|share|mute|unmute|block|upload|"
                    r"download|record|edit|switch|hide|pin|unpin|print|sign|log|search|schedule|crop|copy|paste|update|reset|clear|post|send|reply|see|check|use|put|split) ")
 # "How do I sort these by size" with what it is about in front of him. Without a "these" it can be about anything, and the planner decides
-HOW = re.compile(rf"^{SOFT}how (?:do|can|would) (?:i|you) ((?:(?!use |see |check |find )[a-z]+) .*\b(?:this|these|here)\b.*)$")
+HOW = re.compile(rf"^{SOFT}how (?:do|can|would) (?:i|you) ((?!(?:use|see|check|find|set up) )[a-z]+ (?:(?:this|these)\b.*|.*\b(?:this|these|here)))$")
 FAR = re.compile(r" (?:in|on|with|using) (?!this|here|the (?:app|page|site|window|screen)|my (?:pc|computer))(?:the )?\w+(?: \w+)?$")
 WHERE = re.compile(rf"^{SOFT}(?:where is|wheres|where are|where (?:do|can) i (?:press|click|find|get to)|point at|point to|show me where) (?:the |my )?(.+?)(?: (?:is|are))?(?: (?:button|link|tab|field|box|menu|option|setting))?$")
 KEYS = r"(?:with|using|by|without) (?:just |only )?(?:the |my |a )?(?:keyboard|mouse)(?: only| alone)?"
@@ -1624,7 +1624,7 @@ If the goal belongs in another app or site, use open, tab or go first (without "
             return dict(do="guide", what=True) if CONTROL.search(text) and self.over_window(window) else None
         if ADRIFT.match(text):
             return dict(do="guide", lost=True)
-        if m := next((m for x in SLOW if (m := x.match(text))), None):
+        if (m := next((m for x in SLOW if (m := x.match(text))), None)) and not SHOW.match(text):         # "walk me through it step by step": he does it himself
             goal = SHOW.sub(r"\1", m["goal"])
             return dict(do="guide", goal=goal, slow=True) if ON_PC.match(goal + " ") and not far(goal) else None
         if (bare := LET.sub("", text)) != text and (m := SHOW.match(bare)):
