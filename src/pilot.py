@@ -3131,6 +3131,8 @@ class TerpPilot:
                 if at is not None:
                     raise Changed(why, dict(step, id=at))
                 raise Changed(why, dict(step, id=same[0])) if len(same) == 1 else Stop(why)
+            if gate:                            # the same thing stands there, looked up above by its line. From here on it may not change any more
+                gate.begin(window, step)
             self.agreed |= {(place(window), x) for x in told.get("names", ())}
             row = window.rows.get(step.get("id")) or (row if painted else None)
         if do == "type" and page and not flow and not window.blind and not has() and "type" not in self.warned and not window.typing():
