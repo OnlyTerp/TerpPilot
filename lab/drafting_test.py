@@ -83,9 +83,16 @@ def facts():
     check("a row of numbers that was left out is asked for", any("212k" in x for x in story.weigh(story.settle(deck(), "slides"), many)[1]))
     cost = story.Notes(NOTES + "\nnurse overtime ward 41 last yr 52,000")
     check("one line with a figure that was left out is asked for too", any("52,000" in x for x in story.weigh(story.settle(deck(), "slides"), cost)[1]) and any("52,000" in x for x in story.unsaid(story.settle(deck(), "slides"), cost)))
+    trial = story.Notes(NOTES + "\ntrial 6 months from july 1")
+    check("a date that is nowhere counts as left out", any("july 1" in x for x in story.unsaid(story.settle(deck(), "slides"), trial)))
     wide = deck(); wide["pages"].insert(1, dict(page="number", title="Overtime on ward 41 cost 52,000 last year", number="52,000", label="overtime last year"))
     b = Brain(wide, deck(), deck())
     check("the number of slides he said comes before one more fact", len(story.written(lambda q: b.ask(q)["final"], cost, "slides", "3 slides", 3)["pages"]) == 3)
+    s = deck(); s["pages"][1:] = [dict(page="points", title="The work is ready by May 22", points=[["May 22", "Delivery date for the work"]])]
+    s = story.closed(story.settle(s, "slides"))
+    check("a statement is not said twice, and one open point stands under it, not on a slide of its own", len(s["pages"]) == 2 and s["pages"][1]["points"] == [] and s["pages"][1]["open"] == ["What support costs"], s["pages"])
+    check("a fact of its own stays under the statement", story.settle(deck(pages=[deck()["pages"][0], dict(page="points", title="The work is ready by May 22", points=[["Price", "$31,500"]])]), "slides")["pages"][1]["points"] == [["Price", "$31,500"]])
+    check("a name is not put under When", story.three([["Fog machine", "", "Mrs Yilmaz"], ["Songs", "", "May 1"]]) == [["Fog machine", "Mrs Yilmaz", ""], ["Songs", "", "May 1"]])
     s = deck(); s["pages"][0]["sub"] = "Why " + s["pages"][0]["title"]
     check("the line under the title does not say the title again", story.settle(s, "slides")["pages"][0]["sub"] == "", s["pages"][0])
     check("a promise that turned round is found", story.turned(story.settle(deck(open=["We promise weekend visits"]), "slides"), n) != [] )

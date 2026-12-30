@@ -219,7 +219,16 @@ def two(points, most):
 
 
 def three(steps):
-    return [([line(x) for x in s] + ["", ""])[:3] if isinstance(s, list) else [line(s), "", ""] for s in steps if s][:7] if isinstance(steps, list) else []
+    rows = [([line(x) for x in s] + ["", ""])[:3] if isinstance(s, list) else [line(s), "", ""] for s in steps if s][:7] if isinstance(steps, list) else []
+    return [[what, when, ""] if not who and re.match(r"(?:Mrs?|Ms|Dr|Prof)\b", when) else [what, who, when] for what, who, when in rows]         # "Mrs Yilmaz" is no date
+
+
+def echo(title, point):
+    """Whether the only point under a statement says it once more: "The work is ready by May 22", "May 22: delivery date"."""
+    words = lambda t: re.findall(r"\d+|[^\W\d_]{4,}", t.casefold())
+    said = {w[:5] for w in words(title)}
+    new = [[w for w in words(x) if w[:5] not in said] for x in (point if isinstance(point, list) else [point])]
+    return sum(map(len, new)) <= 2 and not all(new) and not any(w.isdigit() for side in new for w in side)
 
 
 def page(p):
@@ -231,6 +240,8 @@ def page(p):
         out["sub"] = line(p.get("sub"), 140)
     elif kind == "points":
         out["points"] = two(p.get("points"), 6)
+        if len(out["points"]) == 1 and echo(out["title"], out["points"][0]):
+            out["points"] = []
     elif kind == "number":
         out.update(number=line(p.get("number"), 20), label=line(p.get("label"), 100), points=two(p.get("points"), 3))
         if not out["number"] or not out["label"]:
@@ -457,6 +468,11 @@ def meant(open_, notes, kind):
     return out[:4]
 
 
+def speaker(story, notes):
+    """Who the draft is from. "For Dr. Amari" in the notes: he listens."""
+    return "" if story["by"] and re.search(rf"(?i)\bfor (?:the )?{re.escape(story['by'].split(',')[0])}(?!\w)", notes.text) else story["by"]
+
+
 def turned(story, notes):
     """What says the opposite of the notes, or drops a not."""
     return facts.turned(notes.text, "\n".join(t + "." for _, p in parts(story) for t in texts(p)) + "\n" + "\n".join(story["open"]), "summary")[0]
@@ -477,22 +493,23 @@ KEPT = re.compile(r"(?i)\b(?:don'?t|do not|not to|never) (?:\w+ )?(?:mention|wri
 
 
 def unused(story, notes):
-    """The lines of the notes that have left no trace."""
-    shown = " ".join(texts([p for _, p in parts(story)]) + story["open"])
+    """The lines of the notes that have left no trace, or whose date is nowhere."""
+    shown = " ".join(texts([p for _, p in parts(story)]) + story["open"] + [story.get(k) or "" for k in ("title", "sub", "by", "date")])
+    days = set(dates(shown, True))
     numbers, stems = {n for _, many in amounts(shown) for n in many} | set(counted(shown)), {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", shown.casefold())}
     out = []
     for row in notes.text.splitlines():
         words = {facts.stem(w) for w in re.findall(r"[^\W\d_]{4,}", row.casefold())}
         figures = {n for _, many in amounts(row) for n in many}
         most = max((many for _, many in amounts(row) if not any(1990 < n < 2100 for n in many)), key=max, default=numbers)       # the 6 of "ward 6" does not stand for its 52,000
-        if len(words) + len(figures) > 1 and not KEPT.search(row) and not (most & numbers and figures and (words & stems or all(many & numbers for _, many in amounts(row)) and (max(most) >= 10 or len(amounts(row)) > 1)) or len(words & stems) >= max(1, .34 * len(words)) and not figures):
+        if len(words) + len(figures) > 1 and not KEPT.search(row) and (set(dates(row, True)) - days or not (most & numbers and figures and (len(words & stems) >= max(1, (max(most) < 10) * .5 * len(words)) or all(many & numbers for _, many in amounts(row)) and (max(most) >= 10 or len(amounts(row)) > 1)) or len(words & stems) >= max(1, .34 * len(words)) and not figures)):
             out.append(line(row, 120))
     return out
 
 
 def unsaid(story, notes):
-    """The lines with a figure that the draft leaves out: he hears about them."""
-    return [] if notes.table else [x for x in unused(story, notes) if amounts(x)]
+    """The lines with a figure or a date that the draft leaves out: he hears about them."""
+    return [] if notes.table else [x for x in unused(story, notes) if amounts(x) or dates(x, True)]
 
 
 def pruned(story, notes):
@@ -542,6 +559,9 @@ def closed(story):
             last["open"] = story["open"]
         else:
             n = len(story["open"])
+            if n == 1 and last["page"] == "points" and not last["points"]:
+                last["open"] = story["open"]    # a page with one statement has room for it
+                return story
             if n == 1 and len(story["open"][0]) < 80:
                 one = story["open"][0].rstrip(".")
                 story["pages"].append(dict(page="next", title=f"Still open: {one[0].lower() + one[1:] if one[1:2].islower() else one}", steps=[], open=[]))
@@ -589,8 +609,7 @@ def written(ask, notes, kind, wish="", count=None, pictures=(), say=False, singl
             question = f"That was not the JSON object I need ({str(e)[:80]}). The object only, exactly in the form described."
             continue
         story["open"] = meant(story["open"], notes, kind)
-        if story["by"] and re.search(rf"(?i)\bfor (?:the )?{re.escape(story['by'].split(',')[0])}\b", text):
-            story["by"] = ""                    # "for Dr. Amari": he listens
+        story["by"] = speaker(story, notes)
         story, wrong, bad = weigh(story, notes, count, pictures)
         if best is None or bad < best[1]:
             best = story, bad
@@ -642,6 +661,7 @@ def mended(ask, story, notes, said, count=None, pictures=(), say=False, single=F
                 continue
             new = dict(story, pages=[new["pages"][only - 1] if i == only - 1 else p for i, p in enumerate(story["pages"])])
         new["open"] = meant(new["open"], notes, story["kind"])
+        new["by"] = speaker(new, notes)
         _, wrong, bad = weigh(new, notes, count, pictures)
         gone = [x for x in unused(new, notes) if x not in unused(story, notes)]
         if len(gone) + len(unused(story, notes)) > allowed + 1:

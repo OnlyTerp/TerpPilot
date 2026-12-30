@@ -299,7 +299,7 @@ def beside(look, words, items, name):
 
 
 def points(look, p, a, by):
-    items = p.get("points") or []
+    items = p.get("points") or [f"Still open: {x[0].lower() + x[1:] if x[1:2].islower() else x}" for x in p.get("open") or []]
     if look.own and len(items) <= 1:
         x = [title(look, (LEFT, 1.3, 10.6, 3.4), p["title"], 48, "ink", "b", 34)]
         lead = [(": ".join(filter(None, pairs(items)[0])) if items else "", 0)]
