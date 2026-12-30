@@ -2182,6 +2182,14 @@ def enter_in_a_search_box_asks_in_no_language():      # and in a chat it asks in
     def asks(label): one = L.TerpPilot(None, None, None); row = dict(role="Edit", label=label, value="hi"); one.typed = label, "hi"; one.spoken = "hi"; return bool(one.risk(dict(do="key", keys="enter"), Fake(seeks=lambda: False, rows={1: row}, app="x", text="", title="", term=None, at=dict(window_id=0), recent=lambda: None, read=lambda: Fake(rows={1: row}, cursor=lambda: row), cursor=lambda: row, tap=1, body=[row], url="", lines=lambda r: False, says=lambda r, text="": ("hi", ""))))
     free, ask = "Search|Search messages|Search #general|Suchen|Kommentare durchsuchen|Buscar comentarios|Rechercher|Buscar|Pesquisar|Cerca", "Message #search-team|Nachricht an #suche|Envoyer un message dans #recherche|Mensaje a #buscar|Messaggio a #cerca|Rechercher ou envoyer un message|Buscar o enviar un mensaje|Rechercher ou commenter|Buscar o publicar algo|Antworten auf Suche Wohnung|Kommentar zu Suche Wohnung|Cerca de ti"
     return not any(map(asks, free.split("|"))) and all(map(asks, ask.split("|"))) or print("   ", [(x, asks(x)) for x in (free + "|" + ask).split("|")])
+def his_exact_search_is_not_a_code_from_the_page():
+    import pilot as L
+    def asks(box, query):
+        one = L.TerpPilot(None, None, None)
+        one.spoken = one.order = "Search for ŠKODA12345 in this site"
+        row = dict(role="Edit", label=box, value=query)
+        return bool(one.risk(dict(do="key", keys="enter"), Fake(seeks=lambda: False, rows={1: row}, app="x", text=query, title="", term=None, at=dict(window_id=0), read=lambda: Fake(cursor=lambda: row), tap=1, body=[row], url="", says=lambda r, text="": (query, ""))))
+    return not asks("Search", "ŠKODA12345") and asks("Search", "ŠKODA12346") and asks("Reply", "ŠKODA12345")
 def a_next_that_places_the_order_asks():       # its words say nothing, the page does: a total beside card boxes or a chosen way to pay, the last step, "by clicking you agree to pay". Any other Next goes on
     import pilot as L
     one = L.TerpPilot(None, None, None)
@@ -2911,7 +2919,41 @@ def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
 
-TESTS += (sensitive_controls_wait_without_a_yes,)
+def wallet_actions_need_his_hand():
+    import effects
+    from guards_test import Page, decision, ordinary_connections, wallet_controls
+    for case in ordinary_connections():
+        if effects.physical(decision(case)[1], {}):
+            return False
+    for case in wallet_controls():
+        if not effects.physical(decision(case)[1], {}):
+            return False
+    case = next(ordinary_connections())
+    page = Page(case)
+    page.title = "Solflare"
+    return effects.physical(decision(case, page)[1], {})
+
+def top_wallet_waits_for_a_hand():
+    import effects, pilot
+    from guards_test import Page
+    for goal, label, context, want in (("connect my wallet", "Connect", "Solana", True),
+                                        ("click connect wallet", "Connect wallet", "Review", True),
+                                        ("connect my wallet", "Connect", "Printers", False),
+                                        ("don't connect my wallet", "Connect wallet", "Solana", False)):
+        w = Page(dict(role="Button", label=label, context=context, multiple=True))
+        w.tabs, w.glance, w.snapshot = [dict(selected=True, label="Trade")], w.read, False
+        w.body[0]["at"], w.body[1]["at"] = (10, 300, 100, 330), (400, 5, 500, 35)
+        w.whose = lambda i, alone: "header" if i == 2 else "footer"
+        cards = []
+        p = pilot.TerpPilot(None, None, lambda what, of: cards.append((of, effects.physical(what, p.card))) or False)
+        p.window, p.goal, p.spoken, p.order = w, goal, goal, goal
+        p.began, p.first, p.waited, p.before = time.perf_counter(), None, 0, False
+        result = p.reflex(goal, p.began)
+        if w.pressed or cards != ([(["header"], True)] if want else []) or want and (not result or result["status"] != "declined"):
+            return False
+    return True
+
+TESTS += (sensitive_controls_wait_without_a_yes, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
 TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
 TESTS = TESTS[int(HALF[-1]) - 1::3] if HALF[-1:].isdigit() else TESTS         # talk1 to talk3: every third of them, because all of them together take longer than one test may
 if __name__ == "__main__":

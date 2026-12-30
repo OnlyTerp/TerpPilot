@@ -733,6 +733,7 @@ blank = "tomt felt"
 "Rename 1 file" = "Omdøbe 1 fil"
 "Rename {} to {}" = "Omdøbe {} til {}"
 "Move {} to {}" = "Flytte {} til {}"
+"Copy the token address" = "Kopiere tokenets adresse"
 "Copy {} to {}" = "Kopiere {} til {}"
 "Transfer to {} ({} to move, {} to copy)" = "Overføre til {} (flytte {}, kopiere {})"
 "Move" = "Flyt"
@@ -1029,6 +1030,7 @@ over = ["(afslut|stop) (prøven|testen|quizzen)", "ikke flere spørgsmål"]
 
 # what the bar says in the first minutes
 [da.bar]
+"Practice" = "Øvelse"
 "Searching {}" = "Søger {}"
 "Writing" = "Skriver"
 "Saving" = "Gemmer"

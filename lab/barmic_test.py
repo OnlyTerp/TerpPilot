@@ -56,6 +56,13 @@ def speakers(chrome):
     pick = panel.get_by_role("combobox", name="Audio output", exact=True)
     panel.wait_for_function("document.querySelector('select.output')?.value===''&&document.querySelector('select.output option[value=usb]')", timeout=4000)
     check("only named outputs and the Windows default, once each", pick.evaluate("s=>[...s.options].map(o=>o.value)") == ["", "desk", "usb"])
+    # A maximised Settings window and the default bottom-centred bar on a short display.
+    panel.set_viewport_size(dict(width=1280, height=752))
+    panel.evaluate("on({t:'settings',size:200})")
+    output_bottom = pick.evaluate("s=>s.parentElement.getBoundingClientRect().bottom")
+    check("the speaker and Test sound both clear the 200% bar without scrolling", 0 < output_bottom <= 752 - 22 - 2 * 56, output_bottom)
+    panel.evaluate("on({t:'settings',size:100})")
+    panel.set_viewport_size(dict(width=520, height=680))
     bar.evaluate("""async()=>{await sound();window.connections=0;const b=ctx.speakers;
         b.connect=()=>connections++;b.disconnect=()=>connections=0;pc={sound:new Audio()};switchOutput();await pc.sound.routing}""")
     pick.select_option("usb"); bar.wait_for_function("window.bound==='usb'&&pc.sound.on&&pc.sound.sinkId==='usb'&&connections===1")

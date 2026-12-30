@@ -106,9 +106,9 @@ TESTS.append("hold_loops_test.py"); STRICT.add("hold_loops")
 TESTS.append("doubt_test.py"); STRICT.add("doubt")
 TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" holds the step at hand, and the job goes on
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
+ELSEWHERE["sendkey"] = "Chrome and a hidden desktop"
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
-TESTS.append("signals_test.py"); STRICT.add("signals")
 TESTS.append("carried_test.py")
 TESTS.append("request_window_test.py"); STRICT.add("request_window")
 TESTS.append("cancel_countdown_test.py"); STRICT.add("cancel_countdown")
@@ -217,6 +217,7 @@ TESTS.append("gamefeed_test.py")
 TESTS.append("form_bench.py check")          # no model: are the small jobs fair, and is each kind of mistake noticed
 TESTS.append("handsgate_test.py"); STRICT.add("handsgate")          # which built-in parts press past pilot.act, and who asks before they do
 TESTS.append("disguise_test.py"); STRICT.add("disguise")
+TESTS += ["tricks_test.py", "signals_test.py"]; STRICT |= {"tricks", "signals"}; ELSEWHERE["tricks_real"] = "Chrome and a hidden desktop"          # pages that try to make more of his request than he asked for
 TESTS.insert(6, "everyday_test.py")
 TESTS.insert(9, "veil_test.py"); STRICT.add("veil")          # with "window" it opens a real Chrome and a real Edge
 TESTS.append("busy_test.py")          # a model server that is busy, restarts or loads its model
@@ -301,6 +302,8 @@ TESTS.append("t3_gone_test.py")          # T3 Code ended the hard way and left i
 TESTS.append("rowbook_test.py")          # rows that went into a form before a crash
 TESTS.append("roll_test.py")
 TESTS.append("users_stops_test.py"); STRICT.add("users_stops")          # what simulated users say to stop, hold on and be quiet
+TESTS.append("windowless_test.py")
+TESTS.append("ways_test.py"); STRICT.add("ways")          # the many ways people say a short command, and what only sounds like it
 TESTS.append("said_test.py"); STRICT.add("said")         # every sentence the documents tell people to say
 TESTS.append("pc_admin_test.py"); STRICT.add("pc_admin")
 TESTS.insert(21, "monitors_test.py")
@@ -333,7 +336,6 @@ TESTS.append("pc_low_test.py")
 
 
 TESTS.append("pc_dpi_test.py")
-TESTS.append("ways_test.py")
 TESTS.append("spelling_test.py")
 TESTS.append("homemodel_test.py")
 TESTS.append("spokentimes_test.py")          # many numbers in one sentence, in every language

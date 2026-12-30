@@ -104,6 +104,9 @@ main:focus-visible{outline:0}::placeholder{color:var(--low)}.agent>summary{paddi
 /* larger letters (Ctrl and +): what stood side by side goes under each other, and the pages can be scrolled to */
 nav{overflow:hidden auto}nav>*{flex:none}.tight nav{margin-top:44px;padding-top:12px}header{flex-wrap:wrap}.tight .plan{grid-template-columns:1fr;gap:6px}.tight main{padding:0 22px 40px}.tight #app{grid-template-columns:150px 1fr}.tight .pick .side{grid-column:2/4;flex-wrap:wrap}.tight .item .do{flex-wrap:wrap}
 input,select{min-width:0;max-width:100%}.tight header .do{flex-wrap:wrap;min-width:0}
+/* At large text sizes leave the sound controls above the bar, not behind it. */
+.tight header:has(.find){margin-bottom:10px}.tight header:has(.find)+h2{margin-top:10px}
+.tight .set{padding-block:6px}.tight .limit.outputs{margin-top:4px}
 /* twice the size, or a small window with it: what a row says is on top, what he can press is under it */
 .slim #app{grid-template-columns:124px minmax(0,1fr)}.slim nav{padding:12px 6px}.slim nav button{height:auto;min-height:36px;padding:4px 8px;flex-wrap:wrap;column-gap:6px}.slim nav p{padding:0 8px}.slim main{padding:0 12px 40px 16px}.slim h1{font-size:24px}.slim h2{flex-wrap:wrap;gap:0 10px}
 .slim .head{grid-template-columns:1fr auto 12px;gap:0 10px}.slim .row.part{grid-template-columns:1fr auto;gap:0 10px}.slim :is(.head,.row.part)>:nth-child(2){grid-row:2;grid-column:1/-1;min-width:0}.slim .how{display:inline;margin-left:8px}.slim .steps{margin:6px 0 2px}

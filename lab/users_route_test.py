@@ -74,7 +74,7 @@ MODEL = [
     "Search for cats. Please don't.", "Google the concert, please do not do that.", "Search YouTube for cats only if I say go", "Search for cats unless I say stop", "Google train times when I say go",
     "Search for cats only if you see the warning.", "Google train times only when the tab opens.",
     "search for cats, I mean dogs", "Search for Bitcoin, no, Ethereum.", "Search for Bitcoin. No wait, Ethereum.", "search for cats, scratch that, dogs", "search for cats, never mind", "google best pizza in Miami no wait Tampa", "Search YouTube for dinosaurs. No, sharks.",
-    "Search for a used thinkpad on eBay.", "search eBay for a used thinkpad", "search Wikipedia for Alan Turing", "Search my downloads for the invoice.", "search the logs for timeout", "search online for tailwind templates",
+    "Search for a used thinkpad on eBay.", "search eBay for a used thinkpad", "search Wikipedia for Alan Turing", "Search my downloads for the invoice.", "search the logs for timeout",
     "Google the error on my screen.", "google this error message", "google the error I just got", "google the selected text", "google my clipboard", "Search for Bitcoin in a new tab.", "google sol price in another tab", "search in a new tab for figma plugins",
     "Search for the field trip form and print it", "search youtube for lofi and turn down the volume", "search for solana and close this tab", "search for sol, then close the youtube tab",
     # second wave: taken back with other words, at the end of two orders. Closing it first would be too late to listen
@@ -123,7 +123,7 @@ for x in ("hold on by wilson phillips", "leave the door open", "keep the faith",
           "mejor no", "olvídalo", "show and tell", "plug and play drivers", "pause and play icons", "pause and play buttons", "point and click games", "no country for old men", "No Doubt", "love actually trailer", "sorry by justin bieber", "never mind by nirvana", "wait wait don't tell me podcast", "Actually Romantic", "i mean it lyrics", "salt and pepper",
           "If Only", "Please Don't Go", "If I Say Go", "Don't Look Up", "28 Days Later", "copy and paste in vim", "the web summit", "cats or dogs", "new tab page extension", "this is america", "the error function", "mi gente", "receta de chilaquiles"):
     AT_ONCE["Search for " + x] = ["search results for " + x.lower()]
-AT_ONCE |= {"Search the web for free icon packs.": ["site google results for free icon packs"], "search Amazon for a used thinkpad": ["site amazon results for a used thinkpad"], "search for lofi and play the first one": ["search results for lofi", "model"]}
+AT_ONCE |= {"Search the web for free icon packs.": ["site google results for free icon packs"], "search online for tailwind templates": ["site google results for tailwind templates"], "search Amazon for a used thinkpad": ["site amazon results for a used thinkpad"], "search for lofi and play the first one": ["search results for lofi", "model"]}
 
 bad = [(t, got, "should be for the model") for t in MODEL if (got := does(t)) != ["model"]] + [(t, got, "should be", want) for t, want in AT_ONCE.items() if (got := does(t)) != want]
 # what add-ons are asked with, and that nobody asks them when all of it is taken back

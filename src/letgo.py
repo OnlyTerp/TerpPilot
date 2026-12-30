@@ -84,6 +84,24 @@ def through():
     return under(None)
 
 
+class Last(Watch):
+    """Goes on after his stop as if nothing had happened, but only so long."""
+
+    def __init__(self, stopped, most):
+        super().__init__(stopped)
+        self.most = most
+
+    def left(self):
+        left = super().left()
+        return None if left is None or left > GRACE - self.most else 0
+
+
+def finish(most=.5):
+    """A last look at what was done until his stop. It may take longer than GRACE, but a program that does not answer holds nothing up for long."""
+    now = door.watch()
+    return under(now and Last(now.stopped, most))
+
+
 def stopped():
     """Did he say stop to the request that this thread works for?"""
     now = door.watch()

@@ -798,6 +798,50 @@ class FilenameSearch(dict):
         self.clause = clause
 
 
+class ExplorerFiles(dict):
+    """Only a direct request can supply names. Never trust paths from a planner."""
+    def __init__(self, h, what, to=""):
+        super().__init__(do="sys", act="explorer")
+        self.h, self.what, self.to = h, what, to
+
+    @classmethod
+    def request(cls, h, raw):
+        prefix = r"(?i)(?:please |can you |could you )?"
+        source = r'(?:the files? )?([^/\\:?!*<>|]{1,400}?)'
+        if m := re.fullmatch(prefix + r"(?:delete|recycle) " + source + r"\.?", raw.strip()):
+            return cls(h, m[1])
+        if m := re.fullmatch(prefix + r"move " + source + r' (?:in)?to (?:the )?([^?!*<>|]{1,240}?)\.?', raw.strip()):
+            if to := m[2].strip('" '):
+                return cls(h, m[1], to)
+
+    def resolve(self):
+        selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
+        folder, paths = carry.shows(self.h, "", selection=bool(selected))
+        if (not folder or folder.startswith("\\\\") or not os.path.isdir(folder) or "$recycle.bin" in folder.casefold()
+                or not u.IsWindowEnabled(H(self.h)) or carry.renaming(self.h)):
+            raise Trouble("Open the folder with the files first, and finish any rename.")
+        if not selected:
+            # A hidden extension is fine only if there is a single match.
+            literal = self.what.strip('"').casefold()
+            names = [n.strip().strip('"').casefold() for n in re.split(r'(?i),\s*(?:and )?| and ', self.what)]
+            hits = {name: [] for name in [literal, *names]}
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    for key in {entry.name.casefold(), os.path.splitext(entry.name)[0].casefold()} & hits.keys():
+                        hits[key].append(entry.path)
+            if len(names) > 1 and hits[literal]:
+                if any(hits[n] for n in names):
+                    raise Trouble("That could name one file or several. Select the files first.")
+                names = [literal]
+            if any(len(hits[n]) != 1 for n in names):
+                raise Trouble("I couldn't match each name to one file in this folder. Select the files and try again.")
+            paths = [hits[n][0] for n in names]
+        if not paths or len(set(paths)) != len(paths) or any(
+                Path(p).parent != Path(folder) or not os.path.isfile(p) or words.shown(p) != p for p in paths):
+            raise Trouble("Select just the files you mean in this folder first.")
+        return paths
+
+
 class Files:
     """What is in his usual folders, kept in memory. Windows says which folder changed, and only that one is looked at again."""
     ask = None                                  # a test can put a stand-in here for the question to the Windows index
@@ -1862,6 +1906,9 @@ def unbin(path, note):
         return False
     os.makedirs(os.path.dirname(to), exist_ok=True)
     patient(lambda: os.rename(thing, to))       # with its whole name, also when it was said with the short one
+    # This rename bypasses Explorer. A quick delete/undo can leave its view
+    # without the restored item even though Folder.Items() sees it on disk.
+    shell.SHChangeNotify(8 if os.path.isdir(to) else 2, 5, str(to), None)  # MKDIR / CREATE, PATHW
     with contextlib.suppress(OSError):          # it is back. A note without its thing shows nowhere
         patient(lambda: note.unlink(True), .3)
     shell.SHUpdateRecycleBinIcon()
@@ -2047,6 +2094,89 @@ CLEAR = {"copy": r"\b(?:cop(?:y|ies)|duplicate|back ?up|put|save|send|export|tra
 # "Open the first one" is about a list in front of him. A single file from before is no list, and with it on the table he was asked which of the two he means
 PLACE = re.compile(r"(?i)\b(?:first|second|third|fourth|fifth|last|next|[2-9](?:nd|rd|th)|1st)\b")
 THE_FILE = re.compile(r"(?i)\b(?:it|that|files?|downloads?|downloaded|installers?|documents?|pictures?|folder)\b")
+
+
+TOKEN_NAME = r"(?:the |this |that )?(?:(?:token(?:'s)? )?contract|token|mint) address"
+COPY_TOKEN = re.compile(rf"(?:copy {TOKEN_NAME}(?: to (?:my |the )?clipboard)?|put {TOKEN_NAME} (?:on|in) (?:my |the )?clipboard)")
+BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+ADDRESS = rf"(?:[{BASE58}]{{32,44}}|0x[0-9a-fA-F]{{40}})"
+TOKEN_URL = re.compile(rf"https?://[^/?#]+/(?:[^/?#]+/)*(?:tokens?|mint|coin)/({ADDRESS})/?(?:[?#].*)?")
+ACCOUNT_URL = re.compile(rf"https?://[^/?#]+/(?:[^/?#]+/)*address/({ADDRESS})/?(?:[?#].*)?")
+TOKEN_LABEL = re.compile(rf"(?i:(?:token contract|contract|mint)(?: address)?|token address)\s*:?\s*({ADDRESS})?")
+SHORT_ADDRESS = re.compile(r"([A-Za-z0-9]{3,12})(?:\.{3}|\u2026)([A-Za-z0-9]{3,12})")
+
+
+def full_address(address):
+    """A Solana mint has 32 bytes, including each leading zero written as '1'. Length in letters alone cannot tell."""
+    if address.startswith("0x"):
+        return True                         # ADDRESS has already counted the hex digits
+    n = 0
+    for digit in address:
+        n = n * 58 + BASE58.index(digit)
+    return len(address) - len(address.lstrip("1")) + (n.bit_length() + 7) // 8 == 32
+
+
+def token_address(window):
+    """The exact spelling from this page. A pool, the other tabs and the text of input boxes are not sources."""
+    if not hasattr(window, "tap"):
+        raise Trouble("open the token page first")
+    here = window.read()
+    found = set()
+    if link := TOKEN_URL.fullmatch(here.url):
+        found.add(link[1])
+    rows = here.body
+    if not found and getattr(here, "doc", None):
+        # The info panel often lies below the chart. Read it without scrolling
+        # or pressing a site's own Copy button.
+        from surf import Surf
+        rows = Surf.whole(here)
+    if account := ACCOUNT_URL.fullmatch(here.url):
+        # The same route can be an ordinary wallet. Require a token overview
+        # and an independently printed Address field agreeing with the URL.
+        token = supply = matches = field = False
+        for row in rows:
+            if row["role"] != "Text" or not (label := row["label"].strip()):
+                continue
+            if field and re.fullmatch(ADDRESS, label):
+                if label != account[1]:
+                    raise Trouble("the address does not match this page. I left the clipboard alone")
+                matches = True
+            name = label.casefold()
+            token |= name == "token"
+            supply |= name in ("fixed supply", "total supply")
+            field = name == "address"
+        if token and supply and matches:
+            found.add(account[1])
+    follows = False
+    for i, row in enumerate(rows):
+        label = row["label"].strip() if row["role"] in ("Text", "Hyperlink", "Button") else ""
+        if follows and re.fullmatch(ADDRESS, label):
+            found.add(label)
+        if follows and row["role"] in ("Hyperlink", "Button") and (short := SHORT_ADDRESS.search(label)):
+            # The link can be an icon in a button displaying the abbreviation.
+            # Never associate it by proximity alone: it must be inside the button.
+            source = row
+            if row["role"] == "Button":
+                source = None
+                for j in range(i + 1, len(rows)):
+                    child = rows[j]
+                    if child["role"] == "Hyperlink" and page.inside(child["at"], row["at"]):
+                        if source:
+                            raise Trouble("there is more than one link on the address. I left the clipboard alone")
+                        source = child
+                    elif child["role"] not in ("Group", "Image", "Text") or child["role"] == "Text" and child["label"] not in label:
+                        break
+            link = source and TOKEN_URL.fullmatch(source.get("value") or "")
+            if not link or not link[1].startswith(short[1]) or not link[1].endswith(short[2]):
+                raise Trouble("the short address does not match a full token link. I left the clipboard alone")
+            found.add(link[1])
+        name = TOKEN_LABEL.fullmatch(label)
+        if name and name[1]:
+            found.add(name[1])
+        follows = name and not name[1]
+    if len(found) != 1 or not full_address(address := found.pop()):
+        raise Trouble("I need one full token address on this page. I left the clipboard alone")
+    return address
 
 
 class System:
@@ -2508,9 +2638,17 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def do_copy(self, step, window):
         if window is None and not step.get("text"):
             raise Trouble("there is no window in front to copy from")
-        if step.get("text") and self.host.said:
-            self.allowed("text", f'Copy "{whole(step["text"])}"')
-        text = str(step["text"]) if step.get("text") else self.words(step["id"], window) if step.get("id") is not None else self.selected(window)
+        goal = getattr(self.host, "goal", "") or getattr(self.host, "order", "") or self.host.said
+        if goal and COPY_TOKEN.fullmatch(reflex.plain(goal)):
+            self.allowed("text", "Copy the token address")
+            text = token_address(window)
+            proposed = self.words(step["id"], window) if step.get("id") is not None else step.get("text", text)
+            if proposed != text:
+                raise Trouble("the token addresses do not match exactly. I left the clipboard alone")
+        else:
+            if step.get("text") and self.host.said:
+                self.allowed("text", f'Copy "{whole(step["text"])}"')
+            text = str(step["text"]) if step.get("text") else self.words(step["id"], window) if step.get("id") is not None else self.selected(window)
         if not text.strip():
             raise Trouble("nothing is selected, as far as this window says")
         self.copied(text)
@@ -2859,6 +2997,72 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if (not clear or odd(now if how == "rename" else said)) and not self.host.approve(what):
             raise Declined("the user said no, so nothing was changed")
 
+    def do_explorer(self, step, window):
+        if (not isinstance(step, ExplorerFiles) or not window or window.at["window_id"] != step.h
+                or native.kind(step.h) != "CabinetWClass" or getattr(getattr(self.host, "terppilot", None), "guest", False)):
+            raise Trouble("I need a direct request in the open folder.")
+        if step.to:
+            # A model, a filename or a previous turn cannot authorize a move.
+            request = ExplorerFiles.request(step.h, getattr(self.host, "order", "") or "")
+            if not request or (request.what, request.to) != (step.what, step.to):
+                raise Trouble("Please say which files to move and where in one request.")
+            paths = step.resolve()
+            source = Path(paths[0]).parent
+            to = step.to.removesuffix(" folder")
+            if (not to or ".." in Path(to).parts or words.shown(to) != to or to.startswith(("\\", "/"))
+                    or Path(to).drive and not Path(to).is_absolute()):
+                raise Trouble("Please name the destination folder directly.")
+            folder = source / to
+            if not folder.is_dir():
+                choices = self.files.where(to)
+                if len(choices) != 1:
+                    raise Trouble("Which destination folder do you mean?")
+                folder = choices[0]
+            if (not folder.is_dir() or folder == source or folder.drive.casefold() != source.drive.casefold()
+                    or envelope.away(folder, self.host.order) or tidy.windows_own(folder)):
+                raise Trouble("Please choose a different local folder on the same drive.")
+            if set(step.resolve()) != set(paths):
+                raise Trouble("The files changed, so I left them alone.")
+            self.halt = False
+            with self.noting(step, "moved", verify_moves=True) as did:
+                for p in paths:
+                    if door.left() or self.halt:
+                        raise Trouble("Stopped moving files.")
+                    self.carry(p, str(folder / os.path.basename(p)), True, did)
+            return f"Moved {listed(os.path.basename(p) for p in paths)} to {folder.name}."
+        paths = step.resolve()
+        self.delete_files(step, paths)
+        return f"Moved {listed(os.path.basename(p) for p in paths)} to the Recycle Bin."
+
+    def delete_files(self, step, paths):
+        paths = list(dict.fromkeys(map(os.fspath, paths)))
+        bin_takes(paths)
+        before = {p: move_identity(p) for p in paths}
+        place, name = os.path.split(paths[0])
+        folder = os.path.basename(place) or place
+        if len(paths) == 1:
+            approved = self.host.approve(f"Move {name} from {folder} to the Recycle Bin", [name])
+        else:
+            same = all(os.path.dirname(p) == place for p in paths)
+            labels = [os.path.basename(p) for p in paths] if same else [
+                f"{p.name} in {p.parent.name or p.anchor}" for p in map(Path, paths)]
+            if len(set(labels)) != len(labels) or len("\n".join(labels)) > 30000:
+                raise Trouble("I can't show these files clearly together. Please choose one folder at a time or fewer files.")
+            where = f" from {folder}" if same else ""
+            approved = self.host.approve(f"Move {len(paths)} things{where} to the Recycle Bin", "", many=labels)
+        if not approved:
+            raise Declined("the user said no, so nothing was deleted")
+        if (isinstance(step, ExplorerFiles) and set(step.resolve()) != set(paths)
+                or any(move_identity(p) != before[p] for p in paths)):
+            raise Trouble("The files changed while I was asking, so I left them alone.")
+        with self.noting(step, "deleted") as did:
+            for drive in {os.path.splitdrive(p)[0] for p in paths}:
+                part, notes = [p for p in paths if os.path.splitdrive(p)[0] == drive], {}
+                try:
+                    recycle(*part, notes=notes)
+                finally:
+                    did += [["bin", p, notes.get(p)] for p in part if not os.path.exists(p)]
+
     def do_file(self, step, window):
         n, how, to = step.get("n") or 1, str(step.get("how") or "open"), str(step.get("to") or "").strip()
         n, made = (1, self.newer()) if n == "it" else (n, None)
@@ -2887,18 +3091,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if how == "copy" and not to:
             return self.clip.files(paths)
         if how == "delete":
-            bin_takes(paths)
-            place = os.path.dirname(paths[0])           # another folder can have one of the same name
-            if not self.host.approve(f"Move {len(paths)} things to the Recycle Bin" if len(paths) > 1 else f"Move {names} from {os.path.basename(place) or place} to the Recycle Bin", [os.path.basename(p) for p in paths]):
-                raise Declined("the user said no, so nothing was deleted")
-            with self.noting(step, "deleted") as did:
-                for drive in {os.path.splitdrive(p)[0] for p in paths}:
-                    part, notes = [p for p in paths if os.path.splitdrive(p)[0] == drive], {}
-                    try:
-                        recycle(*part, notes=notes)
-                    finally:
-                        did += [["bin", p, notes.get(p)] for p in part if not os.path.exists(p)]
-            return None
+            return self.delete_files(step, paths)
         if how == "rename" and (len(paths) > 1 or step.get("swap") or "{" in to):
             return self.rename(step, tidy.names(paths, to, step.get("swap")))
         if how == "rename":
@@ -3900,8 +4093,14 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
+        if t.startswith(("delete ", "recycle ", "move ")) and getattr(window, "app", "").casefold() == "explorer.exe":
+            raw = getattr(self.host, "hummed", "") or text
+            if (step := ExplorerFiles.request(window.at["window_id"], raw)) and native.kind(step.h) == "CabinetWClass":
+                return step
         if not t or len(t) > 110:
             return None
+        if COPY_TOKEN.fullmatch(t) and hasattr(window, "tap"):
+            return dict(do="sys", act="copy")
         if done := self.kept["done"]:
             if BACK.fullmatch(t):               # the last of what he names; names can also have been changed by media.py
                 place = re.search(r"downloads|desktop|documents", t)
@@ -3959,6 +4158,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if m := USES.fullmatch(t):
             return dict(do="sys", act="pc", about={"processor": "cpu", "ram": "memory", "graphics card": "gpu", "graphics": "gpu"}.get(x := m[1] or m[2] or m[3], x))
         if (m := OUTPUT.fullmatch(t)) and not (NO_SPEAKER.fullmatch(to := m[1] or m[2]) or reflex.loudness(t) or reflex.number(to.removesuffix(" percent")) is not None):
+            if words.PUTS_OFF.search(to) or re.search(r" (?:he|she|they|we|i) (?:said|asked|wrote|told (?:me|us|him|her|them))$", to):
+                return None                     # a later or reported switch, not the rest of a device name
             return dict(do="sys", act="output", to=to)
         if level := reflex.brightness(t):
             return dict(do="sys", **level)
@@ -3982,7 +4183,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 t = "show it in its folder"
             elif t in ("open pdf", "open zip"):
                 t = "open the " + t[5:]
-            elif m := re.fullmatch(r"open the (.+) (pdf|zip|document|photo|picture|file)", t):
+            elif (m := re.fullmatch(r"open the (.+) (pdf|zip|document|photo|picture|file)", t)) and not AGAIN.fullmatch(t):
+                # "The second file" and "the zip file" refer to results, not literal filenames.
                 if len(self.found) != 1 or " ".join(words.clean(Path(self.found[0]).stem)) != m[1]:
                     return None
                 t = "open the " + m[2]

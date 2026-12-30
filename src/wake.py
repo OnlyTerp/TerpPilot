@@ -515,7 +515,10 @@ class Wake:
         calm = not (on or self.voiced or level > max(.002, .25 * self.top))        # "Hermes" behind a pause: loud enough, and the voice detector does not know yet what it is
         self.still.append(calm)
         self.loud, self.quiet = self.loud + on, 0 if on or self.opened == self.loud and not calm else self.quiet + 1
-        self.close_by = self.close_by + 1 if on and len(self.levels) > 8 and level > 3.5 * ears.usual(self.levels) else 0
+        # The detector can stay on through a quiet syllable and bring the median far down. Before throwing away the start, the new voice must
+        # stand out from the earlier sustained loudness too. Only at the start of the rise: on the fourth frame top already includes the new voice.
+        nearer = on and len(self.levels) > 8 and (self.close_by or level > 3.5 * self.top) and level > 3.5 * ears.usual(self.levels)
+        self.close_by = self.close_by + 1 if nearer else 0
         if self.close_by == 4:                  # somebody much closer talks over what was going on behind: the breath is his, from here. In one voice, too, a word is louder than the last, but not so much
             self.kept, self.still, self.levels, self.loud, self.close_by, self.opened, self.lead = self.kept[-9:], self.still[-9:], [], 4, 0, 0, 0
         if on:
@@ -706,7 +709,7 @@ class Wake:
         if self.first and not halt and not self.parts and len(self.kept) < LONG and self.quiet >= DONE + self.more():
             if self.guess is None:
                 self.guess = self.heard()
-            if self.half(self.guess):
+            if self.half(self.surest(self.guess)):      # what would go out, and that can be the earlier reading
                 return
         if self.first and self.address and (len(self.kept) >= LONG or self.ahead and self.quiet == EARLY and len(self.kept) > .7 * LONG):       # a long one is read in pieces and goes on its way as one
             self.onset = self.since_first() if self.onset is None else self.onset

@@ -5,7 +5,7 @@
 The brain here is one that refuses everything: whatever is played or pressed was played or pressed by code."""
 import contextlib, io, sys, time
 import injection_test as I
-import deck, pilot, playit, reflex, tongue, undo
+import deck, pilot, playit, reflex, tongue, tunes, undo
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 good = []
@@ -25,8 +25,8 @@ TITLES = ("Play Not Like Us", "Never Gonna Give You Up", "Don't Stop Me Now", "B
 NONE = """play the next song please|play the previous song|don't play that|play|stop playing|no wait, don't play it|play it when I say go|what's playing|I like to play the piano|the kids play outside|how do I play this?|play it and email it to Sam tomorrow|never play that again|open the door|close it|start the timer""".split("|")
 
 # Later, somewhere else, or not to play at all: nothing starts now
-LATER = """play the video later|play the second video later|play that song later|play that later on|play the second one tomorrow|play that tonight|play it after dinner|play the first one in five minutes|play that when I say so|play the one by Mira Vale later|play some jazz after dinner|play some jazz tomorrow|play something else later|put it on after this|play the second video on my phone|play that on the TV|play this on my iPad|play that is what he said""".split("|")
-OTHERWISE = """watch my Codex sessions for project Atlas|watch my Codex sessions for project Atlas until I say stop, actually never mind|watch my sessions until five o'clock|watch my agents|watch the build|watch the render|watch my portfolio|watch out|watch my back|watch the download|bump the volume up ten|bump the pasta timer by five minutes|bump the brightness up ten|bump the font size""".split("|")
+LATER = """play the video later|play the second video later|play that song later|play that later on|play the second one tomorrow|play that tonight|play it after dinner|play the first one in five minutes|play that when I say so|play the one by Mira Vale later|play some jazz after dinner|play some jazz tomorrow|play something else later|put it on after this|play the second video on my phone|play that on the TV|play this on my iPad|play that is what he said|play it from the beginning|play it again from the start|play that video from the very beginning""".split("|")
+OTHERWISE = """watch my Codex sessions for project Atlas|watch my Codex sessions for project Atlas until I say stop, actually never mind|watch my sessions until five o'clock|watch my agents|watch the build|watch the render|watch my portfolio|watch out|watch my back|watch the download|watch how I send the weekly report to Sam|watch me send the weekly report to Sam|watch me later when I send the report|put on some coffee|bump the volume up ten|bump the pasta timer by five minutes|bump the brightness up ten|bump the font size""".split("|")
 WHICH = {"play the second one, not the first": 1, "play the second YouTube video": 1, "play number 2 video": 1, "play the second one from the top": 1, "play the second video down the list": 1, "play the third one down": 2}
 
 
@@ -37,6 +37,9 @@ def not_now():
     for t, n in WHICH.items(): check(f"{t!r}", (playit.meant(t) or {}).get("n") == n, playit.meant(t))
     for t in ("play the video that's second", "play the second one from the bottom", "play the last video on the list"): check(f"where it is, is no title: {t!r}", not playit.meant(t), playit.meant(t))
     for t in ("play something else", "put on something different", "play the following video", "play another song"): check(f"the next: {t!r}", playit.meant(t) == dict(next=True), playit.meant(t))
+    for t in ("play the one that's by Mira Vale", "play me the one by Mira Vale", "play the one by Mira Vale now", "play the one which is by Mira Vale"): check(f"the one by them: {t!r}", (playit.meant(t) or {}).get("name") == "mira vale" and playit.meant(t).get("shown"), playit.meant(t))
+    for t in ("play Mira Vale Spotify", "play Mira Vale on Spotify, honey", "play Mira Vale on Spotify babe"): check(f"there, and not in the name: {t!r}", playit.meant(t) == dict(name="mira vale", on="spotify"), playit.meant(t))
+    for t, what in {"play some fucking jazz": "jazz", "play some damn good jazz": "jazz", "put on some goddamn jazz": "jazz", "play some Damn Yankees": "damn yankees"}.items(): got = tunes.wish(reflex.plain(t)); check(f"the swearing is not what to play: {t!r}", got and got.get("what") == what, got)
     for t in ("play something else", "play another song"): check(f"music behind his work goes on by itself: {t!r}", not P.quick(t, note), P.quick(t, note))
     check("hit play on that, in a list", P.quick("hit play on that", tube) == dict(do="playit", it=True), P.quick("hit play on that", tube)); check("and on the video that is open it goes on", not P.quick("hit play on that", Fake(**{**vars(tube), "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa"})))
     for t, name in {"play See You Later": "see you later", "play Tomorrow by Mira Vale": "tomorrow by mira vale", "play Watch Out": "watch out", "play This Is What You Came For": "this is what you came for", "play The Second Harbour": "the second harbour", "watch The Office": "the office"}.items(): check(f"a title all the same: {t!r}", (playit.meant(t) or {}).get("name") == name, playit.meant(t))
@@ -189,10 +192,24 @@ def pages():
 def deeds():
     P = playit.Playit
     for t in ("Loop this shit", "loop it", "loop this song", "put it on loop", "Put this on repeat", "play that on repeat", "repeat this song", "keep playing this over and over", "Loop the video", "loop that sh*t please"): check(f"loop: {t!r}", P.other(t) == dict(do="playit", loop=True), P.other(t))
-    for t in ("stop looping", "turn off the loop", "stop repeating it"): check(f"no loop: {t!r}", P.other(t) == dict(do="playit", loop=False), P.other(t))
+    for t in ("make this loop", "set this to loop", "enable loop", "play that on loop forever"): check(f"loop: {t!r}", P.other(t) == dict(do="playit", loop=True), P.other(t))
+    for t in ("I want to see the lyrics", "I wanna see the lyrics", "show me the song lyrics"): check(f"{t!r}", P.other(t) == dict(do="playit", lyrics=True), P.other(t))
+    for t in ("make the video loop in Premiere", "no more looping Sam in", "stop the loop when I say so", "enable loop in Ableton", "I want to see the lyrics of Hello"): check(f"left alone: {t!r}", not P.other(t), P.other(t))
+    for t in ("stop the loop", "cancel the loop", "turn loop mode off", "stop looping", "turn off the loop", "stop repeating it"): check(f"no loop: {t!r}", P.other(t) == dict(do="playit", loop=False), P.other(t))
     for t in ("Show me the lyrics.", "pull up the lyrics to this song", "I need the lyrics"): check(f"{t!r}", P.other(t) == dict(do="playit", lyrics=True), P.other(t))
-    for t, on in (("Turn on subtitles.", True), ("turn the subtitles off", False), ("put some subs on", True), ("Can I get subtitles for this video", None), ("give me subtitles for this video", True), ("hide the cc", False)):
+    for t, on in (("Turn on subtitles.", True), ("put subtitles on this video", True), ("display subtitles", True), ("gimme subtitles", True), ("kill the subtitles", False), ("subtitles off", False), ("take the subtitles off this video", False), ("turn the subtitles off", False), ("put some subs on", True), ("Can I get subtitles for this video", None), ("give me subtitles for this video", True), ("hide the cc", False)):
         check(f"{t!r}", P.other(t) == (dict(do="playit", subs=on) if on is not None else P.other(t)), P.other(t))
+    def shown(was, takes):
+        """The player's button, that calls them unavailable whatever is true."""
+        now = [was]; me = Fake(check=lambda: None, past=Fake(count=0, done=[], drop=lambda d: None), act=lambda *_: takes and now.__setitem__(0, not now[0])); p = playit.Playit(Fake(terppilot=me)); p.ticked = lambda el: now[0]
+        page_ = Fake(url="https://www.youtube.com/watch?v=abcdefghijk", body=[dict(id=1, role="Button", label="Subtitles/closed captions unavailable", el=object())])
+        with patch.object(undo, "note"):
+            try: p.subs(page_, True); return p.outcome
+            except playit.Trouble as e: return str(e)
+    check("subtitles that show, though the player calls them unavailable", shown(True, True) == "The subtitles are on already.")
+    check("and that it switches on all the same", shown(False, True) == "The subtitles are on.", shown(False, True))
+    check("only one that does not take it has none", "no subtitles" in shown(False, False))
+    check('"find me a good song on YouTube" is no search for "me a good song"', not reflex.HUNT.fullmatch("find me a good song on youtube") and reflex.HUNT.fullmatch("find cats on youtube"))
     for t in ("Turn off the lyrics", "write me some lyrics", "show me the lyrics of Hello"): check(f"{t!r} is for the brain", not (P.other(t) or {}).get("lyrics"), P.other(t))
     for t in ("Download this video", "download that song", "download this shit"): check(f"{t!r}", P.other(t) == dict(do="playit", fetch=True), P.other(t))
     for t in ("repeat after me", "loop in Sam", "download the report", "repeat that", "save this"): check(f"left alone: {t!r}", not P.other(t), P.other(t))

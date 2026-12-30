@@ -516,7 +516,7 @@ class Watch:
             return self.pressed(row, hwnd)
         if keys == "shift+enter" or plain == "space" or plain == "delete" and row and row["role"] in BOXES or keys == "enter" and not b:
             return                              # a part of the text, or nothing this can repeat
-        if keys == "enter" and page.BARS.search(b["row"]["el"].CurrentClassName or ""):
+        if keys == "enter" and b["address"]:
             self.box = None
             return self.lead(hwnd)
         if keys == "enter" and not b["secret"] and self.lines(b):       # a new line, or does this chat send with enter? The box tells in a moment
@@ -567,7 +567,9 @@ class Watch:
                 secret = row["is_password"] or bool(SECRET.search(f"{row['label']} {row['hint']}"))
                 now = "" if secret else row["value"]
                 row["value"] = ""
-                self.box, self.hwnd = dict(row=row, secret=secret, was=now, now=now, enter=None, about=self.about(row, hwnd)), hwnd
+                bar = page.modern(hwnd) and page.field(hwnd)
+                address = bool(bar and page.client().CompareElements(row["el"], bar))
+                self.box, self.hwnd = dict(row=row, secret=secret, address=address, was=now, now=now, enter=None, about=self.about(row, hwnd)), hwnd
             return
         now = "" if b["secret"] else row["value"]
         if b["enter"]:
@@ -601,7 +603,7 @@ class Watch:
             if not any(d["do"] == "yours" and d["name"] == about["name"] for d in self.steps):
                 self.add("yours", about)
             return
-        if now == was or not now or page.BARS.search(about["auto"]) or not about["app"]:
+        if now == was or not now or b["address"] or not about["app"]:
             return
         more = len(was) > 60 and now.startswith(was)
         same = lambda d: d["do"] == "set" and all(d[k] == about[k] for k in ("name", "nth", "hwnd"))

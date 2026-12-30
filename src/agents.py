@@ -83,7 +83,7 @@ STATUS = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:what (?:are|re) (?:all )?(?
                     r"(?:do|does) any(?:one)?(?: of)? my agents need me|(?:which|what) agents? (?:are|is|needs?) (?:done|finished|working|running|waiting|me)|"
                     r"(?:are|is) any(?: of)? my agents (?:done|finished|waiting(?: (?:on|for) me)?))")
 # "for me" is taken off the end before it gets here
-WAITING = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:who(?:s| is| are) (?:all )?(?:waiting|blocked|stuck)(?: (?:on|for) me)?(?: right now| now)?|who (?:all )?needs (?:me|my (?:help|answer|input))(?: right now| now)?|"
+WAITING = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:who(?:s| is| are) (?:all )?(?:waiting|blocked|stuck)(?: (?:on|for) me)?(?: right now| now)?|who (?:all )?needs? (?:me|my (?:help|answer|input))(?: right now| now)?|"
                      r"(?:is|are) (?:anyone|anybody|any agents?) waiting(?: (?:on|for) me)?|does (?:anyone|anybody|any agent) need (?:me|my (?:help|answer|input))|"
                      r"what(?:s| is) (?:still )?(?:waiting|queued)|(?:what|which) agents? (?:is|are) (?:blocked|stuck))")
 REST = re.compile(r"(?:(?:okay|ok|and|now|yes|yeah|sure) )*(?:(?:read|tell|give|say)(?: me| out)? )?(?:whats |what is |what was )?the (?:rest|whole answer|full answer)(?: of (?:it|that|the answer|what (?:it|they|he|she) said))?|"
@@ -740,8 +740,8 @@ _RETRACT = re.compile(
     r"\b(?:no wait|never ?mind|scratch that|(?:cancel|forget|disregard|belay|stop) (?:that|this|it|the request)|"
     r"(?:don ?t|do not)(?: (?:do|run|send|start) (?:that|this|it|anything)(?: yet)?)?|"
     r"hold (?:on|off)|hang on|not yet|not now|actually no)(?: please)?$")
-# "Review the tests later": it would be sent at once. "Add a button I can press later" is the task itself
-_LATER = re.compile(r"(?!.*\b(?:can|could|will|would|ll|so (?:i|we|that)|which)\b.*\blater\b)(?:.*\w )?(?<!for )(?<!until )(?<!till )(?<!sooner or )(?:later(?: on| today)?|when i (?:say so|tell you(?: to)?))")
+# "Review the tests later": it would be sent at once. "Add a button I can press later" is the task itself, and so is "the loop first and worry about speed later"
+_LATER = re.compile(r"(?!.*\b(?:first\b.*\band|worry|care|bother|fuss)\b.*\blater\b)(?!.*\b(?:can|could|will|would|ll|so (?:i|we|that)|which)\b.*\blater\b)(?:.*\w )?(?<!for )(?<!until )(?<!till )(?<!sooner or )(?:later(?: on| today)?|when i (?:say so|tell you(?: to)?))")
 _APPROVAL = re.compile(
     r"\b(?:(?:say|answer|click|choose|press|reply|select) (?:um |uh )?(?:yes|allow|approve|accept|confirm)"
     r"|(?:approve|allow|confirm|accept|grant) (?:(?:my|that|this|the|your) )?(?:permission(?:s| request| prompt)?|request|prompt|approval|it|that|this))\b")

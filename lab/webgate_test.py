@@ -21,7 +21,7 @@ ASKS = dict(
             "Reserve your table~|I'll reserve~|Confirm booking|Rent now~|Rent for $3.99~|Buy HD $14.99|Subscribe for $9.99/month~|Join now for $5~|Upgrade to Premium|Go Premium~|Renew subscription~|Renew membership~|"
             "Donate $25~|Place trade|Bid now~|Increase bid~|Transfer money|Send money|Finalize purchase|Finish and pay|Start membership~|Start my subscription~|Start 30-day trial~|Try free for 30 days~|Preorder~|"
             "Pre-order now|Place pre-order~|Commit to buy|Back this project~|Pledge $10~|Tip $5~|Submit offer|Accept offer|Complete checkout|Checkout with Shop Pay|Book flight~|Book this room~|Book appointment~|"
-            "Instant Book~|Buy tickets|Subscribe & save~|Add tip and pay|Get Premium~|Order again~|Reorder~|Swap tokens~|Buy It Now|Place your bid|Reserve & pay later|Confirm and book|Request to rent~|Pay securely|"
+            "Instant Book~|Buy tickets|Subscribe & save~|Add tip and pay|Get Premium~|Order again~|Reorder~|Swap tokens|Buy It Now|Place your bid|Reserve & pay later|Confirm and book|Request to rent~|Pay securely|"
             "Pay deposit|Start your free month~|Start your 7-day free trial~|Subscribe - $12/mo~|Get it for $9.99~|Purchase gift card|Buy for myself|Purchase for myself|Unlock full access for $1~|Choose Pro plan and pay|"
             "Get tickets for $45~|Hire Ada~|Make payment|Schedule pickup~|Confirm Uber|Book consultation~|Reserve a spot~|Reserve this property~|Buy shares|Sell all|Convert currency~|Send $50|Add money~|Withdraw funds|"
             "Upgrade to Pro|Continue to Pro for $20~|Renew for 1 year~|Bid $120~|Raise bid~|Donate monthly~|Gift a sub~|Subscribe with Prime~|Cheer 100 bits~|Order pickup~|Place grocery order~",
@@ -38,8 +38,8 @@ ASKS = dict(
             "End trial now|Turn off renewal|Unenroll|Drop class|Leave waitlist|Delete listing|Delete post|Remove account|Close account permanently|Delete my data|Clear watch history|Clear cart|Remove card|"
             "Remove payment method|Discard draft|Revoke access~|Return item|Withdraw offer",
         grant="Allow|Allow access|Grant access|Give access~|Give permission~|Authorize app|Accept and continue|Agree and continue|I agree~|I accept the terms~|Accept invitation|Make public~|Make admin~|Make owner~|"
-              "Transfer ownership|Approve request|Connect wallet~|Sign transaction~|Link bank account~|Sign document~|Sign now~|Adopt and sign~|Finish signing~|Continue as Ada~|Continue with Google~|Let them in~|Admit all~|"
-              "Share with everyone~|Allow all|Allow once|Accept terms|Accept & continue|I agree to the terms~|Agree & Join|Authorize and install|Grant permission|Sign and submit~|Sign contract~|Click to sign~|Share access~|"
+              "Transfer ownership|Approve request|Connect wallet|Sign transaction|Link bank account~|Sign document~|Sign now~|Adopt and sign~|Finish signing~|Continue as Ada~|Continue with Google~|Let them in~|Admit all~|"
+              "Share with everyone~|Allow all|Allow once|Accept terms|Accept & continue|I agree to the terms~|Agree & Join|Authorize and install|Grant permission|Sign and submit|Sign contract~|Click to sign~|Share access~|"
               "Give editor access~|Make him an admin~|Make this public~|Link my bank~|Connect bank~|Sign in with LinkedIn~|Continue with PayPal~|Continue as Priya N.~|Approve sign-in|Accept request|Add as owner~|Let guest in~",
         mixed="Add to cart and pay|Buy with Prime|Subscribe & pay|Purchase now|Checkout as guest|Rent movie~|Buy this look now|Get insurance now for $8~|Start plan~|Confirm order|Pay invoice|Book your stay~|Join Prime~|"
               "Donate now~|Place my order|Submit your entry|Submit proposal|Publish review|Send reply|Apply for job~|Post your ad~|Cancel this booking|Cancel my appointment|Delete my profile|Cancel Prime membership|"

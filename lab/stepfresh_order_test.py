@@ -22,6 +22,29 @@ class Form(rig.Form, Fresh):
         return self
     def recent(self, *args): return self.read()
 
+class Chat(Form):
+    """A chat as a browser shows it: that the cursor is in the box it was filled into stands only in the next reading. What Enter does, the box with the cursor decides."""
+    def __init__(self):
+        super().__init__()
+        self.rows = {1: dict(self.rows[1], label="Message"), 2: dict(self.rows[2], label="Send"), 3: dict(self.rows[3], label="Search", role="Edit", at=(0, 300, 200, 330))}
+        self.cursor_in, self.name, self.filled, self.got = None, "Message", "Message", []
+    def set(self, row, text):
+        super().set(row, text)
+        self.name = self.filled
+        self.cursor_in = row["id"]
+        self.keeps.of(self.at["window_id"]).stirred = time.perf_counter()
+    def read(self):
+        self.rows = {i: dict(r, focused=i == self.cursor_in, label=self.name if i == 1 else r["label"]) for i, r in self.rows.items()}
+        return super().read()
+    def key(self, keys):
+        row = self.rows.get(self.cursor_in) or {}
+        self.got.append((keys, row.get("label")))
+        if row.get("label", "").startswith("Message") and row["value"]:
+            self.sent.append(row["value"])
+            self.rows = {**self.rows, 1: dict(self.rows[1], value="")}
+    chord = key
+
+
 class Order(rig.Lab):
     def setUp(self):
         super().setUp()
@@ -146,6 +169,61 @@ class Order(rig.Lab):
         self.assertEqual(self.say(p, "Submit this form", w)["status"], "stopped")
         self.assertEqual(w.sent, [])
         self.assertEqual(p.past.jobs(), [])
+
+    def test_the_list_is_drawn_anew_while_he_is_asked(self):
+        """The page says the same line in other places. One yes, one press, on his line. A list has its dots, and only the words around the button tell of those."""
+        for after, pressed in ((["Zoe", "Maya", "Theo", "Ana"], ["Theo"]), (["Maya", "Zoe", "Ana"], []), (["Maya", "Theodora", "Ana"], [])):
+            with self.subTest(after=after):
+                w, rounds, names = Form(), [], ["Maya", "Theo", "Ana"]
+                def draw():             # the page writes other words into the lines it has, and the parts of the page keep their numbers
+                    w.rows = {k: v for n, x in enumerate(names) for k, v in ((10 + n, dict(id=10 + n, role="Text", label=x, value="", at=(0, 40 * n, 100, 40 * n + 20), web=True, focused=False)),
+                                                                             (20 + n, dict(id=20 + n, role="Button", label="Delete", value="", at=(110, 40 * n, 200, 40 * n + 20), web=True, focused=False, enabled=True)))}
+                line = lambda id: w.rows[id - 10]["label"]
+                w.around = lambda id: (line(id), "")
+                w.whose, w.click = lambda id, alone=True: line(id), lambda row: w.sent.append(line(row["id"]))
+                self.enterContext(patch.object(stepfresh.Step, "group", staticmethod(lambda window, row: [(row["id"] + 100, "\u2022"), (row["id"] - 10, line(row["id"]))])))
+                draw()
+                def plan(text, p):
+                    rounds.append(text)
+                    return [dict(do="click", id=21), dict(do="answer", say="Deleted.")] if len(rounds) == 1 else [dict(do="answer", say="I left it.")]
+                def yes(what):
+                    names[:] = after
+                    draw()
+                    return True
+                p = self.start(w, plan, yes=yes)
+                self.watch(p)
+                result = self.say(p, "Delete Theo", w)
+                self.assertEqual((w.sent, len(self.asked)), (pressed, 1), (result["say"], rounds[-1][:300]))
+
+    def test_text_and_enter_in_one_reply_are_sent(self):
+        """He said "send it", and yes to the card. The text stood in the box and was never sent, because the cursor had come there with it."""
+        for keys in ("enter", "ctrl+enter"):
+            for name in ("Message", "Message, draft"):
+                with self.subTest(keys=keys, name=name):
+                    w, rounds = Chat(), []
+                    def plan(text, p):
+                        rounds.append(text)
+                        if len(rounds) == 1:
+                            w.filled = name         # some boxes are called that once there is something in them
+                            return [dict(do="set", id=1, value="Hello Ada"), dict(do="key", keys=keys), dict(do="answer", say="Sent.")]
+                        return [dict(do="answer", say="I could not send it.")]
+                    p = self.start(w, plan)
+                    self.watch(p)
+                    result = self.say(p, "Write Hello Ada and send it", w)
+                    self.assertEqual((w.sent, len(rounds)), (["Hello Ada"], 1), (result["say"], w.got, rounds[-1][:200]))
+
+    def test_enter_does_not_go_where_the_page_put_the_cursor(self):
+        w, rounds = Chat(), []
+        p = self.start(w, lambda text, p: [dict(do="set", id=1, value="Hello Ada"), dict(do="key", keys="enter"), dict(do="answer", say="Sent.")] if rounds.append(text) or len(rounds) == 1 else [dict(do="answer", say="I left it.")])
+        self.watch(p)
+        original = w.set
+        def moves(row, text):
+            original(row, text)
+            w.cursor_in = 3
+        w.set = moves
+        self.say(p, "Write Hello Ada and send it", w)
+        self.assertEqual((w.sent, w.got, w.sets), ([], [], [("Message", "Hello Ada")]))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
