@@ -35,7 +35,7 @@ MORE = re.compile(rf"(?:load|fetch)(?: me)?(?: some)? more(?: (?:of )?(?:the |th
 ONE = r"(?:result|search result|hit on the list|(?:one|item|link|article|product|listing) (?:in|on|from|of) (?:the |that |this |my )?(?:list|results|search results))"
 STEP = re.compile(rf"{GO}(?P<way>next|previous|prev) {ONE}")
 BACK = re.compile(r"(?:(?:go|take me|bring me|get|get me|let's go|jump) )?back to (?:the |my |those |that )?(?:search results|results|results page|search results page|result list|list of results|results list)|show me the results again")
-SOME = re.compile(rf"open(?: up)? (?:the )?(?:first|top) (?P<n>\w+)(?: (?P<what>{THINGS}|links|ones|of them|of those|of these))?(?P<tabs> (?:each )?in (?:(?:their|its) own|a new|new|separate|different|background|other) (?:tabs?|browser tabs))?")
+SOME = re.compile(rf"open(?: up)? (?:the )?(?:first|top) (?P<n>\w+)(?: (?P<what>{THINGS}|videos|links|ones|of them|of those|of these))?(?P<tabs> (?:each )?in (?:(?:(?:their|its) own|a new|new|separate|different|background|other) (?:tabs?|browser tabs)|tabs))?")
 ELSEWHERE = {"n\u00e4chste seite": "next", "page suivante": "next", "la page suivante": "next", "p\u00e1gina siguiente": "next", "la p\u00e1gina siguiente": "next", "siguiente p\u00e1gina": "next", "pr\u00f3xima p\u00e1gina": "next",
              "p\u00e1gina seguinte": "next", "pagina successiva": "next", "prossima pagina": "next", "vorherige seite": "previous", "p\u00e1gina anterior": "previous"}
 MOST, KEEP = 10, 1800                       # how many tabs at once, and seconds a list is remembered

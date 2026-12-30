@@ -18,6 +18,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - Try this: "Sort my pictures by month." Only photos are sorted, not everything in Pictures. A request to move a file to Downloads no longer waits for a download. Clicking a button called Delete no longer presses the Delete key when the button is missing.
+- More ways to ask for a file or a search work without waiting for the AI. Try this: "What’s the newest file in Downloads?" or "Find memory leak in GitHub issues."
 - "What are people saying about it?" reads the comments under a video, also when you have not scrolled down to them yet. It used to know only the word "Comments". Your place on the page stays. Try this on any YouTube video.
 - When your AI is busy the moment TerpPilot starts, it starts all the same. Short commands work at once, a line says that your AI is busy, and the rest works by itself as soon as it answers. It used to say "Could not start".
 - When your AI says that it cannot do something on a web page, you hear that once. It used to ask again, wait, and say the same a second time.

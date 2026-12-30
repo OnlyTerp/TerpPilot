@@ -201,22 +201,22 @@ class Book:
                     for x in app.get(sort, []):
                         for s in x["say"]:
                             to.setdefault((name, s), (app, x))
-            self.asks += [(re.compile(re.escape(s[:-2]) + r"(?P<q>.+?)" + "".join(f"(?: (?:on|in|with) {re.escape(n)})?" for n in app.get("says", []))), app, x) for x in app.get("find", []) for s in x.get("asks", [])]
+            self.asks += [(re.compile(re.escape(s[:-2]) + r"(?P<q>.+?)" + "".join(f"(?: (?:on|in|with) (?:my )?{re.escape(n)})?" for n in app.get("says", []))), app, x) for x in app.get("find", []) for s in x.get("asks", [])]
             for x in app.get("do", []):
                 for s in x["say"]:
                     self.keys.setdefault(s, []).append((app, x))
         site = "|".join(sorted(map(re.escape, {n for n, _ in [*self.places, *self.finds]}), key=lambda x: (-len(x), x))) or r"(?!)"
         mains = "|".join(sorted(map(re.escape, self.main), key=lambda x: (-len(x), x))) or r"(?!)"
         self.whole = re.compile(rf"(?:search|look)(?: up)?(?: (?:on|in|through))?(?: the| my)? (?P<a>{mains}) for (?P<q>.+)|(?:search|look) for (?P<r>.+) (?:on|in) (?P<b>{mains})")
-        self.short = re.compile(rf"(?:find|look up|search(?: up)?) (?!for )(?P<q>.+) on (?P<n>{mains})")
+        self.short = re.compile(rf"(?:find(?: me)?|look up|search(?: up)?) (?!for )(?P<q>.+) on (?P<n>{mains})")
         self.open = re.compile(rf"{OPEN} (?:(?:the|my) )?(?:(?P<a>{site})(?:'s)? (?P<b>.+)|(?P<c>.+?) (?:on|in|at|from) (?:the |my )?(?P<d>{site}))(?: page)?")
         self.seek = [re.compile(x) for x in (
             rf"{SEEK}(?: (?:in|on|through))? (?:(?:the|my) )?(?P<n>{site})(?:'s)? (?P<s>.+?) for (?P<q>.+)",
             rf"{SEEK}(?: (?:in|on|through))? (?:(?:the|my) )?(?P<s>.+?) (?:on|in) (?:the |my )?(?P<n>{site}) for (?P<q>.+)",
-            rf"{SEEK} for (?P<q>.+) (?:in|on) (?:(?:the|my) )?(?P<n>{site})(?:'s)? (?P<s>.+)")]
+            rf"(?:{SEEK} for|find|look up) (?P<q>.+) (?:in|on) (?:(?:the|my) )?(?P<n>{site})(?:'s)? (?P<s>.+)")]
 
     def place(self, text):
-        for t in dict.fromkeys((text, re.sub(r" (?:page|section|tab)(?= (?:on|in|at|from) )", "", text))):
+        for t in dict.fromkeys((text, text.removesuffix(" page"), re.sub(r" (?:page|section|tab)(?= (?:on|in|at|from) )", "", text))):
             if (m := self.open.fullmatch(t)) and (hit := self.places.get((m["a"], m["b"]) if m["a"] else (m["d"], m["c"]))):
                 return hit
         return None
@@ -253,7 +253,7 @@ class Book:
 
     def asked(self, text, of=None):
         """"Directions to the airport" says it all without the name of a site."""
-        said = re.sub(r"^(?:get|give|show|find)(?: me)? (?:the )?", "", text)
+        said = re.sub(r"^(?:(?:get|give|show|find)(?: me)?|i need) (?:the )?", "", text)
         return next(((app, x, m["q"]) for rule, app, x in self.asks if of in (None, app) and (m := rule.fullmatch(said)) and not WAY.search(m["q"]) and not reflex.NO_SEARCH.fullmatch(m["q"])), None)
 
     def key(self, text, app, address):
