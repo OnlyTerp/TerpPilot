@@ -1026,11 +1026,9 @@ def checkbox_form(window, index, *, planned=None, pressed=None, previous=None):
     return checkbox_snapshot(window, index, planned, pressed, previous)
 
 
-def checkbox_snapshot(window, index, planned, pressed, previous):
-    """A comparison baseline only. A partial snapshot can never confirm a press."""
-    row = window.rows.get(index)
-    if not row or not row.get("label") or twins(window, row) != [index]:
-        return
+def form_rows(window):
+    """The numbers of the rows that make up the form: without the notices above it, and without the choices of a drop-down.
+    Chrome lists those while the drop-down is open and for a moment after it was asked for them. What is chosen is the value of the box."""
     ids = list(window.rows)
     first = 0
     for r in window.rows.values():
@@ -1040,6 +1038,23 @@ def checkbox_snapshot(window, index, planned, pressed, previous):
             break
         first += 1
     ids = ids[first:]
+    for box, names in (getattr(window, "options", None) or {}).items():
+        if (window.rows.get(box) or {}).get("role") != "ComboBox" or not names:
+            continue
+        shown = [(r["role"], r.get("label")) for r in map(window.rows.get, ids)]
+        want = [("ListItem", x) for x in names]
+        at = next((n for n in range(len(ids) - len(want) + 1) if shown[n:n + len(want)] == want), None)
+        if at is not None:
+            del ids[at:at + len(want)]
+    return ids
+
+
+def checkbox_snapshot(window, index, planned, pressed, previous):
+    """A comparison baseline only. A partial snapshot can never confirm a press."""
+    row = window.rows.get(index)
+    if not row or not row.get("label") or twins(window, row) != [index]:
+        return
+    ids = form_rows(window)
     positions = {i: n for n, i in enumerate(ids)}
     pending = getattr(window, "pending_press", None)
     if planned is not None and pressed is None and pending and pending[0] == window.snapshot:
@@ -1105,7 +1120,7 @@ def checkbox_snapshot(window, index, planned, pressed, previous):
                     headings.append((len(seen), part.get("label"), part.get("value")))
             elif part["id"] in seen:
                 return
-            else:
+            elif part["id"] in positions or part["id"] not in window.rows:
                 seen.add(part["id"])
         form[positions[index]]["page_headings"] = tuple(headings)
     return window.title, positions[index], form
@@ -1120,7 +1135,7 @@ def same_checkbox_form(window, index, expected, filled):
         return True
     if actual[:2] != expected[:2] or len(actual[2]) != len(expected[2]):
         return False
-    for i, old, new in zip(list(window.rows)[-len(actual[2]):], expected[2], actual[2]):
+    for i, old, new in zip(form_rows(window), expected[2], actual[2]):
         if old == new:
             continue
         label, want, has = old.get("label"), old.get("value"), new.get("value")
@@ -4138,7 +4153,9 @@ class TerpPilot:
                 self.bars.heed(doing)            # "don't send it" was the no: only this step is left out
             if isinstance(e, pc.Declined) or plain.refused(e):        # his no ends the request. The brain used to try the same again, up to three times
                 raise No(str(e)) from e
-            raise Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
+            stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
+            stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
+            raise stop
         finally:
             self.serving = None
             self.bars.is_out(out, outer, went, self.past.count)
@@ -5702,7 +5719,8 @@ class TerpPilot:
                     # web search. A field write can submit text as it is typed.
                     if local_only and step.get("do") == "tool" and self.host and getattr(self.host, "servers", None) and self.host.owner("tool") is self.host.servers:
                         step["_local_lookup"] = True  # require fresh consent even for a previously approved read
-                    elif (local_only and step.get("do") not in ("look", "ask", "answer", "done", "fail")
+                    elif (local_only and step.get("do") not in ("look", "ask", "answer", "done", "fail", "scroll", "window")      # those only read
+                            and not (step.get("do") == "fill" and reflex.writes_after(goal))      # from one table he can see into another
                             and not (name_reply == "app" and step.get("do") == "open"
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
                             and not _explorer_search(self.window, step)
@@ -6367,7 +6385,7 @@ class TerpPilot:
                         recovery.warned = True
                     pressed_already = plain.twice(e)        # that is settled by a look at the result, not by another way
                     slip = isinstance(e, (Stop, Aside)) and not pressed_already     # not a step that was only written wrong
-                    if recovery and slip and not isinstance(e, (His, Hint, NotYet)):
+                    if recovery and slip and not isinstance(e, (His, Hint, NotYet)) and not getattr(e, "further", False):
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
                     there = trouble.partition(" is not in this menu. There is: ")[2]

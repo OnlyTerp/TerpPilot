@@ -735,6 +735,23 @@ def checkbox_identity():
     check("the last native choice can arrive before the press", expected == pilot.checkbox_form(w, 1))
     w.rows[0]["value"] = "Math"
     check("a different native choice cannot arrive in its place", expected != pilot.checkbox_form(w, 1))
+    # Chrome lists the options of a drop-down as rows of their own while it is open, and for a moment after it was asked for them.
+    def listed(value, options=("Math", "Art", "Music"), open_=False, box=False):
+        rows = [dict(role="ComboBox", label="Course", value=value), *[dict(role="ListItem", label=x) for x in options if open_],
+                dict(role="Edit", label="Weight", value="5"), dict(role="CheckBox", label="Send me a receipt", selected=box)]
+        numbers = [0, *[7 + n for n in range(len(options)) if open_], 1, 2]
+        w.rows, w.options = dict(zip(numbers, rows)), {0: ["Math", "Art", "Music"]}
+        return w
+    chosen = {(1, 0): ("set", "Art", "Course"), (1, 1): ("set", "5", "Weight")}
+    expected = pilot.checkbox_form(listed("Math", open_=True), 2, planned=chosen, previous=put(0, "Art"))
+    check("its own drop-down has closed again: that is the same form", pilot.same_checkbox_form(listed("Art"), 2, expected, chosen))
+    check("and a list that is still there is no change either", pilot.same_checkbox_form(listed("Art", open_=True), 2, expected, chosen))
+    check("another choice in that drop-down is one", not pilot.same_checkbox_form(listed("Music"), 2, expected, chosen))
+    check("so are rows that are not its options", not pilot.same_checkbox_form(listed("Art", ("Math", "Art", "Delete all"), True), 2, expected, chosen))
+    check("and the box itself", not pilot.same_checkbox_form(listed("Art", box=True), 2, expected, chosen))
+    listed("Art").rows[1]["value"] = "5.00"
+    check("a number the page writes its own way is still found under its own box", pilot.same_checkbox_form(w, 2, expected, chosen))
+    form("Mail")
     w.options = {}
     w.rows[0] = dict(role="DataItem", label="Hours Row 3", value="4.0")
     expected = pilot.checkbox_form(w, 1, planned={(1, 0): ("set", "7.5", "Hours Row 3")})

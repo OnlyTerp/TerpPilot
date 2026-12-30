@@ -62,6 +62,14 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Two boxes in one sentence on a web page.** "A large pizza with bacon and onion" ticked bacon and stopped: "the form changed before I could press it". Now it ticks both.
 - "Why is the build red?" no longer says that nothing failed when your own branch has no checks yet: it then looks at the main branch and says so. "Push my changes" tells you what is not committed yet. The add-ons `git`, `hub` and `review` find the project of Antigravity's editor.
 - "Unmute", said alone during a call, now switches your microphone on in the call and no longer the sound of your PC, unless that is what is off. "I'm on mute, unmute me" works too.
+- **Cookie banners.** When a banner lies over a form, TerpPilot closes it and goes on with what you asked, instead of giving up. Try this: "Fill in the sign-up form with my name."
+- "Look up the totals on this page and add them in the spreadsheet" is done now. It used to ask which folder it should search.
+- **Long lists.** A list that is interrupted goes on where it stopped, and filling many rows no longer stops by mistake with "another page is showing now". Try this: "Put these thirty rows into the form."
+- "Undo that" takes back a whole list of likes as well.
+- **Boards.** A card dropped on the name of a column has landed there, and TerpPilot says so. Try this: "Move the login bug to Done."
+- Marks on a link or a bold word are drawn on it. Try this: "Underline the link to the docs."
+- Menus in programs made with Tk, such as IDLE, open and close reliably. Try this: "Open the Options menu."
+- **A drop-down and a tick in one go.** TerpPilot no longer stops halfway because the list it had opened itself was gone again. Try this: "Set the priority to High and tick Notify the team."
 
 ### Known gaps
 

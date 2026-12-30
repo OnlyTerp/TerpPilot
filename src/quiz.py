@@ -25,7 +25,7 @@ import sent
 import tongue
 import when
 import words
-from draw import Draw, Glue, boxes, exact
+from draw import Draw, Glue, boxes, bring, exact
 from listen import sentences, whole
 from pilot import Halt
 from pc import Trouble
@@ -612,16 +612,7 @@ class Quiz:
         draw, glue = self.host.draw, i.glue
         try:
             if not glue.seen(glue.now()):
-                for way in (lambda: glue.words.GetEnclosingElement().GetCurrentPattern(10017).QueryInterface(page.U.IUIAutomationScrollItemPattern).ScrollIntoView(), lambda: glue.words.ScrollIntoView(True)):
-                    try:                        # on many pages Chrome scrolls for the paragraph and not for the words, or to some other place
-                        way()
-                    except (comtypes.COMError, ValueError, AttributeError):
-                        continue
-                    end = time.perf_counter() + 1.2         # some pages glide there
-                    while not (there := glue.seen(glue.now())) and time.perf_counter() < end:
-                        time.sleep(.03)
-                    if there:
-                        break
+                bring(glue.words, lambda: glue.seen(glue.now()))
                 time.sleep(.1)
             rects = glue.now()
             with draw.lock:

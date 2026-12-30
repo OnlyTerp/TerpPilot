@@ -338,6 +338,27 @@ def longlist():
     ):
         arrival(what, after, accepted, paint, got)
 
+    # A board: a heading, its cards below it. He names the heading, and the page puts the card at the end of that column.
+    head = lambda key, label, x, y=0: dict(id=key, role="Text", label=label, value="", at=(x, y, x + 100, y + 20)); card = lambda key, label, x, y: dict(row, id=key, label=label, at=(x, y, x + 100, y + 38))
+    board = [head(8, "To do", 0), head(9, "Doing", 200), card(3, "Cut", 200, 40), card(4, "Song", 200, 80)]
+    for what, after, accepted in (
+        ("dropped on the heading of a column, it stands at its end", [*board, card(1, "Film", 200, 120)], True),
+        ("it went into the column beside it", [*board, card(1, "Film", 400, 40)], False),
+        ("it slid down in its own column", [*board, card(1, "Film", 0, 120)], False),
+        ("it stands under another heading further down", [*board, head(7, "Done", 200, 160), card(1, "Film", 200, 200)], False),
+        ("the heading came to where the card had been, and the card slid", [head(9, "Doing", 0), card(1, "Film", 0, 120)], False),
+    ):
+        mine = card(1, "Film", 0, 40); page.body = [*board, mine]
+        check_drop = s.landed(N(steady=lambda: page), mine, board[1], None, "across", N(before=None, slow=0)); page.body = after
+        check(what, (check_drop(1) is None) == accepted)
+    link = dict(row, role="Hyperlink", label="Notes", value="https://notes.invalid/")
+    for what, got, paint, accepted in (("a link that a shelf took: the shelf looks different", 1, True, True), ("nobody took the link, whatever glows there", None, True, False), ("taken, and nothing to be seen of it", 1, False, False)):
+        page.body = [link, target]; check_drop = s.landed(N(steady=lambda: page), link, target, None, "down", N(before=0, slow=0, goal=(50, 139), look=lambda at: int(paint), differ=lambda a, b: a != b)); check(what, (check_drop(got) is None) == accepted)
+    # what it showed on the way still stands for a moment after the button went up. Only what stays is where it went
+    right, wrong = [dict(row, id=2, label="Edit", at=(0, 0, 100, 38)), dict(row, at=(0, 40, 100, 78)), dict(row, id=5, label="Last", at=(0, 80, 100, 118))], [dict(row, id=2, label="Edit", at=(0, 0, 100, 38)), dict(row, id=5, label="Last", at=(0, 40, 100, 78)), dict(row, at=(0, 80, 100, 118))]
+    page.body = [row, target]; check_drop = s.landed(N(steady=lambda: page), row, target, "after", "down", N(before=None, slow=0))
+    check("right for a moment and then somewhere else: he is told where", "now after 'Last'" in str((setattr(s, "fetch", lambda r: None), threading.Timer(.1, lambda: setattr(page, "body", wrong)).start(), setattr(page, "body", right), check_drop(1))[-1]))
+
     for what, order, accepted in (
         ("one remounted target with the card after it", [(5, "Edit"), (1, "Film")], True),
         ("two new namesakes at the target", [(5, "Edit"), (1, "Film"), (6, "Edit")], False),
