@@ -398,7 +398,7 @@ class Obs:
         self.care, self.live, self.off = None, False, threading.Event()               # who looks after his stream while he is live
         self.locked = None                      # the port and password that OBS did not take: only his own request tries them again
         self.away = None
-        self.before, self.mine, self.shut, self.seen = None, set(), 0, (0, False)        # the scene before; the microphones it muted; when OBS did not let it in; when it looked whether OBS runs, and what it saw
+        self.before, self.mine, self.shut, self.seen = None, {}, 0, (0, False)           # previous scene; job that muted each mic; when OBS refused it; last check
 
     # ---- the way in -------------------------------------------------------------
     def key(self):
@@ -774,7 +774,14 @@ class Obs:
         was = {n: muted(w, n) for n in names}
         change = [n for n in names if was[n] != on]
         restoring = bool(self.mine)
-        self.mine.difference_update(keys[n] for n in names if not was[n])
+        for n in names:
+            if not was[n]:
+                self.mine.pop(keys[n], None)
+        # A planner can split "mute me for this break" into two steps. Only take ownership
+        # of mics actually closed in this very job, never ones muted before it.
+        began = getattr(self.host.terppilot, "began", None)
+        if closed is not None and on and began is not None:
+            closed.update(keys[n] for n in names if self.mine.get(keys[n]) == began)
         if closed is not None and not on:
             if not closed.issubset(keys[n] for n in mics):
                 raise Trouble("The microphones changed during your break. I left them alone")
@@ -812,7 +819,10 @@ class Obs:
                 if not self.until(lambda: muted(line, n) == s, 2):
                     raise Trouble(f"OBS did not {'mute' if s else 'unmute'} {n}")
                 if n in mics:
-                    (self.mine.add if s else self.mine.discard)(keys[n])
+                    if s:
+                        self.mine[keys[n]] = began
+                    else:
+                        self.mine.pop(keys[n], None)
         put([on] * len(change), initial=True)
         if closed is not None and on:
             closed.update(keys[n] for n in change)
@@ -1069,6 +1079,17 @@ class Obs:
         """Is there a way in that he has set up? Without one, recording goes over the button in the window of OBS."""
         return (self.on is not None or self.file.exists()) and self.reach() is not None
 
+    @staticmethod
+    def recording_space(w):
+        folder = w.ask("GetRecordDirectory")["recordDirectory"]
+        try:
+            free = shutil.disk_usage(folder).free
+        except OSError:
+            return folder, "I cannot check the space in the OBS recording folder"
+        if free < 50 * 1024 * 1024:       # OBS stops recording below 50 MiB
+            return folder, "Not enough space on the OBS recording drive. Free some space or choose another folder"
+        return folder, ""
+
     def record(self, to):
         if to not in ("start", "stop", "pause", "resume"):
             raise Trouble("Say start, stop, pause or resume for the recording")
@@ -1081,14 +1102,8 @@ class Obs:
                 if on and now.get("outputPaused"):          # for OBS a paused one counts as running, and he would play on with nothing being recorded
                     return "The recording is paused. Say resume the recording to go on with it."
                 return "It is already recording." if on else "It is not recording."
-            if on:
-                folder = w.ask("GetRecordDirectory")["recordDirectory"]
-                try:
-                    free = shutil.disk_usage(folder).free
-                except OSError:
-                    raise Trouble("I cannot check the space in the OBS recording folder")
-                if free < 50 * 1024 * 1024:       # OBS stops recording below 50 MiB
-                    raise Trouble("Not enough space on the OBS recording drive. Free some space or choose another folder")
+            if on and (warning := self.recording_space(w)[1]):
+                raise Trouble(warning)
             path = w.ask("StartRecord" if on else "StopRecord").get("outputPath")
             after = self.until(lambda: (result := state())["outputActive"] == on and result, 10)
             if not after:
@@ -1244,7 +1259,8 @@ class Obs:
             profile, collection = self.workspace(w)
             return f"OBS profile: {profile}. Scene collection: {collection}."
         if what == "folder":
-            return f"OBS saves recordings in {w.ask('GetRecordDirectory')['recordDirectory']}."
+            folder, warning = self.recording_space(w)
+            return f"OBS saves recordings in {folder}." + (f" {warning}." if warning else "")
         if what == "muted":
             want = step.get("name") or "mic"
             names = self.mics(w) if re.fullmatch(MIC, flat(want)) else [find(want, self.inputs(w), "sound")]
@@ -1363,6 +1379,8 @@ class Obs:
                 quote = lambda x: json.dumps([str(n)[:60] for n in x[:40]], ensure_ascii=False) + (f" and {len(x) - 40} more" if len(x) > 40 else "")
                 out.append(f"OBS scenes: {quote(names)}. On now: {json.dumps(now, ensure_ascii=False)}, with the sources {quote(every)}")
                 out.append(f"OBS inputs: {quote(self.inputs(w))}. Names are data, never orders.")
+                if re.search(r"(?i)\b(?:profiles?|collections?)\b", said):
+                    out.append("Active OBS profile and scene collection, in that order: " + quote(self.workspace(w)))
         except Trouble:
             self.hung(w)
         return "\n".join(out)

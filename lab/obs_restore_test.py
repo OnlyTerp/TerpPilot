@@ -364,6 +364,36 @@ class Restore(unittest.TestCase):
         self.assertFalse(self.studio.replaying)
         self.assertEqual([], self.studio.writes)
 
+    def test_only_an_earlier_mute_in_this_job_belongs_to_the_break(self):
+        scene = ["Lobby"]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetSceneList":
+                return dict(currentProgramSceneName=scene[0], scenes=[dict(sceneName=n) for n in ("Lobby", "Be Right Back")])
+            if kind == "SetCurrentProgramScene":
+                scene[0] = d["sceneName"]
+                return {}
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.terppilot.began = 1
+        self.ask("mute", "Booth")
+        self.host.terppilot.began = 2
+        self.host.said = "Mute my mic while I step away. Be right back. Restore my microphone after the break."
+        self.controller.serve(dict(act="mute", name="Mic"))
+        self.controller.serve(dict(act="break"))
+        self.assertTrue(all(v[1] for v in self.inputs.values()))
+        self.host.terppilot.began = 3
+        self.host.said = "I am back"
+        self.controller.serve(dict(act="return"))
+        self.assertEqual([False, True, True], [v[1] for v in self.inputs.values()])
+
+    def test_folder_check_reports_danger_without_recording(self):
+        self.studio.active = False
+        with patch("shutil.disk_usage", return_value=Box(free=1024)):
+            self.assertIn("space", self.controller.serve(dict(act="status", what="folder")))
+        self.assertFalse(self.studio.active)
+
     def test_scene_requested_for_return_is_not_an_immediate_cut(self):
         scene = ["Lobby"]
         original = self.controller.wire().ask
