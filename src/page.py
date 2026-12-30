@@ -4158,11 +4158,14 @@ class Page(Window):
                     or self.touched and self.touched() != self.touched_was):
                 raise Astray("the editor changed before I could finish")
 
+        def still_selected():
+            selection = pattern.GetSelection()
+            return selection.Length == 1 and selection.GetElement(0).GetText(-1) == selected
+
         def replace():
             guard()
-            selection = el.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern).GetSelection()
-            if (selection.Length != 1 or selection.GetElement(0).GetText(-1) != selected
-                    or self.value_of(r) != r["value"] or value and (not clip.ours() or clip.text() != value)):
+            if (not still_selected() or self.value_of(r) != r["value"]
+                    or value and (not clip.ours() or clip.text() != value)):
                 raise Stop("the clipboard or the editor changed before I could paste")
 
         self.aim(r)
@@ -4175,6 +4178,14 @@ class Page(Window):
             if clip.owed or selected is None or clean(selected.replace("\r\n", "\n")) != r["value"]:
                 raise Stop("I could not verify the whole file in the editor, so I left it alone")
             selected = selected.replace("\r\n", "\n")
+            # Electron can answer Copy before its accessibility tree shows Select All.
+            pattern = el.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            end = time.perf_counter() + .5
+            while not still_selected():
+                guard()
+                if time.perf_counter() >= end:
+                    raise Stop("I could not verify the selection in the editor")
+                time.sleep(.02)
             if value:
                 clip.put(value)
             self.chord("ctrl+v" if value else "backspace", stay=replace)
