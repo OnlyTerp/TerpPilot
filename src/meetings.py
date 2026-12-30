@@ -295,7 +295,7 @@ def shown(call):
 
 class Meetings:
     DO, EVERY = {"call"}, 3             # seconds between two looks whether he is done, only while something waits for that
-    PROMPT = '{"do":"call","act":"mute"}  his own video call. act: unmute, camera on, camera off, leave, end for all, share (what: this, screen or the name of a window), stop sharing'
+    PROMPT = '{"do":"call","act":"mute"}  his own video call. act: unmute, camera on, camera off, leave, end for all, share ("what":"Excel"), stop sharing'
 
     outcome = ""
 

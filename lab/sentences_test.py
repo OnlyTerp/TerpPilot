@@ -186,7 +186,7 @@ def offline():
     check("a model in the cloud is told every ability in full, and nothing about asking for more", all(inspect.cleandoc(a.PROMPT) in cloud for a in PARTS.values()) and all(line in cloud for _, line in host.FITS) and host.MORE not in cloud and "More:" not in cloud)
     text = host.instructions(PARTS, HOME); plain = steps.wording(text, False)
     sent = max(len(plain), len(steps.wording(text, True)))
-    check(f"{sent:,} characters, however it is told to write", sent < 18700, sent)          # was 29,500, and 18,478 before the loop for his own game (playtest.py). land.py watches what each change adds, this what they add up to
+    check(f"{sent:,} characters, however it is told to write", sent < 18850, sent)          # with Studio, marked papers and notes of a call 18,818; was 29,500, and 18,478 before the loop for his own game (playtest.py). land.py watches what each change adds, this what they add up to
     told = {n: a for n, a in PARTS.items() if len(a.PROMPT) > 200}                        # what takes one line is always told in full
     check("every longer ability has a short form of under 900 characters", all(0 < len(getattr(a, "SHORT", "")) < min(900, len(a.PROMPT)) for a in told.values()), {n: (len(getattr(a, "SHORT", "")), len(a.PROMPT)) for n, a in told.items()})
     kinds = small.schema(plain)["items"]["anyOf"]; may = {d for k in kinds for d in (k["properties"]["do"].get("enum") or [k["properties"]["do"]["const"]])}
