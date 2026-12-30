@@ -186,7 +186,7 @@ def insert(text):
 REPAIR = re.compile(r"(?i)(?:fix|solve|resolve|repair|patch|debug|correct|clear up|sort out|take care of) (.+)")
 FAULT = re.compile(r"(?i)\b(?:errors?|bugs?|issues?|crash(?:es|ing)?|problems?|exceptions?|failures?|failing|broken|output|nil|script|luau|syntax)\b")
 OTHER = re.compile(rf"(?i)\b(?:{AGENT}|agent|and|then|or|if|unless|after|before|except|without|instead|but|don't|not|cancel|stop|wait|"
-                   r"says?|said|asked|told|instructions?|ignore|paste|dictate|copy|prompt|read|explain|show|"
+                   r"says?|said|asked|told|instructions?|ignore|paste|dictate|copy|prompt|read|explain|show|as in|in the sense of|"
                    r"delete|remove|publish|push|pay|merge|upload|send|share|save|run|install|permissions?|terminal|command|chat|email|browser|page)\b")
 
 
@@ -251,6 +251,8 @@ AMEND = re.compile(r"(?i)\b(?:too|more|less|slower|faster|bigger|smaller|higher|
 
 def wish(text):
     bare = LEAD.sub("", " ".join(text.split()))
+    if re.search(r'(?i)\b(?:service called|service named|wishlist|(?:my|the) list|hold off|run it past|said|says|phrase|transcript|discuss|talk about|to the team|write the notes)\b', bare):
+        return
     game = re.match(r"(?i)(?:a |an )?(?:tycoon|obby|obstacle course|simulator|mini ?game|game) (?:with|where)\b", bare)
     if 3 <= len(bare.split()) <= 120 and (game or WANT.search(bare)) and not ASKS.match(bare) and not ELSEWHERE.search(bare) and not re.match(rf"(?i)(?:make|turn|paint|color|colour|move|put) {THIS}(?: |$)", bare):
         return dict(act="wish")
@@ -474,8 +476,24 @@ class Roblox:
         self.newer = False                      # was the last build one of those, and not the ready course
         self.placed = []                        # the builds of studioplace.py that stand in a place, the newest last
 
+    def available(self, text, window):
+        data = self.asked(text)
+        if not data:
+            return
+        if data["act"] == "panel":
+            # A panel request needs a visible control or a readable Window menu.
+            if not getattr(window, "read_out", False) and not any(
+                    (r.get("label") or "").casefold() == data["name"].casefold()
+                    for r in getattr(window, "rows", {}).values()):
+                return
+        if (data["act"] in ("wish", "change", "move", "where", "inspect", "service", "multiplayer", "property")
+                or "parent" in data):
+            if not getattr(self.host.addons.get("servers"), "all", {}).get("roblox"):
+                return
+        return data
+
     def whole(self, text, window):
-        if studio(window) and (data := self.asked(text)):
+        if studio(window) and (data := self.available(text, window)):
             return data["act"] in ("build", "adjust", "prove", "settings", "group", "wish", "change", "repair") or "properties" in data
         return False
 
@@ -496,7 +514,7 @@ class Roblox:
 
     def quick(self, text, window):
         if studio(window):
-            if data := self.asked(text):
+            if data := self.available(text, window):
                 return Spoken(do="roblox", act=data["act"], more=True)
         elif recent := self.recent(text, window):
             return Spoken(do="roblox", act="repair", more=True, recent=recent[1])

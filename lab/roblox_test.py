@@ -944,6 +944,16 @@ class Voice(Ground):
         self.assertEqual(len(self.cards), 3)
         self.assertFalse(self.run.writes)
 
+    def test_unconnected_studio_leaves_the_planner_a_turn(self):
+        self.host.addons.pop("servers")
+        for words in ("Add a timer to the lobby", "Open the Output panel", "Make these neon",
+                      "Insert a RemoteEvent named Moves in ReplicatedStorage"):
+            self.assertFalse(self.part.whole(words, self.window))
+            self.assertIsNone(self.part.quick(words, self.window))
+        self.assertEqual(self.part.quick("Publish this place", self.window)["act"], "publish")
+        self.window.rows = {2: dict(role="Button", label="Output", selected=False)}
+        self.assertEqual(self.part.quick("Open the Output panel", self.window)["act"], "panel")
+
     def test_no_blind_fallback_after_an_uncertain_write(self):
         self.yes = True
         self.run.result = "failed"
