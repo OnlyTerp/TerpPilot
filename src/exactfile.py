@@ -453,7 +453,10 @@ file: his own name and ending; without an ending the one of the program he named
         return None                             # what goes into the file is for the planner to write down
 
     def around(self):
-        said, window = self.host.said or "", getattr(self.host.terppilot, "window", None)
+        me = self.host.terppilot
+        window, job = getattr(me, "window", None), getattr(me, "goal", "") or ""
+        # an answer to a question of ours carries on the job he gave before it, so that one still says what he wants
+        said = " ".join([self.host.said or "", job, *(x for x in tuple(getattr(me, "talk", ()) or ())[-6:] if isinstance(x, str) and x.startswith("user:"))])
         out = [self.HOW] if WANTS.search(said) else []
         if AS.search(said) and self.fits(window):
             out.append(self.KEEP)

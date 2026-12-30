@@ -187,9 +187,9 @@ More: a folder, several or found files, move a download.'''
         do = dict(file=self.file, save=self.save, folder=self.folder, download=self.download).get(str(step.get("act") or "file"))
         if do is None:
             raise Trouble(f"there is no {step.get('act')!r} for pick")
-        self.halt, self.did = False, ""
+        self.halt, self.did, self.noted = False, "", False      # noted: the part that did it has its own way back
         back = do(step, window)
-        if step.get("act") != "download" and self.did:
+        if step.get("act") != "download" and self.did and not self.noted:
             undo.note(self.host, "other", f"I {self.did[0].lower()}{self.did[1:]}")
         return back
 
@@ -510,7 +510,7 @@ More: a folder, several or found files, move a download.'''
                 import files_kept
                 name += ENDING.search(files_kept.of_title(native.title(window.at["window_id"])) or "x.odt")[0]
             writer.serve(dict(do="write", file=name, **({"in": str(to)} if to else {})), window)
-            self.did = writer.line.rstrip(".")
+            self.did, self.noted = writer.line.rstrip("."), True
             return None
         b = self.open(step, window, "save")
         was, name = os.path.basename(text(b.box)), " ".join(str(step.get("name") or "").split()).strip(" .")

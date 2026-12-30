@@ -3177,6 +3177,8 @@ class TerpPilot:
             raise Private(shut)
         if do == "menu":
             step = self.menued(step, window)
+            if not self.guest and (way := asking.menuless(window, step["path"])):
+                raise Stop(way)
             if (step["path"] and knobs.flat(step["path"][-1]) == "delete"
                     and native.kind(window.at["window_id"]) == "CabinetWClass"):
                 raise Stop("I can't verify the files from that menu. Select them in the folder and say 'delete these files'.")
