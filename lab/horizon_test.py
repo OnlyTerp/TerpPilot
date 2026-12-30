@@ -2328,7 +2328,7 @@ class Turns(unittest.TestCase):
         w = rig.Page(dict(role="Edit", label="Summary", value="Draft", focused=True,
                           el=Fake(CurrentAriaProperties="multiline=true")))
         # Use Page.add's real whole-field path, without a browser or a keyboard.
-        w.was_stop, w.quit = None, lambda: 0
+        w.was_stop, w.quit, w.fed_in = None, lambda: 0, None
         w.fox, w.apart, w.mixed = True, lambda: True, lambda row: False
         w.exact = w.all_of = w.value_of
         w.waits = lambda row, text: False
