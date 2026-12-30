@@ -197,7 +197,9 @@ class Addon:
         """The answer to a question that Git must be able to answer."""
         r = self.git.run(repo, *args, **more)
         if r.code:
-            raise RuntimeError(why(r.err))
+            error = RuntimeError(why(r.err))
+            error.returncode = r.code
+            raise error
         return r
 
     def state(self, repo):

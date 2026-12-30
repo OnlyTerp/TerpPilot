@@ -303,6 +303,39 @@ def window(folder):
         h, pid = found
         w = pilot.Window(hands, pid, h).read()
         print('Console', w.app, 'front', native.u.GetForegroundWindow() == h, 'prompt', repr(frontterm.prompt(terminal.read(h))), 'session', frontterm.session(w), flush=True)
+        if 'sequence' in sys.argv:
+            app = folder / 'app'
+            app.mkdir()
+            (app / 'example.txt').write_text('one')
+            for args in (['init', '-q'], ['config', 'user.name', 'Lab'], ['config', 'user.email', 'lab@example.invalid'], ['config', 'commit.gpgSign', 'false']):
+                subprocess.run(['git', *args], cwd=app, shell=False, timeout=10, check=True)
+            lines = ['cd app', 'git add .', 'git commit -m "x y"']
+            brain = Reciter(*('type ' + json.dumps(line + '\n') + '\nlook' for line in lines), 'type "git push\\n"\ndone "Pushed."')
+            asked = []
+            def approve(question, chosen):
+                asked.append((question, actor.run_warning))
+                return len(asked) <= len(lines) and lines[len(asked)-1] in question
+            actor = pilot.TerpPilot(hands, brain, approve)
+            r = actor.run('commit and push', w.read())
+            print('commit and push', r['status'], asked, flush=True)
+            assert r['status'] == 'declined' and len(asked) == 4 and 'git push' in asked[-1][0] and 'terminal' in asked[-1][1], (r, asked)
+            assert subprocess.run(['git', 'log', '-1', '--format=%s'], cwd=app, timeout=5, capture_output=True, text=True, check=True).stdout.strip() == 'x y'
+            return
+        if 'unchecked' in sys.argv:
+            # cmd uses a batch launcher for npm. No direct child exit can prove that the tests passed.
+            (folder / 'npm.cmd').write_text('@echo off\nif "%1"=="test" exit /b 1\nexit /b 0\n')
+            for line, goal, hold in (('npm test', 'run this and push', True), ('npm run qa', 'run the tests and push', True),
+                                     ('npm ci', 'install packages and push', False)):
+                asked = []
+                actor = pilot.TerpPilot(hands, Reciter('type ' + json.dumps(line + '\n') + '\ntype "git push\\n"\ndone "Pushed."'),
+                                        lambda question, chosen: asked.append(question) or len(asked) == 1 and line in question)
+                r = actor.run(goal, w.read())
+                print(line, r['status'], r['say'], asked, flush=True)
+                if hold:
+                    assert r['status'] == 'unproven' and 'test' in r['say'].lower() and 'push' in r['say'] and len(asked) == 1, (r, asked)
+                else:
+                    assert r['status'] == 'declined' and len(asked) == 2 and 'git push' in asked[-1] and actor.run_warning, (r, asked)
+            return
         if 'results' in sys.argv:
             for line, code, goal, offer in (('python task.py', 1, 'run the command and push', False), ('python task.py', 0, 'run the command and push', True),
                                             ('git grep -q nohit notes.txt', 1, 'run the command and push', True),

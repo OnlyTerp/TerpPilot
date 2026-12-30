@@ -459,19 +459,20 @@ def observe(window, entered, goal):
     import psutil
     shown = getattr(window, "term", None)
     if not shown or not (prompt := PROMPT.match(shown.before)):
-        return None
+        return entered.strip() or standing(window), None
     line = (shown.before[prompt.end():] + entered).strip()
     if not re.fullmatch(r"[\w.-]+(?:[ \t]+[\w./:\\=-]+)*", line) or shown.lines[shown.at][len(shown.before):].strip():
-        return None
+        return line, None
     console = inside(window.at["window_id"])
     if not console or console["mute"] or console["why"]:
-        return None
+        return line, None
     shells = [p for p, who in zip(console.get("pids", ()), console["who"]) if plain(who) in SHELLS | {"cmd", "pwsh", "powershell"}]
     if len(shells) == 1:
         try:
-            return Command(psutil.Process(shells[0]), line, goal)
+            return line, Command(psutil.Process(shells[0]), line, goal)
         except psutil.Error:
-            return None
+            pass
+    return line, None
 
 
 def full(window, now):

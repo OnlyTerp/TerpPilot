@@ -3670,7 +3670,7 @@ class TerpPilot:
                 self.check()
             elif re.search(r"[\r\n]", str(step["text"])) and (term or runs(window)):
                 entered = re.sub(r"(?:\r\n?|\n)$", "", str(step["text"]))
-                self.runs.append((("terminal", "unknown", 0), terminal.observe(window, entered, self.goal)))
+                settled.enter(self, window, entered)
             r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else self.type_out(window, str(step["text"]))
             if term and re.search(r"[\r\n]", str(step["text"])):
                 window.ran = line + re.split(r"[\r\n]", str(step["text"]))[0]
@@ -3737,7 +3737,7 @@ class TerpPilot:
                 terminal_check()
                 self.check()
             elif re.fullmatch(r"(?i)\s*(?:enter|return|(?:ctrl|strg)\+[mj])\s*", step["keys"]) and runs(window):
-                self.runs.append((("terminal", "unknown", 0), terminal.observe(window, "", self.goal)))
+                settled.enter(self, window, "")
             r = self.send(window, tool, **window.at, **args, **(terminal_target if terminal_check else {}))
             if not terminal_check and deaf.unsent(r):      # a verified terminal step cannot change its delivery target
                 r = self.keys_in_front(step["keys"], window)
@@ -4404,8 +4404,8 @@ class TerpPilot:
                 raise No(str(e)) from pc.Declined(str(e))
             stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
             stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
-            if isinstance(extra, extras.Extra) and not stop.further and (kind := settled.run_kind(step)):
-                self.runs.append(((kind, "failed", 0), None))
+            if isinstance(extra, extras.Extra) and not stop.further:
+                settled.broke(self, step, e)
             if self.in_steps == 1 and settled.changes(step) and not (stop.further or unmatched(e, step) or self.doubt and self.doubt.status != "fail"):
                 self.doubt = settled.Doubt(step, window, "fail", plain.failed(e), len(self.steps))
             raise stop
@@ -4415,7 +4415,7 @@ class TerpPilot:
             if not went:
                 undo.sent(self, step, known)    # stopped or broken off, and some of it may be out already
         if isinstance(back, door.Run) and back.verdict[1] != "good":
-            self.runs.append((back.verdict, back.pending))
+            settled.received(self, step, back.verdict, back.pending)
         if hazy := unproven(extra):
             self.doubt = settled.Doubt(step, window, "unproven", hazy, len(self.steps))
         elif self.doubt and self.doubt.name == settled.name(step) and self.refused is None:

@@ -536,4 +536,4 @@ class Addon:
     def to_command(self, ed, window, way, step):
         name = self.text(step)
         said = f"Chose {self.run(ed, window, name)} from the list of commands in {ed.name}."
-        return Task(said) if re.search(r"(?i)\b(?:run|rerun|build|rebuild|compile|lint|test|debug|terminate task)\b", name) else said
+        return Task(said) if re.search(r"(?i)\b(?:run|rerun|build|rebuild|compile|lint|tests?|type[ -]?check|check types|ci|checks|debug|terminate task)\b", name) else said

@@ -211,12 +211,16 @@ def tested(folder, repo, server, git, head):
                 steps = [dict(watch, act=label.split()[0])]
                 said = "push if the tests passed"
             cards.clear()
+            local = head(repo)
             rig = Rig(Page(), [*steps, push, done], said, parts=dict(build=build, git=changes))
+            if "commit" in label:
+                check(f"only commit after a green test in '{said}' ({label})",
+                      (head(repo) != local) == green and sum(what.startswith("Commit ") for what, item in cards) == int(green), (cards, rig.reply))
             after = head(server)
             offered = sum(what.startswith("Push ") for what, item in cards)
             status = rig.reply["status"]
             check(f"real tests, {label}: {'offered and pushed' if green else 'no push offered'}",
-                  offered == int(green) and (after == head(repo) and status == "done" if green else after == before and status in ("fail", "unproven") and "push" in rig.reply["say"].lower()),
+                  offered == int(green) and (after == head(repo) and status == "done" if green else after == before and status in ("fail", "unproven") and ("commit" if label == "and commit" else "push") in rig.reply["say"].lower()),
                   (cards, rig.reply, before, after))
             if label == "two failed":
                 check("he hears why it stayed here", "2" in rig.reply["say"] and "failed" in rig.reply["say"].lower(), rig.reply)
@@ -275,6 +279,27 @@ def tested(folder, repo, server, git, head):
         changes.close()
 
 
+def tasks(folder):
+    """The editor picks the named command; choosing one is not a test result."""
+    session = Fake(push=lambda **m: None, log=lambda *a, **k: None, data=folder, hands=None, desktop=None, recent=[], goals=0)
+    editor = extras.Extra(host.Host(session), TOP / "addons/editor")
+    editor.real.run = lambda ed, window, name: name
+    editor.real.serve = lambda s, w: editor.real.to_command(Fake(name="Code"), w, None, s)
+    try:
+        for command, goal, want in (("Tasks: Typecheck", "check this and push", False),
+                                    ("Tasks: Run Task", "lint and push", False),
+                                    ("Tasks: Run Task", "start the server and push", True),
+                                    ("Join Lines", "join the lines and push", True)):
+            ran = []
+            part = Fake(DO={"git"}, unproven="", outcome="", serve=lambda s, w: ran.append(s["act"]) or "Done.")
+            rig = Rig(Page(), [dict(do="editor", act="command", what=command), dict(do="git", act="push"), dict(do="done", say="Done.")],
+                      goal, parts=dict(editor=editor, git=part))
+            check(f"{command}, {goal}: {'push offered' if want else 'no push'}",
+                  bool(ran) == want and rig.reply["status"] == ("done" if want else "unproven"), (ran, rig.reply))
+    finally:
+        editor.close()
+
+
 def checks(folder):
     """The checks part, including missing results. The remote answers are fixtures; the log is not a result."""
     session = Fake(push=lambda **m: None, log=lambda *a, **k: None, data=folder, hands=None, desktop=None, recent=[], goals=0)
@@ -294,6 +319,17 @@ def checks(folder):
                       "check CI and " + which + " it anyway", parts=dict(hub=hub, other=part))
             check(f"red checks and {step}: no offer even with anyway in that request",
                   not ran and not rig.asked and rig.reply["status"] == "fail" and which in rig.reply["say"], (ran, rig.reply))
+        for said, found, want in (("check CI and commit if it passes", ([], red, []), False),
+                                  ("check CI and commit if it passes", ([], [], []), True),
+                                  ("commit the test documentation", ([], red, []), True),
+                                  ("commit the local changes", ([], red, []), True)):
+            hub.real.checks_of = lambda: ("pull request 7", found, "", "example/project")
+            ran = []
+            part = Fake(DO={"git"}, unproven="", outcome="", serve=lambda s, w: ran.append(s["act"]) or "Done.")
+            rig = Rig(Page(), [dict(do="hub", act="checks"), dict(do="git", act="commit"), dict(do="git", act="push"), dict(do="done", say="All done.")],
+                      said, parts=dict(hub=hub, git=part))
+            check(f"{said}: {'failed' if found[1] else 'unknown'} CI, no push and {'local commit' if want else 'no commit'}",
+                  ran == (["commit"] if want else []) and rig.reply["status"] in ("fail", "unproven"), (ran, rig.reply))
         for act, found, note, want in (("checks", (green, [], []), "", True), ("why", ([], red, []), "", False),
                                        ("checks", ([], [], []), "", False), ("checks", (green, [], red), "", False),
                                        ("checks", (green, [], []), " A different commit.", False)):
@@ -332,6 +368,7 @@ unproven_holds_it()
 ordinary()
 half(Path(SCRATCH))
 checks(Path(SCRATCH))
+tasks(Path(SCRATCH))
 if shutil.which("git"):
     with tempfile.TemporaryDirectory(dir=SCRATCH, ignore_cleanup_errors=True) as home:
         with_git(Path(home))
