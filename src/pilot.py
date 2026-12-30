@@ -201,7 +201,7 @@ PASTE = re.compile(r"\W*(?:paste|einfügen|pegar|coller|colar|incolla|plakken)\b
 # On a button these count wherever they stand, and these only as its first word: "Post" sends something, "Like Priya's post" does not.
 STRONG = re.compile(r"\b(delete|remove|erase|discard|clear all|uninstall|send|publish|pay|buy|purchase|checkout|check out|place order|"
                     r"withdraw|sell|sign out|log out|shut ?down|overwrite|replace all|authorize|approve|deactivate|to (?:the )?(?:trash|recycle bin|bin))\b", re.I)
-FIRST = re.compile(r"^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+)*(empty|format|reset|submit|post|repost|share|reply|transfer|trade|"
+FIRST = re.compile(r"^\W*(?:(?:yes|ok|okay|confirm|and|permanently|now)\W+)*(empty|format|reset|submit|post|repost|share|reply|transfer(?! (?:history|status|details?|limits?)\W*$)|trade|"
                    r"restart|install|allow|always allow|grant|merge|push|deploy|run|trash|bin|recycle|confirm|accept|agree|tweet|swap|bid|donate|subscribe)\b", re.I)
 # In a browser a link only goes somewhere, so only the ones that do something on arrival are held.
 RISKY_LINK = re.compile(r"\b(delete|unsubscribe|sign out|log ?out|buy now|pay now|checkout|check out|place order|confirm|deactivate)\b", re.I)
@@ -2258,8 +2258,8 @@ class TerpPilot:
             from sight import RISKY
             name, text, there = str(step["target"]), self.waiting(), read_as(on := (getattr(window, "painted", None) or {}).get(step.get("id")) or {})
             guess = on.get("guess") or ""       # by its shape, see glyphs.py. It can only add a question, never take one away
-            if (self.guest or risky(there) or page and effects.deed(there) or effects.refunds(there) or
-                    any(RISK.search(x) or RISKY.search(x) or GUARDS.search(x) or effects.icon(x) or self.unasked(x, True) or text and re.search(r"(?i)arrow|\btick\b|check ?mark", x) for x in words.readings(name))):
+            if (self.guest or risky(there) or page and effects.deed(there) or effects.settles(there) or
+                    any(RISK.search(x) or RISKY.search(x) or GUARDS.search(x) or effects.icon(x) or effects.settles(x) or self.unasked(x, True) or text and re.search(r"(?i)arrow|\btick\b|check ?mark", x) for x in words.readings(name))):
                 return whole(words.plain(name), 160) + (f' ("{there}")' if there and there.casefold() not in name.casefold() else "") + (f': "{whole(text)}"' if text else "")
             if guess and (RISKY.search(guess) or not getattr(window, "sees", False) and (guess == "minus" or text or RISK.search(self.goal) or effects.wants(self.goal))):       # it goes by another name here. Without eyes nobody else has looked: a minus may take away what it stands beside, and any arrow may send
                 return f"{whole(words.plain(name), 160)} (it looks like {guess})" + (f': "{whole(text)}"' if text else "")
@@ -2271,7 +2271,7 @@ class TerpPilot:
                 if row and row["role"] not in ("Button", "SplitButton", "MenuItem"):        # the menu of anything else comes up with a right click
                     raise Stop(RIGHT)
                 return f'{whole(" > ".join(path))} in {window.app or "the terminal"}'         # it can paste, and there that runs
-            asks = any(RISK.search(x) or GUARDS.search(x) for p in (" ".join(path), " ".join(said), " > ".join(path)) for x in words.readings(p)) or any(effects.effect(x) or page and effects.deed(x) or effects.refunds(x) or self.unasked(x) for p in (path[-1:], said[-1:]) for x in words.readings("".join(p)))
+            asks = any(RISK.search(x) or GUARDS.search(x) for p in (" ".join(path), " ".join(said), " > ".join(path)) for x in words.readings(p)) or any(effects.effect(x) or page and effects.deed(x) or effects.settles(x) or self.unasked(x) for p in (path[-1:], said[-1:]) for x in words.readings("".join(p)))
             if row:
                 asks = asks or any(STRONG.search(p) or FIRST.search(p) for p in said) or self.pressing(step["id"], window)
             asks = asks or saves.about(step, window) and self.beyond(window, dict(role="Button", label="Save"))
@@ -2590,7 +2590,7 @@ class TerpPilot:
         if page and role in ("Button", "SplitButton") and effects.PLAYS.match(name) and (why := self.baited(row, window, id)):
             return f"{name}: {why}"
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
-        deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else (lambda x: None) if page else effects.refunds
+        deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else (lambda x: None) if page else effects.settles if role not in ("TabItem", "CheckBox", "RadioButton") else effects.refunds
         box = getattr(window, "asks", "")       # "Really delete the folder?" in the browser's own box, where the button only says OK
         if box and (RISK.search(box) or UNSAVED.search(box)) and not re.match(r"(?:cancel|no|stay)\b", name, re.I):
             return f"Press {name}: {whole(box, 300)}"
