@@ -748,7 +748,11 @@ class Playit:
         if was == on:
             self.outcome = f"The subtitles are {'on' if on else 'off'} already."
             return
-        page.click(row)
+        me = self.host.terppilot
+        count = me.past.count
+        me.act(dict(do="click", id=row["id"]), page)
+        for d in [d for d in me.past.done if d.n > count]:      # noted below, with a way back that looks how it is set by then
+            me.past.drop(d)
         if not self.until(lambda: self.ticked(row["el"]) == on, 1.5):
             raise Trouble("the player did not take that")
         self.outcome = f"The subtitles are {'on' if on else 'off'}."

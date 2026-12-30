@@ -231,6 +231,24 @@ def names():
     check("a cover, if he says so", "cover" in playit.best(pile, "paper lanterns cover").title)
 
 
+def subtitles():
+    """The player's own button, pressed as every other step is: through pilot.act, where a stop, a "don't" and what needs a yes are looked at."""
+    for on in (True, False):
+        page = I.Page(dict(label="Subtitles/closed captions (c)"), title="Harbour - YouTube", url="https://www.youtube.com/watch?v=aB3dE5gH7jK"); now = [not on]
+        page.click = lambda r, now=now, page=page: (page.did.append(r["label"]), now.__setitem__(0, not now[0]))
+        L = pilot.TerpPilot(I.Driver(page), None, lambda *a: True); L.window = page; L.past.begin()
+        part = playit.Playit(Fake(terppilot=L)); part.ticked = lambda el, now=now: now[0]; asked = []; act = L.act; L.act = lambda step, w, *a, **k: (asked.append(step["do"]), act(step, w, *a, **k))[1]
+        L.host = part.host; part.host.addons, part.host.owner = {}, lambda do: None
+        part.subs(page, on); check(f"subtitles {'on' if on else 'off'}: one press, and it goes through pilot.act", now == [on] and len(page.did) == 1 and asked == ["click"], (now, page.did, asked))
+        done = L.past.done; check("  one thing to take back, and it says what", len(done) == 1 and done[0].kind == "sound" and done[0].back, [(d.kind, d.said) for d in done])
+        part.subs(page, on); check("  so already: nothing is pressed", len(page.did) == 1, page.did)
+        L.past.busy = True; done[0].back(); L.past.busy = False; check("  undo: as it was", now == [not on] and len(L.past.done) == 1, (now, page.did))
+        L.halted = True
+        try: part.subs(page, on); got = "pressed"
+        except pilot.Halt: got = "stopped"
+        check("  after a stop it presses nothing", got == "stopped" and now == [not on], (got, now))
+
+
 if __name__ == "__main__":
-    words_alone(); not_now(); abroad(); names(); lists(); deeds(); takes_back(); pages()
+    words_alone(); not_now(); abroad(); names(); lists(); deeds(); takes_back(); subtitles(); pages()
     print(f"{sum(good)} of {len(good)}"); sys.exit(not all(good))

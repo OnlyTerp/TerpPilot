@@ -536,6 +536,11 @@ class Fields:
         if m := CLEAR.fullmatch(text):
             return act("clear", name=m["name"])
         if (m := TICK.fullmatch(text)) and not re.fullmatch(r"(?:next|previous|first|last|search|text|this|that)", m["name"] or ""):
+            if m["name"]:
+                rows = [r for r in (getattr(window, "rows", None) or {}).values() if r["role"] in FILLED]
+                hits = fits(m["name"], [r.get("label") or "" for r in rows])
+                if hits and (len(hits) != 1 or rows[hits[0]]["role"] != "CheckBox"):
+                    return None
             return act("tick" if (m["how"] or m["how2"]) in ("tick", "check") else "untick", name=m["name"], more=text.endswith((" the box", " the checkbox", " the check box", " the tickbox", " the tick box")))         # "about marketing" may follow
         if m := GO.fullmatch(text):
             return act("go", name=m[1] or m[2])
