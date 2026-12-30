@@ -30,7 +30,7 @@ import numpy as np
 from . import blender_props as props
 
 bl_info = {
-    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 5, 0), 'blender': (4, 2, 0),
+    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 5, 1), 'blender': (4, 2, 0),
     'description': 'Voice edits to a game mesh from TerpPilot for Windows', 'category': 'Object',
 }
 
@@ -298,7 +298,7 @@ def inspect(ctx, obj):
         open_edges = sum(not e.is_manifold for e in bm.edges)
         inconsistent = sum(e.is_manifold and not e.is_contiguous for e in bm.edges)
         if inconsistent:
-            normals = f'inconsistent normals along {inconsistent} edges'
+            normals = f'{open_edges} open or non-manifold edges; inconsistent normals along {inconsistent} edges'
         elif open_edges:
             normals = f'{open_edges} open or non-manifold edges; cannot confirm outward normals'
         elif bm.calc_volume(signed=True) < 0:
@@ -410,10 +410,13 @@ def edit(ctx, cmd, hwnd):
 def preview(scene, path):
     require(scene.camera and scene.camera.type == 'CAMERA', 'Aim a camera first.')
     r = scene.render
+    # A fixed widescreen crop would cut off the top and bottom of a square camera.
+    factor = min(1, 480 / max(r.resolution_x, r.resolution_y))
+    width, height = (max(4, round(n * factor)) for n in (r.resolution_x, r.resolution_y))
     # Never run a compositor File Output node or write to the project's configured destination.
     settings = [(r, 'engine', 'CYCLES'), (r, 'use_compositing', False), (r, 'use_sequencer', False),
-                (r, 'use_stamp', False), (r, 'resolution_percentage', 100), (r, 'resolution_x', 480),
-                (r, 'resolution_y', 270), (scene.cycles, 'samples', 2), (scene.cycles, 'use_denoising', False),
+                (r, 'use_stamp', False), (r, 'resolution_percentage', 100), (r, 'resolution_x', width),
+                (r, 'resolution_y', height), (scene.cycles, 'samples', 2), (scene.cycles, 'use_denoising', False),
                 (scene.cycles, 'device', 'CPU'), (r.image_settings, 'file_format', 'PNG')]
     saved = []
     try:
@@ -977,7 +980,7 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
                     all(o.data.polygons and o.data.uv_layers and o.data.materials for o in copies),
                     'The exported meshes or UVs did not reopen correctly.')
             require(sum(triangles(o.data) for o in copies) == count or any(o.modifiers for o in meshes), 'The exported file has other triangles.')
-            reopened.frame_set(1)             # where the motion starts, as in the original
+            reopened.frame_set(hinge['start'] if hinge else 1)
             ctx.view_layer.update()
             a, b = measured(copies, ctx.evaluated_depsgraph_get())
             require(max(abs(x - y) for x, y in zip((b - a) * reopened.unit_settings.scale_length, (high - low) * unit)) <= .01 * (high - low).length * unit + .002,
@@ -1321,7 +1324,7 @@ def alone():
         if not hasattr(bpy.types, 'WM_OT_terppilot_edit'):
             bpy.utils.register_class(VoiceEdit)
     # Blender strips bl_info when it loads an extension from a manifest.
-    (slot / 'version').write_text('0.5.0', encoding='ascii')
+    (slot / 'version').write_text('0.5.1', encoding='ascii')
 
 
 def register():
@@ -1406,26 +1409,218 @@ def at_budget(ctx, objects, cmd):
     require(type(limit) is int and 100 <= limit <= 200000 and type(cmd['face']) is bool, 'Give a triangle limit.')
     faces = [o for o in objects if re.search(r'(?i)(?:^|[. _-])(?:face|head)(?:$|[. _-])', o.name)]
     targets = [o for o in objects if o not in faces]
-    require(len(targets) == 1 and (faces or not cmd['face']), 'Select one body and its separate Face or Head mesh.')
-    body = targets[0]
-    require(not (body.modifiers or body.data.shape_keys or body.animation_data or body.constraints),
-            'Use a static body without modifiers or shape keys.')
+    require(targets and (faces or not cmd['face']), 'Select the body and its separate Face or Head mesh.')
+    if cmd.get('rig'):
+        if cmd.get('target'):
+            require(all(cmd['target'] in re.findall('[a-z]+', o.name.casefold()) for o in objects),
+                    'Select only the character you named.')
+        rigs = {o.find_armature() for o in objects}
+        require(None not in rigs and len(rigs) == 1, 'Select only meshes bound to the same armature.')
+    else:
+        require(len(targets) == 1 and not targets[0].modifiers, 'Select one static body, or name the rig and its head.')
+    require(all(not (o.data.shape_keys or o.animation_data or o.constraints) and
+                all(m.type in ('ARMATURE', 'SUBSURF') and m.show_viewport and m.show_render and
+                    (m.type != 'SUBSURF' or m.levels == m.render_levels) for m in o.modifiers) for o in targets),
+            'Use matching preview and render detail, with only rig and subdivision modifiers.')
     graph = ctx.evaluated_depsgraph_get()
     protected = sum(triangles(o.evaluated_get(graph).data) for o in faces)
-    count = triangles(body.data)
+    count = sum(triangles(o.evaluated_get(graph).data) for o in targets)
     if count + protected < limit:
         return f'Already under the limit at {count + protected:,} triangles. No reduction needed.'
-    ratio = (limit - protected - 4) / count
+    ratio = (limit - protected - 4 * len(targets)) / count
     require(.1 <= ratio < 1, 'Too little of the body would remain after reserving the protected meshes.')
-    mod = body.modifiers.new('Triangle budget', 'DECIMATE')
-    mod.ratio = ratio
-    mod.use_collapse_triangulate = True
+    shape = [measured([o], graph) for o in targets]
+    added = []
+    try:
+        for obj in targets:
+            mod = obj.modifiers.new('Triangle budget', 'DECIMATE')
+            added.append((obj, mod))
+            mod.ratio = ratio
+            mod.use_collapse_triangulate = True
+        ctx.view_layer.update()
+        after = sum(triangles(o.evaluated_get(graph).data) for o in objects)
+        require(0 < after < limit, 'The adjustable modifiers could not meet the limit.')
+        for obj, (low, high) in zip(targets, shape):
+            a, b = measured([obj], graph)
+            require(max((a - low).length, (b - high).length) <= .02 * (high - low).length,
+                    'The reduction changed the outline too much.')
+    except (ValueError, RuntimeError):
+        for obj, mod in added:
+            obj.modifiers.remove(mod)
+        raise
+    return f'{after:,} triangles at this frame including {protected:,} untouched. Added {len(added)} adjustable modifiers.'
+
+
+def lods(ctx, source):
+    require(not (source.animation_data or source.parent or source.constraints or source.data.shape_keys) and
+            all(m.type in ('SUBSURF', 'BEVEL', 'TRIANGULATE', 'DECIMATE') for m in source.modifiers),
+            'Select a static, unparented prop for lower-detail copies.')
+    graph = ctx.evaluated_depsgraph_get()
+    counts = [triangles(source.evaluated_get(graph).data)]
+    levels = []
+    try:
+        for index, ratio in enumerate((.6, .3), 1):
+            obj = source.copy()
+            levels.append(obj)
+            obj.name = f'{source.name[:48]}_LOD{index}'
+            obj.hide_render = True
+            ctx.scene.collection.objects.link(obj)
+            mod = obj.modifiers.new('Lower detail', 'DECIMATE')
+            mod.ratio = ratio
+            mod.use_collapse_triangulate = True
+            ctx.view_layer.update()
+            count = triangles(obj.evaluated_get(graph).data)
+            require(0 < count < counts[-1], 'I could not make two successively lighter meshes.')
+            counts.append(count)
+            obj.hide_set(True)
+    except (ValueError, RuntimeError):
+        for obj in levels:
+            bpy.data.objects.remove(obj, do_unlink=True)
+        raise
+    return f'Kept {counts[0]:,} triangles. Two hidden LOD copies share the source mesh: {counts[1]:,} and {counts[2]:,} evaluated.'
+
+
+def collision(ctx, objects, shape):
+    require(shape in ('box', 'hull'), 'Choose a box or convex hull.')
+    graph = ctx.evaluated_depsgraph_get()
+    low, high = measured(objects, graph)
+    center = (low + high) / 2
+    require(min(high - low) > 1e-6, 'A collision volume needs three dimensions.')
+    bm = bmesh.new()
+    try:
+        if shape == 'box':
+            bmesh.ops.create_cube(bm, size=1)
+            bmesh.ops.scale(bm, vec=high - low, verts=list(bm.verts))
+        else:
+            require(sum(len(o.evaluated_get(graph).data.vertices) for o in objects) <= 100000,
+                    'Use fewer than 100,000 vertices for a convex hull.')
+            for obj in objects:
+                source = obj.evaluated_get(graph)
+                for v in source.data.vertices:
+                    bm.verts.new(source.matrix_world @ v.co - center)
+            bmesh.ops.convex_hull(bm, input=list(bm.verts))
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        require(bm.faces and all(e.is_manifold for e in bm.edges) and bm.calc_volume() > 1e-12,
+                'The selection did not yield a closed collision volume.')
+        a, b = extent([v.co for v in bm.verts])
+        require(max((a + center - low).length, (b + center - high).length) < .0001 * (high - low).length,
+                'The collision bounds do not match the selection.')
+        mesh = bpy.data.meshes.new('Collision')
+        bm.to_mesh(mesh)
+    finally:
+        bm.free()
+    proxy = bpy.data.objects.new(f'{objects[0].name[:44]}_Collision_{shape}', mesh)
+    proxy.location = center
+    proxy.display_type = 'WIRE'
+    proxy.hide_render = True
+    ctx.scene.collection.objects.link(proxy)
+    return f'Added {proxy.name}, a separate wire collision mesh with {triangles(mesh)} triangles. No physics settings changed.'
+
+
+def size_at_base(ctx, obj, height):
+    require(min(obj.scale) > 0 and not any(obj.lock_scale) and not any(obj.lock_location)
+            and tuple(obj.delta_scale) == (1, 1, 1) and not obj.delta_location.length,
+            'Use positive scale and clear transform locks and deltas first.')
+    graph = ctx.evaluated_depsgraph_get()
+    low, high = measured([obj], graph)
+    require(high.z > low.z, 'This mesh has no height.')
+    pivot = (low + high) / 2
+    pivot.z = low.z
+    factor = height / (high.z - low.z) / ctx.scene.unit_settings.scale_length
+    original = obj.matrix_world.copy()
+    scale = obj.scale.copy()
+    location = obj.location.copy()
+    obj.location = pivot
+    obj.scale = (1, 1, 1)
     ctx.view_layer.update()
-    after = triangles(body.evaluated_get(graph).data)
-    if not 0 < after < limit - protected:
-        body.modifiers.remove(mod)
-        raise ValueError('The adjustable modifier could not meet the limit. I removed it.')
-    return f'{after + protected:,} triangles including {protected:,} untouched. Only the body has a new modifier.'
+    bake = obj.matrix_world.inverted() @ Matrix.Translation(pivot) @ Matrix.Scale(factor, 4) @ Matrix.Translation(-pivot) @ original
+    obj.data.transform(bake)
+    obj.data.update()
+    ctx.view_layer.update()
+    a, b = measured([obj], graph)
+    if max((a - pivot - (low - pivot) * factor).length, (b - pivot - (high - pivot) * factor).length,
+           (obj.matrix_world.translation - pivot).length) > .0001 * (high.z - low.z) * factor:
+        obj.data.transform(bake.inverted())
+        obj.data.update()
+        obj.location, obj.scale = location, scale
+        raise ValueError('I could not verify that pivot and size.')
+    return f'Height {(b.z-a.z)*ctx.scene.unit_settings.scale_length:g} metres. Scale applied, pivot at bottom center.'
+
+
+def atlas(obj):
+    """Bake opaque, directly UV-mapped base colors by copying texels, not lighting."""
+    mesh = obj.data
+    require(len(mesh.uv_layers) == 1 and all(slot.link == 'DATA' for slot in obj.material_slots),
+            'Use one UV map and mesh materials.')
+    used = {f.material_index for f in mesh.polygons}
+    sources, tiles = {}, {}
+    style = None
+    for index in used:
+        mat = mesh.materials[index] if index < len(mesh.materials) else None
+        require(mat and mat.use_nodes and not mat.node_tree.animation_data, 'Use plain textured materials.')
+        tree = mat.node_tree
+        nodes = [n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED']
+        require(len(nodes) == 1 and all(n.type in ('BSDF_PRINCIPLED', 'OUTPUT_MATERIAL', 'TEX_IMAGE') for n in tree.nodes),
+                'I can only combine direct base-color images, not other shader effects.')
+        inputs = nodes[0].inputs
+        links = inputs['Base Color'].links
+        require(len(links) == 1 and all(not i.is_linked for i in inputs if i.name != 'Base Color')
+                and inputs['Alpha'].default_value == 1, 'Use opaque materials with only base color linked.')
+        tex = links[0].from_node
+        require(tex.type == 'TEX_IMAGE' and tex.image and not tex.inputs['Vector'].is_linked and
+                tex.projection == 'FLAT' and tex.image.source in ('FILE', 'GENERATED') and
+                tex.image.colorspace_settings.name == 'sRGB' and min(tex.image.size) > 0,
+                'Use loaded sRGB images without mapping nodes.')
+        signature = (inputs['Roughness'].default_value, inputs['Metallic'].default_value,
+                     tex.interpolation, tuple(tex.image.size))
+        require(style is None or style == signature, 'Match the finishes, image sizes and filtering first.')
+        style = signature
+        tiles[index] = sources.setdefault(tex.image, len(sources))
+    width, height = style[-1]
+    cols = math.ceil(math.sqrt(len(sources)))
+    rows = math.ceil(len(sources) / cols)
+    w, h = cols * width, rows * height
+    require(max(w, h) <= 2048, 'Use smaller textures for one sheet up to 2048 pixels.')
+    layer = mesh.uv_layers.active
+    uv = np.empty(len(layer.data) * 2, dtype=np.float32)
+    layer.data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    require(np.all((uv >= 0) & (uv <= 1)), 'The UVs repeat outside the image.')
+    if len(sources) > 1:
+        require(np.all((uv >= (1 / width, 1 / height)) & (uv <= (1 - 1 / width, 1 - 1 / height))),
+                'Leave a texel around each image to avoid bleeding.')
+        for face in mesh.polygons:
+            tile = tiles[face.material_index]
+            uv[face.loop_start:face.loop_start + face.loop_total] += (tile % cols, tile // cols)
+        uv /= (cols, rows)
+    pixels = np.zeros((h, w, 4), dtype=np.float32)
+    sample = np.empty(width * height * 4, dtype=np.float32)
+    for image, tile in sources.items():
+        image.pixels.foreach_get(sample)
+        x, y = tile % cols * width, tile // cols * height
+        pixels[y:y+height, x:x+width] = sample.reshape(height, width, 4)
+    sheet = bpy.data.images.new('Base Color Atlas', width=w, height=h, alpha=False)
+    result = mesh.copy()
+    material = mesh.materials[next(iter(used))].copy()
+    try:
+        sheet.pixels.foreach_set(pixels.ravel())
+        sheet.update()
+        sheet.pack()
+        require(sheet.packed_file and tuple(sheet.size) == (w, h), 'Could not pack the base colors.')
+        tree = material.node_tree
+        shader = next(n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        shader.inputs['Base Color'].links[0].from_node.image = sheet
+        result.materials.clear()
+        result.materials.append(material)
+        result.uv_layers.active.data.foreach_set('uv', uv.ravel())
+        result.update()
+        require(all(f.material_index == 0 for f in result.polygons) and triangles(result) == triangles(mesh),
+                'The atlas did not cover every face.')
+    except (ValueError, RuntimeError):
+        bpy.data.batch_remove(ids=[sheet, result, material])
+        raise
+    obj.data = result
+    return f'Baked {len(used)} materials into one packed {w} by {h} base color sheet on {obj.name}.'
 
 
 def color_versions(ctx, obj, colors):
@@ -1451,12 +1646,10 @@ def verify_hinge(scene, obj, cmd):
     require(action and tuple(round(t) for t in action.frame_range) == (start, end), 'The animation frames changed.')
     frame, sub = scene.frame_current, scene.frame_subframe
     try:
-        scene.frame_set(start)
-        closed = obj.matrix_world.to_quaternion()
-        scene.frame_set(end)
-        delta = closed.rotation_difference(obj.matrix_world.to_quaternion())
-        goal = Matrix.Rotation(math.radians(cmd['value']), 3, cmd['axis']).to_quaternion()
-        require(abs(delta.dot(goal)) > .99999, 'The opening angle changed.')
+        for at, degrees in ((start, cmd['initial']), (end, cmd['value'])):
+            scene.frame_set(at)
+            goal = Matrix.Rotation(math.radians(degrees), 3, cmd['axis']).to_quaternion()
+            require(abs(obj.matrix_world.to_quaternion().dot(goal)) > .99999, 'The hinge angle changed.')
     finally:
         scene.frame_set(frame, subframe=sub)
 
@@ -1465,13 +1658,15 @@ def hinge(ctx, obj, cmd):
     axis = cmd['axis']
     require(axis in ('X', 'Y', 'Z') and type(cmd['start']) is type(cmd['end']) is int and
             1 <= cmd['start'] < cmd['end'] <= 1000, 'Specify a local axis and two frames.')
-    number(cmd, -180, 180)
+    numeric(cmd['initial'], -180, 180, 'starting angle')
+    numeric(cmd['value'], -180, 180, 'ending angle')
+    require(0 < abs(cmd['value'] - cmd['initial']) <= 180, 'Choose a swing of up to 180 degrees.')
     require(obj.rotation_mode == 'XYZ' and not obj.rotation_euler.to_quaternion().angle and not any(obj.lock_rotation)
             and not obj.delta_rotation_euler.to_quaternion().angle and min(obj.scale) > 0,
             'Use an unlocked XYZ prop with rotation applied and its origin already on the hinge.')
     require(obj.data.uv_layers and obj.data.materials, 'Give the part a UV map and material first.')
     def key(part):
-        keys(part, 'rotation_euler', 'XYZ'.index(axis), [((cmd['start'] - 1) / 24, 0),
+        keys(part, 'rotation_euler', 'XYZ'.index(axis), [((cmd['start'] - 1) / 24, math.radians(cmd['initial'])),
              ((cmd['end'] - 1) / 24, math.radians(cmd['value']))])
     with studio(ctx) as stage:
         part = obj.copy()
@@ -1485,7 +1680,7 @@ def hinge(ctx, obj, cmd):
         result = roundtrip(ctx, [part], '', 'glb', True, hinge=cmd)
     key(obj)
     verify_hinge(ctx.scene, obj, cmd)
-    return f"Animated local {axis} by {cmd['value']:g} degrees, frames {cmd['start']} to {cmd['end']}. {result}"
+    return f"Animated local {axis} from {cmd['initial']:g} to {cmd['value']:g} degrees, frames {cmd['start']} to {cmd['end']}. {result}"
 
 
 def evening(ctx):
@@ -1539,6 +1734,19 @@ def scene_job(ctx, cmd):
             return shared_finish(objects, cmd)
         if task == 'budget':
             return at_budget(context, objects, cmd)
+        if task == 'lod':
+            return lods(context, single(context))
+        if task == 'collision':
+            return collision(context, objects, cmd['shape'])
+        if task == 'match':
+            ref = context.active_object
+            require(len(objects) == 2 and ref in objects and len(ref.material_slots) == 1 and ref.active_material,
+                    'Select just the target and an active reference with one material.')
+            other, = [o for o in objects if o != ref]
+            require(other.data.is_editable and other.data.users == 1 and all(slot.link == 'DATA' for slot in other.material_slots),
+                    'Make the target mesh single-user with mesh materials first.')
+            assign(other, ref.active_material)
+            return f'{other.name} now shares {ref.name}’s material. Geometry unchanged.'
         if task == 'names':
             prefix = cmd['prefix']
             require(re.fullmatch('[a-zA-Z][a-zA-Z0-9_]{0,23}', prefix), 'Give a short prefix.')
@@ -1556,6 +1764,10 @@ def scene_job(ctx, cmd):
         if task == 'hinge':
             return hinge(context, obj, cmd)
         require(obj.data.is_editable and obj.data.users == 1, 'Make the selected mesh single-user first.')
+        if task == 'size':
+            return size_at_base(context, obj, number(cmd, .001, 10000))
+        if task == 'atlas':
+            return atlas(obj)
         graph = context.evaluated_depsgraph_get()
         lo, hi = measured([obj], graph)
         if task == 'length':
