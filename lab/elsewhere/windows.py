@@ -268,7 +268,7 @@ BEGUN = tick()
 
 def idle(out):
     """Nobody has touched it since this program began."""
-    x = thing(out); setattr(x, x._fields_[1][0], BEGUN & 0xFFFFFFFF); return 1
+    x = thing(out); c.c_uint32.from_address(c.addressof(x) + 4).value = BEGUN & 0xFFFFFFFF; return 1
 
 
 US = dict(zip("abcdefghijklmnopqrstuvwxyz0123456789 ", [*range(0x41, 0x5B), *range(0x30, 0x3A), 0x20])) | {"\t": 9, "\r": 13, ";": 0xBA, "=": 0xBB, ",": 0xBC, "-": 0xBD, ".": 0xBE, "/": 0xBF, "`": 0xC0, "[": 0xDB, "\\": 0xDC, "]": 0xDD, "'": 0xDE}
@@ -351,10 +351,10 @@ KNOWN = {
                "SetWinEventHook": lambda *a: hold("told of what windows do"), "UnhookWinEvent": let_go, "EnumDisplayMonitors": fails(), "OpenInputDesktop": lambda *a: hold("the desktop"), "CloseDesktop": let_go, "GetGUIThreadInfo": fails(0, 87), "GetSystemMetrics": fails(), "GetCursorPos": fails(0, 5), "GetPhysicalCursorPos": fails(0, 5), "GetLastInputInfo": idle, "OpenClipboard": fails(0, 5),
                "SetProcessDpiAwarenessContext": fails(0, 5), "SetProcessDPIAware": fails(), "VkKeyScanW": key_of, "MapVirtualKeyW": place_of, "RegisterClipboardFormatW": clip},
     "advapi32": {"OpenProcessToken": token, "GetTokenInformation": about, "GetSidSubAuthority": part, "GetSidSubAuthorityCount": parts}, "shell32": {"IsUserAnAdmin": fails(), "CommandLineToArgvW": split},
-    "kernel32": {"GetTickCount": lambda *a: tick() & 0xFFFFFFFF, "GetTickCount64": tick, "GetCurrentThreadId": lambda *a: threading.get_native_id(), "GetCurrentProcessId": lambda *a: os.getpid(), "GetLastError": lambda *a: getattr(LAST, "error", 0),
+    "kernel32": {"GetTickCount": lambda *a: tick() & 0xFFFFFFFF, "GetTickCount64": tick, "GetUserDefaultUILanguage": fails(0x409), "GetCurrentThreadId": lambda *a: threading.get_native_id(), "GetCurrentProcessId": lambda *a: os.getpid(), "GetLastError": lambda *a: getattr(LAST, "error", 0),
                  "SetLastError": lambda n: setattr(LAST, "error", number(n)) or 0, "Sleep": lambda ms: time.sleep(number(ms) / 1000) or 0, **dict.fromkeys("FreeConsole AttachConsole GetConsoleProcessList GetConsoleWindow".split(), fails(0, 6)), "OpenProcess": process, "CloseHandle": let_go, "GetLongPathNameW": long_name, "QueryFullProcessImageNameW": image, "WaitForSingleObject": wait, "WaitForMultipleObjects": wait_many, "CreateWaitableTimerW": lambda rights, stays, name: None if name else hold(Alarm(bool(number(stays)), False)), "SetWaitableTimer": alarm, "CancelWaitableTimer": no_alarm, "GetDriveTypeW": drive, "GetDynamicTimeZoneInformation": zone, "LocalFree": lambda h: 0 if let_go(h) else None, "GetCurrentThread": lambda: -2, "SetThreadPriority": fails(0, 5), "SetThreadExecutionState": fails(), "GetExitCodeProcess": exit_code, "CreateEventW": event,
                  "SetEvent": lambda h: held(h, Event) and held(h, Event).set(), "ResetEvent": lambda h: held(h, Event) and held(h, Event).set(False)},
-    "dwmapi": {"DwmGetWindowAttribute": window(-2147024890)}, "shcore": {"SetProcessDpiAwareness": fails(-2147024891)}, "ole32": {"CoInitialize": fails(), "CoInitializeEx": fails(), "CoUninitialize": fails()},
+    "winmm": {"timeBeginPeriod": fails(), "timeEndPeriod": fails()}, "dwmapi": {"DwmGetWindowAttribute": window(-2147024890)}, "shcore": {"SetProcessDpiAwareness": fails(-2147024891)}, "ole32": {"CoInitialize": fails(), "CoInitializeEx": fails(), "CoUninitialize": fails()},
 }
 PLAIN = {"GetTickCount", "GetTickCount64", "GetCurrentThreadId", "GetCurrentProcessId", "GetLastError", "SetLastError", "Sleep", "OpenProcess", "CloseHandle", "QueryFullProcessImageNameW", "WaitForSingleObject", "WaitForMultipleObjects", "CreateWaitableTimerW", "SetWaitableTimer", "CancelWaitableTimer", "CreateEventW", "SetEvent", "ResetEvent", "OpenProcessToken", "GetTokenInformation", "GetSidSubAuthority", "GetSidSubAuthorityCount", "RegisterClipboardFormatW"}          # the same everywhere: not worth a line
 SYSTEM = set("user32 kernel32 gdi32 dwmapi shell32 advapi32 ole32 oleaut32 oleacc shcore shlwapi version wintrust crypt32 comdlg32 comctl32 iphlpapi userenv wtsapi32 psapi ntdll msftedit winmm uxtheme bcrypt winhttp powrprof propsys".split())
@@ -659,3 +659,5 @@ class Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
 codecs.register(lambda name: codecs.lookup("cp1252") if name == "mbcs" else None)          # what Windows calls its own alphabet, on a western PC; GetACP says so too
 sys.path.append(str(HERE / "modules")); sys.meta_path.append(Finder())
+if os.environ.get("ELSEWHERE_ALSO"):          # a stand-in that knows more than this one (lab/devday) and wants the small programs that are started to know it as well
+    import runpy; runpy.run_path(os.environ["ELSEWHERE_ALSO"])["known"](sys.modules[__name__])

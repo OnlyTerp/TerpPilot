@@ -230,3 +230,18 @@ It needs no model, no window and no microphone. The real session runs with stand
 The percentage is the plain commands done at once, out of the 521. It says how much works without a wait, and not how many requests end well: what the model makes of the others is not measured here, and neither is whether a deed works on a real PC. "At once" means the right kind, the right direction, and the one word or number that a label names. A second mistake in the same request can still slip through, so read `show all` as well.
 
 The labels are the opinion of the agents who wrote them, and no native speaker has checked the other languages. A rule that is written to please one row makes the number worth less: look at the kind of sentence, not at the sentence. `keep` writes the score down in `lab/everyday/score.json`, and from then on nothing that was right may become wrong.
+
+## Does a change make it understand worse?
+
+One command compares a branch with `next`, on some 5,900 spoken requests whose right outcome is known:
+
+```powershell
+.venv\Scripts\python lab\realspeech\versus.py my/branch
+.venv\Scripts\python lab\realspeech\versus.py my/branch against v0.5.3
+```
+
+It lays both versions side by side, says every request to both, and prints each one that only one of them gets wrong. It takes about two minutes and needs no model, window or microphone. The exit code is 0 when the branch does nothing wrong that the other does not, 1 when it does, and 2 when one of them could not run.
+
+The requests are not written one by one. A list of plain commands is put into frames whose effect is known: after "don't", "she said" or "never mind" nothing may be done, after "um" the same as before. So what is right follows from how a sentence was made, and nobody has to judge it. What this leaves out: what the model makes of the requests it is given, whether a deed works on a real PC, and whether people really speak like that. One cause can stand behind forty rows, so read the rows and not only the count.
+
+`lab\realspeech\breed.py` looks for new ones. It takes what fooled TerpPilot, makes it harder, and prints what is left as causes. Rows that a fix was made with say little about how much better the fix is. For that, keep a file outside the repo that nobody who writes rules has read, and give it to `versus.py my/branch held FILE`: it prints counts, never the words.
