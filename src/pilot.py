@@ -2745,6 +2745,10 @@ class TerpPilot:
 
     def type_out(self, window, text):
         """A long text in parts. The driver types what it gets to the end, so a hold ("Stop it?") would come only after that."""
+        if at := not terminal.WINDOW.match(native.kind(window.at["window_id"])) and not deaf.way(window.at["window_id"], "keys") and deaf.box(window.at["window_id"]):
+            r = self.knob(deaf.into, window.at["window_id"], at, text, self.check)
+            if not r["ok"] or r["back"]:
+                return dict(r, back=None)
         parts, hwnd = [text[i:i + PART] for i in range(0, len(text), PART)] or [text], window.at["window_id"]
         if len(parts) > 1 and (native.kind(hwnd) == terminal.MINTTY or deaf.way(hwnd, "keys") == "front"):
             parts = [text]                      # each part would bring that window to the front anew
@@ -2754,7 +2758,7 @@ class TerpPilot:
         home, ms, r = chords.focus(hwnd) if len(parts) > 1 else None, 0, None
         for part in parts:
             if r and home and chords.focus(hwnd) not in (None, home):
-                return dict(ok=False, ms=ms, text="the cursor went to another box while I was typing, so I stopped. Look how far the text came")
+                return dict(ok=False, ms=ms, text=deaf.MOVED)
             r = self.send(window, "type_text", **window.at, text=part)
             ms = r["ms"] = round(ms + (r.get("ms") or 0), 1)
             if not r["ok"]:
@@ -3799,6 +3803,8 @@ class TerpPilot:
         self.check()
         do, start = step["do"], time.perf_counter()
         flow = step.get(dict(set="value", type="text").get(do))
+        if (watcher := getattr(self, "activity", None)) and watcher.ready:
+            window.touched = lambda: watcher.mark(window.at["window_id"])[0]
         try:
             if isinstance(flow, Flow):
                 def check():
