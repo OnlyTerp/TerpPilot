@@ -117,4 +117,6 @@ A server of your own needs an address with https, unless it runs on this PC. If 
 - Text only, 1000 letters at most.
 - The text is not in TerpPilot's logs from this add-on. The words you said are, as with any request.
 
+For the address of a page there is another add-on, [`phone`](GALLERY.md#phone): *Send this address to my phone.* It needs a topic that only your ntfy account may read, and is set up in `data/setup.toml`.
+
 It was tried with a stand-in for ntfy on the same PC, not yet with ntfy.sh and a real phone.
