@@ -56,6 +56,8 @@ class Range(stand.Cells):
         return any(top <= c and left <= d and bottom >= a and right >= b for top, left, bottom, right in self.s.merged)
     def Calculate(self):
         self.s.calculated = {k: self.s.value(k) for k in self.keys()}
+    @property
+    def Text(self): return self.s.printed[self.box[:2]]
     def Select(self):
         if self.s.stuck: raise Refused(-2147352567, "Select method of Range class failed")
         return super().Select()
@@ -261,6 +263,8 @@ def named_records():
     try:
         select()
         original = x.sheet.raw.copy()
+        got = x.do(row={"Venue": "Bay 8"}, set={"Fee": 72, "Bond": "=E4+1"})
+        check("a formula in a record must not silently become a text label", got.startswith("NO:") and "put" in got and x.sheet.raw == original, got)
         got = x.do(row={"Venue": "Bay 8"}, set={"Fee": 72, "Bond": 830})
         expected = original | {(4, 3): 830, (4, 5): 72}
         check("header order and a gap cannot shift a keyed update across a formula", x.sheet.raw == expected and "Jo" in got and x.sheet.calculated[4, 6] == 902, got)
@@ -309,6 +313,22 @@ def named_records():
         got = x.do(copy="A1:C3", at="F1", trim="Buyer")
         check("the source heading directs cleanup while copying", x.opened().values((1, 5, 2, 7)) == [["040", "J Long", "one"], ["126", "P Small", "two"]]
               and x.sheet.raw[2, 2] == " J   Long  ", got)
+    finally:
+        x.close()
+
+
+def displayed_amounts():
+    x = Excel([["Item", "Charge"], ["Fee", 41.3], ["Rent", 200]], printed={(2, 2): "41.30", (3, 2): "200"})
+    x.book.FullName, x.book.Hwnd = "Bills.xlsx", 5
+    try:
+        original = x.sheet.raw.copy()
+        x.host.terppilot.goal = "Check whether Charge shows two decimal places, leave the sheet alone."
+        view, read = x.o.around(), x.do(read="B2:B3")
+        for result in (view, read):
+            check("check formatting against the actual display, not the stored number", '"B2": "41.30"' in result and '"B3": "200"' in result, result[:330])
+        check("asking about decimals is read-only", x.sheet.raw == original and not x.sheet.looks and not x.host.asked)
+        x.host.terppilot.goal = "What is the rent?"
+        check("an ordinary value read never substitutes the display", "41.30" not in x.do(read="B2:B3"))
     finally:
         x.close()
 
@@ -838,7 +858,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

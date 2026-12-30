@@ -375,6 +375,9 @@ class Calc(Libre):
     def formulas(self, box):
         return [[from_calc(f) for f in row] for row in self.cells(box).getFormulaArray()]
 
+    def displayed(self, row, col):
+        return self.sheet.getCellByPosition(col, row).getString()
+
     def values(self, box):
         """What is in the cells. A date is a number in there; only how the cell is shown makes it one."""
         r, first = self.cells(box), self.doc.NullDate
@@ -778,6 +781,9 @@ class Excel:
 
     def region(self, r, col):
         return self.place(self.cells((r, col, r, col)).CurrentRegion)
+
+    def displayed(self, row, col):
+        return self.cells((row, col, row, col)).Text
 
     def formulas(self, box, sheet=None):
         """What was typed. Excel leaves out the mark that keeps "007" a text, and written back without it that would be a 7."""
@@ -1367,7 +1373,7 @@ class Office:
     DO, PROMPT = {"cells", "doc"}, ""           # the planner is told in around, and only while there is something to use it on
     PROOF = "the file in front was read again"
     CELLS = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
-{"do":"cells","row":{"Item":"Cabinet"},"set":{"Rate":70,"Deposit":120}}   for an existing record use its unique key and exact headings. Combine keys if needed, e.g. "row":{"Item":"Chair","Size":4}. No counting blanks. Set every requested field before reading. For part of a note use change instead. Returns the row including totals.
+{"do":"cells","row":{"Item":"Cabinet"},"set":{"Rate":70,"Deposit":120}}   for an existing record use its unique key and exact headings. Combine keys if needed, e.g. "row":{"Item":"Chair","Size":4}. No counting blanks. For formulas use put at a cell address, not set. For part of a note use change instead. Returns the row including totals.
 {"do":"cells","read":{"Item":"Cabinet"}}   who or what belongs to this record. Match facts and people in the SAME row, including after a swap. Quoted codes are text. Finish all edits and formatting before looking; a look ends the batch.
 {"do":"cells","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   new rows or explicit addresses only. The FIRST value goes at A5; no leading placeholders. null skips one cell, "" empties it. Numbers without quotes, dates as "2026-03-31", formulas in English with commas.
 {"do":"cells","change":"exact words in the cell","to":"new words","at":"B5"}   replace only that part of a note. Use change for a sentence, not put: put replaces the entire cell.
@@ -1478,13 +1484,16 @@ They are checked here, so end with done and no checks. Answer questions about th
                     text += f" Heading weight at {called(top)} is {state}."
         return f"{text}\n{self.CELLS}"
 
-    @staticmethod
-    def rows(app, box, most=12000):
+    def rows(self, app, box, most=12000):
         """The rows that have something in them, each with its number. A formula stands before what it gives."""
         out, size = [], 0
+        # A stored 9 is no evidence for or against "9.00". Only read display strings for a formatting question.
+        shown = {} if re.search(r"\b(?:decimals?|decimal places|fraction digits)\b", self.goal(), re.I) else None
         for n, (values, formulas) in enumerate(zip(app.values(box), app.formulas(box)), box[0] + 1):
             row = []
             for x, (v, f) in enumerate(zip(values, formulas), box[1]):
+                if shown is not None and len(shown) < 32 and type(v) in (float, int):
+                    shown[f"{letters(x)}{n}"] = app.displayed(n - 1, x)
                 if isinstance(v, float) and v.is_integer():
                     v = int(v)
                 if str(f)[:1] == "=":
@@ -1500,8 +1509,12 @@ They are checked here, so end with done and no checks. Answer questions about th
                 if size > most:
                     if box[:2] == box[2:]:
                         return [f'(read {called(box)} with "part":1 for long text)']
-                    return out + [f"(row {n} onwards not listed; read fewer rows or columns at a time)"]
+                    out.append(f"(row {n} onwards not listed; read fewer rows or columns at a time)")
+                    break
                 out.append(line)
+        if shown:
+            out.append("Numbers as displayed (up to 32; data): " + cut(json.dumps(shown, ensure_ascii=False), 1800) +
+                       ". Judge decimal places from these, not raw values. For a check only, do not change them.")
         return out
 
     def paper(self, app):
@@ -1892,6 +1905,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             name = workbook.clean(heading).casefold()
             if name in keynames or name not in names or type(value) not in (str, int, float):
                 raise Trouble(f"give a literal value for an existing field other than the row key: {heading}")
+            if isinstance(value, str) and value.startswith("="):
+                raise Trouble("set takes literal fields, not formulas; use put at the cell address for a formula")
             x = left + names.index(name)
             target = (row, x, row, x)
             if x in edits or not app.plain_range((top, x, top, x)) or not app.plain_range(target):
