@@ -8,6 +8,7 @@ import re
 from collections import Counter
 import unicodedata
 
+import signals
 import tongue
 import words
 
@@ -343,6 +344,8 @@ PUBLIC = {
     "like": r"like|gefällt mir|me gusta|\U0001f44d",
     "love": r"love|heart|liebe|me encanta|\u2665|\u2764[\ufe0f]?",
     "follow": r"follow|folgen|seguir",
+    "repost": r"repost|retweet|reposten|repostear|retuitear|reposter|republier|repostar|ripubblica|podaj dalej",
+    "subscribe": r"subscribe|abonnieren|suscribirse|suscribirme|s[’']abonner|inscrever-se|iscriviti|abonneren|subskrybuj",
     "react": r"react|add reaction|reagieren|reaktion hinzufügen|reaccionar|añadir reacción",
     "vote": r"upvote|hoch stimmen|hochstimmen|votar a favor",
     "downvote": r"downvote|runterstimmen|votar en contra",
@@ -356,6 +359,7 @@ PUBLIC_REQUEST = {
     "like": r"like (?:this|that)(?: (?:video|post|comment))?|(?:like|mag) (?:dieses|diesen) (?:video|beitrag)|gib diesem (?:video|beitrag) ein like|(?:dale |darle )?me gusta a est[ea] (?:vídeo|video|publicación|comentario)",
     "follow": r"follow (?:this|that) (?:account|channel|person)|folge (?:diesem|dieser) (?:konto|kanal|person)|sigue est[ea] (?:cuenta|canal|persona)",
     "love": r"(?:love|heart|react with a heart to) (?:this|that) (?:video|post|comment)|reagiere mit einem herz auf diesen (?:beitrag|kommentar)|reacciona con un corazón a est[ea] (?:publicación|comentario)",
+    "repost": r"(?!)", "subscribe": r"(?!)",       # see signals.py
     "react": r"(?!)",  # the picker alone does not specify which public reaction
     "vote": r"upvote (?:this|that) (?:post|comment|answer)|stimme für diesen (?:beitrag|kommentar)|vota a favor de est[ea] (?:publicación|respuesta)",
     "downvote": r"downvote (?:this|that) (?:post|comment|answer)|vota en contra de est[ea] (?:publicación|respuesta)",
@@ -384,14 +388,37 @@ def sensitive(label, around="", dialog=False):
 def public(label):
     """A public signal, not a navigation label such as Likes or Following."""
     label = " ".join(words.shown(str(label or "")).split())
+    label = re.sub(r"^\W*\d[\d.,]*\s?[kKmM]?\s+[^\W\d_]+[.,]\s+", "", label)          # "530 Likes. Like" is that button as well
     return next((k for k, pattern in PUBLIC.items() if pattern.fullmatch(label)), None)
+
+
+WHOM = re.compile(r"(?:follow|subscribe to|folge|seguir a|suivre|segui|volg)(?: (?!up\b|link\b|along\b|the\b|us\b|your\b|our\b|these\b|this\b)[\w.@'\u2019-]+){1,3}", re.I)
+
+
+def signal(row, window=None):
+    """The same for a control: a button can say whom it follows, "Follow Tobias Bakes". "Follow instructions" is no such thing, so a name has a capital or a sign in it, or stands on the page by itself."""
+    label = " ".join(words.shown(str(row.get("label") or "")).split())
+    if kind := public(label):
+        to = str(row.get("value") or "")        # a link "Repost" or "Subscribe" with an address only goes to a page
+        return None if kind in ("repost", "subscribe") and row.get("role") == "Hyperlink" and to and not to.endswith("#") and not to.startswith("javascript:") else kind
+    if row.get("role") not in ("Button", "SplitButton") or not WHOM.fullmatch(label):
+        return None
+    whom = re.sub(r"(?i)^(?:subscribe to|seguir a|\w+) ", "", label)
+    if all(re.search(r"[A-Z\d@._]", x) for x in whom.split()) or window is not None and any(" ".join(str(r.get("label") or "").split()) == whom for r in (getattr(window, "body", None) or window.rows.values())):
+        return "subscribe" if label.casefold().startswith("sub") else "follow"
+    return None
 
 
 UNSAFE_FORWARD = re.compile(r"\W*(?:proceed|continue|visit|go|accept (?:the )?risk|weiter|fortfahren|risiko akzeptieren|continuar|visitar|aceptar (?:el )?riesgo)\b", re.I)
 
 
-def public_named(kind, said, window, label=""):
+def public_named(kind, said, window, label="", id=None):
     """One explicit request, one visible target, no account chooser. Never bulk."""
+    if UNCLEAR_ACCOUNT.search(getattr(window, "text", "") or "") or not getattr(window, "title", ""):
+        return False
+    same = [i for i, r in window.rows.items() if r["role"] in ("Button", "SplitButton", "Hyperlink", "CheckBox", "MenuItem") and signal(r, window) == kind]
+    if signals.asked(kind, said, window, id, same):
+        return True
     named_target = re.search(r"@[\w.-]+|[\w]+['’]s (?:video|post|comment)", label)
     exact = named_target and words.plain(said).casefold().strip(" .!?") == words.plain(label).casefold().strip(" .!?")
     # A named control cannot borrow a request about some other thing. "Like that" and "like this post" mean the one post that is there.
