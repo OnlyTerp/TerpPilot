@@ -189,10 +189,10 @@ ALIKE = "give me three more reasons; the third one was better; I want more; clic
 
 def main():
     h, lost = program(); check("every part loads", not lost, lost)
+    new, n = fresh(h), 0
     kinds = [do for a in h.addons.values() for do in a.DO]; twice = sorted({do for do in kinds if kinds.count(do) > 1}); check("each kind of step has one part that does it, or the wrong one gets it", not twice, twice)
     clear(h, new); [(step := h.quick(text, h.desktop.now) or {}, check(f"a list on a page, {text}: the part that knows the list does it", h.owner(step.get("do")) is h.addons["pagelist"], step)) for text in ("open the third one", "the first one", "open the newest one")]
     check("a file window, pick: still the part for file windows", h.owner("pick") is h.addons["pickers"], h.owner("pick"))
-    new, n = fresh(h), 0
     for states, wants in TABLE.items():
         for who, said in wants.items():
             for text in said.split("; "):
