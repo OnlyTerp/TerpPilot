@@ -500,7 +500,7 @@ class Mailweb:
              'minutes and where only if known. If it stands in a mail, open that mail first: how long and where is further down in it. It opens the calendar, asks him with the exact time, saves and reads back by itself: after it only {"do":"done"}. "in":"file" makes a calendar file instead.')
     IN_FILE, NEW_FILE = re.compile(r"(?i)\b(?:calendar|ics|ical) files?\b|\b(?:kalender|termin)dateien\b|\w\.ics\b"), re.compile(r"(?i)\b(?:as|into|make|makes|create|export|want|need) (?:me )?(?:an? |new )+(?:calendar|ics|ical) file")
     FILES = ('\nThe calendar he speaks of here is a file (.ics), not his calendar program: {"do":"sys","act":"find","kind":"calendar","words":"..."} finds it (a word of its name or of an entry), {"do":"file","act":"read","path":"Documents/.../mia.ics"} shows who, when (DTSTART, DTEND) and where, '
-             '{"do":"file","act":"change","path":"...","old":"the exact old lines","new":"the new lines"} changes it. After find and read write look. Do not open it: a calendar program would take its entries in.')
+             '{"do":"file","act":"change","path":"...","old":"the exact old lines","new":"the new lines"} changes it. {"do":"file","act":"write","path":"...","text":"..."} makes a new text file. After find and read write look. Do not open it: a calendar program would take its entries in.')
     ABOUT = re.compile(r"(?i)\b(?:calendar|kalender|calendario|calendrier|agenda|appointments?|termin|ics)\b")
 
     def __init__(self, host):
