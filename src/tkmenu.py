@@ -337,6 +337,7 @@ class Menu:
                 ordinary = True
                 return None
             h, m, *_ = self.popup
+            tk.released(self.popup[2])
             time.sleep(.06)                  # let the program paint the owner-drawn labels
             items = self.inspect()
             if not self.offer or self.choice is None:
@@ -376,6 +377,8 @@ class Menu:
                 self.popup = self.current()
                 if not self.popup:
                     time.sleep(.01)
+            if self.popup:
+                tk.released(self.popup[2])
         if self.popup:
             h = self.popup[0]
             # A transient empty owner query can coincide with Stop. Retry
