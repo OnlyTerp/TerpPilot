@@ -5764,8 +5764,8 @@ class TerpPilot:
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
                   'He has just begun to say something. This is how it looks now, so that you know it when he is done. Reply with look only.\n' + (little or "\n" + view + place))
-        if went and not (missed or self.guest or scope.omitted or mode or game) and went.page:
-            prompt += across.after_login(goal, self.window)
+        if not (missed or self.guest or scope.omitted or mode or game) and hasattr(self.window, "tap"):
+            prompt += across.named_target(goal, self.window, bool(went and went.page))
         watched = lambda: small.Guard(lambda: goal, talk, Hint, lambda text: self.emit("note", text=text), self.check, self.window, self.steps, self.switches, self.field_question) if getattr(self.brain, "careful", False) else None
         guard = watched()
         menu_seen = None                       # only the next answer can use a freshly read Tk menu
