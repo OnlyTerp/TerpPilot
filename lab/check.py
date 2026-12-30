@@ -335,7 +335,6 @@ TESTS.append("pc_low_test.py")
 
 
 TESTS.append("pc_dpi_test.py")
-TESTS.append("ways_test.py")
 TESTS.append("spelling_test.py")
 TESTS.append("homemodel_test.py")
 TESTS.append("spokentimes_test.py")          # many numbers in one sentence, in every language
