@@ -171,13 +171,21 @@ def hit(rows, x, y):
 
 def went(row, was, now, x, y):
     """He pressed "Delete" next to Theo, and that line is gone before anybody could look: then the one below it, with the same button, stands under his mouse. row: what is there now. was, now: all that the window showed before and shows now.
-    Gives the one from before, if his press took it away: the one there now stood elsewhere, and what is above both has not moved. If that has, he only scrolled."""
+    Gives the one from before, unless he only scrolled: then what stands right above it and right below it has moved by the same way. It goes by the words, because many pages draw a list anew and nothing has its number any more."""
     old = hit(was, x, y)
-    if not old or old["id"] == row["id"] or (old["role"], whole(old["label"])) != (row["role"], whole(row["label"])) or any(r["id"] == old["id"] for r in now) or not any(r["id"] == row["id"] for r in was):
+    if not old or old["id"] == row["id"] or (old["role"], whole(old["label"])) != (row["role"], whole(row["label"])):
         return None
-    places = {r["id"]: r["at"] for r in now}
-    above = [r for r in was if r["at"][3] <= old["at"][1] and r["id"] in places]
-    return old if above and all(places[r["id"]] == r["at"] for r in above) else None
+    def alone(rows):
+        """Where each thing is that there is only one of."""
+        out = {}
+        for r in rows:
+            out.setdefault((r["role"], whole(r["label"])), []).append(r["at"])
+        return {k: at[0] for k, at in out.items() if len(at) == 1 and k[1]}
+    before, after = alone(was), alone(now)
+    moved = [(at, after[k][1] - at[1]) for k, at in before.items() if k in after]
+    above, below = [m for m in moved if m[0][3] <= old["at"][1]], [m for m in moved if m[0][1] >= old["at"][3]]
+    ways = {*(max(above, key=lambda m: m[0][3])[1:] if above else ()), *(min(below, key=lambda m: m[0][1])[1:] if below else ())}
+    return old if ways and (len(ways) > 1 or ways == {0}) else None
 
 
 def rows_in(sight):

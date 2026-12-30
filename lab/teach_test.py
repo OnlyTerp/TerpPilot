@@ -244,6 +244,9 @@ def test_later():
     ok("a box that was read again right after his press: how it was before counts", (tick((4.6, False), (5.1, True)), tick((4.2, True), (4.6, False)), tick((5.1, True)), tick()) == (False, False, None, None))
     ok("his press took the line away: the step is about that line, and not the one that moved up", whose(lines([three[0], three[2]])) == ["Theo"], whose(lines([three[0], three[2]])))
     ok("  the window was read again before anybody asked what he pressed", whose(lines([three[0], three[2]]), again=True) == ["Theo"], whose(lines([three[0], three[2]]), again=True))
+    anew = lambda *names, up=0: lines([(100 + 10 * n, name) for n, name in enumerate(names)], up)
+    for what, now, want in (("draws the list anew", anew("Maya", "Priya"), "Theo"), ("puts his line first", anew("Theo", "Maya", "Priya"), "Theo"), ("drew it anew because he scrolled", anew("Maya", "Theo", "Priya", up=40), "Priya")):
+        ok(f"  and the page {what}: {want}", whose(now) == [want], whose(now))
     ok("  nothing changed: his line", whose(lines(three)) == ["Theo"], whose(lines(three)))
     ok("  he had scrolled: the line that is there", whose(lines(three, up=40)) == ["Priya"], whose(lines(three, up=40)))
     def swapped(old, new, role="Button", hint="", now=None, **more): return later([b(old, role, hint), head], [b(new, role, hint if now is None else now), head], **more)
