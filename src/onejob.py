@@ -22,8 +22,9 @@ stop sum swap switch sync tag take tell test tidy total translate trim turn undo
 LEAD = re.compile(r"(?i)^(?:\W|\b(?:okay|ok|so|um|uh|hey|hi|please|now|then|also|and|but|just|oh|can you|could you|would you|will you|i want you to|i need you to|i need to|terp ?pilot|terp|first|finally|after that|when that's done|while you're (?:in there|at it))\b)+")
 STAYS = re.compile(r"(?i)(?:keep|leave|tell|say|let me know|show me|do not|don['\u2019]?t|never)\b")          # that needs no step
 CUT = re.compile(r"(?i)[.;:!?]\s+|,\s*|\b(?:and|then|also)\b")
-OPENS = re.compile(r"(?i)^\W*(?:(?:oh|ah|uh|um|hmm|okay|ok|hey|but|and|so)\W+)*(?:no(?:pe)?\b(?! (?:problem|worries|need))|wait\b|actually\b|sorry\b|hold on\b|scratch\b|make that\b|i mean\w*\b|i meant\b|rather\b|on second thought\b|instead\b|forget (?:about )?(?:the|that|it|what)\b|"
+OPENS = re.compile(r"(?i)^\W*(?:(?:oh?|ah|uh|um|hmm|okay|ok|hey|but|and|so)\W+)*(?:no(?:pe)?\b(?! (?:problem|worries|need))|wait\b|actually\b|sorry\b|hold on\b|scratch\b|make that\b|i mean\w*\b|i meant\b|rather\b|on second thought\b|instead\b|forget (?:about )?(?:the|that|it|what)\b|"
                    r"never ?mind\b|correction\b|don['\u2019]?t\b|do not\b|leave\b|keep\b|also\b|and (?:then|also)\b|one more thing\b)|\b(?:instead|after all|as well|too)\W*$")
+AND_SO = re.compile(r"(?i)^\W*(?:(?:um|uh|ah|okay|ok|so)\W+)*(?:oh?\W+)?and\b")
 ASKS = re.compile(r"(?i)^\W*(?:what|who|when|where|why|how|which|is|are|was|were|does|did|has|have)\b")
 SMALL = set("the a an my your our this that these those it its them they one ones and or but not no yes all any some of in on to from with for at by as is are was were be do does did can could would will should just only first last new old now then also please i you he she we me him her us so if".split())
 
@@ -62,6 +63,8 @@ def belongs(said, goal, asked, old):
     about = bool(roots(said) & roots(f"{goal} {asked}"))
     if OPENS.search(said) and old < CHANGES and not (ASKS.match(said) or said.rstrip().endswith("?")):
         return about or not words.has_order(said) or words.corrects(said)
+    if old < CHANGES and AND_SO.match(said) and same_things(said, goal) and not said.rstrip().endswith("?"):
+        return True                             # "Oh, and the shop has an export file too, rename it there as well"
     if not asked or old > ANSWERS or said.rstrip().endswith("?") or ASKS.match(said) and not about:
         return False
     return about or not words.has_order(said)

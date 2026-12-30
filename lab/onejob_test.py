@@ -153,6 +153,18 @@ class Goes(ledger_test.Lab):
                 self.assertEqual("Done at once.", self.say(p, said, w)["say"])
                 self.assertFalse(p.new())
 
+    def test_and_one_more_thing_about_it(self):
+        self.assertTrue(onejob.belongs("Oh, and the demo has a second region, set it there as well as you can", BUILD, "", 20))
+        self.assertFalse(onejob.belongs("And what is the weather like in Rome?", BUILD, "", 20))
+
+    def test_a_change_while_it_goes_on_with_his_answer(self):
+        """The job that goes on after his answer hears him as well, like any other."""
+        p, w, _ = self.job(ends=dict(do="fail", say="I cannot find build.py."))
+        more = [BUILD + " Look in the demo folder. No wait, set the size to large"]
+        p.host.said = "Actually, look in the demo folder"
+        p.run("Actually, look in the demo folder", w, pilot.LOCAL_TURNS, self.desk, (), late=lambda: more.pop() if more else "")
+        self.assertTrue([x for x in p.new() if "set the size to large" in x], p.new())
+
     def test_another_request_is_another_request(self):
         p, w, _ = self.job()
         self.say(p, "open the garden shed list", w)

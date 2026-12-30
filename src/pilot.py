@@ -5014,7 +5014,7 @@ class TerpPilot:
                 if sure:
                     head, led = None, kept(goal)
             if led and turns is LOCAL_TURNS:
-                return own(led, goal) and self._carry_out(goal, window, turns, desktop, talk, True) or self._carry_out(goal, window, turns, desktop, talk, led=led)
+                return own(led, goal) and self._carry_out(goal, window, turns, desktop, talk, True) or self._carry_out(goal, window, turns, desktop, talk, late=late, led=led)       # late: he may change his mind about a job that goes on as well
         if turns is LOCAL_TURNS and desktop and not (quick or self.guest or went or returning or begun):
             after = horizon.after_report(goal, window, talk)
             if head and (after or horizon.bot_game(goal, window) or quick_turn.order(goal)):
@@ -5029,7 +5029,7 @@ class TerpPilot:
         first = self._carry_out(after.game if after else goal, window, turns, desktop, talk, quick, second, head,
                                 late, went, begun, returning, after=after, voice_app=voice_app)
         if first and first.get("led"):          # he had only just begun to speak, and it was "go on"
-            return self._carry_out(first["said"], self.window or window, turns, desktop, talk, led=first["led"])
+            return self._carry_out(first["said"], self.window or window, turns, desktop, talk, late=late, led=first["led"])
         if not (after and first and self.goal == after.game and first["status"] in ("done", "fail", "unverified", "unproven")):
             return first
         if not (after.request and after.board and first["status"] == "done") or self.said_more():
