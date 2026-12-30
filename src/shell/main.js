@@ -30,9 +30,6 @@ app.setPath('userData', path.join(path.dirname(FILE), `shell-${PORT}`))         
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,HardwareMediaKeyHandling,MediaSessionService')   // always draw; leave the media keys to his music
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 app.commandLine.appendSwitch('disable-component-update')
-// All pages are served locally. Avoid writing Chromium's deferred cache files while the bar is at rest.
-app.commandLine.appendSwitch('disable-http-cache')
-app.commandLine.appendSwitch('disable-gpu-shader-disk-cache')
 if (TEST) app.commandLine.appendSwitch('use-fake-device-for-media-stream')      // a test can never open his microphone
 nativeTheme.themeSource = 'dark'
 Menu.setApplicationMenu(null)
@@ -178,17 +175,15 @@ function avoid(q) {
    no mouse hook (that would sit in the path of every mouse move of every game), and a card that opens under a resting cursor works at once. */
 // Electron's main-process timer can spin between ticks on Windows. Sleep in
 // the bar's unthrottled preload instead. Only the main process tests the hit.
-let looking = false, resting = false, paused = false, looked = Date.now(), beat = 0, sure = 0, pressed = 0
+let looking = false, looked = Date.now(), beat = 0, sure = 0, pressed = 0
 function look() {
   if (!capsule || capsule.isDestroyed()) return
   // Over a game there is nothing to hit. The next rects, drop or override wakes us immediately.
   if (rects && !rects.length && !solid && !held && !drag && force === null) { looking = false; return }
-  let far = null
+  let far = 960
   try { far = feel() } catch (e) { odd('a look at the mouse failed: ' + (e.message || e)) } finally {       // whatever goes wrong in one look, the next one comes: without it every click would fall through the bar for good
     looked = Date.now(); looking = true
-    // Beyond 400 DIP the ordinary interval is at least the server's 50 ms. Keep near and drag checks fast.
-    paused = resting && far >= 400 && !solid && !held && !drag
-    capsule.webContents.send('look', paused ? 0 : clamp((far ?? 960) / 8 || 12, 12, 120))
+    capsule.webContents.send('look', clamp(far / 8 || 12, 12, 120))
   }
 }
 /* What nobody can see from outside, for the log: once a minute for each kind */
@@ -531,11 +526,7 @@ const ORDER = {
     broadcast(!captured && m.bar === true)
   },
   'activity': m => activity(m.state),
-  'look': m => {
-    if (looking && !paused && Date.now() - looked > 1500 && Date.now() - beat < 9000) odd('the bar had stopped looking for the mouse')
-    resting = m.resting === true; beat = Date.now()
-    if (looking) look()
-  },
+  'look': () => { if (looking && Date.now() - looked > 1500 && Date.now() - beat < 9000) odd('the bar had stopped looking for the mouse'); beat = Date.now(); if (looking) look() },           // from the program every few seconds, so that it cannot stay that way
   'clicked': m => capsule && !capsule.isDestroyed() && clicked(m),
   'let-go': letGo,
   'full': m => { film = m.box || null; covered = !!film; full(); boardShows() },
