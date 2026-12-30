@@ -14,7 +14,9 @@ jobs:
   next:
     if: github.ref == 'refs/heads/omp/next-macnext'
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 35
+    env:
+      SCORE_CASES: ${{ github.workspace }}/mac/Support/macnext_cases.json
     steps:
       - uses: actions/checkout@v5
         with:
@@ -24,20 +26,22 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/before"
           git archive 60e4116ee4fc25d7ae0a9b62252d517823dafae3 mac | tar -x -C "$RUNNER_TEMP/before"
-          cp mac/Tests/TerpCoreTests/PriorPlanner.swift "$RUNNER_TEMP/before/mac/Tests/TerpCoreTests/"
+          cp mac/Tests/TerpCoreTests/{PriorPlanner,EngineTests,MacNextScore}.swift "$RUNNER_TEMP/before/mac/Tests/TerpCoreTests/"
           cd "$RUNNER_TEMP/before/mac"
-          swift test --no-parallel --filter PriorPlanner
+          python3 "$GITHUB_WORKSPACE/mac/Support/macnext_replay.py" base 'PriorPlanner|MacNextScore'
       - name: MacNext
         if: always()
         working-directory: mac
         env:
           MACNEXT_PROBE: 'yes'
-        run: swift test --no-parallel --filter 'MacNext|ACommandThatFailed|MacParity|HealthDoing'
+        run: python3 Support/macnext_replay.py same 'MacNext|ACommandThatFailed|MacParity|HealthDoing'
       - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: synthetic-request
-          path: ${{ runner.temp }}/request.json
+          path: |
+            ${{ runner.temp }}/request.json
+            ${{ runner.temp }}/score
           retention-days: 1
   mac:
     if: github.ref != 'refs/heads/omp/next-macnext'
