@@ -20,9 +20,6 @@ class GUID(c.Structure):
     def __hash__(self): return hash(bytes(self))
 
 
-class BSTR(c.c_void_p): _type_ = "P"          # a text of Windows' own, only ever named here
-
-
 class IUnknown(c.c_void_p):
     _type_, _iid_, _methods_ = "P", GUID("{00000000-0000-0000-C000-000000000046}"), []
 
