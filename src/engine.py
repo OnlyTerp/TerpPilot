@@ -1902,22 +1902,63 @@ def taken(path):
                 yield inside, full.stat().st_size, lambda full=full: open(full, "rb")
 
 
+def enabled(raw):
+    """Insert just one path in the effective editor_plugins/enabled setting. Godot strings may cross lines and contain quotes, brackets and semicolons."""
+    end = "\r\n" if "\r\n" in raw else "\n"
+    path = f'"{PLUGIN}"'
+    # Leave offsets intact. A quoted string becomes one token, even in another setting.
+    def mask(m):
+        if m[0] == '"':
+            raise Trouble("There is an unfinished string in project.godot")
+        token = '"' if m[0].startswith('"') else ""
+        return token.ljust(len(m[0]))
+    code = re.sub(r'"(?:\\[\s\S]|[^"\\])*+"|"|;[^\r\n]*|\A\ufeff', mask, raw)
+    section = setting = None
+    inside = False
+    for m in re.finditer(r'(?m)^[ \t]*(?:\[([^\]\r\n]+)\][ \t]*\r?$|enabled[ \t]*=)', code):
+        if m[1] is not None:
+            inside = m[1].strip() == "editor_plugins"
+            if inside:
+                section = code.find("\n", m.end())
+        elif inside:
+            setting = m.end()
+    if setting is None:
+        line = f'enabled=PackedStringArray({path}){end}'
+        if section is None:
+            return raw + end * 2 + "[editor_plugins]" + end * 2 + line
+        if section < 0:
+            return raw + end + line
+        return raw[:section + 1] + line + raw[section + 1:]
+    array = re.compile(r'\s*(?:Packed|Pool)StringArray\s*\(\s*(?P<items>"(?:\s*,\s*")*)?\s*(?P<close>\))(?=[ \t]*\r?(?:\n|\Z))').match(code, setting)
+    if not array:
+        raise Trouble("I cannot read the enabled add-ons in project.godot")
+    at = array.start("close")
+    if any(raw.startswith(path, array.start("items") + i) for i, char in enumerate(array["items"] or "") if char == '"'):
+        return raw
+    return raw[:at] + (", " if array["items"] else "") + path + raw[at:]
+
+
 def put(folder):
     """The helper into this project, and switched on. Godot has to be closed: it writes the project settings itself."""
-    to = Path(folder) / "addons/terppilot"
-    to.mkdir(parents=True, exist_ok=True)
-    (to / "plugin.gd").write_bytes(HELPER.read_bytes())
-    (to / "plugin.cfg").write_text(CARD, "utf-8", newline="\n")
     path = Path(folder) / "project.godot"
-    raw = path.read_bytes().decode("utf-8")
-    end = "\r\n" if "\r\n" in raw else "\n"
-    if PLUGIN not in raw:
-        if m := re.search(r"(?m)^enabled=PackedStringArray\(([^)]*)\)", raw):
-            raw = raw[:m.start(1)] + (m[1] + ", " if m[1].strip() else "") + f'"{PLUGIN}"' + raw[m.end(1):]
-        elif m := re.search(r"(?m)^\[editor_plugins\]\s*", raw):
-            raw = raw[:m.end()] + f'enabled=PackedStringArray("{PLUGIN}"){end}' + raw[m.end():]
-        else:
-            raw = raw.rstrip() + f'{end}{end}[editor_plugins]{end}{end}enabled=PackedStringArray("{PLUGIN}"){end}'
-        new = path.with_name("project.godot.new")
-        new.write_bytes(raw.encode("utf-8"))
-        os.replace(new, path)
+    before = path.read_bytes()
+    after = enabled(before.decode("utf-8")).encode("utf-8")
+    if after != before:
+        backup = path.with_name(f"project.godot.{hashlib.sha256(before).hexdigest()[:12]}.bak")
+        if not backup.exists():
+            with backup.open("xb") as f:
+                f.write(before)
+                f.flush()
+                os.fsync(f.fileno())
+        if pc.bytes_of(backup) != before:
+            raise Trouble("I could not keep a copy of project.godot")
+    to = Path(folder) / "addons/terppilot"
+    pc.keep(to / "plugin.gd", HELPER.read_bytes())
+    pc.keep(to / "plugin.cfg", CARD.encode())
+    if after != before:
+        def unchanged():
+            if pc.bytes_of(path) != before:
+                raise Trouble("project.godot changed while I was putting the helper in")
+        pc.keep(path, after, before_replace=unchanged)
+        if pc.bytes_of(path) != after:
+            raise Trouble(f"I could not verify project.godot. The original is in {backup.name}")
