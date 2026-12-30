@@ -901,8 +901,10 @@ def named_open(text):
         return
     name = m[3] or m[4]
     if not re.fullmatch(r"\w+(?: \w+){0,9}", name) or pointing.PLACE.fullmatch(name) or name in pointing.IT or re.search(
-            r"\b(?:and|then|for|in|from|under|with|at|again|latest|newest|oldest|this|that|these|those|all|current|selected|tomorrow|later|when)\b", name):
-        return
+            r"\b(?:and|then|for|in|from|under|with|at|again|latest|newest|oldest|last|this|that|these|those|all|current|selected|tomorrow|later|when|where|which|who|so|to|i|we|you|he|she|they|is|was|are|were)\b", name):
+        return                                  # that describes one, and is no name
+    if " " not in name and not (plain or m[2] or m[5] or m[6] or re.search(r"\b(?:called|named)\b", text)):
+        return                                  # "the rig file", said in Blender: one of that program or project just as well
     return NamedOpen(do="sys", act="find", words=name, kind="txt" if plain or m[2] or m[5] else "", open=True, **{"in": m[6]})
 
 

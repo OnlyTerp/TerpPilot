@@ -369,7 +369,8 @@ def named():
     with patch.object(files, "open", return_value=Outcome("unsure", "No window appeared.")):
         check("an unconfirmed open isn't done", not files.serve(pick("open the other one"), None).done)
     check("an unconfirmed open can't take over focus", pick("reopen the build notes").get("n") == 2)
-    for text in ("Open the Atlas Grid file and push it", "Find the Atlas Grid file", "Open the file in that folder", "Open the last file"):
+    for text in ("Open the Atlas Grid file and push it", "Find the Atlas Grid file", "Open the file in that folder", "Open the last file",
+                 "Open the file where the timeout constant is defined", "Open the last one I recorded so I can review the file", "Open the rig file"):
         check("not a named open: " + text, not files.named_request(text))
     files.found = []
     matches = []
