@@ -556,9 +556,8 @@ class Before:
     def every(self):
         """What is of the project itself: what Git would keep, or all but the folders that tools fill."""
         got = deeds.git(self.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-        names = [n for n in got.split("\0") if n] if got is not None and "\ufffd" not in got else None
-        if names is None:
-            names = []
+        names = [n for n in got.split("\0") if n] if got is not None and "\ufffd" not in got else []
+        if not names:                           # no Git here, or his project lies in a folder that the Git around it leaves out
             for at, folders, files in os.walk(self.root):
                 folders[:] = [d for d in folders if d not in SKIP and not linked(os.path.join(at, d))]
                 names += [os.path.relpath(os.path.join(at, f), self.root).replace("\\", "/") for f in files]

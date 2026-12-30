@@ -88,7 +88,8 @@ def source(folder, item):
     until = time.monotonic() + 4
     def late():
         return time.monotonic() >= until
-    rows, complete = scan.listed(folder, late) or scan.walked(folder, late)
+    got = scan.listed(folder, late)
+    rows, complete = got if got and got[0] else scan.walked(folder, late)
     if not complete or late():
         raise pc.Trouble('I could not check all the source files. Open the smaller app folder')
     tag, text = item['tag'], ' '.join(item['text'].split())
