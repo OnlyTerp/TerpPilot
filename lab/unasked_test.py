@@ -156,8 +156,34 @@ send it at nine|no, page ten|make a second one for ten minutes|how about ten?|th
 ABROAD = dict(es=("no, diez minutos", "mejor diez"), de=("nein, zehn Minuten", "doch lieber zehn"), fr=("non, dix minutes", "plutôt dix"), pt=("não, dez minutos", "melhor dez"), it=("no, dieci minuti", "meglio dieci"))
 
 
+def real(pairs, reply):
+    """What was said before, in the form in which the app hands it on: its own last answer does not stand among the lines."""
+    s = app.Session.__new__(app.Session); s.job = None
+    s.last_reply = app.last_reply(Fake(host=Fake(addons={}), hush=False, terppilot=None), dict(status="done", say=reply, steps=[dict(do="timer")]), app.privacy.names.all())
+    talk = s.planner_talk(pairs)
+    assert s.last_reply and talk.reply and not any(reply in x for x in talk)
+    return talk
+
+
+# What speech recognition makes of "no wait, ten minutes" as well
+HEARD = "no wait, ten minutes|No way! 10 minutes.|No wait 10 minutes|10 minutes.|Ten. Ten minutes.|Ten minutes.|10.|make it ten|cancel that|never mind".split("|")
+NOT_HEARD = "mute the pc|open notepad|no way!|ten people are coming|10 minutes of music|and ten minutes|wait 10 minutes".split("|")
+
+
+def in_the_app():
+    first, answer = ("user", "Set a timer for five minutes."), "Okay, 5 minutes."
+    for how in ("as the voice wrote it down", "its answer is nowhere else", "without this request", "this request twice"):
+        for said in HEARD + NOT_HEARD:
+            now = [("user", said)] * (0 if how == "without this request" else 2 if how == "this request twice" else 1)
+            rig, ran = request(said, [DROP], real([first, *[("assistant", answer)] * (how != "its answer is nowhere else"), *now], answer))
+            check(f"{said!r} right after a timer was set, {how}: {'its question' if said in HEARD else 'left'}", len(rig.asked) == len(rig.lost) == (said in HEARD), (rig.asked, rig.lost, rig.reply.get("say")))
+    for said in HEARD:
+        check(f"{said!r} after something else leaves it", not request(said, [DROP], real([("user", "Open the shop."), ("assistant", "It is open."), ("user", said)], "It is open."))[0].lost)
+
+
 def corrections():
     import tongue
+    in_the_app()
     was = ("user: set a jump test timer for five minutes", "assistant: Five minutes for the jump test.")
     alarm = ("user: wake me at seven", "assistant: I will wake you at seven, with an alarm.")
     for talk, step in (was, DROP), (alarm, dict(do="timer", cancel="Alarm")):
