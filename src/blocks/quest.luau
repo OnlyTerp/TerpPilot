@@ -23,6 +23,11 @@ local Players = game:GetService("Players")
 --use happened
 local HAS = NAME .. "Has"                           -- how far each player is
 local over = {}
+--if counts
+--if again
+local from = {}                                     -- what he had when this round began
+--end
+--end
 local function check(player, n)
     if over[player] then return end
     player:SetAttribute(HAS, math.min(n, TARGET))
@@ -33,13 +38,24 @@ local function check(player, n)
         task.wait(1.5)
         over[player] = nil
         player:SetAttribute(HAS, 0)
+        --if counts
+        from[player] = player:GetAttribute(COUNTS) or 0
+        --end
         --end
     end
 end
 local function join(player)
     player:SetAttribute(HAS, 0)
     --if counts
+    --if again
+    local function look()
+        local has = player:GetAttribute(COUNTS) or 0
+        from[player] = math.min(from[player] or 0, has)
+        check(player, has - from[player])
+    end
+    --else
     local function look() check(player, player:GetAttribute(COUNTS) or 0) end
+    --end
     player:GetAttributeChangedSignal(COUNTS):Connect(look)
     look()
     --end

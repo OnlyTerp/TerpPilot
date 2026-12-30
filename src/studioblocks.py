@@ -474,6 +474,8 @@ def mended(plan):
         other = at and next((x for x in uses if x is not u and x.name.casefold() == at[1].casefold()), None)
         if u.at and (not other or "look" not in other.block.has or "look" not in u.block.has and u.kind != "sounds"):
             uses[i] = u = replace(u, at="")
+        if other and other.kind == "teleporter" and other["to"].casefold() == u.name.casefold():
+            uses[i] = u = replace(u, at="")         # the goal of a portal is somewhere else
         if u.kind == "teleporter" and u["to"] != "none":
             goal = next((x.name for x in uses if x is not u and x.name.casefold() == u["to"].casefold() and "look" in x.block.has), "none")
             put(i, to=goal)
@@ -481,6 +483,8 @@ def mended(plan):
             put(i, text=u.quote or u.name)
         if u.kind == "pickup" and u["bounces"] and not u["back"]:
             put(i, back=5)
+        if u.kind == "boost" and u["style"] == "hidden" and any(b == u.name for _, _, b, _ in links) and not re.search(r"(?i)invisible|hidden|unseen|zone|area|field", plan.text):
+            put(i, style="none")
         if u.kind == "boost" and u["to"] == {"speed": 16, "jump": 7.2}.get(u["what"]) or u.kind == "boost" and u["what"] == "jump" and "to" not in u.given:
             put(i, to=32 if u["what"] == "speed" else 20)
         if u.kind == "button" and u["all"] and not (u["needs"] and u["gives"]):
@@ -618,6 +622,11 @@ def holes(plan):
     for c in w.COLORS:
         if re.search(rf"\b{c}\b", plan.text.casefold()) and c.replace("gray", "grey") not in said:
             wrong.append((c, "nothing has that colour"))
+    if plan.game:                               # what he gathers has to be good for something
+        used = {x for u in plan.uses for x in (u["needs"], u["counts"], u["coins"]) if x} | {u["shows"] for u in plan.uses if u.kind == "leaderboard"}
+        for u in plan.uses:
+            if u["gives"] and u.kind in ("pickup", "button") and u["gives"] not in used and u["gives"] not in [x[0] for x in wrong]:
+                wrong.append((u["gives"], f"{u['gives']} are good for nothing. The door, chest, shop, button or npc where he spends or brings them needs \"needs\": \"{u['gives']}\", or a quest counts them"))
     return wrong
 
 
@@ -808,7 +817,10 @@ def laid(plan, old=None):
                 walk(u)
                 continue
             if u.kind == "platforms":
-                x, z = ground.near(0, -24, wide, deep)
+                z = -(10 + deep / 2)                                    # its near end faces the start
+                x = next((x for i in range(75) for x in (2 * i, -2 * i) if ground.free(x, z, wide, deep)), None)
+                if x is None:
+                    x, z = ground.near(0, z, wide, deep)
                 y = 4.2 if u["kind"] in ("falls", "blinks") else .6
                 n, size = u["count"], u["width"]
                 spots = tuple((x, y, z + ((n - 1) / 2 - i) * size) for i in range(n))
@@ -858,7 +870,12 @@ def laid(plan, old=None):
                         u, x = replace(u, set=u.set | dict(width=max(3, size), long=size)), x + other["width"] / 2 + max(3, size) / 2 - 1.5
                     settle(u, x, z, y + .5)
                     continue
-                if way in ("on", "above"):
+                if other.kind == "checkpoint" and way in ("on", "after"):       # it would hide the pad, so it comes right behind it
+                    way = "behind"
+                elif way == "after" and plan.game and ground.free(ox, oz - od / 2 - deep / 2 - 1.6, wide, deep) and oz - od / 2 - deep > -110:
+                    way = "behind"
+                climbs = u.kind == "prop" and u["what"] == "ladder" and way in ("next to", "on", "above", "behind")
+                if way in ("on", "above") and not climbs:
                     y = footprint(other)[2] + (0 if way == "on" else 1.5)
                     if other.kind == "prop" and other["what"] in ("house", "cave", "path", "pond", "ring", "fence"):
                         y = .4
@@ -890,7 +907,7 @@ def laid(plan, old=None):
                     ground.take(ox, oz, *footprint(u)[:2])
                     continue
                 gap = 1.6
-                if u.kind == "prop" and u["what"] == "ladder" and way in ("next to", "on", "above", "behind"):
+                if climbs:
                     way, gap = "behind", 0
                 want = dict(behind=(ox, oz - od / 2 - deep / 2 - gap), before=(ox, oz + od / 2 + deep / 2 + gap)).get(way)
                 if want and ground.free(*want, wide, deep):
@@ -900,7 +917,7 @@ def laid(plan, old=None):
                     while not ground.free(x, z, wide, deep):
                         z += -2 if way == "behind" else 2
                         if abs(z) > 150:
-                            raise pc.Trouble("There is no room for all of that in one build.")
+                            x, z = ground.near(ox, oz, wide, deep, front=False)
                     settle(u, x, z)
                 else:
                     settle(u, *ground.near(ox, oz, wide, deep, front=False))
@@ -1740,7 +1757,7 @@ def quest(u, plan, way):
         first = next((moment(plan.use(a), e, plan) for a, e, b, _ in plan.links if b == n), None)
         return [[f"{n}.gone is yes", *first, f"{n}.there is yes", *way, f'{n}.text contains "{spoken(s["done"])}"']] if first else []
     if s["again"]:
-        out.append([*way, "wait 2.5", f"me.{n}Has is 0", *way, f"{u.home}.times is 2"])
+        out.append([*way, "wait 2.5", f"me.{n}Has is 0", *([f"set {s['counts']} to {s['target'] * 2}"] if s["counts"] else way), f"{u.home}.times is 2"])
     if s["counts"] and s["target"] > 1:
         out.append([f'{n}.text contains "{spoken(s["text"])}"', f"set {s['counts']} to {s['target'] - 1}", f'{n}.text contains "{s["target"] - 1}/{s["target"]}"', f"{u.home}.times < 1", *([f"{n}Fill.width rises"] if False else []), *way, f"{u.home}.times is 1"])
     if s["bar"]:
@@ -1935,7 +1952,7 @@ def places(u, plan):
         return x.name + str(1 + min(spots, key=lambda i: math.dist(x.spots[i][::2], (near.spots or (near.spot,))[0][::2]), default=0))
     a, b = one(u, other), one(other, u)
     (w1, d1, h1), (w2, d2, h2) = footprint(u), footprint(other)
-    reach = math.hypot(w1 + w2, d1 + d2) / 2 + 8 + (h1 + h2) / 2
+    reach = math.hypot(w1 + w2, d1 + d2) / 2 + (30 if way in ("behind", "before") else 8) + (h1 + h2) / 2       # behind something else that is there already
     if other.kind == "platforms" and other["count"] > 1 and other["space"]:
         return [[f"{a}.y > {other.name}1.y"]] if way in ("on", "above") else []
     if u.kind == "platforms" and way == "after":
@@ -2070,6 +2087,17 @@ class Walk:
                     return x
             return None
 
+        def stands(u):
+            """The platforms it stands on, whatever he hangs it onto."""
+            x, n = u, 0
+            while where(x) and where(x)[0] in ("on", "after", "above") and n < 40:
+                x, n = by.get(where(x)[1].casefold()), n + 1
+                if not x or x is u:
+                    return None
+                if x.kind == "platforms" and x.spots:
+                    return x
+            return None
+
         def begins(u):                          # nothing with jumps comes before it
             seen = [u]
             while (u := follows(u)) and u not in seen:
@@ -2090,14 +2118,14 @@ class Walk:
             for i in range(1, u["count"] + 1):
                 self.steps.append(f"cross {u.name}{i}")
                 for c in self.plan.uses:
-                    if c.kind == "checkpoint" and where(c) and where(c)[1].casefold() == u.name.casefold():
+                    if c.kind == "checkpoint" and stands(c) is u:
                         for k, spot in enumerate(c.spots, 1):
                             if math.dist(spot[::2], u.spots[i - 1][::2]) < 1:
                                 self.steps += [f"{c.name}{k}.color is {c['lit']}", *(["respawn", f"{c.name}{k}.distance < 9"] if k == 1 else [])]
                         self.did.append(c.name)
             self.did.append(u.name)
         for z in self.plan.uses:
-            if rows and z.kind == "zone" and where(z) and where(z)[1].casefold() in [r.name.casefold() for r in rows]:
+            if z.kind == "zone" and stands(z):
                 self.steps.append(f"{z.name}.times > 0")
                 if z["gives"]:
                     self.have[z["gives"]] = self.have.get(z["gives"], 0) + z["worth"]
@@ -2229,21 +2257,37 @@ PROOF = '''A Roblox maker said: "{wish}"
 This is what will be built. Every line really happens:
 {told}
 
-Is each of these fulfilled by a line, in the sense he means it? Other words for the same count.
+Is this fulfilled by a line, in the sense he means it? Other words for the same count. What a thing is called proves nothing: the line has to say that it happens.
 {asked}
-Answer one line for each, the number and the line that does it, or NO if none does:
-1. L2
-2. NO'''
+Answer nothing but one line for each number, with the line that does it and the words copied from it, or NO if none does. Like
+1. L2 "opens for 5 seconds"
+or
+1. NO'''
 
 
-def proven(ask, plan, quotes):
-    """Which of his words are there after all. Counts only with the line of the build that does it."""
+def proven(ask, plan, quotes, strict=False):
+    """Which of his words are there after all. Counts only with the words of the build that do it.
+    strict: the model has said itself that no block does it, so half of what he names has to be in that line too."""
     lines = told(replace(plan, code=())).splitlines()
     reply = ask(PROOF.format(wish=plan.text, told="\n".join(f"L{i} {x[2:]}" for i, x in enumerate(lines, 1)), asked="\n".join(f'{i}. "{q}"' for i, q in enumerate(quotes, 1))))
     found = set()
-    for m in re.finditer(r"(?m)^\W*(\d+)[.):]\s*\W*L(\d+)\b", reply):
-        if 0 < int(m[1]) <= len(quotes) and 0 < int(m[2]) <= len(lines):
-            found.add(quotes[int(m[1]) - 1])
+    seen = set()
+    for m in re.finditer(r"(?m)^\W*(\d+)[.):]\s*\W*(?:L(\d+)\b\W*[\"“](.+?)[\"”]?\s*$|(NO)\b)", reply):
+        i = int(m[1]) - 1
+        if not 0 <= i < len(quotes) or i in seen:
+            continue
+        seen.add(i)
+        if m[4] or not 0 < int(m[2]) <= len(lines):
+            continue
+        line = lines[int(m[2]) - 1]
+        for u in plan.uses:
+            line = re.sub(rf"\b{u.name}\b", "", line)
+        if sum(x in line.casefold() for x in w.words(m[3])) < max(1, len(w.words(m[3])) * .6):
+            continue
+        named = w.uncovered(quotes[i], ())
+        if strict and len(w.uncovered(quotes[i], (w.Demand(line, "", (), ()),))) > len(named) / 2:
+            continue
+        found.add(quotes[i])
     return found
 
 
@@ -2271,7 +2315,7 @@ def absent(plan):
     for rule, fits in THINGS:
         m = re.search(rf"(?i)\b({rule})\b(?! (?:{every})\b)", text)
         if m and not kinds & set(fits.split()) and not re.search(rf"\b(?:{rule})\b", built) and not any(re.search(rf"\b(?:{rule})\b", f"{q} {why}".casefold()) for q, why in plan.cannot):
-            out.append((m[1], f"no {m[1]} stands there. Make it too, so that the rest has its place"))
+            out.append((m[1], f"no {m[1]} stands there. Make it too, so that the rest has its place" + (": a prop house, and the other thing next to it" if m[1].casefold() in ("roof", "wall") else "")))
     return out
 
 
@@ -2312,7 +2356,7 @@ def planned(ask, text, outline="", game=False):
 
     def gaps(p):
         if p.uses and p.code:                   # models like to order code for what a block does already
-            there = proven(ask, p, [q for q, _ in p.code])
+            there = proven(ask, p, [q for q, _ in p.code], strict=True)
             p = replace(p, code=tuple(x for x in p.code if x[0] not in there))
         gone = compared(ask, p)
         return p, gone + [x for x in holes(p) + absent(p) if not any(x[0] in q for q, _ in gone)]

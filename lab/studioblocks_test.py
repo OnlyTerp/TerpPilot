@@ -162,8 +162,11 @@ class Words(unittest.TestCase):
         p = plan([B("door", "Gate", color="blue")], say="a blue door that sings on fridays")
         answers = ['PLAY it opens.\nMISSING "sings on fridays" | it only opens', "1. NO"]
         self.assertEqual(b.compared(lambda q: answers.pop(0), p), [("sings on fridays", "it only opens")])
-        answers = ['MISSING "a blue door" | none', "1. L1"]
-        self.assertEqual(b.proven(lambda q: "1. L9", p, ["a blue door"]), set())       # a line that is not there proves nothing
+        answers = ['MISSING "a blue door" | none', "1. L1 \"a blue door\""]
+        self.assertEqual(b.proven(lambda q: "1. L9 \"a blue door\"", p, ["a blue door"]), set())       # a line that is not there proves nothing
+        self.assertEqual(b.proven(lambda q: "1. L1 does not do that, so NO", p, ["a blue door"]), set())
+        self.assertEqual(b.proven(lambda q: '1. L1 "a preview of the door"', p, ["a preview when he hovers"]), set())
+        self.assertEqual(b.proven(lambda q: '1. L1 "a blue door"', p, ["show a preview of the door on hover"], strict=True), set())
         self.assertEqual(b.compared(lambda q: answers.pop(0), p), [])
         self.assertEqual([x for x, _ in b.holes(replace(p, text="a red door for 7 people"))], ["7", "red"])
         for text, there, gone in (("the shop door needs a sign", B("sign", "ShopSign"), ["door"]), ("a checkpoint after each obby section", B("checkpoint", "Post"), ["obby"]), ("a jump potion", B("boost", "JumpPotion", style="hidden"), ["potion"]), ("a trampoline that squishes", B("bouncer", "Tramp"), []), ("a lamp so players find the cave", B("prop", "Lantern", what="lamp"), [])):
