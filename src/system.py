@@ -3298,6 +3298,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         # A copy beside its original must leave the requested names of later files free.
         reserved = {os.path.normcase(str(folder / name)) for name in called} if how == "copy" and len(paths) > 1 else set()
         self.halt, new = False, {}
+        if how == "copy":
+            destination = folder.resolve()
         try:
             with self.noting(step, "moved", made) as did:
                 for i, p in enumerate(paths):
@@ -3310,6 +3312,20 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         finally:
             if new:
                 undo.made(self.host, list(new), "the copy" if len(new) == 1 else "the copies", was=new)
+        if how == "copy":
+            # Check the batch after the last transfer. Earlier copies may have
+            # disappeared and a receipt for another directory is not this job.
+            def arrived(source, target, receipt):
+                actual = Path(target)
+                if actual.parent != folder or not receipt:
+                    return False
+                if actual.name != os.path.basename(source) and Path(source).parent.resolve() != destination:
+                    return False                    # only copying beside the original needs a fresh name
+                return undo.file_state(target, lambda: self.halt, receipt) == receipt
+
+            if len(new) != len(paths) or folder.resolve() != destination or not all(
+                    arrived(src, dst, new[dst]) for src, dst in zip(paths, new)):
+                return Outcome("unsure", f"I couldn't see whether everything was copied to {folder}. Check there before trying again.")
 
     @contextlib.contextmanager
     def noting(self, step, what, made=(), plan=(), *, verify_moves=False, tidy_ids=None):

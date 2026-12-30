@@ -1376,6 +1376,36 @@ def copied_file(source, destination, copy, stopped):
             pass
 
 
+def file_state(p, stopped, expected=None):
+    """Compare copy receipts at delivery and again before undo. Never follow a replacement."""
+    # Files can change without a different size or date. Folder dates change even
+    # when another operation moves a file in and then back out.
+    inside, todo = {}, [p]
+    try:
+        while todo:
+            path = todo.pop()
+            s = os.lstat(path)
+            if stopped() or not s.st_ino or getattr(s, "st_file_attributes", 0) & 0x401400:
+                return None
+            identity = s.st_dev, s.st_ino
+            if expected is not None and expected.get(path, ())[:2] != identity:
+                return None
+            if stat.S_ISDIR(s.st_mode):
+                inside[path] = identity
+                todo.extend(os.path.join(path, x) for x in os.listdir(path))
+            elif stat.S_ISREG(s.st_mode):
+                digest = file_digest(path, stopped)
+                now = os.lstat(path)
+                if not os.path.samestat(s, now) or (s.st_size, s.st_mtime_ns) != (now.st_size, now.st_mtime_ns):
+                    return None
+                inside[path] = (*identity, s.st_size, s.st_mtime_ns, digest)
+            else:
+                return None
+    except OSError:                              # never claim an unreadable or incomplete tree
+        return None
+    return inside
+
+
 def made(host, path, what, *, was=None, batch=False):
     """New files. Taking that back means deleting them, so that asks."""
     paths = [str(p) for p in (path if isinstance(path, (list, tuple)) else [path])]
@@ -1384,39 +1414,12 @@ def made(host, path, what, *, was=None, batch=False):
     def stopped():
         return getattr(getattr(host, "terppilot", None), "halted", False)
 
-    def state(p, expected=None):
-        # A replacement can have the same size and date. Folders keep their identity
-        # when a later step moves a file in and back out, but their dates change.
-        inside, todo = {}, [p]
-        try:
-            while todo:
-                path = todo.pop()
-                s = os.lstat(path)
-                if stopped() or not s.st_ino or getattr(s, "st_file_attributes", 0) & 0x401400:
-                    return None
-                identity = s.st_dev, s.st_ino
-                if expected is not None and expected.get(path, ())[:2] != identity:
-                    return None                 # never read a new file or descend into a replacement
-                if stat.S_ISDIR(s.st_mode):
-                    inside[path] = identity
-                    todo.extend(os.path.join(path, x) for x in os.listdir(path))
-                elif stat.S_ISREG(s.st_mode):
-                    digest = file_digest(path, stopped)
-                    now = os.lstat(path)
-                    if not os.path.samestat(s, now) or (s.st_size, s.st_mtime_ns) != (now.st_size, now.st_mtime_ns):
-                        return None
-                    inside[path] = (*identity, s.st_size, s.st_mtime_ns, digest)
-                else:
-                    return None
-        except OSError:                          # never claim an unreadable or incomplete tree
-            return None
-        return inside
     if was is None:
-        was = {p: state(p) for p in paths}
+        was = {p: file_state(p, stopped) for p in paths}
     name, it = (base(paths[0]), "it") if len(paths) == 1 else (f"{len(paths)} files", "them")
 
     def unchanged(candidates):
-        mine = [p for p in candidates if was[p] is not None and state(p, was[p]) == was[p]]
+        mine = [p for p in candidates if was[p] is not None and file_state(p, stopped, was[p]) == was[p]]
         if stopped():
             from pilot import Halt
             raise Halt()

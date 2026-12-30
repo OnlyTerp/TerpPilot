@@ -168,6 +168,39 @@ class Proof(unittest.TestCase):
                     self.assertEqual(started, [str(path)])
                     self.assertEqual((result.status, raised), ("unsure", []))
 
+    def test_copy_batch_at_requested_destination(self):
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
+            root = Path(tmp)
+            source = [root / "one.txt", root / "two.txt"]
+            for path in source:
+                path.write_text(path.stem)
+            part = system.System.__new__(system.System)
+            part.found = list(map(str, source))
+            part.kept = {"done": []}
+            part.host = Fake(terppilot=Fake(past=undo.Past()), said="copy these two files to Documents")
+            part.files = system.Files.__new__(system.Files)
+            for trick in ("another folder", "only one", "same size", "removed", "ok"):
+                with self.subTest(trick=trick):
+                    folder = root / trick / "Documents"
+                    folder.mkdir(parents=True)
+                    part.files.places = {"documents": [folder]}
+                    def transfer(a, b, move, did, new, *, reserved):
+                        self.assertFalse(move)
+                        if trick == "only one" and a == str(source[1]):
+                            return
+                        if trick == "another folder":
+                            b = str(folder.parent / Path(b).name)
+                        def put(x, y, stop):
+                            Path(y).write_bytes(Path(x).read_bytes() if trick != "same size" else b"BAD")
+                        new[b] = {b: undo.copied_file(a, b, put, lambda: False)}
+                        if trick == "removed" and a == str(source[1]):
+                            (folder / source[0].name).unlink()
+                    part.carry = transfer
+                    result = end(part, part.do_file(dict(n=[1, 2], how="copy", to="documents"), None))
+                    self.assertEqual(result.status, "done" if trick == "ok" else "unsure")
+                    if trick == "ok":
+                        self.assertEqual([p.read_text() for p in sorted(folder.iterdir())], ["one", "two"])
+
     def test_wrong_reader_or_wrong_executable(self):
         with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
             path = Path(tmp, "project", "notes.txt")
