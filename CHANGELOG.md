@@ -70,6 +70,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
+- Writing into a file in VS Code no longer stops with a false alarm that something lies over it.
 - After your no to a step, nothing that depended on it is done either, and nothing is sent, published or deleted on top of a step that failed. Try this: "Commit my changes and push them", and then say no.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English; other languages follow.
 - "Run the tests and push" waits for the tests and pushes nothing when they fail. If you then say "push it anyway", the question names what failed. Try this in your project: "Run the tests and push."
