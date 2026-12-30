@@ -2296,12 +2296,13 @@ def a_routine_asks_before_it_replaces_a_long_text():
     long = "x" * 900; return fills(long, False) == ([long], []) and fills(long, True) == ([long], ["short"]) and fills("a few words", False) == ([], ["short"])
 def no_server_presses_in_his_game():       # a Stream Deck that is connected can press keys, and those reach whatever is in front. Looked up after his yes, because he may be back in his game by then
     import tempfile, gaming, pc, servers
+    folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); own = folder.name
     real, his, front, out = gaming.u, gaming.games, [2], []; gaming.u = Fake(GetForegroundWindow=lambda: front[0]); gaming.games = Fake(at=lambda h: "quest.exe" if h == 1 else "")
     def went(server, name, about, args=None, at=(1, 1), guard=True):
         """at: what is in front when it begins, and after his yes."""
         front[0], gaming.wants["games"], got, noted = at[0], guard, [], []; tool = dict(name=name, description=about, inputSchema=dict(properties={n: {} for n in args or {}}))
-        host = Fake(data=Path(tempfile.gettempdir()), said=" ".join(map(str, (args or {}).values())), log=lambda *a, **k: None, terppilot=Fake(card=None), approve=lambda *a: front.__setitem__(0, at[1]) or True)
-        run = Fake(stale=False, tools={name: tool}, ask=lambda *a: got.append(a) or dict(content=[dict(type="text", text="ok")])); s, was, servers.undo = servers.Servers(host), servers.undo, Fake(note=lambda *a: noted.append(a))
+        host = Fake(data=Path(tempfile.mkdtemp(dir=own)), said=" ".join(map(str, (args or {}).values())), log=lambda *a, **k: None, terppilot=Fake(card=None, check=lambda: None), approve=lambda *a: front.__setitem__(0, at[1]) or True)
+        run = Fake(stale=False, tools={name: tool}, ask=lambda *a: got.append(a) or dict(content=[dict(type="text", text='{"message": {"id": "m-4711", "status": "sent"}}' if servers.delivery(name, args or {}) else "ok")])); s, was, servers.undo = servers.Servers(host), servers.undo, Fake(note=lambda *a: noted.append(a))
         try: s.call(Fake(name=server, own=set(servers.toolrisk.parts(server)), run=run), run, tool, args or {}, None, lambda: None)
         except pc.Trouble as e: return "refused" if "a game is in front" in str(e) and not got and not noted and not s.done else str(e)
         finally: servers.undo = was
@@ -2317,7 +2318,7 @@ def no_server_presses_in_his_game():       # a Stream Deck that is connected can
     try:
         out += [(x[:2], r) for x in no if (r := went(*x)) != "refused"] + [(x[:2], r) for x in yes if (r := went(*x)) != "went"]
         out += [(at, r) for at, guard, want in (((2, 1), True, "refused"), ((1, 2), True, "went"), ((2, 2), True, "went"), ((1, 1), False, "went")) if (r := went(deck, *press, at=at, guard=guard)) != want]
-    finally: gaming.u, gaming.games, gaming.wants["games"] = real, his, True
+    finally: gaming.u, gaming.games, gaming.wants["games"] = real, his, True; folder.cleanup()
     return not out or print("   ", out)
 
 
@@ -3041,6 +3042,84 @@ def project_approval_does_not_run_code():
     finally:
         case.doCleanups()
 
+def reproducing_an_error_is_not_permission_to_edit():
+    from bugmate_test import Repair
+    case = Repair('test_one_approval_is_not_a_second_approval')
+    try:
+        case.setUp()
+        case.test_one_approval_is_not_a_second_approval()
+        return True
+    finally:
+        case.doCleanups()
+
+def project_feedback_stops_with_his_voice():
+    from unittest.mock import patch
+    from project_start_test import Projects, projectcheck
+    case = Projects('test_no_send_on_decline_stop_or_target_change')
+    try:
+        case.setUp()
+        s = fresh()
+        case.h.s = s
+        s.host.addons = case.h.addons
+        reply = case.build()
+        # Stop after the check but before the adapter takes the feedback.
+        handoff = case.writer.send
+        entered, release, done = threading.Event(), threading.Event(), threading.Event()
+        def send(*args, **kw):
+            entered.set()
+            release.wait(3)
+            return handoff(*args, **kw)
+        def finish(mine):
+            try:
+                case.a.projects.finish(mine)
+            finally:
+                done.set()
+        with (patch.object(projectcheck, 'inspect', return_value=projectcheck.Result(fault='a script failed')),
+              patch.object(case.writer, 'send', side_effect=send)):
+            turn = case.a.book(reply['conv'], reply['receipt']['text'], True)
+            case.a.wait_for(reply['conv'], 'answer', finish, receipt=reply['receipt'], team=None, owed=None, turn=turn)
+            if not entered.wait(3):
+                return False
+            hear(s, 'Stop!')
+            hand(s, 'Stop!')
+            release.set()
+            return done.wait(2) and s.epoch > 1 and len(case.writer.sent) == 1 and not case.a.projects.pending
+    finally:
+        case.doCleanups()
+
+def voice_stop_during_project_check():
+    from unittest.mock import patch
+    from project_start_test import Projects, projectcheck
+    case = Projects('test_no_send_on_decline_stop_or_target_change')
+    try:
+        case.setUp()
+        s = fresh()
+        case.h.s = s
+        s.host.addons = case.h.addons
+        reply = case.build()
+        entered, done = threading.Event(), threading.Event()
+        def inspect(preview, wish, stopped):
+            entered.set()
+            end = time.monotonic() + 3
+            while not stopped() and time.monotonic() < end:
+                time.sleep(.01)
+            return projectcheck.Result(fault='a script failed')
+        def finish(mine):
+            try:
+                case.a.projects.finish(mine)
+            finally:
+                done.set()
+        with patch.object(projectcheck, 'inspect', side_effect=inspect):
+            turn = case.a.book(reply['conv'], reply['receipt']['text'], True)
+            case.a.wait_for(reply['conv'], 'answer', finish, receipt=reply['receipt'], team=None, owed=None, turn=turn)
+            if not entered.wait(3):
+                return False
+            hear(s, 'Stop!')
+            hand(s, 'Stop!')
+            return done.wait(2) and s.epoch > 1 and len(case.writer.sent) == 1 and not case.h.spoken
+    finally:
+        case.doCleanups()
+
 def repository_changes_need_his_request():
     from guards_test import Page, act_decision, decision
     def sample(label, goal="Read the review", **more):
@@ -3199,6 +3278,8 @@ def calendar_changes_need_their_own_yes():
 TESTS += (calendar_changes_need_their_own_yes,)
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
 TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
+TESTS += (reproducing_an_error_is_not_permission_to_edit,)
 
 def editor_helper_needs_a_yes():
     import engine, pc, tempfile
