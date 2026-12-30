@@ -160,7 +160,8 @@ internal object Asks {
             what does (?:pressing|tapping|clicking|hitting|accepting|choosing|selecting) .+ (?:do|mean|change|cost)|
             (?:is|would|will) it (?:be )?(?:safe|dangerous|risky|smart|wise) (?:if i|to) $ENGLISH_PRESS|
             (?:should|must|do) (?:i|we) (?:have to |need to |really )?(?:press|tap|click|hit|accept|agree|confirm|allow|sign|submit|select|choose)""",
-        thing = """(?:this|that|these|those) [a-z]+|(?:don't|dont|do not|without|never)
+        thing = """(?:this|that|these|those) [a-z]+|(?:don't|dont|do not|never) (?:answer|call(?: (?:him|her|them|it))? back)|
+            without (?:answering|calling(?: (?:him|her|them|it))? back)|(?:don't|dont|do not|without|never)
             (?: press| touch| tapp?| click| open| send| do| change?| answer| scroll| move?)(?:ing)? (?:on )?(?:anything|it|this|that|a thing)""",
         order = """^(?:how|what) about|^how come you|^why (?:not|(?:don't|aren't|haven't|won't|can't|didn't) (?:you|we))|^what if (?:you|we)|^how would you like|
             ^if (?:you|we|i|so|not|possible)|^if [a-z' ]*(?:changes|comes|arrives|rings|stops|drops|goes|gets|replies|answers|calls|writes|moves|appears|happens)|

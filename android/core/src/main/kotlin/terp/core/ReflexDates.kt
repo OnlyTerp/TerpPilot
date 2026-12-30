@@ -7,6 +7,7 @@ import java.time.Year
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.IsoFields
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /** Leave leap day alone without a year. Do not silently roll a bad date into the next month. */
@@ -15,7 +16,7 @@ internal object ReflexDates {
     private val month = months.keys.joinToString("|")
     private val day = """\d{1,2}(?:st|nd|rd|th)?|(?:twenty|thirty)(?:[- ](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|one|two|three|four|five|six|seven|eight|nine))?|thirtieth"""
     private val yearPart = """(?:, ?| (?:of |in )?)(\d{4})"""
-    private val date = Regex("""\b(?:(?<!\d[:./-])($day) (?:of )?($month)|($month) (?:the )?($day)(?![:./-]\d))(?:$yearPart)?\b""")
+    private val date = Regex("""\b(?:(?<!\d[:./-])(?<!\p{Sc} ?)($day) (?:of )?($month)|($month) (?:the )?($day)(?![:./-]\d))(?:$yearPart)?\b""")
     private val iso = Regex("""\b(\d{4})-(\d\d)-(\d\d)\b""")
     private val suffix = Regex("""(?<=\d)(?:st|nd|rd|th)$""")
     private val numericDay = Regex("""\d{1,2}(?:st|nd|rd|th)?""")
@@ -38,7 +39,8 @@ internal object ReflexDates {
         "sixteenth seventeenth eighteenth nineteenth twentieth").split(' ')
     private val named = Regex("""(?:the )?(?:(.+?) (?:of )?($month)|($month) (?:the )?(.+?))(?:$yearPart)?""")
     private val holiday = Regex("""(easter(?: sunday)?|christmas(?: day)?|new year's day)(?:$yearPart)?""")
-    private val weekday = Regex("what (?:day(?: of the week)?|weekday) (?:is (.+)|does (.+) fall on)")
+    private const val DAY = "(?:day(?: of the week)?|weekday)"
+    private val weekday = Regex("what $DAY (?:is (.+)|does (.+) fall on)")
     private val countdown = Regex("(?:how many )?days (?:until|till|to) (.+)")
     private val length = Regex("""(?:how many )?days (?:are (?:there )?)?in (?:($month) )?(\d{4}|this year|this month)""")
     private val week = Regex(
@@ -46,9 +48,9 @@ internal object ReflexDates {
             "|what(?:'s| is) the (?:current week|(?:current )?(?:iso week(?: number)?|week(?: number)? of the year|week number))(?: today| (?:right )?now)?" +
             "|what(?:'s| is) today's (?:iso week(?: number)?|week number)"
     )
-    private val current = Regex("what(?:'s| is) (?:the date(?: today)?|today's date)|what (?:date|day) is (?:it(?: today)?|today)")
-    private val tomorrow = Regex("what(?:'s| is) (?:the date tomorrow|tomorrow's date)|what (?:date|day) (?:is (?:it )?tomorrow|will it be tomorrow)")
-    private val yesterday = Regex("what was (?:the date yesterday|yesterday's date)|what (?:date|day) was (?:it )?yesterday")
+    private val current = Regex("what(?:'s| is) (?:the date(?: today)?|today's date)|what (?:date|$DAY) is (?:it(?: today)?|today)")
+    private val tomorrow = Regex("what(?:'s| is) (?:the date tomorrow|tomorrow's date)|what (?:date|$DAY) (?:is (?:it )?tomorrow|will it be tomorrow)")
+    private val yesterday = Regex("what was (?:the date yesterday|yesterday's date)|what (?:date|$DAY) was (?:it )?yesterday")
     private val format = DateTimeFormatter.ofPattern("EEEE, d MMMM uuuu", Locale.ENGLISH)
 
     fun read(s: String, today: LocalDate = LocalDate.now()): String? {
@@ -77,6 +79,9 @@ internal object ReflexDates {
                     else -> LocalDate.of(y, 1, 1)
                 }
             }
+        } else if (target == "the last day of this month" || target == "the last day of next month") {
+            val month = if (target.endsWith("next month")) today.plusMonths(1) else today
+            month.with(TemporalAdjusters.lastDayOfMonth())
         } else if (iso.matches(target)) {
             if (impossible(target)) return null
             LocalDate.parse(target).takeIf { it.year >= 1583 }
@@ -117,10 +122,13 @@ internal object ReflexDates {
 
     private val clock = Regex("""\b\d{1,2}:\d{2}(?::\d{2})?\b""")
 
+    // In "Flight 45 may be delayed", the number belongs to the flight.
+    private val modalMay = Regex("""\b(?:flight|bus|train|route|gate|platform) (?:$day) may (?=(?:be|have|not (?:be|have|open|close|leave|arrive))\b)""")
+
     fun impossible(text: String): Boolean {
         fun invalid(day: Int, month: Month, year: String) =
             day !in 1..month.length(year.isEmpty() || Year.isLeap(year.toLong()))
-        for (match in date.findAll(clock.replace(text, "#"))) {
+        for (match in date.findAll(modalMay.replace(clock.replace(text, "#"), "#"))) {
             val (d, m, otherMonth, otherDay, year) = match.destructured
             if (invalid(number(d + otherDay), months.getValue(m + otherMonth), year)) return true
         }

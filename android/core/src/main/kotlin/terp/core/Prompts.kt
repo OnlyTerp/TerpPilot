@@ -41,7 +41,9 @@ object Prompts {
         {"do":"go","url":"https://example.org"}
         {"do":"navigate","to":"Central Station","how":"walk"} also drive, bike, transit.
         {"do":"event","title":"Dentist","start":"2026-12-30T15:00","end":"2026-12-30T16:00","place":"..."} opens a form.
-        {"do":"message","to":"name or number","text":"..."} drafts only. To send, look and use Send. Never claim sent on a draft.
+        {"do":"message","to":"phone number","text":"..."} drafts only, with a number the user supplied.
+        For a name, open Messages and look. Find the conversation by name or search for it. Ask if ambiguous. Never guess a number.
+        Check the recipient before typing. Only use Send if requested. Never claim sent on a draft.
         {"do":"dial","number":"..."} opens the dialler only.
         {"do":"settings","page":"wifi"} also bluetooth, battery, display, sound, apps, location, accessibility, notifications, storage,
         about phone, date and time, language, keyboard, privacy, network, data usage, accounts or "" for all.

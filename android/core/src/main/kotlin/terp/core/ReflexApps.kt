@@ -9,6 +9,7 @@ object ReflexApps {
     private const val PLAYER = "(?:on|using|in|through|via|with|from)"
     private const val INSIDE = "(?:inside|within)"
     private val play = pattern("play (.+?)(?: +(?:$PLAYER|$INSIDE) +(spotify|you ?tube music|apple music|the music app))?")
+    private val youtube = pattern("(?:the )?you ?tube(?: app)?")
     private val unknownPlayer = pattern("play (.+?) $PLAYER ([\\p{L}0-9'-]+(?: [\\p{L}0-9'-]+){0,3})")
     private val notMusic = pattern("""\b(?:$PLAYER|games?|chess|cards|videos?|voicemail|messages?|recordings?|next|previous|again|later|tomorrow|tonight|some|for|at|to|store|queue|louder|quieter|volume|pause|stop|back|button|alarm|timer)\b""")
     private val qualifier = pattern("""\b(?:using|with|on|by|from|tomorrow|later|next|via|at|in)\b""")
@@ -17,6 +18,7 @@ object ReflexApps {
     // A step for directions only carries a place and one way to travel.
     private val travelOption = pattern("""\S (?:riding|taking) (?:(?:a|the|my) )?(?:bike|bicycle)\b|\S taking (?:(?:a|the) )?(?:public transport(?:ation)?|bus|train|subway|metro|tram|ferry)\b""")
     private const val TRAVEL = "(?:walking|cycling|biking|driving|transit)"
+    private val modeDirections = pattern("""^$TRAVEL directions\b""")
     private val routeLimit = pattern(
         """\S (?:inside|within|avoid|avoiding|through|past|leaving|departing|arriving|every|fastest|quickest|shortest|scenic)\b|""" +
             """\b(?:$TRAVEL|now|today|tonight)$|\b(?:$TRAVEL|bike|bicycle|cycle|walk|drive) (?:route|mode|directions)$"""
@@ -33,7 +35,7 @@ object ReflexApps {
         else -> "drive"
     }
 
-    private val route = pattern("$MAP_PREFIX(?:(?:get |give me |show me )?(?:(walking|driving|cycling|transit) )?directions|navigate|drive|(walk|bike|cycle)) to (.+?)(?:$MAP_SUFFIX)?")
+    private val route = pattern("$MAP_PREFIX(?:(?:get(?: me)? |give me |show me )?(?:(walking|driving|cycling|transit) )?directions|navigate(?: me)?|drive|(walk|bike|cycle)) to (.+?)(?:$MAP_SUFFIX)?")
     // "Cycle to" can mean switching controls. Keep quoted names and explicit Maps requests literal.
     private val cycleControl = pattern(
         """(?:.+ )?(?:settings?|timers?|alarms?|alarm ?clocks?|stop ?watch|modes?|themes?|tabs?|apps?|brightness|volume|""" +
@@ -53,6 +55,7 @@ object ReflexApps {
     private const val ADDRESS = """[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,24}"""
     private const val BODY = "(?:body|text|message|saying)"
     private val anotherBody = pattern("""(?:^| )$BODY \S""")
+    private val extraRecipient = pattern("""(?:^|\s)(?:bcc|cc|to)(?:\s*:\s*|\s+)(?:[^<>@]*<)?$ADDRESS\b""")
     private val email = pattern(
         "(?:(?:draft|compose|write) (?:an? )?)?e-?mail (?:to )?($ADDRESS),? (?:with )?(?:the )?subject ($QUOTE|.+?)(,? (?:and )?)$BODY ($QUOTE|.+)"
     )
@@ -71,6 +74,8 @@ object ReflexApps {
         // A rejected title on a supported player is not an unknown music app.
         if (play.matchEntire(text)?.groupValues?.get(2)?.isNotEmpty() == true) return false
         val (title, name) = unknownPlayer.matchEntire(text)?.destructured ?: return false
+        // Leave video requests for the planner. YouTube Music has its own player above.
+        if (youtube.matches(name)) return false
         return words(title) != null && words(name) != null && !notMusic.containsMatchIn(title)
     }
 
@@ -109,13 +114,16 @@ object ReflexApps {
             val (mode, verb, raw) = it.destructured
             val name = destination(raw) ?: return null
             if (name == raw) {
-                if (mapText.equals("cycle to $raw", ignoreCase = true) &&
+                if ((mapText.equals("cycle to $raw", ignoreCase = true) ||
+                        mapText.equals("navigate me to $raw", ignoreCase = true)) &&
                     (cycleControl.matches(raw) || ReflexTimes.timeOrDuration(raw.lowercase()))) return null
                 if (routeLimit.containsMatchIn(raw) || travelOption.containsMatchIn(raw)) return null
                 // Keep explicit map searches for destinations like "the museum in Paris".
                 // A qualifier cannot be safely interpreted as a navigation option.
                 if (qualifier.containsMatchIn(raw)) {
-                    if (place.matches(text)) return@let
+                    // A place search cannot preserve an explicit travel mode, origin or departure time.
+                    if (mode.isBlank() && place.matches(text) &&
+                        qualifier.findAll(raw).all { it.value.equals("in", ignoreCase = true) }) return@let
                     return null
                 }
             }
@@ -123,6 +131,7 @@ object ReflexApps {
             return Step("do" to "navigate", "to" to name, "how" to how)
         }
         place.matchEntire(mapText)?.let {
+            if (modeDirections.containsMatchIn(it.groupValues[1])) return null
             val query = destination(it.groupValues[1]) ?: return null
             return Step("do" to "go", "url" to (ReflexPlaces.search("search Maps for \"$query\"") ?: return null))
         }
@@ -146,6 +155,9 @@ object ReflexApps {
         email.matchEntire(text)?.let {
             val (address, subject, separator, body) = it.destructured
             if (".@" in address) return null
+            // The local draft has only one recipient. Keep any others out of the message.
+            if (!quoted.matches(subject) && extraRecipient.containsMatchIn(subject)) return null
+            if (!quoted.matches(body) && extraRecipient.containsMatchIn(body)) return null
             // "Report body language body Hello" has two possible splits. A comma, "and" or quotes fixes the boundary.
             if (separator == " " && !quoted.matches(subject) && !quoted.matches(body) && anotherBody.containsMatchIn(body)) return null
             return app("email", "to" to address, "subject" to (words(subject) ?: return null), "text" to (words(body) ?: return null))

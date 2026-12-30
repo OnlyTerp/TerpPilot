@@ -93,7 +93,9 @@ internal suspend fun <T> call(
                         val detail = String(part, 0, size)
                         throw if (plan) planProblem(code, detail) else problem(code, detail, body == null)
                     }
-                    return@runCatching Limited(connection.inputStream).bufferedReader().use { read(it, ::check) }
+                    val input = Limited(connection.inputStream)
+                    val reader = if (body == null) input.bufferedReader() else EventReader(input)
+                    return@runCatching reader.use { read(it, ::check) }
                 } finally {
                     active.set(null)
                     connection.disconnect()
@@ -116,6 +118,18 @@ internal suspend fun <T> call(
 }
 
 internal val webPage = Line(Line.Key.BRAIN_WEB_PAGE)
+
+// An event stream may start with one UTF-8 byte order mark before its first field.
+private class EventReader(input: InputStream) : BufferedReader(input.reader()) {
+    private var first = true
+
+    override fun readLine(): String? {
+        val line = super.readLine() ?: return null
+        if (!first) return line
+        first = false
+        return line.removePrefix("\uFEFF")
+    }
+}
 
 // Bound both a model list and an endless or unterminated line from a server.
 private class Limited(input: InputStream) : FilterInputStream(input) {

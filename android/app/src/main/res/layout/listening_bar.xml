@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/listening_bar" android:orientation="horizontal" android:gravity="center_vertical"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/bar" android:padding="8dp">
+    <ImageButton android:id="@+id/cancel" android:layout_width="48dp" android:layout_height="48dp"
+        android:background="@drawable/bar_button" android:backgroundTint="#30362D"
+        android:contentDescription="@string/cancel" android:src="@drawable/cancel" />
+    <LinearLayout android:id="@+id/words" android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical"
+        android:orientation="vertical" android:paddingHorizontal="10dp" android:focusable="true"
+        android:background="?android:attr/selectableItemBackground">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/sample_label" android:textColor="#C4FF50"
+            android:textSize="15sp" android:textStyle="bold"/>
+        <TextView android:id="@+id/transcript" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textDirection="firstStrong" android:textColor="#F5F7F1" android:textSize="16sp"/>
+    </LinearLayout>
+    <ImageButton android:id="@+id/done" android:layout_width="48dp" android:layout_height="48dp"
+        android:background="@drawable/bar_button" android:backgroundTint="#C4FF50"
+        android:contentDescription="@string/done" android:src="@drawable/done" />
+</LinearLayout>

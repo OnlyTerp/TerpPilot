@@ -1,4 +1,13 @@
 <resources>
     <string name="app_name">TerpPilot Preview</string>
     <string name="preview">This build only shows this screen. It cannot listen, read other apps or connect to the internet.</string>
+    <string name="sample_label">Sample request</string>
+    <string name="sample_words">Play my morning playlist on the speaker in the kitchen</string>
+    <string name="expand_example">Tap the words to see the full request.</string>
+    <string name="collapse_example">Tap the words to show one line.</string>
+    <string name="cancel">Cancel</string>
+    <string name="done">Done</string>
+    <string name="cancelled">Example cancelled.</string>
+    <string name="finished">Example complete. Nothing was played.</string>
+    <string name="again">Try again</string>
 </resources>
