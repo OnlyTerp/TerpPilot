@@ -7,6 +7,7 @@ import java.time.Year
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.IsoFields
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /** Leave leap day alone without a year. Do not silently roll a bad date into the next month. */
@@ -78,6 +79,9 @@ internal object ReflexDates {
                     else -> LocalDate.of(y, 1, 1)
                 }
             }
+        } else if (target == "the last day of this month" || target == "the last day of next month") {
+            val month = if (target.endsWith("next month")) today.plusMonths(1) else today
+            month.with(TemporalAdjusters.lastDayOfMonth())
         } else if (iso.matches(target)) {
             if (impossible(target)) return null
             LocalDate.parse(target).takeIf { it.year >= 1583 }
