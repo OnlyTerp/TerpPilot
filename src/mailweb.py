@@ -569,6 +569,8 @@ class Mailweb:
         kind, e = want
         opened = self.outcome.replace("I opened it: ", "I only opened ").rstrip(".") + "." if any(s.get("do") == "mail" and s.get("act") == "find" for s in steps) and self.outcome.startswith("I opened it: ") else ""
         if kind == "mail":
+            if re.search(r"(?i)^(?:please |ok(?:ay)?,? |yes,? |now )*send (?:it|that|this|them|the (?:e-?mail|mail|draft|reply|answer))\b", goal.strip()) and deeds and all(s.get("do") == "mail" for s in deeds) and not any(s.get("act") == "send" or s.get("send") for s in deeds):
+                return "It is written and not sent."
             return "" if deeds or not any(s.get("do") == "mail" for s in steps) else f"That is not done yet. {opened}".strip()
         web = window is not None and hasattr(window, "tap")
         ours = self.app.of(window) if window is not None else None
