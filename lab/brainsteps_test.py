@@ -29,6 +29,7 @@ HOST, LOST = clash.program()
 NEW = clash.fresh(HOST)
 # Why the brain has no step of these. A new part does not belong here because nobody wrote its description yet.
 WITHOUT = dict(
+    filework="told in ways(), for a job of several parts", exactfile="told in around(), when his words are about a new file",
     handover="its window comes up by itself, for what only he can do", styles="told in around(), once he saved a text", office="told in around(), while a document is open",
     count="told in around(), when he counts", gdocs="told in seen(), on such a page", memory="its steps stand in the rules for every request", gaming="only his own words change what counts as a game",
     pointat="only his words and his mouse say what is meant", react="told in around(), when his words are about a moment", renew="what a model wants never replaces the program",

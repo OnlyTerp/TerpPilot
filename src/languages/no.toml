@@ -235,6 +235,7 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "leave the call" = ["forlat (samtalen|møtet)"]
 
 [no.says]
+"I can't take this back." = "Dette kan jeg ikke ta tilbake."
 "Should I save it under another name?" = "Skal jeg lagre det under et annet navn?"
 "Which name should I use?" = "Hvilket navn skal jeg bruke?"
 "Where should I save it instead?" = "Hvor skal jeg lagre det i stedet?"
@@ -693,6 +694,27 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Discard unsaved changes and restore the version on disk" = "Forkast endringer som ikke er lagret, og hent versjonen på disken"
+"Create {} beside {}" = "Lag {} ved siden av {}"
+"Compare editor and exported startup in a temporary copy: {} for {}" = "Sammenlign start i editoren og etter eksport i en midlertidig kopi: {} for {}"
+"Export and start the game once: {} for {}" = "Eksporter og start spillet én gang: {} for {}"
+"Remember the fields I fill on this PC for next time" = "Husk feltene jeg fyller ut på denne PC-en til neste gang"
+"Play and replay your own offline game in {}" = "Spill og gjenta ditt eget frakoblede spill i {}"
+"Reproduce the playtest error with a script check" = "Gjenskap feilen fra spilltesten med en skriptsjekk"
+"Check the changed script with Godot" = "Sjekk det endrede skriptet med Godot"
+"Switch to {}, muting your microphone until you come back" = "Bytt til {}, og demp mikrofonen din til du er tilbake"
+"Return to {} when you come back" = "Gå tilbake til {} når du er tilbake"
+"Change {} in OBS (text changes in every scene)" = "Endre {} i OBS (teksten endres i alle scener)"
+"Change and fit {} in OBS (text changes in every scene)" = "Endre og tilpass {} i OBS (teksten endres i alle scener)"
+"Upload to YouTube Studio as drafts only, channel {}" = "Last opp til YouTube Studio bare som utkast, kanal {}"
+"Quiet Windows notifications while you get ready to stream" = "Demp Windows-varsler mens du gjør deg klar til å strømme"
+"Change Studio Settings and press {}" = "Endre Studio-innstillingene, og trykk på {}"
+"Upload to {} and save a private draft only. No publishing or price change. Checked keys, .env, private paths and test files" = "Last opp til {}, og lagre bare et privat utkast. Ingen publisering eller prisendring. Sjekket: nøkler, .env, private stier og testfiler"
+"Make another copy as {}" = "Lag en kopi til som {}"
+"Unpack {} in {}" = "Pakk ut {} i {}"
+"Keep your changes to {} and continue undoing the rest" = "Behold endringene dine i {}, og fortsett å angre resten"
+"Make the file {}" = "Lag filen {}"
+"Several shortcuts say {}. Open this folder with this program" = "Flere snarveier heter {}. Åpne denne mappen med dette programmet"
 "{} in new folder {}, keeping originals" = "{} i den nye mappen {}, originalene beholdes"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Løs denne filen og lagre flettingen lokalt hvis testene går gjennom. Ved feil avbryter jeg hele flettingen"
 "Undo my recovery and remove the file I created" = "Angre gjenopprettingen min og fjern filen jeg laget"
@@ -702,7 +724,6 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Save these changes and keep a local backup for undo" = "Lagre disse endringene og behold en lokal kopi for å angre"
 "Build the project and write its output. Only run code you trust" = "Bygg prosjektet og skriv resultatet. Kjør bare kode du stoler på"
 "Check the change by running this project code. Only run code you trust" = "Kontroller endringen ved å kjøre denne prosjektkoden. Kjør bare kode du stoler på"
-"Several shortcuts say VS Code. Open this folder with this program" = "Flere snarveier heter VS Code. Åpne denne mappen med dette programmet"
 "Share this source and the failure with your brain for a proposed edit" = "Del denne koden og feilen med hjernen din, så den foreslår en endring"
 "Share this source with your brain for a proposed edit" = "Del denne koden med hjernen din, så den foreslår en endring"
 "Share this source and {} with your brain for a proposed edit" = "Del denne koden og {} med hjernen din, så den foreslår en endring"
@@ -1022,6 +1043,11 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Take a step out of {}" = "Ta et trinn ut av {}"
 
 [no.about]
+"Copy the saved scene, sharing its external resources, and open the copy" = "Kopier den lagrede scenen med de samme eksterne ressursene, og åpne kopien"
+"This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Dette kjører spillkoden din på dine vegne, med en egen spillprofil. Fortsett bare hvis du stoler på prosjektet"
+"For repairs, read the named script and Workspace child names locally" = "For reparasjoner: les det nevnte skriptet og navnene i Workspace lokalt"
+"{} is already in that folder" = "{} ligger allerede i den mappen"
+"Read Studio's place list, test state, selection and Output" = "Les stedslisten, teststatusen, utvalget og utdataene fra Studio"
 "Replace {} with {} in the open script" = "Bytt ut {} med {} i det åpne skriptet"
 "This can run project code and take a while. Nothing is published" = "Dette kan kjøre prosjektets kode og ta litt tid. Ingenting blir publisert"
 "only this occurrence" = "bare denne gangen"
@@ -1037,7 +1063,6 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "It adds the folder addons/terppilot and switches it on" = "Den legger til mappen addons/terppilot og slår den på"
 "Without it I can only run, stop and look for files there" = "Uten den kan jeg bare kjøre, stoppe og lete etter filer der"
 "It removes the folder addons/terppilot" = "Mappen addons/terppilot fjernes"
-"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "Les stedslisten, teststatusen, utvalget og utdataene fra Studio. Les feillinjen for å rette feilen."
 "Repair formula in {}: {} → {}" = "Rett formelen i {}: {} → {}"
 "Clean up names in {}" = "Rydd opp i navnene i {}"
 "Monthly totals for {}" = "Månedssummer for {}"

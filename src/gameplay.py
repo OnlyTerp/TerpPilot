@@ -198,7 +198,7 @@ def script_fix(loop, window, previous, exe):
     after = None
     try:
         unchanged()
-        if actor.approve('Reproduce the playtest error with a script check?', run.card) is not True:
+        if actor.approve('Reproduce the playtest error with a script check', run.card) is not True:
             raise pc.Declined('I did not run or change anything.')
         unchanged()
         if not run.reproduces(source, front):
@@ -207,7 +207,7 @@ def script_fix(loop, window, previous, exe):
         if actor.approve(change.describe() + f' on line {fault.line}?', str(source.path)) is not True:
             raise pc.Declined('I reproduced the error and left the script alone.')
         after = bugmate.edited(actor, seen, source, change, unchanged)
-        if actor.approve('Check the changed script with Godot?', run.card) is not True:
+        if actor.approve('Check the changed script with Godot', run.card) is not True:
             return 'I changed one place but did not check it. Say undo that to put it back.'
         front()
         if not run.proves(after, front):

@@ -702,8 +702,7 @@ class Obs:
         was = read()
         show = step.get("show") is True
         if was != text:
-            action = "Change and fit" if show else "Change"
-            if not self.host.approve(f"{action} {name} in OBS (text changes in every scene)", text):
+            if not self.host.approve(f"{'Change and fit' if show else 'Change'} {name} in OBS (text changes in every scene)", text):
                 raise No("you said no")
             if read() != was:
                 raise Trouble("The text changed while I asked. Ask me again")

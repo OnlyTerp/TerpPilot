@@ -298,6 +298,7 @@ snooze = ["(amână|amâni|amânați) [alarma|puțin|un pic]", "(amintește-mi|a
 "leave the call" = ["(ieși din|părăsește) (apel|întâlnire|apelul|întâlnirea)"]
 
 [ro.says]
+"I can't take this back." = "Asta nu o pot anula."
 "Should I save it under another name?" = "Să-l salvez sub alt nume?"
 "Which name should I use?" = "Ce nume să folosesc?"
 "Where should I save it instead?" = "Unde să-l salvez în schimb?"
@@ -815,6 +816,27 @@ never = ["nu", "n-ai", "n-o", "nu-l", "nu-i", "niciodată", "niciodata", "nici",
 spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati", "utilizatorii blocați", "utilizatorii blocaţi", "utilizatorii blocati", "prieteni blocați", "prieteni blocaţi", "prieteni blocati", "expeditori blocați", "expeditori blocaţi", "expeditori blocati", "expeditorii blocați", "expeditorii blocaţi", "expeditorii blocati", "membri blocați", "membri blocaţi", "membri blocati", "abonați blocați", "abonaţi blocaţi", "abonati blocati", "transfer nou", "blochează reclamele", "blocheaza reclamele", "blochează anunțurile", "blochează anunţurile", "blocheaza anunturile", "blochează cookie-urile", "blocheaza cookie-urile", "blochează ferestrele pop-up", "blocheaza ferestrele pop-up", "blocați reclamele", "blocaţi reclamele", "blocati reclamele", "blocați anunțurile", "blocaţi anunţurile", "blocati anunturile", "blocați cookie-urile", "blocaţi cookie-urile", "blocati cookie-urile", "blocați ferestrele pop-up", "blocaţi ferestrele pop-up", "blocati ferestrele pop-up", "părăsește pagina", "părăseşte pagina", "paraseste pagina", "părăsește această pagină", "părăseşte această pagină", "paraseste aceasta pagina", "părăsește site-ul", "părăseşte site-ul", "paraseste site-ul", "părăsiți pagina", "părăsiţi pagina", "parasiti pagina", "părăsiți această pagină", "părăsiţi această pagină", "parasiti aceasta pagina", "părăsiți site-ul", "părăsiţi site-ul", "parasiti site-ul", "șterge formatarea", "şterge formatarea", "sterge formatarea", "șterge filtrele", "şterge filtrele", "sterge filtrele", "șterge filtrul", "şterge filtrul", "sterge filtrul", "șterge căutarea", "şterge căutarea", "sterge cautarea", "ștergeți formatarea", "ştergeţi formatarea", "stergeti formatarea", "ștergeți filtrele", "ştergeţi filtrele", "stergeti filtrele", "ștergeți filtrul", "ştergeţi filtrul", "stergeti filtrul", "ștergeți căutarea", "ştergeţi căutarea", "stergeti cautarea", "plăți", "plăţi"]
 
 [ro.cards]
+"Discard unsaved changes and restore the version on disk" = "Renunțarea la modificările nesalvate și revenirea la versiunea de pe disc"
+"Create {} beside {}" = "Crearea {} lângă {}"
+"Compare editor and exported startup in a temporary copy: {} for {}" = "Compararea pornirii în editor și după export într-o copie temporară: {} pentru {}"
+"Export and start the game once: {} for {}" = "Exportarea și pornirea jocului o dată: {} pentru {}"
+"Remember the fields I fill on this PC for next time" = "Reținerea pe acest PC a câmpurilor pe care le completez pentru data viitoare"
+"Play and replay your own offline game in {}" = "Jucarea și repetarea propriului tău joc offline în {}"
+"Reproduce the playtest error with a script check" = "Reproducerea erorii din testul de joc cu o verificare a scriptului"
+"Check the changed script with Godot" = "Verificarea scriptului modificat cu Godot"
+"Switch to {}, muting your microphone until you come back" = "Trecerea la {} și oprirea microfonului tău până te întorci"
+"Return to {} when you come back" = "Revenirea la {} când te întorci"
+"Change {} in OBS (text changes in every scene)" = "Modificarea {} în OBS (textul se schimbă în toate scenele)"
+"Change and fit {} in OBS (text changes in every scene)" = "Modificarea și potrivirea {} în OBS (textul se schimbă în toate scenele)"
+"Upload to YouTube Studio as drafts only, channel {}" = "Încărcarea în YouTube Studio doar ca schițe, canalul {}"
+"Quiet Windows notifications while you get ready to stream" = "Oprirea notificărilor Windows cât te pregătești de transmisie"
+"Change Studio Settings and press {}" = "Modificarea setărilor Studio și apăsarea {}"
+"Upload to {} and save a private draft only. No publishing or price change. Checked keys, .env, private paths and test files" = "Încărcarea pe {} și salvarea doar a unei schițe private. Fără publicare și fără schimbarea prețului. Verificate: chei, .env, căi private și fișiere de test"
+"Make another copy as {}" = "Încă o copie ca {}"
+"Unpack {} in {}" = "Dezarhivarea {} în {}"
+"Keep your changes to {} and continue undoing the rest" = "Păstrarea modificărilor tale din {} și anularea în continuare a restului"
+"Make the file {}" = "Crearea fișierului {}"
+"Several shortcuts say {}. Open this folder with this program" = "Mai multe comenzi rapide se numesc {}. Deschid acest dosar cu acest program"
 "{} in new folder {}, keeping originals" = "{} în dosarul nou {}, păstrând originalele"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Rezolv acest fișier și salvez îmbinarea local dacă trec testele. La eșec anulez toată îmbinarea"
 "Undo my recovery and remove the file I created" = "Anulez recuperarea mea și elimin fișierul pe care l-am creat"
@@ -824,7 +846,6 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Save these changes and keep a local backup for undo" = "Salvez aceste modificări și păstrez o copie locală pentru anulare"
 "Build the project and write its output. Only run code you trust" = "Compilez proiectul și scriu rezultatul. Rulează doar cod în care ai încredere"
 "Check the change by running this project code. Only run code you trust" = "Verific modificarea rulând acest cod al proiectului. Rulează doar cod în care ai încredere"
-"Several shortcuts say VS Code. Open this folder with this program" = "Mai multe comenzi rapide se numesc VS Code. Deschid acest dosar cu acest program"
 "Share this source and the failure with your brain for a proposed edit" = "Trimit acest cod și eroarea creierului tău ca să propună o modificare"
 "Share this source with your brain for a proposed edit" = "Trimit acest cod creierului tău ca să propună o modificare"
 "Share this source and {} with your brain for a proposed edit" = "Trimit acest cod și {} creierului tău ca să propună o modificare"
@@ -1144,6 +1165,11 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "Take a step out of {}" = "Scoaterea unui pas din {}"
 
 [ro.about]
+"Copy the saved scene, sharing its external resources, and open the copy" = "Copierea scenei salvate, cu aceleași resurse externe, și deschiderea copiei"
+"This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "Aceasta rulează codul jocului tău în numele tău, cu un profil de joc separat. Continuă doar dacă ai încredere în acest proiect"
+"For repairs, read the named script and Workspace child names locally" = "Pentru reparații, citirea locală a scriptului numit și a numelor din Workspace"
+"{} is already in that folder" = "{} este deja în acel dosar"
+"Read Studio's place list, test state, selection and Output" = "Citește lista de locuri, starea testului, selecția și rezultatele din Studio"
 "Replace {} with {} in the open script" = "Înlocuiesc {} cu {} în scriptul deschis"
 "This can run project code and take a while. Nothing is published" = "Poate rula codul proiectului și poate dura. Nu se publică nimic"
 "only this occurrence" = "doar de data aceasta"
@@ -1159,7 +1185,6 @@ spares = ["utilizatori blocați", "utilizatori blocaţi", "utilizatori blocati",
 "It adds the folder addons/terppilot and switches it on" = "Adaugă dosarul addons/terppilot și îl activează"
 "Without it I can only run, stop and look for files there" = "Fără el pot doar să rulez, să opresc și să caut fișiere acolo"
 "It removes the folder addons/terppilot" = "Dosarul addons/terppilot este eliminat"
-"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "Citește lista de locuri, starea testului, selecția și rezultatele din Studio. Citește linia cu eroarea pentru corectare."
 "Repair formula in {}: {} → {}" = "Corectare formulă în {}: {} → {}"
 "Clean up names in {}" = "Curățare nume în {}"
 "Monthly totals for {}" = "Totaluri lunare pentru {}"

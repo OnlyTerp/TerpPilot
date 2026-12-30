@@ -342,7 +342,8 @@ class Arrival(unittest.TestCase):
                     window = kind(I.item('Pending'), app=app)
                     r = I.Rig(window, [dict(do='board'), dict(do='done', say='Done.')], goal, parts={'board': part})
                     self.assertIn('Complete', window.read().text)
-                    self.assertEqual(r.reply['status'], 'done', r.reply)
+                    # a name that he gave is looked for on the disk, see files_kept.py
+                    self.assertEqual(r.reply['status'], 'unproven' if app == 'notepad.exe' and goal.endswith('.txt') else 'done', r.reply)
 
     def test_the_download_itself_can_prove_an_otherwise_unconfirmed_click(self):
         goal = 'Save the file from this open page as letter.txt, would you?'
@@ -506,8 +507,9 @@ class Arrival(unittest.TestCase):
         p.confirm = lambda b, name, *a: Path(name).write_bytes(b'pine')
         self.r.L.order = 'Save this as Letter to Mom.txt on my desktop'
         with patch.object(pickers.saves, 'written', lambda h: 'pine woods'), patch.object(pickers, 'text', lambda h: 'Untitled.txt'), patch.object(pickers, 'until', lambda f, *a: f()):
-            with self.assertRaisesRegex(system.Trouble, 'could not verify'):
-                p.serve(dict(act='save', name='Letter to Mom.txt'), self.w)
+            got = p.serve(dict(act='save', name='Letter to Mom.txt'), self.w)
+        self.assertEqual(got.status, 'unsure')
+        self.assertIn('could not verify', got)
         self.assertEqual((self.desktop / 'Letter to Mom.txt').read_bytes(), b'pine')
 
     def test_save_and_download_cannot_substitute_a_neighbor(self):
@@ -516,8 +518,7 @@ class Arrival(unittest.TestCase):
         p.confirm = lambda b, name, *a: Path(name).write_bytes(b'')
         self.r.L.order = 'Save as pine.txt on the desktop'
         with patch.object(pickers, 'text', lambda h: 'Untitled.txt'), patch.object(pickers, 'until', lambda f, *a: f()):
-            with self.assertRaises(system.Trouble):
-                p.serve(dict(act='save', name='pine.txt', **{'in': 'desktop'}), self.w)
+            self.assertEqual(p.serve(dict(act='save', name='pine.txt', **{'in': 'desktop'}), self.w).status, 'unsure')
             self.assertFalse(p.did)
         self.r.L.order = 'Download pine.txt to Downloads'
         self.r.L.spoken = self.r.L.order

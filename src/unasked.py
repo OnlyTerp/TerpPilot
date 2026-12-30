@@ -39,7 +39,7 @@ CREATES = re.compile(r"\b(?:set|start|add|create|make|put|want|need|give me|have
 # "Remind me to cancel the gym", "write: cancel the timer"
 SAYS = re.compile(r"(?:(?:and|please|can you|could you|hey|okay|ok|now) )*(?:remind me|(?:set|start|add|create) (?:an?|another) |write|type|dictate|(?:tell|ask) (?!me))")
 ASKS = re.compile(r"(?:and |so |hey )*(?:what|what's|whats|when|when's|where|who|which|why|how|how's|is|are|does|do i|did|tell me (?:what|when|how|which|if|about)|show me|read(?: me)?|list)\b")
-OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?|percent|volume|louder|quieter|brighter|darker)\b")
+OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|screenshots?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?|percent|volume|louder|quieter|brighter|darker)\b")
 POINTS = re.compile(r"\b(?:it|that|this|them|those|these|one|ones|both|all|everything|each)\b")
 EVERY = re.compile(r"\b(?:all|both|every|everything|any)\b(?! (?:day|week|month|hour|\w+day|morning|evening|night)s?\b)")
 LOOSE = set("need needs want wants anymore any more longer have has had got get put take please one ones called named i've i'll don't dont not never mind today tomorrow am pm o'clock clock already did done actually sorry go going away list set when tell telling remind reminding alert ringing ring running current active list wake waking watch watching read reading out loud aloud was were still instead let's".split())
@@ -248,6 +248,7 @@ started stay step still stop such sunday switch tab tabs take talk tell ten text
 turn turned twelve twenty twice two type under undo until unmute upload us use very video videos view volume wait wake was watch way wednesday week weekend well went when where which while whole why window windows without won't word words
 work working write wrong yesterday yet zoom agent agents alarm alarms app apps book browser building builds button calendar chat code coding commit computer data desktop document documents download downloads editor email emails error
 errors failed fails game icon image internet keyboard laptop link links meetings mode monitor mouse office pc phone playlist printer program reminders routine routines schedule server settings sheet site spreadsheet stream terminal test tests worker
+skip notepad mind meant oops actually nope nah sorry rather earlier
 i'll i've he's she's they're you're we'll that's there's let's isn't doesn't can't cannot wasn't aren't haven't hasn't wouldn't couldn't shouldn't won't what're who's where's how's it'll gonna wanna gotta lemme""".split())
 
 

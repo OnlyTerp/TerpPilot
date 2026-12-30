@@ -993,6 +993,19 @@ def born(name, since):
     return out
 
 
+def moved_mark(path):
+    """What a file is after it was moved here. One that is only in the cloud is not fetched for that."""
+    mark = undo.moved_mark(path) or tidy.file_mark(path, far=True)
+    return mark and list(mark)
+
+
+def same_moved(was, now):
+    """Its old place is given back to the same file with the same words in it. Another date alone is no work of his that would go back unasked."""
+    if was and now and len(was) == len(now) == 5 and isinstance(was[-1], str):
+        was, now = was[:3] + was[4:], now[:3] + now[4:]
+    return bool(was) and was == now
+
+
 def said_like(name):
     """A file's name without what nobody says."""
     return " ".join(re.findall(r"[^\W_]+", name.casefold()))
@@ -3901,7 +3914,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not stem.strip(". ") or re.search(r'[<>:"/\\|?*\x00-\x1f]', to) or tidy.reserved(stem):
             raise Trouble(f"{(raw or to)!r} cannot be a file name")
         order = fileproof.ordered(self.host)
-        if order and fileproof.NAME.fullmatch(order.to) and not fileproof.rename_matches(self.host, old, to):
+        if order and end and fileproof.NAME.fullmatch(order.to) and not fileproof.rename_matches(self.host, old, to):
             raise Trouble("That is not the name you asked for.")
         target = os.path.join(os.path.dirname(old), to)
         collision = Path(old) != Path(target) and os.path.lexists(target)
@@ -3995,7 +4008,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 step["book"] = one["id"]
                 some = list(dict.fromkeys(os.path.basename(x[1]) for x in did))
                 pairs = [(x[1], x[2]) for x in did if x[0] == "move"]
-                one["marks"] = {} if verify_moves else {b: undo.moved_mark(b) for _, b in pairs}
+                one["marks"] = {} if verify_moves else {b: moved_mark(b) for _, b in pairs}
                 receipt = dict(op="system", id=one["id"], at=one["at"], pairs=pairs, marks=one["marks"])
                 place = pairs[0][1] if pairs else did[0][1]
                 deed = undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some, deed),
@@ -4184,7 +4197,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         every, name, place = self.kept["done"], os.path.basename, lambda p: os.path.basename(os.path.dirname(p)) or p
         lost, why, stay, notes, count, todo, self.halt, self.held = [], [], [], {}, 0, one["did"][:], False, False
         def unchanged(path):
-            return "marks" not in one or one["marks"].get(path) and undo.moved_mark(path) == one["marks"][path]
+            return "marks" not in one or same_moved(one["marks"].get(path), moved_mark(path))
         if one["what"] == "renamed" and "tidy_ids" not in one and len(todo) > 1 and all(x[0] == "move" and unchanged(x[2]) for x in todo):
             try:
                 tidy.rename([(b, a) for _, a, b in todo])

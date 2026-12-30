@@ -114,10 +114,10 @@ class Files(unittest.TestCase):
         self.do("change", "Documents/shop-page/cart.js", old="\n// label", new="\n")
         self.assertEqual(path.read_bytes(), before)
         self.do("change", "Documents/shop-page/cart.js", old=last, new=last + "\n// label")
-        path.write_bytes(path.read_bytes() + b"\n\n")          # his own blank lines in between are his
+        path.write_bytes(path.read_bytes() + b"\r\n\r\n")          # his own blank lines in between are his
         self.do("read", "Documents/shop-page/cart.js")
         self.do("change", "Documents/shop-page/cart.js", old="\n// label", new="")
-        self.assertTrue(path.read_bytes().endswith(b"\n\n"))
+        self.assertTrue(path.read_bytes().endswith(b"\r\n\r\n"))
 
     def test_one_place_only(self):
         self.refused("2 times", "change", "Documents/shop-page/cart.js", old="items", new="rows")

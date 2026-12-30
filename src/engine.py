@@ -2268,8 +2268,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             shown = e.ready() and e.ask("templates").get("shown")
             raise Trouble(f"Godot needs its export templates {about} for that, a download of about 1.3 gigabytes." + (" I opened the window for it: choose Download and Install, then ask me again" if shown else " In Godot: Editor, Manage Export Templates, Download and Install. Then ask me again"))
         if compare or s.get("test") is True:
-            what = "Compare editor and exported startup in a temporary copy" if compare else "Export and start the game once"
-            if self.host.approve(f"{what}: {e.folder.name} for {to}", "This runs your game code as you, with a separate game profile. Only continue if you trust this project.") is not True:
+            if self.host.approve(f"{'Compare editor and exported startup in a temporary copy' if compare else 'Export and start the game once'}: {e.folder.name} for {to}", "This runs your game code as you, with a separate game profile. Only continue if you trust this project") is not True:
                 raise Declined("I did not run it")
         if compare:
             with tempfile.TemporaryDirectory(prefix="game-compare-") as tmp:

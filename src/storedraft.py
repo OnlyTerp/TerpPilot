@@ -71,7 +71,7 @@ def save(picker, step, window):
         before = digest()
         if len(before) != len(paths):
             raise Trouble('Could not prepare the files')
-        if host.approve(f'Upload to {site} and save a private draft only? No publishing or price change. Checked keys, .env, private paths and test files.', detail) is not True:
+        if host.approve(f'Upload to {site} and save a private draft only. No publishing or price change. Checked keys, .env, private paths and test files', detail) is not True:
             raise Declined('No files sent')
         check()
         description, choose, _ = controls(window, url)

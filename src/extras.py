@@ -478,6 +478,22 @@ class Lent(fence.Closed):
         except pc.Trouble as e:                 # a kind of error that an add-on can name
             raise RuntimeError(str(e)) from e
 
+    def marked(self, path):
+        """What a file is now, for made() after it was changed."""
+        self._own("marked")
+        import undo
+        return undo.mark(Path(fence.flat(os.fspath(path))))
+
+    def made(self, path, old, said, before=None, expected=None):
+        """A file that it wrote after his yes: old is what stood there, None for a new one. "Undo that" puts it back, unless he changed it since."""
+        self._own("made")
+        import undo
+        undo.written(self._host, Path(fence.flat(os.fspath(path))), old, fence.flat(said), before=before, expected=expected)
+
+    def _own(self, what):
+        if Path(self.here).resolve().parent != PLACES[0].resolve():
+            raise Bad(f"{self.name}: host.{what} is only for the add-ons that come with TerpPilot")
+
     def diffread(self, files):
         """Only the caller's text. No paths are resolved, and no object from either side crosses the fence."""
         self._asks("diffread", "diffread")

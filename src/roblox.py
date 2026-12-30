@@ -560,7 +560,7 @@ class Roblox:
         # It is not permission to change anything or send a message.
         if not self.access or self.access[:2] != (run, title) or self.access[2] <= time.monotonic():
             if self.host.approve(f"Let TerpPilot look in {title} through Roblox Studio for an hour",
-                                 "Read Studio's place list, test state, selection and Output. For repairs, read the named script and Workspace child names locally.") is not True:
+                                 "Read Studio's place list, test state, selection and Output. For repairs, read the named script and Workspace child names locally") is not True:
                 raise pc.Declined("I left Studio alone.")
             self.front(window, title)
             self.access = run, title, time.monotonic() + 3600

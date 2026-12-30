@@ -1062,6 +1062,7 @@ class BuildingFromBlocksIsNotHere(Ground):
         self.assertFalse((source / "blocks").exists())
 
 
+@unittest.skipUnless(shutil.which("lune"), "requires Lune")
 class LiveOps(Ground):
     def setUp(self):
         super().setUp()

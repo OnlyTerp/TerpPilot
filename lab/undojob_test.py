@@ -54,6 +54,7 @@ class Jobs(unittest.TestCase):
         old = other.stat().st_mtime_ns
         other.write_bytes(b'his!')
         os.utime(other, ns=(old, old))
+        self.cards.clear()
         ok, said = self.say('undo that')
         self.assertTrue(other.exists(), 'his replacement was deleted')
         self.assertEqual(other.read_bytes(), b'his!')
