@@ -2,6 +2,16 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.3
+
+### New
+
+- **Read small print in a window.** An agent you let in can ask for a [close-up](docs/AGENTS.md) without moving the mouse or changing the zoom in your app. Try this: "Read the small label next to the total."
+
+### Known gaps
+
+- A close-up enlarges the picture the window gives. Text that was already blurred can still be hard to read.
+
 ## 0.5.2
 
 You can now talk to Hermes, T3 Code and OMP without touching anything: switch on **Start with a phrase** once, then say "Hey Hermes" and what you want. A request with a pause after the name now usually arrives whole, and soft last words are lost less often. It listens for "stop" and for corrections while it works, and if it is unsure who should get something, it asks first.
