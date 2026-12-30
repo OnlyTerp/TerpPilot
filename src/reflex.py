@@ -899,6 +899,20 @@ def usable(row):
     return (row["role"] in PRESSABLE or bool(row.get("seen")) and row["role"] == "Text") and row.get("web", True) and row.get("enabled") is not False
 
 
+CONNECT_WALLET = re.compile(r"(?:(?:click(?: on)?|press|hit|tap) (?:the )?)?connect (?:(?:my|your|a|the) )?wallet(?: button)?")
+
+
+def wallet_button(rows, page):
+    """Repeated wallet entry points: the header before the one in the trade form.
+    Only nominate an actual wallet action. The caller must still ask for it."""
+    def matches(r):
+        name = r.get("label") or ""
+        return (r["role"] in ("Button", "SplitButton", "Hyperlink") and usable(r) and not r.get("seen")
+                and re.fullmatch(r"connect(?: (?:a |your |my )?wallet)?", " ".join(name.split()), re.I)
+                and effects.sensitive(name, window=page) == "wallet")
+    return min((r for r in rows if matches(r)), key=lambda r: r.get("at", (0, 0))[1], default=None)
+
+
 def on_page(want, rows, going=False, kind=""):
     """The one visible control with that name. Two different ones are the brain's business, unless he wants to go there and only one
     of them is a link (YouTube has a Shorts page and a Shorts filter). kind: what he called it, "button" or "link"."""

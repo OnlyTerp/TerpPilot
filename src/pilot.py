@@ -6914,6 +6914,15 @@ class TerpPilot:
                 if done or self.ahead:
                     return done
             game = page is not None and gaming.closed(page.at["window_id"]) == gaming.GAME
+            if (web and not (hit or game or independent or self.guest or self.shy or self.open) and "wallet" in goal.lower()
+                    and reflex.CONNECT_WALLET.fullmatch(reflex.plain(goal)) and not self.more_to_come(dict(do="click"))
+                    and (entry := reflex.wallet_button(look(), page))):
+                # Unlike the ordinary fast click, this always goes through act,
+                # including its live target check, card and recheck after a yes.
+                pressed = True
+                self.roll.stop()
+                self.act(dict(do="click", id=entry["id"], careful=f"{entry['label']}: {effects.SENSITIVE_WHY['wallet']}"), page)
+                return end("unproven", f"I pressed {entry['label']}. I can't verify the connection.", quick=False)
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)

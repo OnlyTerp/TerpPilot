@@ -2925,7 +2925,27 @@ def wallet_actions_need_his_hand():
     page.title = "Solflare"
     return effects.physical(decision(case, page)[1], {})
 
-TESTS += (sensitive_controls_wait_without_a_yes, wallet_actions_need_his_hand)
+def top_wallet_waits_for_a_hand():
+    import effects, pilot
+    from guards_test import Page
+    for goal, label, context, want in (("connect my wallet", "Connect", "Solana", True),
+                                        ("click connect wallet", "Connect wallet", "Review", True),
+                                        ("connect my wallet", "Connect", "Printers", False),
+                                        ("don't connect my wallet", "Connect wallet", "Solana", False)):
+        w = Page(dict(role="Button", label=label, context=context, multiple=True))
+        w.tabs, w.glance, w.snapshot = [dict(selected=True, label="Trade")], w.read, False
+        w.body[0]["at"], w.body[1]["at"] = (10, 300, 100, 330), (400, 5, 500, 35)
+        w.whose = lambda i, alone: "header" if i == 2 else "footer"
+        cards = []
+        p = pilot.TerpPilot(None, None, lambda what, of: cards.append((of, effects.physical(what, p.card))) or False)
+        p.window, p.goal, p.spoken, p.order = w, goal, goal, goal
+        p.began, p.first, p.waited, p.before = time.perf_counter(), None, 0, False
+        result = p.reflex(goal, p.began)
+        if w.pressed or cards != ([(["header"], True)] if want else []) or want and (not result or result["status"] != "declined"):
+            return False
+    return True
+
+TESTS += (sensitive_controls_wait_without_a_yes, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand)
 TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
 TESTS = TESTS[int(HALF[-1]) - 1::3] if HALF[-1:].isdigit() else TESTS         # talk1 to talk3: every third of them, because all of them together take longer than one test may
 if __name__ == "__main__":
