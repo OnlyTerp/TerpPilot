@@ -110,10 +110,11 @@ Ask me what it should run on, then keep going until the health check passes.
 | | Say | More |
 |---|---|---|
 | **Work in your apps** | "Add an order for Ada, two brass gears, high priority." "I'll do the first one, you do the rest." "Like every post about cats on this page." "Check this before I send it." | [Your apps](docs/APPS.md) |
+| **Say a whole job** | "Open the shop page folder, make the total a number and run the tests." It shows you the lines before it changes a text file, and the command before it runs one | [A whole job in one breath](docs/COMMANDS.md#it-plans-the-steps) |
 | **Run agents and message yours** | "Have an agent compare these three laptops while I keep working." "Ask Hermes to draft a test plan." "Start a T3 Code thread to review my changes." | [Agents](docs/TEAM.md) |
 | **Make a game or a site** | "The jump feels floaty, fix it." "Run it again." "That's worse, go back." It hands what is wrong to your coding agent with a picture and the errors | [Run it, fix it, run it again](docs/CODING.md#run-it-fix-it-run-it-again) |
 | **Write code by voice** | "Run the tests." "What did I change?" "Go to line forty two." Add-ons that are off until you switch them on | [Coding by voice](docs/CODING.md) |
-| **Make games by voice** | In Godot: "Run it." "Why did it crash?" "Add a camera to this." "Make it hit the enemies too." | [Making games by voice](docs/GODOT.md) |
+| **Make games by voice** | In Godot: "Run it." "Why did it crash?" "Add a camera to this." "Make it hit the enemies too." In Blender: "Give all the selected crates the same worn wood." | [Godot](docs/GODOT.md), [Blender](docs/APPS.md#game-props-in-blender), [Roblox Studio](docs/CODING.md#roblox-studio) |
 | **Draw and explain** | "Explain how a candlestick chart works, draw it." "Circle the subscribe button." "Show me how to turn on dark mode here." | [Drawing and teaching](docs/DRAW.md) |
 | **Remember and repeat** | "When I say stream mode, open OBS and Discord." "Watch me do this: send the weekly report." "Make a lesson out of that." "Wake me at half past six." | [Routines and reminders](docs/ROUTINES.md) |
 | **Know your day and your papers** | "What does my day look like?" "What does my lease say about pets?" "Fill in this form, my name is Ada Lovelace." "What did I miss?" | [What you can say](docs/COMMANDS.md#your-day-and-your-papers) |
@@ -155,7 +156,8 @@ The scores of the 48 jobs are the last of six runs: what went wrong in the ones 
 
 ### What it cannot do yet
 
-- In programs made with Tk it can choose from a plain menu, after your yes, but not from one with submenus and not from drop-down lists. Real Excel and Word and remote desktops have not been tried. In game programs it presses nothing, unless you switch that protection off; on a web page it can play 2048.
+- In programs made with Tk it can choose from a plain menu, after your yes, but not from one with submenus and not from drop-down lists. Real Excel, Word, PowerPoint and Roblox Studio and remote desktops have not been tried: those were stand-ins. In game programs it presses nothing, unless you switch that protection off; on a web page it can play 2048.
+- A long job can stop before all of it is done, and says what is open. Mail and chats were tried on copies of the pages, not with real accounts.
 - Google Sheets and Docs were tried on practice pages that are built like them, and only read on real ones.
 - Whole lists, copying between windows and drag and drop were tried on practice pages only.
 - Opening a menu can take the keyboard away for a moment.

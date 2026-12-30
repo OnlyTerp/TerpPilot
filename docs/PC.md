@@ -44,6 +44,8 @@ Deleting always asks, and goes to the Recycle Bin. Emptying the bin asks too, an
 - "Get me a good picture for the thumbnail."
 - "Make three short vertical clips of the best parts with small white subtitles." It shows you which parts, and asks first.
 
+**A video you can go on editing.** "Make a Shotcut project from my newest recording, cut the pauses and repeated takes, level the voice, take out the hum and add small white subtitles." You get a project for [Shotcut](https://www.shotcut.org) and a finished video. Then "Swap clips two and three and export again": each version is a new copy. For an opening logo put `logo.png` beside the recording. It finds repeated takes and passwords by what is said, so look through the video before you share it.
+
 Ask for everything in one sentence and it is done in one go, in the background. **The original is never changed**: the result is a new file next to it. This needs [ffmpeg](https://ffmpeg.org).
 
 ## Reading and listening

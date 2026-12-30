@@ -30,7 +30,9 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 
 ### Game props in Blender
 
-On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). Then say any of the sentences below with Blender in front. TerpPilot puts **TerpPilot for Blender.zip** into **TerpPilot Exports** in your home folder and tells you so. In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose that file and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too. Tested with Blender 4.5 LTS. After an update of TerpPilot install the file again if it asks for it.
+On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). Then say any of the sentences below with Blender in front. The first time it asks whether to install its helper in Blender. After your yes, leave the mouse and keyboard alone for a few seconds: it drops the helper into Blender and goes on with your request. Your open scene stays as it is.
+
+If that does not work, or an older helper is in there, do it by hand. TerpPilot puts **TerpPilot for Blender.zip** into **TerpPilot Exports** in your home folder and tells you so. In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose that file and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too. Tested with Blender 4.5 LTS. After an update of TerpPilot install the file again if it asks for it.
 
 Keep one Blender window in front, a 3D viewport open, playback paused and Global Undo on. Start in Object Mode. Say one request at a time. The add-on uses fixed Blender actions, not Python written by a model.
 
@@ -251,7 +253,7 @@ The rules behind both parts were tested with written sentences and test boxes, n
 
 ## Undo
 
-"Undo that", "undo the last three", "undo everything", "undo the rename", "put the volume back". Right after a request that can go back, a small **Undo** stands beside the bar for a few seconds. It does the same as saying "undo that".
+"Undo that", "undo the last three", "undo everything", "undo the rename", "put the volume back". After a job with several parts also "What did you change?", "Undo only the last part" and "Keep the table but undo the rest." Right after a request that can go back, a small **Undo** stands beside the bar for a few seconds. It does the same as saying "undo that".
 
 Open **History** first to see what Undo can try to put back, what stays and what is uncertain. The preview changes nothing. An edit you made since can still prevent Undo.
 

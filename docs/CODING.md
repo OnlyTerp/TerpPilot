@@ -46,9 +46,15 @@ For a phone layout, put the preview at phone width first. The comparison uses th
 
 **What was tried.** On 30 December 2026, on a Windows test machine, with four small made-up projects (a pygame game, a Godot game, a site with Node, a Tk program) and twelve planted mistakes: OpenCode with a free model mended all twelve, each after one sentence and one yes, in 22 to 153 seconds until the agent was done. Typed, not spoken. Claude Code, Codex, Cursor and Gemini CLI were only started there without an account, and TerpPilot said that a sign-in is missing. OMP, Aider and a chat in one of the apps were tried with stand-ins or not at all.
 
-## Change a number in the open file
+## Change the file you have open
 
-This needs no add-on. With a JSON, Python, Lua, C# or INI file in front in VS Code, say "Set the player speed to 12." Then "No, make that 15." and "Save it." It finds the number by its name, reads the change back and asks when two fit. Nothing is saved until you say so.
+This needs no add-on. It works in VS Code, VS Code Insiders, Cursor, VSCodium, Antigravity IDE, Notepad++ and Visual Studio.
+
+- **A number.** With a JSON, Python, Lua, C# or INI file in front, say "Set the player speed to 12." Then "No, make that 15." and "Save it." Two at once: "Set speed to 17 and limit to 40." It finds them by their names, reads the change back and asks when two fit. Nothing is saved until you say so.
+- **What it says.** "What does the total function do here?"
+- **Run it.** "Run the test task" asks first. So does throwing away changes that are not saved.
+
+Say it plainly, with the name as it stands in the file. Put in a long way, it may ask back or give up. If the editor shows it only a part of a very long file, it changes nothing there.
 
 ## The add-ons
 
