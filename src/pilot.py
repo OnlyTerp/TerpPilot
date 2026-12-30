@@ -4295,7 +4295,7 @@ class TerpPilot:
             count = f"{count[1]} items" * (count[1] != "1") if count else f"{n} items or more" if picked and (n := self.chosen(window, picked, listed)) else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
             code = (row.get("hint"), row.get("automation_id"), window.called(row) if do == "click" and hasattr(window, "called") else "")
             card = effects.card(what, row, list(window.rows.values()), getattr(window, "title", ""), (self.typed or ("",))[0] or "", *around, do, words.plain(re.sub(r"\t.*$|&(?=\w)|(?:\.{3}|\u2026)$", "", label)), picked, code, count)
-            if card.get("does") == effects.DOES["buy"] and hasattr(window, "tap"):
+            if card.get("does") == effects.DOES["buy"] and "back" not in card and hasattr(window, "tap"):
                 card["lines"] = checkout.notes(window) + card["lines"]
             return dict(card, **self.news(card, window, row))
         except Exception as e:                      # it only explains; the question itself never waits for it
@@ -4311,6 +4311,8 @@ class TerpPilot:
             out.append(to)
         sums = [card["cost"], *(x[1] for at, x in self.filled.items() if at[0] == window.at["window_id"] and envelope.AMOUNT.search(x[2] or ""))]
         out += [x for x in sums if x and envelope.amount(x, self.spoken)]
+        if "back" in card:                      # money for a customer: a sum that is not sure to be his is not named here either
+            out = [x for x in dict.fromkeys(out) if x in card["back"] or not re.fullmatch(r"\W*(?:[a-z]{3})?\W*\d[\d.,]*\W*(?:[a-z]{3})?\W*", x, re.I)]
         out, more = [whole(x, 200) for x in out[:5]], len(out) - 5
         return dict(names=out, new=", ".join(out) + (f" and {more} more" if more > 0 else "")) if out else {}
 
@@ -4504,8 +4506,7 @@ class TerpPilot:
                 window.chord(step["keys"])
             else:
                 raise Stop("this window has no menu bar; use the controls that are listed")
-            amiss = lambda goal=self.goal: len(window.drawn(row)) <= len(drawn) if drawn else points.amiss(stood, str(window.all_of(row) or ""), goal)
-            if point and amiss():
+            if point and (amiss := lambda goal=self.goal: len(window.drawn(row)) <= len(drawn) if drawn else points.amiss(stood, str(window.all_of(row) or ""), goal))():
                 self.stray = window.at["window_id"], amiss
                 raise Stop("the words stand there now, but not as a point of their own in the list. That is not what he asked for: take them out again, or tell him where they are")
             return dict(ok=True, ms=round(1000 * (time.perf_counter() - start), 1), text="")
@@ -5031,7 +5032,9 @@ class TerpPilot:
                 return True
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
                 return True
-            return bool(local_reply or name_reply) and (not words.has_order(text) or
+            # A request to look something up stays read-only. Asking for a
+            # filename in the middle of another job does not change that job.
+            return bool(local_reply) and (not words.has_order(text) or
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start

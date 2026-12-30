@@ -251,6 +251,10 @@ class Editor:
             # A tentative match may concern another app. Do not touch the cursor
             # or clipboard until there is an actual replacement to verify.
             text = pattern.DocumentRange.GetText(-1)
+            # VS Code shows other programs only 500 lines of a file at a time, those
+            # around the cursor. Such a file is not one that can be edited here.
+            if max(text.count('\n'), (self.disk() or '').count('\n') - 40) >= 490:
+                return None
             mark = window.marked(r)
             cursor = {}
             if mark and text.endswith(mark[0] + mark[1]):
