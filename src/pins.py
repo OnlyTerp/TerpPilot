@@ -140,7 +140,7 @@ class Pins:
         self.purse, self.took, self.last_look = PURSE, 9.0, 0.0
         self.asked, self.looked, self.thread, self.closed = 0, 0, None, False       # how often a look was wanted at once, and which of these was done
         self.unread = not self.load()           # another program held the file at the start: nothing is written over it before it was read
-        self.wake, self.call = k.CreateEventW(None, False, False, None), EVENT(self.changed)
+        self.wake, self.call = pc.WakeEvent(), EVENT(self.changed)
         self.begin()
 
     def load(self):
@@ -408,10 +408,13 @@ class Pins:
         pass                                    # "stop" ends what is being done. The notes are his
 
     def close(self):
-        self.closed = True
-        k.SetEvent(self.wake)
-        if thread := self.thread:
-            thread.join(3)
+        with self.lock:
+            self.closed = True
+            if not (thread := self.thread):
+                self.wake = None                # no notes: there may never have been a worker
+                return
+            k.SetEvent(self.wake)
+        thread.join(3)
 
     # ---- the file, and the panel -------------------------------------------
     def keep(self, pins, off=None, *, damaged=None):
@@ -482,6 +485,8 @@ class Pins:
                     unhook(front)
                     self.gone(list(self.notes))
                     self.thread = self.hwnd = self.eye = self.last = None
+                    if self.closed:
+                        self.wake = None
                     return
             try:
                 wait = self.turn()

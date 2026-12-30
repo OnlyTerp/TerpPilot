@@ -58,6 +58,7 @@ def renewed(calls, sent=0, times=30, goals=0):
         chess_revision, chess_report = 0, ""
         takes = app.Session.takes
         from_phone, status_visible, planner_talk, resumed_scope = app.Session.from_phone, app.Session.status_visible, app.Session.planner_talk, None
+        doubt, took_for, doubted, took = app.Session.doubt, app.Session.took_for, app.Session.doubted, app.Session.took
 
         def log(self, kind, **fields):
             if kind == "result" and fields["status"] != "answer":

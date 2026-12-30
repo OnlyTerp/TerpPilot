@@ -9,6 +9,7 @@ import re
 import time
 from collections import namedtuple
 
+import access
 import gaming
 import knobs
 import native
@@ -153,6 +154,7 @@ def on(text, last):
 # ---- the parts of a window ----------------------------------------------------
 KINDS = dict(list={50008, 50023, 50028, 50036}, table={50028, 50036}, grid={50028, 50036}, tree={50023}, menu={50008, 50009, 50023})
 TURNED = {50003, 50015, 50016}              # a turn of the wheel over one of these can change what is chosen in it
+CONTROL = {name: kind for kind, name in pages.ROLES.items()}
 
 
 def clip(a, b):
@@ -322,11 +324,37 @@ class Pane:
                     raise
                 time.sleep(.01)
 
-    def mark(self, part):
+    def current(self, part):
+        """Rows in an already read native window, never a subtree or a partial reading."""
+        window = self.window
+        if (self.modern or part.el or not hasattr(window, "lately") or not window.lately()
+                or any(window.cut) or window.turned()):
+            return None
+        l, t, r, b = part.box
+        rows = []
+        for row in window.rows.values():
+            kind = CONTROL.get(row["role"])
+            if not kind:
+                continue
+            box = knobs.frame(row)
+            if not box:
+                if kind in TURNED:
+                    return None
+                continue
+            if l <= (box[0] + box[2]) / 2 < r and t <= (box[1] + box[3]) / 2 < b:
+                rows.append((kind, row.get("label") or "", box))
+        # Older controls report their static text separately from the rows.
+        for label in window.stood:
+            box = label.get("at")
+            if box and l <= (box[0] + box[2]) / 2 < r and t <= (box[1] + box[3]) / 2 < b:
+                rows.append((50020, label["label"], box))
+        return rows
+
+    def mark(self, part, rows=None):
         """Something that is another thing once it moved, or nothing if nobody can tell."""
         if self.painted:
             return self.window.glimpse()
-        return [(name, box[:2]) for _, name, box in self.rows(part)]
+        return [(name, box[:2]) for _, name, box in (self.rows(part) if rows is None else rows)]
 
     def tells(self, part):
         """Can it be seen whether this part moves? Where hardly anything is told, the picture shows it, unless that moves anyway."""
@@ -335,10 +363,10 @@ class Pane:
         self.painted = bool((few or getattr(self.window, "canvas", None)) and look and look() == look())
         return self.painted or not few
 
-    def spot(self, part):
+    def spot(self, part, rows=None):
         """Where the wheel is turned: over that part, under no other window, and not over a control that the wheel would change."""
         l, t, r, b = part.box
-        bad = [box for kind, _, box in self.rows(part) if kind in TURNED]
+        bad = [box for kind, _, box in (self.rows(part) if rows is None else rows) if kind in TURNED]
         spots = [(round(l + x * (r - l)), round(t + y * (b - t))) for x, y in ((.5, .5), (.5, .3), (.5, .8), (.25, .6), (.75, .6), (.1, .4), (.9, .4))]
         free = [p for p in spots if not any(x[0] <= p[0] <= x[2] and x[1] <= p[1] <= x[3] for x in bad)]
         u.WindowFromPoint.restype, u.GetAncestor.restype = w.HWND, w.HWND
@@ -346,9 +374,9 @@ class Pane:
             raise Trouble("I find no spot there where the wheel would change nothing else")
         return next((p for p in free if u.GetAncestor(w.HWND(u.WindowFromPoint(w.POINT(*p)) or 0), 2) == self.hwnd), free[0])
 
-    def wheel(self, part, way, screens):
+    def wheel(self, part, way, screens, rows=None):
         """Turns of the wheel, sent to that window only, so his own mouse stays free."""
-        across, (x, y), end = way in ("left", "right"), self.spot(part), time.perf_counter() + 2
+        across, (x, y), end = way in ("left", "right"), self.spot(part, rows), time.perf_counter() + 2
         while (u.GetAsyncKeyState(0x11) | u.GetAsyncKeyState(0x10)) & 0x8000:
             if time.perf_counter() > end:
                 raise Trouble("Ctrl or Shift is held down, and with that the wheel does something else")
@@ -360,13 +388,18 @@ class Pane:
             turns, to = [120] * max(1, round(far / 55)), knobs.under(self.hwnd, x, y)
             while re.search(r"(?i)combo|trackbar|updown|spin|datetime", native.kind(to)) and to != self.hwnd:
                 to = u.GetParent(w.HWND(to)) or self.hwnd
-        for n in turns:
+        # Keep individual notches: some apps check only the sign. No artificial
+        # delay after the last one: turn() already waits for evidence of movement.
+        gap = access.wheel_gap(.008)
+        for i, n in enumerate(turns):
+            if i and gap:
+                time.sleep(gap)
+            self.check()
             n = n if way in ("up", "right") else -n
             if not u.PostMessageW(w.HWND(to), 0x20E if across else 0x20A, (n & 0xFFFF) << 16, (y & 0xFFFF) << 16 | x & 0xFFFF):
                 raise Trouble("Windows does not let me scroll in this window")
-            time.sleep(.008)
 
-    def turn(self, part, way, screens, tells=True):
+    def turn(self, part, way, screens, tells=True, current=None):
         """Goes on by this much of what shows. Says whether it moved."""
         across, sign = way in ("left", "right"), 1 if way in ("down", "right") else -1
         getattr(self.window, "stir", int)()
@@ -388,8 +421,18 @@ class Pane:
                 part.ask.Scroll(*((step, 2) if across else (2, step)))
                 if knobs.until(moved, .6):
                     return True
-        was = self.mark(part) if tells else None
-        self.wheel(part, way, screens)
+        # One UIA traversal gives both the mark to check and the places to avoid.
+        rows = current if current is not None else self.rows(part) if tells and not self.painted else None
+        was = self.mark(part, rows) if tells else None
+        self.wheel(part, way, screens, rows)
+        if current is not None:
+            # Compare like with like. Never retry a turn we could not verify.
+            def changed():
+                self.check()
+                self.window.read()
+                now = self.current(part)
+                return now is not None and self.mark(part, now) != was
+            return bool(knobs.until(changed, .8))
         if not tells or knobs.until(lambda: self.mark(part) != was, .8):
             return True
         # Only a stationary, readable result can say the background wheel did
@@ -439,12 +482,16 @@ class Pane:
 
     def many(self, part, way, most):
         """Page after page, so that he can stop it. Gives how many it went: fewer when that was the end."""
-        gone, tells = 0, self.tells(part) if not part.goes(way in ("left", "right")) else True
+        current = self.current(part) if not part.ask and access.wants["hand_speed"] == "fast" else None
+        if current is not None and (len(current) < 3 or self.painted):
+            current = None
+        gone, tells = 0, current is not None or part.goes(way in ("left", "right")) or self.tells(part)
         while gone < most - .01:
             self.check()
             some = min(1, most - gone)
-            if not self.turn(part, way, SCREEN * some, tells) and not (gone and self.grows(part, way) and self.turn(part, way, SCREEN * some, tells)):
+            if not self.turn(part, way, SCREEN * some, tells, current) and not (gone and self.grows(part, way) and self.turn(part, way, SCREEN * some, tells)):
                 break
+            current = None
             gone += some
         if gone and not tells:
             raise Trouble("I turned the wheel there, but this window does not tell whether it moved")

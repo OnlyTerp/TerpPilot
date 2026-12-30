@@ -24,7 +24,7 @@ from typing import List, Optional
 
 from .. import __version__, procs
 from ..core import (DONE, IDLE, NEEDS_YOU, WORKING, Adapter, ConnectError, History, ThreadList, frame_text, parse_frame, receipt_for,
-                    rest_state, strip_frame, when)
+                    Needs, rest_state, strip_frame, when)
 
 _ids = threading.Lock()
 _NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -56,6 +56,10 @@ def _rpc_error(method, error):
                            r"(?:authentication|login|sign[ -]?in) required|not logged in|invalid credentials)\b|"
                            r"(?:^|\b(?:http|status)[: ]+)(?:401|403)\b", message):
         return _Denied("codex: permission denied. Check access and sign in to Codex again")
+    if method in ("thread/start", "turn/start") and (
+            any(str(source.get(k)) == "429" for source in fields for k in ("code", "status", "statusCode", "httpStatusCode"))
+            or re.search(r"(?i)\b(?:too many requests|usage limit|rate limit|quota exceeded)\b", message)):
+        return Needs("codex: start refused because of a usage limit")
     if message == "Codex's helper closed":
         return ConnectError("codex: its helper closed")
     return ConnectError(f"codex: {method} failed")
@@ -765,6 +769,8 @@ class CodexAdapter(Adapter):
             self._let_go(srv, tid)
             raise ConnectError("codex: turn/start returned no turn id")
 
+        conv["receipt"]["turn_id"] = turn_id
+
         def see_through():
             # An interruption can be the user's Stop, even before any text.
             try:
@@ -777,6 +783,15 @@ class CodexAdapter(Adapter):
         else:
             _later(conv["receipt"], see_through)
         return conv
+
+    def abort(self, conv: dict, *, cancelled) -> None:
+        """Only the turn whose ID was returned by turn/start, never a newer one in that chat."""
+        srv, tid, expected = self._server(), conv["id"], conv.get("_stop_ref")
+        turn = self._last_turn(srv, tid, timeout=self.STATUS_SECONDS) or {}
+        if not expected or turn.get("id") != expected or turn.get("status") != "inProgress":
+            raise ConnectError("The Codex turn changed. Nothing was stopped.")
+        _check_stop(cancelled)
+        srv.call("turn/interrupt", {"threadId": tid, "turnId": expected}, timeout=self.STATUS_SECONDS, cancelled=cancelled)
 
     def discard(self, conv: dict) -> None:
         self._server().call("thread/archive", {"threadId": conv["id"]}, timeout=30)
