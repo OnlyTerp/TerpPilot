@@ -168,6 +168,31 @@ ok("nothing that reader.py takes", not twice, twice)
 said_ = term("$ git log --oneline\n1a2b3c4 fix error in cart\n9f8e7d6 handle TypeError in the form\n$ ")
 ok("quick leaves the word error in a commit message", a.quick("what went wrong", said_) is None and a.quick("what went wrong", page("fix error in cart")) is None)
 ok("quick in an editor", a.quick("what went wrong", page(bug.text)) == dict(do="trace", act="explain") and a.quick("what went wrong", page("all good")) is None)
+for w in (bug, page(bug.text, "Antigravity IDE.exe"), page(bug.text, "Code.exe")):
+    ok("explicit terminal error", a.quick("explain this terminal error", w) == dict(do="trace", act="explain"))
+ok("a browser is no terminal", not a.quick("explain this terminal error", page(bug.text, "chrome.exe")))
+shell = "Terminal 1, cmd Use Alt+F1 for terminal accessibility help"
+frames = "at runScriptInThisContext (node:internal/vm:209:10)\n\nat node:internal/process/execution:449:12"
+panel = page("TypeError: source text\nHide Panel (Ctrl+J)\n\n" + frames + "\n\n" + shell)
+panel.rows = {1: dict(role="Edit", label=shell, focused=True), 2: dict(role="Button", label="Maximize Panel")}
+panel.read = lambda: panel
+def scroll(step, window):
+    host.steps.append(step)
+    if step == dict(do="scroll", way="up", id=1):
+        window.text = window.text.replace(frames, "Error: Cannot find module missing-package\n\n" + frames)
+prior_act = host.terppilot.act
+host.terppilot.act = scroll
+host.steps.clear()
+step = a.quick("explain this terminal error", panel)
+said = a.serve(step, panel) if step else ""
+ok("read the terminal above its last frames, not an error in the source", "missing-package" in said and "not installed" in said and "source text" not in said and host.steps == [dict(do="scroll", way="up", id=1)], (said, host.steps))
+def unrelated(step, window):
+    window.text = window.text.replace(frames, "Error: Cannot find module 'stale-package'")
+host.terppilot.act = unrelated
+panel.text = "Hide Panel (Ctrl+J)\n\n" + frames + "\n\n" + shell
+ok("never explain an older error when paging past the current stack", "stale-package" not in a.serve(step, panel))
+host.terppilot.act = prior_act
+host.steps.clear()
 LEFT = """what is this error|what's the error|what does the error say|explain the exception|explain this crash|explain this error|what does this error mean|how do i fix this error|what does this error say|take me home|take me to school|go to line 40|go to line forty|go to the end|go to the top|open the file|which line is longer|what went wrong with my order|what went wrong in the second world war|why did he stop
 why did it stop raining|why did the build take so long|run it again|run the tests|read me the news|read me the last message|read the error log from yesterday and send it to sam|where is the terminal|where is my phone|open the terminal|clear the terminal|commit this|get status|what changed in this file|what is a stack trace|what is the time
 explain git rebase|explain this function|find where the error is thrown|search for error handling|fix the error|fix it|fix this and run it again|did the build pass|what is using port 3000|kill the server|take me to the terminal|show me the diff|explain|crash|error|which file did i change last""".replace("\n", "|").split("|")
