@@ -89,7 +89,12 @@ def download_pick():
 
 def plain():
     # ---- what is understood
+    for text in ("What windows are open?", "Which windows do I have open?", "Version of Windows on their PC?"):
+        check("not my Windows version: " + text, pulse.asked(reflex.plain(text)) is None)
+    answer = made({}, {}).answer("version")
+    check("reports the Windows build of this PC", answer and "Windows" in answer and str(sys.getwindowsversion().build) in answer, answer)
     for about, says in dict(
+            version="What Windows version do I have?|What version of Windows am I running?|Which Windows build is installed?|What's my Windows version?",
             doing="What is my PC doing?|What's my computer doing right now?|What is running on my PC?|Is my PC busy?|What's keeping my computer so busy?", drive="Why is my disk at 100 percent?|What's hammering my drive?",
             download="Is that download done?|Is my download done yet?|Did the download finish?|How far is the download?|How's my download going?|Is anything downloading?|What's downloading right now?|Are my downloads done?", job="Is the render done yet?|How far is the copy?|How's the build going?|Is my export still running?",
             error="What was that error?|What did that error say?|What was that error message?|What did that popup say?|What just crashed?|Did something just crash?|Why did Blender crash?", stuck="Is anything stuck?|What's frozen?|Which app is not responding?", sound="Where is that sound coming from?|What's making that noise?",

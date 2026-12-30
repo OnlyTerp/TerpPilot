@@ -2855,6 +2855,9 @@ class TerpPilot:
             raise Private(shut)
         if do == "menu":
             step = self.menued(step, window)
+            if (step["path"] and knobs.flat(step["path"][-1]) == "delete"
+                    and native.kind(window.at["window_id"]) == "CabinetWClass"):
+                raise Stop("I can't verify the files from that menu. Select them in the folder and say 'delete these files'.")
         if do == "scroll" and str(step.get("to")).casefold() in ("down", "up", "top", "bottom"):        # it means the way, and not to look for that word up and down the page
             step = dict({k: v for k, v in step.items() if k != "to"}, way=step["to"].casefold())
         keeps = self.keeps(step, window, meant)
@@ -4235,7 +4238,7 @@ class TerpPilot:
                     page, steps = self.window, done.get("steps") or ()
                     last = steps[-1] if steps else {}
                     scroll = last.get("do") == "scroll" and last.get("way") in ("down", "up") and last.get("id") is None
-                    read = (not steps or last.get("do") in ("look", "results", "read")) and re.search(
+                    read = last.get("do") == "page" or (not steps or last.get("do") in ("look", "results", "read")) and re.search(
                         r"(?i)\b(?:read|summari[sz]e|on (?:this|the) page|this (?:page|article|site))\b", self.goal)
                     if (done.get("status") in ("done", "answer") and not self.guest and (scroll or read)
                             and getattr(page, "url", "") and hasattr(page, "which") and (doc := page.which())):
@@ -6256,6 +6259,11 @@ class TerpPilot:
                         acts = disguise.acts(url, self.order or self.spoken)
                         far = "" if self.guest else envelope.where(url, self.spoken, self.spoken if led else goal, [w for w in (self.window, *first_look.values()) if w], here)
                         what = f'Open {host} with "{whole(" ".join(new), 200)}" in the address' if new else f"Open {whole(url, 200)}, which can sign you out" if effects.LEAVES.search(url) else f"Open {whole(url, 200)}, which can {acts.casefold()} something by itself" if acts else f"Open {whole(url, 200)}" if far else ""
+                        if (here and here != host and RESULTS.search(url) and hasattr(self.window, "tap")
+                                and not self.guest and not re.search(r"(?i)\b(?:google|bing|duckduckgo|web|online|internet)\b", goal)
+                                and (what or re.search(r"(?i)\b(?:this (?:web)?site|here|this page)\b", goal))
+                                and (box := reflex.site_box(self.window, self.window.body))):
+                            raise Stop(f"Stay on this site. Use its search field {box['id']} with the user's own terms instead of sending a new query elsewhere.")
                         if what and not agrees(what, far):
                             return finish("declined", "Okay, I left that page alone.")
                         self.emit("doing", step=ending, name=host)

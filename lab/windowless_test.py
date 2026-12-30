@@ -1,7 +1,6 @@
 """Commands which don't need a window, both with no foreground and after it closes."""
 import json
 import os
-import sys
 
 import said_test as rig
 

@@ -17,6 +17,13 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- “Search this site for green tea” uses the site's own search box instead of sending a new query elsewhere.
+- “What version of Windows am I running?” now tells you the version and build from this PC, not a list of open windows.
+- Try this in File Explorer: “Move these files into Finished.” An undoable local move needs no second yes. Replacing a file still does.
+- In File Explorer, select files and say “Delete these files.” TerpPilot asks once, checks the Recycle Bin and can put the files back with “Undo.”
+- When a page marks its main list, asking which item has the most reviews no longer counts the suggestions beside it.
+- "Stop talking" turns quiet mode on again and "stop listening" ends the conversation. Both were taken for a stop and answered with "No matching TerpPilot work is running". A job that runs goes on. Try this: "Stop talking", and then "You can talk again."
+- "Play the one that's by Miles Davis" and "play Miles Davis Spotify" no longer search for all of these words. "Which tab is the invoice on?" finds the tab, and "you can talk to Sam now" no longer ends quiet mode. Try this in quiet mode: "You can talk to me again."
 - If your AI has no web search, a public market quote can open in your browser instead. Try this: "What's the price of gold today?"
 - When you ask for one field or tick, TerpPilot looks at it again even if your AI forgot to check. Try this: "Set Quantity to 3."
 - After reading or scrolling a page, "show more" keeps scrolling on that page. Try this: "Scroll down", then "More."
@@ -32,6 +39,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Try this: "Copy the contract address." On a token page, TerpPilot copies the full address with its original capitals or leaves your clipboard alone if it cannot tell which one. "Scroll to trades" looks for the transactions, not the traders. Connecting a wallet or signing a transaction needs your hand on the approval card, even when the button is a link. "Connect" on a printer is not a wallet request.
 - Try this: "Connect my wallet." When the same button appears twice, the approval card is for the top one. Nothing is pressed until you approve it by hand.
 - Ask "Is this a rug?" for a cautious read of the figures on the page, "Compare these two coins" for the first two in a ranking, or "How far down from the all-time high?"
+- Try this: "Are there more buys or sells in the last hour?" TerpPilot checks the hour on the trade counts, not the chart.
+- Try this: "Scroll to the bottom." If a feed loads more results as you get there, TerpPilot tells you there's more below instead of announcing the end.
 - Try this: "Sort my pictures by month." Only photos are sorted, not everything in Pictures. A request to move a file to Downloads no longer waits for a download. Clicking a button called Delete no longer presses the Delete key when the button is missing.
 - Close a window while TerpPilot is thinking about your request and it leaves the window behind it alone. It used to try the same request there instead.
 - Ask it to change grey to orange in this document and it writes only orange. It used to put the words “in this document” into your text as well.

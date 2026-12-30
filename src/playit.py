@@ -40,8 +40,8 @@ PLACED = re.compile(rf"(?:the |that |this )?(?:very )?(?P<n>{'|'.join(sorted(PLA
 # Where it is on the page, and no title: "the second one from the bottom". Nobody looks for these words
 WHERE = re.compile(rf"(?=.*\b(?:{KIND}|{CURSE})\b)(?=.*\b(?:{'|'.join(PLACE)}|last|bottom|left|right|middle)\b)(?:(?:the|that|this|that's|is|very|number|no|in|on|at|from|of|to|down|up|side|list|page|row|youtube|yt|bottom|left|right|middle|last|\d|{'|'.join(PLACE)}|{KIND}|{CURSE})(?: |$))+")
 NEXT = re.compile(rf"(?:the )?(?:next|following|other) one|(?:the )?following {KIND}|(?:some|any)thing (?:else|different)|(?:another|a different|some other) {KIND}|the one (?:after(?: (?:that|this|it))?|below(?: (?:that|this|it))?|under (?:that|this|it))|another one")
-NAMED = re.compile(rf"(?:the|that|this) one (?:by|from|with|about|of|called|named|where it says|that says) (?P<a>.+)|(?:the|that|this) (?P<b>.+?) (?:{KIND}|{CURSE})(?: (?:from|by) (?P<by>.+))?|(?:the )?(?:official )?(?:{KIND}) (?:called|named|by|from|about|with|of|for) (?P<c>.+)")
-AT = r" (?:on|in|from|over on|using|with|en|auf|sur|em|no|su) (?:the |my )?(?P<on>youtube music|yt music|you ?tube|yt|spotify|twitch|sound ?cloud|vimeo)(?: app| com)?"
+NAMED = re.compile(rf"(?:the|that|this) one (?:(?:that's|that is|which is) )?(?:by|from|with|about|of|called|named|where it says|that says) (?P<a>.+)|(?:the|that|this) (?P<b>.+?) (?:{KIND}|{CURSE})(?: (?:from|by) (?P<by>.+))?|(?:the )?(?:official )?(?:{KIND}) (?:called|named|by|from|about|with|of|for) (?P<c>.+)")
+AT = r" (?:on|in|from|over on|using|with|en|auf|sur|em|no|su) (?:the |my )?(?P<on>youtube music|yt music|you ?tube|yt|spotify|twitch|sound ?cloud|vimeo)(?: app| com)?(?: (?:honey|babe|baby|sweetie|dear))?"
 SITE = {"yt": "youtube", "you tube": "youtube", "yt music": "youtube music", "sound cloud": "soundcloud"}
 SOME = re.compile(r"^(?:(?:me|us) (?=(?:some|something|a|an|any|another)\b))?(?:(?:some|something|a|an|any|another|a little|a bit of) )?(?:(?:really |very |super )?(?:good|nice|fire|dope|sick|cool|great|hard|random|decent|solid|banging|catchy|lit|badass|hot)(?: ass)? )*(?=\w)")
 SONG_BY = re.compile(rf"^(?:{KIND}|songs|tracks|tunes|videos|clips|something|anything|stuff) (?:by|from|of) ")
@@ -165,8 +165,12 @@ def wanted(what, hunt=False):
     on = ""
     if m := re.fullmatch(rf"(?P<what>.+?){AT}", what) or re.fullmatch(rf"{AT.lstrip()} (?P<what>.+)", what):
         what, on = m["what"], SITE.get(m["on"], m["on"])
-    what = BACK.sub("", what)
+    elif m := re.fullmatch(r"(?P<what>.+) (?P<on>spotify|youtube music)", what):         # "play Miles Davis Spotify"
+        what, on = m["what"], m["on"]
+    what = re.sub(r"^(?:me|us) (?=(?:the|that|this) )", "", BACK.sub("", what))
     more = dict(on=on) if on else {}
+    if (one := what.removesuffix(" now")) != what and NAMED.fullmatch(one) and " one " in one:
+        what = one
     if QUOTED.fullmatch(what):
         return None
     if not hunt:
@@ -799,9 +803,6 @@ class Playit:
         row = next((r for r in page.body if r["role"] in ("Button", "CheckBox") and SUBTITLED.fullmatch(r["label"] or "")), None)
         if not plays_at(page.url) or not row or not row.get("el"):
             raise Unsure("the player shows no button for subtitles")
-        none = lambda name: re.search(r"(?i)unavailable", name or "")
-        if none(row["label"]) and not self.until(lambda: not none(row["el"].CurrentName), 4):       # it says so too until they are loaded, and as long as an advert runs
-            raise Unsure("the player says it has no subtitles right now")
         was = self.ticked(row["el"])
         if was is None:
             raise Unsure("the player does not say whether they are on")
@@ -814,7 +815,7 @@ class Playit:
         for d in [d for d in me.past.done if d.n > count]:      # noted below, with a way back that looks how it is set by then
             me.past.drop(d)
         if not self.until(lambda: self.ticked(row["el"]) == on, 1.5):
-            raise Trouble("the player did not take that")
+            raise Trouble("the player offers no subtitles for this right now" if re.search(r"(?i)unavailable", row["label"]) else "the player did not take that")        # only then: YouTube can call them unavailable while they show
         self.outcome = f"The subtitles are {'on' if on else 'off'}."
         undo.note(self.host, "sound", f"The subtitles are {'off' if on else 'on'} again.", lambda: self.subs(page.steady(), not on))
 

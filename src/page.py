@@ -414,6 +414,12 @@ def rows_of(found, known, web):
     return out
 
 
+def main_part(doc):
+    """A single main landmark, not the first of several competing regions."""
+    found = doc.FindAll(4, client().CreatePropertyCondition(30157, 80002))
+    return found.GetElement(0) if found.Length == 1 else None
+
+
 def ask_ahead(doc):
     """Where single words stand, and which of them are in view, Firefox only begins to note when it is asked for the first time, and gives no answer then."""
     try:
@@ -4275,12 +4281,22 @@ class Page(Window):
         still = self.read().canvas and self.glimpse() == self.glimpse()        # on a page that paints itself the picture tells, unless it moves anyway
         mark = lambda: ([(r["id"], r["at"][1]) for r in self.read().body], still and self.glimpse())
         before = mark()
+        bottom = where == "bottom" and row is None and self.doc and depth(self.doc) is not None
         for last in (False, True):
             self.wheel(where, row, gone)
             end = time.perf_counter() + .6
             while time.perf_counter() < end:
                 time.sleep(.06)
                 if mark() != before:
+                    if bottom:
+                        # A feed can append another screenful when its last row
+                        # comes into view. Movement alone does not prove the end.
+                        letgo.pause(.8)
+                        if gone():
+                            raise Moved(ELSEWHERE)
+                        at = depth(self.doc)
+                        if at is not None and at < 99.9:
+                            raise Stop("I scrolled down, but there is more below. This may be a feed that keeps loading")
                     return
             if not last and row is None and self.at_end(where):
                 break
