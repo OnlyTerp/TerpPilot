@@ -82,7 +82,7 @@ def main():
         # before it is ready, nothing he typed gets lost
         server.push(t="key", name="Ctrl + Alt + L", write="Ctrl + Alt + K"); the_key(); write("hi"); tap("Return")
         check("too early: the words stay, and it says when it starts", box() == "hi" and "I start as soon as I am ready" in told() and not went(t="type"), told())
-        js("$('box').value='x';$('box').oninput();past=[];at=0;1"); check("he writes on: it does not start by itself any more", "I start as soon" not in told() and not went(t="type"), told()); tap("Escape")
+        js("$('box').value='x';$('box').oninput();past=[];at=0;1"); check("he writes on: it does not start by itself any more", "I start as soon" not in told() and not went(t="type"), told())
         s = server.session = session(server, ran); server.push(t="ready", learned=3, voice="none"); time.sleep(.2); js("$('box').value='';$('box').oninput();1")
         # open, close
         check("the key put the cursor in the box", at() == "box" and mine(), (at(), mine())); tap("Escape")
