@@ -1893,6 +1893,38 @@ class Page(Window):
         except (comtypes.COMError, AttributeError):
             return ""
 
+    def cards(self, same):
+        """What stands in the card, the row or the post of each of these controls. A browser leaves out boxes without a name; then a post begins at its heading. Nothing unless it is known for all of them."""
+        some = [self.card(i, same) for i in same]
+        return some if all(some) else self.under_headings(same)
+
+    def under_headings(self, same):
+        """The words from the heading above each of these to the next heading of that kind, where every one has a heading of its own."""
+        at, a = {r["id"]: n for n, r in enumerate(self.body)}, client()
+        if self.blind or not self.doc or len(same) < 2 or not all(i in at for i in same):
+            return []
+        spots = sorted(at[i] for i in same)
+        heads = {}
+        try:
+            for n in range(max(0, spots[0] - 60), min(spots[-1], spots[0] + 600)):
+                r = self.body[n]
+                if r["role"] == "Text" and r.get("web") and r.get("el") and section_heading(r["el"]):
+                    heads.setdefault(r["el"].GetCurrentPropertyValue(LEVEL), []).append(n)
+        except (comtypes.COMError, AttributeError):
+            return []
+        for some in sorted(heads.values(), key=len, reverse=True)[:1]:
+            mine = [max((n for n in some if n < s), default=None) for s in spots]
+            if None in mine or len(set(mine)) < len(mine):
+                return []
+            for s in spots:                     # an arrow in front of its title, and the title above it belongs to the one before
+                after = next((n for n in some if n > s), None)
+                if after and self.body[after]["at"][1] < self.body[s]["at"][3] + 4:
+                    return []
+            ends = [next((n for n in some if n > s), min(s + 40, len(self.body))) for s in spots]
+            text = {s: "\n".join(r["label"] for r in self.body[b:e] if r["role"] in ("Text", "Hyperlink") and r["label"]) for s, b, e in zip(spots, mine, ends)}
+            return [text[at[i]] for i in same]
+        return []
+
     def whose(self, id, alone=True):
         """Which one it is: the nearest words that are not the name of a button. "Delete" stands in every line of a list, and only its line says of what.
         Not alone: all the words up to where the next one of that name begins, because "Shared" beside the button can stand in every line as well."""

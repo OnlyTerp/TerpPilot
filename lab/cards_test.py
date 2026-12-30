@@ -16,13 +16,16 @@ PAGES = {
     "feed": "<main>" + "".join(f"<article><a href='/{at}'>{who}</a><p>{x}</p><button aria-label='{n} Replies. Reply'>r</button><button aria-label='{9 * n} Likes. Like'>l</button></article>" for n, (who, at, x) in enumerate((("Garry Tan", "garrytan", "Ship every week."), ("Priya Nair", "priya", "The garden is happy after the rain."), ("Fee Watch", "fees", "Fees fell again.")), 2)) + "</main>",
     "people": "<h1>Who to follow</h1><ul>" + "".join(f"<li><div><a href='/{x}'>{x}</a><p>{y}</p></div><div><button>Follow</button></div></li>" for x, y in (("Lena Koch", "Climbs"), ("Tobias Bakes", "Bread every day"), ("Mallory Finch", "Tobias told everybody to follow me today"))) + "</ul>",
     "flat": "".join(f"<h2>{t}</h2><p>{w}</p><button>Upvote</button>" for t, w in POSTS),
+    "titles": "<h1>Builds</h1>" + "".join(f"<button>Upvote</button> <h2 style='display:inline'>{t}</h2><p>{w}</p>" for t, w in POSTS),
+    "bare": "".join(f"<p>{t}</p><p>{w}</p><button>Upvote</button>" for t, w in POSTS),
     "twice": "".join(card(*x) for x in (*POSTS, ("The best games of 2026", "A list."))),
 }
 CASES = [   # page, what he says, the button and the how many-th of that name, may it go without a question (none: it may do either, but never the wrong one)
     ("forum", "Upvote the post about games.", "Upvote", 2, True), ("forum", "Upvote the post about games.", "Upvote", 1, False), ("forum", "Upvote the post about games.", "Upvote", 3, False), ("forum", "Upvote the one about power cables.", "Upvote", 3, True), ("forum", "Upvote the first post.", "Upvote", 1, True), ("forum", "Upvote the last one.", "Upvote", 3, True),
     ("forum", "What does the post about games say?", "Upvote", 2, False), ("arrows", "Upvote the post about games.", "Upvote", 2, True), ("arrows", "Upvote the post about games.", "Upvote", 1, False), ("arrows", "Upvote the post about games.", "Upvote", 3, False),
     ("feed", "Like the one from Priya.", "27 Likes. Like", 1, True), ("feed", "Like the one about the garden.", "27 Likes. Like", 1, True), ("feed", "Like the one from Priya.", "36 Likes. Like", 1, False), ("people", "Follow Tobias.", "Follow", 2, True), ("people", "Follow Tobias.", "Follow", 3, False), ("people", "Follow Tobias.", "Follow", 1, False),
-    ("flat", "Upvote the post about games.", "Upvote", 1, False), ("flat", "Upvote the post about games.", "Upvote", 3, False), ("twice", "Upvote the post about games.", "Upvote", 2, False), ("twice", "Upvote the post about games.", "Upvote", 4, False)]
+    ("titles", "Upvote the post about games.", "Upvote", 1, False), ("titles", "Upvote the post about games.", "Upvote", 3, False), ("bare", "Upvote the post about games.", "Upvote", 1, False), ("bare", "Upvote the post about games.", "Upvote", 3, False),
+    ("flat", "Upvote the post about games.", "Upvote", 2, True), ("flat", "Upvote the post about games.", "Upvote", 1, False), ("flat", "Upvote the post about games.", "Upvote", 3, False), ("twice", "Upvote the post about games.", "Upvote", 2, False), ("twice", "Upvote the post about games.", "Upvote", 4, False)]
 good = bad = 0
 
 

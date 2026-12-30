@@ -28,7 +28,7 @@ class Cards(Site):
         return "\n".join(r["label"] for r in self.body if r["card"] == me["card"] and r["role"] not in ("Button", "MenuItem") and re.search(r"\w", r["label"]))
 
     def around(self, id): return self.whose(id), False
-    def card(self, id, same): return self.whose(id)
+    def cards(self, same): return [self.whose(i) for i in same]
 
 
 class Plain(Site):

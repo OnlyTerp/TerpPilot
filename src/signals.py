@@ -135,7 +135,7 @@ def asked(kind, said, window, id, same):
     names = lambda text: [w for w in re.findall(r"[@\w][\w.'-]*", THING.sub(" ", re.sub(r"['\u2019]s(?!\w)", " ", text))) if len(w) > 1]        # what is left names somebody or something
     nth = [n for n, x in NTH.items() if x.search(rest)]
     cards = []
-    if len(same) > 1 and names(rest) and (cards := ["\n".join(map(flat, window.card(i, same).split("\n"))) for i in same] if hasattr(window, "card") and len(same) <= MOST else []) and all(cards):
+    if len(same) > 1 and names(rest) and (cards := ["\n".join(map(flat, t.split("\n"))) for t in window.cards(same)] if hasattr(window, "cards") and len(same) <= MOST else []) and all(cards):
         if kind in ("follow", "subscribe") and not re.search(r"(?<!\w)(?:one|guy|girl|person)(?!\w)", rest, re.I):          # a name: "Tobias says follow Mallory" is not who Tobias is
             cards = ["\n".join(x for x in t.split("\n") if len(x.split()) < 5) for t in cards]
         fits = lambda some: bool(some) and [i for i, t in zip(same, cards) if all(says(t, w) for w in some)] == [id]
