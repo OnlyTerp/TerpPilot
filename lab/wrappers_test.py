@@ -67,7 +67,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     if not OLD:
         good = made()
         for what, name, cut in (("half a file", "Accessibility.py", .6), ("a file cut off at the end of a line", "UIAutomationClient.py", None), ("an empty file", "Accessibility.py", 0),
-                                ("half of the big one", next(x for x in good if x.startswith("_944DE083")), .5), ("half of what both need", next(x for x in good if x.startswith("_00020430")), .5)):
+                                ("half of the big one", next(x for x in good if x.startswith("_944DE083")), .5), ("half of what both need", next(x for x in good if x.startswith("_00020430")), .5),
+                                ("the big one cut off at the end of a line", next(x for x in good if x.startswith("_944DE083")), None), ("what both need cut off at the end of a line", next(x for x in good if x.startswith("_00020430")), None)):
             shutil.rmtree(gen / "__pycache__", ignore_errors=True)
             whole = good[name]
             (gen / name).write_bytes(whole[:whole.index(b"__all__")] if cut is None else whole[:int(len(whole) * cut)])

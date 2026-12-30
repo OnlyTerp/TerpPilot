@@ -44,13 +44,19 @@ def alone():
 def whole(name):
     """The wrapper as it lies there, or None if it is missing, broken or made for another state of Windows."""
     try:
-        module = importlib.import_module("comtypes.gen." + name)
+        return importlib.import_module("comtypes.gen." + name)
     except Exception:           # half a file can fail in any way
         return None
-    if hasattr(module, "__all__"):          # its last lines
-        return module
-    del sys.modules[module.__name__]
-    return None
+
+
+def cut():
+    """Files that ended between two lines can be read, also the ones the others need. What is missing then are the last lines, with __all__. Forgets them all, and says which."""
+    loaded = {name: module for name, module in sys.modules.items() if name.startswith("comtypes.gen.") and module}
+    bad = [module.__file__ for module in loaded.values() if not hasattr(module, "__all__")]
+    if bad:
+        for name in loaded:             # a good one may have taken something from a cut one
+            del sys.modules[name]
+    return bad
 
 
 def moved(new, to):
@@ -64,7 +70,7 @@ def moved(new, to):
                 time.sleep(.05)
 
 
-def make(name, dll, tidy):
+def make(dll, tidy):
     import comtypes.client
     import comtypes.gen
     to, path = Path(comtypes.client.gen_dir), comtypes.gen.__path__
@@ -73,8 +79,6 @@ def make(name, dll, tidy):
             shutil.rmtree(old, ignore_errors=True)
     new = to / f"new-{os.getpid()}"
     new.mkdir(exist_ok=True)
-    with contextlib.suppress(OSError):
-        os.remove(to / f"{name}.py")            # one that was cut off between two lines can be read, and would be taken for a good one
     comtypes.gen.__path__, comtypes.client.gen_dir = [str(new), *path], str(new)
     try:
         module = comtypes.client.GetModule(dll)
@@ -86,14 +90,18 @@ def make(name, dll, tidy):
         importlib.invalidate_caches()
 
 
-def there():
-    """All of them as they lie there, or None."""
+def there(alone=False):
+    """All of them as they lie there, or None. Cut off files go away if nobody else works on them."""
     import comtypes.client
     if not getattr(comtypes.client, "gen_dir", None):           # nothing is written then, only kept in memory
         return {name: comtypes.client.GetModule(dll) for name, dll in NEEDED.items()}
     importlib.invalidate_caches()
     found = {name: whole(name) for name in NEEDED}
-    return found if all(found.values()) else None
+    for file in (bad := cut()):
+        if alone:
+            with contextlib.suppress(OSError):
+                os.remove(file)
+    return found if all(found.values()) and not bad else None
 
 
 def ready():
@@ -102,7 +110,7 @@ def ready():
     if first.exists() and (found := there()):
         return found
     with alone() as mine:
-        return there() or {name: whole(name) or make(name, dll, mine) for name, dll in NEEDED.items()}
+        return there(True) or {name: whole(name) or make(dll, mine) for name, dll in NEEDED.items()}
 
 
 if __name__ == "__main__":
