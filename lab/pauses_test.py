@@ -115,6 +115,7 @@ def fast_steps():
         check(f"{step} need not wait", s.missing(h, step) == 0)
     for step in (dict(do="click", id=3), dict(do="click", id=6), dict(do="click", id=99), dict(do="set", id=5),
                  dict(do="type", id=1, text="foo\n"), dict(do="close"), dict(do="key", keys="enter")):
+        h.ended = time.perf_counter() - .4      # each from the same moment, however slow the PC is
         check(f"{step} waits even after drafting", s.missing(h, step) > .4)
     s.going = None
     values = {1: "first", 2: "second"}
