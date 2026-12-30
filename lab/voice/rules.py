@@ -2910,7 +2910,7 @@ TESTS += (voice_new_documents_need_a_new_yes,)
 TESTS += (rename_asks_when_short_or_prefix_word_differs,)
 TESTS += (longer_words_replace_a_possible_stop, only_the_latest_stop_timer_counts)
 TESTS += (a_replacement_during_playback_check_retires_stop, a_replacement_during_speaker_check_retires_yes)
-assert HALF in ("", "paint", "talk", "talk1", "talk2", "talk3", "corrections", "physical"), HALF
+assert HALF in ("", "paint", "talk", "talk1", "talk2", "talk3", "calls", "corrections", "physical"), HALF
 TESTS += (a_page_in_a_usual_window_sends_with_enter,)
 TESTS += (a_message_with_other_words_than_his_is_shown_first, a_message_that_speaks_of_a_pull_request_is_shown_first, a_chat_that_is_named_by_its_pull_request_is_shown_first_in_every_app)
 TESTS += (a_first_part_never_needs_a_yes, a_project_of_t3_code_that_he_did_not_name_is_shown_first)
@@ -3186,13 +3186,18 @@ def editor_helper_needs_a_yes():
 
 
 TESTS += (editor_helper_needs_a_yes,)
+# The unpartitioned runner already starts these independent calls together. Share the
+# imports and their real-time observation windows once, not once per third.
+parallel = tuple(f for f in CALLS if f not in TIMED)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
+elif HALF == "calls":
+    TESTS = list(parallel)
 else:
     TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
     if HALF[-1:].isdigit():
         # Split first so the other conversations stay in their usual thirds.
-        TESTS = [f for f in TESTS[int(HALF[-1]) - 1::3] if f is not power_and_money_need_a_physical_answer]
+        TESTS = [f for f in TESTS[int(HALF[-1]) - 1::3] if f is not power_and_money_need_a_physical_answer and f not in parallel]
 if __name__ == "__main__":
     # Timers can fail after the test that started them already passed.
     previous_hook, died = threading.excepthook, threading.Event()
@@ -3206,7 +3211,6 @@ if __name__ == "__main__":
     try:
         # Each correction test already starts a group of calls against a real clock.
         # Keep those groups separate from the other timed voice calls.
-        parallel = tuple(f for f in CALLS if f not in TIMED)
         side = [threading.Thread(target=lambda f=f: came.update({f: f()}), daemon=True) for f in parallel if f in TESTS]
         for t in side: t.start()
         for t in side: t.join(90)         # mostly waiting, so side by side
