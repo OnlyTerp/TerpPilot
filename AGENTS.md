@@ -145,6 +145,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/pc.py`, `src/when.py`, `src/bell.py`, `src/lists.py`, `src/weather.py`, `src/inbox.py` | sound and timers, clock times, ringing while closed, lists and notes, weather, notifications |
 | `src/habits.py`, `src/teach.py`, `src/lesson.py`, `src/pins.py`, `src/react.py`, `src/skills.py` | routines, watchers and schedules, learning by watching, lessons to share, notes that wait, pressing at the right moment, SKILL.md folders |
 | `src/rehearsal.py`, `src/ui/practice.html` | "let me practise": the first two minutes in a made-up chat. While it is open his words go there and nowhere else |
+| `src/jobs.py` | "what was I doing?": one list over the parts that have jobs, with go on and forget. It keeps nothing itself; `add` takes one more store |
+| `src/problems.py` | the problems the bar can name, and the one button that helps with each |
 | `src/late.py` | requests whose time went by, and what waits behind the one that is running |
 | `src/backup.py`, `src/copies.py`, `src/scheduler.py` | backups that go on while TerpPilot is closed: arranging them, the small program that copies, and Windows' own scheduler |
 | `src/draw.py`, `src/diagram.py`, `src/script.py`, `src/scene.py`, `src/guide.py`, `src/follow.py` | marks and diagrams on the screen, pointing the way step by step, following a video |

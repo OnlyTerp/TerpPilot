@@ -13,6 +13,7 @@ import crewlook
 import hands
 import native
 import pilot
+import reflex
 import tongue
 
 
@@ -47,6 +48,28 @@ def names(title):
 def position(text, name):
     """The first whole mention, not 'Arch' in 'search'. Korean endings attach to names."""
     return text.find(name) if tongue.code == 'ko' else f' {text} '.find(f' {name} ')
+
+
+THAT_ONE = re.compile(r"(?:(?:go|switch|jump|move|take me|bring me|get me) (?:back )?(?:over )?to|show me|show|open|bring up|pull up) (?:that|the) (?:one|shop|store|site|window|page)|(?:go|take me|bring me) (?:over )?there")
+
+
+def that_one(goal, said, desktop):
+    """"Go to that one", right after an answer that names an open window: (its number, its name). The last sentence with such a name counts, for that is what the answer comes to:
+    "Pixel Depot takes 18.40 and Asset Harbor 16.75. Asset Harbor is the cheapest." Nothing if that sentence names two of them."""
+    if not said or tongue.code != 'en' or not (THAT_ONE.fullmatch(reflex.plain(goal)) or THAT_ONE.fullmatch(tongue.plain(goal))):
+        return None
+    there = {}
+    for x in desktop.windows():
+        name = document(x['title'])
+        if (key := tongue.plain(name)) and key not in across.PLAIN and key not in ('new tab', 'untitled') and not desktop.shy(x['window_id']):
+            there.setdefault(key, []).append((desktop.numbers[x['window_id']], name))
+    for sentence in reversed(re.split(r'(?<=[.!?])\s+', said)):
+        flat = tongue.plain(sentence)
+        hits = [key for key in there if position(flat, key) >= 0]
+        hits = [key for key in hits if not any(key != other and position(other, key) >= 0 for other in hits)]       # "Asset Harbor" is in "Asset Harbor sale"
+        if hits:
+            return there[hits[0]][0] if len(hits) == 1 and len(there[hits[0]]) == 1 else None
+    return None
 
 
 def named(text, desktop, *, outside=None):
@@ -86,7 +109,6 @@ def shop_windows(words, listed, desktop):
     if negative.search(plain) or excluding.search(plain):
         return None
     import page
-    import reflex
     sites = re.split(r',\s*(?:and )?| and ', match[1], flags=re.I)
     if len({s.casefold() for s in sites}) != len(sites):
         return None

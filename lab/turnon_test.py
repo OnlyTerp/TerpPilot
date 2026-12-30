@@ -23,7 +23,7 @@ import app, choices, extras, hello, host, parts, tongue, turnon
 
 def window(exe):
     title = 'example.py - Project - Visual Studio Code' if exe == 'Code.exe' else ''
-    return Fake(app=exe, at=dict(window_id=41, pid=7), url='', title=title, term=None)
+    return Fake(app=exe, at=dict(window_id=41, pid=7), url='', title=title, term=None, snapshot=True)       # its contents have been read
 
 
 CASES = {

@@ -90,7 +90,14 @@ def steps(server):
     def play(name): server.push(t="play", clip=name); until(lambda: [m for m in news() if m.get("t") == "clip end" and m.get("clip") == name], 15)
     def speaks(hiss=.0004):
         """Between two clips a real microphone is never quite silent, and one that is counts as switched off."""
-        bar("navigator.mediaDevices.getUserMedia=async()=>{const d=ctx.createMediaStreamDestination(),o=ctx.createOscillator(),g=ctx.createGain();g.gain.value=%s;o.connect(g).connect(d);o.start();ctx.createMediaStreamSource(pretend()).connect(d);return d.stream};1" % hiss)
+        # The echo reference opens the same microphone with processing off. A second
+        # pretend() would redirect every subsequent clip away from the primary track.
+        bar("""navigator.mediaDevices.getUserMedia=async({audio})=>{
+          if(audio.echoCancellation===false)return mic.clone();
+          const d=ctx.createMediaStreamDestination(),o=ctx.createOscillator(),g=ctx.createGain();
+          g.gain.value=%s;o.connect(g).connect(d);o.start();
+          ctx.createMediaStreamSource(pretend()).connect(d);return d.stream
+        };1""" % hiss)
     def begin(): fresh(); server.asks(dict(t="type", text="let me practise")); return until(lambda: s.room and s.room.shown and server.windows.get("practice"), 15) and until(lambda: page("!!W"), 8)
     def talk(): server.push(t="toggle"); return until(lambda: s.state == "live", 20)
     def hang(): server.push(t="toggle"); until(lambda: s.state != "live")
@@ -121,7 +128,9 @@ def steps(server):
         calls = len(asked); check("Talk", talk()); check("the first sentence is there", step("write"), seen()); check("the bar stands in the window, under the box and over the edge", seated(), seated.seen); check("it knows that this is practice", bar("way") == "practice", bar("way")); picture("2-write"); check("all of it fits", all(fits()), fits()); time.sleep(1.2 * film)
         for name, then, shot in (("write", "fix", "3-fix"), ("fix", "send", "4-send"), ("send", "yes", "5-yes"), ("yes", "scroll", "6-scroll"), ("scroll", "stop", "7-stop")):
             play(name); check(f"\u201c{SAID[name]}\u201d", step(then), (seen(), s.room.heard)); picture(shot); check("  the bar covers nothing", seated(), seated.seen); check("  all of it fits", all(fits()), (then, fits()))
-            if name == "write": check("  it shows his words, and not what only sounds like them", s.room.heard.startswith("Write hello there"), s.room.heard)
+            if name == "write":
+                check("  the primary microphone heard the clip", s.heard_from > 0, s.heard_from)
+                check("  it shows his words, and not what only sounds like them", s.room.heard.startswith("Write hello there"), s.room.heard)
             if name == "send": check("  the real card asks, with both answers", bar("[holding,$('line').textContent,$('item').textContent,$('yes').textContent.slice(0,4)]")[:3] == [True, "Send to Sam?", "Hello Sam"], bar("[holding,$('line').textContent,$('item').textContent]"))
             if name == "yes": check("  the message stands in the chat", until(lambda: page("[...document.querySelectorAll('#talk p')].map(e=>e.textContent).join('|')").endswith("Hello Sam|" + rehearsal.TEXT["reply"])), page("$('talk').textContent.slice(-60)"))
             if name == "scroll": a = page("$('talk').scrollTop"); time.sleep(.6); check("  it moves by itself", page("$('talk').scrollTop") < a - 10, a)

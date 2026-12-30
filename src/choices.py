@@ -124,6 +124,7 @@ PARTS["barsize"] = "Its own size", "Say make your text bigger, normal size again
 PARTS["roblox"] = "Roblox Studio", "Play, read errors and edit the selection. Connect the roblox server for Studio tools."
 
 
+PARTS["jobs"] = "What you were doing", "One list of your jobs that run, wait or stopped, each with its reason. Go on or forget one. After a crash nothing goes on by itself"
 PARTS["unhurried"] = "More time to speak", "Waits longer when you pause, once you say give me more time to speak"
 
 

@@ -575,7 +575,7 @@ def claude_plan():
     saved, registry, process = [], {}, types.SimpleNamespace(environ={})
     real_trial = choices.trial
     page.starts = threading.Lock()
-    page.replace = lambda new, said, redo, *, original: saved.append(said)
+    page.replace = lambda new, said, redo, *, original, current=None: saved.append(said)
 
     def request(role, action, source="claude"):
         page.change(action, dict(what=role, id=source))

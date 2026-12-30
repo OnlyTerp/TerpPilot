@@ -20,6 +20,7 @@ class Ahead(Joined):
         s.dictation = SimpleNamespace(on=False)
         s.desktop.current.side_effect = None
         s.rested = lambda head: None
+        s.think_ahead = lambda: True            # what it does with the first words while he still speaks is what is tried here
         reading = threading.Event()
 
         def planner(goal, *args, head=None, **options):

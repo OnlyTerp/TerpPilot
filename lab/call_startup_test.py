@@ -52,7 +52,7 @@ silent = NS(on=False)
 VOICES = ['synthetic']
 plainly = str
 accounts = NS(whose=point)
-helps = lambda x: {}
+problems = NS(button=lambda text: {})
 spare_voice = NS(start=lambda s, go: go(), tell=noop, over=noop)
 spare = NS(between=noop, hand=lambda s: NS(acquire=noop))
 sent = NS(BOOK=NS(begin=stop_at))
@@ -111,12 +111,12 @@ app = dict(addressed=addressed, beside=beside, asyncio=asyncio, collections=coll
            queue=queue, re=re, threading=threading, time=time, tongue=tongue, words=words,
            Voice=Voice, Head=Head, WSMsgType=WSMsgType, VOICES=VOICES, native=native,
            parts=parts, access=access, silent=silent, plainly=plainly, accounts=accounts,
-           helps=helps, spare_voice=spare_voice, spare=spare, sent=sent, meter=meter,
+           problems=problems, spare_voice=spare_voice, spare=spare, sent=sent, meter=meter,
            door=door, dictate=dictate, held=held, glide=glide, extras=extras, outside=outside,
            begun=begun, horizon=horizon, privacy=privacy, once=once, mends=mends, recall=recall, agent_readback=lambda r: False)
 exec(compile(tree, 'src/app.py', 'exec'), app)
 Errand, Session, Server = app['Errand'], app['Session'], app['Server']
-Session.under, Session.usual = beside.Beside(), collections.deque()
+Session.under, Session.usual, Session.wake_result = beside.Beside(), collections.deque(), None
 
 class Channel:
 

@@ -48,6 +48,15 @@ s.state, s.idle, s.ears = "off", 0, ears
 for name, want in {"timer": "Okay, I cancelled the timer.", "pasta timer": "Okay, I cancelled the pasta timer.", "pasta": "Okay, I cancelled the pasta timer."}.items():
     made = tell(s, "remind me when it is time", {"do": "timer", "minutes": 30, "for": name}); r = tell(s, "cancel the timer"); check(f"cancelled, called {name!r}", want in r[1], (made, r))
 
+# "Forget that", right after a note: only "Nothing is running", and the note stayed
+def forgets(words_="forget that"): n = len(whole.seen); s.written(words_); until(lambda: any(m["t"] == "result" or m["t"] == "note" for m in whole.seen[n:]), 6); time.sleep(.3); return [m.get("text") for m in whole.seen[n:] if m["t"] in ("result", "note")]
+until = whole.until; FACT = "My Steam page goes live on March 3"; note = lambda: tell(s, "remember that my Steam page goes live on March 3", dict(do="remember", note=FACT))
+note(); had = list(s.notes.all()); got = forgets(); check("forget that: the note he has just given is gone, and he hears which", FACT in had and FACT not in s.notes.all() and "Steam page" in " ".join(map(str, got)), (had, s.notes.all(), got))
+got = forgets(); check("once more: nothing else goes, and it does not come back", FACT not in s.notes.all() and "Nothing is running" in got, (s.notes.all(), got))
+note(); tell(s, "when does my steam page go live", end=dict(do="answer", say="On March 3.")); forgets("forget it"); check("also after a question about it", FACT not in s.notes.all(), s.notes.all())
+note(); tell(s, "volume 60"); got = forgets(); check("something else was done since: that is not taken back, and the note stays", FACT in s.notes.all() and whole.HIS[0] == 60, (s.notes.all(), whole.HIS, got))
+note(); forgets("stop"); check("a stop forgets nothing", FACT in s.notes.all(), s.notes.all())
+
 r = tell(s, "go to documents and tell me about the fridge", end=dict(do="done", expect=[dict(gone="fridge")], say="It is cold."))
 check("without a single step the same words prove nothing", r[0] != "done", r)
 s.close(); failed = whole.soak.failed

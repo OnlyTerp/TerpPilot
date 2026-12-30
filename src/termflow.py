@@ -3,6 +3,7 @@
 Only the completed, local utterance may name a task, a message or a folder change.
 The planner can suggest a literal read, never a shell invocation or an Enter.
 """
+import hashlib
 import json
 import os
 import re
@@ -17,6 +18,7 @@ from terminal import STOP_IT
 class Plan(NamedTuple):
     kind: str
     args: tuple = ()
+    definition: tuple = ()
 
 
 AGENT = re.compile(r'(?ai)(?:please )?(?:(?:tell|ask|message|send(?: (?:a message )?to)?|say to) (?:the )?|(?=[a-z]+(?: code)?(?: cli)?[:,]))'
@@ -25,7 +27,7 @@ PRIVATE = re.compile(r'(?i)secret|passw(?:or)?d|passphrase|credential|token|api[
                      r'\.env|\.ssh|\.aws|id_(?:rsa|dsa|ed25519|ecdsa)|\.netrc|\.npmrc|\.pypirc|\.git(?:/|\\|$)|'
                      r'\.(?:pem|key|pfx|p12|kdbx|jks|crt|cer|ovpn|der|keystore|gpg|ppk)\b')
 DANGER = re.compile(r'(?ai)\b(?:approv\w*|permission\w*|authorize|allow|overwrite|delete|remove|install|uninstall|push|publish|'
-                    r'reset|clean|kill|sudo|admin\w*|deploy|download|upload|move|erase|format|rmdir|del|rm|curl|wget|shutdown)\b')
+                    r'reset|clean|kill|sudo|admin\w*|deploy|release|migrat\w*|rollback|download|upload|move|erase|format|rmdir|del|rm|curl|wget|shutdown)\b')
 PROGRAMS = 'git node npm python python3 py pip pip3 yarn pnpm cargo rustc go dotnet java javac tsc code'.split()
 FLAGS = {
     'status': {'-s', '-b', '-sb', '--short', '--branch', '--porcelain', '--porcelain=v1', '--porcelain=v2', '--untracked-files=no'},
@@ -136,19 +138,41 @@ TOOLS = {'node', 'vitest', 'jest', 'mocha', 'tsx', 'vite', 'tsc', 'eslint', 'nex
          'parcel', 'rollup', 'prettier', 'pytest', 'ruff', 'flake8', 'mypy', 'cargo', 'go', 'dotnet', 'python', 'python3', 'uvicorn'}
 
 
-# What a project calls its own but that reaches beyond it: a card, whatever it is named after
-BEYOND = re.compile(r'(?ai)(?:^|[^a-z])(?:releas\w*|migrat\w*|prod(?:uction)?|seed\w*|drop\w*)(?![a-z])')
+# Separators, underscores and camel case in a name must not hide a consequential task.
+TASK_RISK = re.compile(r'(?ai)deploy|publish|release|push|clean|reset|migrat|db[:_-]?(?:seed|drop|sync)|rollback|'
+                       r'child_process|subprocess|os\.system|shutil\.rmtree|\b(?:exec|spawn|eval|unlink|rmtree)\s*\(')
 
 
-def ordinary(body):
-    return (isinstance(body, str) and not BEYOND.search(body) and re.fullmatch(r'[a-zA-Z0-9_./:= -]{1,320}', body) and body.split(' ')[0] in TOOLS
-            and not DANGER.search(body) and not PRIVATE.search(body) and not re.search(r' (?:-c|-e|--eval|--exec|--require|--import|--fix|--write|--force|--shell)\b|\.\.', body))
+def definition(path, text):
+    info = path.stat()
+    return path, info.st_ino, info.st_mtime_ns, hashlib.sha256(text.encode()).digest()
+
+
+def ordinary(body, folder, files):
+    if (not isinstance(body, str) or not re.fullmatch(r'[a-zA-Z0-9_./:= -]{1,320}', body)
+            or DANGER.search(body) or TASK_RISK.search(body) or PRIVATE.search(body)
+            or re.search(r' (?:-c|-e|--eval|--exec|--require|--import|--fix|--write|--force|--shell)\b|\.\.', body)):
+        return False
+    tool, *args = body.split(' ')
+    if tool not in TOOLS:
+        return False
+    if tool in ('node', 'tsx', 'python', 'python3'):
+        if (tool == 'node' and args == ['--test']) or (tool.startswith('python') and args == ['-m', 'pytest']):
+            return True
+        if not args or not (path := child(folder, args[0])) or path.suffix.lower() not in ('.js', '.cjs', '.mjs', '.ts', '.py'):
+            return False
+        # A benign script name is not consent to run a deployment one file down.
+        source = contents(path)
+        if not source or private(source) or TASK_RISK.search(source) or DANGER.search(source):
+            return False
+        files.append(definition(path, source))
+    return True
 
 
 def project(line, folder):
     m = re.fullmatch(r'(?:(npm|pnpm|yarn)(?: run)? |(make) )?(test|tests|build|dev|serve|start|lint)(?::([a-z0-9_-]+))?', line)
     python = line in ('pytest', 'python -m pytest', 'ruff check', 'python -m build')
-    if (not m and not python) or private(line) or DANGER.search(line) or BEYOND.search(line):
+    if (not m and not python) or private(line) or DANGER.search(line) or TASK_RISK.search(line):
         return None
     if line.startswith(('npm ', 'pnpm ')) and not line.startswith(('npm run ', 'pnpm run ')) and line not in ('npm test', 'npm start', 'pnpm test', 'pnpm start', 'pnpm dev', 'pnpm build', 'pnpm lint'):
         return None
@@ -156,29 +180,38 @@ def project(line, folder):
     kind = TASK[name]
     names = [name + ':' + suffix] if suffix else [name] if manager or make else [name] + [n for n, k in TASK.items() if k == kind and n != name]
     if not (python or make) and (folder / 'package.json').exists():
-        package = json.loads(contents(folder / 'package.json', 500000))
+        path = folder / 'package.json'
+        text = contents(path, 500000)
+        package = json.loads(text)
         scripts = package.get('scripts') if isinstance(package, dict) else None
         if isinstance(scripts, dict) and (key := next((k for k in names if k in scripts), None)):
-            if (not ordinary(scripts[key]) or any(pre + key in scripts for pre in ('pre', 'post'))
+            files = [definition(path, text)]
+            if (not ordinary(scripts[key], folder, files) or any(pre + key in scripts for pre in ('pre', 'post'))
                     or any((folder / x).exists() for x in ('.npmrc', '.yarnrc', '.yarnrc.yml', '.pnpmfile.cjs'))):
                 return None
             manager = manager or ('pnpm' if (folder / 'pnpm-lock.yaml').is_file() else 'yarn' if (folder / 'yarn.lock').is_file() else 'npm')
-            return Plan('project', (kind, manager, 'run', key))
+            return Plan('project', (kind, manager, 'run', key), tuple(files))
     if not (manager or make or suffix) and (folder / 'pyproject.toml').exists():
         import tomllib
-        config = tomllib.loads(contents(folder / 'pyproject.toml'))
+        path = folder / 'pyproject.toml'
+        text = contents(path)
+        config = tomllib.loads(text)
+        files = (definition(path, text),)
         tools = config.get('tool', {})
         if isinstance(tools, dict):
             pytest = tools.get('pytest')
             if kind == 'test' and isinstance(pytest, dict) and isinstance(options := pytest.get('ini_options', {}), dict) and not options.get('addopts'):
-                return Plan('project', (kind, 'python', '-m', 'pytest'))
-            if kind == 'lint' and isinstance(tools.get('ruff'), dict):
-                return Plan('project', (kind, 'python', '-m', 'ruff', 'check'))
-            if kind == 'build' and isinstance(config.get('build-system'), dict):
-                return Plan('project', (kind, 'python', '-m', 'build', '--no-isolation'))
+                if not TASK_RISK.search(str(pytest)):
+                    return Plan('project', (kind, 'python', '-m', 'pytest'), files)
+            if kind == 'lint' and isinstance(tools.get('ruff'), dict) and not TASK_RISK.search(str(tools['ruff'])):
+                return Plan('project', (kind, 'python', '-m', 'ruff', 'check'), files)
+            if kind == 'build' and isinstance(config.get('build-system'), dict) and not TASK_RISK.search(str(config['build-system'])):
+                return Plan('project', (kind, 'python', '-m', 'build', '--no-isolation'), files)
     if not (python or manager or suffix) and (folder / 'Makefile').exists() and not any((folder / x).exists() for x in ('GNUmakefile', 'makefile.inc')):
         recipes, key = {}, ''
-        for row in contents(folder / 'Makefile').splitlines():
+        path = folder / 'Makefile'
+        text = contents(path)
+        for row in text.splitlines():
             if not row.strip() or row.lstrip().startswith('#') or re.fullmatch(r'\.PHONY: [\w -]+', row):
                 continue
             if row.startswith('\t') and key:
@@ -188,8 +221,9 @@ def project(line, folder):
             else:
                 return None
         for key in names:
-            if recipes.get(key) and all(ordinary(x) for x in recipes[key]):
-                return Plan('project', (kind, 'make', '-rR', '-f', 'Makefile', key))
+            files = [definition(path, text)]
+            if recipes.get(key) and all(ordinary(x, folder, files) for x in recipes[key]):
+                return Plan('project', (kind, 'make', '-rR', '-f', 'Makefile', key), tuple(files))
 
 
 def spoken(text):

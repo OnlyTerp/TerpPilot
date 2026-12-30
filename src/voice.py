@@ -132,6 +132,7 @@ CAN = {
     "guide": "You show them how to do something themselves, pointing at each control and waiting until they did it.",
     "follow": "You follow a YouTube tutorial or recipe together with them: it stops after each step until they did it, and you point at the place in their own window. Hand over next, again and back.",
 }
+CAN["jobs"] = "You keep one list of their jobs: what runs, waits, stopped or is done. Hand over what was I doing, go on with the second one and forget the first one, and never answer from memory."
 CAN["playtest"] = "They make a game, a site or a program: you run it, hand what is wrong in it to their coding agent with a picture and the errors, run it again, and put it back when it got worse. Hand over every such remark, also a short one such as still broken or that is better. Never guess whether it is done."
 CAN["formfill"] = "You go through a form with them field by field: next field, what is in it, what is still empty, what is wrong with it, or go through this form with me. Hand that over. You never send a form that way."
 CAN["roblox"] = "In Roblox Studio, hand over playtests, questions about the last error, fixes with their coding agent, selection edits, scripts, the camera and publishing. Never say something was published from a key press."
@@ -144,17 +145,12 @@ GONE = "Codex is missing. Choose another voice"
 TOOLS = "Codex kept its own tools on. Choose another voice"
 FAILED = "The voice did not start. Press Talk to try again"
 EARS = "My ears on this PC did not start. You can type to me"
-HELP = {OUT: dict(fix="chatgpt"), BILLED: dict(fix="chatgpt"), USED: dict(page="settings/voice"), GONE: dict(page="settings/voice"), TOOLS: dict(page="settings/voice"), EARS: dict(page="type")}       # the button on the bar that helps, where Talk does not
+KNOWN = OUT, BILLED, USED, GONE, TOOLS, EARS, FAILED         # each has its button in problems.py, where Talk does not help
 
 
 def used_up(e):
     """Does ChatGPT say that the plan has nothing left for a call?"""
     return bool(re.search(r"(?i)\b429\b|usage.?limit|rate.?limit", str(e)))
-
-
-def helps(why):
-    """The button for one of these, also for the one that says when it is over."""
-    return next((h for t, h in HELP.items() if why == t or t == USED and why.startswith(t)), {})
 
 
 def plainly(e):
@@ -171,7 +167,7 @@ def plainly(e):
         return GONE
     if text.startswith("Codex still offers tools"):
         return TOOLS
-    if text in HELP or text == FAILED:
+    if text in KNOWN:
         return text
     if text == "the voice is not connected":
         return "The voice is not ready yet. Wait a moment, then press Talk."
