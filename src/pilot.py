@@ -5190,7 +5190,7 @@ class TerpPilot:
                     return self.reflex(goal, start, desktop, sure=hit)
             if not (armed or self.guest or self.shy or self.open or already):
                 app = (getattr(self.window, "app", "") or "").casefold()
-                if app in codeapps.APPS and deskwork.intent(app, goal) in ("edit", "discard"):
+                if app in codeapps.APPS and deskwork.intent(app, goal) in deskwork.EDITOR_REQUESTS:
                     return self.reflex(goal, start, desktop, finish_edit=not quick)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             if (not (armed or self.guest or self.shy or self.open or already) and
@@ -7955,7 +7955,7 @@ class TerpPilot:
             if not (sure or self.shy or self.guest or independent or self.open) and page and goal == self.goal:
                 if not self.host or finish_edit:
                     action = deskwork.match(self, page, goal)
-                if action in ("edit", "discard") and (not finish_edit or not self.host):
+                if action in deskwork.EDITOR_REQUESTS and (not finish_edit or not self.host):
                     return None
                 if action and not self.more_to_come(dict(do="type")):
                     pressed = True
@@ -7970,9 +7970,10 @@ class TerpPilot:
                         if result is None:
                             return None
                         status, say, calls = result
-                    elif action in ("edit", "discard"):
+                    elif action in deskwork.EDITOR_REQUESTS:
                         import codewindow
-                        result = codewindow.change(self, page, discard=action == "discard")
+                        result = (codewindow.opened(self, page).explain() if action == "explain" else
+                                  codewindow.change(self, page, discard=action == "discard"))
                         if result is None:
                             return None
                         status, say, calls = result
