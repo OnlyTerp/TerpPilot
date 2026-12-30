@@ -101,6 +101,7 @@ After list, read and run write look: the answer comes next turn. change and writ
 
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
+        self.first = {}                             # of a file that was changed here: how it was before, and what was written last
 
     def quick(self, text, window):
         return None
@@ -239,6 +240,12 @@ After list, read and run write look: the answer comes next turn. change and writ
         if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"{'Replace all of' if whole else 'Change' if had is not None else 'Write'} {path.name} in {path.parent.name}?", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
+        key = os.path.normcase(path)
+        was, ours = self.first.get(key, (None, None))
+        if had is None or ours != had:
+            was = had
+        elif [x for x in was.splitlines() if x.strip()] == [x for x in raw.splitlines() if x.strip()]:
+            raw = was                           # "no, leave the label out": what was put in is taken out again, and the file is as it was, down to the last blank line
 
         def same():
             pilot.check()
@@ -253,9 +260,11 @@ After list, read and run write look: the answer comes next turn. change and writ
             register.replace(path, raw, same)
         if path.read_bytes() != raw:
             raise Trouble(f"I could not write {path.name}")
-        self.seen[os.path.normcase(path)] = raw
+        self.seen[key] = raw
         if base == self.scratch():
             return
+        if was is not None:
+            self.first[key] = was, raw
 
         def back():
             if not path.is_file() or path.read_bytes() != raw:

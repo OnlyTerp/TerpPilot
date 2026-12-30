@@ -400,6 +400,15 @@ ADDRESS = re.compile(r"([^<>()@:;,]{2,60}?) ?[(<]([^\s<>()@]+@[^\s<>()@]+\.[^\s<
 ENTERS = re.compile(r"(?i)\b(?:put|add|schedule|book|create|plan|set up|make|enter|block|note|pencil|invite|trag\w*|plane?)\b")
 MOVES = re.compile(r"(?i)\b(?:move|reschedule|shift|push|postpone|bring forward|verschieb\w*|verleg\w*)\b")
 UNSENT = re.compile(r"(?i)\b(?:don['\u2019 ]?t|do not|never|not) send (?:it|this|that|them|anything|(?:the |my )?(?:e-?mail|mail|draft|reply|answer|message))\b")
+AFTER_ALL = re.compile(r"(?i)(?<!['\u2019]t )(?<!dont )(?<!\bnot )(?<!\bnever )(?<!\bto )(?<!\bi )(?<!['\u2019]ll )(?<!\bwill )(?<!\bwe )(?<!\byou )\bsend (?:it|this|that|them|him|her|the|my)\b")
+
+
+def unsent(goal):
+    """He said not to send it, and has not said otherwise after that: "only a draft, don't send it. Actually, reply yes and send it". What goes out is asked with its text in any case."""
+    said = list(UNSENT.finditer(goal))
+    return bool(said) and not AFTER_ALL.search(goal, said[-1].end())
+
+
 # Orders that change something in his calendar or his mail. Opening the mail that they are about is not doing them.
 _PLEASE = r"(?:(?:please|can you|could you|would you|will you|ok|okay|and|then|now|just|also|hey|so|yes|go ahead and|i want you to|i need you to) )*"
 PUTS = re.compile(rf"{_PLEASE}(?:put|add|schedule|enter|pencil(?: in)?|block|book|create|make|set up|plan|note|save|stick|write) (?P<what>.+)")
@@ -622,7 +631,7 @@ class Mailweb:
                         raise Trouble("I need the event and what you want to do with it.")
                     return dayplan.serve(self, window, sentproof.carry(step, order))
                 return self.move(step, window) if step.get("act") == "move" else self.event(step, window)
-            if UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
+            if unsent(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 step = dict(step, send=False)

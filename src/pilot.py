@@ -2011,6 +2011,55 @@ def menu_dialog(menu):
     return None
 
 
+_FILE_REPLY = re.compile(r"(?i)\\|(?:^|\s)(?:/|~/)|\.(?:pdf|txt|md|csv|docx?|xlsx?|pptx?|odt|rtf|zip|png|jpe?g|mp[34]|wav|psd|blend|py|js|json|html?)\b")
+_ENGINE = re.compile(r"^(?:newtab|new-tab-page|local-ntp)$|^(?:(?:www|m|search|images)\.)?(?:google|bing|duckduckgo|yahoo|ecosia|startpage|yandex|baidu|qwant|brave)\.")
+_CHANGES = re.compile(r"^(?:write|make|create|prepare|draft|fill|put|add|set|rename|save|send|reply|tell (?!me\b)|sign|edit|update|change|move|copy|enter|type|log|record|fix|build|organize|sort|delete|remove|invite|e?mail|message)\b")
+_OWN = re.compile(r"\b(?:my|our|local|personal|private) (?:\w+ ){0,2}(?:files?|folders?|documents?|projects?|notes?|contacts?|e?mails?|messages?|calendar|desktop|downloads?|inbox|computer|pc|"
+                  r"drive(?! (?:to|from|through|towards?|via|across|along|home|back)\b))\b")  # "on my drive to Chicago" is a trip
+
+
+def _private_answer(text):
+    """'Mark Strong' and 'Open House.pdf' start with verbs too. Only a separate public order releases a lookup."""
+    if reflex.search_name(text, True) or _FILE_REPLY.search(text):
+        return True
+    said = reflex.plain(tongue.en(text))
+    if re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", said):
+        return True
+    if (m := re.fullmatch(r"(?:open|visit|go to) (.+)", said)) and (m[1] in reflex.HOMES or re.search(r"\w\.\w{2,}\W*$", text)):
+        return False
+    if (disguise.ASKS.match(said) or re.match(r"(?:play|watch|listen to|find me|look up|go to|visit)\b", said)) and not _OWN.search(said) and not all(w[0].isupper() for w in text.split()):
+        return False
+    return not (words.has_order(text) and (reflex.HUNT.fullmatch(said) or re.match(
+        r"(?:open|visit|go to|look up|search)\b.*\b(?:public|web|internet|online|website|search page)\b", said)))
+
+
+def _public_lookup(order):
+    """Default to public. A request to change something or work with his own material is different."""
+    said = re.sub(r"^(?:(?:please|can you|could you|would you|now|just|private) )+", "", " ".join(words.clean(tongue.en(order))))
+    return not (_CHANGES.match(said) or _OWN.search(said) or _FILE_REPLY.search(order) or reflex.local_search(order))
+
+
+def _web_query(step, window, answer, earlier):
+    """Only an engine query, not typing, ordinary navigation or delivery (which has its own approval)."""
+    do = step.get("do")
+    if do == "think":
+        return step.get("needs") == "web"
+    if do == "tool":
+        if not re.search(r"(?:web|internet|google|bing|brave|duckduckgo|tavily|perplexity).*search|search.*(?:web|internet|google|bing)", str(step.get("name")), re.I):
+            return False
+        query = json.dumps(step.get("args") or {}, ensure_ascii=False)
+    elif do in ("go", "appbook", "sitesearch"):
+        url = getattr(window, "url", "") if do == "sitesearch" else step.get("url") or step.get("go")
+        parts = disguise.split(url, True)
+        if not _ENGINE.match(parts.hostname or ""):
+            return False
+        query = step.get("text") if do == "sitesearch" else urllib.parse.unquote_plus(parts.query or parts.fragment or parts.path)
+    else:
+        return False
+    terms = words.clean(str(query or ""))
+    return not earlier.isdisjoint(terms) or not set(words.clean(answer)).isdisjoint(terms)
+
+
 def _explorer_search(window, step):
     """Only File Explorer's own search edit, never its address bar or a web view."""
     if (getattr(window, "app", "").casefold() != "explorer.exe" or hasattr(window, "tap")):
@@ -2091,6 +2140,8 @@ class TerpPilot:
         self.chess_question = False        # a bare yes or “play it” is not a named move
         self.open = False                   # the last job ended with a question of ours, so a bare name can be his answer
         self.field_question = ""            # only the state, never the field name or its value
+        self.web_question = False          # the original order itself was a public lookup
+        self.answer_terms = set()          # only until the job ends
         self.search_question = False        # carry only the local restriction, never the query text
         self.name_question = ""             # app or file name requested, no answer text retained
         self.skill_question = False         # only a question from the planner can continue use of a skill
@@ -4960,6 +5011,8 @@ class TerpPilot:
         local_reply = choosing and self.search_question
         name_reply = self.name_question if choosing else ""
         reminder_reply = answering and self.reminder_question
+        web_reply = choosing and self.web_question
+        private_reply = warned_reply = False
 
         joined = (led or {}).get("joined")      # his answer to a question about a job of several parts, or a change of it: that job goes on, see onejob.py
 
@@ -4970,7 +5023,9 @@ class TerpPilot:
                 return True
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
                 return True
-            return bool(local_reply or name_reply) and (not words.has_order(text) or
+            # A request to look something up stays read-only. Asking for a
+            # filename in the middle of another job does not change that job.
+            return bool(local_reply) and (not words.has_order(text) or
                                     re.search(r"\b(?:again|it|that|those|them|same|there|instead)\b", reflex.plain(text)) is not None)
 
         self.steps, self.waited, self.first, self.focus_ms, self.began, self.clock, self.lapped = [], 0.0, None, 0.0, start, [{}], start
@@ -5026,6 +5081,7 @@ class TerpPilot:
         goal = led["goal"] if led else goal
         self.awaited = None                 # a program that was started and shows no window yet, see arrives()
         self.fell, self.came = list(joined["problems"]) if joined else [], []      # the steps that did not work, and why
+        self.earlier = " ".join(str(e.get("what")) for e in led.get("did") or () if e.get("ok")) if led else ""         # what of this job was done before it stopped
         if joined:                              # his own words of a minute ago, and it is the same job
             self.spoken, self.order = goal + " " + spoken, goal
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
@@ -5339,9 +5395,11 @@ class TerpPilot:
         if desktop and not self.guest and not head and not went and not led:
             done = quickly(goal)
             if done or quick:
-                if done and done["status"] == "done" and not self.shy and (name_reply or local_reply):
+                if done and done["status"] == "done" and not self.shy and choosing:
                     self.open = self.search_question = False
                     self.name_question = ""
+                    self.web_question = False
+                    self.answer_terms.clear()
                 return done
         if not head:
             self.roll.stop()
@@ -5845,6 +5903,11 @@ class TerpPilot:
             # clicking a bare name, never a move, pending action or approval.
             self.open = status == "ask" or (status == "stopped" and answering and not game and not self.steps and not receipts)
             self.search_question = self.open and local_lookup(goal)
+            self.web_question = self.open and not self.guest and (web_reply if private_reply else _public_lookup(goal))
+            if self.open and private_reply and not web_reply:
+                self.answer_terms.update(words.clean(goal))
+            else:
+                self.answer_terms.clear()
             if (status == "ask" and say == small.NEW_VALUE) or (status == "stopped" and self.field_question):
                 self.field_question = "cancelled"
             elif status == "ask" and ((say or "").startswith(small.FIELD_QUESTION) or small.numeric_target(goal)):
@@ -6104,6 +6167,9 @@ class TerpPilot:
             # Re-evaluate the corrected transcript on every planning turn.
             local_only = local_lookup(goal)
             at_home = not local_only and any(reflex.local_search(x) and not reflex.searches_here(x, self.window) for x in tongue.parts(goal))      # a job in which something of his own is looked for
+            looks_out = at_home and any(reflex.HUNT.fullmatch(reflex.plain(x)) and not reflex.local_search(x) for x in tongue.parts(goal))      # "find my notes on orchids, then search the shop for one"
+            private_reply = private_reply or choosing and _private_answer(joined["said"] if joined else goal)
+            restrict_web = local_only or private_reply and not web_reply
             if self.steps and self.steps[-1]["do"] == "tweak":
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
             lines, trouble, ending, misheard, more, opened, fault, stale = queue.Queue(), None, None, None, None, "", True, False        # opened: the text of a skill, for the next look; stale: this answer is about a page that is gone
@@ -6320,6 +6386,12 @@ class TerpPilot:
                             raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")
+                    if private_reply and not (local_only or web_reply) and _web_query(step, self.window, joined["said"] if joined else goal, self.answer_terms):
+                        if not warned_reply:
+                            warned_reply = True
+                            raise Hint("The answer belongs to the original job. Continue without searching the web for it")
+                        self.drop()
+                        return finish("fail", "I couldn't continue without a web search.")
                     # A shortcut declining a local search does not authorize a
                     # web search. A field write can submit text as it is typed.
                     if local_only and step.get("do") == "tool" and self.host and getattr(self.host, "servers", None) and self.host.owner("tool") is self.host.servers:
@@ -6339,7 +6411,7 @@ class TerpPilot:
                         if name_reply == "app":
                             return finish("ask", "Which app should I open? Please give its full name.")
                         return finish("ask", "Which local folder or file should I search? For a web search, please give me a separate public query.")
-                    if at_home and step.get("do") == "go" and RESULTS.search(str(step.get("url") or "")) and not re.search(r"(?i)\b(?:google|bing|web|online|internet)\b", goal):
+                    if at_home and (step.get("do") == "go" and RESULTS.search(str(step.get("url") or "")) or not looks_out and (step.get("do") == "sitesearch" or step.get("do") == "think" and step.get("needs") == "web")) and not re.search(r"(?i)\b(?:google|bing|web|online|internet)\b", goal):
                         raise Hint("he wants that looked for on this PC, so it does not go to a web search. Use sys find, and go on with the job")
                     if progress and not game and step.get("do") in ("type", "set"):
                         field = "text" if step["do"] == "type" else "value"
@@ -7276,7 +7348,7 @@ class TerpPilot:
                 trouble, kind, fault = why, None, False
             if unclear and not trouble and not recovery.settled(ending):
                 was = recovery.active
-                if looking := recovery.advance(self, ending, bool(desktop)):
+                if looking := recovery.advance(self, ending, bool(desktop) and not restrict_web):
                     trouble, kind, fault = "that is no reason to give up yet", None, False
                     turns = max(turns, recovery_limit)
                 elif was:
@@ -7352,7 +7424,7 @@ class TerpPilot:
                         if launch_question(goal, name):
                             return finish("ask", "I left the app alone. Do you want me to open it?")
                         approval = not self.guest and envelope.launches(name, self.order or self.spoken)
-                        bind_reply = local_only and name_reply == "app"
+                        bind_reply = (local_only or private_reply) and name_reply == "app"
                         launch = self.prepare_open(desktop, str(name), approval=approval or bind_reply)
                         if approval and not agrees(f"Open {whole(name, 80)}", whole(name, 80)):
                             return finish("declined", "Okay, I left it closed.")
@@ -7415,7 +7487,7 @@ class TerpPilot:
                     self.stuck = ending, "", trouble if isinstance(e, knobs.COMError) else e
             # A timed result is ours to verify and offer after the game. Asking
             # the planner again can only produce an unverified reminder.
-            if (kind == "done" and not trouble and not halves and (rest := self.undone(goal))
+            if (kind == "done" and not trouble and not halves and not self.earlier and (rest := self.undone(goal))
                     and not (game and game.followup.covers(rest))):
                 halves, trouble = True, f"only one step was done so far, and he also wanted: {json.dumps(rest, ensure_ascii=False)}. Do that now. If that step was all of it, end the same way again"
                 asked = trouble
@@ -7558,7 +7630,7 @@ class TerpPilot:
                     recovery.reword, looking = False, True
                 elif recovery.failures >= (1 if recovery.active else 2):
                     was = recovery.active
-                    if looking := recovery.advance(self, web=bool(desktop) and not local_only):
+                    if looking := recovery.advance(self, web=bool(desktop) and not restrict_web):
                         turns = max(turns, recovery_limit)
                     elif was and onejob.more_tries(goal, self.fell) and len(self.fell) < 10 and not recovery.asked and not recovery.unsure:
                         recovery.afresh()       # one part of the job cannot be done that way. There are others
@@ -8074,7 +8146,8 @@ class TerpPilot:
 
     def reflex(self, goal, start, desktop=None, sure=None, *, finish_draft=False):
         """Short commands about what is on the screen need no model. Gives nothing when it is not sure, and then the brain does it. sure: what it comes to is known already."""
-        if self.open and not self.guest and not self.chess_question and reflex.search_name(goal, bool(self.name_question or self.search_question)):
+        choosing = self.open and not self.guest and not self.chess_question
+        if choosing and reflex.search_name(goal, bool(self.name_question or self.search_question or _FILE_REPLY.search(goal))):
             return None                     # a clarification, not a new public query
         independent = self.window is None and getattr(getattr(self, "live_task", None), "origin", None)
         points = self.host and getattr(self.host, "addons", {}).get("pointat")
@@ -8148,6 +8221,8 @@ class TerpPilot:
                 return end("ask", extra.present(self.host), quick=False)
             hit = extra if isinstance(extra, reflex.Reflex) else None       # what his mouse was on, to be pressed like any other name
             if extra and not hit:               # an add-on knows exactly what this is
+                if choosing and not self.web_question and _private_answer(goal) and _web_query(extra, page, goal, self.answer_terms):
+                    return None
                 if independent and not self.windowless(extra, goal, shortcut=True):
                     return end("fail", CLOSED_ORIGIN)
                 pressed = True
@@ -8225,6 +8300,9 @@ class TerpPilot:
                 if hit and hit is not literal and hit.kind in ("app", "app on", "move"):
                     preference = goal, tastes.swapped(goal, his)
             if hit is None or hit is not extra and self.open and (hit.kind == "item" or hit.kind in ("click", "app") and not reflex.aims(goal)):     # "Kim Osei" after "Which Kim?" is not a row to press, and "the second one" no post on the page
+                return None
+            if (choosing and not self.web_question and hit.kind in ("go", "site", "search") and _private_answer(goal)
+                    and _web_query(dict(do="go", url=hit.value) if hit.kind == "go" else dict(do="sitesearch", text=goal), page, goal, self.answer_terms)):
                 return None
             if independent:
                 if hit.kind == "pc":

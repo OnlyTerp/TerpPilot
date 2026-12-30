@@ -178,7 +178,7 @@ def not_yet(ending, pilot, sent_on):
 
 def untouched(pilot, say=""):
     """The parts of his request that no step speaks of, nor what it is about to tell him. Only a guess by the words, and that is how it is told; whether it is true is looked at elsewhere."""
-    did = roots(say) | roots(" ".join(json.dumps({k: str(v)[:4000] for k, v in s.items() if k != "ms"}, ensure_ascii=False) for s in pilot.steps) + " ".join(x for x in pilot.deeds if x) + " ".join(f"{t.get('name')} {t.get('place')}" for t in pilot.trail if isinstance(t, dict)))
+    did = roots(say) | roots(getattr(pilot, "earlier", "")) | roots(" ".join(json.dumps({k: str(v)[:4000] for k, v in s.items() if k != "ms"}, ensure_ascii=False) for s in pilot.steps) + " ".join(x for x in pilot.deeds if x) + " ".join(f"{t.get('name')} {t.get('place')}" for t in pilot.trail if isinstance(t, dict)))
     return [x[:120] for x in parts(pilot.goal) if roots(x) and not roots(x) & did and not STAYS.match(LEAD.sub('', x))][:8]
 
 
