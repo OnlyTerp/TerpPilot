@@ -262,7 +262,12 @@ def questions():
         if on:
             c.v.spoke(ids[0], False); c.v.spoke(ids[0], True); c.hears("yes"); time.sleep(.1); check("a yes in the middle of it does not count", not box and c.s.pending and not c.s.pending["yes"], (box, c.s.pending))
             check("and it is asked again, as he has not heard all of it", not c.s.pending["put"] and until(c.s.drifted, 5), c.s.pending)      # watch_order() asks when this says so
-            c.s.answer(False, "test"); until(lambda: box); box.clear(); c.plays = True
+            c.s.answer(False, "test"); until(lambda: box); box.clear()
+            under, c.s.under = c.s.under, Fake(covers=lambda *a: True, surely=lambda t: True, nobody=lambda t: False, too_new=lambda t: False, echo=Fake(there=True), sure=30, on=False)
+            for share, counts in ((.5, False), (.97, True)):
+                ask("Delete order", "Maya - Lamp"); until(lambda: c.s.pending and c.v.saying and c.pushed[-1].get("wav")); k = c.v.saying[-1][0]; [(c.v.spoke(n[0], False), c.v.spoke(n[0], True)) for n in list(c.v.saying)[:-1]]; c.v.spoke(k, False); time.sleep(.5); c.v.paused(k, share); c.hears("yes"); time.sleep(.3)
+                check(f"a yes over its voice, far louder than its rest, with {share:.0%} of the question read" + (": it counts" if counts else ": it does not"), box == [True] * counts, (box, c.s.pending)); c.s.answer(False, "test"); until(lambda: box); box.clear(); c.v.hush()
+            c.s.under = under; c.plays = True
             ask("Delete order", "Maya - Lamp"); until(lambda: c.s.pending and c.s.pending["put"]); had = len(c.spoken); c.hears("say that again"); until(lambda: len(c.spoken) > had)
             check("say that again: the question once more, and that is no answer", c.spoken[-1] == "Delete order: Maya - Lamp. Should I?" and not box, (c.spoken, box)); until(lambda: not c.v.saying); time.sleep(.5)
             c.s.stilled = 0; c.hears("yes"); until(lambda: box); check("and a yes after it counts", box == [True], box)

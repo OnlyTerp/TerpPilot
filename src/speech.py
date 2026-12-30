@@ -329,6 +329,11 @@ class LocalVoice(Silent):
                     s[3] = share
             self.times.ends(n)
 
+    def heard_out(self):
+        """Has he heard all of it, but for the end of the last word?"""
+        with self.lock:
+            return bool(self.saying) and all(heard(s[1], s[3]) for s in self.saying)
+
     def hush(self):
         """He talks, so it does not. What he has not heard is told along with that: a sentence that broke off early is part of it."""
         with self.lock:

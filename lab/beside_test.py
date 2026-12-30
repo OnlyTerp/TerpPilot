@@ -72,6 +72,7 @@ for delay in (20, 120, 300):
     check("  and its own voice alone is nobody", not found and not got and (b.nobody(102.3) or delay == 300), (found, [(round(t - 100.5, 2), bool(x)) for t, x in b.seen if x], b.echo.there, len(b.seen)))
 b, found, _ = played(ours, his, 1.8)
 check("with headphones he is found as well", len(found) == 1 and abs(found[0] - 1.8) < .3 and b.echo.there is False, (found, b.echo.there))
+check("  and surely, but only that phrase", b.surely(102.3) and not b.surely(103.2) and not b.surely(100.8))
 check("  and nothing is called its own", not b.nobody(102.3) and not b.too_new(100.6))
 jumps = np.convolve(np.concatenate((np.zeros(8000), ours, np.zeros(32000))), room(280, 9))[:80000]
 for at in range(8000, 80000, 6000):
@@ -186,14 +187,15 @@ check("  and any yes for a yes of its own", words.same_words("Yeah, yeah.", "say
 check("  but no other stop", not words.same_words("Stop.", "the top one") and not words.same_words("Yes.", "one more message"))
 
 
-def gate(text, own="", raw=True, usual="", during="", dry=None, **how):
+def gate(text, own="", raw=True, usual="", during="", dry=None, sure=False, out=False, **how):
     """What becomes of these words over its voice: what the gate says, and what was done."""
     done = []
-    s = session(voice=types.SimpleNamespace(times=types.SimpleNamespace(between=lambda a, b, late=.65: own if late > .5 else during), hush=lambda: done.append("quiet")), speak=lambda t: done.append(t), no_head=lambda: None, piece=("", 0.0),
+    s = session(voice=types.SimpleNamespace(heard_out=lambda: out, times=types.SimpleNamespace(between=lambda a, b, late=.65: own if late > .5 else during), hush=lambda: done.append("quiet")), speak=lambda t: done.append(t), no_head=lambda: None, piece=("", 0.0),
                 choosing=lambda: False, timers=None, address_doubt=None, verdict=lambda p, t: words.verdict(t), doubt_stop=lambda *a: done.append("held") or s.job, job=False, **how)
     s.under.covers = lambda a, b=None: raw
     s.under.echo = types.SimpleNamespace(there=False if dry else True)
     s.under.too_new = lambda t: False
+    s.under.surely = lambda t, least=20: sure * 20 >= least
     s.usual, s.ears = [(1.1, bytes(1024))], types.SimpleNamespace(look_again=lambda x: usual if len(x) == 512 else "?")
     return s.over_its_voice(text, 1.0, 1.4), done, s
 
@@ -205,6 +207,7 @@ for yes in ("Yes.", "Yeah.", "Yes, send it.", "Do it!", "Sure."):
     check("  the second time it only listens", s.over_its_voice(yes, 1.0, 1.4) is True and done == ["quiet", ASK, "quiet"], done)
     check("  on the usual track the usual rules hold", gate(yes, raw=False, pending=card)[:2] == (None, []))
 check("a yes that stands far out of all that could be left of its voice counts", gate("Yes.", sure=True, pending=card)[:2] == (None, []) and gate("Stop.", sure=True, pending=card)[:2] == (None, []))
+check("  so does one that stands out half as far, if the other track has it as well", gate("Yes.", sure=.5, usual="Yes", pending=card)[:2] == (None, []) and gate("Yes.", sure=.5, usual="Yet", pending=card)[0] is True)
 check("  not if it said that itself then, nor while the question is still being read", gate("Yes.", "say yes", sure=True, pending=card)[:2] == (False, []) and gate("Yes.", sure=True, pending={"put": None})[:2] == (False, []))
 check("  into its very last word it counts, if it is so clearly his", gate("Yes.", sure=True, out=True, pending={"put": None})[:2] == (None, []) and gate("Yes.", out=True, pending={"put": None})[:2] == (False, []))
 s = session(speaking=True, mode="", far=lambda: False, doing=lambda: "", unsent=lambda: False)

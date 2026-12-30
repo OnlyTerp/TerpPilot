@@ -1851,7 +1851,7 @@ class Session:
 
     def over_its_voice(self, text, began, ended):
         """A yes, a no, a stop or a goodbye that came while its own voice talked. None: it is his, and the usual rules hold. False: its own words. True: taken care of here.
-        Out of the track that beside.py cleaned, such a word may be a rest of its own voice. So it only makes that quiet, holds what runs, and is asked for again: said into the silence, it counts."""
+        Out of the track that beside.py cleaned, such a word may be a rest of its own voice, unless it stands far out of it. So it only makes that quiet, holds what runs, and is asked for again: said into the silence, it counts."""
         times = getattr(self.voice, "times", None)
         if not self.alone or not times or self.mode == "dictate":
             return None
@@ -1863,14 +1863,15 @@ class Session:
         if words.same_words(text, times.between(began, ended)):     # the same word at the same moment
             self.log("beside", own=True)
             return False
+        early = p and p.get("put") is None and not (self.under.surely(began) and self.voice.heard_out())      # said into its last word he has heard the question, as ever
         bare = not words.is_stop(text) and (words.is_goodbye(text) or yes is False and not p)      # "bye" and "no": it writes those for a scrap of its first word
         if not self.under.covers(began, ended):
             aloud = yes and self.under.echo.there is not False and times.between(began, began, .15)       # a yes while the loudspeaker talks: of its own voice there is one in ten hours. Right behind the question it counts
             if not (aloud or bare and self.under.too_new(began)):
                 return None
-        elif not yes and self.on_usual(text, began, ended):         # never for a yes: once in ten hours both tracks made one of its own voice
+        elif not (yes and early) and (self.under.surely(began) or (not yes or self.under.surely(began, beside.BOTH)) and self.on_usual(text, began, ended)):         # both tracks alone are not enough for a yes: once in ten hours they made one of its own voice
             return None
-        if yes and p and p.get("put") is None:  # it is still being read to him, and before its end no yes counts
+        if yes and early:                       # it is still being read to him, and before its end no yes counts
             return False
         doubted = self._stop_doubt
         waits = p or choosing or self.address_doubt or doubted or words.offers(self.saying) or self.mode
@@ -1891,8 +1892,8 @@ class Session:
         """Does the usual track, without its echo, say the same in that moment? It is only read for a word that decides something."""
         got = [d for at, d in list(self.usual) if began - .4 < at < ended + .3]
         other = self.ears.look_again(np.frombuffer(b"".join(got), np.int16).astype(np.float32) / 32768) if got else ""
-        no = lambda t: (self.verdict(self.pending, t) if self.pending else words.verdict(t)) is False
-        return bool(other) and any(what(text) and what(other) for what in (words.is_stop, words.is_goodbye, no))
+        verdict = lambda t: self.verdict(self.pending, t) if self.pending else words.verdict(t)
+        return bool(other) and (words.is_stop(text) and words.is_stop(other) or words.is_goodbye(text) and words.is_goodbye(other) or verdict(text) is not None and verdict(text) is verdict(other))
 
     def doubt_stop(self, text, began, ended):
         """A stop that may have been its own voice: what runs waits for six seconds and then goes on. Said again, or a yes to the question, ends it, see pause_doubt()."""
