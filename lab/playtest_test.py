@@ -181,6 +181,14 @@ def in_a_chat():
     p.close()
 
 
+def godot():
+    """What the engine says of the sound card is no error of his game; what stands in a script is."""
+    head = "Godot Engine v4.8.stable.official - https://godotengine.org\nERROR: WASAPI: init_output_device error.\n   at: init (drivers/wasapi/audio_driver_wasapi.cpp:600)\n"
+    check("Godot: a fault of the sound card is left out", playtest.fault_in(head) is None, playtest.fault_in(head))
+    got = playtest.fault_in(head + "SCRIPT ERROR: Invalid assignment of property or key 'position' with value of type 'Vector2' on a base object of type 'Nil'.\n   at: _process (res://main.gd:22)\n" + head.split("\n", 1)[1])
+    check("  and one of a script is told with its line", got and "main.gd line 22" in got[1] and got[2] == ["main.gd"] and "WASAPI" not in " ".join(got[0]), got)
+
+
 def a_page():
     """A site on this PC: the page is loaded again, its server is left alone, and what the console says goes along. When the server has died, it is still that project."""
     h, p, root = fix_game("site", "pathlib.Path('index.html').write_text('<h1>new'); print('Changed the heading.')", files={"index.html": "<h1>old", "app.js": "x"})
@@ -219,7 +227,7 @@ def what_he_says():
 
 
 try:
-    for part in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, in_a_chat, a_page): part()
+    for part in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, in_a_chat, godot, a_page): part()
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))

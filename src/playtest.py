@@ -452,6 +452,8 @@ def fault_in(text, folder="", term=False):
         m = re.search(r"res://([^\s:()]+):(\d+)", " ".join(got))
         said = re.sub(r"^[A-Z ]+: ", "", got[0])
         return [clean(x) for x in got], clean(said)[:200] + (f", in {os.path.basename(m[1])} line {m[2]}" if m else ""), [m[1]] if m else []
+    if any(x.startswith("Godot Engine v") for x in lines):
+        return None
     read, voice = lent("trace", "read"), lent("trace", "voice")
     f = read.newest(lines, term)
     if not f:
