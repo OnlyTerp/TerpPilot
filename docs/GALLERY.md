@@ -17,6 +17,14 @@ Air quality, UV index and pollen, now, today or tomorrow. A forecast by CAMS, th
 - **It may:** use the internet, only geocoding-api.open-meteo.com and air-quality-api.open-meteo.com
 - **By:** TerpPilot, version 1\.0
 
+### blender
+
+Edits a game prop in the open Blender window. Install kit/blender\_pilot.py in Blender too. New FBX, GLB and preview files go in TerpPilot Exports in your home folder. Nothing is uploaded. Blender groups consecutive voice edits for undo.
+
+- **Say:** *Blender, move this up two meters.* *Blender, what's wrong with this mesh?*
+- **It may:** read your open windows and work in them; know what you and TerpPilot said; read, change and delete files; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.1
+
 ### bookmark
 
 Reads you a long file from your folders, part by part, and keeps your place in each one, also after a restart: text, Markdown, saved web pages, Word, LibreOffice and EPUB. No PDF.
