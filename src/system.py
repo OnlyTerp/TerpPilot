@@ -935,15 +935,15 @@ def registered(path):
     out, n = c.create_unicode_buffer(600), w.DWORD(600)
     if c.WinDLL("shlwapi").AssocQueryStringW(0, 2, os.path.splitext(path)[1], None, out, c.byref(n)) or os.path.basename(out.value).casefold() == "openwith.exe":
         return ""
-    return out.value if os.path.isfile(out.value) else ""
+    return out.value if Path(out.value).is_file() else ""
 
 
-def choosers(since):
-    """Windows' question which program to take, if it came up after that."""
+def born(name, since):
+    """The programs of this name that were started after that and still run."""
     out = []
     for p in psutil.process_iter(["name"]):
         with contextlib.suppress(psutil.Error):
-            if (p.info["name"] or "").casefold() == "openwith.exe" and p.create_time() >= since - .5:
+            if (p.info["name"] or "").casefold() == name.casefold() and p.create_time() >= since - .5:
                 out.append(p)
     return out
 
@@ -3420,24 +3420,18 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return bool(opening.target)
         was_open = not app and any(shows(path, x[2], x[3]) for x in was)
         coming = lambda: not was_open and time.time() < since + SLOW and self.host.desktop.starting(since)          # an editor that was not open today takes longer than six seconds
-        looked, chooser = [time.perf_counter()], []
-
-        def asked():
-            """Windows asks which program should open it, after another one was installed. Its question has no title, so it is known by its process."""
-            if time.perf_counter() - looked[0] > .8:
-                chooser[:] = choosers(since)
-                looked[0] = time.perf_counter()
-            return bool(chooser)
-        until(lambda: take() or asked(), 2.5 if was_open else 15 if app else 6, .08)
-        if chooser and not opening.target:
+        until(take, 2.5, .08)
+        if not opening.target and not was_open:
+            # After another program was installed Windows asks which one should open it, or drops the file without a word. It has a program for this kind of file all the same.
             exe = "" if app else registered(path)
-            if not exe:
+            if exe and not born(os.path.basename(exe), since if os.path.basename(exe).casefold() == "notepad.exe" else 0):          # one that runs already may have taken the file itself, as Word and VS Code do. Notepad starts anew for each
+                for p in born("openwith.exe", since):
+                    with contextlib.suppress(psutil.Error):
+                        p.kill()
+                subprocess.Popen([exe, path])
+            elif not exe and born("openwith.exe", since):
                 return Outcome("unsure", f"Windows asks which program should open {os.path.basename(path)}. He chooses it there.")
-            for p in chooser:                   # it came up for this file alone, and the program that Windows has for it is known
-                with contextlib.suppress(psutil.Error):
-                    p.kill()
-            subprocess.Popen([exe, path])
-            until(take, 6, .08)
+            until(take, 12.5 if app else 5, .08)
         if was_open and not opening.target:     # a folder or a document does not open twice
             take(already=True)
         while not opening.target and coming():

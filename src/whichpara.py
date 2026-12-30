@@ -104,20 +104,25 @@ def hint(goal, pieces, styles=None, whole=False):
             out.append(f'"{words}" is the one that {"reads" if whole and len(x) <= 3000 else "begins"} {json.dumps(x if whole and len(x) <= 3000 else begins(x), ensure_ascii=False)}' + (" (its title and headings are no paragraphs, so do not count them)" if other else "") + ".")
     if not out:
         return ""
-    if FREE.search(SAID.sub(" ", goal)) or any(x is None for _, x, _ in meant(goal, pieces, styles)):          # it may be the one that stays
+    if free(goal) or any(x is None for _, x, _ in meant(goal, pieces, styles)):          # it may be the one that stays
         return "\nParagraphs, counted for you: " + " ".join(out)
     return "\nParagraphs, counted for you: " + " ".join(out) + ' Change that one alone, and say in the end how it begins. If it cannot be taken back with "undo that", ask first and name its first words.'
 
 
 def boxed(window):
     """The one big text of this window: a note, a mail, a document in an editor. Nothing for a form or a page without one."""
-    some = [r for r in window.rows.values() if r.get("role") in ("Edit", "Document") and "\n" in str(r.get("value") or "").strip()]
+    some = [dict(r, id=i) for i, r in window.rows.items() if r.get("role") in ("Edit", "Document") and "\n" in str(r.get("value") or "").strip()]
     return next((r for r in some if r.get("focused")), None) or (some[0] if len(some) == 1 else None)
 
 
 def at(goal, window):
     """The line for the brain about the window in front."""
-    return hint(goal, split(row["value"]), whole=True) if places(goal) and (row := boxed(window)) else ""
+    if not places(goal) or not (row := boxed(window)) or not (line := hint(goal, split(row["value"]), whole=True)):
+        return ""
+    if 300 < len(row["value"]) <= 4000 and "change nothing" not in line:         # a control is told with its first 300 letters, and set puts the whole text anew
+        import json
+        line += f' All that stands in control {row["id"]}: {json.dumps(row["value"], ensure_ascii=False)}. Set it to all of this with only that paragraph changed.'
+    return line
 
 
 def slip(goal, old, new):
@@ -138,10 +143,14 @@ FREE = re.compile(r"(?i)\b(?:but|except|apart|aside|besides|without|unless|only|
                   r"behind|between|next|until|till|like|as|so that|then|and|or|instead|swap|switch|move|merge|join|combine|copy|quote|titles?|headings?|headlines?|text|note|document|not|don'?t|never|no)\b")
 
 
+def free(goal):
+    return bool(FREE.search(SAID.sub(" ", re.sub(r"(?i),? (?:and|then|and then) save(?: (?:it|this|that|the (?:file|document|note|text)))?[ .!]*$", "", goal))))
+
+
 def alone(goal, pieces, styles=None):
     """The one paragraph that he wants changed and nothing else, or nothing where that is not certain."""
     some = [x for _, x, _ in meant(goal, pieces, styles)]
-    return some[0] if len(some) == 1 and some[0] and not FREE.search(SAID.sub(" ", goal)) else ""
+    return some[0] if len(some) == 1 and some[0] and not free(goal) else ""
 
 
 def missed(his):
