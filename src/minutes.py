@@ -30,8 +30,10 @@ BACK = re.compile(rf",? ({NAME})[?.!]*$")
 MIDDLE = re.compile(rf", ({NAME})(?=[?.!,])")
 TURNS = re.compile(rf"\b({NAME})(?= (?i:(?:can|could|would|will|do|did|are|have) you)\b)")          # "then the invoice Lucy could you send it", as it is heard without its commas
 GREETS = re.compile(rf"\b(?i:(?:thanks|thank you|hey|hi|hello|morning|cheers|sorry|welcome|bye)),? ({NAME})\b")
-SELF = re.compile(rf"\b(?i:(?:(?:it's|this is|my name is|my name's|i'm|i am) (?:just )?))({NAME})(?= (?i:here|speaking|from)\b|[,.!]|$)|^({NAME}) (?i:here|speaking)\b")
+SELF = re.compile(rf"\b(?i:(?:(?:it's|this is|my name is|my name's|i'm|i am) (?:just )?))({NAME})(?= (?i:here|speaking|from)\b|[,.!]|$)|\b({NAME}) (?i:here|there|speaking)\b(?=[,.!]|$)")
 
+ROLL = re.compile(rf"^\W*({NAME})(?i:[,.]? (?:hi|hey|here|yeah|yep|yes|present|morning|hello)\b)[^?]{{0,14}}$")          # "Jen, Dan, are we all here?" "Dan, hi."
+YOURS = re.compile(rf"\b(?P<who>{NAME}),? (?i:you(?:'re| are) (?:on|doing|down for) (?:that|this|those|these|it|them))\b")
 DOING = (r"(?:accept|add|adjust|answer|apply|approve|arrange|ask|assemble|attach|bake|book|bring|build|buy|call|cancel|change|chase|check|clean|clear|close|collect|compare|complete|confirm|contact|copy|count|create|cut|deliver|design|do|double[- ]check|draft|draw|drop|edit|email|"
          r"export|fill|finali[sz]e|find|finish|fix|follow|forward|get|give|grab|handle|hand|have|import|install|invite|invoice|label|list|look|mail|make|measure|merge|message|move|order|organi[sz]e|pack|paint|pay|phone|pick|ping|place|plan|post|prepare|print|publish|pull|push|put|reach|read|record|"
          r"register|remove|rename|renew|reply|report|request|reserve|reset|resend|return|review|rewrite|ring|run|scan|schedule|send|set|share|ship|shoot|sign|sort|speak|start|submit|switch|take|talk|tell|test|text|tidy|train|try|turn|type|unsubscribe|update|upload|walk|wash|water|work|wrap|write)")
@@ -46,16 +48,16 @@ CAN_HE = re.compile(rf"\b(?i:can|could) (?P<who>{NAME}) (?P<what>[a-z][^.?!]*)")
 HE_WILL = re.compile(rf"(?:^|(?<=[,.] )|(?<=and )|(?<=then )|(?<=so ))(?P<who>{NAME})(?i: will|'ll| is going to| is gonna| can| to) (?P<what>[a-z][^.?!]*)")
 TELLS = re.compile(rf"(?:^|[.!?] )(?i:{FILL})(?P<who>{NAME}), (?i:please )?(?P<what>(?!(?i:do|have) you\b)(?i:{DOING})\b[^.?!]*)")
 ANYBODY = re.compile(r"(?i)\b(?:can|could|would) (?:someone|somebody|anyone|anybody|one of (?:you|us))(?: please)? (?P<what>[a-z][^.?!]*)|\bwho (?:can|could|wants to|is going to|will|has time to) (?P<what2>[a-z][^.?!]*)|\b(?:someone|somebody) (?:needs|has) to (?P<what3>[a-z][^.?!]*)")
-YES = re.compile(rf"(?i)^(?:(?:uh+|um+|oh|ah|hm+|mm+|well|so|and)\b[\s,.]*)*(?:yes|yeah|yep|yup|ya|sure|of course|ok|okay|can do|will do|absolutely|definitely|certainly|no problem|not a problem|no worries|happy to|gladly|on it|got it|done|perfect|fine|agreed|sounds good|works for me|that works|i can(?! ?not|'t)|i'll|i will|consider it done|leave (?:it|that) (?:to|with) me|you got it|my pleasure|right|exactly|good|great|much better|true|deal|cool|let's|thanks|thank you|much|both|{NAME}'s fine)\b")
-NO = re.compile(r"(?i)^(?:(?:uh+|um+|oh|ah|hm+|mm+|well|so|sorry|actually|honestly|yeah|okay|i mean|ooh|look)\b[\s,.]*)*(?:no(?! (?:problem|worries|bother|trouble))\b|nope|nah|i can't|i cannot|can't|i won't|not (?:really|this|until|before|me|by|on|today|tomorrow)|afraid|i'm afraid|i'd rather not|i don't (?:think i|have))|\b(?:i can't(?! wait)|i won't be able|i'm not able|i don't have (?:the )?time|i'd rather not|somebody else|someone else)\b")
+YES = re.compile(rf"(?i)^(?:(?:uh+|um+|oh|ah|hm+|mm+|well|so|and|{DAY})\b[\s,.?]*)*(?:yes|yeah|yep|yup|ya|sure|of course|ok|okay|can do|will do|absolutely|definitely|certainly|no problem|not a problem|no worries|happy to|gladly|on it|got it|done|perfect|fine|agreed|sounds good|works for me|that works|i can(?! ?not|'t)|i'll|i will|consider it done|leave (?:it|that) (?:to|with) me|you got it|my pleasure|right|exactly|good|great|much better|true|deal|cool|let's|thanks|thank you|much|both|{NAME}'s fine)\b")
+NO = re.compile(r"(?i)^(?:(?:uh+|um+|oh|ah|hm+|mm+|well|so|sorry|actually|honestly|yeah|okay|i mean|ooh|look)\b[\s,.]*)*(?:no(?! (?:problem|worries|bother|trouble))\b|nope|nah|i (?:really |just |honestly |probably )?(?:can't|cannot|won't)|can't|not (?:really|this|until|before|me|by|on|today|tomorrow)|afraid|i'm afraid|i'd rather not|i don't (?:think i|have))|\b(?:i (?:really |just |honestly |probably )?can't(?! wait)|i won't be able|i'm not able|i don't have (?:the )?time|i'd rather not|somebody else|someone else)\b")
 BUT = re.compile(r"(?i)^(?:(?:uh+|um+|oh|hm+|mm+|well|yeah|okay|sorry)\b[\s,.]*)*(?:no(?! (?:problem|worries))\b|nope|but\b|wait|hang on|hold on|i(?:'m| am) not sure|not sure|i don't (?:think|like|want)|can we not|actually)")
-THAT = re.compile(r"(?i)^(?:(?:do|take|handle|get|send|grab|own|sort|manage|cover|finish|have|put|make|check|run|bring|fix|write|post|print|count|book|call|order)(?: on)? (?:it|that|this|them|those|that one|this one)|do so|take care of (?:it|that|them)|get on (?:it|that)|do that one)\b(?P<rest>.*)")
+THAT = re.compile(r"(?i)^(?:(?:do|take|handle|get|send|grab|own|sort|manage|cover|finish|have|put|make|check|run|bring|fix|write|post|print|count|book|call|order)(?: on)? (?:it|that|this|them|those|that one|this one)|do so|take care of (?:it|that|them)|get on (?:it|that)|do that one)\b(?! (?:the|an?|my|your|our|his|her|their|some|this|that|those)\b)(?P<rest>.*)")
 MINE = re.compile(rf"(?i)^{FILL}(?:(?:i've got|i got|i have) (?:it|that|this|that one)|(?:leave|put) (?:it|that|me|them) (?:with|to|down for|down)(?: me)?|on it|that's me|mine|(?:i can|i will|i'll|me)(?=[\s]*(?:[,.!]|$)))\b(?P<rest>[^.?!]*)")
 
-LETS = re.compile(rf"(?i)\blet's (?P<what>(?!see\b|start\b|begin\b|talk\b|look\b|have a|take a|get (?:started|going|into)|go (?:through|over|on\b|back)|move on|jump|wrap|say\b|hear\b|be honest|circle|come back|not worry|find out|hope|catch|pick this up|meet\b|chat\b|continue|dive|wait and|call it\b)[a-z][^.?!]*)")
-SETTLED = re.compile(rf"(?i)\b(?P<what>(?:we've (?:decided|agreed|settled)|we (?:decided|agreed|settled)|it's (?:decided|settled|agreed)|(?:we're|we are) (?:going with|going for|gonna go with|going to (?:keep|use|go with|drop|launch|ship)|sticking with|not (?:doing|going with|going to))|we'll (?:go with|keep|use|stick with|stay with|drop|skip|leave|hold off|launch|ship|do it)|decision is|the plan is)\b[^.?!]*)")
-KEEPS = re.compile(rf"(?i)^{FILL}(?P<what>(?:keep|drop|skip|leave|forget|scrap|use|go with|stick with|cut|don't|do not|no separate)\b[^.?!]*)")
-DO_THAT = re.compile(rf"(?i)\b(?:(?:let's|we'll|we should) (?:do|go with|take|keep) (?:that|this|it|those|the (?:first|second|other|last) one)|do that|that's the plan|go with that|go for (?:it|that))\b")
+LETS = re.compile(rf"(?i)\blet's (?P<what>(?!see\b|start\b|begin\b|talk\b|move\b$|move[,.]|go\b$|park\b|(?:change|leave|skip) (?:it|that|this)\b|look\b|have a|take a|get (?:started|going|into)|go (?:through|over|on\b|back)|move on|jump|wrap|say\b|hear\b|be honest|circle|come back|not worry|find out|hope|catch|pick this up|meet\b|chat\b|continue|dive|wait and|call it\b)[a-z][^.?!]*)")
+SETTLED = re.compile(rf"(?i)\b(?P<what>(?:we've (?:decided|agreed|settled)|we (?:decided|agreed|settled)|it's (?:decided|settled|agreed)|(?:we're|we are) (?:going with|going for|gonna go with|going to (?:keep|use|go with|drop|launch|ship)|sticking with|not \w+ing)|we'll (?:go with|keep|use|stick with|stay with|drop|skip|leave|hold off|launch|ship|do it)|decision is|the plan is)\b[^.?!]*)")
+KEEPS = re.compile(rf"(?i)^{FILL}(?P<what>(?:keep|drop|skip|leave|forget|scrap|use|go with|stick with|cut|don't (?!get\b|worry|tell|ask\b|forget|mind|think|know|even|start|you\b|we\b|they\b)|do not|no separate)\b[^.?!]*)")
+DO_THAT = re.compile(rf"(?i)\b(?:(?:let's|we'll|we should) (?:do|go with|take) (?:that|this|it|those|the (?:first|second|other|last) one)|do that|that's the plan|go with that|go for (?:it|that))\b")
 WHAT_IF = re.compile(r"(?i)\b(?:what if (?:we |it's |it was |i )?|how about (?:we )?|should we |shall we |do we (?:want to |just )|could we |can we |why don't we |we could |(?:can|could|should) (?=(?:the|it|this|that|our) ))(?P<what>[a-z][^.?!]*)")
 INSTEAD = re.compile(r"(?i)\b(?:instead|rather than|forget|scrap|after all|not (?:the|that)|on second thought|changed my mind|scratch that|leave the|don't|no longer|no separate)\b")
 WAS = re.compile(rf"(?i)\b(?:not|instead of|rather than|i said|we said|said|from)(?: (?:by|on|for))? (?P<old>{PLAIN.pattern[4:]})")
@@ -150,6 +152,11 @@ def who_is(lines, given=None, mine="", people=()):
             if name.casefold() not in NOT_NAMES and (not people or name in people):
                 vote(v, name, 6)
                 called[name] = called.get(name, 0) + 1
+        if m := ROLL.match(text):               # he answers to his name, and speaks to nobody
+            if m[1].casefold() not in NOT_NAMES and (not people or m[1] in people):
+                vote(v, m[1], 6)
+                called[m[1]] = called.get(m[1], 0) + 1
+            continue
         after, question = next((x for x in lines[i + 1:i + 2] if x["v"] != v), None), text.rstrip().endswith("?")
         before = next((x for x in reversed(lines[max(0, i - 1):i]) if x["v"] != v), None)
         for name, asked in spoken_to(text, people):
@@ -164,7 +171,7 @@ def who_is(lines, given=None, mine="", people=()):
     names = {**given, **({0: mine} if mine else {})}
     voices = {x["v"] for x in lines if x["v"] >= 0}
     for _ in range(len(voices)):
-        left = sorted(((n, v, name) for (v, name), n in votes.items() if v >= 0 and v not in names and name not in names.values() and n >= 2), reverse=True)
+        left = sorted(((n, v, name) for (v, name), n in votes.items() if v >= 0 and v not in names and name not in names.values() and n >= (1 if people else 2)), reverse=True)
         hit = next(((n, v, name) for n, v, name in left if all(n > m for m, w, other in left if (w == v) != (other == name))), None)
         if not hit:
             break
@@ -176,10 +183,10 @@ def who_is(lines, given=None, mine="", people=()):
 
 
 # ---- what was taken on, and what was decided -----------------------------------------
-def tail(what):
+def tail(what, due=None):
     """A task without what does not belong to it: the day, which stands beside it, and what comes behind "so" and "because"."""
-    what = re.split(r"(?i),? (?:so (?:that )?(?:you|we|they|he|she|i|it)\b|because\b|since\b|otherwise\b|but\b|before (?:we|i) forget|if that's (?:ok|okay|fine)|is that (?:ok|okay)|okay$|right$|I (?:know|think|just)\b)|before (?:i|we) (?:start|begin|do|get|dump|lose|even)\b|(?<=\w),? (?:and|so) (?:then )?(?:I'll|we'll|you'll|you|that)\b", what)[0]
-    left = DUE.sub(lambda m: "" if dues(m[0]) else m[0], what)
+    what = re.split(r"(?i),? (?:so (?:that )?(?:you|we|they|he|she|i|it)\b|because\b|since\b|otherwise\b|but\b|before (?:we|i) forget|if that's (?:ok|okay|fine)|is that (?:ok|okay)|okay$|right$|I (?:know|think|just)\b)|(?<=\w),? (?:i'll|i've|i'm|we'll)\b|before (?:i|we) (?:start|begin|do|get|dump|lose|even)\b|(?<=\w),? (?:and|so) (?:then )?(?:I'll|we'll|you'll|you|that)\b", what)[0]
+    left = DUE.sub(lambda m: "" if dues(m[0]) and (due is None or m[0] in due) else m[0], what)          # "ask for the 14th or the 21st" keeps both: they are not the day it is due
     left = re.sub(r"(?i),? \b(?:please|as well|too|then|anyway|instead|though)\s*$|\s+(?:by|on|before|at|for)\s*$", "", re.sub(r"\s+([,.;])", r"\1", " ".join(left.split())))
     return left.strip(" ,;:-")
 
@@ -195,7 +202,7 @@ class Book:
         return self.names.get(v, "")
 
     def add(self, who, what, i, due="", about="", v=None):
-        what = tail(what)
+        what = tail(what, due)
         if len(what.split()) < 1 or not what:
             return None
         t = dict(who=who, what=what, due=due, lines=[i], v=v, was="", about=about)
@@ -229,8 +236,8 @@ class Book:
             return self.decide(i, v, rows)
         for n, piece in enumerate(rows):
             due = next(iter(dues(piece)), "")
-            self.took(i, v, piece, due, rows[n + 1] if n + 1 < len(rows) else "", " ".join(rows[max(0, n - 1):n]))
-            self.asks(i, v, piece, due)
+            self.took(i, v, piece, due, " ".join(rows[n + 1:n + 3]), " ".join(rows[max(0, n - 1):n]))
+            self.asks(i, v, piece, due or next(iter(dues(rows[n + 1])), "") if n + 1 < len(rows) and THIS_MORE.match(rows[n + 1]) else due)
         self.decide(i, v, rows)
         self.wonder(i, v, rows)
 
@@ -239,7 +246,9 @@ class Book:
         if SOFT.search(piece):
             return
         to, what = "", ""
-        if m := CAN_HE.search(piece) or HE_WILL.search(piece) or TELLS.search(piece):
+        if m := YOURS.search(piece):            # "Can we do the screens?" "Jen, you're on those."
+            to, what = m["who"], self.offered(i)
+        if not what and (m := CAN_HE.search(piece) or HE_WILL.search(piece) or TELLS.search(piece)):
             if m["who"].casefold() in NOT_NAMES or m["who"] not in self.names.values() and not re.search(rf"\b(?:{DOING})\b", m["what"][:14], re.I):
                 m = None
             else:
@@ -250,10 +259,16 @@ class Book:
             what = m["what"] or m["what2"] or m["what3"]
         if not what or IN_CALL.search(what) and not due or not re.match(rf"(?i)(?:also |just |please )*{DOING}\b", what) and not due or re.match(r"(?i)(?:hear|see|imagine|believe)\b", what):
             return
-        self.asked.append(dict(line=i, v=v, to=to, what=tail(what), due=due, done=False, no=False))
+        what = tail(what, due)
+        if THAT.match(what) or re.match(r"(?i)(?:do|take|handle|cover) (?:the|this|that|it)(?: one)?$", what):          # "Dan, could you take that one?" behind a no
+            old = next((a for a in reversed(self.asked) if a["no"] and not a["done"] and i - a["line"] < 5), None)
+            if old:
+                old["done"], what, due = True, old["what"], due or old["due"]
+        self.asked.append(dict(line=i, v=v, to=to, what=what, due=due, done=False, no=False))
 
     def answer(self, i, v, text, rows):
         """Is this the yes or the no to what was asked a moment ago?"""
+        self.taken = None
         for a in reversed(self.asked):
             if a["done"] or i - a["line"] > 4 or a["v"] == v and not a["no"]:         # he who asked may do it himself after a no
                 continue
@@ -265,6 +280,8 @@ class Book:
                     a["no"] = True
                 return
             m = next((m for r in rows[:3] if (m := MINE.match(r)) or (w := WILL.search(r)) and (m := THAT.match(w["what"]))), None)
+            if not m and not a["no"] and any(x["v"] not in (v, a["v"]) and len(x["text"].split()) > 1 for x in self.lines[a["line"] + 1:i]):
+                continue                        # a bare yes belongs to whatever was said last
             ready = YES.match(first) if not a["no"] else m or any((w := WILL.search(r)) and stems(w["what"]) & stems(a["what"]) for r in rows[:3])
             if not ready or first.endswith("?") and not m:
                 return
@@ -275,7 +292,7 @@ class Book:
             if t:
                 if i not in t["lines"]:
                     t["lines"].append(i)
-                t["asked"] = self.name(a["v"])
+                t["asked"], self.taken = self.name(a["v"]), t
             return
 
     def took(self, i, v, piece, due, more, before):
@@ -290,13 +307,17 @@ class Book:
             if IN_CALL.match(what) and not (its and re.match(r"(?i)(?:start|call you back|share|show|take|get|leave|see)\b", what)):
                 continue
             doing = re.match(rf"(?i){DOING}\b", what)
-            if not doing and not its or m["can"] and not its and not re.search(r"(?i)\bi can take\b", m[0]):
+            if not its and more and (THIS_MORE.match(more) or SAID_WHEN.search(more)):
+                its = next(iter(dues(more)), "")
+            if not doing and not its:
                 continue
+            if m["can"] and not (its or (its := next(iter(dues(more)), "") if SAID_WHEN.search(more) else "")) and not re.search(r"(?i)\bi can take\b", m[0]) and not re.search(r"(?i)\bi'll (?:just )?do (?:that|it)\b", more):
+                continue                        # "I can see that" and "I can bring one" may be said of anything
             if not its and re.match(r"(?i)(?:have|get|do|give|take|talk|speak|try|turn|work|tell|ask|look)\b", what) and len(stems(tail(what))) < 2:
                 continue
-            if not its and more and THIS_MORE.match(more):
-                its = next(iter(dues(more)), "")
             that = THAT.match(what)
+            if that and self.taken:             # "Yeah, I can do that. Probably Wednesday": the yes from before
+                return
             same = that and self.same(i, v, its, that["rest"])
             if same:
                 return
@@ -318,7 +339,10 @@ class Book:
                 old["lines"].append(i)
             return old
 
-    def context(self, i, v):
+    def context(self, i, v, before=()):
+        for piece in reversed(before):
+            if len(stems(piece)) > 1 and not piece.endswith("?"):
+                return piece
         for x in reversed(self.lines[max(0, i - 2):i]):
             for piece in reversed(pieces(x["text"])):
                 if len(stems(piece)) > 2:
@@ -335,13 +359,14 @@ class Book:
         if not new or not (was or MOVES.search(text)):
             return False
         has, best = stems(text), None
-        for n, t in enumerate(self.tasks):
+        fits = [t for t in self.tasks if any(w in t["due"].casefold() for w in was)]
+        for n, t in enumerate(fits or self.tasks):
             alike = len(has & stems(t["what"] + " " + t["about"]))
             old = any(w in t["due"].casefold() for w in was) or not was and any(p.casefold() in t["due"].casefold() for p in plain)
             named = t["who"] and re.search(rf"\b{re.escape(t['who'])}\b", text) or t["v"] == v
             near = i - t["lines"][-1] < 3
             score = 3 * alike + 4 * old + bool(named) + 2 * near
-            if (alike or old and near or near and was) and (best is None or score >= best[0]):
+            if (alike or old and (near or len(fits) == 1) or near and was) and (best is None or score >= best[0]):
                 best = score, t
         if not best or best[0] < 5:
             return False
@@ -370,7 +395,8 @@ class Book:
             if SOFT.search(piece) and not DO_THAT.search(piece):
                 continue
             what, sure = "", False
-            if DO_THAT.search(piece) and not re.search(r"(?i)\blet's not\b", piece):
+            own = LETS.search(piece)
+            if DO_THAT.search(piece) and not re.search(r"(?i)\blet's not\b", piece) and not (own and stems(DO_THAT.sub("", piece))):
                 there = self.offered(i)
                 what, sure = there or "", bool(there)
                 if there and len(rows) > 1:     # and he says it once more: "Text and button first, bread underneath."
@@ -384,7 +410,7 @@ class Book:
                 what = ". ".join([x for x in all_ if not re.match(r"(?i)forget|scrap", x)] or all_)
                 sure = bool(re.search(r"(?i)\b(?:forget|scrap)\b", " ".join(rows)))         # "Forget the banner. Keep what's there": the second one says what is done
             elif piece.endswith("?") and piece is rows[-1] and (m := WHAT_IF.search(piece)) and stems(m["what"]) and not dues(piece):         # "Can the button just say Order a box?" "Yes."
-                what = m["what"] if self.agreed(i, v) and self.again(i, v, piece) else ""
+                what = m["what"] if self.agreed(i, v) and self.again(i, v, piece) and not any(x["v"] != v and WILL.search(x["text"]) for x in self.lines[i + 1:i + 2]) else ""         # "Yeah, I'll send it today" is a task
             elif re.search(r"(?i)\bonly\b", piece) and YES.match(rows[0]) and self.answers(i, v):
                 what = re.sub(rf"(?i)^{FILL}", "", piece)
                 sure = True
@@ -394,7 +420,7 @@ class Book:
             if yes is False or yes is None and not sure:
                 continue
             what = what.strip(" ,.;")
-            if re.search(r"(?i)\b(?:it|them|that|this one|that one)\b", what) and len(stems(what)) < 4 and (of := self.context(i, v)):
+            if re.search(r"(?i)\b(?:it|them|that|this one|that one)\b", what) and len(stems(what)) < 4 and (of := self.context(i, v, rows[:rows.index(piece)])):
                 what += f' (about \u201c{of}\u201d)'
             what = re.split(r"(?i),? (?:otherwise|because|since|or else|so that|i don't|and i\b|i'm\b)", what)[0]
             if len(stems(what)) < 1 or any(len(stems(what) & stems(d["what"])) >= max(1, .6 * len(stems(what))) and i - d["line"] < 3 for d in self.decided):
@@ -424,6 +450,7 @@ class Book:
     # ---- what nobody knew
     def wonder(self, i, v, rows):
         """A question about the work that nobody answered: the next one talks about something else."""
+        rows = rows[:next((n + 1 for n, r in enumerate(rows) if re.search(r"(?i)\b(?:do|does|did) (?:we|anyone|anybody|someone) know\b.*\?$", r)), len(rows))]         # and then "Okay, I'm out"
         if not rows or not rows[-1].endswith("?") or CHAT.search(rows[-1]) or not ASKS.search(rows[-1]) or BIDS.search(rows[-1]) or len(stems(rows[-1])) < 3 or YOU.search(rows[-1]) or re.search(r"(?i)\bany(?:one|body) (?:else|actually)\b", rows[-1]):
             return
         after = next((x for x in self.lines[i + 1:i + 2] if x["v"] != v), None)
@@ -431,6 +458,7 @@ class Book:
             self.open.append(dict(what=rows[-1], line=i))
 
 
+SAID_WHEN = re.compile(r"(?i)\bi'll have (?:that|it|them)\b|\b(?:can|could|should) i (?:do|get|have) (?:that|it)\b|\bi(?:'ve| have)? (?:got )?(?:the )?(?:some )?(?:time|space|room)\b|\bif (?:that's|you) (?:okay|can)\b")          # "I'll call them. Can I do that by Thursday?"
 THIS_MORE = re.compile(rf"(?i)^(?:(?:probably|by|on|before|maybe not|for|say|let's say|so)\b[\s,]*)*(?:{DAY}|{CLOCK})\b[^?]{{0,25}}[.!]?$")
 
 
