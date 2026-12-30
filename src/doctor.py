@@ -306,6 +306,8 @@ def quicker(m):
         best = bare(m["model"]) in map(bare, fits + [configure.BEST[-1][1]]) or gb and not fits
     except Exception:
         best = False
+    if share == 0 and parts.at_home(m) and not configure.largest():          # "close games that use the card" helps nobody who has no card
+        return "It runs on the processor, because Windows shows no graphics card that is big enough for a model. That takes minutes for each longer request. Run .\\install.cmd in the TerpPilot folder and choose a Claude or ChatGPT plan, or an API key. Short commands work without the model"
     return look + (" run .\\install.cmd in the TerpPilot folder and choose a Claude or ChatGPT plan, because a smaller model makes too many mistakes here" if best else
                    " run .\\install.cmd in the TerpPilot folder and choose a smaller model that docs/LOCAL.md names for your card, or a Claude or ChatGPT plan")
 

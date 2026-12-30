@@ -185,6 +185,8 @@ def unseen():
     texts = [slowly(*x) for x in (("other:70b", 24), ("other:70b", 24, 40), (big, 24, 100), ("terppilot-" + small.replace(":", "-"), 12, 100), (big, 12), (small, 0), ("other:14b", 8))]
     check("a slow model: first whether it is on the graphics card", all("100% GPU" in x and x.index("100% GPU") < x.index("install.cmd") for x in texts) and "Only 40%" in texts[1] and "close games" not in texts[2].lower() and "ollama" not in slowly("m", 24, at="http://127.0.0.1:8080/v1"), texts)
     check("  a smaller one only for him who has a bigger one than the guide names for his card", ["choose a smaller" in x for x in texts] == [True, True, False, False, True, False, False] and all("Claude or ChatGPT plan" in x for x in texts), texts)
+    with Swap(configure, others=lambda: []): bare, some = slowly("m", 0, 0), slowly("m", 24, 0)
+    check("  without a card nobody is told to close games that use it", "processor" in bare and "card (ollama" not in bare and "close games" not in bare and "Claude or ChatGPT plan" in bare and "close games" in some, (bare, some))
     with Swap(configure, models=lambda *a: None):
         r = [rows(d.mind, "brain", dict(use="local", model="m", address=at), False)[0] for at in ("http://127.0.0.1:11434/v1", "http://127.0.0.1:1234/v1", "http://127.0.0.1:8080/v1", "http://tower:11434/v1")]
     check("no model server: how to start the one he has, and on which PC", [w in x["fix"] for w, x in zip(("type Ollama", "Open LM Studio", "Start the program that your model runs in.", "on that PC"), r)] == [True] * 4 and all(x["seen"] for x in r), r)
