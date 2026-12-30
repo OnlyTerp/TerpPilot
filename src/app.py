@@ -1634,7 +1634,7 @@ class Session:
             if extras.those(self.host, "there"):
                 if time.time() - self.his > COMPANY:        # what is told about the teammate is not him
                     return self.after_silence("Nobody spoke for two hours, so I hung up.")
-            elif self.idle and self.idle + 10 * words.extra() < still < 60 * n and not (getattr(self.ears, "talking", False) and still < self.idle + 10 * words.extra() + 20 or self.speaking or self.pending or self.terppilot.roll.on or not self.jobs.empty() or self.host.busy()):       # hanging up ends what goes on in front of him, a lesson for one
+            elif self.idle and self.idle + 10 * words.extra() < still < 60 * n and not (getattr(self.ears, "talking", False) and still < self.idle + 10 * words.extra() + 20 or time.perf_counter() - self.last_heard[1] < 5 or self.speaking or self.pending or self.terppilot.roll.on or not self.jobs.empty() or self.host.busy()):       # hanging up ends what goes on in front of him, a lesson for one
                 return self.after_silence("Nobody spoke, so I hung up.")
             elif (over := still - 60 * n) > 10 or over > 0 and time.perf_counter() - self.wrote > 4:     # he may be in the middle of a sentence. A television talks on for ever
                 heard = time.time() - self.his < 60 * n                 # somebody talks, or a television does
@@ -2694,17 +2694,18 @@ class Session:
         if not (step and step.kind == "pc" and (step.value if isinstance(step.value, dict) else dict(act=step.value)).get("act") in pc.SOUND):          # "louder" is about how he hears it
             self.cut = now
             v.hush()
-        t = threading.Timer(max(.05, ended + 2.6 - now), self.never_came, (text, began, ended, self.epoch))
+        t = threading.Timer(max(.05, ended + 2.6 - now), self.never_came, (text, began, ended, self.epoch, bool(self.far())))
         t.daemon = True
         t.start()
         return False
 
-    def never_came(self, text, began, ended, epoch):
-        """He said it over its voice, and the voice service has not written down a word since then: what this PC's ears heard is all there is, so it goes on its way from here."""
+    def never_came(self, text, began, ended, epoch, room=False):
+        """He said it over its voice, and the voice service has not written down a word since then: what this PC's ears heard is all there is, so it goes on its way from here.
+        room: it came from far away. What the service left alone as well is then nobody's."""
         with self.lane:
             said, theirs = set(words.clean(text)), set(words.clean(self.raw)) if self.voice.written > began else set()
             if (5 * len(said & theirs) >= 2 * len(said) or epoch != self.epoch or self.state != "live" or self.mode or self.pending or self.active or self.trying or self.claim or self.put_by
-                    or not self.jobs.empty() and not self.head or self.last_heard[0] != text or self.answered > began or self.outcome and time.time() - self.outcome[0] < time.perf_counter() - began):
+                    or not self.jobs.empty() and not self.head or self.last_heard[0] != text or self.answered > began or room or self.overheard or self.outcome and time.time() - self.outcome[0] < time.perf_counter() - began):
                 return
             self.log("unheard", text=text)
             again = getattr(self.host.addons.get("narrate"), "asks_again", None)
@@ -4363,6 +4364,15 @@ class Session:
             talk.entered = int(ended * 1_000_000_000)
             self.goes(text, talk, "whole")
 
+    @staticmethod
+    def another(part, said):
+        """Are these the words of another sentence, and not the same ones heard a little differently?"""
+        n = min(len(part), len(said))
+        if n < 3:
+            return False
+        same = sum((collections.Counter(part[:len(said) + 1]) & collections.Counter(said)).values())
+        return 3 * same < n and difflib.SequenceMatcher(None, "".join(part[:len(said)]), "".join(said[:len(part)]), autojunk=False).ratio() < .6
+
     def settle_claim(self, final=False):
         """The voice service's words for something already done here are spent as they come in, even if it heard them a little differently."""
         c = self.claim
@@ -4373,6 +4383,9 @@ class Session:
             return
         coming = (self.since + self.turn[self.taken:])[c["base"]:]
         part, n = c["got"] + coming, len(c["said"])
+        if self.another(part, c["said"]):       # the service never wrote those down, or passed them on before: this is what he said next
+            self.claim = None
+            return
         if len(part) >= n:
             alike = lambda k: difflib.SequenceMatcher(None, "".join(part[:k]), "".join(c["said"])).ratio()
             slack = max(2, n // 5)

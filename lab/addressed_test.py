@@ -37,7 +37,7 @@ class Joined(Direct):
         s.playing, s.speaking, s.stilled, s.saying = 0., False, 0., ""
         s.push = self.h.push
         s.log = self.h.log
-        s.voice = SimpleNamespace(sure=True,say=self.h.say,kind="local")
+        s.voice = SimpleNamespace(sure=True,say=lambda text,keep=True:self.h.say(text),kind="local",held=0.,written=0.,hush=lambda **_:False,go_on=lambda **_:None,listens=lambda **_:None,heard_out=lambda *_:False)
         self.enterContext(patch.object(app.access,"reads",return_value=False))
         s.offers = lambda before: {}
         s.rests = Mock(side_effect=Complete())

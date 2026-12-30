@@ -248,6 +248,19 @@ check("a yes on the usual track goes the old way: this PC and the service both h
 over, done, s, v = session("Yes.", card(Q, 1.0), ears=types.SimpleNamespace(model=None))
 check("without ears on this PC nothing changes", over is False and "settled" not in done)
 
+def claimed(did, comes):
+    """This PC did `did` from its own ears. The voice service then writes `comes` down. Gives the words of that which are still to be dealt with."""
+    s = app.Session.__new__(app.Session)
+    s.__dict__.update(claim=dict(said=words.clean(did), base=0, got=[], until=time.perf_counter() + 9, off=False), trying="", since=[], taken=0, phrase=0, turn=[])
+    for n in range(1, len(words.clean(comes)) + 1):
+        s.turn = words.clean(comes)[:n]
+        s.settle_claim()
+    return " ".join(s.turn[s.taken:])
+
+
+check("what this PC did already is done with when the service writes it down, also a little differently", claimed("Tell me about the garden.", "Tell me about the garden") == claimed("Tell me about the garden.", "Tell me about a garden") == "")
+check("  but not his next request, when it never wrote the first one down", all(len(claimed("What time does the train leave?", x).split()) >= len(x.split()) - 2 for x in ("Tell me about the garden", "Actually tell me about the kitchen instead")), claimed("What time does the train leave?", "Tell me about the garden"))
+
 s = session("Mhm.")[2]
 check("he is looked for under a voice service's voice as well, if this PC has ears", s.own_track() and not setattr(s.ears, "model", None) and not s.own_track())
 
