@@ -5,6 +5,7 @@
 import contextlib
 import io
 import sys
+import time
 from types import SimpleNamespace as Fake
 
 from here import LAB, ROOT
@@ -34,10 +35,15 @@ class Shop(I.Page):
             self.words = "All tidy"
 
 
+class Slow(list):
+    """A brain that takes its time."""
+    def pop(self, *a): time.sleep(.3); return super().pop(*a)
+
+
 def job(goal, first, second=(), rows=("Archive", "Photos", "Documents", "Send", "Delete", "Tidy up"), text="", yes=True, sees=False, after=None):
     """first: what the brain writes until it is told that this is a second look, one answer after the other; second: from then on."""
     w = Shop(*[dict(label=x) if isinstance(x, str) else x for x in rows], text=text, title="Practice", url="https://practice.invalid/app")
-    asked, turn = [], [list(first), list(second)]
+    asked, turn = [], [list(first), second if isinstance(second, Slow) else list(second)]
     def plan(prompt):
         looks = any("Second look." in p for p in b.prompts)
         left = turn[looks]
@@ -134,6 +140,30 @@ m = media.Media.__new__(media.Media); m.jobs, m.planned, m.marked = [], None, la
 folder = Fake(app="explorer.exe")
 check("zip the pictures", m.quick("zip the pictures into one file called pictures", folder) == dict(do="media", act="zip", kind="pictures", name="pictures"), m.quick("zip the pictures into one file called pictures", folder))
 check("not in another program, and not when some are marked", not m.quick("zip the pictures", Fake(app="chrome.exe")) and (setattr(m, "marked", lambda w: (["a"], None)) or not m.quick("zip the pictures", folder)))
+
+# ---- only when there is something new, and not for long ----------------------------------
+ASKS = [dict(do="ask", say="Should I do the others as well?")]
+x = job("Archive these files.", [[dict(do="click", id=1), *ASKS]], DONE("Photos"))
+check("all went as it should and he is asked: nothing new to see, so he hears the question at once", x.r["status"] == "ask" and not x.looks and x.did == ["Archive"], (x.r, x.looks, x.did))
+real = Shop.read
+def late(self, *a, **k):
+    if self.did and "looks" not in self.__dict__: self.__dict__["looks"] = time.monotonic()
+    if self.did and time.monotonic() - self.looks > .5: self.words = "The window is open now"
+    return real(self, *a, **k)
+Shop.read = late
+try: x = job("Tidy these files up.", [[dict(do="click", id=6), dict(do="fail", say="Nothing opened.")]] + [[dict(do="fail", say="Nothing opened.")]] * 3, [[dict(do="answer", say="It is open now.")]])
+finally: Shop.read = real
+check("something came up only after the last step: that is new", x.looks and x.r["say"] == "It is open now.", (x.r, x.looks))
+x = job("Archive these files.", [[dict(do="look")]] * 5 + [[dict(do="fail", say="There is no archive button here.")]] * 5, DONE("Archive"))
+check("after six questions it has seen what there is", not x.looks and x.r["status"] in ("fail", "ask"), (x.r, x.looks))
+was, secondlook.SECONDS = getattr(secondlook, "SECONDS", 8), .5
+try: x = job("Archive these files.", [[dict(do="fail", say="There is no archive button here.")]] * 1, Slow([[dict(do="look")]] * 5))
+finally: secondlook.SECONDS = was
+check("it begins no new question when its time is up, and he hears why it could not", 1 <= len([p for p in x.prompts[-5:] if p]) and x.r["calls"] - first_calls <= 3 and x.r["say"] == "There is no archive button here.", (x.r, x.looks, first_calls))
+p = Fake(past=Fake(job=4), looked_at=3, guest=None, halted=False, gone=lambda: False, plain_job=True, window=Fake(), approval_count=0, brain=Fake(), no_again=False, ladder=None, deeds=[], drafts={}, kept=None, agreed=(), waited=0, tools_waited=0, steps=[])
+once = secondlook.wanted(p, end := dict(status="fail", say="No.", calls=1, steps=[]), 0); p.looked_at = 4
+check("once for one request", once and not secondlook.wanted(p, end, 0))
+
 
 def stopped():
     w = Shop(dict(label="Archive"), title="Practice", url="https://practice.invalid/app")

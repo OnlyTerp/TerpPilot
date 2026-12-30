@@ -2008,7 +2008,9 @@ class TerpPilot:
         self.roll = Roll(gate=self.background)  # each scroll owns its stop generation
         self.steps, self.even = [], 0       # what this job has done so far; up to which entry of the undo list its steps were finished
         self.stuck = None                   # the step that did not go, its name and why, until another one goes
-        self.ladder, self.plain_job, self.passing, self.problems, self.quick_no, self.tools_waited, self.no_again = None, False, None, [], "", 0.0, False        # for one more look at the end, see secondlook.py: the ways it tried, is this a job that may get one, what it knew, what did not work, what a quick order said, how long the card for a helper stood there, may something be out
+        self.ladder, self.plain_job, self.passing, self.problems, self.quick_no, self.tools_waited, self.no_again = None, False, None, [], "", 0.0, False
+        self.saw, self.looked_at = False, None          # did the brain get a picture for this request; the request that had its one more look
+        # for one more look at the end, see secondlook.py: the ways it tried, is this a job that may get one, what it knew, what did not work, what a quick order said, how long the card for a helper stood there, may something be out
         self.clock, self.lapped = [{}], 0.0 # where its time went, see lap()
         self.typed, self.prior = None, {}   # the box last typed into, and what; how each control was before the last click or key
         self.form = proof.Form()            # what stands in the boxes it fills in, and what changed there by itself
@@ -4734,7 +4736,7 @@ class TerpPilot:
                 done = self._work(*given, **more)
                 if done and done["status"] == "error" and self.quick_no and not done["steps"]:         # there is no brain just now: then what the quick try said is the answer
                     done = dict({k: v for k, v in done.items() if k not in ("why", "broke", "untouched")}, status="fail", say=plain.failed(self.quick_no))
-                if len(given) > 3 and given[2] is LOCAL_TURNS and given[3] and not more.get("led") and secondlook.wanted(self, done, approvals):
+                if len(given) > 3 and given[2] is LOCAL_TURNS and given[3] and not more.get("led") and not (len(given) > 11 and given[11]) and secondlook.wanted(self, done, approvals):
                     done = self._again(done, given, more)
                 if done:
                     self.more_page = None
@@ -4761,14 +4763,13 @@ class TerpPilot:
 
     def _again(self, done, given, more):
         """The same request once more, with more to go by than the first time."""
-        ran_before = list(done["steps"])
+        self.looked_at, ran_before = self.past.job, list(done["steps"])
+        if not (new := secondlook.news(self, self.goal)):
+            return done
         look, ran, came = self.passing() if self.passing else ({}, "", [])
-        again, asked = secondlook.Again(self, done, look, ran, came), (self.open, self.search_question, self.field_question, self.name_question)
+        again, asked = secondlook.Again(self, done, look, ran, came, new), (self.open, self.search_question, self.field_question, self.name_question)
         self.open, self.search_question, self.field_question, self.name_question = False, False, "", ""        # nobody has answered anything
         self.emit("repair", code="second_look", why=f"it ended with {str(done.get('say') or '')[:200]!r}, so it looks once more")
-        end = time.perf_counter() + 1           # a window that has only just opened has something to show by then
-        while time.perf_counter() < end and not self.halted:
-            time.sleep(.05)
         last = self._work(self.goal, self.window, LOCAL_TURNS, given[3], given[4] if len(given) > 4 else (), late=given[8] if len(given) > 8 else None, went=again, voice_app=more.get("voice_app"))
         if last and last["status"] in ("unproven", "unverified") and len(last["steps"]) == len(ran_before) and done["status"] not in ("unproven", "unverified"):
             last = dict(last, status="error")   # it did nothing and knows less than before: what the first try said is better
@@ -4873,6 +4874,8 @@ class TerpPilot:
         self.quick_no, self.tools_waited, self.no_again = "", 0.0, False
         if looks:
             looks.restore(self)
+        else:
+            self.saw = False
         if getattr(window, "ran", "") and not went:
             window.ran = ""                 # what was run in a terminal for an earlier request
         near, odd = [], []                  # what was done while he was still talking and is no beginning of his words, see begun.py
@@ -5385,7 +5388,7 @@ class TerpPilot:
         progress = horizon.Progress(self.window, goal) if turns is LOCAL_TURNS else None
         observer = progress
         if turns is LOCAL_TURNS:
-            turns = 6 if looks else horizon.PATIENCE
+            turns = secondlook.QUESTIONS if looks else horizon.PATIENCE
         game = horizon.match(goal, self.window, talk) if local else None
         done_already = lambda: (f"\nThis part of it was done just now, do only the rest: {json.dumps(already, ensure_ascii=False)}" if already else "") + (
             begun.news(near, odd) if near or odd else "") + (
@@ -5502,6 +5505,8 @@ class TerpPilot:
 
         def give_up():
             """No other way was found. What may have been sent or changed comes first, then why the brain saw no way."""
+            if looks and len(self.steps) == looks.had:
+                return finish("error", "")      # the second look did nothing: what the first one said says more
             if left := recovery.leftover(self):
                 press = self.pressed
                 try:
@@ -5880,6 +5885,8 @@ class TerpPilot:
         while calls < turns:
             if self.halted or progress and self.gone() or left_target():
                 return finish("stopped", "")
+            if looks and calls and looks.late():
+                return give_up() if len(self.steps) == looks.had else last_look()
             if source.get("question"):
                 return clarify(source["question"], calls)
             if game and not head and game.followup.private and not said_more():
@@ -8634,6 +8641,7 @@ class TerpPilot:
                         self.check_canvas(self.window, sheet)
                     self.sent += len(prompt) + 6000 * bool(more)        # how much the brain has been told so far; long memories are slow. Only now: a question that is never put makes none longer
                     self.posed, self.pictured = lines, sheet if more else self.pictured
+                    self.saw = self.saw or bool(more)
                     self.shown = told and told[:5] + (getattr(self.brain, "place", None) if told[5] is None else told[5],)       # only now: one that is never put tells the brain nothing
                 rules = getattr(lines, "plan_rules", "")
                 if rules:
