@@ -64,6 +64,10 @@ It also tells you by itself, once, when one of these apps has waited for you for
 
 For a summary, what was said in that time goes to the model that you chose for the thinking, from eight chats at most. Chats on your private list are left out.
 
+**Thinking aloud.** A message of 30 words or more, or a shorter one in which you correct yourself, is put in order by the same model and shown to you before it goes. Your meaning, your reasons and your tone stay. What you took back is gone, and a list comes only when you gave several separate things. Names are matched on this PC with the files, functions and branches of the project that chat works in, or of the one open in your editor. While you look at it, say "drop the second one", "put the third one first", "change sixty to ninety", "also say do not touch the tests", "make it shorter" or "just send what I said". Say "word for word" in your message and it is not touched. If no model answers, you see your own words. A message to an agent in Tern always goes as you said it.
+
+For a thought-out message that model gets your words, up to 28 names from your project that sound like something you said, with their paths, and the name of what your mouse was on when you said "this". It gets no code. Check the names on the card: many sound alike.
+
 For a proper prompt that model gets what you asked for and nothing else: no chat, no file and no names from your projects. What it cannot know, it tells the agent to find out, and what can mean two things becomes a question for the agent to ask you. If the message names a file or a number that you did not say, it is written again, and if one is still in it you hear where to look. For an agent in Tern say the message yourself.
 
 For messages that TerpPilot drafts or changes for you, review what will go out. An agent’s reply supplies information. It cannot approve another action.
