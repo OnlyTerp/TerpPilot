@@ -182,6 +182,64 @@ class Gives(ledger_test.Lab):
         self.assertLessEqual(len(prompts), 5)
 
 
+class Editor(ledger_test.Lab):
+    def run_step(self, step, *items):
+        self.page = ledger_test.rig.Page(*(dict(role="MenuItem", label=x) for x in items), app="Code.exe", url="vscode-file://vscode-app/editor")
+        self.page.canvas = False
+        self.page.keeps = ledger_test.Fake(of=lambda hwnd: ledger_test.Fake(stirred=0))
+        for row in self.page.body:
+            del row["el"]
+        p = self.start(self.page, lambda text, p: [step, dict(do="look")] if len(p.brain.prompts) == 1 else [dict(do="fail", say="Enough.")], yes=False)
+        self.say(p, "Show me Open Folder in the editor", self.page)
+        return self.page.did
+
+    def test_a_chord_sequence_is_two_checked_steps(self):
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Ctrl+O")), ["key ctrl+k", "key ctrl+o"])
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl + Shift + P")), ["key ctrl+shift+p"])
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Alt+F4")), ["key ctrl+k"])
+        self.assertTrue(self.asked)
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Ctrl+bogus")), [])
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl + Shift + K Ctrl + O")), ["key ctrl+shift+k", "key ctrl+o"])
+
+    def test_a_switch_to_another_window_cancels_the_rest_of_the_shortcut(self):
+        with patch.object(pilot.native.u, "GetForegroundWindow", lambda: 9 if self.page.did else 7):
+            self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Ctrl+O")), ["key ctrl+k"])
+
+    def test_editor_exposes_only_the_focused_menu_entry_on_the_page(self):
+        knobs = pilot.knobs
+        page = ledger_test.rig.Page(dict(role="MenuItem", label="File"))
+        top = page.rows[1]
+        first = ledger_test.Fake(CurrentName="New Text File Ctrl+N", CurrentIsEnabled=True, CurrentIsOffscreen=False)
+        folder = ledger_test.Fake(CurrentName="Open Folder... Ctrl+K Ctrl+O", CurrentIsEnabled=True, CurrentIsOffscreen=False)
+        page.tap = lambda *xy: page.rows.update({2: dict(top, id=2, label=first.CurrentName, el=first)})
+        def children(root, role):
+            return [first, folder] if root == top["el"] and role == knobs.MENUITEM else []
+        with patch.object(knobs, "tops", return_value=[]), patch.object(knobs, "opener", return_value=True), \
+                patch.object(knobs, "elements", children), patch.object(knobs, "invoke") as invoke:
+            knobs.page_menu(page, ["Open Folder"], top)
+            invoke.assert_called_once_with(folder)
+            folder.CurrentIsEnabled = False
+            with self.assertRaisesRegex(ValueError, "greyed out"):
+                knobs.page_menu(page, ["Open Folder"], top)
+            invoke.assert_called_once()
+        with self.assertRaises(ValueError):
+            knobs.one("Open", ["Open Folder... Ctrl+K Ctrl+O"])
+        with self.assertRaises(ValueError):
+            knobs.one("Send", ["Send Ctrl+Alt+Del"])
+
+    def test_file_menu_of_an_editor_that_is_a_page(self):
+        visits = []
+        def choose(page, path, row, check):
+            visits.append((row["label"], path))
+            return []
+        with patch.object(pilot.knobs, "page_menu", choose), patch.object(pilot, "Fresh", ledger_test.rig.Page):
+            request = dict(do="menu", path=["File", "Open Folder"])
+            self.run_step(request, "File", "Edit")
+            self.run_step(request, "File", "File")
+            self.run_step(request, "Files")
+        self.assertEqual(visits, [("File", ["Open Folder"])])
+
+
 class Slow(ledger_test.Lab):
     def test_the_next_look_is_at_the_file_not_the_splash_or_the_old_window(self):
         import system

@@ -45,6 +45,8 @@ class Opens(unittest.TestCase):
         quoted = f'"{self.shop}"'
         for name, exe in (("VS Code", "Code.exe"), ("Visual Studio Code", "Code.exe"), ("Cursor", "Cursor.exe"), ("Windsurf", "Windsurf.exe"), ("Rider", "rider64.exe")):
             self.assertEqual(self.ran(self.shop, name), (exe, quoted), name)
+        for name in ("File Explorer", "explorer"):
+            self.assertEqual(self.ran(self.shop, name), ("shop page",))
         self.assertIsNone(self.ran(self.shop, "VLC"))                       # it would take the folder for a file
         self.assertIsNone(self.ran(self.shop, "Photoshop"))
 

@@ -19,6 +19,7 @@ create crop cut delete do draw download drop duplicate edit empty enable enter e
 lower mail make mark merge move mute name normalize open paste place print pull push put raise read refactor remove rename replace reply resize restore rotate run save scale search select send set show sort split start
 stop sum swap switch sync tag take tell test tidy total translate trim turn undo unzip update upload use write zip""".split())
 LEAD = re.compile(r"(?i)^(?:\W|\b(?:okay|ok|so|um|uh|hey|hi|please|now|then|also|and|but|just|oh|can you|could you|would you|will you|i want you to|i need you to|i need to|terp ?pilot|terp|first|finally|after that|when that's done|while you're (?:in there|at it))\b)+")
+STAYS = re.compile(r"(?i)(?:keep|leave|tell|say|let me know|show me|do not|don['\u2019]?t|never)\b")          # that needs no step
 CUT = re.compile(r"(?i)[.;:!?]\s+|,\s*|\b(?:and|then|also)\b")
 OPENS = re.compile(r"(?i)^\W*(?:(?:oh|ah|uh|um|hmm|okay|ok|hey|but|and|so)\W+)*(?:no(?:pe)?\b(?! (?:problem|worries|need))|wait\b|actually\b|sorry\b|hold on\b|scratch\b|make that\b|i mean\w*\b|i meant\b|rather\b|on second thought\b|instead\b|forget (?:about )?(?:the|that|it|what)\b|"
                    r"never ?mind\b|correction\b|don['\u2019]?t\b|do not\b|leave\b|keep\b|also\b|and (?:then|also)\b|one more thing\b)|\b(?:instead|after all|as well|too)\W*$")
@@ -89,7 +90,7 @@ def not_yet(ending, pilot, sent_on):
         return ""
     if ending["do"] == "ask":
         return ""                               # what he alone can know, or it did look and found two: see look_first
-    left = untouched(pilot)
+    left = untouched(pilot, say if ending["do"] == "done" else "")
     if ending["do"] in ("done", "answer"):
         if not left and not OPEN.search(say):
             return ""
@@ -98,10 +99,10 @@ def not_yet(ending, pilot, sent_on):
             " There is nearly always another way: another program, the program's own menu, the file steps, or a script of your own with file run. Take one now and do what can be done. If there really is none, end the same way again and say what is done and what is not")
 
 
-def untouched(pilot):
-    """The parts of his request that no step speaks of. Only a guess by the words, and that is how it is told."""
-    did = roots(" ".join(json.dumps({k: str(v)[:4000] for k, v in s.items() if k != "ms"}, ensure_ascii=False) for s in pilot.steps) + " ".join(x for x in pilot.deeds if x) + " ".join(f"{t.get('name')} {t.get('place')}" for t in pilot.trail if isinstance(t, dict)))
-    return [x[:120] for x in parts(pilot.goal) if roots(x) and not roots(x) & did][:8]
+def untouched(pilot, say=""):
+    """The parts of his request that no step speaks of, nor what it is about to tell him. Only a guess by the words, and that is how it is told; whether it is true is looked at elsewhere."""
+    did = roots(say) | roots(" ".join(json.dumps({k: str(v)[:4000] for k, v in s.items() if k != "ms"}, ensure_ascii=False) for s in pilot.steps) + " ".join(x for x in pilot.deeds if x) + " ".join(f"{t.get('name')} {t.get('place')}" for t in pilot.trail if isinstance(t, dict)))
+    return [x[:120] for x in parts(pilot.goal) if roots(x) and not roots(x) & did and not STAYS.match(LEAD.sub('', x))][:8]
 
 
 def more_tries(goal, fell):
