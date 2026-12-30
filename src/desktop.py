@@ -52,7 +52,7 @@ OWN = {"microsoft.windowscalculator": "calculator|rechner|taschenrechner|calcula
        "microsoft.windowsstore": "microsoft store|store|app store", "microsoft.windowssoundrecorder": "sound recorder|voice recorder|audiorecorder|sprachrekorder|enregistreur vocal|grabadora de voz",
        "windows.immersivecontrolpanel": "settings|windows settings|einstellungen|parametres|configuracion|impostazioni|configuracoes|definicoes"}
 OWN.update({"notepad.exe": OWN["microsoft.windowsnotepad"], "calc.exe": OWN["microsoft.windowscalculator"], "taskmgr.exe": "task manager|taskmanager|gestionnaire des taches|administrador de tareas|gestione attivita|gerenciador de tarefas",
-            "code.exe": "vs code|vscode"})
+            "code.exe": "vs code|vscode", "obs64.exe": "obs|obs studio", "obs32.exe": "obs|obs studio"})
 EXPLORER = "file explorer|windows explorer|explorer|datei explorer|dateiexplorer|explorateur de fichiers|explorador de archivos|esplora file|explorador de arquivos".split("|")       # its Start menu entry names no program, so it is in no list
 REMOVES = re.compile(r"(?:un|de)install\w*\b.*|(?:desinstall|desinstal|disinstall)\w*\b.*|.*\buninstall(?:er)?")        # "Uninstall Foo" stands beside Foo in the Start menu
 SHARED = {"update", "python", "pythonw", "java", "javaw", "electron", "chrome proxy", "msedge proxy", "explorer", "mmc", "rundll32", "msiexec", "cmd", "wscript", "nw"}        # one name, many programs
@@ -727,13 +727,41 @@ class Desktop:
         hits = [x for x in self.windows() if full(x["title"]) == want and x["app_name"].casefold() not in BROWSERS]
         return hits[0] if len(hits) == 1 and hits[0]["window_id"] != self.front else None
 
+    def tucked(self, want):
+        """An ownerless main window hidden by its app, not a tool, dialog or browser tab."""
+        if not want or want in SHARED or self.only is not None:
+            return None
+        names = {f"{want}.exe", *(exe for exe, aliases in OWN.items() if want in aliases.split("|"))}
+        names -= BROWSERS | HIDDEN
+        pids = {p.pid: p.info["name"] for p in psutil.process_iter(["name"]) if
+                (p.info["name"] or "").casefold() in names and self.allowed(p.pid)}
+        if not pids:
+            return None
+        u, found, pid = native.u, [], native.w.DWORD()
+
+        def visit(h, _):
+            u.GetWindowThreadProcessId(h, native.c.byref(pid))
+            if pid.value in pids and not u.IsWindowVisible(h) and u.IsWindowEnabled(h) and not native.home(h):
+                style, extra, title = u.GetWindowLongW(h, -16), u.GetWindowLongW(h, -20), native.title(h)
+                labels = {want, *OWN.get(pids[pid.value].casefold(), '').split('|')} - {''}
+                if (any(f' {label} ' in f' {plain(title)} ' for label in labels)
+                        and style & 0xC00000 == 0xC00000 and not extra & 0x08000080
+                        and native.kind(h) != "#32770" and not native.passing(h, title)):
+                    found.append(dict(pid=pid.value, window_id=h, title=title, app_name=pids[pid.value]))
+            return True
+        u.EnumWindows(native.PROC(visit), 0)
+        if len(found) > 1:
+            raise AppChanged(f"More than one {want} window is hidden. Which one do you want?")
+        if found and not gaming.closed(found[0]["window_id"]) and not handover.above(found[0]["pid"]):
+            return found[0]
+
     def has(self, name):
         """Is there exactly one app this can mean, running or installed?"""
         want = plain(name)
-        if any(want in (plain(x["app_name"]), plain(x["app_name"]).removesuffix(" exe")) for x in self.windows()):
+        if want and any(want == plain(x["app_name"]) or want in OWN.get(x["app_name"].casefold(), "").split("|") for x in self.windows()):
             return True
         apps = self.installed()                 # and not self.apps: another thread may want the list anew just now
-        return bool(want) and (want in apps or any(want in OWN.get(program_of(a), "").split("|") for a in apps.values()) or sum(k.endswith(" " + want) and self.fair(k, want) for k in apps) == 1)
+        return bool(want) and (want in apps or any(want in OWN.get(program_of(a), "").split("|") for a in apps.values()) or sum(k.endswith(" " + want) and self.fair(k, want) for k in apps) == 1 or bool(self.tucked(want)))
 
     @staticmethod
     def app_id(app):
@@ -823,10 +851,26 @@ class Desktop:
         if own:
             return self.front_of(own)
         running = [x for x in self.windows() if want in (plain(x["app_name"]), plain(x["title"])) or
-                   plain(x["title"]).endswith(" " + want)]
+                   want in OWN.get(x["app_name"].casefold(), "").split("|") or plain(x["title"]).endswith(" " + want)]
         go_on()
         if running := [x for x in running if not native.LATE.search(x["title"]) or native.LATE.search(want)]:          # Discord Updater is not Discord yet
             return self.front_of(running[0])
+        if hidden := self.tucked(want):
+            go_on()
+            hwnd = hidden["window_id"]
+            native.u.ShowWindowAsync(native.w.HWND(hwnd), 9)
+            end = time.perf_counter() + 2
+            while time.perf_counter() < end:
+                go_on()
+                if native.u.IsWindowVisible(hwnd) and not native.u.IsIconic(hwnd):
+                    seen = next((x for x in self.windows(0) if x["window_id"] == hwnd and x["pid"] == hidden["pid"]), None)
+                    if seen:
+                        window = self.front_of(seen)
+                        if native.u.GetForegroundWindow() == hwnd or not native.covered(hwnd):
+                            return window
+                        break
+                time.sleep(.04)
+            raise Stop(f"I could not bring {name} out of the tray.")
         apps = self.installed()
         if want in EXPLORER and want not in apps:
             near, app = "explorer", dict(name="File Explorer", launch_path=os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "explorer.exe"))

@@ -135,6 +135,29 @@ class Request(unittest.TestCase):
             s.carry_out()
         return job.get_nowait()
 
+    def test_privacy_card_requires_its_own_press(self):
+        s = self.s
+        del s.wanted
+        s.room, s.worker, s.lastly = None, None, ''
+        s.asking, s.showing = threading.Lock(), threading.RLock()
+        self.enterContext(patch.object(turnon.pc, 'others', return_value=False))
+        self.enterContext(patch.object(turnon, 'quiet', return_value=True))
+        self.enterContext(patch.dict(app.access.wants, answer='rest'))
+        cards = []
+        def push(**m):
+            if m['t'] == 'hold':
+                cards.append(m)
+                self.assertNotIn('dwell', m)
+                s.pending['shown'] -= 60
+                s.answer(True, 'voice')
+                s.clicked(True, 'a previous card')
+                self.assertFalse(s.pending['done'].is_set())
+                s.clicked(True, m['of'])
+        s.push = push
+        turnon.offer_ahead(s, s.epoch)
+        self.assertEqual(len(cards), 1)
+        self.assertIs(parts.read()['privacy']['think_ahead'], True)
+
     def test_offer_and_resume(self):
         result = self.send()
         self.assertEqual(self.s.wanted.call_count, 1, (result, self.seen))

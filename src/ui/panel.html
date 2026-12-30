@@ -375,7 +375,8 @@ settings(){const out=el('div','page',head('Settings')),P=C?parts():{},group=(tit
  if(P.wrong)out.append(P.wrong);
  group('Sound',set_('Silent','No microphone and no sound, until you switch this off. What would ring or speak is on the bar.','Press '+(writeKey||'the keyboard on the bar')+' and type. Alarms show too, but cannot wake you. "Be silent from now on" and "talk to me again" do the same.',flip('Silent',!!set.silent,on=>{set.silent=on;if(on)stopSample();send({t:'set',silent:on});draw()})),
   also(set_('Audio output','Choose speakers or headphones for TerpPilot only. If they disconnect, replies and rings stay quiet until they return.','',null,speakers(),el('p','no')),'sound playback headset device'));
- group('What it runs on',P.brain,P.thinker,P.voice,P.ears,tongue());
+ group('What it runs on',P.brain,P.thinker,P.voice,P.ears,
+  C&&C.ahead_title&&also(set_(C.ahead_title,C.ahead_hint,'',null,choice('think_ahead',C.ahead_title,C.ahead_options,C.ahead_mode,on=>send({t:'choose',do:'use',what:'privacy',id:'think_ahead',on}))),'privacy think ahead while I speak'),tongue());
  const say=el('input');say.id='own-phrase';say.value=set.phrase||'';say.maxLength=40;say.spellcheck=false;say.setAttribute('aria-label','Your start phrase');say.onchange=()=>send({t:'set',phrase:say.value});
  group('Keys',!set.silent&&set_('Start and end a call','Works in any app, games included.','',shortcut('callkey','Change the key for calls',keyName),keyIssue('callkey')),
   !set.silent&&set_('Hold to talk','Hold '+(!keyName||/^Taken/.test(keyName)?'the call key':keyName)+', speak, let go. You are heard only while it is down.','A tap still starts and ends a call.',sw('Hold to talk','talk',!!set.talk)),
@@ -663,7 +664,7 @@ const called=(some,last='or')=>{const all=some.map(x=>'\u201c'+x+'\u201d');retur
 const also=(e,words)=>{e.dataset.words=words;return e};
 /* Beside a screen reader, and a yes without aiming; see access.py */
 let beside={},grown=1;
-const choice=(key,name,all)=>el('div','voices',...all.map(([v,n])=>{const b=keyed(btn(n,()=>{set[key]=v;send({t:'set',[key]:v});draw()}),key+' '+v);b.style.textTransform='none';b.setAttribute('aria-pressed',set[key]===v);b.setAttribute('aria-label',name+': '+n);return b}));
+const choice=(key,name,all,now=set[key],put=v=>{set[key]=v;send({t:'set',[key]:v});draw()})=>el('div','voices',...all.map(([v,n])=>{const b=keyed(btn(n,()=>put(v)),key+' '+v);b.style.textTransform='none';b.setAttribute('aria-pressed',now===v);b.setAttribute('aria-label',name+': '+n);return b}));
 function readers(){const m=beside.mode,who=beside.name||'the screen reader';
  return [el('p','','Beside a screen reader only one of the two should talk. '+(m==='text'?'Now '+who+' reads what Terp has to say, and Terp is silent.':m==='voice'?'Now Terp talks, and in a call '+who+' gets nothing to read from it.':beside.name?beside.name+' is running, and in a call both may talk at once.':'Automatic: it reads, as soon as NVDA, Narrator or JAWS runs.')+' While it can be heard on loudspeakers the microphone rests.'),
   choice('reader','Beside a screen reader',[['auto','Automatic'],['text','It reads'],['voice','Terp talks'],['off','Off']])]}

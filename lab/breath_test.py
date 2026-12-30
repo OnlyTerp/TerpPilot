@@ -45,6 +45,7 @@ for t in ("Who is this song by?", "Who’s it by?", "Who was this written by?", 
 def listener():
     """Drive the microphone callback and its timers in order, without a worker taking the queued jobs."""
     s = turns_test.session()
+    s.think_ahead = lambda: True      # exercise the timer against a planner that already has a first step
     s.voice = Fake(kind="local", hush=lambda: None, go_on=lambda: None)
     s.ears = Fake(talking=True, level=.08, peak=.08, sure=.99)
     s.ringing = False
