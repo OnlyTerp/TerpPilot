@@ -1499,11 +1499,11 @@ def several(text, desktop):
     """No single-window shortcut owns a sentence naming two open windows."""
     if not hasattr(desktop, "windows"):
         return False
-    said = tongue.plain(_SEARCH_LITERAL.sub(" ", text))
+    said = START.sub("", tongue.plain(_SEARCH_LITERAL.sub(" ", text)))         # a page called TerpPilot is not what "hey TerpPilot" names
     if said.count(" ") < 2 or re.fullmatch(r"(?:search|look) for \S+", said):
         return False
     import manyeyes
-    return manyeyes.named(said)
+    return manyeyes.named(said, desktop)
 
 
 @lru_cache(None)
@@ -1541,7 +1541,7 @@ def elsewhere_search(text, what, before, page, desktop):
     if hasattr(desktop, "windows"):
         import manyeyes
         front = (getattr(page, "at", None) or {}).get("window_id") or getattr(desktop, "front", 0)
-        if manyeyes.named(place, outside=front):
+        if manyeyes.named(place, desktop, outside=front):
             return True
     # A list of destinations, or a named source unavailable in the inventory.
     # "Search gifts for dad" and "search for salt and pepper" remain topics.

@@ -531,6 +531,15 @@ class FirstLook(unittest.TestCase):
         self.assertEqual(seen('Compare Clove and Aster.')[0][0]['text'], 'Reading: Clove, Aster')
         self.assertEqual(seen('Tell me about Aster.'), ([], []))
 
+    def test_shortcuts_are_left_alone_by_our_own_windows_and_by_two_of_one_name(self):
+        import reflex
+        shown = [(1, 7, 'TerpPilot'), (2, 7, 'TerpPilot'), (3, 8, 'Settings'), (4, 9, 'Settings'), (5, 10, 'TerpPilot'), (6, 11, 'Aster')]
+        self.desktop.allowed = lambda pid: pid != 7         # as Desktop.allowed() has it: we are never a target
+        with patch.object(pilot.native, 'titles', lambda: shown):
+            for said in ('Hey TerpPilot, next tab', 'hey terra pilot scroll down', 'Hey TerpPilot, open settings please', 'open the settings now'):
+                self.assertFalse(reflex.several(said, self.desktop), said)
+            self.assertTrue(reflex.several('compare Aster with the settings', self.desktop))
+
     def test_ordinary_single_step_still_works(self):
         self.job('Search Aster and Beryl for blue.', [rig.into(1, 'blue'), rig.click(2), dict(do='look')])
         self.assertEqual(self.w[1].rows[1]['value'], 'blue')
