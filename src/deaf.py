@@ -531,6 +531,7 @@ def quiet(check, wait=15, mouse=False):
 
 def idle(check):
     """Before bringing up a window outside lend()."""
+    gaming.keys_free()
     if native.untouched() < .5:
         try:
             quiet(check, 1.2, True)
