@@ -689,7 +689,7 @@ class Bird(Program):
     def find(self, step):
         """Search only. Keep unindexed screen data out of one(), at(), and all steps that change mail."""
         who, about = self.web.of(step)
-        if self.only or not (who or about):
+        if not (who or about):
             return super().find(step)
         day = mailstore.search_day(step.get("when"))
         live = [] if day else mailstore.best(self.on_screen(), who, about)
