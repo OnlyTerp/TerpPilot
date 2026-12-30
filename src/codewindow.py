@@ -225,8 +225,29 @@ class Editor:
             time.sleep(.08)
             if not after:
                 import page
-                return not page.written(self.focused(), -1)
-            return self.buffer() == after
+                # Copy with no selection can return a whole line, and page.written
+                # reports an unreadable control as empty. Only accept an actual empty range.
+                self.guard()
+                pattern = self.focused().GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
+                if pattern.DocumentRange.GetText(-1) == '':
+                    return True
+            return self.verify(before, after)
+
+    def verify(self, before, after):
+        """One undo only for a changed, stable buffer in the same focused document."""
+        actual = self.buffer()
+        if actual == after:
+            return True
+        if actual != before and self.buffer() == actual:
+            self.guard()
+            self.undo_change()
+            if self.buffer() == before:
+                raise pc.Trouble('The editor changed the paste. I restored the previous text.')
+        return False
+
+    def undo_change(self):
+        self.key('ctrl+z')
+        time.sleep(.08)
 
     def apply(self, before, after, title=None, restore=None):
         if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
@@ -255,7 +276,7 @@ class Editor:
             start = text.find(literal)
             if len(text) > openfile.MOST or start < 0 or start != text.rfind(literal):
                 return 'ask', 'I need text that occurs once in this file. Which passage?'
-            self.navigate(text, start, start + len(literal))
+            self.select(text, start, start + len(literal))
         return 'done', 'Selected the text in ' + os.path.basename(self.path) + '.'
 
     def go(self, line):
@@ -300,7 +321,7 @@ class Editor:
         import page
         return next(filter(None, (self.root.FindFirst(4, self.uia.CreatePropertyCondition(page.NAME, x)) for x in dict.fromkeys(labels))), None)
 
-    def navigate(self, text, start, end):
+    def select(self, text, start, end):
         import page
         line = text.count('\n', 0, start) + 1
         column = text.rfind('\n', 0, start) + 1
@@ -324,7 +345,6 @@ class Editor:
         def selected():
             return self.at(f'Ln {line}, Col {column} ({length} selected)', f'Ln {line:,}, Col {column:,} ({length} selected)')
         self.await_selection(selected)
-        return selected
 
     def await_selection(self, selected):
         # Copy can finish before Electron exposes the new range or line and
@@ -443,8 +463,7 @@ class Editor:
         with borrow.Clip(self.window) as self.clip:
             if self.buffer() != now:
                 raise undo.Left('The file changed since, so I left it.')
-            self.key('ctrl+z')
-            time.sleep(.08)
+            self.undo_change()
             if self.buffer() != was:
                 raise pc.Trouble('I could not verify that the edit is gone. Look at the file.')
 
@@ -457,7 +476,9 @@ class Editor:
             if not previous or previous[:3] != (self.hwnd, self.path, fingerprint(text)) or time.monotonic() > previous[4] or previous[5] != self.me.past.job - 1:
                 return 'ask', 'Which value should I change? The editor has changed.'
             name = previous[3]
-        hits = codevalue.find(text, ext, name)
+        return self.number(text, name, value, codevalue.find(text, ext, name))
+
+    def number(self, text, name, value, hits):
         if not hits:
             return 'ask', f'I could not find a number named {name} here. Which field do you mean?'
         if len(hits) > 1:

@@ -1,6 +1,7 @@
 """Resolve a request against the focused source, never against a list of command spellings.
 The brain proposes text. Only the editor proves the path, occurrences and resulting buffer.
 """
+import ast
 import json
 import os
 import re
@@ -35,18 +36,22 @@ Only locate the target for the specified kind of request. Ignore politeness and 
 Look for the thing by meaning: spoken words may name an identifier, a setting described only by a comment,
 a function, a heading or a string. Read its context, not just the first word match. Numbers before ": " are
 physical line numbers, NOT part of the text. Some unrelated lines in long files may be omitted.
-Return only ONE JSON object, with no markdown:
-- For a question ABOUT the source: {"answer":"one or two sentences from this code"}. Never claim action.
-- For go: {"line":physical line number,"anchor":"literal from that line"}. Prefer the definition.
-- line and selection (if provided) refer to the position of the cursor. Use them for "this function".
-- To select text: {"select":"exact substring of the source"}. Do not include surrounding whitespace or punctuation unless requested.
-- For an explicit edit (one or all): {"old":"exact text from the file","new":"its replacement"}. Make the smallest change.
-  Copy old exactly. Include just enough unchanged context on both sides to uniquely locate a specified target.
-  For one setting use the assignment including its identifier in both strings, not a bare number that might recur.
-  Preserve indentation, punctuation, unrelated comments, placeholders and spelling. Do not reformat.
-- For kind all use just the repeated substring in old, with no unique context.
-- If two places fit equally and he has not asked for all of them: {"lines":[first line number,second line number]}. Never guess the first. "Here" alone does not choose between functions.
-- Return {} for a different app or file, actions outside this buffer, hypothetical or negated orders, or an unclear target. No paths, tools, save, run or other actions.'''
+Use line and selection (the cursor position) for "this function". "Here" alone does not choose between functions.
+If two places fit equally and he has not asked for all: {"lines":[first line number,second line number]}. Never guess.
+Return {} for a different app or file, actions outside this buffer, hypothetical or negated orders, or an unclear target.
+No paths, tools, save, run or other actions. Return only ONE JSON object, with no explanation or markdown.
+'''
+EDIT = '''Make the smallest edit: {"old":"exact text from the file","new":"its replacement"}.
+Copy old exactly. Preserve indentation, punctuation, unrelated comments, placeholders and spelling. Do not reformat.
+'''
+OUTPUT = {
+    'answer': 'Answer only what was asked, using the code: {"answer":"one or two sentences"}. '
+              'For a specific line describe just that line. Do not infer side effects or claim action.',
+    'go': 'Go to {"line":physical line number,"anchor":"literal from that line"}. Prefer the definition.',
+    'select': 'Select {"select":"exact substring of the source"}. Omit surrounding whitespace and punctuation unless requested.',
+    'one': EDIT + 'Include enough unchanged context to uniquely locate one target. For a setting include its identifier in both strings.',
+    'all': EDIT + 'Use just the repeated substring in old, with no unique context.',
+}
 
 
 def source(window, goal):
@@ -98,6 +103,38 @@ def replacement(old, new):
     return new
 
 
+def named_literal(text, goal, old, new):
+    """An explicitly named setting can share its string with a return, comment or message."""
+    if not (re.fullmatch(r'''(['"])[\w -]+\1''', old) and re.fullmatch(r'''(['"])[\w -]+\1''', new)
+            and old[0] == new[0]):
+        return
+    match = re.search(rf'\b(\w+) from {re.escape(old[1:-1])} to {re.escape(new[1:-1])}\b', goal)
+    if not match:
+        return
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return
+    matches = [node for node in ast.walk(tree) if isinstance(node, ast.Assign) and len(node.targets) == 1
+               and isinstance(node.targets[0], ast.Name) and node.targets[0].id == match[1]
+               and isinstance(node.value, ast.Constant) and node.value.value == old[1:-1]]
+    if len(matches) == 1:
+        assignment = ast.get_source_segment(text, matches[0])
+        if assignment.endswith(old) and text.count(assignment) == 1:
+            return assignment, assignment[:-len(old)] + new
+
+
+def global_scope(goal, scope):
+    """Check the order itself. A quoted literal or a substring of a name is not a quantifier."""
+    words = re.sub(r'''"[^"]*"|“[^”]*”|`[^`]*`|(?<!\w)'[^']*'(?!\w)''', ' ', goal.casefold())
+    if re.search(r"\b(?:except|leave|skip|not|exclude|excluding|but|don['’]?t)\b", words):
+        return False
+    if re.search(r'\b(?:all|both|every|each) (?:occurrences?|instances?|matches|copies|places)\b', words):
+        return True
+    return (isinstance(scope, str) and re.search(r'\b(?:all|every|everywhere|each|both|wherever|throughout|across|globally|whole|entire)\b', scope.casefold())
+            and re.search(rf'(?<!\w){re.escape(scope.casefold())}(?!\w)', words))
+
+
 def resolve(editor, action, *, edit_only=False):
     me = editor.me
     if (not editor.path or openfile.private(editor.path) or not openfile.focused(editor)
@@ -114,8 +151,9 @@ def resolve(editor, action, *, edit_only=False):
             if ask := question(text, value):
                 return 'ask', ask, 0
             return *editor.mark(value), 0
-        if field and not hisorder.looks(goal) and file.whole and file.language in codevalue.LEX and codevalue.find(text, file.language, field):
-            return *editor.edit(field, value, None), 0
+        if field and not hisorder.looks(goal) and file.whole and file.language in codevalue.LEX:
+            if hits := codevalue.find(text, file.language, field):
+                return *editor.number(text, field, value, hits), 0
     # Decide the requested action and extent without letting a comment, string or file name choose either.
     app = codeapps.APPS[editor.window.app.casefold()]
     reply, calls = codepatch.ask(me.host, f'The current editor is {app.name}. ' + INTENT, goal, '', None, editor.guard)
@@ -132,14 +170,9 @@ def resolve(editor, action, *, edit_only=False):
         status, say, _ = editor.change(discard=True, unsaved_only=True)
         return status, say, calls
     target = intent.get('target')
-    if kind not in ('answer', 'select', 'go', 'one', 'all') or not isinstance(target, str) or not target.strip():
+    if not isinstance(kind, str) or kind not in OUTPUT or not isinstance(target, str) or not target.strip():
         return None
-    scope = intent.get('scope')
-    everywhere = (kind == 'all' and isinstance(scope, str) and scope.casefold() in goal.casefold()
-                  and re.search(r'(?i)\b(?:all|every|everywhere|each|both|wherever|throughout|across|globally|whole|entire)\b', scope)
-                  and not re.search(r"(?i)\b(?:except|leave|skip|not|exclude|excluding|but|don['’]?t)\b", goal))
-    if kind == 'all' and not everywhere:
-        # A quoted field name proves only that the field was mentioned. It never authorizes other matches.
+    if kind == 'all' and not global_scope(goal, intent.get('scope')):
         kind, target = 'one', goal
     file = file or openfile.snapshot(editor)
     text = file.text
@@ -155,18 +188,31 @@ def resolve(editor, action, *, edit_only=False):
                 return 'ask', f'Do you mean line {a} or line {b}?', calls
     if kind == 'select' and len(target) <= 500 and target in goal and target in text and not question(text, target):
         return *editor.mark(target), calls
-    if not action and selfcode.request(codeapps.local(editor.window.app.casefold(), goal)) == ('value', ''):
-        if me.host.approve('Share this source with your brain for a proposed edit?', editor.path) is not True:
-            return 'declined', 'I left the source alone.', calls
-    numbered = '\n'.join(f'{n}: {line}' for n, line in enumerate(text.split('\n'), 1))
-    if len(numbered) > codepatch.MOST:
-        at = file.line or 1
-        near = '\n'.join(numbered.split('\n')[max(0, at - 40):at + 40])
-        numbered = codepatch.passages(numbered, goal + ' ' + target, near)
-    reply, count = codepatch.ask(me.host, PROMPT, goal, name, numbered, editor.guard, kind=kind, target=target,
-                                 line=file.line, selection=file.selection, language=file.language)
-    calls += count
-    plan = proposal(reply)
+    # When the literal pair is already in the order, the file need not leave the editor.
+    if (kind == 'all' and (pair := re.fullmatch(r'(\w+) (?:with|to) (\w+)', target))
+            and re.search(rf'(?<!\w){re.escape(target)}(?!\w)', goal)):
+        plan = dict(old=pair[1], new=pair[2])
+    else:
+        if not action and selfcode.request(codeapps.local(editor.window.app.casefold(), goal)) == ('value', ''):
+            if me.host.approve('Share this source with your brain for a proposed edit?', editor.path) is not True:
+                return 'declined', 'I left the source alone.', calls
+        numbered = '\n'.join(f'{n}: {line}' for n, line in enumerate(text.split('\n'), 1))
+        if len(numbered) > codepatch.MOST:
+            at = file.line or 1
+            near = '\n'.join(numbered.split('\n')[max(0, at - 40):at + 40])
+            numbered = codepatch.passages(numbered, goal + ' ' + target, near)
+        reply, count = codepatch.ask(me.host, PROMPT + OUTPUT[kind], goal, name, numbered, editor.guard, kind=kind, target=target,
+                                     line=file.line, selection=file.selection, language=file.language)
+        calls += count
+        plan = proposal(reply)
+        if not plan and kind == 'answer':
+            # Some models preface the final answer with prose. Never extract an action this way.
+            plan = proposal(reply.rstrip().rpartition('\n')[2])
+            if plan.keys() != {'answer'}:
+                return None
+        if plan.keys() == {'lines'}:
+            ask = codepatch.proposal(text, reply)
+            return ('ask', ask, calls) if ask else None
     if not plan:
         return None
     if kind == 'answer' and plan.keys() == {'answer'} and isinstance(plan['answer'], str) and plan['answer'].strip():
@@ -180,9 +226,6 @@ def resolve(editor, action, *, edit_only=False):
                 and anchor in rows[line - 1] and openfile.snapshot(editor).text == text):
             editor.go(line)
             return 'done', f'The cursor is in line {line} of {name}.', calls
-    if plan.keys() == {'lines'}:
-        ask = codepatch.proposal(text, reply)
-        return ('ask', ask, calls) if ask else None
     if kind == 'select' and plan.keys() == {'select'}:
         literal = plan['select']
         if not isinstance(literal, str) or not literal.strip() or len(literal) > 500 or literal not in text:
@@ -196,11 +239,13 @@ def resolve(editor, action, *, edit_only=False):
     if (not all(isinstance(s, str) and s.strip() and len(s) <= 4000 for s in (old, new))
             or old == new or old not in text or '\r' in new or '\0' in new):
         return 'fail', 'The proposed change did not match the file. I left it alone.', calls
-    if not everywhere and (ask := question(text, old)):
-        return 'ask', ask, calls
     if not file.whole:
         return 'fail', 'I could not verify the entire file. I left it alone.', calls
-    after = text.replace(old, replacement(old, new), -1 if everywhere else 1)
+    if kind == 'one' and (ask := question(text, old)):
+        if ext != 'py' or not (assignment := named_literal(text, goal, old, new)):
+            return 'ask', ask, calls
+        old, new = assignment
+    after = text.replace(old, replacement(old, new), -1 if kind == 'all' else 1)
     try:
         selfcode.validate(name, after)
     except (SyntaxError, ValueError, selfcode.Uncertain):

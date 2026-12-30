@@ -743,6 +743,12 @@ func do_patch(a: Dictionary) -> Dictionary:
 	code.select(start.count("\n"), first - start.rfind("\n") - 1, end.count("\n"), last - end.rfind("\n") - 1)
 	code.insert_text_at_caret(a.new)
 	code.end_complex_operation()
+	if code.text != text.replace(a.old, a.new):
+		if code.text != text and code.get_version() != doc.version:
+			code.undo()
+		if code.text == text:
+			return {wrong = "The edit was not exact. The script is as it was."}
+		return {wrong = "I could not restore the previous text. Check the script before saving."}
 	return {edited = true}
 
 

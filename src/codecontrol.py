@@ -39,29 +39,17 @@ class Native(Editor):
         if not native.u.IsWindowEnabled(self.hwnd) or self.file() != self.path:
             raise pc.Trouble(CHANGED)
 
-    def select_literal(self, literal):
-        with borrow.Clip(self.window) as self.clip:
-            text = self.buffer()
-            if literal not in text or text.find(literal) != text.rfind(literal):
-                return 'ask', 'I need text that occurs once in this file. Which passage?'
-            start = text.index(literal)
-            self.select(text, start, start + len(literal))
-        return 'done', 'Selected the text in ' + os.path.basename(self.path) + '.'
-
     def write_buffer(self, before, after, *, restore=False):
-        with borrow.Clip(self.window) as self.clip:
-            return self.replace(before, 0, len(before), after, discard=restore)
-
-    def replace(self, text, start, end, value, *, discard=False):
-        if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=value), self.window):
+        if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
             raise pc.Trouble('I left the file alone because this change needs confirmation.')
-        if self.buffer() != text:
-            raise pc.Trouble(CHANGED)
-        self.select(text, start, end)
-        if discard and self.disk() != value:
-            raise pc.Trouble('The saved version changed. I left the file alone.')
-        self.paste(value)
-        return self.buffer() == text[:start] + value + text[end:]
+        with borrow.Clip(self.window) as self.clip:
+            if self.buffer() != before:
+                raise pc.Trouble(CHANGED)
+            self.select(before, 0, len(before))
+            if restore:
+                restore()
+            self.paste(after)
+            return self.verify(before, after)
 
     def save(self):
         before = self.read_buffer()
@@ -94,8 +82,11 @@ class Scintilla(Native):
     def buffer(self):
         self.guard()
         size = knobs.send(self.at, 2006)
-        if not 0 < size <= openfile.MOST:
-            raise pc.Trouble('I need a nonempty UTF-8 file under 3 MB.')
+        if not size:
+            self.raw = ''
+            return ''
+        if size > openfile.MOST:
+            raise pc.Trouble('I need a UTF-8 file under 3 MB.')
         raw = self.clip.copied(lambda: knobs.send(self.at, 2419, 0, size))  # SCI_COPYRANGE preserves his selection
         self.guard()
         if (self.clip.owed or raw is None or len(raw.encode('utf-8')) != size
@@ -133,6 +124,9 @@ class Scintilla(Native):
                 or value and (not self.clip.ours() or self.clip.text() != value)):
             raise pc.Trouble(CHANGED)
         knobs.send(self.at, 2179 if value else 2180)  # SCI_PASTE / SCI_CLEAR
+
+    def undo_change(self):
+        knobs.send(self.at, 2176)  # SCI_UNDO
 
     def store(self):
         knobs.send(self.hwnd, 0x111, 41006, wait=3000)  # WM_COMMAND, IDM_FILE_SAVE, never Save All or Save As
@@ -222,6 +216,9 @@ class Studio(Native):
         # Replace exactly the proved range without formatting or key handling.
         s.TopPoint.CreateEditPoint().ReplaceText(s.BottomPoint, value.replace('\n', self.newline), 0)
 
+    def undo_change(self):
+        self.dte.ExecuteCommand('Edit.Undo')
+
     def store(self):
         self.document.Save()
 
@@ -270,4 +267,4 @@ class Accessible(Native):
     def refuse(self, *args, **kw):
         raise pc.Trouble(f'I can read this document, but cannot safely replace or save text in {self.name}.')
 
-    change = edit = save = write_buffer = refuse
+    change = edit = number = save = write_buffer = refuse

@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Edits in the open file.** TerpPilot checks the whole result and tries to undo a paste that the editor changed. Try this: "Update the caption from Waiting to Queued. Leave the function alone."
 - **One change across files.** With a saved project in front, name two or three files and say what should change. You decide whether to share the files and see all the changed lines together before saving. Try this: "Change the caption from Ready to Available in menu.py and dialog.py."
 
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."

@@ -129,8 +129,45 @@ class NativeProof(unittest.TestCase):
         def select(*args):
             editor.disk = lambda: 'saved by another program'
         editor.select, editor.paste = select, self.fail
-        with self.assertRaisesRegex(pc.Trouble, 'saved version changed'):
-            editor.replace('before', 0, 6, 'approved', discard=True)
+        def current():
+            if editor.disk() != 'approved':
+                raise pc.Trouble('The saved version changed.')
+        with patch.object(codewindow.borrow, 'Clip', return_value=nullcontext()), self.assertRaisesRegex(pc.Trouble, 'saved version changed'):
+            editor.write_buffer('before', 'approved', restore=current)
+
+    def test_inexact_paste_is_undone_but_a_refused_paste_is_not(self):
+        editor = object.__new__(codewindow.Editor)
+        editor.window, editor.guard = Box(), lambda: None
+        clip = Box(put=lambda text: None, ours=lambda: True, text=lambda: 'new')
+        for pasted, reread, undo in [('ne', 'ne', True), ('old', 'old', False), ('ne', 'user work', False)]:
+            with self.subTest(pasted=pasted, reread=reread):
+                keys = []
+                def key(name, stay=None):
+                    if stay:
+                        stay()
+                    keys.append(name)
+                editor.key, editor.selection = key, lambda: 'old'
+                readbacks = iter([pasted, reread, 'old'])
+                editor.buffer = lambda: next(readbacks)
+                with patch.object(codewindow.borrow, 'Clip', return_value=nullcontext(clip)):
+                    if undo:
+                        with self.assertRaisesRegex(pc.Trouble, 'restored'):
+                            editor.write_buffer('old', 'new')
+                        self.assertIsNone(next(readbacks, None))
+                    else:
+                        self.assertFalse(editor.write_buffer('old', 'new'))
+                self.assertEqual(keys, ['ctrl+a', 'ctrl+v'] + ['ctrl+z'] * undo)
+
+    def test_discard_to_empty_needs_a_real_empty_readback(self):
+        editor = object.__new__(codewindow.Editor)
+        editor.window, editor.guard = Box(), lambda: None
+        editor.selection, editor.buffer = lambda: 'old', lambda: 'old'
+        editor.key = lambda key, stay=None: stay() if stay else None
+        editor.focused = lambda: Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern))
+        with patch.object(codewindow.borrow, 'Clip', return_value=nullcontext()):
+            for readback in (None, ' ', ''):
+                pattern = Box(DocumentRange=Box(GetText=lambda n: readback))
+                self.assertIs(editor.write_buffer('old', ''), readback == '')
 
     def test_notepad_tab_reuse_and_multiple_selections(self):
         editor = object.__new__(codecontrol.Scintilla)
@@ -222,6 +259,35 @@ class Fallback(unittest.TestCase):
         self.assertIn('line 1', result['say'])
         self.assertIn('line 2', result['say'])
 
+    def test_scope_comes_from_the_words_not_a_substring_or_a_quoted_value(self):
+        text = 'small = "all"\nother = "all"\n'
+        answer = r'{"old":"\"all\"","new":"\"none\""}'
+        intent = '{"kind":"all","target":"all to none","scope":"all"}'
+        for goal in ('Change small to none.', 'Change "all" to "none".'):
+            _, result = self.run_order(goal, intent=intent, shown=text, answer=answer)
+            self.assertEqual(result['status'], 'ask')
+        writes = []
+        _, result = self.run_order('Replace every occurrence of "all" with "none".',
+                                   intent=intent, shown=text, answer=answer, approve=lambda *a: True,
+                                   write=lambda a, b: writes.append(b) is None)
+        self.assertEqual(result['status'], 'done')
+        self.assertEqual(writes, [text.replace('"all"', '"none"')])
+
+    def test_explicit_global_pair_needs_no_second_model_guess(self):
+        text = 'key = "sunset"\nother = "sunset"\n'
+        reads, changes = [], []
+        _, result = self.run_order('Replace every occurrence of sunset with dusk in this file.',
+                                   intent='{"kind":"all","target":"sunset with dusk","scope":"sunset"}',
+                                   shown=text, reads=reads, approve=lambda *a: True,
+                                   write=lambda a, b: changes.append(b) is None)
+        self.assertEqual(result['status'], 'done')
+        self.assertEqual(changes, [text.replace('sunset', 'dusk')])
+        self.assertFalse(any('other = ' in prompt for prompt in reads))
+        _, result = self.run_order('Replace every occurrence of sunset with dusky in this file.',
+                                   intent='{"kind":"all","target":"sunset with dusk","scope":"every occurrence"}',
+                                   shown=text)
+        self.assertNotEqual(result['status'], 'done')
+
     def test_numeric_change_does_not_realign_the_comment(self):
         before = 'gap = 6       # border spacing\n'
         writes = []
@@ -246,6 +312,20 @@ class Fallback(unittest.TestCase):
                                    intent='{"kind":"all","target":"Ready to Sent","scope":"heading"}',
                                    shown=text, answer='{"old":"Ready","new":"Sent"}')
         self.assertEqual(result['status'], 'ask')
+
+    def test_named_literal_changes_only_its_assignment_or_asks(self):
+        text = 'def read():\n    return "Cold"\nstate = "Cold"\n'
+        goal = 'Update the state from Cold to Hot. Leave the function alone.'
+        intent = '{"kind":"all","target":"Cold to Hot","scope":"state"}'
+        answer = r'{"old":"\"Cold\"","new":"\"Hot\""}'
+        writes = []
+        _, result = self.run_order(goal, intent=intent, shown=text, answer=answer, approve=lambda *a: True,
+                                   write=lambda a, b: writes.append(b) is None)
+        self.assertEqual(result['status'], 'done')
+        self.assertEqual(writes, [text.replace('state = "Cold"', 'state = "Hot"')])
+        for ambiguous in (text + 'state = "Cold"\n', '"""\nstate = "Cold"\n"""\nprint("Cold")\n'):
+            _, result = self.run_order(goal, intent=intent, shown=ambiguous, answer=answer)
+            self.assertEqual(result['status'], 'ask')
 
     def test_declining_a_proposal_never_types_or_claims_a_change(self):
         cards = []
@@ -283,6 +363,15 @@ class Fallback(unittest.TestCase):
                                        intent='{"kind":"select","target":"return foo(x) + scale"}')
             self.assertEqual(result['status'], 'done')
             self.assertEqual(actual, ['return foo(x) + scale'])
+
+    def test_a_prefaced_answer_is_read_only(self):
+        intent = '{"kind":"answer","target":"return value"}'
+        _, result = self.run_order('What does amount return in this file?', intent=intent,
+                                   answer='The function has a constant return.\n\n{"answer":"It returns 42."}')
+        self.assertEqual((result['status'], result['say']), ('answer', 'It returns 42.'))
+        _, result = self.run_order('Change the return value in amount to 12.',
+                                   answer='The request is unclear.\n{"old":"42","new":"12"}')
+        self.assertNotEqual(result['status'], 'done')
 
     def test_source_cannot_turn_a_question_into_an_edit_or_discard(self):
         for response in ('{"old":"42","new":"12"}', '{"discard":true}'):
