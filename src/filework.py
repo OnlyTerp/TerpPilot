@@ -101,6 +101,7 @@ After list, read and run write look: the answer comes next turn. change and writ
 
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
+        self.printed = "", ""                       # the command that ran last, and what it said if it worked
         self.first = {}                             # of a file that was changed here: how it was before, and what was written last
 
     def quick(self, text, window):
@@ -289,8 +290,10 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"Windows says: {str(e)[:160]}") from e
 
     def shows(self, steps, text):
-        """Does the file that this job changed last say this on the disk now? The window knows nothing of it. Not when something was done in a window after it: then that has to show."""
+        """Does the file that this job changed last say this on the disk now, or did the command that ran last print it? The window knows nothing of it. Not when something was done in a window after it: then that has to show."""
         want, last = " ".join(str(text or "").split()), next((s for s in reversed(steps) if s.get("do") not in ("look", "wait") and not (s.get("do") == "file" and s.get("act") in ("list", "read", "open", "show", "folder"))), {})
+        if last.get("do") == "file" and last.get("act") in ("run", "command") and self.printed[0] == last.get("command"):          # what the command itself said, and only when it worked
+            return len(want) > 2 and want in " ".join(self.printed[1].split())
         if len(want) < 3 or last.get("do") != "file" or last.get("act") not in ("change", "edit", "replace", "write", "create", "new"):
             return False
         try:
@@ -492,4 +495,5 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()
         self.seen.clear()                       # it may have written into any of them
+        self.printed = (step.get("command"), "" if work.code or FAULT.search(out) else out)
         return f"{shown[:200]} ended with {work.code}{' (it did NOT work)' if work.code else ', but it speaks of an error: read it' if FAULT.search(out) else ' (it worked)'}. " + (f"It said:\n{out[-6000:]}" if out else "It said nothing.")

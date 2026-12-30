@@ -266,6 +266,17 @@ class Files(unittest.TestCase):
         for steps, text in (([change], "return 5;"), ([change], "}"), ([dict(do="file", act="read", path=at)], "// The basket"), ([change, dict(do="click", id=3)], "// The basket"), ([dict(change, path="Documents/shop-page/gone.js")], "// The basket"), ([], "// The basket")):
             self.assertFalse(self.f.shows(steps, text), (steps, text))
 
+    def test_what_a_command_printed_counts_only_when_it_worked(self):
+        run = dict(do="file", act="run", path="Documents/shop-page", command="python test.py")
+        for body, there in (("print('all 4 green')\n", True), ("print('all 4 green'); raise SystemExit(2)\n", False), ("print('all 4 green\\nTypeError: x')\n", False)):
+            (self.shop / "test.py").write_text(body, "utf-8")
+            self.f.serve(run, None)
+            self.assertEqual(self.f.shows([run], "4 green"), there, body)
+        (self.shop / "test.py").write_text("print('all 4 green')\n", "utf-8")
+        self.f.serve(run, None)
+        for steps, text in (([run], "5 green"), ([dict(run, command="git status")], "4 green"), ([run, dict(do="click", id=2)], "4 green")):
+            self.assertFalse(self.f.shows(steps, text), (steps, text))
+
     def test_find_is_the_search_for_files(self):
         self.system.serve = lambda step, window: step
         self.assertEqual(self.do("find", "", words="cart", kind="code"), dict(do="sys", act="find", words="cart", kind="code"))
