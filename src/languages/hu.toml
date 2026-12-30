@@ -732,6 +732,19 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Move the event \"{}\"" = "A(z) \"{}\" esemény áthelyezése"
+"Move the event \"{}\" and tell {}" = "A(z) \"{}\" esemény áthelyezése és értesítés neki: {}"
+"Start the project in {} with {}" = "A projekt indítása itt: {}, ezzel: {}"
+"Start the project in {} with {}. It does this: {}" = "A projekt indítása itt: {}, ezzel: {}. Ezt csinálja: {}"
+"It gets your words" = "Megkapja a szavaidat"
+"It gets a picture of the page" = "Kap egy képet az oldalról"
+"It gets a picture of the program's window" = "Kap egy képet a program ablakáról"
+"It gets the newest error" = "Megkapja a legújabb hibát"
+"After that I load the page again" = "Utána újratöltöm az oldalt"
+"After that I run {} again" = "Utána újra futtatom: {}"
+"After that I tell you, because I do not know how it is started" = "Utána szólok, mert nem tudom, hogyan kell elindítani"
+"Files it should look at: {}" = "Fájlok, amelyeket meg kellene néznie: {}"
+"It can change files in {}, and uses the settings that the project has for it. I keep a copy, so that you can go back" = "Módosíthat fájlokat itt: {}, és a projekt neki szóló beállításait használja. Megőrzök egy másolatot, hogy vissza tudj térni"
 "Change the build in {}" = "Az építmény módosítása itt: {}"
 "Add a model and a checked server script in {}" = "Modell és ellenőrzött szerverszkript hozzáadása itt: {}"
 "Play the obby in {} with timed keys and stop the test" = "Az obby végigjátszása itt: {}, időzített billentyűkkel, majd a teszt leállítása"
@@ -751,8 +764,6 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "Send your email to {}" = "Az e-mailed elküldése neki: {}"
 "Archive {} emails" = "{} e-mail archiválása"
 "Archive 1 email" = "1 e-mail archiválása"
-"Move \"{}\"" = "Áthelyezés: \"{}\""
-"Move \"{}\" and tell {}" = "Áthelyezés: \"{}\", és értesítés neki: {}"
 "Show {} to everybody in the {} call" = "Megmutatás mindenkinek: {}, a hívásban itt: {}"
 "When the first one is done, let {} change {}" = "Ha az első elkészült, engedély neki: {}, hogy módosítsa ezt: {}"
 "Let {} change {}" = "Engedély neki: {}, hogy módosítsa ezt: {}"
@@ -1003,6 +1014,10 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "Copy a table with the formula \"{}\" in it" = "Kimásoljak egy táblázatot ezzel a képlettel: \"{}\""
 
 [hu.about]
+"It is now {}. The new time is {}" = "Most: {}. Az új időpont: {}"
+"It is now {}. The new time is {}. At that time there is also \"{}\"" = "Most: {}. Az új időpont: {}. Abban az időben van még: \"{}\""
+"It is now {}. The new time is {}. {} will not be told" = "Most: {}. Az új időpont: {}. {} nem kap értesítést"
+"It is now {}. The new time is {}. At that time there is also \"{}\". {} will not be told" = "Most: {}. Az új időpont: {}. Abban az időben van még: \"{}\". {} nem kap értesítést"
 "The words, the tasks and the decisions. It cannot be undone" = "A szavak, a feladatok és a döntések. Ezt nem lehet visszavonni"
 "28 MB from huggingface.co, once" = "28 MB innen: huggingface.co, egyszer"
 "Without it my notes do not say who of the others said what" = "Enélkül a jegyzeteim nem mondják meg, hogy a többiek közül ki mit mondott"
@@ -1066,6 +1081,7 @@ never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "
 "If {} does not come up, {} comes back" = "Ha ez nem indul el: {}, akkor ez jön vissza: {}"
 
 [hu.gaps]
+"your whole screen, with everything that comes up on it" = "a teljes képernyőd, mindennel, ami megjelenik rajta"
 "for {}" = "erre figyelve: {}"
 "and keep the last minute" = "és az utolsó perc megőrzése"
 "{} things" = "{} dolog"
@@ -1140,6 +1156,8 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 
 # what the bar says in the first minutes
 [hu.bar]
+"Connect" = "Csatlakozás"
+"Click Type, then press Enter" = "Kattints az Írás gombra, majd nyomj Entert"
 "Practice" = "Gyakorlás"
 "Searching {}" = "Keresés: {}"
 "Writing" = "Írás"

@@ -36,6 +36,7 @@ import pc
 import pointfix
 import privacy
 import reflex
+import tongue
 import undo
 from pc import Trouble
 
@@ -789,7 +790,7 @@ class Playtest:
         if key in self.asked:
             return
         does = f". It does this: {clean(way.does)}" if way.does else ""
-        if not self.host.approve(f"Run {clean(way.shown)} in {place.folder}{does[:300]}", place.name):
+        if not self.host.approve(f"Start the project in {place.folder} with {clean(way.shown)}{does[:300]}", place.name):
             raise pc.Declined("Then I did not start it.")
         self.asked.add(key)
 
@@ -1105,11 +1106,17 @@ class Playtest:
 
     def card(self, job):
         """All that leaves, and all that happens after his yes."""
-        has = [x for x in ("a picture of " + ("the page" if job.place.kind == "web" else "its window") if job.pic else "", "the newest error" if any(x.startswith("The newest") for x in job.facts) else "") if x]
-        out = [f"It gets your words{', ' + ' and '.join(has) if has else ''}", (f"After that I {'load the page' if job.place.kind == 'web' and job.way and job.way.web else 'run ' + clean(job.way.shown)} again" if job.way else "After that I tell you, because I do not know how it is started"), f'"{clean(job.words)}"']
+        web, own = job.place.kind == "web", tongue.card          # these lines are the program's. His words and what the agent is told stay to the letter
+        out = [own("It gets your words")]
+        if job.pic:
+            out.append(own("It gets a picture of the page" if web else "It gets a picture of the program's window"))
+        if any(x.startswith("The newest") for x in job.facts):
+            out.append(own("It gets the newest error"))
+        out.append(own("After that I tell you, because I do not know how it is started" if not job.way else "After that I load the page again" if web and job.way.web else f"After that I run {clean(job.way.shown)} again"))
+        out.append(f'"{clean(job.words)}"')
         out += [x for f in job.facts for x in f.split("\n") if x.strip()]
-        out += [f"Files it should look at: {', '.join(job.near)}"] * bool(job.near)
-        out.append(f"It can change files in {job.root}, and uses the settings that the project has for it. I keep a copy, so that you can go back")
+        out += [own(f"Files it should look at: {', '.join(job.near)}")] * bool(job.near)
+        out.append(own(f"It can change files in {job.root}, and uses the settings that the project has for it. I keep a copy, so that you can go back"))
         return out
 
     def begin(self, job):

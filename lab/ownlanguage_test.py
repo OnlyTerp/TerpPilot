@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
 import soak_test as soak                        # the app with every program around it as a stand-in
-import bulk, host, late, parts, plain, proof, reflex, tongue, when, words
+import bulk, host, late, parts, plain, playtest, proof, reflex, tongue, when, words
 CODES = "en de es fr pt it".split()
 good = bad = 0
 
@@ -234,6 +234,20 @@ def lent(s):
                 else: check(f"{c}: {told[0]!r} counts, with the name in it", counts and "Zebra" in told[0] and (c == "en" or not ENGLISH.search(told[0]) and next(m for m in shown if m["t"] == "hold")["what"] != what), shown[:1])
 
 
+def leaves():
+    """What stands on the card before a coding agent changes his project: what it gets and what happens then. His words and the facts for the agent stay as they are."""
+    root = r"C:\work\Zebra"
+    for kind, pic, way, error in itertools.product(("web", "app"), (True, False), (None, Fake(web=True, shown="kiwi"), Fake(web=False, shown="kiwi")), (True, False)):
+        job = Fake(place=Fake(kind=kind), pic=pic, way=way, words="Zebra", near=["kiwi.py"], root=root, facts=['The newest "Zebra"'] * error)
+        tongue.use("en"); whole = playtest.Playtest.card(None, job)
+        for c in CODES[1:]:
+            tongue.use(c); own = [(a, b) for a, b in zip(whole, playtest.Playtest.card(None, job), strict=True) if '"' not in a]
+            check(f"{c}: what a coding agent gets is told in his language", all(a != b and not ENGLISH.search(b) for a, b in own) and any(root in b for _, b in own), own)
+    for c in CODES[1:]:
+        tongue.use(c); said = tongue.card('Move the event "Flight to Lisbon"'); check(f"{c}: a title with a \"to\" in it stays whole", '"Flight to Lisbon"' in said and not said.startswith("Move"), said)
+    tongue.use("en")
+
+
 def done_his_part(s):
     """The request that waits is in the talk by then, so what he said lately is never this one sentence alone."""
     h = s.host.addons["handover"]
@@ -326,7 +340,7 @@ def main():
     for c in CODES:
         check(f"{c}: nothing is understood wrong", not count[c]["WRONG"] and not count[c]["never: WRONG"], [x for x in lost[c] if x[0] == "WRONG"])
         check(f"{c}: nearly all of it at once", count[c]["quick"] >= 158, [x[2] for x in lost[c]])
-    done_his_part(s); clocks(); words_(); cards(s); lent(s); way(s)
+    done_his_part(s); clocks(); words_(); cards(s); leaves(); lent(s); way(s)
     print(f"{good}/{good + bad}")
 
 
