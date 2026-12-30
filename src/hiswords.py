@@ -7,6 +7,7 @@ Nothing here runs unless another program is heard at the same time.
 """
 import collections
 import difflib
+import time
 
 import numpy as np
 
@@ -286,6 +287,24 @@ class His:
         """What the PC played in that time."""
         end = self.mic.upto(ended)
         return self.pc.cut(end - int((ended - began) * RATE) - self.way - RATE // 4, end - self.way)
+
+
+class Clear:
+    """Has nobody but the PC talked since some moment? For what cannot be taken back: all of the time is looked at, up to now, and in doubt somebody has."""
+    seen = 0.0, 0.0                             # from when until when that is known already
+
+    def nobody(self, guard, since):
+        first, until = self.seen
+        now, known = time.perf_counter(), first <= since <= until
+        begin = max(since, until - 1) if known else since
+        if not guard.tapes or now - begin > KEEP - 4:
+            return False
+        with guard.calls:
+            his, over = guard.over(begin, now)
+        if not his or not over or runs(over).any() or max(over[-3:]) > OVER:        # the last ones: he may have just begun
+            return False
+        self.seen = first if known else since, now
+        return True
 
 
 def fits(text, over):

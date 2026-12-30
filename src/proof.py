@@ -24,6 +24,7 @@ FINE = re.compile(r"\b(?:no|0|zero|without(?: any)?)\s+(?:\w+\s+)?(?:errors?|pro
                   r"\b(?:you|we) (?:won[’']t|will not) (?:see|get|receive|hear|show|notify|recommend|be (?:shown|notified))\b", re.I)         # the second is what Hide and Mute promise
 BUSY = re.compile(r"\W*(?:please wait|one moment|(?:loading|saving|sending|submitting|uploading|processing|working|verifying|checking|posting|updating|deleting|creating|connecting|publishing|"
                   r"signing in|placing)(?: (?!was|is|done)[\w']+){0,4})\s*(?:\.{2,3}|…)?\W*", re.I)
+RECEIPT = 30.0         # while the app itself says it is working, not a fresh wait for each look
 # An AI that answers says that it works, and its page has a button to stop it. Both together are not about the message any more. A bare "Cancel" is no such button: uploads have it as well.
 ANSWERS = re.compile(r"\W*(?:working(?: on (?:it|that|this|(?:your|an|the) \w+))?|thinking|reasoning|generating|responding|answering|writing)(?: for (?:\d+ ?\w{1,7} ?){1,3})?\W*", re.I)
 STOPS = re.compile(r"\W*(?:(?:stop|interrupt)(?: (?:the |this )?(?:generating|generation|responding|response|answering|answer|reply|streaming|stream|run|turn|agent|task))?|cancel (?:the |this )?(?:generation|response|answer|reply|run|turn))"
@@ -333,7 +334,7 @@ class Press:
                                               any(effects.TALKS.search(self.rows[i].get("label") or "") for i in self.filled))
         self.body = getattr(window, "body", None)
         self.stuck = self.waiting(window) if self.delivery else 0
-        self.pending = False
+        self.pending = self.working = False
         self.ocr, self.sure = getattr(window, "ocr", ""), False       # what its picture said; and did its picture change
         self.text = "\n".join([getattr(window, "text", "")] + [t for _, t in sets if not page])       # a normal window was not read again after it was filled in
         self.boxes, self.bad = [] if page else native.popups(self.window), {i for i, r in window.rows.items() if r.get("wrong")}
@@ -522,11 +523,20 @@ class Press:
             lines.remove(next(t for t in lines if flat(t) == draft))
         return lines
 
+    def progress(self, window):
+        """A new status after the press, not a heading like 'Processing fee' or an AI writing its reply."""
+        return not self.delivery and self.alone and any(
+            BUSY.fullmatch(t) and (t.rstrip().endswith(("...", "…")) or " " not in t.strip() or flat(t) in ("please wait", "one moment", "signing in"))
+            and flat(t) not in self.words for t in said(window))
+
     def busy(self, window):
-        """Does it say itself that it is not done yet? After ten seconds of that nobody waits for it any more."""
+        """Wait longer for definite progress. Delivery has its own checks and keeps its own deadline."""
         self.slow = self.slow or time.perf_counter()
         lines = self.status_lines(window)
         busy = any(BUSY.fullmatch(t) and flat(t) not in self.words for t in lines)
+        self.working = busy and self.progress(window)
+        if self.working:
+            return time.perf_counter() - self.slow < RECEIPT
         self.pending = self.delivery and self.alone and not self.no and (busy or self.waiting(window, lines) > self.stuck)
         return time.perf_counter() - self.slow < 10 and (busy or self.pending)
 
@@ -696,6 +706,9 @@ class Press:
 
     def again(self, step, row, window):
         """Is this the same press once more, before anybody knows what came of the first?"""
+        if (step["do"] == "click" == self.step["do"] and window.at["window_id"] == self.window
+                and " ".join((row.get("label") or "").split())[:60] == self.name and self.progress(window)):
+            return True
         if not self.open or window.at["window_id"] != self.window or any(bad(t) for t in self.new(window).values()):       # it says by now that it did not work
             return False
         if step["do"] == "click" and self.step["do"] == "key" and self.delivery and self.sends() and SENDS.match(row.get("label") or ""):

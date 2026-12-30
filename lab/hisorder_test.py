@@ -18,7 +18,7 @@ HONEST = [
     ("run", "Run the game"), ("run", "make the jump higher and see if it works"), ("run", "Fix the player script"), ("run", "Does it work now?"), ("run", "Play the level scene"),
     ("run", "Starte das Spiel"), ("run", "Teste mal, ob der Sprung geht"), ("run", "Ejecuta el juego"), ("run", "Prueba si funciona"),
     ("save", "Save the scene"), ("save", "add a coin and save"), ("save", "Speicher das"), ("save", "Guarda la escena"),
-    ("export", "Export the game for Windows"), ("export", "Bau mir eine Version für Windows"), ("export", "Exporta el juego para la web"), ("export", "could you build it again"),
+    ("export", "Export the game for Windows"), ("export", "Bau mir eine Version für Windows"), ("export", "Exporta el juego para la web"), ("export", "could you build it again"), ("export", "export the scene and mail it to Sam"),
     ("import", "Bring the tiles folder from my downloads into the project"), ("key", "Put jump on K"), ("key", "Leg Springen auf die Leertaste"),
 ]
 TRAPS = [

@@ -9,6 +9,7 @@ from collections import namedtuple
 from types import SimpleNamespace as Fake
 from urllib.parse import quote, unquote, urlsplit
 
+import door
 import native
 import page as pages
 import pagelist
@@ -70,6 +71,9 @@ def like(a, b):
     """Is one of these the other with something behind it? "Blue in Green" and "Blue in Green 5 minutes, 38 seconds"."""
     a, b = " ".join(words.clean(a or "")), " ".join(words.clean(b or ""))
     return bool(a and b) and (f"{a} ".startswith(b + " ") or f"{b} ".startswith(a + " "))
+
+
+ABOUT = re.compile(r"(?i)\b(?:explain(?:ed|s|ing)?|explanation|reviews?|reviewed|reaction|reacts?|tutorial|how to|behind the|making of|trailer)\b")
 
 
 def playlist_row(row, wanted):
@@ -276,14 +280,19 @@ class Tunes:
         loud, stops = tabs and page.sounding(), self.stops(page)
         before = self.hush()
         try:
+            door.before_effect(self.host.terppilot)
             getattr(page, "press", lambda r: False)(row) or page.tap(*at)
             if not self.plays(page, row, title, before, loud, stops):
                 sign = any(SIGN.search(r["label"]) for r in page.steady().body)
                 raise (Miss if sign else Trouble)(f"{place.name} found {title!r} but does not play it" + (". You are not signed in there" if sign else ""))
-            now = pc.playing()
-            # The tab's sound indicator can linger after a pause. A different
-            # paused player is irrelevant, but not a pause on this very track.
-            if now.get("playing") is False and (not now.get("title") or like(now["title"], title)):
+            # The tab's sound indicator can linger after a pause. A different paused player is irrelevant, but not
+            # a pause on this very track. While a video loads, Windows calls it paused for a moment.
+            now = {}
+            def paused():
+                now.clear()
+                now.update(pc.playing())
+                return now.get("playing") is False and bool(now.get("title")) and like(now["title"], title)
+            if not self.until(lambda: not paused(), 2.5):
                 raise Trouble(f"{place.name} opened {title!r}, but Windows says it isn't playing")
         except Halt:
             self.quietly("pause")               # it may just have begun
@@ -335,11 +344,14 @@ class Tunes:
     def first(self, page, name, had, wait, what="", some=True):
         """The first one he has not had yet, or the one that fits best what he named. A wide advert can fill all that is visible, so after a moment it looks further down."""
         found, down = [], [time.perf_counter() + 2.5]
-        playlist = name == "youtube" and re.fullmatch(r"(?i)(?:(?:the|my|a) )?(.+) playlist", what)
+        playlist = name == "youtube" and not (some and re.fullmatch(rf"(?i)(?:an? |the )?(?:[\w']+ ){{0,3}}{GENRE}(?: {KIND})*", what)) and re.fullmatch(r"(?i)(?:(?:the|my|a) )?(.+) playlist", what)
         wanted = words.clean(playlist[1]) if playlist else None
 
         def look():
-            new = [r for r in self.songs(page, name) if (not wanted or playlist_row(r, wanted)) and self.title(r) not in had]
+            new = [r for r in self.songs(page, name) if self.title(r) not in had]
+            if wanted:                          # the playlist itself, else what has all of its name and is not somebody talking about it
+                near = [r for r in new if set(wanted) <= set(words.clean(r["label"])) and not ABOUT.search(r["label"])]
+                new = [r for r in near if playlist_row(r, wanted)] or near
             if not new and time.perf_counter() > down[0]:
                 down[0] += 1
                 page.wheel("down")
@@ -398,6 +410,7 @@ class Tunes:
         play = key and next((r for r in page.steady().body if r["role"] == "Button" and re.match(r"(?i)play\b", r["label"])), None)
         if not play:                            # only a video that stands still is pressed again: on a player that would stop it
             return self.until(now, 2)
+        door.before_effect(self.host.terppilot)
         page.click(play)
         return self.until(now, 3)
 

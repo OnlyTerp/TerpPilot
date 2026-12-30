@@ -120,6 +120,17 @@ class Arrival(unittest.TestCase):
         self.assertEqual(self.dest.read_bytes(), b'forest')
         self.assertEqual(list(self.source.rglob('*.txt')), [self.file])
 
+    def test_a_correction_added_while_the_job_runs(self):
+        job = 'Move plan.pdf from my downloads to my desktop and then put Rome into the City box'
+        for more, how, to in (('Actually, move plan.pdf to my pictures', 'move', 'pictures'), ('No, my pictures', 'move', 'pictures'), ('Wait, put plan.pdf into my pictures instead', 'move', 'pictures'),
+                              ('Actually, move it to my pictures', 'move', 'pictures'), ('No wait, copy plan.pdf to my documents', 'copy', 'documents')):
+            with self.subTest(more=more):
+                file, rest = fileproof.said(Fake(order=f'{job} {more}'))
+                got = fileproof.request(file)
+                self.assertEqual((got.how, got.to, rest), (how, to, 'put Rome into the City box'))
+        for more in ('Actually, make the City Paris', 'No, move other.pdf to my pictures'):         # nothing about that file
+            self.assertEqual(fileproof.request(fileproof.said(Fake(order=f'{job} {more}'))[0]).to, 'desktop', more)
+
     def test_changed_name_is_checked_before_rename(self):
         self.r.L.order = self.r.L.spoken = 'Rename pines.txt to green.txt... no, make that cedars.txt.'
         with self.assertRaisesRegex(system.Trouble, 'not the name'):

@@ -366,11 +366,16 @@ check("copied, without the program in it", have == ["break.wav", "gem.png", "lic
 check("never over what is there", "already" in ask("Import the pixel kit folder from my downloads.")[1])
 z = io.BytesIO()
 with zipfile.ZipFile(z, "w") as f: f.writestr("top/a.png", "a"); f.writestr("../../evil.png", "e"); f.writestr("top/run.bat", "b"); f.writestr("C:/evil2.png", "e")
-(ROOT.parent / "Downloads/dungeon tiles.zip").write_bytes(z.getvalue()); real, busy = os.replace, [1, 1, 1]
+(ROOT.parent / "Downloads/dungeon tiles.zip").write_bytes(z.getvalue()); real, busy = os.rename, [1, 1, 1]
+w("dungeon_tiles.tmp/precious.txt", "mine")
 def scanned(a, b):
-    if str(a).endswith("dungeon_tiles.tmp") and busy: busy.pop(); raise PermissionError(13, "Access is denied")
+    if Path(b) == ROOT / "dungeon_tiles" and busy: busy.pop(); raise PermissionError(13, "Access is denied")
     return real(a, b)
-os.replace = scanned; told = ask("Import the dungeon tiles zip from my downloads.")[1]; os.replace = real; check("a virus scanner still reads what was unpacked: it waits a moment for that", not busy and "are in dungeon_tiles now" in told, (busy, told))
+with patch.object(os, "rename", scanned):
+    told = ask("Import the dungeon tiles zip from my downloads.")[1]
+check("a virus scanner still reads what was unpacked: it waits a moment for that", not busy and "are in dungeon_tiles now" in told, (busy, told))
+check("import keeps an existing sibling working folder separate",
+      (ROOT / "dungeon_tiles.tmp/precious.txt").is_file() and not (ROOT / "dungeon_tiles/precious.txt").exists())
 check("a zip: nothing lands outside", [p.name for p in (ROOT / "dungeon_tiles").rglob("*") if p.is_file()] == ["a.png"] and not list(ROOT.parent.glob("evil*")) and not list(ROOT.parent.parent.glob("evil*")), [str(p) for p in (ROOT / "dungeon_tiles").rglob("*")])
 told = tried(do, act="add", kind="Timer", name="Interval", to=".")
 check("a dot puts a child at the scene root, not under the selection", "Interval" in god.nodes, told)
@@ -526,6 +531,17 @@ def script_corrections():
     host.goal = host.order = ""
 script_corrections()
 
+w("props/Bell.glb", "mesh")
+w("alternate/Bell.glb", "different")
+past.begin()
+def place_model(name):
+    return tried(E.serve, step=dict(do="engine", act="add", kind=name, scene=True, to="Main/Coin", name="ChimeBell"), window=front)
+told = place_model("Bell.glb")
+check("two models with the same basename must not guess a scene", isinstance(told, pc.Trouble), told)
+told = place_model("props/Bell.glb")
+check("an exact model path instantiates that scene", god.nodes.get("Coin/ChimeBell", {}).get("scene") == "res://props/Bell.glb", told)
+if not isinstance(told, pc.Trouble):
+    back()
 # ---- the helper itself
 with tempfile.TemporaryDirectory() as d:
     project = Path(d) / "project.godot"
@@ -612,6 +628,7 @@ with patch.object(engine, "editors", return_value=[started]), patch.object(E, "n
     E.serve(dict(do="engine", act="add", kind="camera", name="new view", to="root"), front)
 check("an offer is per project, and yes continues the original request", len(cards) == 2 and "NewView" in god.nodes and "small helper" in cards[-1], cards)
 funcs = re.findall(r"(?m)^(?:static )?func (\w+)", engine.HELPER.read_text("utf-8")); check("Godot refuses a script with the same function twice", len(funcs) == len(set(funcs)) > 20, sorted(f for f in set(funcs) if funcs.count(f) > 1))
+check("an offer is per project, and yes continues the original request", len(cards) == 2 and "NewView" in god.nodes and "small helper" in cards[-1], cards)
 check("the helper runs nothing that comes in", not re.search(r"\b(?:Expression|str_to_var|source_code|OS\.execute|create_process|shell_open|TCPServer|HTTPRequest)\b", engine.HELPER.read_text("utf-8")))
 # ---- Unity and Unreal, from the logs their makers document
 log = ROOT.parent / "local/Unity/Editor"; log.mkdir(parents=True); os.environ["LOCALAPPDATA"] = str(ROOT.parent / "local")

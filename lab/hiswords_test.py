@@ -43,6 +43,20 @@ g.drift = None; h = g.follow(START + len(mic) // FRAME * FRAME / RATE, 60 * FRAM
 g = fresh(); runs_to(g, np.zeros(4 * RATE, np.float32), noise(4 * RATE)); check("nothing plays: nothing is kept and nothing is looked at", g.tapes is None and g.follow(START + 4, 1000) is None)
 g = fresh(); runs_to(g, video[:4 * RATE], noise(4 * RATE)); g.forget(); check("the microphone closes: all of it is gone", g.tapes is None and not g.his_words and not g.stash)
 
+# ---- before a step that cannot be taken back: did he say more? The video talks all the time
+import app
+def adds(at=None, known=True):
+    """Six seconds after his request the step is due. at: when in those he said something more, seconds before the step."""
+    mic = mix.through_room(video, 5, -6) + noise(len(video)); now = START + len(mic) // FRAME * FRAME / RATE
+    if at: first = len(mic) - int(at * RATE); more = his[:int(1.2 * RATE)][:len(mic) - first]; mic[first:first + len(more)] += more
+    g = fresh(); runs_to(g, video, mix.browser(mic)); g.drift = g.drift if known else None; s = app.Session.__new__(app.Session)
+    s.speakers, s.pc_alone, s.wake, s.alone, s.near = g, hiswords.Clear(), None, True, .01; s.ears = Fake(talking=True, since=now - 6, level=.01)
+    with patch.object(time, "perf_counter", lambda: now): return s.hearing_after(now - 6.5), g.nobody(now - 6)
+check("only the video talks: nobody waits, and the step is not dropped", adds() == (False, True), adds())
+check("he said something four seconds ago, and it is not read yet: that is waited for", adds(4.0)[0] is True, adds(4.0))
+check("or he has only just begun", adds(.45)[0] is True, adds(.45))
+check("and in doubt it is waited for", adds(known=False)[0] is True)
+
 # ---- which words
 f = hiswords.without
 check("words that the PC said at the same time are taken out", f("what is the weather in the old harbour town", 4, "the old harbour town was quiet", 2.0)[0].startswith("what is the weather"), f("what is the weather in the old harbour town", 4, "the old harbour town was quiet", 2.0))
