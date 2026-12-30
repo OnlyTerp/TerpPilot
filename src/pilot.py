@@ -1011,6 +1011,11 @@ def checkbox_form(window, index, *, planned=None, pressed=None, previous=None):
     if (not isinstance(window, Window) or not window.read_out or getattr(window, "partial", False)
             or planned is None and not horizon.current_rows(window)):
         return
+    return checkbox_snapshot(window, index, planned, pressed, previous)
+
+
+def checkbox_snapshot(window, index, planned, pressed, previous):
+    """A comparison baseline only. A partial snapshot can never confirm a press."""
     row = window.rows.get(index)
     if not row or not row.get("label") or twins(window, row) != [index]:
         return
@@ -5035,7 +5040,7 @@ class TerpPilot:
                     pass
                 self.pressed = press
             if recovery.reason and not recovery.asked:
-                return finish(recovery.kind, recovery.reason)
+                return finish(recovery.kind, self.form_failure(recovery.reason) if recovery.kind == "fail" else recovery.reason)
             return last_look() if self.steps else finish("ask", self.unsure(""))
 
         def batch_gap():
@@ -5121,6 +5126,22 @@ class TerpPilot:
                 return page
 
         later_up = []               # the window that was not brought up at once, because he was typing in his
+
+        def box_problem(meant, why=""):
+            role, name = meant
+            kind = "checkbox" if role == "CheckBox" else "option"
+            label = truth.form_label(name) or "the " + kind
+            if not why:
+                number = sum(r["role"] == role and r.get("label") == name for r in self.window.rows.values())
+                if not name:
+                    plural = "checkboxes" if role == "CheckBox" else "options"
+                    why = f"{number} {plural} have no label" if number > 1 else f"the {kind} has no label"
+                else:
+                    why = "more than one has that name" if number > 1 else "I couldn't verify it on the same form"
+            return truth.form_progress(self.trail, f"I left {label} alone: {why}.")
+
+        def left_box(meant, why=""):
+            return finish("unproven", box_problem(meant, why))
 
         def finish(status, say, *, app_changed=False, **extra):
             later = score = ""
@@ -5730,6 +5751,26 @@ class TerpPilot:
                                 and (self.window.rows.get(step.get("id")) or {}).get("selected") is True
                                 and not after_choice(self.window, step["id"], self.steps[-1], self.filled)):
                             return finish("unproven", "The form changed after the dropdown selection.")
+                        if (step["do"] in ("click", "set") and meant and meant[0] in ("CheckBox", "RadioButton")
+                                and isinstance(self.window, Window) and (not self.window.read_out or getattr(self.window, "partial", False))):
+                            # A driver can run out of time on the first pass. Accept a complete
+                            # reread only if every row, heading and expected toggle still agrees.
+                            index, target = step["id"], horizon.target(self.window)
+                            last = self.steps[-1] if self.steps and self.window.old else {}
+                            expected = checkbox_snapshot(self.window, index, self.filled,
+                                                         last.get("id") if last.get("do") == "click" else None, last)
+                            if not expected:
+                                return left_box(meant)
+                            self.check()
+                            try:
+                                self.window.read()
+                            except Stop:
+                                return left_box(meant, "I couldn't read the rest of the form")
+                            self.check()
+                            if not horizon.current_rows(self.window):
+                                return left_box(meant, "the form still hasn't finished loading")
+                            if target != horizon.target(self.window) or not same_checkbox_form(self.window, index, expected, self.filled):
+                                return left_box(meant, "the form changed while it was loading")
                         prior_form = None
                         # Typing after a press doesn't refresh the checkbox.
                         # Resolve even a seeming no-op against the new state.
@@ -5745,7 +5786,7 @@ class TerpPilot:
                             prior_form = checkbox_form(self.window, step.get("id"), planned=self.filled,
                                                        pressed=last.get("id") if last.get("do") == "click" else None, previous=last)
                             if not prior_form:
-                                return finish("unproven", "I couldn't identify one control on the current form.")
+                                return left_box(meant)
                         step = small.ticked(step, self.window, meant)
                         if prior_form:
                             # An already-selected option only counts on the same form.
@@ -5769,7 +5810,7 @@ class TerpPilot:
                                                        pressed=last.get("id") if last.get("do") == "click" else None)
                             before_target = horizon.target(self.window)
                             if not before_box:
-                                return finish("unproven", "I couldn't identify the checkbox before refreshing the form.")
+                                return left_box(meant)
                         verify_save = native_edit_save(self.window, step, self.form, self.filled)
                         if why := self.form.before(step, self.window, meant, self.keeps(step, self.window, meant)):
                             raise NotYet(why)
@@ -5914,18 +5955,18 @@ class TerpPilot:
                                 if index in change:
                                     original["selected"] = change[index]
                             if isinstance(self.window, Window) and not box_form:
-                                return finish("unproven", "I couldn't identify one checkbox on the current form.")
+                                return left_box(meant)
                             def recheck_box(resolved):
                                 try:
                                     self.window.read()
                                 except Stop as e:
-                                    raise CountChanged("I couldn't read the checkbox again.") from e
+                                    raise CountChanged(box_problem(meant, "I couldn't read the form again")) from e
                                 self.check()
                                 at = resolved["id"]
                                 if box_form:
                                     same = twins(self.window, original)
                                     if len(same) != 1 or not same_checkbox_form(self.window, same[0], box_form, self.filled):
-                                        raise CountChanged("The checkbox changed before I could press it.")
+                                        raise CountChanged(box_problem(meant, "the form changed before I could press it"))
                                     if same[0] != at:
                                         raise Changed("The checkbox moved before I could press it.", dict(resolved, id=same[0]))
                                 current = self.window.rows.get(at)
@@ -5936,7 +5977,7 @@ class TerpPilot:
                                         or not current or current.get("enabled") is False or current.get("is_password")
                                         or any(current.get(k) != original.get(k) for k in keys if not box_form or k != "parent_index")
                                         or small.lit(current) != small.lit(original)):
-                                    raise CountChanged("The checkbox changed before I could press it.")
+                                    raise CountChanged(box_problem(meant, "the control changed before I could press it"))
                                 return current
                             pin["before_press"] = recheck_box
                         elif verify_save and not square:
@@ -6398,7 +6439,10 @@ class TerpPilot:
             if kind in ("declined", "ask", "fail", "answer") and not trouble:
                 if kind == "answer" and self.report != known_report:           # written before the brain knew what came of its step
                     return finish("done", "")
-                return finish(kind, ending.get("say", ""))
+                say = ending.get("say", "")
+                if kind == "fail" and not (game or mode or self.drafts.get("at")):
+                    say = self.form_failure(say)
+                return finish(kind, say)
             if kind == "think" and not trouble:
                 came += self.told           # whoever thinks about it has to know it
                 if (first_reading and first_reading.texts and first_reading.goal == goal
@@ -6907,6 +6951,8 @@ class TerpPilot:
         if press and (not self.window or press.window == self.window.at["window_id"]) and not native.u.IsWindow(press.window):
             return f"I {press.did} {press.name}, and the window closed after that, so I cannot look there any more."
         if self.stuck and not str(self.stuck[-1]).startswith("this is already the "):       # to be at the top or the bottom already is no failure
+            if self.filled and self.stuck[0]["do"] in ("set", "click"):
+                return self.form_failure("")
             return plain.stuck(*self.stuck, len({repr({k: v for k, v in s.items() if k != "ms"}) for s in self.steps}))      # what was done twice counts once
         if press and (tick := press.tick()):
             return f"I chose {press.name}, and in the menu {'it has a tick now' if tick[0] else 'its tick is gone now'}."
@@ -6937,11 +6983,26 @@ class TerpPilot:
         return None, (f"nothing in the window changed after {doubt.name!r} was pressed" if idle else f"after {doubt.name!r} was pressed nothing shows whether it was saved") + (f", and {doubt.why}" if doubt.why else "") + (
             ". Do not say that it is saved. " + "The program may not know that shortcut, so use the button or the menu. " * ("+" in str(doubt.press.step.get("keys"))) + "Look for the result, or end the same way again and he hears that nobody can tell")
 
+    def form_failure(self, say):
+        """Give a stopping point without saying the form was submitted."""
+        if self.stuck and self.stuck[0].get("do") in ("set", "click") and (self.filled or self.stuck[0]["do"] == "set"):
+            say = plain.stuck(*self.stuck, 0)
+        if not self.window:
+            return say
+        if not say or say.startswith("I found no way"):
+            window = self.window
+            before = self.looked.get(window.at["window_id"], window)
+            if horizon.current_rows(window):
+                say = truth.form_blocker(self.goal, window, before, self.touched) or say
+            elif self.filled:
+                say = "I couldn't read the rest of the form."
+        return truth.form_progress(self.trail, say) if self.filled and say else say
+
     def unsure(self, lack):
         """The same when there is nothing special about the last press: what he should see by now and does not, and what is new there."""
         press, window = self.pressed, self.window
         if not self.steps:
-            return f"I found no way to do {'the rest' if self.before else 'that, so I changed nothing'}. Say it in other words, or tell me what to press."
+            return self.form_failure(f"I found no way to do {'the rest' if self.before else 'that, so I changed nothing'}. Say it in other words, or tell me what to press.")
         new = list(press.new(window).values()) if press and window and press.window == window.at["window_id"] else []
         return plain.unseen(press and f"{press.did} {press.name}", lack, [t for t in new if re.search(r"[^\W\d]{2}", t)][:2] if len(new) < 15 else ())
 

@@ -209,6 +209,42 @@ def done(step, row, opened=False):
     return f"pressed {step['keys']}" if do == "key" else f"pressed {name}" if do == "point" else None
 
 
+def form_label(name):
+    """Progress is spoken aloud: field names only, never the contents."""
+    name = " ".join((name or "").split())
+    return name[:60] if name and not privacy.BOX.search(name) and not privacy.secret(name) else ""
+
+
+def form_blocker(goal, window, before, touched):
+    """State only visible problems, never guess which empty fields are required."""
+    for row in window.rows.values():
+        if row.get("wrong") and not row.get("is_password") and (name := form_label(row.get("label"))):
+            return f"The form marks {name} as invalid. What should go there?"
+    if SWITCH.search(goal) or BOXES & set(touched.values()):
+        for name, on in missing(goal, window, before, touched):
+            if label := form_label(name):
+                return f"{label} is still {'on' if on else 'off'}. I couldn't change it."
+    for row in window.rows.values():
+        if (row["role"] in ("Edit", "Spinner", "ComboBox") and not row.get("value") and not row.get("is_password")
+                and (name := form_label(row.get("label"))) and spoken(goal, name)):
+            return f"{name} is still empty. I couldn't fill it in."
+    return ""
+
+
+def form_progress(trail, problem):
+    steps = []
+    for action in trail:
+        if action.get("role") not in ("Edit", "Spinner", "ComboBox", "CheckBox", "RadioButton", "Button"):
+            continue
+        name = form_label(action.get("name"))
+        if name and name.casefold() not in problem.casefold():
+            if action.get("do") == "set":
+                steps.append(f"filled in {name}" if action.get("value") else f"cleared {name}")
+            elif action["role"] in ("Button", "CheckBox", "RadioButton"):
+                steps.append(f"pressed {name}")
+    return f"{did(steps)}. {problem}" if steps else problem
+
+
 def did(steps):
     """"I set Nights to 4 and pressed Save booking"."""
     steps = [s for i, s in enumerate(steps) if s and s not in steps[:i]]
