@@ -13,6 +13,7 @@ SRC = (Path(sys.argv[1]) if len(sys.argv) > 1 else LAB.parent) / "src"
 sys.path[:0] = [str(SRC), str(LAB)]
 sys.stdout.reconfigure(encoding="utf-8")
 import app
+import pilot
 import injection_test as I
 try:
     import tradinghours as T

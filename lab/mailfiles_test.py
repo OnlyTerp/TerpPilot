@@ -106,6 +106,7 @@ class MailFiles(unittest.TestCase):
             program = web.app.bird if client == 'thunderbird.exe' else web.app.outlook
             program.there = lambda: True
             program.draft = lambda full=False: ([('Ana', ADDRESS)], SUBJECT, TEXT)
+            program.whole = TEXT
             program.writing = (lambda: ({'window_id': 1}, Fake())) if program is web.app.bird else lambda: Fake(Attachments=Fake(Count=0))
             program.part = lambda root, ident: None
             program.dispatch = lambda: w.click(button)

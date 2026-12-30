@@ -12,7 +12,7 @@ from types import SimpleNamespace as Fake
 from here import ROOT
 sys.path[:0] = [ROOT]; sys.stdout.reconfigure(encoding="utf-8")
 OUT = Path(tempfile.mkdtemp(prefix="forgetdeep-")); os.environ["TERPPILOT_SETUP"] = str(OUT / "own" / "setup.toml")
-import privacy, agentlog, lists, memory, meter, parts, pc, pins, reflex, sent, sentproof, undo, weather, workers
+import privacy, agentlog, lists, memory, meter, nowfacts, parts, pc, pins, reflex, sent, sentproof, undo, weather, workers
 random = random.Random(41)
 parts.NOW = parts.read("none"); parts.NOW["voice"]["use"] = "none"
 NOON = time.mktime((2025, 6, 18, 15, 0, 0, 0, 0, -1)); clock = [NOON]; real = time.localtime, time.strftime
@@ -134,7 +134,7 @@ def used(name, began=NOON - 3 * HOUR, spoke=NOON - 20 * MINUTE, more=False):
     workers.WORK = OUT / name / "TerpPilot"; jobs = workers.WORK / ".jobs"; note = lambda n, at, text, home=data, ended=None: put(jobs / f"{n}.json", json.dumps(dict(home=str(home), ended=ended, ask=text, result=text)), at)
     note("new", new, NEW, ended=new); note("busy", new, NEW); note("again", new, OLD + " j1", ended=old); note("old", yesterday, OLD + " j0", ended=yesterday); note("other", new, "not this one's", home=OUT / "else", ended=new); put(jobs / "odd.json", "{half", new); put(workers.WORK / "report.txt", "made for him")
     # the session around it
-    s = Fake(data=data, asked=[], yes=True, seen=[], file=None, thinker=Fake(close=lambda: s.seen.append("old thinker")), state="idle", active=None, speaking=False, pending=None, from_phone=lambda: False, terppilot=Fake(past=undo.Past(), goal="", window=None), outside=Fake(now=None, brain=Fake(close=lambda: s.seen.append("closed")), known={1: NEW}), warm_thinker=lambda: s.seen.append("renewed"), log=lambda kind, **f: s.seen.append((kind, f)),
+    s = Fake(data=data, asked=[], yes=True, seen=[], file=None, thinker=Fake(close=lambda: s.seen.append("old thinker")), state="idle", active=None, speaking=False, pending=None, from_phone=lambda: False, terppilot=Fake(pages_read=nowfacts.Pages(), past=undo.Past(), goal="", window=None), outside=Fake(now=None, brain=Fake(close=lambda: s.seen.append("closed")), known={1: NEW}), warm_thinker=lambda: s.seen.append("renewed"), log=lambda kind, **f: s.seen.append((kind, f)),
              recent=[("user", NEW)], handed=[NEW], outcome=(1, NEW), last=NEW, raw=NEW, kept=NEW, piece=(NEW, 1.0), lastly=NEW, rest=NEW)
     mind = Fake(lock=threading.Lock(), real=Fake(close=lambda: s.seen.append("mind"))); approve = lambda what, item: s.asked.append((what, item)) or s.yes
     s.host = host = Fake(s=s, data=data, addons={}, minds=dict(fast=mind), push=lambda **m: None, log=s.log, approve=approve, terppilot=s.terppilot, desktop=Fake(has=lambda n: False), said="", asked="")
