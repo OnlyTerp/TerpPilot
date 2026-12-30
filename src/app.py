@@ -4957,12 +4957,11 @@ class Session:
         to, press = f" for {card['to']}" if card.get("to") else "", re.fullmatch(r'(?s)Press ([^"]+?): ([^"].*)', what)
         ready = re.fullmatch(r'(?s)(.+?): "(.*)"', what)
         place = words.shown(words.site(getattr(getattr(self.terppilot, "window", None), "title", "")))[:60]
-        if card.get("unsure"):              # money for a customer, and which sum on the page is his nobody can tell
-            return f"{card['unsure']} " + tongue.say(f"Should I press {ready[1].removeprefix('Press ') if ready else press[1] if press else what}?")
-        if "back" in card:                  # money for a customer: how much comes first. What was typed last may have gone into another order
-            return f"It says: {card['back']}. " * bool(card["back"]) + f"Should I press {ready[1].removeprefix('Press ') if ready else press[1] if press else what}?"
-        if ready and effects.settles(ready[1].removeprefix("Press ")) == "pay" and not any(ready[2] in x for x in card.get("lines", ())):          # nobody knows whether what was typed last belongs to this money button
-            return tongue.say(effects.UNSURE) + " " + tongue.say(f"Should I press {ready[1].removeprefix('Press ')}?")
+        name = (ready[1] if ready else press[1] if press else what).removeprefix("Press ")
+        if effects.refunds(name):           # money for a customer: neither what stands in the boxes nor what was typed last is surely his sum
+            return tongue.say(f"Should I press {name}?") + " " + tongue.say(effects.LOOK)
+        if ready and (not card or card.get("broken")) and effects.settles(name) == "pay":          # nobody has looked which form the typed text belongs to
+            return f"Should I press {name}?"
         if ready:
             return f"It's all typed in and ready{to}{' on ' + place if place else ''}. It says: \"{ready[2]}\" Should I press {ready[1].removeprefix('Press ')}?"
         says = press[2] if press else card.get("says", "")[:6000 if full else 200] or card.get("cost") and f"the total is {card['cost']}"
