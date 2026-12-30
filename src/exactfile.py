@@ -455,9 +455,14 @@ file: his own name and ending; without an ending the one of the program he named
     def around(self):
         said, window = self.host.said or "", getattr(self.host.terppilot, "window", None)
         out = [self.HOW] if WANTS.search(said) else []
-        if AS.search(said) and (part := getattr(self.host, "office", None)) and window is not None and part.fits(window):
+        if AS.search(said) and self.fits(window):
             out.append(self.KEEP)
         return "\n".join(out)
+
+    def fits(self, window):
+        """Is there a document of an office program in this window?"""
+        part = getattr(self.host, "office", None)
+        return bool(part and window is not None and part.fits(window))
 
     def told(self, step):
         return self.line or f"Writing {step.get('file') or 'the file'}"
@@ -471,8 +476,7 @@ file: his own name and ending; without an ending the one of the program he named
         stem, end = os.path.splitext(base)
         end = end.lstrip(".").casefold()
         filled = any(step.get(k) for k in ("rows", "sheets", "text", "slides"))
-        front = window is not None and getattr(self.host, "office", None) and self.host.office.fits(window)
-        if not filled and front and end:
+        if not filled and end and self.fits(window):
             return self.other(step, window, folder, base, end)
         if end not in KIND:
             raise Trouble(f"I can write {', '.join('.' + x for x in KIND)}, not {base or 'a file without a name'!r}")

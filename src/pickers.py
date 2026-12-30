@@ -503,6 +503,15 @@ More: a folder, several or found files, move a download.'''
 
     def save(self, step, window):
         to = self.where(step["in"]) if step.get("in") else None
+        writer = getattr(self.host, "exactfile", None)
+        if writer and step.get("name") and writer.fits(window) and not self.find(window):       # its menus are hard to reach from outside, and it asks for the file type behind the file window
+            name = str(step["name"]).strip()
+            if not ENDING.search(name):
+                import files_kept
+                name += ENDING.search(files_kept.of_title(native.title(window.at["window_id"])) or "x.odt")[0]
+            writer.serve(dict(do="write", file=name, **({"in": str(to)} if to else {})), window)
+            self.did = writer.line.rstrip(".")
+            return None
         b = self.open(step, window, "save")
         was, name = os.path.basename(text(b.box)), " ".join(str(step.get("name") or "").split()).strip(" .")
         if re.search(r"\\|^\w:", name):
