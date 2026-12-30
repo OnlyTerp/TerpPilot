@@ -485,16 +485,13 @@ class Press:
         """The address, when it is written another way than one would guess: "/notifications" is at "/i/notifications". The last word of the path has to be right."""
         if not self.picks or not self.went(window):
             return False
-        href, name, host = str(had.get("value") or ""), had.get("label") or "", lambda x: (urlsplit(x if "//" in x else "//" + x).hostname or "").removeprefix("www.")
-        if had["role"] == "Hyperlink" and len(want.strip("/ ")) > 3 and want.strip("/ ").casefold() in href.casefold() and host(href) == host(url) and len(plain(name)) > 2 and within(name, window.title):
-            return True                     # the link's own address, and the site has another one for the same page: "/@RickAstley" is at "/channel/UCuAX"
         want = urlsplit(want if "//" in want else "//" + want if re.match(r"[\w-]+(?:\.[\w-]+)+(?:/|$)", want) else want)
         got, parts = urlsplit(url), lambda *t: re.findall(r"[^\W_]+", unquote(" ".join(t)).casefold())
         path = parts(want.path, want.fragment)
         if (set(path) - set(parts(got.path, got.fragment)) - set(parts(had.get("label") or ""))) & set(said_so):       # he wanted cats, and this is dogs
             return False
         return bool(path) and (not want.netloc or ("." + got.netloc).endswith("." + want.netloc.removeprefix("www."))) and set(parts(want.query)) <= set(parts(got.query)) and \
-            (path[-1] in parts(got.path, got.fragment) or self.leads(had, url) and path[-1] in parts(had.get("label") or ""))
+            (path[-1] in parts(got.path, got.fragment) or self.leads(had, url) and path[-1] in (name := parts(had.get("label") or "")) + ["".join(name)])          # "Rick Astley" is at "/channel/UCuAX", and "/@RickAstley" was the guess
 
     @staticmethod
     def spot(window):

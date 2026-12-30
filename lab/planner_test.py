@@ -807,10 +807,10 @@ news = page((1, "Hyperlink", "Notifications", None, "https://example.com/i/notif
 check("an address written another way", meant(news, there, dict(address="/home" "/notifications")) and meant(news, there, dict(address="example.com/notifications/")))
 check("not another place, another site or a sign-in", not any((meant(news, there, dict(address="/settings/notifications/all")), meant(news, there, dict(address="other.com/notifications")), meant(news, there, dict(address="ample.com/notifications")), meant(news, page(url="https://example.com/login?next=/notifications"), dict(address="/x/notifications")),
       meant(news, page(url="https://example.com/home", title="Home"), dict(address="/home" "/notifications")))))
-ada = page((1, "Hyperlink", "Ada Moss", None, "https://example.com/@adamoss"), title="Ada Moss - Tides"); hers = lambda url="https://example.com/channel/UC93x", title="Ada Moss": page(url=url, title=title)
-check("the link's own address, where the site has another one for that page", meant(ada, hers(), dict(address="example.com/@adamoss")) and meant(ada, hers(), dict(address="/@adamoss")))
-check("but not if somebody else is there, or it is another site, a sign-in or not that link's address", not any((meant(ada, hers(title="Bo Reed"), dict(address="/@adamoss")), meant(ada, hers("https://other.com/channel/UC93x"), dict(address="/@adamoss")),
-      meant(ada, hers("https://example.com/login"), dict(address="/@adamoss")), meant(ada, hers(), dict(address="/@boreed")))))
+ada = page((1, "Hyperlink", "Ada Moss", None, "https://example.com/channel/UC93x"), title="Ada Moss - Tides"); hers = lambda url="https://example.com/channel/UC93x", title="Ada Moss": page(url=url, title=title)
+check("the link led to its address, and the guess was made of its name", meant(ada, hers(), dict(address="example.com/@AdaMoss")) and meant(ada, hers(), dict(address="/@adamoss")))
+check("but not somebody else's name, another page, another site or a sign-in", not any((meant(ada, hers(), dict(address="/@boreed")), meant(ada, hers("https://example.com/channel/UC11z"), dict(address="/@adamoss")),
+      meant(ada, hers(), dict(address="other.com/@adamoss")), meant(ada, hers("https://example.com/login"), dict(address="/@adamoss")))))
 check("a tab that was open already, for a check on it that holds", meant(page((1, "TabItem", "Drafts", True), text=["No drafts"]), page((1, "TabItem", "Drafts", True), text=["No drafts"]), dict(shows="No drafts")))
 row = page((1, "ListItem", "Invoice", True)); check("a row that was marked already is not opened by that", not meant(row, row, dict(shows="Invoice")) and meant(row, row, on))
 dead = page((1, "Hyperlink", "Drafts", None, "https://example.com/drafts#"), url="https://example.com/drafts#"); check("a link that leads nowhere is not where he is", not meant(dead, dead, dict(address="/drafts")))
