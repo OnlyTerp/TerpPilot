@@ -360,7 +360,9 @@ class Request(unittest.TestCase):
         install = self.blender()
         changed = self.s.data / 'kit'
         changed.mkdir()
-        shutil.copy(blender_setup.KIT / 'blender_pilot.py', changed)
+        for name in blender_setup.tomllib.loads(blender_setup.BUNDLE.read_text('utf-8'))['files']:
+            if name != 'blender_props.py':
+                shutil.copy(blender_setup.KIT / name, changed)
         with patch.object(blender_setup, 'KIT', changed):
             with self.assertRaisesRegex(turnon.pc.Trouble, 'missing'):
                 turnon.before(self.s, 'blender', self.front, self.s.epoch)
