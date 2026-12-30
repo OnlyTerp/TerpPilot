@@ -188,7 +188,7 @@ def words_of(step, row):
     if do in ("click", "point", "menu", "key"):
         return privacy.scrub(f"pressed {name or 'a control'}")
     if do == "file":
-        return privacy.scrub(f"{dict(change='changed', write='wrote', run='ran').get(step.get('act'), 'looked into')} {step.get('command') or step.get('path') or ''}")[:160]
+        return privacy.scrub(f"{dict(change='changed', write='wrote', copy='copied', run='ran').get(step.get('act'), 'looked into')} {step.get('command') or step.get('path') or ''}")[:160]
     return " ".join(x for x in (do, str(step.get("act") or "")) if x)
 
 

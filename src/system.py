@@ -748,6 +748,53 @@ def shows(path, program, title):
     return bool(ext and re.search(rf"(?<!\w){re.escape(stem + ext)}(?!\w)", title) or alone and program.casefold() not in reflex.BROWSERS)
 
 
+STARTUP = re.compile(r"(?i)\b(?:update|startup|starting(?: up)?|loading|please wait|document recovery)\W*$|^recover(?:y|ing)?\b")
+
+
+class Opening:
+    """The same test for the first window and for one that comes up after the next look."""
+
+    def __init__(self, path, app, before):
+        self.path, self.folder, self.before = path, os.path.isdir(path), before
+        self.name = os.path.basename(path)
+        self.app = meant(simple(app), []) if app else ""
+        self.processes = {}
+        self.target = None
+
+    def launched(self, pid):
+        """The file is an argument of this program or its launcher. Some installers start a child with a different name."""
+        import psutil
+        if pid not in self.processes:
+            self.processes[pid] = False
+            with contextlib.suppress(psutil.Error, OSError):
+                p = psutil.Process(pid)
+                for _ in range(4):
+                    if not p or p.pid == os.getpid():
+                        break
+                    if (any(os.path.normcase(a) == os.path.normcase(self.path) for a in p.cmdline())
+                            or self.folder and self.app in ("windowsterminal", "powershell", "command prompt") and os.path.normcase(p.cwd()) == os.path.normcase(self.path)):
+                        self.processes[pid] = True
+                        break
+                    p = p.parent()
+        return self.processes[pid]
+
+    def fits(self, h, pid, exe, title):
+        if native.passing(h, title) or STARTUP.search(title):
+            return False
+        if native.kind(h) == "#32770" and not self.name.casefold().endswith((".exe", ".msi")):
+            return False
+        if self.folder and self.app and self.app != "explorer":
+            if exe.casefold() == "explorer.exe":
+                return False
+            if re.search(rf"(?:^| [–—-] ){re.escape(self.name)}(?:$| [–—-] )", title, re.I):
+                return True
+        elif shows(self.path, exe, title):
+            return True
+        if h in self.before or exe.casefold() in {"soffice.bin", "excel.exe", "winword.exe", "powerpnt.exe", "explorer.exe"}:
+            return False            # a start page or another document of an already running office
+        return self.launched(pid)
+
+
 def under(path, folder):
     """Is it this folder, or something in it? A drive ends with a backslash of its own, and so does what a server shares: D:\\ and \\\\server\\docs\\. Some keep their Documents right there."""
     return (path + "\\").startswith(folder.rstrip("\\") + "\\")
@@ -2565,13 +2612,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble("there is no window in front")
         return h, "it"
 
-    def front(self, h):
+    def front(self, h, expected=None):
         """In front of everything, and the one the next request is about."""
-        if h and self.host.hands:
-            pid = w.DWORD()
-            u.GetWindowThreadProcessId(h, c.byref(pid))
-            self.host.hands.call("bring_to_front", pid=pid.value, window_id=h)
-            self.host.desktop.front = h
+        if h and self.host.hands and u.IsWindow(h):
+            pid = terminal.owner(h)
+            if not pid or expected is not None and expected != pid:
+                return False
+            result = self.host.hands.call("bring_to_front", pid=pid, window_id=h)
+            if not (result or {}).get("ok", True):
+                if not u.IsWindow(h) or terminal.owner(h) != pid or not native.uncover(h):
+                    return False
+                self.host.desktop.behind = u.GetForegroundWindow()
+            if u.IsWindow(h) and terminal.owner(h) == pid:
+                self.host.desktop.front = h
+                return True
+        return False
 
     # ---- windows --------------------------------------------------------------
     def keep(self):
@@ -3151,9 +3206,19 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         desktop = getattr(self.host, "desktop", None)
         if not desktop or not hasattr(desktop, "installed"):
             return None
+        if os.path.isdir(path) and re.fullmatch(r"(?i)\s*(?:the )?(?:(?:windows |file )?explorer|file manager)\s*", name):
+            return lambda: os.startfile(path)   # its entry in the Start menu takes no folder
         apps = desktop.installed()
         from desktop import plain as called
         near = desktop.meant_app(called(name), apps)
+        if os.path.isdir(path) and re.fullmatch(r"(?i)(?:the |a )?(?:windows )?(?:terminal|console|command (?:prompt|line)|power ?shell)", name.strip()):       # "a terminal in that folder"
+            near = near or next((k for k in ("terminal", "windows powershell", "command prompt") if k in apps), None)
+            if not near:
+                return None
+            if not self.host.approve(f"Open a terminal in {os.path.basename(path)}", path):
+                raise Declined("the user said no, so it was not opened")
+            shell = apps[near]["launch_path"].strip('"')
+            return lambda: os.startfile(shell, "open", subprocess.list2cmdline(["-d", path]) if near == "terminal" else "", path)
         if not near or envelope.SHELL.search(near) or envelope.REMOTE.search(near) or starts(path):
             return None
         launch, folder = apps[near]["launch_path"].strip('"'), os.path.isdir(path)
@@ -3163,7 +3228,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not os.path.isfile(os.path.join(root, "project.godot")):
                 return None
             given = ["--path", root, "-e"]
-        elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|explorer)\b", near):
+        elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|rider|clion|goland|phpstorm|zed)\b", near):
             return None                         # any other would take the folder for a file
         return lambda: os.startfile(launch, "open", subprocess.list2cmdline(given))
 
@@ -3197,15 +3262,23 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not other or not isinstance(e, page.comtypes.COMError):
                 raise Trouble(f"Windows could not open {os.path.basename(path)}" + (f" in {app}" if app else "")) from e
             other()                             # its "Open with" is broken, the program itself is there
-        new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
-        open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
-        if not until(new, 2.5 if open_ else 15 if app else 6, .04):          # an editor with a whole folder takes its time
-            if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
-                return self.front(open_)
-            if pilot := getattr(self.host, "terppilot", None):       # the next look waits for it
-                pilot.awaited = dict(before=before, stem=stem, name=os.path.basename(path), at=time.monotonic())
-            return f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice."
-        self.front(new())
+        opening = Opening(path, app, before)
+        pilot = getattr(self.host, "terppilot", None)
+        def take(already=False):
+            if getattr(pilot, "halted", False):
+                raise Trouble("Stopped waiting for the window.")
+            for h, pid, exe, title in self.windows():
+                if (before.get(h) != title or already) and opening.fits(h, pid, exe, title) and self.front(h, pid):
+                    opening.target = h, pid
+                    return True
+            return False
+        was_open = not app and any(shows(path, x[2], x[3]) for x in was)
+        if not until(take, 2.5 if was_open else 15 if app else 6, .08) and was_open:
+            take(already=True)
+        if pilot:
+            pilot.awaited = dict(before=before, stem=stem, name=opening.name, at=time.monotonic(), opening=opening)
+        if not opening.target:
+            return f"Windows took {opening.name}, but no window has come up for it yet. Do not open it again: that would open it twice."
 
     def enter(self, window, label):
         """A double click for File Explorer: goes into the folder that is shown there under this name. True when it is in there, the path when it is a file, and nothing when that is not certain."""

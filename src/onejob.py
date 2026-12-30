@@ -9,6 +9,7 @@ import json
 import re
 import time
 
+import effects
 import privacy
 import tongue
 import words
@@ -19,6 +20,7 @@ create crop cut delete do draw download drop duplicate edit empty enable enter e
 lower mail make mark merge move mute name normalize open paste place print pull push put raise read refactor remove rename replace reply resize restore rotate run save scale search select send set show sort split start
 stop sum swap switch sync tag take tell test tidy total translate trim turn undo unzip update upload use write zip""".split())
 LEAD = re.compile(r"(?i)^(?:\W|\b(?:okay|ok|so|um|uh|hey|hi|please|now|then|also|and|but|just|oh|can you|could you|would you|will you|i want you to|i need you to|i need to|terp ?pilot|terp|first|finally|after that|when that's done|while you're (?:in there|at it))\b)+")
+STAYS = re.compile(r"(?i)(?:keep|leave|tell|say|let me know|show me|do not|don['\u2019]?t|never)\b")          # that needs no step
 CUT = re.compile(r"(?i)[.;:!?]\s+|,\s*|\b(?:and|then|also)\b")
 OPENS = re.compile(r"(?i)^\W*(?:(?:oh|ah|uh|um|hmm|okay|ok|hey|but|and|so)\W+)*(?:no(?:pe)?\b(?! (?:problem|worries|need))|wait\b|actually\b|sorry\b|hold on\b|scratch\b|make that\b|i mean\w*\b|i meant\b|rather\b|on second thought\b|instead\b|forget (?:about )?(?:the|that|it|what)\b|"
                    r"never ?mind\b|correction\b|don['\u2019]?t\b|do not\b|leave\b|keep\b|also\b|and (?:then|also)\b|one more thing\b)|\b(?:instead|after all|as well|too)\W*$")
@@ -60,8 +62,25 @@ def belongs(said, goal, asked, old):
 
 
 OPEN = re.compile(r"(?i)\b(?:have ?n['\u2019]t|has ?n['\u2019]t|not (?:yet|done|touched|finished)|still (?:open|missing|to do|need)|next,? i|the rest)\b|\?\s*$")
+WHETHER = re.compile(r"(?i)\b(?:should i|shall i|(?:do|would) you (?:want|like) me to|want me to|can i|may i)\b[^?]*\b(?:keep|go on|continue|carry on|try|retry|proceed|open|put|fill|do (?:it|that|this|the)|make|save|run|start)\b[^?]*\?\s*$")
 WHERE = re.compile(r"(?i)\b(?:where|which|what)\b[^?.]{0,60}\b(?:folder|file|path|project|place|directory|repo\w*|document|sheet)\b|\b(?:path|folder)\b[^?.]{0,40}\?|\bbring\b[^?.]{0,60}\b(?:front|window)\b|\bopen (?:it|that|the \w+)\b[^?.]{0,60}\b(?:first|and leave|so (?:that )?i)\b")
 ONLY_HIS = re.compile(r"(?i)\b(?:password|sign(?:ed)? in|log(?:ged)? in|(?:verification|security|access|one-time|login) code|captcha|permission|allow|approve|pay|private)\b")
+
+
+# "I can't find a deposits sheet open. Open the spreadsheet and ask me again": it could have looked for it
+OPEN_IT = re.compile(r"(?i)\b(?:open|bring up|bring|put|show)\b[^.?!]{0,70}\b(?:first|again|yourself|(?:in|to|at) (?:the )?front|then|and (?:ask|tell|try|leave|say)|so (?:that )?i)\b|\b(?:is(?:n['\u2019]t| not)|no|not|can(?:['\u2019]t|not) (?:see|find))\b[^.?!]{0,60}\bopen\b|\b(?:tell|say|give) me\b[^.?!]{0,40}\b(?:where|which folder|the (?:path|folder))\b")
+THING = re.compile(r"(?i)\b(?:files?|folders?|documents?|docs?|sheets?|spreadsheets?|tables?|workbooks?|projects?|repos?\w*|scripts?|scenes?|images?|pictures?|photos?|pdfs?|letters?|lists?|notes?|templates?|presentations?|slides?|recordings?|sounds?)\b")
+PERSON = re.compile(r"(?i)\b(?:who|whom|whose|contacts?|address(?:es)?|e-?mails?|inbox|persons?|people|phone|chats?|tabs?|page|site|website)\b")
+
+
+def look_first(ending, pilot):
+    """For any order: it ends in "open it yourself" or "tell me where it is" about a file, and has not looked for it. Never for persons, secrets or signing in."""
+    say = str(ending.get("say") or "")
+    if ending["do"] not in ("fail", "ask") or pilot.refused is not None or ONLY_HIS.search(say) or PERSON.search(say) or not (OPEN_IT.search(say) or WHERE.search(say)) or not THING.search(f"{say} {pilot.goal}"):
+        return ""
+    if any(s.get("do") in ("sys", "file", "papers", "pick") and s.get("act") in ("find", "list", "read", "file", None) for s in pilot.steps):
+        return ""
+    return "look for it first: {\"do\":\"sys\",\"act\":\"find\"} with a word of its name, then look, open what fits and do what he asked. Only if nothing is found, or two fit, end and say so"
 
 
 def not_yet(ending, pilot, sent_on):
@@ -72,12 +91,11 @@ def not_yet(ending, pilot, sent_on):
     if len(sent_on) > 2 or sent_on and sent_on[-1] >= len(pilot.steps) or ONLY_HIS.search(say) or pilot.refused is not None:
         return ""
     if ending["do"] == "ask":
-        looked = any(s.get("do") in ("sys", "file") and s.get("act") in ("find", "list", "read") for s in pilot.steps)
-        if looked or not WHERE.search(say):
-            return ""                           # what he alone can know, or it did look and found two
-        return "do not ask him that: look for it yourself first, with sys find or file list on Desktop and Documents. Ask only if you then find none, or two that fit"
-    left = untouched(pilot)
-    if ending["do"] == "done":
+        if WHETHER.search(say) and not effects.effect(say) and not re.search(r"(?i)\b(?:send|delet|remov|replac|overwrit|pay|buy|install|push)\w*\b|\bor\b(?! (?:would|will|do|should|shall|stop|leave|try)\b)", say.rpartition(".")[2] or say):
+            return "do not ask him whether to go on: he wants the whole job done. " + (f"What did not work: {json.dumps(pilot.fell[-4:], ensure_ascii=False)}. " if pilot.fell else "") + "Take another way and go on. If something could not be confirmed, look for it, such as with file list, and tell him at the end"
+        return ""                               # what he alone can know, or it did look and found two: see look_first
+    left = untouched(pilot, say if ending["do"] == "done" else "")
+    if ending["do"] in ("done", "answer"):
         if not left and not OPEN.search(say):
             return ""
         return (f"that was one part of the job. No step so far speaks of: {json.dumps(left, ensure_ascii=False)}." if left else f"you say yourself that something is open: {json.dumps(say[:200], ensure_ascii=False)}.") + " Do that now, unless he took it back. If all of it is done already, end the same way again"
@@ -85,10 +103,10 @@ def not_yet(ending, pilot, sent_on):
             " There is nearly always another way: another program, the program's own menu, the file steps, or a script of your own with file run. Take one now and do what can be done. If there really is none, end the same way again and say what is done and what is not")
 
 
-def untouched(pilot):
-    """The parts of his request that no step speaks of. Only a guess by the words, and that is how it is told."""
-    did = roots(" ".join(json.dumps({k: str(v)[:4000] for k, v in s.items() if k != "ms"}, ensure_ascii=False) for s in pilot.steps) + " ".join(x for x in pilot.deeds if x) + " ".join(f"{t.get('name')} {t.get('place')}" for t in pilot.trail if isinstance(t, dict)))
-    return [x[:120] for x in parts(pilot.goal) if roots(x) and not roots(x) & did][:8]
+def untouched(pilot, say=""):
+    """The parts of his request that no step speaks of, nor what it is about to tell him. Only a guess by the words, and that is how it is told; whether it is true is looked at elsewhere."""
+    did = roots(say) | roots(" ".join(json.dumps({k: str(v)[:4000] for k, v in s.items() if k != "ms"}, ensure_ascii=False) for s in pilot.steps) + " ".join(x for x in pilot.deeds if x) + " ".join(f"{t.get('name')} {t.get('place')}" for t in pilot.trail if isinstance(t, dict)))
+    return [x[:120] for x in parts(pilot.goal) if roots(x) and not roots(x) & did and not STAYS.match(LEAD.sub('', x))][:8]
 
 
 def more_tries(goal, fell):

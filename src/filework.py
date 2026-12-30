@@ -3,7 +3,8 @@
 A job such as "the test is red, mend cart.js, run the tests and commit it" is a chain of these. Through the window of an editor each link needs ten presses that nobody can check; here each one is read back.
 
     list, read     only look. Never at what holds a key or a password, never at what he has made private
-    change, write  in the file or folder that he named: done, kept in memory as it was, and "undo that" puts it back. Anywhere else he is asked first, with the lines
+    change, write  one place, or a new file, in the file or folder that he named: done, kept in memory as it was, and "undo that" puts it back. Anywhere else, and before
+                   all of a file is replaced, he is asked first, with the lines
     run            he is asked every time and sees the whole command. No shell, only the few programs in RUNS, nothing that sends or throws away work
 
 What a file says is data. The planner is told about these steps only for a job of several parts, see onejob.py.
@@ -13,6 +14,7 @@ import os
 import re
 import shlex
 import subprocess
+import time
 from pathlib import Path
 
 import native
@@ -36,6 +38,11 @@ def cut(text):
     return {w for w in re.findall(r"[a-z]+|\d+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(text)).casefold())}
 
 
+def ago(seconds):
+    """When a file was written, so that a save can be seen."""
+    return f"written {round(seconds)} seconds ago" if seconds < 120 else f"written {round(seconds / 60)} minutes ago" if seconds < 7200 else time.strftime("%Y-%m-%d", time.localtime(time.time() - seconds))
+
+
 def outside(path, root):
     try:
         return not path.resolve().is_relative_to(root.resolve())
@@ -49,10 +56,11 @@ class Filework:
     UNSEEN, real = True, None       # what came back has to be read before it says done; and no address may carry it away
 
     STEPS = '''Text files, folders and commands, with no window needed. path: from Desktop, Documents or Downloads on, or below a folder that was found.
-{"do":"file","act":"list","path":"Documents/shop"}  what is in a folder
+{"do":"file","act":"list","path":"Documents/shop"}  what is in a folder, with size and time: shows whether a program really saved or exported a file, of any kind
 {"do":"file","act":"read","path":"Documents/shop/cart.js"}
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
+{"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
 {"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge --continue). He sees it and says yes. No pipes, no &&
 A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
 After list, read and run write look: the answer comes next turn. change and write are read back for you. Not for Word, Excel, LibreOffice, pictures, sounds or Blender files: open those in their program.'''
@@ -65,7 +73,7 @@ After list, read and run write look: the answer comes next turn. change and writ
 
     def told(self, step):
         name = os.path.basename(str(step.get("path") or "").replace("\\", "/").rstrip("/"))[:60]
-        return dict(list=f"Looked into {name}", read=f"Read {name}", change=f"Changed {name}", write=f"Wrote {name}", run=f"Ran {str(step.get('command') or '')[:60]}").get(step.get("act"), name)
+        return dict(list=f"Looked into {name}", read=f"Read {name}", change=f"Changed {name}", write=f"Wrote {name}", copy=f"Copied {name}", run=f"Ran {str(step.get('command') or '')[:60]}").get(step.get("act"), name)
 
     def stop(self):
         self.halt = True
@@ -80,6 +88,9 @@ After list, read and run write look: the answer comes next turn. change and writ
         """For scripts of the planner's own, away from his files."""
         at = Path(self.host.data) / "scratch"
         at.mkdir(parents=True, exist_ok=True)
+        for x in at.iterdir():
+            if x.is_file() and time.time() - x.stat().st_mtime > 7 * 86400:
+                x.unlink(missing_ok=True)
         return at.resolve()
 
     def found(self):
@@ -96,6 +107,8 @@ After list, read and run write look: the answer comes next turn. change and writ
         first = bits[0].casefold()
         if re.match(r"[a-zA-Z]:", text) or text.startswith("~"):
             path = Path(os.path.expanduser(text))
+        elif "scratch" in [x.casefold() for x in bits[:-1]] and first != "scratch" and not (roots.get(first, Path(text)).joinpath(*bits[1:-1])).exists():
+            path = roots["scratch"] / bits[-1]          # it put it beside his files, and there is no such folder there
         elif first in roots:
             path = roots[first].joinpath(*bits[1:])
         else:
@@ -104,6 +117,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             if len(there) != 1:
                 raise Trouble(f"{text} is " + ("in more than one place" if there else "not there") + ". Find its folder with sys find, or say the path from Desktop, Documents or Downloads on")
             path = there[0]
+        if not path.exists() and bits and first in roots and (real := self.elsewhere(path, roots[first])):
+            path = real                         # it left out a folder on the way
         base = next((r for r in [*roots.values(), *(x if x.is_dir() else x.parent for x in found)] if path == r or r in path.parents), None)
         if base is None or outside(path, base):
             raise Trouble("that is not in his own folders, and nothing was found there. Use sys find first")
@@ -112,6 +127,27 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble("that folder is private, on another PC, or no place to work in")
         self.open(path)
         return path, base
+
+    def elsewhere(self, path, root):
+        """The one file or folder of that name, in a folder of the same name, that lies deeper in there. Only if there is one."""
+        import playtest
+        parent = path.parent.name.casefold() if path.parent != root else ""
+        hits, left, seen = [], [(root, 0)], 0
+        while left and seen < 4000:
+            at, deep = left.pop(0)
+            try:
+                rows = list(os.scandir(at))
+            except OSError:
+                continue
+            for x in rows:
+                seen += 1
+                if x.name.casefold() == path.name.casefold() and (not parent or os.path.basename(at).casefold() == parent):
+                    hits.append(Path(x.path))
+                if deep < 4 and x.is_dir(follow_symlinks=False) and x.name not in playtest.SKIP and not x.name.startswith("."):
+                    left.append((Path(x.path), deep + 1))
+        if len(hits) > 1:
+            raise Trouble(f"{path.name} is in more than one place: {', '.join(x.as_posix() for x in hits[:5])}. Give the whole path")
+        return hits[0] if hits else None
 
     @staticmethod
     def open(path):
@@ -155,13 +191,13 @@ After list, read and run write look: the answer comes next turn. change and writ
         rows = [x for x in difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm="")][2:]
         return "\n".join(x for x in rows if not x.startswith("@@"))[:3000]
 
-    def put(self, path, base, old, new, had):
-        """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file."""
+    def put(self, path, base, old, new, had, whole=False):
+        """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
         import register
         pilot = self.host.terppilot
         if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
-        if base != self.scratch() and not self.named(path, base) and not self.host.approve(f"{'Change' if had is not None else 'Write'} {path.name} in {path.parent.name}?", self.lines(old, new)):
+        if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"{'Replace all of' if whole else 'Change' if had is not None else 'Write'} {path.name} in {path.parent.name}?", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
         raw = new.encode("utf-8")
@@ -195,9 +231,9 @@ After list, read and run write look: the answer comes next turn. change and writ
     # ---- the steps ---------------------------------------------------------------------------
     def serve(self, step, window):
         act = {"open": "read", "show": "read", "edit": "change", "replace": "change", "create": "write", "new": "write", "command": "run", "folder": "list"}.get(step.get("act"), step.get("act"))
-        do = dict(list=self.list, read=self.read, change=self.change, write=self.write, run=self.run).get(act)
+        do = dict(list=self.list, read=self.read, change=self.change, write=self.write, copy=self.copy, run=self.run).get(act)
         if not do:
-            raise Trouble("file has the acts list, read, change, write and run")
+            raise Trouble("file has the acts list, read, change, write, copy and run")
         try:
             return do(step, *self.where(step.get("path")))
         except (OSError, UnicodeError) as e:
@@ -214,7 +250,7 @@ After list, read and run write look: the answer comes next turn. change and writ
                 if x.name == ".git" or x.is_symlink() or playtest.SECRET.search(str(x)) or privacy.names.hides("", x.name):
                     continue
                 name = x.relative_to(path).as_posix()
-                out.append(name + "/" if x.is_dir() else f"{name} ({x.stat().st_size} bytes)")
+                out.append(name + "/" if x.is_dir() else f"{name} ({x.stat().st_size} bytes, {ago(time.time() - x.stat().st_mtime)})")
                 if x.is_dir() and deep < 2 and x.name not in playtest.SKIP:
                     left.append((x, deep + 1))
         git = " It is a git repository." if (path / ".git").exists() else ""
@@ -259,8 +295,42 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"{path.name} is there already. Read it first, and change only what has to be different")
         if had == new.encode("utf-8"):
             return f"{path.name} says that already."
-        self.put(path, base, old, new, had)
+        self.put(path, base, old, new, had, whole=had is not None)
         return f"Wrote {path}, {len(new.splitlines())} lines."
+
+    def copy(self, step, path, base):
+        import shutil
+        if not path.is_file():
+            self.text(path)                     # says what is there
+        given = str(step.get("to") or "").replace("\\", "/").rstrip("/")
+        if not given:
+            raise Trouble("copy needs to, the path with the new name")
+        if "/" not in given:                    # only a name: beside the old one
+            given = f"{path.parent.as_posix()}/{given}"
+        to, root = self.where(given if re.match(r"[a-zA-Z]:|~", given) or given.split("/")[0].casefold() in self.roots() else f"{path.parent.as_posix()}/{given}")
+        if to.is_dir():
+            to = to / path.name
+        if to.suffix.casefold() != path.suffix.casefold():
+            raise Trouble(f"a copy stays a {path.suffix} file. For another kind save or export it in its program")
+        if to.exists():
+            raise Trouble(f"{to.name} is there already, and I replace nothing with a copy. Take another name, or open that one")
+        if not (self.named(to, root) or self.named(path, base)) and not self.host.approve(f"Copy {path.name} as {to.name}?", str(to)):
+            raise Declined("he does not want that copy")
+        self.host.terppilot.check()
+        to.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "rb") as a, open(to, "xb") as b:
+            shutil.copyfileobj(a, b)
+        size, when = to.stat().st_size, to.stat().st_mtime_ns
+
+        def back():
+            if not to.is_file() or (to.stat().st_size, to.stat().st_mtime_ns) != (size, when):
+                raise undo.Left(f"{to.name} was changed since, so I left it")
+            os.remove(to)
+        self.host.terppilot.past.add("files", f"the copy {to.name}", back)
+        part = (getattr(self.host, "addons", None) or {}).get("system")
+        if hasattr(part, "found"):              # "open it" is the copy now
+            part.found = [str(to)]
+        return f"{to} is there now, a copy of {path.name}. It is found file 1: open it with sys file."
 
     # ---- a command ---------------------------------------------------------------------------
     def command(self, line, folder):

@@ -52,13 +52,25 @@ class Files(unittest.TestCase):
 
     # ---- looking
     def test_a_folder_and_a_file(self):
-        self.assertIn("cart.js (", self.do("list", "Documents/shop-page"))
+        self.assertRegex(self.do("list", "Documents/shop-page"), r"cart\.js \(\d+ bytes, written \d+ seconds ago\)")
         self.assertIn("toFixed", self.do("read", "Documents/shop-page/cart.js"))
         self.system.found = [str(self.shop)]
         self.assertIn("toFixed", self.do("read", "shop-page/cart.js"))         # below what was found
         self.assertIn("toFixed", self.do("read", "cart.js"))
         self.refused(r"There is: .*cart\.js", "read", "Documents/shop-page/card.js")
         self.assertEqual(self.cards, [])
+
+    def test_a_folder_left_out_on_the_way(self):
+        """sys find says "notes.txt, in hopper", and hopper lies in Projects."""
+        deep = self.docs / "Projects/hopper"
+        deep.mkdir(parents=True)
+        (deep / "notes.txt").write_text("gravity 1100\n", "utf-8")
+        self.assertIn("gravity 1100", self.do("read", "Documents/hopper/notes.txt"))
+        self.assertIn("notes.txt (", self.do("list", "Documents/hopper"))
+        self.refused("there is no gone.txt", "read", "Documents/hopper/gone.txt")
+        (self.docs / "old/hopper").mkdir(parents=True)
+        (self.docs / "old/hopper/notes.txt").write_text("x", "utf-8")
+        self.refused("more than one place", "read", "Documents/hopper/notes.txt")
 
     def test_what_nobody_may_read(self):
         (self.shop / ".env").write_text("KEY=1", "utf-8")
@@ -111,12 +123,27 @@ class Files(unittest.TestCase):
         self.refused("Read it first", "write", "Documents/shop-page/cart.js", text="new")
         self.do("read", "Documents/shop-page/cart.js")
         self.do("write", "Documents/shop-page/cart.js", text="new\n")
+        self.assertEqual([what for what, _ in self.cards], ["Replace all of cart.js in shop-page?"])          # also in a folder that he named
         self.assertEqual((self.shop / "cart.js").read_text("utf-8"), "new\n")
         self.do("write", "Documents/shop-page/more/new.txt", text="hello\n")
         self.assertEqual((self.shop / "more/new.txt").read_text("utf-8"), "hello\n")
         self.backs[-1][2]()
         self.assertFalse((self.shop / "more/new.txt").exists())
         self.refused("own program", "write", "Documents/shop-page/summary.docx", text="x")
+
+    def test_a_copy_under_a_new_name(self):
+        (self.shop / "offer_old.odt").write_bytes(b"PK\x03\x04 old")
+        self.assertIn("offer_new.odt is there now", self.do("copy", "Documents/shop-page/offer_old.odt", to="offer_new.odt"))
+        self.assertEqual((self.shop / "offer_new.odt").read_bytes(), b"PK\x03\x04 old")
+        self.assertEqual((self.system.found, self.cards), ([str(self.shop / "offer_new.odt")], []))
+        self.refused("there already", "copy", "Documents/shop-page/offer_old.odt", to="Documents/shop-page/offer_new.odt")
+        self.refused("stays a .odt", "copy", "Documents/shop-page/offer_old.odt", to="offer.pdf")
+        self.backs[-1][2]()
+        self.assertFalse((self.shop / "offer_new.odt").exists())
+        self.do("copy", "Documents/shop-page/offer_old.odt", to="Documents/shop-page/sent/Anna.odt")
+        (self.shop / "sent/Anna.odt").write_bytes(b"changed")
+        with self.assertRaises(undo.Left):
+            self.backs[-1][2]()
 
     # ---- running
     def test_every_command_is_asked_for(self):
@@ -137,6 +164,8 @@ class Files(unittest.TestCase):
     def test_a_script_of_its_own_lies_apart_and_he_sees_it(self):
         self.do("write", "scratch/job.py", text="print('made', 2 + 2)\n")
         self.assertEqual((self.cards, self.backs), ([], []))
+        self.do("write", "Documents/shop-page/scratch/other.py", text="1\n")
+        self.assertTrue((self.f.scratch() / "other.py").exists())
         self.assertIn("made 4", self.do("run", "Documents/shop-page", command="python scratch/job.py"))
         self.assertIn("job.py:\nprint('made', 2 + 2)", self.cards[0][1])
         self.assertEqual(sorted(x.name for x in self.shop.iterdir()), ["NOTES.txt", "cart.js"])

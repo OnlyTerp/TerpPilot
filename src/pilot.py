@@ -499,6 +499,7 @@ def unproven(extra):
     return said if isinstance(said, str) and not isinstance(extra, extras.Extra) else ""
 
 
+STARTS = re.compile(r"(?i)\b(?:updater?|start(?:ing|up)(?: up)?|loading|please wait|splash)\b\W*$")          # the title of what an office or an editor shows before its real window
 STARTING = re.compile(r"is still starting|was started, but its window did not appear")
 
 
@@ -7215,7 +7216,11 @@ class TerpPilot:
                 looked_on = True                # once: what it says after that is the end
                 sent_on.append(len(self.steps))
                 trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
-            if (kind in ("fail", "ask", "done") and not trouble and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and onejob.several(goal)
+            if (kind in ("fail", "ask") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
+                    and (why := onejob.look_first(ending, self))):
+                self.warned.add("look first")
+                trouble, kind, fault = why, None, False
+            if (kind in ("fail", "ask", "done", "answer") and not trouble and not self.unseen and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and onejob.several(goal)
                     and (why := onejob.not_yet(ending, self, sent_on))):
                 sent_on.append(len(self.steps))
                 trouble, kind, fault = why, None, False
@@ -7404,7 +7409,7 @@ class TerpPilot:
                     expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
-                if (not expect or self.report and last in ("mail", "event") and self.served == len(self.steps)) and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
+                if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
                     if not back or not words.wants_words(goal):
                         return finish("done", say or (back if len(back) < 240 else "") or self.plainly(), proof=["read back"], quick=not say and not back)
@@ -7549,7 +7554,9 @@ class TerpPilot:
                             and self.pressed.busy(self.window)
                             and not (not self.guest and hasattr(self.window, "tap") and self.pressed.arrived(self.window)))
 
-            if self.awaited and desktop and not game and (kind == "look" or trouble and STARTING.search(trouble)):
+            opening = self.awaited and self.awaited.get("opening")
+            if (self.awaited and desktop and not game and (not opening or local and not (reminder or mode or scope.omitted))
+                    and (kind == "look" or trouble and STARTING.search(trouble) or kind is None and opening)):
                 try:
                     if came_up := self.arrives(desktop, cancelled_wait, wait_notice):
                         self.told.append(came_up)
@@ -8717,24 +8724,41 @@ class TerpPilot:
 
     def arrives(self, desktop, stopped, notice, most=75):
         """A program was started and is slow to come up, an office after an update for one. Waits for its window instead of asking the brain again and again, and goes on in it. Gives what to tell the brain, or nothing."""
-        a, spoke = self.awaited, False
-        while time.monotonic() < a["at"] + most:
+        a, spoke, busy = self.awaited, False, self.awaited["at"]
+        while time.monotonic() < min(a["at"] + most, busy + 30):         # half a minute, and longer while something says that it is starting
             if stopped():
                 raise Halt()
             for x in desktop.windows(0):
-                new = x["window_id"] not in a["before"] or a["before"][x["window_id"]] != x["title"]
-                if not new or native.LATE.search(x["title"]) or not (a["stem"] in x["title"].casefold() if a["stem"] else not native.passing(x["window_id"], x["title"])):
+                h, title = x["window_id"], x["title"]
+                new = a["before"].get(h) != title
+                opening = a.get("opening")
+                if opening:
+                    raised = opening.target == (h, x["pid"])
+                    if not (new or raised) or not opening.fits(h, x["pid"], x["app_name"], title):
+                        continue
+                    if not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
+                        continue
+                    window = desktop.known(h) if raised else desktop.front_of(x)
+                    if not window or not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
+                        if desktop.front == h:
+                            desktop.front = None
+                        continue
+                elif new and not native.LATE.search(title) and (a["stem"] in title.casefold() if a["stem"] else not native.passing(h, title)):
+                    window = desktop.front_of(x)
+                else:
                     continue
-                self.awaited = None
-                self.window = desktop.front_of(x)
-                return f"{a['name']} is open now: {json.dumps(x['title'][:100], ensure_ascii=False)}"
+                self.awaited, self.window = None, window
+                return f"{a['name']} is open now." if opening else f"{a['name']} is open now: {json.dumps(title[:100], ensure_ascii=False)}"
             if not spoke and time.monotonic() > a["at"] + 8:
                 spoke = True
                 notice(f"Waiting for {a['name'][:60]}")
+            if any(STARTS.search(t) for t in [*(t for _, _, t in native.titles()), *(x["title"] for x in desktop.windows())]):
+                busy = time.monotonic()
             time.sleep(.25)
         self.awaited = None
+        took = round(time.monotonic() - a["at"])
         others = [x["title"][:80] for x in desktop.windows() if x["window_id"] not in a["before"]][:4]
-        return f"{a['name']} has not come up in {most} seconds." + (f" These are new: {json.dumps(others, ensure_ascii=False)}. It may ask something there" if others else " Open it another way")
+        return f"{a['name']} has not come up in {took} seconds." + (f" These are new: {json.dumps(others, ensure_ascii=False)}. It may ask something there" if others else " Open it another way")
 
     def ways(self, goal):
         """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""

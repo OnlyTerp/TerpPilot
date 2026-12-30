@@ -133,14 +133,22 @@ class Gives(ledger_test.Lab):
     def test_it_looks_for_a_folder_itself(self):
         ask = [dict(do="ask", say="Which folder is demo in? Tell me the path.")]
         r, prompts, _ = self.ends(ask, [dict(do="sys", act="find", words="demo"), dict(do="look")], [dict(do="ask", say="There are two folders called demo. Which one?")], served=("sys",))
-        self.assertIn("look for it yourself first", prompts[1])
+        self.assertIn("look for it first", prompts[1])
         self.assertEqual((r["status"], len(prompts)), ("ask", 3))
         r, prompts, _ = self.ends(ask, ask)                                     # it insists, so he is asked
         self.assertEqual((r["status"], len(prompts)), ("ask", 2))
-        r, prompts, _ = self.ends(ask, goal="Open the demo folder")              # an ordinary order is as before
-        self.assertEqual((r["status"], len(prompts)), ("ask", 1))
         r, prompts, _ = self.ends([dict(do="ask", say="Should it say Frankfurt or Frankfurt am Main?")])
         self.assertEqual((r["status"], len(prompts)), ("ask", 1))
+
+    def test_open_it_yourself_is_no_answer(self):
+        """"I can't find a deposits sheet open. Open the spreadsheet and ask me again", and it had not looked."""
+        for say in ("I can't find a deposits sheet open. Open the spreadsheet and ask me again.", "No document is open here. Please open the lease first.", "Tell me which folder the photos are in."):
+            r, prompts, _ = self.ends([dict(do="fail", say=say)], [dict(do="sys", act="find", words="deposits"), dict(do="look")], [dict(do="fail", say="I found no such file. Tell me where the sheet is.")], goal="fill in my deposits sheet", served=("sys",))
+            self.assertIn("look for it first", prompts[1], say)
+            self.assertEqual((r["status"], len(prompts)), ("fail", 3), say)      # it looked, so its word counts
+        for say in ("Which Anna do you mean?", "I can't see her e-mail address. Open the contact first.", "Sign in to the folder first, then ask me again.", "The field takes no text.", "Which of the two sheets?", "Open the page first."):
+            r, prompts, _ = self.ends([dict(do="ask", say=say)], goal="send the sheet to Anna")
+            self.assertEqual(len(prompts), 1, say)
 
     def test_one_way_that_fails_is_not_the_end(self):
         no = [dict(do="fail", say="I could not open it in VS Code.")]
@@ -160,6 +168,20 @@ class Gives(ledger_test.Lab):
         r, prompts, w = self.ends([*said[:1], dict(do="set", id=2, value="small"), dict(do="done", say="Both are set.", expect=[dict(id=2, value="small")])], goal="Set the Region to Frankfurt in this form here, and set the Size to small as well please")
         self.assertEqual((r["status"], len(prompts)), ("done", 1))               # both are there: not one question more
 
+    def test_whether_to_go_on_is_no_question(self):
+        said = lambda x: [dict(do="set", id=1, value="Frankfurt"), dict(do="ask", say=x)]
+        r, prompts, _ = self.ends(said("I filled in the Region, but I cannot confirm the save. Should I keep trying the save, or would you rather check the file yourself?"), [dict(do="fail", say="Enough.")])
+        self.assertIn("do not ask him whether to go on", prompts[1])
+        for x in ("Should I send it to Anna as well?", "Should I take the old one or the new one?", "Do you want me to delete the old list?", "Which size do you mean?"):
+            r, prompts, _ = self.ends(said(x))
+            self.assertEqual((r["status"], len(prompts)), ("ask", 1), x)
+
+    def test_i_will_go_on_is_not_going_on(self):
+        """He took one part back. "Okay, I dropped it. I'll continue when you say go on", and that was all."""
+        r, prompts, w = self.ends([dict(do="answer", say="Okay, I've dropped the output. I'll continue when you say go on.")], [dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value="small"), dict(do="look")], [dict(do="fail", say="Enough.")])
+        self.assertIn("No step so far speaks of", prompts[1])
+        self.assertEqual(len(w.sets), 2)
+
     def test_different_tries_are_no_circle(self):
         bad = lambda n: [dict(do="click", id=90 + n), dict(do="look")]
         r, prompts, _ = self.ends(*[bad(n) for n in range(5)], [dict(do="set", id=1, value="Frankfurt"), dict(do="look")], [dict(do="fail", say="Enough.")], [dict(do="fail", say="Enough.")])
@@ -169,6 +191,43 @@ class Gives(ledger_test.Lab):
 
 
 class Slow(ledger_test.Lab):
+    def test_the_next_look_is_at_the_file_not_the_splash_or_the_old_window(self):
+        import system
+        sheet = Form(title="deposits.ods — LibreOffice Calc", fields=FIELDS)
+        actual = sheet.at["window_id"]
+        pictures = iter([[], [(61, 8, "soffice.bin", "LibreOffice Splash")],
+                         [(62, 8, "soffice.bin", "Recover deposits.ods?")],
+                         [(63, 9, "other.exe", "Other window")]])
+        arrived = (actual, 8, "soffice.bin", sheet.title)
+        p = self.start(sheet, lambda text, p: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not p.steps else [dict(do="fail", say="Enough.")])
+        s, raised = system.System.__new__(system.System), []
+        s.windows, s.host = lambda: next(pictures, [arrived]), p.host
+        p.host.owner = lambda do: s if do == "sys" else None
+        p.host.terppilot, p.host.desktop = p, self.desk
+        p.host.hands = ledger_test.Fake(call=lambda tool, **k: raised.append(k["window_id"]) or dict(ok=True))
+        def serve(step, window):
+            p.steps.append(dict(step))
+            s.open("deposits.ods")
+        p.serve = serve
+        self.desk.windows = lambda *a: [dict(window_id=actual, pid=8, app_name="soffice.bin", title=sheet.title)]
+        self.desk.front_of = lambda x: sheet
+        with patch.object(system.os, "startfile"), patch.object(system, "starts", return_value=False), \
+                patch.object(system.terminal, "owner", return_value=8), patch.object(system.u, "IsWindow", return_value=True), \
+                patch.object(system.native.u, "IsWindow", return_value=True), patch.object(system.native, "kind", return_value="Frame"), \
+                patch.object(pilot, "time", ledger_test.Fast()), patch.object(system.native, "passing", side_effect=lambda h, title: h == 61):
+            p.run("Read the entries in the deposits sheet and tell me which ones are large", None, pilot.LOCAL_TURNS, self.desk, ())
+        self.assertEqual(raised, [actual])
+        self.assertIn("Region", p.brain.prompts[1])
+        self.assertNotIn("No window is open in front", p.brain.prompts[1])
+
+    def test_a_handle_that_died_while_coming_forward_is_not_kept(self):
+        import system
+        s = system.System.__new__(system.System)
+        s.host = ledger_test.Fake(desktop=ledger_test.Fake(front=10), hands=ledger_test.Fake(call=lambda *a, **k: dict(ok=True)))
+        with patch.object(system.terminal, "owner", return_value=8), patch.object(system.u, "IsWindow", side_effect=[True, False]):
+            s.front(21)
+        self.assertNotEqual(s.host.desktop.front, 21)
+
     def test_a_program_that_is_slow_to_come_up(self):
         """An office took half a minute after an update. The brain looked twice, saw nothing, and the job was over."""
         sheet, clock = Form(title="deposits.ods - Calc", fields=FIELDS, button="Save"), ledger_test.Fast()
@@ -193,7 +252,7 @@ class Slow(ledger_test.Lab):
         said = []
         with patch.object(pilot, "time", clock):
             told = p.arrives(ledger_test.Fake(windows=lambda *a: [dict(window_id=1, title="x"), dict(window_id=2, title="Recover documents?")]), lambda: False, said.append)
-        self.assertIn("has not come up in 75 seconds", told)
+        self.assertIn("has not come up in 30 seconds", told)
         self.assertIn("Recover documents?", told)
         self.assertEqual(said, ["Waiting for plan.ods"])
 
