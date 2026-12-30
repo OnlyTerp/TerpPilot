@@ -866,6 +866,11 @@ blank = "празно място"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живият глас от твоя план засега е изчерпан, затова този разговор използва собствения глас на компютъра."
 
 [bg.cards]
+"Send to {}, privately, in {}" = "Изпращане до {}, лично, в {}"
+"Send to the group {} in {}" = "Изпращане до групата {} в {}"
+"Post in {}, for everybody there, in {}" = "Публикуване в {}, за всички там, в {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Отговор в нишката под съобщението от {} в {}, в {}"
+"Reply to {}'s message in {}, in {}" = "Отговор на съобщението от {} в {}, в {}"
 "Ask {} to write a new project" = "Поръчване на {} да напише нов проект"
 "Fetch what tells voices apart" = "Изтегляне на това, което различава гласовете"
 "Delete the notes of the call on {}" = "Изтриване на бележките от разговора на {}"

@@ -696,6 +696,11 @@ blank = "空欄"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "プランのライブ音声を今は使い切ったので、この通話ではこのPC自身の声を使います。"
 
 [ja.cards]
+"Send to {}, privately, in {}" = "{} に個別に送信します、アプリは {}"
+"Send to the group {} in {}" = "グループ「{}」に送信します、アプリは {}"
+"Post in {}, for everybody there, in {}" = "{} の全員に向けて投稿します、アプリは {}"
+"Reply in the thread under {}'s message in {}, in {}" = "{} のメッセージのスレッドに返信します、場所は {}、アプリは {}"
+"Reply to {}'s message in {}, in {}" = "{} のメッセージに返信します、場所は {}、アプリは {}"
 "Ask {} to write a new project" = "{} に新しいプロジェクトを書くよう頼みます"
 "Fetch what tells voices apart" = "声を聞き分けるためのファイルを取得します"
 "Delete the notes of the call on {}" = "{} の通話メモを削除します"

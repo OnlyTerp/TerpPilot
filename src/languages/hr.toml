@@ -731,6 +731,11 @@ blank = "praznina"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živi glas tvog plana zasad je potrošen, pa ovaj razgovor koristi vlastiti glas ovog računala."
 
 [hr.cards]
+"Send to {}, privately, in {}" = "Poslati privatno, prima {}, u aplikaciji {}"
+"Send to the group {} in {}" = "Poslati grupi {} u aplikaciji {}"
+"Post in {}, for everybody there, in {}" = "Objaviti u {}, za sve ondje, u aplikaciji {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Odgovoriti u niti ispod poruke koju je napisao korisnik {} u {}, u aplikaciji {}"
+"Reply to {}'s message in {}, in {}" = "Odgovoriti na poruku korisnika {} u {}, u aplikaciji {}"
 "Ask {} to write a new project" = "Zatražiti novi projekt, piše ga {}"
 "Fetch what tells voices apart" = "Preuzeti ono što razlikuje glasove"
 "Delete the notes of the call on {}" = "Izbrisati bilješke s poziva: {}"

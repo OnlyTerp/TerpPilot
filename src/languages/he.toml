@@ -813,6 +813,11 @@ blank = "חסר"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "הקול החי בתוכנית שלך נגמר בינתיים, ולכן השיחה הזאת משתמשת בקול של המחשב עצמו."
 
 [he.cards]
+"Send to {}, privately, in {}" = "לשלוח אל {}, באופן פרטי, ב-{}"
+"Send to the group {} in {}" = "לשלוח לקבוצה {} ב-{}"
+"Post in {}, for everybody there, in {}" = "לפרסם ב-{}, לכולם שם, ב-{}"
+"Reply in the thread under {}'s message in {}, in {}" = "להשיב בשרשור מתחת להודעה של {} ב-{}, ב-{}"
+"Reply to {}'s message in {}, in {}" = "להשיב להודעה של {} ב-{}, ב-{}"
 "Ask {} to write a new project" = "לבקש מ-{} לכתוב פרויקט חדש"
 "Fetch what tells voices apart" = "להוריד את מה שמבדיל בין קולות"
 "Delete the notes of the call on {}" = "למחוק את ההערות מהשיחה של {}"

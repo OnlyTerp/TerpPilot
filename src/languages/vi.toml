@@ -667,6 +667,11 @@ blank = "chỗ trống"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Giọng trực tiếp trong gói của bạn tạm thời đã hết, nên cuộc gọi này dùng giọng của chính máy tính này."
 
 [vi.cards]
+"Send to {}, privately, in {}" = "Gửi cho {}, riêng tư, trong {}"
+"Send to the group {} in {}" = "Gửi đến nhóm {} trong {}"
+"Post in {}, for everybody there, in {}" = "Đăng trong {}, cho mọi người ở đó, trong {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Trả lời trong luồng dưới tin nhắn của {} ở {}, trong {}"
+"Reply to {}'s message in {}, in {}" = "Trả lời tin nhắn của {} ở {}, trong {}"
 "Ask {} to write a new project" = "Nhờ {} viết một dự án mới"
 "Fetch what tells voices apart" = "Tải tệp giúp phân biệt giọng nói"
 "Delete the notes of the call on {}" = "Xóa ghi chú của cuộc gọi ngày {}"

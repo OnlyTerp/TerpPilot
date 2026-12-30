@@ -653,6 +653,11 @@ blank = "lucka"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Din plans liveröst är slut för tillfället, så det här samtalet använder datorns egen röst."
 
 [sv.cards]
+"Send to {}, privately, in {}" = "Skicka till {}, privat, i {}"
+"Send to the group {} in {}" = "Skicka till gruppen {} i {}"
+"Post in {}, for everybody there, in {}" = "Posta i {}, för alla där, i {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Svara i tråden under meddelandet från {} i {}, i {}"
+"Reply to {}'s message in {}, in {}" = "Svara på meddelandet från {} i {}, i {}"
 "Ask {} to write a new project" = "Be {} skriva ett nytt projekt"
 "Fetch what tells voices apart" = "Hämta det som skiljer röster åt"
 "Delete the notes of the call on {}" = "Radera anteckningarna från samtalet {}"

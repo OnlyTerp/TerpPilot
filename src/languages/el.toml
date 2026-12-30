@@ -709,6 +709,11 @@ blank = "κενό"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Η ζωντανή φωνή του πλάνου σου εξαντλήθηκε προς το παρόν, γι' αυτό η κλήση χρησιμοποιεί τη φωνή του ίδιου του υπολογιστή."
 
 [el.cards]
+"Send to {}, privately, in {}" = "Αποστολή ιδιωτικά: {}, στο {}"
+"Send to the group {} in {}" = "Αποστολή στην ομάδα {} στο {}"
+"Post in {}, for everybody there, in {}" = "Δημοσίευση στο {}, για όλους εκεί, στο {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Απάντηση στο νήμα κάτω από το μήνυμα: {}, στο {}, στο {}"
+"Reply to {}'s message in {}, in {}" = "Απάντηση στο μήνυμα: {}, στο {}, στο {}"
 "Ask {} to write a new project" = "Ανάθεση στο {} να γράψει ένα νέο έργο"
 "Fetch what tells voices apart" = "Λήψη αυτού που ξεχωρίζει τις φωνές"
 "Delete the notes of the call on {}" = "Διαγραφή των σημειώσεων της κλήσης: {}"

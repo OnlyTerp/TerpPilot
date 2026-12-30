@@ -850,6 +850,11 @@ blank = "пропуск"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живий голос твого тарифу поки вичерпано, тому ця розмова йде власним голосом цього комп'ютера."
 
 [uk.cards]
+"Send to {}, privately, in {}" = "Надіслати особисто: {}, у {}"
+"Send to the group {} in {}" = "Надіслати групі {} у {}"
+"Post in {}, for everybody there, in {}" = "Опублікувати в {}, для всіх там, у {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Відповісти в гілці під повідомленням від {} у {}, у {}"
+"Reply to {}'s message in {}, in {}" = "Відповісти на повідомлення від {} у {}, у {}"
 "Ask {} to write a new project" = "Доручити {} написати новий проєкт"
 "Fetch what tells voices apart" = "Завантажити те, що розрізняє голоси"
 "Delete the notes of the call on {}" = "Видалити нотатки про дзвінок: {}"

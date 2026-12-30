@@ -718,6 +718,11 @@ blank = "boşluk"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Planının canlı sesi şimdilik bitti, bu yüzden bu görüşme bilgisayarın kendi sesini kullanıyor."
 
 [tr.cards]
+"Send to {}, privately, in {}" = "Özel olarak göndermek, alıcı: {}, uygulama: {}"
+"Send to the group {} in {}" = "Gruba göndermek: {}, uygulama: {}"
+"Post in {}, for everybody there, in {}" = "Oradaki herkese yayımlamak: {}, uygulama: {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Mesajın altındaki dizide yanıtlamak, yazan: {}, yer: {}, uygulama: {}"
+"Reply to {}'s message in {}, in {}" = "Mesajı yanıtlamak, yazan: {}, yer: {}, uygulama: {}"
 "Ask {} to write a new project" = "Yeni bir proje yazdırmak, yazacak olan: {}"
 "Fetch what tells voices apart" = "Sesleri ayırt eden dosyayı indirmek"
 "Delete the notes of the call on {}" = "Görüşme notlarını silmek: {}"

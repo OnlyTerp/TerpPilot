@@ -677,6 +677,11 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Send to {}, privately, in {}" = "Lähettäisin yksityisesti, vastaanottajana {}, ohjelmassa {}"
+"Send to the group {} in {}" = "Lähettäisin ryhmälle {}, ohjelmassa {}"
+"Post in {}, for everybody there, in {}" = "Julkaisisin kaikille kanavalla {}, ohjelmassa {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Vastaisin viestiketjuun, jonka viestin kirjoitti {}, paikassa {}, ohjelmassa {}"
+"Reply to {}'s message in {}, in {}" = "Vastaisin viestiin, jonka kirjoitti {}, paikassa {}, ohjelmassa {}"
 "Ask {} to write a new project" = "Pyytäisin kirjoittamaan uuden projektin, tekijänä {}"
 "Fetch what tells voices apart" = "Hakisin tiedoston, joka erottaa äänet toisistaan"
 "Delete the notes of the call on {}" = "Poistaisin puhelun muistiinpanot: {}"

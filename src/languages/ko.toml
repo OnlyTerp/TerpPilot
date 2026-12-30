@@ -696,6 +696,11 @@ blank = "빈칸"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "요금제의 실시간 음성을 지금은 다 써서, 이번 통화는 이 PC의 목소리를 씁니다."
 
 [ko.cards]
+"Send to {}, privately, in {}" = "{}에게 비공개로 보내기, 앱: {}"
+"Send to the group {} in {}" = "{} 그룹에 보내기, 앱: {}"
+"Post in {}, for everybody there, in {}" = "{}에 모두가 보게 올리기, 앱: {}"
+"Reply in the thread under {}'s message in {}, in {}" = "{}의 메시지 스레드에 답장하기, 위치: {}, 앱: {}"
+"Reply to {}'s message in {}, in {}" = "{}의 메시지에 답장하기, 위치: {}, 앱: {}"
 "Ask {} to write a new project" = "{}에게 새 프로젝트 작성 맡기기"
 "Fetch what tells voices apart" = "목소리를 구분하는 파일 받기"
 "Delete the notes of the call on {}" = "{} 통화 메모 삭제하기"

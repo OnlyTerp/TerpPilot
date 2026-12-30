@@ -660,6 +660,11 @@ blank = "tomt felt"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Dit abonnements livestemme er brugt op for nu, så dette opkald bruger pc'ens egen stemme."
 
 [da.cards]
+"Send to {}, privately, in {}" = "Sende til {}, privat, i {}"
+"Send to the group {} in {}" = "Sende til gruppen {} i {}"
+"Post in {}, for everybody there, in {}" = "Skrive i {}, til alle der, i {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Svare i tråden under beskeden fra {} i {}, i {}"
+"Reply to {}'s message in {}, in {}" = "Svare på beskeden fra {} i {}, i {}"
 "Ask {} to write a new project" = "Bede {} om at skrive et nyt projekt"
 "Fetch what tells voices apart" = "Hente det, der skelner stemmer fra hinanden"
 "Delete the notes of the call on {}" = "Slette noterne fra opkaldet den {}"

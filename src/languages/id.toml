@@ -672,6 +672,11 @@ blank = "titik-titik"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Suara langsung paketmu habis untuk sementara, jadi panggilan ini memakai suara PC ini sendiri."
 
 [id.cards]
+"Send to {}, privately, in {}" = "Kirim ke {}, secara pribadi, di {}"
+"Send to the group {} in {}" = "Kirim ke grup {} di {}"
+"Post in {}, for everybody there, in {}" = "Posting di {}, untuk semua orang di sana, di {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Balas di utas di bawah pesan {} di {}, di {}"
+"Reply to {}'s message in {}, in {}" = "Balas pesan {} di {}, di {}"
 "Ask {} to write a new project" = "Minta {} menulis proyek baru"
 "Fetch what tells voices apart" = "Ambil berkas yang membedakan suara"
 "Delete the notes of the call on {}" = "Hapus catatan panggilan pada {}"

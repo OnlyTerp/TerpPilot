@@ -661,6 +661,11 @@ blank = "buit"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "La veu en directe del teu pla s'ha esgotat de moment, així que aquesta trucada fa servir la veu pròpia d'aquest ordinador."
 
 [ca.cards]
+"Send to {}, privately, in {}" = "Enviar a {}, en privat, a {}"
+"Send to the group {} in {}" = "Enviar al grup {} a {}"
+"Post in {}, for everybody there, in {}" = "Publicar a {}, per a tothom d'allà, a {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Respondre al fil del missatge de {} a {}, a {}"
+"Reply to {}'s message in {}, in {}" = "Respondre al missatge de {} a {}, a {}"
 "Ask {} to write a new project" = "Demanar a {} que escrigui un projecte nou"
 "Fetch what tells voices apart" = "Baixar el que distingeix les veus"
 "Delete the notes of the call on {}" = "Esborrar les notes de la trucada del {}"

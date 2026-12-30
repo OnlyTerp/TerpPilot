@@ -678,6 +678,11 @@ blank = "mezera"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvého tarifu je zatím vyčerpaný, takže tento hovor používá vlastní hlas tohoto počítače."
 
 [cs.cards]
+"Send to {}, privately, in {}" = "Odeslat soukromě, komu: {}, v {}"
+"Send to the group {} in {}" = "Odeslat skupině {} v {}"
+"Post in {}, for everybody there, in {}" = "Zveřejnit v {}, pro všechny tam, v {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Odpovědět ve vlákně pod zprávou od {} v {}, v {}"
+"Reply to {}'s message in {}, in {}" = "Odpovědět na zprávu od {} v {}, v {}"
 "Ask {} to write a new project" = "Požádat {} o napsání nového projektu"
 "Fetch what tells voices apart" = "Stáhnout to, co rozlišuje hlasy"
 "Delete the notes of the call on {}" = "Smazat poznámky z hovoru: {}"

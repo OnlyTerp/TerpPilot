@@ -689,6 +689,11 @@ blank = "空格"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "你套餐的实时语音暂时用完了，所以这次通话用这台电脑自己的声音。"
 
 [zh.cards]
+"Send to {}, privately, in {}" = "私下发送给 {}，应用：{}"
+"Send to the group {} in {}" = "发送到群组 {}，应用：{}"
+"Post in {}, for everybody there, in {}" = "发布到 {}，对那里的所有人，应用：{}"
+"Reply in the thread under {}'s message in {}, in {}" = "在 {} 的消息下的讨论串中回复，位置：{}，应用：{}"
+"Reply to {}'s message in {}, in {}" = "回复 {} 的消息，位置：{}，应用：{}"
 "Ask {} to write a new project" = "让 {} 编写一个新项目"
 "Fetch what tells voices apart" = "下载用来区分声音的文件"
 "Delete the notes of the call on {}" = "删除 {} 的通话笔记"

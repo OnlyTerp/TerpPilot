@@ -1158,6 +1158,11 @@ every = ["los {d}", "cada {d}", "todos los {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cosas van con retraso: {}. ¿Lo hago?"
 
 [es.cards]          # what it asks a yes for, said with the question at the end and shown on the bar
+"Send to {}, privately, in {}" = "Enviar a {}, en privado, en {}"
+"Send to the group {} in {}" = "Enviar al grupo {} en {}"
+"Post in {}, for everybody there, in {}" = "Publicar en {}, para todos los que están ahí, en {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Responder en el hilo del mensaje de {} en {}, en {}"
+"Reply to {}'s message in {}, in {}" = "Responder al mensaje de {} en {}, en {}"
 "Ask {} to write a new project" = "Pedir a {} que escriba un proyecto nuevo"
 "Fetch what tells voices apart" = "Descargar lo que distingue las voces"
 "Delete the notes of the call on {}" = "Borrar las notas de la llamada del {}"
@@ -2179,6 +2184,11 @@ every = ["jeden {d}", "{d}s"]
 "{} things are late: {}. Should I do that now?" = "{} Dinge sind überfällig: {}. Soll ich das tun?"
 
 [de.cards]
+"Send to {}, privately, in {}" = "An {} senden, privat, in {}"
+"Send to the group {} in {}" = "An die Gruppe {} in {} senden"
+"Post in {}, for everybody there, in {}" = "In {} posten, für alle dort, in {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Im Thread unter der Nachricht von {} in {} antworten, in {}"
+"Reply to {}'s message in {}, in {}" = "Auf die Nachricht von {} in {} antworten, in {}"
 "Ask {} to write a new project" = "{} ein neues Projekt schreiben lassen"
 "Fetch what tells voices apart" = "Laden, was Stimmen unterscheidet"
 "Delete the notes of the call on {}" = "Die Notizen des Anrufs vom {} löschen"
@@ -3200,6 +3210,11 @@ every = ["le {d}", "tous les {d}s", "chaque {d}"]
 "{} things are late: {}. Should I do that now?" = "{} choses sont en retard : {}. Je le fais ?"
 
 [fr.cards]
+"Send to {}, privately, in {}" = "Envoyer à {}, en privé, dans {}"
+"Send to the group {} in {}" = "Envoyer au groupe {} dans {}"
+"Post in {}, for everybody there, in {}" = "Publier dans {}, pour tout le monde là-bas, dans {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Répondre dans le fil sous le message de {} dans {}, dans {}"
+"Reply to {}'s message in {}, in {}" = "Répondre au message de {} dans {}, dans {}"
 "Ask {} to write a new project" = "Demander à {} d'écrire un nouveau projet"
 "Fetch what tells voices apart" = "Télécharger ce qui distingue les voix"
 "Delete the notes of the call on {}" = "Supprimer les notes de l'appel du {}"
@@ -4222,6 +4237,11 @@ every = ["toda {d}", "todas as {d}s", "todo {d}", "todos os {d}s"]
 "{} things are late: {}. Should I do that now?" = "{} coisas estão atrasadas: {}. Posso fazer?"
 
 [pt.cards]
+"Send to {}, privately, in {}" = "Enviar para {}, em particular, no {}"
+"Send to the group {} in {}" = "Enviar para o grupo {} no {}"
+"Post in {}, for everybody there, in {}" = "Publicar em {}, para todos ali, no {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Responder na conversa da mensagem de {} em {}, no {}"
+"Reply to {}'s message in {}, in {}" = "Responder à mensagem de {} em {}, no {}"
 "Ask {} to write a new project" = "Pedir ao {} que escreva um projeto novo"
 "Fetch what tells voices apart" = "Baixar o que diferencia as vozes"
 "Delete the notes of the call on {}" = "Apagar as notas da chamada de {}"
@@ -5241,6 +5261,11 @@ every = ["ogni {d}", "tutti i {d}"]
 "{} things are late: {}. Should I do that now?" = "{} cose sono in ritardo: {}. Lo faccio?"
 
 [it.cards]
+"Send to {}, privately, in {}" = "Inviare a {}, in privato, su {}"
+"Send to the group {} in {}" = "Inviare al gruppo {} su {}"
+"Post in {}, for everybody there, in {}" = "Pubblicare in {}, per tutti lì, su {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Rispondere nel thread sotto il messaggio di {} in {}, su {}"
+"Reply to {}'s message in {}, in {}" = "Rispondere al messaggio di {} in {}, su {}"
 "Ask {} to write a new project" = "Chiedere a {} di scrivere un nuovo progetto"
 "Fetch what tells voices apart" = "Scaricare ciò che distingue le voci"
 "Delete the notes of the call on {}" = "Eliminare le note della chiamata del {}"

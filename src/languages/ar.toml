@@ -780,6 +780,11 @@ blank = "فراغ"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "نفد الصوت المباشر في خطتك حاليا، لذلك تستخدم هذه المكالمة صوت هذا الكمبيوتر نفسه."
 
 [ar.cards]
+"Send to {}, privately, in {}" = "الإرسال إلى {} بشكل خاص في {}"
+"Send to the group {} in {}" = "الإرسال إلى المجموعة {} في {}"
+"Post in {}, for everybody there, in {}" = "النشر في {} للجميع هناك في {}"
+"Reply in the thread under {}'s message in {}, in {}" = "الرد في سلسلة رسالة {} في {}، في {}"
+"Reply to {}'s message in {}, in {}" = "الرد على رسالة {} في {}، في {}"
 "Ask {} to write a new project" = "الطلب من {} كتابة مشروع جديد"
 "Fetch what tells voices apart" = "تنزيل ما يميّز الأصوات بعضها عن بعض"
 "Delete the notes of the call on {}" = "حذف ملاحظات المكالمة بتاريخ {}"

@@ -655,6 +655,11 @@ blank = "leeg vak"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "De live stem van je abonnement is voorlopig op, dus dit gesprek gebruikt de eigen stem van deze pc."
 
 [nl.cards]
+"Send to {}, privately, in {}" = "Naar {} sturen, privé, in {}"
+"Send to the group {} in {}" = "Naar de groep {} sturen in {}"
+"Post in {}, for everybody there, in {}" = "In {} plaatsen, voor iedereen daar, in {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Antwoorden in de thread onder het bericht van {} in {}, in {}"
+"Reply to {}'s message in {}, in {}" = "Antwoorden op het bericht van {} in {}, in {}"
 "Ask {} to write a new project" = "{} een nieuw project laten schrijven"
 "Fetch what tells voices apart" = "Ophalen wat stemmen uit elkaar houdt"
 "Delete the notes of the call on {}" = "De notities van het gesprek op {} verwijderen"

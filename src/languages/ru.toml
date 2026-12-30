@@ -837,6 +837,11 @@ blank = "пропуск"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живой голос твоего тарифа пока израсходован, поэтому этот разговор идёт собственным голосом этого компьютера."
 
 [ru.cards]
+"Send to {}, privately, in {}" = "Отправить лично: {}, в {}"
+"Send to the group {} in {}" = "Отправить группе {} в {}"
+"Post in {}, for everybody there, in {}" = "Опубликовать в {}, для всех там, в {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Ответить в ветке под сообщением от {} в {}, в {}"
+"Reply to {}'s message in {}, in {}" = "Ответить на сообщение от {} в {}, в {}"
 "Ask {} to write a new project" = "Поручить {} написать новый проект"
 "Fetch what tells voices apart" = "Скачать то, что различает голоса"
 "Delete the notes of the call on {}" = "Удалить заметки о звонке: {}"

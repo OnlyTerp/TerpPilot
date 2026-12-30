@@ -695,6 +695,11 @@ blank = "medzera"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvojho plánu je zatiaľ vyčerpaný, takže tento hovor používa vlastný hlas tohto počítača."
 
 [sk.cards]
+"Send to {}, privately, in {}" = "Odoslať súkromne, komu: {}, v {}"
+"Send to the group {} in {}" = "Odoslať skupine {} v {}"
+"Post in {}, for everybody there, in {}" = "Zverejniť v {}, pre všetkých tam, v {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Odpovedať vo vlákne pod správou od {} v {}, v {}"
+"Reply to {}'s message in {}, in {}" = "Odpovedať na správu od {} v {}, v {}"
 "Ask {} to write a new project" = "Požiadať {} o napísanie nového projektu"
 "Fetch what tells voices apart" = "Stiahnuť to, čo rozlišuje hlasy"
 "Delete the notes of the call on {}" = "Vymazať poznámky z hovoru: {}"

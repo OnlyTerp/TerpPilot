@@ -742,6 +742,11 @@ blank = "खाली जगह"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "आपके प्लान की लाइव आवाज़ फिलहाल खत्म हो गई है, इसलिए इस कॉल में इसी PC की अपनी आवाज़ है।"
 
 [hi.cards]
+"Send to {}, privately, in {}" = "{} को निजी तौर पर भेजना, {} में"
+"Send to the group {} in {}" = "समूह {} को {} में भेजना"
+"Post in {}, for everybody there, in {}" = "{} में वहाँ सबके लिए पोस्ट करना, {} में"
+"Reply in the thread under {}'s message in {}, in {}" = "{} के संदेश के थ्रेड में जवाब देना, {} में, ऐप {}"
+"Reply to {}'s message in {}, in {}" = "{} के संदेश का जवाब देना, {} में, ऐप {}"
 "Ask {} to write a new project" = "{} से नया प्रोजेक्ट लिखवाना"
 "Fetch what tells voices apart" = "आवाज़ों को अलग पहचानने वाली फ़ाइल लाना"
 "Delete the notes of the call on {}" = "{} की कॉल के नोट्स मिटाना"

@@ -660,6 +660,11 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Send to {}, privately, in {}" = "Sende til {}, privat, i {}"
+"Send to the group {} in {}" = "Sende til gruppen {} i {}"
+"Post in {}, for everybody there, in {}" = "Legge ut i {}, for alle der, i {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Svare i tråden under meldingen fra {} i {}, i {}"
+"Reply to {}'s message in {}, in {}" = "Svare på meldingen fra {} i {}, i {}"
 "Ask {} to write a new project" = "Be {} om å skrive et nytt prosjekt"
 "Fetch what tells voices apart" = "Hente det som skiller stemmer fra hverandre"
 "Delete the notes of the call on {}" = "Slette notatene fra samtalen {}"

@@ -888,6 +888,11 @@ blank = "luka"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Głos na żywo z twojego planu na razie się wyczerpał, więc ta rozmowa używa własnego głosu tego komputera."
 
 [pl.cards]
+"Send to {}, privately, in {}" = "Wysłać prywatnie do: {}, w {}"
+"Send to the group {} in {}" = "Wysłać do grupy {} w {}"
+"Post in {}, for everybody there, in {}" = "Opublikować w {}, dla wszystkich tam, w {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Odpowiedzieć w wątku pod wiadomością od: {}, w {}, w {}"
+"Reply to {}'s message in {}, in {}" = "Odpowiedzieć na wiadomość od: {}, w {}, w {}"
 "Ask {} to write a new project" = "Zlecić napisanie nowego projektu, wykona: {}"
 "Fetch what tells voices apart" = "Pobrać to, co rozróżnia głosy"
 "Delete the notes of the call on {}" = "Usunąć notatki z rozmowy: {}"

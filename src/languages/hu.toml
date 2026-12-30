@@ -732,6 +732,11 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Send to {}, privately, in {}" = "Küldés privátban neki: {}, itt: {}"
+"Send to the group {} in {}" = "Küldés ennek a csoportnak: {}, itt: {}"
+"Post in {}, for everybody there, in {}" = "Közzététel itt: {}, mindenkinek, ebben: {}"
+"Reply in the thread under {}'s message in {}, in {}" = "Válasz a szálban, az üzenet írója: {}, helye: {}, itt: {}"
+"Reply to {}'s message in {}, in {}" = "Válasz az üzenetre, írója: {}, helye: {}, itt: {}"
 "Ask {} to write a new project" = "Új projekt íratása ezzel: {}"
 "Fetch what tells voices apart" = "A hangokat megkülönböztető fájl letöltése"
 "Delete the notes of the call on {}" = "A hívás jegyzeteinek törlése: {}"
