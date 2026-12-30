@@ -669,7 +669,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         marker = self.offered(e)
         if marker.exists():
             raise pc.Unmatched("use the editor without installing my helper")
-        yes = self.host.approve(f"Put my small helper into the project {name} and start Godot again", "It adds the folder addons/terppilot, to edit nodes and Inspector values until you say “take your helper out”")
+        yes = self.host.approve(f"Put my small helper into the project {name} and start Godot again", "It adds the folder addons/terppilot and switches it on")
         if self.halt or not yes and getattr(getattr(self.host, "s", None), "unanswered", False):
             raise Declined("I left the project as it is")
         pc.keep(marker, "")                     # an offer was answered, never permission for a later install
