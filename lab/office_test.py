@@ -320,6 +320,12 @@ def points_(d):
     check("behind another point, but he said the end: it goes to the end", lambda: d.doc(add="Trim the trees", after="Cut the hedge") and own()); d.undo()
     check("at the end of the text, but he said the list: it goes to the end of the list", lambda: d.doc(add="Trim the trees", at="end", **{"as": "bullet"}) and own()); d.undo()
     check("the last point made longer is no new point", lambda: refuses(lambda: d.doc(change="Plant six roses", to="Plant six roses, trim the trees"), says="only make the point longer") is True and words() == first or d.app(now))
+    for goal, step, ends in (("add a title to the list", dict(change="Cut the hedge", to="Our work\nCut the hedge"), ["Our work", "Cut the hedge"]), ("add prices to the list", dict(change="Plant six roses", to="Plant six roses, 90 euros"), ["Plant six roses, 90 euros"]),
+                              ("add a thank you under the list", dict(add="Thank you", after="Plant six roses"), ["Plant six roses", "Thank you"]), ("add a due date to the task mow the lawn", dict(change="Mow the lawn", to="Mow the lawn by May"), ["Mow the lawn by May"])):
+        past.goal = goal; check(f"{goal!r}: is done", lambda: d.doc(**step) and all(x in words() for x in ends) or (d.o.last, d.app(now)))
+        if "under" in goal: check("  and it is no point of the list", lambda: not d.app(now)[5][1] and words()[5] == "Thank you" or d.app(now))
+        if "title" in goal: check("  and the title is no point of the list", lambda: not d.app(now)[2][1] and bool(lists()[3]) or d.app(now))
+        d.undo()
     past.goal = "add a point under cut the hedge"
     check("behind the first point, when he said so", lambda: d.doc(add="Sweep", after="Cut the hedge") and words()[2:5] == ["Cut the hedge", "Sweep", "Mow the lawn"] and len(set(lists()[2:6])) == 1 or d.app(now)); d.undo()
     past.goal = "write that we come on Monday, after the list"

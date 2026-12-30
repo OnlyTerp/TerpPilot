@@ -3670,8 +3670,6 @@ class TerpPilot:
             line = term.before if (term := getattr(window, "term", None)) else ""
             term = term or native.kind(window.at["window_id"]) == terminal.MINTTY
             box = next((r for r in window.rows.values() if r.get("focused") and r["role"] in ("Edit", "Document")), None) if not term else None
-            if box and self.listy(window, box) and any(map(points.sign, points.lines(box.get("value")))) and not any(map(points.sign, points.lines(step["text"]))):
-                raise Stop('nothing was typed: those words would be no point of the list in that box. Use set on it with "add":true, or type a new line that begins with the mark of the list')
             if terminal_check:
                 terminal_check()
                 self.check()
@@ -4219,7 +4217,7 @@ class TerpPilot:
         page = hasattr(window, "tap")
         had, value = str((window.all_of(row) if page else row.get("value")) or ""), str(step["value"])
         if page and window.drawn(row):
-            if not step.get("add"):
+            if not step.get("add") and points.sure(self.goal) and [points.bare(x).strip() for x in points.lines(value)][:-1] == [points.bare(x).strip() for x in points.lines(had)]:
                 raise Stop("nothing was changed: that text has a list which its editor draws, and the whole text set anew would lose it. Click on the last point of the list, press end, press enter, and then type only the new words")
             return step                             # what that editor makes of it is seen in on_page
         try:
