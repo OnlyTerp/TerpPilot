@@ -236,6 +236,8 @@ class Roblox:
 
     def quick(self, text, window):
         if studio(window) and (data := request(text)):
+            if data["act"] == "build" and (order := getattr(self.host, "order", "")) and not studiobuild.request(reflex.smooth(order)):
+                return None                     # "build an obby and put a dragon on it": half of it is no build
             return Spoken(do="roblox", act=data["act"], more=True)
 
     def around(self):

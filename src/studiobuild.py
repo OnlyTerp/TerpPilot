@@ -27,6 +27,26 @@ KINDS = {
 COLORS = ('red', 'yellow', 'green', 'blue', 'orange', 'purple', 'pink', 'white', 'black', 'gold')
 ORDINAL = ('first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth')
 NUM = r'\d{1,4}|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty five|sixty|ninety'
+# All that a build can be asked for. One more word, "and a spinning saw", is a wish that the parts below do not cover, and then none of it is built here: the brain gets the whole request.
+SMALL = set('a an the of with and for to in on it its that which this my me some then by please new empty simple small little basic quick working where each every is has'.split())
+KNOWS = {
+    'obby': rf"(?:{NUM}) (?:increasing |harder )?(?:jumps?|gaps?|(?:moving )?platforms?)|(?:jumps?|gaps?) (?:get|gets|getting|growing)?|(?:get|gets|getting|increasingly|progressively|growing) (?:harder|longer|bigger|wider)|increasing|harder|"
+            r"(?:halfway |half way |midway )?checkpoint(?: (?:in the middle|halfway|half way|midway)(?: through)?)?|(?:over |under(?:neath)? |below )?(?:it )?(?:a |the )?(?:red )?(?:kill (?:brick|floor)|lava(?: floor)?)(?: (?:under(?:neath)?|below)(?: it)?)?|"
+            r"play ?test|play|test|prove|(?:can|could) be (?:finished|beaten|completed)|you can (?:finish|beat|complete)|finish|beat|yourself",
+    'door': rf"button|switch|pressure plate|opens?(?: up)?|when (?:you|i|someone|somebody|a player|the player) (?:steps?|press(?:es)?|touch(?:es)?|push(?:es)?|stands?)|(?:{NUM}) (?:seconds?|secs?)|next|beside|floor",
+    'coin': rf"pick ?up|counter|collect(?:s|ible)?|(?:i|you|players?) can|spinning|worth (?:{NUM})(?: (?:points?|coins?))?|(?:{NUM}) points?|counts?|giv(?:es?|ing)",
+    'timer': rf"timer|clock|countdown|counts? down|repeating|repeats|round|(?:{NUM}) (?:seconds?|secs?)",
+    'shop': rf"pretend|fake|play|costs?|price|priced at|(?:{NUM}) (?:(?:play|pretend|fake) )?coins?|glow",
+    'npc': rf"path|walk(?:s|ing)?|patrol(?:s|ling|ing)?|waypoints?|route|loop|around|along|follow(?:s|ing)?|at (?:{NUM}) studs?(?: (?:per|a) second)?|(?:{NUM}) studs?(?: (?:per|a) second)?",
+}
+
+
+def covered(kind, words):
+    """Is there nothing in his words that this build leaves out?"""
+    rest = re.sub(rf"\b(?:{KNOWS[kind]})\b", " ", re.sub(rf"\b(?:{KINDS[kind]})\b", " ", words, count=1))
+    return set(rest.split()) <= SMALL
+
+
 FIELDS = {'door': ('Seconds', 4, 60), 'coin': ('Worth', 1, 100), 'timer': ('Seconds', 30, 100),
           'shop': ('Price', 5, 100), 'npc': ('Speed', 5, 20)}
 TARGETS = {'button': 'door', 'door': 'door', 'coin': 'coin', 'timer': 'timer', 'clock': 'timer',
@@ -99,9 +119,15 @@ def request(text):
         amount = number(words, {'coin': 'points?|coins?', 'shop': 'coins?', 'npc': 'studs?'}.get(kind, 'seconds?|secs?'))
         if kind == 'coin' and (worth := re.search(rf'\bworth ({NUM})\b', words)):
             amount = reflex.number(worth[1])
+        if not covered(kind, words[build.end():]) or 'moving' in words and not moving or kind == 'coin' and (re.search(r'\bcoins\b', words) and not re.search(rf'worth (?:{NUM}) coins', words)):
+            return
         default = FIELDS[kind][1] if kind in FIELDS else 0
         plan = Plan(kind, count=5 if n is None else n, moving=moving or 0, lava='lava' in words,
                     amount=default if amount is None else amount, play=play and kind == 'obby')
+        try:
+            validate(plan)
+        except pc.Trouble:
+            return
         return dict(act='build', plan=plan)
     words = re.sub(r'^(?:(?:no|actually|please|wait|just) )+', '', words).removesuffix(' instead')
     if m := re.fullmatch(r'(?:make |change |turn )?(?:the )?last (one|two|three|[123]) (?:platforms? |jumps? )?(?:move|moving(?: platforms?)?)(?: and (?:make |turn )?(?:the )?(?:kill brick|floor) (?:into |to )?lava)?', words):

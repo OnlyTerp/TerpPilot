@@ -117,6 +117,15 @@ class Voice(unittest.TestCase):
                       "find a button door", "build an obby and publish it", "make a shop pad with Robux purchases"):
             self.assertIsNone(self.part.quick(words, self.window), words)
 
+    def test_a_wish_it_does_not_cover_is_not_half_built(self):
+        for words in ("Build an obby with a spinning saw", "Build an obby and put a dragon on it", "Build an obby with twelve jumps",
+                      "Build an obby with moving platforms", "Build an obby with two checkpoints", "Add three coins", "Build a door with a button that needs a key",
+                      "Make a round timer of two minutes", "Build a shop pad that sells swords", "Build an NPC that walks a path and sells potions"):
+            self.host.goal = self.host.order = words
+            self.assertFalse(self.part.whole(words, self.window), words)
+            for part in (words, words.partition(" and ")[0]):
+                self.assertIsNone(self.part.quick(part, self.window), words)
+
     def test_revised_plan_preserves_the_course_and_play_request(self):
         self.host.say = lambda _: None
         self.host.approve = lambda *args: self.approve(*args) or len(self.cards) == 1
