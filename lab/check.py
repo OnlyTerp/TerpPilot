@@ -133,6 +133,7 @@ TESTS.insert(2, "takeover_test.py"); STRICT.add("takeover")
 TESTS.append("sitesearch_test.py"); TESTS.append("sift_test.py")
 TESTS.insert(7, "inbox_test.py"); STRICT.add("inbox")
 TESTS.insert(8, "hearsay_test.py"); STRICT.add("hearsay"); ELSEWHERE["hearsay_real"] = "the speech model, two Windows voices and a hidden desktop"
+TESTS.insert(9, "callnotes_test.py"); STRICT.update(("callnotes", "minutes", "voiceprint")); ELSEWHERE["callnotes_real"] = "two virtual sound cables, the speech model and Chrome's own question what to share"
 TESTS.insert(12, "chores_test.py"); STRICT.add("chores")
 TESTS.insert(13, "paperwork_test.py"); STRICT.add("paperwork")
 TESTS.append("offline_test.py")

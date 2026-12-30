@@ -118,6 +118,31 @@ Lists, forms and copying between windows have been tried on practice pages, not 
 - **Clear out your mail.** Ask it to delete the mails of one sender, with Gmail or Outlook in front, in your browser. You see the list first, and they go to the trash of your mail. It takes the mails that its search shows, so there may be more.
 - **Put in your signature.** Ask it to sign a PDF form with a picture of your signature. Only a picture that you name, only in a PDF form with a place to sign, and only after your yes. It is a picture, not a digital signature. The original stays as it is.
 
+## Calls and meetings
+
+Zoom, Teams, Meet, Discord and Slack. No bot joins your call.
+
+**Notes.** Say "Take notes on this call." It begins only then, never by itself. The bar shows "Taking notes of this call" the whole time, and one click there ends it. It tells you once at the start of each call that the others should know: telling them is your part, and in some places it is the law.
+
+| Say | You get |
+|---|---|
+| "What did they just say?" "Sorry, I missed that." | the last sentences, with who said them |
+| "Who promised what?" "What do I have to do?" "What did Ben say he'd do?" "When's that due?" | what somebody really took on, with the day. A day that was changed later in the call counts, and "we should some day" does not |
+| "What did we decide?" "Any open questions?" "What did she say about the budget?" | decisions, questions nobody answered, or the words themselves |
+| "Recap the call." "What did I miss, I was away for five minutes?" | all of it, or only the last minutes |
+| "Put my tasks on my to-do list." "No, just the invoice thing." | your own tasks in your list, with the day |
+| "Draft the follow-up email." | a draft in Gmail or Outlook if one is open in your browser, else in your mail program. It is never sent, and To stays empty |
+| "Remind me of that before the next call." | ten minutes before the next entry in [your calendar](#long-pages-mail-and-papers), or, if it does not know your calendar, the moment your next call opens |
+| "That was Maya." "That was Maya, not Kate." | the right name for that voice, from the start of the notes |
+| "Off the record." "Back on the record." "Stop taking notes." "Delete the notes from that call." | it stops writing, goes on, ends, or deletes after your yes |
+
+- **Who is who.** It tells voices apart on your PC. For that it asks once whether it may fetch a file of 28 MB. Names come from the tiles of the call where the program shows them, from what people call each other, and from you. Where it is not sure it says "voice 2" and not a name.
+- **What stays on your PC.** Everything: the sound is turned into words here and then dropped, and the words lie in `data/addons-data/callnotes` as long as your call logs do. Finding tasks and decisions needs no AI model. Say "Write up the call with my model" for a fuller text: then the words of that call go to your AI model, and it tells you to whom. What comes back is checked against the call, and a name, a number or a day that nobody said is left out. With the ChatGPT voice, what is read out to you goes there, as always.
+- **Your own words** come from your microphone. What you say while you are muted in the call, or to TerpPilot, is left out, as far as the call shows its mute button.
+- **How good it is.** Eleven invented calls of three to four minutes with computer voices were played to it; the numbers are in `lab/callnotes_calls.json` and `lab/callnotes_test.py`. Nobody has used it in a real call yet. Rooms with several people at one microphone, strong accents and people talking over each other will be worse. The rules for tasks and decisions know English only. Read the draft before you send it.
+
+**In the call.** "Mute me." "Raise my hand." "Share this window." "Share my screen." "Stop sharing." They press the buttons of the call from whatever window you are in. Sharing asks first, with the name of the window that the others will see, and then chooses exactly that one. If it is not in the list, nothing is shared. This was tried with practice calls and with Chrome's own question what to share, not in the real Zoom, Teams, Meet or Discord.
+
 ## Dictation
 
 Hold **Ctrl+Alt+D**, speak, let go. Your words are typed where the cursor is. No call is needed, and your voice stays on this PC, unless you chose ears on another one. In a call, "type everything I say" does the same until you say "done". The live voice gets silence meanwhile. Only words in the same breath as that sentence go to OpenAI.
