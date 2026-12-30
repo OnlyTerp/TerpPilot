@@ -295,8 +295,31 @@ def folders(pilot, window):
     if not out:
         import skills
         ups = skills.projects([dict(app_name=app, window_id=at["window_id"], pid=at.get("pid"), title=native.title(at["window_id"]))])
+        if not ups:
+            ups = [up for at_ in [*stands(window), *names_paths(window, app)][:20] for up in skills.top(at_)]
         out = [next((p for p in ups if (p / ".git").exists()), ups[0])] if ups else []
     return [p for p in out if p.is_dir() and p not in (Path.home(), Path(p.anchor))]
+
+
+def stands(window):
+    """Where the shell in this terminal stands. Windows Terminal is not the parent of one that was started elsewhere."""
+    import psutil
+    for pid in (getattr(window, "lodger", None) or {}).get("pids") or ():
+        with contextlib.suppress(psutil.Error, OSError):
+            yield Path(psutil.Process(pid).cwd())
+
+
+def names_paths(window, app):
+    """An editor writes the whole path of an open file on it. The folder counts only if the title of the window names it as well."""
+    import skills
+    if app.casefold() not in skills.EDITORS:
+        return
+    title = native.title(window.at["window_id"]).casefold()
+    for r in list((getattr(window, "rows", None) or {}).values())[:400]:
+        if (m := re.search(r"[A-Za-z]:[\\/][^\u2022\n\"<>|*?]+", str(r.get("label") or ""))) and Path(m[0].strip()).is_file():
+            up = next((p for p in Path(m[0].strip()).parents if p.name and re.search(rf"(?<!\w){re.escape(p.name.casefold())}(?!\w)", title)), None)
+            if up:
+                yield up
 
 
 def spoken(text):
@@ -437,6 +460,7 @@ class Wish:
             git, gone = lines_new(folder.git, folder.commits())
             out.append(f"FILES of the folder {root.name}, compared with before the job" + ("" if folder.whole else " (it is big, so only a part was compared)") + ":\n" +
                        ("\n".join(said(c) for c in some[:40]) + (f"\nand {len(some) - 40} more" if len(some) > 40 else "") or "no file is different") +
+                       ("\nEverything else in this folder is as it was before the job." if folder.whole else "") +
                        (f"\nunchanged: {', '.join(sorted(rest)[:80])}" + (f" and {len(rest) - 80} more" if len(rest) > 80 else "") if rest else "") +
                        ("\nnew in git: " + "; ".join(git) if git else ""))
         seen = dict(pilot.looked or {})
@@ -458,7 +482,7 @@ class Wish:
             if program_now := program(pilot, window):
                 new, old = lines_new(self.programs.get(at) or [], program_now)
                 out.append(f"DOCUMENT in {json.dumps(str(window.title)[:100], ensure_ascii=False)}, read by the program itself. It may not be saved to its file yet.\n" + "\n".join(program_now)[:6000] +
-                           (("\nnew since the job began: " + " / ".join(new)[:1500]) if new and self.programs.get(at) else "") + (("\nno longer there: " + " / ".join(old)[:1000]) if old else ""))
+                           ("\nnew since the job began: " + (" / ".join(new)[:1500] or "nothing") + "\nno longer there: " + (" / ".join(old)[:1500] or "nothing") + "\nEverything else in it is as it was before the job." if self.programs.get(at) else ""))
                 continue
             lines = shows(window)
             new, old = lines_new(shows(was) if was is not None else [], lines)
@@ -489,9 +513,10 @@ class Wish:
                 f"WHAT IS THERE NOW\n{state}\n\nThe steps that were taken. 'done and read back' was seen by the program itself and counts as shown; 'tried' shows nothing, look above for what came of it: {json.dumps(did, ensure_ascii=False)}\n\n"
                 "Write short lines and nothing else. One line for every single thing that he wanted, also for each of several names and numbers, and for what had to stay as it is:\n"
                 "yes | what is so, in 3 to 7 words of his language, such as: the March invoice left alone | a few words copied exactly from above that show it\n"
-                "no | what is missing or wrong, in 3 to 7 words | what is left to do, exactly\n"
+                "no | what should be so and is not, worded as if it were done, such as: the notes renamed to minutes | what is left to do, exactly\n"
                 "unseen | what nothing above can show, in 3 to 7 words |\n"
-                "yes only if something above shows it. no only if something above shows that it is not so, or a list above in which it would have to stand does not have it. That you cannot see a place, such as a folder, a sound or a look, is unseen. "
+                "yes only if something above shows it. What is not among the changes of a folder or document above has not changed, and that shows it for what had to stay: copy 'as it was before the job'. "
+                "One line for one wish, never two about the same, and where his words can be read in two ways, the way it was done is right. no only if something above shows that it is not so, or a list above in which it would have to stand does not have it. That you cannot see a place, such as a folder, a sound or a look, is unseen. "
                 "What he took back or changed himself is no longer wanted: leave it out. At the end, only if there is one, a line for each thing that was changed, that he did not ask for and that is no natural part of the work:\n"
                 "besides | name or value, copied exactly from above | how it was")
         got, ready = [], threading.Event()
@@ -654,8 +679,12 @@ def finish(pilot, wish, done, go_on):
             return dict(done, status="stopped", say="")
         answer = new or answer and ([(w, None if so is False else so, t) for w, so, t in answer[0]], [])      # an old no may be settled by now, and nobody saw that
         parts, besides = answer or ([], [])
+        for p in wish.keeps:                    # and so it does here: nothing happened to what he wanted left alone
+            parts = [(w, True, "") if p.state and so is None and names(p.what) and names(p.what) <= tokens(w) else (w, so, t) for w, so, t in parts]
         for p in broken:                        # the disk says so, whatever was answered
             parts = [x for x in parts if not names(p.what) <= tokens(x[0])] + [(p.what, False, f"{p.why}. Put it back as it was")]
+        if not done.get("calls") and not wish.rounds and not any(x[1] for x in parts):        # a quick order took it for something else, and no brain has seen the job
+            parts = [(w, False, t) for w, _, t in parts]
         missing = [x for x in parts if x[1] is False]
         pilot.emit("repair", code="last_look", why=json.dumps([[w, so] for w, so, _ in parts], ensure_ascii=False)[:600])
         if not missing and not besides or not left or done["status"] == "stopped":

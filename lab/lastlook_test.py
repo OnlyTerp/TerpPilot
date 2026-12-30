@@ -133,6 +133,11 @@ class Looks(ledger_test.Lab):
         self.assertEqual(r["status"], "unproven", r)
         self.assertIn("I couldn't check: a list called totals", r["say"])
 
+    def test_unchanged_is_shown_by_the_comparison(self):
+        goal = "Rename notes to minutes, make a list called totals and leave the March invoice alone"
+        r = self.job(goal, [["Rename notes", "Make totals", dict(do="look")], ["done"]], [[*self.RIGHT[1:], so("the March invoice left alone", "yes", "as it was before the job")]])
+        self.assertEqual((r["status"], len(self.told)), ("done", 2), r)
+
     def test_nobody_answers(self):
         """No answer to the question is no proof."""
         r = self.job(JOB, [self.ALL, ["done"]], [""])
@@ -252,6 +257,14 @@ class Words(unittest.TestCase):
         window = Fake(app="explorer.exe", at=dict(pid=1, window_id=7))
         with ledger_test.patch("carry.folders", lambda quick: [(7, str(folder), [])]), ledger_test.patch.object(ledger_test.sent.BOOK, "shut", lambda h: False):
             self.assertEqual(lastlook.folders(Fake(host=Fake(addons={})), window), [folder])
+            (folder / "cart.py").write_text("x")
+            editor = Fake(app="code.exe", at=dict(pid=1, window_id=8), rows={1: dict(label=f"{folder / 'cart.py'} \u2022 Modified")})
+            for title, want in (("cart.py - shown - Visual Studio Code", [folder]), ("cart.py - other - Visual Studio Code", [])):
+                with ledger_test.patch.object(lastlook.native, "title", lambda h: title):
+                    self.assertEqual(lastlook.folders(Fake(host=Fake(addons={})), editor), want)
+            import os
+            shell = Fake(app="windowsterminal.exe", at=dict(pid=4, window_id=9), lodger=dict(pids=[os.getpid()]))
+            self.assertIn(Path.cwd(), [*lastlook.stands(shell)])
         self.assertEqual(lastlook.spoken("Make a folder called Photos with both pictures in it"), [])
 
     def test_a_job_that_goes_on_has_its_words_once(self):
