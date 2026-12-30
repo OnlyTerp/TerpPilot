@@ -403,7 +403,7 @@ class Errand(queue.Queue):
 def agent_readback(result):
     """A local shortcut can return a private reply without using addressed.run."""
     return any(step.get("do") == "agent" and step.get("act") in (
-        "more", "yet", "read", "status", "waiting", "doing", "catchup", "told", "day")
+        "more", "yet", "read", "status", "waiting", "doing", "which", "team", "catchup", "told", "day")
         for step in result.get("steps") or ())
 
 

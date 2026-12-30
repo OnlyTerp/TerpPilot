@@ -26,6 +26,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
 - **TradingView controls.** Change the symbol or interval, read the displayed candle, add or remove an indicator, toggle log scale or make the chart full screen. Try this: "Put this on 15 minutes."
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
+- **Check on your coding agents.** Try this: "What is everyone doing?" "Who needs me?" "What did it just ask?" TerpPilot checks the connected apps without sending their chats to its AI. Say "Tell all of them to stop after this" and it asks you about each message separately.
 
 ### Fixed
 
