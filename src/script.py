@@ -226,7 +226,8 @@ def read(script):
     return top, arrows, extra
 
 
-ENTIRE = {"chart", "graph", "art", "matrix", "funnel", "pyramid", "plot", "function", "image", "drawing"}        # these say nothing until all of them is there
+ENTIRE = {"chart", "graph", "matrix", "funnel", "pyramid", "plot", "function"}        # these say nothing until all of them is there
+FRAMES = HOLDERS | {"art"}                        # a drawing can start with one completed outline
 
 
 def so_far(text):
@@ -237,8 +238,12 @@ def so_far(text):
     for i in range(len(rows) - 1, -1, -1):          # what the last line stands in, from the inside out
         if deep(rows[i]) < low:
             low = deep(rows[i])
-            if kind(rows[i]) in ENTIRE:
+            name = kind(rows[i])
+            if name in ENTIRE:
                 rows = rows[:i]
-    while rows and SAME.get(kind(rows[-1]), kind(rows[-1])) in HOLDERS:
+            elif SAME.get(name, name) == "art":
+                # Labels are sorted by height: a later one may precede the first.
+                rows[i + 1:] = [r for r in rows[i + 1:] if kind(r) != "tag"]
+    while rows and SAME.get(kind(rows[-1]), kind(rows[-1])) in FRAMES:
         rows.pop()
     return "\n".join(rows)

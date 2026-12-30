@@ -2,9 +2,15 @@
 
 <p align="center"><b>An Android preview and a core you can test on your computer.</b></p>
 
-> **The preview opens one screen.** It requests no permissions and cannot act on your phone. The Kotlin core runs separately in tests with a pretend phone.
+> **The debug preview can act on your phone.** Install `app/build/outputs/apk/debug/app-debug.apk` on Android 11 or newer. No account or model key is needed. The unsigned release still shows only the sample listening bar; Cancel and Done end that example without doing anything.
 
-The compact listening bar uses a built-in example. Tap the words to expand the full request and again to collapse it. Cancel and Done end the example. Neither button runs the request. Tap “Try again” to bring it back.
+Type one request and tap **Ask**. Or tap **Speak** to fill the box with Android’s speech input, check the words and then tap **Ask**. The speech service may go online even though the preview asks it to work offline. It never answers a review for you.
+
+Try “what is 17 times 23”, “volume to 30 percent”, “set a ten minute timer for pasta”, “wake me at 7:30 am”, “open Calendar”, “open example dot org”, “search Maps for coffee”, “walking directions to City Hall” or “play jazz on YouTube Music”. Clock can start a timer or set an alarm immediately. Other apps may need a connection, an account or their own permissions. Check the result there; TerpPilot can’t see inside them.
+
+Try `draft a text to 202 555 0111 saying "Running late!"`, `draft an email to mia@example.org subject "Train" body "Leave at seven!"`, `open the dialer with 2025550111` or `share text "Tea at four"`. Read the card and tap the button for **that request only** or tap **No**. Leaving the card or waiting three minutes cancels it. You place the call or send the draft yourself. For notes, try “remember that I parked on level 4”, “show my notes” and `forget note "I parked on level 4"`.
+
+The rest of this guide also covers core features tested with a pretend phone. Reading notifications and operating other apps’ controls are **not yet available** in the preview.
 
 ## What is here: when it has to ask
 
@@ -143,7 +149,9 @@ This checks for private words, tests the core, runs lint and builds both APKs. I
 
 ## App and permissions
 
-The preview has one public activity so it appears in the launcher. It has no services, receivers, providers, package queries or permissions. It records no data. The debug and unsigned release builds use separate preview IDs. Each future feature should explain and test any additional access it needs.
+Both builds have one public launcher activity, no services, receivers or providers, and separate preview IDs. The launcher accepts no external requests or approvals. The unsigned sample has no permissions or package queries. The debug preview requests only the normal `SET_ALARM` permission for Clock and looks up launcher apps by name. It has no Internet, microphone, accessibility, notification, calling or SMS access. Android and the apps you open handle speech, links, searches and drafts under their own policies.
+
+Only notes you ask to save persist in the preview’s private, unbacked-up storage. Clearing app data or uninstalling deletes them. Avoid secrets. This is a debuggable test build, not a public release.
 
 The app scaffold is an AI-assisted fork contribution under the repository’s Apache-2.0 licence. Its temporary identifiers distinguish these builds from an official distribution.
 

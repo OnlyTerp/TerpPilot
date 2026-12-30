@@ -1,0 +1,48 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fitsSystemWindows="true" android:fillViewport="true" android:importantForAutofill="noExcludeDescendants">
+    <LinearLayout android:orientation="vertical" android:padding="22dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="32dp">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp"
+                android:src="@drawable/voice" android:contentDescription="@null" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="12dp" android:text="@string/title" android:accessibilityHeading="true"
+                android:textColor="#F5F7F1" android:textStyle="bold" android:textSize="26sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/compose" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:labelFor="@id/request"
+                android:text="@string/request_label" android:textSize="17sp" android:textColor="#C8CDC1" />
+            <EditText android:id="@+id/request" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginVertical="12dp" android:padding="18dp" android:minLines="2" android:maxLines="5"
+                android:background="@drawable/bar" android:textColor="#F5F7F1" android:textColorHint="#A9B19F"
+                android:hint="@string/request_hint" android:textSize="19sp" android:gravity="top|start" android:saveEnabled="false"
+                android:selectAllOnFocus="true" android:inputType="textMultiLine|textNoSuggestions"
+                android:imeOptions="actionGo|flagNoPersonalizedLearning" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Button android:id="@+id/speak" style="@style/RequestButton" android:text="@string/speak" />
+                <Button android:id="@+id/submit" style="@style/RequestButton.Primary" android:text="@string/submit" />
+            </LinearLayout>
+            <TextView android:id="@+id/result" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="28dp" android:accessibilityLiveRegion="polite" android:textIsSelectable="true"
+                android:textColor="#F5F7F1" android:textSize="19sp" android:lineSpacingExtra="3dp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="32dp" android:text="@string/limits" android:textColor="#ABB4A2"
+                android:textSize="15sp" android:lineSpacingExtra="2dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/review" android:orientation="vertical" android:visibility="gone"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/review_title" android:textSize="17sp" android:textColor="#C4FF50" />
+            <TextView android:id="@+id/question" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginVertical="20dp" android:accessibilityLiveRegion="assertive" android:textSize="20sp"
+                android:textColor="#F5F7F1" android:lineSpacingExtra="4dp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <Button android:id="@+id/decline" style="@style/RequestButton" android:text="@string/decline" />
+                <Button android:id="@+id/approve" style="@style/RequestButton.Primary" android:text="@string/approve" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

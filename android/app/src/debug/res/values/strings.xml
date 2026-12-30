@@ -1,3 +1,38 @@
 <resources>
     <string name="app_name">TerpPilot Preview (Debug)</string>
+    <string name="title">TerpPilot</string>
+    <string name="request_label">What do you need?</string>
+    <string name="request_hint">Set a ten minute timer</string>
+    <string name="submit">Ask</string>
+    <string name="stop">Stop</string>
+    <string name="stopped">Stopped.</string>
+    <string name="speak">Speak</string>
+    <string name="working">Checking…</string>
+    <string name="review_title">Review this request</string>
+    <string name="open_draft">Open draft</string>
+    <string name="approve">Yes</string>
+    <string name="decline">No</string>
+    <string name="forget">Forget note</string>
+    <string name="share">Continue</string>
+    <string name="examples">Try “What’s 17 times 23?” or “Directions to Central Station”.</string>
+    <string name="limits">Preview · One request at a time. I can’t read notifications or operate other apps yet.\n\nSpeak uses Android’s speech service, which may go online. Check the words before you tap Ask.</string>
+    <string name="no_speech">Android speech input isn’t available here. Type your request instead.</string>
+    <string name="check_speech">Check the words, then tap Ask.</string>
+    <string name="no_notifications">Not yet. This preview can’t read your notifications.</string>
+    <string name="not_yet">Not yet. Try a short request. I can’t read or control other apps.</string>
+    <style name="RequestButton" parent="@android:style/Widget.Material.Button">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:filterTouchesWhenObscured">true</item>
+        <item name="android:textColor">#F5F7F1</item>
+        <item name="android:backgroundTint">#30362D</item>
+    </style>
+    <style name="RequestButton.Primary">
+        <item name="android:backgroundTint">#C4FF50</item>
+        <item name="android:textColor">#151A10</item>
+    </style>
 </resources>

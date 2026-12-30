@@ -221,6 +221,9 @@ def ran(s, how="stopped", going=False):
     h.state["course"] = run; h.running, h.since_run = {"stream mode"} if going else set(), False
     if not going: course.stop(run, 2, how)
 def taught(s): s.host.habits.lesson.begin("podcast setup"); s.host.habits.lesson.add("open OBS", dict(status="done", say="Done.", steps=[dict(do="open")]))
+def yesterday(s, url, title):
+    at = time.time() - 86400; (s.data / "calls").mkdir(parents=True, exist_ok=True)
+    (s.data / "calls" / "0000_yesterday.jsonl").write_text("".join(json.dumps(dict(x, at=at)) + "\n" for x in (dict(kind="result", status="answer", say="", ms=1), dict(kind="trace", goal="how old is this coin", way="brain"), dict(kind="page", url=url, title=title))), "utf-8")
 def timer(s, what, **k): s.timers.put(s.timers.list + [dict(dict(at=time.time() + 600, what=what), **k)])
 def ringing(s): s.timers.ringing = [dict(at=time.time(), what="tea", rang=time.time())]; s.rang = 0
 def lesson(s): s.host.guide.lesson = Fake(open=True, lending=None, request="", n=2, past=[Fake(say="Open Settings")], goal="turn on dark mode", step=None, finish=lambda *a: None)
@@ -331,6 +334,8 @@ SCENES = [      # the page, what else is there, and the sentences
     ("social", lambda s: s.notes.add("My dog is called Biscuit"), "forget that my dog is called Biscuit|What do you know about my dog?"),
     ("social", lambda s: [s.notes.add(x) for x in ("My dog is called Biscuit", "My dog is afraid of thunder")], "Forget everything about my dog."),
     ("social", lambda s: [s.notes.add(x) for x in ("When I say the den I mean Discord", "When I say the studio I mean OBS", "My browser is Chrome", "I use Spotify for music", "My code editor is Discord")], "open the den|close the den|open the studio|bring up my browser|switch to my music app|put my editor on the left screen"),
+    ("social", lambda s: s.notes.add("My board is on Trello"), "Open my board."), ("social", lambda s: s.notes.add("Sam is on Telegram"), "Sam is on Discord now"),
+    ("social", lambda s: s.host.system.kept["layouts"].update(editing=[]), "My editing setup."), ("social", lambda s: yesterday(s, "https://github.com/a/game/pull/41", "Fix the jump by sam - Pull Request #41 - a/game"), "The pull request from yesterday."),
     ("social", lambda s: privacy.names.add("Chase"), "You can look at Chase again"),
 ]
 MOMENT = {k: (page, set_) for page, set_, all_ in SCENES for k in keys(all_)}
@@ -405,6 +410,7 @@ def world(follow=False):
     def quick(self, goal, start, desktop=None):
         """A short command counts when it is certain, and then it is only written down."""
         hit.clear(); r = short(self, goal, start, desktop)
+        if r and not DID and r["status"] == "done" and r.get("steps"): DID.append(r["steps"][-1]["do"])         # a part said which page, and it was opened
         if r or not hit: return r
         h = hit[0]
         if h.kind == "erase" and not self.draft: return None         # there is nothing it wrote

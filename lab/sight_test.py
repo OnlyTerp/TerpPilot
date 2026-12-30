@@ -851,6 +851,21 @@ def lines():
     check("a button changed in the last frame before a press", not last_frame(120, 90))
     check("the name beside one of two Edit buttons changed in the last frame", not last_frame(78, 90, True))
     check("a clock across the window keeps ticking", last_frame(310, 210, True))
+    def over_film(last):
+        s, grain = Film(), np.random.default_rng(1)
+        s.rows = {1: dict(id=1, role="Button", label="Pause", box=(100, 80, 170, 110), read=s.reads, value="", guess="")}
+        def frame(said):
+            page = cv2.normalize(cv2.GaussianBlur(grain.integers(90, 170, (300, 400, 3), np.uint8).astype(np.uint8), (9, 9), 0), None, 40, 215, cv2.NORM_MINMAX)
+            cv2.putText(page, said, (108, 102), 0, .6, (255, 255, 255), 2)
+            return page
+        s.read, frames = frame("Pause"), iter([frame("Pause"), frame("Pause"), frame(last)])
+        s.shot = lambda window: next(frames)
+        try:
+            return bool(s.ready(Fake(painted=s.rows, look=lambda: None, eyes=Reader()), s.rows[1]))
+        except ValueError:
+            return False
+    check("a button over a video can be pressed while its words stand there", sum(over_film("Pause") for _ in range(5)) >= 4)
+    check("  and not when the last picture says something else", not any(over_film("Stop") for _ in range(5)))
     def press(s, box=None):
         _, before = s.ready(w); s.at = time.perf_counter(); return s.after(w, before, box, .6)
     square = lambda page, x, y, on=True, e=20: on and cv2.rectangle(page, (x, y), (x + e, y + e), (0, 0, 0), -1)
