@@ -149,6 +149,7 @@ class Reading:
         self.limit = min(LIMIT, max(600, 24000 // len(choices)))
         self.texts, self.boxes, self.tabs, self.switches = {}, {}, {}, {}
         self.forms = None
+        self.plan_rules = ''
         self.stop = threading.Event()
         self.look = None
         if hasattr(self.p.host, 'push'):

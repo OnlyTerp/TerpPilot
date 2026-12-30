@@ -63,6 +63,21 @@ class Hands(unittest.TestCase):
             return risk(p, step, w, *a, **kw)
         self.enterContext(patch.object(pilot.TerpPilot, 'risk', ask))
 
+    def test_offered_switches_have_their_own_question_not_the_last_forms_or_next_job(self):
+        import brain
+        b = brain.OpenBrain.__new__(brain.OpenBrain)
+        b.rules = 'Normal steps'
+        history = b.talk = [dict(role='system', content=b.rules), dict(role='user', content='earlier job')]
+        with self.assertRaises(pilot.Stop):
+            with brain.one_plan(b, 'Only the offered switches'):
+                self.assertIn('offered switches', b.talk[0]['content'])
+                self.assertNotIn('earlier job', str(b.talk))
+                b.talk.append(dict(role='user', content='sensitive form'))
+                raise pilot.Stop('cancelled')
+        self.assertIs(b.talk, history)
+        self.assertNotIn('sensitive form', str(b.talk))
+        self.assertNotIn('offered switches', str(b.talk))
+
     def test_one_answer_overlapping_presses_and_grouped_undo(self):
         meet = threading.Barrier(3)
         for w in (self.a, self.b, self.c):
