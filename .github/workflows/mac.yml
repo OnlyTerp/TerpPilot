@@ -49,7 +49,9 @@ jobs:
       - name: Candidate requests
         if: always()
         working-directory: mac
-        run: python3 Support/macfresh_replay.py next MacNextScore
+        env:
+          WINDOWS_CASES: ${{ github.workspace }}/mac/Support/macfresh_windows.json
+        run: python3 Support/macfresh_replay.py next 'MacNextScore|MacFreshWindows'
       - uses: actions/upload-artifact@v5
         if: always()
         with:
