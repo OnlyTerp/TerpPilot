@@ -23,6 +23,7 @@ import knobs
 import letgo
 import native
 import pc
+import saves
 import small
 import words
 
@@ -211,6 +212,26 @@ class Past:
         with self.lock:
             self.done = [d for d in self.done if d is not deed]
 
+    def saved(self, window, stood, state):
+        """A plain document Save commits the edit but doesn't undo it.
+        Keep the edit's guarded inverse; never issue a second Save."""
+        with self.lock:
+            if len(self.done) < 2:
+                return
+            edit, press = self.done[-2:]
+            if (press.n != stood + 1 or press.kind != "click" or edit.kind != "text" or not edit.back
+                    or getattr(edit, "document", None) != document(window)):
+                return
+            if edit.job != press.job:
+                # "Save it" immediately after an edit. Never cross another
+                # program's work, or pull one step out of a longer job.
+                if (edit.job + 1 != press.job or edit.job in self.names or press.job in self.names
+                        or len(self.done) > 2 and self.done[-3].job == edit.job):
+                    return
+                edit.job = press.job
+            edit.saved = state
+            self.done.pop()
+
     def forget(self, do, every=False):
         """An add-on took back its own last one, or wiped them all away."""
         for d in [d for d in reversed(self.done) if d.do == do][:None if every else 1]:
@@ -350,6 +371,8 @@ def take(me, step):
             try:
                 bad += d.back() or []
                 good.append(d.said)
+                if getattr(d, "saved", None):
+                    good.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")
                 away = away or d.kind in ("page", "tab")
             except Halt:
                 raise
@@ -825,6 +848,10 @@ def joined(left, right):
     return right[0].isdecimal() and (left[-1] in "+-−$£€" or left[-1] in separators and left[-2:-1].isdecimal())
 
 
+def document(window):
+    return window.at["window_id"], window.at.get("pid"), saves.STAR.sub("", getattr(window, "title", "")).strip()
+
+
 def wrote(me, window, row, id, was, ours, way="set"):
     """Text goes into a box. way: set (instead of what was there), add (behind it, with a space) or type (at the cursor, over what was marked). Without a row, was is boxes()."""
     from pilot import SHELL_APP, SHELL_BOX, SHELL_WINDOW
@@ -909,6 +936,8 @@ def wrote(me, window, row, id, was, ours, way="set"):
             at, now = hits[0] if len(hits) == 1 else (None, None)
             if (c := cell(window, now)) and not any(small.bare(c.get("label")) == (moved(window, p, small.bare(o["label"]), ours) if p else small.bare(o.get("label"))) for o, p in open_in):
                 raise Left("That went into another row of the table, so I left it.")
+        if getattr(deed, "saved", None) and document(window) != deed.document:
+            raise Left("That document is no longer open here, so I left it.")
         if now is None:
             raise Left(f"I cannot find {name} any more, so I left it.")
         if now["role"] not in ("Edit", "Document") or hasattr(window, "tap") and knobs.says(window, now) is not None:
@@ -960,7 +989,7 @@ def wrote(me, window, row, id, was, ours, way="set"):
         me.act(dict(do="set", id=at, value=before), window)
 
     deed = me.past.add("text", name if row and row["role"] not in ("Edit", "Document") else f"the text in {name}", back, ours=ours if hasattr(ours, "text") else str(ours), was=was, whole=False,
-                       settle=interrupted if hasattr(ours, "text") else None)
+                       document=document(window), settle=interrupted if hasattr(ours, "text") else None)
     return deed
 
 
@@ -1159,9 +1188,14 @@ def files(host, pairs, said, ask=None, **more):
     deed = note(host, "files", said, back, **more)
 
 
-def folder(host, path):
-    """A folder made for a move. It goes again, if nothing else is in it."""
+def folder(host, path, *, stamp=None):
+    """A new folder. It goes again only if still ours and empty."""
     def back():
+        if stamp:
+            import system
+            if not system.undo_partial({path: stamp}) or os.path.lexists(path):
+                raise Gone("I couldn't remove the folder. It may have changed or have something in it.")
+            return
         try:
             os.rmdir(path)
         except OSError:
@@ -1170,7 +1204,7 @@ def folder(host, path):
             e = Gone()
             e.alone = "The folder I made is gone or has something in it, so I left it."
             raise e
-    deed = note(host, "files", "", back)
+    deed = note(host, "files", f"Removed the empty folder {os.path.basename(path)}." if stamp else "", back)
 
 
 def recycled(host, paths, *, receipts=None, **more):

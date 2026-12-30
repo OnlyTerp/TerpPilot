@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory() as d:
                 system.until(lambda: not native.u.IsWindow(h), 5, .1)
 
 def folder_jobs():
-    import carry, pythoncom, reflex
+    import carry, pythoncom, reflex, undo
     # %TEMP% is inside AppData on a normal PC, where silent moves are not allowed.
     with tempfile.TemporaryDirectory(dir=Path.home()) as d:
         root = Path(os.path.realpath(d))
@@ -114,6 +114,41 @@ def folder_jobs():
 
         try:
             for mode in (3, 1):       # Explorer list and icons
+                host.terppilot = Fake(past=undo.Past(), check=lambda: None)
+                choose(mode, 1)
+                host.terppilot.past.begin()
+                made = root / "Old Clips"
+                request("Make a folder in here called Old Clips")
+                selected = [Path(x) for x in carry.shows(h, "", selection=True)[1]]
+                check(f"view {mode}: created and selected the named folder without a card",
+                      made.is_dir() and selected == [made] and not asked, (selected, asked))
+                if made.is_dir():
+                    try:
+                        request("Create a folder named Old Clips")
+                    except system.Trouble:
+                        pass
+                    check("a duplicate did not make or select a second folder", [p for p in root.iterdir() if p.is_dir()] == [made]
+                          and len(host.terppilot.past.done) == 1)
+                    if mode == 1:
+                        (made / "his.txt").write_text("keep")
+                    answer = undo.take(host.terppilot, dict(do="undo"))
+                    if mode == 3:
+                        check("undo removes the empty folder", answer and answer[0] and not made.exists(), answer)
+                    else:
+                        check("undo leaves his files in place", answer and not answer[0] and (made / "his.txt").read_text() == "keep", answer)
+                for name in ("..", "a/b", "NUL", "A and move these to A"):
+                    check("not a single new folder: " + name, not system.ExplorerFiles.request(h, "Make a folder called " + name))
+                if mode == 3:
+                    request("Create a folder named Spare")
+                    spare = root / "Spare"
+                    if spare.exists():
+                        spare.rename(root / "Original")
+                        spare.mkdir()
+                        report = undo.take(host.terppilot, dict(do="undo"))
+                        check("undo never removes a substitute empty folder", report and not report[0] and spare.is_dir(), report)
+                        spare.rmdir()
+                        (root / "Original").rmdir()
+                del host.terppilot
                 for n in (1, 3):
                     choose(mode, n)
                     step = request("Delete Teal 0.txt" if n == 1 else "Delete these files")
