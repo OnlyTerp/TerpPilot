@@ -168,7 +168,31 @@ class MailFiles(unittest.TestCase):
             self.order('Attach report.pdf and send it', ['report.pdf'])
         self.assertFalse(self.page.opened or self.page.events)
 
-    def test_replaced_file_and_changed_recipient(self):
+    def test_draft_changed_during_approval(self):
+        for key in ('to', 'subject', 'editor'):
+            with self.subTest(field=key):
+                class Edited(Page):
+                    edited = False
+                    @property
+                    def body(self):
+                        rows = super().body
+                        if self.edited and self.writing:
+                            field = next(r for r in rows if r['id'] == key)
+                            if key == 'to':
+                                field['label'] = 'Other (other@example.org)'
+                            else:
+                                field['value'] = 'different'
+                        return rows
+                self.page = Edited(self.h)
+                def change(*a, **kw):
+                    self.page.edited = True
+                    return True
+                self.h.approve = change
+                with self.assertRaisesRegex(Trouble, 'changed'):
+                    self.order('Attach report.pdf and send it', ['report.pdf'])
+                self.assertEqual(self.page.events, [])
+
+    def test_replaced_source_and_upload(self):
         def change(*args, **kw):
             self.report.write_bytes(b'other  contract')
             return True
@@ -241,6 +265,52 @@ class MailFiles(unittest.TestCase):
         self.h.approve = self.approve
         self.order('Save a copy and email it to Ana', ['just made'])
         self.assertEqual(self.page.files, [(self.report.name, self.report.read_bytes())])
+
+    def test_selected_kind_is_not_authority_for_other_files(self):
+        secret = self.put('.env', b'keep this here')
+        with patch.object(mailfiles, 'chosen', return_value=[self.report, secret]), self.assertRaises(Trouble):
+            self.order('Send the selected PDF to Ana', ['selected'])
+        self.assertFalse(self.page.events)
+
+    def test_selection_and_subject_are_not_files(self):
+        self.order('Forward the selected message to Ana')
+        self.assertEqual(self.page.events, ['card', 'send'])
+
+    def test_file_requests_cannot_be_dropped(self):
+        for order in ('Email Ana about the meeting and attach report.pdf', 'Email .env to Ana',
+                      'Send Ana the file we just made', 'Attach the signed report.pdf and send it'):
+            with self.subTest(order=order), self.assertRaises(Trouble):
+                self.order(order)
+        self.assertFalse(self.page.events)
+
+    def test_qualified_filename_cannot_be_shortened(self):
+        self.put('signed report.pdf', b'final')
+        with self.assertRaises(Trouble):
+            self.order('Attach the signed report.pdf and send it', ['report.pdf'])
+        self.assertFalse(self.page.events)
+        self.order('Attach the signed report.pdf and send it', ['signed report.pdf'])
+        self.assertEqual(self.page.files, [('signed report.pdf', b'final')])
+
+    def test_just_made_not_a_file_mentioned_earlier(self):
+        secret = self.put('credentials.csv', b'not in the draft')
+        past = self.h.terppilot.past = undo.Past()
+        past.begin()
+        undo.note(self.h, 'files', 'completed export', outputs=(str(self.report),))
+        with self.assertRaises(Trouble):
+            self.order('Read credentials.csv, save a PDF and email it to Ana', [secret.name])
+        self.assertFalse(self.page.events)
+        self.order('Send Ana the file we just made', ['just made'])
+        self.assertEqual(self.page.files, [('report.pdf', b'signed contract')])
+
+    def test_newest_changed_during_approval(self):
+        def newer(*args, **kw):
+            p = self.put('later.pdf', b'newer')
+            os.utime(p, ns=(self.report.stat().st_mtime_ns + 10**9,) * 2)
+            return True
+        self.h.approve = newer
+        with self.assertRaises(Trouble):
+            self.order('Email the newest PDF', ['newest PDF'])
+        self.assertEqual(self.page.events, [])
 
     def test_newest_tie_and_folder_constraints(self):
         other = self.put('Sales/report.pdf', b'newer')

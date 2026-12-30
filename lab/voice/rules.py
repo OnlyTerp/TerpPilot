@@ -3310,8 +3310,8 @@ def mail_files_wait_before_upload():
         path.write_bytes(b'signed')
         h = host(home)
         w, cards = Page(h), []
-        h.terppilot.goal = h.terppilot.order = f'Attach {path} and send it'
-        h.approve = lambda what, item='', many=(): cards.append(' '.join([what, *many])) or False
+        h.order = h.terppilot.goal = h.terppilot.order = f'Attach {path} and send it'
+        h.approve = lambda what, item='', many=(), **kw: cards.append(' '.join([what, *many])) or False
         with patch.object(mailweb.page, 'address', lambda hwnd: w.url):
             try:
                 h.addons['mailweb'].serve(dict(do='mail', act='send', attach=[str(path)]), w)

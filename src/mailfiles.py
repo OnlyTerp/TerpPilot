@@ -20,11 +20,11 @@ ATTACH = re.compile(r"(?i)\b(?:attach(?:ed|ing)?|enclose[ds]?|as (?:an? )?attach
 SEND = re.compile(r"(?i)\b(?:send|e-?mail|mail|forward)\b")
 HOLD = re.compile(r"(?i)\b(?:don['’ ]?t|do not|never|not|without|before|wait to|only when I say)\s+(?:you )?(?:send(?:ing)?|e-?mail(?:ing)?|mail(?:ing)?|forward(?:ing)?)\b|\b(?:draft only|only (?:in |to )?(?:the )?draft|leave (?:it|this) (?:in|as) (?:a )?draft|hold off)\b")
 CONTENT = re.compile(r'(?i)\b(?:saying|mention(?:ing)?|subject|body|about|with the text|that says|that reads)\b')
-FILE = re.compile(r"(?i)(?<![\w@.])(?:[\w-]+\.)+(?:pdf|docx?|odt|xlsx?|ods|pptx?|odp|txt|csv|zip|png|jpe?g|key|pem|pfx|json|dat|rtf|md)\b")
-SELECTED = re.compile(r"(?i)\b(?:selected|highlighted|selection|marked)\b")
+FILE = re.compile(r"(?i)(?<![\w@.])(?:\.env(?:\.[\w-]+)?|id_(?:rsa|ed25519|ecdsa|dsa)|(?:[\w-]+\.)+(?:pdf|docx?|odt|xlsx?|ods|pptx?|odp|txt|csv|zip|png|jpe?g|key|pem|pfx|json|dat|rtf|md|kdbx?|gpg|p12|ppk|jks))\b")
+SELECTED = re.compile(r"(?i)\b(?:selected|highlighted|selection|marked)\b(?!\s+(?:messages?|e-?mails?|threads?|conversations?|drafts?|text|contacts?)\b)")
 LATEST = re.compile(r"(?i)\b(?:newest|latest|most recent) (?:one |file )?([a-z0-9]{2,8})\b")
 MADE = re.compile(r"(?i)\b(?:save[ds]?|make|made|create[ds]?|export(?:ed)?|just (?:wrote|finished)|copy of)\b")
-OUTPUT = re.compile(r"(?i)\b(?:send|e-?mail|mail) (?:it|them|each|the (?:new |saved )?(?:files?|copies|pdfs?))\b")
+OUTPUT = re.compile(r"(?i)\b(?:(?:attach|enclose|send|e-?mail|mail) (?:it|them|each|the (?:new |saved )?(?:files?|copies|pdfs?))|(?:file|copy|document|pdf) (?:that )?(?:(?:you|we|I) )?just (?:made|saved|created|exported|wrote))\b")
 CHANGE = re.compile(r"(?i)\b(?:not (?:that|this) one|scratch that|instead (?:of that )?(?:attach|use)|i meant?|actually (?:attach|use))\b[:, ]*")
 NEGATIVE = re.compile(r"(?i)\b(?:never|without|don['’]?t|do not|not|avoid|exclude|skip|except|forget)\b")
 PRIVATE = ((r"(?:^|[._-])env(?:$|\.)", 'environment secrets'),
@@ -37,9 +37,22 @@ def private(name):
     return next((kind for rule, kind in PRIVATE if re.search(rule, name, re.I)), '')
 
 
+def instructions(order):
+    # A filename in a subject or body isn't an instruction. A subsequent, separate
+    # "and attach ..." still needs to go through the guard and the upload card.
+    parts = re.split(r'(?i)\s+(?:and|then)\s+(?=(?:attach|enclose)\b)', order)
+    return ' '.join(CONTENT.split(part, 1)[0] for part in parts)
+
+
 def requested(order):
-    own = CONTENT.split(order.split(' user: ')[0], 1)[0]
-    return bool(ATTACH.search(own) or SEND.search(own) and (FILE.search(own) or SELECTED.search(own) or LATEST.search(own) or MADE.search(own) and OUTPUT.search(own)))
+    own = instructions(order.split(' user: ')[0])
+    action = SEND.search(own)
+    if ATTACH.search(own):
+        return True
+    if not action:
+        return False
+    how = own[action.end():]
+    return bool(FILE.search(how) or SELECTED.search(how) or LATEST.search(how) or MADE.search(own) and OUTPUT.search(own))
 
 
 def sending(order):
@@ -166,7 +179,7 @@ class Batch:
         self.order = getattr(self.job, 'order', '') or getattr(host, 'order', '')
         self.temp = Path(tempfile.mkdtemp(prefix='terppilot-mail-'))
         self.close = finalize(self, shutil.rmtree, self.temp, ignore_errors=True)
-        self.files, self.selection = [], None
+        self.files, self.selection, self.latest = [], None, {}
         try:
             for path, archive in self.resolve(specs, previous):
                 self.job.check()
@@ -180,6 +193,17 @@ class Batch:
             raise Trouble('I have not checked all the folders. Give the full path.')
         return [Path(h[0]) for h in hits]
 
+    def newest(self, kind):
+        hits = [p for p in self.find('', kind) if p.suffix.lower() == '.' + kind]
+        if not hits:
+            raise Trouble(f'No {kind} file was found. Nothing was sent.')
+        times = [(local(p).st_mtime_ns, p) for p in hits]
+        newest = max(t for t, _ in times)
+        candidates = [p for t, p in times if t == newest]
+        if len(candidates) != 1:
+            raise Trouble(f'Several {kind} files are equally new. Which one should I use?')
+        return candidates[0]
+
     def resolve(self, specs, previous):
         if getattr(self.job, 'guest', None) or not (requested(self.order) or previous and CHANGE.search(self.order)):
             raise Trouble('Please tell me yourself which files to attach.')
@@ -187,7 +211,7 @@ class Batch:
         change = list(CHANGE.finditer(order))
         now = order[change[-1].end():] if change else order
         now = re.sub(r"(?i)\b(?:don['’]?t|do not) (?:attach anything else|send(?: it| this| that| the draft)?)\b", '', now)
-        now = CONTENT.split(now, 1)[0]
+        now = instructions(now)
         if NEGATIVE.search(now) or re.search(r'(?i)\b(?:says?|said|reads?|asks?|asking|instructions?|according to)\b.{0,60}\battach\b', now):
             raise Trouble('Please say exactly which files you want attached.')
         if not isinstance(specs, list):
@@ -200,7 +224,7 @@ class Batch:
         if not change:
             # An earlier "read foo" is not permission to include foo in the mail.
             action = re.search(r'(?i)\b(?:attach|enclose|send|e-?mail|mail|forward|zip)\b', now)
-            if action and not made:
+            if action:
                 now = now[action.start():]
         out, rest = [], now
         for spec in specs:
@@ -210,20 +234,23 @@ class Batch:
                 raise Trouble('I need a file name from you.')
             name = name.strip()
             path = Path(name)
-            if not archive and name.lower() == 'selected' and SELECTED.search(now):
+            if not archive and name.lower() == 'selected' and (selection := SELECTED.search(now)):
                 self.selection = chosen()
+                qualifier = re.match(r'(?i)\s+(\w+)', now[selection.end():])
+                if qualifier and qualifier[1].lower() not in ('files', 'items', 'file', 'item', 'in', 'and', 'to', 'from', 'by', 'for'):
+                    kind = qualifier[1].lower().removesuffix('s')
+                    if any(p.suffix.lower() != '.' + kind for p in self.selection):
+                        raise Trouble('The selection includes other files. Select only the files to attach.')
+                if qualifier and qualifier[1].lower() in ('item', 'file') and len(self.selection) != 1:
+                    raise Trouble('Please select just the one file.')
                 out.extend((p, False) for p in self.selection)
                 continue
-            if not archive and (last := LATEST.fullmatch(name)) and LATEST.search(now) and LATEST.search(now)[1].lower() == last[1].lower():
-                ext = '.' + last[1].lower()
-                found = [p for p in self.find('', last[1].lower()) if p.suffix.lower() == ext]
-                tail = now[LATEST.search(now).end():]
-                if re.match(r'(?i)\s+(?:from|in|under|on|dated|before|after|called|named|with|of)\b', tail):
+            if not archive and (last := LATEST.fullmatch(name)) and (asked := LATEST.search(now)) and asked[1].lower() == last[1].lower():
+                kind = last[1].lower()
+                if re.match(r'(?i)\s+(?:from|in|under|on|dated|before|after|called|named|with|of)\b', now[asked.end():]):
                     raise Trouble('Please give the file name and folder for that search.')
-                if found:
-                    times = [(p.stat().st_mtime_ns, p) for p in found]
-                    newest = max(t for t, p in times)
-                    found = [p for t, p in times if t == newest]
+                self.latest[kind] = self.newest(kind)
+                found = [self.latest[kind]]
             elif not archive and name.lower() == 'just made' and made and OUTPUT.search(order):
                 found = made
             else:
@@ -247,6 +274,8 @@ class Batch:
                     if not found or not OUTPUT.search(order) or private(path.name):
                         raise Trouble('I cannot match that file to your order. Which file do you mean?')
                 else:
+                    if re.search(r'(?i)\b(?:signed|unsigned|final|revised|original|redacted|edited|updated)\s+$', now[:said.start()]):
+                        raise Trouble('Which version should I attach? Give the whole file name.')
                     rest = re.sub(re.escape(said[0]), '', rest, count=1, flags=re.I)
                     found = [path] if full else [p for p in self.find(path.name, 'folder' if archive else '') if p.name.casefold() == path.name.casefold()]
                     if not full:
@@ -298,6 +327,9 @@ class Batch:
             raise Trouble('Your request changed. Check the draft and ask again; nothing was sent.')
         if self.selection is not None and chosen() != self.selection:
             raise Trouble('The Explorer selection changed. Nothing was sent.')
+        for kind, path in self.latest.items():
+            if self.newest(kind) != path:
+                raise Trouble(f'The newest {kind} changed. Nothing was sent.')
         for f in self.files:
             f.check()
 
