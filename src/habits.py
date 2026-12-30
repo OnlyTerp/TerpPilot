@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 
 import psutil
 
+import door
 import gaming
 import late
 import native
@@ -1304,6 +1305,7 @@ After these, end with done and no expect.'''
             check_reminders(self.host.said, mine)
             if (back := [t for t in mine if when.often(t)]) and not self.host.approve("Take this off the schedule" + (f", {when.at_times(mine[0])}" if len(mine) == 1 else ""), "; ".join(t["what"] + (f", {when.at_times(t)}" if when.often(t) else "") for t in mine)):
                 raise Declined("he wants to keep it" if len(back) == 1 else "he wants to keep them")
+            door.before_effect(getattr(self.host, "terppilot", None))
             mine = self.timers.drop_many(mine)
             if not mine:
                 raise Trouble("it has rung already")
@@ -1313,7 +1315,7 @@ After these, end with done and no expect.'''
         if step.get("cancel"):
             asked = unasked.meant(self.host, step) == "agreed"
             old = self.timers.cancel(step["cancel"], lambda t: asked and step["cancel"].casefold().strip() == t["what"].casefold() or self.host.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]),
-                                     order=self.host.said)
+                                     order=self.host.said, before=lambda: door.before_effect(getattr(self.host, "terppilot", None)))
             undo.note(self.host, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None)
             what = old["what"]
             return "Okay, I cancelled the " + (f"reminder {what}" if what.startswith("to ") else timer_called(what)) + "."
@@ -1366,6 +1368,7 @@ After these, end with done and no expect.'''
             else:
                 new = dict(t, left=left) if act == "pause" else dict({k: v for k, v in t.items() if k != "left"}, at=now + left)
             try:
+                door.before_effect(getattr(self.host, "terppilot", None))
                 new = left > 0 and timers.swap(t, new)
             except Trouble as e:
                 if not done:
@@ -1469,6 +1472,7 @@ After these, end with done and no expect.'''
         self.his("schedule", f"{cap(self.when(x))}, do this", ask)
         if what := self.only_words(ask):
             what, had = dict(step, **{"for": what}), self.timers.list
+            door.before_effect(getattr(self.host, "terppilot", None))
             new = self.timers.add(60 * float(step["in"]), what["for"], "reminder") if step.get("in") is not None and not step.get("every") else self.timers.set(what)
             undo.rings(self.host, self.timers, had, new, f"Cancelled: {when.told(new)}.")
             return f"Okay, {when.told(new)}."

@@ -81,6 +81,16 @@ def program_of(app):
     return (m[1] if m else path).replace("/", "\\").rpartition("\\")[2].casefold()
 
 
+def command(app):
+    """(the program that a Start menu entry starts, what else stands in the entry). Chrome's own setup writes an argument behind it. "" for one that only starts another program."""
+    path = str(app.get("launch_path") or "").strip()
+    if path.casefold().startswith("shell:"):
+        return path, ""
+    m = re.match(r'"([^"]+)"\s*(.*)', path) or re.match(r"(?i)(.+?\.exe)(?:\s+(.*))?$", path)
+    exe, more = (m[1], (m[2] or "").strip()) if m else (path, "")
+    return ("" if re.search(r"(?i)--processStart\b", more) else exe), more
+
+
 def looked(window):
     """Reads a window. A private one stays unread, and comes up all the same."""
     try:
@@ -664,7 +674,7 @@ class Desktop:
                 elif self.app_id(prev) != self.app_id(a):
                     # Ordinary launches keep their preferred shortcut. A saved name or approval must not guess.
                     first = a if self.removed(prev) and not self.removed(a) else prev
-                    found[k] = dict(first, ambiguous=True)
+                    found[k] = dict(first, ambiguous=True, commands={*prev.get("commands", [prev["launch_path"]]), a["launch_path"]})
             self.apps = found
             return found                        # another thread may want them anew by now
         return known
