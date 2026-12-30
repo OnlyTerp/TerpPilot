@@ -56,6 +56,8 @@ class Addon:
                 command = parse(re.sub(r'\s*\([^()]*\)', '', str(step.get('words') or '')))
                 if command and copy_request(order) and command['action'] != 'gamecopy':
                     raise RuntimeError('Export the sized copy in one step without editing the original.')
+                if command and command['action'] == 'material' and not re.search(rf"\b{command['color']}\b", order, re.I):
+                    raise RuntimeError('Say the material color directly. I will not substitute a different color.')
         if not command:
             raise RuntimeError('Say one Blender edit at a time, including its amount and axis.')
         if command['action'] == 'gamecopy':

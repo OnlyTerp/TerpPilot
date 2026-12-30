@@ -19,6 +19,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 import threading
 import time
 import zipfile
@@ -218,7 +219,7 @@ def files(folder, most=MOST):
                     if x.is_symlink():
                         continue
                     if x.is_dir(follow_symlinks=False):
-                        if x.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                        if getattr(x.stat(follow_symlinks=False), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
                             continue
                         if x.name.casefold() not in SKIP and not (x.name == "terppilot" and os.path.basename(at) == "addons"):
                             todo.append(x.path)
@@ -376,6 +377,8 @@ class Engine:
 {"do":"engine","act":"open","name":"player script","line":20}  files only, NOT nodes. Opening a scene switches away from the current one. "act":"read" reads a named .gd or .tscn without switching. "act":"find" locates a file; "act":"uses" lists references
 {"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class; "shape":"circle" for a collision shape; "text" for a label
 {"do":"engine","act":"add","kind":"Lantern","scene":true,"to":"World","name":"Light"}  instantiate Lantern.tscn without opening it. Then set position on Light and other properties by child path, e.g. {"do":"engine","act":"set","on":"Light/Audio","of":"stream","to":"click.wav"}
+For a Blender export first import with "place":"exports","name":"Props/Post-123456.glb" using the actual name returned by Blender, never guessed. Then add with the exact filename including .glb as kind, scene:true. Files already in the project need no import. Set stream on an existing sound player to its exact project file; volume_db is a number.
+{"do":"engine","act":"animate","file":"art/run.png","columns":4,"rows":2,"animation":"run","fps":10,"to":"Player","name":"Runner"} slices a project PNG grid left to right, top to bottom into a NEW autoplay AnimatedSprite2D. Optional first (1-based), count (frames starting there), pingpong:true (forward and back without repeated ends), loop:false for once. Ask if the grid is unknown. Don't create a blank script to wire an event; setting volume_db sets gain, not a target peak.
 {"do":"engine","act":"rename","of":"Enemy","to":"Boss"}  "act":"copy", "remove" (it asks him itself), "select"
 {"do":"engine","act":"script","name":"coin","to":"Door"}  attaches one; "new":true makes it
 {"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
@@ -619,7 +622,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 if some[0]["act"] in ("set", "size", "move"):
                     step["came"] = self.change(e, some)
                     return step["came"]
-            edits = {"set", "size", "move", "add", "copy", "rename", "remove", "script", "key"}
+            edits = {"set", "size", "move", "add", "animate", "copy", "rename", "remove", "script", "key"}
             if sum(s["act"] in edits for s in some) > 1:
                 raise Trouble("I can't group those changes for one Undo. Ask for them separately")
         for s in some[:12]:
@@ -757,7 +760,10 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             return []
         nodes = look["nodes"]
         if "/" in text or text == ".":
-            return [n for n in nodes if n["path"] == text]
+            # The editor shows the root name, but get_path_to omits it.
+            # Keep both matches if a child also bears the root's name.
+            relative = text.removeprefix(look["root"] + "/")
+            return [n for n in nodes if n["path"] in (text, relative)]
         name = lambda n: look["root"] if n["path"] == "." else n["path"].rsplit("/", 1)[-1]
         spoken = [(n, flat(name(n))) for n in nodes]
         bare = lambda x: re.sub(r" (?:2d|3d)$|(?: \d+| 2 d| 3 d)$", "", x)
@@ -1183,6 +1189,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         every = files(e.folder)
         scenes = [f for f in every if f.endswith((".tscn", ".scn"))]
         if s.get("scene"):
+            if raw.casefold().endswith(".glb"):
+                path = self.project_asset(every, raw)
+                return dict(scene=path, name=pascal(flat(Path(path).stem)))
             exact = [f for f in scenes if flat(Path(f).stem).replace(" ", "") == flat(raw).replace(" ", "")]
             if len(exact) != 1 or len(every) >= MOST:
                 raise Trouble(f"I need one scene called {raw}")
@@ -1203,6 +1212,51 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     said.setdefault("text", " ".join(w[:i]).capitalize())
                 return dict(kind=k, name=pascal(one), **said)
         raise Trouble(f"I know no node and no scene called {t}")
+
+    @staticmethod
+    def project_asset(every, name):
+        wanted = name.replace("\\", "/").removeprefix("res://").casefold()
+        matches = [f for f in every if (f if "/" in wanted else f.rsplit("/", 1)[-1]).casefold() == wanted]
+        if len(matches) != 1 or len(every) >= MOST:
+            raise Trouble(f"I need one exact project file for {name}")
+        return "res://" + matches[0]
+
+    def do_animate(self, e, s):
+        e = self.helped(e)
+        cols, rows = s.get("columns"), s.get("rows")
+        if not all(type(v) is int and 1 <= v <= 1024 for v in (cols, rows)):
+            raise Trouble("How many columns and rows of frames are on that sheet?")
+        first, reverse = s.get("first", 1), s.get("pingpong", False)
+        if type(first) is not int or not 1 <= first <= cols * rows or not isinstance(reverse, bool):
+            raise Trouble("I need the first frame on this sheet, counting from one")
+        order = getattr(self.host, "order", "") or ""
+        starts = re.findall(r"\b(?:start(?:ing)? (?:it )?(?:at|on|from)|from) frame (\d+)\b", order, re.I)
+        if starts and int(starts[-1]) != first:
+            raise Trouble("The first frame doesn't match your request")
+        if not reverse and re.search(r"\b(?:ping[ -]?pong|(?:forward|up) (?:then |and )?back(?:ward)?s?)\b", order, re.I):
+            raise Trouble("The plan only goes forward. Should it go back and forth?")
+        remaining = cols * rows - first + 1
+        count, fps, loop = s.get("count", remaining), s.get("fps", 10), s.get("loop", True)
+        if type(count) is not int or not 1 <= count <= min(remaining, 1024):
+            raise Trouble("I need a frame count that fits the sheet, up to 1024")
+        if type(fps) not in (int, float) or not 0 < fps <= 240 or not isinstance(loop, bool):
+            raise Trouble("I need the playback speed in frames per second and whether it loops")
+        animation, name = s.get("animation", "default"), s.get("name", "AnimatedSprite2D")
+        if not all(isinstance(v, str) and re.fullmatch(r"[\w -]{1,80}", v) and v.strip() for v in (animation, name)):
+            raise Trouble("Use names with letters, numbers, spaces, underscores or hyphens")
+        filename = str(s.get("file") or "")
+        if not filename.casefold().endswith(".png"):
+            raise Trouble("Which PNG sheet in the project?")
+        path = self.project_asset(files(e.folder), filename)
+        look = self.look(e)
+        if not look["nodes"]:
+            raise Trouble("no scene is open to put it in")
+        parent = self.which(s["to"], look) if s.get("to") else look["nodes"][0]
+        atlas = dict(path=path, columns=cols, rows=rows, first=first, count=count, pingpong=reverse, fps=fps, loop=loop, animation=animation)
+        d = e.ask("animate", under=parent["path"], uid=parent.get("uid", ""), name=name, atlas=atlas)
+        self.it = d["made"]
+        self.keep(e, d, "the animated sprite")
+        return f"Added {self.it[0]} with {count} frames of {animation} at {fps} fps, set to autoplay."
 
     def do_add(self, e, s):
         return self.add_nodes(e, [s])
@@ -1974,6 +2028,14 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         import system
         places = system.places()
         where = s.get("place") or ""
+        if where == "exports":
+            root = Path.home() / "TerpPilot Exports"
+            file = str(s.get("name") or "").replace("\\", "/")
+            path = root / file
+            if (not re.fullmatch(r"(?:[\w -]+/)?[\w .-]+\.glb", file, re.I)
+                    or not path.is_file() or path.resolve() != path):
+                raise Trouble("I need the exact GLB name returned by Blender in TerpPilot Exports")
+            return path
         roots = places.get(where) or [p for k in ("downloads", "desktop", "documents") for p in places.get(k, [])]
         name, kind = say.named(s.get("name") or ""), s.get("sort") or ""
         hits = []
@@ -1997,17 +2059,22 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         return Path(max(hits)[3])
 
     def do_import(self, e, s):
+        given = str(s.get("path") or s.get("name") or "")
+        if (given.startswith("res://") or s.get("place") == "project" or
+                not s.get("place") and "/" in given and not Path(given).is_absolute() and Path(given).suffix.casefold() in ASSETS):
+            current = self.project_asset(files(e.folder), given)
+            return f"{current} is already in the project. I did not copy it."
         path = Path(s["path"]) if s.get("path") and not s.get("name") and os.path.exists(s["path"]) else self.source(s)
         base = next((x for x in ("assets", "Assets", "art") if (e.folder / x).is_dir() and x.casefold() == "assets"), "")
         to = e.folder / base / snake(path.stem if path.is_file() else path.name)
-        if to.exists():
+        if os.path.lexists(to):
             raise Trouble(f"there is a {to.name} in the project already. I replace nothing")
         some = list(taken(path))
         if not some:
             raise Trouble(f"{path.name} has nothing in it that a game can use")
         if sum(size for _, size, _ in some) > 1_000_000_000 or len(some) > 8000:
             raise Trouble(f"{path.name} is too large to copy in one go: {len(some)} files")
-        half = to.with_name(to.name + ".tmp")
+        half = Path(tempfile.mkdtemp(dir=to.parent, prefix=".terp-import-"))
         count = {}
         try:
             for name, _, get in some:
@@ -2017,11 +2084,11 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 if not out.resolve().is_relative_to(half.resolve()):
                     continue
                 out.parent.mkdir(parents=True, exist_ok=True)
-                with get() as a, open(out, "wb") as b:
+                with get() as a, open(out, "xb") as b:
                     shutil.copyfileobj(a, b)
                 sort = next((k for k in ("scene", "picture", "sound", "model", "font", "script") if out.suffix.casefold() in SORTS[k]), "other file")
                 count[sort] = count.get(sort, 0) + 1
-            pc.patient(lambda: os.replace(half, to))          # a virus scanner still reads what was just written there
+            pc.patient(lambda: half.rename(to))          # Windows refuses an occupied destination
         except (OSError, zipfile.BadZipFile) as x:
             raise Trouble(f"copying {path.name} did not work: {getattr(x, 'strerror', '') or 'the file is broken'}")
         finally:
@@ -2030,7 +2097,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         inside = to.relative_to(e.folder).as_posix()
         done = listed([f"{count[k]} {k}{'s' * (count[k] != 1)}" for k in ("scene", "picture", "sound", "model", "font", "script", "other file") if k in count])
         if e.ready():
-            over = e.ask("scan", 30).get("over")
+            glb = "res://" + inside + "/" + path.name if path.is_file() and path.suffix.casefold() == ".glb" else ""
+            scan = e.ask("scan", 30, wait_for=glb)
+            over = scan.get("imported") if glb else scan.get("over")
             first = next((to / name for name, _, _ in some if (to / name).suffix.casefold() in SORTS["picture"]), None)
             if first:
                 e.ask("open", path="res://" + first.relative_to(e.folder).as_posix(), show=True)

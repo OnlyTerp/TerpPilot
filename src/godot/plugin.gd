@@ -353,6 +353,38 @@ func _shape_for(n: Node, wanted: String, flat: bool) -> Resource:
 	return shape
 
 
+func do_animate(a: Dictionary) -> Dictionary:
+	var sheet: Dictionary = a.atlas
+	var tex := load(sheet.path) as Texture2D
+	var cols := int(sheet.columns)
+	var rows := int(sheet.rows)
+	var start := int(sheet.first) - 1
+	var count := int(sheet.count)
+	if tex == null or cols < 1 or rows < 1 or start < 0 or count < 1 or count > mini(cols * rows - start, 1024):
+		return {wrong = "I could not read that sheet and frame count"}
+	if tex.get_width() % cols or tex.get_height() % rows:
+		return {wrong = "the sheet doesn't divide evenly into that grid"}
+	var size := Vector2(tex.get_width(), tex.get_height()) / Vector2(cols, rows)
+	var frames := SpriteFrames.new()
+	var anim := StringName(sheet.animation)
+	if anim != &"default":
+		frames.rename_animation(&"default", anim)
+	frames.set_animation_speed(anim, sheet.fps)
+	frames.set_animation_loop(anim, sheet.loop)
+	for i in range(start, start + count):
+		var cell := AtlasTexture.new()
+		cell.atlas = tex
+		cell.region = Rect2(Vector2(i % cols, floori(float(i) / cols)) * size, size)
+		frames.add_frame(anim, cell)
+	if sheet.pingpong and count > 2:
+		for index in range(count - 2, 0, -1):
+			frames.add_frame(anim, frames.get_frame_texture(anim, index))
+		count += count - 2
+	if frames.get_frame_count(anim) != count or frames.get_animation_loop(anim) != sheet.loop or not is_equal_approx(frames.get_animation_speed(anim), sheet.fps):
+		return {wrong = "Godot did not keep the animation settings"}
+	return do_add({under = a.under, uid = a.uid, kind = "AnimatedSprite2D", name = a.name, frames = frames, animation = anim})
+
+
 func _prepare_add(root: Node, a: Dictionary) -> Dictionary:
 	var made := []
 	var under := _node(a.under)
@@ -369,6 +401,12 @@ func _prepare_add(root: Node, a: Dictionary) -> Dictionary:
 		if n == null:
 			continue
 		n.name = a.name
+		if a.has("frames") and n is AnimatedSprite2D:
+			n.sprite_frames = a.frames
+			n.animation = a.animation
+			n.autoplay = a.animation
+			expected.animation = str(a.animation)
+			expected.autoplay = str(a.animation)
 		if a.get("script", ""):
 			n.set_script(load(a.script))
 		if a.get("text", "") and "text" in n:
@@ -727,15 +765,21 @@ func do_save(_a: Dictionary) -> Dictionary:
 	return {}
 
 
-func do_scan(_a: Dictionary) -> Dictionary:
+func do_scan(a: Dictionary) -> Dictionary:
 	var fs := EditorInterface.get_resource_filesystem()
-	if not fs.is_scanning():
-		fs.scan()
 	var end := Time.get_ticks_msec() + 20000
-	await get_tree().process_frame
 	while fs.is_scanning() and Time.get_ticks_msec() < end:
 		await get_tree().process_frame
-	return {over = not fs.is_scanning()}
+	if fs.is_scanning():
+		return {over = false}
+	fs.scan()
+	var path: String = a.get("wait_for", "")
+	# A completed directory scan can precede the first import by several frames.
+	while Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+		if not fs.is_scanning() and (not path or (FileAccess.file_exists(path + ".import") and ResourceLoader.exists(path, "PackedScene"))):
+			return {over = true, imported = true}
+	return {over = false}
 
 
 var _saved_settings := false

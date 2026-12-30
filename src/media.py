@@ -57,6 +57,21 @@ def trouble(text):
     return pc.Trouble(text)
 
 
+def editor(window):
+    return re.fullmatch(r"(?i)(?:gimp(?:-\d+(?:\.\d+)*)?|krita|audacity)(?:\.exe)?", getattr(window, "app", "") or "")
+
+
+def saved_source(window, order):
+    """These editors can have unsaved layers or tracks even without a star in the title."""
+    text = (order or "").partition(" user: ")[0].casefold()
+    if not editor(window) and not re.search(r"\bunsaved\b", text):
+        return
+    app = window.app if editor(window) else "the editor"
+    if re.search(r"\b(?:use|from|on) (?:the |my )?(?:last )?(?:saved (?:copy|file|version)|copy on disk)\b", text) and not re.search(r"\b(?:not|never|don't|unsaved)\b", text):
+        return
+    raise trouble(f"I can read only the saved file, not unsaved changes in {Path(app).stem}. Export a fresh copy and select it in Explorer, or say 'use the saved copy'.")
+
+
 def spoken(s):
     """45 seconds, 1 minute 20, 2 hours 5 minutes."""
     many = lambda n, one: f"{n} {one}{'s' * (n != 1)}"
@@ -881,6 +896,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         act = str(step.get("act") or "edit").casefold()
         if act in SAME:
             step, act = {**SAME[act], **step}, "edit"
+        if act in ("edit", "info", "clips", "frame", "copy", "rename", "zip"):
+            saved_source(window, getattr(self.host, "order", ""))
         do = getattr(self, "do_" + act, None)
         if not do:
             raise trouble(f"there is no {act!r} for media")
