@@ -621,6 +621,8 @@ def heard_mode(text):
     if not name and (first := hushed(text)):
         said = " ".join(clean(first))
         name, m = "hush", HUSH.match(said)
+    if name == "dictate" and m[0].endswith("i say") and PUTS_OFF.match(said, m.end()) and not said.startswith(" until", m.end()):
+        return None, said, None                 # "when I get home" delays the start; "until I say done" does not
     if name == "back" and ELSEWHERE.match(said[m.end():]) or name == "loud" and PUTS_OFF.match(said[m.end():]):
         return None, said, None
     if name == "hush" and (OTHERS.match(said[m.end():].strip()) or SOMEBODY.search(text)) or name == "hold" and (wants := MEANS.match(said)) and (wants["else"] or has_order(said[wants.end():])):
@@ -630,7 +632,7 @@ def heard_mode(text):
 
 # "I'm back in town next week" is said to somebody else, and "you can talk again later" is not for now
 ELSEWHERE = re.compile(r" (?:in|from|to|home|on (?!the (?:pc|computer))|at (?!(?:my|the) (?:desk|pc|computer|keyboard)\b))\b")
-PUTS_OFF = re.compile(r" (?:later|when|once|after|if|as soon as|until|tomorrow|tonight|at \w|in (?:\w+ ){1,2}(?:seconds?|minutes?|hours?|bit|while))\b")
+PUTS_OFF = re.compile(r" (?:to (?!(?:me|us)\b)|(?:later|when|once|after|if|as soon as|until|tomorrow|tonight|at \w|in (?:\w+ ){1,2}(?:seconds?|minutes?|hours?|bit|while))\b)")
 # "Shut up Kyle", "be quiet guys I hear footsteps", "stop talking shit": that is for somebody else
 OTHERS = re.compile(r"(?:guys|boys|girls|kids|everybody|everyone|you (?:guys|two|all)|shit|crap|trash|nonsense|back|(?:mom|mum|mommy|dad|daddy)\b(?!'s| is\b)|to (?!(?:me|us|yourself|save|let|keep)\b)\w+|with (?:him|her|them|your|that)|(?:to|with|over) (?:me|us) like|for my (?:headphones|earbuds|airpods|phone)|(?:he|she|they)(?:'s|'re| is| are| can| will)?|about)\b")
 SOMEBODY = re.compile(r"^\W*(?:[Oo]h |[Hh]ey |[Jj]ust |[Pp]lease |(?:[Ww]ill|[Cc]an|[Ww]ould) you )?(?:[Ss]hut up|[Bb]e quiet|[Ss]top talking),? (?!(?:Terp|Please|Now|Man|Bro|Dude|For|And|Then|Thanks|Okay)\b)[A-Z][a-z]+\W*$")
@@ -717,7 +719,8 @@ def opening(text):
             if not other or other.fixed.get(other.bare(tongue.plain(first))) != "type everything i say":
                 continue
         if mark[0] == ",":
-            if DICTATE_OPTIONS.match(" ".join(clean(rest))):
+            more = " ".join(clean(rest))
+            if DICTATE_OPTIONS.match(more) or PUTS_OFF.match(" " + more):
                 return ""
             if other and not other.bare(tongue.plain(rest)):
                 return ""
@@ -2017,6 +2020,8 @@ def named_stop(text):
         return None
     if HERMES_STOP.fullmatch(text.strip()) or T3_STOP.fullmatch(text.strip()):
         return None                            # the native route verifies the exact turn and its owner
+    if is_goodbye(text) or turns_to(text) == "hush" and not besides(text):
+        return None                            # "stop talking", "stop listening": how it listens from now on, and the job goes on
     lang = tongue.code if tongue.code in _STOP_VERBS else "en"
     verb, no, only = _STOP_VERBS[lang], _STOP_NO[lang], _STOP_ONLY[lang]
     text = steady(stop_request(text)).strip()

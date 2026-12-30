@@ -12,6 +12,7 @@ from urllib.parse import quote, unquote, urlsplit
 import native
 import page as pages
 import pc
+import phrasing
 import privacy
 import reflex
 import sent
@@ -83,6 +84,9 @@ def wish(text):
     if ANY.fullmatch(what):
         return dict(what="", **where)
     some = SOME.match(what)
+    if some and (mild := phrasing.SWEARS.sub("", " " + what[some.end():]).strip()) != what[some.end():] and re.fullmatch(rf"(?:[\w']+ ){{0,3}}{GENRE}(?: {KIND})?", mild):
+        what = f"some {mild}"                   # "some fucking jazz". The Damn Yankees keep their name
+        some = SOME.match(what)
     # "put on some coffee" and "blast some emails to the team" are about something else, "play some coffee" is not
     rough = some and not LOOSE.search(what[some.end():]) and (what.startswith("something") or re.match("(?:start )?play", text))
     if BACK.search(what) or LATER.search(what) or CARDS.fullmatch(what) or NOT.search(what) or GAME.search(what) and not re.search(rf"\b{KIND}\b", what) or re.fullmatch(rf"the {KIND}", what) and what != "the radio" or not (on or SURE.fullmatch(what) or some and SURE.fullmatch(what[some.end():]) or rough):

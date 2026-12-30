@@ -79,8 +79,37 @@ function bar(voice = 'chatgpt', firstOffer) {
     events.keydown({target: $('box'), code, key: code, preventDefault: noop})
     events.keyup({code})
   }
-  return { $, run, mics, peers, push, key, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => m.t === type) }
+  return { $, run, mics, peers, push, key, enter: () => key('Enter'), later: ms => clock += ms, sent: type => sent.filter(m => !type || m.t === type) }
 }
+test('opening Practice never mistakes the submitted command for a draft of the first lesson', () => {
+  const { $, run, push, enter, sent } = bar()
+  push({t:'write'})
+  $('box').value = 'let me practise'
+  run('drafts()') // a tick while he types; the lesson can open before the next one
+  enter()
+  let drafting = false
+  const requests = []
+  for (const m of sent()) {
+    if (m.t === 'drafting') drafting = m.on
+    if (m.t === 'type') requests.push([m.text, drafting])
+  }
+  assert.deepEqual(requests, [['let me practise', false]])
+})
+test('Practice does not pair a made-up outcome with the last real request', () => {
+  const { $, run, push } = bar()
+  $('told').children = [element(), element()]
+  run('above=captureAbove')
+  const notice = () => $('told').children.map(c => c.textContent)
+  push({t:'job', text:'What is nineteen times nine?'})
+  push({t:'result', status:'answer', text:'171', ms:10})
+  push({t:'mode', to:'practice'})
+  push({t:'write', on:true})
+  assert.deepEqual(notice(), ['', 'Practice'])
+  push({t:'result', practice:true, status:'done', text:'Done: Wrote “Hello there”', ms:1})
+  assert.deepEqual(notice(), ['', 'Practice'])
+  push({t:'mode', to:''})
+  assert.deepEqual(notice(), ['What is nineteen times nine?', '171'])
+})
 function warming() {
   const b = bar(null)
   b.$('told').children = [element(), element()]

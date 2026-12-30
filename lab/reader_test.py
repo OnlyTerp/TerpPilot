@@ -85,6 +85,40 @@ def plain():
         check(f"{text} -> {want}", lambda: ask(text) == want)
     web = types.SimpleNamespace(at=dict(window_id=0), tap=None); H.talk = lambda: ["he: give me the short version"]
     check("the short version, on a page: of the page", lambda: S.quick("give me the short version", web) == dict(do="page", ask="give me the short version", about="sum") and S.quick("give me the short version", win) is None)
+    for question in ("Is this shit a rug?", "Does this token look like a rug pull?", "Compare these two coins",
+                     "Which of these two tokens has the bigger market cap?", "How far is this down from the all time high?"):
+        check(f"{question} reads this page, without going out to search", lambda: (S.quick(reflex.plain(question), web) or {}).get("do") == "page")
+    for question in ("Compare these two documents", "is this a rug for my kitchen", "compare these two coins then buy one", "open the ATH chart"):
+        check(f"{question} isn't just a market question", lambda: S.quick(reflex.plain(question), web) is None)
+    def drawdown():
+        page = reader.Read("Example coin", "24h change 8.12%\nAll-Time High\n$3.49 84.2%\nAll-Time Low\n$0.13 324.1%")
+        with patch.object(S, "read", return_value=page):
+            S.serve(S.quick("how far is this down from the all time high", web), web)
+        return "84.2%" in S.outcome and "8.12%" not in S.outcome and "324" not in S.outcome
+    check("the drop from the high, not today's change or the gain from the low", drawdown)
+    def activity(stale=False, chart_only=False, unrelated=False):
+        daily = reader.Read("Coin", "1h +2%\n24h Txns\n650\n24h Vol\n$7K\nBuys\n550\nSells\n100")
+        hour = reader.Read("Coin", "1h Txns\n57\n1h Vol\n$190\nBuys\n19\nSells\n38")
+        rows = [dict(id=i, role="Button" if i < 6 else "Text", label=x) for i, x in enumerate(("1h", "Chart", "5m", "1h", "6h", "24h", "24h Txns"))]
+        if chart_only:
+            del rows[2:6]
+        log = []
+        window = types.SimpleNamespace(tap=None, body=rows, url="https://example.org/coin", find=lambda *a, **kw: rows[-1])
+        window.read = lambda: window
+        H.terppilot = types.SimpleNamespace(act=lambda step, page: log.append(step["id"]), check=lambda: None)
+        question = "were there more sells than buys in the past hour"
+        H.order = H.goal = "read this page" if unrelated else question
+        H.said = H.goal + " user: " + question
+        with patch.object(S, "read", side_effect=lambda w: hour if log and not stale else daily):
+            S.serve(S.quick(question, window), window)
+        return (log == ([] if chart_only or unrelated else [3]) and ("more sells" in S.outcome.lower() and "19" in S.outcome and "38" in S.outcome
+                if not stale and not chart_only and not unrelated else "550" not in S.outcome and "can't" in S.outcome))
+    check("the hour for trades, not the chart or the daily totals", activity)
+    check("no hourly claim when the day is still showing", lambda: activity(stale=True))
+    check("leave a chart interval alone when there is no activity selector", lambda: activity(chart_only=True))
+    check("an earlier question in the history isn't permission to click", lambda: activity(unrelated=True))
+    del H.terppilot, H.order, H.goal
+    H.said = ""
     H.talk = lambda: ["he: how do tides work", "you: " + "The moon pulls at the sea. " * 12, "he: give me the short version"]; check("the short version of a long answer is for the planner", lambda: S.quick("give me the short version", web) is None); del H.talk
     page_ = types.SimpleNamespace(title="Red panda", near="", pages=0); H.talk = lambda: ["he: find me a song"]
     told = lambda ask, about: "find me a song" in S.question(page_, ask, about, "Red pandas eat bamboo.", False, [], False, False)

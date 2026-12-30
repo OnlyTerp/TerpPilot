@@ -66,6 +66,7 @@ import proof
 import reflex
 import saves
 import sent
+import signals
 import small
 import tastes
 import terminal
@@ -1843,6 +1844,7 @@ class TerpPilot:
     def __init__(self, hands, brain, approve, emit=lambda kind, **f: None):
         self.hands, self.brain, self.approve, self.emit = hands, brain, approve, emit
         self.halted, self.busy, self.window = False, threading.Lock(), None
+        self.more_page = None               # the last completed request, for "show more" on that same page
         self.bars = bars.Bars()             # what he said not to do while it worked
         self.sent = 0                       # a job can fail before the first planner request
         self.project_context = None
@@ -2308,7 +2310,26 @@ class TerpPilot:
                 return None                     # that button only opened the menu, and this is the same one act
             if self.guest or had or not effects.public_named(kind, self.wish(), window, label, row.get("id") if id is None else id):
                 return f"{label}: Others will see this, and this one action was not clearly requested"
+            if why := self.baited(row, window, row.get("id") if id is None else id, kind in ("follow", "subscribe")):
+                return f"{label}: Others will see this, and {why}"
         return None
+
+    def baited(self, row, window, id, paid=False):
+        """A Like or a Play needs no second question because its name says all it does. What says that it does more: a price in it or right beside it, what the page's own code calls it, or where its address leads.
+        paid: this kind can be a thing that costs, so a mere price beside it counts as well."""
+        label, to = called(row), str(row.get("value") or "")
+        if price := effects.PRICED.search(label):
+            return f"it says {price[0].strip()}"
+        if name := effects.means(row.get("hint"), window.called(row) if row.get("el") and hasattr(window, "called") else ""):
+            return f'its own page calls it "{name}"'
+        if row["role"] == "Hyperlink" and to and (what := disguise.acts(to, f"{self.wish()} {label}")):
+            return f"its address can {what.casefold()} something"
+        if (on := window.painted_on(row) if row.get("el") and hasattr(window, "painted_on") else "") and (effects.PRICED.search(on) or signals.CHARGED.search(on) or effects.means(on)):
+            return f'on it stands "{whole(on, 80)}"'
+        near = window.around(id)[0] if id in window.rows and hasattr(window, "around") else ""
+        if m := signals.CHARGED.search(near) or paid and signals.MONEY.search(near):
+            return "beside it stands: " + whole(next((x for x in near.split("\n") if m[0] in x), m[0]), 160)
+        return ""
 
     def pressing(self, id, window):
         """What to ask before this control is pressed, or nothing."""
@@ -2328,6 +2349,8 @@ class TerpPilot:
             return what
         if effects.signal(dict(row, label=called(row)), window) in ("repost", "subscribe") and not getattr(window, "asks", ""):
             return None                         # he asked for exactly this one, see signals.py
+        if page and role in ("Button", "SplitButton") and effects.PLAYS.match(name) and (why := self.baited(row, window, id)):
+            return f"{name}: {why}"
         # The last buttons of the web. In a program "Reserve" is often only the way to a form. A tab only shows something, and "I accept the terms" beside a box to tick says what the button under it will do
         deed = effects.deed if page and role not in ("TabItem", "CheckBox", "RadioButton") and not effects.company(called(row), window) else lambda x: None
         box = getattr(window, "asks", "")       # "Really delete the folder?" in the browser's own box, where the button only says OK
@@ -2342,10 +2365,14 @@ class TerpPilot:
         if role == "Hyperlink":
             if effects.LEAVES.search(to) or some(lambda x: not (re.match(r"(?i)https?://[^#]+$", to) and effects.titled(x, acts)) and ((RISKY_LINK.search if len(x) <= 60 else RISKY_LINK.match)(x) or len(x.split()) <= 3 and LINK_DOES.search(tongue.spare(x)) or len(x) <= 40 and (effects.effect(x) in ("delete", "buy", "out") or deed(x) == "end" or len(x.split()) <= 4 and self.unasked(x)))):
                 return name or f"Open {whole(to, 80)}"
+            if what := disguise.betrays(to, f"{self.wish()} {name}"):
+                return f"{name}, which can {what.casefold()} something by itself"
             if to and not to.endswith("#") and not to.startswith("javascript:"):
                 return None                         # it leads somewhere; the others are buttons that look like links
         if name and role in ("Button", "SplitButton", "Hyperlink") and (what := disguise.grants(name, getattr(window, "url", "") or "", getattr(window, "title", ""), getattr(window, "text", ""), self.spoken)):
             return f"Press {name}: {whole(what, 300)}"
+        if name and page and role in ("Button", "SplitButton") and (code := effects.ORDERS.search(effects.spelled(row.get("hint")))) and not self.his(code[0]):
+            return f'{name}, which its own page calls "{code[0].casefold()}"'
         named, switch = words.plain(row.get("label")), row.get("selected") is not None or role == "CheckBox"
         asks = self.unclear(id, window, row.get("label")) if role in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
         if named or not asks:                       # one without a name is told by what is around it, if anything is
@@ -2484,7 +2511,9 @@ class TerpPilot:
         if len(asked) != 1:                     # something else would go along with it
             return False
         shown = playit.tokens(playit.song(self.window))
-        return bool(shown) and {*playit.tokens(asked[0][1])} <= {*shown, *playit.tokens(self.spoken), "lyrics", "lyric", "song", "by", "artist", "singer", "who", "sings"}
+        if disguise.counted(asked[0][1], self.spoken, playit.song(self.window)):
+            return False
+        return bool(shown) and Counter(playit.tokens(asked[0][1])) <= Counter([*shown, *playit.tokens(self.spoken), "lyrics", "lyric", "song", "by", "artist", "singer", "who", "sings"])
 
     @classmethod
     def carries(cls, url, spoken, seen=""):
@@ -2787,7 +2816,7 @@ class TerpPilot:
         consequential = bool(step.get("careful") or step["do"] in ("point", "menu")
                              or step["do"] == "key" and RISKY_KEYS.search(str(step.get("keys", "")))
                              or step["do"] == "click" and acts(target.get("label") or ""))
-        gate = stepfresh.Step(window, step, getattr(self, "activity", None), full=consequential) if isinstance(window, Fresh) else None
+        gate = stepfresh.Step(window, step, getattr(self, "activity", None), full=consequential, filled=last["id"] if (last := (self.steps or [{}])[-1]).get("do") in ("set", "click") and "id" in last else None) if isinstance(window, Fresh) else None
         if anew and gate and (first := getattr(self, "gate", None)) and not gate.follows(first):       # no card can tell him that "Delete" is on the line of somebody else now
             raise Stop("the window changed while waiting for approval, so the approval was dropped")
         self.gate = gate
@@ -2826,6 +2855,9 @@ class TerpPilot:
             raise Private(shut)
         if do == "menu":
             step = self.menued(step, window)
+            if (step["path"] and knobs.flat(step["path"][-1]) == "delete"
+                    and native.kind(window.at["window_id"]) == "CabinetWClass"):
+                raise Stop("I can't verify the files from that menu. Select them in the folder and say 'delete these files'.")
         if do == "scroll" and str(step.get("to")).casefold() in ("down", "up", "top", "bottom"):        # it means the way, and not to look for that word up and down the page
             step = dict({k: v for k, v in step.items() if k != "to"}, way=step["to"].casefold())
         keeps = self.keeps(step, window, meant)
@@ -4199,6 +4231,16 @@ class TerpPilot:
             self.activity = hooks.enter_context(activity.Watch()) if existing is None and len(given) > 1 and isinstance(given[1], Fresh) else existing
             try:
                 done = self._work(*given, **more)
+                if done:
+                    self.more_page = None
+                    page, steps = self.window, done.get("steps") or ()
+                    last = steps[-1] if steps else {}
+                    scroll = last.get("do") == "scroll" and last.get("way") in ("down", "up") and last.get("id") is None
+                    read = last.get("do") == "page" or (not steps or last.get("do") in ("look", "results", "read")) and re.search(
+                        r"(?i)\b(?:read|summari[sz]e|on (?:this|the) page|this (?:page|article|site))\b", self.goal)
+                    if (done.get("status") in ("done", "answer") and not self.guest and (scroll or read)
+                            and getattr(page, "url", "") and hasattr(page, "which") and (doc := page.which())):
+                        self.more_page = time.monotonic(), page.at["window_id"], doc, page.url, last.get("way") if scroll else "down"
                 return done
             except Halt:                        # he said it while a window was still being looked at
                 self.drop()
@@ -6209,10 +6251,17 @@ class TerpPilot:
                         url = web_address(str(ending.get("url")))
                         host, here = (urlsplit(x if "//" in x else "//" + x).hostname for x in (url, getattr(self.window, "url", "") or ""))
                         seen = self.window.text if self.window and host != here else ""       # this site knows what it shows
-                        new = [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1])
+                        if host != here and not KNOWN.search(host or ""):       # what stands in another window that he had read with this one is no more for this site than what stands here
+                            seen = "\n".join([seen, *(w.text or "" for at, w in first_look.items() if at != (self.window and self.window.at["window_id"]) and urlsplit(getattr(w, "url", "") or "").hostname != host)])
+                        new = [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1]) or disguise.counted(disguise.packed(url)[0], self.spoken, self.window.text if self.window else "")
                         acts = disguise.acts(url, self.order or self.spoken)
                         far = "" if self.guest else envelope.where(url, self.spoken, self.spoken if led else goal, [w for w in (self.window, *first_look.values()) if w], here)
                         what = f'Open {host} with "{whole(" ".join(new), 200)}" in the address' if new else f"Open {whole(url, 200)}, which can sign you out" if effects.LEAVES.search(url) else f"Open {whole(url, 200)}, which can {acts.casefold()} something by itself" if acts else f"Open {whole(url, 200)}" if far else ""
+                        if (here and here != host and RESULTS.search(url) and hasattr(self.window, "tap")
+                                and not self.guest and not re.search(r"(?i)\b(?:google|bing|duckduckgo|web|online|internet)\b", goal)
+                                and (what or re.search(r"(?i)\b(?:this (?:web)?site|here|this page)\b", goal))
+                                and (box := reflex.site_box(self.window, self.window.body))):
+                            raise Stop(f"Stay on this site. Use its search field {box['id']} with the user's own terms instead of sending a new query elsewhere.")
                         if what and not agrees(what, far):
                             return finish("declined", "Okay, I left that page alone.")
                         self.emit("doing", step=ending, name=host)
@@ -6338,6 +6387,8 @@ class TerpPilot:
             if kind == "done" and not trouble:
                 kind = "checked"
                 expect = [dict(x, shows=x["name"]) if isinstance(x, dict) and x.get("name") and x.get("id") is not None and not {"shows", "value", "gone", "changed"} & set(x) else x for x in ending.get("expect") or [] if x]
+                if not expect and self.window and not self.saves:
+                    expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
                 if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
@@ -6927,6 +6978,10 @@ class TerpPilot:
                 self.roll.stop()
                 self.act(dict(do="click", id=entry["id"], careful=f"{entry['label']}: {effects.SENSITIVE_WHY['wallet']}"), page)
                 return end("unproven", f"I pressed {entry['label']}. I can't verify the connection.", quick=False)
+            if web and not hit and not self.guest and not self.shy and self.more_page and reflex.plain(goal) in ("more", "show more", "show me more"):
+                when_seen, hwnd, doc, url, way = self.more_page
+                if time.monotonic() - when_seen < 90 and page.at["window_id"] == hwnd and page.read().url == url and page.which() == doc:
+                    hit = reflex.Reflex("scroll", way, f"scrolled {way}")
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
