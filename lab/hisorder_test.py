@@ -1,17 +1,11 @@
-"""Do his own words order it? Asked before a brain that reads mails, pages and files puts mail away, or runs, saves, exports or fills his game."""
+"""Do his own words order it, or does he only ask? lab/mandate_test.py has the steps that go by it."""
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace as Box
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-import door
-import engine
 import hisorder
-import mailapp
-import pc
 import tongue
 
 HONEST = [
@@ -55,96 +49,6 @@ class Words(unittest.TestCase):
     def test_another_language_is_asked(self):
         with patch.object(tongue, "code", "ja"):
             self.assertIsNone(hisorder.ordered("delete", "このメールを削除して"))
-
-
-class Mail(unittest.TestCase):
-    """Classic Outlook with three mails chosen."""
-    def act(self, act, order, yes=False, mails=3, brain=True):
-        did, cards = [], []
-
-        def ask(what, item="", lines=()):
-            cards.append((what, lines))
-            if not yes:
-                raise pc.Declined(what)
-        item = Box(Delete=lambda: did.append("deleted"), Save=lambda: did.append("marked"), Move=lambda to: did.append("moved"),
-                   Parent=Box(Store=Box(GetRootFolder=lambda: Box(Folders=[Box(Name="Archive")]))))
-        web = mailapp.mailweb.Mailweb.__new__(mailapp.mailweb.Mailweb)
-        host = Box(order=order)
-        program = mailapp.Classic.__new__(mailapp.Classic)
-        program.web = Box(host=host, senders=lambda s: [], of=lambda s: ("", ""), says=lambda t: t, ask=ask)
-        program.chosen = lambda: [Box(id=n, name="Ada", mail="ada@x.example", subject=f"Contract {n}") for n in range(mails)]
-        program.item, program.each = lambda m: item, list
-        host.terppilot = Box(guest=None, goal=order)
-        web.host, web.app = host, Box(of=lambda w: program)
-        with patch.object(mailapp.undo, "note", lambda *a, **k: None):
-            try:
-                web.serve((door.Given if brain else dict)(do="mail", act=act), None)
-            except pc.Trouble:
-                pass
-        return did, cards
-
-    def test_a_question_puts_nothing_away(self):
-        for act in ("delete", "archive", "unread"):
-            self.assertEqual(self.act(act, "What does this mail say?", yes=True), ([], []))
-
-    def test_deleting_shows_which(self):
-        for mails, brain in ((1, True), (3, True), (3, False)):
-            did, cards = self.act("delete", "delete these mails", mails=mails, brain=brain)
-            self.assertEqual((did, len(cards)), ([], 1))
-            self.assertIn("Contract 0", cards[0][1][0])
-        self.assertEqual(self.act("delete", "delete these mails", yes=True)[0], ["deleted"] * 3)
-
-    def test_one_that_he_named_goes(self):
-        self.assertEqual(self.act("archive", "archive this mail", mails=1), (["moved"], []))
-        self.assertEqual(self.act("unread", "mark it as unread", mails=1), (["marked"], []))
-
-    def test_several_are_shown(self):
-        self.assertEqual(self.act("archive", "archive these mails")[0], [])
-
-
-class Game(unittest.TestCase):
-    def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
-        self.game = self.root / "game"
-        self.game.mkdir()
-        (self.game / "project.godot").write_text('config/name="Hop"\n', "utf-8")
-
-    def act(self, order, yes=False, **step):
-        did, cards = [], []
-        part = engine.Engine.__new__(engine.Engine)
-        part.host = Box(order=order, asked=order, approve=lambda what, item="", **k: (cards.append(what), yes)[1])
-        part.building = None
-        e = Box(engine="godot", folder=self.game, exe="", ready=lambda: True, ask=lambda *a, **k: dict(chosen=[]))
-        part.near = lambda window: e
-        for name in ("run", "save", "key", "export"):
-            setattr(part, "do_" + name, lambda e, s, name=name: did.append(name) or name)
-        if step["act"] == "import":
-            part.do_import = lambda e, s: engine.Engine.do_import(part, e, s) and did.append("import")
-        with patch.object(engine.undo, "made", lambda *a, **k: None):
-            try:
-                part.serve(door.Given(step, do="engine"))
-            except pc.Trouble:
-                pass
-        return did, cards
-
-    def test_a_question_starts_and_changes_nothing(self):
-        for step in (dict(act="run"), dict(act="save"), dict(act="export", to="web"), dict(act="import", path=str(self.root)), dict(act="key", name="jump", new=True, keys=[{"key": "K"}])):
-            self.assertEqual(self.act("What does this note say?", yes=True, **step), ([], []))
-            self.assertEqual(self.act("What does this note say?", yes=True, act="each", steps=[step]), ([], []))
-
-    def test_what_he_orders(self):
-        self.assertEqual(self.act("run the game", act="run"), (["run"], []))
-        self.assertEqual(self.act("what keys do I have", act="key"), (["key"], []))
-
-    def test_a_folder_from_outside_is_shown(self):
-        private = self.root / "Private"
-        private.mkdir()
-        (private / "passport.png").write_bytes(b"x")
-        did, cards = self.act("import the art folder into the game", act="import", path=str(private))
-        self.assertEqual((did, cards), ([], ["Copy Private into the project"]))
-        self.assertFalse((self.game / "private").exists())
 
 
 if __name__ == "__main__":

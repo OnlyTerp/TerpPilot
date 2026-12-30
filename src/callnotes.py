@@ -107,7 +107,7 @@ UNSENT = re.compile(r"(?i)(?:(?:and|but|please) )*(?:(?:don't|do not) (?:send|fo
 LOOSE = dict(
     decided=re.compile(r"\b(?:word|bottom line|conclusion|outcome|big|final)\b"), own=re.compile(r"\b(?:doing|plate|job|mine|part|on me|supposed|stuff|things)\b"), open=re.compile(r"\b(?:open|left)\b(?! questions?)"), recap=re.compile(r"\b(?:of|on|from|for) (?:this|it)\b"),
     missed=re.compile(r"(?:what happened|(?:did )?(?:anything|something) .*|fill me in)"))
-UP = re.compile(rf"\b(?:write[- ]?up|(?:write|sum) (?:it|this|that) up|sum up|summari[sz]e|recap|summary|notes)\b")
+UP = re.compile(r"\b(?:write[- ]?up|(?:write|sum) (?:it|this|that) up|sum up|summari[sz]e|recap|summary|notes)\b")
 POST = re.compile(r"\b(?:follow[- ]?up|minutes|notes|recap (?:mail|email|message)|summary (?:mail|email|message)|agreed|decided|promised|talked about|we said|tasks|decisions|action items|next steps|who does what)\b")
 
 
@@ -490,7 +490,7 @@ class Callnotes:
             return "I took no notes of that call. Say \u201ctake notes on this call\u201d at the start of the next one."
         if act not in do:
             raise Trouble(f"there is no {act!r} for call notes; there is {', '.join(do)}")
-        if not sure and act in ORDERS and not ORDERS[act].search(self.host.order or "") and not self.host.approve(dict(on="Take notes on this call", model="Send the words of the call to your model", mail="Open a mail with the notes of the call", list="Put tasks from the call on your list")[act]):
+        if not sure and not getattr(step, "agreed", False) and act in ORDERS and not ORDERS[act].search(self.host.order or "") and not self.host.approve(dict(on="Take notes on this call", model="Send the words of the call to your model", mail="Open a mail with the notes of the call", list="Put tasks from the call on your list")[act]):
             raise Declined("he said no, so nothing was done")
         out = do[act](step)
         if act not in ("on", "off", "is"):

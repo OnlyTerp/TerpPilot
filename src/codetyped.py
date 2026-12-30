@@ -3,6 +3,7 @@
 Letter by letter some get lost, brackets close themselves and every new line gets the indent twice, and a script that lacks one letter does not run. So it is
 pasted, and what stands in front of the cursor then is copied and compared. If that is not the text, it is undone at once and he hears so.
 """
+import collections
 import re
 
 import borrow
@@ -17,6 +18,21 @@ LEFT = "the editor did not take the text exactly, and I could not make sure that
 
 def fits(window):
     return not hasattr(window, "tap") and bool(PROGRAMS.fullmatch(getattr(window, "app", "") or "")) and not deaf.box(window.at["window_id"])
+
+
+class Seen:
+    """What a yes to such a text covers: the program is only a picture, and two pictures of the same script are never read quite alike. The title and nearly all of the words."""
+
+    def __init__(self, window):
+        window.look()
+        self.title = window.title
+        self.words = collections.Counter(w for r in window.rows.values() for w in str(r.get("label") or "").split() if len(w) > 2 and not w.isdigit())
+
+    def __eq__(self, other):
+        most = max(self.words.total(), other.words.total())
+        return self.title == other.title and (self.words & other.words).total() >= .9 * most
+
+    __hash__ = None
 
 
 def same(has, text, app):
