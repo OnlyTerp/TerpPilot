@@ -38,8 +38,19 @@ class Declined(Trouble):
     """He was asked and said no. That ends the request: the brain does not get to try the same thing again."""
 
 
+def goes_on(error):
+    """Did he say no only to one way of doing it? See ByHand."""
+    while error and not isinstance(error, ByHand):
+        error = error.__cause__ or error.__context__
+    return bool(error)
+
+
 class Unmatched(Trouble):
     """What he named is not plain from here, and nothing was done yet. A quick path that ends like this hands his request on to the brain, which can look at what there is, and asks as always before it deletes or sends anything."""
+
+
+class ByHand(Unmatched):
+    """He said no to one way of doing it, such as a helper in his project, and heard that it goes on the ordinary way. So his request is not over, although he was asked."""
 
 
 class ReplyExpired(Declined):

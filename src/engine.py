@@ -29,7 +29,7 @@ import native
 import pc
 import privacy
 import undo
-from pc import Declined, Trouble, Unmatched
+from pc import ByHand, Declined, Trouble
 
 HELPER = Path(__file__).parent / "godot" / "plugin.gd"
 CARD = '[plugin]\n\nname="TerpPilot"\ndescription="Lets TerpPilot work in this editor when you ask it to. Say \\"take your helper out of this project\\" to remove it."\nauthor="TerpPilot"\nversion="1"\nscript="plugin.gd"\n'
@@ -543,7 +543,7 @@ class Engine:
         if e.ready():
             return e
         if os.path.normcase(str(e.folder)) in self.without:
-            raise Unmatched("he does not want my helper in this project. Do it in Godot's own window, with its menus, clicks and keys")
+            raise ByHand("the helper is not wanted in this project. Do it in Godot's own window, with its menus, clicks and keys")
         name = re.search(r'(?m)^config/name="([^"]*)"', read(e.folder / "project.godot"))
         name = name[1] if name else e.folder.name
         had = (e.folder / "addons/terppilot/plugin.gd").is_file() and PLUGIN in read(e.folder / "project.godot")
@@ -552,7 +552,7 @@ class Engine:
         if not self.host.approve(f"Put my small helper into the project {name} and start Godot again", "It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
             self.without.add(os.path.normcase(str(e.folder)))
             self.host.say("Okay, no helper. I put nothing into your project and go on in Godot's own window, with its menus and keys. Say stop if you don't want that.")
-            raise Unmatched("he does not want my helper in this project, so nothing was put into it. Do it in Godot's own window, with its menus, clicks and keys")
+            raise ByHand("the helper is not wanted in this project, so nothing was put into it. Do it in Godot's own window, with its menus, clicks and keys")
         was = [title for _, pid, title in native.titles() if pid == e.pid]
         for h, pid, title in native.titles():
             if pid == e.pid and TITLE.search(title):

@@ -112,7 +112,7 @@ check("a box without any words beside it that is not the only one of its name is
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import injection_test as rig
+import door, injection_test as rig
 class Mail(rig.Page):
     """A mailbox: with every look a new message stands above the others, unless the last one was swapped for another in the same line."""
     def __init__(self, swap=False):
@@ -149,5 +149,15 @@ with tempfile.TemporaryDirectory() as d:
     check("  and he is not asked again", it.quick("add a timer node", window) is None and len(asked) == 1, asked)
     host.terppilot = types.SimpleNamespace(window=window); check("  the brain hears that it works in the window", "own window" in it.around(), it.around())
 engine.Engine.without.clear()
+for kind, goes in ((pc.ByHand, True), (pc.Trouble, False)):
+    box = rig.Page(dict(label="3D"), app="Godot"); L = pilot.TerpPilot(rig.Driver(box), rig.Brain([dict(do="click", id=1), dict(do="done", say="Switched.")]), lambda *a: True)
+    class Helper:
+        DO = {"engine"}
+        def serve(self, step, window): L.waited += 1; door.ASKING.yes = False; raise kind("no helper")
+    part = Helper()
+    L.host = types.SimpleNamespace(owner=lambda do: part if do == "engine" else None, private=lambda: None, approve=lambda *a: True, push=lambda **k: None, log=lambda *a, **k: None, known=[], quick=lambda text, window: dict(do="engine", act="view"), terppilot=L, addons=dict(engine=part))
+    desk = rig.Fake(describe=lambda w: "", current=lambda: box, known=lambda h: box, tab=lambda *a: box, open=lambda a: box, view=lambda *a: box, windows=lambda: [], rolling=lambda: False)
+    r = L.run("add a timer node there", box, 9, desk)
+    check("a no to the helper in a short command: it goes on by hand" if goes else "  and any other no ends it", ("click 3D" in box.did) is goes and r["status"] != "error", (r["status"], r.get("say"), box.did))
 
 print(f"{sum(good)} of {len(good)} good"); sys.exit(sum(good) != len(good))
