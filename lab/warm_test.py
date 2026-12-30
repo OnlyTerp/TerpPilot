@@ -101,7 +101,10 @@ def until(test, wait=8):
     end = time.time() + wait
     while not (r := test()) and time.time() < end: time.sleep(.01)
     return r
-def seen(what=None): return [m for m in map(json.loads, SEEN.read_text("utf-8").splitlines()) if what is None or what in m]
+PRIME = "Warm up. Reply with the word ok only."        # what a new conversation is asked ahead of time
+def seen(what=None, primes=False):
+    out = [m for m in map(json.loads, SEEN.read_text("utf-8").splitlines()) if (what is None or what in m) and (primes or PRIME not in (m.get("put"), m.get("hook")))]
+    return out if primes else [dict(m, knows=[x for n, x in enumerate(m["knows"]) if x != ["user", PRIME] and (not n or m["knows"][n - 1] != ["user", PRIME])]) if "knows" in m else m for m in out]
 def made(*how, use="chatgpt"):
     HOW[:] = how; SEEN.write_text(""); b = (brain.CodexBrain if use == "chatgpt" else brain.ClaudeBrain)("m", "RULES"); HOW.clear(); return meter.watch(b, dict(use=use, model="m"))
 def asked(b, text):
@@ -112,6 +115,14 @@ def asked(b, text):
         try: box.end = b.ask(text, on)["text"]
         except Exception as e: box.end = repr(e)
     threading.Thread(target=go, daemon=True).start(); return box
+
+
+def primed():
+    """With hooks of his own, a new conversation runs those for its beginning first. That took his next question up to eight seconds."""
+    b = made("hooks"); b.ask("hello x1"); until(lambda: len(b.sides) == 3 and not b.late and all(s.ready for s in b.sides)); first = {}
+    for m in seen("put", True): first.setdefault(m["thread"], m["put"])
+    check("each further conversation has had its beginning before he needs it", len(first) == 3 and sorted(first.values()) == sorted(["hello x1", PRIME, PRIME]), first)
+    b = made(); b.ask("hello x1"); time.sleep(.5); check("and without hooks nothing is asked for that", [m["put"] for m in seen("put", True)] == ["hello x1"], seen("put", True))
 
 
 def corrections():
@@ -296,5 +307,5 @@ if __name__ == "__main__":
     elif "real" in sys.argv: real_one()
     elif "window" in sys.argv: in_chrome()
     else:
-        for part in (corrections, random_order, others, last_moment, dictated, app): part()
+        for part in (primed, corrections, random_order, others, last_moment, dictated, app): part()
     print(f"{len(failed)} failed: {failed}" if failed else "all good"); sys.stdout.flush(); shutil.rmtree(OUT, ignore_errors=True); os._exit(bool(failed))
