@@ -117,7 +117,16 @@ local function model(root,name,x,z,h)
     return a
 end
 local road=part(ws,'Road',0,-.5,0,14,1,152)
-part(ws,'Baseplate',0,-2,0,250,2,250)
+if q.obstacle=='gap' then
+    part(ws,'Baseplate',-59,-2,0,132,2,250)
+else
+    part(ws,'Baseplate',0,-2,0,250,2,250)
+end
+if q.obstacle and q.obstacle~='gap' then
+    local path=q.obstacle=='GardenPath'
+    part(ws,q.obstacle,12,if path then -.95 else 1,11,7,if path then .1 else 4,10)
+end
+if q.crossing then part(ws,'Wall',0,2,5,14,4,.3) end
 part(ws,'Spawn',0,.25,67,5,.5,5,'SpawnLocation')
 part(ws,q.goal or 'Arena',0,3,-66,14,6,4)
 local sign=part(ws,(q.sign or 'Lobby')..'Sign',-12,6,22,5,1,.4)

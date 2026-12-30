@@ -12,9 +12,38 @@ import undo
 from outcome import Outcome
 
 
-CORRECTION = re.compile(r"\b(?:actually|scratch that|wait|no|sorry|i meant|instead go with|make (?:it|that)|on second thought|rather than that)\b")
+CORRECTION = re.compile(r"\b(?:actually|scratch that|wait|no|sorry|i meant|instead go with|change (?:it|that) to|make (?:it|that)|on second thought|rather than that)\b")
 LAMP = r'(?:street[ -]?)?(?:lamp(?:[ -]?post)?|light)s?'
 ASK = 'I left the map alone. Which single target and final change should I use?'
+
+
+def settings(op, text, numbers):
+    """Bind each requested value to one supported field. Never discard leftover quantities."""
+    rest = text
+    args = {}
+    if op == 'night':
+        for name, field, limit in (('clock', 'clock ?time', 24), ('brightness', 'brightness', 10)):
+            value = re.search(rf'\b{field}\s*(?:(?:to|at|of|is|=|:)\s*)?(\d{{1,2}}(?:\.\d{{1,3}})?|\.\d{{1,3}})\b', rest)
+            if value:
+                args[name] = float(value[1])
+                if args[name] > limit or name == 'clock' and args[name] == 24:
+                    return
+                rest = rest[:value.start()] + rest[value.end():]
+        if re.search(r'\b(?:brightness|clock ?time|time of day|ambient|fog|skybox|sunset|hue|tint|pm|am|red|green|purple|orange|blue|white|black)\b', rest):
+            return
+        args.setdefault('clock', 0)
+        args.setdefault('brightness', 1)
+    elif op == 'fit':
+        hit = re.search(r'\b(?:buttons?|tap targets?) (?:to be |at |exactly |at least |are |be |to )*(\d{2})[ -]*(?:pixels?|px|points?) (?:tall|high)\b', rest)
+        if hit:
+            args['height'] = int(hit[1])
+            if not 44 <= args['height'] <= 80:
+                return
+            rest = rest[:hit.start()] + rest[hit.end():]
+    rest = re.sub(r'\b(?:this one|that one|selected one|the one|one selected|one row|one building|one step|one undo|one button|each one|new one)\b', '', rest)
+    if numbers.search(rest) or re.search(r'\d|%|#|\b(?:half|quarter|double|triple|twice|percent|dozen|hundred|thousand)\b', rest):
+        return
+    return args
 
 
 def request(text, numbers):
@@ -30,6 +59,8 @@ def request(text, numbers):
         if has('scan|inspect|check|insert|use|run|add|import|script'):
             return dict(act='job', kind='map', op='scan')
     if has('map|place|world') and has(r'lag\w*|stutter\w*|chug\w*|slow\w*|frame drops?|fps|hitch\w*|performance') and has('why|what|where|find|check|diagnose|investigate|evidence|look|tell|figure|cause'):
+        if has('(?:micro ?)?profiler|frame time|timings?'):
+            return studiolive.question("I can't read the live MicroProfiler. Counts won't tell us frame time. Which profiler labels and timings can you share?")
         return dict(act='job', kind='map', op='lag')
     ops = {
         'lamps': has(LAMP) and has('road|street|avenue|path'),
@@ -47,11 +78,14 @@ def request(text, numbers):
         return
     if len(matches) != 1 or has(r'what if|how (?:to|do|can|would|should)|could i|should i|would it|is it possible|explain|preview|dry run|read.only|without changing anything|just (?:look|tell)|before you|unless|maybe|either|except|exclude|only if|scripts?|code|prices?|coins?|rewards? for|publish|rojo|shared package'):
         return studiolive.question(ASK)
-    op, args = matches[0], {}
+    op = matches[0]
+    args = {} if op == 'lamps' else settings(op, text, numbers)
+    if args is None:
+        return studiolive.question('I left the map alone. Which exact settings and units should I use?')
     # Constraints about future undo or avoiding overlap aren't negative
     # instructions about which objects to change.
     if op == 'night':
-        text = re.sub(r'\b(undo|revert)\b[^.;!?]{0,24}\bif\b[^.;!?]*$', r'\1', text)
+        text = re.sub(r'\b(undo|undoable|revert)\b[^.;!?]{0,40}\bif (?:it looks bad|i hate it|i don.t like it|the team hates it)[.!?]*$', r'\1', text)
     if op == 'fit':
         text = re.sub(r"\b(?:don't|do not) let (?:them|anything|the buttons) overlap\b", '', text)
     last = CORRECTION.split(text)[-1]
@@ -69,10 +103,12 @@ def request(text, numbers):
                 continue
             if op not in safe or not re.search(rf'\b(?:{safe[op]})\b',clause) or re.search(r'\b(?:except|buttons?|sign|swap|replace|remove|delete|style)\b',clause):
                 return studiolive.question(ASK)
-    if not has(r'put|drop|place|line|add|set|give|lay|spread|plant|install|space|arrange|build|create|make|fix|fit|scale|enlarge|resize|clean|clear|remove|sweep|delete|toss|purge|get rid|anchor|match|copy|style|restyle|lead|show|guide|swap\w*|replac\w*|switch\w*|turn|need\w*|want|doesn\'t fit|does not fit'):
+    if not has(r'put|drop|place|line|add|set|give|lay|spread|plant|install|space|arrange|build|create|make|fix|fit|rework|scale|enlarge|resize|clean|clear|remove|sweep|delete|toss|purge|get rid|anchor|match|copy|style|restyle|lead|show|guide|swap\w*|replac\w*|switch\w*|turn|need\w*|want|doesn\'t fit|does not fit'):
         return studiolive.question(ASK)
     if op == 'lamps':
         values = []
+        if has(r'studs?|feet|meters?|pixels?|degrees?|percent|brightness|spacing of|red|blue|green') or re.search(r'%|#|[-.]\d', text):
+            return studiolive.question(ASK)
         for m in numbers.finditer(text):
             if m[0] == 'one' and re.match(r' (?:end|side|edge|road|row|line|step|go|undo)\b', text[m.end():]):
                 continue
@@ -80,18 +116,32 @@ def request(text, numbers):
             if n is None or re.match(r'\s*(?:studs?|feet|meters?|%|per side|each side|on each)', text[m.end():]):
                 return studiolive.question(ASK)
             values.append((m.start(), n))
-        if (not values or not 1 <= values[-1][1] <= 80 or has('left|right side|both|sides|alternate|stagger|or|minus|plus|more|fewer')
+        split = (len(values) == 3 and values[0][1] == values[1][1]*2 == values[2][1]*2
+                 and has('total') and re.search(r'\bon (?:the )?left (?:side )?and\b', text[values[1][0]:values[2][0]])
+                 and re.search(r'\bon (?:the )?right side\b', text[values[2][0]:]))
+        if split:
+            values = values[:1]
+        both = bool(split or has('both sides|both edges'))
+        if (not values or not 1 <= values[-1][1] <= 80 or has('alternate|stagger|or|minus|plus|more|fewer')
+                or (not split and has('left|right side'))
+                or (has('both|sides|edges') and not both)
+                or (both and (values[-1][1] % 2 or has('one side|one edge|single side|not|only one')))
                 or any(n != prev and not CORRECTION.search(text[i:j]) for (i,prev),(j,n) in zip(values,values[1:]))
                 or re.search(r'\bnot\s*$',text[:values[-1][0]]) or has(r'\d\.\d|per side|each side|on each')):
-            return studiolive.question('How many lamps total should go along one edge of the selected road?')
-        args['count'] = values[-1][1]
+            return studiolive.question('How many lamps total should go beside the selected road?')
+        args.update(count=values[-1][1], both=both)
         road = re.search(r'\b([a-z][a-z0-9_]*) (road|street|avenue|path)\b(?! (?:lamps?|lights?))', text)
         if road and road[1] not in ('this', 'the', 'selected', 'that', 'my', 'our', 'current', 'a', 'each', 'straight', 'long'):
             args['road'] = ''.join(road.groups())
     elif op == 'trees':
+        text = re.sub(r'\b(old|new) (?=\1[a-z])', '', text)
         names = [set(re.findall(rf'\b{prefix}[ _-]?([a-z][a-z0-9_]*)\b', text)) - {'one','ones','model','models'} for prefix in ('old','new')]
         if not names[1] and len(names[0]) == 1 and has('new one'):
             names[1] = {next(iter(names[0])).removesuffix('s')}
+        for nameset in names:
+            if len(nameset) == 2:
+                stem = min(nameset, key=len)
+                nameset.discard(stem+'s')
         if any(len(s) != 1 for s in names) or not has('all|every|each|across') or not re.search(r'\bold.*\bnew', text):
             return studiolive.question('Which old model and which read-only replacement should I use?')
         old, new = names[0].pop(), names[1].pop()

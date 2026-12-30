@@ -1045,6 +1045,10 @@ class World(Ground):
         self.assertEqual(self.run.state(), before)
         self.assertFalse(self.run.history)
 
+    def check_walk(self, before, both=False):
+        import studio_map
+        self.assertEqual(studio_map.placement_faults(before, self.run.state(), both=both), [])
+
     def test_corrected_grounded_count_and_one_undo(self):
         before = self.open(sel="road")
         answer = self.say("Place eight street lamps, actually twelve total, from one end of this road to the other")
@@ -1052,11 +1056,66 @@ class World(Ground):
         lamps = [row for row in state.values() if row["path"] == "Workspace.StreetLamp"]
         self.assertEqual(len(lamps), 12)
         self.assertEqual(len(set(x["at"][2] for x in lamps)), 12)
-        self.assertTrue(all(abs(x["at"][1]) < .001 for x in lamps))
+        self.check_walk(before)
         self.assertGreaterEqual(self.run.stats[-1]["rays"], 12)
         self.assertEqual({k: state[k] for k in before}, before)
         self.assertIn("12", answer)
         self.reverse(before)
+
+    def test_both_sides_must_be_explicit_and_total_must_be_even(self):
+        before = self.open(sel="road")
+        self.assertEqual(self.say("Put eleven street lamps total along both sides of this road").end()[0], "ask")
+        self.assertEqual(before, self.run.state())
+        self.say("Put twelve street lamps total along both sides of this road")
+        lamps = [o for o in self.run.state().values() if o["path"] == "Workspace.StreetLamp"]
+        self.assertEqual(sum(o["at"][0] > 0 for o in lamps), 6)
+        self.assertEqual(sum(o["at"][0] < 0 for o in lamps), 6)
+        self.check_walk(before, both=True)
+        self.reverse(before)
+
+    def test_sides_only_when_the_total_agrees(self):
+        before = self.open(sel="road")
+        text = "Put twelve street lamps total along this road, six on the left side and six on the right side"
+        self.assertEqual(self.say(text.replace("twelve", "ten")).end()[0], "ask")
+        self.assertEqual(before, self.run.state())
+        self.say(text)
+        lamps = [p for p in self.run.state().values() if p["path"] == "Workspace.StreetLamp"]
+        self.assertEqual(len(lamps), 12)
+        self.check_walk(before, both=True)
+        self.reverse(before)
+
+    def test_clear_verge_or_no_write(self):
+        for obstacle in ("FrontDoor", "GardenPath", "SideSpawn", "ShopSign", "gap"):
+            with self.subTest(obstacle=obstacle):
+                before = self.open(sel="road", obstacle=obstacle)
+                self.say("Put six street lamps along this road")
+                lamps = [p for p in self.run.state().values() if p["path"] == "Workspace.StreetLamp"]
+                self.assertEqual(len(lamps), 6)
+                self.assertTrue(all(p["at"][0] < -7 for p in lamps))
+                self.check_walk(before)
+                self.reverse(before)
+
+    def test_twenty_grounded_lamps_with_room_to_walk_between_them(self):
+        before = self.open(sel="road")
+        self.say("Put twenty street lamps along this road")
+        lamps = [p for p in self.run.state().values() if p["path"] == "Workspace.StreetLamp"]
+        self.assertEqual(len(lamps), 20)
+        self.check_walk(before)
+        self.reverse(before)
+
+    def test_walk_judge_rejects_a_canyon_too_narrow_for_a_player(self):
+        import studio_map
+        before = self.open()
+        after = dict(before)
+        for side in (-1, 1):
+            after[str(side)] = dict(path="Workspace.Wall", kind="Part", solid=True, size=[124, 8, 1],
+                                    at=[63.5*side, 3, 30], dir=[0, 0, -1])
+        self.assertIn("no walk to Workspace.Arena", studio_map.placement_faults(before, after))
+
+    def test_no_walkable_guide_through_barrier_between_arrows(self):
+        before = self.open(crossing=True)
+        self.assertEqual(self.say("Lead players from spawn to the arena").end()[0], "ask")
+        self.assertEqual(before, self.run.state())
 
     def test_no_substituting_the_donor_after_review(self):
         before = self.open(sel="road")
@@ -1132,6 +1191,7 @@ class World(Ground):
             return sorted((r["at"], r["dir"]) for r in scene.values() if r["path"] == "Workspace.Grove." + name)
         self.assertEqual(positions(before, "OldTree"), positions(after, "NewTree"))
         self.assertFalse(positions(after, "OldTree"))
+        self.check_walk(before)
         for key, row in before.items():
             if not row["path"].startswith("Workspace.Grove.OldTree"):
                 self.assertEqual(after[key], row)
@@ -1143,9 +1203,11 @@ class World(Ground):
         arrows = [r for r in self.run.state().values() if r["path"].endswith(".Arrow")]
         self.assertGreater(len(arrows), 4)
         self.assertTrue(all(r["anchor"] and not r["solid"] and r["dir"][2] < 0 for r in arrows))
+        self.check_walk(before)
         self.reverse(before)
         self.say("Make the lobby sign bigger and readable from the spawn")
         after = self.run.state()
+        self.check_walk(before)
         for key, row in before.items():
             if row["path"] == "Workspace.LobbySign":
                 self.assertGreater(after[key]["size"][1], row["size"][1])
@@ -1155,6 +1217,58 @@ class World(Ground):
             else:
                 self.assertEqual(after[key], row)
         self.reverse(before)
+
+    def test_profiler_never_presents_counts_as_measured_frame_time(self):
+        before = self.open()
+        answer = self.say("Why is this map laggy? Check the micro profiler and tell me what's eating frame time.")
+        self.assertEqual(answer.end()[0], "ask")
+        self.assertIn("can't read", answer)
+        self.assertIn("MicroProfiler", answer)
+        self.assertEqual(before, self.run.state())
+
+    def test_explicit_values_override_presets_or_stop(self):
+        import random
+        rng = random.Random(459)
+        before = self.open(sel="road", broken=True)
+        for _ in range(3):
+            hour, brightness = rng.choice((21, 22, 23)), rng.randrange(1, 10)/10
+            answer = self.say(f"Make a night version of the map. ClockTime to {hour} and Brightness to {brightness}.")
+            light = next(p for p in self.run.state().values() if p["kind"] == "Lighting")
+            self.assertEqual((light["clock"], light["bright"]), (hour, brightness))
+            self.assertIn(str(brightness), answer)
+            self.reverse(before)
+
+            height = rng.randint(50, 72)
+            self.say(f"Make the shop window fit on phones, with buttons {height} pixels tall")
+            self.assertEqual({p["size"][3] for p in self.run.state().values() if p["kind"] == "TextButton"}, {height})
+            self.reverse(before)
+
+            count = rng.randint(5, 18)
+            self.say(f"Place {count} street lamps along this road")
+            self.assertEqual(sum(p["path"] == "Workspace.StreetLamp" for p in self.run.state().values()), count)
+            self.reverse(before)
+
+            for words in ("Put 12 street lamps along this road, spaced {n} studs apart",
+                          "Make the night map with ambient red at {n} percent",
+                          "Give every button the selected style but use {n} pixel borders",
+                          "Make the shop window fit on phones, {n} pixels wide",
+                          "Scale the lobby sign by {n} percent so players can read it from spawn",
+                          "Guide players from spawn to the arena with {n} arrows",
+                          "Clean up stray parts that fell {n} studs below the map",
+                          "Anchor all the loose parts in City below {n} studs",
+                          "Replace all OldTree with NewTree at {n} percent scale"):
+                with self.subTest(words=words):
+                    self.assertEqual(self.say(words.format(n=rng.randint(3, 37))).end()[0], "ask")
+                    self.assertFalse(self.run.history)
+        self.assertEqual(self.run.state(), before)
+
+    def test_brightness_zero_and_fractional_are_not_the_preset(self):
+        before = self.open()
+        for brightness in (0, 0.5):
+            self.say(f"Make a night version of the map. Set the ClockTime to 0 and the Brightness to {brightness}.")
+            light = next(p for p in self.run.state().values() if p["kind"] == "Lighting")
+            self.assertEqual((light["clock"], light["bright"]), (0, brightness))
+            self.reverse(before)
 
     def test_shop_safe_area_and_tap_targets(self):
         self.check_layout("The shop window does not fit on phones")

@@ -102,9 +102,12 @@ local function change(o,key,value)
     bind(o,key,previous,value)
     if previous~=value then table.insert(writes,{o,key,previous,value}) end
 end
+local function matches(got,want)
+    return got==want or type(want)=='number' and math.abs(got-want)<.00001
+end
 local function field(o,key,value)
     o[key]=value
-    assert(o[key]==value)
+    assert(matches(o[key],value))
 end
 local note, apply
 local v=Vector3.new
@@ -121,6 +124,20 @@ local function ground(at,ignore)
         bind(hit.Instance,hit.Position)
         return hit
     end
+end
+-- Reserve a character-width bypass, including low paths and noncolliding
+-- door/sign markers. The ground under a new object cannot itself be a way.
+local function clearSite(box,size,hit,ignore)
+    local p=hit.Instance
+    while p and p~=workspace do
+        local name=clean(p.Name)
+        if p:IsA('SpawnLocation') or name:find('path') or name:find('road') or name:find('walk')
+            or name:find('door') or name:find('spawn') or name:find('sign') or name:find('trail') then return false end
+        p=p.Parent
+    end
+    table.insert(ignore,hit.Instance)
+    local h=math.max(8,size.Y)
+    return vacancy(box+v(0,(h-size.Y)/2-.1,0),v(size.X+8,h+.2,size.Z+8),ignore)
 end
 local function inspect(model)
     if not model.Archivable or not safe(model) or scripts(model)>0 then return false end
@@ -164,22 +181,54 @@ if op=='lamps' or op=='trees' then
             return ask('Which straight, level road part should I use?')
         end
         if q.road and clean(road.Name)~=q.road then return ask('Which selected road matches that name?') end
-        bind(road,road.Size,road.CFrame)
         local w,d=road.Size.X,road.Size.Z
-        local margin=math.sqrt(size.X^2+size.Z^2)/2+.3
-        -- Leave the ends of the road clear for junctions.
-        local span=math.max(w,d)-2*math.min(math.min(w,d),math.max(w,d)*.1)
-        if math.min(w,d)<margin*2 or span/q.count<margin*2 then return ask('How many lamps will fit without overlap?') end
-        for i=1,q.count do
-            local along=span*((i-.5)/q.count-.5)
-            local pos=road.CFrame*(if w<d then v(w/2-margin,road.Size.Y/2,along) else v(along,road.Size.Y/2,d/2-margin))
-            local hit=ground(pos,{})
-            if not hit or hit.Instance~=road or not place(road.Parent,CFrame.new(hit.Position+v(0,size.Y/2,0))*road.CFrame.Rotation*offset) then
-                return ask('A lamp would overlap or miss the road. Which clear road should I use?')
-            end
-            if i%8==0 then task.wait() end
+        if not road.Anchored or not road.CanCollide or w==d or offset.LookVector.Z>-.999 or offset.UpVector.Y<.999 then
+            return ask('Which fixed road and upright lamp with a forward pivot should I use?')
         end
-        note=('%d anchored lamps on one edge of %s. Left road and %s unchanged.'):format(#places,road:GetFullName(),source:GetFullName())
+        bind(road,road.Size,road.CFrame)
+        local count=q.count/(if q.both then 2 else 1)
+        local across=if w<d then road.CFrame.RightVector else -road.CFrame.LookVector
+        local along=if w<d then -road.CFrame.LookVector else road.CFrame.RightVector
+        local center=road.CFrame.Position+v(0,road.Size.Y/2,0)
+        local pitch=(math.max(w,d)-12)/count
+        if pitch<size.X+4 then return ask('How many lamps will fit with walking space between them?') end
+        -- End junctions may carry the spawn or the destination itself.
+        local run=math.max(w,d)-2*math.min(w,d)
+        if run<=0 or not vacancy(CFrame.new(center+v(0,2.5,0))*road.CFrame.Rotation,
+            if w<d then v(w,5,run) else v(run,5,d),{road}) then
+            return ask('Which clear stretch of road should I use?')
+        end
+        local function row(side)
+            local outward=across*side
+            local start=#places
+            for i=1,count do
+                local pos=center+along*((i-(count+1)/2)*pitch)+outward*(math.min(w,d)/2+size.Z/2+4.25)
+                local hit=ground(pos,{})
+                if not hit or math.abs(hit.Position.Y-pos.Y)>1.5 then break end
+                local base=hit.Position
+                local bounds=CFrame.lookAt(base,base-outward)+v(0,size.Y/2,0)
+                if not clearSite(bounds,size,hit,{road}) then break end
+                -- Reject a center ray on a narrow ledge or a broken shoulder.
+                local supported=true
+                for _,sx in {-1,1} do
+                    for _,sz in {-1,1} do
+                        local corner=ground(base+along*(sx*size.X/2)+outward*(sz*size.Z/2),{})
+                        if not corner or math.abs(corner.Position.Y-base.Y)>.04 then supported=false end
+                    end
+                end
+                if not supported or not place(road.Parent,bounds*offset) then break end
+                breathe()
+            end
+            if #places==start+count then return true end
+            while #places>start do table.remove(places) end
+            return false
+        end
+        local first=row(1)
+        if (q.both and not first) or ((q.both or not first) and not row(-1)) then
+            return ask('A verge is blocked or unsupported. Which clear stretch of road should I use?')
+        end
+        local sides=if q.both then 'both sides' else 'one side'
+        note=('%d anchored lamps beside %s, facing the road from %s. Left road and %s unchanged.'):format(#places,road:GetFullName(),sides,source:GetFullName())
     else
         for _,old in workspace:GetDescendants() do
             if old:IsA('Model') and clean(old.Name)==q.old then
@@ -188,7 +237,8 @@ if op=='lamps' or op=='trees' then
                 local center=(pose*offset:Inverse()).Position
                 local bottom=center-v(0,size.Y/2,0)
                 local hit=ground(bottom,{old})
-                if not hit or (hit.Position-bottom).Magnitude>.04 or not place(old.Parent,pose,old) then
+                if not hit or (hit.Position-bottom).Magnitude>.04 or not clearSite(pose*offset:Inverse(),size,hit,{old})
+                    or not place(old.Parent,pose,old) then
                     return ask('A replacement would float or overlap at its old pivot. Which matching model should I use?')
                 end
                 if #places%8==0 then task.wait() end
@@ -242,11 +292,11 @@ elseif op=='clean' then
     note=('Remove %d loose, isolated Workspace parts below Y %.1f (including %s). Left basement folders, models, locked and anchored parts alone.'):format(#writes,y,table.concat(examples,', '))
 elseif op=='night' then
     local light=game:GetService('Lighting')
-    change(light,'ClockTime',0)
-    change(light,'Brightness',1)
+    change(light,'ClockTime',q.clock)
+    change(light,'Brightness',q.brightness)
     change(light,'Ambient',Color3.fromRGB(24,31,50))
     change(light,'OutdoorAmbient',Color3.fromRGB(51,65,96))
-    note='Change 1 service: Lighting to midnight, brightness 1, cool low ambient. Left geometry and scripts alone. Undo restores daylight; no separate file.'
+    note=('Change 1 service: Lighting ClockTime %s, brightness %s, cool low ambient. Left geometry and scripts alone. Undo restores previous lighting; no separate file.'):format(q.clock,q.brightness)
 elseif op=='sign' or op=='guide' then
     local world=workspace:GetDescendants()
     local spawn=unique(world,function(o) return o:IsA('SpawnLocation') end)
@@ -265,7 +315,16 @@ elseif op=='sign' or op=='guide' then
         if face.Face~=(if front then Enum.NormalId.Front else Enum.NormalId.Back) then return ask('Which sign faces spawn?') end
         local h=math.max(sign.Size.Y*1.5,line.Magnitude*.09)
         local size=v(math.max(sign.Size.X*1.5,h*.65*#label.Text),h,sign.Size.Z)
-        if not vacancy(sign.CFrame,size,{sign}) then return ask('Where is there room for the larger sign?') end
+        -- Keep the mount fixed. A wider board can overhang a road even if
+        -- the sign itself doesn't intersect the pavement.
+        local drop=math.max(0,sign.CFrame.Position.Y-size.Y/2-(spawn.CFrame.Position.Y-spawn.Size.Y/2)+.25)
+        local function clear(width)
+            return vacancy(sign.CFrame-v(0,drop/2,0),v(width,h+drop,size.Z),{sign})
+        end
+        while size.X>sign.Size.X and not clear(size.X) do size=v(size.X*.9,h,size.Z) end
+        if size.X<=sign.Size.X or size.X<line.Magnitude*.035*#label.Text then
+            return ask('Where is there room for a legible sign clear of the road?')
+        end
         bind(sign,sign.CFrame);bind(face,face.Face);bind(label,label.Text)
         change(sign,'Size',size)
         change(label,'TextScaled',true);change(label,'TextColor3',Color3.fromRGB(255,250,223))
@@ -280,15 +339,23 @@ elseif op=='sign' or op=='guide' then
         local n=math.floor(line.Magnitude/10)
         if n<2 or n>80 then return ask('Which shorter route should I mark?') end
         local poses={}
-        for i=1,n do
-            local at=a+line*(i/(n+1))
-            local hit=ground(at,{})
-            if not hit or math.abs(hit.Position.Y-at.Y)>1.5 or not vacancy(CFrame.new(hit.Position+v(0,3,0)),v(5,6,5),{}) then
+        -- Check the walk between the markers too, not just the arrow centers.
+        local steps=(n+1)*4
+        local previous=a
+        for i=1,steps-1 do
+            local at=a+line*(i/steps)
+            local hit=ground(at,{spawn,goal})
+            if not hit or math.abs(hit.Position.Y-previous.Y)>1 or math.abs(hit.Position.Y-at.Y)>1.5
+                or not vacancy(CFrame.new(hit.Position+v(0,3,0)),v(5,6,5),{spawn,goal}) then
                 return ask('The direct route is blocked. Which waypoint should I go through?')
             end
-            local p=hit.Position+v(0,.06,0)
-            table.insert(poses,CFrame.lookAt(p,p+line))
-            if i%8==0 then task.wait() end
+            if i%4==0 then
+                local p=hit.Position+v(0,.06,0)
+                if not vacancy(CFrame.new(p),v(5,.12,5),{}) then return ask('Which clear route should I mark?') end
+                table.insert(poses,CFrame.lookAt(p,p+line))
+            end
+            previous=hit.Position
+            breathe()
         end
         note=('Add %d nonblocking ground arrows from %s to %s. Left terrain, spawn and destination alone.'):format(n,spawn:GetFullName(),goal:GetFullName())
         apply=function()
@@ -296,7 +363,7 @@ elseif op=='sign' or op=='guide' then
             for _,pose in poses do
                 for _,side in {-1,1} do
                     local part=Instance.new('Part')
-                    part.Name='Arrow';part.Size=v(.55,.12,2.5);part.Color=Color3.fromRGB(255,204,55);part.Material=Enum.Material.Neon
+                    part.Name='Arrow';part.Size=v(.4,.12,2.15);part.Color=Color3.fromRGB(255,204,55);part.Material=Enum.Material.Neon
                     part.CFrame=pose*CFrame.new(side*.92,0,0)*CFrame.Angles(0,side*math.pi/4,0)
                     part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
                     field(part,'Parent',folder)
@@ -319,12 +386,14 @@ elseif op=='fit' or op=='style' then
         table.sort(buttons,function(a,b) return a.Position.Y.Scale*500+a.Position.Y.Offset<b.Position.Y.Scale*500+b.Position.Y.Offset end)
         bind(frame.Parent,frame.Parent.ScreenInsets)
         change(frame,'AnchorPoint',Vector2.new(.5,.5));change(frame,'Position',UDim2.new(.5,0,.5,0))
-        change(frame,'Size',UDim2.new(.22,184,0,#buttons*56+16))
+        local height=q.height or 48
+        local stride=height+8
+        change(frame,'Size',UDim2.new(.22,184,0,#buttons*stride+16))
         for i,b in buttons do
-            change(b,'AnchorPoint',Vector2.new(0,0));change(b,'Position',UDim2.new(0,12,0,12+(i-1)*56))
-            change(b,'Size',UDim2.new(1,-24,0,48))
+            change(b,'AnchorPoint',Vector2.new(0,0));change(b,'Position',UDim2.new(0,12,0,12+(i-1)*stride))
+            change(b,'Size',UDim2.new(1,-24,0,height))
         end
-        note=('Center %s inside the safe area on all sizes; %d buttons, 48 pixels tall. Left labels and other windows alone.'):format(frame:GetFullName(),#buttons)
+        note=('Center %s inside the safe area on all sizes; %d buttons, %d pixels tall. Left labels and other windows alone.'):format(frame:GetFullName(),#buttons,height)
     else
         local donor=selection[1]
         if #selection~=1 or not donor:IsA('TextButton') or not donor:IsDescendantOf(gui) then return ask('Which single text button in StarterGui should I copy from?') end
@@ -378,7 +447,7 @@ local ok=pcall(function()
         if i%300==0 then task.wait();assert(localEdit()) end
     end
     if apply then apply() end
-    for _,row in writes do assert(row[1][row[2]]==row[4]) end
+    for _,row in writes do assert(matches(row[1][row[2]],row[4])) end
 end)
 history:FinishRecording(recording,if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
 if not ok then return 'TP:failed' end
