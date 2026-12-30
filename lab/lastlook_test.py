@@ -82,7 +82,7 @@ class Looks(ledger_test.Lab):
         def plan(text, p):
             self.told.append(text)
             if "end the same way again" in text and "Still open" not in text:      # pilot.py asks once by itself whether that was all. This planner is sure
-                return [dict(do="done", say="Done.", expect=[dict(shows=window.rows[max(window.rows)]["label"])])]
+                return [dict(do="answer", say=self.HANDS)] if plans[0][0] == dict(do="answer", say=self.HANDS) else [dict(do="done", say="Done.", expect=[dict(shows=window.rows[max(window.rows)]["label"])])]
             out = []
             for x in (todo.pop(0) if todo else ["done"]):
                 out.append(dict(do="done", say="Done.", expect=[dict(shows=window.rows[max(window.rows)]["label"])]) if x == "done" else x if isinstance(x, dict) else dict(do="click", id=next(i for i, r in window.rows.items() if r["label"] == x)))
