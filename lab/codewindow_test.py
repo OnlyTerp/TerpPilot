@@ -15,6 +15,15 @@ import pilot
 
 
 class NativeProof(unittest.TestCase):
+    def test_prose_in_an_editor_stays_with_the_text_tools(self):
+        for app, suffix in [('notepad++.exe', ' - Notepad++'), ('devenv.exe', ' - Microsoft Visual Studio')]:
+            window = Box(app=app, at={}, title='*Shopping list.md' + suffix)
+            for goal in ('Replace bread with bagels', 'Set the price to 12', 'Rewrite the selected text'):
+                self.assertIsNone(deskwork.match(None, window, goal), goal)
+            window.title = 'prices.py' + suffix
+            self.assertEqual(deskwork.match(None, window, 'Set the price to 12'), ('price', '12'))
+            self.assertEqual(deskwork.match(None, window, 'Replace bread with bagels'), 'edit')
+
     def test_discard_rechecks_disk_after_selecting(self):
         editor = object.__new__(codecontrol.Native)
         editor.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False)

@@ -191,6 +191,13 @@ def bind(me, window, action, goal):
         app = 'browser'
     if (app in codeapps.MONACO or app == 'browser') and not hasattr(window, 'tap'):
         return None
+    if app in codeapps.APPS and (action == 'edit' or isinstance(action, tuple)):
+        # A title may rule out a source edit. It can never establish the file
+        # to edit: that still needs the focused editor's own checks.
+        title = getattr(window, 'title', '') or ''
+        if re.search(r'(?i)\.(?:txt|md|markdown|rtf|log|csv)\*?(?: - |$)', title) or (
+                app == 'notepad++.exe' and re.match(r'(?i)^\*?new \d+ - Notepad\+\+$', title)):
+            return None
     if action == 'example' and not getattr(me.host, 'system', None):
         return None
     if action in ('office save', 'office close'):
