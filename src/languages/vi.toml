@@ -44,7 +44,7 @@ paragraph = ["đoạn mới", "xuống đoạn", "sang đoạn mới"]
 edits = ["ngắn (hơn|lại|gọn hơn)", "dài (hơn|ra)", "(lịch sự|trang trọng|thân thiện|thân mật|đơn giản|rõ ràng|trực tiếp|chuyên nghiệp|nhẹ nhàng|tự nhiên) hơn", "bớt (trang trọng|gay gắt|dài dòng)", "(làm|viết|sửa) [cho ][nó |đoạn này |câu này ](ngắn|dài|lịch sự|trang trọng|thân thiện|đơn giản|rõ ràng|chuyên nghiệp|tự nhiên)", "(viết lại|rút gọn|rút ngắn|tóm tắt|đơn giản hóa|sửa lỗi|sửa chính tả|sửa lỗi chính tả) [đoạn này|câu này|đoạn văn này|văn bản này]", "dịch [đoạn này |câu này |nó ][ra|sang|qua]", "(sang|bằng) tiếng (anh|việt|pháp|đức|nhật|hàn|trung|tây ban nha)", "(thành|dạng) danh sách"]
 amid = ["làm ơn", "vui lòng", "giúp tôi", "giúp mình", "giúp em", "giùm tôi", "giùm mình", "giùm em", "hộ tôi", "hộ mình", "hộ em"]
 some = ["một ít", "ít", "một chút", "chút", "một vài", "vài", "mấy", "thêm"]
-through = ["tiếp tục", "tiếp", "tiếp đi", "tiếp tục đi", "làm tiếp", "làm tiếp đi", "cứ tiếp tục", "bạn có thể tiếp tục", "bạn làm tiếp đi", "xong", "xong rồi", "xong rồi đó", "tôi xong rồi", "mình xong rồi", "tôi làm xong rồi", "làm xong rồi", "đã xong", "hoàn tất", "tôi vào rồi", "tôi vào được rồi", "vào được rồi", "đăng nhập rồi", "tôi đăng nhập rồi", "tôi đã đăng nhập", "đăng nhập xong rồi", "nhập xong rồi", "tôi nhập rồi", "tôi xác nhận rồi"]
+through = ["tiếp tục", "tiếp", "tiếp đi", "tiếp tục đi", "làm tiếp", "làm tiếp đi", "cứ tiếp tục", "bạn có thể tiếp tục", "bạn làm tiếp đi", "xong", "xong rồi", "xong rồi đó", "tôi xong rồi", "mình xong rồi", "tôi làm xong rồi", "làm xong rồi", "đã xong", "hoàn tất", "tôi vào rồi", "tôi vào được rồi", "vào được rồi", "đăng nhập rồi", "tôi đăng nhập rồi", "tôi đã đăng nhập", "đăng nhập xong rồi", "nhập xong rồi", "tôi nhập rồi", "tôi xác nhận rồi", "tôi nhập xong rồi", "đã nhập xong", "nhập mật khẩu rồi", "đã nhập mật khẩu"]
 refers = ["=nó", "=cái này", "=cái đó", "=cái kia", "=chúng", "=chúng nó", "=hai cái", "=cả hai", "=những cái này", "=mấy cái này", "=mấy cái đó", "tất cả", "mọi thứ", "hết", "giống vậy", "như vậy", "như cũ", "còn lại", "còn thiếu", "những gì", "những thứ", "nguyên liệu"]
 unsung = ["tôi", "mình", "của tôi", "của mình", "này", "đó", "kia", "tiếp theo", "kế tiếp", "tiếp", "trước", "sau", "khác", "mới nhất", "cuối", "cuối cùng", "vừa rồi", "đầu tiên", "thứ", "danh sách", "playlist", "tạm dừng", "thích", "yêu thích", "bình luận", "phụ đề", "video", "phim", "màn hình", "chế độ", "âm lượng", "âm thanh", "chuông", "nền", "tốc độ", "chất lượng", "báo thức", "hẹn giờ", "lên", "to", "nhỏ", "lại", "đèn", "cụ", "tập", "giảng", "kiểm tra"]
 wrong = ["lỗi", "sai", "không đúng", "không chính xác", "thất bại", "không thành công", "(thử|vui lòng thử) lại", "quá (nhiều|nhanh|thường xuyên)", "quá nhiều (lần|yêu cầu)", "giới hạn", "không hợp lệ", "bắt buộc", "phải (nhập|điền|chọn|có)", "vui lòng (nhập|điền|chọn)", "không (thể|được phép|tìm thấy|khả dụng|có sẵn|tồn tại)", "chưa được (lưu|gửi)", "bị (chặn|khóa|khoá|từ chối)", "đã xảy ra (lỗi|sự cố)", "có (lỗi|sự cố) xảy ra", "đã (tồn tại|được sử dụng|được đăng ký|được mời|đăng ký)"]
@@ -81,6 +81,9 @@ mine = ["tôi", "mình", "em", "anh", "chị", "nó", "họ", "ai", "chúng ta",
 "nét phờ lích" = "Netflix"
 
 [vi.presses]
+twofold = ["đổi", "dùng", "sử dụng", "nhận"]
+purse = ["số dư", "ví", "ngân hàng", "số tài khoản", "iban", "cược"]
+shop = ["giỏ hàng", "kích cỡ", "vận chuyển", "thêm vào giỏ"]
 refunds = ["hoàn tiền", "hoàn tiền (cho khách|cho khách hàng|khách hàng|ngay|đơn hàng)", "hoàn lại tiền", "trả lại tiền", "thực hiện hoàn tiền", "xử lý hoàn tiền", "duyệt hoàn tiền", "xác nhận hoàn tiền", "gửi hoàn tiền", "phát hành hoàn tiền", "tạo hoàn tiền", "hoàn trả", "tiến hành hoàn tiền", "cấp hoàn tiền", "hoàn lại tiền cho khách hàng", "chi trả", "gửi thanh toán", "gửi khoản chi trả", "thực hiện chi trả", "duyệt chi trả", "gửi tiền thanh toán", "gửi khoản thanh toán", "xuất tiền"]
 pays = ["(yêu cầu|gửi|tạo|nộp|mở) (bồi hoàn|khiếu nại giao dịch|đòi bồi hoàn|tra soát|chargeback|yêu cầu bồi hoàn|yêu cầu tra soát|khiếu nại|tranh chấp|yêu cầu hoàn trả|đơn bồi hoàn)", "khiếu nại thanh toán", "tranh chấp giao dịch", "tranh chấp thanh toán", "khiếu nại khoản phí", "bồi hoàn", "đòi bồi hoàn", "khiếu nại giao dịch", "rút", "rút tiền", "rút tiền ngay", "rút tất cả", "xác nhận rút tiền", "yêu cầu rút tiền", "rút tiền mặt", "rút ngay", "chuyển tiền", "chuyển khoản", "chuyển tiền ngay", "chuyển ngay", "gửi tiền", "xác nhận chuyển khoản", "xác nhận chuyển tiền", "thực hiện chuyển khoản", "gửi chuyển khoản", "chuyển khoản ngân hàng", "chuyển khoản ngay", "chuyển tiền qua ngân hàng", "điện chuyển tiền", "chuyển tiền điện tử", "quy đổi thành tiền", "đổi ra tiền mặt", "quy ra tiền", "đổi thành tiền mặt", "rút về tiền mặt", "quy đổi tiền mặt", "stake", "unstake", "đặt cọc", "bắt đầu staking", "dừng staking", "hủy staking", "khóa token", "mở khóa token", "hủy stake", "gửi staking", "rút staking", "hủy đặt cọc", "ký gửi", "rút stake", "bỏ stake", "ngừng staking", "bỏ đặt cọc", "bỏ staking", "rút cọc", "hoán đổi", "hoán đổi ngay", "xác nhận hoán đổi", "xác nhận đổi", "xác nhận swap", "swap", "quy đổi", "xác nhận trao đổi", "đặt giá", "đặt giá thầu", "đấu giá", "ra giá", "gửi giá thầu", "xác nhận giá thầu", "trả giá", "xác nhận đặt giá", "đấu giá ngay", "đặt thầu", "đấu thầu", "đặt hàng", "đặt hàng ngay", "gửi đơn hàng", "xác nhận đơn hàng", "hoàn tất đơn hàng", "xác nhận đặt hàng", "đặt mua", "đặt đơn hàng", "gia hạn", "gia hạn ngay", "gia hạn gói", "gia hạn đăng ký", "gia hạn thuê bao", "gia hạn gói đăng ký", "(nâng cấp|hạ cấp|nâng|hạ|đổi) (gói|gói cước|gói dịch vụ|ngay)", "nâng cấp", "hạ cấp", "hạ cấp xuống gói thấp hơn", "giải ngân", "giải phóng tiền", "giải phóng ký quỹ", "giải phóng tiền ký quỹ", "giải phóng tiền cọc", "giải ngân ký quỹ", "giải phóng vốn", "giải tỏa tiền", "giải tỏa ký quỹ", "giải phóng khoản tiền", "giải phóng quỹ", "mở ký quỹ", "giải phóng khoản ký quỹ", "giải phóng tiền bảo lãnh", "gửi tiền boa", "cho tiền boa", "tặng tiền boa", "để lại tiền boa", "thêm tiền boa", "boa", "gửi tip", "tip", "tiền boa", "để lại tiền tip", "quyên góp", "quyên góp ngay", "ủng hộ", "ủng hộ ngay", "đóng góp", "tài trợ", "quyên tặng", "tặng quà", "gửi quà", "gửi quà tặng", "tặng", "mua làm quà", "gửi làm quà", "gửi tặng", "đổi mã", "đổi điểm", "đổi thưởng", "đổi quà", "đổi voucher", "quy đổi điểm", "đổi ngay", "đổi phiếu quà tặng", "nhận thưởng", "tạo khiếu nại thẻ"]
 cancels = ["(hủy|chấm dứt|huỷ|dừng) (đăng ký|gói|gói đăng ký|hợp đồng|thuê bao|tư cách thành viên|gói dịch vụ)", "(hủy|vô hiệu|huỷ|vô hiệu hóa) (hóa đơn|hoá đơn)", "(đóng|xóa|xoá) tài khoản", "thu hồi", "thu hồi quyền", "thu hồi quyền truy cập", "hủy quyền truy cập", "gỡ quyền truy cập", "xóa quyền truy cập", "hủy quyền", "thu hồi truy cập", "rút quyền truy cập", "(đặt lại|xóa|khôi phục|xoá|thiết lập lại) [tất cả |toàn bộ ]dữ liệu", "đặt lại tất cả"]
@@ -677,6 +680,23 @@ blank = "chỗ trống"
 "Off" = "Tắt"
 "Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Ở chế độ Tự động, AI đọc các yêu cầu dài khi bạn ngừng nói, như trước. Chọn Tắt để chờ đến khi bạn nói xong."
 "Let the AI read even short requests while you speak, including words you take back?" = "Cho AI đọc cả những yêu cầu ngắn khi bạn đang nói, kể cả lời bạn rút lại?"
+"So I did not pay for anything." = "Nên tôi chưa thanh toán gì."
+"So I did not publish anything." = "Nên tôi chưa đăng gì."
+"So I did not push anything." = "Nên tôi chưa push gì."
+"So I did not merge anything." = "Nên tôi chưa gộp gì."
+"So I did not send anything." = "Nên tôi chưa gửi gì."
+"So I did not delete anything." = "Nên tôi chưa xóa gì."
+"So I did not replace anything." = "Nên tôi chưa thay thế gì."
+"So I did not commit." = "Nên tôi chưa commit."
+"So I did not commit or push." = "Nên tôi chưa commit cũng chưa push."
+"Say it again if you still want that." = "Hãy nói lại nếu bạn vẫn muốn."
+"{} tests failed" = "{} bài test bị lỗi"
+"The step before that failed" = "Bước trước bị lỗi"
+"The step before that took too long" = "Bước trước mất quá nhiều thời gian"
+"The step before that was stopped" = "Bước trước đã bị dừng"
+"The step before that is still running" = "Bước trước vẫn đang chạy"
+"The step before that did not run" = "Bước trước chưa chạy"
+"I could not see whether the step before that worked" = "Tôi không thấy được bước trước có thành công không"
 
 [vi.cards]
 "{} in new folder {}, keeping originals" = "{} trong thư mục mới {}, giữ lại bản gốc"
@@ -999,6 +1019,13 @@ blank = "chỗ trống"
 "Put a chapter into the recording: {}" = "Đặt một chương vào bản ghi: {}"
 "Put a chapter into the recording" = "Đặt một chương vào bản ghi"
 "Copy a table with the formula \"{}\" in it" = "Sao chép một bảng có công thức \"{}\""
+"Cancel a timer" = "Xóa một hẹn giờ"
+"Stop watching for {}" = "Ngừng theo dõi {}"
+"Stop watching" = "Ngừng theo dõi"
+"Stop the agent {}" = "Dừng agent {}"
+"Stop all agents" = "Dừng tất cả agent"
+"Stop the agent" = "Dừng agent"
+"Take a step out of {}" = "Bỏ một bước khỏi {}"
 
 [vi.about]
 "Replace {} with {} in the open script" = "Thay {} bằng {} trong tập lệnh đang mở"
@@ -1374,3 +1401,19 @@ stop = ["(dừng|ngừng|hủy) {x}"]
 show = ["(cho xem|cho tôi xem|hiện) {x}", "{x} ở đâu"]
 pause = ["(tất cả tạm dừng|tạm dừng tất cả|mọi người tạm dừng)"]
 go = ["(tất cả tiếp tục|mọi người tiếp tục|tiếp tục tất cả)"]
+
+[vi.running]
+loose = ["mai", "ngày", "sáng", "hôm", "nay", "tối", "đêm", "đang", "chạy", "hoạt", "động", "lại", "danh", "sách"]
+timer = ["hẹn giờ", "bộ đếm", "đếm ngược", "báo thức", "nhắc*", "lời nhắc", "đồng hồ", "timer*", "chuông", "gọi tôi dậy", "đánh thức", "bấm giờ", "alarm*", "thuốc", "countdown"]
+routine = ["thói quen", "chế độ", "quy trình", "macro*", "phím tắt", "bước", "routine*", "kịch bản", "mode"]
+schedule = ["lịch*", "lên lịch", "kế hoạch", "(mỗi|hằng|hàng) (ngày|sáng|tối|tuần|giờ|đêm)", "sáng nào", "ngày nào", "tự động"]
+watch = ["theo dõi", "giám sát", "canh*", "để ý", "báo cho", "báo tôi", "thông báo", "monitor*"]
+agent = ["agent*", "tác nhân", "trợ lý", "trợ lí", "bot*", "đội", "nhiệm vụ", "tác vụ", "nghiên cứu"]
+gone = ["hủy*", "huỷ*", "dừng*", "xóa*", "xoá*", "tắt*", "ngừng*", "ngưng*", "thôi*", "gỡ*", "chấm dứt", "đủ rồi", "quên ... đi", "stop*", "loại", "dẹp*", "lấy ... ra", "cancel*", "vứt*", "tạm dừng", "ngắt*", "kill*", "nghỉ*", "dừng lại", "bỏ", "kết thúc đi"]
+over = ["không ... nữa", "không cần*", "khỏi*", "đừng ... (nữa|nhắc|gọi|đánh thức)", "chẳng cần", "hết cần", "thôi đừng"]
+anyway = ["mặc kệ", "kệ*", "bất chấp", "dẫu*", "không sao", "chẳng sao"]
+otherwise = ["(nếu|lỡ|hễ|mà) ... (lỗi|fail*|thất bại|không|hỏng|đỏ|tạch|rớt)", "nếu không", "không thì", "bằng không", "dù sao", "cho dù", "(có|gặp|bị) lỗi thì", "lỗi thì"]
+checks = ["test*", "kiểm thử", "kiểm tra", "bài kiểm"]
+it = ["cái", "con", "này", "đó", "nó", "đi", "nha", "giùm", "mình", "tôi", "tao", "hết", "luôn", "mấy", "các", "việc", "đang", "chạy"]
+sets = ["nhắc (tôi|mình|tao|em|anh) (lúc|vào|mai|ngày mai|đi|mua|gọi)", "đánh thức (tôi|mình) lúc", "đặt (một|cho|báo thức|hẹn giờ|timer)", "tạo*", "bật*", "chạy (một|cho)", "mở*", "mới", "khởi động"]
+other = ["tệp", "file*", "thư mục", "tab", "tabs", "tabul*", "taby", "tabů", "tabov*", "tabi", "tabı", "cửa sổ", "nhạc", "bài hát", "video*", "email*", "mail*", "tin nhắn", "ghi chú", "ảnh", "hình", "ảnh chụp", "tải", "download*", "cuộc gọi", "trang", "tài liệu", "dòng", "màn hình", "âm lượng", "âm thanh", "tiếng", "micro", "mic", "văn bản", "nhánh", "commit*", "rác"]

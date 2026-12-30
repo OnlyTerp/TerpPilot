@@ -1697,6 +1697,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     def do_stop(self, e, s):
         if not self.games(e) and not (e.ready() and e.ask("look")["playing"]):
+            loop = getattr(self.host, "addons", {}).get("playtest")
+            if loop and loop.running(self.window):          # this editor has none, but he runs one from here or from his code editor
+                return loop.stop_it({}, self.window)
             return "The game is not running."
         if e.ready():
             e.ask("stop")

@@ -67,7 +67,7 @@ edits = ["(kraće|duže|dulje|pristojnije|ljubaznije|službenije|formalnije|opu�
     "na (engleski|njemački|hrvatski|talijanski|francuski|španjolski|portugalski)", "kao [popis|listu|natuknice]"]
 amid = ["molim te", "molim vas", "molim", "odmah", "sad", "sada", "samo"]
 some = ["malo", "nekoliko", "par", "nešto"]
-through = ["nastavi", "možeš nastaviti", "možeš dalje", "možemo dalje", "idemo dalje", "gotovo", "gotovo je", "gotov sam", "gotova sam", "riješeno", "obavljeno", "napravljeno", "napravio sam", "napravila sam", "jesam", "evo ga", "evo gotovo", "spreman sam", "spremna sam", "unutra sam", "prijavio sam se", "prijavila sam se", "prijavljen sam", "prijavljena sam"]
+through = ["nastavi", "možeš nastaviti", "možeš dalje", "možemo dalje", "idemo dalje", "gotovo", "gotovo je", "gotov sam", "gotova sam", "riješeno", "obavljeno", "napravljeno", "napravio sam", "napravila sam", "jesam", "evo ga", "evo gotovo", "spreman sam", "spremna sam", "unutra sam", "prijavio sam se", "prijavila sam se", "prijavljen sam", "prijavljena sam", "upisao sam", "upisala sam", "unio sam lozinku", "unijela sam lozinku", "idi dalje", "evo", "završio sam", "završila sam", "lozinka je unesena", "upisano"]
 refers = ["=to", "=ovo", "=ono", "=ga", "=nju", "=ju", "=njega", "=ih", "=njih", "=oboje", "=oba", "=obje", "sve", "isto", "ostatak", "ostalo", "sastojke", "sastojci", "sastojaka", "što", "ono što"]
 unsung = ["moj", "moja", "moju", "moje", "svoj", "svoju", "sljedeći", "sljedeća", "sljedeću", "sljedeće", "idući", "iduća", "iduću", "iduće", "prethodni", "prethodna", "prethodnu", "prethodno", "zadnji", "zadnja", "zadnju", "zadnje", "posljednji", "posljednju", "najnoviji", "najnoviju", "pauza", "pauzu", "pauzi", "like", "lajk", "komentar", "komentare", "titl", "titlove", "titlovi", "video", "videa", "videu", "videozapis", "snimku", "film", "seriju", "epizodu", "zvuk", "ton", "zaslon", "ekran", "ekranu", "svjetlo", "vodu", "alarm", "budilicu", "timer", "tajmer", "scenu", "radnju", "aplikaciju", "program", "igru", "me", "ga", "je", "ih", "nju", "njega", "miru", "van", "unutra", "dalje", "da", "od"]
 wrong = ["pogreška", "pogreške", "pogrešan", "pogrešna", "pogrešno", "greška", "greške", "netočan", "netočna", "netočno", "neispravan", "neispravna", "neispravno", "nevažeći", "nevažeća", "nevažeće", "neuspješno", "neuspjelo", "nije (uspjelo|uspio|uspjela|moguće|dopušteno|dozvoljeno|pronađen|pronađena|pronađeno|dostupan|dostupna|dostupno|valjan|valjana|valjano|ispravan|ispravna|ispravno)", "nismo (uspjeli|mogli)", "ne može se", "ne možete", "ne možeš", "ne postoji", "pokušaj (ponovno|ponovo|kasnije)", "pokušajte (ponovno|ponovo|kasnije)", "previše (pokušaja|zahtjeva|puta)", "prebrzo", "ograničenje", "obavezan", "obavezna", "obavezno", "obvezan", "obvezna", "obvezno", "morate", "moraš", "mora (biti|sadržavati|imati)", "blokiran", "blokirana", "blokirano", "nešto je pošlo po zlu", "nešto je pošlo krivo", "došlo je do (pogreške|greške)", "već (postoji|registriran|registrirana|zauzet|zauzeto|se koristi|je registriran|je registrirana|je zauzet|je zauzeto|je pozvan|je pozvana|je u upotrebi)"]
@@ -140,8 +140,11 @@ lead = ["molim te", "molim vas", "molim", "hej", "ej", "ajde", "hajde", "daj", "
 mine = ["moram", "mora", "moramo", "morate", "moraju", "moraš", "trebam", "treba", "trebamo", "trebaju", "trebao bih", "trebala bih", "trebao sam", "trebala sam", "mogu", "ne može", "možemo", "želim zapamtiti", "želim zapisati", "hoću zapamtiti", "pokušavam", "ću", "ćemo", "uvijek", "nikad", "uspijevam", "znam", "lako", "teško"]
 
 [hr.presses]
+twofold = ["koristi"]
+purse = ["saldo", "stanje računa", "novčanik", "iban", "banka", "tekući račun", "ulog"]
+shop = ["košarica", "veličina", "dostava", "dodaj u košaricu"]
 refunds = ["vrati novac", "vrati sredstva", "vrati uplatu", "vrati kupcu", "vrati novac kupcu", "izvrši povrat", "izdaj povrat", "izdaj povrat novca", "odobri povrat", "potvrdi povrat", "pošalji povrat", "obradi povrat", "refundiraj", "refundiraj kupca", "povrat kupcu", "izvrši povrat novca", "povrat novca kupcu", "refundiraj kupcu", "vrati iznos", "izdaj odobrenje", "isplati", "pošalji isplatu", "izvrši isplatu", "odobri isplatu", "isplati sada", "pokreni isplatu", "povrat [novca|sredstava]"]
-pays = ["(podnesi|pokreni|zatraži|prijavi) (chargeback|povrat terećenja|povrat naplate|osporavanje|spor|reklamaciju)", "ospori plaćanje", "ospori naplatu", "ospori transakciju", "ospori terećenje", "podigni", "podigni novac", "podigni sredstva", "isplati novac", "povuci", "povuci novac", "povuci sredstva", "potvrdi isplatu", "potvrdi podizanje", "zatraži isplatu", "podigni gotovinu", "isplati sve", "prenesi", "prenesi novac", "prenesi sredstva", "prebaci", "prebaci novac", "prebaci sredstva", "pošalji novac", "pošalji prijenos", "potvrdi prijenos", "izvrši prijenos", "uplati", "doznači", "pošalji bankovni prijenos", "izvrši bankovni prijenos", "doznači novac", "pošalji doznaku", "unovči", "unovči sada", "isplati gotovinu", "isplati u gotovini", "uloži", "stake", "stakeaj", "unstake", "pokreni staking", "zaustavi staking", "prekini staking", "povuci ulog", "zaključaj tokene", "otključaj tokene", "povuci iz stakinga", "poništi staking", "stavi u staking", "ukloni staking", "ukloni ulog", "poništi ulog", "zamijeni", "zamijeni sada", "razmijeni", "potvrdi zamjenu", "potvrdi razmjenu", "potvrdi swap", "swap", "licitiraj", "daj ponudu", "pošalji ponudu", "postavi ponudu", "potvrdi ponudu", "ponudi", "stavi ponudu", "predaj ponudu", "naruči", "naruči sada", "pošalji narudžbu", "potvrdi narudžbu", "dovrši narudžbu", "predaj narudžbu", "izvrši narudžbu", "postavi narudžbu", "obnovi", "obnovi sada", "obnovi pretplatu", "produži", "produži pretplatu", "produlji", "produlji pretplatu", "obnovi članstvo", "(nadogradi|smanji|unaprijedi|promijeni|snizi|poboljšaj|degradiraj|vrati na niži) (plan|paket|pretplatu)", "nadogradi", "prijeđi na viši plan", "prijeđi na niži plan", "prijeđi na niži paket", "prijeđi na viši paket", "(oslobodi|otpusti|deblokiraj|pusti) (sredstva|novac|polog|depozit|uplatu|escrow|založena sredstva|jamstvo|sredstva iz pologa|jamčevinu)", "ostavi napojnicu", "daj napojnicu", "pošalji napojnicu", "dodaj napojnicu", "doniraj", "doniraj sada", "daruj", "podrži", "daj donaciju", "pošalji donaciju", "pošalji poklon", "pokloni", "daj poklon", "pošalji kao poklon", "kupi kao poklon", "daruj poklon", "pošalji dar", "iskoristi", "iskoristi kod", "iskoristi bodove", "iskoristi kupon", "iskoristi bon", "unovči kod", "unovči bodove", "unovči kupon", "iskoristi sada", "pokreni povrat", "prijenos novca", "stakiraj", "ukini stakiranje", "(downgrade|upgrade) paketa", "otpusti eskrow"]
+pays = ["(podnesi|pokreni|zatraži|prijavi) (chargeback|povrat terećenja|povrat naplate|osporavanje|spor|reklamaciju)", "ospori plaćanje", "ospori naplatu", "ospori transakciju", "ospori terećenje", "podigni", "podigni novac", "podigni sredstva", "isplati novac", "povuci", "povuci novac", "povuci sredstva", "potvrdi isplatu", "potvrdi podizanje", "zatraži isplatu", "podigni gotovinu", "isplati sve", "prenesi", "prenesi novac", "prenesi sredstva", "prebaci", "prebaci novac", "prebaci sredstva", "pošalji novac", "pošalji prijenos", "potvrdi prijenos", "izvrši prijenos", "uplati", "doznači", "pošalji bankovni prijenos", "izvrši bankovni prijenos", "doznači novac", "pošalji doznaku", "unovči", "unovči sada", "isplati gotovinu", "isplati u gotovini", "uloži", "stake", "stakeaj", "unstake", "pokreni staking", "zaustavi staking", "prekini staking", "povuci ulog", "zaključaj tokene", "otključaj tokene", "povuci iz stakinga", "poništi staking", "stavi u staking", "ukloni staking", "ukloni ulog", "poništi ulog", "zamijeni", "zamijeni sada", "razmijeni", "potvrdi zamjenu", "potvrdi razmjenu", "potvrdi swap", "swap", "licitiraj", "daj ponudu", "pošalji ponudu", "postavi ponudu", "potvrdi ponudu", "ponudi", "stavi ponudu", "predaj ponudu", "naruči", "naruči sada", "pošalji narudžbu", "potvrdi narudžbu", "dovrši narudžbu", "predaj narudžbu", "izvrši narudžbu", "postavi narudžbu", "obnovi", "obnovi sada", "obnovi pretplatu", "produži", "produži pretplatu", "produlji", "produlji pretplatu", "obnovi članstvo", "(nadogradi|smanji|unaprijedi|promijeni|snizi|poboljšaj|degradiraj|vrati na niži) (plan|paket|pretplatu)", "nadogradi", "prijeđi na viši plan", "prijeđi na niži plan", "prijeđi na niži paket", "prijeđi na viši paket", "(oslobodi|otpusti|deblokiraj|pusti) (sredstva|novac|polog|depozit|uplatu|escrow|založena sredstva|jamstvo|sredstva iz pologa|jamčevinu)", "ostavi napojnicu", "daj napojnicu", "pošalji napojnicu", "dodaj napojnicu", "doniraj", "doniraj sada", "daruj", "podrži", "daj donaciju", "pošalji donaciju", "pošalji poklon", "pokloni", "daj poklon", "pošalji kao poklon", "kupi kao poklon", "daruj poklon", "pošalji dar", "iskoristi", "iskoristi kod", "iskoristi bodove", "iskoristi kupon", "iskoristi bon", "unovči kod", "unovči bodove", "unovči kupon", "iskoristi sada", "pokreni povrat", "prijenos novca", "stakiraj", "ukini stakiranje", "(downgrade|upgrade) paketa", "otpusti eskrow", "otkupi"]
 cancels = ["(otkaži|prekini|raskini|poništi) (pretplatu|članstvo|ugovor|plan)", "(storniraj|poništi|otkaži) račun", "(zatvori|izbriši|ugasi|obriši) (račun|korisnički račun)", "opozovi", "opozovi pristup", "ukini pristup", "ukloni pristup", "oduzmi pristup", "povuci pristup", "opozovi dozvolu", "opozovi dozvole", "poništi pristup", "ukini", "(resetiraj|poništi|izbriši|obriši|vrati) [sve ]podatke", "resetiraj sve"]
 signs = ["(prihvati|potvrdi) (ponudu|prijedlog|ugovor)", "potpiši (ugovor|sporazum|transakciju)", "potpiši", "(odobri|autoriziraj|potvrdi) (transakciju|plaćanje|prijenos|uplatu)"]
 backs = ["odustani", "otkaži", "poništi", "natrag", "zadrži"]
@@ -741,6 +744,23 @@ blank = "praznina"
 "Off" = "Isključeno"
 "Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Automatski AI čita dulje zahtjeve u stanci, kao i prije. Odaberi Isključeno da pričeka dok ne završiš."
 "Let the AI read even short requests while you speak, including words you take back?" = "Smije li AI čitati i kratke zahtjeve dok govoriš, i riječi koje povučeš?"
+"So I did not pay for anything." = "Zato ništa ne plaćam."
+"So I did not publish anything." = "Zato ništa ne objavljujem."
+"So I did not push anything." = "Zato ne radim push."
+"So I did not merge anything." = "Zato ništa ne spajam."
+"So I did not send anything." = "Zato ništa ne šaljem."
+"So I did not delete anything." = "Zato ništa ne brišem."
+"So I did not replace anything." = "Zato ništa ne zamjenjujem."
+"So I did not commit." = "Zato ne radim commit."
+"So I did not commit or push." = "Zato ne radim ni commit ni push."
+"Say it again if you still want that." = "Reci to još jednom ako to i dalje želiš."
+"{} tests failed" = "Neuspjeli testovi: {}"
+"The step before that failed" = "Prethodni korak nije uspio"
+"The step before that took too long" = "Prethodni korak trajao je predugo"
+"The step before that was stopped" = "Prethodni korak je zaustavljen"
+"The step before that is still running" = "Prethodni korak još traje"
+"The step before that did not run" = "Prethodni korak nije pokrenut"
+"I could not see whether the step before that worked" = "Ne vidi se je li prethodni korak uspio"
 
 [hr.cards]
 "{} in new folder {}, keeping originals" = "{} u novoj mapi {}, izvornici ostaju"
@@ -1063,6 +1083,13 @@ blank = "praznina"
 "Put a chapter into the recording: {}" = "Staviti poglavlje u snimku: {}"
 "Put a chapter into the recording" = "Staviti poglavlje u snimku"
 "Copy a table with the formula \"{}\" in it" = "Kopirati tablicu s formulom \"{}\""
+"Cancel a timer" = "Izbrisati mjerač vremena"
+"Stop watching for {}" = "Prestati pratiti {}"
+"Stop watching" = "Prestati pratiti"
+"Stop the agent {}" = "Zaustaviti agenta {}"
+"Stop all agents" = "Zaustaviti sve agente"
+"Stop the agent" = "Zaustaviti agenta"
+"Take a step out of {}" = "Izbaciti korak iz {}"
 
 [hr.about]
 "Replace {} with {} in the open script" = "Zamijeniti {} s {} u otvorenoj skripti"
@@ -1448,3 +1475,19 @@ stop = ["(zaustavi|prekini|otkaži) {x}"]
 show = ["pokaži [mi ]{x}", "gdje je {x}"]
 pause = ["pauziraj sve", "svi pauza", "pauza za sve"]
 go = ["svi (nastavite|dalje)", "nastavite svi"]
+
+[hr.running]
+loose = ["sutra", "sutraš*", "ujutro", "jutr*", "danas", "večer*", "noć*", "radi", "teče", "aktivn*", "popis*", "opet", "trenutn*"]
+timer = ["timer*", "tajmer*", "alarm*", "budilic*", "podsjet*", "podsjeć*", "štoperic*", "odbrojav*", "brojač*", "probudi*", "budi", "mjerač*", "podsjeća*"]
+routine = ["rutin*", "način*", "mod*", "makro*", "prečac*", "korak*"]
+schedule = ["raspored*", "planir*", "plan*", "kalendar*", "zakazan*", "(svaki|svako|svaku|svake) (dan|jutro|večer|tjedan|sat|noć*)", "dnevn*", "tjedn*", "automatsk*"]
+watch = ["prat*", "promatra*", "nadzir*", "nadgled*", "gleda*", "javi*", "javlja*", "obavij*", "obavješt*", "pazi*", "na oku", "čeka*", "monitor*"]
+agent = ["agent*", "pomoćni*", "asistent*", "bot*", "tim*", "zadat*", "istraživanj*"]
+gone = ["otkaž*", "otkaz*", "zaustav*", "prekin*", "obriš*", "izbriš*", "briš*", "makni*", "ukloni*", "ugasi*", "gasi", "isključi*", "stop*", "stani*", "prestan*", "izbaci*", "dosta", "zaboravi*", "poništi*", "ubij*", "dovoljno", "pusti*", "skini*", "baci*", "riješi*", "pauzir*", "ukini*", "stopiraj*", "stane", "stanu", "halt*", "završi", "završite"]
+over = ["više ne*", "ne* ... više", "ne treba*", "nemoj* me (budi*|podsje*)", "ne trebam", "nije potreb*", "više ... ne*", "neću*"]
+anyway = ["svejedno", "ipak", "unatoč", "bez obzira", "nema veze", "usprkos", "iako", "samo"]
+otherwise = ["(ako|kad|ukoliko) ... (ne*|padn*|pad*|grešk*|crven*|fail*|puknu*|sruš*)", "inače", "u suprotnom", "čak i ako", "bez obzira", "(ako|kad) ... pukn*", "u slučaju"]
+checks = ["test*", "provjer*"]
+it = ["ga", "je", "ih", "ju", "to", "me", "mi", "sve"]
+sets = ["podsjeti me", "podsjeti", "probudi me", "postavi*", "namjesti*", "pokreni*", "nov*", "napravi*", "stvori*", "uključi*", "neka agent"]
+other = ["datotek*", "fajl*", "map*", "kartic*", "tab", "tabove", "tabova", "prozor*", "glazb*", "muzik*", "pjesm*", "video*", "mail*", "poruk*", "bilješk*", "slik*", "fotografij*", "snimk*", "preuzimanj*", "poziv*", "stranic*", "dokument*", "red*", "zaslon*", "ekran*", "glasnoć*", "zvuk*", "mikrofon*", "tekst*", "gran*", "commit*", "smeć*"]

@@ -4,6 +4,7 @@ pilot.py has the plain English words for it (RISK, STRONG, FIRST) and asks here 
 "Continue", which say nothing by themselves, icons without a name, and what the card tells him about it.
 Every part that asks takes its words from here. Of the five languages he can speak, languages.toml has more words that a translator may add to.
 """
+import functools
 import re
 from collections import Counter
 import unicodedata
@@ -157,7 +158,7 @@ QUOTED = re.compile(r"[\"\u201c\u201e][^\"\u201d\u201c]*[\"\u201d\u201c]")
 TELLS = re.compile(r"(?<!\w)(?:write|type|say|tell|message|reply|search|google|look up|read|explain|schreib\w*|sag\w*|such\w*|lies|escrib\w*|di|busca\w*|écri\w*|dis|cherch\w*|escrev\w*|diz|procur\w*|scriv\w*|cerc\w*)(?!\w)", re.I)
 HIM = re.compile(r"\b(?:him|her|them|this|that|these|those|here|it|everyone|everybody|all)\b", re.I)
 # What another program's own agent may not press for him: all that lets somebody in. The words of effect() for this count as well.
-LETS = dict(en=r"allow|approve|accept|agree|always|yes|confirm|grant|trust|enable|disable|unlock|turn (?:on|off)|sign (?:in|up)|log ?in|continue with|connect", es=r"permitir|aprobar|aceptar|acepto|siempre|sí|confirmar|conceder|confiar|activar|desactivar|habilitar|deshabilitar|desbloquear|iniciar sesión|registrarse|continuar con|conectar",
+LETS = dict(en=r"allow|give access|approve|accept|agree|always|yes|confirm|grant|trust|enable|disable|unlock|turn (?:on|off)|sign (?:in|up)|log ?in|continue with|connect", es=r"permitir|aprobar|aceptar|acepto|siempre|sí|confirmar|conceder|confiar|activar|desactivar|habilitar|deshabilitar|desbloquear|iniciar sesión|registrarse|continuar con|conectar",
              de=r"erlauben|zulassen|genehmigen|annehmen|akzeptieren|zustimmen|immer|ja|bestätigen|vertrauen|aktivieren|deaktivieren|einschalten|ausschalten|entsperren|anmelden|einloggen|registrieren|weiter mit|verbinden", fr=r"autoriser|approuver|accepter|toujours|oui|confirmer|accorder|activer|désactiver|déverrouiller|se connecter|s['\u2019]inscrire|continuer avec",
              pt=r"permitir|aprovar|aceitar|aceito|sempre|confirmar|conceder|confiar|ativar|desativar|activar|desbloquear|entrar|iniciar sessão|fazer login|cadastrar-se|continuar com|conectar", it=r"consenti|approva|accetta|accetto|sempre|sì|conferma|concedi|autorizza|attiva|disattiva|abilita|disabilita|sblocca|accedi|registrati|continua con|collega",
              nl=r"toestaan|goedkeuren|accepteren|altijd|ja|bevestigen|vertrouwen|inschakelen|uitschakelen|inloggen|aanmelden|doorgaan met", pl=r"zezwól|zatwierdź|akceptuj|zaakceptuj|zawsze|tak|potwierdź|ufaj|włącz|wyłącz|odblokuj|zaloguj(?: się)?|połącz", tr=r"izin ver|onayla|kabul et|her zaman|evet|güven|etkinleştir|devre dışı bırak|giriş yap|bağlan", ru=r"разрешить|одобрить|принять|всегда|да|подтвердить|доверять|включить|отключить|войти|подключить",
@@ -373,6 +374,29 @@ def binds(label):
     """Does this button move money, end something of his or sign for him, and nothing else stands on it? What kind of button of BINDS."""
     kind = BINDS.get(pared(label)) if label and len(str(label)) <= 80 else None
     return None if kind == "cancels" and ends(label) else kind          # "Unsubscribe" asks by itself, unless he said so
+
+
+# "Vybrat" is withdraw and choose, "Uusi" is renew and new. What stands around the button tells which: a balance, or a basket. English words for both stand in many pages of other languages.
+AROUND = dict(purse=["balance", "wallet", "iban", "bank account", "casino", "paypal", "payout", "btc", "eth", "usdt"], shop=["cart", "basket", "add to cart", "size", "shipping", "free delivery"])
+TWOFOLD = {pared(p) for its in tongue.ALL.values() for x in its.get("presses", {}).get("twofold", ()) for p in tongue.spread(x)}
+SUM = re.compile(rf"(?i)(?<!\w){PRICE}|\d[\d .,]*(?:k\u010d|z\u0142|ft|kr|lei|\u20ba|\u0440\u0443\u0431|\u20bd|\u20b4|\u043b\u0432|\u5143|\u5186|\uc6d0|\u0e1a\u0e32\u0e17|\u20ab|rp|\u20aa)(?!\w)|(?<!\w)(?:kr|rp|\u20aa|\u20ba|\u20bd|\u20b4|\u20ab|\u0e3f|\u20a9)\.? ?\d")
+
+
+@functools.lru_cache(None)
+def about_money(kind):
+    return re.compile(rf"\b(?:{tongue.either([*AROUND[kind], *(p for its in tongue.ALL.values() for x in its.get('presses', {}).get(kind, ()) for p in tongue.spread(x))])})\b")
+
+
+def twofold(label, window):
+    """A button with a word that can move money and mean something harmless as well. Beside a balance it is asked about, in a shop it chooses a size. With a sum on the page and neither of them it is asked about too."""
+    if not label or len(str(label)) > 80 or pared(label) not in TWOFOLD:
+        return False
+    front = f"{getattr(window, 'title', '') or ''} {getattr(window, 'url', '') or ''}"
+    text = front + " " + " ".join(str(x) for r in list(window.rows.values())[:400] for x in (r.get("label"), r.get("value")) if x)[:12000]
+    said, sums = tongue.plain(text), bool(SUM.search(text))
+    if about_money("purse").search(said) and (sums or about_money("purse").search(tongue.plain(front))):
+        return True
+    return sums and not about_money("shop").search(said)
 
 
 def refunds(label):

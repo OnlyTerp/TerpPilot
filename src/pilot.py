@@ -2072,6 +2072,7 @@ def _explorer_search(window, step):
 
 class TerpPilot:
     waited = 0.0                        # seconds in which he was asked something, since this request began
+    meant = None                        # the step that ends something of his, and whether he was asked about that
     proven = ()                         # what the parts of this request were told to do and have proven, in words, see settled.py
     doubt = idle = None                 # the step of this request that is not settled, see settled.py; the last one that had nothing to do
     inner = hazy = None                 # what a step inside the one that is going on gave back; the one of them that nobody could see the end of
@@ -2752,7 +2753,7 @@ class TerpPilot:
             return None
         asks = self.unclear(id, window, row.get("label")) if role in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
         if named or not asks:                       # one without a name is told by what is around it, if anything is
-            if some(lambda x: risky(x) or deed(x) or GUARDS.search(x) or role not in ("CheckBox", "RadioButton") and self.unasked(x) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
+            if some(lambda x: risky(x) or deed(x) or GUARDS.search(x) or role in ("Button", "SplitButton", "Hyperlink") and effects.twofold(x, window) or role not in ("CheckBox", "RadioButton") and self.unasked(x) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
                 return f'{name}: "{whole(self.typed[1])}"' if self.typed and self.typed[1] else name
             if switch and some(lambda x: disguise.SWITCH.search(x) and words.strange(x, self.wish())[0]):
                 return name
@@ -4629,6 +4630,7 @@ class TerpPilot:
     def _serve(self, step, window):
         """Sound, timers, memory. The service does it, reads it back, and raises if it did not take."""
         self.check()
+        doubtful, self.meant = "", None         # what a part ends of his, and whether he named that: see unasked.py
         # An interval declined by the local parser must not become permanent
         # just because the planner dropped its end, or invented count/until.
         if step["do"] == "timer" and not step.get("cancel") and (step.get("every") or step.get("days")):
@@ -4637,8 +4639,12 @@ class TerpPilot:
                 raise Stop("A repeating timer has no end. Use separate one-time reminders within the requested span or ask for clarification.")
         if not self.past.busy:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
-            if why := unasked.left(step, self.order, self.talk):
-                raise Stop(why)
+            named = unasked.judge(step, self.order, self.talk)
+            if named is False:
+                raise Stop(unasked.why(step))
+            if unasked.about(step) and (which := door.ask(self.host, "habits", "other_one", step, wait=2)):
+                raise small.Which(which)        # not surely the one he named: one question with their names, and nothing ends
+            doubtful = unasked.card(step) if named is None else ""
         extra = self.host and self.host.owner(step["do"])
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
@@ -4651,7 +4657,7 @@ class TerpPilot:
         if call is None:
             raise Stop(f"{step['do']} is not available here")
         self.bars.heed(doing)
-        what = self.wanted(step) or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
+        what = self.wanted(step) or doubtful or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
             t = time.perf_counter()
             self.emit("hold", what=what, selected=[])
@@ -4665,6 +4671,8 @@ class TerpPilot:
             self.bars.heed(doing)
             if not yes:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
+        if not self.past.busy and unasked.about(step) and (tongue.code != "en" or named is None):
+            self.meant = step, bool(doubtful)
         outer = self.bars.leaving
         out = self.bars.let_out(doing, step["do"], self.past.count)
         try:
@@ -4736,6 +4744,8 @@ class TerpPilot:
                 raise No(str(e)) from e
             if getattr(e, "refused", False) and self.past.count == known[0] and not pc.goes_on(e):         # the part has words of its own for it
                 raise No(str(e)) from pc.Declined(str(e))
+            if isinstance(e, small.Which):      # a part asks which one he means, and that is no fault
+                raise
             stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
             stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
             if isinstance(extra, extras.Extra) and not stop.further:
@@ -5482,6 +5492,7 @@ class TerpPilot:
                 pieces = [goal]
             if self.host and any(door.ask(self.host, "playit", "tune", piece, self.window) for piece in pieces[:-1]):
                 return None                     # "find me a song by Miles Davis and send it to Sam": offering to play it would leave out the rest
+            heard = []                          # what a timer that is over said for itself, before the rest
             for at, piece in enumerate(pieces):         # "open Hacker News and tell me the top story": the first half needs no thought
                 if at < len(pieces) - 1 and reflex.rolls(reflex.plain(piece)):
                     break                       # "keep scrolling and tell me when you see a cat" is not two things
@@ -5500,7 +5511,16 @@ class TerpPilot:
                         self.emit("repair", why=f"searched for {piece!r}, it was {better!r}"[:300])
                         self.check()
                         done, piece = self.reflex(better, start, desktop) or done, better
+                if done and not quick and at < len(pieces) - 1 and (last := (self.steps or [{}])[-1]).get("do") == "habit" and last.get("act") == "timers" and done["status"] == "done":
+                    heard.append(done["say"])   # "cancel the timer and unmute the PC": the second half is a request as well
+                    already.append(piece)
+                    self.sound = len(self.steps), self.served, at + 1
+                    continue
+                if done and done["status"] == "ask" and at < len(pieces) - 1:
+                    return dict(done, say=f"Not done yet: {'; '.join(pieces[at + 1:])}. {done['say']}")
                 if quick or len(pieces) < 2 or done and (done["status"] != "done" or not done["quick"]):
+                    if done and heard:
+                        done["say"] = " ".join([*heard, done["say"]])
                     if done or quick:
                         return done
                 if not done:
@@ -5509,6 +5529,8 @@ class TerpPilot:
                 self.sound = len(self.steps), self.served, at + 1       # it looked itself whether each of these had worked
             if len(already) == told or len(already) - told != len(pieces):
                 return None
+            if heard:
+                done.update(say=" ".join([*heard, done["say"]]), quick=False)
             if done["status"] == "done" and (over := settled.ends(self, "done", True)):
                 done.update(status=over[0], say=over[1], quick=False)
             return done

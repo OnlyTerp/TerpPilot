@@ -11,6 +11,7 @@ A coding agent that is started here can read and write files in that folder and,
 an agent answers is told or handed on as data, with keys and passwords taken out. The first job in a project asks, with all of it on the card. After that yes, until TerpPilot ends, his own
 "fix it" is enough for the same agent in the same folder with the same command. What a planner made of his words, another agent or another command is asked about again.
 """
+import contextlib
 import ctypes as c
 import functools
 import hashlib
@@ -304,6 +305,50 @@ def gone(pid, wait=5):
             return False
         time.sleep(.05)
     return True
+
+
+SHELLS = {"pwsh.exe", "powershell.exe", "cmd.exe", "bash.exe", "sh.exe", "zsh.exe"}
+AGENTS = re.compile(r"(?i)(?<![a-z])(?:claude|codex|gemini|opencode|omp|aider|copilot|cursor-agent)(?![a-z])")
+
+
+def at_prompt(pid):
+    """What he runs at the prompts of this editor: [(folder, that program and all it started)]. Only programs of his own projects. His coding agents live there too, and are none."""
+    out = []
+    try:
+        every = psutil.Process(pid).children(recursive=True)
+    except psutil.Error:
+        return out
+    shells = set()
+    for p in every:
+        with contextlib.suppress(psutil.Error):
+            if p.name().casefold() in SHELLS and not any(x.casefold() in ("/c", "/s", "-c") for x in p.cmdline()[1:]):       # a shell that only runs one line is a tool of the editor
+                shells.add(p.pid)
+    for p in every:
+        with contextlib.suppress(psutil.Error):
+            if p.ppid() in shells and p.pid not in shells and len(argv := p.cmdline()) and not any(AGENTS.search(x) for x in argv[:3]) and (got := of_program(p.pid)) and (len(argv) > 1 or not RUNNERS.match(p.name())):
+                out.append((got[0], [p, *p.children(recursive=True)]))
+    return out
+
+
+def ended(some):
+    """Ends a program at a prompt as he would: the X of its window, or else Ctrl+C where it was started. Gives whether it is over."""
+    import terminal
+    pids, over = {p.pid for p in some}, lambda: not any(p.is_running() for p in some)
+
+    def within(seconds):
+        limit = time.time() + seconds
+        while time.time() < limit and not over():
+            time.sleep(.05)
+        return over()
+    if shown := windows_of(pids):
+        for h in shown:
+            shut(h)
+        if within(2):
+            return True
+        if windows_of(pids):                    # it asks him something, or takes its time
+            return within(3)
+    terminal.write([some[0].pid], terminal.pressed(["ctrl", "c"]))
+    return within(4)
 
 
 def shut(h):
@@ -952,21 +997,68 @@ class Playtest:
             return f"{place.name} is open."
         return f"{place.name} is still running."
 
+    def running(self, window=None):
+        """What he can mean by "stop" while nothing is done for him: [(its name, what ends it, its folder)]. The program in front, then what was started from here, then what the editor in front has running."""
+        now = self.now if self.now and self.now[1].alive else None
+        pid, app = (getattr(window, "at", None) or {}).get("pid") or 0, str(getattr(window, "app", "") or "")
+        mine = now and (now[4], lambda: self.end_mine(now), now[0])
+        if mine and (not pid or pid in now[1].pids()):
+            return [mine]
+        engine = getattr(self.host, "addons", {}).get("engine")
+        if engine and pid and (e := engine.at(window)) and engine.games(e):
+            return [(os.path.basename(str(e.folder)), lambda: engine.do_stop(e, {}), str(e.folder))]
+        if EDITORS.match(app):
+            some, front = at_prompt(pid), self.front(window)
+            if len(some) > 1 and front:         # another window of the same editor may have one as well
+                some = [x for x in some if os.path.normcase(x[0]) == os.path.normcase(front.folder)] or some
+            return [mine] * bool(mine) + [(Place(folder).name, lambda its=its, name=Place(folder).name: self.end_his(name, its), folder) for folder, its in some]
+        if pid and (place := self.front(window)) and place.kind == "app":
+            return [(place.name, lambda: self.close_app(place), place.folder)]
+        return [mine] if mine else []
+
+    def at_hand(self, window, since):
+        """May a bare "stop" mean a run? Only one that was started from here in this talk, or a game: its own window in front, or its engine's editor while it plays. Never a server, and nothing at a prompt."""
+        now = self.now if self.now and self.now[1].alive else None
+        if now and not now[3] and not getattr(now[2], "web", False) and windows_of(now[1].pids()) and now[1].began >= since:
+            return True
+        pid = (getattr(window, "at", None) or {}).get("pid") or 0
+        engine = getattr(self.host, "addons", {}).get("engine")
+        if engine and pid and (e := engine.at(window)) and engine.games(e):
+            return True
+        place = self.front(window) if pid else None
+        return bool(place and place.kind == "app")
+
+    def end_mine(self, now):
+        now[1].stop()
+        self.last = time.time()
+        return f"{now[4]} is stopped."
+
+    @staticmethod
+    def end_his(name, its):
+        if not ended(its):
+            raise Trouble(f"{name} did not stop. It may be asking you something")
+        return f"{name} is stopped."
+
+    def close_app(self, place):
+        for h in windows_of({place.pid}):
+            shut(h)
+        if not gone(place.pid):
+            raise Trouble(f"{place.name} did not close. It may be asking you something")
+        self.touch(Place(place.folder))
+        return f"{place.name} is closed."
+
     def stop_it(self, step, window):
-        place = self.where(step, window)
+        some, place = self.running(window), self.where(step, window) if step.get("folder") else None
+        if place:
+            some = [x for x in some if os.path.normcase(x[2]) == os.path.normcase(place.folder)]
+        if len(some) > 1:
+            raise Trouble(f"{' and '.join(x[0] for x in some)} are both running. Which one should I stop?" if len(some) == 2 else f"{len(some)} programs are running. Which one should I stop?")
+        if some:
+            return some[0][1]()
+        place = place or self.where(step, window)
         own = self.now if self.now and self.now[0] == os.path.normcase(place.folder) else None
         if own and own[1].alive:
-            own[1].stop()
-            self.last = time.time()
-            return f"{own[4]} is stopped."
-        if place.kind == "app":
-            hs = windows_of({place.pid})
-            for h in hs:
-                shut(h)
-            if gone(place.pid):
-                self.touch(Place(place.folder))
-                return f"{place.name} is closed."
-            raise Trouble(f"{place.name} did not close. It may be asking you something")
+            return self.end_mine(own)
         raise Trouble(f"{place.name} does not run from here, so I have nothing to stop")
 
     # ---- what is wrong ------------------------------------------------------------------
@@ -1564,7 +1656,7 @@ class Playtest:
                 return None
             return say("run") if self.near(window) or near and AGAIN.search(t) and not re.search(r"\bplay\b", t) else None          # over his music that is the song
         if STOP.fullmatch(t):
-            return say("stop") if not self.theirs(window) and (self.near(window, True) or self.now and self.now[1].alive) else None
+            return say("stop") if not self.theirs(window) and self.near(window, True) or self.running(window) else None
         if WHY.fullmatch(t):
             return say("why") if not self.theirs(window) and (self.near(window) or near) else None
         return self.quick_fix(t, window, busy, ended, say)
