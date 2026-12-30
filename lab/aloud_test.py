@@ -67,6 +67,7 @@ for text, want in {
     "Run cd ../../.. first.": "Run cd dot dot, dot dot, dot dot first.", "Look in ~/../..": "Look in home, dot dot, dot dot",
     "Call getUserName() and set MAX_ITEMS": "Call get User Name and set MAX ITEMS", "Order #10482 is 45% done 🎉 → next step.": "Order 1 0 4 8 2 is 45 percent done, then next step.",
     "Commit 8f3a2b9c1d is in.": "Commit 8 F 3 A, and so on, is in.", "Call (555) 123-4567.": "Call 5 5 5, 1 2 3, 4 5 6 7.",
+    "Version 0.5.3.1 is here.": "Version 0 point 5 point 3 point 1 is here.", "It answers at 10.0.0.1 now.": "It answers at 10 dot 0 dot 0 dot 1 now.",
     "It takes 10-15 min, about 3.5 GB, on v3.11.9.": "It takes 10 to 15 minutes, about 3.5 gigabytes, on version 3 point 11 point 9.", "Mat x5, w/ 7/22 done": "Mat times 5, with 7 out of 22 done",
     "Settings > Privacy > Microphone": "Settings, then Privacy, then Microphone", "2. Close the app": "2, Close the app", "-5°C, +3.2%": "minus 5 degrees Celsius, plus 3.2 percent",
     # a sum, and an amount with a half in it
