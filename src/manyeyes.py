@@ -44,8 +44,9 @@ def names(title):
             if (key := tongue.plain(s)) and key not in across.PLAIN and key not in ('new tab', 'untitled')}
 
 
-def mentions(text, name):
-    return f' {name} ' in f' {text} ' or tongue.code == 'ko' and name in text
+def position(text, name):
+    """The first whole mention, not 'Arch' in 'search'. Korean endings attach to names."""
+    return text.find(name) if tongue.code == 'ko' else f' {text} '.find(f' {name} ')
 
 
 def named(text, desktop, *, outside=None):
@@ -53,7 +54,7 @@ def named(text, desktop, *, outside=None):
     nothing he could mean, and two windows that share the name he said are one name."""
     allowed, first = getattr(desktop, 'allowed', lambda pid: True), None
     for hwnd, pid, title in native.titles():
-        if hwnd == outside or not (said := {name for name in names(title) if mentions(text, name)}) or not allowed(pid):
+        if hwnd == outside or not (said := {name for name in names(title) if position(text, name) >= 0}) or not allowed(pid):
             continue
         if outside is not None or first and not first & said:
             return True
@@ -106,7 +107,7 @@ def select(goal, desktop, front=None, previous=None):
                     all_open = True
                 skip = skip or excluding.search(clause)
                 for hwnd, group in named.items():
-                    if any(mentions(clause, name) and (skip or counts[name] == 1) for name in group):
+                    if any((skip or counts[name] == 1) and position(clause, name) >= 0 for name in group):
                         found.add(hwnd)
                         if skip:
                             omit.add(hwnd)
@@ -139,6 +140,7 @@ class Reading:
         self.opened, self.lost = opened, False
         self.before = self.p.lately, self.p.been, self.p.saw
         self.goal, self.missing = self.p.goal, missing
+        self.order = tongue.plain(LITERAL.sub(' ', self.goal))
         self.continued = {}
         self.current = next((n for n,x in choices.items() if x['window_id'] == self.p.window.at['window_id']), None)
         if self.current is None:
@@ -150,7 +152,7 @@ class Reading:
         self.look = None
         if hasattr(self.p.host, 'push'):
             named = {n: re.sub(r'\.\w{1,5}$', '', document(x['title'])) for n, x in choices.items()}
-            order = sorted(named, key=lambda n: self.goal.casefold().find(named[n].casefold()) % (len(self.goal) + 1))         # as he named them; one that he did not name comes last
+            order = sorted(named, key=lambda n: position(self.order, tongue.plain(named[n])) % (len(self.order) + 1))         # unnamed windows come last
             self.look = crewlook.Glance(self.p.host.push, {n: choices[n]['window_id'] for n in order}, self.busy, lambda: self.p.halted)
             self.p.host.push(t='reads', text=f'{tongue.bar("Reading")}: ' + ', '.join(named[n][:40] for n in order))
         parent = threading.current_thread()
@@ -295,7 +297,6 @@ class Reading:
             if self.lost:
                 return '', ''
             # Reading all open windows does not name any one of them for writing.
-            order = tongue.plain(LITERAL.sub(' ', self.goal))
             counts = Counter(name for y in current.values() for name in names(y['title']))
             places = {}
             other = [ADVICE]
@@ -320,7 +321,7 @@ class Reading:
                         met(w, here=False)
                     self.texts[n] = text
                     if len(self.choices) > 1 and hasattr(w, 'search_step'):
-                        positions = [order.index(name) for name in names(x['title']) if counts[name] == 1 and mentions(order, name)]
+                        positions = [at for name in names(x['title']) if counts[name] == 1 and (at := position(self.order, name)) >= 0]
                         if positions and (box := manysearch.offer(self.p, w)):
                             places[n] = min(positions)
                             self.boxes[n] = box
