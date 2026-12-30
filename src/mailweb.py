@@ -471,6 +471,19 @@ def sent_mail(sent, label):
         return (base(sent), sorted(addresses)), (m[2] or '').strip(), m[1].strip()
 
 
+NAMED = re.compile(r"[^\W\d_][\w.'’-]*(?: [^\W\d_][\w.'’-]*){1,3}")
+_NAME = r"(?!(?:I|[A-Z][a-z]+day|Today|Tomorrow)\b)[^\W\d_a-z][\w’'-]+(?: (?!I\b)[^\W\d_a-z][\w’'-]+)?"
+BOTH = re.compile(rf"\b(?i:reply|respond|answer|write back|get back)(?i: back)?(?i: to)? (?P<who>(?i:him|her|them)|{_NAME})(?P<more>(?:(?:,? and |,? & |, ){_NAME})+)")
+
+
+def both(said):
+    """Those he names when an answer is for several: "reply to him and Priya both" is (True, ["Priya"]), the first says whether the one who wrote is only called him or her. Or None."""
+    if not (m := BOTH.search(" ".join(str(said or "").split()))):
+        return None
+    one = m["who"].casefold() in ("him", "her", "them")
+    return one, [re.sub(r"['’]s$", "", x) for x in [m["who"]] * (not one) + re.split(r",? and |,? & |, ", m["more"]) if x]
+
+
 many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
 
 
@@ -639,6 +652,8 @@ class Mailweb:
                 step = dict(step, send=False)
             if (got := self.more.take(step, window)) is not None:
                 return got
+            if step.get("act") == "reply" and (names := both(getattr(self.terppilot, "goal", ""))):
+                return self.reply_both(step, window, *names)
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):
@@ -829,6 +844,25 @@ class Mailweb:
         undo.note(self.host, "text", f"the reply{to and ' to ' + to} is still there and not sent. Discard deletes it.")
         return self.says(f"Your reply{to and ' to ' + to} is written and not sent.")
 
+    def reply_both(self, step, window, one, names):
+        """An answer for several that he named: to all in the mail, if these are they. One of them missing, or somebody more in it, and nothing goes out without his word."""
+        program = self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running()
+        if not program and (window is None or not hasattr(window, "tap") or not base(window.read().url)):
+            raise Trouble("there is no Gmail or Outlook mail page in front")
+        answer = sentproof.carry(step, dict(step, all=True, send=False))
+        try:
+            program.reply(answer) if program else self.reply(answer, window)
+        except Trouble as e:
+            raise Trouble(f"{str(e).rstrip('.')}. He wants it to go to {undo.listed(names)}: if one of them is not in this mail, ask him whether to write a new one to all of them") from e
+        who = (program.draft() if program else self.draft(window.steady()))[0]
+        fits = lambda n: [p for p in who if mailstore.fits(n, mailstore.Person(*p))]
+        missing, more = [n for n in names if not fits(n)], [p for p in who if not any(p in fits(n) for n in names)]
+        if missing or len(more) > one:
+            raise Trouble("the draft is open and not sent: " + (f"{undo.listed(missing)} {'is' if len(missing) == 1 else 'are'} not in this mail" if missing else f"it goes to {mailstore.addressed(who)}, and he named only some of them") + ". Ask him who is to get it")
+        if step.get("send"):
+            return program.send(step) if program else self.send(step, window)
+        return self.says(f"Your reply to {mailstore.everybody(who)} is written and not sent.")
+
     # ---- a draft: written anew, sent, begun
     @staticmethod
     def sender_of(window):
@@ -849,15 +883,23 @@ class Mailweb:
             raise Trouble("no mail is being written here")
         rows = [r for r in window.body if r["web"]]
         at = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
-        above, about, who = rows[max(0, at - 40):at], "", []
+        above, about, who, head = rows[max(0, at - 40):at], "", [], []
         for r in reversed(above):               # up to the head of the draft: a button to answer, or the text of the mail over it, is not part of it any more
             text = words.shown(str(self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")
+            head.insert(0, (r, text))
             if r["role"] == "Edit" and not about and "@" not in text and not re.match(r"(?i)(?:to|cc|bcc|an)\b", r["label"] or "") and text:
                 about = text
             elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
                 who = found + who
+                who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
                 break
+        near = False                            # an answer to several can show some of them by their names alone, right behind the others: they get it, so they are named
+        for r, text in head:
+            if mailstore.PEOPLE.search(text):
+                near = True
+            elif near := near and not own(r) and r["role"] in ("Text", "Group", "ListItem") and bool(NAMED.fullmatch(text.strip(" ,;"))) and not re.match(r"(?i)(?:to|an|cc|bcc|subject)\b", text):
+                who.append((text.strip(" ,;"), ""))
         about = about or (lambda x: x and (x if re.match(r"(?i)(?:re|aw|sv|rif|res|odp) ?:", x) else f"Re: {x}"))(self.subject(window))
         return list(dict.fromkeys((n or self.more.book.get(m.casefold()) or m, m) for n, m in who)), about, str(window.value_of(box) or "").strip()
 
