@@ -482,7 +482,44 @@ def sort_dates():
     x.close()
 
 
-for part in (merged, filtered, sort_visibility, forms, sheets, workbook, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+def invoices():
+    rows = [["Customer", "Date", "Amount", "Paid", "Due Date"], ["  Ada   Lee", "2024-02-28", 120, 40, "2024-03-01"],
+            [None] * 5, ["Ben", "2025-02-10", 135, 0, "2099-01-01"], ["Ada Lee", "2024-02-29", 90, 0, "2024-03-03"],
+            ["Cy", "2024-03-01", 900, 900, "2024-03-10"]]
+    x = Excel(rows)
+    x.sheet.raw.update({(1, 7): "Customer", (1, 8): "Balance", (2, 7): "Wrong", (2, 8): 99999})
+    x.book.RangeSelection = x.sheet.Range("A1:E6")
+    def ask(text):
+        x.host.terppilot.past.begin()
+        step = x.o.quick(text, DEVICE)
+        return said(lambda: x.o.serve(step, DEVICE) or x.o.last) if step else ""
+    try:
+        got = ask("who owes us the most")
+        check("groups unpaid balances across gaps, inside the marked table only", "Ada Lee" in got and "170" in got, got)
+        got = ask("highlight everything overdue")
+        check("only outstanding, past due rows highlighted", "2 rows" in got and x.sheet.Range("A2").Interior.Color == x.sheet.Range("E5").Interior.Color != x.sheet.Range("A6").Interior.Color, got)
+        back = undo.take(x.host.terppilot, {})
+        check("one undo restores both highlights", back and back[0] and all(x.sheet.Range(at).Interior.Pattern == -4142 for at in ("A2", "E5", "A6")), back)
+        x.sheet.raw[2, 2] = "03/04/2024"
+        got = ask("sum this by month")
+        check("ambiguous text date names the cell, no guessed month", "B2" in got and "NO:" in got, got)
+        x.sheet.raw[2, 2] = "2024-02-28"
+        x.sheet.raw[4, 3] = "135 dollars"
+        got = ask("sum this by month")
+        check("no silent omission of a text amount", "C4" in got and "NO:" in got, got)
+        x.sheet.raw[4, 3] = 135
+        x.sheet.raw[1, 10] = "=SUM(C2:C6)"
+        x.book.RangeSelection = x.sheet.Range("J1")
+        got = ask("explain this formula")
+        check("explains the live cell and its result", "C2:C6" in got and "1245" in got.replace(",", ""), got)
+        x.sheet.raw[1, 10] = "=WEBSERVICE(A2)"
+        got = ask("fix this formula")
+        check("never guesses a repair for an external function", "NO:" in got and x.sheet.raw[1, 10] == "=WEBSERVICE(A2)", got)
+    finally:
+        x.close()
+
+
+for part in (invoices, merged, filtered, sort_visibility, forms, sheets, workbook, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

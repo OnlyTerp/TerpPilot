@@ -29,6 +29,7 @@ import page                                 # noqa: F401  it sets up COM the sam
 import reflex
 import undo
 import when
+import workbook
 from pc import Declined, Trouble
 
 import pythoncom                            # noqa: E402
@@ -36,7 +37,7 @@ import pywintypes                           # noqa: E402
 import win32com.client.dynamic as late      # noqa: E402
 
 LIBRE = pywintypes.IID("{82154420-0FBF-11d4-8313-005004526AB4}")        # a running LibreOffice answers to this, also the portable one
-CELLS, DOC = {"put", "total", "sort", "look", "insert", "delete", "read", "sheet"}, {"add", "change", "look", "read"}
+CELLS, DOC = {"put", "total", "sort", "look", "insert", "delete", "read", "sheet", "table"}, {"add", "change", "look", "read"}
 COLOURS = dict(red=0xC00000, green=0x2E7D32, blue=0x1F5FBF, yellow=0xFFF2A8, orange=0xE67700, purple=0x7048A8, pink=0xF4B6D2, grey=0xD9D9D9, gray=0xD9D9D9, black=0, white=0xFFFFFF, lime=0xB6FF3B)
 SUMS = dict(sum="SUM", total="SUM", average="AVERAGE", count="COUNT", max="MAX", min="MIN")
 ERRORS = {-2146826288: "#NULL!", -2146826281: "#DIV/0!", -2146826273: "#VALUE!", -2146826265: "#REF!", -2146826259: "#NAME?", -2146826252: "#NUM!", -2146826246: "#N/A", -2146826243: "#SPILL!", -2146826238: "#CALC!"}
@@ -399,6 +400,32 @@ class Calc(Libre):
         for at, text in held:
             notes.insertNew(at, text)
 
+    def calculate(self, box):
+        self.doc.calculate()
+
+    def open_tables(self):
+        desk = self.made.createInstance("com.sun.star.frame.Desktop")
+        items = desk.getComponents().createEnumeration()
+        while items.hasMoreElements():
+            doc = items.nextElement()
+            if doc.supportsService("com.sun.star.sheet.SpreadsheetDocument"):
+                ctl = doc.getCurrentController()
+                if ctl and ctl.getFrame().getContainerWindow().isVisible():
+                    yield doc.getTitle(), doc.RuntimeUID, Calc(self.made, doc, ctl)
+
+    def identity(self):
+        return self.doc.RuntimeUID
+
+    def chart(self, box):
+        charts = self.sheet.getCharts()
+        name = next(f"TerpPilot {n}" for n in itertools.count(1) if not charts.hasByName(f"TerpPilot {n}"))
+        where = self.cells(box)
+        corner = self.cells((box[0], box[3] + 2) * 2).Position
+        area = self.struct("awt.Rectangle", X=corner.X, Y=corner.Y, Width=14500, Height=8500)
+        charts.addNewByName(name, area, (where.getRangeAddress(),), True, True)
+        if not charts.hasByName(name) or len(charts.getByName(name).getRanges()) != 1:
+            raise Trouble("Calc did not keep the chart")
+
     def wrong(self, box):
         """A formula that Calc cannot read, as the error it gives, or nothing."""
         bad = self.cells(box).queryFormulaCells(4)
@@ -606,6 +633,13 @@ class Excel:
         self.on(sheet)
         if what == "lines":
             return self.win.Application.WorksheetFunction.CountA(self.cells(lines(box)))
+        if what == "chart":
+            charts = self.sheet.ChartObjects()
+            obj = next((charts.Item(i) for i in range(1, charts.Count + 1) if charts.Item(i).Name == box), None)
+            if obj is None:
+                return None
+            series = obj.Chart.SeriesCollection()
+            return obj.Left, obj.Top, obj.Width, obj.Height, obj.Chart.ChartType, tuple(series.Item(i).Formula for i in range(1, series.Count + 1))
         return self.formulas(box) if what == "cells" else self.looked(box, what)
 
     def back(self, title, kept):
@@ -617,6 +651,8 @@ class Excel:
                 setattr(self.cells(box), self.typed(), grid(old))
             elif what == "lines":
                 self.cells(lines(box)).Delete()
+            elif what == "chart":
+                self.sheet.ChartObjects(box).Delete()
             else:
                 for at, value in old:
                     if self.get(at, what) != value:       # leave unchanged formats, including defaults, alone
@@ -686,6 +722,29 @@ class Excel:
         setattr(self.cells(box), self.typed(), grid(rows))
         if was and self.looked(box, "as") != was:       # Excel shows a cell as a date by itself once one is put in. Taken back without that, a 5 would come back as 1/5/1900
             self.saved.append(("as", self.title(), box, was))
+
+    def calculate(self, box):
+        self.cells(box).Calculate()
+
+    def open_tables(self):
+        books = self.win.Application.Workbooks
+        for n in range(1, books.Count + 1):
+            book = books.Item(n)
+            if book.Windows.Count and book.Windows.Item(1).Visible:
+                app = Excel(book.Windows.Item(1))
+                yield book.Name, app.identity(), app
+
+    def identity(self):
+        return self.book.FullName, self.win.Hwnd
+
+    def chart(self, box):
+        r = self.cells((box[0], box[3] + 2) * 2)
+        obj = self.sheet.ChartObjects().Add(r.Left, r.Top, 420, 245)
+        self.saved.append(("chart", self.title(), obj.Name, None))
+        obj.Chart.ChartType = 51              # clustered columns
+        obj.Chart.SetSourceData(self.cells(box), 2)
+        if not obj.Chart.SeriesCollection().Count:
+            raise Trouble("Excel did not keep the data series")
 
     def wrong(self, box):
         """A formula that Excel cannot work with. One it cannot even read it refuses by itself."""
@@ -1152,6 +1211,7 @@ class Office:
     CELLS = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
 {"do":"cells","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   values from this cell on, row by row, all in one step. Also a single value. null leaves a cell as it is, "" empties it. Numbers without quotes, dates as "2026-03-31", formulas in English with commas.
 {"do":"cells","total":"C"}      the right formula under the last row of that column. Also "as":"average", "count", "max" or "min".
+{"do":"cells","table":"month"}   selected table with headers. month: live monthly totals, owes: largest customer balance, due: overdue count and amount, late: highlight overdue, names: clean names alongside, chart: plot marked columns, combine: stack three open tables, explain or repair: selected formula. Use these instead of calculating from the preview.
 {"do":"cells","sort":"B","down":true}    the whole table by a column; header and total row stay where they are. "all":true when the first row is no header.
 {"do":"cells","look":{"bold":true,"fill":"#ffe08a"},"at":"A1:F1"}   also rows "3:3", columns "C:C", or no "at" for what is marked. Looks: bold, italic, underline, wrap, color, fill, size, align, width "fit", as: number, currency, €, percent, date, text, general.
 {"do":"cells","insert":"3:5"}   empty rows or columns there. {"do":"cells","delete":"C:C"} takes them out.
@@ -1294,7 +1354,8 @@ They are checked here, so end with done and no checks. Answer questions about th
                 if not (name := self.sheet(app, step["on"])):
                     raise Trouble(f"there is no sheet called {step['on']}")
                 app.on(name)
-            if sheet and act not in ("read", "sheet", "put") and app.shut():        # put looks at the cells themselves
+            reading = act == "table" and step[act] in ("owes", "due", "explain")
+            if sheet and not reading and act not in ("read", "sheet", "put") and app.shut():        # put looks at the cells themselves
                 raise Trouble("this sheet is protected")
             plan = getattr(self, f"{step['do']}_{act}")(app, step[act], step)          # it looks at everything first and changes nothing yet
             if isinstance(plan, str):
@@ -1331,6 +1392,8 @@ They are checked here, so end with done and no checks. Answer questions about th
 
     def undo(self, window, title, kept):
         """One step goes back, if it is still the last thing that happened to the file."""
+        if isinstance(kept, tuple) and any(s[0] == "chart" for s in kept[0]) and not self.host.approve("Remove the Excel chart I added"):
+            raise Declined("the chart was left in place")
         if not self.ask(window, lambda app: app is not None and app.back(title, kept)):
             raise undo.Left("I cannot take that back any more: something was changed there since.")
 
@@ -1411,6 +1474,11 @@ They are checked here, so end with done and no checks. Answer questions about th
                 total, last = last, last - 1
         name = str(top[head - box[0]][col - box[1]]) if head is not None and head - box[0] < len(top) else ""
         return box, first, last, total, col, name or f"column {letters(col)}"
+
+    def cells_table(self, app, act, step):
+        if step.get("on") or step.get("at"):
+            raise Trouble("select the table in the sheet that is showing")
+        return workbook.work(self, app, act)
 
     def cells_total(self, app, text, step):
         kind = SUMS.get(str(step.get("as") or "sum").casefold())
@@ -1722,7 +1790,8 @@ They are checked here, so end with done and no checks. Answer questions about th
     # ---- without a model --------------------------------------------------
     def quick(self, text, window):
         total, sort, make, title = (p.fullmatch(text) for p in (TOTAL, SORT, MAKE, TITLE))
-        if not (total or sort or make or title) or not self.fits(window):
+        action = workbook.request(text)
+        if not (action or total or sort or make or title) or not self.fits(window):
             return None
 
         def column(m):
@@ -1745,6 +1814,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             if not hasattr(app, "sheet"):
                 step = self.quick_doc(app, make, title)
                 return step and dict(step, do="doc", quiet=True)
+            if action:
+                return dict(do="cells", table=action, quiet=True, more=True)
             if total:
                 step = dict(total=meant(app, total), **({"as": "average"} if total["kind"] == "average" else {}))
             elif sort:
