@@ -61,6 +61,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - It asks before it presses "Use my location", once for each site.
 - On code sites it asks before it closes, reopens or changes an issue or a pull request, unless that is exactly what you said.
 - **Your part stays yours.** It never goes past a browser's safety warning, presses the last button of a new password or switches off protection in Windows Security. It says "Your turn" and waits.
+- Your request goes to the window in front, not to an empty browser behind it, and a file you ask for is followed to its own window, also when its program starts slowly. Try this: "Open notes.txt from my documents and write call Bea at the end."
 - When something is wrong, the bar has the button for it, such as Sign in.
 - **Files the way you say them.** "Delete demo recording" finds `demo-recording.mp4`, and "all the pictures" finds all of them. Deleting still asks, with the names.
 - "Which files did I change today?" lists the files you wrote to, not those you unpacked, downloaded or only opened. When it finds more than it reads out, it says so. Try this: "Which files did I change today?"

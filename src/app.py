@@ -7475,16 +7475,25 @@ class Server:
             at = native.w.HWND(hwnd)
             return bool(hwnd) and hwnd != bar and native.u.IsWindowVisible(at) and not native.u.IsIconic(at) and not native.u.GetWindowLongW(at, -20) & 0x08000000 and not native.shape(hwnd)[5]
 
+        def pile():
+            native.u.EnumWindows(native.PROC(lambda hwnd, _: every.append(hwnd) or True), 0)
+            return every
+
+        def seen():
+            """What he sees in front when something without a keyboard, such as the driver's pointer, lies over it: the top one of his windows. Not the last one he was known to work in,
+            which can be a browser behind it. What stays on top of all, as a small video does, says nothing."""
+            mine = getattr(desk, "allowed", lambda pid: True)
+            return next((h for h in pile() if fits(h) and not went.bare(h) and not native.u.GetWindowLongW(native.w.HWND(h), -20) & 0x88 and native.title(h) and mine(window_owner(h))), None) or getattr(desk, "front", None)
+
         front = native.u.GetForegroundWindow()
         if front != bar:
             self.came = front
-            here = front if not front or went.bare(front) or fits(front) else getattr(desk, "front", None)        # the driver's pointer is no window he works in, and none that "was closed"
+            here = front if not front or went.bare(front) or fits(front) else seen()
             self.origin = (here, window_owner(here)) if here and not went.bare(here) and fits(here) else None
         for hwnd in (self.came, getattr(desk, "front", None), getattr(desk, "prior", None)):
             if fits(hwnd):
                 return hwnd
-        native.u.EnumWindows(native.PROC(lambda hwnd, _: every.append(hwnd) or True), 0)
-        return next((hwnd for hwnd in every if fits(hwnd) and not went.bare(hwnd)), None)
+        return next((hwnd for hwnd in every or pile() if fits(hwnd) and not went.bare(hwnd)), None)
 
     def goes_back(self):
         """That window, for the bar to lie down right above it. Windows lets no program put its own window directly behind one that runs as administrator, and those have
