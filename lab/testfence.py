@@ -61,6 +61,14 @@ def environment(own, test, timeout=None):
                GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=str(home / '.gitconfig'), GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never',
                PYTHONNOUSERSITE='1', PYTHON_KEYRING_BACKEND='keyring.backends.fail.Keyring',
                TERPPILOT_SETUP=str(own / 'none.toml'), TERPPILOT_DATA=str(own / 'data'), TERPPILOT_LAB=own.name)
+    # A test that may work a window needs the driver. Only on a marked test machine, and for a file started by itself:
+    # check.py's quiet tests never have it, and program() below still refuses it to all others.
+    driver = Path(os.environ.get('LOCALAPPDATA') or 'none') / 'Programs/Cua'
+    import testpc
+    if os.name == 'nt' and not timeout and testpc.marked() and driver.is_dir():
+        import _winapi
+        (local / 'Programs').mkdir()
+        _winapi.CreateJunction(str(driver), str(local / 'Programs/Cua'))
     env['PATH'] = os.pathsep.join(p for p in os.get_exec_path() if p and not inside(normal(p), previous))
     late = own / 'late'
     late.mkdir()
