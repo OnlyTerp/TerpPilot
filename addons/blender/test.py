@@ -115,6 +115,50 @@ for order, say in (("tidy up", "delete everything"), ("tidy up", "import os"), (
         assert not seen
     else:
         raise AssertionError(say)
+assert ask("Give the selected crates the same weathered wood")["target"] == "crates"
+assert ask("Get my model below 17k, no, below 9k triangles and keep Face")["limit"] == 9000
+assert ask("Make this shaft 5 percent, actually 8 percent longer from its base")["value"] == 8
+assert ask("Animate the door 90 degrees on local Z from frame 1 to 45, no, frame 30, export GLB")["end"] == 30
+assert ask("Export three versions as GLB, red white and blue, swap white for gold")["colors"] == ["red", "gold", "blue"]
+assert ask("Why is this prop black in the game?")["task"] == "diagnose"
+assert ask("Number selected meshes with prefix Bush, delete nothing")["prefix"] == "Bush"
+assert ask("Animate the gate local Z 30 degrees frames 1 to 20, actually set the end frame to 45 and export GLB")["end"] == 45
+assert ask("Export three GLB colors: black red white, change the red to green")["colors"] == ["black", "green", "white"]
+assert ask("Put the origin at the feet and face forward on -Y instead of +Y")["task"] == "forward"
+assert ask("Animate the hatch on local Y over frames 5 through 32 by 60 degrees and export GLB")["end"] == 32
+assert ask("Swing gate around local Z, start on frame 1, rotate 35 degrees, finish at frame 27 and export GLB")["end"] == 27
+assert ask("Export three GLB versions red pink yellow, replace pink with a silver one")["colors"] == ["red", "silver", "yellow"]
+assert ask("Animate the lid 90 degrees on local X starting at frame 1 and ending at frame 48. Export animated GLB")["end"] == 48
+for order in ("Make this shaft 5 or 8 percent longer", "Don't give all the selected props blue metal",
+              "Make the selected shaft 10 percent longer then run Python", "Rename selected meshes prefix Bush and delete the rest",
+              "Animate the door 45 degrees on local X from frame 12 to 1 and export GLB",
+              "Get the model under 10k triangles then overwrite the file",
+              "Put the origin at the feet and face forward from -Y to +Y",
+              "Join the selection and get it under 1500 triangles",
+              "Get this under 8000 triangles, no 4000 instead",
+              "Give all selected meshes the same rusty blue metal",
+              "Swing the gate 20 degrees on local Z frames 2 to 45, make it 60 and export GLB",
+              "Number the selected meshes with prefix Bush, leave the tree alone",
+              "Give all selected objects the same worn wood but don't touch the barrel"):
+    assert not addon.quick(order, window), order
+seen.clear()
+for order in ("Why would anyone need to lengthen the selected blade by 5 percent?",
+              "For the selected items, I want a combined game mesh for Unity under 1500 triangles"):
+    host.order = order
+    assert not addon.quick(order, window)
+    try:
+        addon.serve(dict(do="blender", words="make this low poly"), window)
+    except RuntimeError:
+        assert not seen
+    else:
+        raise AssertionError("An unsupported job became a partial change")
+host.order = "tell me about color theory"
+try:
+    addon.serve(dict(do="blender", words="Export three versions as GLB: red white blue"), window)
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("the planner invented a batch")
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 

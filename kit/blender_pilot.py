@@ -30,7 +30,7 @@ import numpy as np
 from . import blender_props as props
 
 bl_info = {
-    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 4, 0), 'blender': (4, 2, 0),
+    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 5, 0), 'blender': (4, 2, 0),
     'description': 'Voice edits to a game mesh from TerpPilot for Windows', 'category': 'Object',
 }
 
@@ -202,13 +202,17 @@ def finish(obj, cmd):
     inputs['Base Color'].default_value = rgba
     inputs['Metallic'].default_value = mat.metallic
     inputs['Roughness'].default_value = mat.roughness
+    assign(obj, mat)
+    return f'Assigned a new {color} material to the mesh.'
+
+
+def assign(obj, mat):
     obj.data.materials.append(mat)
     obj.active_material_index = len(obj.material_slots) - 1
     for face in obj.data.polygons:
         face.material_index = obj.active_material_index
     require(obj.active_material == mat and all(face.material_index == obj.active_material_index for face in obj.data.polygons),
             'Blender did not assign that material to every face.')
-    return f'Assigned a new {color} material to the mesh.'
 
 
 def bounds(obj):
@@ -934,7 +938,7 @@ def textures(meshes):
     return list({n.image for o in meshes for m in o.data.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image})
 
 
-def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', color=''):
+def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', color='', hinge=None):
     """Writes the file, opens it again in an empty scene and compares. Only then it gets its name."""
     require(fmt in ('fbx', 'glb', 'obj'), 'Choose FBX, GLB or OBJ.')
     meshes = [obj for obj in objects if obj.type == 'MESH']
@@ -988,6 +992,8 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
             require(bool(got) == bool(images) and all(max(img.size) and img.has_data | (len(img.pixels) > 0) for img in got), 'The colors did not reopen.')
             require(not animated or any(o.animation_data and o.animation_data.action for o in reopened.objects),
                     'The exported animation did not reopen.')
+            if hinge:
+                verify_hinge(reopened, copies[0], hinge)
         if out:                               # a tool named the place
             for part in Path(temp).iterdir():
                 shutil.copyfile(part, out if part == path else out.parent / part.name)
@@ -1014,7 +1020,7 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
         return f'Test {fmt.upper()} reopened.'
 
 
-def gamecopy(ctx, cmd):
+def gamecopy(ctx, cmd, out=None):
     """Bake the measured world-space shape into a fresh mesh. Leave the original and its undo stack alone."""
     exact(cmd, 'action folder value color', 'Game copy')
     color, folder = cmd['color'], cmd['folder']
@@ -1045,7 +1051,7 @@ def gamecopy(ctx, cmd):
         ctx.view_layer.update()
         low, high = measured([obj], ctx.evaluated_depsgraph_get())
         require(abs(high.z-low.z-height) < height * .0001, 'Could not verify the height.')
-        report = roundtrip(ctx, [obj], 'godot', 'glb', True, subfolder=folder, color=color)
+        report = roundtrip(ctx, [obj], 'godot', 'glb', out is None, out, subfolder=folder, color=color)
     return dict(say=f'{color.title()} copy, {height:g} metres tall, scale applied. {report} Kept the original.')
 
 
@@ -1202,6 +1208,8 @@ def dispatch(ctx, job):
         return asset(ctx, cmd)
     if act == 'gamecopy':
         return gamecopy(ctx, cmd)
+    if act == 'scene':
+        return scene_job(ctx, cmd)
     if act == 'export' and any(o.get('terppilot_set') for o in ctx.selected_objects):
         return export_asset(ctx, cmd)
     if act == 'inspect':
@@ -1226,7 +1234,8 @@ def dispatch(ctx, job):
 def voiced(ctx, job):
     """One step in Blender's undo history. He takes it back with one word."""
     require(ctx.preferences.edit.use_global_undo and ctx.preferences.edit.undo_steps >= 2, 'Enable Global Undo in Blender first.')
-    same = together(ctx)
+    # A multi-object job is one boundary, even between two ordinary voice edits.
+    same = not (job.get('whole') or group.get('whole')) and together(ctx)
     if not same:
         forget()
         bpy.ops.ed.undo_push(message='Before TerpPilot')
@@ -1241,7 +1250,7 @@ def voiced(ctx, job):
     require(ops and ops[-1].bl_idname == 'WM_OT_terppilot_edit', 'Check Blender’s Undo History before another change.')
     if not same:
         group['mark'] = secrets.token_hex(16)
-    group.update(op=ops[-1].as_pointer(), scene=ctx.scene.as_pointer(), mode=ctx.mode, file=bpy.data.filepath)
+    group.update(op=ops[-1].as_pointer(), scene=ctx.scene.as_pointer(), mode=ctx.mode, file=bpy.data.filepath, whole=job.get('whole'))
     return dict(say=job['say'], mark='' if same else group['mark'])
 
 
@@ -1312,7 +1321,7 @@ def alone():
         if not hasattr(bpy.types, 'WM_OT_terppilot_edit'):
             bpy.utils.register_class(VoiceEdit)
     # Blender strips bl_info when it loads an extension from a manifest.
-    (slot / 'version').write_text('0.4.0', encoding='ascii')
+    (slot / 'version').write_text('0.5.0', encoding='ascii')
 
 
 def register():
@@ -1343,3 +1352,231 @@ def unregister():
     bpy.app.handlers.depsgraph_update_post.remove(changed)
     bpy.utils.unregister_class(VoiceEdit)
     clear_file()
+
+
+def selection(ctx):
+    objects = ctx.selected_objects
+    require(1 <= len(objects) <= 300 and all(o.type == 'MESH' and o.visible_get() and o.data.polygons
+            and o.is_editable and len(o.users_scene) == 1 for o in objects),
+            'Select one to 300 visible local meshes in just this scene.')
+    return objects
+
+
+def shared_finish(objects, cmd):
+    target = cmd['target']
+    if target:
+        require(re.fullmatch('[a-z]{1,32}', target), 'Give one kind of object.')
+        singular = target[:-2] if target.endswith('xes') else target.removesuffix('s')
+        require(all(singular in re.findall('[a-z]+', o.name.casefold()) for o in objects),
+                'Select only the meshes of the kind you named.')
+    require(cmd['finish'] in ('metallic', 'metal', 'wood', 'matte', 'glossy') and cmd['color'] in COLORS,
+            'Choose a plain finish or worn wood.')
+    require(all(o.data.users == 1 and o.data.is_editable and len(o.material_slots) < 32766 for o in objects),
+            'Make every selected mesh single-user before sharing a finish.')
+    finish(objects[0], cmd)
+    mat = objects[0].active_material
+    if cmd['finish'] == 'wood':
+        mat.name = 'Worn wood'
+        tree = mat.node_tree
+        shader = next(n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        shader.inputs['Roughness'].default_value = mat.roughness = .86
+        grain = tree.nodes.new('ShaderNodeTexWave')
+        grain.inputs['Scale'].default_value = 6
+        grain.inputs['Distortion'].default_value = 9
+        grain.inputs['Detail'].default_value = 4
+        ramp = tree.nodes.new('ShaderNodeValToRGB')
+        ramp.color_ramp.elements[0].color = (.12, .047, .021, 1)
+        ramp.color_ramp.elements[1].color = (.56, .32, .15, 1)
+        bump = tree.nodes.new('ShaderNodeBump')
+        bump.inputs['Strength'].default_value = .18
+        bump.inputs['Distance'].default_value = .025
+        tree.links.new(grain.outputs['Fac'], ramp.inputs[0])
+        tree.links.new(ramp.outputs[0], shader.inputs['Base Color'])
+        tree.links.new(grain.outputs['Fac'], bump.inputs['Height'])
+        tree.links.new(bump.outputs[0], shader.inputs['Normal'])
+        require(shader.inputs['Normal'].is_linked and shader.inputs['Base Color'].is_linked, 'Check the wood shader.')
+    for obj in objects[1:]:
+        assign(obj, mat)
+    label = 'worn wood' if cmd['finish'] == 'wood' else f"{cmd['color']} {cmd['finish']}"
+    return f'{len(objects)} selected meshes share one {label} material.'
+
+
+def at_budget(ctx, objects, cmd):
+    limit = cmd['limit']
+    require(type(limit) is int and 100 <= limit <= 200000 and type(cmd['face']) is bool, 'Give a triangle limit.')
+    faces = [o for o in objects if re.search(r'(?i)(?:^|[. _-])(?:face|head)(?:$|[. _-])', o.name)]
+    targets = [o for o in objects if o not in faces]
+    require(len(targets) == 1 and (faces or not cmd['face']), 'Select one body and its separate Face or Head mesh.')
+    body = targets[0]
+    require(not (body.modifiers or body.data.shape_keys or body.animation_data or body.constraints),
+            'Use a static body without modifiers or shape keys.')
+    graph = ctx.evaluated_depsgraph_get()
+    protected = sum(triangles(o.evaluated_get(graph).data) for o in faces)
+    count = triangles(body.data)
+    if count + protected < limit:
+        return f'Already under the limit at {count + protected:,} triangles. No reduction needed.'
+    ratio = (limit - protected - 4) / count
+    require(.1 <= ratio < 1, 'Too little of the body would remain after reserving the protected meshes.')
+    mod = body.modifiers.new('Triangle budget', 'DECIMATE')
+    mod.ratio = ratio
+    mod.use_collapse_triangulate = True
+    ctx.view_layer.update()
+    after = triangles(body.evaluated_get(graph).data)
+    if not 0 < after < limit - protected:
+        body.modifiers.remove(mod)
+        raise ValueError('The adjustable modifier could not meet the limit. I removed it.')
+    return f'{after + protected:,} triangles including {protected:,} untouched. Only the body has a new modifier.'
+
+
+def color_versions(ctx, obj, colors):
+    require(isinstance(colors, list) and len(colors) == len(set(colors)) == 3 and all(c in COLORS for c in colors),
+            'Name three different plain colors.')
+    low, high = measured([obj], ctx.evaluated_depsgraph_get())
+    folder = exports()
+    target = folder / f'{title([obj])}-{secrets.token_hex(4)}'
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        ready = Path(temp) / 'versions'
+        ready.mkdir()
+        for color in colors:
+            gamecopy(ctx, dict(folder='', value=(high.z - low.z) * ctx.scene.unit_settings.scale_length,
+                               color=color), ready / f'{color}.glb')
+        require(not os.path.lexists(target), 'That export folder already exists.')
+        ready.rename(target)
+    return dict(say=f"Reopened three GLBs ({', '.join(colors)}) in TerpPilot Exports/{target.name}. Kept the original.")
+
+
+def verify_hinge(scene, obj, cmd):
+    action = obj.animation_data and obj.animation_data.action
+    start, end = cmd['start'], cmd['end']
+    require(action and tuple(round(t) for t in action.frame_range) == (start, end), 'The animation frames changed.')
+    frame, sub = scene.frame_current, scene.frame_subframe
+    try:
+        scene.frame_set(start)
+        closed = obj.matrix_world.to_quaternion()
+        scene.frame_set(end)
+        delta = closed.rotation_difference(obj.matrix_world.to_quaternion())
+        goal = Matrix.Rotation(math.radians(cmd['value']), 3, cmd['axis']).to_quaternion()
+        require(abs(delta.dot(goal)) > .99999, 'The opening angle changed.')
+    finally:
+        scene.frame_set(frame, subframe=sub)
+
+
+def hinge(ctx, obj, cmd):
+    axis = cmd['axis']
+    require(axis in ('X', 'Y', 'Z') and type(cmd['start']) is type(cmd['end']) is int and
+            1 <= cmd['start'] < cmd['end'] <= 1000, 'Specify a local axis and two frames.')
+    number(cmd, -180, 180)
+    require(obj.rotation_mode == 'XYZ' and not obj.rotation_euler.to_quaternion().angle and not any(obj.lock_rotation)
+            and not obj.delta_rotation_euler.to_quaternion().angle and min(obj.scale) > 0,
+            'Use an unlocked XYZ prop with rotation applied and its origin already on the hinge.')
+    require(obj.data.uv_layers and obj.data.materials, 'Give the part a UV map and material first.')
+    def key(part):
+        keys(part, 'rotation_euler', 'XYZ'.index(axis), [((cmd['start'] - 1) / 24, 0),
+             ((cmd['end'] - 1) / 24, math.radians(cmd['value']))])
+    with studio(ctx) as stage:
+        part = obj.copy()
+        stage.collection.objects.link(part)
+        ctx.view_layer.objects.active = part
+        part.select_set(True)
+        stage.frame_start, stage.frame_end = cmd['start'], cmd['end']
+        key(part)
+        verify_hinge(stage, part, cmd)
+        stage.frame_set(cmd['start'])
+        result = roundtrip(ctx, [part], '', 'glb', True, hinge=cmd)
+    key(obj)
+    verify_hinge(ctx.scene, obj, cmd)
+    return f"Animated local {axis} by {cmd['value']:g} degrees, frames {cmd['start']} to {cmd['end']}. {result}"
+
+
+def evening(ctx):
+    scene = ctx.scene
+    require(scene.camera and scene.camera.type == 'CAMERA', 'Set a scene camera first.')
+    lamp = bpy.data.lights.new('Evening', 'SUN')
+    sun = bpy.data.objects.new('Evening', lamp)
+    scene.collection.objects.link(sun)
+    lamp.energy, lamp.color, lamp.angle = 2.2, (1, .38, .12), .18
+    sun.rotation_euler = Vector((.8, 1, -.48)).to_track_quat('-Z', 'Y').to_euler()
+    ctx.view_layer.update()
+    try:
+        require(sun.visible_get() and not sun.hide_render and lamp.energy > 0, 'The evening light is hidden.')
+        result = output(ctx, dict(action='render'))
+    except (ValueError, OSError, RuntimeError):
+        bpy.data.objects.remove(sun, do_unlink=True)
+        bpy.data.lights.remove(lamp)
+        raise
+    return 'Added a low warm sun. ' + result
+
+
+def scene_job(ctx, cmd):
+    task = cmd['task']
+    require(ctx.mode == 'OBJECT', 'Use Object Mode for a whole scene request.')
+    if task == 'diagnose':
+        obj = single(ctx)
+        notes = [inspect(ctx, obj)]
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat:
+                continue
+            if mat.node_tree and mat.use_nodes:
+                for node in mat.node_tree.nodes:
+                    if node.type == 'TEX_IMAGE' and (not node.image or not node.image.has_data):
+                        notes.append('An image texture is missing or not loaded.')
+                    if node.type == 'BSDF_PRINCIPLED':
+                        base = node.inputs['Base Color']
+                        if not base.is_linked and max(base.default_value[:3]) < .015:
+                            notes.append('Near-black base color on a shader; check the material in the game.')
+            elif max(mat.diffuse_color[:3]) < .015:
+                notes.append('The material is nearly black.')
+        return dict(say=' '.join(dict.fromkeys(notes)) + ' Engine lighting and import settings are not visible here. Nothing changed.')
+    if task == 'versions':
+        return color_versions(ctx, single(ctx), cmd['colors'])
+
+    def apply(context):
+        if task == 'evening':
+            return evening(context)
+        objects = selection(context)
+        if task == 'shared':
+            return shared_finish(objects, cmd)
+        if task == 'budget':
+            return at_budget(context, objects, cmd)
+        if task == 'names':
+            prefix = cmd['prefix']
+            require(re.fullmatch('[a-zA-Z][a-zA-Z0-9_]{0,23}', prefix), 'Give a short prefix.')
+            names = [f'{prefix}_{i:03}' for i in range(1, len(objects) + 1)]
+            require(not any(n in bpy.data.objects for n in names), 'That series already exists. Choose another prefix.')
+            for obj, name in zip(sorted(objects, key=lambda o: o.name), names):
+                obj.name = name
+            require(sorted(o.name for o in objects) == names, 'Blender changed a name. Check the Outliner.')
+            return f'Renamed {len(objects)} selected meshes, {names[0]} to {names[-1]}. Nothing deleted.'
+        obj = single(context)
+        if cmd.get('target'):
+            require(cmd['target'] in re.findall('[a-z]+', obj.name.casefold()), 'Select the named part, not the whole prop.')
+        require(not (obj.modifiers or obj.parent or obj.children or obj.constraints or obj.animation_data or obj.data.shape_keys),
+                'Select a static mesh without parenting, modifiers or shape keys.')
+        if task == 'hinge':
+            return hinge(context, obj, cmd)
+        require(obj.data.is_editable and obj.data.users == 1, 'Make the selected mesh single-user first.')
+        graph = context.evaluated_depsgraph_get()
+        lo, hi = measured([obj], graph)
+        if task == 'length':
+            factor = 1 + number(cmd, .001, 200) / 100
+            size = hi - lo
+            require(size.z > max(size.x, size.y) and not any(obj.lock_scale), 'Stand the selected part upright with its base at the bottom.')
+            world = obj.matrix_world.copy()
+            shift = Matrix.Translation((0, 0, lo.z))
+            obj.data.transform(world.inverted() @ shift @ Matrix.Scale(factor, 4, (0, 0, 1)) @ shift.inverted() @ world)
+            obj.data.update()
+            context.view_layer.update()
+            a, b = measured([obj], graph)
+            require((lo - a).length < .0001 and abs(b.z - a.z - size.z * factor) < .0001, 'Check length and base.')
+            return f'Height {size.z:g} to {b.z-a.z:g} units, base still at {a.z:g}.'
+        if task == 'forward':
+            require(not any(obj.lock_rotation), 'Unlock rotation first.')
+            prepare(obj, dict(action='origin'))
+            transform(context, obj, dict(action='rotate', axis='Z', value=180))
+            bottom, _ = measured([obj], graph)
+            require(abs(obj.location.z - bottom.z) < .0001, 'The origin is not at the feet.')
+            return 'Origin at the feet. Rotated the stated +Y front to -Y.'
+        raise ValueError('Unknown selection job.')
+
+    return voiced(ctx, dict(make=apply, whole=True))
