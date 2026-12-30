@@ -2,6 +2,7 @@
 
     python lab/pagekeep_test.py
 """
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -43,6 +44,9 @@ check("save this is a download only where a file is showing", not quick("Save th
 check("on the page is found, not saved", quick("Find the word Pharos on this page").get("act") == "find")
 for said, url in (("Bookmark this", "https://x.com/home"), ("Download this video for me from the second tab", wiki.url), ("Save this post", wiki.url), ("Download Blender", wiki.url), ("Print this", wiki.url), ("Save it", wiki.url), ("Download this as a surprise", wiki.url), ("Bookmark this page and close it", wiki.url)):
     check(f"left to the brain: {said}", quick(said, url).get("act") not in ("bookmark", "pdf", "download"), quick(said, url))
+for whole, mine in (("Bookmark this and put it in the travel folder", False), ("Save this page as a PDF, then send it to Anna", False), ("Bookmark this page and play some music", True), ("Bookmark this page", True)):
+    first = re.split(" and |, then ", whole)[0]
+    check(f"what comes behind says what is meant with it: {whole}", bool(surf.Surf(Fake(goal=whole)).quick(first, Fake(**vars(wiki)))) == mine)
 check("what kind of file an address is", [K.ending(x) for x in ("https://g.org/ebooks/1342.txt.utf-8", "https://a.b/c.pdf?x=1", "https://a.b/wiki/Node.js", "https://a.b/c.html", "https://a.b/")] == ["txt", "pdf", "", "", ""])
 
 

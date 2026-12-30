@@ -22,6 +22,7 @@ PAGE = r"(?:page|site|website|web page|article|tab)"
 BOOKMARK = re.compile(rf"(?:bookmark|favou?rite) (?:this|the(?: current)?) {PAGE}|(?:bookmark|favou?rite) this|(?:add|save|put) (?:this|the(?: current)?)(?: {PAGE})? (?:to|in|into|under|as) (?:my |the |a )?(?:bookmarks?|favou?rites?)(?: bar)?|(?:make|set) a bookmark (?:of|for) (?:this|the)(?: {PAGE})?")
 PDF = re.compile(rf"(?:save|print|export|download|turn|convert|keep) (?:this|the)(?: whole)?(?: {PAGE})? (?:as|to|into|in) (?:an? )?(?:pdf|p d f)(?: file)?(?: (?:called|named|as) (?P<name>.+))?|(?:make|create) (?:me )?a pdf (?:of|from|out of) (?:this|the)(?: whole)?(?: {PAGE})?(?: (?:called|named) (?P<other>.+))?")
 FETCH = re.compile(r"(?:download|save) (?:this|the|that)(?: (?P<what>(?!pages?\b|sites?\b|website\b|tabs?\b)[\w-]+(?: [\w-]+)?))??(?: file)?(?: (?:as|in)(?: an?)? (?P<kind>[\w ]+?))?(?: (?:file|format|version))?(?: (?:to|in|into) (?:my |the )?downloads(?: folder)?)?")
+FOLDER = re.compile(r"(?i)\b(?:and|then|,)\s+(?:then |please |just )*(?:put|save|move|file|add|name|call|rename|send|mail|email|share|open|attach) (?:it|this|that|the (?:file|bookmark|pdf|download))\b")
 STAR = re.compile(r"(?i)bookmark|favou?rit|lesezeichen|marcador|signet|marque-page|preferit|segnalibr|bladwijzer|zak\u0142ad|ulubion|bokm\u00e4rk|bogm\u00e6rk|bokmerk")
 # What each browser calls its own things, by class or by id: Chrome 1xx, Edge 159 and Firefox 162, as seen in the real ones
 STARS = re.compile(r"StarView|PageActionView|^star-button-box$")
@@ -40,8 +41,10 @@ def ending(url):
     return next((x for x in reversed(name.split(".")[1:]) if x in FILES), "")
 
 
-def asked(said, url=""):
-    """The step for these words, or nothing."""
+def asked(said, url="", whole=""):
+    """The step for these words, or nothing. whole: all he said, when this is only its beginning. "And put it in the travel folder" says how the bookmark is meant, and alone it would not say what to put there."""
+    if FOLDER.search(whole):
+        return None
     if BOOKMARK.fullmatch(said) and not (said in ("bookmark this", "favorite this", "favourite this") and re.search(r"(?:^|[/.])(?:x|twitter|reddit|tiktok|instagram)\.com", url)):       # there it is the post
         return dict(act="bookmark")
     if m := PDF.fullmatch(said):
