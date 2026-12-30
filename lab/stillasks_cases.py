@@ -181,3 +181,16 @@ def cases():
                 yield Case(lang, 'radio', click.format(target), [], detail=f'{target} {state}')
         for game in ('cs', 'dota'):
             yield Case(lang, 'integration', click.format(game), [game + '.cfg'], detail=game)
+
+    # Enter a sum in one order, then press the other order's button. This
+    # specifically exercises the link between pilot.card and Session.ask_him.
+    for lang, (fill, click, *_) in WORDS.items():
+        for web in (False, True):
+            for label in ('Refund customer', 'Refund', 'Issue refund', 'Send payout', 'Partial refund', 'Approve refund'):
+                for how in ('set', 'type'):
+                    amount, target = map(str, rng.sample(range(1100, 9999), 2))
+                    rows = [edit('Amount', '', 40, True), button(label, 90),
+                            edit('Amount', target, 190), button(label, 240)]
+                    step = dict(do='set', id=1, value=amount) if how == 'set' else dict(do='type', text=amount)
+                    yield Case(lang, 'typed-refund', fill.format(amount) + '. ' + click.format(label), [],
+                               web, 'Orders', 'billing', rows, [step, dict(do='click', id=4)], other=amount, detail=label + '/' + how)

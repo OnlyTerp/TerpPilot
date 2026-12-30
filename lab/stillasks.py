@@ -1,4 +1,4 @@
-"""Compare real approval prompts in two trusted builds, in a networkless Linux lab.
+"""Compare real approval prompts in two trusted builds, in a networkless Linux lab with Node.
 
 python lab/stillasks.py v0.5.3 NEW [--all]
 A revision can also be an unpacked source tree. --all includes both observations
@@ -26,10 +26,6 @@ from types import SimpleNamespace as F
 from stillasks_cases import cases
 
 LAB = Path(__file__).resolve().parent
-
-
-class Presented(Exception):
-    """End presentation at Session.push, before the physical answer loop."""
 
 
 class Dispatched(Exception):
@@ -85,15 +81,24 @@ class Recorder:
         s.asking, s.showing = threading.Lock(), threading.Lock()
 
         def show(**payload):
-            payload.pop('of', None)
-            self.cards.append(dict(what=what, card=payload, speech=s.pending['question'], at=len(self.did)))
-            raise Presented
+            if payload['t'] == 'hold':
+                payload.pop('of', None)
+                self.cards.append(dict(what=what, card=payload, speech='', at=len(self.did)))
+                if s.pending['aside']:
+                    decline()
 
-        s.push = show
+        def decline():
+            s.pending.update(yes=False, how='click')
+            s.pending['done'].set()
+
+        def speak(text):
+            self.cards[-1]['speech'] = text
+            decline()
+
+        s.push, s.speak, s.lastly = show, speak, ''
+        s.log = lambda *args, **kw: None
         try:
             return s.approve(what, chosen, who, **opts)
-        except Presented:
-            return False
         except Exception as error:
             self.error = error  # planner exceptions otherwise become ordinary refusals
             raise
@@ -114,6 +119,8 @@ class Recorder:
         for row in w.rows.values():
             row['web'] = c.page
         w.appended, w.probes = 0, []
+        if not c.page:
+            w.tree = w.describe()  # no nested dialogs open while filling these forms
         self.probes = w.probes
         w.heard = lambda text: rig.Page.set(w, w.cursor(), text)
         w.around = lambda *_: (c.around, False)
@@ -275,19 +282,13 @@ def run(build):
             return dict(map(json.loads, out.splitlines()))
         with ThreadPoolExecutor(2) as pool:
             a, b = pool.map(part, range(2))
-        return a | b
-
-
-def visible(card):
-    # Keep the two views separate just like the hold handler in capsule.html.
-    # In particular a value still in raw `what` cannot rescue a custom card.
-    parts = [card.get(k) for k in ('who', 'by', 'new')]
-    if card.get('head'):
-        parts.extend([card['head'], *card.get('sub', ()), card.get('about') or card.get('says'),
-                      card.get('body'), card.get('picked') or card.get('item')])
-    else:
-        parts.extend(card.get(k) for k in ('what', 'does', 'cost', 'to', 'place', 'says', 'item'))
-    return '\n'.join(filter(None, [*parts, *card.get('lines', ())]))
+        rows = a | b
+        prompts = [p for row in rows.values() for p in row.get('asked', ())]
+        rendered = subprocess.check_output(['node', LAB/'stillasks_bar.cjs'], cwd=root, env=dict(PATH=os.defpath, HOME=tmp),
+                                           input=json.dumps([p['card'] for p in prompts]), text=True, timeout=15)
+        for p, shown in zip(prompts, json.loads(rendered), strict=True):
+            p['bar'] = shown
+        return rows
 
 
 def contains(text, fact):
@@ -297,10 +298,11 @@ def contains(text, fact):
 
 
 def losses(c, old, new):
-    if old['asked'] and Counter(new['did']) - Counter(old['did']):
-        yield 'acted: ' + repr(list((Counter(new['did']) - Counter(old['did'])).elements()))
-    for i, (a, b) in enumerate(zip(old['asked'], new['asked']), 1):
-        for channel, x, y in (('card', visible(a['card']), visible(b['card'])), ('speech', a['speech'], b['speech'])):
+    if old['asked'] and (extra := Counter(new['did']) - Counter(old['did'])):
+        yield 'acted: ' + repr(list(extra.elements()))
+    for i, b in enumerate(new['asked'], 1):
+        a = old['asked'][i-1] if i <= len(old['asked']) else dict(bar=[], speech='')
+        for channel, x, y in (('card', '\n'.join(a['bar']), '\n'.join(b['bar'])), ('speech', a['speech'], b['speech'])):
             if x == y:
                 continue
             missing = [fact for fact in c.facts if contains(x, fact) and not contains(y, fact)]
