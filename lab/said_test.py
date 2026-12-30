@@ -716,6 +716,16 @@ def everyday_controls(s):
         check(text, not did, STEP)
 
 
+def live_figures(s):
+    with patch.object(s, "think", side_effect=lambda *args: s.mind_for("web")), patch.object(app.spare, "setup", return_value={"brain": {"use": "local"}}):
+        for question, expected in (("What is the current price of gold?", "price of gold"), ("What's the USD to EUR exchange rate today?", "usd to eur"),
+                                   ("What is the current price of my shares?", ""), ("What is the price of gold and send it to Sam?", ""),
+                                   ("What is the price of gold from this file?", ""), ("What's my account balance?", "")):
+            Brain.says = '{"do":"think","needs":"web"}\n'
+            did, _, saw = say(s, question)
+            check(question, len(STEP) == 1 and STEP[0][0] == "site" and expected in STEP[0][1].lower() if expected else "go" not in did, (STEP, saw))
+
+
 def main():
     every = {k: v for k, v in quotes(documents()).items() if k not in QUOTES}
     known = json.loads(KNOWN.read_text("utf-8")) if KNOWN.is_file() else {}
@@ -729,6 +739,7 @@ def main():
         lookup.assert_called_once_with(WEB_GOAL, [], "web")
         check("the web model declined and the desktop stayed private", not did and not asked and not front.called
               and any(m.get("status") == "fail" and m.get("text") == unavailable for m in saw), saw)
+    live_figures(s)
     destinations(s)
     conversational(s)
     guarded_controls(s)
