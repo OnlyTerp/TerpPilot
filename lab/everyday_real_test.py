@@ -188,7 +188,7 @@ def prompt(setup):
 
 
 def menu(window, path, r, *_, **__):
-    window.did.append(f"menu {r['label']}: {' > '.join(map(str, path))}"); window.words += f"\n{path[-1]}: on"
+    window.did.append(f"menu {r['label']}: {' > '.join(map(str, path))}"); window.words += "".join(f"\n{x}: on" for x in path[-1:])
 knobs.page_menu = menu
 
 
@@ -216,7 +216,9 @@ def one(mind, kinds, page, said, talk=()):
         if name not in (*rig.L.host.addons, "pointat", "veil") and isinstance(getattr(kind, "DO", None), (set, frozenset, dict, list, tuple)): rig.L.host.addons[name] = Ability(kind, window.did)
     rig.L.host.addons["strokes"] = Mouse()
     def go(url, *_): window.did.append("go " + url); window.moved(url, url); return window
-    def opened(name, *_): window.did.append(f"open {name}"); return window
+    def opened(name, *_):
+        window.did.append(f"open {name}"); new = PAGES["notepad"]() if "notepad" in str(name).casefold() else window
+        new.did = window.did; return new
     desk = Fake(describe=lambda w: "Open windows:\n" + json.dumps(dict(window=1, app=window.app, title=window.title, current=True), ensure_ascii=False) + '\n{"window":2,"app":"explorer.exe","title":"Downloads"}',
                 current=lambda: window, go=go, tab=lambda *a: window, open=opened, view=lambda *a: window, windows=lambda: [], rolling=lambda: False)
     start = time.perf_counter()

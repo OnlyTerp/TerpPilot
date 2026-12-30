@@ -140,7 +140,7 @@ def places(page, text, exact=False):
                 if any(r["at"] not in boxes for r in ask(max(want.split(), key=len))):
                     hits.extend(r for r in phrase(rows(a.kinds), want, tokens) if r["at"] not in boxes)
             for n, r in enumerate(hits):        # what is a heading has to be asked one by one
-                r["heading"] = n < 80 and "level=" in (r["el"].CurrentAriaProperties or "")
+                r["heading"] = n < 80 and "level=" in (r["el"].CurrentAriaProperties or "") and (r["el"].CurrentAriaRole or "").casefold() not in ("listitem", "treeitem")      # a line of a list has a level as well
             return sorted(hits, key=lambda r: rank(r, want))
     # the words may stand partly inside a link: then several pieces beside each other hold them
     each = [x for x in want.split() if len(x) > 2 or x.isdecimal()]
