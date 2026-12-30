@@ -2282,11 +2282,17 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
         found = text.DocumentRange.FindText(words, False, True)
         if not found:
             raise Trouble(f"I do not see {words[:60]!r} on this page")
-        found.ScrollIntoView(True) if not found.GetBoundingRectangles() else None
-        flat = found.GetBoundingRectangles()
-        if not flat:
-            raise Trouble("that text is not on the screen")
-        flat = list(flat)
+        flat = list(found.GetBoundingRectangles() or ())
+        if not flat:                            # further down, or the page has only just changed. The browser answers before it has moved, so its place counts once it is the same twice
+            found.ScrollIntoView(True)
+            end, was = time.perf_counter() + 1.5, None
+            while not flat or flat != was:
+                self.going()
+                if time.perf_counter() > end:
+                    raise Trouble("that text is not on the screen")
+                time.sleep(.03)
+                was, found = flat, text.DocumentRange.FindText(words, False, True) or found
+                flat = list(found.GetBoundingRectangles() or ())
         first, last, marked = flat[:4], flat[-4:], text.GetSelection()
         if marked.Length and marked.GetElement(0).GetText(9):       # a press on marked text would start to carry it away
             found.Select()
