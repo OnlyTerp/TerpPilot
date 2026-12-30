@@ -1977,6 +1977,16 @@ class Page(Window):
     def named(self, r):
         """What the control says at this very moment, however old the reading is."""
         try:
+            if "letters" in r:
+                el, a = r["el"], client()
+                if (el.CurrentName or el.CurrentIsOffscreen or not el.CurrentIsEnabled or not el.GetCurrentPropertyValue(CANINVOKE)
+                        or box_of(el) != r["at"]):
+                    return ""
+                children = rows_of(el.FindAllBuildCache(4, a.showing, a.wanted), self.known_page, True)
+                joined = lettering(r, children, 0)
+                if joined and joined[1] == r["letters"] and len(children) == len(joined[1]):
+                    return joined[0]
+                return ""
             says = (r["el"].CurrentName or "").strip() if "el" in r else r["label"]
             return says if r.get("web") or r["role"] != "TabItem" else tab_name(says)
         except comtypes.COMError:
@@ -2727,7 +2737,16 @@ class Page(Window):
         return True
 
     def press(self, r):
-        """A video on YouTube, or its play button, is pressed itself and not the place where it lies: an advert that slides in at that moment would get the press. Gives whether it was."""
+        """Press the actual control, not a spot, for a split label or a video that can move under an advert."""
+        if "letters" in r:
+            self.reach(r, False)
+            self.stir()
+            pattern = r["el"].GetCurrentPattern(10000)
+            if not pattern or self.named(r) != r["label"]:
+                raise Stop("that result changed, so I left it alone")
+            with self.aside():
+                pattern.QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+            return True
         if not r.get("web") or not OF_YOUTUBE.match(getattr(self, "url", "") or ""):
             return False
         try:
@@ -5079,16 +5098,51 @@ def layer(got, holds):
     return over
 
 
+def lettering(group, rows, start):
+    """Highlighting can split a single result into one Text per character. Only a single line in one invokable control."""
+    letters, ids, last = [], [], None
+    for n in range(start, min(len(rows), start + 121)):
+        row = rows[n]
+        left, top, right, bottom = box = row["at"]
+        if not inside(box, group["at"]):
+            if row["role"] == "Text" and last and top == last[1]:
+                return None
+            break
+        c = row["label"]
+        if row["role"] != "Text" or len(c) > 1 or not row.get("enabled") or row.get("is_password") or right <= left or bottom <= top:
+            return None
+        if last:
+            gap = left - last[2]
+            if left <= last[0] or abs(top - last[1]) > 2 or abs(bottom - last[3]) > 2 or gap > bottom - top:
+                return None
+            if gap >= max(2, (bottom - top) / 6):
+                letters.append(" ")
+        letters.append(c or " ")
+        ids.append(row["id"])
+        last = box
+    name = " ".join("".join(letters).split())
+    if len(ids) <= 120 and sum(c.isalpha() for c in name) >= 3:
+        return name, tuple(ids)
+
+
 def tidy(rows):
     """Drop boxes that only repeat what is inside them, and text that a control already carries."""
-    out, open_ = [], []
+    out, open_, through = [], [], -1
     inside = lambda a, b: a[0] >= b[0] - 2 and a[1] >= b[1] - 2 and a[2] <= b[2] + 2 and a[3] <= b[3] + 2
     for n, r in enumerate(rows):
+        if n <= through:
+            continue
         x0, y0, x1, y1 = r["at"]
         if x1 - x0 < 2 or y1 - y0 < 2:
             continue
         if r["role"] in WRAP:
             nearby = rows[n + 1:n + 4]
+            if (r["role"] in ("Group", "ListItem") and not r["label"] and r.get("web") and r.get("enabled") and not r.get("is_password")
+                    and len(nearby) == 3 and all(k["role"] == "Text" and len(k["label"]) == 1 for k in nearby)
+                    and r.get("el") is not None and r["el"].GetCachedPropertyValue(CANINVOKE) and (joined := lettering(r, rows, n + 1))):
+                through = n + len(joined[1])
+                out.append(dict(r, role="Button", label=joined[0], letters=joined[1]))
+                continue
             if not r["label"] or r["selected"] is None and any(inside(k["at"], r["at"]) for k in nearby):
                 more = without(r, rows[n + 1:n + 60], inside)
                 if more:                                    # words that stand loose in a box are nowhere else: "Shop A" next to its "Unsubscribe"

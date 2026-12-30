@@ -273,6 +273,7 @@ TESTS.append("phonepage_test.py")          # what must never get into the page t
 TESTS.insert(3, "attacker_test.py"); STRICT.add("attacker"); ELSEWHERE["attacker_real"] = "Chrome and a hidden desktop"
 
 TESTS.insert(20, "form_test.py")
+TESTS.append("charts_test.py")
 TESTS.append("pdfdeep_test.py")
 TESTS.append("pdfonce_test.py")          # a page with many blanks: how often its letters are split
 TESTS.insert(20, "heed_test.py")
