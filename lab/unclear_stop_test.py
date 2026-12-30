@@ -61,6 +61,22 @@ for service in (False, True):
     s = busy(); hears(s, "?", cloud="Top.", service=service); check(f"ElevenLabs writes \"Top.\", {who}: it holds", held(s) and s.told == ["Stop it?"], (s.told, s.logged)); s.stop()
 s = busy(); hears(s, "Stop"); s.turn_here("No, go on.", time.perf_counter(), time.perf_counter() + .1); check("\"No, go on\": it goes on", not held(s), s.told); s.stop()
 s = busy(); hears(s, "Stop"); s.turn_here("Yes.", time.perf_counter(), time.perf_counter() + .1); check("\"Yes\": it stops", s.terppilot.halted, s.told)
+# "No." to "Stop it?" means: do not stop. He may still be about to say more, and a no from before he heard the question is about the job
+def says(s, text, wait=0.0, **k): time.sleep(wait); at = time.perf_counter(); s.turn_here(text, at, at + .1)
+def goes_on(s, most=4.0):
+    end = time.perf_counter() + most
+    while held(s) and time.perf_counter() < end: time.sleep(.02)
+    return not held(s)
+for first, no in (("No, wait.", "No."), ("Stop", "Nope."), ("No, wait.", "No, no.")):
+    s = busy(); hears(s, first) if first == "Stop" else says(s, first); says(s, no, .8); still = held(s) and not s.terppilot.halted; check(f"{first!r}, then {no!r} to the question: it goes on after a moment", still and goes_on(s), (still, s.terppilot.halted, s.told)); s.stop()
+s = busy(); says(s, "No, wait."); says(s, "No.", .8); says(s, "Go on.", .3); check("\"No.\" ... \"Go on.\": at once", not held(s), s.told); s.stop()
+s = busy(); says(s, "No, wait."); says(s, "No.", .8); says(s, "Stop.", .4); check("\"No.\" ... \"Stop.\": it stops", s.terppilot.halted, s.told)
+s = busy(); says(s, "No, wait."); says(s, "No.", .8); s.ears.talking = True; time.sleep(2); on = held(s); s.ears.talking = False; check("\"No.\", and he is still talking: it waits for that", on and goes_on(s), on); s.stop()
+s = busy(); says(s, "No, wait."); says(s, "No!", .1); check("a second no before he can have heard the question: it stops", s.terppilot.halted, s.told)
+s = busy(); says(s, "No, wait."); time.sleep(.8); s.pause_doubt("No", time.perf_counter(), preview=True); time.sleep(2); check("\"No\" as a tentative piece neither stops nor lets go", held(s) and not s.terppilot.halted, s.told); s.stop()
+s = busy(); says(s, "No, wait."); says(s, "Yes.", .8); check("\"Yes.\": it stops", s.terppilot.halted, s.told)
+s = busy(); says(s, "No, wait."); time.sleep(6.6); check("no answer: it stops", s.terppilot.halted, s.told)
+
 # The scores are of real clips, small.en and base.en: "Stop" that was written down as something else, and other short words
 for wrote, sure, fits in (("So", -.3, {"So": -.1, "Stop.": -4.4}), ("Scott.", -.2, {"Scott.": -2.7, "Stop.": -3.9}), ("God.", -1.2, {"God.": -1.4, "Stop.": -2.6}), ("Hansel that.", -.4, {"Hansel that.": -2.0, "Cancel that.": -3.2}), ("No way.", -.4, {"No way.": -1.1, "No, wait.": -3.6})):
     for service, cloud in ((False, None), (True, None), (True, wrote)):

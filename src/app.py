@@ -370,6 +370,8 @@ FREE = {"look", "scroll", "roll", "pace", "window", "peek", "tab", "next tab", "
 SOUNDS = re.compile(r"\b(?:play(?:s|ing|list)?|resume|unpause|music|songs?|tracks?|sounds?|volume|(?:un)?mute|loud(?:er)?|quiet(?:er)?|turn (?:it|this|that) (?:up|down)|videos?|listen|streams?|spotify|youtube)\b")
 
 STOP_SOUND = likely.Sounds(["stop"])
+ANSWERS = .4            # seconds after "Stop it?" was asked until a "No" can be the answer to it. An earlier one is about the job
+NO_MORE = 1.2           # seconds of quiet behind that "No"
 SAYS_AGAIN = 4          # seconds for "Say that again?" and until he has begun to
 
 class Errand(queue.Queue):
@@ -3526,6 +3528,11 @@ class Session:
                 # Two recognizers and a streaming final can describe one utterance.
                 if began <= state["until"] and words.clean(text) == state["words"]:
                     return True
+                if words.plain_no(text) and state["asked"] and began > state["asked"] + ANSWERS:       # "Stop it?" "No."
+                    if not preview and not state.get("no"):
+                        state["no"] = True
+                        threading.Thread(target=self.said_no, args=(state,), daemon=True).start()
+                    return True
                 resume = words.doubt_continue(text)
                 if resume or words.forbids(text)[0]:
                     if preview:                 # a pause can hold work but cannot restart it
@@ -3547,7 +3554,7 @@ class Session:
                 now = time.monotonic()
                 state = dict(owner=object(), epoch=self.epoch, cut=self.speech_cut, created=now,
                              deadline=now + 6, until=ended if ended is not None else began,
-                             words=words.clean(text))
+                             words=words.clean(text), asked=0.0)
                 self._stop_doubt = state
                 if not self.terppilot.hold(state["owner"], "uncertain stop", timeout=6,
                                           on_expiry=lambda: self.expire_doubt(state)):
@@ -3562,7 +3569,26 @@ class Session:
             return True
         self.voice.hush()
         self.speak("Stop it?")
+        state["asked"] = time.perf_counter()
         return True
+
+    def said_no(self, state):
+        """"No." to "Stop it?" lets the job go on, but not before it is certain that this was all of it: "No. Stop!" is one as well."""
+        end, calm = time.perf_counter() + 5, time.perf_counter() + NO_MORE
+        self.terppilot.hold(state["owner"], "uncertain stop", timeout=8, on_expiry=lambda: self.expire_doubt(state))
+        while time.perf_counter() < min(calm, end):
+            if getattr(self, "_stop_doubt", None) is not state:
+                return                          # what he said next has decided it
+            if self.ears and self.ears.talking:
+                calm = time.perf_counter() + NO_MORE
+            time.sleep(.02)
+        if time.perf_counter() < calm:
+            return                              # he talks and talks: his words decide it, or the time that a hold lasts
+        with self.showing:
+            if getattr(self, "_stop_doubt", None) is not state:
+                return
+            self._stop_doubt = None
+        self.terppilot.release(state["owner"])
 
     def forbid(self, text, began, *, preview=False):
         """"Don't save it!" while it works: from this moment no step saves, sends or deletes, and the job goes on with that. The words themselves go their way as any others he adds.

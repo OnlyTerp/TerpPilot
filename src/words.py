@@ -2367,6 +2367,15 @@ def doubt_continue(text):
     return bool(re.fullmatch(rf"(?:(?:{no})\s+)?(?:{go.get(tongue.code, go['en'])})(?:\s+(?:please|bitte|por favor|per favore))?", said))
 
 
+_NO_ALONE = {"no", "nope", "nah", "nein", "n\u00f6", "nee", "non", "n\u00e3o", "nao"}
+
+
+def plain_no(text):
+    """"No.", and nothing with it that says what not."""
+    said = re.findall(r"\w+", text.lower())
+    return bool(said) and len(said) < 5 and _NO_ALONE.issuperset(said)
+
+
 def stops_all(text):
     """Not only the job on the PC, also who works on beside it: "stop, everybody". Whatever stands behind what he takes back is not looked at."""
     rest, said = called_off(text), clean(text)
