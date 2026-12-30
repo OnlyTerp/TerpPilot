@@ -4,8 +4,14 @@ A short command becomes the English one: "abre YouTube" is "open YouTube", and f
 not in the file stays as it was said, and the brain understands it anyway. Stop, yes and no are never translated and never guessed:
 only the words in the file count. While the language is English every function here is over at once.
 """
+import contextlib
 import functools
+import hashlib
+import io
+import json
+import os
 import re
+import sys
 import time
 import tomllib
 import unicodedata
@@ -16,18 +22,54 @@ LISTS = "please yes no stop go risky first link and the orders asks tells points
 WRONG = []              # what is the matter with the file, for the settings page and the test
 
 
-def read():
-    """The languages of languages.toml and of the files in languages/. One that is not whole is left out, and without languages.toml there is English."""
+def parsed():
+    """What stands in the files, before it is checked. To read this much TOML takes a third of a second, so what came out is kept as JSON
+    where Python keeps its own copies of the code, with the sum of all it was made from. After any change to a file it is made again."""
+    here = Path(__file__).with_name("languages.toml")
+    files = sorted(here.with_name("languages").glob("*.toml"))         # one language each, called by its letters
+    was, had = len(WRONG), {}
+    for file in (here, *files):
+        try:
+            had[file] = file.read_bytes()
+        except OSError as e:
+            if file == here:
+                WRONG.append(f"languages.toml cannot be read: {str(e)[:120]}")
+                return {}
+            WRONG.append(f"languages/{file.name} cannot be read: {str(e)[:120]}")
+    of = hashlib.sha256(repr([(f.name, len(b), hashlib.sha256(b).hexdigest()) for f, b in had.items()]).encode()).hexdigest()
+    kept = here.with_name("__pycache__") / "languages.json"
+    with contextlib.suppress(OSError, ValueError):
+        head, _, body = kept.read_bytes().partition(b"\n")
+        if head.decode() == f"{of} {hashlib.sha256(body).hexdigest()}":
+            return json.loads(body)
+    text = lambda b: io.TextIOWrapper(io.BytesIO(b), "utf-8").read()   # line ends as in any text file
     try:
-        found = tomllib.loads(Path(__file__).with_name("languages.toml").read_text("utf-8"))
-    except (OSError, ValueError) as e:
+        found = tomllib.loads(text(had.pop(here)))
+    except ValueError as e:
         WRONG.append(f"languages.toml cannot be read: {str(e)[:120]}")
         return {}
-    for file in sorted(Path(__file__).with_name("languages").glob("*.toml")):         # one language each, called by its letters
+    for file, b in had.items():
         try:
-            found.setdefault(file.stem, tomllib.loads(file.read_text("utf-8"))[file.stem])
-        except (OSError, ValueError, KeyError) as e:
+            found.setdefault(file.stem, tomllib.loads(text(b))[file.stem])
+        except (ValueError, KeyError) as e:
             WRONG.append(f"languages/{file.name} cannot be read: {str(e)[:120]}")
+    if len(WRONG) == was and not sys.dont_write_bytecode:
+        with contextlib.suppress(OSError, TypeError, ValueError):      # a folder that cannot be written to: then it is read like this every time
+            body = json.dumps(found, ensure_ascii=False).encode()
+            if json.loads(body) == found:
+                kept.parent.mkdir(exist_ok=True)
+                new = kept.with_name(f"languages.{os.getpid()}.tmp")
+                try:
+                    new.write_bytes(f"{of} {hashlib.sha256(body).hexdigest()}\n".encode() + body)
+                    os.replace(new, kept)
+                finally:
+                    new.unlink(missing_ok=True)
+    return found
+
+
+def read():
+    """The languages of languages.toml and of the files in languages/. One that is not whole is left out, and without languages.toml there is English."""
+    found = parsed()
     for c, d in list(found.items()):
         d = d if isinstance(d, dict) else {}
         lacks = [k for k in LISTS if not (isinstance(d.get(k), list) and d[k] and all(isinstance(x, str) and x.strip() for x in d[k]))]
@@ -144,11 +186,16 @@ def tidy(text):
 
 
 def plain(text):
-    return flat(tidy(text))[0]
+    return " ".join(map(fold, WORD.findall(tidy(text))))         # the same as flat(), without where each letter stands
 
 
 def either(phrases):
     """One of these, the longest first. None at all matches nothing."""
+    return joined(tuple(phrases))
+
+
+@functools.lru_cache(16)
+def joined(phrases):            # the long lists of what is risky are asked for by several rules, one after the other
     return "|".join(re.escape(p) for p in sorted({plain(x) for x in phrases} - {""}, key=len, reverse=True)) or "(?!)"
 
 
@@ -578,9 +625,12 @@ class Words:
         return [(d or p.strip(" ,;"), bool(d)) for d, p in zip(done, out)]
 
 
+HOLDS = re.compile(r"\[([^][()]*)\]|\(([^][()]*)\)")
+
+
 def spread(pattern):
     """All the sentences a pattern stands for."""
-    m = re.search(r"\[([^][()]*)\]|\(([^][()]*)\)", pattern)
+    m = HOLDS.search(pattern) if "[" in pattern or "(" in pattern else None
     if not m:
         return [pattern]
     return [p for x in (m[1] if m[1] is not None else m[2]).split("|") + [""] * (m[1] is not None) for p in spread(pattern[:m.start()] + x + pattern[m.end():])]
