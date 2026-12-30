@@ -1577,6 +1577,11 @@ class Page(Window):
                 if now != seen:
                     seen, since = now, time.perf_counter()
                 elif (rests := time.perf_counter() - since) > .11 and self.is_all(rests):
+                    # The frame can be filled between the reading and that look: then nothing is busy any more, and what was read is still the frame. Asked by its rows, because a ticker or a picture that moves never stops announcing.
+                    if not self.begun[1] or changes.mark(self.at["window_id"]) != self.begun[1]:
+                        self.steady()
+                        if [(r["role"], r["label"], r["value"]) for r in self.body] != seen:
+                            continue
                     known.thin = (self.title, self.url)
                     break
                 time.sleep(.06)
@@ -5078,9 +5083,13 @@ class Page(Window):
             raise Stop("there is nothing to scroll here")
         (x, y), turn = mid or native.free(self.at["window_id"], (box.left, box.top, box.right, box.bottom), .5), self.turner(gone)
         turns = dict(down=-6, up=6, bottom=-60, top=60)[where]
-        for _ in range(abs(turns)):
+        import access
+        gap = access.wheel_gap(.01)
+        for i in range(abs(turns)):
+            if i and gap:
+                letgo.pause(gap)
+            letgo.check()
             turn(x, y, 120 if turns > 0 else -120)
-            letgo.pause(.01)
 
     def turner(self, gone=None):
         """A function that turns the wheel at a spot of this page. In Firefox no longer once he has gone to another tab, or another window lies there: it would move what he is reading."""

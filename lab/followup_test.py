@@ -14,6 +14,7 @@ class Session(Fake):
     begun, speech_cut, voice_app, chess_revision, chess_report = None, 0, None, 0, ""
     going, latest, halfway, speak = None, None, app.Session.halfway, staticmethod(lambda x: None)
     takes, from_phone, status_visible, planner_talk = app.Session.takes, app.Session.from_phone, app.Session.status_visible, app.Session.planner_talk
+    doubt, took_for, doubted, took = app.Session.doubt, app.Session.took_for, app.Session.doubted, app.Session.took
 
     def log(self, kind, **fields):
         if kind == "result" and fields["status"] == "error":
