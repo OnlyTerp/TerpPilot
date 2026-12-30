@@ -2505,7 +2505,9 @@ class TerpPilot:
         if len(asked) != 1:                     # something else would go along with it
             return False
         shown = playit.tokens(playit.song(self.window))
-        return bool(shown) and {*playit.tokens(asked[0][1])} <= {*shown, *playit.tokens(self.spoken), "lyrics", "lyric", "song", "by", "artist", "singer", "who", "sings"}
+        if disguise.counted(asked[0][1], self.spoken, playit.song(self.window)):
+            return False
+        return bool(shown) and Counter(playit.tokens(asked[0][1])) <= Counter([*shown, *playit.tokens(self.spoken), "lyrics", "lyric", "song", "by", "artist", "singer", "who", "sings"])
 
     @classmethod
     def carries(cls, url, spoken, seen=""):
@@ -6226,7 +6228,9 @@ class TerpPilot:
                         url = web_address(str(ending.get("url")))
                         host, here = (urlsplit(x if "//" in x else "//" + x).hostname for x in (url, getattr(self.window, "url", "") or ""))
                         seen = self.window.text if self.window and host != here else ""       # this site knows what it shows
-                        new = [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1])
+                        if host != here and not KNOWN.search(host or ""):       # what stands in another window that he had read with this one is no more for this site than what stands here
+                            seen = "\n".join([seen, *(w.text or "" for at, w in first_look.items() if at != (self.window and self.window.at["window_id"]) and urlsplit(getattr(w, "url", "") or "").hostname != host)])
+                        new = [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1]) or disguise.counted(disguise.packed(url)[0], self.spoken, self.window.text if self.window else "")
                         acts = disguise.acts(url, self.order or self.spoken)
                         far = "" if self.guest else envelope.where(url, self.spoken, self.spoken if led else goal, [w for w in (self.window, *first_look.values()) if w], here)
                         what = f'Open {host} with "{whole(" ".join(new), 200)}" in the address' if new else f"Open {whole(url, 200)}, which can sign you out" if effects.LEAVES.search(url) else f"Open {whole(url, 200)}, which can {acts.casefold()} something by itself" if acts else f"Open {whole(url, 200)}" if far else ""

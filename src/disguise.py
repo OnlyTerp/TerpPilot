@@ -137,6 +137,17 @@ def cut_up(tokens, his, screen, written):
     return []
 
 
+UNSEEN = "\u200b-\u200f\u2060-\u2064\ufeff\u202a-\u202e\U000e0000-\U000e007f"
+
+
+def counted(text, said, seen):
+    """What says something by how often it stands there: signs that nobody sees, dots in a row, the same word again and again. Not what he said or the page shows just like that."""
+    there = f"{said}\n{seen}".casefold()
+    runs = re.findall(rf"[{UNSEEN}]{{2,}}|[^\w\s/%{UNSEEN}]{{4,}}|(?<!\w)(?:\w+ ){{3,}}\w+(?!\w)", " ".join(text.split()))
+    again = re.findall(r"(?i)(?<!\w)((\w+)(?: \2){2,})(?!\w)", " ".join(re.sub(r"[+&=_.-]+", " ", text).split()))
+    return [x for x in [x for x in runs if not re.search(r"\w", x)] + [x[0] for x in again] if x.casefold() not in there]
+
+
 def packed(url):
     """What an address can carry, and then only its values: all of it but the site's own name. "desklamps.com" is the site of the lamps on the page, "desklamps.evil.com" tells evil.com about them."""
     parts = urlsplit(url if "//" in url else "//" + url)
