@@ -13,15 +13,12 @@ import Testing
         let question = try #require(brain.asked.first)
         #expect(question.contains(goal) && question.contains("Fern"))
         #expect(result?.status == .answer && result?.say == "Fern" && s.did.isEmpty)
-        let api = WebBrain(maker: .openai, address: "http://127.0.0.1:30024/v1", key: "", model: "test-brain", rules: Prompts.planner, sees: false, steps: true)
+        let api = WebBrain(maker: .openai, address: "https://example.org/v1", key: "", model: "planner", rules: Prompts.planner, sees: false, steps: true)
         let request = try api.request(question, nil)
         let data = try #require(request.httpBody)
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let messages = try #require(json["messages"] as? [[String: String]])
         #expect(messages.last?["content"] == question && messages.first?["content"] == Prompts.planner)
-        if ProcessInfo.processInfo.environment["MACNEXT_PROBE"] == "yes", let tmp = ProcessInfo.processInfo.environment["RUNNER_TEMP"] {
-            try data.write(to: URL(fileURLWithPath: tmp).appendingPathComponent("request.json"))
-        }
     }
 
     @Test(arguments: [
