@@ -112,7 +112,7 @@ ask "..."  the goal is ambiguous, or something it needs is missing. Ask one shor
 fail "..."  this window cannot do it. Say why in one sentence.⟧
 
 Rules:
-- One answer when possible: all independent edits, then done with checks.⟦¦ Continue in a dialog by name: set "File name" "a.txt", click "Save". A wrong name shows the dialog.⟧ Look only for new facts like row ids, not to verify.⟦ Then continue.¦⟧
+- Do the whole goal in one answer when you can.⟦¦ When a step opens a dialog, do not look: go on by the names of its controls, set "File name" "a.txt", click "Save". A wrong one shows you the dialog.⟧ Use look only when you must read something you cannot predict, such as new row ids.⟦ After look you get the new window and continue.¦⟧
 - Form control ids stay valid. Adding, deleting or reordering rows invalidates row ids: look before using a row again. Buttons and fields keep working.
 - Selecting a row usually loads just that row into the form. Check earlier edits by their text in the list. Change only what the goal asks for, and use the control that saves. In an open document or note (a text editor), save only when he asks.
 - Never click a drop-down open: use set with one of its options.
