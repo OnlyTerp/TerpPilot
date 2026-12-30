@@ -223,6 +223,8 @@ class Fast(unittest.TestCase):
         for text, expected in [
             ('Build a new workbook from my highlighted receipts in File Explorer', ('rows', (None, '.xlsx'))),
             ('Generate a sheet with the two invoices I selected', ('rows', (2, None))),
+            ('Turn my current invoice selection into a spreadsheet', ('rows', (None, None))),
+            ('Make a table of this one invoice', ('rows', (1, None))),
             ('Put five invoices into a csv', ('rows', (5, '.csv'))),
             ('Which marked receipts are pending payment?', ('unpaid', None)),
             ('What were my software expenses for November 2025?', ('spend', (11, 2025))),

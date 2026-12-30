@@ -44,6 +44,7 @@ SPEND = Meaning('spend', 'total my software spending',
                 omit=r'invoices?|receipts?',
                 ignore=SELECTION + " what's whats what was were did we is tell give show amount during month calculate add up tally break down altogether exactly back about overall come to toward towards figure number across money find check",
                 reject=r"^(?:pay|buy)\b|\b(?:and|please|you) pay\b")
+SINGLE = re.compile(r'\b(?:invoice|bill|receipt)\b(?! (?:selection|files|pdfs|details|data|pictures|photos|scans|attachments)\b)')
 COUNTED = re.compile(rf'\b({NUMBER}) (?=(?:selected |marked |highlighted )?{DOCUMENT}\b)')
 PERIOD = re.compile(r"\b(" + '|'.join(MONTHS) + r")(?:'s)?\b")
 YEAR = re.compile(r'\b(?:19|20)\d\d\b')
@@ -65,8 +66,7 @@ def request(text):
     text = reflex.plain(reflex.smooth(text)).replace('p d f', 'pdf')
     text = text.removesuffix(REMOTE).removesuffix(LOCAL)
     if m := IMPORT.fullmatch(text) or MAKE.fullmatch(text):
-        singular = re.search(r'\b(?:invoice|bill|receipt)\b(?! (?:pdfs|details|data)\b)', text)
-        count = number(m['count']) if m['count'] else 1 if singular else None
+        count = number(m['count']) if m['count'] else 1 if SINGLE.search(text) else None
         kind = '.csv' if ' csv' in text else '.xlsx' if re.search(r' (?:workbook|excel)\b', text) else None
         return 'rows', (count, kind)
     # Keep the numeric slots literal. An unbound count, a second period or
@@ -80,7 +80,7 @@ def request(text):
     if match(scope, (ROWS,)):
         if counted and len(re.findall(rf'\b{DOCUMENT}\b', scope)) != 1:
             return
-        count = number(counted[1]) if counted else 1 if re.search(r'\b(?:invoice|bill|receipt)\b', scope) else None
+        count = number(counted[1]) if counted else 1 if SINGLE.search(scope) else None
         return 'rows', (count, '.xlsx' if re.search(r'\b(?:workbook|excel)\b', text) else None)
     if match(text, (UNPAID,)):
         return 'unpaid', None
