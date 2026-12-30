@@ -122,7 +122,6 @@ import terppilot
 import system
 import tongue
 import turns
-import twins
 import undo
 import veil
 import wake
@@ -560,7 +559,6 @@ class Session:
     lined = -99.0                       # when he last said something about it
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
     countdown = None                     # the one ordinary countdown this request just set, with its Undo receipt
-    took = "", "", -99.0                 # the last phrase that was taken for another one that sounds alike, what was written, and when
     hushed = ()                                         # and what it was
     weighed = "", 0.0, False                    # what was heard last beside the video he follows, when, and was it the video
     besides, soft = "", None    # soft: put_off, when it holds no stop
@@ -631,7 +629,7 @@ class Session:
         self.timers.thread.start()          # a due reminder checks screen sharing through the host immediately
         handless and self.host.note(f"{handless} Everything that needs no window works.")
         self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold", lambda: [right for _, right in self.taught_words()],
-                                               sharing=lambda: self.state == "live" and self.mode not in ("hold", "dictate"), twin=self.twin)      # a yes or a no is heard without any help
+                                               sharing=lambda: self.state == "live" and self.mode not in ("hold", "dictate"))      # a yes or a no is heard without any help
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         if not VOICE_COMPANION:
             threading.Thread(target=self.rehearse, daemon=True).start()
@@ -911,45 +909,6 @@ class Session:
             return dict(json.loads((self.data / "settings.json").read_text("utf-8-sig")))
         except (OSError, ValueError, TypeError, AttributeError):
             return {}
-
-    def twin(self, text, judge=None):
-        """"And do that" that was "undo that", see twins.py. What he dictates, counts or answers stays as it was heard."""
-        if not (judge or twins.undone(text)) or self.mode or self.pending or self.choosing():
-            return text
-        new = twins.mend(text, judge, self.speaks_for)
-        if new != text:
-            again = self.took[:2] == (new, text) and time.perf_counter() - self.took[2] < 6       # the same phrase is read more than once
-            self.took = new, text, time.perf_counter()
-            again or self.log("repair", why=f"heard {text!r}, it was {new!r}")
-        return new
-
-    def speaks_for(self, verb, what):
-        """Has just happened what "unmute" or "undo that" would be about? See twins.py. None: nobody knows."""
-        if self.piece[0]:
-            return twins.AMID                   # "open the settings ... and check it": he is in the middle of a sentence
-        if verb == "do":
-            done, told = getattr(undo.past(self), "done", ()), next((said for who, said in reversed(self.recent) if who == "assistant"), "")
-            if done and time.time() - done[-1].at < 180 and "?" not in told:
-                return twins.SURE               # "Should I rename it as well?" "And do that ..." is about what was offered
-        if verb != "mute":
-            return None                         # what he has just checked or starred he may well check once more: there only the sound decides
-        it = {"", "it", "that", "this", "them", "these", "those"}
-        for who, said in reversed(self.recent):
-            if who == "user" and (m := re.search(rf"\b(un)?{verb}\b(.*)", " ".join(words.clean(said)))) and (what in it or m[2].strip() in it or what in m[2]):
-                return twins.AMID if m[1] else twins.SURE
-        return twins.SURE if what in it | {"the sound", "sound", "the audio", "the volume", "the music"} and (pc.volume() or (0, False))[1] else None
-
-    def heard_twice(self, text):
-        """The voice service writes the same phrase down a second later, and it makes the same mistake."""
-        new, wrote, at = self.took
-        if time.perf_counter() - at < 6 and wrote and words.clean(text) == words.clean(wrote):
-            return new
-        return self.twin(text) if not (time.perf_counter() - at < 6 and words.clean(text) == words.clean(new)) else text
-
-    def took_for(self, goal):
-        """Was it a doubtful hearing that this came of? Then he hears what it was taken for, also when he could see it."""
-        new, _, at = self.took
-        return bool(new) and time.perf_counter() - at < 60 and " ".join(words.clean(new)) in " ".join(words.clean(goal))
 
     def meant(self, text):
         """The voice service's words, with the names in them that this PC's ears made sure of."""
@@ -2089,7 +2048,7 @@ class Session:
         if kind == "handoff" and self.practised(data["text"], self.heard_from):
             return
         if kind in ("heard", "handoff"):
-            data = dict(data, text=self.heard_twice(words.names(data["text"])))
+            data = dict(data, text=words.names(data["text"]))
             writing = self.mode == "dictate" or self.dictation.on
             skip = self.withheld.heard(data["text"], data["final"], writing) if kind == "heard" else self.withheld.request(data, writing)
             if skip:
@@ -6817,9 +6776,7 @@ class Session:
             else:
                 by = dict(by=door.ask(self.host, "weather", "credit")) if any(x.get("do") == "weather" or x.get("act") == "brief" for x in r.get("steps") or []) and "weather" in self.host.addons else {}        # its licence wants that beside the answer
                 seen = r["status"] == "done" and not r.get("report") and (took < 6000 and not words.wants_words(goal) or time.time() < self.host.shown and not re.search(r"(?i)\b(?:tell|explain|say|let me know)\b", goal))
-                if (doubt := self.took_for(goal)) and r["status"] == "done" and " undo " in f" {' '.join(words.clean(self.took[0]))} ":
-                    r = dict(r, say=f"Undone. {r['say']}")
-                known = not doubt and not r.get("addressed") and not later and (r.get("quick") or seen or routine) and not any(s.get("do") in ("timer", "hello") or s.get("aloud") for s in r.get("steps") or [])
+                known = not r.get("addressed") and not later and (r.get("quick") or seen or routine) and not any(s.get("do") in ("timer", "hello") or s.get("aloud") for s in r.get("steps") or [])
                 unsaid = deferred or (known and not narrates(self) or self.only_shown) and not routine and not (errand and errand.waits)      # then the bar may give a short sound. Not for what began by itself: nobody waits for that
                 check_status()
                 self.push(t="result", status=r["status"], text=r["say"], ms=took, **by, **way, **(dict(unsaid=True) if unsaid else {}))
