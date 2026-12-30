@@ -445,6 +445,11 @@ class Painted:
         self._ocr_partial: bool | None = True if expect_picture or getattr(eyes, "reader", None) is not None else None
 
     @property
+    def told(self) -> bool:
+        """Is this a window that tells what is in it, but for a part?"""
+        return not getattr(self._screen, "blind", True)
+
+    @property
     def bare(self) -> Screen:
         """The window itself."""
         return self._screen
@@ -460,7 +465,9 @@ class Painted:
     @property
     def rows(self) -> list[Row]:
         real = self._screen.rows
-        return real + [d for d in self._drawn if not any(r.frame and r.name and r.frame.holds(*d.frame.middle) for r in real)]
+        if part := getattr(self._screen, "silent", None):           # the rest of the window tells what is in it
+            return real + [d for d in self._drawn if part.holds(*d.frame.middle)]
+        return real if self.told else real + [d for d in self._drawn if not any(r.frame and r.name and r.frame.holds(*d.frame.middle) for r in real)]
 
     def read(self) -> None:
         self._screen.read()
@@ -473,6 +480,9 @@ class Painted:
     def _look(self) -> None:
         """Without a picture it is a window that tells nothing, as before."""
         # A hold or a lost picture isn't a successful retry. Some windows never use OCR.
+        if self.told and not self._screen.silent:                   # it shows its files as a list now, and tells them
+            self.sight = None
+            return self._keep([])
         if self._ocr_partial is not None:
             self._ocr_partial = True
         s = self._eyes.sight(self._screen)
@@ -509,7 +519,12 @@ class Painted:
         have = {r.id for r in rows}
         self._drawn, self._lost = rows, [r for r in self._drawn + self._lost if r.id not in have][:300]
 
-    def press(self, row: Row) -> None:
+    def open_row(self, row: Row) -> None:
+        if not is_drawn(row):
+            return self._screen.open_row(row) if hasattr(self._screen, "open_row") else self._screen.press(row)
+        self.press(row, "double")
+
+    def press(self, row: Row, how: str = "") -> None:
         if not is_drawn(row):
             return self._screen.press(row)
         self._screen.raise_()           # or it would be a window in front of it that is seen and pressed
@@ -518,7 +533,7 @@ class Painted:
         if now is None:
             raise Trouble(f"“{cut(row.label, 40)}” is not there any more")
         x, y = now.frame.middle
-        self._screen.touch({"do": "point", "x": x, "y": y})
+        self._screen.touch({"do": "point", "x": x, "y": y, **({"how": how} if how else {})})
 
     def focus(self, row: Row) -> None:
         if is_drawn(row):
@@ -528,6 +543,8 @@ class Painted:
     def type(self, text: str) -> None:
         """Nobody tells where the cursor is, so words about a password are enough to leave the typing to the user. In a terminal those in the last line."""
         from .gate import HIS, is_shell
+        if self.told:
+            return self._screen.type(text)          # that one knows where the cursor is
         if self._ocr_partial:
             raise Trouble("I couldn't read all of this window to check for a password. Please try again")
         seen = [r.label for r in self._drawn]

@@ -136,7 +136,7 @@ def told(step: Step, name: str = "") -> str:
     get = lambda k: "" if step.get(k) is None or isinstance(step.get(k), Flow) else flat(str(step.get(k)))
     on = cut(get("on"), 48)
     match step.act:
-        case "click": return f"Pressed {n or 'a control'}"
+        case "click": return f"{'Opened' if step.get('open') else 'Pressed'} {n or 'a control'}"
         case "set": return f"Wrote “{cut(get('value'), 40)}”" + (f" in {n}" if n else "")
         case "type": return f"Typed “{cut(get('text'), 40)}”"
         case "replace": return "Changed the selected text"
@@ -281,7 +281,10 @@ def describe(s: Screen, goal: str = "", room: int = 48_000, selected: str = "") 
     out = f"Window: {quote(s.title)} in {quote(s.app)}" + (f"\nAddress: {quote(cut(s.url, 300))}" if s.url else "") + "\nControls:\n" + "\n".join(lines)
     if len(lines) < all_:
         out += f"\n({all_ - len(lines)} more are not listed)"
-    if hasattr(s, "bare") and s.rows:
+    if getattr(s, "told", False):
+        if s.silent:
+            out += "\n(A part of this window tells nothing about itself. What has the hint \"seen\" are words in its picture, and they can be clicked)"
+    elif hasattr(s, "bare") and s.rows:
         out += "\n(This window tells nothing about itself. These are the words in its picture, each a control that can be clicked. What is a button is a guess. To write, click the place first, then use type)"
     if not s.rows:
         out += "(none can be read)"
@@ -934,7 +937,7 @@ class Pilot:
     def _veiled(self, s: Any) -> Any:
         """The window as this file works with it: nothing of it if it is private, and with what is only drawn in it if it tells nothing about itself."""
         why = self._off(s) if s is not None and not isinstance(s, Veil) else None
-        return Veil(s, why) if why else self._painted(s) if getattr(s, "blind", False) else s
+        return Veil(s, why) if why else self._painted(s) if getattr(s, "blind", False) or getattr(s, "silent", None) else s
 
     def _painted(self, s: Any) -> Any:
         try:
@@ -968,7 +971,17 @@ class Pilot:
             if not again:
                 self._fresh = None
                 (s.read_all if all_ else s.read)()
+        if s is self.screen and getattr(s, "silent", None) and self._uses_sight and not hasattr(s, "bare"):      # nobody knew before that a part of it tells nothing
+            self.screen = self._painted(s)
+            if self.screen is not s:
+                self.screen.read()
         self._fresh = s.key, begun
+
+    def _wake(self) -> None:
+        """A window that told nothing when it had just opened may tell what is in it by now."""
+        s = self.screen
+        if getattr(s, "blind", False) and hasattr(s, "bare") and (now := self.desktop.current()) is not None and now.key == s.key and not getattr(now, "blind", False):
+            self.screen = self._veiled(now)
 
     def _reads(self, s: Any) -> bool:
         try:
@@ -1119,12 +1132,13 @@ class Pilot:
 
     def _match(self, text: str, *, from_voice: bool = False) -> list[Step] | None:
         def look() -> list[Row]:
+            self._wake()
             s = self.screen
             if self._marked and hasattr(s, "bare"):                 # a ring and its words would be read as part of the window
                 self._marked = False
                 self.emit("unmark")
                 self._rest(.4)
-            return list(s.rows) if s is not None and self._reads(s) else []
+            return list(self.screen.rows) if s is not None and self._reads(s) else []          # not s: a part of it may only be drawn, and then it was put into other hands
         context = dict(rolling=self.rolling, sought=self._sought is not None and self.screen is not None and self._sought[3].key == self.screen.key, look=look)
         if not self.guest:
             context.update(last=self._last_goal, lang=self.lang(), routines=self._routines_for(text), from_voice=from_voice)
@@ -1763,7 +1777,7 @@ class Pilot:
             if self.shown_as.get(row.id, row.wording) != row.wording:
                 raise Trouble(f"that control now says {quote(row.name)}")
             if not row.enabled and act != "mark":
-                raise Trouble(f"{quote(row.name)} is disabled")
+                row = self._awake(row, s)
             if row.secret and act == "set":
                 self._withheld = True
                 raise Trouble("that is a password box, and only the user types there")
@@ -1989,7 +2003,7 @@ class Pilot:
             self._seal(approved)
         elif act == "type" and not self._undoable():                # there is no way back from this, and "undo" is not about what was before it
             self._seal(told(step, name))
-        if act == "menu" or act == "click" and not row.holds_text or act == "key" and re.search(r"(?i)\b(?:enter|return|space)$|\b(?:ctrl|control|alt|super)\b", str(step["keys"])):
+        if act == "menu" or act == "click" and not row.holds_text or act == "key" and re.search(r"(?i)\b(?:enter|return|space|f\d{1,2})$|\b(?:ctrl|control|alt|super)\b", str(step["keys"])):
             self.last = was
         elif act in ("set", "type", "replace") and self.last:
             self.last.edited = True
@@ -1998,6 +2012,18 @@ class Pilot:
         if self._form:
             # Keep this edit undoable before checking for changes to other boxes.
             self._same_form()
+
+    def _awake(self, row: Row, s: Any) -> Row:
+        """Many a Save only wakes up a moment after the last box was filled in. It is waited for when something was done just now, and never long."""
+        end = time.monotonic() + (.8 if self.ran else 0)
+        while time.monotonic() < end:
+            self._rest(.05)
+            now = row_of(s, row.id) if self._reads(s) else None
+            if now is None or now.wording != row.wording:
+                break
+            if now.enabled:
+                return now
+        raise Trouble(f"{quote(row.name)} is disabled")
 
     def _whole(self, flow: Flow) -> str:
         try:
@@ -2021,6 +2047,8 @@ class Pilot:
                 if row.kind == "checkbox" and row.selected is None:
                     s.press_mixed(row)
                     self._seal(told(step, row.name))    # a second press cannot restore a mixed selection
+                elif step.get("open") and hasattr(s, "open_row"):
+                    s.open_row(row)
                 else:
                     s.press(row)
                 if row.kind == "checkbox" and row.selected is not None and not approved:
@@ -2329,7 +2357,7 @@ class Pilot:
             raise Unsure("I couldn't verify the same failed save, so I didn't press it again.")
         if not p:
             return
-        if step.act == "click" and step.id in self.shown_ids:
+        if step.act == "click" and step.id in self.shown_ids and not (s.key != p.key and s.key in self.first):          # a dialog that the brain was shown already may count the hits by now, and is no news
             d = p.dialog(s)
             if d is None and (f := self._dialog_of(s)):
                 d = p.dialog(f)
@@ -2646,11 +2674,13 @@ class Pilot:
     # ---- the planner ----
 
     def _look(self, goal: str, room: int) -> str:
+        self._wake()
         s = self.screen
         if s is None:
             return "No window is open in front."
         try:
             self._read(s)
+            s = self.screen
         except Halt:
             raise
         except Exception as e:
