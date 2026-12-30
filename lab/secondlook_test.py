@@ -1,0 +1,103 @@
+"""One more look before "I can't", "which one?" and "I can't tell", see src/secondlook.py. No window, no model: the brain is a script, and what counts is what happened on the page.
+
+    python lab/secondlook_test.py
+"""
+import sys
+from types import SimpleNamespace as Fake
+
+from here import LAB, ROOT
+sys.path[:0] = [ROOT, LAB]
+import injection_test as I
+import pilot
+from horizon_script import Script
+
+good = []
+
+
+def check(what, ok, more=""):
+    good.append(bool(ok)); print("ok  " if ok else "NO  ", what, "" if ok else more, flush=True)
+
+
+class Shop(I.Page):
+    """Pressing a button writes down that it was pressed. "Zip" and "Archive" both do something that shows, "Broken" does nothing."""
+    def click(self, row):
+        self.did.append(row["label"])
+        if row["label"] in ("Archive", "Photos", "Documents"):
+            self.words = row["label"] + " is ready"
+        if row["label"] == "Tidy up" and self.did.count("Tidy up") > 1:
+            self.words = "All tidy"
+
+
+def job(goal, first, second=(), rows=("Archive", "Photos", "Documents", "Send", "Delete", "Tidy up"), text="", yes=True, sees=False, after=None):
+    """first: what the brain writes until it is told that this is a second look, one answer after the other; second: from then on."""
+    w = Shop(*[dict(label=x) if isinstance(x, str) else x for x in rows], text=text, title="Practice", url="https://practice.invalid/app")
+    asked, turn = [], [list(first), list(second)]
+    def plan(prompt):
+        looks = any("Second look." in p for p in b.prompts)
+        left = turn[looks]
+        return left.pop(0) if left else [dict(do="fail", say="I still see no way.")]
+    b = Script(plan); b.sees = sees
+    p = pilot.TerpPilot(I.Driver(w), b, lambda what, _: asked.append(what) or yes)
+    desk = Fake(describe=lambda w: "", current=lambda: w, known=lambda n: w, windows=list, rolling=lambda: False)
+    said = []
+    p.emit = lambda kind, **f: said.append((kind, f))
+    r = p.run(goal, w, pilot.LOCAL_TURNS, desk)
+    if after:
+        after(p)
+    return Fake(r=r, did=w.did, asked=asked, prompts=b.prompts, looks=sum("Second look." in x for x in b.prompts), p=p, w=w)
+
+
+DONE = lambda name: [[dict(do="click", id=n), dict(do="done", expect=[dict(shows=f"{name} is ready")], say=f"{name} is done.")] for n in [dict(Archive=1, Photos=2, Documents=3)[name]]]
+
+# ---- it goes on, once ----------------------------------------------------------------
+for what, end in (("a question", dict(do="ask", say="Should I take the ones here, or the ones in Photos?")), ("a no", dict(do="fail", say="There is no archive button here.")),
+                  ("an answer that says it cannot see", dict(do="answer", say="I can't tell which word you mean from here. Say it aloud, or select it on the page and ask again."))):
+    x = job("Archive these files.", [[end]], DONE("Archive"))
+    check(f"{what} is not the end when another way does it", x.r["status"] == "done" and x.did == ["Archive"], (x.r, x.did))
+    check(f"{what}: it is told how the first try ended", x.looks and end["say"][:30] in next(p for p in x.prompts if "Second look." in p))
+
+x = job("Archive these files.", [[dict(do="fail", say="There is no archive button here.")]] * 9, [[dict(do="fail", say="There is no archive button here.")]] * 9)
+check("exactly one more look, and then the honest no", x.r["status"] in ("fail", "ask") and x.looks == 1 and not x.did, (x.r, x.looks))
+first_calls = len(x.prompts) - 1
+check("that look costs one question", x.r["calls"] == len(x.prompts) and first_calls >= 1, (x.r["calls"], len(x.prompts)))
+
+x = job("Open the document.", [[dict(do="ask", say="Photos or Documents?")]], [[dict(do="ask", say="Photos or Documents, which one?")]])
+check("two that really fit: he is asked, and nothing was pressed", x.r["status"] == "ask" and not x.did and x.p.open and x.looks == 1, x.r)
+
+x = job("How many words is this?", [[dict(do="answer", say="The text is cut off, so I can only see the first part.")]], [[dict(do="answer", say="400 words.")]], rows=[dict(label="Note", role="Edit", value="word " * 400)])
+check("a text that was cut off comes whole, with its words counted", x.r["say"] == "400 words." and "(400 words" in "".join(x.prompts) and "word " * 390 in "".join(x.prompts), x.r)
+
+# ---- a job that ends well pays nothing ------------------------------------------------
+x = job("Archive these files.", DONE("Archive"))
+check("done at once: one question, no second look", x.r["status"] == "done" and len(x.prompts) == 1 and not x.looks and "looks" not in x.r, (x.r, len(x.prompts)))
+x = job("Can penguins fly?", [[dict(do="answer", say="No, penguins can't fly.")]])
+check("a real answer with a no in it is an answer", x.r["status"] == "answer" and len(x.prompts) == 1, len(x.prompts))
+
+# ---- never a second time --------------------------------------------------------------
+x = job("Send this to Anna.", [[dict(do="click", id=4), dict(do="done", expect=[dict(shows="Sent")], say="Sent.")]] + [[dict(do="done", expect=[dict(shows="Sent")], say="Sent.")]] * 4, [[dict(do="click", id=4)]] * 5)
+check("what may have been sent gets no second look", x.did.count("Send") == 1 and not x.looks, (x.did, x.looks, x.r))
+x = job("Delete this file.", [[dict(do="click", id=5), dict(do="done", expect=[dict(shows="Deleted")], say="Deleted.")]] + [[dict(do="done", expect=[dict(shows="Deleted")], say="Deleted.")]] * 4, [[dict(do="click", id=5)]] * 5)
+check("nor what may have been deleted", x.did.count("Delete") == 1 and not x.looks, (x.did, x.looks, x.r))
+x = job("Delete this file.", [[dict(do="click", id=5)]] + [[dict(do="fail", say="It was not deleted.")]] * 4, [[dict(do="click", id=5)]] * 5, yes=False)
+check("his no is the end", not x.did and not x.looks and len(x.asked) == 1, (x.did, x.looks, x.asked, x.r))
+x = job("Archive these files.", [[dict(do="fail", say="There is no archive button here.")]] * 9, [[dict(do="click", id=5), dict(do="done", say="Done.")]], yes=False)
+check("in the second look a delete is still asked about", "Delete" not in x.did, (x.did, x.asked))
+
+
+
+
+def stopped():
+    w = Shop(dict(label="Archive"), title="Practice", url="https://practice.invalid/app")
+    def plan(prompt):
+        if "Second look." in prompt:
+            p.halted = True
+        return [dict(do="fail", say="There is no archive button here.")]
+    b = Script(plan); p = pilot.TerpPilot(I.Driver(w), b, lambda *_: True)
+    r = p.run("Archive these files.", w, pilot.LOCAL_TURNS, Fake(describe=lambda w: "", current=lambda: w, known=lambda n: w, windows=list, rolling=lambda: False))
+    return r, w
+
+
+r, w = stopped()
+check("stop during the second look ends it", r["status"] == "stopped" and not w.did, r)
+
+print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

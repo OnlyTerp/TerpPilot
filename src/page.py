@@ -1890,6 +1890,8 @@ class Page(Window):
                 line += f" (called {q(r['hint'], 40)})"
             if r["value"] and r["role"] not in ("Hyperlink", "Image", "ListItem"):
                 line += f" = {q(str(r['value']), 300)}"
+                if len(str(r["value"])) > 300:
+                    line += f" ({len(str(r['value']).split())} words in all)"
             if r["selected"] is not None:
                 line += " (on)" if r["selected"] else " (off)" if r["role"] in ("CheckBox", "RadioButton", "Button") else ""
             elif r["role"] == "CheckBox":

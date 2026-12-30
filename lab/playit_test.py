@@ -251,7 +251,7 @@ def finds():
     r = rig(news(), "find me a fire Mira Vale song on YouTube", steps=[dict(do="answer", say="Search for something heavy, there is a lot.")]); check("no title in the answer: his own words", offers(r) and "mira%20vale%20song" in r.did[0].casefold(), (r.did, r.reply))
     r = rig(news(), "Can you find me a fire acid song on YouTube?", steps=[dict(do="ask", say="Did you mean a Mira Vale song or an acid house track?")]); check("it only asked back: his own words are searched for", "acid%20song" in str(r.did).casefold() and r.reply["status"] in ("ask", "fail"), (r.did, r.reply))
     r = rig(news(), "find me a paper lanterns song on YouTube", steps=[dict(do="ask", say="Did you mean a Mira Vale song or a slow one?")]); check("and what came is offered", offers(r) and "Paper Lanterns" in r.reply["say"], (r.did, r.reply))
-    r = rig(news(), "find me a good song on YouTube", steps=[dict(do="ask", say="What kind of music do you like?")]); check("nothing to search for in his words: the question stays", not r.did and r.reply["say"].startswith("What kind"), (r.did, r.reply))
+    r = rig(news(), "find me a good song on YouTube", steps=[dict(do="ask", say="What kind of music do you like?")]); check("nothing to search for in his words: nothing opens, it looks once more", not r.did and r.reply["calls"] == 2, (r.did, r.reply))
     global FOUND
     whole, head = playit.Playit.all, [link("YouTube Home", TUBE), link("Mix", TUBE + "watch?v=mmmmmmmmmmm&list=RDEMabc&start_radio=1"), dict(role="Text", label="Mira Vale \u00b7 Artist")]
     try:                                        # a search for a band: its picture fills the screen, and the songs begin below it

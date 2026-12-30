@@ -677,7 +677,7 @@ TESTS += ["idle_test.py", "field_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
 TESTS.append("plaintalk_test.py")
 TESTS.append("formboxes_test.py")
-TESTS += ["unstick_test.py", "unstick_attack_test.py"]
+TESTS += ["unstick_test.py", "unstick_attack_test.py", "secondlook_test.py", "pagekeep_test.py"]
 TESTS.append("joins_test.py")
 TESTS += ["horizon_test.py turns1", "horizon_test.py turns2", "horizon_test.py others", "queued_typing_test.py", "chess_history_test.py", "chess_consent_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"

@@ -85,6 +85,10 @@ class Ladder:
         return bool(self.asked) or self.warned or (self.at < 0 and any(s.get("do") not in ("scroll", "window") for s in pilot.steps) or
                                     any(d and (truth.ONCE.search(d) or effects.effect(d.partition(" ")[2])) for d in pilot.deeds))
 
+    def follows(self, first):
+        """The one more look at the end, see secondlook.py: what did not go stays known, and the places to look are used up."""
+        self.at, self.failed, self.spent = len(ROUTES), dict(first.failed) if first else {}, set(first.spent) if first else set()
+
     @property
     def active(self):
         return bool(self.note)
