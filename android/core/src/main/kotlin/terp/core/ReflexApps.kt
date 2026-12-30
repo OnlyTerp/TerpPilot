@@ -21,7 +21,7 @@ object ReflexApps {
     private const val MAP_SUFFIX = " +(?:with|using|in|on) +(?:(?:a|the) +map|(?:google +)?maps)"
     private val place = pattern("(?:show(?: me)?|find|locate) (.+?)$MAP_SUFFIX")
     private val walkHome = pattern("(?:(?:get(?: me)?|give me|show(?: me)?) )?walking directions home(?:$MAP_SUFFIX)?")
-    private val route = pattern("(?:(?:get |give me |show me )?(?:(walking|driving|cycling|transit) )?directions|navigate|drive|walk|bike|cycle) to (.+?)(?:$MAP_SUFFIX)?")
+    private val route = pattern("(?:(?:get(?: me)? |give me |show me )?(?:(walking|driving|cycling|transit) )?directions|navigate(?: me)?|drive|walk|bike|cycle) to (.+?)(?:$MAP_SUFFIX)?")
     // "Cycle to" can mean switching controls. Keep quoted names and explicit Maps requests literal.
     private val cycleControl = pattern(
         """(?:.+ )?(?:settings?|timers?|alarms?|alarm ?clocks?|stop ?watch|modes?|themes?|tabs?|apps?|brightness|volume|""" +
@@ -95,7 +95,8 @@ object ReflexApps {
             val (mode, raw) = it.destructured
             val name = destination(raw) ?: return null
             if (name == raw) {
-                if (mapText.equals("cycle to $raw", ignoreCase = true) &&
+                if ((mapText.equals("cycle to $raw", ignoreCase = true) ||
+                        mapText.equals("navigate me to $raw", ignoreCase = true)) &&
                     (cycleControl.matches(raw) || ReflexTimes.timeOrDuration(raw.lowercase()))) return null
                 if (routeLimit.containsMatchIn(raw) || takingTransit.containsMatchIn(raw)) return null
                 // Keep explicit map searches for destinations like "the museum in Paris".
