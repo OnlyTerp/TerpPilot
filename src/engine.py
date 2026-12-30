@@ -373,15 +373,16 @@ class Engine:
     STEPS = """The Godot editor is in front. These steps work inside it, exactly and in the background. Never click, type or press keys there for what they can do:
 {"do":"engine","act":"run"}  the game; "current":true this scene only; "scene":"pause menu"; "again":true.  "act":"stop"
 {"do":"engine","act":"error"}  why it stopped, or its errors; "go":true opens that line. Then look
-{"do":"engine","act":"open","name":"player script","line":20}  a scene, script or file; "act":"find" shows where it is; "act":"uses" says what uses it
-{"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class or one of his scenes; "shape":"circle" for a collision shape; "text" for a label
+{"do":"engine","act":"open","name":"player script","line":20}  files only, NOT nodes. Opening a scene switches away from the current one. "act":"read" reads a named .gd or .tscn without switching. "act":"find" locates a file; "act":"uses" lists references
+{"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class; "shape":"circle" for a collision shape; "text" for a label
+{"do":"engine","act":"add","kind":"Lantern","scene":true,"to":"World","name":"Light"}  instantiate Lantern.tscn without opening it. Then set position on Light and other properties by child path, e.g. {"do":"engine","act":"set","on":"Light/Audio","of":"stream","to":"click.wav"}
 {"do":"engine","act":"rename","of":"Enemy","to":"Boss"}  "act":"copy", "remove" (it asks him itself), "select"
 {"do":"engine","act":"script","name":"coin","to":"Door"}  attaches one; "new":true makes it
 {"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
 {"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map: adds a key; "only":true takes the others off, "off":[{"key":"Space"}] this one; without keys: which key it is.  "mouse":1, "pad":0
-{"do":"engine","act":"layers","of":"Player"}  what it collides with and why not ("why":"Enemy"); "hits":"enemies" lets it, with "off":true no longer; "on":"layer 3" puts it there
+{"do":"engine","act":"layers","of":"Player","why":"Platform"}  diagnose both named bodies. Use "hits" instead of "why" to add the target to the mask without losing other contacts; "off":true removes it. "on":"layer 3" changes membership. Disabled shape? Set "disabled" to false on the shape path, not the body.
 {"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"}  {"do":"engine","act":"save"}
-"on", "of" and "to" take a node's name, or "it" for the selected one. Small edits to the open script are handled directly, not by changing a node. Each step is read back in Godot itself: after the last one end with done and no expect."""
+Use node paths as shown, or "it" for the selected one. Get and set use "on" for the node, "of" for its property. A script is not a node property edit. Edits are unsaved. For a playtest, run after edits, check error and look at the game. Launch alone does not prove behavior. Only end with done after all requested steps are verified."""
 
     FREE = """Godot is in front, without my helper. Use {"do":"engine","act":"open","name":"player script"} for project scripts and scenes. find looks across the project, read reads a named script or scene, uses lists references, error checks the game log, run and stop control the game. For anything else use the editor directly and verify the result. Never install an add-on or restart Godot yourself."""
 
@@ -562,7 +563,18 @@ class Engine:
         if e.ready():
             try:
                 look = e.ask("look", 1.5)
-                nodes = [f"{n['path']} ({n['kind']})" for n in look["nodes"][:60]]
+                nodes = []
+                for n in look["nodes"][:60]:
+                    details = n["kind"]
+                    if n["path"] == ".":
+                        details += ", root " + look["root"]
+                    if n.get("script"):
+                        details += ", " + n["script"]
+                    if "layer" in n:
+                        details += f", layer bits {int(n['layer'])}, mask bits {int(n['mask'])}"
+                    if "shape" in n:
+                        details += ", " + (n["shape"] or "empty shape") + (", disabled" if n["off"] else "")
+                    nodes.append(f"{n['path']} ({details})")
                 out.append(f"Project {json.dumps(look['project'])}, open scene {look['scene'] or 'not saved yet'}. Selected: {', '.join(look['chosen']) or 'nothing'}. Nodes: {'; '.join(nodes)}" + (f" and {len(look['nodes']) - 60} more" if len(look["nodes"]) > 60 else "") + f". Actions: {', '.join(look['actions'])}. Running: {look['playing'] or 'nothing'}")
             except Trouble:
                 return self.FREE
@@ -1025,6 +1037,20 @@ class Engine:
                 if len(matches) != 1 or len(paths) >= MOST:
                     raise Trouble(f"I need one material named {to}")
                 return "res://" + matches[0]
+            if p["name"] == "stream" and "AudioStream" in p["about"]:
+                paths = files(e.folder)
+                audio = (path for path in paths if path.casefold().endswith(SORTS["sound"] + (".tres", ".res")))
+                name = str(to).removeprefix("res://")
+                if "/" in str(to):
+                    matches = [path for path in audio if path == name]
+                elif Path(name).suffix:
+                    matches = [path for path in audio if Path(path).name.casefold() == name.casefold()]
+                else:
+                    spoken = re.sub(r" (?:sound|sfx|music|track)$", "", say.named(name))
+                    matches = [path for path in audio if flat(Path(path).stem) == spoken]
+                if len(matches) != 1 or len(paths) >= MOST:
+                    raise pc.Unmatched(f"I need one sound named {to} in this project")
+                return "res://" + matches[0]
             hits = find(str(to), files(e.folder))
             if not hits:
                 raise Trouble(f"there is no file {to} in this project")
@@ -1326,7 +1352,7 @@ class Engine:
             return f"Made {name}.gd in {folder or 'the project folder'} and put it on {self.title(n, look)}. It is open." + (f" It took the place of {Path(n['script']).name}." if n.get("script") else "")
         hits = find(s["name"] + " script", every)
         if not hits:
-            raise Trouble(f"there is no script called {s['name']}")
+            raise pc.Unmatched(f"there is no script called {s['name']}")
         path = "res://" + hits[0][1]
         d = e.ask("script", node=n["path"], path=path)
         self.keep(e, d, f"the script on {self.title(n, look)}")
@@ -1859,7 +1885,16 @@ class Engine:
         inside = [x for x in look["nodes"] if "shape" in x and (x["path"].rpartition("/")[0] or ".") == n["path"]]
         if not inside and n.get("scene") or n["kind"].startswith(("TileMap", "GridMap", "CSG")):
             return ""
-        return "has no collision shape" if not inside and not any("CollisionPolygon" in x["kind"] and x["path"].startswith("" if n["path"] == "." else n["path"]) for x in look["nodes"]) else "has a collision shape that is still empty" if inside and all(not x["shape"] for x in inside) else "has its collision shape disabled" if inside and all(x["off"] for x in inside) else ""
+        if any(x["kind"].startswith("CollisionPolygon") and (x["path"].rpartition("/")[0] or ".") == n["path"] for x in look["nodes"]):
+            return ""
+        if not inside:
+            return "has no collision shape"
+        shapes = [x for x in inside if x["shape"]]
+        if not shapes:
+            return "has a collision shape that is still empty"
+        if all(x["off"] for x in shapes):
+            return "has its collision shape disabled: " + shapes[0]["path"] if len(shapes) == 1 else "has all its collision shapes disabled"
+        return ""
 
     def do_layers(self, e, s):
         e = self.helped(e)
@@ -1880,7 +1915,7 @@ class Engine:
             if mask:
                 other = nodes[0] if nodes else None
                 if bad := self.shapeless(n, look):
-                    return f"{title} {bad}, so nothing can stop it. Say add a collision shape to it."
+                    return f"{title} {bad}, so nothing can stop it." + (" Say add a collision shape to it." if bad == "has no collision shape" else "")
                 if other and (bad := self.shapeless(other, look)):
                     return f"{self.title(other, look)} {bad}, so there is nothing to bump into."
                 if not mask & int(n["mask"]):
@@ -1891,7 +1926,16 @@ class Engine:
                 return f"The layers fit: {title} looks for {listed(self.layer_names(mask & int(n['mask']), names))}, and both have a shape. So it is not the layers. Look at the sizes of the shapes, and whether the script moves it with move_and_slide instead of changing its position."
         me = listed(self.layer_names(n["layer"], names)) if self.bits(n["layer"]) else "no layer"
         out = f"{title} is on {me}. Its mask is what it looks for: {listed(self.layer_names(n['mask'], names)) if self.bits(n['mask']) else 'nothing'}. "
-        out += f"So in this scene it {verb} {listed([self.title(x, look) for x in meets][:6])}." if meets else f"So in this scene it {verb} nothing."
+        active, blocked = [], []
+        for other in meets[:6]:
+            if bad := self.shapeless(other, look):
+                blocked.append(f"{self.title(other, look)} {bad}.")
+            else:
+                active.append(self.title(other, look))
+        if active or not meets:
+            out += f"So in this scene it {verb} {listed(active)}."
+        if blocked:
+            out += " The mask matches, but " + " ".join(blocked)
         back = [x for x in others if int(x["mask"]) & int(n["layer"]) and x not in meets]
         if back:
             out += f" {listed([self.title(x, look) for x in back][:4])} {'look' if len(back) > 1 else 'looks'} for it."
