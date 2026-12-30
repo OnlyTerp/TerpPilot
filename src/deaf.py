@@ -540,6 +540,14 @@ def unsent(r):
     return not r["ok"] and d.get("effect", "refused") == "refused" and ("Background delivery is not available" in r["text"] or d.get("code") == "background_unavailable")
 
 
+def quiet_call(me, window, tool, args):
+    """The driver. LibreOffice brings itself to the front at a press, so there his window gets the keyboard back."""
+    if not native.kind(window.at["window_id"]).startswith("SAL"):
+        return me.hands.call(tool, **args)
+    import libre
+    return libre.quietly(window.at["window_id"], libre.bringer(window), lambda: me.hands.call(tool, **args))
+
+
 def deliver(me, window, tool, args):
     """What the driver does with a normal window, and with a deaf one what reaches it."""
     hwnd, what = window.at["window_id"], "mouse" if tool in ("click", "fill") else "keys"
@@ -555,7 +563,7 @@ def deliver(me, window, tool, args):
     if how:
         return outcome(me.knob(watched, hwnd, what, how, lambda: send(tool, args, me.check)))
     me.check()
-    r = me.hands.call(tool, **args)
+    r = quiet_call(me, window, tool, args)
     if unsent(r) and not terminal.WINDOW.match(native.kind(hwnd)):         # nothing was sent: this window only takes that while it is in front, as its menus do
         gaming.keys_free()
         return front(me, window, tool, args)

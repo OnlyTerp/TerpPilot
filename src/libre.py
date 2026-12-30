@@ -178,14 +178,49 @@ def closed(hwnd):
         raise ValueError("a dialog of this program is open and has to be answered first")
 
 
-def give(hwnd, command, bring, check=lambda: None, wait=6):
-    """A dialog that comes up takes the keyboard from the window he is typing in. That one gets it back, with what he typed meanwhile. bring: puts a window in front."""
+def quietly(hwnd, bring, do):
+    """Its dialogs, and a press in one of them, take the keyboard from the window he is typing in. That one gets it back, with what he typed meanwhile. bring: puts a window in front."""
+    if deaf.owner(u.GetForegroundWindow() or 0) == deaf.owner(hwnd):
+        return do()                             # he is in there himself
+    before = set(knobs.tops(deaf.owner(hwnd)))
     with physical.Kept(hwnd), native.keep_focus(hwnd, bring) as focus:
-        saw = hand_over(hwnd, command, check, wait)
-        end = time.perf_counter() + .9
-        while saw == "opened" and focus.before != hwnd and u.GetForegroundWindow() == focus.before and time.perf_counter() < end:
-            time.sleep(.02)                     # a dialog puts itself in front when it is drawn, which can be a moment after it is there
-    return saw
+        got = do()
+        end = time.perf_counter() + .25
+        while u.GetForegroundWindow() == focus.before and time.perf_counter() < end:
+            if set(knobs.tops(deaf.owner(hwnd))) - before:
+                end, before = time.perf_counter() + .9, set(knobs.tops(deaf.owner(hwnd)))           # a dialog puts itself in front when it is drawn, which can be a moment after it is there
+            time.sleep(.02)
+    return got
+
+
+def give(hwnd, command, bring, check=lambda: None, wait=6):
+    return quietly(hwnd, bring, lambda: hand_over(hwnd, command, check, wait))
+
+
+def put(window, row, text):
+    """Into a box that takes no value from outside, as those of its dialogs: the cursor into it, all of it marked, and typed. Then it is read again."""
+    import chords
+    hwnd, call = window.at["window_id"], window.hands.call
+
+    def go():
+        r = call("click", **window.at, element_token=f"{window.snapshot}:{row['element_index']}")
+        if not r["ok"]:
+            raise ValueError(r["text"][:240])
+        time.sleep(.08)
+        chords.strike(hwnd, frozenset({"ctrl"}), 65)
+        r = call("type_text", **window.at, text=text)
+        if not r["ok"]:
+            raise ValueError(r["text"][:240])
+        chords.settled(hwnd)
+    quietly(hwnd, bringer(window), go)
+    end = time.perf_counter() + .8
+    while True:
+        now = next((r for i, r in window.read().rows.items() if (r["role"], r.get("label"), i) == (row["role"], row.get("label"), row["element_index"])), None)
+        if now and str(now.get("value") or "").strip() == str(text).strip():
+            return True
+        if time.perf_counter() > end:
+            raise ValueError(f"the box shows {(now or {}).get('value')!r} now. Look at it before you go on")
+        time.sleep(.1)
 
 
 def hand_over(hwnd, command, check, wait):
@@ -272,7 +307,8 @@ def menu(window, path, check=lambda: None):
                 inner.setdefault(way[len(path)], []).append(way[-1])
         window.inner = inner
         return names
-    window.unseen = not give(hwnd, command, bringer(window), check)
+    window.unseen = not (saw := give(hwnd, command, bringer(window), check))
+    window.took = bool(saw)
     return []
 
 

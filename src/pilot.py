@@ -2245,6 +2245,8 @@ class TerpPilot:
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) or {}
             if what := self.sensitive(dict(role="Button", label=read_as(seen) or str(step["target"]), id=step.get("id")), window):
                 return what
+        if do == "menu" and step["path"] and not isinstance(step["path"], str) and step.get("id") is None and knobs.flat(step["path"][0]) == "format" and native.kind(window.at["window_id"]) == "SALFRAME":
+            return self.risk(dict(step, path=step["path"][1:]), window) if step["path"][1:] else None        # the menu for bold and italic, not a disk
         if do == "menu" and step["path"]:
             path = step["path"]
             label = path if isinstance(path, str) else str(path[-1])
@@ -3744,13 +3746,16 @@ class TerpPilot:
             else:
                 confirm_window(changed=pressed is None)     # a dialog can arrive during the button label read
                 self.check()
-                r = self.hands.call("click", **window.at, element_token=f"{window.snapshot}:{step['id']}")
+                r = deaf.quiet_call(self, window, "click", dict(window.at, element_token=f"{window.snapshot}:{step['id']}"))
         elif do == "set":
             had = str(row.get("value") or "") if step.get("add") else ""
             text = horizon.append_text(had, str(step["value"]))
             r = self.knob(knobs.put, window, row, text)
             if r["ok"] and not r["back"]:
                 r = self.put(step, window, text)
+                if not r["ok"] and "set_value_unavailable" in r["text"] and native.kind(window.at["window_id"]).startswith("SAL") and not row.get("is_password"):
+                    import libre
+                    r = dict(self.knob(libre.put, window, row, text), back=None)
         elif do == "menu" and (window.blind or window.canvas) and deaf.way(window.at["window_id"], "mouse") == "front":
             import popup
             r = self.knob(popup.choose, self, window, step["path"], step.get("id"), step.get("drops"))
@@ -3758,6 +3763,9 @@ class TerpPilot:
                 self.led, self.offers = True, r["back"]
                 self.told.append("In that menu: " + ", ".join(p[-1] for p in r["back"]))
         elif do == "menu" and (r := self.knob(knobs.menu, window, step["path"], window.rows.get(step.get("id")), self.check)) and (not r["ok"] or r["back"] is not None):
+            if getattr(window, "took", False):
+                window.took = False
+                self.told.append(f"LibreOffice took {' > '.join(map(str, step['path']))}, and its window looks different since")
             if getattr(window, "unseen", False):
                 window.unseen = False
                 self.told.append(f"{' > '.join(map(str, step['path']))} was given to it, but nothing that can be seen changed. It may not be possible right now, or show no difference. Look before you say that it is done")
