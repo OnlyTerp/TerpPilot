@@ -190,6 +190,42 @@ class Looks(ledger_test.Lab):
         r = self.swapped("Put Brandt on Tuesday and make the headings bold, but don't save it yet", [["Fill", dict(do="look")], ["done"]] + [["done"]] * 4, [[so("Brandt on Tuesday", "yes", "row 4: Tuesday 1, Brandt"), so("headings bold", "yes", "row 4: Tuesday 1, Brandt")]])
         self.assertEqual((r["status"], self.rounds()), ("done", 0), r)
 
+    # ---- what goes on by itself ----
+    HANDS = "I've passed it to your coding agent, I'll tell you when the level is running."
+
+    def ends(self, say, goal="Run the level", rows=(), **more):
+        start = self.start
+        def begin(window, plan):
+            self.p = start(window, plan)
+            self.p.host.addons["jobs"] = Fake(rows=lambda: list(rows), quick=lambda *a: None, DO=set())
+            return self.p
+        with ledger_test.patch.object(self, "start", begin):
+            return self.job(goal, [[dict(do="answer", say=say)]] * 9, [[so("the level running", "unseen")]] * 3, **more)
+
+    def test_a_promise_needs_something_that_lives(self):
+        """No agent is there, and he hears that one has it and that he is told when it runs."""
+        for say in (self.HANDS, "Your agent is working on it. You'll hear from me as soon as it is done.", "It is running in the background now."):
+            r = self.ends(say)
+            self.assertEqual(r["status"], "fail", r)
+            self.assertNotRegex(r["say"], "(?i)passed it|when the level|agent is working|in the background")
+            self.assertIn("Nothing is running for that", r["say"])
+
+    def test_a_promise_that_somebody_keeps(self):
+        r = self.ends(self.HANDS, rows=[dict(id=1, state="working", text="Hopper")])
+        self.assertEqual((r["status"], r["say"]), ("answer", self.HANDS))
+
+    def test_ordinary_answers_are_no_promises(self):
+        for goal, say in (("Who has the file?", "It was sent to the agent on Monday."), ("What is this?", "I can tell you more when you open it."), ("When is it over?", "The film ends at 9."), ("Open it", "Tell me when you want to go on."),
+                          ("What does it do?", "It lets you know when a file changes.")):
+            r = self.ends(say, goal)
+            self.assertEqual((r["status"], r["say"]), ("answer", say))
+
+    def test_a_job_that_was_only_promised_is_done(self):
+        """In a job of several parts the planner is sent on to do it itself."""
+        r = self.ends(self.HANDS, "Rename notes to minutes, make a list called totals and tell me when it is there")
+        self.assertTrue(any("no agent has it" in x for x in self.told), self.told[-1][:300])
+        self.assertNotEqual(r["status"], "done")
+
     def test_nobody_answers(self):
         """No answer to the question is no proof."""
         r = self.job(JOB, [self.ALL, ["done"]], [""])

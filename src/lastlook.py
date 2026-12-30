@@ -416,6 +416,41 @@ def lines_new(was, now):
     return [x for x in now if x not in had], [x for x in was if x not in has]
 
 
+# ---- what goes on after the end ---------------------------------------------------
+LATER = re.compile(r"(?i)\b(?:I(?:['\u2019]ll| will| am going to|['\u2019]m going to)|you(?:['\u2019]ll| will))\s+(?:then |also )?(?:tell|let|notify|ping|update|inform|message|hear|report|keep|be told|be notified)\b[^.!?]*\b(?:when|once|as soon as|the moment|after|posted|until)\b(?! you\b)")
+HANDED = re.compile(r"(?i)\b(?:I(?:['\u2019]ve| have)?|it(?:['\u2019]s| is| has been| was)|(?:this|that)(?:['\u2019]s| is| has been| was))\s+(?:now |already |just )?(?:passed|handed|given|gave|sent|forwarded|delegated|assigned)\b[^.!?]*?\bto (?:your|the|my|an?) (?:[\w-]+ ){0,2}(?:agents?|worker|developer|coder)\b|"
+                    r"\b(?:an?|the|your|my) (?:[\w-]+ ){0,2}(?:agent|worker) (?:is|['\u2019]s) (?:now |already |still )?(?:working|building|doing|on it|at it|busy|taking care)\b|\b(?:running|working on (?:it|that|this)) in the background\b")
+GOING = {"timer", "habit", "pin", "react", "loop", "build", "backup", "gamefeed", "listen", "follow", "captions", "hub", "program", "media", "tool", "engine", "meter"}         # these parts tell him themselves when it is so far
+ASKED = re.compile(r"(?i)^\W*(?:did|have|has|is|are|was|were|who|what|when|where|why|how|which|do|does)\b")
+
+
+def empty_promise(pilot, say):
+    """The sentences that say that something was handed on, goes on or will be told later, although nothing lives that could do that. What a part of this program said itself is true."""
+    lines = [x for x in re.split(r"(?<=[.!?])\s+", str(say or "")) if LATER.search(x) or HANDED.search(x) and not ASKED.match(pilot.goal or "")]
+    if not lines or not getattr(pilot.host, "addons", None):
+        return []
+    own = [str(x) for x in (pilot.report, *pilot.told, *(getattr(pilot, "came", None) or ()))]
+    if any(LATER.search(x) or HANDED.search(x) for x in own) or any(s.get("do") in GOING for s in pilot.steps):
+        return []
+    rows = door.ask(pilot.host, "jobs", "rows", wait=2, other=(), broke=None)
+    if rows is None or any(isinstance(r, dict) and r.get("state") in ("queued", "working", "yours") for r in rows):
+        return []                               # something is at work, or nobody can tell
+    return lines
+
+
+def truthful(pilot, done):
+    """The end that he hears, without a promise that nobody can keep."""
+    if not done or pilot.guest or done.get("status") not in STATES or "turn" in done or "on_return" in done or not (lines := empty_promise(pilot, done.get("say"))):
+        return done
+    say = str(done["say"])
+    for x in lines:
+        say = say.replace(x, "")
+    pilot.emit("repair", code="last_look", why=f"nothing is running for this: {lines!r}"[:300])
+    done = dict(done, status="unproven" if say.strip() and done["steps"] else "fail", say=" ".join([*say.split(), tongue.say("Nothing is running for that, and nobody else is working on it.")]))
+    done.pop("proof", None)
+    return done
+
+
 # ---- one job --------------------------------------------------------------------
 class Wish:
     """What he wants of one job, how it looked before, and what became of it."""
@@ -570,11 +605,13 @@ class Wish:
                 out.append((at, was, now if now is not None and at == now.at["window_id"] else desk.known(at) if desk else None))
         return out
 
-    def owed(self, pilot):
+    def owed(self, pilot, say=""):
         """What code alone sees missing: a file that he named and that is not there, and a change that stands only in the open program and in no file. [(what, False, what is left to do)]"""
         out, open_, text = [], [], self.said()
+        if lines := empty_promise(pilot, say):
+            out.append((tongue.say("what was to go on by itself"), False, f"you said {json.dumps(' '.join(lines)[:200], ensure_ascii=False)}, but nothing is running and no agent has it. Do it yourself now, step by step"))
         if any(p.kind == "not" and re.search(r"(?i)\bsav", p.text) and not p.later for p in self.points):
-            return []
+            return out
         for at, _, window in self.windows(pilot):
             if window is not None and at in self.programs and (got := filed(pilot, window)) and got[1] and lines_new(self.programs.get(at) or [], program(pilot, window)) != ([], []):
                 open_.append((got[0], str(window.title)[:80]))
@@ -683,7 +720,7 @@ def begin(pilot, goal, quick, desktop):
 
 
 def wanted(pilot, wish, done, quick):
-    return bool(wish and done and not quick and not pilot.guest and not pilot.halted and not pilot.gone() and done.get("status") in STATES and (done.get("steps") or wish.jobs or refused(pilot, done)) and "turn" not in done and "on_return" not in done
+    return bool(wish and done and not quick and not pilot.guest and not pilot.halted and not pilot.gone() and done.get("status") in STATES and (done.get("steps") or wish.jobs or refused(pilot, done) or wish.several and empty_promise(pilot, done.get("say"))) and "turn" not in done and "on_return" not in done
                 and wish.several and getattr(pilot.host, "minds", None) and not pilot.ledger.shut())
 
 
@@ -758,11 +795,11 @@ def finish(pilot, wish, done, go_on):
         wish.heard(pilot.goal)
     back, question = wish.keep(pilot), wish.careful or done["status"] in ("unproven", "unverified", "fail") or len(done["steps"]) > 4
     broken = [p for p in wish.keeps if p.state is False]
-    if not question and not broken and not back and not wish.owed(pilot):
+    if not question and not broken and not back and not wish.owed(pilot, done.get("say")):
         return done
     pilot.emit("note", text=tongue.say("Checking all of it"))
     for turn in range(ROUNDS + 1):
-        owed = wish.owed(pilot)                 # a file that is not there is seen without a question, and made before one is asked
+        owed = wish.owed(pilot, done.get("say"))                 # a file that is not there is seen without a question, and made before one is asked
         while owed and wish.rounds < ROUNDS and not turn:
             wish.rounds, had = wish.rounds + 1, len(pilot.steps)
             last = go_on(Round(pilot, open_(owed, ())))
@@ -773,7 +810,7 @@ def finish(pilot, wish, done, go_on):
                 wish.heard(pilot.goal)
                 back += wish.keep(pilot)
                 broken = [p for p in wish.keeps if p.state is False]
-            owed = wish.owed(pilot)
+            owed = wish.owed(pilot, done.get("say"))
             if len(pilot.steps) == had:
                 break
         state, changes = wish.there(pilot)
