@@ -20,6 +20,7 @@ def figures(table):
     owing = balance is not None or amount is not None and any(table.col(k, True) is not None for k in ("paid", "status"))
     sections = [("Overview", f"{count:,} rows in {office.called(table.box)}. Fields: {', '.join(map(str, table.head))}.")]
     if amount is not None:
+        table.one_currency()
         total = sum(table.number(y, row, amount) for y, row in table.rows())
         sections.append((str(table.head[amount]), f"Total: {money(total)}. Average per row: {money(total / count)}."))
     if (when is not None or due is not None) and (amount is not None or balance is not None):

@@ -32,7 +32,7 @@ class Desktop:
 
 desk, X, FILM = Desktop(), Page(), Page("https://www.youtube.com/watch?v=abcdefghijk", "Rainy piano - YouTube")
 S = system.System.__new__(system.System); S.kept, S.found = dict(done=[], layouts={}), []; S.host = Fake(); S.match = lambda *a, **k: None
-M = meetings.Meetings.__new__(meetings.Meetings); M.where, M.kept = None, []
+M = meetings.Meetings.__new__(meetings.Meetings); M.host, M.where, M.kept = Fake(addons={}, asked="", desktop=Fake(allowed=lambda p: True, current=lambda: None)), None, []; M.busy = lambda: None
 
 
 def asked(text, page=X):

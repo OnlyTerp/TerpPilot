@@ -58,6 +58,25 @@ class SearchScope(unittest.TestCase):
                 self.assertFalse(self.job.steps)
         self.assertEqual(len(self.brain.prompts), 6)
 
+    def held_back(self, goal, step):
+        """Was the step kept from running because he asked for something of his own? It need not work in this made-up window."""
+        self.plan[:] = [[step]]
+        return "Which local folder" in self.job.run(goal, self.page, 3, self.desk, talk=[])["say"]
+
+    def test_what_he_looks_up_here_can_be_written_where_he_says(self):
+        self.desk.view = lambda *a, **k: self.page
+        fill = {"do": "fill", "from": "a", "to": "b", "cols": {"Total": "Amount"}}
+        for goal in ("Look up the totals of these orders on this page and add them in the spreadsheet", "Find the open bugs on this page, then put them into my list"):
+            for step in (fill, dict(do="window", id=2), dict(do="scroll", to="down")):
+                self.assertFalse(self.held_back(goal, step), (goal, step))
+            for step in (GO, dict(do="think", needs="web"), dict(do="sitesearch", text="Orchid"), dict(do="type", text="Orchid"),
+                         dict(do="set", id=1, value="Orchid"), dict(do="key", keys="enter")):
+                self.assertTrue(self.held_back(goal, step), (goal, step))
+        self.assertEqual(self.out + self.page.did, [])
+        for goal in (PRIVATE, "Find my notes about cut and paste"):     # he asked for nothing to be written
+            self.assertTrue(self.held_back(goal, fill), goal)
+        self.assertFalse(self.held_back(PRIVATE, dict(do="scroll", to="down")))
+
     def test_translated_search_keeps_its_local_source(self):
         tongue = pilot.tongue
         self.addCleanup(tongue.use, tongue.pick)

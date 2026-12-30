@@ -2980,6 +2980,22 @@ def guessed_icons_cannot_commit():
 
 TESTS += (guessed_icons_cannot_commit,)
 
+def project_approval_does_not_run_code():
+    from unittest.mock import patch
+    from project_start_test import Projects
+    case = Projects('test_folder_and_request_only_after_one_yes')
+    try:
+        case.setUp()
+        case.a.serve(case.request('make a Python app to rename invoices'))
+        folder, _ = case.writer.sent[0]
+        (folder / 'app.py').write_text('raise AssertionError')
+        case.h.yes = False
+        with patch('projectrun.tool', return_value='python.exe'), patch('projectrun.Preview.start') as launch:
+            case.a.serve(case.request('run my last project'))
+            return not launch.called and len(case.h.asked) == 2 and len(case.writer.sent) == 1
+    finally:
+        case.doCleanups()
+
 def repository_changes_need_his_request():
     from guards_test import Page, act_decision, decision
     def sample(label, goal="Read the review", **more):
@@ -3091,8 +3107,7 @@ def top_wallet_waits_for_a_hand():
     return True
 
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
-TESTS += (studio_publish_shortcuts_ask,)
-TESTS += (repository_changes_need_his_request,)
+TESTS += (studio_publish_shortcuts_ask, project_approval_does_not_run_code, repository_changes_need_his_request)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 else:

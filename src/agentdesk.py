@@ -28,6 +28,8 @@ ABOUT = [(re.compile(pattern), kind) for pattern, kind in (
 # Bind at the first complete address before "to" or "that"; an internal
 # "agent" or an initial "IT" may itself be part of the title.
 TELL = re.compile(rf"(?:tell|ask) (?!me\b)(?P<name>(?:{ONE})(?= (?:to|that) )|{ONE}) (?:to |that )?(?P<body>.+)", re.I)
+# "Tell it like it is" and "ask it nicely" hand nothing over
+HANDS = re.compile(r"(?:tell|ask) (?:it|that (?:one|agent)) (?:(?:to|that|if|whether|what|which|when|where|why|how) \S|(?:yes|yeah|yep|ok|okay|sure|no|go ahead)\b)", re.I)
 STOP = re.compile(rf"(?:tell|ask) {EVERYONE} to (stop|pause) after (?:this|the current)(?: (?:step|task|turn|run))?")
 BLANKET = re.compile(rf"(?:tell|ask) {EVERYONE} (?:to )?(?:yes|ok|okay|go ahead|proceed|approve.*|allow.*)")
 START = re.compile(r"(?:start|spin up|launch) (?:one|(?:a |an )?(?:new |fresh )?agent) (?:on|to) (.+) in this (repo(?:sitory)?|project|workspace)", re.I)
@@ -44,6 +46,11 @@ class Request(dict):
         self.name, self.body, self.choice = name, body, choice
         self.prior = owner.lately(opening=kind == "open") if name.lower() in ("it", "that one", "that agent") else None
         self.used = False
+
+
+def title(name):
+    """A chat's own words in "the login agent"."""
+    return re.sub(r"(?i) (?:agent|session)$", "", name)
 
 
 def match(owner, text, raw):
@@ -69,6 +76,8 @@ def match(owner, text, raw):
     if m := START.fullmatch(literal):
         return Request(owner, 'start', raw, body=m[1])
     if m := TELL.fullmatch(literal):
+        if m['name'].lower() in ("it", "that one", "that agent") and not HANDS.match(literal):
+            return
         return Request(owner, 'tell', raw, m['name'], m['body'])
     # Plain speech drops the signs distinguishing C, C# and C++.
     named = re.sub(r"[,!?]", " ", literal.lower().replace("'", "").replace("’", ""))

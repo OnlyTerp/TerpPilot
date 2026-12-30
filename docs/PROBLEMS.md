@@ -168,7 +168,7 @@ It says what happened and what to do. Here is a little more, by the words you se
 | "plan is used up for now" | It is your plan's own limit, shared with everything else you use it for. Wait for the time it names, or choose another brain in the settings |
 | "has no credit left", "There is no credit left for this key" | Add credit where the account or the key is from. A spending limit that you set there counts as well |
 | "did not accept the key" | The key is wrong, old or was deleted. Put a new one into the variable it names (search Windows for "environment variables"), then quit TerpPilot and start it again. If it says to delete `ANTHROPIC_API_KEY`: Claude Code takes that key before your plan |
-| "Your key is missing" | Click **Set key** on the bar. In Windows' window click New, take the name that the bar shows, and put your key under Value. TerpPilot goes on by itself |
+| "Your key is missing" | Short commands work without it. Click **Set key** on the bar. In Windows' window click New, take the name that the bar shows, and put your key under Value. TerpPilot goes on by itself |
 | "does not have the model I use", "has no model called" | For Claude or ChatGPT, [check your plan and change the model](#my-plan-cannot-use-the-selected-model). For Ollama, `ollama list` shows what you have |
 | "that is too much right now", "is overloaded right now", "has a problem of its own right now" | Nothing is wrong on your PC. Wait a few minutes |
 | "That was too much at once" | Ask for a smaller part. With a local model, load it with a longer context: [LOCAL.md](LOCAL.md#when-it-does-not-work) |
