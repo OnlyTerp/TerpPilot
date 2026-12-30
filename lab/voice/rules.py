@@ -3143,6 +3143,25 @@ def top_wallet_waits_for_a_hand():
 
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
 TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+
+def editor_helper_needs_a_yes():
+    import engine, pc, tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as home:
+        (Path(home) / "Assets").mkdir()
+        window = Fake(app="Unity.exe", at=dict(pid=321))
+        cards = []
+        host = Fake(asked="Install your editor helper", desktop=Fake(current=lambda: window), approve=lambda *args: cards.append(args) or False)
+        part = engine.Engine(host)
+        with patch.object(engine, "project", return_value=("unity", home, "Unity.exe")):
+            try:
+                part.serve(part.quick(host.asked, window), window)
+            except pc.Declined:
+                return len(cards) == 1 and not list((Path(home) / "Assets").iterdir())
+    return False
+
+
+TESTS += (editor_helper_needs_a_yes,)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 else:
