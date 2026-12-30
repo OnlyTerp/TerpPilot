@@ -2,11 +2,13 @@
 Read the actual selection before typing, and the entire result afterwards.
 """
 import hashlib
+import json
 import os
 import re
 import subprocess
 
 import borrow
+import codepatch
 import codevalue
 from letgo import clock as time
 import pc
@@ -168,16 +170,97 @@ class Editor:
             raise pc.Trouble('The number under the cursor changed. I did not type.')
         # Verify the position too. Two numbers can have the same old value.
         label = f'Ln {line:,}, Col {page.units(prefix) + end-start + 1:,} ({end-start} selected)'
+        position = self.uia.CreatePropertyCondition(page.NAME, label)
+        def selected():
+            return self.root.FindFirst(4, position)
         def still_selected():
             self.guard()
-            if not self.root.FindFirst(4, self.uia.CreatePropertyCondition(page.NAME, label)):
+            if not selected():
                 raise pc.Trouble('I could not verify the selected line and column. I did not type.')
             if self.clip.text() != value:
                 raise pc.Trouble('The clipboard changed. I did not paste.')
+        self.await_selection(selected)
         self.clip.put(value)
         self.key('ctrl+v', still_selected)
         time.sleep(.08)
         return self.buffer() == text[:start] + value + text[end:]
+
+    def await_selection(self, selected):
+        # Copy can finish before Electron exposes the new range or line and
+        # column. Wait before putting anything on the clipboard for Paste.
+        until = time.monotonic() + .6
+        while not selected():
+            self.guard()
+            if time.monotonic() >= until:
+                raise pc.Trouble('I could not verify the selection in VS Code. I did not type.')
+            time.sleep(.02)
+
+    def change(self):
+        """A single reversible paste, never a save or a project handoff."""
+        import page
+        import playtest
+        me, window = self.me, self.window
+        r = window.cursor()
+        if (not self.path or playtest.SECRET.search(self.path) or not r or not window.monaco(r)
+                or not window.url.startswith('vscode-file://vscode-app/')
+                or not (r['label'] + ',').startswith(os.path.basename(self.path) + ',')):
+            return 'fail', 'I need the cursor in an open VS Code file to edit it.', 0
+        self.guard()
+        me.host.private()
+        pattern = r['el'].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern)
+        mark = window.marked(r)
+        with borrow.Clip(window) as self.clip:
+            text = self.buffer()
+        if not text.strip() or len(text) > 48000 or playtest.clean(text) != text or playtest.clean(me.goal) != me.goal:
+            return 'fail', 'I could not safely send that buffer for editing.', 0
+        data = dict(request=me.goal, file=os.path.basename(self.path), buffer=text)
+        if mark and text.endswith(mark[0] + mark[1]):
+            data.update(selection=mark[0], line=text.count('\n', 0, len(text) - len(mark[0]) - len(mark[1])) + 1)
+        # The next edit (possibly in a different project) must not inherit this buffer.
+        mind = me.host.brain('fast', whose=self)
+        try:
+            answer = mind.ask(codepatch.PROMPT + '\n' + json.dumps(data, ensure_ascii=False), before=self.guard)
+        finally:
+            me.host.forget(self, finished=True)
+        self.guard()
+        edit = codepatch.proposal(text, answer['final'])
+        if not edit:
+            return 'fail', 'I could not match a small edit to that file.', 1
+        if isinstance(edit, str):
+            return 'ask', edit, 1
+        old, new, say = edit
+        if me.more_to_come(dict(do='type')) or me.risk(dict(do='set', id=r['id'], value=new), window):
+            return 'fail', 'I left the file alone.', 1
+
+        def unchanged():
+            self.guard()
+            if not window.holds_cursor(r) or pattern.DocumentRange.GetText(-1) != text:
+                raise pc.Trouble('The editor changed. I did not paste.')
+
+        def selected():
+            selection = pattern.GetSelection()
+            return selection.Length == 1 and selection.GetElement(0).GetText(-1) == old
+
+        def ready():
+            unchanged()
+            if not selected() or not self.clip.ours() or self.clip.text() != new:
+                raise pc.Trouble('The selection or clipboard changed. I did not paste.')
+
+        with borrow.Clip(window) as self.clip:
+            unchanged()
+            match = pattern.DocumentRange.FindText(old, False, False)
+            if not match or match.GetText(-1) != old:
+                return 'fail', 'I could not select the exact text in VS Code.', 1
+            match.Select()
+            self.await_selection(selected)
+            if self.selection() != old:
+                return 'fail', 'The selection changed. I did not paste.', 1
+            self.clip.put(new)
+            self.key('ctrl+v', ready)
+            time.sleep(.08)
+            if self.buffer() != text.replace(old, new, 1):
+                return 'unproven', 'I could not verify the edit in VS Code.', 1
+        return 'done', playtest.clean(say), 1
 
     def edit(self, name, value, previous):
         ext = os.path.splitext(self.path)[1].casefold()[1:]

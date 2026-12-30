@@ -655,7 +655,7 @@ class Job:
 class Playtest:
     DO = {"loop"}
     PROMPT = """
-    His own game, site or program is wrong or should be different: never edit its code yourself.
+    Project changes to his own game, site or program go here, never edit the project yourself. A small change to the open VS Code file is not a project change.
     {"do":"loop","act":"fix","text":"his words"}  hands it to his coding agent and runs it again. act run, back, why, status, stop
     """
     # The rest is told while his project is in front or an agent is at work on it, see around(). Every request would have to carry it otherwise
@@ -1497,7 +1497,7 @@ class Playtest:
             place = None
         if place:
             what = dict(app="is his own program", web="is a page of his own project, running on this PC", code="shows his own project", term="is at work in his own project")[place.kind]
-            out.append(f"The window in front {what}: {place.name}. What he finds wrong in it or wants different there goes to his coding agent with loop fix; you do not press or edit anything for that.")
+            out.append(f"The window in front {what}: {place.name}. Changes to the project go to his coding agent with loop fix, not a series of presses. A small edit in the open VS Code file is not a project change.")
         if self.job:
             out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
         return "\n".join([*out, self.DETAILS] if out else out)
