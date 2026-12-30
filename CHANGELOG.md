@@ -51,6 +51,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Switch tabs by answering.** Say "Yes, switch it" when asked about a particular open browser tab. It won't approve a command.
 - **Tests by project name.** "Run the tests for the wave spawner" can find a folder called `wave-spawner` without its editor in front. Check the command and folder before approving.
 - **Music, not a tutorial.** When you ask for a named playlist, a video explaining it no longer counts. If Windows reports that track paused, TerpPilot won't say it's playing.
+- **A line in the terminal.** A single read gives the answer without typing into the shell. Try this: "Run this line: git status -sb." For a coding agent in front: "Send this exact line to Codex: Explain the traceback."
+- **Split editors and Git branches.** In VS Code, it saves the file under the cursor when two tabs are selected. "Switch me back to the main branch" asks about Git, not a monitor.
+- **Show a picture.** "Show me that photo" opens it and checks the window in front, even when Windows hides file endings. "Show me where it is" still selects it in its folder. If there were no pictures ready to compare, you hear that instead of "no duplicates."
 - What a coding agent answered while no call was open is told once, not twice.
 - After opening a file, it goes on in that file's window, not a start screen or the window behind it. Try this: "Open my deposits sheet and read me the first row."
 - In VS Code it can follow File → Open Folder or press a shortcut in two parts, like Ctrl+K Ctrl+O. It stops if you change windows in between.

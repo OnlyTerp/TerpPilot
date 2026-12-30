@@ -123,19 +123,35 @@ class Editor:
 
     def file(self):
         tabs = self.root.FindAll(4, self.tab)
-        active = ''
+        active = []
         for i in range(tabs.Length):
             tab = tabs.GetElement(i)
             if not {'tab', 'active', 'selected'} <= set((tab.CurrentClassName or '').split()):
                 continue
             label = tab.FindFirst(4, self.uia.CreatePropertyCondition(30003, 50026))
             path = label and label.CurrentName
-            if path and os.path.isabs(path) and not path.startswith('\\\\'):
-                if active:
-                    return ''
-                active = path
-                self.dirty = 'dirty' in (tab.CurrentClassName or '').split() or bool(re.match(r'^[●•*]', self.window.title))
-        return active
+            if not path or not os.path.isabs(path) or path.startswith('\\\\'):
+                return ''
+            active.append((path, 'dirty' in (tab.CurrentClassName or '').split() or bool(re.match(r'^[●•*]', self.window.title))))
+        if len(active) < 2:
+            if not active:
+                return ''
+            path, self.dirty = active[0]
+            return path
+        # Split groups each have a selected tab. Both pieces of live UI must
+        # identify the same unique tab; a caption by itself is not a path.
+        el = self.root.FindFirst(4, self.focus)
+        if not el or el.CurrentIsPassword or el.CurrentClassName not in ('native-edit-context', 'inputarea monaco-mouse-cursor-text'):
+            return ''
+        title = re.sub(r'^[●*•]\s*', '', self.window.title)
+        name = (el.CurrentName or '').partition(',')[0]
+        if not re.match(re.escape(name) + r'\s[-—–]\s', title):
+            return ''
+        matches = [x for x in active if os.path.basename(x[0]) == name]
+        if len(matches) != 1:
+            return ''
+        path, self.dirty = matches[0]
+        return path
 
     def guard(self):
         self.me.check()

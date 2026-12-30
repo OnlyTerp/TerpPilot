@@ -712,7 +712,7 @@ More: a folder, several or found files, move a download.'''
             self.did = f"{'Moved' if then == 'move' else 'Copied'} {name} to {to}"
             return None
         fileproof.record(self.host, "download", [path])
-        if then == "open":
+        if then == "open" or then == "show" and s.view_picture(path):
             self.did = f"Opened {name}"
             return s.open(path)
         if then == "show":
