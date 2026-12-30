@@ -20,13 +20,15 @@ ATTRIBUTE = r"(?:file )?(?:format|type|name|location|extension|path|folder)"
 FORMAT = rf"(?:the |its )?{ATTRIBUTE}(?: (?:and|or) (?:its )?{ATTRIBUTE})?"
 SAME = r"(?:original|same|existing|current|present|native)"
 IN_USE = r"(?:it's|it is|it was|it came|the file is|the document is) (?:already |currently )?in"
+WANT = r"i (?:want|need)|i(?:'d| would) like"
 SAVE = Meaning('save', 'save it', 'save my changes', 'write my changes', 'store the file', 'I want it saved', 'I need it saved with my changes',
                save=r"(?:quick ?|hit |press |click |make the )?(?:save|ctrl s|control s)|store|persist|^saving|save back",
                edits=r"changes|work|edits|progress|updates|modifications",
-               write=r"write|commit|apply|keep|record|lock in|put back|put(?= .+\bback\b)", want=r"i (?:want|need)|i'd like|make sure|ensure",
+               write=r"write|commit|apply|keep|record|lock in|put back|put(?= .+\bback\b)", want=WANT + r"|make sure|ensure",
                omit=IN_FRONT + r"|(?:keep (?:it|the file) )?as (?:it is|is|it stands|before)(?: and)?|"
                r"(?:exactly )?where (?:it (?:already )?(?:is|was|lives|belongs|sits)|it's)(?: (?:saved|stored|located))?|in place|"
-               r"in view|(?:is|are|gets?)(?= saved)|(?:all|any)(?= (?:my |the )?(?:changes|edits|updates))|"
+               r"in view|(?:to be|is|are|gets?)(?= saved)|(?:all|any)(?= (?:my |the )?(?:changes|edits|updates))|"
+               r"what(?= i(?:'ve| have| am|'m) )|"
                rf"(?:in |to )?(?:the |its )?{SAME} {FORMAT}(?: {IN_USE})?|{ATTRIBUTE} {IN_USE}|"
                rf"(?:and )?(?:leave|keep) {FORMAT} (?:alone|unchanged|as is|the same|intact)|"
                rf"(?:with )?no (?:change|changes) to {FORMAT}|"
@@ -37,18 +39,18 @@ SAVE = Meaning('save', 'save it', 'save my changes', 'write my changes', 'store 
                r"without (?:a )?(?:save as|making a copy)|(?:and )?(?:keep|keeping|use|using|preserve|preserving|retain|retaining) "
                rf"(?:it )?(?:in )?(?:the |its )?(?:{SAME} )?{FORMAT}(?: and)?|"
                rf"{SAME} spot|(?:back )?into the original file",
-               ignore=DOCUMENT + " same existing original format type location place disk directly back its again what these top regular normal thing "
+               ignore=DOCUMENT + " same existing original format type location place disk directly back its again these top regular normal thing "
                "unchanged already native simply only latest recent made i've standard normally",
-               reject=r"^(?:open|type|click on|is|are)\b|\b(?:from|into a|is it|is this|is the|open and)\b")
+               reject=r"^(?:what|open|type|click on|is|are)\b|\b(?:from|into a|is it|is this|is the|open and)\b")
 CLOSE = Meaning('office close', 'close this file', 'shut the workbook', 'I need this document closed',
-                close=r"close|shut|exit|dismiss|x out(?: of)?|^closing", want=r"i (?:need|want)|i'd like",
+                close=r"close|shut|exit|dismiss|x out(?: of)?|^closing", want=WANT,
                 target=r"document|doc|workbook|spreadsheet|file|window|report|it|this|that|one",
                 omit=IN_FRONT + r"|(?:but |and )?(?:not (?:the )?(?:whole |entire )?(?:excel |word |office )?(?:app|application|program|suite|office)|"
                 r"(?:keep|leave) (?:the )?(?:app|application|program|office|excel|word|libreoffice) (?:open|up|running|going)|"
                 r"leave the (?:rest|others) alone|(?:don't|do not) close everything|i have others (?:still )?open|"
                 r"(?:without (?:exiting|closing|quitting)|(?:don't|do not) (?:exit|quit|close)) (?:the )?(?:program|app|application|office|excel|word|libreoffice))|"
                 r"i(?:'m| am) (?:done|finished|all set)(?: editing| with (?:it|this))?(?: so)?|"
-                r"i(?:'ve| have)? (?:already |just )?saved(?: it)?|(?:it's|it is|is) (?:already )?saved",
+                r"i(?:'ve| have)? (?:already |just )?saved(?: it)?|(?:it's|it is|is) (?:already )?saved|to be(?= closed)",
                 ignore=DOCUMENT + " saved out down only just already",
                 reject=r"^open\b|\b(?:worksheet|sheet)\b|\b(?:close|shut) (?:down )?(?:the )?(?:office|excel|word|libreoffice)$|\b(?:is|was) (?:it|this|the)\b")
 FOLDER = Meaning('folder', 'open this folder in VS Code', 'open VS Code here',

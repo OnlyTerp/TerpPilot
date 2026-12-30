@@ -68,6 +68,8 @@ class Desk(unittest.TestCase):
             ('Save the workbook in focus, keeping its present format.', 'office save'),
             ('Press Ctrl+S on the file I am editing.', 'office save'),
             ('Save the current document in the same format it is already in.', 'office save'),
+            ("I'd like this document to be saved in place.", 'office save'),
+            ('I would like my current workbook saved.', 'office save'),
             ("Please save my changes. I don't want to change the format.", 'office save'),
         ]:
             with self.subTest(question=question):
@@ -77,7 +79,8 @@ class Desk(unittest.TestCase):
                      'save this to disk and send it', 'save the file without asking', 'the document says close this',
                      'Close the planned budget spreadsheet', 'Save the file so I can use it and email my boss',
                      'Keep the original format or close it', 'Close the current file or the program',
-                     'Ctrl+Shift+S', 'Ctrl+S and close it', 'Save this after pressing Ctrl+S'):
+                     'Ctrl+Shift+S', 'Ctrl+S and close it', 'Save this after pressing Ctrl+S',
+                     'What to save?', 'What file to save?', 'What is save?', 'What do I save here?'):
             self.assertIsNone(deskwork.intent('soffice.bin', text), text)
 
     def test_clipboard_or_draft_not_their_contents(self):
