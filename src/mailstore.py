@@ -13,6 +13,8 @@ import sqlite3
 import struct
 import time
 from collections import namedtuple
+from email import message_from_bytes, policy
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import undo
@@ -129,6 +131,19 @@ def sure_of(person, people, said):
         raise Trouble(f"he said {' '.join(w.capitalize() for w in words.clean(person.name) if w in named)}, and that can be " + " or ".join(f"{p.name} ({p.mail})" for p in [person, *others[:3]]) + ". Ask him which one")
 
 
+def search_day(when):
+    """A date restriction is never silently dropped."""
+    text = str(when or "").strip().casefold()
+    if not text:
+        return None
+    if text in ("today", "yesterday"):
+        return dt.date.today() - dt.timedelta(days=int(text == "yesterday"))
+    try:
+        return dt.date.fromisoformat(text)
+    except ValueError:
+        raise Trouble("For the mail date say today, yesterday or a date like 2026-01-17.")
+
+
 def best(mails, who, about):
     """Those that fit best: first the ones that say his words in the subject or the name of a file, then the ones that say them only in the text. The newest first."""
     want = [w for w in words.clean(about) if w not in ("the", "a", "an", "my", "about", "from", "email", "mail", "message", "one")]
@@ -225,15 +240,28 @@ class Thunderbird:
                     raise Trouble("Thunderbird's index of his mails cannot be read just now") from e
                 time.sleep(.15)
 
-    def rows(self, db, who="", newest=MOST):
+    def rows(self, db, who="", newest=MOST, *, day=None, term=""):
         """The newest mails, or those whose sender has this name. That goes through many more, and stops after a moment: the newest are first."""
         names = dict((name, str(n)) for n, name in db.execute("select id, name from attributeDefinitions"))
         me, out, end = self.me(), [], time.perf_counter() + PATIENCE
         said = [who.strip(" <>")] if "@" in who else words.clean(who)
         long = max(said, key=len, default="").replace("%", "").replace("_", "")
+        filters, args = ["m.deleted = 0"], []
+        if long:
+            filters.append("t.c3author like ?")
+            args.append(f"%{long}%")
+        if day:
+            midnight = dt.datetime.combine(day, dt.time())
+            filters.append("m.date >= ? and m.date < ?")
+            args.extend(int(at.timestamp() * 1e6) for at in (midnight, midnight + dt.timedelta(days=1)))
+        if term:
+            filters.append("m.id in (select docid from messagesText where messagesText match ?)")
+            args.append(term)
+        db.set_progress_handler(lambda: int(time.perf_counter() >= end), 10000)
         for id, talk, date, key, attrs, folder, uri, text, subject, files, author, to in db.execute(
                 "select m.id, m.conversationID, m.date, m.headerMessageID, m.jsonAttributes, f.name, f.folderURI, t.c0body, t.c1subject, t.c2attachmentNames, t.c3author, t.c4recipients "
-                "from messages m join folderLocations f on f.id = m.folderID join messagesText_content t on t.docid = m.id where m.deleted = 0 and (? = '' or t.c3author like ?) order by m.date desc limit ?", (long, f"%{long}%", newest)):
+                "from messages m join folderLocations f on f.id = m.folderID join messagesText_content t on t.docid = m.id where " +
+                " and ".join(filters) + " order by m.date desc limit ?", (*args, newest)):
             if time.perf_counter() > end:
                 break
             if OUT.search(str(uri)) or OUT.search(str(folder)):
@@ -253,6 +281,89 @@ class Thunderbird:
     def mails(self, who=""):
         """The newest mails, or those of everybody who can be meant by a name."""
         return self.ask(lambda db: self.rows(db, who))
+
+    def local(self, who, about, day):
+        """Newest local Inbox records first. Read-only, bounded, never action targets or a source of contacts."""
+        if not self.home:
+            return []
+        end = time.perf_counter() + PATIENCE
+
+        def records():
+            for folder in ("Mail", "ImapMail"):
+                root = self.home / folder
+                for inbox in root.glob("*/Inbox"):
+                    if time.perf_counter() >= end:
+                        return
+                    try:
+                        if any(p.stat(follow_symlinks=False).st_file_attributes & 1024 for p in (root, inbox.parent, inbox)):
+                            continue
+                        if inbox.is_file():
+                            # Skip the first, incomplete record of a large mailbox. Do not take
+                            # an attached .eml for its own message or decode a huge attachment.
+                            with inbox.open("rb") as f:
+                                start = max(0, f.seek(0, 2) - 8 * 1024 * 1024)
+                                f.seek(start)
+                                data = f.read(8 * 1024 * 1024)
+                            finish = len(data)
+                            while finish > 0 and time.perf_counter() < end:
+                                pos = data.rfind(b"\nFrom ", 0, finish) + 1
+                                if not pos and (start or not data.startswith(b"From ")):
+                                    break
+                                first = data.find(b"\n", pos, finish)
+                                if first > 0 and finish - first <= 512 * 1024:
+                                    yield data[first+1:finish]
+                                finish = pos - 1
+                        else:
+                            for folder_ in ("new", "cur"):
+                                directory = inbox / folder_
+                                if not directory.is_dir() or directory.stat(follow_symlinks=False).st_file_attributes & 1024:
+                                    continue
+                                for p in directory.iterdir():
+                                    if time.perf_counter() >= end:
+                                        return
+                                    s = p.stat(follow_symlinks=False)
+                                    if not s.st_file_attributes & 1024 and s.st_size <= 512 * 1024 and p.is_file():
+                                        with p.open("rb") as f:
+                                            yield f.read(512 * 1024)
+                    except OSError:
+                        continue
+
+        out = []
+        for raw in records():
+            try:
+                m = message_from_bytes(raw, policy=policy.default)
+                if int(m.get("X-Mozilla-Status", "0"), 16) & 8 or not m.get("From"):
+                    continue
+                name, address = sender(m["From"])
+                if not address or who and not fits(who, Person(name, address)):
+                    continue
+                at = parsedate_to_datetime(m["Date"]) if m.get("Date") else dt.datetime.min
+                if at.tzinfo:
+                    at = at.astimezone().replace(tzinfo=None)
+                if day and at.date() != day:
+                    continue
+                part = m.get_body(preferencelist=("plain",))
+                text = part.get_content() if part else ""
+                out.append(Mail("", name, address, "", str(m.get("Subject", "")), at, False, False, "Inbox", [], text, False, ""))
+            except (ValueError, LookupError, TypeError, OverflowError, RecursionError):
+                continue
+        return best(out, who, about)
+
+    def search(self, who, about, day=None):
+        """Thunderbird's global search first (also reaches beyond MOST), then its stored rows. Recheck every result."""
+        term = max(re.findall(r"[^\W_]+", about.casefold()), key=len, default="")
+        if len(term) > 1 and term.isascii() and term not in SAME:
+            try:
+                def query(db):
+                    if db.execute("select 1 from sqlite_master where name='messagesText'").fetchone():
+                        return self.rows(db, who, day=day, term=term.rstrip("s") + "*")
+                    return []
+                hits = best(self.ask(query), who, about)
+                if hits:
+                    return hits
+            except Trouble:
+                pass                            # not every Thunderbird build exposes the same full-text table
+        return best(self.ask(lambda db: self.rows(db, who, day=day)), who, about)
 
     def people(self):
         """Everybody he has mail from or wrote to."""
@@ -337,9 +448,9 @@ class Thunderbird:
                 return f"{name}:{at:%Y%m%dT%H%M%S}"
             return f"{name}:{at:%Y%m%dT%H%M%SZ}"
         lines, extra = ["BEGIN:VCALENDAR", "VERSION:2.0"], {}
-        escaped = lambda text: re.sub(r"([\\;,])", r"\\\1", str(text)).replace("\n", "\\n")
-        for item, value in db.execute("select item_id, value from cal_properties where key = 'LOCATION'"):
-            extra.setdefault(item, []).append("LOCATION:" + escaped(value.decode("utf-8", "replace") if isinstance(value, bytes) else value))
+        escaped = lambda text: re.sub(r"([\\;,])", r"\\\1", str(text)).replace("\r", "").replace("\n", "\\n")
+        for item, key, value in db.execute("select item_id, key, value from cal_properties where key in ('LOCATION', 'DESCRIPTION')"):
+            extra.setdefault(item, []).append(key + ":" + escaped(value.decode("utf-8", "replace") if isinstance(value, bytes) else value))
         for table in ("cal_recurrence", "cal_attendees"):
             for item, line in db.execute(f"select item_id, icalString from {table}"):
                 extra.setdefault(item, []).append(" ".join(str(line).split("\r\n ")).strip() if table == "cal_attendees" else str(line).strip())

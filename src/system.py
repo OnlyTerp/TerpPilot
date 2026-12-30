@@ -92,7 +92,7 @@ KINDS = {name: set(x.split()) for name, x in KINDS.items()}
 CALLED = {"photo": "picture", "image": "picture", "screenshot": "picture", "recording": "video", "clip": "video", "movie": "video", "doc": "document", "word doc": "document", "text file": "document", "text": "document", "note": "document", "sheet": "spreadsheet", "song": "audio",
           "zip": "archive", "zip file": "archive", "slide": "presentation", "powerpoint": "presentation", "download": "file", "installer": "app", "pdf file": "pdf", "video file": "video"}
 BIN, BIN_POLICY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket", r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"         # how he has set his Recycle Bin
-SKIP = {"node_modules", ".git", "__pycache__", ".venv", "venv", "site-packages", "$recycle.bin", "appdata"}
+SKIP = tidy.SKIP
 GLUE = str.maketrans("", "", " -_.,;()[]{}&+#'!@~=")                     # what stands between the words of a file name
 RUNS = {".py", ".pyw", ".ps1", ".lnk", ".url", ".jar", ".sh"}           # these run something when opened, though Windows does not count them as dangerous
 PAGES = {"windows": "", "pc": "", "computer": "", "display": "display", "screen": "display", "monitor": "display", "resolution": "display", "night light": "nightlight", "bluetooth": "bluetooth", "sound": "sound", "audio": "sound",
@@ -922,6 +922,7 @@ class ExplorerFiles(dict):
 class Files:
     """What is in his usual folders, kept in memory. Windows says which folder changed, and only that one is looked at again."""
     ask = None                                  # a test can put a stand-in here for the question to the Windows index
+    nearby = None                               # on-demand names only; never add these to the folders allowed for writing
     rounds = ()                                 # threads that look once more through the folders of self.blind: on a slow line that takes seconds, and on one that is away half a minute
 
     def __init__(self, places, wait=3, limit=40_000, used=None):
@@ -986,15 +987,18 @@ class Files:
                 time.sleep(.001)                # the first look round must not slow anything else down
 
     @staticmethod
-    def scan(d, only=None):
+    def scan(d, only=None, *, until=None):
         out = []
         try:
-            for e in os.scandir(d):
-                if only and e.name.casefold() != only.casefold():
+            for e in (Path(d, only),) if only else os.scandir(d):
+                if until is not None and time.perf_counter() >= until:
+                    break
+                try:
+                    s = e.stat(follow_symlinks=False)
+                except OSError:
                     continue
-                s = e.stat(follow_symlinks=False)
                 if not s.st_file_attributes & 2 and s.st_reparse_tag not in (0xA0000003, 0xA000000C):       # nothing hidden, and no link that may lead in circles
-                    out.append((e.name, "folder" if e.is_dir() else os.path.splitext(e.name)[1][1:].casefold(), s.st_size, s.st_ctime, s.st_mtime))
+                    out.append((e.name, "folder" if stat.S_ISDIR(s.st_mode) else os.path.splitext(e.name)[1][1:].casefold(), s.st_size, s.st_ctime, s.st_mtime))
         except OSError:
             pass
         return out
@@ -1078,7 +1082,7 @@ class Files:
             return list(self.dirs.items()), bool(late or self.rest)
 
     def filenames(self, query):
-        """A bounded look at names already in memory. No index query, disk refresh or content fallback."""
+        """An informational list, never a content fallback or a file selection."""
         terms = tidy.wanted(query)
         # A dotted number with a release tag (v2.0-beta, 1.2.3rc1) is
         # still part of a name. A digit alone doesn't rule out .7z or .3gp.
@@ -1101,9 +1105,34 @@ class Files:
                 low = name.casefold()
                 if terms and low.endswith(suffix) and all(t in low for t in terms) and words.same_numbers(query, name):
                     hits.append(f"{name} in {os.path.basename(folder)}")
+        if not hits and self.nearby and terms:
+            rows, n, late = self.find(query, names_only=True, looking=True)
+            hits = [f"{Path(p).name} in {Path(p).parent.name}" for p, *_ in rows if p.casefold().endswith(suffix) and words.same_numbers(query, Path(p).name)]
+            partial = partial or bool(late or self.how or n > 2000 or len(hits) > 5)
+            hits = hits[:5]
         return hits, partial
 
-    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False):
+    def nearby_rows(self, pending, seen, end, levels=None):
+        """Breadth first, without caching the home folder or following links. Keep the frontier for a deeper pass."""
+        while pending and not self.halt and not self.stopped:
+            if time.perf_counter() >= end or levels is not None and pending[0][1] > levels:
+                break
+            folder, level = pending.popleft()
+            if folder in seen:
+                continue
+            seen.add(folder)
+            d = str(folder)
+            with self.lock:
+                rows = self.dirs.get(d)
+            if rows is None:
+                rows = self.scan(d, until=end)
+            for row in rows:
+                if self.inside(row[0], row[1]):
+                    pending.append((folder / row[0], level + 1))
+                if not row[0].startswith(".") and row[0].casefold() not in SKIP:
+                    yield d, *row
+
+    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False, looking=False):
         """The best matches first, [(path, bytes, time)], how many there are, and the folders that were still being looked through.
         By name first. When no name fits, or with deep, by what is in the files. A picker asking for names_only must not read unrelated documents."""
         kind = str(kind or "").casefold()
@@ -1115,10 +1144,11 @@ class Files:
         a, b = span(when) if when else (0, 1e12)
         shots = bool(when) and kind == "picture"        # a photo counts by the day it was taken. For the last few days also by when it was saved, and so for what he downloaded
         strict, end_shots, later = shots and b - a > 8 * 86400 and "download" not in str(where).casefold(), time.perf_counter() + 2.5, {}
-        roots = [str(p) for p in self.where(where)] if where else self.roots
+        roots = [str(p) for p in self.where(where, looking=looking)] if where else self.roots
         self.hurry.set()
-        known = [] if names_only or kind == "folder" or strict else tidy.index(want, ends, roots, when and (a, b), self.ask)
-        end = time.perf_counter() + 4 * (not known)
+        # Explicit lookups only. Attachments, bulk edits and other consumers keep their original scope.
+        extra = self.nearby() if looking and not where and want and self.nearby else None
+        end = time.perf_counter() + (.15 if extra else 4)
         behind = [r for r in self.roots if any(under(x, r) for x in roots) and not self.ready[r].wait(max(0, end - time.perf_counter()))]
         self.fresh()
         more = self.waited(0)             # asked first: what it finds after the next lines is not in them
@@ -1152,15 +1182,15 @@ class Files:
             flat = unicodedata.normalize("NFC", name).translate(GLUE)
             return all(x in flat for x in want)
 
-        def see(rows):
+        def see(rows, *, names=False):
             for d, name, ext, n, made, changed in rows:
                 if (ext == "folder") != (kind == "folder") or ends and ext not in ends or name == "Thumbs.db":
                     continue
                 low = name.casefold()
-                if names_only and want and not matches(low):
+                if (names or names_only) and want and not matches(low):
                     continue
                 opened = used.get(low, (0,))[0] if when else 0
-                if names_only and opened:
+                if opened:
                     # A shortcut to yesterday's report is not evidence about a namesake elsewhere.
                     if not a <= opened <= b or Path(target(used[low][1]) or "") != Path(d, name):
                         opened = 0
@@ -1186,6 +1216,27 @@ class Files:
                     found[os.path.join(d, name)] = (100 + sum(hits) + (len(want) > 1 and "".join(want) in flat) + (ext == "folder" and "".join(want) == flat), t, n)     # "the harbor folder" is Harbor, not a newer harbor_old
                 else:
                     found[os.path.join(d, name)] = (100, t, n)
+        # Only the usual folders may contribute content. Windows and the profile
+        # are additional places to look for names, never extra documents to read.
+        pending, seen, locations = collections.deque(), set(), []
+        if extra:
+            windows, projects, home, cloud = extra
+            locations = list(dict.fromkeys([*windows, *projects, home, *cloud]))
+            if kind == "folder":
+                for p in locations:
+                    if matches(p.name.casefold()):
+                        see(((str(p.parent), *r) for r in self.scan(p.parent, p.name)), names=True)
+            pending.extend((p, 0) for p in windows)
+            see(self.nearby_rows(pending, seen, time.perf_counter() + .2, 0), names=True)
+        if not where and (want or when):
+            far = [link for name, (t, link) in sorted(used.items(), key=lambda x: -x[1][0]) if a <= t <= b and
+                   (not ends or kind == "folder" or os.path.splitext(name)[1][1:] in ends) and (not want or matches(name))][:12]
+            see(((os.path.dirname(p), *r) for p in filter(None, map(target, far)) for r in self.scan(os.path.dirname(p), os.path.basename(p))), names=True)
+        if extra:
+            for group in (projects, [home], cloud):
+                current = collections.deque((p, 0) for p in group)
+                see(self.nearby_rows(current, seen, time.perf_counter() + .3, 2), names=True)
+                pending.extend(current)
         see((d, *r) for d, rows in there for r in rows)
         if not found and more:
             self.waited(1.5)
@@ -1193,17 +1244,25 @@ class Files:
             with self.lock:
                 there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
             see((d, *r) for d, rows in there for r in rows if r not in had.get(d, ()))
-        if not where and (want or when):        # what he opened himself, wherever it lies
-            mine = {os.path.basename(p).casefold() for p in [*found, *near]} | {m[3].casefold() for m in may}
-            far = [link for name, (t, link) in sorted(used.items(), key=lambda x: -x[1][0]) if (name not in mine or names_only and want) and a <= t <= b and
-                   (not ends or os.path.splitext(name)[1][1:] in ends) and (not want or (matches(name) if names_only else any(x in name for x in want)))][:12]
-            see((os.path.dirname(p), *r) for p in filter(None, map(target, far)) for r in self.scan(os.path.dirname(p), os.path.basename(p)))
-        named = bool(found) and not deep        # then a file that only mentions it is not one he asked for, and "all of them" must not mean it either
-        for p, n, t in known:
-            if not named or all(x in p.casefold().translate(GLUE) for x in want):
-                found.setdefault(p, (50, t, n))
+        known = []
+        if not strict and (deep or not found):
+            index_ends = {"folder"} if kind == "folder" else ends
+            if locations:
+                indexed = tidy.index(want, index_ends, locations, when and (a, b), self.ask, names=True)
+                for p, _, _ in indexed:
+                    see(((os.path.dirname(p), *r) for r in self.scan(os.path.dirname(p), os.path.basename(p))), names=True)
+            if not names_only and (deep or not found):
+                known = tidy.index(want, index_ends, roots, when and (a, b), self.ask)
+                for p, n, t in known:
+                    found.setdefault(p, (50, t, n))
+        if pending and not found:
+            see(self.nearby_rows(pending, seen, time.perf_counter() + 1.5), names=True)
+            if pending:
+                self.how = "I only had time to look through part of the folders"
+        if self.stopped:
+            return [], 0, roots
         slow = [r for r in list(self.rest) if overlaps(r)]
-        if want and not names_only and not known and (deep or not found):
+        if kind != "folder" and want and not names_only and not known and (deep or not found):
             rows = [(os.path.join(d, name), size_, t) for t, size_, d, name in heapq.nlargest(3000, may)]
             inside, n = self.reader.look(rows, want, stopped=lambda: self.stopped)
             found.update({p: (inside[p], t, size_) for p, size_, t in rows if p in inside})
@@ -1224,7 +1283,24 @@ class Files:
             found, self.how = near, "not all of your words fit"
         if not found and (any(r in self.rest for r in slow) or self.waited(0)):
             self.how = "there is more in there than I got to; ask again and I go on"
-        best = sorted(found.items(), key=lambda x: x[1][:2], reverse=True)
+        def rank(hit):
+            p, (score, t, _) = hit
+            if not looking or not want or score < 100:
+                return score, 0, t
+            path = Path(p)
+            exact = any(tidy.wanted(name) == want for name in (path.name, path.stem) if name)
+            source = 0
+            if extra:
+                if path.parent in windows or path in windows:
+                    source = 4
+                elif path.name.casefold() in used and Path(target(used[path.name.casefold()][1]) or "") == path:
+                    source = 3
+                elif any(path.is_relative_to(r) for r in projects):
+                    source = 2
+                elif path.is_relative_to(home) and not any(path.is_relative_to(r) for r in cloud):
+                    source = 1
+            return score + 10 * exact, source, t
+        best = sorted(found.items(), key=rank, reverse=True)
         if names_only:
             behind.extend(r for r in slow if r not in behind and (not where or any(map(overlaps, self.rest.get(r, ())))))
             if more and not behind:
@@ -1244,7 +1320,7 @@ class Files:
         out, todo, end = [], collections.deque([root]), time.perf_counter() + seconds
         while todo and time.perf_counter() < end and not self.stopped:
             d = todo.popleft()
-            out.append((d, self.scan(d)))
+            out.append((d, self.scan(d, until=end)))
             todo += [os.path.join(d, r[0]) for r in out[-1][1] if self.inside(r[0], r[1])]
         return out
 
@@ -1387,7 +1463,7 @@ class Files:
         check()
         return found
 
-    def where(self, name):
+    def where(self, name, *, looking=False):
         """The folders a name means: a usual one, a full path, "documents/taxes", or a folder of that name inside the usual ones."""
         name = str(name).strip().strip("\"'")
         first, _, rest = name.replace("\\", "/").partition("/")
@@ -1400,8 +1476,23 @@ class Files:
             return [Path(at)]                   # "my D drive"
         want = re.sub(r"^my | folder$", "", name.casefold())
         same = [d for d in list(self.dirs) if os.path.basename(d).casefold() == want]
-        if len(same) != 1:
-            raise Trouble(f"there are {len(same)} folders called {name!r}" if same else f"I do not know a folder {name!r}")
+        if looking and self.nearby and (extra := self.nearby()):
+            windows, projects, home, cloud = extra
+            if want in ("home", "home directory", "user profile"):
+                return [home]
+            if want in ("onedrive", "one drive") and cloud:
+                return cloud
+            roots = [*windows, *projects, home, *cloud]
+            pending = collections.deque((p, 0) for p in roots)
+            choices = {Path(d) for d in same} | {p for p in roots if p.name.casefold() == want}
+            for d, n, ext, *_ in self.nearby_rows(pending, set(), time.perf_counter() + .6, 2):
+                if ext == "folder" and n.casefold() == want:
+                    choices.add(Path(d, n))
+            same = sorted(map(str, choices))
+        if len(same) > 1:
+            raise Trouble(f"there are {len(same)} folders called {name!r}: " + " or ".join(same[:3]) + ". Which one?")
+        if not same:
+            raise Trouble(f"I do not know a folder {name!r}")
         return [Path(same[0])]
 
     def close(self):
@@ -2296,6 +2387,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def __init__(self, host, clip=None, sound=None, power=None, where=None, wait=3, display=None, used=None):
         self.host, self.clip, self.sound, self.power, self.display = host, clip or Clip(), sound or Sound(), power or Power(), display or Display()
         self.files, self.every, self.laid = Files(where or places(), wait, used=used), [], 0         # every: all that was found, not only the first few
+        if where is None:
+            self.files.nearby = self.search_places
         self.store_lock = threading.RLock()
         self.home = host.data and Path(host.data) / "system.json" if hasattr(host, "data") else None      # his layouts, and what was done to files lately
         try:
@@ -2867,6 +2960,34 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 raise Trouble(unseen)
 
     # ---- files ----------------------------------------------------------------
+    def search_places(self):
+        """Visible local folders only. A window title isn't itself a path or permission to follow one."""
+        import skills
+        home = Path.home()
+        cloud = [Path(os.environ[k]) for k in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial") if os.environ.get(k)]
+        cloud.append(home / "OneDrive")
+        windows, projects = [], []
+        if getattr(self.host.terppilot, "guest", None):
+            return None
+        desk = getattr(self.host, "desktop", None)
+        if hasattr(desk, "windows") and hasattr(desk, "shy"):
+            try:
+                apps = [w for w in desk.windows()[:24] if w["app_name"].casefold() in ("explorer.exe", *skills.EDITORS) and not desk.shy(w["window_id"])]
+                folders = carry.folders(quick=True) if any(w["app_name"].casefold() == "explorer.exe" for w in apps) else []
+                for w in apps:
+                    app = w["app_name"].casefold()
+                    if app == "explorer.exe":
+                        windows.extend(Path(p) for h, p, _ in folders if h == w["window_id"] and p)
+                    else:
+                        projects.extend(map(Path, skills.open_in(skills.EDITORS[app], w["title"])))
+            except (OSError, Trouble, RuntimeError):
+                pass                            # Explorer can be restarting
+        def local(paths):
+            return [p for p in dict.fromkeys(paths) if re.fullmatch("[A-Za-z]:", p.drive) and p.is_absolute()
+                    and k.GetDriveTypeW(p.anchor) in (2, 3, 6) and not tidy.windows_own(p)
+                    and not any(x.startswith(".") or x.casefold() in SKIP for x in p.parts[1:]) and p.is_dir()]
+        return local(windows), local(projects), home, local(cloud)
+
     def do_find(self, step, window):
         kind, where = str(step.get("kind") or ""), step.get("in")
         goal = getattr(getattr(self.host, "terppilot", None), "goal", "")
@@ -2892,9 +3013,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         terms = tidy.wanted(step.get("words"))
         want = "|".join(map(re.escape, terms))         # right before what he looks for: his earlier sentences are in there as well
         deep = bool(want and re.search(rf"\b(?:about|mention\w*|says?|talks?|words? in)\b(?:\W+\w+){{0,4}}?\W+(?:{want})", self.host.said or "", re.I))
-        hits, n, behind = self.files.find(step.get("words"), kind, where, step.get("when"), deep and not step.get("open"))
+        hits, n, behind = self.files.find(step.get("words"), kind, where, step.get("when"), deep and not step.get("open"), looking=True)
         if not kind and not deep and step.get("words") and (not hits or self.files.how):        # no file is called that: perhaps a folder is
-            guess, dirs = self.files.how, self.files.find(step.get("words"), "folder", where, step.get("when"))
+            guess, dirs = self.files.how, self.files.find(step.get("words"), "folder", where, step.get("when"), looking=True)
             if dirs[0] and (not hits or not self.files.how):
                 hits, n, behind = dirs
             else:
@@ -2905,9 +3026,24 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 name = os.path.basename(row[0])
                 stem, ext = os.path.splitext(name)
                 return words.same_numbers(step["words"], stem if re.match(r"\.[a-zA-Z]", ext) and ext[1:].casefold() not in terms else name, filename=True)
-            hits = sorted(hits, key=fits, reverse=True)          # "invoice 42" may have found a newer invoice 142 too
-            if not fits(hits[0]):
+            numbered = [row for row in hits if fits(row)]          # "invoice 42" may have found a newer invoice 142 too
+            if numbered:
+                hits, n = numbered, len(numbered)
+            else:
                 how = "not all of your words fit"
+        newest = re.search(r"(?i)\b(?:latest|newest|most recent)\b", goal or self.host.said or "")
+        if len(hits) > 1 and terms and not how.startswith("not all"):
+            exact = [row for row in hits if terms in (tidy.wanted(Path(row[0]).name), tidy.wanted(Path(row[0]).stem))]
+            if exact:
+                hits, n = exact, len(exact)
+            if newest:
+                hits.sort(key=lambda row: row[2], reverse=True)
+            if len(hits) > 1 and (step.get("open") or exact) and (not newest or hits[0][2] == hits[1][2]):
+                self.every, self.fresh = [p for p, *_ in hits], time.time()
+                self.found = self.every[:5]
+                if step.get("open") and (shown := pointing.current(self.host)) and shown.kind == "files":
+                    shown.asking = "open", tuple(range(len(self.found)))
+                return "Which one? " + " or ".join(f"{i}. {p}" for i, p in enumerate(self.found, 1))
         self.every, self.fresh = [p for p, *_ in hits], time.time()
         self.found = self.every[:1 if step.get("open") and not how.startswith("not all") else 5]
         late = f" I am still looking through {listed(os.path.basename(b) for b in behind)}." if behind else ""

@@ -205,6 +205,14 @@ def partial():
 
 def says():
     partial()
+    notes = mine(events=[ev("Visit", "20261225T140000", "20261225T150000", "DESCRIPTION:Owl rescue volunteer"),
+                         ev("Training", "20261226T110000", "20261226T120000", "DESCRIPTION:Owl rescue course")])
+    result = ask(notes, "When is the event with a calendar note about owl rescue volunteer?") or ""
+    check("look up an event by its notes", "Visit" in result and "Training" not in result and "from 2 to 3 PM" in result, result)
+    result = ask(notes, "When is the event with a note about owl rescue?") or ""
+    check("a note in two appointments needs a choice", "Visit" in result and "Training" in result and "?" in result, result)
+    result = ask(notes, "When is the event with a note about owl rescue on Saturday?") or ""
+    check("the day distinguishes two events with matching notes", "Training" in result and "Visit" not in result, result)
     a = mine()
     for text, want in (
         ("What is on this Wednesday?", "3 things today: "), ("What's on this Wednesday?", "3 things today: "),
