@@ -121,6 +121,26 @@ def fresh(name, *notes):
     life = Life(HOME / name); life.host.addons["memory"].notes.save(list(notes)); return life
 
 
+KEYS = {"a password reset": "token=Zk3n8", "a sign-in return": "code=4%2F0AX4&scope=email", "its state": "state=af0ifjs", "an API key": "key=AbC", "a share link": "rlkey=x1y2", "a signature": "sig=9f8e", "auth": "auth=1a2b", "a login": "oauth_verifier=9k2", "a session": "sessionId=77ab",
+        "a password": "password=hunter", "a ticket": "ticket=ST-1-ab", "a signed file": "X-Amz-Signature=ab12&X-Amz-Expires=900", "an invitation": "invite=q7", "a reset code": "oobCode=q7", "a name nobody knows": "h=Zk3n8Qp2Lm9Xv4Tr7Bw1", "no name at all": "Zk3n8Qp2Lm9Xv4Tr7Bw1",
+        "one inside another": "next=https%3A%2F%2Fa.com%2Fx%3Ftoken%3DZk3n8"}
+STAYS = ("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf", "https://www.tradingview.com/chart/?symbol=BINANCE%3ASOLUSDT", "https://a.com/s?keyword=lamps&author=ann&authuser=0", "https://jup.ag/swap?outputMint=7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",
+         "https://a.com/reset-button-guide/how-to-press", COIN % "AAA1")
+
+
+def keys():
+    """An address that lets in whoever has it is not written down."""
+    def both(name, url):
+        a = fresh(name); a.page = window(url, "A page"); a.says("what is this"); r = a.says("remember this page as my hideout"); a.close()
+        return [json.loads(x)["url"] for p in (a.data / "calls").glob("*") for x in p.read_text("utf-8").splitlines() if json.loads(x)["kind"] == "page"], a.host.addons["memory"].notes.all(), r
+    for n, (what, query) in enumerate(KEYS.items()):
+        logged, noted, r = both(f"key{n}", "https://a.com/x?page=2&" + query); check(f"{what}: logged without it, not noted, and he is told", set(logged) == {"https://a.com/x"} and not noted and "holds a key" in r["say"], (logged, noted, r["say"]))
+    for n, url in enumerate(("https://a.com/ghp_abcdefghijklmnopqrst12345/x", "https://a.com/reset-password/Zk3n8Qp2Lm9X", "https://hooks.slack.com/services/T0001/B0001/abcdefgh1234")):
+        logged, noted, r = both(f"path{n}", url); check(f"a key in the path: nothing is kept of {url[:30]}", not logged and not noted and "holds a key" in r["say"], (logged, noted, r["say"]))
+    for n, url in enumerate(STAYS): logged, noted, _ = both(f"stays{n}", url); check(f"stays whole: {url[:60]}", set(logged) == {url} and noted == [f"My hideout is {url}"], (logged, noted))
+    logged, noted, _ = both("noise", "https://a.com/x?id=5&gclid=Zk3n8Qp2Lm9Xv4Tr7Bw1&utm_source=b"); check("what only counts visitors goes, the page stays", set(logged) == {"https://a.com/x?id=5"} and noted == ["My hideout is https://a.com/x?id=5"], (logged, noted))
+
+
 def edges():
     """What must not happen, and what he is asked."""
     notes_of = lambda life: life.host.addons["memory"].notes.all()
@@ -156,5 +176,5 @@ if __name__ == "__main__":
     print("notes after the week:", pc.Notes(HOME / "week" / "memory.md").all())
     for x in WEEK["then"]:
         if only in (0, x["n"]): wrong, seen = judge(x); check(f"{x['n']}: {x['say']}", not wrong, (wrong, seen))
-    only or edges()
+    only or (edges(), keys())
     print(f"{good}/{good + bad}", flush=True); __import__("os")._exit(bad > 0)

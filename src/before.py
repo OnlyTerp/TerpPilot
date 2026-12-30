@@ -14,8 +14,10 @@ import json
 import re
 import threading
 import time
+from urllib.parse import parse_qsl, unquote
 
 import addressed
+import disguise
 import privacy
 import receipts
 import reflex
@@ -24,6 +26,7 @@ import tastes
 import words
 from pc import Trouble
 from privacy import Sure
+from trail import NOISE
 
 ANSWER = 120                    # seconds in which an answer belongs to the question here
 SHOWN = 3                       # so many pages he can choose from
@@ -46,6 +49,32 @@ REPLY = re.compile(r"(?i)^\W*(?:(?:it's|he's|she's|on|in|via|use|with|always|uh|
 IN = re.compile(rf"(?i)^\W*(?:(?:no|nope|nah|wait|sorry|hey|terp|not here|i said)\b[ ,.!]*)*(?P<a>(?:from now on|always)[ ,]+)?(?:(?:open|use)(?: (?P<what>it|this|that|them|those|(?:my|the) [\w ]+?|pages|everything|links))?[ ,]+)?(?P<in>(?:in|with) )?(?P<app>{tastes.BROWSER})(?P<b>,? (?:from now on|always|every time))?(?:,? please)?\W*$")
 AS = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|terp|please|and)\b[ ,]*)*(?:(?:remember|save|keep|note|bookmark|store) this(?: (?P<noun>page|site|website|tab|chart|coin|channel|video|one))? as|call this(?: (?:page|site|website|tab|chart|channel))?|this (?:page|site|website|tab|chart|channel) is) (?P<own>(?:my|the|our) [\w' -]+?)(?:,? please)?\W*$")
 OTHERS = {"me", "him", "her", "them", "us", "it", "everyone", "everybody", "someone", "somebody", "this", "that", "the", "a", "an", "to", "back", "all", "my", "your", "his", "their"}
+
+
+# ---- addresses with a key in them ----------------------------------------------
+# Who has a link to reset a password, to join, to a shared file or back from a sign-in can use it. What such a part is called, and what one looks like that is called something else.
+KEYED = re.compile(r"(?i)token|secret|passw|passcode|pwd|jwt|saml|assertion|credential|hmac|nonce|otp|invit|magic|ticket|session|key$|^(?:sid|pass|pin|state|sig)$|(?:^|[-_])sig(?:$|[-_])|signature|signed|auth(?!ors?$|user$)|"
+                   r"^(?:code|(?:oob|invite|access|reset|login|verif\w*|confirm\w*|share)[-_]?code)$|^x-(?:amz|goog|ms)-|^(?:reset|confirm|verify|activat\w*)")
+PUBLIC = re.compile(r"(?i)^(?:v|list|address|ca|contract|pool|pair\w*|\w*mint|\w*currency|symbol|q|query|search\w*)$")          # long and odd, and still nobody's key: a video, a coin, his own words
+KEY_PATH = re.compile(r"(?i)/[\w-]*(?:passw|reset|invit|magic|verif|confirm|activat|sso)[\w-]*/([^/]+)")
+
+
+def odd(text, least=20):
+    """Letters and figures without a word in them, as only a program makes them up."""
+    return bool(re.fullmatch(rf"[\w.~+/=-]{{{least},}}", text) and re.search(r"\d", text) and re.search(r"[a-zA-Z]", text) and max(map(len, re.split(r"[-_.]", text))) >= min(least, 16))
+
+
+def keyless(url):
+    """This address as it may be written down, and whether there was a key in it. With one it stays without all that is behind the "?", and with one in the path nothing stays."""
+    url = url.partition("#")[0]
+    front, _, query = url.partition("?")
+    if disguise.split(url) is disguise.UNREAD or privacy.secret(front) or privacy.secret(unquote(front)) or any(odd(x, 10) for x in KEY_PATH.findall(unquote(front))):
+        return "", True
+    parts = [(name, value, piece) for piece in re.split("[&;]", query) if piece for name, value in parse_qsl(piece, True)]
+    left = [x for x in parts if not NOISE.match(x[0])]
+    if any(KEYED.search(name) or odd(name) or not PUBLIC.match(name) and odd(value) or "://" in value and keyless(value)[1] or privacy.secret(f"?{name}={value}") for name, value, _ in left):
+        return front, True
+    return front + ("?" + "&".join(piece for *_, piece in left) if left else ""), False
 
 
 # ---- the logs ------------------------------------------------------------------
@@ -240,7 +269,9 @@ class Before:
     def do_page(self, step, window):
         if sent.BOOK.shut(window.at["window_id"]):
             raise Trouble("this window is private, so I keep nothing of it")
-        url = window.url.partition("#")[0]
+        url, key = keyless(window.url)
+        if key:
+            raise Trouble("the address of this page holds a key, and whoever has it gets in, so I do not keep it")
         if not tastes.address(url):
             raise Trouble("this is not an address that I can open again by itself")
         name = step["name"]
@@ -286,7 +317,8 @@ class Before:
         window = getattr(self.host.terppilot, "window", None)
         url, title = str(getattr(window, "url", "") or ""), str(getattr(window, "title", "") or "")
         if url.startswith("http") and not sent.BOOK.shut(window.at["window_id"]) and not privacy.names.hides("", title, url):
-            self.host.log("page", url=url.partition("#")[0][:500], title=title[:120])
+            url, _ = keyless(url)
+            url and self.host.log("page", url=url[:500], title=title[:120])
 
     def line(self, goal):
         """For the brain, and only when he says "like last time": the last request like this one that went well."""
