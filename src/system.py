@@ -296,12 +296,16 @@ def procs():
 
 def program(pid):
     """The file name of a process."""
+    return os.path.basename(program_path(pid))
+
+
+def program_path(pid):
     h, name, n = k.OpenProcess(0x1000, False, pid), c.create_unicode_buffer(600), w.DWORD(600)
     if not h:
         return ""
     k.QueryFullProcessImageNameW(h, 0, name, c.byref(n))
     k.CloseHandle(h)
-    return os.path.basename(name.value)
+    return name.value
 
 
 # ---- clipboard ----------------------------------------------------------------
@@ -2999,26 +3003,50 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             fits = [x for x in offered if x[0].casefold() == str(app).casefold()] or want and [x for x in offered if simple(x[0]) == want] or want and [x for x in offered if want in simple(x[0]) or called in simple(x[0]).split()]
             if not fits:
                 raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}")
-            start = fits[0][1]
+            reader, start = fits[0]
+            reader = simple(reader)
         program = starts(path)
         if program:
             identity = pointing.stamp(path)
             if not self.host.approve(f"Run {os.path.basename(path)}", "This file is a program"):
                 raise Declined("the user said no, so it was not opened")
         was = self.windows()
-        before, stem = {x[0]: x[3] for x in was}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
         if isinstance(picked, pulse.Download) and path in picked:
             self.check_download(picked)
         if program and (not identity or pointing.stamp(path) != identity):
             raise Trouble("That program changed or is gone. I left it alone.")
         start()
-        new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
-        open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
-        if not until(new, 2.5 if open_ else 6, .04):
-            if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
-                return self.front(open_)
-            return Outcome("unsure", f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice.")
-        self.front(new())
+        import saves
+        full = os.path.normcase(os.path.abspath(path))
+        folder = os.path.isdir(path)
+        seen = None
+
+        def opened():
+            nonlocal seen
+            for h, pid, exe, title in self.windows():
+                if not shows(path, exe, title):
+                    continue
+                if app:
+                    name = simple(exe)
+                    if not name or name not in reader.split() and simple(NICE.get(name, exe)) != reader:
+                        continue
+                if program:
+                    if os.path.normcase(program_path(pid)) != full:
+                        continue
+                elif folder:
+                    if os.path.normcase(carry.shows(h, "", selection=False)[0] or "") != full:
+                        continue
+                elif full not in (os.path.normcase(x.strip(" *•●")) for x in re.split(r"\s+[-–—|]\s+", title)):
+                    # A reused process can have opened other files since launch.
+                    if any(x[1] == pid for x in was) or os.path.normcase(saves.of_title(title, pid) or "") != full:
+                        continue
+                seen = h
+                return True
+            return False
+
+        if not until(opened, 2.5 if any(shows(path, x[2], x[3]) for x in was) else 6, .1):
+            return Outcome("unsure", f"Windows took {os.path.basename(path)}, but I couldn't see whether the right one opened. Check before opening it again.")
+        self.front(seen)
 
     def enter(self, window, label):
         """A double click for File Explorer: goes into the folder that is shown there under this name. True when it is in there, the path when it is a file, and nothing when that is not certain."""

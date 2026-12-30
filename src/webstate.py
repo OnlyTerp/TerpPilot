@@ -8,7 +8,7 @@ Nothing here gets round anything: no warning is clicked away, no login or paywal
 import re
 from collections import namedtuple
 from types import SimpleNamespace
-from urllib.parse import unquote_plus, urlsplit
+from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 import disguise
 import effects
@@ -438,6 +438,19 @@ def save_error(page, new, typed=()):
 
 UNKNOWN = "If that sent something, I cannot tell whether it went through."
 ABOUT = re.compile(r"(?i)\b(?:errors?|40[34]|50[0234]|fehler\w*|erreurs?|errore|erro|maintenance|reload|refresh)\b")         # it is the error itself that he wants
+
+
+def arrived(page, wanted):
+    """A link or a search landed at its own address. The query and the fragment can be the whole request."""
+    try:
+        a, b = urlsplit(wanted), urlsplit(page.url)
+        return bool(a.hostname and b.hostname and a.scheme in ("http", "https") and b.scheme in (a.scheme, "https")
+                    and a.hostname.removeprefix("www.") == b.hostname.removeprefix("www.") and a.port == b.port
+                    and (a.path or "/") == (b.path or "/") and a.fragment == b.fragment
+                    and (a.query == b.query or parse_qsl(a.query, True) == parse_qsl(b.query, True))
+                    and not wrong(page))
+    except ValueError:                        # a malformed address or port
+        return False
 
 
 def wrong(page, before=None, pressed=False):

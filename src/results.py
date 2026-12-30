@@ -26,6 +26,7 @@ import surf
 import trail
 import webstate
 import words
+from outcome import Outcome
 from pc import Trouble
 from pilot import Unsure
 
@@ -1095,7 +1096,7 @@ def every(page):
 
 class Results:
     DO, WHOLE = {"results"}, True
-    PROOF = "pressed the matched row"           # a silent end: pagelist.py did it
+    PROOF = "the result's destination was read back"
     PROMPT = """
     {"do":"results","act":"best","by":"price"}     finds the best in a list of results (shop, flights, stays) and says it. "by": price, dear, rating, reviews, time. Limits: "under":100, "stars":4, "free":true (delivery), "ad":false. "act" also: open, list or compare with "n":3, count."""
     SHORT = '''results: {"do":"results","act":"best","by":"price"} in this list; or rating. "under":100.'''
@@ -1152,7 +1153,8 @@ class Results:
             if want.keys() - {"act", "by", "n"} or want["act"] != "open" or self.opened:
                 raise
             other = pagelist.Pagelist(self.host)            # no list of prices, but perhaps a table: "the cheapest" of the tokens
-            other.serve(dict(do="listed", by=want["by"]), window)
+            if back := other.serve(dict(do="listed", by=want["by"]), window):
+                return back
             self.opened = other.outcome.removeprefix("Opened ").rstrip(".")
 
     @staticmethod
@@ -1190,8 +1192,10 @@ class Results:
             raise (Trouble if some or described(want) else Unsure)(f"none of {looked(items, whole)} is {described(want, sign) or 'priced or rated'}, as far as the page says")
         best = top[0]
         if best.row is not None and best.row["role"] in ("Button", "ListItem") and not best.address:          # "Book" on that line
+            if back := pagelist.Pagelist(self.host).press(page, best.row):
+                return back
             self.opened = tell(best, False)
-            return pagelist.Pagelist(self.host).press(page, best.row)
+            return None
         if not best.address or best.row is None or not leads(best.row):
             raise Unsure(f"{short(best.name)} has no link of its own")
         me = self.host.terppilot
@@ -1216,7 +1220,7 @@ class Results:
                 raise Trouble("the page changed while I asked, so I left it")
             row = now
         me.check()
-        before = page.url
+        before, to = page.url, row["value"]
         page.click(row)
         end = time.perf_counter() + 8
         while time.perf_counter() < end:
@@ -1229,6 +1233,8 @@ class Results:
             if now and now != before:
                 if bad := webstate.wrong(page):
                     raise Trouble(f"I pressed {short(best.name)}. {bad.rstrip('.')}")
+                if not webstate.arrived(page, to):
+                    return Outcome("unsure", f"I pressed {short(best.name)}, but couldn't see whether that result opened.")
                 self.opened = tell(best, False)
                 return None
         raise Trouble(f"I pressed {short(best.name)}, but no other page came")

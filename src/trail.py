@@ -22,6 +22,7 @@ import undo
 import webstate
 import words
 from page import comtypes                   # through there, because it first says how this program uses threads
+from outcome import Outcome
 from pc import Trouble
 from pilot import Stop, Unsure
 
@@ -762,11 +763,18 @@ class Trail:
         if not good:
             raise Unsure("these links do more than show a page")
         done, lost, opened = [], 0, []
+        seen = {(key[0], t["id"]) for t in page.tabs}
         try:
             for name, url in good:
                 self.check()
                 try:
-                    desk.go(url, False, None)   # without a window: always a new tab, also on the same site
+                    tab = desk.go(url, False, None)   # without a window: always a new tab, also on the same site
+                    tab.steady()
+                    place = self.place(tab)
+                    if place[1] is None or place in seen or not webstate.arrived(tab, url):
+                        lost += 1
+                        continue
+                    seen.add(place)
                     done.append(name)
                     opened.append((next(r for r in items if r["value"] == url), name))
                 except Stop:
@@ -776,9 +784,12 @@ class Trail:
                 with contextlib.suppress(Stop):
                     self.host.terppilot.window = desk.tab(None, key[1], page, stay=False)
         if not done:
-            raise Trouble("none of them opened")
+            self.outcome = "I couldn't see whether the requested pages opened."
+            return Outcome("unsure", self.outcome)
         pointing.page(self.host, page, opened)
         self.outcome = f"Opened {len(done)} in new tabs: " + "; ".join(x[:50] for x in done) + "." + f" {lost} did not load." * bool(lost) + (f" I left out {left} that can do more than show a page." if left else f" There are only {len(good)} here." * (len(good) < n))
+        if lost or len(done) < n:
+            return Outcome("unsure", self.outcome)
         return None
 
     # ---- the rest of what an add-on has -------------------------------------------

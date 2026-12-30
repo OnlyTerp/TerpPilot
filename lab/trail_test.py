@@ -311,6 +311,19 @@ def doing():
         t, w = world(A); veil[0] = True; t.look(w); check("nothing is remembered of a private window", not t.lists); r = does(t, w, "open", n=3); check("and nothing opened out of it", type(r) is Trouble and not opened, repr(r)); veil[0] = False
 
         t, w = world(A); r = does(t, w, "open", n=3); check("the first three", [u for u, _ in opened] == [f"https://b1{n}.example/story" for n in range(3)] and all(x is None for _, x in opened) and r.startswith("Opened 3 in new tabs") and w.now == 1, repr(r))
+        t, w = world(A)
+        go = t.host.desktop.go
+        t.host.desktop.go = lambda url, *a: go(A if len(opened) == 1 else url, *a)
+        back = t.serve(dict(do="trail", act="open", n=3), w)
+        check("one wrong tab: it cannot claim all three", getattr(back, "status", "") == "unsure" and "Opened 3" not in t.outcome and w.now == 1, back)
+        t, w = world(A)
+        def reuse(url, *a):
+            w.visit(url)
+            return w
+        t.host.desktop.go = reuse
+        back = t.serve(dict(do="trail", act="open", n=3), w)
+        check("three right destinations in one tab are not three new tabs", getattr(back, "status", "") == "unsure" and "Opened 3" not in t.outcome, back)
+        t, w = world(A)
         r = does(t, w, "open", n=9); check("fewer than he wants", "only 5 here" in r, repr(r)); t, w = world(A); r = does(t, w, "open", n=11); check("never more than ten", type(r) is Trouble and not opened, repr(r))
         t, w = world(A); look, click, gone = w.steady, w.click, [0]
         def pressed(r): click(r); gone[0] = 2

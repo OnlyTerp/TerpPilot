@@ -21,6 +21,7 @@ import page as pages
 import reflex
 import pointing
 import words
+from outcome import Outcome
 from pc import Trouble
 from pilot import Unsure
 
@@ -1243,7 +1244,7 @@ def harmless(row, own_name=False, closing=False):
 
 class Pagelist:
     DO = {"listed"}                             # not "pick": that opens file windows, see pickers.py
-    PROOF = "pressed the matched row"
+    PROOF = "the selected row, switch or destination was read back"
     PROMPT = ""                                 # it is for his words, not for the planner
 
     def __init__(self, host):
@@ -1273,7 +1274,7 @@ class Pagelist:
             if click["id"] != row["id"] or pointing.check(self.host, step, page) != pointing.row_key(now):
                 raise Trouble("That result changed or is gone. Ask me for the list again.")
             return now
-        self.press(page, row, bool(step.get("shut")), recheck if isinstance(step, pointing.Pick) else None)
+        return self.press(page, row, bool(step.get("shut")), recheck if isinstance(step, pointing.Pick) else None)
 
     def which(self, step, page):
         self.named = False
@@ -1315,8 +1316,26 @@ class Pagelist:
             raise Unsure("that moved")
         if not harmless(now, self.named, closing) or me.risk(dict(do="click", id=now["id"]), page):
             raise Unsure("that does more than show something")
+        import proof
+        import webstate
+        from pilot import Stop
+        name, role, to = now["label"], now["role"], now.get("value")
+        before = page.url
         me.act(dict(do="click", id=now["id"]), page, **({"before_press": recheck} if recheck else {}))
-        self.outcome = f"Opened {words.shown(now['label'])[:80]}." if now["role"] == "Hyperlink" and now["label"] else f"Pressed {words.shown(now['label'])[:60]}." if now["label"] else "Pressed it."
+        try:
+            page.steady()
+            current = page.rows.get(row["id"])
+            if role == "Hyperlink" and page.url != before and webstate.arrived(page, to):
+                self.outcome = f"Opened {words.shown(name)[:80]}." if name else "Opened it."
+                return
+            if role != "Hyperlink" and before == page.url and current and current["role"] == role:
+                if current["label"] == name and current.get("selected") is True or proof.turned_on(name, current["label"]) is not None:
+                    self.outcome = f"Pressed {words.shown(name)[:60]}." if name else "Pressed it."
+                    return
+        except (Stop, Trouble, pages.comtypes.COMError):
+            pass
+        self.outcome = "I pressed it, but couldn't see whether " + ("it closed." if closing else "the right page opened." if role == "Hyperlink" else "it worked.")
+        return Outcome("unsure", self.outcome)
 
     def around(self):
         return ""

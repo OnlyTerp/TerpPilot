@@ -250,6 +250,13 @@ def fresh():
 
 
 def way():
+    b = Browser(("A - YouTube", "a"), ("B - YouTube", "b", "guards"), ("C", "c", "on"))
+    r = Session(b).say("close the youtube tabs")
+    check("one closed, one asking: not done", getattr(r, "status", "") == "unsure" and b.names == ["B - YouTube", "C"], r)
+    b = Browser(("A - YouTube", "a"), ("B", "b", "on"))
+    b.tap = lambda x, y: [t.update(id=t["id"] + 20) for t in b.tabs_]
+    r = Session(b).say("close the youtube tabs")
+    check("a redrawn tab strip closed nothing", getattr(r, "status", "") == "unsure" and not b.closed and "Closed it" not in r, r)
     row = lambda: Browser(("lofi - YouTube - Audio playing", "https://yt.test/1"), ("Inbox - Gmail - Pinned", "https://mail.test/"), ("Kettle - Shop", "https://shop.test/k"), ("Descale - YouTube", "https://yt.test/2", "on"), ("Draft - Forum", "https://forum.test/new", "guards"), ("my secret bank", "https://bank.test/"), ("Black hole - Wikipedia", "https://w.test/"))
     s = Session(row()); r = s.say("how many tabs do I have open"); check("how many", r == "7 tabs are open in this window, 1 of them private.", r)
     r = s.say("what tabs are open"); check("which", r.startswith("7 tabs are open in this window: lofi - YouTube; Inbox - Gmail;") and "secret" not in r and r.endswith("1 private.") and s.b.did == [] and s.L.past.done == [], r)

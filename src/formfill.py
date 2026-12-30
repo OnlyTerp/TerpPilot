@@ -173,12 +173,10 @@ class Form:
         self.all = self.fields(rows)
         # A replacement list can reuse every id, even that of its first tick box.
         # Snapshot names rather than rows: the page can update them in place.
-        if any(f.kind == "tick" for f in self.all):
-            layout = tuple((f.kind, f.name) for f in self.all)
-            target = horizon.target(self.window)
-            for n, f in enumerate(self.all):
-                if f.kind == "tick":
-                    f.context = target, layout, n, f.row.get("label"), f.row.get("hint"), f.row.get("automation_id")
+        layout = tuple((f.kind, f.name) for f in self.all)
+        target = horizon.target(self.window)
+        for n, f in enumerate(self.all):
+            f.context = target, layout, n, f.row.get("label"), f.row.get("hint"), f.row.get("automation_id")
         return self
 
     def whole(self):
@@ -759,6 +757,9 @@ def step_for(form, f, value):
     return dict(do="set", id=f.row["id"], value=value)
 
 
+SETTLE = 1.1      # web forms can put the old value back when validation returns
+
+
 def put(host, form, f, value, ask=None):
     """Fills it in through TerpPilot.act, and gives the field as it reads afterwards. value: a text, the name of a choice, or for a tick box whether it is on.
     ask: called first when he is going to be asked about it."""
@@ -770,7 +771,7 @@ def put(host, form, f, value, ask=None):
         if context is not None:
             if getattr(box, "context", None) != context or box.his:
                 raise Trouble("the form changed, so look at it again")
-            if form.ticked(box) == "unknown":
+            if box.kind == "tick" and form.ticked(box) == "unknown":
                 raise Trouble("I cannot tell whether that box is ticked")
         return box
 
@@ -778,7 +779,7 @@ def put(host, form, f, value, ask=None):
     check_box(f)
     if f.his:                                   # it was drawn anew on the way there
         raise Trouble("that one is yours to fill in")
-    before = flat(form.value(f))
+    phone = re.search(r"\b(?:phone|mobile|tel|telephone|fax)\b", flat(f.name))
     form.window.quit = lambda: L.halted
     step = step_for(form, f, value)
     if ask and (L.risk(step, form.window) or step.get("careful")):
@@ -788,13 +789,14 @@ def put(host, form, f, value, ask=None):
     rest = lambda box: [(g.kind, flat(g.name)) for g in form.all if g.key != box.key]
     others = rest(f)
     L.act(step, form.window)
-    says = lambda g: flat(form.value(g))
-    if f.kind == "tick":
-        want = lambda g: form.ticked(check_box(g)) is value
-    elif f.kind == "choice":
-        want = lambda g: says(g) == flat(value)
-    else:                                       # the page may write it in its own way
-        want = lambda g: flat(value) in says(g) and bool(says(g)) == bool(flat(value))
+    def want(g):
+        check_box(g)
+        if g.kind == "tick":
+            return form.ticked(g) is value
+        got = form.value(g)
+        if phone and re.fullmatch(r"\+?\d+", value):
+            return re.sub(r"[\s().-]", "", got) == value
+        return got == value
     now = form.later(f.key, want, 1.2 if f.kind in ("tick", "choice") else .4)
     if now is None and alone and len(anew := alike()) == 1:         # the page drew it anew, and there is only one of that name
         now = form.later(anew[0].key, want)
@@ -807,7 +809,16 @@ def put(host, form, f, value, ask=None):
         now = form.later(f.key, want, 1.2) or next((g for g in alike() if alone and len(alike()) == 1), None)
     if now is None:
         raise Trouble("the form changed when that went in, so look at it again")
-    if not want(now) and (f.kind in ("tick", "choice") or not value or says(now) == before):
+    if want(now) and form.page and SETTLE:
+        end = time.perf_counter() + SETTLE
+        while (left := end - time.perf_counter()) > 0:
+            L.check()
+            time.sleep(min(.1, left))
+        getattr(form.window, "stir", int)()
+        now = form.read().find(now.key)
+        if not now:
+            raise Trouble("I couldn't see whether the field kept the change")
+    if not want(now):
         raise Trouble(f"{f.name or 'that field'} did not take it" + (f", it says {short(form.value(now), 80)}" if form.value(now) else ""))
     return now
 

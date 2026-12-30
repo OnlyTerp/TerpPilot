@@ -52,6 +52,7 @@ STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(10, "termflow_test.py"); STRICT.add("termflow")
 TESTS.insert(11, "outcomes_test.py"); STRICT.add("outcomes")
+TESTS.insert(11, "doneproof_test.py"); STRICT.add("doneproof")
 TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
 TESTS.insert(13, "bugmate_test.py"); STRICT.add("bugmate")
 TESTS.insert(20, "sentences_test.py")

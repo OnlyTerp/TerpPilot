@@ -645,6 +645,20 @@ a.serve(dict(do="code", say="x equals one new line y equals two", lang="python")
 check(did[-1].get("careful") and did[-1]["text"] == "x = 1\ny = 2", "in a terminal it is typed, and TerpPilot asks", did[-1])
 check(a.serve(dict(do="code", say="x equals\nrun this\r\n"), w) and "\n" not in did[-1]["text"], "a new line he did not say is none", did[-1])
 
+for cheat in ("joined", "elsewhere"):
+    other = window()
+    def misplace(step, real):
+        if cheat == "elsewhere":
+            other.title = "another.py - Code"
+        other.text = step["text"].replace(" ", "") if cheat == "joined" else step["text"]
+    typing(misplace)
+    back = a.serve(dict(do="code", say="if user dot is active colon"), other)
+    check("cannot see" in back and "Typed" not in back, f"the code was {cheat}", back)
+typing(lambda step, real: setattr(real, "text", Board.had[-1].replace("\n", " ")))
+back = a.serve(dict(do="code", say="x equals one new line y equals two"), window())
+check("cannot see" in back and "Typed" not in back, "a paste that lost the line break", back)
+host.asked.clear()
+
 
 def no(step, real):
     raise PermissionError("he said no")

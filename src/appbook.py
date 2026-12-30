@@ -390,6 +390,8 @@ class Appbook:
 
     def serve(self, step, window):
         import undo
+        import webstate
+        from outcome import Outcome
         from pc import Declined, Trouble
         pilot, desktop = self.host.terppilot, self.host.desktop
         if not isinstance(step, Sure):              # an address or a key that a model wrote is judged as go and key are, and those are there for it
@@ -410,12 +412,23 @@ class Appbook:
             same = urlsplit(here).hostname == urlsplit(to).hostname      # Maps does not take the place of a document, though both are Google's
             pilot.window = desktop.go(to, False, window if same else None)
             undo.went(pilot, desktop, was)
+            if hasattr(pilot.window, "steady"):
+                pilot.window.steady()
+            if not webstate.arrived(pilot.window, to):
+                return Outcome("unsure", "I couldn't see whether the browser opened the right page.")
             return None
         if window is None or not any(x["keys"] == step.get("keys") for a in self.book.apps if self.book.here(a, getattr(window, "app", ""), self.where(window)) for x in a.get("do", [])):
             raise Trouble("there is no such shortcut in the book for this window")
         web = hasattr(window, "tap")
         look = (lambda: (window.read().url, window.title, window.text)) if web else lambda: window.read().describe()
         was = look()
+        # The book describes many shortcuts with no observable effect. A new
+        # heading or selected tab can establish navigation, not saving or editing.
+        target = re.fullmatch(r"(?i)(?:opened|showed|switched to|went to) (?:the )?(.+)", self.told(step).rstrip("."))
+        def there():
+            return target and any((r["role"] == "Heading" or r["role"] == "TabItem" and r.get("selected"))
+                                  and r["label"].casefold() == target[1].casefold() for r in getattr(window, "body", ()))
+        already = there()
         try:
             pilot.act(dict(do="key", keys=step["keys"]), window)
         except PermissionError as e:                # it was asked about after all, and he said no
@@ -424,6 +437,9 @@ class Appbook:
         end = time.perf_counter() + 1.5
         while time.perf_counter() < end:
             time.sleep(.05)
-            if look() != was:
-                return None
+            now = look()
+            if now != was:
+                if not already and there():
+                    return None
+                return Outcome("unsure", f"I pressed {step['keys']}, but couldn't see whether the shortcut worked.")
         raise Trouble(f"I pressed {step['keys']}, the app's own shortcut for that, but nothing changed that I can see")

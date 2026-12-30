@@ -86,6 +86,7 @@ Plan = namedtuple("Plan", "close stay private sure")        # stay: (tab, why). 
 LEAVE = re.compile(r"(?i)\bleave (?:this )?(?:site|page|app)\b|changes (?:that )?(?:you(?:'ve| have)? made )?(?:may|might) not be saved|website verlassen|seite verlassen|nicht gespeichert|quitter (?:le|ce) site|enregistr\u00e9es|salir del sitio|abandonar|guard(?:en|ado)|uscire dal sito|salvate|sair do site|salvas|site verlaten|opgeslagen")
 STAY = re.compile(r"(?i)cancel|stay(?: on (?:this )?page)?|abbrechen|annuler|cancelar|annulla|annuleren|anuluj")
 ASKING = "it asks first, because changes may not be saved"
+REDRAW = "the tabs changed and I couldn't see whether it closed"
 LOOK = 20                                   # seconds for looking into tabs that have the same title
 
 
@@ -316,6 +317,11 @@ def report(done, left, private=0, stopped=""):
     why = {}
     for name, reason in left:
         why.setdefault(reason, []).append(name)
+    if changed := why.pop(REDRAW, None):
+        if not done:
+            out = stopped
+        names = ", ".join(changed) if len(changed) < 4 else tabs_(len(changed))
+        out = f"{out} The tabs changed. I couldn't see whether I closed {names}.".lstrip()
     for reason, some in why.items():
         out += f" Left open: {', '.join(some) if len(some) < 4 else tabs_(len(some))}, {reason}."
     return out + (f" {tabs_(private, 'private').capitalize()} stayed open." if private else "")
@@ -600,8 +606,12 @@ class Tabkeeper:
                 raise Trouble(off)
         self.done = len(done)
         text = report(done, left, found.private) + (f" Then I stopped: {off}." if off else "")
-        if off or not done:
-            return Outcome("failed" if off else "nothing", text)
+        if off:
+            return Outcome("failed", text)
+        if len(done) < len(found.close):
+            return Outcome("unsure", text)
+        if not done:
+            return Outcome("nothing", text)
         return Outcome("done", text, f"{len(done)} tabs closed")
 
     def shut(self, page, tab, named):
@@ -633,8 +643,10 @@ class Tabkeeper:
         while time.perf_counter() < end:
             time.sleep(.04)
             ids = {x["id"] for x in pages.tabs(page.at["window_id"])}
-            if ids and tab["id"] not in ids:    # an empty answer is only a window that is just drawing itself
-                return ""
+            if ids and tab["id"] not in ids:    # a redraw can give every tab a new number
+                if set(now) - ids == {tab["id"]} and not ids - now.keys():
+                    return ""
+                return REDRAW
             if time.perf_counter() > look:
                 look = time.perf_counter() + .3
                 if self.asks(page):

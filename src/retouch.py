@@ -18,6 +18,7 @@ import spelling
 import tongue
 import undo
 import words
+from outcome import Outcome
 from pc import Trouble
 
 FAR, NEAR = 20_000, 4_000       # letters: a text up to FAR is read whole, of a longer one NEAR on each side of the cursor
@@ -733,7 +734,7 @@ class Place:
             ok = self.shows(st.text[:p.a] + p.new, st.text[p.b:])
             self.keep(st.text[:p.a][-40:], old, p.new, st.text[p.b:][:40], p.a, own)
         if not ok:
-            return "I changed it, but the box shows something else. Say undo that, or look at it"
+            return Outcome("unsure", "I couldn't see whether the box kept the edit. Check the text before trying again.")
         try:
             self.put_cursor(p.then, p.a + len(p.new))
         except Trouble:                     # the text is right, only the cursor stands behind what is new
@@ -777,14 +778,15 @@ class Place:
 
     def shows(self, left, right):
         """Do these words stand before and behind the cursor?"""
-        left, right = squeezed(left)[-80:], squeezed(right)[:80]
+        # read() already normalizes Windows line endings. Spaces and newlines
+        # can be the entire edit; do not drop them or ignore a long edit's start.
 
         def there():
             now = self.read()
-            head, tail = squeezed(now.text[:now.a]), squeezed(now.text[now.b:])
-            return now.a == now.b and head.endswith(left) and tail.startswith(right) and (len(left) > 79 or any(now.cut) or head == left) and (len(right) > 79 or any(now.cut) or tail == right)
+            head, tail = now.text[:now.a], now.text[now.b:]
+            return now.a == now.b and (head.endswith(left) if now.cut[0] else head == left) and (tail.startswith(right) if now.cut[1] else tail == right)
         try:
-            return undo.until(there, 1.5 + len(left) / 400)
+            return undo.until(there, 1.5 + min(len(left), 80) / 400)
         except Trouble:                     # it closed, or is still busy
             return False
 
@@ -801,10 +803,12 @@ class Place:
             return f"{p.said} is {name} already"
         self.press(p.key, ask)
         text, a, b = st.text, p.a, p.b
-        if had is not None and not undo.until(lambda: self.says(p.key) != had, .8):
+        if not undo.until(lambda: (got := self.says(p.key)) is not None and (got >= 600 if p.key == "b" else bool(got)), .8):
             now = self.read().text              # some chats write asterisks around it
-            if any(st.cut) or now == text or not (now.startswith(text[:a]) and now.endswith(text[b:])):
-                raise Trouble(f"This box does not make text {name}")
+            middle = now[a:len(now) - len(text[b:])]
+            if any(st.cut) or not (now.startswith(text[:a]) and now.endswith(text[b:])) or not any(
+                    middle == mark + text[a:b] + mark for mark in {"b": ("**", "__"), "i": ("*", "_"), "u": ()}[p.key]):
+                return Outcome("unsure", f"I pressed Ctrl+{p.key.upper()}, but couldn't see whether the text is {name}.")
             self.keep(text[:a][-40:], text[a:b], now[a:len(now) - len(text[b:])], text[b:][:40], a, own)
             return f"{p.said} is {name} now"
 
@@ -819,7 +823,7 @@ class Place:
                 raise undo.Gone("It is as it was already.")
             place.press(p.key, None)
         self.note(f"the look of {said_so(text[a:b], 30)}", back, own)
-        return f"{p.said} is {name} now" if had is not None else f"Pressed Ctrl+{p.key.upper()} for {p.said}"
+        return f"{p.said} is {name} now"
 
     def says(self, key):
         """What the program says about the marked letters. Nothing if it does not say, or if they are not all the same."""
@@ -954,6 +958,9 @@ class Amend:
             raise pilot.No(str(e))
         what = step.get("what") or [""]
         self.last = (time.time(), place.id(), step) if step["act"] in ("select", "beside") and what[0] == "words" else None
+        if isinstance(said, Outcome):
+            self.outcome = str(said)
+            return said
         self.outcome = said + "."
 
     def told(self, step):

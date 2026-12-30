@@ -354,6 +354,20 @@ ok("an editor that has taken nothing yet", "has not taken it yet" in do(Editor(d
 m.clipboard = SimpleNamespace(Lent=Board)
 e = Editor(late=2)
 ok("it waits for a slow editor", do(e, "try").startswith("Wrote a try block") and Board.now == "what he copied")
+for cheat in ("lost indent", "other file", "other box"):
+    e = Editor()
+    def wrong(step, window):
+        act(step, window)
+        if cheat == "lost indent":
+            window.file = window.file.replace("\n    ", "\n")
+        if cheat == "other file":
+            window.title = "other.py - shop - Visual Studio Code"
+        if cheat == "other box":
+            window.box = "Search"
+    host.terppilot.act = wrong
+    back = do(e, "for", over="items")
+    ok(f"a pasted loop, {cheat}: not done", "Wrote" not in back and real.unproven and Board.now == "what he copied", back)
+host.terppilot.act = act
 for e in (Editor(deaf=True), Editor(dead=True)):
     ok("it does not claim what it cannot see", "does not let me read it back" in do(e, "for", over="items") and Board.now == "what he copied")
 e = Editor()

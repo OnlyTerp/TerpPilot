@@ -510,6 +510,29 @@ class Teamchat:
                 return got
             time.sleep(.05)
 
+    def kept(self, window, test):
+        """Give the service time to reject a change that appears locally first."""
+        since = None
+        def settled(w):
+            nonlocal since
+            if not test(w):
+                since = None
+                return False
+            now = time.monotonic()
+            if since is None:
+                since = now
+            return now - since >= proof.Press.GRACE
+        return self.wait(window, settled, 3)
+
+    def marked(self, view, window, flag, want=True):
+        def shows(w):
+            now = View(view.app, w)
+            if now.url != view.url or now.here != view.here:
+                return False
+            rows = [c for c in now.list if same(c.name, view.here.name) and (not view.here.kind or c.kind == view.here.kind)]
+            return len(rows) == 1 and getattr(rows[0], flag) is want
+        return self.kept(window, shows)
+
     def says(self, text):
         text = text[:3].replace("the", "The") + text[3:]
         self.outcome = self.terppilot.report = text
@@ -1027,7 +1050,11 @@ class Teamchat:
         self.name = view.me()
         beside = bool(re.search(r"(?i)\bthread\b", self.order()))
         all_ = lambda v: v.thread() if beside and v.reply else v.messages
-        again = lambda v: next((x for x in all_(v) if (x.who, x.text) == (m.who, m.text)), None)
+        def again(v):
+            if v.here != view.here or v.url != view.url:
+                return None
+            hits = [x for x in all_(v) if (x.who, x.at, x.text) == (m.who, m.at, m.text)]
+            return hits[0] if len(hits) == 1 else None
         m = self.pick(all_(view), step)
         self.small("react", f"React with {name} to {m.who}'s message in {self.called(view.here, app)}", short(m.text, 160))
         mine = lambda x: next((r for r in x.rows if r["role"] == "Button" and re.search(r"(?i)\breactions?\b", r["label"]) and re.search(rf"(?i)(?:^|[\s:,])(?:{EMOJI.get(name, (0, re.escape(name)))[1]})(?:$|[\s:,.])", r["label"])), None)
@@ -1049,9 +1076,8 @@ class Teamchat:
                 window.key("escape")
                 raise Trouble(f"{APPS[app]} has no emoji called {name}")
             window.click(hit)
-        done = self.wait(window, lambda w: (x := again(View(app, w))) and (p := mine(x)) and p["selected"] is not False and p, 3)
-        if not done:
-            raise Trouble("I pressed it, and the reaction does not show")
+        if not self.kept(window, lambda w: (x := again(View(app, w))) and (p := mine(x)) and p["selected"] is True):
+            return Outcome("unsure", self.says("I pressed it, but couldn't see whether your reaction stayed on that message."))
 
         def back():
             x = again(self.front(app, window))
@@ -1066,7 +1092,10 @@ class Teamchat:
         self.small("unread", f"Mark {self.called(view.here, app)} as unread")
         m = self.pick(view.messages, step) if step.get("from") or step.get("words") else None
         self.unseen(app, window, m)
+        seen = self.marked(view, window, "unread")
         self.leave(app, window, went and dict(went, unread=False))
+        if not seen or m:
+            return Outcome("unsure", self.says("I couldn't see whether it was marked unread" + (" from that message." if m else ".")))
         return Outcome("done", self.says(f"{self.called(view.here, app)} is unread again." if view.here.kind != "person" else f"{view.here.name}'s message is unread again."), "marked unread")
 
     def mute(self, step, app, window):
@@ -1094,11 +1123,19 @@ class Teamchat:
             raise Trouble(f"I do not see where {APPS[app]} mutes this")
         if not self.menu(window, button, *path):
             raise Trouble(f"{name} {'was not muted' if off else 'can probably be muted already'}: its menu does not offer to {'unmute' if off else 'mute'} it")
+        seen = self.marked(view, window, "muted", not off)
         self.leave(app, window, went)
+        if not seen:
+            choice = f"I chose mute{tail}. " if tail and not off else ""
+            return Outcome("unsure", self.says(choice + f"I couldn't see whether {name} was {'unmuted' if off else 'muted'}."))
 
         def back():
-            self.mute(dict(channel=here.name, off=not off, until=""), app, window)
+            result = self.mute(dict(channel=here.name, off=not off, until=""), app, window)
+            if isinstance(result, Outcome) and not result.done:
+                raise undo.Left(str(result))
         undo.note(self.host, "setting", f"{name} is {'not muted any more' if off else 'muted'}", back)
+        if until and not off:
+            return Outcome("unsure", self.says(f"I chose mute{tail}. {name} is muted, but I couldn't see when the sound will come back."))
         return self.says((f"{name} is no longer muted" if off else f"Muted {name}" + tail) + ".")
 
     @staticmethod
@@ -1131,30 +1168,41 @@ class Teamchat:
         button = next((r for r in view.rows if r["role"] == "Button" and re.fullmatch(mark, words.shown(r["label"]))), None)
         if not button:
             raise Trouble(f"I do not see your own menu in {APPS[app]}")
+        original = words.shown(button["label"])
+        def profile(w):
+            buttons = [words.shown(r["label"]) for r in w.body if r["role"] == "Button" and r["id"] == button["id"] and re.fullmatch(mark, words.shown(r["label"]))]
+            if len(buttons) == 1 and buttons[0].partition(",")[0] == original.partition(",")[0]:
+                return buttons[0]
+            return ""
+        def presence(label):
+            return label.split(", ", 2)[1].casefold() if ", " in label else ""
         if clear:
             if not self.menu(window, button, r"clear (?:custom )?status(?: message)?"):
-                return self.says("No status is set.")
+                return Outcome("nothing", self.says("I didn't find a status to clear."))
+            base, _, old = original.rpartition(", ")
+            if not base or not old or not self.kept(window, lambda w: profile(w) == base and presence(base) == presence(original)):
+                return Outcome("unsure", self.says("I couldn't see whether your status cleared."))
             return self.says("Your status is cleared.")
-        tail = ""
         if set_:
             want = PRESENCE[app].get(set_)
             if not want:
                 raise Trouble(f"{APPS[app]} has no status {set_!r}, only {', '.join(dict.fromkeys(PRESENCE[app].values()))}")
             if app == "slack":
                 if not self.menu(window, button, rf"set yourself as {want}"):
-                    return self.says(f"You are {want} already.")
+                    if presence(original) == want.casefold():
+                        return Outcome("nothing", self.says(f"You are {want} already."))
+                    return Outcome("unsure", self.says(f"I couldn't see whether you were set to {want}."))
             else:
                 now = r"online|idle|do not disturb|invisible" if app == "discord" else r"available|busy|in a meeting|in a call|do not disturb|be right back|(?:appear )?(?:away|offline)"
                 if until and app == "teams":
-                    tail = self.lasting(window, button, now, want, until, clock)
+                    self.lasting(window, button, now, want, until)
                 elif not self.menu(window, button, now, re.escape(want)):
                     raise Trouble(f"{APPS[app]}'s menu does not offer {want}")
-                else:
-                    tail = f". Discord does not end that by itself at {clock}" if until else ""
-            shows = self.wait(window, lambda w: any(r["role"] == "Button" and re.fullmatch(mark, words.shown(r["label"])) and want.casefold() in r["label"].casefold() for r in w.body), 3)
-            if not shows:
-                raise Trouble(f"I chose {want}, and {APPS[app]} does not show it")
-            return self.says(f"You are set to {want.casefold() if app != 'slack' else want} in {APPS[app]}{tail}.")
+            if not self.kept(window, lambda w: presence(profile(w)) == want.casefold()):
+                return Outcome("unsure", self.says(f"I chose {want}, but couldn't see whether {APPS[app]} kept it."))
+            if until:
+                return Outcome("unsure", self.says(f"Your status is {want}, but I couldn't see whether it will change at {clock}."))
+            return self.says(f"You are set to {want.casefold() if app != 'slack' else want} in {APPS[app]}.")
         if not text:
             raise Trouble("a status step needs set, text or clear")
         line = text + (f" till {clock}" if clock and not re.search(r"(?i)\b(?:until|till|back)\b", text) else "")
@@ -1168,9 +1216,7 @@ class Teamchat:
         if app == "slack" and until and (now := next((r for r in window.steady().body if r["id"] not in old and re.search(r"(?i)(?:remove|clear) (?:status )?after", r["label"]) and r["role"] in ("Button", "ComboBox")), None)):
             left = (until - dt.datetime.now()).total_seconds() / 60
             pick = next((n for n, m in SPANS if m in (30, 60, 240) and m >= left - 5), "Today")
-            tail = f", and Slack takes it down {'at the end of the day' if pick == 'Today' else 'after ' + pick}"
-            if not self.menu(window, now, re.escape(pick)):
-                tail = ""
+            self.menu(window, now, re.escape(pick))
         save = self.wait(window, lambda w: next((r for r in w.body if r["id"] not in old and r["role"] == "Button" and re.fullmatch(r"(?i)save|done|set", r["label"]) and r["enabled"]), None), 2)
         if not save:
             raise Trouble("there is no Save for the status")
@@ -1178,25 +1224,32 @@ class Teamchat:
         if not self.wait(window, lambda w: not any(r["id"] == save["id"] for r in w.body), 4):
             raise Trouble("I pressed Save, and the window for the status is still open")
 
-        def back():
-            self.status(dict(clear=True), app, window)
-        undo.note(self.host, "setting", "your status is cleared again", back)
-        return self.says(f'Your status in {APPS[app]} is "{line}"{tail}.')
+        expected = ", ".join(original.split(", ", 2)[:2] + [line])
+        if not self.kept(window, lambda w: profile(w) == expected):
+            return Outcome("unsure", self.says("I couldn't see whether your profile kept that status."))
 
-    def lasting(self, window, button, now, want, until, clock):
-        """Teams: a status that ends by itself. Gives how the sentence about it goes on."""
+        def back():
+            result = self.status(dict(clear=True), app, window)
+            if isinstance(result, Outcome) and not result.done:
+                raise undo.Left(str(result))
+        undo.note(self.host, "setting", "your status is cleared again", back)
+        if until:
+            return Outcome("unsure", self.says(f"Your status is “{line}”, but I couldn't see whether it will clear at {clock}."))
+        return self.says(f'Your status in {APPS[app]} is "{line}".')
+
+    def lasting(self, window, button, now, want, until):
+        """Choose a duration in Teams. Only a later profile read can confirm the result."""
         old = {r["id"] for r in window.body}
         if not self.menu(window, button, now, "duration"):
             if not self.menu(window, button, now, re.escape(want)):
                 raise Trouble(f"Teams' menu does not offer {want}")
-            return f". It does not end by itself at {clock}"
+            return
         boxes = self.wait(window, lambda w: len(some := [r for r in w.body if r["id"] not in old and r["role"] == "ComboBox"]) > 1 and some, 3)
         if not boxes:
             raise Trouble("Teams did not open the window for how long")
         window.set(boxes[0], want)
         left = (until - dt.datetime.now()).total_seconds() / 60
         near_ = next((n for n, m in SPANS if m in (30, 60, 120) and abs(m - left) <= 10), "")
-        ends = f" until {clock}"
         try:
             window.set(boxes[1], near_ or "Custom")
             if not near_:
@@ -1208,12 +1261,10 @@ class Teamchat:
                     window.set(parts[0], f"{until:%H:%M}")
         except (Stop, TypeError):
             window.set(boxes[1], "Today")
-            ends = " for today: Teams did not take the time"
         done = next((r for r in window.steady().body if r["id"] not in old and r["role"] == "Button" and re.fullmatch(r"(?i)done|save|set", r["label"])), None)
         if not done:
             raise Trouble("there is no Done for that")
         window.click(done)
-        return ends
 
     # ---- finding
     def find(self, step, app, window):

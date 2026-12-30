@@ -279,7 +279,7 @@ try:
     check("copy the file itself", lambda: do("file", how="copy") is None and S.clip.got == [str(D / "Documents/2026/New name.pdf")])
     check("delete, and no", lambda: refuses(lambda: do("file", how="delete")) and (D / "Documents/2026/New name.pdf").exists())
     H.yes = True; check("delete, and yes: it is in the Recycle Bin", lambda: do("file", how="delete") is None and not (D / "Documents/2026/New name.pdf").exists() and system.binned(str(D / "Documents/2026/New name.pdf")), 1500)
-    check("a file that is gone", lambda: refuses(lambda: do("file", how="open"), says="not there")); os.startfile = lambda p: ran.append(p) or u.SetWindowTextW(w.HWND(G), Path(p).stem + " - Reader"); ran = []
+    check("a file that is gone", lambda: refuses(lambda: do("file", how="open"), says="not there")); os.startfile = lambda p: ran.append(p) or u.SetWindowTextW(w.HWND(G), str(p) + " - Reader"); ran = []
     check("open the newest pdf (stand-in opener)", lambda: "Opened" in do("find", kind="pdf", open=True) and len(ran) == 1); H.yes, H.asked = False, []
     check("a program asks before it runs", lambda: do("find", kind="app") and refuses(lambda: do("file", how="open")) and H.asked == ["Run setup.exe"] and len(ran) == 1)
 

@@ -348,6 +348,10 @@ def opening():
                 return self
         g = Turns(); risk[0], yes[0], n = "Open it", True, len(pressed); was, host.approve = host.approve, lambda what: setattr(g, "turned", True) or True
         check("his yes is only for what stood there", "changed" in raised(Trouble, lambda: r.serve(step, g)) and len(pressed) == n); host.approve, risk[0] = was, None
+        g = Fake()
+        g.click = lambda row: setattr(g, "url", "https://shop.example/dp/B01007")
+        back = r.serve(step, g)
+        check("a different item on the same site is not the cheapest one", getattr(back, "status", "") == "unsure" and not r.opened, back)
         g = Fake(); g.goes, now = False, R.time; ticks = iter(range(0, 999, 3)); R.time = types.SimpleNamespace(perf_counter=lambda: next(ticks), sleep=lambda s: None)
         try: check("no other page came: it does not say done", "no other page came" in raised(Trouble, lambda: r.serve(step, g)))
         finally: R.time = now

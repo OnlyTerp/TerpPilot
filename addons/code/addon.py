@@ -92,8 +92,8 @@ class Addon:
         name = code if len(code) <= 60 and "\n" not in code else "the code"
         for wait in (0, .08, .2):
             time.sleep(wait)
-            if before is not None and (now := self.count(code, window)) is not None and now > before:
-                return self.host.result("done", f"Typed {name}", "text count increased")
+            if before and self.count(code, window) == (before[0], before[1] + 1):
+                return self.host.result("done", f"Typed {name}", "one new copy of the exact code in the same editor")
         return self.host.result("unsure", f"Sent {name}, but I cannot see it in this window. Have a look before you go on")           # many editors do not tell what is in them. No error: then it would be typed a second time
 
     def paste(self, code, window):
@@ -109,18 +109,25 @@ class Addon:
             end = time.monotonic() + self.wait
             while not lent.seen and time.monotonic() < end:
                 time.sleep(.05)
-                lent.seen = had is not None and (self.count(code, window) or 0) > had
+                lent.seen = bool(had and self.count(code, window) == (had[0], had[1] + 1))
         gone = " What you had copied before is gone, because another program was holding the clipboard." * lent.lost
         if lent.late:
             return self.host.result("unsure", f"I pasted the code, but the window has not taken it yet. What you had copied before comes back as soon as it has, or in {lent.TAKES} seconds. Have a look before you go on")
         said = ("Typed the code" if lent.seen else "Pasted the code, but I cannot see it in this window. Have a look before you go on") + "." * bool(gone) + gone
-        return self.host.result("done", said, "paste received") if lent.seen else self.host.result("unsure", said)
+        return self.host.result("done", said, "one new copy of the exact code in the same editor") if lent.seen else self.host.result("unsure", said)
 
     def count(self, code, window):
-        """How often it stands in the window, without the spaces: editors move those by themselves. Nothing when the window cannot be read."""
-        bare = "".join(code.split())
+        """Where it stands and how often. Spaces and newlines can change what the code does."""
+        if not code.strip():
+            return None
         try:
-            return "".join(str(window.read().text).split()).count(bare) if bare else None      # only a new line: nothing to look for
+            window.read()
+            ask = getattr(window, "cursor", None)
+            box = (ask() if callable(ask) else next((r for r in window.rows.values() if r.get("focused")), None)) or {}
+            here = (window.at.get("window_id"), window.title.lstrip("●* "), box.get("id"), box.get("label"))
+            text = box.get("value") if box else window.text
+            if text is not None:
+                return here, text.replace("\r\n", "\n").count(code)
         except Exception:                       # TerpPilot's own Stop is no RuntimeError. Raised after the typing it would look as if nothing was typed, and it would be typed twice
             return None
 

@@ -45,7 +45,6 @@ IMPORT = re.compile(r"(?:add an? )?import (?P<what>\w+(?: \w+){0,2}) from (?P<wh
 LIST = re.compile(r"(?:list|show(?: me)?|what are|read(?: me)?) (?:all )?my (?:saved |code )*snippets|(?:what|which) (?:saved |code )*snippets (?:do i have|have i got|are saved)")
 PUT = re.compile(r"(?:insert|put in|paste|add) (?:my|the) (?:saved |code )*snippet (?:called |named )?(?P<name>[\w' ]{1,60})")
 KEYS = re.compile(r"\b(?:function|class|loop|try|switch|print|comment|import|snippets?)\b")
-squash = lambda x: re.sub(r"\s+", "", str(x or ""))
 flat = lambda x: " ".join(str(x or "").split())
 
 
@@ -195,23 +194,25 @@ class Addon:
             self.fits(window)
             if state() != seen:
                 raise RuntimeError("the selection changed while you were asked, so I wrote nothing")
-        want, had = squash(text), self.seen(window, text)
+        where, had = self.seen(window, text)
         with clipboard.Lent(text, (getattr(window, "at", None) or {}).get("window_id")) as lent:
             lent.press(lambda: self.host.step({"do": "key", "keys": "ctrl+v"}, window))
             there, end = False, time.monotonic() + self.wait
-            while want and not there and time.monotonic() < end:
+            while not there and time.monotonic() < end:
                 time.sleep(.05)
                 window.read()
-                lent.seen = there = self.seen(window, text) > had
+                lent.seen = there = self.seen(window, text) == (where, had + 1)
         self.unproven = "" if there else "not seen in the editor"
         if lent.late:                           # the code stays there until it is taken: his old copy would land in the file instead
             return f"I pasted {what}, but the editor has not taken it yet. What you had copied before comes back as soon as it has, or in {lent.TAKES} seconds. Have a look."
         return (f"Wrote {what}." if there else f"I pasted {what}, but this editor does not let me read it back. Have a look.") + " What you had copied before is gone, because another program was holding the clipboard." * lent.lost
 
-    @staticmethod
-    def seen(window, text):
-        """How often it stands in the window."""
-        return max(squash(x).count(squash(text)) for x in ["", getattr(window, "text", ""), *[r.get("value") for r in window.rows.values()]])
+    def seen(self, window, text):
+        """Only this file and box. Indentation and line breaks are part of the snippet."""
+        box = self.focus(window)
+        where = ((getattr(window, "at", None) or {}).get("window_id"), window.title.lstrip("●* "), box.get("id"), box.get("label"))
+        value = box.get("value") if box else getattr(window, "text", "")
+        return where, str(value or "").replace("\r\n", "\n").count(text.replace("\r\n", "\n"))
 
     # ---- his own ----
     def whole(self):
