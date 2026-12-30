@@ -684,6 +684,17 @@ class Job:
         return HEADLESS[self.who][0] if not self.conv else self.who
 
 
+def expire_copies(home, jobs):
+    """Keep one week of backups, but never remove one from a live job."""
+    import shutil
+    for d in home.glob("job-*"):
+        try:
+            if time.time() - d.stat().st_mtime > KEPT and not any(j.own == d for j in jobs):
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+
+
 class Playtest:
     DO = {"loop"}
     PROMPT = """
@@ -724,14 +735,7 @@ class Playtest:
         return self.notes.get(os.path.normcase(folder), {})
 
     def tidy(self):
-        """Copies from before, older than a week."""
-        import shutil
-        for d in self.home.glob("job-*"):
-            try:
-                if time.time() - d.stat().st_mtime > KEPT and not any(j.own == d for j in self.jobs):
-                    shutil.rmtree(d, ignore_errors=True)
-            except OSError:
-                pass
+        expire_copies(self.home, self.jobs)
 
     # ---- which project ------------------------------------------------------------------
     def front(self, window):

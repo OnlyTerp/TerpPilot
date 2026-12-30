@@ -278,10 +278,15 @@ def edited(actor, seen, source, change, check):
     # Use the same backup location and expiry as an agent's change. Undo
     # also retains the exact original in memory and requires the same stamp.
     loop = getattr(actor.host, 'playtest', None)
-    if not seen.fault and loop:
+    data = getattr(actor.host, 'data', None)
+    if not seen.fault and (loop or data):
         import uuid
-        loop.tidy()
-        own = loop.home / ('job-source-' + uuid.uuid4().hex)
+        home = loop.home if loop else Path(data) / 'playtest'
+        if loop:
+            loop.tidy()
+        else:
+            playtest.expire_copies(home, ())
+        own = home / ('job-source-' + uuid.uuid4().hex)
         backup = own / 'was' / source.stamp[-1].hex()
         pc.keep(backup, source.text.encode('utf-8'), before_replace=check)
         if hashlib.sha256(backup.read_bytes()).digest() != source.stamp[-1]:
@@ -382,15 +387,15 @@ def handle(actor, window, goal, start):
             front()
         except Uncertain:                       # he typed it, or looks at something else by now: the usual way answers, and only a repair of ours stops
             return result('fail', CHANGED) if fixing and previous else None
+        if fixing and not previous and re.search(r'\b(?:failing tests?|tests? pass|test failure)\b', text):
+            from selfcode import handle as project
+            return project(actor, window, goal, start)
         seen = observe(window)
         if not seen:
             # Ordinary code questions belong to the existing routes. Never
             # redirect a repair of our last diagnosis to a different target.
             if fixing and previous:
                 return result('fail', CHANGED)
-            if fixing and re.search(r'\b(?:failing tests?|tests? pass|test failure)\b', text):
-                from selfcode import handle as project
-                return project(actor, window, goal, start)
             return None
         if loaded_by_agent(actor, seen.folder):
             return None

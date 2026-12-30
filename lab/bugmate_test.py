@@ -570,6 +570,47 @@ class Repair(unittest.TestCase):
         self.assertNotIn('ttoal', result['say'])
         self.assertEqual(self.old, self.path.read_bytes())
 
+    def test_cursor_open_file_and_explorer_folder_change(self):
+        self.w.rows = {}
+        self.w.app = 'Cursor.exe'
+        self.w.title = 'order.py - project - Cursor'
+        with patch('codewindow.Editor', return_value=Fake(path=str(self.path), dirty=False)):
+            self.assertIn('print(ttoal)', self.ask('Read the current file in Cursor')['say'])
+        self.w.app = 'explorer.exe'
+        self.path.write_text('retries = 3\n')
+        second = self.root / 'other'
+        second.mkdir()
+        copy = second / self.path.name
+        copy.write_text('retries = 4\n')
+        with patch('carry.shows', return_value=(str(self.root), [])) as folder:
+            def switched(*args):
+                folder.return_value = (str(second), [])
+                return True
+            self.actor.approve = switched
+            self.assertEqual('fail', self.ask('Change retries in order.py to 9')['status'])
+            self.assertEqual(str(second), folder.return_value[0])
+        self.assertEqual('retries = 3\n', self.path.read_text())
+        self.assertEqual('retries = 4\n', copy.read_text())
+
+    def test_godot_only_offers_to_run_a_standalone_script(self):
+        self.w.app = 'godot.exe'
+        (self.root / 'project.godot').write_text('config_version=5\n')
+        p = self.root / 'points.gd'
+        with patch('engine.project', return_value=('godot', str(self.root), 'godot.exe')), patch.object(frontterm, 'program', return_value=[sys.executable]):
+            p.write_text('extends Node\nconst POINTS = 4\n')
+            self.assertEqual('fail', self.ask('Run points.gd')['status'])
+            self.assertFalse(self.cards)
+            p.write_text('extends SceneTree\nfunc _init():\n    print(7)\n    quit()\n')
+            self.assertEqual('declined', self.ask('Run points.gd')['status'])
+            self.assertIn('--headless --script points.gd', self.cards[0][1])
+
+    def test_big_job_without_a_coding_agent_tells_him_his_options(self):
+        result = self.ask('Refactor this whole project')
+        self.assertEqual('fail', result['status'], result)
+        self.assertIn('one file', result['say'])
+        self.assertNotIn('?', result['say'])
+        self.assertFalse(self.cards)
+
     def test_editor_and_project_are_not_the_same_request(self):
         for text in ('Make the editor window full screen', 'Decrease the font size in the editor',
                      'Find John', 'Read my email', 'Make the code editor wider'):
@@ -595,6 +636,13 @@ class Repair(unittest.TestCase):
         (self.root / 'test_order.py').write_text('import order\ndef test_number(): assert order.total == 7\n')
         self.assertEqual('declined', self.ask('Fix this failing test')['status'])
         self.assertEqual(len(self.cards), 1)
+        self.assertIn('test_order.py', self.cards[0][1])
+        self.assertEqual(self.old, self.path.read_bytes())
+
+    def test_explicit_failing_test_beats_an_older_exception_on_screen(self):
+        (self.root / 'test_order.py').write_text('import order\ndef test_number(): assert order.total == 9\n')
+        result = self.ask('Fix this failing test')
+        self.assertEqual('declined', result['status'], result)
         self.assertIn('test_order.py', self.cards[0][1])
         self.assertEqual(self.old, self.path.read_bytes())
 
@@ -631,6 +679,8 @@ class Repair(unittest.TestCase):
         self.w.title = 'notes.txt - project - Visual Studio Code'
         with patch('codewindow.Editor', return_value=Fake(path=str(path), dirty=False)):
             self.assertIn(path.read_text(), self.ask('Read the open file')['say'])
+            self.assertIn(path.read_text(), self.ask('Read the file that is open in VS Code')['say'])
+            self.assertIn(path.read_text(), self.ask("Read what's in this file")['say'])
         self.assertEqual(self.old, self.path.read_bytes())
         self.assertFalse(self.cards)
 

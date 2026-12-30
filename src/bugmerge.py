@@ -76,7 +76,9 @@ class Repository:
 def create(actor, seen, text):
     folder = seen.folder
     path = folder / seen.file
-    if not selfcode.FILE.fullmatch(seen.file) or not bugmate.local_folder(path.parent) or os.path.lexists(path):
+    if (not selfcode.FILE.fullmatch(seen.file) or not seen.file.isascii() or termflow.private(seen.file)
+            or any(part.casefold() in playtest.SKIP for part in Path(seen.file).parts)
+            or bugmate.privacy.names.hides(title=str(path)) or not bugmate.local_folder(path.parent) or os.path.lexists(path)):
         raise Uncertain(CHANGED)
     with path.open('xb') as file:
         file.write(text.encode('utf-8'))
@@ -143,6 +145,7 @@ def merge(actor, seen, source, test, goal, unchanged, current, files, repo, prop
         return 'declined', 'I did not start the resolution.'
     unchanged()
     pending()
+    after = source
     try:
         after = source.replace(seen, new, current)
         files[name] = after.stamp[-1]
@@ -165,11 +168,17 @@ def merge(actor, seen, source, test, goal, unchanged, current, files, repo, prop
         # only the transaction he approved, never a changed HEAD or a new merge.
         try:
             repo.same(repo.head)
-            if repo.merge_head() != incoming or any(row[3:] != name for row in repo.status()):
+            others = [row for row in repo.status() if row[3:] != name]
+            # Git's merge --abort preserves unrelated unstaged edits. Never reset
+            # a new staged change or overwrite a user's newer resolution.
+            if (repo.merge_head() != incoming or Source.load(seen) != after
+                    or any(not row.startswith(' ') for row in others)):
                 raise Uncertain(CHANGED)
             repo.run('merge', '--abort')
-            if (repo.dir / 'MERGE_HEAD').exists() or repo.status():
+            if (repo.dir / 'MERGE_HEAD').exists() or repo.status() != others:
                 raise Uncertain(CHANGED)
+            if others:
+                return 'fail', 'I aborted the whole merge. Other unstaged changes remain; review them before continuing.'
         except (OSError, ValueError, RuntimeError, Uncertain):
             raise Uncertain('I could not verify a safe merge rollback. Inspect the repository before continuing.') from error
         if isinstance(error, (OSError, RuntimeError, ValueError, Uncertain)):

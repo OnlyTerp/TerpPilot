@@ -25,8 +25,8 @@ import undo
 from bugmate import CHANGED, Seen, Source, Uncertain
 
 FILE = re.compile(r'(?<![\w./\\:-])(?:\w[\w-]*[/\\])*\w[\w.-]*\.(?:' + '|'.join(sorted(x[1:] for x in bugmate.PROJECT_TEXT)) + r')\b', re.I)
-HERE = r'(?:(?:the|my|this|that|current|active|open|focused|source|code|python) )+(?:file|script|code|buffer)'
-READ = re.compile(rf'(?:read(?: me| out| back)?|show me|what(?: is|\'s) in|what does) (?:the (?:text|contents|code) of )?(?:{HERE}|@)(?: in (?:vs ?code|visual studio code|cursor))?(?: aloud| out loud| say| contain)?', re.I)
+HERE = r'(?:(?:the|a|my|this|that|current|active|open|focused|source|code|python) )+(?:file|script|code|buffer)'
+READ = re.compile(rf"(?:read(?: me| out| back| what(?: is|['’]s) in)?|show me|what(?: is|['’]s) in|what does) (?:the (?:text|contents|code) of )?(?:{HERE}|@)(?: (?:that is |that['’]s |which is )?open)?(?: in (?:vs ?code|visual studio code|cursor))?(?: aloud| out loud| say| contain)?", re.I)
 SEARCH = re.compile(r'(?:search (?:the |this |my )?(?:project|repo|codebase|folder|code) for|find|where is|where do we (?:use|define)) (?:the )?(?:(?:symbol|function|variable|class|definition of) )?[`\'"]?([a-z_]\w{1,79})[`\'"]?(?: defined| used)?(?: in (?:this|the|my) (?:project|repo|codebase|code))?(?: and (?:tell me|say|show me) (?:which|the|what) file and line(?: it is on)?)?', re.I)
 LIMIT = re.compile(r"(?i)\b(?:don['’]?t|do not|without) (?:touch|change|edit|modify|changing|touching|editing|modifying) (?:anything else|other files)|\bnothing else (?:should |can |must )?change|\bleave (?:everything|the rest) (?:else )?(?:alone|unchanged)")
 NO = re.compile(r"(?i)\b(?:ask|tell|send|message|codex|claude|agent|push|publish|commit|upload|delete|erase|install|admin|deploy|rename|move|copy|email|approve|permission|stop|cancel|wait|instead|never|don['’]?t|do not|if you|maybe|unless|without|only explain|not now)\b|[;&|<>$\r\n]")
@@ -87,7 +87,10 @@ def project(actor, window):
         if editor.path:
             path = Path(editor.path)
             if bugmate.local_folder(path.parent):
-                root = playtest.rooted(path, loose=True)
+                root = playtest.rooted(path)
+                if not root:
+                    workspace = bugmate.editor_folder(window.title)
+                    root = workspace if workspace and path.is_relative_to(workspace) else path.parent
         elif not re.search(r'[●•]|^\*', window.title):
             root = bugmate.editor_folder(window.title)
     elif app == 'explorer.exe':
@@ -177,7 +180,23 @@ def tests(files, seen):
             return bugrun.Tests(seen, names[0])
 
 
+def runnable(seen, source):
+    suffix = source.path.suffix.lower()
+    if suffix == '.gd':
+        if not re.search(r'(?m)^\s*extends\s+(?:SceneTree|MainLoop)\s*$', source.text):
+            return None
+        command = ('godot_console', '--headless', '--script', seen.file)
+    else:
+        tool = next((k for k in ('python', 'node', 'lua') if suffix in bugrun.TYPES[k]), '')
+        if not tool:
+            return None
+        command = (tool, seen.file)
+    return bugrun.replay(Seen(None, seen.folder, seen.identity, command, file=seen.file), source)
+
+
 def numeric(goal, source, suffix):
+    if suffix == 'gd':  # Same hash comments, quoted strings and simple assignments.
+        suffix = 'py'
     if suffix not in codevalue.LEX:
         return None
     words = FILE.sub('@', LIMIT.sub('', goal)).strip(' .,!?')
@@ -210,7 +229,8 @@ def suggest(actor, goal, seen, source, test, failure, check, action):
     data = dict(request=goal, language=Path(seen.file).suffix, source=source, test=test.text if test else '', failure=failure[-2400:])
     owner = object()
     try:
-        reply = actor.host.brain('fast', whose=owner).ask(PROMPT + json.dumps(data), before=check).get('final')
+        response = actor.host.brain('fast', whose=owner).ask(PROMPT + json.dumps(data), before=check)
+        reply = response.get('final') if isinstance(response, dict) else None
     finally:
         actor.host.forget(owner, finished=True)
     check()
@@ -254,11 +274,13 @@ def review(name, old, new):
 
 
 def handle(actor, window, goal, start):
+    app = (getattr(window, 'app', '') or '').casefold()
+    if not (app in ('code.exe', 'cursor.exe', 'code - insiders.exe', 'explorer.exe') or app.startswith('godot') or playtest.TERMINALS.fullmatch(app)):
+        return None
     chosen = request(goal)
     if not chosen or getattr(actor, 'guest', None):
         return None
     action, name = chosen
-    app = (getattr(window, 'app', '') or '').casefold()
     if app == 'code.exe' and action in ('value', 'function', 'fix') and hasattr(window, 'tap'):
         import deskwork
         if deskwork.intent(app, goal) == 'edit':
@@ -284,7 +306,10 @@ def handle(actor, window, goal, start):
             raise Uncertain(CHANGED)
 
     try:
-        front()
+        try:
+            front()
+        except Uncertain:
+            return None
         folder, editor, identity = project(actor, window)
         if not folder:
             return None
@@ -330,7 +355,7 @@ def handle(actor, window, goal, start):
         seen = Seen(None, folder, identity, file=name)
         source = Source.load(seen, bugmate.PROJECT_TEXT if action == 'read' else bugmate.PROJECT_SOURCE)
         dirty = active == name and editor and editor.dirty
-        if not source and not (action == 'restore' and name not in files):
+        if not source and not (action == 'restore' and name not in files and Path(name).suffix.lower() in bugmate.PROJECT_SOURCE):
             raise Uncertain('I cannot verify a small, local, non-private source file by that name.')
         if action == 'read':
             current()
@@ -345,9 +370,7 @@ def handle(actor, window, goal, start):
         test = None if dirty or action == 'run' and not diffread.TEST.search(name) else tests(files, seen)
         if action == 'run':
             if chosen[1] and not diffread.TEST.search(name):
-                tool = next((k for k, v in bugrun.TYPES.items() if source.path.suffix in v), '')
-                direct = Seen(None, folder, identity, (tool, name), file=name)
-                test = bugrun.replay(direct, source)
+                test = runnable(seen, source)
             if not test:
                 raise Uncertain('I cannot identify one safe runnable file or test.')
             if not actor.approve('Run this project code? Only run code you trust.', test.card):
@@ -423,9 +446,8 @@ def handle(actor, window, goal, start):
         after = bugmate.edited(actor, seen, source, bugcause.Change(0, raw.removeprefix('\ufeff'), new), current)
         changed = True
         files[name] = after.stamp[-1]
-        if not test and source.path.suffix in {'.py', '.js', '.mjs', '.cjs', '.lua'}:
-            tool = next(k for k, v in bugrun.TYPES.items() if source.path.suffix in v)
-            test = bugrun.replay(Seen(None, folder, identity, (tool, name), file=name), after)
+        if not test:
+            test = runnable(seen, after)
         checked = ''
         if test and actor.approve('Check the change by running this project code? Only run code you trust.', test.card):
             current()
@@ -433,7 +455,8 @@ def handle(actor, window, goal, start):
             if isinstance(test, bugrun.Tests):
                 if test.passed(code, output):
                     checked = 'the test passed'
-            elif not code and output.strip() and not bugrun.FAILED.search(output) and not re.search(r'(?i)\btests?\b', goal):
+            elif (not code and re.sub(r'(?m)^Godot Engine v.*$', '', output).strip()
+                  and not bugrun.FAILED.search(output) and not re.search(r'(?i)\btests?\b', goal)):
                 checked = 'the script ran and produced output'
         current()
         if Source.load(seen) != after or inventory(folder, actor.check) != files:

@@ -129,7 +129,7 @@ class Editor:
         self.me.check()
         self.me.person_working(self.window)
         el = self.root.FindFirst(4, self.focus)
-        if not el or el.CurrentClassName not in ('native-edit-context', 'inputarea monaco-mouse-cursor-text') or el.CurrentIsPassword or self.path != self.file():
+        if not hasattr(self.window, 'chord') or not el or el.CurrentClassName not in ('native-edit-context', 'inputarea monaco-mouse-cursor-text') or el.CurrentIsPassword or self.path != self.file():
             raise pc.Trouble('The same file must still have the cursor in the VS Code editor.')
         self.me.check()
 
