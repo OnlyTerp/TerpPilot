@@ -228,7 +228,7 @@ def the_whole_answer_survives_a_pause():
 
 def yes_and_is_not_over():
     # Wait for the rest. A second instruction can change what the yes was about.
-    for want, phrases in ((None, ("Yes, and", "Yeah, so...", "Yes and, um", "Yes, and send it.", "Definitely so far.", "Do so and")),
+    for want, phrases in ((None, ("Yes, and", "Yeah, so...", "Yes and, um", "Yes, and send it.", "Yes, switch it.", "Definitely so far.", "Do so and")),
                           (True, ("And yes.", "So, yes.", "Yes, do so.", "Yes, do it.", "Definitely.", "Yes, and do it.", "Definitely so.")), (False, ("No, and",))):
         if wrong := [t for t in phrases if words.verdict(t) is not want]:
             return print("   ", wrong)
