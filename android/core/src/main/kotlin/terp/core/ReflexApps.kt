@@ -61,6 +61,9 @@ object ReflexApps {
     )
     private val contact = pattern("(?:(?:add|create) (?:a )?(?:new )?|new )contact(?: (?:called |named )?([\\p{L}'-]+(?: [\\p{L}'-]+){0,2}?)(?: (?:with (?:phone )?number )?(\\+?[0-9]{7,15}))?)?")
     private val quoted = pattern(QUOTE)
+    private val share = pattern("share(?: text)? ($QUOTE)")
+    private val forget = pattern("forget (?:the )?note ($QUOTE)")
+    private val notes = pattern("(?:show|list|read) my notes")
 
     private fun words(value: String): String? {
         if (quoted.matches(value)) return value.drop(1).dropLast(1).takeIf(String::isNotBlank)
@@ -94,6 +97,9 @@ object ReflexApps {
 
     internal fun read(text: String, mapText: String = text): Step? {
         if (hidden.containsMatchIn(text)) return null
+        share.matchEntire(text)?.let { return app("share", "text" to (words(it.groupValues[1]) ?: return null)) }
+        forget.matchEntire(text)?.let { return Step("do" to "forget", "note" to (words(it.groupValues[1]) ?: return null)) }
+        if (notes.matches(text)) return app("notes")
         if (camera.matches(text)) return app("photo")
         if (video.matches(text)) return app("video")
         clock.matchEntire(text)?.let { return app(it.groupValues[1].lowercase().replace(" ", "")) }
@@ -183,6 +189,7 @@ object ReflexApps {
     internal fun questionPrompt(step: Step): Gate.Prompt? {
         if (step.act != "app") return null
         return when (step.string("kind")) {
+            "share" -> Gate.Prompt(Line(Line.Key.GATE_SHARE_TEXT, step.string("text").orEmpty()), Event.Hold.Action.SHARE)
             "email" -> Gate.Prompt(Line(Line.Key.GATE_EMAIL, step.string("to").orEmpty(), step.string("subject").orEmpty(), step.string("text").orEmpty()), Event.Hold.Action.DRAFT)
             "contact" -> listOfNotNull(step.string("name"), step.string("number")).filter(String::isNotBlank).takeIf { it.isNotEmpty() }
                 ?.let { Gate.Prompt(Line(Line.Key.GATE_CONTACT, it.joinToString(" "))) }

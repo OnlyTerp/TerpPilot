@@ -140,6 +140,8 @@ data class AppInfo(val name: String, val pack: String, val preferred: Boolean = 
 
 /** Everything beyond the window in front. */
 interface Phone {
+    /** An intent-only host cannot follow the user into another app for a second action. */
+    val singleAction: Boolean get() = false
     /** What is in front now. Nothing while the phone is locked. */
     fun current(): Screen?
     val locked: Boolean
