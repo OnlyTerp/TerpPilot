@@ -470,7 +470,7 @@ class Ears:
 
     def keep(self, sound, began, ended):
         self.said.append((sound, began, ended))
-        while len(self.said) > 1 and sum(len(x[0]) for x in self.said) > self.longest:
+        while len(self.said) > 1 and sum(len(x[0]) for x in self.said) > (KEPT * RATE if self.whole else self.longest):
             self.said.popleft()
 
     def feed(self, data, at=None):
