@@ -64,6 +64,13 @@ class Known(unittest.TestCase):
             self.assertTrue(openfile.hides(window, dict(role='Edit', label=name + ', Editor Group 1')))
         for name in ('.env.example', 'environment.py', 'keys.py', ''):
             self.assertFalse(openfile.private(name), name)
+        for title, shut in (('.env - shop - Visual Studio Code', True), ('\u25cf id_rsa - Visual Studio Code', True), ('.env - shop - Cursor', True), ('.env - shop - Visual Studio Code - Modified', True),
+                            ('prices.py - .env - Visual Studio Code', False), ('.env - Google Chrome', False), ('', False)):
+            self.assertEqual(openfile.shows_private(title), shut, title)
+        row, words = dict(role='Edit', label='.env', el=None), dict(role='Text', label='MODE=on\nDB_PASSWORD=plum-Kettle')
+        near = dict(role='Text', label='Terminal: it broke')
+        with patch.object(page, 'written', lambda el, most=0: 'MODE=on\nDB_PASSWORD=plum-Kettle\n'):
+            self.assertEqual(openfile.without(Box(app='Code.exe', url=openfile.INSIDE + 'x', monaco=lambda r: True), [row, words, near]), [row, near])
         self.assertFalse(openfile.hides(Box(app='chrome.exe', url='https://x.example'), dict(role='Edit', label='.env')))
 
 
@@ -106,6 +113,11 @@ class Asked(unittest.TestCase):
                     part_.respond(got, 'which row is it', '', '', Box(), 0)
                 self.assertEqual(told, [])
         self.assertIn('His own words were: "Go to row 1777"', asked[0])
+
+    def test_a_name_is_found_the_way_he_says_it(self):
+        got = self.ask(known(part(LONG, 1, 500), LONG + 'CLOSING_BALANCE_LIMIT = 7350\nkeepDays = 90\n'))
+        for said, line in (('closing balance limit', '2001: CLOSING_BALANCE_LIMIT = 7350'), ('keep days', '2002: keepDays = 90'), ('row_1777', '1777: row_1777')):
+            self.assertIn(line, reader.Reader.passages(got, said))
 
     def test_nothing_of_a_private_file(self):
         def env(focused):

@@ -1807,7 +1807,7 @@ class Page(Window):
             for r in body:                      # where it was when he left, and not where it is now
                 r["focused"] = False
         self.unplaced = sum(r["at"] == (0, 0, 0, 0) for r in body)      # Firefox names the parts of a page before it says where they are, and announces neither
-        self.body = tidy(body)
+        self.body = openfile.without(self, tidy(body))
         if spins := [r for r in self.body if r["role"] == "Spinner"]:
             for r in self.body:
                 try:
