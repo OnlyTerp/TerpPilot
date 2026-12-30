@@ -1614,7 +1614,7 @@ class Session:
             if extras.those(self.host, "there"):
                 if time.time() - self.his > COMPANY:        # what is told about the teammate is not him
                     return self.after_silence("Nobody spoke for two hours, so I hung up.")
-            elif self.idle and self.idle + 10 * words.extra() < still < 60 * n and not (self.speaking or self.pending or self.terppilot.roll.on or not self.jobs.empty() or self.host.busy()):       # hanging up ends what goes on in front of him, a lesson for one
+            elif self.idle and self.idle + 10 * words.extra() < still < 60 * n and not (getattr(self.ears, "talking", False) and still < self.idle + 10 * words.extra() + 20 or self.speaking or self.pending or self.terppilot.roll.on or not self.jobs.empty() or self.host.busy()):       # hanging up ends what goes on in front of him, a lesson for one
                 return self.after_silence("Nobody spoke, so I hung up.")
             elif (over := still - 60 * n) > 10 or over > 0 and time.perf_counter() - self.wrote > 4:     # he may be in the middle of a sentence. A television talks on for ever
                 heard = time.time() - self.his < 60 * n                 # somebody talks, or a television does

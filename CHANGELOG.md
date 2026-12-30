@@ -38,28 +38,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
-- What you say while its voice is talking is heard more often, with speakers and with headphones: a quick "stop" as well, or an order given into its sentence. Its voice waits as soon as it hears you, and goes on if there were no words. A yes that comes while the loudspeaker talks is asked for once more, so that its own voice can never answer for you. This does not run while another program is playing sound. Try this while it reads something out: "Stop."
-- When you write in one browser window, a press in another window of the same browser no longer takes your keyboard along. Try this with two browser windows: ask for something in one, and go on writing in the other.
-- Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back".
-- You can stop to think behind the start phrase as you can in a call: what you add is part of the same request, even when the first half sounded finished. Try this: "Hey Terp, look up the price ... of a new microphone."
-- "Hey Terp" is heard more often from across the room and over a game or music. It was often written down as another word, such as "Hater", and then nothing happened.
-- After "Hey Hermes, look at the login page and ..." it no longer talks into the rest of your sentence and then asks "Say that again?". It tells you that the request has left once you have finished.
-- On forms, TerpPilot waits for suggestions that load late, leaves duplicate choices alone and tells you which step it couldn't finish. Try this: "Set the city to Boston and check Free delivery."
-- TerpPilot asks before pressing “Use my location”. When you ask for places “near me”, it asks once per site until you close TerpPilot. Your browser may still ask separately.
-- **Typing in Notepad++.** A suggested word no longer swallows the line break or tab that comes after it. Try this: "Write four lines ending with the same word."
-- **Menus in VLC.** TerpPilot can open menus even when the app reads out a shortcut with each name. Try this: "Open Tools, then Preferences."
-- In Windows Settings you can go straight to a page without saying “settings” again. Try this: "Take me to installed apps."
-- **Less work while waiting.** The bar uses less processor time between requests and lets go of old calls and closed programs. Try this: "Turn on my start phrase." Say "Hey Terp, what time is it?" after a quiet minute.
-- Paint and VLC can bring up the file picker without searching through menus. Try this in Paint: "Open a photo."
-- **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
-- Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back". "Play any mix on Spotify" asks for your first Daily Mix instead of a song with that name, a clearly named menu button can be opened with your yes, and a spoken yes counts only after the phone has read you the whole question.
-- **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
-- **"Open the invoice" with two invoices asks which one.** In File Explorer and other programs it said that something broke on its side instead.
-- "No wait, ask OMP instead" is sometimes heard as "No need to go and pee instead". Then the first agent got the request all the same. Now nothing is sent and it asks who should get it. Try this: "Hey Hermes, check the build. No wait, ask OMP instead." A real "no need to run the tests" still goes along.
-- **Files with hyphens in their names.** In a folder window you can say a name the way you read it, and it still asks before the file goes to the Recycle Bin. "The oldest recording" no longer ends in an error: TerpPilot looks which one that is. Try this for `demo-recording.mp4`: "Delete demo recording."
-- **Less to read on a ChatGPT plan.** TerpPilot asks Codex to leave its coding memories, list of skills and project notes out of everyday questions. Your settings in Codex stay as they were. Try this on a form: "Set the city to Dublin."
-- **Files the way you say them.** In a folder window "delete demo recording" finds `demo-recording.mp4`, "delete the old setup file" the one setup in it, and "move all the pictures into the Photos folder" all of them. Before, that ended in an error. When it is not certain, as with "the oldest recording", TerpPilot looks at the folder or asks. Deleting still wants your yes, with the name of the file.
-- **Two boxes in one sentence on a web page.** "A large pizza with bacon and onion" ticked bacon and stopped: "the form changed before I could press it". Now it ticks both.
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
@@ -78,9 +56,14 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Menus in VLC and IDLE, file pickers in Paint and VLC, line breaks in Notepad++, cards dropped on a board, marks on links and pages of Windows' settings work more reliably.
 - Sliders and lists in Windows' Settings move, and it checks that they did. Try this: "Set the mouse pointer speed to 7."
 - When your AI cannot search the web, a question about the world is looked up in your browser and read out from there.
+- It says what it did after a file went to the Recycle Bin or a window came up, where it said "I couldn't confirm the result".
+- A quiet call no longer ends while you begin a sentence.
 - **Shorter answers**, with the number first. Try this: "What's 17 times 23?"
 - **Less work.** The bar uses less of your processor while it waits, a ChatGPT plan has less to read for each question, and cutting the start off a long recording can take seconds instead of a minute.
 - An agent you let in can ask for a [close-up](docs/AGENTS.md) of small print without moving your mouse.
+- You can stop to think behind the start phrase as you can in a call: what you add is part of the same request, even when the first half sounded finished. Try this: "Hey Terp, look up the price ... of a new microphone."
+- "Hey Terp" is heard more often from across the room and over a game or music. It was often written down as another word, such as "Hater", and then nothing happened.
+- After "Hey Hermes, look at the login page and ..." it no longer talks into the rest of your sentence and then asks "Say that again?". It tells you that the request has left once you have finished.
 
 ### Known gaps
 

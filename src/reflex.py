@@ -1058,7 +1058,7 @@ def in_full(text, said, rows):
         tries += [x, *([re.search(r"(?:^| )((?:the |my |that |this |a )?" + re.escape(m[2]) + ")$", x)[1], m[2]] if m else [])]
         if m and m[1] and (m[2] == "okay" and re.search(r"(?i)\w okay\W*$", text) or words.DIGITS.get(m[2], "1") != "1"):       # "click okay", "click nine". "Click that one" is not the page called 1, and in "Click. Okay." he only broke off
             tries.append(words.DIGITS.get(m[2], "ok"))
-    there = [r for r in rows if r["role"] in PRESSABLE and (r.get("label") or "").count(" ") < 12]
+    there = [r for r in rows if r["role"] in PRESSABLE and r.get("label") and r["label"].count(" ") < 12]
     exact, counted = {bare_words(r["label"])[0] for r in there}, {bare_words(r["label"])[1] for r in there}       # as in literally(), for all of them at once
     return next((x for x in dict.fromkeys(tries) if x and (x in exact or " " in x and " ".join(words.numbers(x)) in counted)), None)
 
