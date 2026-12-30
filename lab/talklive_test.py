@@ -249,7 +249,7 @@ over, done, s, v = session("Yes.", p, under=Under(sure=30, dry=True), showing=th
 check("  also when the question was over by then and the yes was taken for a word of it", [x for x in done if str(x).startswith("Please answer after")] and p["put"] is None and "settled" not in done, (done, p))
 p = dict(card(Q[:30]), heard=.5)
 over, done, s, v = session("Yes.", p, under=Under(sure=12), showing=threading.RLock())
-check("  and not when it may have been its own voice", not [x for x in done if str(x).startswith("Please answer after")] and p["put"] is None, done)
+check("  and not beside the question that asks whether it was he", len([x for x in done if str(x).startswith(("Please answer after", "Was that you"))]) == 1 and p["put"] is None and "settled" not in done, done)
 p = card(Q, 1.0)
 over, done, s, v = session("Yes.", p)
 check("  once: the word is dealt with here", done.count("settled") == 1)
