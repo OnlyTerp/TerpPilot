@@ -49,6 +49,33 @@ class SearchScope(unittest.TestCase):
         self.talk.extend(("user: " + goal, "assistant: " + result["say"]))
         return result["status"]
 
+    def test_switch_answer_is_only_for_the_tab_offered(self):
+        page = self.page
+        other = dict(id=21, label="Map", selected=False, role="TabItem")
+        page.tabs.append(other)
+
+        def select(row):
+            for t in page.tabs:
+                t["selected"] = t["id"] == row["id"]
+            page.did.append(row["label"])
+        page.click = select
+
+        def offer():
+            self.assertEqual(self.request("Can I see my other page here?",
+                                          [dict(do="ask", say="Should I switch to the Map tab?")]), "ask")
+
+        offer()
+        other["id"] = 22
+        self.request("Yes, switch it.", [ASK])
+        offer()
+        self.request("Yes, switch it and send it.", [ASK])
+        self.assertFalse(page.did)
+        offer()
+        self.assertEqual(self.request("Yes, switch it.", [ASK]), "done")
+        self.assertEqual(page.did, ["Map"])
+        self.assertFalse(self.out)
+        self.assertTrue(other["selected"])
+
     def test_egress(self):
         for step in (GO, dict(do="think", needs="web"), dict(do="sitesearch", text="Orchid"),
                      dict(do="type", text="Orchid"), dict(do="set", id=1, value="Orchid"), dict(do="key", keys="enter")):
