@@ -323,8 +323,6 @@ class Keeper:
 
     def download(self, kind=""):
         here, ends = self.page.url, set(KINDS.get(kind, "").split())
-        if not ending(here):                    # what it knows can be from before another tab came to the front
-            here = self.page.read().url
         if ending(here) and (not kind or ending(here) in ends):
             return self.keep(here)
         if kind == "pdf" and not self.link(kind):
