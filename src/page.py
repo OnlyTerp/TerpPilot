@@ -393,9 +393,17 @@ class Provider(comtypes.IUnknown):
 
 
 class IAccessible2(U.IAccessible):
-    """What screen readers ask a browser. Only the last of these is used here: the others hold its place in the list."""
+    """What screen readers ask a browser. Unused methods hold their places in the list."""
     _iid_ = comtypes.GUID("{E89F726E-C4F4-4C19-BB19-B647D7FA8478}")
-    _methods_ = [comtypes.COMMETHOD([], comtypes.HRESULT, f"other{n}") for n in range(7)] + [comtypes.COMMETHOD([], comtypes.HRESULT, "states", (["out"], c.POINTER(c.c_long)))]
+    _methods_ = [comtypes.COMMETHOD([], comtypes.HRESULT, f"other{n}") for n in range(7)] + [
+        comtypes.COMMETHOD([], comtypes.HRESULT, "states", (["out"], c.POINTER(c.c_long)))
+    ] + [comtypes.COMMETHOD([], comtypes.HRESULT, f"other{n}") for n in range(8, 17)] + [
+        comtypes.COMMETHOD([], comtypes.HRESULT, "attributes", (["out"], c.POINTER(comtypes.BSTR)))
+    ]
+
+
+def accessible(hit):
+    return hit.QueryInterface(Provider).QueryService(c.byref(U.IAccessible._iid_), c.byref(IAccessible2._iid_)).QueryInterface(IAccessible2)
 
 
 class Known(Kept):
@@ -1577,6 +1585,11 @@ class Page(Window):
                 if now != seen:
                     seen, since = now, time.perf_counter()
                 elif (rests := time.perf_counter() - since) > .11 and self.is_all(rests):
+                    # The frame can be filled between the reading and that look: then nothing is busy any more, and what was read is still the frame. Asked by its rows, because a ticker or a picture that moves never stops announcing.
+                    if not self.begun[1] or changes.mark(self.at["window_id"]) != self.begun[1]:
+                        self.steady()
+                        if [(r["role"], r["label"], r["value"]) for r in self.body] != seen:
+                            continue
                     known.thin = (self.title, self.url)
                     break
                 time.sleep(.06)
@@ -1942,7 +1955,7 @@ class Page(Window):
         """What the page's own code calls a control, for one that has no name."""
         try:
             return r["el"].CurrentClassName or ""
-        except comtypes.COMError:
+        except (comtypes.COMError, AttributeError):
             return ""
 
     def painted_on(self, r):
@@ -2252,11 +2265,47 @@ class Page(Window):
         except (Stop, comtypes.COMError, OSError, ValueError, AttributeError, TypeError):
             pass
 
+    def monaco(self, r):
+        return bool(r.get("web")) and r.get("role") == "Edit" and self.called(r) in ("native-edit-context", "inputarea monaco-mouse-cursor-text")
+
+    def editor_spot(self, r, x, y):
+        """Monaco's input is one caret line. The mouse goes to a separate sheet
+        of drawn lines. Require both the actual hit and the very same editor
+        in UI Automation; neither a matching box nor HTML class names suffice."""
+        try:
+            a, el = client(), r["el"]
+            parent = a.RawViewWalker.GetParentElement
+            guard = parent(el)
+            owner = parent(guard)
+            if guard.CurrentClassName != "overflow-guard" or "monaco-editor" not in (owner.CurrentClassName or "").split():
+                return False
+            point = w.POINT(x, y)
+            a.ElementFromPoint(point)            # Chromium's first reply can be stale
+            top = self.guess(x, y)
+            time.sleep(.016)
+            hit = top.accHitTest(x, y).QueryInterface(U.IAccessible)
+            if hit.accRole(0) != 20 or "class:lines-content monaco-editor-background" not in accessible(hit).attributes().split(";"):
+                return False
+            # A suggestion, hover, minimap or another window is not the editor.
+            front = a.ElementFromPoint(point)
+            return (holds_spot(box_of(el), x, y) and holds_spot(box_of(guard), x, y)
+                    and (a.CompareElements(front, owner) or self.part_of(front, r))
+                    and native.at(x, y) == self.at["window_id"])
+        except (comtypes.COMError, OSError, ValueError, AttributeError, TypeError):
+            return False
+
+    def check_editor(self, r, x, y):
+        if not self.editor_spot(r, x, y):
+            raise Stop(f"something lies over {r['label'][:60]!r}")
+
     def reach(self, r, clear=True):
         """Where to press so that it arrives at this control. A cookie notice or a popup that lies over it is turned down first."""
         x, y = self.first_line(r) or self.point(r)
         self.left = self.url, self.loading(), overlay.waiting(self.body)
         if not r.get("web"):
+            return x, y
+        if self.monaco(r):
+            self.check_editor(r, x, y)
             return x, y
         if self.fox:
             self.fold(y)
@@ -2860,6 +2909,8 @@ class Page(Window):
             return self.tap(*self.reach(r), r.get("win"), top=True)
         for again in (True, True, False):
             x, y = self.reach(r)
+            if self.monaco(r):
+                return self.tap(x, y, stay=lambda: self.check_editor(r, x, y))
             try:
                 if not self.firm:
                     return self.softly(r, x, y) or self.tap(x, y, r.get("win"))
@@ -3137,7 +3188,7 @@ class Page(Window):
                 time.sleep(wait)
             for _ in range(8):                  # from the words in it to the box itself
                 hit = hit.QueryInterface(U.IAccessible)
-                said = hit.QueryInterface(Provider).QueryService(c.byref(U.IAccessible._iid_), c.byref(IAccessible2._iid_)).QueryInterface(IAccessible2).states()
+                said = accessible(hit).states()
                 if said & 0x2200:               # one line, or several
                     left, top, wide, high = hit.accLocation(0)
                     return said if inside(r["at"], (left, top, left + wide, top + high)) or inside((left, top, left + wide, top + high), box_of(r["el"])) else 0
@@ -3586,6 +3637,51 @@ class Page(Window):
 
     @from_here
     @carried
+    def drawn(self, box, here=False):
+        """The points of the lists that this editor draws itself, as their words. In a box of letters there are none. here: only the one with the cursor in it, or nothing when it is in none."""
+        a = client()
+        try:
+            text = box["el"].GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            says = lambda e: re.sub(r"^\s*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)])(?:\s+|$)", "", clean(text.RangeFromChild(e).GetText(-1))).strip()          # an empty point can say its number
+            if not here:
+                return [t for e in knobs.elements(box["el"], 50007) if (t := says(e))]
+            its = text.GetSelection()
+            e = its.Length and its.GetElement(0).GetEnclosingElement()
+            for _ in range(20):
+                if not e or a.CompareElements(e, box["el"]):
+                    break
+                if e.CurrentControlType == 50007:
+                    return says(e)
+                e = a.RawViewWalker.GetParentElement(e)
+        except (comtypes.COMError, ValueError, AttributeError):
+            pass
+        return None if here else []
+
+    def ready_for_point(self, box, there, to_end):
+        """Words are to become a point of a list that this editor draws. A line break of its own stays inside the point (shift+enter), and a bare enter sends in many chats, so it is not pressed here without being asked for.
+        there: the points now. to_end: the words go to the end of the box. Goes on only where the cursor is in a new, empty point."""
+        if to_end:
+            if not self.aim(box):
+                raise Stop("the text did not take the cursor, so nothing was typed")
+            self.chord("ctrl+end")
+            time.sleep(.15)
+        now = self.drawn(box, here=True)
+        if now and to_end:                          # some begin a new point with shift+enter, too
+            stood = self.all_of(box)
+            self.chord("shift+enter")
+            time.sleep(.15)
+            if self.drawn(box, here=True) == "":
+                return
+            self.key("backspace")
+            time.sleep(.1)
+            if self.all_of(box).rstrip() != stood.rstrip():
+                raise Stop("a line break went into the last point of the list, and it did not go away again. Look at the text")
+        if now is None:
+            raise Stop(f"nothing was typed: the cursor is in no list there, so the words would be no point of one. The last point in this text is {there[-1][:60]!r}. Click on it, press end, press enter, and then type the words")
+        if now:
+            how = "Here enter would send it, so say that it cannot be done" if effects.talks(box["label"]) else "The cursor is in that point. Press end, press enter, and then type the words"
+            raise Stop(f"nothing was typed: the words would only make the point {now[:60]!r} longer, and a line break in the text stays inside it. {how}")
+
     def add(self, r, value):
         """Type after what is already in the box."""
         had, seen, many, more = self.all_of(r), self.pictures(r), self.lines(r), value
@@ -4038,6 +4134,8 @@ class Page(Window):
             with contextlib.suppress(Stop):
                 return self.anew(r, value)
             self.aimed()
+        if self.monaco(r) and self.app.casefold() in ("code.exe", "code - insiders.exe", "cursor.exe", "windsurf.exe") and self.url.startswith("vscode-file://vscode-app/"):
+            return self.set_code(r, value)
         mine = self.aim(r)
         if self.lost(r):
             r = self.renewed(r)
@@ -4092,6 +4190,78 @@ class Page(Window):
         if not want or want.casefold() not in now.casefold() or len(TWICE.findall(now)) > len(TWICE.findall(want)) or first and first.casefold() in now.casefold() and first.casefold() not in want.casefold():
             raise Stop(f"the box shows {now[:80]!r} instead of just what was typed")
 
+    def set_code(self, r, value):
+        """Replace a workbench buffer, not the input method's projection of it.
+        Simulated key-by-key typing in code adds indentation and closing braces."""
+        import borrow
+        el = r["el"]
+
+        def suggestion():
+            # A completion row can keep accessibility focus after the click.
+            # Dismiss only a suggestion belonging to this exact editor.
+            a = client()
+            parent = a.RawViewWalker.GetParentElement
+            owner, item = parent(parent(el)), self.has_it()
+            seen = False
+            for _ in range(8):
+                if not item:
+                    break
+                if a.CompareElements(item, owner):
+                    return seen
+                if "suggest-widget" in (item.CurrentClassName or "").split():
+                    seen = True
+                item = parent(item)
+            return False
+
+        def guard(dismiss=False):
+            if self.quit() and not self.had_stop():
+                raise Stop("he said stop")
+            if (not (suggestion() if dismiss else self.holds_cursor(r)) or el.CurrentIsPassword or self.named(r) != r["label"]
+                    or self.touched and self.touched() != self.touched_was):
+                raise Astray("the editor changed before I could finish")
+
+        def still_selected():
+            selection = pattern.GetSelection()
+            return selection.Length == 1 and selection.GetElement(0).GetText(-1) == selected
+
+        def replace():
+            guard()
+            if (not still_selected() or self.value_of(r) != r["value"]
+                    or value and (not clip.ours() or clip.text() != value)):
+                raise Stop("the clipboard or the editor changed before I could paste")
+
+        self.aim(r)
+        if not self.holds_cursor(r) and suggestion():
+            self.chord("escape", stay=lambda: guard(dismiss=True))
+        end = time.perf_counter() + .6
+        while not self.holds_cursor(r) and time.perf_counter() < end:
+            time.sleep(.02)
+        with borrow.Clip(self) as clip:
+            self.chord("ctrl+a", stay=guard)
+            selected = clip.copied(lambda: self.chord("ctrl+c", stay=guard), wait=1)
+            if clip.owed or selected is None or clean(selected.replace("\r\n", "\n")) != r["value"]:
+                raise Stop("I could not verify the whole file in the editor, so I left it alone")
+            selected = selected.replace("\r\n", "\n")
+            # Electron can answer Copy before its accessibility tree shows Select All.
+            pattern = el.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            end = time.perf_counter() + .5
+            while not still_selected():
+                guard()
+                if time.perf_counter() >= end:
+                    raise Stop("I could not verify the selection in the editor")
+                time.sleep(.02)
+            if value:
+                clip.put(value)
+            self.chord("ctrl+v" if value else "backspace", stay=replace)
+            end = time.perf_counter() + 1.2
+            want = value.replace("\r\n", "\n")
+            while time.perf_counter() < end:
+                time.sleep(.03)
+                now = el.GetCurrentPropertyValue(VALUE) or ""
+                if now == want or want.endswith("\n") and now == want + "\n":
+                    return
+            raise Stop("I could not verify the new text in the editor")
+
     def anew(self, r, value):
         """Give a box its whole text at once. That needs no cursor."""
         try:
@@ -4118,7 +4288,7 @@ class Page(Window):
         for again in (False, True)[:1 + self.fox]:
             if again and ((now := there()) is not True and (now is None or now != lay) or self.meets in PUSHED):
                 break
-            self.tap(*spot)
+            self.tap(*spot, **(dict(stay=functools.partial(self.check_editor, r, *spot)) if self.monaco(r) else {}))
             time.sleep(.06)
             end = time.perf_counter() + .6
             while self.fox and not (mine := self.took_cursor(r, had, old)) and time.perf_counter() < end:

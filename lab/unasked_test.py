@@ -61,7 +61,7 @@ OTHERS = [      # the step, words that do not ask for it, words that do
     (dict(do="habit", act="delete", name="stream mode"), [SAID, "start stream mode and delete the file hello", "run my routine and mute the pc"], ["delete the routine stream mode", "get rid of stream mode"]),
     (dict(do="habit", act="drop", name="stream mode", step="open OBS"), [SAID, "open obs and mute the pc"], ["take open obs out of stream mode", "remove the last step of stream mode"]),
     (dict(do="habit", act="unschedule", what="open my mail"), [SAID, "open my mail and delete the file hello", "what is on my schedule and mute the pc"], ["don't open my mail every day anymore", "take that off the schedule", "cancel the schedule for my mail"]),
-    (dict(do="habit", act="unwatch", what="the render"), [SAID, "tell me what time it is and mute the pc"], ["stop watching the render", "stop telling me about the render"]),
+    (dict(do="habit", act="unwatch", what="the render"), [SAID, "tell me what time it is and mute the pc", "stop reading and mute the pc", "read my messages and stop the music"], ["stop watching the render", "stop telling me about the render", "stop reading out messages from Sam", "stop reading my messages", "don't read the new mails any more"]),
     (dict(do="work", act="stop", name="research"), [SAID, "stop the music and mute the pc", "start an agent for the shop and stop the video"], ["stop the agent", "stop the research one", "mute the pc and stop all agents", "cancel the research"]),
     (dict(do="pair", act="stop", who="claude"), [SAID, "stop the music and mute the pc"], ["stop claude", "stop it"])]
 bad, count = [], collections.Counter()
@@ -130,6 +130,16 @@ def rule():
             check(f"{said!r} leaves {name}", not request(said, [step])[1])
         for said in his:
             check(f"{said!r} gets {name}", request(said, [step])[1] == [step], request(said, [step])[0].reply.get("say"))
+    watcher, pills = dict(do="habit", act="unwatch", id=2, aloud=True), dict(do="timer", cancel="to take the pills")
+    for step, his in {"watcher": (watcher, """stop reading out messages from Sam|stop reading me messages from Sam|stop reading out the build log|stop reading my messages out loud|don't read the messages from Sam any more|don't read out new mails anymore|stop looking for the parcel
+            stop waiting for the render|stop watching for mails from Eva|quit watching the auction|stop watching|stop notifying me about the build|turn off the notifications for Sam|don't tell me about the render any more|stop checking the download|no more updates about the render
+            you can stop following the auction|stop monitoring the server|turn the alerts off|stop looking out for the parcel|mute the pc and stop reading out messages from Sam"""),
+                      "reminder": (pills, """stop reminding me to take the pills|don't remind me about the pills any more|turn off the pills reminder|you don't have to remind me of the pills|stop notifying me about the pills|cancel the reminder for the pills""")}.values():
+        for said in [x.strip() for x in his.replace("\n", "|").split("|")]:
+            rig, ran = request(said, [step])
+            check(f"{said!r} ends it, as it always did", ran == [step] if step is watcher else rig.lost, (ran, rig.reply.get("say")))
+    for said in ("read out the messages from Sam and stop the music", "stop reading and mute the pc", "mute the pc and read my mail"):
+        check(f"{said!r} ends nothing", not request(said, [watcher])[1])
     rig, ran = request(SAID, [DROP], SET)
     check("a timer spoken of before is not in this request", not rig.lost and not rig.asked, rig.asked)
     rig, ran = request("cancel the timer", [dict(do="timer", cancel="pills")])

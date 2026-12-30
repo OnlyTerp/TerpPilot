@@ -1,10 +1,12 @@
 # Making games by voice
 
-With Godot in front, say what you would otherwise click through docks for. TerpPilot does it inside the editor, in the background, and most of it without an AI model. Tried in the real Godot 4.8 on Windows with one small 2D project; 4.2 is the oldest it is written for. Speak English to it.
+With Godot in front, say what you would otherwise click through docks for. Tried with small 2D projects in Godot 4.5 and 4.8 on Windows; 4.2 is the oldest it is written for. Speak English to it.
 
 ## The first time
 
-The first request that changes something asks: **"Put my small helper into the project and start Godot again?"** After your yes, Godot closes (it asks you about unsaved work itself), a folder `terppilot` goes into the `addons` of your project, and Godot opens again. Without the helper you can still run and stop the game, look for files and export.
+You don't need a helper to open a script or scene, run or stop the game, read a logged error or work with saved files. Try "Read me the player script" or "Set speed in player.gd to 300". A change like that goes straight into the file if there's one matching value. "Undo that" puts the old value back unless the file has changed since.
+
+For work on live nodes and Inspector values, TerpPilot may offer its helper once per project. If you say no, it tries the ordinary editor instead. If you say yes, Godot closes (it asks you about unsaved work itself), a folder `terppilot` goes into the `addons` of your project, and Godot opens again to continue your request.
 
 The helper is one readable script. It opens no port, runs nothing that is sent to it, and only answers TerpPilot on this PC, through files in the project's `.godot` folder. If you share the project with others, leave that folder and its line in `project.godot` out of what you commit. "Take your helper out of this project" removes both.
 
@@ -25,15 +27,15 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 
 "This" and "it" are what you selected in the scene. Say it wrong and mend it in the same breath: "make the jump velocity minus 450, no wait, minus 500."
 
-"Undo that" takes back what TerpPilot did, as long as you changed nothing in Godot since. Every change is also one step for Ctrl+Z there.
+For changes to nodes in the editor, "Undo that" takes back what TerpPilot did, as long as you changed nothing in Godot since. You can also use Ctrl+Z there.
 
 ## Good to know
 
-- **It asks** before it removes a node, before it hands work to an agent, and before the helper goes in or out. Everything else is a change you can undo, and nothing is saved until you save.
+- **It asks** before it removes a node, before it hands work to an agent, and before the helper goes in or out.
 - **Importing** copies. Programs in a folder or zip are left out, and nothing in the project is replaced.
 - **Exporting** needs Godot's export templates, about 1.3 GB. If they are missing, it opens Godot's own window for them. The build goes to the folder in your export preset, or else to `build`. It makes a preset when there is none.
 - **A new key** in the input map does nothing by itself. A script has to ask for it, and you are told the line.
-- **Not tried:** Godot in another language, 3D scenes and C# projects. In Godot 4.2, 4.3, 4.5 and 4.7 the helper was only seen to load.
+- **Not tried:** Godot in another language, 3D scenes and C# projects. In Godot 4.2, 4.3 and 4.7 the helper was only seen to load.
 
 ## Unity and Unreal
 

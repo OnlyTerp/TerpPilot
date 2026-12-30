@@ -184,7 +184,7 @@ check("Ollama without a key: its cloud wants him to sign in", whynot.of_service(
 def told(info):
     b = object.__new__(brain.CodexBrain); vars(b).update(sides=(s := brain.Side(1),), several=False, news=threading.Condition(), effort="low", number=1)
     def rpc(*a): s.news.append(dict(method="turn/completed", params=dict(turn=dict(status="failed", error=dict(message="x", codexErrorInfo=info))))); return {}
-    b.rpc = rpc
+    b.rpc = rpc; b.here.number = 1               # ask() says that before it calls answer()
     try: b.answer("Hi", None, None)
     except Exception as e: return e
 check("a full service is no refusal", not isinstance(e := told("policyCapacityUnavailable"), brain.Refused) and "overloaded" in brain.plainly(e), e)

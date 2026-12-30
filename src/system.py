@@ -20,12 +20,15 @@ import re
 import shutil
 import stat
 import struct
+import subprocess
 import threading
 import time
 import unicodedata
 import winreg
 from ctypes import wintypes as w
 from pathlib import Path
+
+import psutil
 
 import borrow
 import carry
@@ -130,14 +133,17 @@ def closed(page):
     return False
 
 
+SETTLES, SLOW = 1.2, 30         # seconds: how long a window stays that is no start picture; and how long a program may take that is still busy with starting
+
+
 def until(test, wait, every=.008):
-    """Wait for something to become true, and say whether it did."""
+    """Wait for something to become true. Gives what it became, or False."""
     end = time.perf_counter() + wait
-    while not test():
+    while not (it := test()):
         if time.perf_counter() > end:
             return False
         time.sleep(every)
-    return True
+    return it
 
 
 def listed(names):
@@ -727,6 +733,11 @@ def span(text, now=None):
     return a.timestamp(), b.timestamp()
 
 
+# "Which files did I change today?" is about what stands in them. One that was unpacked, copied or only opened today was not changed today
+CHANGED = re.compile(r"(?i)\b(?:changed|modified|edited|updated|altered|revised|reworked|work(?:ed|ing) on|(?:did|have|had) i (?:\w+ )?(?:change|modify|edit|update|alter|revise|rework|work on)|ge\u00e4ndert\w*|bearbeitet\w*|modifi[c\u00e9]\w*|chang\u00e9\w*|(?:he|has) cambiado|editad[oa]s?|alterad[oa]s?|alterei|editei)\b")
+ARRIVED = re.compile(r"(?i)\b(?:new|arrived|got|came|download(?:ed)?|added?|created?|made|unzipped|extracted|copied|opened)\b")
+
+
 def ago(t):
     then, now = dt.datetime.fromtimestamp(t), dt.datetime.now()
     clock, n = then.strftime("%I:%M %p").lstrip("0"), (now.date() - then.date()).days
@@ -826,6 +837,24 @@ def copies(names):
         stem, end = os.path.splitext(n)
         if (m := COPY_OF.fullmatch(stem)) and (first := there.get((m[1] + end).casefold())):
             out[n] = first
+    return out
+
+
+def registered(path):
+    """The program that Windows itself has for this kind of file, or nothing."""
+    out, n = c.create_unicode_buffer(600), w.DWORD(600)
+    if c.WinDLL("shlwapi").AssocQueryStringW(0, 2, os.path.splitext(path)[1], None, out, c.byref(n)) or os.path.basename(out.value).casefold() == "openwith.exe":
+        return ""
+    return out.value if os.path.isfile(out.value) else ""
+
+
+def choosers(since):
+    """Windows' question which program to take, if it came up after that."""
+    out = []
+    for p in psutil.process_iter(["name"]):
+        with contextlib.suppress(psutil.Error):
+            if (p.info["name"] or "").casefold() == "openwith.exe" and p.create_time() >= since - .5:
+                out.append(p)
     return out
 
 
@@ -1102,9 +1131,9 @@ class Files:
                     hits.append(f"{name} in {os.path.basename(folder)}")
         return hits, partial
 
-    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False):
+    def find(self, words="", kind="", where=None, when=None, deep=False, *, names_only=False, changed_then=False):
         """The best matches first, [(path, bytes, time)], how many there are, and the folders that were still being looked through.
-        By name first. When no name fits, or with deep, by what is in the files. A picker asking for names_only must not read unrelated documents."""
+        By name first. When no name fits, or with deep, by what is in the files. changed_then: only what was written to at that time counts, not what arrived or was opened. A picker asking for names_only must not read unrelated documents."""
         kind = str(kind or "").casefold()
         kind = next((CALLED.get(x, x) for x in (kind, kind.removesuffix("s")) if x in CALLED or x in KINDS), kind)
         ends = KINDS.get(kind, {kind} if kind else set())
@@ -1112,7 +1141,7 @@ class Files:
             words = unicodedata.normalize("NFC", str(words or ""))
         want, self.how, self.stopped = tidy.wanted(words), "", False
         a, b = span(when) if when else (0, 1e12)
-        shots = bool(when) and kind == "picture"        # a photo counts by the day it was taken. For the last few days also by when it was saved, and so for what he downloaded
+        shots = bool(when) and kind == "picture" and not changed_then        # a photo counts by the day it was taken. For the last few days also by when it was saved, and so for what he downloaded
         strict, end_shots, later = shots and b - a > 8 * 86400 and "download" not in str(where).casefold(), time.perf_counter() + 2.5, {}
         roots = [str(p) for p in self.where(where)] if where else self.roots
         self.hurry.set()
@@ -1153,7 +1182,7 @@ class Files:
 
         def see(rows):
             for d, name, ext, n, made, changed in rows:
-                if (ext == "folder") != (kind == "folder") or ends and ext not in ends or name == "Thumbs.db":
+                if (ext == "folder") != (kind == "folder") or ends and ext not in ends or name == "Thumbs.db" or changed_then and ext in ("lnk", "url"):          # a shortcut is nothing he writes in
                     continue
                 low = name.casefold()
                 if names_only and want and not matches(low):
@@ -1163,7 +1192,7 @@ class Files:
                     # A shortcut to yesterday's report is not evidence about a namesake elsewhere.
                     if not a <= opened <= b or Path(target(used[low][1]) or "") != Path(d, name):
                         opened = 0
-                fits, t = a <= made <= b or a <= changed <= b or when and a <= opened <= b, max(made, changed, opened)
+                fits, t = (a <= changed <= b, changed) if changed_then else (a <= made <= b or a <= changed <= b or when and a <= opened <= b, max(made, changed, opened))
                 if shots and max(made, changed) >= a and ext in tidy.SHOTS and (day := self.taken(os.path.join(d, name), (n, changed), end_shots)):       # no file is older than its photo
                     if a <= day <= b:
                         fits, t = True, day
@@ -1199,6 +1228,10 @@ class Files:
             see((os.path.dirname(p), *r) for p in filter(None, map(target, far)) for r in self.scan(os.path.dirname(p), os.path.basename(p)))
         named = bool(found) and not deep        # then a file that only mentions it is not one he asked for, and "all of them" must not mean it either
         for p, n, t in known:
+            if changed_then:
+                t = os.path.getmtime(p) if os.path.isfile(p) else -1
+                if not a <= t <= b:
+                    continue
             if not named or all(x in p.casefold().translate(GLUE) for x in want):
                 found.setdefault(p, (50, t, n))
         slow = [r for r in list(self.rest) if overlaps(r)]
@@ -2879,9 +2912,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         terms = tidy.wanted(step.get("words"))
         want = "|".join(map(re.escape, terms))         # right before what he looks for: his earlier sentences are in there as well
         deep = bool(want and re.search(rf"\b(?:about|mention\w*|says?|talks?|words? in)\b(?:\W+\w+){{0,4}}?\W+(?:{want})", self.host.said or "", re.I))
-        hits, n, behind = self.files.find(step.get("words"), kind, where, step.get("when"), deep and not step.get("open"))
+        asked = tongue.en(goal)
+        changed = dict(changed_then=True) if step.get("when") and CHANGED.search(asked) and not ARRIVED.search(asked) else {}
+        hits, n, behind = self.files.find(step.get("words"), kind, where, step.get("when"), deep and not step.get("open"), **changed)
         if not kind and not deep and step.get("words") and (not hits or self.files.how):        # no file is called that: perhaps a folder is
-            guess, dirs = self.files.how, self.files.find(step.get("words"), "folder", where, step.get("when"))
+            guess, dirs = self.files.how, self.files.find(step.get("words"), "folder", where, step.get("when"), **changed)
             if dirs[0] and (not hits or not self.files.how):
                 hits, n, behind = dirs
             else:
@@ -2903,7 +2938,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if step.get("open") and not how.startswith("not all"):          # a guess is told, not opened
             return self.open(self.found[0]) or f"Opened {os.path.basename(self.found[0])}, from {ago(hits[0][2])}."
         rows = [f"{i}. {os.path.basename(p)}, {'' if os.path.isdir(p) else size(b) + ', '}{ago(t)}, in {os.path.basename(os.path.dirname(p))}" for i, (p, b, t) in enumerate(hits[:5], 1)]
-        return (f"Found it: {rows[0][3:]}." if n == 1 else f"Found {n}. " + ". ".join(rows) + ".") + (f" ({how[0].upper() + how[1:]}.)" if how else "") + late
+        return (f"Found it: {rows[0][3:]}." if n == 1 else f"Found {n}" + (f", the {'first' if want else 'newest'} {len(rows)}: " if n > len(rows) else ". ") + ". ".join(rows) + ".") + (f" ({how[0].upper() + how[1:]}.)" if how else "") + late
 
     def do_filenames(self, step, window):
         """Only the user's current request supplies the terms. The list is informational, never a file selection."""
@@ -2989,13 +3024,43 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if isinstance(picked, pulse.Download) and path in picked:
             self.check_download(picked)
         start()
-        new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
+        since, seen = time.time(), {}
+
+        def new():
+            """Its own window: the one that shows this file. Another new one, such as a question which program to take or a viewer that names no file, only once it has stayed for a moment:
+            a program shows its start picture first, and what somebody else brings up meanwhile is not it."""
+            some = [x for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()]
+            if hit := next((x[0] for x in some if shows(path, x[2], x[3])), None):
+                return hit
+            now = time.perf_counter()
+            return next((x[0] for x in some if now - seen.setdefault((x[0], x[3]), now) >= SETTLES and not native.passing(x[0], x[3])), None)
         open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
-        if not until(new, 2.5 if open_ else 6, .04):
+        coming = lambda: not open_ and time.time() < since + SLOW and not getattr(getattr(self.host, "terppilot", None), "halted", False) and self.host.desktop.starting(since)          # an editor that was not open today takes longer than six seconds
+        looked, chooser = [time.perf_counter()], []
+
+        def asked():
+            """Windows asks which program should open it, after another one was installed. Its question has no title, so it is known by its process."""
+            if time.perf_counter() - looked[0] > .8:
+                chooser[:] = choosers(since)
+                looked[0] = time.perf_counter()
+            return bool(chooser)
+        up = until(lambda: new() or asked(), 2.5 if open_ else 6, .04)
+        if up is True:
+            exe = "" if app else registered(path)
+            if not exe:
+                return f"Windows asks which program should open {os.path.basename(path)}. He chooses it there."
+            for p in chooser:                   # it came up for this file alone, and the program that Windows has for it is known
+                with contextlib.suppress(psutil.Error):
+                    p.kill()
+            subprocess.Popen([exe, path])
+            up = until(new, 6, .04)
+        while not up and coming():
+            up = until(new, 1, .04)
+        if not up:
             if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
                 return self.front(open_)
             return f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice."
-        self.front(new())
+        self.front(up)
 
     def enter(self, window, label):
         """A double click for File Explorer: goes into the folder that is shown there under this name. True when it is in there, the path when it is a file, and nothing when that is not certain."""

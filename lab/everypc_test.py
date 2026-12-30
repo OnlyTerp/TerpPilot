@@ -37,7 +37,7 @@ def instead(*many):
 
 
 class Host:
-    said, hands = "", None
+    said, hands, desktop = "", None, Fake(starting=lambda since: False)          # nothing is still starting
     def __init__(s): s.asked, s.terppilot = [], Fake(past=undo.Past())
     def approve(s, what, item=""): s.asked.append(what); return True
 
@@ -763,7 +763,7 @@ def partial_folder(how):
             if how == "early":
                 arrival = B / "immediate"
                 arrival.write_bytes(b"kept")
-                os.replace(arrival, y)
+                pc.patient(lambda: os.replace(arrival, y))          # a virus scanner can still have it open
                 s.halt = True
             return done
         if how == "incoming":
@@ -773,7 +773,7 @@ def partial_folder(how):
             arrival = B / "arrival"
             arrival.write_bytes(b"kept")
             os.utime(arrival, ns=(old.st_atime_ns, old.st_mtime_ns))
-            os.replace(arrival, first[0])
+            pc.patient(lambda: os.replace(arrival, first[0]))
         if how == "edited":
             old = first[0].stat()
             first[0].write_bytes(b"kept")

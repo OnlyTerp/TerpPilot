@@ -238,6 +238,7 @@ class Paper(Thing):
         self.Selection.SetRange(*[min(x, len(self.t) - 1) for x in (self.Selection.Start, self.Selection.End)]); return True
     def Range(self, a=0, b=None): return Part(self, a, len(self.t) if b is None else b)
     Content = property(lambda s: s.Range()); Paragraphs = property(lambda s: s.Range().Paragraphs)
+    def Styles(self, n): return bag(NameLocal=NAMES[n])
     def ComputeStatistics(self, n): return len("".join(x[0] for x in self.t).split())
 
 
@@ -245,8 +246,8 @@ class Part(Thing):
     def __init__(self, doc, a, b): self.doc, self.Start, self.End = doc, a, b
     Text = property(lambda s: "".join(x[0] for x in s.doc.t[s.Start:s.End]) or None, lambda s, v: s.put(v))
     def put(self, v):
-        self.doc.keep(); was = self.doc.t[self.Start][1] if self.Start < self.End else False
-        self.doc.t[self.Start:self.End] = [[x, was, -1] for x in v]; self.End = self.Start + len(v)
+        self.doc.keep(); was = self.doc.t[self.Start][1] if self.Start < self.End else False; style = self.mark()[2]          # both halves of a paragraph that is cut in two stay what it was
+        self.doc.t[self.Start:self.End] = [[x, was, style] for x in v]; self.End = self.Start + len(v)
     def InsertAfter(self, v):
         self.doc.keep(); like = self.doc.t[min(max(self.End - 1, 0), len(self.doc.t) - 1)]; at = min(self.End, len(self.doc.t) - 1) if "\r" not in v else self.End
         style = next((x[2] for x in self.doc.t[max(at - 1, 0):] if x[0] == "\r"), -1)
@@ -257,6 +258,12 @@ class Part(Thing):
     Paragraphs = property(lambda s: Paras(s)); ParagraphFormat = property(lambda s: bag(Reset=lambda: None, Alignment=0)); Font = property(lambda s: Face(s)); Find = property(lambda s: bag(Execute=s.execute)); Shading = property(lambda s: bag(BackgroundPatternColor=0))
     def mark(self): return next(x for x in self.doc.t[self.Start:] if x[0] == "\r")
     Style = property(lambda s: bag(NameLocal=NAMES[s.mark()[2]]))
+    @property
+    def ListFormat(self):
+        """As Word tells it: 0 is no list, 2 one with dots, 3 one with numbers."""
+        kinds = [x[2] for x in self.doc.t if x[0] == "\r"]; i = sum(x[0] == "\r" for x in self.doc.t[:self.Start]); a = i
+        while a and kinds[a - 1] == kinds[i]: a -= 1
+        return bag(ListType={-49: 2, -50: 3}.get(kinds[i], 0), ListLevelNumber=1, ListString={-49: "\uf0b7", -50: f"{i - a + 1}."}.get(kinds[i], ""))
     def execute(self, what, case, *rest):
         t = "".join(x[0] for x in self.doc.t); at = t.find(what.replace("^^", "^"), self.Start, self.End)
         if at < 0: return False
@@ -279,7 +286,8 @@ class Paras(Thing):
 class Para(Thing):
     def __init__(self, doc, a, b): self.doc, self.at = doc, (a, b)
     Range = property(lambda s: Part(s.doc, *s.at))
-    Style = property(lambda s: None, lambda s, v: (s.doc.keep(), s.Range.mark().__setitem__(2, v))[0])
+    OutlineLevel = property(lambda s: {-2: 1, -3: 2, -4: 3}.get(s.Range.mark()[2], 10))
+    Style = property(lambda s: s.Range.Style, lambda s, v: (s.doc.keep(), s.Range.mark().__setitem__(2, v))[0])
 
 
 # ---- the windows --------------------------------------------------------------
@@ -294,10 +302,13 @@ def main(kind):
     inner, plain = PROC(proc), PROC(lambda *x: u.DefWindowProcW(*x))
     class Class(c.Structure): _fields_ = [("style", w.UINT), ("proc", PROC), ("a", c.c_int), ("b", c.c_int), ("inst", w.HINSTANCE), ("icon", w.HANDLE), ("cursor", w.HANDLE), ("brush", w.HANDLE), ("menu", w.LPCWSTR), ("name", w.LPCWSTR)]
     u.CreateWindowExW.restype = w.HWND; u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [c.c_int] * 4 + [w.HWND, w.HMENU, w.HINSTANCE, c.c_void_p]
-    h = None
+    frame = h = None
     for name in dict(excel=("XLMAIN", "XLDESK", "EXCEL7"), word=("OpusApp", "_WwF", "_WwB", "_WwG"))[kind]:
         cls = Class(proc=inner if name in ("EXCEL7", "_WwG") else plain, name=name); assert u.RegisterClassW(c.byref(cls))
-        h = u.CreateWindowExW(0, name, "Practice - " + kind, 0x50000000 if h else 0x10CF0000, 0, 0, 900, 600, h, None, None, None); assert h
+        h = u.CreateWindowExW(0, name, "Practice - " + kind, 0x50000000 if h else 0x00CF0000, 0, 0, 900, 600, h, None, None, None); assert h
+        if not frame: frame = h
+    # The test waits for a visible frame. Only the innermost child can hand it the workbook or document.
+    u.ShowWindow(w.HWND(frame), 5)
     pythoncom.PumpMessages()
 
 
