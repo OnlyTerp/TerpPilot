@@ -196,6 +196,19 @@ class There(unittest.TestCase):
                 "save report.odt and close it": ["report.odt"], "save this": [], "open a.txt": [], "don't save b.txt": []}.items():
             self.assertEqual(files_kept.named(goal), names, goal)
 
+    def test_only_the_file_he_wants_kept_is_owed(self):
+        p = self.at / "invoices_march.xlsx"
+        p.write_bytes(b"old")
+        os.utime(p, (1, 1))
+        spoken = ("Take the invoices file and put the total into the template. Save it as summary_march.docx in the Workshop folder. Oh and leave the original invoices file alone, don't change any numbers in it.")
+        me = types.SimpleNamespace(window=types.SimpleNamespace(at=dict(window_id=1, pid=1)), guest=None, bars=types.SimpleNamespace(barred=lambda x: False), steps=[dict(do="cells")], saves={})
+        with patch.object(files_kept, "find", lambda name, pids: [p]), patch("native.title", lambda h: "invoices_march.xlsx \u2014 LibreOffice Calc"):
+            for goal, push in {spoken: False, "Save the summary and leave the original alone": False, "Save it as summary.docx": False, "Set B2 to 5 and save it": True, "Set B2 to 5 and save invoices_march.xlsx": True,
+                               "Save my invoices_march.xlsx, but don't change the other one": True}.items():
+                with self.subTest(goal=goal):
+                    me.goal = goal
+                    self.assertEqual(bool(files_kept.owed(me, time.time())), push)
+
     def test_old_missing_broken_and_empty(self):
         now, p = time.time(), self.at / "a.docx"
         self.assertIn("cannot find", files_kept.judge([], "a.docx", now))
