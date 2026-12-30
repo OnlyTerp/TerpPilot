@@ -273,6 +273,7 @@ def quoted(text):
     """The names in a sentence of TerpPilot's: what stands in quotes, and "Blue in Green by Miles Davis"."""
     out = [m for m in re.findall(r"[\u201c\u201d\"]([^\u201c\u201d\"]{2,80})[\u201c\u201d\"]|(?<!\w)[\u2018'\u201a]((?:[^\u2018\u2019']|(?<=\w)['\u2019](?=\w)){2,80})[\u2019'](?!\w)", text)]
     out = [a or b for a, b in out]
+    out = [x for x in out if not words.has_order(x) or re.search(re.escape(x) + r"\W? by [^\W\da-z_]", text)]          # "An easy one to begin with: \u201cset a timer for ten minutes\u201d" names no song
     flat = re.sub(r"[\u201c\u201d\u2018\"]|\u2019(?!\w)|(?<!\w)'|'(?!\w)", "", text)
     for name in map(re.escape, reversed(out)):  # what stands in quotes begins where the quotes do
         if m := re.search(rf"({name}) by ({NAME})", flat):

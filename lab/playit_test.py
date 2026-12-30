@@ -180,6 +180,7 @@ def lists():
 def names():
     q = playit.quoted
     check("what a sentence names", q("Try \u2018Cold Mornëy\u2019 by Mira Vale if you want.")[0] == ["Cold Mornëy"] and q("Try \u2018Cold Mornëy\u2019 by Mira Vale if you want.")[1] == "Cold Mornëy by Mira Vale", q("Try \u2018Cold Mornëy\u2019 by Mira Vale if you want."))
+    check("what it teaches him to say is no song", q("That did not work. An easy one to begin with: \u201cset a timer for ten minutes\u201d.") == ([], "") and q("Try \u201cOpen Your Eyes\u201d by Mira Vale.")[0] == ["Open Your Eyes"], q("An easy one to begin with: \u201cset a timer for ten minutes\u201d."))
     check("an apostrophe is no quote", q("It's Mira's best one, isn't it?") == ([], ""), q("It's Mira's best one, isn't it?"))
     few = [playit.Thing("a", "Rook Takes All", "", None), playit.Thing("b", "Give It To Me Now", "", None)]; check("a name of small words is all of them", playit.told(few, "You could go with \u201cTake On Me\u201d by A-Tide.") is None and playit.told([*few, playit.Thing("c", "A-Tide - Take On Me", "", None)], "Try \u201cTake On Me\u201d.").key == "c")
     T = lambda title, long=180, **k: playit.Thing(title, title, "", None, long, **k)
