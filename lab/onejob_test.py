@@ -41,6 +41,13 @@ class Words(unittest.TestCase):
         self.assertFalse(onejob.belongs("Actually, open Spotify", BUILD, "", 20))
 
 
+    def test_a_draft_that_is_to_go_out_after_all(self):
+        import mailweb
+        for goal, held in (("Write him a short reply in drafts, don't send it, I'll look first. Scratch the lunch draft, reply that Thursday works and send it.", False), ("Send it, no wait, don't send it", True),
+                           ("Send the list to Petra and write Tomasz a reply, but do not send it", True), ("Write it, don't send it until I send you the okay", True), ("Write it. Don't send it. Never send the draft", True), ("Reply yes and send it", False)):
+            self.assertEqual(mailweb.unsent(goal), held, goal)
+
+
 class Goes(ledger_test.Lab):
     def job(self, goal=BUILD, ends=None):
         """A job that got something done and ended. Gives the planner, its window and how it ended; p.new() is what the brain is asked from then on."""
@@ -65,6 +72,12 @@ class Goes(ledger_test.Lab):
         self.assertIn('You asked him "Should I take', told)
         self.assertIn("set Region to", told)                                                 # and what was done is known
         self.assertNotIn("They are no part of this goal", told)
+
+    def test_what_was_done_before_the_question_is_not_asked_for_again(self):
+        p, w, r = self.job(goal="Set the Region to Frankfurt in this form, then write small into Size and leave the rest")
+        p.brain.plan = lambda text: [dict(do="set", id=2, value="small"), dict(do="done", say="It is all there.", expect=[dict(id=2, value="small")])]
+        r = self.say(p, "the one on the Main", w, ["user: set the Region", "assistant: Should I take Frankfurt am Main?", "user: the one on the Main"])
+        self.assertEqual((r["status"], len(p.new())), ("done", 1), p.new()[-1])
 
     def test_the_answer_may_lead_to_a_folder(self):
         """It was asked where the project is. He said it, and every step after that was refused with "Which local folder or file should I search?"."""

@@ -4988,6 +4988,7 @@ class TerpPilot:
         goal = led["goal"] if led else goal
         self.awaited = None                 # a program that was started and shows no window yet, see arrives()
         self.fell, self.came = list(joined["problems"]) if joined else [], []      # the steps that did not work, and why
+        self.earlier = " ".join(str(e.get("what")) for e in led.get("did") or () if e.get("ok")) if led else ""         # what of this job was done before it stopped
         if joined:                              # his own words of a minute ago, and it is the same job
             self.spoken, self.order = goal + " " + spoken, goal
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
@@ -7364,7 +7365,7 @@ class TerpPilot:
                     self.stuck = ending, "", trouble if isinstance(e, knobs.COMError) else e
             # A timed result is ours to verify and offer after the game. Asking
             # the planner again can only produce an unverified reminder.
-            if (kind == "done" and not trouble and not halves and (rest := self.undone(goal))
+            if (kind == "done" and not trouble and not halves and not self.earlier and (rest := self.undone(goal))
                     and not (game and game.followup.covers(rest))):
                 halves, trouble = True, f"only one step was done so far, and he also wanted: {json.dumps(rest, ensure_ascii=False)}. Do that now. If that step was all of it, end the same way again"
                 asked = trouble
