@@ -28,6 +28,8 @@ def refused(result):
             or data.get("status", "refused") != "refused"):
         return False
     reason = (data.get("refusal") or {}).get("message") or result["text"]
+    if data.get("code") == "menu_path_unavailable" and data.get("effect") == data.get("status") == "refused":
+        reason = reason.removeprefix("menu_path_unavailable: ")
     return bool(re.match(r"(?:menu path segment 0: )?(?:menu path segment 0 (?:is exposed only through MSAA|was not found)|this window has no menu bar)\b", reason, re.I))
 
 
@@ -207,10 +209,15 @@ def choose(me, window, path, still, confirm, preferred):
                     raise ValueError("the menu is still open")
                 return
             labels = [e.label for e in items]
-            if (len(said) == 1 and len(path) == 2 and knobs.bare(knobs.flat(path[1])) == "export as pdf"
-                    and knobs.flat(parent.label) == "file" and native.kind(hwnd) == "SALFRAME"
-                    and not any(knobs.bare(knobs.flat(label)) == "export as pdf" for label in labels)):
-                targets = [path[0], "Export As", path[1]]       # same dialog as libre.Office.find
+            if (len(said) == 1 and knobs.flat(parent.label) == "file" and knobs.bare(knobs.flat(path[-1])) == "export as pdf"
+                    and native.kind(hwnd) == "SALFRAME"):
+                # Same two layouts as libre.Office.find. Never shorten the
+                # command to Export, or choose Export Directly as PDF.
+                available = {knobs.bare(knobs.flat(label)) for label in labels}
+                if len(path) == 2 and "export as pdf" not in available:
+                    targets = [path[0], "Export As", path[1]]
+                elif len(path) == 3 and knobs.bare(knobs.flat(path[1])) == "export as" and "export as" not in available:
+                    targets = [path[0], path[2]]
             i = knobs.one(targets[len(said)], labels, "in this menu")
             chosen = items[i]
             if chosen.state & DISABLED:
@@ -230,7 +237,7 @@ def choose(me, window, path, still, confirm, preferred):
             if route == "keys" and not select(hand, parent.entries, items, i):
                 route = "msaa"
             if len(said) == len(targets):
-                confirm(said if targets is path else [said[0], said[-1]])
+                confirm(said if targets is path else [said[0], *path[1:-1], said[-1]])
             still()
             now = parent.entries()
             if signature(now) != signature(items) or route == "keys" and marked(now) != i:

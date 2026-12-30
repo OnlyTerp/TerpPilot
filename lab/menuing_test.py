@@ -3,6 +3,7 @@
     python lab/menuing_test.py          stand-in windows with the real planner's hands and rules. No model, and nothing on the screen
 """
 from here import LAB, ROOT
+from unittest.mock import patch
 import os, sys, types
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import chords, knobs, menuing, native, pilot, reflex
@@ -123,6 +124,42 @@ def understood():
 
 
 # ---- a normal window ---------------------------------------------------------------
+def translated():
+    for title, open_, save in (("Datei", "Öffnen …", "Speichern unter …"), ("Archivo", "Abrir", "Guardar como...")):
+        s, w = stage(), Desk()
+        w.bar = {title: {open_: None, save: None}}
+        s.say("Open the File menu", w)
+        check("find the local File menu", s.m.now and s.m.now.path == [title], s.m.now)
+        s.say("choose save as", w)
+        check("the spoken meaning selects the local label", w.did == [("menu", None, title, menuing.tidy(save))], w.did)
+        s.say("Open the File menu", w)
+        s.say("the first one", w)
+        check("position is still in the order read out", w.did and w.did[-1] == ("menu", None, title, menuing.tidy(open_)), w.did)
+    s, w = stage(), Desk()
+    w.bar = {"Datei": {"Öffnen": None}, "Archivo": {"Abrir": None}}
+    check("two local File menus do not identify one", not s.m.top(w.read(), "file"))
+    w.bar = {"Datei": {"Sitzung öffnen": None, "Öffnen und senden": None}}
+    s.say("Open the File menu", w)
+    s.say("choose open", w)
+    check("no part of a local name is enough", not w.did, w.did)
+
+
+def dialogs():
+    class Editor(Desk):
+        def read(self):
+            super().read()
+            self.app = "notepad++.exe"
+            return self
+    for title, expected in (("Update", "fail"), ("Replace", "done")):
+        s, w = stage(), Editor()
+        w.bar = {"Search": {"Replace...": None}}
+        with patch.object(native, "kind", return_value="Notepad++"), patch.object(menuing.deaf, "menu_window", return_value=(title, 12)):
+            s.say("Open the Search menu", w)
+            st, text = s.say("choose Replace", w)
+            check("Replace is not done until the right dialog opens: " + title,
+                  st == expected and w.did == [("menu", None, "Search", "Replace")] and not s.asked, (st, text, w.did, s.asked))
+
+
 def classic():
     s, w = stage(), Desk(); q = lambda t: s.m.quick(reflex.plain(t), w) or {}
     st, text = s.say("Open the File menu.", w); check("the menu is read out", st == "done" and text.startswith("The File menu, 13 entries: New, Open, Save, Close, Save as, Recent files") and "Say more for the other 3" in text and "In that menu" not in text and not w.did, text)
@@ -144,7 +181,7 @@ def classic():
     # what asks
     s.say("open the file menu", w); s.yes[0] = False; n = len(w.did); st, text = s.say("the twelfth one", w); check("Delete asks, also by its place, and a no leaves it", len(s.asked) == 1 and "Delete file" in s.asked[0] and len(w.did) == n and st == "declined" and not s.m.now, (st, s.asked, w.did[n:]))
     s.yes[0] = True; s.say("open the file menu", w); s.say("delete file", w); check("and is done after a yes", len(s.asked) == 1 and w.did[-1] == ("menu", None, "File", "Delete file"), (s.asked, w.did[-1]))
-    w.dull = True; s.say("open the file menu", w); st, text = s.say("choose export", w); check("nothing changed: that is said", "nothing in the window changed" in text, text); w.dull = False
+    w.dull = True; s.say("open the file menu", w); st, text = s.say("choose export", w); check("nothing changed: not done", st == "fail" and "nothing in the window changed" in text, (st, text)); w.dull = False
     # how long it lasts
     s.say("open the file menu", w); s.m.now.time -= 41; check("forgotten after a while", not q("the third one") and s.m.around() == ""); s.say("open the file menu", w); x = Desk(); x.at = dict(pid=9, window_id=90); x.read(); check("another window: not meant", not s.m.quick("the third one", x)); check("the model hears of it", "Save as" in s.m.around()); s.m.stop(); check("stop forgets it", not q("the third one"))
     try: s.m.serve(dict(do="menuing", act="choose", n=3), w); check("too late is said", False)
@@ -250,4 +287,7 @@ if __name__ == "__main__":
     pilot.handover.above = lambda pid: False              # no program is behind these windows, and Windows takes a number like 7 for its own System
     pilot.TerpPilot.honest = lambda self: ""
     for f in (small, understood, classic, right, lists, tree, page): f()
+    knobs.commands = lambda hwnd: []
+    translated()
+    dialogs()
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))

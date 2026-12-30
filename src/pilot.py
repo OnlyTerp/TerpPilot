@@ -2368,7 +2368,9 @@ class TerpPilot:
                     raise Stop(RIGHT)
                 return f'{whole(" > ".join(path))} in {window.app or "the terminal"}'         # it can paste, and there that runs
             asks = any(RISK.search(x) or GUARDS.search(x) for p in dict.fromkeys((" ".join(path), " ".join(said), " ".join(captions), " > ".join(path))) for x in words.readings(p))
-            asks = asks or any(effects.effect(x) or page and effects.deed(x) or effects.settles(x) or self.unasked(x) for p in (path[-1:], said[-1:], captions[-1:]) for x in words.readings("".join(p)))
+            dialog = not page and step.get("id") is None and knobs.replace_dialog(window, path)
+            asks = asks or any((not dialog and effects.effect(x)) or page and effects.deed(x) or effects.settles(x) or self.unasked(x) for p in (path[-1:], said[-1:], captions[-1:]) for x in words.readings("".join(p)))
+            asks = asks or captions and re.search(r"\b(?:record|stream|start recording|start streaming|go live|aufnahme starten|streaming starten|iniciar (?:grabación|transmisión|emisión)|grabar|löschen|senden|veröffentlichen|eliminar|borrar|enviar|publicar)\b", captions[-1])
             asks = asks or captions and captions[-1] in ("print", "print directly", "quick print", "drucken", "imprimer", "imprimir")
             if row:
                 asks = asks or any(STRONG.search(p) or FIRST.search(p) for p in said) or self.pressing(step["id"], window)
@@ -3248,6 +3250,26 @@ class TerpPilot:
             self.keep_his_text(step, window)
         if step["do"] == "menu" and hasattr(window, "tap"):
             step = self.menued(step, window)    # the freshness check must start with the menu item, not an empty target
+        elif (step["do"] == "menu" and step.get("id") is None and not anew
+              and window.app.casefold() == "thunderbird.exe" and native.kind(window.at["window_id"]) == "MozillaWindowClass"
+              and [knobs.flat(name) for name in self.menued(step, window)["path"]] == ["file"]):
+            # At startup Thunderbird exposes only System, then populates the
+            # menu bar as the Inbox replaces Home. Wait before taking the
+            # snapshot for this list request, never refresh a pending command.
+            def loaded():
+                return any(r["role"] == "MenuItem" and knobs.flat(r.get("label")) == "file" for r in window.rows.values())
+            if not loaded():
+                hwnd = window.at["window_id"]
+                identity, scope = native.keep_focus.identity(hwnd), native.button_scope(hwnd)
+                end = time.perf_counter() + 2
+                while not loaded() and time.perf_counter() < end:
+                    self.check()
+                    time.sleep(.08)
+                    window.read()
+                    if (not identity[1] or identity[1] != window.at["pid"] or native.keep_focus.identity(hwnd) != identity
+                            or native.button_scope(hwnd) != scope):
+                        raise Stop("the window changed while its menu was loading")
+                self.person_working(window)
         target = window.rows.get(step.get("id")) or {}
         consequential = bool(step.get("careful") or step["do"] in ("point", "menu")
                              or step["do"] == "key" and RISKY_KEYS.search(str(step.get("keys", "")))
@@ -3296,6 +3318,8 @@ class TerpPilot:
         if do == "menu":
             if not hasattr(window, "tap"):
                 step = self.menued(step, window)
+                if step.get("id") is None:
+                    step["path"] = knobs.local_path(window.at["window_id"], step["path"])
             if (step["path"] and knobs.bare(knobs.flat(step["path"][-1])) == "delete"
                     and native.kind(window.at["window_id"]) == "CabinetWClass"):
                 raise Stop("I can't verify the files from that menu. Select them in the folder and say 'delete these files'.")
@@ -3871,11 +3895,14 @@ class TerpPilot:
                 stood_there = set(knobs.tops(window.at["pid"]))
             r = deaf.choose(self, window, step, lambda: check(final=True), confirm)
             if r["ok"] and not r["back"] and not r.get("opened"):
-                wait = .55 if step["path"] and str(step["path"][-1]).endswith(("...", "…")) else 0
-                r["opened"] = knobs.until(lambda: deaf.menu_window(window, stood_there), wait)
+                try:
+                    r["opened"] = deaf.menu_result(window, step, stood_there, self.check)
+                except ValueError as e:
+                    r.update(ok=False, text=str(e))
             if getattr(window, "took", False):
                 window.took = False
-                self.told.append(f"LibreOffice took {' > '.join(map(str, step['path']))}, and its window looks different since")
+                if r["ok"] and not r.get("opened"):
+                    self.told.append(f"LibreOffice took {' > '.join(map(str, step['path']))}, and its window looks different since")
             if getattr(window, "unseen", False):
                 window.unseen = False
                 self.told.append(f"{' > '.join(map(str, step['path']))} was given to it, but nothing that can be seen changed. It may not be possible right now, or show no difference. Look before you say that it is done")
@@ -3902,7 +3929,7 @@ class TerpPilot:
                 r = self.keys_in_front(step["keys"], window)
             if re.fullmatch(r"(?i)\s*(?:enter|return)\s*", step["keys"]) and runs(window):
                 window.ran = window.term.before if getattr(window, "term", None) else terminal.standing(window) or window.ran
-        if listed and r["ok"] and (new := [(t, h) for h in knobs.tops(deaf.owner(listed)) if h not in stood_there and (t := native.title(h))]):
+        if listed and do != "menu" and r["ok"] and (new := [(t, h) for h in knobs.tops(deaf.owner(listed)) if h not in stood_there and (t := native.title(h))]):
             r["opened"] = new[0]
         if r.get("opened"):
             self.sprang = r["opened"][1]

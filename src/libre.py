@@ -95,6 +95,16 @@ class Office:
             # Some versions put the PDF dialog one level deeper. Only the
             # window's actual, localised label for that exact command counts;
             # Export Directly is a different command, without the dialog.
+            if (n == 1 and len(path) == 3 and command == ".uno:PickList"
+                    and knobs.bare(knobs.flat(want)) == knobs.flat(self.label(".uno:ExportAsMenu"))
+                    and not any(url == ".uno:ExportAsMenu" or knobs.flat(name) == knobs.flat(want) for name, url, _ in there)):
+                # Calc exposes the dialog directly. Don't drop an arbitrary
+                # path segment or let a similar command export immediately.
+                last = knobs.bare(knobs.flat(path[2]))
+                pdf = [item for item in there if knobs.bare(knobs.flat(item[0])) == last]
+                if pdf and all(url == ".uno:ExportToPDF" and child is None for _, url, child in pdf):
+                    there, menu = pdf, None
+                    continue
             if n == 1 and len(path) == 2 and command == ".uno:PickList":
                 pdf = [item for _, url, group in there if url == ".uno:ExportAsMenu" and group is not None
                        for item in self.inside(group) if item[1] == ".uno:ExportToPDF" and item[2] is None]
