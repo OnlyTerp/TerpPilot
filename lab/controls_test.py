@@ -4,7 +4,7 @@ What counts is what each of them says about itself afterwards, and that the wind
     python lab/aside.py lab/controls_test.py [asks|window|old|page]
 """
 from here import LAB, ROOT, SCRATCH
-import functools, http.server, json, os, sys, threading, time
+import re, functools, http.server, json, os, sys, threading, time
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import knobs, page, undo
 from desk import Desk; from hands import Hands; from pilot import TerpPilot, Stop, Window
@@ -32,6 +32,8 @@ class Bench:
 
     def id(self, role, name):
         rows = self.w.body if hasattr(self.w, "body") and self.w.body else [dict(r, id=i) for i, r in self.w.rows.items()]
+        if (at := re.fullmatch(r"(.* Row )(\d+)", name)) and any(re.search(r" Row 0\b", r.get("label") or "") for r in rows):         # the row he sees as the second: .NET 8 calls it Row 1, a newer one Row 2
+            name = f"{at[1]}{int(at[2]) - 1}"
         hits = [r["id"] for r in rows if r["role"] == role and (r.get("label") or "").startswith(name)]
         if not hits: raise KeyError(f"no {role} {name!r} is told")
         return hits[0]
@@ -49,7 +51,7 @@ class Bench:
         took = lambda: right is None or bool(right(self.state()))
         while not (ok := took()) and time.perf_counter() < end: time.sleep(.03)
         ok = ok and (refuses.casefold() in why.casefold() and bool(why) if refuses is not None else not why) and (asks is None or bool(self.asked) == asks)
-        good.append(ok); print("PASS" if ok else "FAIL", f"{name:44}{ms:6.0f} ms with reading", ("| " + why[:230]) if why and not ok else "", "" if ok else {k: v for k, v in self.state().items() if k not in ("cells",)}, flush=True)
+        good.append(ok); print("PASS" if ok else "FAIL", f"{name:44}{ms:6.0f} ms with reading", ("| " + why[:230]) if why and not ok else "", "" if ok else {k: v for k, v in self.state().items() if k != "cells" or "table" in name or name.startswith("  ")}, flush=True)
 
     def stopped(self, name, step, open_, gone):
         """He says stop while the step runs, as soon as open_ is true."""
