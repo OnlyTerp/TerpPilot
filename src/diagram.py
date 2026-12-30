@@ -1365,6 +1365,23 @@ def make(script, shape=1.72):
     return best[1].finish()
 
 
+def mend(script):
+    """The script and its picture. One line that cannot be drawn goes, and the rest stands; a line that holds others stays."""
+    try:
+        return script, make(script)
+    except Exception:
+        rows = [r for r in script.splitlines() if r.strip()]
+        deep = [len(r) - len(r.lstrip()) for r in rows] + [0]
+        for i in reversed(range(len(rows))):
+            if deep[i + 1] <= deep[i]:
+                less = "\n".join(rows[:i] + rows[i + 1:])
+                try:
+                    return less, make(less)
+                except Exception:           # it was not this one
+                    continue
+        raise
+
+
 # ---- Excalidraw -------------------------------------------------------------
 SHADES = dict(red=("#fff5f5", "#ffc9c9", "#ff8787", "#fa5252", "#e03131"), pink=("#fff0f6", "#fcc2d7", "#f783ac", "#e64980", "#c2255c"), violet=("#f3f0ff", "#d0bfff", "#9775fa", "#7950f2", "#6741d9"),
               blue=("#e7f5ff", "#a5d8ff", "#4dabf7", "#228be6", "#1971c2"), teal=("#e6fcf5", "#96f2d7", "#38d9a9", "#12b886", "#099268"), lime=("#f4fce3", "#d8f5a2", "#a9e34b", "#82c91e", "#5c940d"),

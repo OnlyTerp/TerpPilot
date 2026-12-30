@@ -70,7 +70,6 @@ a -> b: 1 words   a number at the start numbers the step
 
 # Examples
 Asked for: how does caching work
-# they should see: the second visitor never reaches the slow part
 title Why the second visit is instant
 row
   icon you user blue: Visitor
@@ -85,7 +84,6 @@ callout slow: 95 of 100 visits never get here
 key Do the slow work once, serve it a thousand times
 
 Asked for: should I rent or buy a gpu
-# they should see: it turns on hours a day
 title Rent or buy a GPU?
 versus
   zone rent cloud blue: Rent
@@ -101,7 +99,6 @@ versus
 key Running it all day? Buy. Now and then? Rent.
 
 Asked for: what is a candlestick
-# they should see: the body is open to close, the wicks are how far it went
 title How to read one candle
 row
   art 60 300
@@ -121,7 +118,6 @@ row
 key Body: where it ended up. Wicks: how far it went.
 
 Asked for: how do I get more out of one video
-# they should see: one recording feeds everything
 title One recording, a week of posts
 hub rec video red: One recording | 40 minutes
   card yt brand:youtube red: Long video | Monday
@@ -133,4 +129,4 @@ callout shorts: these bring the new people
 key Film once, post all week
 
 # Your answer
-The first line starts with "# they should see:" and says the one idea in at most 15 words; nobody but you reads it. Then the script and nothing else: no fences, no prose. Usually 8 to 20 lines. Write it straight down.
+Start immediately with `title` and a short headline. Script only: no comments, fences, planning, prose or blank lines. Put the first real thing next, one complete line at a time. Use automatic connections (steps, cycle, hub, tree, timeline) when they tell the story. Keep icons, use single letters for names and omit redundant subheadings and repeated labels. Shorten the wording, not the explanation: cover every stage and put a distinct concrete fact in each detail. Preserve names, units and numbers. Finish with a short key that adds insight.

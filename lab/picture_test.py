@@ -71,6 +71,9 @@ rows = lambda *lines: [k.words[0] for k in script.read("chart: Money\n  " + "\n 
 check("a chart: numbers as other countries write them, and a version is no number", rows("A 1.234.567", "B 1,234,567", "C 3,5 %", "D 1,234", "E 1.234,50", "F $1,234.50", "G 0.75", "H -2,5", "I 1.2.3", "J 12.", "K 1,00,000", "L 0,125") == [1234567, 1234567, 3.5, 1234, 1234.5, 1234.5, .75, -2.5, 12, 100000, .125],
       rows("A 1.234.567", "B 1,234,567", "C 3,5 %", "D 1,234", "E 1.234,50", "F $1,234.50", "G 0.75", "H -2,5", "J 12.", "K 1,00,000"))
 check("a half written form waits", script.so_far("title T\nrow\n  card a: One\n  chart: How much\n    May 3\n") == "title T\nrow\n  card a: One" and "row" not in script.so_far("title T\nrow\n  ca"))
+outline = "title A kite\nart 300 300\n  path blue: M0 80 L120 0 L220 80 L120 220 Z\n"
+check("the outline doesn't wait for the tail", script.so_far(outline + "  path red: M120 220 C") == outline.rstrip() and
+      script.so_far(outline.split("  path")[0]) == "title A kite")
 import scene
 def within(p, x, y):
     return sum((b > y) != (d > y) and x < a + (c - a) * (y - b) / (d - b) for (a, b), (c, d) in zip(p, p[1:] + p[:1])) % 2
