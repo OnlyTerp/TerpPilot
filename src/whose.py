@@ -60,7 +60,7 @@ class Phrase:
 class Whose:
     def __init__(self, aside=lambda text, began: False):
         self.aside, self.phrases, self.lock = aside, deque(maxlen=24), threading.Lock()         # with the live voice the answer comes on another thread than the phrases
-        self.usual = deque(maxlen=24), deque(maxlen=24)         # his heights and rings since the program was started, for another()
+        self.usual, self.caller = (deque(maxlen=24), deque(maxlen=24)), None         # his heights and rings since the program was started, and those of the one who said the start phrase last: for another()
         self.forget()
 
     def forget(self):
@@ -89,10 +89,11 @@ class Whose:
         self.loud.append(p.level)
         if p.voiced >= VOICED:
             self.high.append(p.pitch)
-            self.usual[0].append(p.pitch)
         if p.shape is not None:
             self.rings.append(p.shape)
-            self.usual[1].append(p.shape)
+        if not self.strange(p.pitch, p.voiced, p.shape):
+            self.usual[0].extend([p.pitch] * (p.voiced >= VOICED))
+            self.usual[1].extend([p.shape] * (p.shape is not None))
 
     def off(self, p, least=VOICED):
         """How far this is from how he sounds. 1 is far enough for somebody else. What is not known yet counts for nothing."""
@@ -101,14 +102,22 @@ class Whose:
         ring = float(np.sqrt(np.mean((p.shape - np.mean(self.rings, 0)) ** 2))) / RINGS if len(self.rings) >= FEW and p.shape is not None else 0
         return soft ** 2 + high ** 2 + ring ** 2
 
+    def called(self, sound):
+        """He said the start phrase, so that is how the one sounds who talks to it now."""
+        pitch, voiced, shape = ring(sound)
+        with self.lock:
+            self.caller = (pitch, shape) if voiced >= VOICED else None
+
+    def strange(self, pitch, voiced, shape):
+        """Is that neither the one who called nor the voice that it hears most? No as long as it knows neither."""
+        known = [(np.median(self.usual[0]), np.mean(self.usual[1], 0) if len(self.usual[1]) >= FEW else None)] if len(self.usual[0]) >= FEW else []
+        far = lambda one, look: ((math.log(pitch / one) / HIGHER) ** 2 if voiced >= VOICED else 0) + (float(np.mean((shape - look) ** 2)) / RINGS ** 2 if shape is not None and look is not None else 0)
+        return bool(known or self.caller) and all(far(*one) > 1.5 for one in known + [self.caller] * bool(self.caller))
+
     def another(self, sound):
         """Does this phrase sound like another voice than his, however loud it is? Of his own one in twenty does and of others two in three, so this is a reason to think twice and no more."""
         with self.lock:
-            if len(self.usual[0]) < FEW:
-                return False
-            pitch, voiced, shape = ring(sound)
-            high = math.log(pitch / np.median(self.usual[0])) / HIGHER if voiced >= VOICED else 0
-            return high ** 2 + (float(np.mean((shape - np.mean(self.usual[1], 0)) ** 2)) / RINGS ** 2 if shape is not None and len(self.usual[1]) >= FEW else 0) > 1.5
+            return self.strange(*ring(sound))
 
     def one_voice(self):
         """Do the two latest phrases sound like the same person, however loud each was? No, if too little of them was heard to tell."""
