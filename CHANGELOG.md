@@ -14,6 +14,9 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
 - **TradingView controls.** Change the symbol or interval, read the displayed candle, add or remove an indicator, toggle log scale or make the chart full screen. Try this: "Put this on 15 minutes."
+- **Buttons in pictures.** In windows that draw their own controls, TerpPilot can tell repeated buttons apart by the words beside them, read small print up close and recognize icons inside tiles. If movement hides the result of a press, it tells you instead of pressing again. Try this: "Click the Open button next to Reports."
+- **OBS and stream chat.** Ask for scenes, sources, mute status or the recording folder, add a marker to a recording, or ask to hear Twitch or YouTube chat aloud. With the OBS replay buffer running, you can take a shorter clip and keep the full replay. Try this: "Clip the last 30 seconds."
+- **Streamer mode.** TerpPilot hides its windows from capture when it detects a stream or screen share, including portable OBS. Try this: "Turn on streamer mode." That hides everything from capture even before you start, and turns off sound and the microphone. Type "Talk to me again" to bring sound back. To show just the status bar during a live OBS stream, say "Show TerpPilot on my stream" or use Settings, Privacy. It turns off when the stream ends.
 
 ### Fixed
 
@@ -28,6 +31,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - In Windows Settings you can go straight to a page without saying “settings” again. Try this: "Take me to installed apps."
 - **Less work while waiting.** The bar uses less processor time between requests and lets go of old calls and closed programs. Try this: "Turn on my start phrase." Say "Hey Terp, what time is it?" after a quiet minute.
 - Paint and VLC can bring up the file picker without searching through menus. Try this in Paint: "Open a photo."
+- **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
 
 ### Known gaps
 

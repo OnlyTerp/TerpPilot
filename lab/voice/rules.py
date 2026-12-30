@@ -2915,6 +2915,48 @@ TESTS += (a_game_stop_needs_its_whole_turn,)
 TESTS += (joined_advice_outlives_the_first_preview, what_he_took_back_before_takes_nothing_else)
 TESTS += (takeover_is_never_a_yes,)
 
+def guessed_icons_cannot_commit():
+    """Even an answer of yes must not turn a guess or a blank point into a trade."""
+    import numpy as np
+    import pilot, sight
+    p = pilot.TerpPilot(None, None, lambda *a: True)
+    w = pilot.Window(None, 0, 0)
+    w.sight = view = sight.Sight()
+    view.read, view.size, view.k, view.corner = np.zeros((70, 160, 3), np.uint8), 1, 1, (0, 0)
+    w.rows = w.painted = {1: dict(id=1, role="Icon", label="", box=(10, 10, 32, 32), at=(10, 10, 32, 32), guess="settings")}
+    view.whole(w.rows)
+    w.rows[1].update(value="", seen=True, look=1, read=view.reads)
+    w.look = w.read = lambda: w
+    w.options, w.labels, p.window, p.waited = {}, [], w, 0
+    cards = []
+    p.approve = lambda what, chosen: cards.append((what, p.card)) or False
+    p.goal = p.spoken = "Delete the layer and pick the brush"
+    w.sees = True
+    for where in ({"id": 1}, {"at": [110, 35]}):
+        try:
+            p.act(dict(do="point", target="the brush", **where), w)
+        except PermissionError:
+            continue
+        except pilot.Stop:
+            return False
+        return False
+    if len(cards) != 2 or any("brush" not in what or not card for what, card in cards):
+        return False
+    w.rows[1]["guess"] = "delete"
+    for goal, sees, target, where in (("Pick a brush", True, "the brush", {"id": 1}),
+                                      ("Buy now", True, "buy now", {"at": [110, 35]}),
+                                      ("Send this", False, "send", {"id": 1})):
+        p.goal, w.sees = goal, sees
+        try:
+            p.spot(dict(do="point", target=target, **where), w, None)
+        except pilot.Stop as e:
+            if "guessed" in str(e):
+                continue
+        return False
+    return True
+
+TESTS += (guessed_icons_cannot_commit,)
+
 def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))

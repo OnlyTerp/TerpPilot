@@ -347,7 +347,7 @@ def gap(goal, job):
                 so_far(deeds) + tongue.say(f"I only opened {deeds[-1][7:]}, and chose nothing in it."), False)
     if unsaved(goal, press, window) and not any(s.press is press and s.state == "yes" and s.how == "the file" for s in getattr(job, "saves", {}).values()):      # it stands in the file, also when the window shows nothing of it
         return (f"nothing in the window changed after {press.name}, so nobody knows whether this program saves with that. If there is a button or a menu command that saves, use it. If not, end the same way again",
-                so_far(deeds[:-1]) + tongue.say(f"I pressed {press.name}, but nothing in the window changed, so I cannot tell whether it worked."), True)
+                so_far(deeds[:-1]) + tongue.say(f"I pressed {press.name}, and nothing shows whether it worked."), True)
     if not english:
         return None
     before, out = job.looked.get(window.at["window_id"]), bool(job.waited) or any(map(ONCE.search, deeds))

@@ -144,6 +144,10 @@ check("a partial form: tell him where it stopped", f.v["seats"] == "3" and not f
 f, r, m = job("Set Note to lavender and open the next page", put(5, "lavender"), '{"do":"fail","say":"Next is missing."}')
 check("a later failure reports the field, not its contents", f.v["note"] == "lavender" and "Note" in r["say"]
       and "Next" in r["say"] and "lavender" not in r["say"] and r["status"] != "done", r)
+f, r, m = job("Set Note to lavender and open the next page", put(5, "lavender"), '{"do":"fail","say":"I found no way to do that, so I changed nothing."}')
+check("a generic refusal cannot deny a completed edit even with no visible form error",
+      f.v["note"] == "lavender" and "Note" in r["say"] and "lavender" not in r["say"] and "found no way" not in r["say"]
+      and "changed nothing" not in r["say"] and r["status"] != "done", r)
 f, r, m = job("Tick Take out the bins", '{"do":"fail","say":"I found no way to do that."}')
 check("no step taken: name the missing change, not a retry of the whole job",
       not f.v["bins"] and "Take out the bins" in r["say"] and "off" in r["say"] and "found no way" not in r["say"], r)
@@ -486,7 +490,7 @@ keys = '{"do":"key","keys":"ctrl+s"}\n'
 f, r, m = job("Write new into the note and save it.", put(5, "new") + keys + done("It is saved.", id=5, value="new"), click(6) + done("It is saved.", shows="Saved: new"))
 check("a shortcut that did nothing is not called saved: the button is pressed", f.v["said"] == "Saved: new" and r["status"] == "done" and "nobody knows whether this program saves" in m.asked[1], (f.v, r))
 f, r, m = job("Write new into the note and save it.", put(5, "new") + keys + done("It is saved.", id=5, value="new"), done("It is saved.", id=5, value="new"))
-check("and he does not hear that it is saved", r["status"] == "unproven" and r["say"] == "I set Note to new. I pressed ctrl+s, but nothing in the window changed, so I cannot tell whether it worked.", r)
+check("and he does not hear that it is saved", r["status"] == "unproven" and r["say"] == "I set Note to new. I pressed ctrl+s, and nothing shows whether it worked.", r)
 
 class Editor(Form):
     def rows(s):
