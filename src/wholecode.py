@@ -46,6 +46,7 @@ DOES = re.compile(r"(?i)\b(?:fix|mend|repair|debug|solve|sort out|find out|figur
 CODE = re.compile(r"(?i)\b(?:code|project|repo(?:sitory)?|branch|commit|diff|tests?|lint(?:er)?|functions?|class(?:es)?|modules?|components?|pages?|screens?|buttons?|header|footer|sidebar|nav(?:bar|igation)?|form|login|sign[- ]?in|sign[- ]?up|api|endpoints?|routes?|server|"
                   r"database|db|tables?|columns?|migrations?|schema|queries|query|packages?|dependency|dependencies|library|dark mode|light mode|theme|css|styles?|layout|preview|build|bug|crash(?:es)?|errors?|slow|refactor|commands?|bot|scenes?|scripts?|level|player|enem(?:y|ies)|"
                   r"settings?|config|variables?|types?|cache|checkout|pay(?:ment)?|cart|basket)\b")
+WANTS = re.compile(r"(?i)\b(?:i(?:['’]d| would)? (?:want|like|need|love)|i['’]?m (?:missing|looking for|getting)|(?:do(?:es)?|did)(?: not|n['’]?t) (?:need|want|work|show)|is(?: not|n['’]?t)|no longer|any ?more|instead|clean|broken|wrong|missing)\b")
 # These begin an order that another part has, or that is about the folder and not about what is in it
 OTHER = re.compile(rf"(?i)^{bugmate.LEAD}(?:open|launch|start|run|play|close|zip|copy|delete|remind|send|email|mail|message|text|call|search|google|pull|push|publish|deploy|clone|bring|focus|minimi[sz]e|go to|switch to|"
                    r"show (?:me )?(?!why|how|what|where)|(?:tell|ask) (?!me\b)\w+)\b|\bremind me\b|\b(?:set|start) (?:a |the )?(?:timer|alarm)\b|\b(?:e-?mail|calendar|spotify|youtube)\b")
@@ -103,11 +104,12 @@ def claims(actor, goal):
         return waits['folder'], f"{waits['order']}\nYou asked: {waits['question']}\nHe answered: {goal}"
     if told and time.time() - told['at'] < 600 and heard == told['say'] and DO_IT.match(goal.strip()) and not OTHER.search(goal):
         return told['folder'], f"{goal}\nThat is his answer to this. He had asked: {told['order']}\nYou had told him: {told['say']}"
-    if len(goal) < 12 or OTHER.search(goal) or not DOES.search(goal):
+    if len(goal) < 12 or OTHER.search(goal):
         return None
-    if folder := named(goal, actor.check):
+    # The folder of that name is the evidence. How he puts what he wants of it has too many forms for a list of verbs
+    if (DOES.search(goal) or CODE.search(goal) or WANTS.search(goal)) and (folder := named(goal, actor.check)):
         return folder, goal
-    if MINE.search(goal) and (last := mind.last()) and not getattr(actor.window, 'url', ''):
+    if DOES.search(goal) and MINE.search(goal) and (last := mind.last()) and not getattr(actor.window, 'url', ''):
         return last['folder'], goal
 
 

@@ -246,10 +246,11 @@ class Shop(unittest.TestCase):
     def test_only_whole_orders_in_a_named_project_are_taken(self):
         with patch.object(wholecode.codejob, 'locate', lambda goal, name, check, hint='': self.root if 'corner shop' in goal.casefold() else None):
             for goal in ('in corner shop the login works here but not on the preview, find out why', 'add a dark mode to the corner shop', 'commit only my part in corner shop',
-                         'Can you make the tests of corner shop quick again?', 'explain what happens in corner shop when I press pay'):
+                         'Can you make the tests of corner shop quick again?', 'The corner shop linter is whining about things, can you clean those up for me?', 'So over in corner shop I want a new shelf, twice as wide',
+                         "We don't need the newsletter in corner shop anymore", 'explain what happens in corner shop when I press pay'):
                 self.assertTrue(wholecode.claims(self.actor, goal), goal)
             for goal in ('open corner shop', 'run corner shop', 'push corner shop to github', 'delete the corner shop folder', 'remind me to fix corner shop at five', 'tell Codex to fix the login in corner shop',
-                         'zip corner shop and mail it to Sam', 'add milk to my list', 'find out why the sky is blue', 'write an email to the corner shop about the login', 'corner shop'):
+                         'zip corner shop and mail it to Sam', 'add milk to my list', 'find out why the sky is blue', 'write an email to the corner shop about the login', 'corner shop', 'is it far to the corner shop'):
                 self.assertFalse(wholecode.claims(self.actor, goal), goal)
 
     def test_asking_is_not_changing(self):
