@@ -411,7 +411,7 @@ def keyless(*answer, args=(), settings=None, had=""):
     finally: globals()["fresh"] = was
 for name, answer, want in (("Enter", "", (False, False)), ("a one", "1", (False, False)), ("yes, while it runs", "2", (True, False)), ("yes, and with Windows", "3", (True, True)), ("the word for it", "windows", (True, True))):
     got = keyless("claude", "local", answer); check(f"without a key, {name}", got[1] == 0 and (kept()["wake"], kept()["startup"]) == want, (got, kept()))
-    check("  and the end says which it is", "Without a key: " + ("No." if want == (False, False) else "Yes") in got[2], got[2][-300:])
+    check("  and the end says which it is", "Start phrase: " + ("No." if want == (False, False) else "Yes") in got[2], got[2][-300:])
 got = keyless("claude", "local", "y", "2"); check("  a bare y is asked again: there are two kinds of yes", got[1] == 0 and kept() == dict(wake=True, startup=False), (got, kept()))
 got = keyless("claude", "local", ""); at = got[2].index("the microphone stays open"); check("he reads what it does before he answers, with every phrase that works", at < got[2].index("Listen for that between calls") and all(f"\u201c{x}\u201d" in got[2] for x in ("Hey Terp", *addressed.WAKES))
       and all(x in got[2] for x in ("on this PC between calls", "except while the PC is locked", "neither kept nor sent", "the words go to Anthropic")), got[2])
