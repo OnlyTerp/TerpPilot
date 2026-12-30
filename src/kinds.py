@@ -217,7 +217,7 @@ def mend(page, box, value):
     import page as page_
 
     def here():
-        if page.gone_from(box):
+        if not page.cursor_in(box, mine) if page.fox else page.gone_from(box):
             raise page_.Astray("the cursor went to another box, so I stopped")
 
     def now(since=()):
@@ -273,7 +273,7 @@ def mend(page, box, value):
         b.ExpandToEnclosingUnit(4)
         return flat(a.GetText(-1)) == flat(b.GetText(-1))
 
-    if not page.aim(box):
+    if not (mine := page.aim(box, page.point(box)) if page.fox else page.aim(box)):
         raise stop(CHANGE + "the text did not take the cursor")
     lines = old
     goal = list(old)                            # what it has to be after each step
@@ -290,7 +290,7 @@ def mend(page, box, value):
             if step == "change":
                 goal[at] = want[to]
                 select(lines[at].at)
-                page.write(want[to].words, False)
+                page.write(want[to].words, False, **(dict(still=lambda: page.cursor_in(box, mine)) if page.fox else {}))
                 lines = now(stood)
             elif step == "drop":
                 part = lines[at].at.Clone()
