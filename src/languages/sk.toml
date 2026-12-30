@@ -1118,6 +1118,11 @@ over = ["(ukonči|skonči) (test|kvíz)", "už žiadne otázky", "dosť otázok"
 
 # what the bar says in the first minutes
 [sk.bar]
+"Call disconnected" = "Hovor sa prerušil"
+"Connected again" = "Znova pripojené"
+"Please repeat anything I missed" = "Zopakuj, čo mi ušlo"
+"Please repeat anything I missed when connected" = "Po pripojení zopakuj, čo mi ušlo"
+"Microphone stopped. Please say that again." = "Mikrofón sa zastavil. Povedz to znova."
 "Connect" = "Pripojiť"
 "Click Type, then press Enter" = "Klikni na Písať a stlač Enter"
 "Practice" = "Precvičovanie"

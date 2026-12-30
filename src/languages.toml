@@ -5729,6 +5729,11 @@ every = ["ogni {d}", "tutti i {d}"]
 # What it suggests, its first hello and "what can you do?" are in hello. A line of the first minutes without a translation fails lab/tongue_test.py. The bar is 380 points wide and has two lines, so keep them short.
 
 [es.bar]
+"Call disconnected" = "Llamada desconectada"
+"Connected again" = "Conectado de nuevo"
+"Please repeat anything I missed" = "Repite lo que me haya perdido"
+"Please repeat anything I missed when connected" = "Repite lo que me haya perdido cuando haya conexión"
+"Microphone stopped. Please say that again." = "El micrófono se paró. Repítelo, por favor."
 "Connect" = "Conectar"
 "Click Type, then press Enter" = "Haz clic en Escribir y pulsa Intro"
 "Practice" = "Práctica"
@@ -5895,6 +5900,11 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Otra vez"
 
 [de.bar]
+"Call disconnected" = "Anruf getrennt"
+"Connected again" = "Wieder verbunden"
+"Please repeat anything I missed" = "Bitte wiederhole, was ich verpasst habe"
+"Please repeat anything I missed when connected" = "Bitte wiederhole nach dem Verbinden, was ich verpasst habe"
+"Microphone stopped. Please say that again." = "Das Mikrofon hat ausgesetzt. Bitte sag das noch einmal."
 "Connect" = "Verbinden"
 "Click Type, then press Enter" = "Klick auf Schreiben und drück Enter"
 "Practice" = "Übung"
@@ -6053,6 +6063,11 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Noch einmal"
 
 [fr.bar]
+"Call disconnected" = "Appel déconnecté"
+"Connected again" = "De nouveau connecté"
+"Please repeat anything I missed" = "Répète ce que j'ai manqué, s'il te plaît"
+"Please repeat anything I missed when connected" = "Une fois connecté, répète ce que j'ai manqué"
+"Microphone stopped. Please say that again." = "Le micro s'est arrêté. Répète, s'il te plaît."
 "Connect" = "Connecter"
 "Click Type, then press Enter" = "Clique sur Écrire, puis appuie sur Entrée"
 "Practice" = "Entraînement"
@@ -6211,6 +6226,11 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Réessayer"
 
 [pt.bar]
+"Call disconnected" = "Chamada desligada"
+"Connected again" = "Ligado de novo"
+"Please repeat anything I missed" = "Repita o que eu tiver perdido"
+"Please repeat anything I missed when connected" = "Quando houver ligação, repita o que eu tiver perdido"
+"Microphone stopped. Please say that again." = "O microfone parou. Repita, por favor."
 "Connect" = "Conectar"
 "Click Type, then press Enter" = "Clique em Escrever e aperte Enter"
 "Practice" = "Prática"
@@ -6369,6 +6389,11 @@ every = ["ogni {d}", "tutti i {d}"]
 "Try again" = "Tentar de novo"
 
 [it.bar]
+"Call disconnected" = "Chiamata interrotta"
+"Connected again" = "Di nuovo connesso"
+"Please repeat anything I missed" = "Ripeti quello che mi sono perso"
+"Please repeat anything I missed when connected" = "Quando siamo connessi, ripeti quello che mi sono perso"
+"Microphone stopped. Please say that again." = "Il microfono si è fermato. Ripetilo, per favore."
 "Connect" = "Collega"
 "Click Type, then press Enter" = "Clicca Scrivi, poi premi Invio"
 "Practice" = "Esercitazione"

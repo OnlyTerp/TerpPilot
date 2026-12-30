@@ -1108,6 +1108,11 @@ over = ["(lopeta|päätä) (koe|testi|visa)", "ei enää kysymyksiä"]
 
 # what the bar says in the first minutes
 [fi.bar]
+"Call disconnected" = "Puhelu katkesi"
+"Connected again" = "Yhteys palasi"
+"Please repeat anything I missed" = "Toista, mitä minulta jäi kuulematta"
+"Please repeat anything I missed when connected" = "Kun yhteys palaa, toista, mitä minulta jäi kuulematta"
+"Microphone stopped. Please say that again." = "Mikrofoni pysähtyi. Sano se uudelleen."
 "Connect" = "Yhdistä"
 "Click Type, then press Enter" = "Klikkaa Kirjoita ja paina Enteriä"
 "Practice" = "Harjoittelu"

@@ -1216,6 +1216,11 @@ over = ["(termină|încheie) (testul|quizul)", "gata cu întrebările"]
 
 # what the bar says in the first minutes
 [ro.bar]
+"Call disconnected" = "Apel deconectat"
+"Connected again" = "Conectat din nou"
+"Please repeat anything I missed" = "Repetă ce am pierdut"
+"Please repeat anything I missed when connected" = "După conectare, repetă ce am pierdut"
+"Microphone stopped. Please say that again." = "Microfonul s-a oprit. Spune din nou, te rog."
 "Connect" = "Conectează"
 "Click Type, then press Enter" = "Apasă Scrie, apoi Enter"
 "Practice" = "Exercițiu"

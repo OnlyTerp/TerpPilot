@@ -1320,6 +1320,11 @@ over = ["(zakończ|skończ) (test|quiz)", "koniec pytań", "wystarczy pytań"]
 
 # what the bar says in the first minutes
 [pl.bar]
+"Call disconnected" = "Rozmowa rozłączona"
+"Connected again" = "Znowu połączono"
+"Please repeat anything I missed" = "Powtórz, co mi umknęło"
+"Please repeat anything I missed when connected" = "Po połączeniu powtórz, co mi umknęło"
+"Microphone stopped. Please say that again." = "Mikrofon przestał działać. Powiedz to jeszcze raz."
 "Connect" = "Połącz"
 "Click Type, then press Enter" = "Kliknij Pisz i naciśnij Enter"
 "Practice" = "Ćwiczenie"

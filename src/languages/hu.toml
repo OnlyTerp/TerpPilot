@@ -1157,6 +1157,11 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 
 # what the bar says in the first minutes
 [hu.bar]
+"Call disconnected" = "A hívás megszakadt"
+"Connected again" = "Újra kapcsolódva"
+"Please repeat anything I missed" = "Ismételd meg, amiről lemaradtam"
+"Please repeat anything I missed when connected" = "Kapcsolódás után ismételd meg, amiről lemaradtam"
+"Microphone stopped. Please say that again." = "A mikrofon leállt. Mondd el újra, kérlek."
 "Connect" = "Csatlakozás"
 "Click Type, then press Enter" = "Kattints az Írás gombra, majd nyomj Entert"
 "Practice" = "Gyakorlás"

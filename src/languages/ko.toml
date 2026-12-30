@@ -1124,6 +1124,11 @@ over = ["(테스트|퀴즈) 끝내 줘", "질문은 이제 그만", "문제 그�
 
 # what the bar says in the first minutes
 [ko.bar]
+"Call disconnected" = "통화가 끊겼어요"
+"Connected again" = "다시 연결됐어요"
+"Please repeat anything I missed" = "제가 놓친 말을 다시 해 주세요"
+"Please repeat anything I missed when connected" = "연결되면 제가 놓친 말을 다시 해 주세요"
+"Microphone stopped. Please say that again." = "마이크가 멈췄어요. 다시 말해 주세요."
 "Connect" = "연결"
 "Click Type, then press Enter" = "입력을 클릭하고 엔터를 누르세요"
 "Practice" = "연습"

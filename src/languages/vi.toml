@@ -1089,6 +1089,11 @@ over = ["(kết thúc|dừng) bài kiểm tra", "không hỏi nữa", "đủ câ
 
 # what the bar says in the first minutes
 [vi.bar]
+"Call disconnected" = "Cuộc gọi bị ngắt"
+"Connected again" = "Đã kết nối lại"
+"Please repeat anything I missed" = "Hãy nhắc lại điều tôi bỏ lỡ"
+"Please repeat anything I missed when connected" = "Khi kết nối lại, hãy nhắc lại điều tôi bỏ lỡ"
+"Microphone stopped. Please say that again." = "Micrô đã dừng. Hãy nói lại điều đó."
 "Connect" = "Kết nối"
 "Click Type, then press Enter" = "Bấm Gõ rồi nhấn Enter"
 "Practice" = "Luyện tập"

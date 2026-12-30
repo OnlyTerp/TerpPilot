@@ -1133,6 +1133,11 @@ over = ["(τέλειωσε|σταμάτα) (το τεστ|το κουίζ)", "ό
 
 # what the bar says in the first minutes
 [el.bar]
+"Call disconnected" = "Η κλήση αποσυνδέθηκε"
+"Connected again" = "Συνδέθηκε ξανά"
+"Please repeat anything I missed" = "Επανάλαβε ό,τι έχασα"
+"Please repeat anything I missed when connected" = "Μόλις συνδεθεί, επανάλαβε ό,τι έχασα"
+"Microphone stopped. Please say that again." = "Το μικρόφωνο σταμάτησε. Πες το ξανά, παρακαλώ."
 "Connect" = "Σύνδεσε"
 "Click Type, then press Enter" = "Κάνε κλικ στο Γράψε και πάτα Enter"
 "Practice" = "Εξάσκηση"

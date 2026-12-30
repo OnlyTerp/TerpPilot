@@ -1163,6 +1163,11 @@ over = ["(završi|prekini) (test|kviz)", "nema više pitanja", "dosta pitanja"]
 
 # what the bar says in the first minutes
 [hr.bar]
+"Call disconnected" = "Poziv je prekinut"
+"Connected again" = "Ponovno povezano"
+"Please repeat anything I missed" = "Ponovi ono što sam propustio"
+"Please repeat anything I missed when connected" = "Kad se povežemo, ponovi ono što sam propustio"
+"Microphone stopped. Please say that again." = "Mikrofon je stao. Reci to ponovno."
 "Connect" = "Poveži"
 "Click Type, then press Enter" = "Klikni Piši i pritisni Enter"
 "Practice" = "Vježba"

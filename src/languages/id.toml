@@ -1102,6 +1102,11 @@ over = ["(akhiri|hentikan) (tes|kuis)", "tidak ada pertanyaan lagi", "cukup pert
 
 # what the bar says in the first minutes
 [id.bar]
+"Call disconnected" = "Panggilan terputus"
+"Connected again" = "Tersambung lagi"
+"Please repeat anything I missed" = "Tolong ulangi yang terlewat olehku"
+"Please repeat anything I missed when connected" = "Setelah tersambung, tolong ulangi yang terlewat olehku"
+"Microphone stopped. Please say that again." = "Mikrofon berhenti. Tolong katakan lagi."
 "Connect" = "Hubungkan"
 "Click Type, then press Enter" = "Klik Ketik, lalu tekan Enter"
 "Practice" = "Latihan"
