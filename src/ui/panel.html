@@ -881,11 +881,15 @@ function stopSample(){if(trialAudio){trialAudio.pause();URL.revokeObjectURL(tria
 async function sample(m){
  stopSample();if(set.silent)return;
  const id=localStorage.terpOutput||'',a=trialAudio=new Audio(URL.createObjectURL(new Blob([Uint8Array.from(atob(m.wav),c=>c.charCodeAt(0))],{type:'audio/wav'})));
- a.onended=a.onerror=()=>{if(trialAudio===a)stopSample()};
+ const message='Could not play the sample. Check your audio output.';
+ a.onended=()=>{if(trialAudio===a)stopSample()};
+ a.onerror=()=>{if(trialAudio!==a)return;stopSample();const note=document.querySelector('.outputs + p');if(note){note.hidden=false;note.textContent=message}};
  try{
   if(id)await a.setSinkId(id);
-  if(trialAudio===a&&!set.silent&&id===(localStorage.terpOutput||''))await a.play()
- }catch{if(trialAudio===a){stopSample();const note=document.querySelector('.outputs + p');if(note){note.hidden=false;note.textContent='Could not play the sample. Check your audio output.'}}}
+  if(trialAudio!==a||set.silent||id!==(localStorage.terpOutput||''))return;
+  await a.play();
+  const note=document.querySelector('.outputs + p');if(trialAudio===a&&note?.textContent===message){note.hidden=true;note.textContent=''}
+ }catch{a.onerror()}
 }
 function label(d){const n=new Date(),day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),k=Math.round((day(n)-day(d))/864e5);return k===0?'Today':k===1?'Yesterday':form(d,'day')}
 /* The last run of a routine: what is done, where it stopped and why. A button is there only when Python says that it can be done now. */
