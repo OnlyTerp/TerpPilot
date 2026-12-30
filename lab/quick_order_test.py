@@ -79,7 +79,7 @@ class Order(unittest.TestCase):
         self.assertEqual(self.ask("Water the plants on the balcony"), dict(do="greedy"))
 
     def test_a_program_by_its_name_is_not_a_file_that_mentions_it(self):
-        self.files("C:/Users/x/obs settings.txt", "C:/Users/x/chrome setup.exe")
+        self.files("C:/Users/you/obs settings.txt", "C:/Users/you/chrome setup.exe")
         for text, app in (("Open OBS", "obs"), ("Open Chrome", "chrome")):
             step = self.ask(text)
             self.assertIsInstance(step, daywords.Pick, text)
@@ -90,7 +90,7 @@ class Order(unittest.TestCase):
             self.assertEqual(step["n"], n, text)
 
     def test_a_question_of_the_list_keeps_its_answer(self):
-        self.files("C:/Users/x/obs old.txt", "C:/Users/x/obs new.txt")
+        self.files("C:/Users/you/obs old.txt", "C:/Users/you/obs new.txt")
         step = self.ask("Open the OBS file")
         self.assertIsInstance(step, pointing.Question)
         self.host.s.hush = False

@@ -5044,12 +5044,12 @@ class TerpPilot:
                 done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
             if (live and self.window and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
-                                              or source or scope.omitted or self.session_scope) and scope.allows(self.window)
-                    and (terminal.STOP_IT.fullmatch(goal) or (getattr(self.window, "app", "") or "").casefold() in terminal.EDITORS
-                         or terminal.WINDOW.match(native.kind(self.window.at["window_id"])) or native.kind(self.window.at["window_id"]) == terminal.MINTTY)):
-                import frontterm
+                                              or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
+                import bugmate, frontterm
                 try:
-                    if direct := frontterm.handle(self, self.window, goal, start, desktop):
+                    console = (terminal.STOP_IT.fullmatch(goal) or (getattr(self.window, "app", "") or "").casefold() in terminal.EDITORS
+                               or terminal.WINDOW.match(native.kind(self.window.at["window_id"])) or native.kind(self.window.at["window_id"]) == terminal.MINTTY)
+                    if direct := bugmate.handle(self, self.window, goal, start) or console and frontterm.handle(self, self.window, goal, start, desktop):
                         self.roll.stop()
                         return direct
                 except Stop as e:
@@ -7224,7 +7224,7 @@ class TerpPilot:
                     expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
-                if (not expect or self.report and last in ("mail", "event") and self.served == len(self.steps)) and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
+                if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
                     if not back or not words.wants_words(goal):
                         return finish("done", say or (back if len(back) < 240 else "") or self.plainly(), proof=["read back"], quick=not say and not back)
@@ -7888,6 +7888,9 @@ class TerpPilot:
                 self.told, had, asked = [], len(self.steps), self.waited
                 try:
                     self.serve(extra, page)
+                except small.Which as e:
+                    self.open = True
+                    return end("ask", str(e), quick=False)
                 except (Stop, pc.Trouble) as e:
                     if isinstance(extra, pointing.Pick) or len(self.steps) > had or self.waited > asked or self.told or not unmatched(e, extra):
                         raise
