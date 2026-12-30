@@ -43,7 +43,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
-- VS Code no longer mistakes the text of a file for something covering it. Try this: open `config.json` in preview, click in the file and say "Turn off debug in this file."
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
