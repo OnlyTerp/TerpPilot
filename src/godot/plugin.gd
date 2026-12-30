@@ -380,8 +380,9 @@ func do_animate(a: Dictionary) -> Dictionary:
 			frames = sprite.sprite_frames.duplicate(true)
 			if frames.has_animation(&"default") and frames.get_frame_count(&"default") == 0:
 				frames.remove_animation(&"default")
-			if frames.has_animation(anim):
-				frames.remove_animation(anim)
+			for gone in [anim, StringName(a.get("instead", ""))]:
+				if frames.has_animation(gone):
+					frames.remove_animation(gone)
 			frames.add_animation(anim)
 	if not frames.has_animation(anim):
 		frames.rename_animation(&"default", anim)
@@ -405,7 +406,7 @@ func do_animate(a: Dictionary) -> Dictionary:
 		var root := EditorInterface.get_edited_scene_root()
 		var u := get_undo_redo()
 		u.create_action("Frames of %s (TerpPilot)" % sprite.name, UndoRedo.MERGE_DISABLE, root)
-		var empty: bool = sprite.sprite_frames == null or str(sprite.autoplay) == "" or not frames.has_animation(sprite.autoplay)
+		var empty: bool = a.get("instead", "") != "" or sprite.sprite_frames == null or str(sprite.autoplay) == "" or not frames.has_animation(sprite.autoplay)
 		for pair in [["sprite_frames", frames]] + ([["animation", anim], ["autoplay", str(anim)]] if empty else []):
 			u.add_do_property(sprite, pair[0], pair[1])
 			u.add_undo_property(sprite, pair[0], sprite.get(pair[0]))
@@ -616,11 +617,14 @@ func do_when(a: Dictionary) -> Dictionary:
 			call = call.bind(StringName(a.animation))
 		elif args > 0:
 			call = call.unbind(args)
+		var there := false                      # only the sound or its level changes
 		for old in from.get_signal_connection_list(a.signal):
-			if old.callable.get_object() == target and old.callable.get_method() == &"play":
-				return {wrong = "%s plays on %s of %s already" % [target.name, a.signal, from.name]}
-		u.add_do_method(from, "connect", a.signal, call, Object.CONNECT_PERSIST)
-		u.add_undo_method(from, "disconnect", a.signal, call)
+			there = there or old.callable.get_object() == target and old.callable.get_method() == &"play" and not sprite
+		if there:
+			a.signal = ""
+		else:
+			u.add_do_method(from, "connect", a.signal, call, Object.CONNECT_PERSIST)
+			u.add_undo_method(from, "disconnect", a.signal, call)
 	if fresh:
 		u.add_undo_method(under, "remove_child", target)
 	u.commit_action()
@@ -634,6 +638,24 @@ func do_when(a: Dictionary) -> Dictionary:
 		return {wrong = "Godot did not keep that; I took it back"}
 	_choose([target])
 	return _with(_after(root), {target = _name(target)})
+
+
+## Takes one connection away again that do_when had made.
+func do_unwire(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var from := _node(a.node)
+	var target := _node(a.target)
+	if from == null or target == null:
+		return {}
+	for old in from.get_signal_connection_list(a.signal):
+		if old.callable.get_object() == target and old.callable.get_method() == &"play":
+			var u := get_undo_redo()
+			u.create_action("Sound of %s (TerpPilot)" % target.name, UndoRedo.MERGE_DISABLE, root)
+			u.add_do_method(from, "disconnect", a.signal, old.callable)
+			u.add_undo_method(from, "connect", a.signal, old.callable, Object.CONNECT_PERSIST)
+			u.commit_action()
+			return _after(root)
+	return {}
 
 
 func _point(target: Node, key: String, to: Node) -> void:

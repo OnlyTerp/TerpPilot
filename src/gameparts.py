@@ -26,6 +26,7 @@ ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight
 FOLDERS = dict(sound=("audio", "sounds", "sound", "sfx"), picture=("art", "sprites", "images", "textures", "graphics"), model=("models", "meshes", "props"))
 PRESSED = {"press", "pressed", "click", "clicked", "clicks", "tap", "tapped", "presses"}
 TOUCHED = {"touch", "touched", "touches", "enter", "entered", "enters", "collect", "collected", "collects", "pickup", "picked up", "hit", "hits", "body entered", "body_entered"}
+BESIDES = re.compile(r"(?i)\b(?:both|two|three|four|several|copies|another|also|as well|one more|(?<!a )(?<!per )(?<!each )second)\b|\btoo(?=\s*(?:[.,!?]|$))")          # he wants the new one next to the first. "Ten frames a second" is none of it
 STARTS = {"start", "starts", "begin", "begins", "ready", "game starts", "scene starts", "game start", "scene start", "autoplay"}
 BODY = {"jump": "jumps", "jumps": "jumps", "jumped": "jumps", "land": "lands", "lands": "lands", "landed": "lands"}
 SCRIPT = '''extends AudioStreamPlayer
@@ -183,6 +184,32 @@ class Parts:
         if len({hashlib.sha256(p.read_bytes()).digest() for p in hits[:6]}) > 1:
             raise Trouble(f"there are {len(hits)} files called {leaf}: {', '.join(p.parent.name for p in hits[:4])}. Which one?")
         return self.copied(e, hits[0], sort, every)
+
+    def media(self, e):
+        """The pictures, sounds and models that such a job can be about, by name: those of the project, those he has marked, and in his folders the ones that his words speak of."""
+        import engine
+        import system
+        ends = tuple(x for k in ("sound", "picture", "model") for x in engine.SORTS[k])
+        inside = [f for f in engine.files(e.folder) if f.casefold().endswith(ends) and not f.startswith("addons/")]
+        want = {w for w in made.spoken_of(self.words_()) if len(w) > 2} - {"the", "and", "for", "with", "from", "into", "sound", "game", "scene", "godot", "blender", "picture", "sheet", "file"}
+        marked = [p for p in self.marked() if p.name.casefold().endswith(ends)]
+        outside = []
+        for root in [Path(p) for k in ("downloads", "desktop", "documents", "pictures", "music") for p in system.places().get(k, [])]:
+            if root.is_dir():
+                outside += [p for p in self.near_top(root, 1500) if p.name.casefold().endswith(ends) and p not in marked and want & set(made.cut(p.stem)) and not privacy.names.hides(title=p.name)]
+        names = lambda some, most: ", ".join(map(str, some[:most])) + (f" and {len(some) - most} more" if len(some) > most else "")
+        return [x for x in (inside and f"Pictures, sounds and models in the project: {names(inside, 40)}.", marked and f"Marked in File Explorer: {names([p.name for p in marked], 20)}.",
+                            outside and f"In his folders, by words of his: {names([f'{p.parent.name}/{p.name}' for p in outside], 16)}.") if x] + (["If two fit, take the one his words say. Only if they do not say, ask."] if inside or marked or outside else [])
+
+    def blender(self):
+        """How something comes out of the open Blender: by its own steps, not by a script about the file on the disk, which may be older."""
+        if "blender" not in (getattr(self.host, "addons", None) or {}):
+            return []
+        try:
+            there = [x for x in self.host.desktop.windows() if str(x.get("app_name", "")).casefold() == "blender.exe"]
+        except Exception:
+            return []
+        return ['Blender is open. With its window in front (window step), what he wants from it is {"do":"blender","words":"list the objects"}, then for each object {"do":"blender","words":"export a copy of NAME 1.5 meters tall as glb"}, size and colour only as he said them, then add with that file name here. No script and no file run for that.'] if there else []
 
     @staticmethod
     def near_top(root, most=3000):
@@ -365,15 +392,27 @@ class Parts:
             if target and target["kind"] != "AudioStreamPlayer":
                 raise Trouble("On a key, a jump or a touch by one body I can start a sound of an AudioStreamPlayer. For an animation or a player in space change the script of the body: file read, then file change")
             script = self.event_script(e)
+        trigger = f"{on['path'] if on else ''} {event or action}"
+        mine = [x for x in self.job() if x["kind"] == "node" and x.get("trigger") and x["name"] in by and (x["trigger"] == trigger or paths and x.get("sounds") == paths)
+                and not BESIDES.search(self.words_())]
         under = target or (by.get(on["path"]) if event in BODY else self.which(s["to"], look) if s.get("to") else look["nodes"][0])
         name = say.named(str(s.get("name") or "")) and self.nice(s["name"]) if s.get("name") else self.nice(Path(paths[0]).stem if paths else "Sound")
+        olds = [(dict(x), x["name"]) for x in mine]
         d = e.ask("when", node=on["path"] if on else "", signal="" if exports else signal, start=event in STARTS and not action, target=target["path"] if target else "", uid=target.get("uid", "") if target else "", under=under["path"], name=name,
                   streams=paths, volume=volume, animation=animation, script=script, exports=exports, loop=s.get("loop"))
         self.keep(e, d, f"what happens when {told}")
         self.changed(e, look)
         path = d["target"]
         self.it = [path]
-        self.job().note("node", path, plays=", ".join(p.rsplit("/", 1)[-1] for p in paths) or None, does=f"plays when {told}")
+        self.job().note("node", path, plays=", ".join(p.rsplit("/", 1)[-1] for p in paths) or None, does=f"plays when {told}", trigger=trigger, sounds=paths, own=not target, wire=[on["path"], signal] if signal and on and not exports else [])
+        for x in mine:                          # he changed his mind: the first one does not sound as well
+            if x["name"] == path:
+                continue
+            if x.get("own"):
+                self.keep(e, e.ask("remove", nodes=[x["name"]]), "the first sound")
+                self.job().remove(x)
+        for x in [dict(x, name=n) for x, n in olds if x.get("wire") and n == path and x["wire"] != [on["path"] if on else "", signal]]:
+            self.keep(e, e.ask("unwire", node=x["wire"][0], signal=x["wire"][1], target=path), "the first connection")
         for p in paths:
             self.job().used(p)
         what = f"{'one of ' if len(paths) > 1 else ''}{', '.join(p.rsplit('/', 1)[-1] for p in paths)}" if paths else animation or path
@@ -404,6 +443,23 @@ class Parts:
             if engine.read(to) == SCRIPT:
                 return "res://" + inside
         raise Trouble("there are too many scripts of that name")
+
+    def instead_of(self, e, scene, path):
+        """He changed his mind, and the same object came again: the one this job had put there goes, unless he wants several."""
+        rows, leaf = self.job(), lambda x: str(x).rsplit("/", 1)[-1]
+        of = {leaf(x["name"]): x.get("of") for x in rows if x["kind"] == "file" and x.get("of") and not str(x["name"]).startswith("res://")}
+        thing = of.get(leaf(scene))
+        if not thing or BESIDES.search(self.words_()):
+            return ""
+        now = {n["path"] for n in self.look(e)["nodes"]}
+        old = [x for x in rows if x["kind"] == "node" and x["name"] != path and x["name"] in now and of.get(x.get("of")) == thing]
+        if not old:
+            return ""
+        d = e.ask("remove", nodes=[x["name"] for x in old])
+        self.keep(e, d, f"the first {thing}")
+        for x in old:
+            rows.remove(x)
+        return f" It takes the place of the {thing} that this job had put there before."
 
     # ---- a model in its place -----------------------------------------------------------
     def settle(self, e, path, s):

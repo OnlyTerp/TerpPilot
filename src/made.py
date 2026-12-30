@@ -9,6 +9,7 @@ import re
 import time
 
 MOST = 24
+PROVEN = {"engine", "blender"}         # these say what the program itself answered, so nothing has to be looked up in a window and compared
 SAVED = re.compile(r"Saved (?:and reopened )?((?:[\w-]+/)?\w[\w -]*(?:\.\d+)?[\w -]*\.(?:glb|fbx|obj|png)) in TerpPilot Exports")       # how our own Blender half says it
 SIZE = re.compile(r"[\d.]+ metres? tall[^.]*(?:\.\d[^.]*)*")
 # "into the game", "in Godot", "the scene": the end of the job lies in the editor of a game
@@ -85,7 +86,9 @@ def told(pilot):
     if not some:
         return ""
     line = lambda x: f"{x['kind']} {x['name']}" + "".join(f", {k} {x[k]}" for k in ("of", "size", "where", "scene", "plays", "does") if x.get(k)) + (", in no scene yet" if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf")) else "")
-    return "\nMade in this job so far, use exactly these names: " + "; ".join(map(line, some)) + "." + (f" {some.unsaved} is not saved." if some.unsaved else "")
+    loose = next((x["name"] for x in some if x["kind"] == "file" and not x["used"] and x["name"].casefold().endswith((".glb", ".gltf"))), "")
+    tip = f' From any window: {{"do":"engine","act":"add","kind":"{loose}","scene":true,"to":...,"name":...}}, nothing has to be found or copied before.' if loose and GAME.search(str(getattr(pilot, "goal", "") or "")) else ""
+    return "\nMade in this job so far, use exactly these names: " + "; ".join(map(line, some)) + "." + tip + (f" {some.unsaved} is not saved." if some.unsaved else "")
 
 
 def missing(ending, pilot, sent_on):

@@ -7667,8 +7667,8 @@ class TerpPilot:
                         self.pressed.open = not self.pressed.no         # it goes on now, but not by pressing the same once more
                 elif gap[1]:
                     return finish("unproven", gap[1])
-            if (kind == "done" and not trouble and progress and not (self.guest or game or mode or settling) and calls < turns and (self.near or pages.windows() > 1) and small.quick(self.brain) and any(s["do"] not in GOING | READING for s in self.steps)
-                    and len(reviews) < (4 if left_open or doubtful else 2) and ((new_doubt := doubted()) and new_doubt != doubtful or left_open != asked_open if reviews and (left_open or doubtful) else sum(s["do"] not in GOING | READING for s in self.steps[reviews[-1] if reviews else 0:]) > 3 * len(reviews))):
+            if (kind == "done" and not trouble and progress and not (self.guest or game or mode or settling) and calls < turns and (self.near or pages.windows() > 1) and small.quick(self.brain) and any(s["do"] not in GOING | READING | made.PROVEN for s in self.steps)
+                    and len(reviews) < (4 if left_open or doubtful else 2) and ((new_doubt := doubted()) and new_doubt != doubtful or left_open != asked_open if reviews and (left_open or doubtful) else sum(s["do"] not in GOING | READING | made.PROVEN for s in self.steps[reviews[-1] if reviews else 0:]) > 3 * len(reviews))):
                 reviews.append(len(self.steps))
                 asked_open, doubtful = left_open, doubted()
                 trouble, fault, compares = REVIEW + (f". The amounts of these rows were on no page of that place that this program has read, so look each of them up there: {json.dumps(doubtful, ensure_ascii=False)}" if doubtful else "") + (". In your last comparison this was still open: " + " ".join(left_open) if left_open else "") + whole_texts(self.window) + self.ledger.record(), False, True

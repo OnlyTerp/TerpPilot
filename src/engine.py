@@ -610,6 +610,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             out.append(f'For {instance["name"]} use add with "kind":"{instance["kind"]}","scene":true. A blank node would lose the scene contents.')
         if order and NODE_FIX.fullmatch(order.strip()):
             out.append('For this node path correction: run, error with "go":true to open the exact line, stop, then {"do":"engine","act":"repair"}. It verifies the debugger and asks him before changing the script. Never change an Inspector value instead.')
+        if e.ready() and made.crosses(order):
+            out += self.media(e) + self.blender()
         return far + "\n".join(out)
 
     def told(self, s):
@@ -1286,20 +1288,28 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             raise Trouble("no scene is open to put it in")
         parent = self.which(s["to"], look) if s.get("to") else look["nodes"][0]
         into = self.which(s["into"], look) if s.get("into") else parent if parent["kind"].startswith("AnimatedSprite") else None
-        if not into and len(waiting := [n for n in look["nodes"] if n["kind"].startswith("AnimatedSprite") and n.get("frames") == 0 and n["path"].rpartition("/")[0] == parent["path"].removeprefix(".")]) == 1:
+        inside = lambda n: n["path"].rpartition("/")[0] == parent["path"].removeprefix(".")
+        if not into and len(waiting := [n for n in look["nodes"] if n["kind"].startswith("AnimatedSprite") and n.get("frames") == 0 and (inside(n) or set(made.cut(self.title(n, look))) <= made.spoken_of(self.words_()))]) == 1:
             into = waiting[0]                   # an empty one stands there and waits for its frames
+        old = ""
+        if not into:                            # he changed his mind about the one this job made: it is changed, and no second one lies on top
+            before = {x["name"]: x for x in self.job() if x["kind"] == "node" and x.get("sheet")}
+            into = next((n for n in look["nodes"] if n["path"] in before and inside(n) and (before[n["path"]]["sheet"] == path or flat(self.title(n, look)) == flat(name))), None)
+            if into and before[into["path"]]["sheet"] == path and not gameparts.BESIDES.search(self.words_()):
+                animation = before[into["path"]].get("animation") or animation
+            old = into and not gameparts.BESIDES.search(self.words_()) and before[into["path"]].get("animation") or ""
         atlas = dict(path=path, columns=cols, rows=rows, first=first, count=count, pingpong=reverse, fps=fps, loop=loop, animation=animation, frames=order_ or [])
         if into:
             if not into["kind"].startswith("AnimatedSprite"):
                 raise Trouble(f"{self.title(into, look)} is a {into['kind']}, not an AnimatedSprite2D. Leave into out, and a new one is made")
             self.only_his(look, [into])
-            d = e.ask("animate", into=into["path"], uid=into.get("uid", ""), atlas=atlas)
+            d = e.ask("animate", into=into["path"], uid=into.get("uid", ""), atlas=atlas, instead=old)
         else:
             d = e.ask("animate", under=parent["path"], uid=parent.get("uid", ""), name=name, atlas=atlas)
         self.it = d["made"]
         self.keep(e, d, "the animated sprite")
         self.changed(e, look)
-        self.job().note("node", self.it[0], plays=f"{animation} from {Path(path).name}")
+        self.job().note("node", self.it[0], plays=f"{animation} from {Path(path).name}", sheet=path, animation=animation)
         self.job().used(path)
         which = f", frames {', '.join(map(str, order_))}" if order_ else f", from frame {first}" if first > 1 else ""
         return f"{'Put' if into else 'Added'} {self.it[0]} with {count} frames of {animation}{which}{', forward and back' if reverse else ''} at {fps:g} fps, {'looping' if loop else 'once'}, set to autoplay." + note + self.taken_in()
@@ -1330,6 +1340,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 self.job().note("node", path, of=Path(request["scene"]).name if request["scene"] else request["kind"])
             if request["scene"]:
                 self.job().used(request["scene"])
+                if request["count"] == 1 and len(plans) == 1:
+                    note += self.instead_of(e, request["scene"], group["made"][0])
             if len(plans) == 1 and request["count"] == 1 and (request["scene"].casefold().endswith((".glb", ".gltf")) or s.get("ground") or s.get("beside") or s.get("size")):
                 try:
                     b = self.settle(e, group["made"][0], s)
