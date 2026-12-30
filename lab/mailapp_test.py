@@ -163,7 +163,7 @@ def outlook():
     world.chosen[:] = [inbox[2]]; got = do(act="files", to="Invoices"); got = do(act="files", to="Invoices"); check("files go into the folder he names, and nothing is written over", sorted(p.name for p in (folder / "Invoices").iterdir()) == ["Invoice 2026-118 (2).pdf", "Invoice 2026-118.pdf"], got)
     n = len(asked); do(act="archive"); check("the chosen mail is archived without a question", world.moved == [("Invoice 2026-118", "Archive")] and len(asked) == n, world.moved)
     move = lambda **k: says(web.serve, dict(k, do="event", act="move"), w); sent = len(world.sent)
-    got = move(at="3 o'clock", when="tomorrow", tell=True); check("the 3 o'clock goes to tomorrow, those invited are told, and the question says it all", meet.Start == at + dt.timedelta(1) and meet.End == at + dt.timedelta(days=1, hours=1) and world.sent[-1] == "meet" and all(x in asked[-1] for x in ("Budget review", "Sofia Marsh and Tom Reed", "from 3 to 4 PM")) and "Room 4" not in asked[-1], (got, asked[-1]))
+    got = move(at="3 o'clock", when="tomorrow", tell=True); check("the 3 o'clock goes to tomorrow, those invited are told, and the question says it all", meet.Start == at + dt.timedelta(1) and meet.End == at + dt.timedelta(days=1, hours=1) and world.sent[-1] == "meet" and all(x in asked[-1] for x in ("Budget review", "Sofia Marsh, Tom Reed", "from 3 to 4 PM")) and "Room 4" not in asked[-1], (got, asked[-1]))
     got = move(title="Planning", when="tomorrow at 9", day="tomorrow"); check("a meeting that somebody else called is left alone", "only they can move it" in got and len(world.sent) == sent + 1, got)
     mailapp.undo.note = mailweb.undo.note = real; shutil.rmtree(folder, ignore_errors=True)
 
@@ -184,7 +184,7 @@ def times():
 def said():
     m = mailweb.Mailweb(Fake(terppilot=Fake(window=None), asked=""))
     for text, want in {"send it": "send", "ok send it": "send", "send the reply now": "send", "send it to Tom": None, "send it tomorrow": None, "don't send it": None, "archive this": "archive", "archive all of these": "archive", "archive the newsletters": None, "unsubscribe from this": "unsubscribe", "unsubscribe from Nike": None,
-                       "save the attachment to my invoices folder": "files", "put those attachments in the harbor folder": "files", "find the invoice from Lena": "find", "open the last one from Priya": "find", "find the one from him": None, "find the invoice from Lena and pay it": None}.items():
+                       "save the attachment to my invoices folder": "files", "put those attachments in the harbor folder": "files", "find the invoice from Lena": "find", "open the last one from Priya": "find", "find the one from him": None, "find the slides from the meeting": None, "show me the last one from the bank": "find", "find the invoice from Lena and pay it": None}.items():
         got = m.sure(text); check(f"said: {text}", (got or {}).get("act") == want, got)
     check("the folder is a name, not a sentence", m.sure("save the attachment to my invoices folder")["to"].casefold() == "invoices", m.sure("save the attachment to my invoices folder"))
 

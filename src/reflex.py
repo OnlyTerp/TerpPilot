@@ -1157,18 +1157,10 @@ def paid(rows):
 
 
 def nth(n, rows, url):
-    """The nth result on the page, by the form its links have on this site. Nothing on a site that is not known."""
-    rule = next((item for site, item in ITEMS if site.search(url or "")), None)
-    if not rule:
-        return None
-    here, found, advert = rule.search(url), {}, paid(rows)
-    for r in rows:
-        m = rule.search(r.get("value") or "") if r["role"] == "Hyperlink" and not advert(r) else None
-        if m and not (here and m[1] == here[1]):            # a video's own page links to itself
-            old = found.setdefault(m[1], r)
-            if len(r["label"]) > len(old["label"]) and rule.pattern.startswith("youtube"):
-                found[m[1]] = r                             # its title rather than its picture
-    return list(found.values())[n] if n < len(found) else None
+    """The nth result on the page, by the form its links have on this site. Nothing on a site that is not known: there the page's own list is looked for by pagelist.py, which is asked first."""
+    import pagelist
+    found = pagelist.known(rows, url) or ()
+    return found[n] if n < len(found) else None
 
 
 FINDS = re.compile(r"(?i)\bsearch\b|\b(?:suchen?|suchfeld|suchbegriff\w*|buscar|b[u\u00fa]squeda|busca|pesquisar?|procurar|recherche[rz]?|chercher|cerca(?! de\b)|ricerca)\b")         # as sites write it in the languages of languages.toml

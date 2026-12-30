@@ -409,6 +409,12 @@ class Hello:
             return self.skip()
         if step["act"] == "around":
             return self.around_again(window)
+        if step["act"] == "ideas":
+            import turnon
+            if here := turnon.ideas(window):
+                name, self.given = here
+                self.asked = time.time()
+                return name + ": " + line("ideas", 'Try “{}”, “{}” or “{}”.', *self.given)
         if window is not None and not getattr(window, "snapshot", None):
             try:
                 self.read(window)
