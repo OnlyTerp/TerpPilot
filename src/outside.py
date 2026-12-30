@@ -10,7 +10,9 @@ What holds for all of them:
 - They never see TerpPilot's own windows, what it knows about him, or a password manager.
 - They take turns, and a check that only waits lets the others work. Two sessions of the same program are two programs.
 """
+import base64
 import difflib
+import io
 import itertools
 import json
 import queue
@@ -117,6 +119,31 @@ def cut(x, most):
 def sight(window):
     """How a window is right now. The description cuts long texts short, so what changed at the end of one is only in the text."""
     return window.describe(), window.text
+
+
+def closeup(picture, at):
+    """Enlarge part of the same window picture. Keep the whole crop in bounds even at a corner."""
+    from PIL import Image
+    if not picture:
+        raise Stop("This window gave no picture to enlarge.")
+    x, y = at
+    try:
+        with Image.open(io.BytesIO(base64.b64decode(picture))) as page:
+            if x >= page.width or y >= page.height:
+                raise Stop("That place is outside the picture. Look again with picture turned on.")
+            high = min(400, max(1, round(page.height * .4)))
+            wide = min(page.width, round(high * 1.5))
+            left = min(max(0, x - wide // 2), page.width - wide)
+            top = min(max(0, y - high // 2), page.height - high)
+            part = page.crop((left, top, left + wide, top + high))
+            if part.mode != "RGB":
+                part = part.convert("RGB")
+        out = io.BytesIO()
+        part.info.clear()
+        part.resize((wide * 2, high * 2), Image.Resampling.LANCZOS).save(out, "PNG")
+        return base64.b64encode(out.getvalue()).decode()
+    except (ValueError, OSError, Image.DecompressionBombError):
+        raise Stop("The window picture could not be enlarged.")
 
 
 def holds(window, d, before=None):
@@ -360,6 +387,10 @@ class Outside:
         """What can be said before anything runs."""
         if verb not in VERBS:
             return "The verbs are look, act, check, stop and task."
+        if "read_region" in d:
+            at = d["read_region"]
+            if verb != "look" or not isinstance(at, list) or len(at) != 2 or not all(type(v) is int and v >= 0 for v in at):
+                return 'Use look with "read_region":[x,y], two whole pixel coordinates starting at zero.'
         if verb == "task" and not (isinstance(d.get("goal"), str) and 0 < len(d["goal"].strip()) <= 4000):
             return "A task needs a goal in plain words, up to 4,000 characters."
         if verb == "act":
@@ -708,12 +739,25 @@ class Outside:
             open_ = {self.s.desktop.numbers[x["window_id"]] for x in self.windows()}
             view += "\n" + "\n".join(x for x in self.s.desktop.describe(w).splitlines() if not PRIVATE.search(x) and ((row := sent.listed(x)) is None or row["window"] in open_))
         r = dict(status="done", say=say, view=view)
-        if job.ask.get("picture") and w.painted and w.bare():       # with the numbers of what has no words
-            r["picture"] = w.sight.drawn(w.painted)
-        elif job.ask.get("picture"):
-            if w.painted:
-                w.sight.given = None            # places in the picture of the whole window are not places in the painted part
-            r["picture"] = native.photo(self.s.hands, w.at)
+        at = job.ask.get("read_region")
+        if not job.ask.get("picture") and at is None:
+            return r
+        if w.painted and w.bare():              # with the numbers of what has no words
+            try:
+                picture = w.sight.drawn(w.painted)
+            finally:
+                # drawn records the frame before encoding. Even if it fails,
+                # a reader of a close-up never got that full picture to point at.
+                if at is not None:
+                    w.sight.given = None
+        else:
+            if w.painted or at is not None and getattr(w, "sight", None):
+                w.sight.given = None            # even a canvas with no numbered controls can have a previous full picture
+            picture = native.photo(self.s.hands, w.at)
+        if at is not None:
+            picture = closeup(picture, at)
+            r["say"] = (say + " This close-up is for reading only. Get a full picture before pointing.").strip()
+        r["picture"] = picture
         return r
 
     def act(self, job, g):
