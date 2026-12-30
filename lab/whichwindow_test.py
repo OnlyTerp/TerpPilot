@@ -95,6 +95,8 @@ class ItsOwnWindow(unittest.TestCase):
         own, twice = (9, 3, "notepad.exe", "notes.txt - Notepad"), []
         with patch.object(system, "born", lambda name, since: [1] if name == "notepad.exe" else []), patch.object(system, "registered", lambda p: "C:/Windows/notepad.exe"), patch.object(system.subprocess, "Popen", twice.append):
             self.assertEqual(self.opened((.4, [own])), (None, [9]))
+            with patch.object(system, "registered", lambda p: "C:/Office/WINWORD.EXE"), patch.object(system, "born", lambda name, since: [1] if name == "WINWORD.EXE" and not since else []):          # it has run for hours
+                self.assertEqual(self.opened((.4, [(9, 3, "WINWORD.EXE", "notes.txt - Word")])), (None, [9]))
         self.assertEqual(twice, [])
 
     def test_a_window_that_names_no_file(self):

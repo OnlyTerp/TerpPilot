@@ -3040,7 +3040,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if not up and not open_:
             # After another program was installed Windows asks which one should open it, or drops the file without a word. It has a program for this kind of file all the same.
             exe = "" if app else registered(path)
-            if exe and not born(os.path.basename(exe), since):
+            if exe and not born(os.path.basename(exe), since if os.path.basename(exe).casefold() == "notepad.exe" else 0):          # one that runs already may have taken the file itself, as Word and VS Code do. Notepad starts anew for each
                 for p in born("openwith.exe", since):
                     with contextlib.suppress(psutil.Error):
                         p.kill()
