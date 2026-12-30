@@ -2291,8 +2291,9 @@ class Page(Window):
                 else:
                     plain = r["role"] != "RadioButton" and way(10018, U.IUIAutomationLegacyIAccessiblePattern)
                     press = plain.DoDefaultAction if plain and plain.CurrentDefaultAction else None
-                if el.CurrentIsEnabled:
-                    return None if lists else press
+                if not el.CurrentIsEnabled:
+                    raise Stop(f"{r['label'][:60]!r} is disabled")
+                return None if lists else press
         raise Slid(f"{r['label'][:60]!r} moved away while it was being pressed, so nothing was pressed; look again")
 
     def as_read(self, r):

@@ -223,6 +223,14 @@ class Beside(unittest.TestCase):
             self.p.click(self.row("CheckBox"))
         self.assertEqual((self.calls, self.soft), ([], ["CheckBox"]))
 
+    def test_a_greyed_one_is_called_that(self):
+        """Such as Twitch's search button while its box is empty. It has not moved."""
+        row = self.row("Button")
+        row["el"].CurrentIsEnabled = False
+        with self.assertRaisesRegex(page.Stop, "is disabled$"):
+            self.p.click(row)
+        self.assertEqual((self.calls, self.soft), ([], []))
+
     def test_gone_or_under_a_sheet_nothing_is_pressed_there(self):
         """Neither with the mouse: something else can stand at that place by now."""
         self.lies, reach = False, self.p.reach
