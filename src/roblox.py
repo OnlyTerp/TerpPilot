@@ -17,6 +17,7 @@ import privacy
 import reflex
 import servers
 import studiobuild
+import studioplace
 import undo
 
 
@@ -81,10 +82,28 @@ def repair(text):
     return dict(act="repair", target="door" if re.search(r"(?i)\bdoor\b", text) else "")
 
 
+# A wish for the game: he wants something made or to behave differently. Everything unclear goes to the planner, which can still say "build it"
+WANT = re.compile(r"(?i)\b(?:make|build|add|create|put|place|spawn|give|set up|let's|let (?:the|it|them|players|people|him|her|us|me)|i (?:want|need)|i'd (?:like|love)|we (?:want|need)|needs?|should(?:n't)?|has to|have to|must|can (?:we|you|the|my|it|there|i|players|people|our)|could|would be|how about|what about|what if|there(?:'s| is) no)\b")
+ASKS = re.compile(r"(?i)(?:what(?! if| about)|why|how(?! about)|where|when(?! (?:i|you|the|a|we|someone|somebody|players?|people|they|he|she|it|my|their)\b)|who|which|is|are|does|do(?! )|did|was|were|will|don't|do not|never|stop|undo|publish|save|open|close|find|show me|explain|tell|describe|read|remind|search|look up|play)\b")
+ELSEWHERE = re.compile(r"(?i)\b(?:e-?mails?|gmail|messages? (?:to|for)|calendar|appointment|remind(?:er)?|alarm|to-?do|shopping list|browser|tabs?|website|google|youtube|spotify|playlist|discord|whatsapp|slack|excel|spreadsheet|document|folders?|files?|desktop|screenshots?|wallpaper|downloads?|upload|publish|robux|codex|claude|pull request|commit|github|microphone|pc|computer|video|article|tutorials? (?:on|about|for)|(?:make|take|write)(?: me)?(?: a)? note)\b|^(?:can|could|would) (?:you|we|i) (?:explain|save|tell|show|help|find|open|close|stop|undo|look|read|check|search|play|see|start|run)\b|^let me\b|^i need (?:a break|help|to|you)\b|\b(?:set|start) (?:a |an |the |me a )?(?:timer|alarm|stopwatch)\b|^(?:put|turn) (?:on|up|down|off)\b|\bvolume\b")
+LEAD = re.compile(r"(?i)^(?:(?:okay|ok|so|well|um|uh|hey|yo|alright|now|and|hey terp|please|then|maybe|actually|no|wait|oh|in (?:roblox )?studio|in (?:this|my|the)(?: new| empty| blank)* (?:place|game|baseplate))[, ]+)+")
+NEW = re.compile(r"(?i)^(?:i (?:want|need)|i'd (?:like|love)|give me|let's (?:have|add|make|build|put)|can (?:you|we) (?:have|add|make|build|put|get)|we (?:need|want|should have)|(?:build|make|create|add|put|place|spawn|set up))(?: in| up| down| me)? (?:an?|another|some|two|three|four|five|six|ten|\d+)\b")
+ABOUT = re.compile(r"(?i)\b(?:it|its|it's|them|they|that|this|these|those)\b")
+AMEND = re.compile(r"(?i)\b(?:too|more|less|slower|faster|bigger|smaller|higher|lower|longer|shorter|instead|again|not|isn't|doesn't|won't|don't|same)\b")
+
+
+def wish(text):
+    bare = LEAD.sub("", " ".join(text.split()))
+    if 3 <= len(bare.split()) <= 120 and WANT.search(bare) and not ASKS.match(bare) and not ELSEWHERE.search(bare) and not re.match(rf"(?i)(?:make|turn|paint|color|colour|move|put) {THIS}(?: |$)", bare):
+        return dict(act="wish")
+
+
 def request(text):
+    return studiobuild.request(text) or short(text) or wish(text)
+
+
+def short(text):
     text = " ".join(text.replace("’", "'").strip(" .!?").split())
-    if build := studiobuild.request(text):
-        return build
     if len(text) > 160:
         return
     text = re.sub(r"(?i)^(?:(?:in roblox studio|in studio|hey terp|please|can you|could you|would you)[, ]+)+|(?: in (?:roblox )?studio|,? please)$", "", text)
@@ -183,14 +202,14 @@ class Connection:
         self.check, self.title, self.run = check, title, run
         self.id, self.name = self.place()
 
-    def call(self, name, **args):
+    def call(self, name, wait=5, **args):
         if name != "list_roblox_studios":
             args["studio_id"] = self.id
         tool = self.run.tools.get(name)
         if self.run.stale or not tool or servers.wrong(tool, args):
             raise pc.Trouble("Update Roblox Studio and enable Studio as MCP server.")
         try:
-            reply = self.run.ask("tools/call", dict(name=name, arguments=args), 5, self.check)
+            reply = self.run.ask("tools/call", dict(name=name, arguments=args), wait, self.check)
         except (TimeoutError, pc.Trouble):
             raise pc.Trouble("I lost Studio's reply. Check the place before trying again.") from None
         if reply.get("isError") or reply.get("resultType", "complete") != "complete":
@@ -236,7 +255,7 @@ class Connection:
         return isinstance(state, dict) and {"Server", "Client"}.issubset(state.get("availableDataModels", []))
 
     def luau(self, code, model):
-        text = self.call("execute_luau", code=code, datamodel_type=model)
+        text = self.call("execute_luau", wait=20, code=code, datamodel_type=model)
         if text.startswith('"'):
             text = decoded(text)
         if not isinstance(text, str) or not text.startswith("TP:"):
@@ -260,20 +279,32 @@ class Roblox:
     DO = {"roblox"}
     WHOLE = True
     PROMPT = '''{"do":"roblox","words":"play"}'''
-    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
+    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish; build it (whenever he wants any part of a game made, or one that was built here changed: I take his whole sentence). If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
 
     def __init__(self, host):
         self.host = host
         self.last = self.access = None
         self.built = self.draft = self.testing = None
+        self.newer = False                      # was the last build one of those, and not the ready course
+        self.placed = []                        # the builds of studioplace.py that stand in a place, the newest last
 
     def whole(self, text, window):
-        return studio(window) and (request(reflex.smooth(text)) or {}).get("act") in ("build", "adjust", "prove", "repair")
+        return studio(window) and (self.asked(text) or {}).get("act") in ("build", "adjust", "wish", "change", "repair")
+
+    def asked(self, text):
+        """What he wants here. A sentence about something that was just built is a change of that, also one no rule for new things would take."""
+        data, bare = request(reflex.smooth(text)), LEAD.sub("", " ".join(text.split()))
+        if not self.placed or data and data["act"] not in ("wish", "adjust", "prove") or data and data["act"] != "wish" and self.built and not self.newer:
+            return data
+        named = set(re.findall(r"[a-z]+", bare.lower()))
+        named |= {w[:-1] for w in named if w.endswith("s")}
+        about = ABOUT.search(bare) or any(named & studioplace.names_of(p) for p in self.placed)
+        if about and not NEW.match(bare) and not ELSEWHERE.search(bare) and (data or AMEND.search(bare) and not ASKS.match(bare)):
+            return dict(act="change")
+        return data
 
     def quick(self, text, window):
-        if studio(window) and (data := request(text)):
-            if data["act"] == "build" and (order := getattr(self.host, "order", "")) and not studiobuild.request(reflex.smooth(order)):
-                return None                     # "build an obby and put a dragon on it": half of it is no build
+        if studio(window) and (data := self.asked(text)):
             return Spoken(do="roblox", act=data["act"], more=True)
 
     def around(self):
@@ -337,12 +368,18 @@ class Roblox:
         if not studio(window) or h.terppilot.guest or h.by_phone or not h.order:
             raise pc.Trouble("Ask directly with Roblox Studio in front.")
         if isinstance(step, Spoken):
-            data = request(reflex.smooth(h.goal))
+            data = self.asked(h.goal)
             if not data or data["act"] != step["act"] or not (h.order == h.goal or h.order.startswith(h.goal + " user: ")):
                 raise pc.Trouble("Say one Studio request at a time.")
+        elif str(step.get("words") or "").strip(" .").casefold() == "build it":
+            # The planner only says that he means a build. What is built comes from his own sentence
+            if not (h.order == h.goal or h.order.startswith(h.goal + " user: ")) or len(h.goal.split()) < 3:
+                raise pc.Trouble("Say in one sentence what to build.")
+            data = self.asked(h.goal) or {}
+            data = data if data.get("act") in ("build", "adjust", "change") else dict(act="wish")
         else:
             data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS
-            if not data or data["act"] in ("build", "adjust", "prove", "repair"):
+            if not data or data["act"] in ("build", "adjust", "prove", "wish", "repair"):
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
             if data["act"] in OWN and not OWN[data["act"]].search(h.order):
                 raise pc.Trouble("he did not ask for that")
@@ -360,7 +397,13 @@ class Roblox:
                 return self.describe(issue, False) + (" Connect Studio for a repair." if act == "repair" else "")
             raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
         if act in ("build", "adjust", "prove"):
-            return studiobuild.run(self, window, conn, data)
+            said = studiobuild.run(self, window, conn, data)
+            self.newer = False
+            return said
+        if act in ("wish", "change"):
+            said = (studioplace.build if act == "wish" else studioplace.change)(self, window, conn, h.goal)
+            self.newer = True
+            return said
         if act in ("play", "stop"):
             start = act == "play"
             if conn.playing() == start:
