@@ -2957,6 +2957,10 @@ def guessed_icons_cannot_commit():
 
 TESTS += (guessed_icons_cannot_commit,)
 
+def studio_publish_shortcuts_ask():
+    from roblox_test import shortcut_asks
+    return shortcut_asks()
+
 def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
@@ -3027,6 +3031,7 @@ def top_wallet_waits_for_a_hand():
     return True
 
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
+TESTS += (studio_publish_shortcuts_ask,)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
 else:

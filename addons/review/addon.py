@@ -68,6 +68,10 @@ class Addon:
         return go(step)
 
     def quick(self, text, window):
+        if window and re.fullmatch(r"(?:(?:show|tell) me )?what (?:did (?:the |my )?agent change|(?:the |my )?agent changed)", text):
+            app = str(window.app or "").casefold().removesuffix(".exe")
+            if EDITOR.fullmatch(app) or window.term or app in ("windowsterminal", "cmd", "pwsh", "powershell"):
+                return dict(do="review", act="start", what="changes", agent=True)
         if not self.fresh() or not (NEXT.fullmatch(text) or BACK.fullmatch(text) or SKIP.fullmatch(text)):
             return None
         if re.search(r"(?i)\bword\b|winword|powerpnt|powerpoint|soffice|libreoffice|google docs|\bexplorer\b", f"{window.app} {window.title}" if window else ""):
@@ -320,8 +324,9 @@ class Addon:
     def start(self, step, window):
         self.begin(step, window)
         name, spec = clean(os.path.basename(self.at["top"])), self.at["spec"]
+        scope = "Git shows saved changes, not which ones the agent made. " if step.get("agent") else ""
         if not self.files:
-            says = self.nothing(name, spec)
+            says = scope + self.nothing(name, spec)
             self.at = None
             self.keep()
             return says
@@ -335,7 +340,7 @@ class Addon:
             out.append(f"{many(len(self.risky), 'thing')} {'is' if len(self.risky) == 1 else 'are'} worth a look, ask what is risky")
         if spec["what"] == "branch" and (self.git.ask(self.at["top"], "diff", *DIFF, "--name-only", "HEAD", "--")[0]):
             out.append("What is not committed yet is not in it")
-        says = ". ".join([out[0], *map(upper, out[1:])]) + "."
+        says = scope + ". ".join([out[0], *map(upper, out[1:])]) + "."
         if self.walk:
             says += " " + self.tell(True)
             if len(self.walk) > 1:

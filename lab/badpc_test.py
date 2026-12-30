@@ -678,6 +678,17 @@ def checkbox_identity():
     check("a replacement checkbox blocks the press", first != page_form(box=(1, 4)))
     check("a replacement account selector blocks the press", first != page_form(account=(1, 5)))
     check("the same checkbox changed state", first != page_form(ticked=True))
+    def pair(bacon, onion=False):
+        w.rows = {i: dict(role="CheckBox", label=label, selected=on, id=i, web=True, el=Fake(GetCachedPropertyValue=lambda prop, i=i: (2, i)))
+                  for i, (label, on) in enumerate((("Bacon", bacon), ("Onion", onion)))}
+        return w
+    for bacon, when in ((False, "not yet"), (True, "already")):         # two boxes in one answer: the page may have been read since the first press, or not
+        pair(bacon).ticked = 0, False
+        expected = pilot.checkbox_form(w, 1, planned={}, pressed=0)
+        pair(True); check(f"the box before it is ticked, and the page was {when} read again", expected and pilot.same_checkbox_form(w, 1, expected, {}))
+        pair(False); check(f"  the tick before it did not hold ({when})", not pilot.same_checkbox_form(w, 1, expected, {}))
+        pair(True, True); check(f"  this box was ticked by somebody else ({when})", not pilot.same_checkbox_form(w, 1, expected, {}))
+    del w.ticked
     check("an unidentified page control cannot authorize a press", page_form(box=()) is None)
     check("a missing account identity cannot authorize a press", page_form(account=None) is None)
     w.rows[0]["el"] = None

@@ -1,0 +1,26 @@
+name = "blender"
+about = "Edits a game prop in the open Blender window. Install kit/blender_pilot.py in Blender too. New FBX, GLB and preview files go in TerpPilot Exports in your home folder. Nothing is uploaded. Blender groups consecutive voice edits for undo."
+author = "TerpPilot"
+version = "0.1"
+may = ["windows", "words", "files", "private"]
+portable = true
+
+[[try]]
+say = "Blender, move this up two meters."
+do = "blender"
+
+[[try]]
+say = "Blender, what's wrong with this mesh?"
+do = "blender"
+
+[[try]]
+say = "Blender, export this as GLB for Godot."
+do = "blender"
+
+[[try]]
+say = "Show me a tutorial on Blender."
+do = ""
+
+[[try]]
+say = "Make the text bigger."
+do = ""
