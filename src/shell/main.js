@@ -116,6 +116,7 @@ function put(a) {
   }
   const now = capsule.getBounds()
   if (now.x !== b.x || now.y !== b.y || now.width !== b.width || now.height !== b.height) capsule.setBounds(b)
+  if (publicBar) followBar()
   room()
 }
 const hits = (r, q) => r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h
@@ -379,6 +380,37 @@ function openPractice() {
   w.on('closed', () => { if (lesson === w) { lesson = null; seat = false; settle(true) } })
 }
 
+/* The stream sees a separate, scriptless status strip behind the protected capsule.
+   No preload, app URL, key, transcript, card or user-supplied text ever enters it. */
+let publicBar = null
+const strip = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><style>
+body{margin:0;background:#10110f;color:#fafaf8;border:1px solid #585952;border-radius:21px;
+height:40px;display:flex;align-items:center;justify-content:center;gap:10px;font:600 14px "Segoe UI"}
+body:before{content:"";width:8px;height:8px;border-radius:50%;background:#ffba50}
+span{color:#cccfc7;font-weight:400}span:not(:target){display:none}
+</style>TerpPilot<span id="ready">Ready</span><span id="thinking">Thinking</span><span id="working">Working</span>`)}`
+function followBar() {
+  const a = at || home, b = nearest(a).bounds
+  publicBar.setPosition(Math.round(clamp(a.x - 100, b.x, b.x + b.width - 200)), Math.round(Math.max(a.y - 42, b.y)))
+}
+function activity(state) {
+  if (!publicBar) return
+  const next = state === 'thinking' || state === 'working' ? state : 'ready'
+  if (publicBar.state === next) return
+  publicBar.state = next
+  publicBar.loadURL(strip + '#' + next).catch(e => { if (e.code !== 'ERR_ABORTED') say({ t: 'shell trouble', why: e.message }) })
+}
+function broadcast(on) {
+  if (!on) { publicBar?.destroy(); publicBar = null; return }
+  if (publicBar) return
+  const w = publicBar = new BrowserWindow({ ...CLEAR, title: 'TerpPilot status', show: false, width: 200, height: 42,
+    webPreferences: { sandbox: true, javascript: false, devTools: false } })
+  w.setIgnoreMouseEvents(true)
+  w.once('ready-to-show', () => { if (publicBar === w) { followBar(); w.showInactive(); capsule?.moveTop() } })
+  w.on('closed', () => { if (publicBar === w) publicBar = null })
+  activity('ready')
+}
+
 /* ---- tray ---- */
 function menu() {
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -434,7 +466,12 @@ const ORDER = {
  
   'open-panel': m => openPanel(m.page), 'close-panel': () => panel && panel.hide(),
   'open-practice': openPractice, 'close-practice': () => lesson && lesson.destroy(),
-  'capture': m => { captured = m.on !== false; for (const w of BrowserWindow.getAllWindows()) w.setContentProtection(!captured) },      // on: he can record it
+  'capture': m => {
+    captured = m.on !== false
+    for (const w of BrowserWindow.getAllWindows()) if (w !== publicBar) w.setContentProtection(!captured)
+    broadcast(!captured && m.bar === true)
+  },
+  'activity': m => activity(m.state),
   'look': () => { if (looking && Date.now() - looked > 1500 && Date.now() - beat < 9000) odd('the bar had stopped looking for the mouse'); beat = Date.now(); if (looking) look() },           // from the program every few seconds, so that it cannot stay that way
   'clicked': m => capsule && !capsule.isDestroyed() && clicked(m),
   'let-go': letGo,

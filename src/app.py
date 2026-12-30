@@ -16,6 +16,7 @@ The microphone belongs to the call window and is only open during a call or a di
 """
 import argparse
 import asyncio
+import base64
 import collections
 import concurrent.futures
 import contextlib
@@ -692,6 +693,36 @@ class Session:
                     self.voiced()
         pc.k.SetEvent(self.timers.poke)         # Windows' own list of what is still to ring
         self.log("note", text=f"silent: {silent.on}")
+
+    def stream_bar(self, on):
+        """Only the Privacy switch or words heard here. Never a step, saved preference or general UI message."""
+        air = self.host.addons.get("veil")
+        if not air:
+            return
+        shown = air.show_bar(on and not silent.on)
+        if shown:
+            line = "TerpPilot's status bar is on your stream. Your cards stay private."
+            if self.state == "live":
+                self.host.say(line)
+            else:
+                # Outside a call, use the same local voice and output as Settings' Test sound.
+                def announce():
+                    wav = speech.Engine().wav(line)
+                    if air.broadcast and not silent.on:
+                        self.push(t="sample", wav=base64.b64encode(wav).decode())
+                threading.Thread(target=announce, daemon=True).start()
+        elif on:
+            self.push(t="note", text="The status bar needs a live OBS stream, no screen share and Silent off.")
+
+    def stream_voice(self, text, began, ended):
+        if self.mode or not re.fullmatch(r"(?:please )?(show terp ?pilot on|hide terp ?pilot from) my stream(?: please)?[.!]?", text.strip(), re.I):
+            return False
+        on = "show" in text.lower()
+        if on and (self.pending or self.playing or self.speaking or self.quoting(began) or not wake.clear_source(self.speakers, began, ended)):
+            self.push(t="note", text="I kept the bar private. You can show it in Settings under Privacy.")
+        else:
+            self.stream_bar(on)
+        return True
 
     def silent_now(self, text):
         """"Be silent from now on", "talk to me again": only where his own words come in, never from a page or another program."""
@@ -2423,6 +2454,8 @@ class Session:
             return
         if not own and self.pending and self.mode not in ("hold", "dictate") and self.captured_answer(text, began, capture):
             return
+        if not own and self.stream_voice(text, began, ended):
+            return
         if not own and self.moded(text, "here"):
             if not (more := self.besides):
                 return
@@ -3021,6 +3054,8 @@ class Session:
             text = addressed.joined(self, text, self.for_app(text, began))
         if self.mode in ("dictate", "count", "hold") and words.is_stop(words.names(text)):
             self.stop(said=words.names(text))
+            return
+        if not earlier and self.stream_voice(text, began, ended):
             return
         named = words.named_stop(text) if self.mode != "dictate" else None
         scoped = named and "listen" not in words.stop_keys(named[0]) and not (named[1] and words.turns_to(text) == "hush")
@@ -6821,7 +6856,7 @@ class Server:
         self.window, self.wanted = None, None                  # the call window, and the size its page asks for
         self.program, self.left = None, False                  # the program behind the windows, and whether it said that it goes
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
-        self.sharing = False
+        self.sharing = self.broadcast = False
         self.windows, self.came = {}, None      # their handles in Windows, as the Electron program names them; and the window he was in when the text box opened
         self.keys, self.rekey, self.nextkeys = {}, {}, {}
         self.keys_lock = threading.Lock()
@@ -6921,7 +6956,10 @@ class Server:
     def push(self, **m):
         if m["t"] == "veil":
             self.sharing = bool(m["why"])
-            self.push(t="shell", do="capture", on=self.captured())
+            self.broadcast = self.sharing and m.get("broadcast") is True
+            self.push(t="shell", do="capture", on=self.captured(), bar=self.broadcast)
+        elif self.broadcast and m["t"] in ("working", "thinking", "result", "ended", "stopping"):
+            self.push(t="shell", do="activity", state=m["t"])
         if silent.on and m["t"] in ("result", "note", "saying", "tip", "teach", "habit", "turn"):
             m.update({k: silent.typed(m[k]) for k in ("text", "by") if m.get(k)})
         if m["t"] in ("result", "mode", "ring", "note"):
@@ -7175,8 +7213,10 @@ class Server:
                 self.session.language()
             self.offer.show()                   # the bar speaks it too
         if "record" in new:
-            self.push(t="shell", do="capture", on=self.captured())
+            self.push(t="shell", do="capture", on=self.captured(), bar=self.broadcast)
         if "silent" in new and silent.use(self.settings):
+            if silent.on and self.broadcast:
+                s.stream_bar(False)
             self.push(t="silent", on=silent.on, text=silent.told(access.beside.write, bool(s) and any(t.get("kind") == "alarm" for t in s.timers.list)) if silent.on else tongue.say("The microphone and the sounds are back."))
             s and threading.Thread(target=s.silence, daemon=True).start()
         if {"wake", "phrase", "silent"} & set(new):
@@ -7622,7 +7662,7 @@ class Server:
         """The drawing windows, the panel and the Electron program itself."""
         self.others[ws] = role
         if role == "shell":
-            await ws.send_json(dict(t="shell", do="capture", on=self.captured()))
+            await ws.send_json(dict(t="shell", do="capture", on=self.captured(), bar=self.broadcast))
         if role == "practice":
             return await self.practice(ws)
         beats = asyncio.create_task(self.beat(ws)) if role == "shell" else None         # kept in a name, or it might be cleared away while it runs
@@ -7647,6 +7687,10 @@ class Server:
                 continue
             if not isinstance(d, dict) or not isinstance(d.get("t"), str):
                 del m, d
+                continue
+            if d["t"] == "broadcast":
+                if role == "panel" and self.session and type(d.get("on")) is bool:
+                    self.session.stream_bar(d["on"])
                 continue
             if d["t"] == "check updates":
                 if role == "panel" and (checking is None or checking.done()):
