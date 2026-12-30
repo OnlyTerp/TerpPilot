@@ -4253,7 +4253,7 @@ class TerpPilot:
     def as_point(self, step, window, row):
         """He wants a new point of a list, and this box holds one made of letters: the step with the list's own mark. One that would only make the last line longer is not done."""
         page = hasattr(window, "tap")
-        if page and points.wanted(self.goal) and self.block(window, row) and "\n" in str(step["value"]).strip("\n" if not step.get("add") else ""):
+        if page and points.wanted(self.goal) and self.block(window, row) and (step.get("add") or "\n" in str(step["value"]).strip()):
             raise Stop(f"nothing was changed: on this page every line is a box of its own, and a line break would stay inside {str(row['value'])[:60]!r}. Click that box, press end and then enter, and type only the new point into the new box")
         if not self.listy(window, row):
             return step
