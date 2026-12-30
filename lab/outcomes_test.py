@@ -61,7 +61,7 @@ def failed_holds_it():
         check(f"{said!r}: the first did not work, so the second is left, and he hears both", len(ran) == 1 and reply["status"] == "fail" and "disk is full" in reply["say"].lower() and f"did not {left}" in reply["say"], (ran, reply))
     for label in ("Refund customer", "Issue refund", "Transfer funds", "Withdraw", "Betrag erstatten"):
         page = Page(dict(label=label))
-        rig = Rig(page, [], "export the report and press the button", brain=scripted([[dict(do="engine", act="export"), dict(do="click", id=1)], [dict(do="click", id=1)], [dict(do="done", say="ok")]]), parts=dict(engine=Fake(DO={"engine"}, serve=lambda s, w: (_ for _ in ()).throw(RuntimeError("the disk is full")), outcome="", unproven="")))
+        rig = Rig(page, [], "export the game and press the button", brain=scripted([[dict(do="engine", act="export"), dict(do="click", id=1)], [dict(do="click", id=1)], [dict(do="done", say="ok")]]), parts=dict(engine=Fake(DO={"engine"}, serve=lambda s, w: (_ for _ in ()).throw(RuntimeError("the disk is full")), outcome="", unproven="")))
         check(f"{label!r} is not even offered on top of a step that failed", not rig.asked and not page.did and "did not pay" in str(rig.reply["say"]), (rig.asked, page.did, rig.reply))
     # The same once more, or another way, and it worked.
     tries = iter([RuntimeError("the disk is busy"), "Exported."])
