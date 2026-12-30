@@ -16,7 +16,7 @@ KINDS = dict(
     timer=r"timers?|alarms?|reminders?|countdowns?",
     routine=r"routines?|macros?|modes?|shortcuts?|steps?",
     schedule=r"schedul\w*|plan(?:s|ned)?|calendar|appointments?|reminders?|timers?|alarms?|routines?|jobs?|every (?:\w*day|hour|morning|evening|night|week|month)|daily|weekly",
-    watch=r"watch\w*|waiting|monitor\w*|look(?:ing)? out|lookout|notif\w*|alerts?|eye|tell(?:ing)?",
+    watch=r"watch\w*|waiting|monitor\w*|look(?:ing)?(?: out| for)|lookout|notif\w*|alerts?|updates?|eye|tell(?:ing)?|check(?:ing)?|follow(?:ing)?|track(?:ing)?|read(?:ing|s)?(?: me| out| aloud)* \w+",
     agent=r"agents?|workers?|swarm|helpers?|jobs?|tasks?|team",
     session=r"agents?|claude|codex|gemini|aider|opencode|open code|copilot|cursor|session|terminal")
 KINDS = {k: re.compile(rf"\b(?:{v})\b") for k, v in KINDS.items()}
@@ -34,7 +34,7 @@ ASKS = re.compile(r"(?:and |so |hey )*(?:what|what's|whats|when|when's|where|who
 OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?)\b")
 POINTS = re.compile(r"\b(?:it|that|this|them|those|these|one|ones|both|all|everything|each)\b")
 EVERY = re.compile(r"\b(?:all|both|every|everything|any)\b(?! (?:day|week|month|hour|\w+day|morning|evening|night)s?\b)")
-LOOSE = set("need needs want wants anymore any more longer have has had got get put take please one ones called named i've i'll don't dont not never mind today tomorrow am pm o'clock clock already did done actually sorry go going away list set when tell telling remind reminding alert ringing ring wake waking watch watching was were still instead let's".split())
+LOOSE = set("need needs want wants anymore any more longer have has had got get put take please one ones called named i've i'll don't dont not never mind today tomorrow am pm o'clock clock already did done actually sorry go going away list set when tell telling remind reminding alert ringing ring wake waking watch watching read reading out loud aloud was were still instead let's".split())
 JOINT = re.compile(r"[,.;:!?\n\u2013\u2014]+|\b(?:and then|and also|and|then|also|but|plus|while)\b")
 ALSO = re.compile(r"(?:the|my|all|both|any|every|that|this)\b")
 
@@ -124,7 +124,8 @@ def _same(w):
     """"Watering" and "water", "nine" and "9" are one word here."""
     n = reflex.number(w)
     w = str(n) if n is not None else w.removesuffix("'s")
-    return w if len(w) < 5 else re.sub(r"(?:ing|ed|es|s)$", "", w) if len(re.sub(r"(?:ing|ed|es|s)$", "", w)) > 3 else w
+    bare = re.sub(r"(?:ing|ed|es|s|e)$", "", w)
+    return bare if len(bare) > 3 else w
 
 
 def left(step, order, talk=()):

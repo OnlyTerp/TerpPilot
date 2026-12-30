@@ -162,8 +162,24 @@ def same_one():
         check(f"'that reminder', right after mom was named, and the model ends {target!r}", len(w.left) == stays and ("?" in got) == (stays == 2), (got, w.left)); w.close()
 
 
+def read_out():
+    """"Stop reading out messages from Sam" ends that one, by the short way and when the model writes it, and never Sara's."""
+    sam, sara = "a message from Sam", "a message from Sara"
+    for names in ((sam,), (sam, sara)):
+        for said in ("Stop reading out messages from Sam", "stop reading me messages from Sam", "stop reading out Sam's messages", "don't read me messages from Sam anymore"):
+            for how, target in (("typed", ""), ("call", ""), ("alone", ""), ("typed", sam), ("typed", sara)):
+                if target and target not in names or not target and "don't" in said:
+                    continue
+                w = World(how=how); w.part.put = lambda *a: None; w.part.state["watchers"][:] = [dict(id=n + 1, what=x, kind="writes") for n, x in enumerate(names)]
+                if target:
+                    w.L.brain = Scripted([dict(do="habit", act="unwatch", what=target)]); w.part.quick = lambda *a, **k: None
+                got = w(said); left = [x["what"] for x in w.part.state["watchers"]]
+                check(f"{how}: {said!r}, {len(names)} of them, the model ends {target or 'nothing'!r}", left == list(names) and got.count("?") == 1 if target == sara else left == [x for x in names if x != sam] and "?" not in got, (got, left)); w.close()
+
+
 def main():
     same_one()
+    read_out()
     for how in ("typed", "call", "alone"):
         for rows, text, names in ASKED:
             w = World(*rows, how=how); before = w.left; got = w(text)

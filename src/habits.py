@@ -1954,10 +1954,12 @@ After these, end with done and no expect.'''
         items = list(self.state["watchers"])
         if not step.get("aloud"):
             said = self.host.said or ""
-            watches = bool(re.search(r"\b(?:watch(?:ing|er|ers)?|waiting|monitor(?:ing)?|looking out)\b", said, re.I)) and wanted("watch", said)
+            watches = (bool(re.search(r"\b(?:watch(?:ing|er|ers)?|waiting|monitor(?:ing)?|looking out)\b", said, re.I)) and wanted("watch", said)
+                       or bool(re.search(r"\b(?:stop|quit|don't|do not|no longer|no more)\b.*\bread(?:ing)?\b.*\b(?:messages?|e?mails?|texts?|chats?|posts?)\b", said.replace("\u2019", "'"), re.I)))
             if not watches:
                 raise Trouble("he did not ask to stop watching anything, so it stays")
-            self.his("watch", "")
+            if wanted("watch", said):
+                self.his("watch", "")
         gone = self.take("watchers", [self.pick(items, "what", step, "being watched")] if step.get("what") or step.get("id") else items, True)
         if not gone:
             raise Trouble("I am not watching anything")

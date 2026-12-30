@@ -61,7 +61,7 @@ OTHERS = [      # the step, words that do not ask for it, words that do
     (dict(do="habit", act="delete", name="stream mode"), [SAID, "start stream mode and delete the file hello", "run my routine and mute the pc"], ["delete the routine stream mode", "get rid of stream mode"]),
     (dict(do="habit", act="drop", name="stream mode", step="open OBS"), [SAID, "open obs and mute the pc"], ["take open obs out of stream mode", "remove the last step of stream mode"]),
     (dict(do="habit", act="unschedule", what="open my mail"), [SAID, "open my mail and delete the file hello", "what is on my schedule and mute the pc"], ["don't open my mail every day anymore", "take that off the schedule", "cancel the schedule for my mail"]),
-    (dict(do="habit", act="unwatch", what="the render"), [SAID, "tell me what time it is and mute the pc"], ["stop watching the render", "stop telling me about the render"]),
+    (dict(do="habit", act="unwatch", what="the render"), [SAID, "tell me what time it is and mute the pc", "stop reading and mute the pc", "read my messages and stop the music"], ["stop watching the render", "stop telling me about the render", "stop reading out messages from Sam", "stop reading my messages", "don't read the new mails any more"]),
     (dict(do="work", act="stop", name="research"), [SAID, "stop the music and mute the pc", "start an agent for the shop and stop the video"], ["stop the agent", "stop the research one", "mute the pc and stop all agents", "cancel the research"]),
     (dict(do="pair", act="stop", who="claude"), [SAID, "stop the music and mute the pc"], ["stop claude", "stop it"])]
 bad, count = [], collections.Counter()
