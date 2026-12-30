@@ -1366,19 +1366,18 @@ def make(script, shape=1.72):
 
 
 def mend(script):
-    """The script and its picture. One line that cannot be drawn goes, and the rest stands; a line that holds others stays."""
+    """The script and its picture. One line that cannot be drawn goes, and the rest stands. The lines that hold others are tried last."""
     try:
         return script, make(script)
     except Exception:
         rows = [r for r in script.splitlines() if r.strip()]
         deep = [len(r) - len(r.lstrip()) for r in rows] + [0]
-        for i in reversed(range(len(rows))):
-            if deep[i + 1] <= deep[i]:
-                less = "\n".join(rows[:i] + rows[i + 1:])
-                try:
-                    return less, make(less)
-                except Exception:           # it was not this one
-                    continue
+        for i in sorted(range(len(rows)), key=lambda i: (deep[i + 1] > deep[i], -i)):
+            less = "\n".join(rows[:i] + rows[i + 1:])
+            try:
+                return less, make(less)
+            except Exception:               # it was not this one
+                continue
         raise
 
 
