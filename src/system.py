@@ -3023,8 +3023,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         before, stem = {x[0]: x[3] for x in was}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
         if isinstance(picked, pulse.Download) and path in picked:
             self.check_download(picked)
-        since, seen = time.time(), {}
         start()
+        since, seen = time.time(), {}
 
         def new():
             """Its own window: the one that shows this file. Another new one, such as a question which program to take or a viewer that names no file, only once it has stayed for a moment:
