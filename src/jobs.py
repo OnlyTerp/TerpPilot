@@ -46,7 +46,7 @@ ROUND = set("""nah oh mm hm a actually ahead alright and back begin can carry co
 said so start sure take tackle task thanks that that's the then there thing think this to uh um up wait want we well went where with would yeah yep yes you your mentioned told okay started cool again terp terppilot actually maybe job request guess rather list unfinished entry option by these those read please hold
 what whatever just""".split())
 BESIDE = re.compile(rf"(?:(?:okay|ok|so|um|uh|sure|right|yeah|hmm|well|oh|ah|and) )*(?:(?:the|that) {NOUN}\b.*)?")        # "the one about the server logs, the sixth one, continue that"
-MORE_ORDERS = re.compile(r"\b(?:then|but|instead|and (?:also |then )?(?:open|do|start|send|write|go|forget|drop|cancel|delete|close|call|tell|make|put|show))\b")
+MORE_ORDERS = re.compile(r"\b(?:then|but|instead|wait|not (?:that|this)(?: one)?$|no$|and (?:also |then )?(?:open|do|start|send|write|go|forget|drop|cancel|delete|close|call|tell|make|put|show))\b")
 SAID = dict(cut="cut off", failed="did not work", stopped="stopped", paused="paused", yours="waits for you", queued="waiting", working="running", done="done")
 
 
