@@ -599,16 +599,25 @@ class Bird(Program):
 
     def main(self):
         """The window with his mail, and the tab in it that shows."""
-        for x in self.windows():
+        return next(self.tabs(), (None, None))
+
+    def tabs(self):
+        """Every window with mail and the tab in it that shows, the one in front first. A mail that is asked for by its number comes up in a window of its own."""
+        front = native.u.GetForegroundWindow()
+        for x in sorted(self.windows(), key=lambda x: x["window_id"] != front):
             root = self.root(x)
             if holder := self.part(root, "tabpanelcontainer"):
                 walk = page.client().ControlViewWalker
                 e = walk.GetFirstChildElement(holder)
                 while e:
                     if "deck-selected" in (e.CurrentClassName or ""):
-                        return x, e
+                        yield x, e
+                        break
                     e = walk.GetNextSiblingElement(e)
-        return None, None
+
+    def standing(self, mail):
+        """The window and the tab in which that mail stands open."""
+        return next((t for t in self.tabs() if (h := self.head(t[1])) and plain(h[2]) == plain(mail.subject) and self.same(mail, h[0], h[1])), None)
 
     def ask_it(self, *words_):
         """Asks the Thunderbird that runs, by its own command line: a link to a mail, a new mail, the calendar."""
@@ -801,8 +810,7 @@ class Bird(Program):
     def show(self, mail):
         """Opens it by its number, wherever it lies."""
         self.ask_it("mid:" + quote(mail.id, safe="@$.+-_=!*"))
-        there = lambda: (t := self.main()) and t[1] and (h := self.head(t[1])) and plain(h[2]) == plain(mail.subject) and self.same(mail, h[0], h[1]) and t
-        got = self.until(there, 8)
+        got = self.until(lambda: self.standing(mail), 8)
         if not got:
             raise Trouble(f'the mail "{agenda.title(mail.subject, 60)}" did not open')
         if native.u.GetForegroundWindow() != got[0]["window_id"]:
@@ -992,7 +1000,7 @@ class Bird(Program):
                     _, tab = self.show(m)
                     self.focus(tab)
                     self.push(self.part(tab, button[0]))
-                    self.until(lambda: not ((t := self.main()[1]) and (h := self.head(t)) and plain(h[2]) == plain(m.subject)), 4)
+                    self.until(lambda: not self.standing(m), 4)
                     gone += 1
         finally:
             if gone:
