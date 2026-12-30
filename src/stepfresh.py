@@ -15,6 +15,7 @@ import effects
 import native
 
 PLACES = ("ListItem", "DataItem", "TreeItem")        # a line of a list
+BOXES = ("Edit", "ComboBox", "Document")
 TICKS = ("CheckBox", "RadioButton")                 # a press on one of these does the opposite when it was ticked meanwhile
 
 
@@ -90,8 +91,9 @@ def beside(row, body, most=3):
 
 
 class Step:
-    def __init__(self, window, step, activity=None, *, full=False):
-        self.window, self.activity, self.full = window, activity, full
+    def __init__(self, window, step, activity=None, *, full=False, filled=None):
+        """filled: the box that the step before this one wrote into or clicked, if it was one. The cursor stands there since, also when the window was not read again after it."""
+        self.window, self.activity, self.full, self.filled = window, activity, full, filled
         self.begin(window, step)
 
     def begin(self, window, step):
@@ -177,6 +179,8 @@ class Step:
         if id is not None and id in before:
             id = self.found(id, before, tree, url, body)
         now = self.at(window, id)
+        if now and self.row is None and self.mine and (was := self.then.rows.get(self.filled)) and window.rows.get(self.filled) is now and was["role"] in BOXES:
+            self.row = dict(was)                    # "set the message, press Enter" in one reply: the cursor came here with the first of the two
         if not self.page and now and now["role"] in PLACES and not self.titled():      # "report.txt" is in another folder, too
             self.refuse()
         if (now is None) != (self.row is None) or now and not self.agrees(now) or now is None and not self.titled():

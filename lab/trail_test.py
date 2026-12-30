@@ -359,7 +359,16 @@ def in_chrome(only):
 
     def none():
         g = s.show("trail-not.html"); r = go("next page", g); check("a checkout: nothing is pressed", s.did == [] and r["status"] == "to the brain", see(r, s.did))
-    parts = dict(search=search, shop=shop, more=more, none=none)
+    def follow():
+        g = s.show("trail-search.html?q=kettle")
+        r = go("scroll down", g); y = s.js("scrollY")
+        check("scrolled", r["status"] == "done" and y > 0, see(r, y))
+        r = go("show more", g)
+        check("more on this page", r["status"] == "done" and s.js("scrollY") > y, see(r, s.js("scrollY")))
+        g = s.show("trail-search.html?q=teapot")
+        r = go("more", g)
+        check("not in another document", r["status"] == "to the brain" and s.js("scrollY") == 0, see(r))
+    parts = dict(search=search, shop=shop, more=more, none=none, follow=follow)
     try:
         for name in only or parts:
             print("--", name)
