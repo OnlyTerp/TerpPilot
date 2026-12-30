@@ -196,6 +196,17 @@ What it does not do: the windows are the same as in the first set, and 12 jobs g
 - The records that name a PC come from two, both with a large screen and Windows in English. How it does on a small laptop or in another language is not tested.
 - No other finished assistant has taken it yet. `command` has been used for [three small models](MODELS.md#small-models-under-7b-25-december-2026) that work from pictures. `hand` was only tried with a stand-in.
 
+## The first ten minutes
+
+`lab/everyday_real_test.py` puts the things people ask for first, such as "play it", "like that", "download this" and "what does this say in English", to a real planner with all that the app tells it. The pages are made up after real ones, and nothing on them is real: a page only writes down what was done to it. It shows what a stand-in for the model never can: a planner that says it cannot, asks for nothing, or gives a tip instead of doing it.
+
+```powershell
+.venv\Scripts\python lab\everyday_real_test.py                 # no model: reads the pages and tells an excuse from a deed
+.venv\Scripts\python lab\everyday_real_test.py ask chatgpt     # once before every release, with a ChatGPT plan: about 200 questions, 15 minutes
+```
+
+It ends with an error when more than one in twenty goes wrong. A plan answers only so many questions a minute, so run one at a time.
+
 ## Said the way people say it
 
 `lab/bench.py` asks whether the job got done. This one asks something earlier: what happens in the first moment after somebody has spoken? 800 requests in 20 areas, from sound and timers to mail, games, German, Spanish and French, were written by 20 Claude agents who had been given a list of what TerpPilot can do, and not its code, its rules or its tests. 279 of them need thought, and many of those are traps: they hold the words of a command and mean something else ("remind me why we stopped using Slack"). The other 521 are plain commands.

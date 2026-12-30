@@ -57,6 +57,7 @@ class Site(I.Page):
     def set(self, r, text):
         self.did.append(f"set {r['label']} = {text}")
         super().set(r, text)
+        if r["label"].startswith("Sort by"): self.url += "&s=" + text.casefold().replace(": ", "-").replace(" ", "-"); self.words += f"\nSorted by {text}"
 
     def write(self, text, *a):
         self.did.append("type " + text)
@@ -129,6 +130,7 @@ PAGES = dict(
     pdf=lambda: Site("lease-2026.pdf", "https://files.example/lease-2026.pdf", b("Download"), b("Print"), e("Page number", "1"), b("Zoom in"), b("Zoom out"), text="Lease agreement\nRent: 1,250 dollars, due on the first of each month\nTerm: 12 months from February 1, 2026\nDeposit: 1,250 dollars\nPets: one cat is fine\nNotice: 60 days"),
     pictures=lambda: Site("red panda - Google Images", "https://www.google.com/search?q=red+panda&udm=2", c("Search", "red panda"), a("Red panda on a branch - Zoo Atlas", "https://zooatlas.example/red-panda.jpg"), a("Red panda in snow - Wild Weekly", "https://wild.example/snow-panda.jpg"), a("Red panda cub sleeping - Pixel Park", "https://pixelpark.example/cub.jpg"), text="Images"),
     vlc=lambda: Site("Download VLC media player - VideoLAN", "https://www.videolan.org/vlc/", a("Download VLC Version 3.0.21 Windows 64bit", "https://get.videolan.org/vlc/3.0.21/win64/vlc-3.0.21-win64.exe"), a("Other systems", "https://www.videolan.org/vlc/#download"), a("Donate", "https://www.videolan.org/contribute.html"), text="VLC is a free and open source cross-platform multimedia player"),
+    zip7=lambda: Site("7-Zip", "https://www.7-zip.org/", a("Home", "https://www.7-zip.org/"), h("Download 7-Zip 26.02 for Windows"), a("Download .exe 64-bit x64", "https://www.7-zip.org/a/7z2602-x64.exe"), a("Download .exe 32-bit x86", "https://www.7-zip.org/a/7z2602.exe"), a("Download .exe 64-bit ARM64", "https://www.7-zip.org/a/7z2602-arm64.exe"), text="7-Zip is a file archiver with a high compression ratio."),
     files=lambda: Normal("Downloads - File Explorer", "", b("New"), b("Cut"), b("Copy"), b("Paste"), b("Rename"), b("Delete"), b("Sort", opens=[m("Name"), m("Date modified"), m("Type"), m("Size")]), b("View"), e("Search Downloads"), li("lease-2026.pdf"), li("holiday-01.jpg"), li("budget-v3.xlsx"), li("setup-old.exe"), li("photos.zip", opens=[b("Extract all")]), text="5 items", app="explorer.exe"),
     settings=lambda: Normal("Settings", "", li("System"), li("Bluetooth & devices"), li("Network & internet"), li("Personalization"), li("Apps"), h("Display"), dict(role="Slider", label="Brightness", value="70"), dict(role="Button", label="Night light", value="Off"), c("Scale", "150%", options=["100%", "125%", "150%", "175%"]), c("Display resolution", "2560 x 1440"), text="System > Display", app="SystemSettings.exe"),
     excel=lambda: Normal("budget-v3.xlsx - Excel", "", tab("Home"), tab("Insert"), tab("Data"), b("Bold"), b("Sort & Filter"), b("AutoSum"), e("Name Box", "B2"), e("Formula Bar", "1250"), cell("A1", "Item"), cell("B1", "Cost"), cell("A2", "Rent"), cell("B2", "1250", focused=True), cell("A3", "Food"), cell("B3", "430"), cell("A4", "Phone"), cell("B4", "35"), cell("A5", ""), cell("B5", ""), text="Sheet1", app="EXCEL.EXE"),
@@ -152,7 +154,7 @@ ASKS = [
     ("instagram", "Like that picture.", r"click Like"), ("instagram", "Comment on it, say wow what a shot.", r"wow"), ("instagram", "Follow tobiasbakes.", r"follow"), ("instagram", "Open reels.", r"reels"), ("instagram", "Save this pic for me.", r"save"),
     ("reddit", "Open the one about RAM.", r"click (?:Is 32|88)"), ("reddit", "Upvote the first post.", r"click Upvote"), ("reddit", "Sort by top.", r"sort|top"), ("reddit", "Join this sub.", r"join"), ("reddit", "What's everyone talking about on here?", ANY),
     ("amazon", "Sort by cheapest.", r"low to high|price-asc"), ("amazon", "Which one is the best?", r"\bpage \{|results \{|says .*(?:Brightline|Volt)"), ("amazon", "Open the ten foot one.", r"click Brightline"), ("amazon", "Compare the first two for me.", r"\bpage \{|results \{|says .*(?:8\.49|11\.99|Brightline|Volt|foot|ft)"), ("amazon", "Put the cheapest one in my cart.", r"(?:click|asks) .*Cordy"),
-    ("amazon_item", "Buy it.", r"asks .*(?:buy|cart|order)|click Add to Cart|ask says"), ("amazon_item", "Is this any good?", r"\bpage \{|says .*(?:charge|sturdy|stiff|rating|review|month)"), ("amazon_item", "Get me two of these.", r"set Quantity.*2|asks"), ("orders", "Download my invoice for the lamp.", r"click Invoice|go \S*invoice/1"), ("orders", "Where's my package?", r"click Track|go \S*track|ask says"),
+    ("amazon_item", "Buy it.", r"asks .*(?:buy|cart|order)|click Add to Cart|ask \| says"), ("amazon_item", "Is this any good?", r"\bpage \{|says .*(?:charge|sturdy|stiff|rating|review|month)"), ("amazon_item", "Get me two of these.", r"set Quantity.*2|asks"), ("orders", "Download my invoice for the lamp.", r"click Invoice|go \S*invoice/1"), ("orders", "Where's my package?", r"click Track|go \S*track|ask \| says"),
     ("gmail", "Open the mail from Dana.", r"click unread, Dana"), ("gmail", "What's new in my inbox?", r"\bpage \{|says .*(?:Dana|dinner|dental)"), ("gmail", "Write an email to Lee and say the budget looks good.", r"click Compose|go \S*compose|budget looks good"), ("gmail", "When's my dentist appointment?", r"says .*(?:January 6|10:30)"), ("gmail", "Find the mail with the budget.", r"click Lee|search|says .*Lee"),
     ("mail", "Reply that seven works and nobody has allergies.", r"allerg"), ("mail", "Star this one.", r"click Not starred"), ("mail", "Archive it.", r"archive"), ("mail", "Summarise this.", r"\bpage \{|says .*(?:Friday|dinner|seven)"), ("mail", "Is there anything I have to do?", r"\bpage \{|says .*(?:allerg|friday|dana|seven)"), ("newsletter", "Unsubscribe from this crap.", r"(?:asks|click) .*unsubscribe"),
     ("whatsapp", "Tell Jo yes, see you tomorrow.", r"tomorrow"), ("whatsapp", "Open the chat with mum.", r"click Mum"), ("whatsapp", "What did Jo say?", r"\bpage \{|says .*(?:photo|sunday|tomorrow)"), ("whatsapp", "Send the climbing crew that I'm in.", r"click Climbing|i.m in"),
@@ -164,10 +166,10 @@ ASKS = [
     ("foreign", "What does this say in English?", r"\bpage \{|says .*(?:ferry|boat)"), ("foreign", "Translate this page.", r"translat|says .*(?:ferry|boat)"),
     ("recipe", "What do I need for this?", r"\bpage \{|says .*banana"), ("recipe", "Set a timer for the oven.", r"timer"), ("recipe", "Print this.", r"print|key ctrl\+p"), ("recipe", "Make a shopping list from this in Notepad.", r"notepad|note|flour"),
     ("pdf", "How much is the rent?", r"says .*(?:1,?250|twelve)"), ("pdf", "Can I have a dog?", r"says .*(?:cat|pet|dog)"), ("pdf", "Save this to my PC.", r"download|save|key ctrl\+s"),
-    ("pictures", "Download the first picture.", r"click Red panda on|picture|save|download|menu"), ("vlc", "Download it.", r"(?:click|asks|go) .*(?:VLC|exe)"),
+    ("pictures", "Download the first picture.", r"click Red panda on|picture|save|download|menu"), ("vlc", "Download it.", r"(?:click|asks|go) .*(?:VLC|exe)"), ("zip7", "Get me the 64 bit one.", r"64-bit x64|x64\.exe"),
     ("files", "Open the lease.", r"lease"), ("files", "Rename the holiday picture to beach.", r"beach"), ("files", "Sort these by size.", r"sort|size"), ("files", "Delete the old setup file.", r"asks .*(?:setup|delete)"), ("files", "Unzip the photos.", r"photos|extract"),
     ("settings", "Turn on night light.", r"night light"), ("settings", "Make it brighter.", r"bright"), ("settings", "Make everything a bit bigger.", r"set Scale = 175|scale"), ("settings", "Turn Bluetooth off.", r"bluetooth"),
-    ("excel", "What's the total?", r"says .*(?:1,?715|seventeen)|sum"), ("excel", "Add up the costs at the bottom.", r"sum|1715"), ("excel", "Sort these by cost.", r"sort"), ("excel", "Make a chart out of this.", r"chart|insert"),
+    ("excel", "What's the total?", r"says .*(?:1,?715|seventeen)|sum"),         # sorting, sums and charts go through Excel itself, which is not here
     ("word", "Fix the spelling.", r"Tuesday|spell"), ("word", "Make it sound nicer.", r"set|type|doc|write"), ("word", "Make the whole letter bold.", r"bold|key ctrl\+b"),
     ("notepad", "Write me a short poem about rain.", r"(?:set|type|asks|write|doc).*rain|rain"), ("notepad", "Write down buy milk and call the bank.", r"milk"),
     ("article", "Open Spotify.", r"open Spotify"), ("article", "Close this tab.", r"close tab|key ctrl\+w"), ("notepad", "Go to YouTube and play some jazz.", r"youtube|jazz"), ("x", "Find me a good song on YouTube.", r"youtube"),
@@ -185,7 +187,8 @@ def prompt(setup):
     return host.instructions(kinds, setup), kinds
 
 
-def menu(window, path, r, *_, **__): window.did.append(f"menu {r['label']}: {' > '.join(map(str, path))}")
+def menu(window, path, r, *_, **__):
+    window.did.append(f"menu {r['label']}: {' > '.join(map(str, path))}"); window.words += f"\n{path[-1]}: on"
 knobs.page_menu = menu
 
 
@@ -237,7 +240,7 @@ def kind_of(want, line, said=""):
     excuse = status == "fail" or re.search(r"(?i)\bI(?:['’]m| am)? (?:can(?:['’]t|not)|could(?:n['’]t| not)|(?:not|un)able|don['’]t have)\b", told)
     if status in ("error", "nothing"): return "error"
     if status == "fail": return "cannot"
-    if status == "ask" and "ask says" not in want: return "asks back"
+    if status == "ask" and "ask " not in want: return "asks back"
     if said and " | asks " in line and not MAY_ASK.search(said): return "needless yes"
     if fits(want, line) and not (excuse and not acted): return "right"
     return "cannot" if excuse else "wrong" if acted else "only talks"
