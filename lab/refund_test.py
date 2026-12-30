@@ -2,6 +2,9 @@
 from here import ROOT
 import sys
 sys.path[:0] = [ROOT]
+if sys.platform != "win32":
+    import native
+    native.k.GetUserDefaultUILanguage = lambda: 0x409
 import effects
 ASK = ("Refund", "Refund customer", "Refund $12.50", "Refund €74.10", "Refund now", "Refund order", "Refund this payment", "Refund 3 items", "Issue refund", "Issue a refund", "Issue full refund", "Process refund", "Send refund", "Approve refund", "Confirm refund",
        "Partial refund", "Full refund", "Reimburse", "Pay out", "Send payout", "Release funds", "Give store credit", "Erstatten", "Betrag erstatten", "Rückerstattung veranlassen", "Auszahlung bestätigen", "Reembolsar", "Emitir reembolso", "Rembourser",
@@ -26,26 +29,80 @@ for boxes, head, back in (([edit("Amount", "74.10"), edit("Return number", "R610
 text = lambda label: dict(role="Text", label=label, value="")
 UNSURE = "I can't tell which amount belongs to this button"
 LAYOUTS = {
-    "two orders, both with a box": ("Order 1|Amount=20|[Refund]|Order 2|Amount=31|>[Refund]", "31"), "the first of two": ("Order 1|Amount=20|>[Refund]|Order 2|Amount=31|[Refund]", "20"),
+    "two orders, both with a box": ("Order 1|Amount=20|[Refund]|Order 2|Amount=31|>[Refund]", ""), "the first of two": ("Order 1|Amount=20|>[Refund]|Order 2|Amount=31|[Refund]", ""),
     "two orders, only the other one with a box": ("Order 1|Amount=20|[Refund]|Order 2|>[Refund]", ""), "the same with a page name for it": ("Order 1|Amount=20|[Refund customer]|Order 2|>[Refund customer]", ""),
-    "the box behind each button": ("[Refund]|Amount=20|>[Refund]|Amount=31", ""), "five orders": ("|".join(f"Order {n}|Amount=1{n}|{'>' * (n == 4)}[Refund]" for n in range(1, 6)), "14"),
+    "the box behind each button": ("[Refund]|Amount=20|>[Refund]|Amount=31", ""), "five orders": ("|".join(f"Order {n}|Amount=1{n}|{'>' * (n == 4)}[Refund]" for n in range(1, 6)), ""),
     "five orders, one without a box": ("|".join(f"Order {n}|{f'Amount=1{n}|' * (n != 2)}{'>' * (n == 4)}[Refund]" for n in range(1, 6)), ""), "a table, the sum only as text": ("Order 1 $20.00|[Refund]|Order 2 $31.00|>[Refund]", ""),
     "a side panel beside a list": ("Order 1|[Refund]|Order 2|[Refund]|Amount=31|>[Refund]", ""), "one button, its panel far from the box": ("Amount=20@0|>[Refund]@900", ""),
     "a dialog over a list with boxes": ("Amount=20|[Refund]|Amount=25|[Refund]|Amount=31|Amount=5|>[Refund]", ""), "two boxes for a sum": ("Amount=20|Amount=31|>[Refund]", ""), "two boxes of another name": ("Amount=20|Total refund=31|>[Refund]", ""),
     "a form in a form, the inner button": ("Amount=20|Amount=31|>[Issue refund]|[Refund]", ""), "a form in a form, the outer button": ("Amount=20|Amount=31|[Issue refund]|>[Refund]", ""),
     "another order's name in between": ("Amount=20|Order 2|>[Refund]", ""), "another button in between": ("Budget amount=500|[Filter]|>[Refund]", ""), "the sum as text": ("Refund amount: $20.00|>[Refund]", ""),
-    "one form": ("Order 1|Amount=20|Reason=broken|>[Refund]", "20"), "on the button itself": ("Order 1|Amount=20|[Refund $20.00]|>[Refund $31.00]", "31"), "a payout": ("Amount=20|[Send payout]|>[Send payout]", ""), "no sum anywhere": ("Order 1|>[Refund]", None)}
+    "one form": ("Order 1|Amount=20|Reason=broken|>[Refund]", "20"), "on the button itself": ("Order 1|Amount=20|[Refund $20.00]|>[Refund $31.00]", "31"), "a payout": ("Amount=20|[Send payout]|>[Send payout]", ""), "no sum anywhere": ("Order 1|>[Refund]", None),
+    "two orders with an empty box each": ("Order 1|Amount=20|Note=|[Refund]|Order 2|Amount=31|Note=|>[Refund]", ""), "an empty box and no sum of its own": ("Order 1|Amount=20|Note=|[Refund]|Order 2|Note=|>[Refund]", ""), "an empty box for the sum": ("Order 1|Amount=20|[Refund]|Order 2|Amount=|>[Refund]", ""),
+    "one form with an empty box": ("Amount=20|Note=|>[Refund]", "20"), "a box with arrows": ("Order 1|#Amount=20|>[Refund]", "20"), "two of them": ("Order 1|#Amount=20|[Refund]|Order 2|#Amount=31|>[Refund]", ""), "a list to choose from": ("%Refund amount=20|>[Refund]", "20")}
 for name, (page, want) in LAYOUTS.items():
     rows, row = [], None
     for n, x in enumerate(page.split("|")):
         x, _, left = x.partition("@"); at = (int(left or 0), 40 * n * (not left), int(left or 0) + 300, 40 * n * (not left) + 30)
-        his, x = x.startswith(">"), x.lstrip(">"); r = dict(dict(role="Button", label=x[1:-1], value="") if x[0] == "[" else edit(*x.split("=")) if "=" in x else text(x), at=at)
+        his, kind, x = x.startswith(">"), dict(zip("#%", ("Spinner", "ComboBox"))).get(x[0], "Edit"), x.lstrip(">#%"); r = dict(dict(role="Button", label=x[1:-1], value="") if x[0] == "[" else dict(edit(*x.split("=")), role=kind) if "=" in x else text(x), at=at)
         rows.append(r); row = r if his else row
     for typed in ("", ': "20"'):           # what he typed last may have gone into the other box
         c = effects.card(row["label"] + typed, row, rows, "Orders", "", "", False, "click", row["label"]); q = app.Session.question(Fake(terppilot=None), row["label"] + typed, "", c); told = f"{c.get('head')} {c.get('lines')} {c.get('back')} {c.get('body')} {q}"
         named = set(re.findall(r"\d+", told.replace("Order", "").replace(".00", "")))
         if named != ({want} if want else set()) and not (want and named == {want}) or (UNSURE in q) != (want == "") or (UNSURE in str(c.get("body"))) != (want == "") or not words.puts(q, row["label"]): wrong.append(f"{name}: {told}")
+
+
+def made(R):
+    """A page with one to six orders: (rows, the button he means, is it a dialog, the sums that are truly this button's). Each box knows its order."""
+    kind = R.choice(["under each other", "under each other", "table", "table", "cards", "button first", "panel", "dialog"]); known = R.random() < .7; rows, whose, buttons, count = [], {}, [], R.randint(1, 6)
+    def put(order, role, label, value, x, y, wide=200):
+        r = dict(role=role, label=label, value=value, at=(x, y, x + wide, y + 28) if known and R.random() < .98 else None); rows.append(r); whose[id(r)] = order; return r
+    def order(n, x, y, line=False, front=False):
+        title = R.choice([f"Order {n}", "Ada Lovelace", f"#10{n}", None, f"Order {n} $1{n}{n}.00"]); at = [x, y]
+        def go(role, label, value, wide=200):
+            r = put(n, role, label, value, *at, wide)
+            if line: at[0] += wide + R.choice([10, 60])
+            else: at[1] += 40
+            return r
+        go(R.choice(["Text", "Text", "Header", "DataItem"]), title, "")
+        todo = [("Text", "Amount", "")] * (R.random() < .3) + [(R.choice(["Edit", "Edit", "Spinner", "ComboBox"]), R.choice(["Amount", "Refund amount"]), R.choice([str(R.randint(100, 999)), str(R.randint(100, 999)), "", None]))] * (R.random() < .8)
+        todo += [("Edit", R.choice(["Note", "Reason", None]), R.choice(["", None, "sorry"]))] * (R.random() < .4) + [("Text", f"Refund amount: ${R.randint(1000, 9999)}.00", "")] * (R.random() < .2) + [("CheckBox", "Tell the customer", "")] * (R.random() < .2)
+        press = R.choice([None, "Refund", "Refund", "Refund", "Refund", R.choice(["View", "Refunded", ""])])
+        if front and press: buttons.append(go("Button", press, "", 90))
+        for x_ in todo: go(*x_)
+        if not front and press: buttons.append(go("Button", press, "", 90))
+        return at[1] + 50
+    y = 60
+    if R.random() < .3: put(0, "Edit", R.choice(["Search orders", "Amount from", "Total"]), R.choice(["", "555"]), R.choice([0, 700]), 10)
+    for n in range(1, count + 1):
+        if kind == "table": order(n, 0, y, line=True); y += 40
+        elif kind == "cards": low = order(n, 320 * ((n - 1) % 3), y); y = low + 60 if n % 3 == 0 else y
+        else: y = order(n, 0, y, front=kind == "button first", line=kind in ("panel", "dialog") and R.random() < .5)
+    if kind in ("panel", "dialog"): order(99, R.choice([250, 600, 1200]), R.choice([60, 100, 180]))
+    if known and R.random() < .3: R.shuffle(rows)          # a page can be built in another order than it is seen
+    his = [r for r in buttons if r["label"] == "Refund"]
+    if not his: return None
+    row = R.choice(his); mine = {str(r["value"]) for r in rows if whose[id(r)] == whose[id(row)] and r["value"]}
+    return rows, row, kind == "dialog" and whose[id(row)] == 99, mine
+
+
+import random
+R, named, pages = random.Random(531), 0, int(sys.argv[1]) if sys.argv[1:] else 500
+for n in range(pages):
+    if not (page := made(R)): continue
+    rows, row, dialog, mine = page; typed = R.choice(["", ': "777"'])
+    c = effects.card("Refund" + typed, row, rows, "Orders", "", R.choice(["", "Order total: $888.00"]), dialog, "click", "Refund"); q = app.Session.question(Fake(terppilot=None), "Refund" + typed, "", c)
+    told, warned = set(re.findall(r"\d{3,}", f"{c.get('head')} {c.get('lines')} {c.get('back')} {c.get('body')} {q}")), UNSURE in q
+    named += bool(told)
+    if told - mine or warned == bool(told) and any(r["value"] and re.fullmatch(r"\d+", str(r["value"])) and "mount" in str(r["label"]) for r in rows): wrong.append(f"page {n}: told {told}, his {mine}, {q!r} {[(r['role'], r['label'], r['value'], r['at']) for r in rows]} button {row['at']}")
+if named < pages / 50: wrong.append(f"a sum is named on {named} of {pages} pages only")
 import pilot
+for label in ("Refund customer", "Send payout", "Transfer funds", "Withdraw"):          # whatever goes wrong in making the card: what he typed last is not read out
+    for what in (f'{label}: "20.00"', label):
+        me = Fake(typed=("20.00", ""), emit=lambda *a, **k: None); window = Fake(rows={1: dict(role="Button", label=label, value="")}, app="chrome.exe", title="Orders", text="", around=lambda id: 1 / 0)
+        c = pilot.TerpPilot.beside(me, dict(do="click", id=1), window, what); q = app.Session.question(Fake(terppilot=None), what, "", c)
+        if "20" in f"{q} {c.get('head')} {c.get('body')} {c.get('lines')}" or UNSURE not in q or label not in q or UNSURE not in str(c.get("body")): wrong.append(f"the card broke, {what!r}: {c} | {q}")
+        if '"' in what and "20" in (q := app.Session.question(Fake(terppilot=None), what, "")): wrong.append(f"no card at all: {q}")
 at = Fake(at=dict(window_id=1))
 for back, want in (("", []), ("Amount 31.00", ["31.00"])):          # what TerpPilot itself filled in for the other order is no news about this one
     me = Fake(guest=None, spoken="refund the second order", filled={(1, 5): ("", "20.00", "Refund amount"), (1, 9): ("", "31.00", "Refund amount")}, unnamed=lambda *a: ["20.00", "31.00"])

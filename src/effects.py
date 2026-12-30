@@ -310,44 +310,65 @@ AMOUNT = re.compile(r"(?i)[^:]*\b(?:amount|sum|total|value|refund|how much|betra
 
 MONEY_IN = re.compile(rf"(?i)(?<!\w){PRICE}")
 UNSURE = "I can't tell which amount belongs to this button. Look at the page."
-OTHER_ONE = re.compile(r"(?i)\b(?:order|invoice|return|payment|customer|bestellung|rechnung|pedido|factura|commande|facture|encomenda|fatura|ordine|fattura)\b\W*(?:no\.?|nr\.?|number)?\W*\d")
 
 
-def its_boxes(rows, row):
+def its_boxes(rows, row, dialog=False):
     """The filled boxes that surely belong to this money button, and whether that is sure. A page does not say it: another order, a side panel or the list behind a dialog can stand right before it.
-    With one such button on the page: what stands before it, near it, with no other button and no other order's name in between. With several, only when each of them has as many boxes before it and none comes after the last."""
-    presses, boxes = ("Button", "SplitButton", "MenuItem", "Hyperlink"), ("Edit", "ComboBox", "Spinner")
-    full = lambda r: r["role"] in boxes and r.get("value") and not r.get("is_password") and not searchy(r.get("label"))
-    parts, part, mine = [], [], None
-    for r in rows:
-        if r is row or r["role"] in presses and settles(r.get("label")):
-            if r is row:
-                mine = part
-            parts.append(part)
-            part = []
+    With one such button: the boxes right before it, with nothing in between but their own names. With several: only a table, where another button in the same column has a sum of its own in its line as well."""
+    boxes, words_of = ("Edit", "ComboBox", "Spinner"), lambda r: " ".join(str(r.get("label") or "").casefold().split()).rstrip(":")
+    full = lambda r: bool(r["role"] in boxes and r.get("value") and not r.get("is_password") and not searchy(r.get("label")))
+    is_sum = lambda r: r["role"] in boxes and bool(AMOUNT.match(f"{r.get('label')}: 1"))
+    money = [r for r in rows if r is row or r["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") and settles(r.get("label"))]
+    some = [r for r in rows if full(r)]
+    if not some or not any(r is row for r in rows):
+        return [], not some
+    placed = {bool(r.get("at")) for r in rows}
+    if len(placed) > 1:
+        return [], False
+    if placed == {True}:                        # as they stand on the screen: the page tells them in whatever order it was built
+        rows = sorted(rows, key=lambda r: (r["at"][1], r["at"][0]))
+    if len(money) > 1:
+        if dialog or placed != {True} or not (its := in_line(row, some, money)):
+            return [], False
+        others = [r for r in money if r is not row and across(r, row)]
+        like = [x for r in others for x in in_line(r, some, money) if is_sum(x) and any(is_sum(y) and across(x, y) for y in its)]
+        spare = [r for r in rows if is_sum(r) and across(r, row)]          # a form of its own above the button
+        return (its, True) if sum(map(is_sum, its)) == 1 and like and not spare else ([], False)
+    at, its, names, between = next(n for n, r in enumerate(rows) if r is row), [], set(), []
+    for r in reversed(rows[:at]):
+        if r["role"] not in (*boxes, "CheckBox", "RadioButton", "Text"):
+            break
+        if r["role"] == "Text":
+            between.append(r)
         else:
-            part.append(r)
-    if mine is None:
-        return [], not any(full(r) for r in rows)
-    sums = lambda p: sum(bool(full(r) and AMOUNT.match(f"{r.get('label')}: {r['value']}")) for r in p)
-    some, spare = [r for r in mine if full(r)], [r for p in (*parts, part) if p is not mine for r in p if full(r)]
-    if not some:
-        return [], not spare
-    if len(parts) > 1 and (any(full(r) for r in part) or len({(sums(p), sum(map(full, p))) for p in parts}) > 1):
+            names.add(words_of(r))
+            if any(words_of(x) not in names for x in between):          # the name of another order, or anything else that begins something new
+                break
+            its += [r] * full(r)
+            between = []
+    sums = [r for r in some if is_sum(r)]
+    mine = [r for r in its if is_sum(r)]
+    if len(mine) > 1 or len(sums) > len(mine) and not mine or not all(beside(r, row, rows) for r in its):
         return [], False
-    behind = mine[mine.index(some[0]) + 1:]
-    if len(parts) == 1 and sums([r for r in part]) or any(r["role"] in ("Button", "SplitButton", "Header") or r["role"] not in boxes and OTHER_ONE.search(r.get("label") or "") for r in behind) or not all(beside(r.get("at"), row.get("at")) for r in some):
-        return [], False
-    names = [" ".join(str(r.get("label") or "").casefold().split()) for r in some if AMOUNT.match(f"{r.get('label')}: {r['value']}")]
-    return (some, True) if len(names) < 2 else ([], False)
+    return its[::-1], True
 
 
-def beside(box, button):
-    """Do these two stand under each other, or in one line and not far apart? Where nobody knows the places, the order of the rows has to do."""
-    if not box or not button:
+across = lambda a, b: min(a["at"][2], b["at"][2]) > max(a["at"][0], b["at"][0])          # do they stand in one column
+
+
+def in_line(button, some, money):
+    """The filled boxes left of this button in its own line, if it is the only money button there."""
+    level = lambda r: min(r["at"][3], button["at"][3]) - max(r["at"][1], button["at"][1]) > 3
+    its = [r for r in some if level(r)]
+    return its if its and not any(r is not button and level(r) for r in money) and all(r["at"][2] <= button["at"][0] for r in its) else []
+
+
+def beside(box, button, rows):
+    """Do these two stand under each other, or close together in one line, with nothing over the button alone, as the name of the next order is? Where nobody knows the places, the order of the rows has to do."""
+    if not box.get("at") or across(box, button):
         return True
-    under, line = min(box[2], button[2]) > max(box[0], button[0]), min(box[3], button[3]) > max(box[1], button[1])
-    return under or line and max(box[0], button[0]) - min(box[2], button[2]) < 400 or not line and max(box[0], button[0]) - min(box[2], button[2]) < 200
+    apart, level = button["at"][0] - box["at"][2], min(box["at"][3], button["at"][3]) - max(box["at"][1], button["at"][1])
+    return 0 <= apart < 400 and level > 3 and not any(across(r, button) and not across(r, box) and r["at"][3] <= button["at"][1] + 3 for r in rows)
 
 
 def binds(label):
@@ -1095,13 +1116,13 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
     to = receiver(near if several or kind != "send" else rows, label, box) if goes else ""
     copies = [str(r["value"]) for r in (near or rows if several else rows) if kind == "send" and r["role"] in ("Edit", "ComboBox") and r.get("value") and re.fullmatch(r"(?i)\W*b?cc\W*(?:recipients?)?\W*", r.get("label") or "")]
     money = back or not (about or sends) and settles(label) == "pay"
-    its, sure = its_boxes(rows, row) if money else ([], True)
+    its, sure = its_boxes(rows, row, dialog) if money else ([], True)
     unsure = back and not MONEY_IN.search(label) and (not sure or not any(AMOUNT.match(f"{r.get('label')}: {r['value']}") for r in its)
                                                       and any(MONEY_IN.search(str(x or "")) for r in rows for x in (r.get("label"), r.get("value"))) or not its and bool(MONEY_IN.search(around)))
     rows, left = its if money else near if kind == "buy" else near or rows, 0         # some have their Send above the boxes; what is bought has nothing to do with a mail further up
     for r in rows if goes else ():
         value = " ".join(str(r.get("value") or "").split())
-        if r["role"] == "Edit" and value and not r.get("is_password") and not searchy(r.get("label")) and (back or value not in what) and not (value == to and len(to) <= 40 and not re.search("[;,]", to)):
+        if (money or r["role"] == "Edit") and value and not r.get("is_password") and not searchy(r.get("label")) and (back or value not in what) and not (value == to and len(to) <= 40 and not re.search("[;,]", to)):
             if len(lines) < 6:
                 lines.append(f"{(r.get('label') or 'Text')[:40]}: {value if len(value) <= 4000 else value[:4000] + f' ... and {len(value) - 4000} more characters'}")
             else:
