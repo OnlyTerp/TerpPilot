@@ -489,6 +489,8 @@ class Mailweb:
         goal = goal or ""
         window = getattr(self.terppilot, "window", None)
         here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(getattr(window, "url", "") or "") or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
+        mine = hasattr(window, "tap") and base(getattr(window, "url", "") or "") or self.app.of(window) or self.app.running()
+        here = here or mine and (ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # "put lunch with Maya on Friday", with his mail before him and no word of a calendar
         return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + (self.app.hints(goal) or (self.listing(window) if mailapp.WAITS.search(goal) and hasattr(window, "tap") and base(getattr(window, "url", "") or "") else ""))
 
     def quick(self, text, window):
