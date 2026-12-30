@@ -28,8 +28,8 @@ finish(heart)
 --end
 --use happened
 local function reached(player, i)
-    if (player:GetAttribute("Checkpoint") or 0) >= i then return end
-    player:SetAttribute("Checkpoint", i)
+    if (player:GetAttribute("Checkpoint") or 0) >= BEFORE + i then return end
+    player:SetAttribute("Checkpoint", BEFORE + i)
     for _, name in {NAME .. i, "Flag" .. i} do
         local p = block:FindFirstChild(name)
         if p then p.Color = LIT end
@@ -47,8 +47,8 @@ for i = 1, COUNT do
 end
 local function join(player)
     player.CharacterAdded:Connect(function(body)
-        local i = player:GetAttribute("Checkpoint") or 0
-        if i == 0 then return end
+        local i = (player:GetAttribute("Checkpoint") or 0) - BEFORE
+        if i < 1 or i > COUNT then return end       -- none yet, or one of another row
         body:WaitForChild("HumanoidRootPart")
         task.wait(.1)                               -- after Roblox has put him on the spawn
         body:PivotTo(block[NAME .. i].CFrame + Vector3.new(0, 4, 0))

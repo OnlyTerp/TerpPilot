@@ -168,6 +168,8 @@ class Words(unittest.TestCase):
         self.assertEqual([x for x, _ in b.holes(replace(p, text="a red door for 7 people"))], ["7", "red"])
         for text, there, gone in (("the shop door needs a sign", B("sign", "ShopSign"), ["door"]), ("a checkpoint after each obby section", B("checkpoint", "Post"), ["obby"]), ("a trampoline that squishes", B("bouncer", "Tramp"), []), ("a lamp so players find the cave", B("prop", "Lantern", what="lamp"), [])):
             self.assertEqual([x for x, _ in b.absent(plan([there], say=text))], gone, text)
+        circle, _ = b.laid(plan([B("checkpoint", "Pad", at="on Bridge"), B("mover", "Lift", at="after Pad"), B("platforms", "Bridge", at="after Lift")]))
+        self.assertEqual([u.at for u in circle.uses], ["", "after ThePad", "after Lift"])
         made = w.Made(replace(w.Wish("x", "Gate"), left=("sings on fridays",), limits=()), verdicts=("",), plan=p)
         self.assertFalse(made.done)
         self.assertIn("sings on fridays", b.report(made))
