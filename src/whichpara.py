@@ -104,7 +104,7 @@ def hint(goal, pieces, styles=None, whole=False):
             out.append(f'"{words}" is the one that {"reads" if whole and len(x) <= 3000 else "begins"} {json.dumps(x if whole and len(x) <= 3000 else begins(x), ensure_ascii=False)}' + (" (its title and headings are no paragraphs, so do not count them)" if other else "") + ".")
     if not out:
         return ""
-    if FREE.search(SAID.sub(" ", goal)) or any(x is None for _, x, _ in meant(goal, pieces, styles)):          # it may be the one that stays
+    if free(goal) or any(x is None for _, x, _ in meant(goal, pieces, styles)):          # it may be the one that stays
         return "\nParagraphs, counted for you: " + " ".join(out)
     return "\nParagraphs, counted for you: " + " ".join(out) + ' Change that one alone, and say in the end how it begins. If it cannot be taken back with "undo that", ask first and name its first words.'
 
@@ -143,10 +143,14 @@ FREE = re.compile(r"(?i)\b(?:but|except|apart|aside|besides|without|unless|only|
                   r"behind|between|next|until|till|like|as|so that|then|and|or|instead|swap|switch|move|merge|join|combine|copy|quote|titles?|headings?|headlines?|text|note|document|not|don'?t|never|no)\b")
 
 
+def free(goal):
+    return bool(FREE.search(SAID.sub(" ", re.sub(r"(?i),? (?:and|then|and then) save(?: (?:it|this|that|the (?:file|document|note|text)))?[ .!]*$", "", goal))))
+
+
 def alone(goal, pieces, styles=None):
     """The one paragraph that he wants changed and nothing else, or nothing where that is not certain."""
     some = [x for _, x, _ in meant(goal, pieces, styles)]
-    return some[0] if len(some) == 1 and some[0] and not FREE.search(SAID.sub(" ", goal)) else ""
+    return some[0] if len(some) == 1 and some[0] and not free(goal) else ""
 
 
 def missed(his):

@@ -2669,6 +2669,11 @@ class TerpPilot:
             out += [who] if who and not envelope.names(who, said, True) else []
         return list(dict.fromkeys(out))
 
+    def on_paper(self, goal):
+        """A change of the words in a document of Writer or Word. The program was asked itself, so what it cannot do is not in a menu, in its help or on the web either: he hears that at once."""
+        office = (getattr(self.host, "addons", None) or {}).get("office")
+        return bool(office and self.window and hasattr(office, "fits") and office.fits(self.window) and re.search(r"(?i)\b(?:paragraphs?|sentences?|words?|headings?|title|lines?)\b", goal or ""))
+
     def unclear(self, id, window, label=None):
         """A button that does not say what it does: "OK", or an icon without a name. The words around it do, or what he wanted."""
         row, text = window.rows[id], self.waiting()
@@ -6756,7 +6761,7 @@ class TerpPilot:
                                 ending = dict(do="look")
                     elif step.get("do") in ("look", "done", "ask", "fail") or desktop and (step.get("do") in MOVES or step.get("do") == "more"):
                         ending, behind = step, []
-                        unclear = bool(recovery) and not local_only and (calls == 1 or recovery.active) and unstick.unclear(step, self.window) and not recovery.begun(self) and not unstick.dead(self.window)
+                        unclear = bool(recovery) and not local_only and (calls == 1 or recovery.active) and unstick.unclear(step, self.window) and not self.on_paper(goal) and not recovery.begun(self) and not unstick.dead(self.window)
                     else:
                         trouble = f"unknown step {step!r}"[:200]
                 except DragCorrected:

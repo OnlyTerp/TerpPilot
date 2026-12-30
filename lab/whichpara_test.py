@@ -110,13 +110,27 @@ class Changing(unittest.TestCase):
     def test_a_document(self):
         o, app, text = self.document("delete the second paragraph")
         self.assertIn('begins "Two of the benches', o.paper(app))
-        self.assertIn('"to":""} deletes it', o.paper(app))
+        self.assertIn('"its first words"} deletes it', o.paper(app))
         with self.assertRaisesRegex(office.Trouble, "Two of the benches"):
             o.doc_change(app, ONE, dict(to=""))
         question, go = o.doc_change(app, TWO, dict(to=""))
         self.assertIn("Two of the benches", str(vars(question) if hasattr(question, "__dict__") else question))          # the card names it by its words before it is gone
         go()
         self.assertNotIn(TWO, text)
+
+    def test_a_paragraph_goes_with_its_line(self):
+        o, app, text = self.document("delete the second paragraph and save")
+        self.assertIn('"remove":', o.paper(app))
+        app.around, app.drop = lambda r: next(x for x in text if r in x), lambda r: text.remove(next(x for x in text if r in x))
+        with self.assertRaisesRegex(office.Trouble, "Two of the benches"):
+            o.doc_remove(app, "The river path", {})
+        question, go = o.doc_remove(app, "Two of the benches", {})
+        self.assertEqual((question.what, question.item), ("Delete this paragraph", TWO))
+        self.assertIn("Two of the benches", go())
+        self.assertEqual(text, ["River path news", "", ONE, "", "", THREE])
+        app.drop = lambda r: None
+        with self.assertRaisesRegex(office.Trouble, "nothing was changed"):
+            self.document("x")[0].doc_remove(app, "From April", {})[1]()
 
     def test_other_changes_go_as_before(self):
         o, app, text = self.document("change March to May")
