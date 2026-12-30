@@ -22,6 +22,10 @@ func _draw():
 		for i in 60:
 			var glow := .55 + .45 * sin(time * 2 + i)
 			draw_circle(Vector2((i * 167) % 960, (i * 89) % 400), 1.2 + i % 2, Color(1, 1, .9, glow))
+	elif game.options.get("weather") in ["rain", "storm"]:
+		draw_rect(Rect2(0, 0, 960, 540), Color(.42, .48, .6, .45))
+		for i in 9:
+			_cloud(Vector2(fposmod(i * 153 + time * 9 - shift.x * .05, 1160) - 100, 62 + (i * 67) % 60), 40 + 7 * (i % 3), Color(.45, .5, .62, .85))
 	elif not kind in ["shelves", "stalactites", "waves"]:
 		draw_circle(Vector2(742, 118), 62, Color(1, 1, 1, .18))
 		draw_circle(Vector2(742, 118), 46, Color("fff3c9"))

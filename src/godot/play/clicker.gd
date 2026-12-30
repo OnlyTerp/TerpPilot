@@ -7,6 +7,14 @@ extends "board.gd"
 @export var need := 500
 ## The thing itself gets bigger: name of a meter, or ""
 @export var meter := ""
+## A button to start afresh with everything counting double
+@export var prestige := false
+## Somebody who comes by, buys and pays: name, look, tint
+@export var visitor := {}
+var doubled := 1
+var since := 0.0
+var guests := []
+var open := {}
 var have := 0.0
 var all := 0.0
 var each := 1.0
@@ -24,6 +32,10 @@ func setup(index: int):
 	all = 0
 	each = 1
 	auto = 0
+	doubled = 1
+	since = 0
+	guests.clear()
+	open.clear()
 	stage = 0
 	owned = shop.map(func(_s): return 0)
 	game.need = need * (index + 1)
@@ -35,17 +47,51 @@ func hint() -> String:
 func price(i: int) -> int:
 	return ceili(int(shop[i].get("price", 10)) * pow(1.35, owned[i]))
 
+func locked(i: int) -> bool:
+	# The dear ones show themselves once enough was earned
+	return owned[i] == 0 and i > 1 and all < int(shop[i].get("price", 10)) * .4
+
 func card(i: int) -> Rect2:
-	var tall := minf(92, 420.0 / shop.size() - 8)
+	var tall := minf(92, (420.0 if not prestige else 362.0) / shop.size() - 8)
 	return Rect2(585, 76 + i * (tall + 8), 355, tall)
 
 func gain(many: float):
 	have += many
 	all += many
+	since += many
 	game.got = mini(int(all), game.need)
 	game.score = int(all)
 
+func fresh_start() -> Rect2:
+	return Rect2(585, 446, 355, 50)
+
+func ripe() -> bool:
+	return prestige and since >= need * .2
+
 func tick(delta: float):
+	if visitor:
+		if floori((game.clock + 4) / 5) > floori((game.clock + 4 - delta) / 5):
+			guests.append(0.0)
+		for i in guests.size():
+			var was: float = guests[i]
+			guests[i] += delta / 4
+			if was < .5 and guests[i] >= .5:
+				gain(4 * each + auto)
+				game.sound.play("take")
+				game.fx.float_up("+%d" % int(4 * each + auto), Vector2(430, 400))
+				game.tell("visitor", visitor.name)
+		guests = guests.filter(func(g): return g < 1)
+	if ripe() and (game.clicked and fresh_start().has_point(game.mouse) or game.hit_key([KEY_0])):
+		doubled *= 2
+		have = 0
+		since = 0
+		auto = 0
+		each = doubled
+		owned.fill(0)
+		game.sound.play("win")
+		game.fx.flash(Color(Art.GOLD, .5))
+		game.toast("Prestige! Everything counts %d times" % doubled)
+		game.tell("prestige")
 	bounce = maxf(0, bounce - delta * 5)
 	gain(auto * delta)
 	if auto and floori(game.clock) > floori(game.clock - delta):
@@ -57,24 +103,30 @@ func tick(delta: float):
 	if game.clicked and game.mouse.distance_to(hero) < 140 or game.hit_key([KEY_SPACE, KEY_ENTER]):
 		gain(each)
 		bounce = 1
-		game.sound.play("tick", 1 + dice.randf() * .3)
+		game.sound.play("take", 1 + dice.randf() * .2)
 		game.fx.float_up("+%d" % int(each), hero + Vector2(dice.randf_range(-70, 70), -80))
 		game.burst(hero + Vector2(0, -20), thing.tint, 5)
 		game.tell("click")
 	for i in shop.size():
 		if (game.clicked and card(i).has_point(game.mouse) or game.hit_key([KEY_1 + i])):
-			if have >= price(i):
+			if have >= price(i) and not locked(i):
 				have -= price(i)
 				owned[i] += 1
 				if shop[i].get("gives", "auto") == "click":
-					each += shop[i].get("amount", 1)
+					each += shop[i].get("amount", 1) * doubled
 				else:
-					auto += shop[i].get("amount", 1)
+					auto += shop[i].get("amount", 1) * doubled
 				game.sound.play("power")
 				game.burst(card(i).get_center(), shop[i].tint, 14)
 				game.tell("buy", shop[i].name)
 			else:
 				game.sound.play("bump")
+	for i in shop.size():
+		if not locked(i) and i > 1 and not open.has(i):
+			open[i] = true
+			game.toast("New: %s" % shop[i].name)
+			game.sound.play("open")
+			game.tell("unlock", shop[i].name)
 	var next := int(5.0 * all / game.need)
 	if next > stage:
 		stage = next
@@ -99,7 +151,14 @@ func _draw():
 			Art.figure(self, shop[i].look, shop[i].tint, hero + Vector2.from_angle(i * 1.1 + k * TAU / 7 + game.clock * .25) * (150 + 10 * (i % 2)), 17, game.clock + k)
 	Art.figure(self, thing.look, thing.tint, hero, (66 + 34 * part) * (1 + .12 * sin(bounce * PI)), game.clock)
 	if game.hero.get("look") != thing.look:
-		Art.figure(self, game.hero.get("look", "person"), game.hero.get("tint", "teal"), Vector2(118 + 14 * part, 392 - 34 * part), (30 + 42 * part) * (1 + .1 * sin(bounce * PI)), game.clock)
+		Art.hero(self, game.hero, Vector2(118 + 14 * part, 392 - 34 * part), (30 + 42 * part) * (1 + .1 * sin(bounce * PI)), game.clock)
+	for g in guests:
+		var there: float = 1 - absf(2 * g - 1)
+		Art.figure(self, visitor.look, visitor.tint, Vector2(545 - 115 * there, 418), 26, game.clock, game.clock * 12, -1.0 if g < .5 else 1.0)
+	if prestige:
+		var can_: bool = ripe()
+		Art.plate(self, fresh_start(), Color("8a4a9a") if can_ else Color("282e4d"), 14, 3, Art.GOLD if can_ else Color("3a4268"))
+		Art.words(self, "0  Prestige: start afresh, all x%d" % (doubled * 2), fresh_start().position + Vector2(0, 32), 19, Art.PAPER if can_ else Color("8a93b8"), 355)
 	for b in bubbles:
 		Art.words(self, "+%s" % short(auto), b[0], 17, Color(Art.GOLD, b[1]), -1, 5)
 	Art.plate(self, Rect2(70, 458, 445, 24), Color(Art.INK, .9), 12, 0)
@@ -107,8 +166,11 @@ func _draw():
 	Art.words(self, (meter + "  " if meter else "Goal  ") + "%s / %s" % [short(all), short(game.need)], Vector2(70, 477), 15, Art.PAPER, 445, 5)
 	for i in shop.size():
 		var r := card(i)
-		var can: bool = have >= price(i)
+		var can: bool = have >= price(i) and not locked(i)
 		Art.plate(self, r, Color("3c4a80") if can else Color("282e4d"), 14, 3, Art.GOLD if can else Color("3a4268"))
+		if locked(i):
+			Art.words(self, "Locked: earn %s" % short(int(shop[i].get("price", 10)) * .4), r.position + Vector2(30, r.size.y / 2 + 7), 18, Color("8a93b8"))
+			continue
 		Art.figure(self, shop[i].look, shop[i].tint, r.position + Vector2(44, r.size.y / 2), minf(28, r.size.y * .38), game.clock if can else 0.0)
 		Art.words(self, "%d  %s" % [i + 1, shop[i].name], r.position + Vector2(86, r.size.y / 2 - 4), 19, Art.PAPER)
 		Art.words(self, "+%s %s" % [short(shop[i].get("amount", 1)), "a click" if shop[i].get("gives", "auto") == "click" else "a second"], r.position + Vector2(86, r.size.y / 2 + 18), 15, Art.TINT.teal)

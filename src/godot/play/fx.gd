@@ -7,6 +7,7 @@ var notes := []
 var notice := ""
 var notice_left := 0.0
 var glare := Color(0, 0, 0, 0)
+var time := 0.0
 var dice := RandomNumberGenerator.new()
 
 func _ready():
@@ -36,6 +37,7 @@ func flash(color: Color):
 	glare = Color(color, minf(color.a, .55))
 
 func _process(delta):
+	time += delta
 	for s in sparks:
 		s[0] += s[1] * delta
 		s[1] = s[1] * (1 - 2 * delta) + Vector2(0, 260 * delta)
@@ -48,6 +50,29 @@ func _process(delta):
 	notice_left = maxf(0, notice_left - delta)
 	glare.a = maxf(0, glare.a - 2 * delta)
 	queue_redraw()
+
+func _weather(shift: Vector2):
+	match str(game.options.get("weather", "")):
+		"rain", "storm":
+			draw_rect(Rect2(0, 0, 960, 540), Color(.16, .22, .4, .2))
+			for i in 110:
+				var at := Vector2(fposmod(i * 137.5 - time * 90 + shift.x, 1000) - 20, fposmod(i * 71.3 + time * (640 + 40 * (i % 5)), 580) - 20)
+				draw_line(at, at + Vector2(-4, 18), Color(.82, .93, 1, .55), 2)
+			if game.options.weather == "storm" and fposmod(time, 6.0) < .14:
+				draw_rect(Rect2(0, 0, 960, 540), Color(1, 1, 1, .4))
+		"snow":
+			for i in 70:
+				draw_circle(Vector2(fposmod(i * 131 + sin(time + i) * 20 + shift.x, 980) - 10, fposmod(i * 73 + time * (40 + i % 30), 560) - 10), 2.5 + i % 3, Color(1, 1, 1, .9))
+		"leaves":
+			for i in 26:
+				var at := Vector2(fposmod(i * 197 - time * (50 + i % 20) + shift.x, 1000) - 20, fposmod(i * 83 + time * 46, 580) - 20)
+				draw_set_transform(at, time * 2 + i, Vector2(1, .55))
+				draw_circle(Vector2.ZERO, 7, [Color("ff9647"), Color("ffc53d"), Color("d8643c")][i % 3])
+			draw_set_transform(Vector2.ZERO)
+		"wind":
+			for i in 14:
+				var at := Vector2(fposmod(i * 211 + time * (420 + 30 * (i % 4)) + shift.x, 1200) - 160, 80 + (i * 97) % 400)
+				draw_line(at, at + Vector2(90 + 10 * (i % 4), 0), Color(1, 1, 1, .4), 3)
 
 func _draw():
 	var shift: Vector2 = Vector2(480, 270) - game.camera.position if game.view == "2d" else Vector2.ZERO
@@ -64,6 +89,7 @@ func _draw():
 			draw_polygon(PackedVector2Array([at, hole[i], hole[i + 1]]), PackedColorArray([Color(1, .85, .5, .1), Color(.05, .05, .16, game.dark), Color(.05, .05, .16, game.dark)]))
 	if game.night > 0 and game.state != "title":
 		draw_rect(Rect2(0, 0, 960, 540), Color(.07, .08, .32, .55 * game.night))
+	_weather(shift)
 	for s in sparks:
 		draw_circle(s[0] + shift, s[4] * minf(1, s[2] * 3), s[3])
 	for n in notes:

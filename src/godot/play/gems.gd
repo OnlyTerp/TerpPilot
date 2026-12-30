@@ -14,6 +14,7 @@ var chosen := Vector2i(4, 3)
 var left := 0
 var busy := 0.0
 var chain := 0
+var bombs := []              # the middle of every run of four or more
 
 func setup(index: int):
 	hearts = false
@@ -46,6 +47,7 @@ func of(x: int, y: int) -> int:
 
 func runs() -> Dictionary:
 	var out := {}
+	bombs.clear()
 	for y in ROWS:
 		for x in COLS:
 			var k := of(x, y)
@@ -56,6 +58,8 @@ func runs() -> Dictionary:
 				while x + way.x * n < COLS and y + way.y * n < ROWS and of(x + way.x * n, y + way.y * n) == k:
 					n += 1
 				if n >= 3:
+					if n >= 4:
+						bombs.append(Vector2i(x, y) + way * (n / 2))
 					for i in n:
 						out[Vector2i(x, y) + way * i] = true
 	return out
@@ -73,16 +77,16 @@ func good(a: Vector2i, b: Vector2i) -> bool:
 	swap(a, b)
 	return yes
 
-func move_there():
+func move_there() -> Array:
 	for y in ROWS:
 		for x in COLS:
 			for way in [Vector2i(1, 0), Vector2i(0, 1)]:
 				if good(Vector2i(x, y), Vector2i(x, y) + way):
 					return [Vector2i(x, y), Vector2i(x, y) + way]
-	return null
+	return []
 
 func help():
-	var pair = move_there()
+	var pair := move_there()
 	if pair:
 		first = pair[0]
 		game.fx.burst(at(pair[0]), Art.GOLD, 8)
@@ -97,6 +101,14 @@ func tick(delta: float):
 	var hit := runs()
 	if hit:
 		chain += 1
+		for c in bombs:
+			# Four alike set off a bomb: the whole row goes
+			for x in COLS:
+				hit[Vector2i(x, c.y)] = true
+			game.sound.play("beat", .6)
+			game.shake(6)
+			game.burst(at(c), "orange", 40)
+			game.tell("bomb")
 		for c in hit:
 			game.fx.burst(at(c), Art.paint(tints[of(c.x, c.y)]), 4)
 			cells[c.y * COLS + c.x] = -1
@@ -128,7 +140,7 @@ func tick(delta: float):
 	if left <= 0:
 		game.lose("last move")
 		return
-	if move_there() == null:
+	if move_there().is_empty():
 		game.toast("New pieces!")
 		setup(game.level)
 		return

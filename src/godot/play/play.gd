@@ -334,6 +334,7 @@ func try_extras():
 			tap(OS.find_keycode_from_string(code))
 
 func fresh_level():
+	only([])               # a new level wants the keys pressed anew
 	best_near = INF
 	near_since = ticks
 	path.clear()
@@ -358,7 +359,7 @@ func move():
 		board()
 	try_extras()
 	await step(1)
-	for what in ["extra", "swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place"]:
+	for what in ["extra", "swoop", "chase", "shoot", "angry", "wind", "buy", "cover", "gate", "wave", "post", "combo", "build", "boss", "bite", "hook", "place", "chore", "sell", "prestige", "visitor", "hint", "bomb"]:
 		if seen.has(what) and not photos.has(what) and photos.size() < 12:
 			await photo(what)
 
@@ -385,15 +386,24 @@ func aim_for():
 		return null
 	var next = world.next_gate()
 	if next and game.goal.kind == "laps":
+		for x in alive(["hazard"]):
+			if not seen.get("spin", {}).has(x.label) and x.now.distance_to(me) < 260:
+				return x                 # once into every kind of puddle
 		return next
 	var todo := []
-	for x in alive(["pickup", "friend", "shop", "post", "foe", "boss", "patch", "hide", "goal"]):
+	for x in alive(["pickup", "friend", "shop", "chore", "stall", "post", "foe", "boss", "patch", "hide", "goal"]):
 		match x.role:
 			"friend", "hide":
 				if not memory.has(x):
 					todo.append(x)
 			"shop":
-				if not x.used and world.purse - world.spent >= x.price:
+				if not x.used and world.money() >= x.price:
+					todo.append(x)
+			"stall":
+				if not x.used and world.purse > world.spent and not alive(["pickup"]).any(func(y): return y.counts):
+					todo.append(x)
+			"chore":
+				if not x.used and (not x.needs or world.bag.get(x.needs, 0) > 0):
 					todo.append(x)
 			"post":
 				if not x.used:
@@ -456,6 +466,11 @@ func walk():
 	var me: Dictionary = world.me
 	var to: Vector2 = target.now if target else me.at + (Vector2(480 - me.at.x, -300) if world.flat and world.has("run") else Vector2(600, 0))
 	var want_up: float = target.height if target else 0.0
+	if target and target.role in ["chore", "stall"] and target.near:
+		only([])
+		if target.stage != 1 and every(9):
+			tap(KEY_E)
+		return
 	if target and target.role in ["friend", "shop"] and target.near:
 		tap(KEY_E)
 		memory[target] = 1
@@ -543,7 +558,7 @@ func carry_on():
 		plan_left = 0
 	if world.has("glide") and world.me.v.y > 0 and not world.flat:
 		keys.append(KEY_SPACE)
-	if world.has("dash") and not seen.has("dash") and world.me.on and stick:
+	if world.has("dash") and not seen.has("dash") and (world.me.on or world.flat) and stick:
 		keys.append(KEY_SHIFT)
 	if held.get(KEY_SPACE, false) and plan.jump and plan.age == 0:
 		key(KEY_SPACE, false)
@@ -561,6 +576,8 @@ func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: 
 	var bad := []
 	var bonus := 0.0
 	for x in world.things:
+		if x == target and x.role == "hazard" and not danger:
+			continue
 		if (world.dangerous(x) or x.role == "boss" and not x.gone or x.does == "sleep" and not x.gone) and x.now.distance_to(s.at) < 520:
 			bad.append(x)
 	for k in steps:
@@ -592,7 +609,7 @@ func look_ahead(choice: Array, to: Vector2, up: float, stomping: bool, keeping: 
 		near = minf(near, far)
 		if world.flat and not world.hollow and far < 9 and not danger:
 			return worth + 60 - k
-		if target and target.role in ["pickup", "goal", "post", "patch", "gate", "hide"] and world.meets(s, target, ahead):
+		if target and target.role in ["pickup", "goal", "post", "patch", "gate", "hide", "hazard"] and world.meets(s, target, ahead):
 			if not bonus:
 				bonus = 1500.0 - k * 12
 			if world.flat and not world.hollow:
@@ -653,7 +670,7 @@ func shut(at: Vector2, r: float) -> bool:
 	# A wall, or a danger that does not move
 	if world.bump(at, r):
 		return true
-	if danger:
+	if danger or game.goal.kind == "laps":
 		return false
 	for x in world.things:
 		if x.role == "hazard" and x.does == "still" and absf(x.base.x - at.x) < (x.size + world.size()) * .78 and absf(x.base.y - at.y) < (x.size + world.size()) * .78:
@@ -763,6 +780,7 @@ func board():
 		"beams.gd": bot_beams()
 		"farm.gd": bot_farm()
 		"links.gd": bot_links()
+		"pipes.gd": bot_pipes()
 		"beat.gd": bot_beat()
 
 func bot_shower():
@@ -797,8 +815,8 @@ func bot_shower():
 				if world.chief and world.chief.here and not danger:
 					worth -= (absf(world.chief.at.x - at.x) if world.way != "left" else absf(world.chief.at.y - at.y)) * .3
 				if world.rows and not danger and world.items:
-					var close: Array = world.items.map(func(i): return absf(i.at.x + world.march * 30 - at.x))
-					worth -= close.min() * .5
+					var close: Array = world.items.map(func(i): return absf(41 + pingpong(i.at.x - 41 + world.march * (26 + 5 * world.beaten) * game.pace * (432 - i.at.y) / 560, 878) - at.x))
+					worth -= close.min() * .8
 		if worth > best:
 			best = worth
 			pick = way
@@ -918,6 +936,11 @@ func bot_crates():
 		tap(KEY_Z)
 		memory.step = 0
 		return
+	if world.traps and not seen.has("hurt") and memory.step == 0:
+		for go in WAYS:
+			if world.traps.has(world.me + {"L": Vector2i.LEFT, "R": Vector2i.RIGHT, "U": Vector2i.UP, "D": Vector2i.DOWN}[go]):
+				tap(WAYS[go])
+				return
 	if memory.step < way.length():
 		tap(WAYS[way[memory.step]])
 		memory.step += 1
@@ -1008,9 +1031,12 @@ func bot_tiles():
 				tap(WAYS[pick])
 
 func bot_clicker():
+	if world.ripe() and not seen.has("prestige") and seen.get("buy", {}).size() >= world.shop.size() and every(10):
+		tap(KEY_0)
+		return
 	var fresh: Array = range(world.shop.size()).filter(func(i): return world.owned[i] == 0)
 	for i in range(world.shop.size() - 1, -1, -1):
-		if world.have >= world.price(i) and (fresh.is_empty() or fresh.has(i) or world.owned[i] < 2) and every(6):
+		if world.have >= world.price(i) and not world.locked(i) and (fresh.is_empty() or fresh.has(i) or world.owned[i] < 2) and every(6):
 			if i % 2:
 				tap(KEY_1 + i)
 			else:
@@ -1161,9 +1187,30 @@ func bot_beams():
 			point(world.at(c))
 			return
 
+func bot_pipes():
+	if world.won_in > 0 or not every(9):
+		return
+	if not memory.has("ways"):
+		memory.ways = JSON.parse_string(FileAccess.open("res://ways.json", FileAccess.READ).get_as_text())
+	var want: Dictionary = memory.ways[game.level % world.maps.size()]
+	for c in want:
+		var n: PackedStringArray = c.split(",")
+		var cell := Vector2i(int(n[0]), int(n[1]))
+		if world.cells[cell] != int(want[c]):
+			point(world.at(cell))
+			return
+
 func bot_farm():
 	if world.thief and not world.thief.off and world.thief.at.x < 800:
 		steer(world.thief.at)
+		return
+	if world.stall and (world.carried >= 4 or world.carried and world.beds.all(func(b): return b.age >= 0 and b.wet and not world.ripe(b))):
+		if world.hero.distance_to(world.STALL) > 50:
+			steer(world.STALL + Vector2(-30, 0))
+		else:
+			only([])
+			if every(8):
+				tap(KEY_SPACE)
 		return
 	if world.gold >= world.price() and every(10):
 		tap(KEY_B)

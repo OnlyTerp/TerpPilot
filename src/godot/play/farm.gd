@@ -5,6 +5,10 @@ extends "board.gd"
 @export var grow_in := 5.0
 ## Comes for the crop. It flies off when the hero is near
 @export var pest := {}
+## With a market stall the harvest is carried there: name, look, tint
+@export var stall := {}
+var carried := 0
+const STALL := Vector2(868, 150)
 var beds := []
 var gold := 0
 var watering := false
@@ -19,6 +23,7 @@ func setup(_index: int):
 	for i in 12:
 		beds.append({"at": Vector2(210 + 150 * (i % 4), 180 + 112 * (i / 4)), "age": -1.0, "wet": false})
 	gold = 0
+	carried = 0
 	thief = {}
 	thief_in = 6
 	faster = 0
@@ -32,7 +37,7 @@ func price() -> int:
 	return 6 + 5 * faster
 
 func counters() -> Array:
-	return ["Gold %d" % gold]
+	return ["Gold %d" % gold] + (["Carried %d" % carried] if stall else [])
 
 func ripe(bed: Dictionary) -> bool:
 	return bed.age >= grow_in
@@ -65,6 +70,18 @@ func tick(delta: float):
 			game.sound.play("bump")
 	if not game.hit_key([KEY_SPACE, KEY_ENTER]):
 		return
+	if stall and hero.distance_to(STALL) < 80:
+		if carried:
+			for i in carried:
+				gold += 2
+				game.take(crop.name, 2, STALL)
+			game.tell("sell", stall.name)
+			carried = 0
+			if game.got >= game.need:
+				game.done()
+		else:
+			game.toast("Nothing to sell yet")
+		return
 	var bed = near()
 	if bed == null:
 		return
@@ -75,6 +92,12 @@ func tick(delta: float):
 		game.tell("plant", crop.name)
 	elif ripe(bed):
 		bed.age = -1
+		if stall:
+			carried += 1
+			game.sound.play("tick", 1.4)
+			game.burst(bed.at, crop.tint, 10)
+			game.tell("pick", crop.name)
+			return
 		gold += 2
 		game.take(crop.name, 2, bed.at)
 		if game.got >= game.need:
@@ -132,6 +155,11 @@ func _draw():
 					Art.figure(self, crop.look, crop.tint, p - Vector2(0, 4 + 3 * sin(game.clock * 4 + i)), 17, game.clock)
 				else:
 					Art.figure(self, "plant", "green", p, 6 + 9 * part)
+	if stall:
+		Art.figure(self, stall.look, stall.tint, STALL, 42, game.clock)
+		Art.words(self, stall.name, STALL + Vector2(-70, 62), 17, Art.PAPER, 140, 6)
+		for i in mini(carried, 6):
+			Art.figure(self, crop.look, crop.tint, hero + Vector2(-24 + 10 * i, -40), 9, game.clock)
 	if thief:
 		Art.figure(self, pest.look, pest.tint, thief.at, 22, game.clock, 0, 1.0 if not thief.off else -1.0)
 	Art.plate(self, SHOP, Color("34406e"), 14, 3, Art.GOLD if gold >= price() else Art.INK)

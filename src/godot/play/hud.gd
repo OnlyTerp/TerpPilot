@@ -179,7 +179,13 @@ func _paint():
 		_paint_title()
 		return
 	var x := 14.0
-	if game.lives > 0 and game.world.get("hearts") != false:
+	if game.lives > 0 and game.options.get("bar") and game.world.get("hearts") != false:
+		var next := chip(x, 168)
+		Art.figure(bar, "heart", "red", Vector2(x + 24, 32), 11)
+		bar.draw_rect(Rect2(x + 44, 23, 112, 18), Color("39415f"))
+		bar.draw_rect(Rect2(x + 46, 25, 108.0 * clampf(float(game.hp) / maxi(game.hp, game.lives), 0, 1), 14), Art.TINT.green if game.hp > 1 else Art.TINT.red)
+		x = next
+	elif game.lives > 0 and game.world.get("hearts") != false:
 		var many: int = maxi(game.hp, game.lives)
 		var next := chip(x, 20 + 30 * mini(many, 8))
 		for i in mini(many, 8):
@@ -223,7 +229,14 @@ func _paint():
 		right -= 116
 		chip(right, 106)
 		Art.words(bar, "Level %d/%d" % [game.level + 1, game.level_count], Vector2(right + 12, 39), 17)
+	if game.options.get("map") and game.state in ["play", "talk"]:
+		_paint_map()
 	if game.state == "play":
+		var near: String = game.world.prompt() if game.world.has_method("prompt") and game.view != "2d" else ""
+		if near:
+			var broad := 40 + 11.0 * near.length()
+			Art.plate(bar, Rect2(480 - broad / 2, 458, broad, 36), Color(Art.INK, .88), 12, 0)
+			Art.words(bar, near, Vector2(480 - broad / 2, 483), 20, Art.GOLD, broad)
 		var hint: String = game.world.hint() + "".join(game.options.get("keys", []).map(func(k): return "   ·   " + k)) + ("   ·   H hint" if game.options.get("hint") else "") + "   ·   P pause"
 		var wide := minf(944, 40 + 8.6 * hint.length())
 		Art.plate(bar, Rect2(480 - wide / 2, 505, wide, 28), Color(Art.INK, .74), 10, 0)
@@ -245,17 +258,33 @@ func _paint():
 		Art.words(bar, "Time ran out" if game.why == "time" else ("The %s got you" % game.why if game.why else "Try once more"), Vector2(270, 210), 20, Art.PAPER, 420)
 		Art.words(bar, "Score %d" % game.score, Vector2(270, 246), 22, Art.PAPER, 420)
 	elif game.state == "won":
-		Art.figure(bar, game.hero.get("look", "star"), game.hero.get("tint", "teal"), Vector2(480, 214 + 5 * sin(time * 6)), 30, time)
+		Art.hero(bar, game.hero, Vector2(480, 214 + 5 * sin(time * 6)), 30, time)
 		Art.words(bar, "Score %d" % game.score + ("     Best %d" % game.best if game.options.get("best") else "") + ("     Time %.1f" % game.watch if game.options.get("watch") else ""), Vector2(270, 284), 22, Art.PAPER, 420)
 	elif game.state == "settings":
 		Art.words(bar, "Volume %d" % int(game.sound.volume * 100), Vector2(270, 206), 18, Art.PAPER, 420)
 	elif game.state == "credits":
 		bar.draw_multiline_string(ThemeDB.fallback_font, Vector2(300, 230), "%s\n\nMade with Godot and TerpPilot.\nPictures and sounds are made by the program." % game.title, HORIZONTAL_ALIGNMENT_CENTER, 360, 19, 6, Art.PAPER)
 
+func _paint_map():
+	# A small picture of the whole level: walls, treasure, enemies, the way out and the hero
+	var w = game.world
+	var area: Rect2 = w.area if "area" in w else w.limit.grow(70)
+	var part := minf(180 / area.size.x, 116 / area.size.y)
+	var box := Rect2(Vector2(938 - area.size.x * part, 66), area.size * part)
+	Art.plate(bar, box.grow(6), Color(Art.INK, .84), 8, 2, Art.PAPER)
+	for f in w.floors:
+		var r: Rect2 = f.rect().intersection(area)
+		bar.draw_rect(Rect2(box.position + (r.position - area.position) * part, (r.size * part).max(Vector2(2, 2))), Color("8a93b8"))
+	for x in w.things:
+		if not x.gone and x.role != "zone":
+			var color: Color = Art.TINT.red if x.role in ["foe", "boss", "hazard"] else Art.TINT.green if x.role == "goal" else Art.TINT.sky if x.role in ["friend", "shop", "stall", "hide"] else Art.GOLD
+			bar.draw_circle((box.position + (x.now - area.position) * part).clamp(box.position, box.end), 3.5, color)
+	bar.draw_circle((box.position + (w.me.at - area.position) * part).clamp(box.position, box.end), 5, Color.WHITE)
+
 func _paint_title():
 	bar.draw_rect(Rect2(0, 0, 960, 540), Color(.07, .08, .18, .3))
 	Art.words(bar, game.title, Vector2(30, 128 + 4 * sin(time * 2)), 62 if game.title.length() < 22 else 44, Art.GOLD, 900, 14)
-	Art.figure(bar, game.hero.get("look", "star"), game.hero.get("tint", "teal"), Vector2(214, 344 + 6 * sin(time * 3)), 78, time)
+	Art.hero(bar, game.hero, Vector2(214, 344 + 6 * sin(time * 3)), 78, time)
 	var other: Dictionary = game.options.get("cover", game.goal)
 	if other.get("look"):
 		Art.figure(bar, other.look, other.get("tint", "gold"), Vector2(752, 350 - 6 * sin(time * 3)), 62, time, 0, -1)

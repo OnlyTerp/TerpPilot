@@ -70,6 +70,7 @@ def vetted(code):
 
 
 def prompt(words, plan, wrong=''):
+    flat = plan['view'] == '2d'
     return f'''A small Godot 4 game is finished except for one rule. Write only this rule: {json.dumps(words, ensure_ascii=False)}
 The game: ''' + '; '.join(plan.facts[:9]) + f'''
 It is 960 x 540, y goes down. The hero is about 40 high, runs at 250 a second, falls with 1240.
@@ -77,13 +78,13 @@ Write GDScript with some of these functions and your own top-level variables: fu
 You may use ONLY these, there is nothing else:
 {ASK}
 {DO}
-{DRAW}
+{DRAW if flat else 'nothing can be drawn, the game is in 3D: use sparks, say and sounds'}
 Also if, for x in ..., match, arrays, Vector2, sin, cos, min, max, clampf, lerp, move_toward, absf. No while, no extends, no classes, no nodes, no signals, no lambdas, no other names. Indent with tabs. Positions stay in the world of the game, so draw at hero() and not at the screen.
-If it needs a key take Q, or E when Q is not natural. Show the player what happens: draw it, and give it a sound. Keep it under 60 lines.
+If it needs a key take Q, or E when Q is not natural. Show the player what happens{': draw it, and' if flat else ' and'} give it a sound. Keep it under 60 lines.
 ''' + (f'Your last try was refused: {wrong}. Do it differently.\n' if wrong else '') + '''Answer with JSON only: {"name":"grappling hook","key":"Q","how":"Q pulls you up to a ledge above","code":"var ..."}'''
 
 
-def read(answer):
+def read(answer, flat=True):
     """(name, key, how, script)"""
     text = str(answer)
     try:
@@ -92,6 +93,8 @@ def read(answer):
         raise ValueError('the answer cannot be read') from None
     if not isinstance(form, dict):
         raise ValueError('the answer cannot be read')
+    if not flat and re.search(r'\bfunc\s+paint\b', str(form.get('code'))):
+        raise ValueError('nothing can be drawn in 3D, leave paint() out')
     key = str(form.get('key') or '').upper().strip()
     return gameplan.name(form.get('name'), 'new rule', 60)[:20].rsplit(' ', 1)[0] if len(str(form.get('name'))) > 20 else gameplan.name(form.get('name'), 'new rule'), key if re.fullmatch(r'[A-Z]', key) else '', gameplan.line(form.get('how'), 110).rsplit('. ', 1)[0].rstrip(' .,:;'), vetted(form.get('code'))
 

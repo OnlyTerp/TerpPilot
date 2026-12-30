@@ -10,6 +10,9 @@ var hero: Node3D
 var shots := []
 var paints := {}
 var props := {}
+var gear: Node3D            # what the hero holds, wears, rides on or sits in
+var line: Node3D            # a fishing line
+var dots := []
 var here := Vector3.ZERO
 var tilt := 0.0             # how steep the ground is
 
@@ -233,6 +236,30 @@ func setup(owner_world):
 		add_thing(x)
 	hero = model(world.game.hero.get("look", "person"), world.game.hero.get("tint", "teal"), world.size() * 1.12)
 	hero.visible = world.game.view == "3d"
+	var more: Dictionary = world.game.hero.get("with", {})
+	if more and hero.visible:
+		if more.how == "inside":
+			gear = MeshInstance3D.new()
+			var globe := SphereMesh.new()
+			globe.radius = world.size() * 1.6 * UNIT
+			globe.height = 2 * globe.radius
+			gear.mesh = globe
+			var glass := StandardMaterial3D.new()
+			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			glass.albedo_color = Color(.7, .9, 1, .28)
+			gear.material_override = glass
+			for i in 2:
+				var band := MeshInstance3D.new()
+				var hoop := TorusMesh.new()
+				hoop.inner_radius = globe.radius * .97
+				hoop.outer_radius = globe.radius * 1.05
+				band.mesh = hoop
+				band.rotation.z = i * PI / 2
+				band.material_override = paint(Art.TINT.sky)
+				gear.add_child(band)
+			add_child(gear)
+		else:
+			gear = model(more.look, more.tint, world.size() * {"rides": 1.05, "wears": .5}.get(more.how, 1.0 if more.look in ["umbrella", "balloon"] else .65))
 	here = Vector3.ZERO
 
 func _build(place: String):
@@ -241,7 +268,8 @@ func _build(place: String):
 	if not world.hollow:
 		var a: Rect2 = world.area
 		var wet: bool = place in ["sea", "lake"]
-		var ground := Color("3f9fd0") if wet else soil if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city"] else grass
+		var pier: bool = world.map.get_meta("pier", false)
+		var ground := Color("b98552") if pier else Color("3f9fd0") if wet else soil if place in ["kitchen", "castle", "cave", "haunted", "volcano", "city"] else grass
 		if ground.get_luminance() > .8:
 			ground = Art.shade(place, 2).lerp(Color("b9c9dc"), .5)          # white in the sun would show nothing
 		block(spot(a.get_center(), -20), Vector3(a.size.x * UNIT, 1, a.size.y * UNIT), ground.darkened(.15), true)
@@ -251,19 +279,23 @@ func _build(place: String):
 			for k in rows:
 				if (i + k) % 2:
 					block(spot(a.position + Vector2(80 * i + 40, 80 * k + 40), .2), Vector3(80 * UNIT, .012, 80 * UNIT), ground.darkened(.07), true)
-		block(spot(a.get_center(), -24), Vector3(a.size.x * UNIT + 90, 1, a.size.y * UNIT + 90), ground.darkened(.3) if not wet else ground.darkened(.12), true)
+		block(spot(a.get_center(), -24 if not pier else -70), Vector3(a.size.x * UNIT + 90, 1, a.size.y * UNIT + 90), Color("3f9fd0") if pier else ground.darkened(.3) if not wet else ground.darkened(.12), true)
 		var scenery: Array = Models.SCENERY
 		for i in 34:
 			# Something to see behind the border
 			var turn := i * TAU / 34
 			var far := 1.14 + .16 * ((i * 7) % 5)
 			var at := a.get_center() + Vector2(cos(turn) * a.size.x * far * .62, sin(turn) * a.size.y * far * .72)
-			if not a.grow(40).has_point(at):
+			if not a.grow(40 if not pier else 190).has_point(at):
 				var size: float = (44.0 + 12 * ((i * 5) % 4)) * {"flower": .4, "mushroom": .5, "gem": .5, "cup": .45, "shield": .5, "bush": .6, "candy": .5, "cake": .7, "barrel": .6, "fire": .7, "house": 1.5, "castle": 2.0, "windmill": 2.0}.get(scenery[i % scenery.size()][0], 1.0)
 				var thing := model(scenery[i % scenery.size()][0], scenery[i % scenery.size()][1], size)
 				thing.position = spot(at, size * .9)
 				thing.rotation.y = i * 1.3
-		if world.game.view == "3d":
+		if pier:
+			for i in 8:
+				for side in [a.position.x + 6, a.end.x - 6]:
+					block(spot(Vector2(side, a.position.y + (i + .5) * a.size.y / 8), -14), Vector3(.45, 2.4, .45), Color("7a5233"))
+		elif world.game.view == "3d":
 			for side in 4:
 				var wide: bool = side < 2
 				var at := Vector2(a.get_center().x if wide else (a.position.x - 14 if side == 2 else a.end.x + 14), (a.position.y - 14 if side == 0 else a.end.y + 14) if wide else a.get_center().y)
@@ -360,6 +392,9 @@ func _process(_delta):
 			x.set_meta("was", x.now)
 			stir(m, time * 9, time)
 	hero.position = spot(world.me.at, world.me.up + world.size() + (world.hover * 2.4 + 5 * sin(time * 3) if world.hover else 0.0))
+	if gear:
+		_carry(_delta)
+	_extras()
 	if world.moving and world.game.hero.get("look") != "ball":
 		hero.rotation.y = lerp_angle(hero.rotation.y, -world.me.v.angle(), .25)
 	hero.visible = world.game.view == "3d" and not (world.game.safe > 0 and fmod(time, .2) < .08)
@@ -390,6 +425,66 @@ func _process(_delta):
 	here = want if here == Vector3.ZERO or here.distance_to(want) > 9 else here.lerp(want, .12)
 	camera.position = here + Vector3(0, 4.4, 5.2)
 	camera.look_at(here + Vector3(0, .1, -1.3))
+
+func _carry(delta: float):
+	var r: float = world.size() * UNIT
+	var ahead := Vector3(cos(hero.rotation.y), 0, -sin(hero.rotation.y))
+	var how: String = world.game.hero.with.how
+	gear.visible = hero.visible
+	match how:
+		"inside":
+			hero.position.y += r * .55
+			gear.position = hero.position
+			var v := Vector3(world.me.v.x, 0, world.me.v.y)
+			if v.length() > 8:
+				gear.rotate(Vector3.UP.cross(v).normalized(), v.length() * UNIT * delta / (r * 1.6))
+		"rides":
+			hero.position.y += r * .9
+			gear.position = hero.position - Vector3(0, r * 1.15, 0)
+			gear.rotation.y = hero.rotation.y
+		"wears":
+			gear.position = hero.position + Vector3(0, r * 1.25, 0) + ahead * r * .15
+			gear.rotation.y = hero.rotation.y
+		_:
+			var above: bool = world.game.hero.with.look in ["umbrella", "balloon"]
+			gear.position = hero.position + (Vector3(0, r * 1.5, 0) + ahead * r * .3 if above else ahead * r * 1.0 + Vector3(0, 0, r * .3))
+			gear.rotation.y = hero.rotation.y
+
+func _extras():
+	# The fishing line, and the dots that show the way
+	var out = null
+	for x in world.things:
+		if x.stage and not x.gone:
+			out = x
+	if out and not line:
+		line = MeshInstance3D.new()
+		var thread := BoxMesh.new()
+		thread.size = Vector3(.04, .04, 1)
+		line.mesh = thread
+		line.material_override = paint(Art.PAPER)
+		add_child(line)
+	if line:
+		line.visible = out != null
+	if out:
+		var a := hero.position + Vector3(0, .35, 0)
+		var b: Vector3 = models[out].position
+		line.position = (a + b) / 2
+		line.look_at(b)
+		line.scale.z = a.distance_to(b)
+	var marks: Array = world.marks
+	while dots.size() < marks.size():
+		var dot := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = .13
+		ball.height = .26
+		dot.mesh = ball
+		dot.material_override = paint(Art.GOLD)
+		add_child(dot)
+		dots.append(dot)
+	for i in dots.size():
+		dots[i].visible = i < marks.size()
+		if i < marks.size():
+			dots[i].position = spot(marks[i], 10)
 
 func stir(m: Node3D, stride: float, time: float):
 	for part in m.get_children():

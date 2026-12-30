@@ -5,6 +5,8 @@ const Art := preload("art.gd")
 ## still, lift, slide, crumble, bounce, ice, wall, door
 @export var does := "still"
 ## ground, plank, cloud, stone, wood, ice, leaf, moon, hedge
+## What a swaying one is: a log, a boat. Empty is a plate
+@export var raft := ""
 @export var look := "ground"
 @export var tint := ""
 ## Only seen from above or in 3D: how high its top is
@@ -70,6 +72,9 @@ func _draw():
 		draw_colored_polygon(cap, Art.TINT.red)
 		for i in 3:
 			draw_circle(Vector2((i - 1) * size.x * .26, 14 - 3 * (i % 2)), 5.5, Art.PAPER)
+		return
+	if raft and does == "slide":
+		Art.figure(self, raft, "brown", Vector2(0, 15), size.x * .5, 0)
 		return
 	match look:
 		"cloud":

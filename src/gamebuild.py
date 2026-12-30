@@ -94,8 +94,8 @@ def unproven(plan, proof):
     if plan['kind'] in gameplan.WALKS:
         for t in plan['things']:
             name, role = t['name'], t['role']
-            fine = {'pickup': did('take', name), 'hazard': did('hurt', name), 'boss': did('beat', name), 'friend': did('talk', name), 'shop': did('buy', name), 'post': did('post', name),
-                    'hide': did('hidden', name), 'zone': did('wind', name), 'patch': did('cover', name),
+            fine = {'pickup': did('take', name), 'hazard': did('spin' if plan['shape'] == 'track' else 'hurt', name), 'boss': did('beat', name), 'friend': did('talk', name), 'shop': did('buy', name), 'post': did('post', name),
+                    'hide': did('hidden', name), 'zone': did('wind', name), 'chore': did('chore', name), 'stall': did('sell', name), 'patch': did('cover', name),
                     'foe': did('beat', name) if t.get('beaten') != 'none' else did('hurt', name) or did('beat', name)}.get(role, True)
             if role in ('foe', 'boss') and t.get('shoots'):
                 fine = fine and did('shoot', name)
@@ -122,6 +122,10 @@ def unproven(plan, proof):
             out.append((('thing', plan.parts['boss']['name']), plan.parts['boss']['name']))
     elif plan['kind'] == 'clicker':
         out += [(('upgrade', s['name']), s['name']) for s in plan.parts['shop'] if not did('buy', s['name'])]
+        if plan.parts.get('visitor') and not did('visitor'):
+            out.append((('visitor', ''), plan.parts['visitor']['name']))
+        if plan.parts.get('prestige') and not did('prestige'):
+            out.append((('prestige', ''), 'the prestige button'))
     for i, r in enumerate(plan['rules']):
         if not did('rule', f'{r["when"]} {r["then"]}'):
             out.append((('rule', i), f'{next(k for k, v in gameplan.THEN.items() if v == r["then"])} when {next(k for k, v in gameplan.WHEN.items() if v == r["when"])}'))
@@ -129,8 +133,12 @@ def unproven(plan, proof):
     for option, what, called in (('hint', 'hint', 'the hint'), ('gauge', 'refill', 'the gauge'), ('day', 'night', 'day and night')):
         if o.get(option) and not did(what):
             out.append((('option', {'day': 'day_and_night'}.get(option, option)), called))
+    if plan['kind'] == 'farm' and plan.parts.get('stall') and not did('sell'):
+        out.append((('thing', plan.parts['stall']['name']), plan.parts['stall']['name']))
     if plan['kind'] == 'farm' and plan.parts['pest'] and not did('scare'):
         out.append((('thing', plan.parts['pest']['name']), plan.parts['pest']['name']))
+    if plan.parts.get('danger') and not did('hurt', plan.parts['danger']['name']):
+        out.append((('thing', plan.parts['danger']['name']), plan.parts['danger']['name']))
     if o.get('story') and not did('skip text'):
         out.append((('option', 'story'), 'the story at the beginning'))
     if (o.get('best') or o.get('keep')) and not did('kept'):
@@ -193,8 +201,8 @@ def without(form, key, name):
     kind = key[0]
     if kind == 'thing':
         form['things'] = [t for t in gameplan.rows(form.get('things')) if gameplan.name(t.get('name'), gamelooks.look(t.get('look'), t.get('name'), '')[0]) != key[1]]
-    elif kind == 'waves':
-        form.pop('waves', None)
+    elif kind in ('waves', 'visitor', 'prestige'):
+        form.pop(kind, None)
     elif kind == 'floor':
         floor = gameplan.table(form.get('floor'))
         floor['special'] = [s for s in gameplan.words(floor.get('special')) if gameplan.FLOORS.get(gameplan.near(s, gameplan.FLOORS)) != key[1]]
@@ -280,7 +288,7 @@ def wanting(order, plan, ask):
         found = gameplan.judged(ask(gameplan.judge_prompt(order, plan, ['it is about to be built'])))
     except ValueError:
         found = None
-    return list(dict.fromkeys(plan.new if found is None else found))
+    return [w for w in dict.fromkeys(plan.new if found is None else found) if not gameplan.sure(w, plan)]
 
 
 def invent(made, order, ask, trial, wishes, check=lambda: None):
@@ -291,7 +299,7 @@ def invent(made, order, ask, trial, wishes, check=lambda: None):
         for _ in range(2):
             check()
             try:
-                name, key, how, script = gamenew.read(ask(gamenew.prompt(wish, made.plan, wrong)))
+                name, key, how, script = gamenew.read(ask(gamenew.prompt(wish, made.plan, wrong)), made.plan['view'] == '2d')
             except ValueError as exc:
                 wrong = str(exc)
                 continue

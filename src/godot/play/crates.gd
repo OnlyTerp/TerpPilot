@@ -8,6 +8,10 @@ extends "board.gd"
 @export var ice := false
 @export var block := {"name": "crate", "look": "crate", "tint": "orange"}
 @export var mark := {"name": "spot", "look": "", "tint": "gold"}
+## With colours: which place belongs to each block, in the order of the map, "2,0,1"
+@export var pairs: PackedStringArray
+## Steps on these hurt and lead nowhere: name, look, tint
+@export var danger := {}
 @export var prize := {"name": "star", "look": "star", "tint": "gold"}
 var map: PackedStringArray
 var size := Vector2i.ZERO
@@ -21,6 +25,9 @@ var moves := 0
 var past := []
 var shown := {}
 var went := ""
+var mates := []
+var traps := []
+const HUES := ["red", "sky", "green", "gold", "purple", "orange", "pink", "teal"]
 
 func setup(index: int):
 	hearts = false
@@ -30,6 +37,7 @@ func setup(index: int):
 	boxes.clear()
 	marks.clear()
 	prizes.clear()
+	traps.clear()
 	past.clear()
 	shown.clear()
 	went = ""
@@ -44,9 +52,11 @@ func setup(index: int):
 				".": marks.append(c)
 				"*": prizes.append(c)
 				">": door = c
+				"^": traps.append(c)
 				"&":
 					boxes.append(c)
 					marks.append(c)
+	mates = Array(pairs[index % pairs.size()].split(",")).map(func(n): return int(n)) if pairs else []
 	hero = at(me)
 	count()
 
@@ -72,7 +82,7 @@ func help():
 func count():
 	if marks.size():
 		game.need = marks.size()
-		game.got = marks.filter(func(m): return boxes.has(m)).size()
+		game.got = marks.filter(func(m): return boxes.has(m)).size() if mates.is_empty() else range(boxes.size()).filter(func(i): return boxes[i] == marks[mates[i]]).size()
 
 func tick(delta: float):
 	hero = hero.move_toward(at(me), (1300 if ice else 560) * delta)
@@ -101,6 +111,13 @@ func tick(delta: float):
 		return
 	if way.x:
 		face = way.x
+	if traps.has(me + way):
+		game.sound.play("hurt")
+		game.shake(6)
+		game.burst(at(me + way), "red", 12)
+		game.tell("hurt", danger.name)
+		hero = at(me) + Vector2(way) * tile * .4
+		return
 	var old := [me, boxes.duplicate(), prizes.duplicate()]
 	var pushed := false
 	var gone := 0
@@ -111,7 +128,7 @@ func tick(delta: float):
 		var box := boxes.find(next)
 		if box >= 0:
 			var to := next + way
-			if pushed or wall(to) or boxes.has(to):
+			if pushed or wall(to) or boxes.has(to) or traps.has(to):
 				break
 			while ice and not wall(to + way) and not boxes.has(to + way) and not marks.has(to):
 				to += way
@@ -124,7 +141,7 @@ func tick(delta: float):
 		if prizes.has(me):
 			prizes.erase(me)
 			game.take(prize.name, 1, at(me), marks.is_empty())
-		if not ice or me == door and prizes.is_empty():
+		if not ice or me == door and prizes.is_empty() and game.got >= game.need:
 			break
 	if not gone and not pushed:
 		game.sound.play("bump", .7)
@@ -163,7 +180,11 @@ func _draw():
 				if ice and (x * 3 + y) % 4 == 0:
 					draw_line(r.position + Vector2(10, 16), r.position + Vector2(20, 8), Color(1, 1, 1, .8), 3)
 	for m in marks:
-		if mark.look:
+		if mates:
+			draw_circle(at(m), tile * .46, Art.INK)
+			draw_circle(at(m), tile * .4, Art.paint(HUES[mates.find(marks.find(m)) % 8]))
+			draw_circle(at(m), tile * .28, Art.INK)
+		elif mark.look:
 			Art.figure(self, mark.look, mark.tint, at(m), tile * .4, game.clock)
 		else:
 			draw_circle(at(m), tile * .4, Art.INK)
@@ -171,12 +192,14 @@ func _draw():
 			draw_circle(at(m), tile * .2, light)
 	if door.x >= 0:
 		Art.figure(self, game.goal.get("look", "door"), game.goal.get("tint", "gold") if prizes.is_empty() else "grey", at(door), tile * .46, game.clock)
+	for t in traps:
+		Art.figure(self, danger.look, danger.tint, at(t), tile * .4, game.clock)
 	for p in prizes:
 		Art.figure(self, prize.look, prize.tint, at(p), tile * .32, game.clock)
 	for i in boxes.size():
 		var to := at(boxes[i])
 		shown[i] = shown.get(i, to).move_toward(to, 14)
-		if marks.has(boxes[i]):
+		if boxes[i] == marks[mates[i]] if mates else marks.has(boxes[i]):
 			draw_circle(shown[i], tile * .5, Color(1, .95, .5, .5))
-		Art.figure(self, block.look, block.tint, shown[i], tile * .4, game.clock)
+		Art.figure(self, block.look, HUES[i % 8] if mates else block.tint, shown[i], tile * .4, game.clock)
 	player(tile * .43)

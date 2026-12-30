@@ -33,6 +33,8 @@ var moving := false
 var ready_in := 0.0
 var spent := 0
 var purse := 0
+var gold := 0               # what a stall paid for the things he brought
+var bag := {}
 var keys := 0
 var keys_all := 0
 var extra_jump := false
@@ -68,6 +70,8 @@ func load_level(index: int):
 	saved = spawn
 	spent = 0
 	purse = 0
+	gold = 0
+	bag.clear()
 	keys = 0
 	keys_all = things.filter(func(x): return x.role == "pickup" and x.power == "key").size()
 	extra_jump = false
@@ -81,7 +85,7 @@ func load_level(index: int):
 		"laps": game.need = gates.size() * int(game.goal.get("count", 3))
 		"cover": game.need = things.filter(func(x): return x.role == "patch").size()
 		"score": game.need = int(game.goal.get("count", 10))
-		_: game.need = things.filter(func(x): return x.role == "pickup" and x.counts).size()
+		_: game.need = things.filter(func(x): return x.role in ["chore", "stall"] or x.role == "pickup" and x.counts).size()
 	body = Hero.new()
 	body.world = self
 	add_child(body)
@@ -140,7 +144,7 @@ func counting() -> Dictionary:
 	# What the number at the top is about: the treasure, or what the goal names
 	if game.goal.get("kind") in ["reach", "collect"]:
 		for x in things:
-			if x.role == "pickup" and x.counts:
+			if x.role == "pickup" and x.counts or x.role == "chore":
 				return {"look": x.look, "tint": x.tint}
 	if gates.size():
 		return {"look": "flag", "tint": "gold"}
@@ -157,9 +161,31 @@ func counters() -> Array:
 		out.append("Wave %d / %d" % [wave, int(waves.waves)])
 	if keys_all and game.goal.get("look") != "key":
 		out.append("Keys %d / %d" % [keys, keys_all])
-	if things.any(func(x): return x.role == "shop"):
+	if trade():
+		out.append("Gold %d" % gold)
+	elif things.any(func(x): return x.role == "shop"):
 		out.append("Purse %d" % (purse - spent))
+	var jobs := {}
+	for x in things:
+		if x.role == "chore":
+			var word: String = "Catch" if x.verb == "fish" else x.verb.capitalize()
+			jobs[word] = jobs.get(word, Vector2i.ZERO) + Vector2i(int(x.used), 1)
+	for word in jobs:
+		if out.size() < 3:
+			out.append("%s %d / %d" % [word, jobs[word].x, jobs[word].y])
 	return out
+
+func trade() -> bool:
+	return things.any(func(x): return x.role == "stall")
+
+func money() -> int:
+	return gold if trade() else purse - spent
+
+func prompt() -> String:
+	for x in things:
+		if x.near and not x.gone:
+			return x.prompt()
+	return ""
 
 func free_way(_from: Vector2, to: Vector2, _size: float, _up := 0.0) -> Vector2:
 	return to
@@ -209,14 +235,28 @@ func above(s: Dictionary, x, ahead: float) -> bool:
 func dangerous(x) -> bool:
 	return not x.gone and x.role in ["foe", "boss", "hazard"] and x.sore <= 0 and not (x.does == "sleep" and not x.awake) and not (has("eat") and x.size < size())
 
+const GOES := ["mine", "chop", "dig", "break", "smash", "clean", "sweep", "rescue", "catch", "pop", "collect", "harvest", "pick", "fish", "free", "extinguish", "scrub", "wipe"]
+
 func contacts():
+	# E is for the nearest one there is something to do with
+	var one = null
+	for x in things:
+		if x.role in ["friend", "shop", "chore", "stall"] and not x.gone:
+			x.near = false
+			if x.role == "chore" and x.used or x.now.distance_to(me.at) >= (78 if x.verb != "fish" else 100):
+				continue
+			if one == null or worth(x) < worth(one):
+				one = x
+	if one:
+		one.near = true
+		if game.hit_key([KEY_E, KEY_ENTER]):
+			use(one)
+			if game.state != "play":
+				return
 	for x in things:
 		if x.gone or x.role in ["zone", "hide"]:
 			continue
-		if x.role in ["friend", "shop"]:
-			x.near = x.now.distance_to(me.at) < 78
-			if x.near and game.hit_key([KEY_E, KEY_ENTER]):
-				use(x)
+		if x.role in ["friend", "shop", "chore", "stall"]:
 			continue
 		if not meets(me, x, 0):
 			continue
@@ -270,11 +310,23 @@ func contacts():
 						bounce(1.0 if x.role == "boss" else .72)
 						if x.role == "boss":
 							game.safe = maxf(game.safe, 1.1)
+				elif x.role == "hazard" and game.goal.get("kind") == "laps":
+					# On a race track it costs time, not a heart
+					if not game.boost("slow"):
+						game.boosts.slow = game.clock + 1.6
+						me.v = me.v.rotated(.9) * .4
+						game.sound.play("hurt", 1.3)
+						game.toast("Slippery!")
+						game.tell("spin", x.label)
 				elif dangerous(x) and not hidden():
 					if game.hurt(x.label):
 						knock(x.now)
 						if game.state != "play":
 							return
+
+func worth(x) -> float:
+	var idle: bool = x.role == "stall" and purse <= spent or x.role in ["friend", "shop"] and x.used or x.role == "chore" and x.needs and bag.get(x.needs, 0) < 1
+	return x.now.distance_to(me.at) + (200.0 if idle else 0.0)
 
 func knock(from: Vector2):
 	me.v = Vector2(signf(me.at.x - from.x) * 200, -220) if not flat else (me.at - from).normalized() * 320
@@ -290,6 +342,7 @@ func pick(x):
 	x.gone = true
 	x.hide()
 	purse += x.points if x.counts else 0
+	bag[x.label] = bag.get(x.label, 0) + 1
 	if x.power == "key":
 		keys += 1
 		if unlocked():
@@ -325,13 +378,57 @@ func use(x):
 	if x.role == "friend":
 		x.used = true
 		game.talk(x.label, x.says if x.says else "Hello! Good luck out there.")
-	elif purse - spent >= x.price:
-		spent += x.price
+	elif x.role == "chore":
+		chore(x)
+	elif x.role == "stall":
+		if purse > spent:
+			var paid: int = (purse - spent) * x.price
+			gold += paid
+			if not x.used:
+				game.got += 1
+			spent = purse
+			x.used = true
+			game.sound.play("take")
+			game.fx.float_up("+%d gold" % paid, seen(x.now, x.height))
+			game.burst(seen(x.now, x.height), "gold", 16)
+			game.tell("sell", x.label)
+		else:
+			game.toast("Nothing to sell yet")
+	elif money() >= x.price:
+		if trade():
+			gold -= x.price
+		else:
+			spent += x.price
 		x.used = true
 		power(x.power if x.power else "heal")
 		game.tell("buy", x.label)
 	else:
 		game.toast("You need %d" % x.price)
+
+func chore(x):
+	if x.verb == "fish":
+		x.pull()
+		return
+	if x.needs and bag.get(x.needs, 0) < 1:
+		game.toast("First find: %s" % x.needs)
+		return
+	x.hits -= 1
+	if x.hits > 0:
+		x.sore = .15
+		game.sound.play("bump")
+		game.burst(seen(x.now, x.height), x.tint, 7)
+		return
+	if x.needs:
+		bag[x.needs] -= 1
+	finish_chore(x)
+
+func finish_chore(x):
+	x.used = true
+	if x.verb in GOES:
+		x.gone = true
+		x.hide()
+	game.take(x.label, x.points, seen(x.now, x.height))
+	game.tell("chore", x.label)
 
 func wave_step(delta: float):
 	if not waves:

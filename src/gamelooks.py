@@ -156,7 +156,22 @@ LOOKS = {
     'chest': ('brown', 'r -.9 -.1 1.8 .95 1; p -.9,-.1 -.8,-.65 .8,-.65 .9,-.1 2; r -.95 -.18 1.9 .16 gold; r -.16 -.25 .32 .42 gold', 'treasurechest vault safe'),
     'bomb': ('ink', 'c -.05 .2 .75 1; l .35 -.4 .6 -.8 .16 brown; c .65 -.9 .2 gold; e -.3 -.05 .16 .2 grey', 'mine dynamite grenade explosive'),
     'shield': ('blue', 'p -.8,-.8 0,-1 .8,-.8 .75,.2 0,1 -.75,.2 1; p -.5,-.55 0,-.7 0,.65 -.45,.05 3', 'armor'),
-    'sword': ('grey', 'p -.12,.3 -.12,-.75 0,-1.05 .12,-.75 .12,.3 1; r -.45 .28 .9 .18 gold; r -.1 .45 .2 .5 brown', 'dagger knife spear axe hammer'),
+    'sword': ('grey', 'p -.12,.3 -.12,-.75 0,-1.05 .12,-.75 .12,.3 1; r -.45 .28 .9 .18 gold; r -.1 .45 .2 .5 brown', 'dagger knife spear blade'),
+    'hammer': ('grey', 'l 0 1 0 -.3 .2 brown; r -.75 -.95 1.5 .7 1; r -.75 -.95 .3 .7 2', 'mallet gavel'),
+    'pickaxe': ('grey', 'l 0 1 0 -.6 .17 brown; p -1.05,0 -.65,-.7 0,-.95 .65,-.7 1.05,0 .5,-.4 0,-.52 -.5,-.4 1', 'axe pick shovel hoe rake'),
+    'broom': ('gold', 'l -.75 .95 .3 -.25 .13 brown; p .1,-.35 .42,-.05 1.05,-.5 .55,-1.05 1; l .2 -.28 .38 -.1 .13 red', 'broomstick mop brush paintbrush sweeper'),
+    'skateboard': ('orange', 'r -1.05 -.2 2.1 .28 1; c -.6 .3 .24 ink; c .6 .3 .24 ink; c -.6 .3 .1 grey; c .6 .3 .1 grey', 'surfboard snowboard sled scooter board'),
+    'bike': ('red', 'c -.62 .45 .48 ink; c -.62 .45 .32 grey; c .62 .45 .48 ink; c .62 .45 .32 grey; l -.62 .45 -.15 -.3 .13 1; l -.15 -.3 .45 -.3 .13 1; l .45 -.3 0 .45 .13 1; l -.62 .45 0 .45 .13 1; l .62 .45 .4 -.65 .13 1; l .3 -.68 .65 -.7 .12 ink; l -.35 -.45 .05 -.45 .16 ink', 'bicycle motorcycle motorbike'),
+    'arrow': ('teal', 'r -.98 -.7 1.96 1.4 ink; p -.75,-.5 -.4,-.5 .1,0 -.4,.5 -.75,.5 -.25,0 1; p 0,-.5 .35,-.5 .85,0 .35,.5 0,.5 .5,0 1', 'booster boost turbo ramp'),
+    'icecube': ('sky', 'r -.88 -.88 1.76 1.76 1; r -.62 -.62 1.24 1.24 3; l -.45 .1 .1 -.45 .13 white; l -.1 .35 .35 -.1 .1 white', ''),
+    'hat': ('black', 'r -1 .25 2 .28 1; r -.58 -.75 1.16 1.05 1; r -.58 0 1.16 .22 red', 'cap helmet tophat beanie'),
+    'crown': ('gold', 'p -.9,.65 -.95,-.6 -.45,0 0,-.85 .45,0 .95,-.6 .9,.65 1; c 0 .3 .14 red; c -.5 .35 .1 sky; c .5 .35 .1 sky', 'tiara'),
+    'trophy': ('gold', 'e -.62 -.45 .3 .34 2; e .62 -.45 .3 .34 2; p -.6,-.9 .6,-.9 .4,.1 .1,.35 -.1,.35 -.4,.1 1; r -.12 .3 .24 .4 2; r -.5 .65 1 .3 brown', 'prize award medal'),
+    'bell': ('gold', 'p -.75,.55 -.5,-.3 -.25,-.75 .25,-.75 .5,-.3 .75,.55 1; r -.85 .5 1.7 .2 2; c 0 .8 .18 brown; c 0 -.85 .15 1', 'alarm'),
+    'corn': ('yellow', 'e 0 -.1 .42 .85 1; l -.2 -.4 .2 -.4 .07 2; l -.25 -.1 .25 -.1 .07 2; l -.2 .2 .2 .2 .07 2; p -.75,-.1 -.15,.35 0,1 -.5,.7 green; p .75,-.1 .15,.35 0,1 .5,.7 green', 'wheat grain hay'),
+    'trash': ('grey', 'p -.7,.95 -.9,.2 -.35,-.45 .35,-.45 .9,.2 .7,.95 1; p -.35,-.45 -.45,-.9 0,-.7 .45,-.9 .35,-.45 2; l -.4 .2 -.3 .6 .08 3', 'garbage litter rubbish junk dirt dust'),
+    'guitar': ('orange', 'c -.4 .45 .5 1; c 0 .1 .36 1; c -.2 .28 .17 ink; l .1 0 .8 -.75 .15 brown; r .7 -1 .3 .3 ink', 'violin instrument'),
+    'camera': ('ink', 'r -.95 -.45 1.9 1.25 1; r -.4 -.75 .8 .35 1; c 0 .15 .45 grey; c 0 .15 .28 sky; c .7 -.2 .1 red', 'phone'),
     'wand': ('purple', 'l -.7 .9 .35 -.35 .16 1; p .4,-1 .52,-.6 .95,-.55 .6,-.28 .7,.12 .38,-.12 .05,.08 .18,-.3 -.12,-.58 .28,-.6 gold', 'staff'),
     'clock': ('white', 'c 0 0 .92 2; c 0 0 .72 1; l 0 0 0 -.5 .13 ink; l 0 0 .35 .15 .13 ink', 'hourglass time stopwatch watch'),
     'music': ('purple', 'e -.45 .6 .36 .26 1; e .55 .45 .36 .26 1; r -.2 -.85 .14 1.5 1; r .78 -.95 .14 1.45 1; p -.2,-.85 .92,-1 .92,-.68 -.2,-.52 1', 'song notes tune'),
@@ -184,7 +199,7 @@ LOOKS = {
     'door': ('orange', 'r -.62 -.98 1.24 1.96 2; r -.46 -.82 .92 1.8 1; c .26 .1 .1 gold', 'exit gate doorway garage'),
     'portal': ('purple', 'e 0 0 .72 .98 gold; e 0 0 .55 .8 1; e .05 -.05 .32 .52 3; e .05 -.05 .14 .26 white', 'glow rift teleporter wormhole'),
     'nest': ('brown', 'e 0 .4 .95 .5 1; e 0 .18 .72 .22 2; e -.25 .05 .22 .28 white; e .22 .02 .22 .28 white', 'basket bed'),
-    'sign': ('skin', 'r -.1 .1 .2 .9 brown; r -.85 -.75 1.7 .95 1; r -.6 -.5 1.2 .1 brown; r -.6 -.2 .8 .1 brown', 'post board billboard'),
+    'sign': ('skin', 'r -.1 .1 .2 .9 brown; r -.85 -.75 1.7 .95 1; r -.6 -.5 1.2 .1 brown; r -.6 -.2 .8 .1 brown', 'post billboard'),
     'bush': ('green', 'c -.5 .3 .45 1; c .5 .3 .45 1; c 0 0 .55 1; r -.8 .3 1.6 .62 1; c -.2 -.1 .1 red; c .35 .2 .1 red', 'hedge shrub'),
     'table': ('brown', 'r -.7 -.1 .16 1.1 2; r .54 -.1 .16 1.1 2; r -1 -.35 2 .3 1', 'desk counter bench shelf chair'),
     'hoop': ('gold', 'e 0 0 .7 .95 1; e 0 0 .5 .74 ink; e 0 0 .46 .7 sky', 'hoops ring rings'),
@@ -204,7 +219,7 @@ def singular(word):
     return word
 
 
-PHRASES = {'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'book', 'ice cream': 'candy', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
+PHRASES = {'boost pad': 'arrow', 'speed pad': 'arrow', 'lily pad': 'leaf', 'lilypad': 'leaf', 'ice block': 'icecube', 'ice cube': 'icecube', 'fuel can': 'battery', 'gas can': 'battery', 'oil can': 'battery', 'jerry can': 'battery', 'soda can': 'cup', 'flower pot': 'plant', 'honey pot': 'honey', 'treasure map': 'book', 'ice cream': 'candy', 'fire fly': 'fly', 'black hole': 'hole', 'space ship': 'rocket'}
 
 
 def known(words):
@@ -228,8 +243,12 @@ def color(word, default):
     return near[0] if near else default
 
 
+VAGUE = {'boss', 'enemy', 'monster', 'creature', 'player', 'hero', 'character', 'friend', 'guard', 'treasure', 'item', 'food', 'pet', 'animal'}
+
+
 def look(like, name='', tint='', fallback='star'):
     """(figure, colour) for what the plan says, or for the name itself when that is a figure."""
     last = re.findall(r'[a-z]+', str(name).casefold())[-1:]
-    figure = next((f for p, f in PHRASES.items() if p in ' '.join(singular(w) for w in re.findall(r'[a-z]+', str(name).casefold()))), None) or known(' '.join(last)) or known(like) or known(name) or next(iter(difflib.get_close_matches(str(like).casefold(), LOOKS, 1, .82)), None) or fallback
+    vague = last and last[0] in VAGUE and known(like)            # "the boss" says nothing about how it looks
+    figure = vague or next((f for p, f in PHRASES.items() if p in ' '.join(singular(w) for w in re.findall(r'[a-z]+', str(name).casefold()))), None) or known(' '.join(last)) or known(like) or known(name) or next(iter(difflib.get_close_matches(str(like).casefold(), LOOKS, 1, .82)), None) or fallback
     return figure, color(tint, LOOKS[figure][0])

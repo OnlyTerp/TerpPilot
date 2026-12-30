@@ -42,7 +42,7 @@ func player(size := 24.0, turn := 0.0):
 		return
 	if game.shield:
 		draw_circle(hero, size * 1.5, Color(.4, .75, 1, .3))
-	Art.figure(self, game.hero.get("look", "person"), game.hero.get("tint", "teal"), hero, size * (1.4 if game.boost("big") else .65 if game.boost("small") else 1.0), game.clock, stride, face, turn)
+	Art.hero(self, game.hero, hero, size * (1.4 if game.boost("big") else .65 if game.boost("small") else 1.0), game.clock, stride, face, turn)
 
 func ground(color := Color(0, 0, 0, 0)):
 	if back == "plate" or color.a:

@@ -6,6 +6,7 @@ extends "board.gd"
 @export var need := 5
 @export var speed := 300.0
 @export var powers: PackedStringArray
+@export var ball_name := "ball"
 @export var ball_look := "ball"
 @export var ball_tint := "gold"
 @export var brick_look := ""

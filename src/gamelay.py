@@ -10,7 +10,7 @@ from pathlib import Path
 
 import gamelooks
 
-CALM = {'links', 'crates', 'cards', 'gems', 'tiles', 'clicker', 'drop', 'beams', 'farm'}         # nobody loses a heart in these
+CALM = {'pipes', 'links', 'crates', 'cards', 'gems', 'tiles', 'clicker', 'drop', 'beams', 'farm'}         # nobody loses a heart in these
 PLAY = Path(__file__).with_name('godot') / 'play'
 # what stands around the field in 3D
 SCENERY = dict(forest=('pine', 'tree', 'mushroom'), garden=('tree', 'bush', 'flower'), farm=('tree', 'house', 'bush', 'windmill'), snow=('snowtree', 'snowtree', 'house'), night=('pine', 'pine', 'house'), haunted=('bare', 'castle', 'bare'), sea=('palm', 'rock', 'palm'), lake=('pine', 'tree', 'rock'),
@@ -52,14 +52,14 @@ class Raw(str):
 
 
 def size(thing, big=1.0):
-    base = dict(pickup=15, foe=20, hazard=17, boss=46, goal=34, friend=24, shop=26, post=26, hide=34, patch=20, zone=34, gate=44).get(thing['role'], 18)
+    base = dict(pickup=15, foe=20, hazard=17, boss=46, goal=34, friend=24, shop=26, post=26, hide=34, chore=21, stall=32, patch=20, zone=34, gate=44).get(thing['role'], 18)
     return round(base * thing.get('size', 1.0) * big, 1)
 
 
 def place(scene, thing, x, y, **more):
     """One figure. y is where its feet are when it stands in a side view, its middle when seen from above."""
     keep = dict(role=thing['role'], label=thing['name'], look=thing['look'], tint=thing['tint'], size=size(thing), does=thing.get('does', 'still'))
-    for key in ('speed', 'reach', 'health', 'shoots', 'beaten', 'power', 'points', 'counts', 'says', 'price', 'height', 'level_way'):
+    for key in ('speed', 'reach', 'health', 'shoots', 'beaten', 'power', 'points', 'counts', 'says', 'price', 'verb', 'needs', 'hits', 'height', 'level_way'):
         if key in more or key in thing:
             keep[key] = more.get(key, thing.get(key))
     if 'speed' in keep:
@@ -90,7 +90,7 @@ def trail(plan, level, dice, ease):
     jump = plan['hero']['jump']
     foes = mixed(spread(plan, {'foe', 'hazard'}))
     boss = [t for t in plan['things'] if t['role'] == 'boss'] if level == plan['levels'] - 1 else []
-    calm = mixed(spread(plan, {'friend', 'shop', 'post', 'hide'}))
+    calm = mixed(spread(plan, {'friend', 'shop', 'post', 'hide', 'chore', 'stall'}))
     if level and plan['levels'] > 1:
         calm = [t for t in calm if t['role'] != 'friend']
     extra = list(plan['floors'])
@@ -116,7 +116,7 @@ def trail(plan, level, dice, ease):
             if extra and not thing and i:
                 does = extra.pop(0)
                 extra.append(does) if level and len(extra) < 2 else None
-            floors.append((x, y, wide if does == 'still' else 170, tall, does if does != 'lift' else 'slide'))
+            floors.append((x, y, wide if does == 'still' else 170, tall, does))
             stops.append(thing)
         floors.append((480, y - round(70 * ease), 700 if boss else 380, tall, 'still'))
     else:
@@ -146,8 +146,8 @@ def trail(plan, level, dice, ease):
     head = []
     scene.node('Start', kind='Marker2D', position=(floors[0][0] - (120 if not up else 180), floors[0][1] - 20))
     for i, (x, y, wide, high, does) in enumerate(floors):
-        scene.node('Floor', script='floor.gd', position=(x, y), size=(wide, high if does == 'still' else 30), does=does, look=ground['look'] if does != 'ice' else 'ice',
-                   tint=ground['tint'], phase=round(dice.random() * 3, 2), sway=44.0 if does == 'lift' else 60.0)
+        scene.node('Floor', script='floor.gd', position=(x, y), size=(wide, high if does == 'still' else 30), does=does, look=ground['look'] if does != 'ice' else 'ice', **(dict(raft=plan['raft']['look']) if does == 'slide' and plan.get('raft') else {}),
+                   tint=ground['tint'], phase=round(dice.random() * 3, 2), sway=(26.0 if up else 44.0) if does == 'lift' else 60.0)
     # Things in the way stand on ground that nobody else needs
     rooms = [f for f, stop in zip(floors[1:-1], stops[1:-1]) if f[4] == 'still' and stop is None] or [f for f in floors[1:-1] if f[4] == 'still']
     blocks = spread(plan, {'block'})
@@ -159,7 +159,7 @@ def trail(plan, level, dice, ease):
     for i, ((x, y, wide, _, does), thing) in enumerate(zip(floors, stops)):
         if does == 'still' and i:
             for part in ((-.3, .3) if wide < 420 else (-.36, 0, .36)):
-                if thing and thing['role'] in ('friend', 'shop', 'hide', 'post') and part < 0:
+                if thing and thing['role'] in ('friend', 'shop', 'hide', 'post', 'chore', 'stall') and part < 0:
                     continue
                 free.append((x + part * wide, y - 44 - (26 if thing and thing['role'] in ('foe', 'hazard') else 0), i))
         if i and not up and not i % 2:
@@ -232,7 +232,7 @@ def field(plan, level, dice, ease):
     shape, ground, goal = plan['shape'], plan['ground'], plan['goal']
     foes = mixed(spread(plan, {'foe', 'hazard'}))
     boss = [t for t in plan['things'] if t['role'] == 'boss'] if level == plan['levels'] - 1 else []
-    rest = mixed(spread(plan, {'pickup'})) + mixed(spread(plan, {'friend', 'shop', 'post', 'hide'}))
+    rest = mixed(spread(plan, {'pickup'})) + mixed(spread(plan, {'friend', 'shop', 'post', 'hide', 'chore', 'stall'}))
     three = plan['view'] != '2d'
     logs = []
     walls, floors, spots, danger, start, finish = [], [], [], [], (90, 280), (880, 280)
@@ -274,6 +274,22 @@ def field(plan, level, dice, ease):
         low = min(f[1] - f[3] / 2 for f in floors)
         area = (0, low - 60, 960, floors[0][3] - low + 60)
         root = [f'metadata/area = {lit(area)}']
+    elif shape == 'pier':
+        # Planks in the water; what is fished for swims beside them
+        area = (330, 64, 300, 640)
+        start = (480, 620)
+        fish = [t for t in rest if t.get('verb') == 'fish']
+        for i, thing in enumerate(fish):
+            side = i % 3
+            x = (area[0] - 48, area[0] + area[2] + 48, dice.randint(400, 560))[side]
+            y = area[1] - 44 if side == 2 and i < 3 else area[1] + 70 + (i // 2) * 120 % (area[3] - 160)
+            place(scene, thing, x if y > area[1] or side == 2 else area[0] - 48, y, height=-46.0)
+        others = [t for t in [*foes, *rest] if t.get('verb') != 'fish']
+        for i, thing in enumerate(others):
+            place(scene, thing, 400 + 160 * (i % 2), area[1] + 60 + (area[3] - 220) * i / max(1, len(others)), speed=55 * thing.get('pace', 1.0), reach=50)
+        if goal['kind'] == 'reach':
+            place(scene, dict(goal, role='goal'), 480, area[1] + 50)
+        root = [f'metadata/area = {lit(area)}', 'metadata/pier = true']
     elif shape == 'slope':
         long = 2300 + 350 * level
         area = (130, 0, 700, long)
@@ -463,6 +479,8 @@ def files(plan, ease=1.0):
     for name in names:
         out[name] = (PLAY / name).read_text('utf-8')
     looks = {plan['hero']['look'], plan['goal']['look'], 'heart', 'clock', 'star', 'ball', 'bolt', 'flag', 'key', plan['options'].get('cover', {}).get('look', 'star')}
+    looks |= {plan['raft']['look']} if plan.get('raft') else set()
+    looks |= {plan['hero']['with']['look']} if plan['hero'].get('with') else set()
     looks |= {t['look'] for t in plan['things']} | {plan['hero']['shot']['look'], plan['walls']['look']} | set(plan['looks']) | ({plan['waves']['look']} if plan['waves'] else set())
     if plan['view'] != '2d':
         around = SCENERY.get(plan['theme'], ('tree', 'bush'))
@@ -485,7 +503,7 @@ def files(plan, ease=1.0):
     hero, goal = plan['hero'], plan['goal']
     main.node(folder, '', 'game.gd', title=plan['title'], theme=plan['theme'], view=plan['view'], lives=plan['lives'], timer=plan['timer'], level_count=plan['levels'],
               level_scenes=Raw(f'Array[PackedScene]([{", ".join(levels)}])'), goal={k: goal[k] for k in ('kind', 'name', 'look', 'tint', 'count')},
-              hero={k: hero[k] for k in ('name', 'look', 'tint', 'shot')}, options=plan['options'], rules=Raw(f'Array[Dictionary]({lit(plan["rules"])})'), slot=plan['slot'])
+              hero={k: hero[k] for k in ('name', 'look', 'tint', 'shot', 'with') if k in hero}, options=plan['options'], rules=Raw(f'Array[Dictionary]({lit(plan["rules"])})'), slot=plan['slot'])
     main.node('Sky', kind='CanvasLayer', layer=-1)
     main.node('Back', 'Sky', 'sky.gd')
     fields = dict(plan['board'])

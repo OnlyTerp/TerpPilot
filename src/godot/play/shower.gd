@@ -9,6 +9,8 @@ extends "board.gd"
 @export var every := .75
 @export var speed := 190.0
 @export var need := 10
+## It comes at the end of every level, not only of the last
+@export var boss_each := false
 ## A formation that marches instead of single ones
 @export var rows := 0
 @export var boss := {}
@@ -38,7 +40,7 @@ func setup(index: int):
 			for i in 8:
 				items.append(_item(bad[row % bad.size()], Vector2(150 + 82 * i, 100 + 48 * row)))
 		game.need = rows * 8
-	if boss and index == game.level_count - 1:
+	if boss and (boss_each or index == game.level_count - 1):
 		chief = {"hp": int(boss.get("health", 12)), "age": 0.0, "at": Vector2(480, 130) if way != "left" else Vector2(840, 280), "wait": 1.5, "here": false, "gone": false}
 
 func hint() -> String:

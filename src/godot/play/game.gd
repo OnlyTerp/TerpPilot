@@ -124,7 +124,7 @@ func load_level():
 	if level == 0:
 		watch = 0
 	pace = 1.0 + .06 * level
-	dark = 0
+	dark = .78 if options.get("dark") else 0.0
 	combo = 0
 	combo_left = 0
 	lapse.clear()

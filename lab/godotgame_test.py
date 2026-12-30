@@ -123,11 +123,58 @@ class Plans(unittest.TestCase):
             for text, way in zip(maps, ways):
                 self.assertEqual(len(godot_puzzles.solve(text.split('|'), how.get('ice', False), 200000)) <= len(way), True)
 
+    def test_water_can_reach_the_garden(self):
+        """The known way really is one: the pieces, turned like that, join from the left edge to the right one."""
+        import random
+        for seed in range(12):
+            for text, way in zip(*gamemaps.pipes(random.Random(seed), 5)):
+                ends, *rows = text.split('|')
+                first, last = map(int, ends.split(','))
+                cells = {(x, y): int(c, 16) for y, row in enumerate(rows) for x, c in enumerate(row)}
+                for spot, mask in way.items():
+                    cell = tuple(map(int, spot.split(',')))
+                    self.assertIn(mask, [(cells[cell] << n | cells[cell] >> 4 - n) & 15 for n in range(4)])     # it is turned, never swapped
+                    cells[cell] = mask
+                self.assertTrue(cells[0, first] & 8 and cells[len(rows[0]) - 1, last] & 2)
+                wet, line = {(0, first)}, [(0, first)]
+                for x, y in line:
+                    for i, (a, b) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
+                        n = x + a, y + b
+                        if cells[x, y] >> i & 1 and cells.get(n, 0) >> (i + 2) % 4 & 1 and n not in wet:
+                            wet.add(n)
+                            line.append(n)
+                self.assertIn((len(rows[0]) - 1, last), wet)
+
+    def test_each_colour_has_its_own_place(self):
+        plan = gameplan.compile({'kind': 'push puzzle', 'things': [{'is': 'pickup', 'name': 'coloured block', 'look': 'box'}], 'set': {'levels': 6}}, 'push coloured blocks into matching holes, six levels')
+        for text, pairs in zip(re.findall(r'"([^"]+)"', plan.parts['maps']), re.findall(r'"([^"]+)"', plan.parts['pairs'])):
+            self.assertEqual(sorted(map(int, pairs.split(','))), list(range(text.count('$') + text.count('&'))))
+        self.assertNotIn('pairs', gameplan.compile({'kind': 'push puzzle'}, 'push crates').parts)
+
+    def test_what_is_used_up_or_sold_can_be_found(self):
+        plan = gameplan.compile({'kind': 'farming', 'things': [{'is': 'chore', 'name': 'chicken', 'do': 'feed', 'count': 4, 'needs': 'corn'}, {'is': 'pickup', 'name': 'egg', 'count': 5}, {'is': 'stall', 'name': 'market', 'sells': 'eggs'}]}, '')
+        self.assertEqual(plan['kind'], 'field')
+        found = {t['name']: t['count'] for t in plan['things'] if t['role'] == 'pickup'}
+        self.assertEqual(found, {'egg': 5, 'corn': 4})
+        self.assertIn('market', [name for _, name in gamebuild.unproven(plan, proof(plan))])            # selling has to be seen
+        self.assertIn('fish', [t.get('verb') for t in gameplan.compile({'kind': 'fishing'}, 'a 3D fishing game')['things']])
+
+    def test_a_shooter_shoots(self):
+        self.assertIn('shoot', gameplan.compile({'kind': 'falling things', 'things': [{'is': 'hazard', 'name': 'meteor'}]}, 'an arcade shooter with meteors')['hero']['moves'])
+
+    def test_what_can_be_counted_needs_no_judge(self):
+        plan = gameplan.compile({'kind': 'push puzzle', 'set': {'levels': 10}}, 'a puzzle with ten levels')
+        wrong = lambda text: json.dumps({'parts': [{'words': w, 'in_game': False} for w in text]})
+        self.assertEqual(gamebuild.wanting('', plan, lambda _: wrong(['ten levels', 'a dragon'])), ['a dragon'])
+        self.assertEqual(gamebuild.wanting('', plan, lambda _: wrong(['twelve levels'])), ['twelve levels'])
+
     def test_figures(self):
         for name, (tint, shapes, _) in gamelooks.LOOKS.items():
             self.assertTrue(all(re.fullmatch(r'[cerlp] [-\d. ,]+ ([a-z]+|[123])(?: @[abwt])?', row) for row in shapes.split('; ')), name)
             self.assertIn(tint, gamelooks.COLORS)
         self.assertEqual(gamelooks.look('', 'space snails')[0], 'snail')
+        self.assertEqual(gamelooks.look('ufo', 'boss')[0], 'ufo')
+        self.assertEqual(gamelooks.look('arrow', 'lily pad')[0], 'leaf')
 
 
 class Rules(unittest.TestCase):

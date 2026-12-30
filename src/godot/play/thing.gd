@@ -23,6 +23,12 @@ const Art := preload("art.gd")
 @export var counts := true
 @export var says := ""
 @export var price := 3
+## Something to do beside it with E: water, feed, mine, fish, ...
+@export var verb := ""
+## One of these is used up for it
+@export var needs := ""
+## So many times E
+@export var hits := 1
 @export var height := 0.0
 ## Goes left and right, or else up and down
 @export var level_way := true
@@ -44,6 +50,7 @@ var chasing := false
 var lap := 0
 var near := false
 var phase := 0.0
+var stage := 0              # fishing: 1 the line is out, 2 a bite, 3 reeling in
 
 func setup(owner_world, index: int):
 	world = owner_world
@@ -56,6 +63,49 @@ func setup(owner_world, index: int):
 		for f in world.floors:
 			if f.rect().grow(4).has_point(position + Vector2(0, size + 6)) or f.does != "still" and absf(f.base.x - base.x) < f.size.x / 2 and absf(f.base.y - base.y) < 140:
 				floor_node = f
+
+func prompt() -> String:
+	if role == "chore":
+		if stage:
+			return ["", "Wait for a bite ...", "A bite!  E", "Reel in!  E  E  E"][stage]
+		return "E  %s" % ("Cast the line" if verb == "fish" else "%s%s" % [verb.capitalize(), "  (1 %s)" % needs if needs else ""])
+	return {"friend": "E  Talk", "shop": "E  Buy: %d" % price, "stall": "E  Sell"}.get(role, "")
+
+func pull():
+	# E beside a fishing place
+	match stage:
+		0:
+			stage = 1
+			wait = 1.0 + fposmod(phase * .7 + age, 1.3)
+			world.game.sound.play("jump", .7)
+			world.game.tell("cast", label)
+		1:
+			stage = 0
+			world.game.toast("Too early")
+		2:
+			stage = 3
+			world.game.tell("bite", label)
+		3:
+			hits -= 1
+			world.game.sound.play("tick", 1.5 - .1 * hits)
+			world.game.burst(world.seen(now, height + size), "sky", 4)
+			if hits <= 0:
+				world.game.tell("reel", label)
+				world.finish_chore(self)
+
+func fish_step(delta: float, far: float):
+	if stage and far > 150:
+		stage = 0
+	if not stage or stage == 3:
+		return
+	wait -= delta
+	if wait <= 0 and stage == 1:
+		stage = 2
+		wait = 1.5
+		world.game.sound.play("power")
+	elif wait <= 0:
+		stage = 0
+		world.game.toast("It got away")
 
 func rider() -> Vector2:
 	return floor_node.way() if floor_node else Vector2.ZERO
@@ -100,6 +150,8 @@ func step(delta: float):
 	age += delta * world.game.pace
 	var me: Vector2 = world.me.at
 	var far := now.distance_to(me)
+	if verb == "fish":
+		fish_step(delta, far)
 	match does:
 		"swoop":
 			if dive >= 0:
@@ -237,9 +289,15 @@ func _draw():
 			for i in 5:
 				var y := fposmod(-t * 90 + i * reach * 2 / 5, reach * 2)
 				draw_line(Vector2(-size * .6 + i * size * .3, reach - y), Vector2(-size * .6 + i * size * .3, reach - y - 26), Color(1, 1, 1, .5), 4)
-		"friend", "shop":
-			Art.figure(self, look, tint, Vector2.ZERO, size, t, 0, face)
-			var line := ("E  Talk" if role == "friend" else "E  Buy: %d" % price) if near else label
+		"friend", "shop", "chore", "stall":
+			if stage:
+				var hand: Vector2 = world.me.at + Vector2(world.face * 22, -16) - position
+				draw_line(hand, Vector2(0, 6 * sin(t * (4 if stage == 1 else 20))), Art.PAPER, 2)
+			Art.figure(self, look, tint, Vector2(0, -absf(5 * sin(t * 5)) if used else 0.0), size, t, 0, face, 0, .7 if sore > .05 else 0.0)
+			if used and role == "chore":
+				Art.figure(self, "heart", "red", Vector2(size * .8, -size - 6), 9, t)
+				return
+			var line := prompt() if near else label
 			var width := 26 + 9.5 * line.length()
 			Art.plate(self, Rect2(-width / 2, -size - 40, width, 28), Color(Art.INK, .88), 9, 0)
 			Art.words(self, line, Vector2(-width / 2, -size - 20), 16, Art.GOLD, width)

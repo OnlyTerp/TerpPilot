@@ -19,6 +19,8 @@ func hint() -> String:
 		out += "   ·   F " + game.hero.get("shot", {}).get("name", "shoot")
 	if has("dash"):
 		out += "   ·   Shift dash"
+	if things.any(func(x): return x.role in ["friend", "shop", "chore", "stall"]):
+		out += "   ·   E use"
 	return out
 
 func eye() -> Vector2:

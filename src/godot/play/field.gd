@@ -7,6 +7,8 @@ var turn := 0.0
 var solid
 var walls := []
 var cells := {}
+var marks := []              # the way, shown for a moment after H
+var marks_left := 0.0
 
 func begin_view():
 	flat = true
@@ -34,6 +36,8 @@ func hint() -> String:
 		out += "   ·   %s %s" % ["F" if has("jump") else "Space", game.hero.get("shot", {}).get("name", "shoot")]
 	if has("dash"):
 		out += "   ·   Shift dash"
+	if things.any(func(x): return x.role in ["friend", "shop", "chore", "stall"]):
+		out += "   ·   E use"
 	return out
 
 func eye() -> Vector2:
@@ -181,12 +185,46 @@ func tick(delta: float):
 		return
 	for x in things:
 		x.step(delta)
+	marks_left -= delta
+	if marks_left < 0:
+		marks.clear()
 	wave_step(delta)
 	contacts()
 	if game.state != "play":
 		return
 	shot_step(delta)
 	finish_check()
+
+func help():
+	# Dots on the floor: the way to what comes next
+	var next = null
+	for x in things:
+		if not x.gone and not x.used and (x.role in ["pickup", "chore"] or x.role == "goal" and open_goal()):
+			if next == null or next.role == "goal" or x.now.distance_to(me.at) < next.now.distance_to(me.at):
+				next = x
+	if next == null:
+		return
+	var cell := 32.0
+	var size_ := Vector2i((area.size / cell).ceil())
+	var at := func(p: Vector2) -> Vector2i: return Vector2i(((p - area.position) / cell).floor()).clamp(Vector2i.ZERO, size_ - Vector2i.ONE)
+	var middle := func(c: Vector2i) -> Vector2: return area.position + (Vector2(c) + Vector2(.5, .5)) * cell
+	var last: Vector2i = at.call(next.now)
+	var came := {last: last}
+	var line := [last]
+	var first: Vector2i = at.call(me.at)
+	var i := 0
+	while i < line.size() and not came.has(first):
+		for way_ in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var n: Vector2i = line[i] + way_
+			if Rect2i(Vector2i.ZERO, size_).has_point(n) and not came.has(n) and (n == first or not bump(middle.call(n), 9)):
+				came[n] = line[i]
+				line.append(n)
+		i += 1
+	marks.clear()
+	marks_left = 5.0
+	while came.has(first) and first != last:
+		first = came[first]
+		marks.append(middle.call(first))
 
 func door_way(i: int) -> Vector2:
 	var at := Vector2.ZERO
@@ -203,7 +241,7 @@ func figure_turn() -> float:
 	return clampf(me.v.y / 900, -.3, .3) * face if has("drive") or has("fly") else 0.0
 
 func _process(_delta):
-	if game and game.theme in ["sea", "lake"]:
+	if game and (game.theme in ["sea", "lake"] or game.options.get("hint")):
 		queue_redraw()
 
 func _draw():
@@ -234,6 +272,9 @@ func _draw():
 						draw_line(p, p + Vector2(blade, -8), ground.darkened(.14), 3)
 	else:
 		draw_rect(area, Color(1, 1, 1, .16), false, 2)
+	for i in marks.size():
+		draw_circle(marks[i], 6 + 2 * sin(game.clock * 8 - i), Art.INK)
+		draw_circle(marks[i], 4 + 2 * sin(game.clock * 8 - i), Art.GOLD)
 
 func bump_line(from: Vector2, to: Vector2) -> bool:
 	for i in range(1, ceili(from.distance_to(to) / 14) + 1):

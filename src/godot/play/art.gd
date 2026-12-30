@@ -123,6 +123,28 @@ static func figure(on: CanvasItem, look: String, tint: String, at: Vector2, size
 			on.draw_colored_polygon(row[1] if ring else row[0], INK if ring else row[2].lerp(Color.WHITE, flash))
 	on.draw_set_transform_matrix(Transform2D.IDENTITY)
 
+static func hero(on: CanvasItem, who: Dictionary, at: Vector2, size: float, time := 0.0, stride := 0.0, face := 1.0, turn := 0.0):
+	# The hero with what he holds, wears, rides on or sits in
+	var more: Dictionary = who.get("with", {})
+	var how: String = more.get("how", "")
+	if how == "rides":
+		figure(on, more.look, more.tint, at + Vector2(0, size * .6), size * .95, time, stride, face, turn)
+		at.y -= size * .55
+		stride = 0
+	figure(on, who.get("look", "person"), who.get("tint", "teal"), at, size, time, stride, face, turn)
+	match how:
+		"wears": figure(on, more.look, more.tint, at + Vector2(face * size * .1, -size * 1.0), size * .42, time, 0, face)
+		"holds":
+			var above: bool = more.look in ["umbrella", "balloon"]
+			figure(on, more.look, more.tint, at + (Vector2(face * size * .25, -size * 1.2) if above else Vector2(face * size * .85, 0)), size * (.95 if above else .58), time, 0, face)
+		"inside":
+			var wide := size * 1.45
+			on.draw_circle(at, wide, Color(.7, .9, 1, .3))
+			on.draw_arc(at, wide, 0, TAU, 40, INK, 3)
+			for i in 3:
+				var roll := (at.x + at.y) / wide + i * TAU / 3
+				on.draw_arc(at, wide * .8, roll, roll + .7, 8, Color(1, 1, 1, .8), 4)
+
 static func words(on: CanvasItem, text: String, at: Vector2, size := 20, color := PAPER, width := -1.0, ring := 0):
 	var side := HORIZONTAL_ALIGNMENT_CENTER if width > 0 else HORIZONTAL_ALIGNMENT_LEFT
 	if ring:
