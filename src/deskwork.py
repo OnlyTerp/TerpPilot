@@ -7,30 +7,43 @@ import urllib.parse
 
 import codevalue
 
-CODE = r'(?:vs ?code|visual studio code)'
-DIRECTORY = r'(?:(?:this|the|my|current) (?:current |open )?(?:folder|directory|project)(?: here| i am in)?|here)'
-FOLDER = re.compile(rf'(?:(?:open(?: up)?|load|bring up|pull up|show|launch|edit) {DIRECTORY} (?:in|with|using|inside) {CODE}'
-                    rf'|(?:open|launch|start|bring up) {CODE} (?:in |at |on |with |for )?{DIRECTORY}|use {CODE} to open {DIRECTORY})')
-TERMINAL = re.compile(rf'(?:close(?: out)?|shut(?: down)?|kill|terminate|exit|end|dismiss|quit|stop) (?:the |this |my |that |current |active |open |integrated |built in |{CODE} )*'
-                      rf'terminal(?: (?:window|session|tab))?(?: (?:in|inside|of|on) {CODE})?')
-FILE = r'(?:(?:the |this |that |my |current |open |active )*(?:file|document|sheet|spreadsheet|workbook|window|changes|edits|work|progress)|it|this|that)'
-SAVE = re.compile(rf'save(?: {FILE})?(?: (?:in place|as is|to disk|in (?:its|the|this) (?:current|same|existing|original) format))?')
-CLOSE = re.compile(rf'(?:close|shut) {FILE}')
-SNIPPET = r'(?:(?:sample |example |code |source |programming )*(?:code|example|sample|snippet|block|listing)(?: of code)?)'
-EXAMPLE = re.compile(rf'(?:copy(?: over)?|grab|put|take|place) (?:the |that |this )?(?:(?:very )?(?:first|top|1st|initial) {SNIPPET}|{SNIPPET} (?:number )?(?:one|1))'
-                     r'(?: (?:here|(?:on|from|in) (?:here|(?:this|the|these) (?:page|docs|documentation|tutorial|guide))))?(?: (?:on|to|onto|into) (?:my |the )?clipboard)?')
+# Word order is free for the arguments ("from this page ... to my clipboard"
+# and the reverse). Nothing outside a verb, its target and these modifiers
+# gets dropped: an extra instruction, negation, file name or quantity must
+# still go through the normal planner.
+def vocab(s):
+    return frozenset(s.split())
+
+
+HERE = vocab("the a an my me i i'm i've you can could would will want need please thanks just now right here for to of in at on from into with "
+             "it this that current currently open active front foreground up have got am is looking working using")
+FILE = HERE | vocab("save file document doc workbook sheet spreadsheet changes edits work progress updates modifications disk place as is "
+                    "original existing same its format location name path keep keeping use directly back")
+CLOSE = HERE | vocab("close shut exit out down window file document doc workbook sheet spreadsheet")
+FOLDER = HERE | vocab("vscode directory folder project explorer windows file load start launch bring pull show use edit inside where located")
+TERMINAL = HERE | vocab("close out shut down kill end terminate exit quit dismiss stop terminal integrated built embedded internal panel session tab window vscode")
+EXAMPLE = HERE | vocab("copy grab put take place get clipboard onto over very first 1st top topmost initial one 1 number code source block example sample snippet listing "
+                       "programming shown shows shown displayed present see find appears comes available these docs documentation doc tutorial guide page site website web")
 SENTENCES = ('zero', 'one', 'two', 'three', 'four', 'five')
+REWRITE = vocab("write rewrite replace shorten trim cut reduce condense summarize boil limit make give keep change redo turn use try do start")
+DRAFT = HERE | REWRITE | vocab("instead nevermind scratch forget drop scrap ditch skip abandon stop cancel discard ignore start over again fresh actually no wait rather only "
+                               "that long draft version draft's text paragraph paragraphs note notes essay story previous shorter what wrote written writing typed started "
+                               "all and back down as about exactly total same topic short brief simple new entire whole time length sentence sentences")
+VS = re.compile(r'\b(?:vs ?code|visual studio code)\b')
+
+
+def phrase(goal):
+    return ' '.join(re.findall(r"[\w']+", goal.casefold().replace('’', "'")))
 
 
 def restart(goal):
-    text = ' '.join(re.findall(r"[\w']+", goal.casefold()))
-    m = re.fullmatch(r"(?:(?:never ?mind|forget|drop|skip|scrap|abandon|ditch|scratch|stop|cancel|start over|instead|actually|no|wait|please|just|rather|only|can you|could you) "
-                     r"(?:(?:all |the |that |this |my |long )*(?:draft|text|version|it|that) )?(?:and )?)*"
-                     r"(?:write|rewrite|make|give me|do|keep|shorten|cut|trim|reduce|condense|change|replace|try|use|limit|summarize|boil) "
-                     r"(?:(?:it|that|this|the draft|the text|what you wrote|over|back|down|to|in|with|as|into|only|just|instead|a|short|about|exactly) )*"
-                     r"([1-5]|one|two|three|four|five) (?:short |brief )?sentences?(?: (?:instead|only|please|long|total|for me|this time|on the same topic))*", text)
-    if m:
-        return int(m[1]) if m[1].isdigit() else SENTENCES.index(m[1])
+    text = phrase(goal).replace('never mind', 'nevermind')
+    count = re.search(r'\b([1-5]|one|two|three|four|five) (?:short |brief )?sentences?\b', text)
+    if not count:
+        return None
+    terms = set((text[:count.start()] + text[count.end():]).split())
+    if terms <= DRAFT and (terms & REWRITE or terms & {'want', 'need', 'instead', 'nevermind'}):
+        return int(count[1]) if count[1].isdigit() else SENTENCES.index(count[1])
 
 
 def extract(text, n):
@@ -44,23 +57,36 @@ def intent(app, goal):
         return restart(goal)
     if app not in ('browser', 'code.exe', 'explorer.exe', 'soffice.bin', 'winword.exe', 'excel.exe'):
         return None
-    text = ' '.join(re.findall(r"[\w']+", goal.casefold()))
-    text = re.sub(r'^(?:(?:can you|please|could you|would you|will you|just|now|go ahead and) )+|(?: (?:please|for me|now|thanks))+$', '', text)
+    text = phrase(goal)
+    if re.search(r'\b(?:can|could|will|would) i\b', text):
+        return None
+    if app == 'browser':
+        terms = set(text.split())
+        if (terms <= EXAMPLE and terms & {'code', 'example', 'sample', 'snippet', 'listing'}
+                and (terms & {'copy', 'grab'} or 'clipboard' in terms and terms & {'put', 'place', 'take', 'get'})
+                and (terms & {'first', '1st', 'top', 'topmost', 'initial'} or re.search(r'(?:example|snippet|block|sample) (?:number )?(?:one|1)\b', text))):
+            return 'example'
+        return None
+    text = VS.sub('vscode', text)
+    terms = set(text.split())
     if app == 'explorer.exe':
-        return 'folder' if FOLDER.fullmatch(text) else None
+        if ('vscode' in terms and terms <= FOLDER and terms & {'folder', 'directory', 'project', 'here'}
+                and terms & {'open', 'load', 'bring', 'pull', 'show', 'start', 'launch', 'edit', 'use'}):
+            return 'folder'
+        return None
+    if 'save' in terms:
+        text = re.sub(r'\bwithout changing (?:the |its )?(?:file )?format\b', 'in the same format', text)
+        if set(text.split()) <= FILE and not re.search(r'\bas(?! is\b)', text):
+            return 'save' if app == 'code.exe' else 'office save'
+        return None
     if app == 'code.exe':
-        if TERMINAL.fullmatch(text):
+        if ('terminal' in terms and terms <= TERMINAL and 'panel' not in terms
+                and terms & {'close', 'shut', 'kill', 'terminate', 'exit', 'end', 'dismiss', 'quit', 'stop'}):
             return 'terminal'
-        if SAVE.fullmatch(text):
-            return 'save'
         return codevalue.request(goal)
-    if app == 'browser' and EXAMPLE.fullmatch(text):
-        return 'example'
-    if app in ('soffice.bin', 'winword.exe', 'excel.exe'):
-        if SAVE.fullmatch(text):
-            return 'office save'
-        if CLOSE.fullmatch(text):
-            return 'office close'
+    if (terms <= CLOSE and terms & {'close', 'shut'} and
+            terms & {'it', 'this', 'that', 'document', 'doc', 'file', 'spreadsheet', 'workbook', 'window'}):
+        return 'office close'
 
 
 def match(me, window, goal):
