@@ -1766,7 +1766,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if s.get("scene"):
             scene = str(s["scene"])
             hits = find(scene if scene.endswith(".tscn") else scene + " scene", files(e.folder))
-            if not hits or not hits[0][1].endswith(".tscn"):
+            if not hits or not hits[0][1].casefold().endswith((".tscn", ".scn")):
                 raise pc.Unmatched(f"there is no scene called {scene}")
             if len(hits) > 1 and hits[1][0] == hits[0][0]:
                 raise Trouble(f"several fit: {listed(x for _, x in hits[:3])}. Which one?")

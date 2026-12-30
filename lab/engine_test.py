@@ -416,6 +416,10 @@ host.asked = "Run enemy.tscn."
 with patch.object(E, "games", side_effect=[[], [51]]), patch.object(god, "on_run", create=True, return_value=dict(playing=True)) as play:
     told = tried(E.serve, step=dict(do="engine", act="run", scene="enemy.tscn"), window=front)
     check("play the named scene, not the project", play.called and play.call_args.args[0]["scene"] == "res://scenes/enemy.tscn", told)
+w("scenes/sewer.scn", "binary scene")
+with patch.object(E, "games", side_effect=[[], [52]]), patch.object(god, "on_run", create=True, return_value=dict(playing=True)) as play:
+    told = tried(do, act="run", scene="sewer")
+    check("play a binary Godot scene by name", play.called and play.call_args.args[0]["scene"] == "res://scenes/sewer.scn", told)
 # ---- the helper itself
 raw = (ROOT / "project.godot").read_text(); engine.put(ROOT); engine.put(ROOT); now = (ROOT / "project.godot").read_text()
 check("switched on once, and the rest of the settings stays", now.count(engine.PLUGIN) == 1 and now.startswith(raw.rstrip()), now)
