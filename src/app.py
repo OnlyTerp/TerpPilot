@@ -119,6 +119,7 @@ import turns
 import undo
 import veil
 import wake
+import whynot
 import when
 import went
 import words
@@ -148,7 +149,7 @@ CLAIM_SECONDS = 8   # wait this long for the service to transcribe a command the
 EARLY = .1, .35                          # seconds since the voice service's latest words until a short command among them is done: finished words, and ones that may still go on
 FRESH = 24          # goals before the planner gets a clean memory; long memories make it slower
 RECENT = 12 * 3600  # how long the last call still counts as "earlier"
-WAIT = ("On it.", "Working on it.", "Bear with me.", "Nearly there.")         # said only when a job is taking a while
+WAIT = ("On it.", "Working on it.", "Bear with me.")         # said only when a job is taking a while. Nobody knows then how far it is
 LOOK = ("Let me check.", "Looking it up.", "One sec, checking.")
 PONDER = ("Hmm, let me think.", "Good question. Give me a second.", "Let me think about that.")
 FILL = {*WAIT, *LOOK, *PONDER}      # these mean nothing by themselves
@@ -557,11 +558,12 @@ class Session:
         [t.join(max(0, end - time.time())) for t in threads]
         if self.alone and not silent.on:
             self.ears.up.wait(90)               # nobody else listens, so there is no Talk without them
-        if "brain" not in up and "brain" not in broke and not brains.BUSY and parts.now()["brain"]["use"] != "local":         # Claude Code goes on trying in silence for three minutes when it cannot get through, and says so when it is the service that is busy
-            broke["brain"] = line.Away(parts.where(parts.now()["brain"]))
-        if isinstance(broke.get("brain"), line.Away) and not os.environ.get("TERPPILOT_TRYING"):        # that passes. Until then short commands work. A new version that is only being tried may be the reason itself, so it is taken back
+        if "brain" not in up and "brain" not in broke and parts.now()["brain"]["use"] != "local":         # Claude Code goes on trying in silence for three minutes when it cannot get through, and says so when it is the service that is busy
+            broke["brain"] = brains.Down(whynot.of_plan("busy", "Claude")) if brains.BUSY else line.Away(parts.where(parts.now()["brain"]))
+        why = brains.plainly(broke["brain"]) if "brain" in broke and not isinstance(broke["brain"], line.Away) else ""
+        if (isinstance(broke.get("brain"), line.Away) or whynot.soon(why)) and not os.environ.get("TERPPILOT_TRYING"):        # that passes, also a service or a plan that is busy just now. Until then short commands work. A new version that is only being tried may be the reason itself, so it is taken back
             over.append("brain")
-            self.limited = offline.Limited(self)
+            self.limited = offline.Limited(self, why)
             up["brain"] = self.limited.brain
         if "brain" not in up:
             over.extend(builds)

@@ -2,12 +2,13 @@
 
     python lab/standin.py driver|claude|codex FILE      FILE says how it behaves right now: {"claude": "ok", "steps": [...], "write": {"words in the question": "what it answers to that"}, ...}
 
-    claude   ok | offline (keeps trying, as the real one does) | drops (answers with a connection error) | limit | out (signed out) | dies | dies once | half (writes one step, then goes offline)
+    claude   ok | offline (keeps trying, as the real one does) | drops (answers with a connection error) | limit | busy, much (too many questions a minute) | out (signed out) | dies | dies once | half (writes one step, then goes offline)
     driver   ok | dies | hangs | click (dies of that one)     codex   ok | drops (the open call ends) | dies
 """
 import json, msvcrt, os, sys, threading, time
 KIND, FILE = sys.argv[-2:]
-FAILS = dict(drops="API Error: Unable to connect to API (ConnectionRefused)", limit="You've hit your limit · resets 3pm (Europe/Berlin)", out="Not logged in · Please run /login")
+FAILS = dict(drops="API Error: Unable to connect to API (ConnectionRefused)", limit="You've hit your limit · resets 3pm (Europe/Berlin)", out="Not logged in · Please run /login", busy="API Error: 529 overloaded_error: Overloaded",
+             much="Codex error event: Codex is at capacity, please try again later (code=turn_rate_limit_exceeded) retry-after-ms=16000")
 
 
 def follow(owner):

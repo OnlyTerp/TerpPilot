@@ -17,6 +17,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- "What are people saying about it?" reads the comments under a video, also when you have not scrolled down to them yet. It used to know only the word "Comments". Your place on the page stays. Try this on any YouTube video.
+- When your AI is busy the moment TerpPilot starts, it starts all the same. Short commands work at once, a line says that your AI is busy, and the rest works by itself as soon as it answers. It used to say "Could not start".
+- When your AI says that it cannot do something on a web page, you hear that once. It used to ask again, wait, and say the same a second time.
+- "Nearly there" is no longer among the words you hear while you wait. Often it was not true.
 - "Scroll down to the threats" goes to that section, not to its line in the table of contents at the top. Try this on a long Wikipedia page.
 - "Download this for me" takes the installer for your PC. It used to ask whether you want the one for Windows or the source code, or which processor you have. Try this on the page of a free program.
 - "Make a shopping list from this in Notepad" starts at once. It used to ask which note it should read.
