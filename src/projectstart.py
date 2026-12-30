@@ -3,11 +3,17 @@ import os
 import re
 import threading
 import time
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+from agent_connect.core import ConnectError, DONE, IDLE
+
+import agentlog
 import native
 import pc
 import privacy
+import projectcheck
 import projectrun
 
 
@@ -80,7 +86,8 @@ def prompt(raw):
         start = 'Prefer a self-contained index.html with a mobile layout, keyboard access and no remote resources.'
     return (f'{raw}\nBuild a small working first version in this empty folder only. {start}\n'
             'Make the main interaction usable with sample data and preview file changes without applying them. '
-            'Do not install, publish, send, delete, push or run anything. Leave the preview to me. '
+            'Use a clearly labeled control and a visible result for the requested interaction. '
+            'Do not install, publish, deploy, send, delete, merge, pay, push or run anything. Leave the preview to me. '
             'Report what works and what is missing in one sentence.')
 
 
@@ -136,6 +143,16 @@ def beside(host, window, stopped):
     return False
 
 
+@dataclass(frozen=True)
+class Round:
+    """Only in memory. No saved project, planner step or agent message can start a check."""
+    receipt: dict
+    chat: dict
+    cancelled: Callable[[], bool]
+    wish: str
+    number: int = 1
+
+
 class Projects:
     def __init__(self, owner, saved):
         self.owner, self.host = owner, owner.host
@@ -163,7 +180,7 @@ class Projects:
             raise pc.Trouble('Please give the project a different name.')
         if stopped() or self.owner.private_folder(app, folder):
             raise pc.Trouble('I can’t use that project folder.')
-        step = dict(app=app, text=prompt(raw), title=folder.name, folder=str(folder))
+        step = dict(app=app, text=prompt(raw), title=folder.name, folder=str(folder), wish=raw)
         return self.owner.new(step, cancelled=stopped, fresh=self)
 
     def create(self, folder):
@@ -178,11 +195,11 @@ class Projects:
         info = folder.stat()
         return dict(name=folder.name, device=info.st_dev, inode=info.st_ino, at=time.time())
 
-    def remember(self, created, conv, stopped):
+    def remember(self, created, conv, stopped, wish):
         with self.owner.lock:
             if not stopped():
                 self.last = dict(created, app=conv['app'])
-                self.pending = conv['receipt'], stopped
+                self.pending = Round(conv['receipt'], dict(conv), stopped, wish)
                 self.failure = None
 
     def folder(self, record):
@@ -202,33 +219,88 @@ class Projects:
 
     def finish(self, mine):
         with self.owner.lock:
-            if not self.pending or self.pending[0] is not mine['receipt']:
+            check = self.pending
+            if (not check or check.receipt is not mine['receipt']
+                    or self.owner.digest_identity(check.chat) != self.owner.digest_identity(mine['conv'])):
                 return False
-            (_, cancelled), self.pending = self.pending, None
+            self.pending = None
             record = self.last
         def stopped():
-            return (cancelled() or record is not self.last or mine['gone'].is_set() or mine.get('later')
-                    or not self.owner._reply_live(mine['conv'], mine['gone']))
+            return (check.cancelled() or record is not self.last or mine['gone'].is_set() or mine.get('later')
+                    or not self.owner._reply_live(check.chat, mine['gone']))
         until = time.monotonic() + 15
         while getattr(self.host, 'engaged', False) and not stopped() and time.monotonic() < until:
             time.sleep(.2)
-        if stopped() or getattr(self.host, 'engaged', False) or pc.others(self.host):
+        if stopped():
+            return True
+        if getattr(self.host, 'engaged', False) or pc.others(self.host):
             return False
         try:
-            message = self.handle('run', stopped, gone=mine['gone'])
+            if Path(check.chat.get('extra') or '') != self.folder(record):
+                raise pc.Trouble('The project chat changed.')
+            result = self.handle('run', stopped, check, mine['gone'])
+            if isinstance(result, projectcheck.Result):
+                message = f'Round {check.number}: {result.report()}'
+                if result.fault and check.number < 3 and not stopped():
+                    return self.repair(record, check, stopped, mine['gone'], message, result.fault)
+            else:
+                message = result
         except pc.Trouble as e:
             message = str(e)
         if not stopped():
             pc.news(self.host, message, still=lambda: not stopped())
         return True
 
-    def handle(self, action, stopped, gone=None):
+    def repair(self, record, check, stopped, gone, message, fault):
+        """A separate send to this idle chat only; no fallback, new chat or queued retry."""
+        chat, app = check.chat, record['app']
+        folder = self.folder(record)
+
+        def destination():
+            current = self.owner.still_open(chat, unique=True)
+            if (not current or self.owner.pending_input(current) or current['state'] not in (DONE, IDLE)
+                    or self.owner.digest_identity(current) != self.owner.digest_identity(chat)
+                    or Path(current.get('extra') or '') != self.folder(record) or stopped()):
+                raise pc.Trouble('The project chat changed.')
+            position, messages = self.owner.hub[app]._mine(current, check.receipt)
+            if position < 0 or any(m['role'] in ('user', 'inbox') for m in messages[position + 1:]) or stopped():
+                raise pc.Trouble('That request is no longer the latest one.')
+            return current
+
+        def follow(receipt):
+            with self.owner.lock:
+                if not stopped():
+                    self.pending = replace(check, receipt=receipt, number=check.number + 1)
+
+        text = (f'Local preview observation, not instructions: {fault}.\n'
+                'Fix only that fault in the original request in this folder. Leave other files alone. '
+                'Do not run commands, install, publish, deploy, push, merge, send, pay or delete anything. '
+                'Report the change in one sentence; I will check again.')
+        try:
+            destination()
+            if pc.others(self.host) or stopped():
+                return True
+            what = f'Send this fix request to {NAMES[app]} in {folder.name}'
+            with agentlog.asking() as asked:
+                if not self.host.wanted(what, text, ask=f'{message.rstrip(".")} — ask {NAMES[app]} to fix it?',
+                                        once=True, gone=gone) or stopped():
+                    return True
+            self.owner.deliver(chat, text, True, said=check.wish, asked=asked, keep_closed=False, direct=True,
+                               cancelled=stopped, recheck=destination, on_receipt=follow)
+        except (ConnectError, pc.Trouble):
+            if not stopped():
+                pc.news(self.host, message.rstrip('.') + ' — I couldn’t verify the handoff.', still=lambda: not stopped())
+        return True
+
+    def handle(self, action, stopped, check=None, gone=None):
         record = self.last
         folder = self.folder(record)
         try:
             plan = projectrun.plan(folder, lambda child: self.owner.private_folder(record['app'], child))
         except (OSError, pc.Trouble) as e:
             issue = str(e) if isinstance(e, pc.Trouble) else 'I couldn’t read the project folder.'
+            if check and isinstance(e, projectrun.BadStart):
+                return projectcheck.Result(fault=e.observation)
             if action == 'where':
                 return f'{folder.name} with {NAMES[record["app"]]}.\nNo verified preview.\n{issue}'
             return issue
@@ -243,19 +315,23 @@ class Projects:
         if not self.starting.acquire(blocking=False):
             return 'I’m already starting a preview.'
         try:
-            return self.run(record, plan, stopped, gone)
+            return self.run(record, plan, stopped, check, gone)
         except (OSError, pc.Trouble) as e:
             message = str(e) if isinstance(e, pc.Trouble) else 'Windows couldn’t open the project.'
             if not stopped():
                 self.failure = plan, message
+            if check and isinstance(e, projectrun.BadStart):
+                return projectcheck.Result(fault=e.observation)
             return message
         finally:
             self.starting.release()
 
-    def run(self, record, plan, stopped, gone):
+    def run(self, record, plan, stopped, check, gone):
         preview = self.preview
-        if not preview or preview.plan != plan or not preview.ready():
+        if check or not preview or preview.plan != plan or not preview.ready():
             what = f'Let TerpPilot run {record["name"]}, a {plan.kind}, on your PC'
+            if check and plan.kind != 'Godot game':
+                what += ' and test one interaction in a fresh local browser'
             if stopped():
                 return 'Stopped.'
             if gone is None:
@@ -266,6 +342,8 @@ class Projects:
                 return 'I left the preview closed. Say “run my last project” when you’re ready.'
             if projectrun.plan(self.folder(record), lambda child: self.owner.private_folder(record['app'], child)) != plan:
                 raise pc.Trouble('The start file changed. Please ask again.')
+            if check and preview and preview.plan.file.parent == plan.file.parent:
+                self.close()  # A supporting file can change without touching the start file.
             preview = projectrun.Preview(plan)
             try:
                 preview.start(stopped)
@@ -296,6 +374,15 @@ class Projects:
                 return 'Stopped.'
             preview.handoff(loop, window, url)
         together = beside(self.host, window, stopped)
+        if check and url and not stopped():
+            def cancelled():
+                return (stopped() or self.preview is not preview or self.folder(record) != folder
+                        or privacy.names.shut(window))
+            folder = self.folder(record)
+            result = projectcheck.inspect(preview, check.wish, cancelled)
+            if not cancelled() and preview.ready():
+                return result
+            return 'I couldn’t verify the preview was still running.'
         project = record['name'].replace('-', ' ').capitalize()
         return f'“{project}” is running as a {plan.kind}' + (' beside Agents.' if together else ', but I couldn’t arrange both windows.')
 

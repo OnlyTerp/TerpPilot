@@ -31,6 +31,14 @@ def tool(name):
     return ''
 
 
+class BadStart(pc.Trouble):
+    """A fault in the delivered project, not a refusal or missing tool."""
+
+    def __init__(self, message, observation=''):
+        super().__init__(message)
+        self.observation = observation or message.split('. ')[0].rstrip('.')
+
+
 def missing(name):
     return pc.Trouble(f'I couldn’t find {name} on this PC. Say “install {name}” and I’ll show you the installer first.')
 
@@ -59,8 +67,9 @@ def entry(folder, private):
         if found := find(child):
             hits.append(found)
     if len(hits) != 1:
-        raise pc.Trouble('There are several projects in this folder. Put the one to start at the top.' if hits else
-                         'I found no start file here. Check the folder for index.html, package.json, server.js, app.py, main.py or project.godot.')
+        if hits:
+            raise pc.Trouble('There are several projects in this folder. Put the one to start at the top.')
+        raise BadStart('I found no start file here. Check the folder for index.html, package.json, server.js, app.py, main.py or project.godot.')
     return hits[0]
 
 
@@ -114,14 +123,14 @@ def plan(folder, private=lambda folder: False):
         if not isinstance(scripts, dict):
             raise ValueError
     except (ValueError, TypeError, AttributeError, RecursionError):
-        raise pc.Trouble('I couldn’t read package.json. Check its size and JSON syntax.') from None
+        raise BadStart('I couldn’t read package.json. Check its size and JSON syntax.') from None
     if any(isinstance(d, str) and d.startswith(('git+', 'git://', 'github:')) for d in deps.values()) and not tool('git'):
         raise missing('Git')
     script = next((s for s in ('dev', 'start') if isinstance(scripts.get(s), str) and scripts[s].strip()), '')
     if not script:
         file = find(root, ('server.js', 'index.html'))
         if not file:
-            raise pc.Trouble('There’s no dev or start script in package.json. Ask your agent to add one.')
+            raise BadStart('There’s no dev or start script in package.json. Ask your agent to add one.')
         info = file.stat()
         if file.suffix == '.html':
             return run('web page')
@@ -149,14 +158,17 @@ def problem(log):
     return 'The project stopped before I could verify a preview. Check its start file and dependencies.'
 
 
-def answers(port):
+def home_page(port):
+    """None while unavailable, an empty string on success, otherwise a specific fault."""
     connection = http.client.HTTPConnection(HOST, port, timeout=.6)
     try:
         connection.request('GET', '/')
         response = connection.getresponse()
-        return 200 <= response.status < 300 and bool(response.read(1))
+        if not 200 <= response.status < 300:
+            return f'the local server returned HTTP {response.status} at /'
+        return '' if response.read(1) else 'the local server returned an empty page at /'
     except (OSError, http.client.HTTPException):
-        return False
+        return None
     finally:
         connection.close()
 
@@ -196,6 +208,7 @@ class Preview:
         self.window = self.server = self.running = self.output = None
         self.loop = self.place = None
         self.port = 0
+        self.issue = None
 
     def close(self):
         if self.loop:
@@ -276,12 +289,19 @@ class Preview:
         if self.plan.kind == 'Godot game':
             self.window = next(iter(sockets), None)
             return bool(self.window)
-        if len(sockets) == 1 and answers(sockets[0]) and self.listeners() == sockets:
-            self.port = sockets[0]
-            return True
+        self.issue = None
+        if len(sockets) == 1:
+            issue = home_page(sockets[0])
+            if issue is not None and self.listeners() == sockets:
+                self.issue = issue
+                if not issue:
+                    self.port = sockets[0]
+                    return True
         return False
 
     def start(self, stopped):
+        if stopped():
+            raise pc.Declined('Stopped before starting the preview.')
         try:
             self.launch()
             end = time.monotonic() + 20
@@ -294,8 +314,10 @@ class Preview:
                     if not stopped() and self.ready():
                         return
                 if self.running and not self.running.alive:
-                    raise pc.Trouble(problem(self.running.text(8192)))
+                    raise BadStart(problem(self.running.text(8192)), 'the project exited before its local preview was ready')
                 if time.monotonic() >= end:
+                    if self.issue:
+                        raise BadStart(self.issue.capitalize() + '.', self.issue)
                     raise pc.Trouble('No game window opened.' if self.plan.kind == 'Godot game' else
                                      'I couldn’t verify one local web server answering at / within 20 seconds.')
                 time.sleep(.2)

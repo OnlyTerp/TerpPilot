@@ -4640,7 +4640,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         status = "queued" if receipt.get("status") == "queued" else "accepted"
         return DispatchOnly(f"Tern {status} your message for {short(conv['title'])}. Check there for the reply")
 
-    def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None, direct=False, recheck=None, kept=None):
+    def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None, direct=False, recheck=None, kept=None, on_receipt=None):
         """Hand it over, then look in the app whether it is there. If that chat is closed, the message is kept for it. said, asked: his words and answers that led to it, for agentlog.py."""
         ad, start = self.hub[conv["app"]], time.time()
         bound = "_pull_target" in conv
@@ -4763,6 +4763,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         self.host.log("agent", act="ask" if answer else "send", app=conv["app"], ms=round(1000 * (time.time() - start)), landed=got)
         if receipt.get("_direct_hermes"):
             receipt["_recovered"] = threading.Event()
+        if on_receipt and not stopped():
+            on_receipt(receipt)
         self.follow(conv, receipt, answer, got, team, turn=turn)
         if kept is not None:
             if got != "landed":
@@ -5027,7 +5029,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return "The request was handed over. I stopped following that private chat."
         self.push("sent", conv, ok=True, why="", waiting=True, text="" if getattr(turn, "shut", True) else text)
         if fresh:
-            fresh.remember(created, conv, stopped)
+            fresh.remember(created, conv, stopped, step["wish"])
         self.follow(conv, conv["receipt"], True, got, turn=turn)
         if isinstance(direct, _Direct) and app == "omp" and got == "queued":
             return "OMP accepted the request."
@@ -6815,7 +6817,12 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return pc.news(self.host, f"{self.name(conv)} is done, but wrote nothing back.",
                            still=lambda: self._reply_live(conv, gone))
         if getattr(self, "projects", None) and self.projects.finish(mine):
-            return self.arrived(conv, text, "", defer=True, gone=gone)
+            # We reported what ran. Don't replay a claim as a missed answer, or date it after the next repair.
+            with self.lock:
+                at = mine["answer_claim"][1]
+                if not gone.is_set() and not self.veiled(conv) and self.answers.get(key, {}).get("at", 0) < at:
+                    self.answers[key] = dict(conv=conv, text=text, at=at, pos=0, heard=True, told=0.0, reply_id=next(self.answer_ids))
+            return
         self.arrived(conv, text, reply_start(text), gone=gone)
         if self._reply_live(conv, gone):
             self.offer(conv, mine["since"])
