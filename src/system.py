@@ -2130,7 +2130,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         lines = [dict(text=f"Clipboard: {n} characters of text", files="Clipboard: files", picture="Clipboard: a picture", private="Clipboard: something private, not read").get(kind, "")]
         if self.found and time.time() - self.fresh < 600:
             more = len(self.whole()) - len(self.found[:8])
-            lines.append("Found files: " + "; ".join(f"{i}. {json.dumps(os.path.basename(p), ensure_ascii=False)}" for i, p in enumerate(self.found[:8], 1)) + (f"; and {more} more" if more > 0 else ""))
+            lines.append(f"The file from before, only for when he says it or the file (n 1): {json.dumps(os.path.basename(self.found[0]), ensure_ascii=False)}" if len(self.found) == 1 else "Found files: " + "; ".join(f"{i}. {json.dumps(os.path.basename(p), ensure_ascii=False)}" for i, p in enumerate(self.found[:8], 1)) + (f"; and {more} more" if more > 0 else ""))
         if self.kept["layouts"]:
             lines.append("Saved window layouts: " + ", ".join(self.kept["layouts"]))
         return "\n".join(x for x in lines if x)

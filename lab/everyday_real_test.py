@@ -23,6 +23,7 @@ import brain, host, knobs, parts, pc
 from system import System
 
 CHROME, NEED = " - Google Chrome", 0.95
+MORE = ""                                     # what else he is told of this PC: a test may set it
 
 
 class Site(I.Page):
@@ -223,7 +224,7 @@ def one(mind, kinds, page, said, talk=()):
     def opened(name, *_):
         window.did.append(f"open {name}"); new = PAGES["notepad"]() if "notepad" in str(name).casefold() else window
         new.did = window.did; here[0] = new; return new
-    desk = Fake(describe=lambda w: "Open windows:\n" + json.dumps(dict(window=1, app=window.app, title=window.title, current=True), ensure_ascii=False) + '\n{"window":2,"app":"explorer.exe","title":"Downloads"}',
+    desk = Fake(describe=lambda w: "Open windows:\n" + json.dumps(dict(window=1, app=window.app, title=window.title, current=True), ensure_ascii=False) + '\n{"window":2,"app":"explorer.exe","title":"Downloads"}' + MORE,
                 current=lambda: here[0], go=go, tab=lambda *a: window, open=opened, view=lambda *a: here[0], windows=lambda: [], rolling=lambda: False)
     start = time.perf_counter()
     if "playit" in kinds:                       # what plays without the model, see playit_test.py for what becomes of it
@@ -303,7 +304,10 @@ def dry():
     files = System.__new__(System); files.host, files.found, files.every, files.fresh = Fake(addons={}, said="", order=""), [__file__], [__file__], time.time(); files.kept, files.newer = dict(done=[], layouts={}), lambda: None; files.which = lambda kind: 0
     first = lambda said: files.quick(said, PAGES["google"]())
     check("a download a moment ago is not the first one of a page", first("open the first one") is None and first("play the first one") is None)
-    check("and stays what open it means", first("open it") == dict(do="sys", act="file", n=1, how="open")); files.found = files.every = [__file__, I.__file__]
+    check("and stays what open it means", first("open it") == dict(do="sys", act="file", n=1, how="open"))
+    files.clip, files.whole = Fake(now=("", 0)), lambda: files.found
+    check("one file is not told of as a numbered list", files.around().endswith('(n 1): "everyday_real_test.py"') and "Found files" not in files.around()); files.found = files.every = [__file__, I.__file__]
+    check("two are", files.around().startswith('Found files: 1. "everyday_real_test.py"; 2. '))
     check("the first one of two files that he was told of", first("open the first one") == dict(do="sys", act="file", n=1, how="open"))
     check(f"{len(ASKS)} requests on known pages", len(ASKS) >= 120 and all(x[0] in PAGES and re.compile(x[2]) for x in ASKS))
     print(f"{sum(ok)}/{len(ok)}")
