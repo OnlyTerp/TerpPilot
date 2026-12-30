@@ -251,7 +251,7 @@ def decide(q, goal="", ext=""):
     names, text = [n for n, _ in q.buttons], " ".join(q.text.split())
     if tip(q):
         return None if WEIGHTY.search(text) or (i := pick(names, FINE)) is None else Answer(i)
-    if GREETING.fullmatch(q.title) and not text and not q.boxes and all(GREETS.fullmatch(n) for n in names):
+    if GREETING.fullmatch(q.title) and names and not text and not q.boxes and all(GREETS.fullmatch(n) for n in names):
         return Answer(SHUT)
     if q.fills or q.boxes or not q.whole or not names or WEIGHTY.search(q.title) or not all(AGAIN.fullmatch(t.strip(" .\u2026")) for t in q.ticks):
         return None
@@ -295,7 +295,7 @@ class Watch:
     """The windows that stood there when his request began, and which programs it worked in since."""
 
     def __init__(self, me, window):
-        self.me, self.known, self.pids, self.tops, self.sheets = me, set(standing()), set(), set(), set()
+        self.me, self.known, self.pids, self.tops, self.sheets, self.webs = me, set(standing()), set(), set(), set(), set()       # webs: those of the programs that are browsers
         self.wall, self.stepped, self.said, self.owed = time.time(), 0.0, [], ""       # stepped: when the last step ran that can bring one up; said: what was answered; owed: what he has to say first
         self.owes = False               # was the brain told already that a part is missing
         self.early, self.quiet = set(), set()           # early: dialogs that stood there before he asked; quiet: those of them that are looked at already
@@ -309,6 +309,8 @@ class Watch:
                 self.dialogs.add(h)
             self.tops.add(h)
             self.pids.add(pid_of(h))
+            if not self.mine(window) and not getattr(window, "term", None):
+                self.webs.add(pid_of(h))
             self.early |= {x for x in beside([h]) if x in self.known}
             if self.sheets is not None and self.mine(window) and self.stepped and (q := sheet(h)):
                 self.sheets.add((h, says(q)))
@@ -326,6 +328,8 @@ class Watch:
             return []
         roots, out = {root(h) for h in self.tops}, []
         for h in new:
+            if self.webs and native.kind(h) != "#32770" and pid_of(h) in self.webs:
+                continue
             if h in self.tops:
                 if h in self.dialogs and shaped(h):
                     out.append(h)
@@ -379,6 +383,8 @@ def press(me, q, i):
     if gaming.closed(q.hwnd) or handover.above(pid_of(q.hwnd)):
         return False
     inside = bool(me.asked_by and q.hwnd in me.asked_by.tops and q.hwnd not in me.asked_by.dialogs)
+    if inside and i == SHUT:
+        return False                    # that frame is the one of his document
     now = sheet(q.hwnd) if inside else read(q.hwnd, 0)
     if not now or says(now) != says(q) or [n for n, _ in now.buttons] != [n for n, _ in q.buttons]:
         return False
@@ -561,7 +567,7 @@ def stored(me, save):
 
     def store(app):
         store.begun = True
-        app.doc.store() if app.app == "LibreOffice" else (app.book if app.app == "Excel" else app.doc).Save()
+        app.store()                             # the one way that puts the old file by and looks at the new one
         return True
     store.begun = False
     return bool(part.ask(window, store, 30, True)) and not files_kept.judge([files_kept.Path(path)], path, save.since)

@@ -262,7 +262,8 @@ def tested(folder, repo, server, git, head):
         return True
     session = Fake(push=lambda **m: None, log=lambda *a, **k: None, hands=None, desktop=None, data=folder / "data", approve=approve, unanswered=False, recent=[], goals=0)
     h = host.Host(session)
-    h.say = lambda *a, **k: None
+    news = []
+    h.say = lambda text, *a, **k: news.append(text)
     build, changes = (extras.Extra(h, TOP / "addons" / name) for name in ("build", "git"))
     module = sys.modules[type(build.real).__module__]
     limit = module.LIMIT
@@ -302,7 +303,11 @@ def tested(folder, repo, server, git, head):
                 said = "push if the tests passed"
             cards.clear()
             local = head(repo)
+            news.clear()
             rig = Rig(Page(), [*steps, push, done], said, parts=dict(build=build, git=changes))
+            if label == "late failure":
+                check("the push gate alone announces a failure it waited for",
+                      not news and "failed" in rig.reply["say"].lower(), (news, rig.reply))
             if "commit" in label:
                 check(f"only commit after a green test in '{said}' ({label})",
                       (head(repo) != local) == green and sum(what.startswith("Commit ") for what, item in cards) == int(green), (cards, rig.reply))

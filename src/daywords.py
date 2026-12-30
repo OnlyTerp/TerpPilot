@@ -5,6 +5,7 @@ with their own parsers. A match is a proposal, never a permission or a result.
 """
 import re
 
+import codeapps
 import deskwork
 import jobs
 import quickchoices
@@ -151,7 +152,7 @@ BROWSING = (
 )
 GLOBAL = APPS + OTHER + quickchoices.GENERAL
 CONTEXT = {'browser': GLOBAL + BROWSING + quickchoices.WEB + (workwords.PULL,) + workwords.TABLE,
-           'code.exe': GLOBAL + workwords.EDITOR + (workwords.LOCAL,),
+           **dict.fromkeys(codeapps.MONACO, GLOBAL + workwords.EDITOR + (workwords.LOCAL,)),
            'studio': GLOBAL + workwords.STUDIO, 'godot': GLOBAL + workwords.GODOT,
            **dict.fromkeys(deskwork.OFFICE, GLOBAL + workwords.TABLE)}
 APP_NAMES = frozenset(part.key for part in APPS)

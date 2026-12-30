@@ -244,6 +244,7 @@ class Paper(Thing):
 
 class Part(Thing):
     def __init__(self, doc, a, b): self.doc, self.Start, self.End = doc, a, b
+    WordOpenXML = property(lambda s: repr(s.doc.t[s.Start:s.End]))
     Text = property(lambda s: "".join(x[0] for x in s.doc.t[s.Start:s.End]) or None, lambda s, v: s.put(v))
     def put(self, v):
         self.doc.keep(); was = self.doc.t[self.Start][1] if self.Start < self.End else False; style = self.mark()[2]          # both halves of a paragraph that is cut in two stay what it was

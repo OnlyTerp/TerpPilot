@@ -161,7 +161,7 @@ def commits(step, row):
     """Is this one of those that are not to be done a second time?"""
     do, name = step["do"], label(step, row)
     if do in ("doc", "cells"):                  # the others change what is there, and twice is the same as once
-        return bool(step.get("add" if do == "doc" else "insert"))
+        return bool(step.get("add") or step.get("row")) if do == "doc" else bool(step.get("insert"))
     if do in SENDS:
         return str(step.get("act") or "") not in READS
     if do == "key":
@@ -436,6 +436,8 @@ class Ledger:
         self.job = Job.of(old) if old and old.get("led") and (run or old.get("goal") == goal) else None
         self.job, self.first, self.joined = self.job or Job(goal), bool(run), (run or {}).get("joined")
         self.job.placed = not (run and self.job.where)
+        if getattr(self.pilot, "past", None):
+            self.pilot.past.connect(self.job.salt)
         if self.joined and self.over and self.over.resume is run and self.over.plan:
             self.plan = self.over.plan
             self.plan.inverse = ""
@@ -618,6 +620,10 @@ class Ledger:
 
     def told(self, calls=1):
         """For the next question. Before the first one it looks whether what it had filled in still stands there."""
+        wish = getattr(self.pilot, "wishes", None)
+        return self.told_job(calls) + (wish.told(self.pilot) if wish and self.job else "")          # his points, see lastlook.py
+
+    def told_job(self, calls):
         job, first = self.job, self.first
         if not job:
             return ""

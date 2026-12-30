@@ -79,6 +79,9 @@ class Report(str):
     """The same words for him, with the result of this particular run for a later step."""
 
     def finish(self, seconds):
+        # A dependent action (e.g. push) will give the failure and explain
+        # what it held back. After its deadline the run speaks for itself.
+        self.work.waited_until = time.monotonic() + seconds
         if self.work.over.wait(seconds):
             return self.work.verdict
         return self.verdict
@@ -126,7 +129,7 @@ class Addon:
     PROOF = dict.fromkeys(("wait", "status", "failed", "error"), "what the last run wrote was read") | dict(use="the choice is kept")
     PROMPT = """
     {"do":"build","act":"run","what":"test"}   runs the project's own tests in the background and tells how it went. "what" is test, build, lint or types
-    {"do":"build","act":"run","what":"test","for":"parser"}   only the tests of that name. "failed":true: only those that failed last time
+    {"do":"build","act":"run","what":"test","for":"parser"}   tests of that name. Use "folder" to identify the project, or "for" alone can name a whole project. "failed":true: only those that failed last time
     {"do":"build","act":"run","what":"test","script":"e2e"}   a named script of package.json, make or just. "with":"pytest" names a tool, "minutes":60 a longer limit
     {"do":"build","act":"status"}   did it pass, is it still running. "failed" names what failed, "error" with "n":1 reads that error, "wait" when they want to be told, "stop" ends it
     {"do":"build","act":"use","folder":"shop"}   which project, once; a name or a path. "folder" also fits run
@@ -217,6 +220,12 @@ class Addon:
             raise RuntimeError("I can run tests, a build, a lint check or a type check")
         self.free()
         halts = self.halts                      # looking at a project can take seconds, and "stop" counts from the first one
+        # "Tests for X" may name the project itself. Resolve the whole
+        # name before falling back to a filter in the current/last project.
+        if (kind == "test" and step.get("for") and not (step.get("folder") or step.get("failed") or step.get("script"))
+                and (named := self.among([step["for"]]))):
+            step = dict(step, folder=named)
+            del step["for"]
         root, failed, only = self.root(step, window), None, 0
         if step.get("failed") and kind == "test":
             was = self.done.get((os.path.normcase(root), "test"))
@@ -244,6 +253,7 @@ class Addon:
                 raise RuntimeError(f"{cmd.tool} could not be started: {getattr(e, 'strerror', '') or 'Windows refused'}")
             self.work, self.cmd, self.part = work, cmd, "the ones that failed" if failed is not None else " ".join(project.wanted(step["for"])) if step.get("for") and kind == "test" else ""
             self.by = {k: step[k] for k in ("script", "with") if step.get(k)}
+            work.waited_until = 0
             work.known.set()
         if self.halts != halts:                 # "stop" came while it started, when there was nothing yet to stop
             work.stop()
@@ -271,6 +281,8 @@ class Addon:
             self.work = None
         self.host.log("done", ran=cmd.kind, how=done.how, good=done.good, seconds=round(done.took))
         if done.how != "stopped" and not self.closed:
+            if work.verdict[1] == "failed" and time.monotonic() < work.waited_until:
+                return
             self.host.say(self.told_of(done))
 
     # ---- telling ----------------------------------------------------------

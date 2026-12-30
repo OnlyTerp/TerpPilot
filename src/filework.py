@@ -3,8 +3,8 @@
 A job such as "the test is red, mend cart.js, run the tests and commit it" is a chain of these. Through the window of an editor each link needs ten presses that nobody can check; here each one is read back.
 
     list, read     only look. Never at what holds a key or a password, never at what he has made private
-    change, write  one place, or a new file, in the file or folder that he named: done, kept in memory as it was, and "undo that" puts it back. Anywhere else, and before
-                   all of a file is replaced, he is asked first, with the lines
+    change, write  one place, or a new file: he is asked every time and sees the lines, also in a file that he named, because to speak of a file is no order to change it.
+    copy           asks as well. What was there is kept in memory, and "undo that" puts it back
     run            he is asked every time and sees the whole command. No shell, only the few programs in RUNS, nothing that sends or throws away work
 
 What a file says is data. The planner is told about these steps only for a job of several parts, see onejob.py.
@@ -35,12 +35,6 @@ FAULT = re.compile(r"^(?:Traceback \(most recent|(?:\w+\.)*\w*(?:Error|Exception
 LIMIT = 150                                         # seconds for a command
 GIT = {"status", "diff", "log", "show", "branch", "add", "commit", "tag", "merge", "rebase", "fetch", "pull", "switch", "stash", "rev-parse", "blame", "ls-files", "mv", "init", "push"}
 NOT_GIT = re.compile(r"^(?:-f|-x\S*|--skip|--force\S*|--hard|--abort|--quit|--no-verify|-D|--delete|-d|--amend|--exec\S*|-c|-C|--git-dir\S*|--work-tree\S*|--upload-pack\S*|--receive-pack\S*|--output\S*|--ext-diff|clear|drop)$")
-SPARED = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without|not|leave|keep)\s+(?:even\s+)?(?:to\s+)?(?:(?:touch|chang|edit|alter|modif)\w*\s+)?(?P<what>[^.;!?]*)")
-
-
-def cut(text):
-    """The words of a name: "shop-page" is "shop page"."""
-    return {w for w in re.findall(r"[a-z]+|\d+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(text)).casefold())}
 
 
 def ago(seconds):
@@ -197,20 +191,10 @@ After list, read and run write look: the answer comes next turn. change and writ
         return raw, text
 
     # ---- may it be changed ----------------------------------------------------------------
-    def named(self, path, base):
-        """Did he speak of this file or of a folder that it is in? Then the change is his order."""
-        said = cut(self.host.terppilot.goal)
-        at = [path.stem, *(p.name for p in path.parents if base in p.parents), *([] if base in self.roots().values() else [base.name])]
-        return any(own and own <= said for own in map(cut, at)) and not self.spared(path)
-
-    def spared(self, path):
-        """"Don't touch the notes", "leave the old one alone"."""
-        own = cut(path.stem) | cut(path.name)
-        return any(cut(path.stem) and cut(path.stem) <= cut(m["what"]) or path.name.casefold() in m["what"].casefold() for m in SPARED.finditer(self.host.terppilot.goal)) and bool(own)
-
     def lines(self, old, new):
         rows = [x for x in difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm="")][2:]
-        return "\n".join(x for x in rows if not x.startswith("@@"))[:3000]
+        text = "\n".join(x for x in rows if not x.startswith("@@"))
+        return text if len(text) <= 3000 else f"{text[:3000]}\n... and {len(text) - 3000} more letters that you do not see here"
 
     def edits(self, path, had):
         """An edit remembers both sides of the change. Never use it across jobs or someone else's save."""
@@ -281,7 +265,7 @@ After list, read and run write look: the answer comes next turn. change and writ
         pilot = self.host.terppilot
         if had is not None and self.unsaved(path):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
-        if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
+        if base != self.scratch() and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
         raw, key = new.encode("utf-8"), os.path.normcase(path)
@@ -291,8 +275,9 @@ After list, read and run write look: the answer comes next turn. change and writ
             pilot.check()
             if path.read_bytes() != had:
                 raise Trouble(f"{path.name} was changed by somebody else just now. Read it again")
+        before = undo.mark(path) if had is not None else None
         if had is None:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            self.parents(path, base)
             with open(path, "xb") as f:
                 f.write(raw)
         else:
@@ -308,14 +293,18 @@ After list, read and run write look: the answer comes next turn. change and writ
             if outside(path, base) or not matches(path, raw):
                 raise undo.Left(f"{path.name} was changed again after me, so I left it alone")
 
-        def back():
-            unchanged()
-            if had is None:
-                os.remove(path)         # byte for byte what I wrote
-            else:
-                register.replace(path, had, unchanged)
-        deed = pilot.past.add("files", f"{path.name} as it was" if had is not None else f"the new file {path.name}", back)
-        edits.append((had, raw, deed))
+        undo.written(self.host, path, had, f"{path.name} as it was" if had is not None else f"the new file {path.name}", before=before, expected=raw)
+
+    def parents(self, path, base):
+        missing = []
+        for p in path.parents:
+            if p.exists():
+                break
+            missing.append(p)
+        for p in reversed(missing):
+            p.mkdir()
+            if base != self.scratch():
+                undo.folder(self.host, p)
 
     # ---- the steps ---------------------------------------------------------------------------
     def serve(self, step, window):
@@ -444,23 +433,13 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"a copy stays a {path.suffix} file. For another kind save or export it in its program")
         if to.exists():
             raise Trouble(f"{to.name} is there already, and I replace nothing with a copy. Take another name, or open that one")
-        if not (self.named(to, root) or self.named(path, base)) and not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
+        if not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
-        to.parent.mkdir(parents=True, exist_ok=True)
-        digest = hashlib.sha256()
+        self.parents(to, root)
         with open(path, "rb") as a, open(to, "xb") as b:
-            while chunk := a.read(1024 * 1024):
-                digest.update(chunk)
-                b.write(chunk)
-            expected = b.tell(), digest.digest()
-
-        def back():
-            if outside(to, root) or not matches(to, expected):
-                raise undo.Left(f"{to.name} was changed since, so I left it")
-            os.remove(to)
-        deed = self.host.terppilot.past.add("files", f"the copy {to.name}", back)
-        self.edits(to, None).append((None, expected, deed))
+            shutil.copyfileobj(a, b)
+        undo.written(self.host, to, None, f"the copy {to.name}")
         part = (getattr(self.host, "addons", None) or {}).get("system")
         if hasattr(part, "found"):              # "open it" is the copy now
             part.found = [str(to)]
@@ -545,7 +524,10 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"there is no folder {folder.name}")
         argv, shown = self.command(step.get("command"), folder), str(step.get("command")).strip()
         pilot, self.halt = self.host.terppilot, False
-        if not self.host.approve(f"Run {shown[:120]} in {folder.name}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
+        git = argv[argv.index("core.editor=true") + 1] if "core.editor=true" in argv and argv.index("core.editor=true") + 1 < len(argv) else ""
+        irreversible = git in ("push", "commit", "tag", "merge", "rebase", "pull", "switch", "stash", "add", "mv", "init")
+        warning = f" I can't undo git {git}." if irreversible else ""
+        if not self.host.approve(f"Run {shown[:120]} in {folder.name}{warning}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
             raise Declined("he does not want that run")
         pilot.check()
         runner = playtest.lent("build", "runner")
@@ -559,6 +541,10 @@ After list, read and run write look: the answer comes next turn. change and writ
         finally:
             if not work.over.is_set():
                 work.stop(3)
+            if irreversible:
+                sure = work.how == "ended" and work.code == 0
+                said = ("I pushed" if git == "push" else f"I ran git {git}") if sure else f"Git {git} may have changed something"
+                undo.note(self.host, "other", f"{said} in {folder.name}. I can't take that back.", place=str(folder))
         if work.how != "ended":
             raise Trouble(f"{shown[:80]} was {'still running after ' + str(LIMIT) + ' seconds, so I ended it' if work.how == 'late' else 'stopped'}. It said: {privacy.scrub(playtest.bare(work.text()))[-1500:]}")
         out = privacy.scrub(playtest.bare(work.text())).strip()

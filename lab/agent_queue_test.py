@@ -439,6 +439,78 @@ class Queue(unittest.TestCase):
         self.assertIn('paused', self.say("what's left"))
         self.assertEqual(len(self.w.sent), 1)
 
+    def test_the_report_is_not_a_second_notification(self):
+        # The foreground check sees the wait before either background poll.
+        with patch.object(self.a, 'follow'):
+            self.say(THREE)
+        self.w.jobs['3'].asking = False
+        self.a.notice()  # The generic nudge watcher knew this job as working.
+        self.w.jobs['3'].asking = True
+        self.assertIn('should i push', self.say('who is waiting for me'))
+        with patch.object(self.a, 'front', return_value=False):
+            self.a.notice(time.time() + 180)
+        self.assertFalse(self.h.spoken, self.h.spoken)
+        self.assertIn('should i push', self.say('who is waiting for me'))
+        rows = self.a.board.rows(self.a.look())
+        job = next(r for r in rows if r['key'].endswith('/3'))
+        self.assertEqual(job['name'], self.w.jobs['3'].conv['title'])
+
+    def test_no_unsolicited_agent_claim_or_stale_question(self):
+        self.say(THREE)
+        self.assertTrue(until(lambda: any('Should I push' in line for line in self.h.spoken)))
+        self.w.finish('1')
+        self.w.finish('3')
+        self.assertTrue(until(lambda: len(self.a.open) == 1, 16))
+        self.assertEqual([s for s in self.h.spoken if 'Should I push' in s], self.h.spoken)
+        self.assertEqual(self.a.unheard(), '')
+        self.assertNotIn('shop', self.say('who is waiting for me'))
+        self.assertFalse(git(self.remote, 'for-each-ref'))
+
+    def test_answer_by_number_follows_only_the_approved_reply(self):
+        self.say(THREE)
+        first = self.w.jobs['1']
+        first.reply = 'Which timeout should I use?'
+        self.w.finish('1')
+        job = self.a.queue.lists[0]['jobs'][0]
+        self.assertTrue(until(lambda: job['state'] == 'question', 14))
+        self.assertIn('which timeout', self.say('What happened?'))
+        sent = []
+
+        def send(conv, text, **kw):
+            sent.append((conv['id'], text))
+            first.text = text
+            first.reply = 'Done. All tests pass.'
+            return receipt_for(text, id='answer-1', turn_id='again')
+
+        self.w.send = send
+        answer = 'Tell agent one to use thirty minutes'
+        self.assertIn('nothing was sent', self.say('Tell agent one to approve it'))
+        self.assertIn('nothing was sent', self.say('Tell agent three to use ten minutes'))
+        listing = self.w.list
+        other = self.root.parent / 'another' / 'shop'
+        with patch.object(self.w, 'list', lambda limit=20: listing() + [dict(listing()[0], id='other', extra=str(other))]):
+            with self.assertRaises(pc.Trouble):
+                self.say(answer)
+        self.assertFalse(sent)
+        self.h.yes = False
+        with self.assertRaises(pc.Trouble):
+            self.say(answer)
+        self.h.yes = True
+        approve = self.h.approve
+        self.h.approve = lambda *a, **kw: setattr(first, 'reply', 'Which server?') or True
+        with self.assertRaises(pc.Trouble):
+            self.say(answer)
+        self.assertFalse(sent)
+        self.h.approve = approve
+        first.reply = 'Which timeout should I use?'
+        self.say(answer)
+        self.assertEqual(sent, [('1', 'use thirty minutes')])
+        self.assertEqual(job['receipt'], 'answer-1')
+        self.assertTrue(until(lambda: job['state'] == 'done'))
+        self.assertNotIn('which timeout', self.say('What happened?'))
+        self.assertIn('nothing was sent', self.say(answer))
+        self.assertEqual(len(sent), 1)
+
     def test_question_during_other_worktree_scan(self):
         """Force job 1's Git read to span the first sight of job 3's question."""
         import queuegit

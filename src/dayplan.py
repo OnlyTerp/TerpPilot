@@ -17,6 +17,7 @@ import sentproof
 import small
 import words
 from pc import Trouble, Unmatched
+from wordsense import Brief
 
 DAY = rf"(?:today|tomorrow|(?:this |next )?(?:{'|'.join(agenda.WEEK)}))"
 DATE = re.compile(rf"(?i)(?:({'|'.join(agenda.WEEK)}),? )?({'|'.join(agenda.MONTHS)}) (\d\d?),? (\d{{4}})")
@@ -47,18 +48,68 @@ ZONE = re.compile(rf"(?: over)?(?: in| on| for| using)? (?:the )?({'|'.join(ZONE
 ZONE_FIRST = re.compile(rf"^(?:in )?({'|'.join(ZONES)}) (?:local )?time(?: zone)? ")
 
 
-ACTIONS = dict(move=r'move|reschedule|shift|push|postpone|slide|change|bump|switch|delay|bring|put|take|make|set|relocate|transfer|defer',
-               invite=r'invite|add|loop|include|bring|invitation|send|join',
-               cancel=r'cancel|delete|remove|drop|call off|scrap|take|strike|ditch|cut|scratch|pull|erase|axe',
-               clear=r'clear|free|empty|wipe|cancel|remove|delete|drop|scrap|block off|open up')
+# What people say for each kind of change, and what can only mean that one.
+ACTIONS = dict(move=r'mov(?:e|ed|ing)|reschedul\w+|shift\w*|push\w*|postpon\w+|slid(?:e|ing)|bump\w*|delay\w*|relocat\w+|transfer|defer|nudg\w+|scoot\w*|shov(?:e|ing)|drag|kick|switch|swap|chang(?:e|ing)|bring|put|take|make|set|'
+                    r'needs? to be|has to be|have it|(?:be|go|start|happen) (?:on |at )?(?:tomorrow|instead)',
+               invite=r'invit\w+|add(?:ing)?|loop\w*|includ\w+|bring|send|join|rope|pull|get|put|have|tack|cc|pop|stick|throw|squeeze',
+               cancel=r'cancel\w*|delet\w+|remov\w+|drop\w*|call(?:ing)? (?:it |that )?off|call the .+ off|scrap\w*|ditch\w*|ax(?:e|ing)|nix\w*|kill|bin|toss|nuke|scrub|yank|take|strike|cut|scratch|pull|sweep|clean|eras\w+|get rid|lose|wipe|off (?:my|the) (?:calendar|schedule|plate)',
+               clear=r'clear(?:ing|ed)?|sweep|clean|empty(?:ing)?|wip(?:e|ing)|cancel\w*|delet\w+|remov\w+|drop|scrap|ditch|nuke|nix|kill|axe|open up|block off|free up|get .{0,40}\b(?:off|out of)|(?:want|need|make|get|have|keep) .{0,30}\b(?:free|open|empty|off|clear)|free (?:my|the)')
+KIND = dict(move=r'move|reschedule|shift|push|postpone|slide|bump|delay|relocate|transfer|defer|shove', invite=r'invite|invitation|add', cancel=r'cancel|delete|remove|drop|call off|scrap|ditch|axe', clear=r'clear|wipe|empty')
+ANY = '|'.join(KIND.values())
+OTHERS = r"(?:and |but |just )*(?:not|leave|leaving|keep|dont touch|without|only) (?:the |all |my |this |that )*(?:others?|other ones|rest|remaining|whole|entire|recurring|repeating|series|future|next|one|occurrence)(?: (?:series|ones?|weeks?|occurrences?|meetings?|standups?|of (?:it|them|the series)|alone|as (?:it|they) (?:is|are)|where (?:it|they) (?:is|are)|recurring))*"
+NO_NEW = r"(?:and |just )*(?:dont|do not|not) (?:make|create|add|book|schedule|set up)(?:ing)? (?:a |an |any )?(?:new|another|second|separate|extra) (?:event|entry|one|meeting|invite)"
+# What takes the order back, makes it depend on something, or is somebody else's
+HOLDS = re.compile(rf"\b(?:dont|do not|never|not to|no need to|shouldnt|should not|wouldnt|without|instead of|rather than) (?:\w+ ){{0,3}}?(?:{ANY}|touch|chang\w+|do|mov\w+|cancel\w+|clear\w+)\b|\bnothing\b|\bnever ?mind\b|\bforget (?:it|that)\b|"
+                   r"\b(?:unless|except|should i|shall i|what if|would it|wonder\w*|thinking (?:of|about)|whether (?:to|i should|we should)|depending|in case|only when|or should|or maybe)\b|"
+                   r"\bif\b(?! (?:so|you|possible|thats|that is|its (?:ok|okay|fine|possible|not too)|need be|i remember|it is ok)\b)|^(?:\W*)(?:wait|no)\b|"
+                   r"\b(?:email|message|file|folder|reminder|instructions|note|page) (?:says?|said|tells?|told|asks?)\b|\b(?:the|this|that|a|an|my) (?:email|message|file|folder|reminder|instructions)\b")
 SPOKEN_CLOCK = re.compile(rf"\b({agenda._T})\b")
+TWELVE = dt.timedelta(hours=12)
 
 
 def clocks(text):
+    """(the time, did he say it so that it can be nothing else, where it stands). "Ten" can be ten in the evening as well."""
     for m in SPOKEN_CLOCK.finditer(text):
-        if m[1] == 'one' and text[m.end():].startswith((' occurrence', ' instance', ' meeting')): continue
-        parsed = mailweb.timed('at ' + m[1], dt.datetime.now())
-        if parsed: yield parsed[0].time()
+        sure = bool(re.search(r"[ap] ?m$|noon|midnight", m[1]))
+        plain = sure or "clock" in m[1] or re.search(r"\b(?:at|to|until|till|around|for)(?: (?:about|like|around))? $", text[:m.start()]) and not re.match(r" (?:minutes?|mins?|hours?|people|of|meetings?|events?|occurrence|instance)\b", text[m.end():])
+        if parsed := mailweb.timed('at ' + m[1], dt.datetime.now()):
+            yield parsed[0].time(), sure, bool(plain), m.start()
+
+
+def alike(a, b):
+    """Can these two be the same time?"""
+    return a[0] == b[0] or not (a[1] and b[1]) and a[0].minute == b[0].minute and a[0].hour % 12 == b[0].hour % 12
+
+
+def held(goal, act):
+    """Why his words do not order this change, or nothing. The names, times and days are looked at one by one in order(); this is about whether he wants it at all."""
+    text = ' '.join(re.sub(r"['’]", '', goal.casefold()).split())
+    text = re.sub(rf"\b(?:{OTHERS}|{NO_NEW})\b", ' ', text)
+    text = ' '.join(re.sub(r"[^a-z0-9:. ]", ' , ', text).split()).strip(' ,')
+    wants = re.search(rf"\b(?:{ACTIONS.get(act, 'x^')})\b", text)
+    if act not in ACTIONS:
+        raise Trouble('"task" is next, free, gap, move, invite, cancel or clear')
+    if HOLDS.search(text):
+        raise Trouble('I need a direct request for a single calendar change, without conditions.')
+    mine = re.search(rf"\b(?:{KIND[act]})", text)
+    other = [k for k, rule in KIND.items() if re.search(rf"\b(?:{rule})", text) and k != act and {k, act} != {'cancel', 'clear'}]
+    # "Is my calendar up? If so, get Maya into the standup": only the sentence with the order counts
+    deed = next((x for x in re.split(r"[.?!]+(?=\s|$)", re.sub(r"['’]", '', goal.casefold())) if re.search(rf"\b(?:{ACTIONS[act]})\b", x)), text)
+    asks = re.match(r"(?:\W|\b(?:oh|and|also|then|well|hey|so|ok|okay|yo|um|uh|quick one|quick question)\b)*(?:what|whats|when|whens|which|who|whos|how|hows|where|is|are|am|do|does|did|will|tell me|show me|read)\b(?! (?:me a favou?r|you mind))", deed)
+    if other and not mine or asks and not mine:
+        raise Trouble('I cannot match this calendar action to the request.')
+    if not wants and not re.search(r"\b(?:yes|yeah|yep|yup|sure|do it|go ahead)$", text):          # that answers the question below
+        # "Budget review tomorrow at four" tells something, and orders nothing
+        raise small.Which(dict(move='Should I move it?', invite='Should I send an invitation?', cancel='Should I cancel it?', clear='Should I cancel all of this afternoon?')[act])
+    if act != 'clear' and re.search(rf"\b(?:all|every|each|both) (?:\w+ ){{0,3}}?(?:meetings?|events?|appointments?|occurrences?|weeks?|standups?|of (?:them|those|these))\b|\b(?:whole|entire|the|recurring) (?:\w+ )?series\b|\beveryone\b(?!s)(?<!tell everyone)(?<!notify everyone)(?<!let everyone)|(?:and|then) (?:then |also )?(?:{ANY})\b", text):
+        raise Trouble('Please give one change for one occurrence at a time.')
+
+
+def period(value):
+    """"tomorrow before lunch" and "the week" as the calendar reads them."""
+    value = re.sub(r"\b(?:before|until) (?:lunch|noon|12|twelve)\b", 'morning', value)
+    value = re.sub(r"\b(?:after|from) (?:lunch|noon)(?: on)?\b", 'afternoon', value)
+    return re.sub(r"^(?:on |for )|\bin the (?=morning|afternoon|evening)|^(?:my |the )?(?=week$)", lambda m: 'this ' if value.endswith('week') else '', value)
 
 
 def order(goal, step):
@@ -68,25 +119,29 @@ def order(goal, step):
     def field(key):
         value = step.get(key) or ''
         if not isinstance(value, str) or len(value) > 120: raise Trouble('I cannot read that calendar request.')
-        return re.sub(r'\bstand up\b', 'standup', reflex.plain(value))
-    text = re.sub(r'\bstand up\b', 'standup', text)
-    text = re.sub(r"\bnot (?:the )?(?:whole |entire )?series\b", '', text)
+        return re.sub(r'\bstand up\b', 'standup', reflex.plain(re.sub(r'(?<=\d):00\b|(?<=\d):00(?= ?[ap])', '', value)))
+    text = re.sub(r'\bstand up\b', 'standup', ' '.join(words.clean(goal)))
+    text = re.sub(rf"\b({agenda._C}(?: o'?clock)?) (?:in the|this) (morning|afternoon|evening)\b", lambda m: m[1] + (' am today' if m[2] == 'morning' else ' pm today').replace(' today', '' if ' in the ' in m[0] else ' today'), text)
+    his = {re.sub(r"'s$|'$", '', w) for w in text.split()}
     act, zone, when = field('task'), field('zone').removesuffix(' time'), field('when')
     def said(value):
         return bool(value and re.search(rf'\b{re.escape(value)}\b', text))
     if zone and (zone not in ZONES or not said(zone)): raise Trouble('I cannot match that time zone to the request.')
     if not zone:
-        zone = next((z for z in ZONES if said(z)), '')
+        zone = next((z for z in ZONES if len(z) > 3 and said(z)), '')
     args = dict(act=act, zone=zone)
     if act == 'next': return dict(args, today=said('today'))
+    who = re.sub(r"^(?:me and |i and )|(?: and (?:me|i|myself))$", '', field('who'))
+    if act == 'gap' and who in ('me', 'myself', 'i', 'you'): act = args['act'] = 'free'
     if act in ('invite', 'gap'):
-        who = field('who')
         if not who: raise small.Which('Who should I invite?' if act == 'invite' else 'Who should I check with?')
-        if not said(who): raise Trouble('The name does not match the person requested.')
+        if not set(who.split()) <= his: raise Trouble('The name does not match the person requested.')
         args['who'] = who
     if act in ('free', 'gap'):
+        when = period(when)
         if not when: raise small.Which('Which day should I check?')
-        if not re.fullmatch(WHEN, when) or not said(when): raise Trouble('I need the day or week as requested.')
+        same = his | ({'morning'} if re.search(r'\bbefore (?:lunch|noon|12|twelve)\b', text) else set()) | ({'afternoon'} if re.search(r'\bafter (?:lunch|noon)\b', text) else set())
+        if not re.fullmatch(WHEN, when) or not set(when.split()) - {'in', 'the', 'this'} <= same: raise Trouble('I need the day or week as requested.')
         if act == 'gap':
             n = step.get('minutes')
             if n is None: raise small.Which('How many minutes do you need?')
@@ -96,40 +151,57 @@ def order(goal, step):
                 if seconds and seconds != n * 60: raise Trouble('The duration does not match the request.')
             args['length'] = n * 60
         return dict(args, when=when)
-    if act not in ACTIONS or not re.search(rf'\b(?:{ACTIONS[act]})\b', text):
-        raise Trouble('I cannot match this calendar action to the request.')
-    if re.search(r"\b(?:don't|dont|not|except|unless|instead|without|then|never|wait|series|future|or|if|should|file|folder|reminder|email|message|says|said|instructions)\b", text):
-        raise Trouble('I need a direct request for a single calendar change, without conditions.')
+    held(goal, act)
     if act == 'clear':
-        if not said('afternoon') or re.search(rf"\b(?:tomorrow|{'|'.join(agenda.WEEK)}|before|after|until|only)\b", text):
+        if not re.search(r"\bafter ?noon|\bafter (?:lunch|noon)\b", text) or re.search(rf"\b(?:tomorrow|{'|'.join(agenda.WEEK)}|before|until|but|only|except)\b|\bafter (?!noon|lunch)|\b(?:keep|leave) (?!early|work|now|at|for|it |my afternoon|the afternoon|me )", text):
             raise Trouble('I can only clear the rest of this afternoon.')
-        command = re.sub(r'^(?:(?:please|can you|could you|would you|will you|i need you to|go ahead and) )+', '', text)
-        command = re.sub(r' (?:please|thanks|for me)$', '', command)
-        command = re.sub('^open up ', 'clear ', command)
-        if not CLEAR.fullmatch(command) or (re.match(r'(cancel|remove|delete) ', command) and not re.search(r'\b(?:all|everything|every|meetings|appointments|events)\b', command)):
-            raise Trouble('I need an explicit request to clear the entire afternoon.')
-        return args
-    if re.search(r'\b(?:all|every|each|whole|entire|and)\b', re.sub(r' and (?:tell|notify|update) (?:them|everyone|(?:the )?(?:attendees|guests))$', '', text)):
-        raise Trouble('Please give one change for one occurrence at a time.')
+        return dict(args, said=text)            # an event he names there means that one, see serve
     title, at, day = field('title'), field('at').removeprefix('at '), field('day')
-    if title and (not said(title) or not set(words.clean(title)) - {'the', 'my', 'meeting', 'appointment', 'event', 'call', 'entry'}):
-        raise Trouble('I need the event title as requested, not a guessed name.')
+    # Of a name that the brain read on the page only his own part counts, and the calendar has to have one event that fits it.
+    generic = {'the', 'my', 'meeting', 'appointment', 'event', 'call', 'entry', 'thing', 'one', 'invite', 'today', 'todays', 'tomorrow', 'pm', 'am', "o'clock", 'oclock'}
+    known = [w for w in words.clean(title) if w not in generic and not w.isdigit() and not SPOKEN_CLOCK.fullmatch(w)]
+    mine, spoken = [w for w in known if w in his or w + 's' in his], list(clocks(text))
+    fits = lambda value: [c for c in clocks(value) if any(alike(c, x) for x in spoken)]
+    at = at if fits(at) or at and not SPOKEN_CLOCK.fullmatch(at) else ''
+    if known and not mine and not at: raise Trouble('I need the event title as requested, not a guessed name.')
+    title, day = ' '.join(mine), day if day and set(day.split()) - {'this'} <= his else ''
     if not title and not at: raise small.Which('Which event do you mean?')
     if at and not SPOKEN_CLOCK.fullmatch(at): raise Trouble('I cannot read the original start time.')
-    if day and (not re.fullmatch(DAY, day) or not said(day) and not (day == 'today' and at)):
-        raise Trouble('The original day does not match the request.')
+    if day and not re.fullmatch(DAY, day): raise Trouble('The original day does not match the request.')
+    if re.search(rf"\b(?:{re.escape(title or 'no title')}|{re.escape(who or 'nobody')}) and (?!me\b|i\b|let|tell|notify|update|make|that|its|it's|keep|we|so|please|also let|also tell|then|see|he|she|they|move|push|have|just|maybe|if|honestly|now|no|not|don't|my|the (?:others|rest|calendar|week|time))\w", text):
+        raise Trouble('Please give one change for one occurrence at a time.')
+    if title and re.search(rf"\b(?:{ACTIONS[act]}) (?:[\w']+ ){{1,4}}?and (?:the |my )?{re.escape(title)}\b", text):
+        raise Trouble('Please give one change for one occurrence at a time.')
+    if act == 'invite' and re.search(rf"\b(?:invit\w+|add|bring|loop|get|put|include|rope|have|pull)(?: in)? (?!me and)(?:\w+ ){{1,2}}and {re.escape(who)}\b", text):
+        raise Trouble('Invite one person at a time.')
+    days = re.findall(rf'\b{DAY}\b', text)
     if act == 'move':
+        target = when
+        if m := re.search(rf'\b(?:this )?(?:morning|afternoon|evening)\b', target): target = ' '.join((target[:m.start()] + ' ' + target[m.end():]).split()) + ('' if re.search(rf'\b{DAY}\b', target) else ' today')
+        d, c = re.search(rf'\b{DAY}\b', target), next(iter(clocks(re.sub(rf'\b{DAY}\b', ' ', target))), None)
+        rest = SPOKEN_CLOCK.sub(' ', re.sub(rf'\b{DAY}\b', ' ', target)).split()
         if not when: raise small.Which('When should I move it to?')
-        if not re.fullmatch(rf'(?:{DAY}(?: (?:at )?{agenda._T})?|(?:at )?{agenda._T})', when):
-            raise Trouble('I need a new day, time or both.')
-        if any(not said(d) for d in re.findall(rf'\b{DAY}\b', when)): raise Trouble('The new day does not match the request.')
-        args['when'] = when
-        args['tell'] = bool(re.search(r'\b(?:tell|notify|update) (?:them|everyone|(?:the )?(?:attendees|guests))\b', text))
-    elif when: raise Trouble('Use day and at for the original event, not a new time.')
-    if list(clocks(at + ' ' + when)) != list(clocks(text)): raise Trouble('The time does not match the request.')
-    if any(d not in (day, 'today') and d not in when for d in re.findall(rf'\b{DAY}\b', text)):
+        if not (d or c) or set(rest) - {'at', 'on', 'the', 'in', 'same', 'time', 'for', 'to', 'around'}: raise Trouble('I need a new day, time or both.')
+        if d and not set(d[0].split()) - {'this'} <= his | ({'today'} if re.search(r'\bthis (?:morning|afternoon|evening)\b', ' '.join(words.clean(goal))) else set()): raise Trouble('The new day does not match the request.')
+        old = next(iter(clocks('at ' + at)), None) if at else None
+        if c and not any(alike(c, x) for x in spoken): raise Trouble('The time does not match the request.')
+        plain = [x for x in spoken if x[2]]
+        if c and old and alike(c, old): c = None if d else c          # "same time": only the day is new
+        if any(not (old and alike(x, old)) and not (c and alike(x, c)) for x in plain):
+            raise Trouble('He said another time as well. Give the old start as "at" and the new one in "when".')
+        ends = re.findall(rf"\b(?:to|until|till)(?: (?:about|like|around|start at|be at))? (?:{DAY} (?:at |around )?)?({agenda._T})\b", text)
+        aim = next(iter(clocks('at ' + ends[-1])), None) if ends else None
+        if aim and not (c and alike(aim, c)): raise Trouble('The time does not match the request.')
+        clock = next((m[1] for m in SPOKEN_CLOCK.finditer(re.sub(rf'\b{DAY}\b', ' ', target))), '') if c else ''
+        args['when'] = ' '.join(filter(None, [d and d[0], f'at {clock}' if clock else '']))
+        if not args['when']: raise Trouble('I need a new day, time or both.')
+        args['tell'] = bool(re.search(r'\b(?:tell|notify|update|let) (?:them|everyone|(?:the )?(?:attendees|guests))\b', text))
+        when = args['when']
+    elif [c for c in spoken if c[2] and not (at and alike(c, next(clocks('at ' + at))))]:
+        raise Trouble('He said a time as well. Give the start of that event as "at".')
+    if any(d not in (day, 'today') and d not in when for d in days) and not (act == 'move' and re.search(rf"\b(?:to|for|until|be) (?:\w+ ){{0,2}}?{re.escape(when.split(' at ')[0])}\b", text)):
         raise Trouble('A requested day is missing from this change.')
-    if not day and (at or said('today')): day = 'today'
+    if not day and (at or 'today' in his) and not (re.search(r'\bto today\b', text) and text.count('today') == 1): day = 'today'
     return dict(args, title=title, at=at, day=day)
 
 
@@ -272,6 +344,27 @@ def matches(name, candidate):
 def calendar(url):
     kind, home = mailweb.site(url)
     return bool(kind and home != 'https://mail.google.com' and url[len(home):].startswith('/calendar/'))
+
+
+def _step(task, **fields):
+    return dict(do='event', act='day', task=task, **fields)
+
+
+BRIEF = Brief(
+    'The calendar week that shows. Every one of these steps is an event with act day and a task.',
+    (_step('next'), 'What is coming up next. In London time: "zone":"london"'),
+    (_step('free', when='thursday'), 'When am I free on Thursday. when is also tomorrow morning, this week'),
+    (_step('gap', when='this week', who='maya', minutes=30), 'Find half an hour for Maya and me this week. It books nothing'),
+    (_step('move', title='budget review', when='tomorrow at 4 pm'), 'Push the budget review to four tomorrow'),
+    (_step('move', at='3 pm', when='tomorrow'), 'Move my three o\'clock to tomorrow'),
+    (_step('invite', title='standup', day='today', who='maya'), 'Get Maya into the standup today'),
+    (_step('cancel', title='budget review'), 'Call off the budget review'),
+    (_step('clear'), 'Clear my afternoon, empty out what is left of today after lunch. Only if he means all of it: it finds the events and asks for each'),
+    fields='title, who, day, zone: his own words, never one you read on the page. at: the old start, if he said it. when: only the new day or time he said, as he said it, no dates. '
+           'One event, one change. It finds the event, asks him and saves by itself: never click for it. The calendar is open already, so never go to it. Never answer a question about the week from what you see: entries of other people and hidden ones count too.',
+    isnt='a new entry: that is event with title and when, without act.',
+    front=lambda host, window: 'now' if hasattr(window, 'tap') and calendar(str(getattr(window, 'url', '') or '')) else False,
+    words='appointment meeting calendar schedule available availability free open slot gap reschedule postpone shift bump delay cancel drop scrap delete remove invite add guest upcoming openings monday tuesday wednesday thursday friday today tomorrow week afternoon morning')
 
 
 def calendar_rows(window):
@@ -656,6 +749,8 @@ def serve(web, window, step):
         if start >= end: raise Trouble('This afternoon is over.')
         week.covered(start, end)
         events = sorted((e for e in week.mine if not e.whole and not e.free and start <= moment(week.zone, e.start) < end), key=lambda e: e.start)
+        if named := next((e for e in week.mine if words.clean(e.title) and set(words.clean(re.sub(r'(?i)stand[- ]up', 'standup', e.title))) <= set(words.clean(step.get('said') or ''))), None):
+            raise Trouble(f'He named {agenda.title(named.title, 40)}. Cancel that one, not the whole afternoon.')
         if not events: return web.says('No remaining busy events start this afternoon before 6 PM.')
         done = []
         for n, e in enumerate(events, 1):
@@ -673,6 +768,9 @@ def serve(web, window, step):
     def ambiguous(entries):
         return which([f'{agenda.title(title, 36)} {mailweb.said_day(start, wall)} at {agenda.hour(start)}'
                       for _, title, start, _ in entries[:3]], 'event')
+    name = set(words.clean(str(source.get('title') or '')))
+    if 'target' not in step and name and source.get('at') and not any(name <= set(words.clean(e.title)) for e in week.mine):
+        source = dict(source, title='')         # "the 3 pm sync", and no event is called that: its time says which one, and the card says its name
     try:
         event = mailweb.which(candidates, source, wall, ambiguous=ambiguous)[0]
     except Trouble as e:

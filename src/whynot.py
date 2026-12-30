@@ -131,7 +131,7 @@ def of_service(kind, who, model="", key="", home=False):
     """For what is asked over HTTP: with a key, or a model of his own."""
     Who = who[:1].upper() + who[1:]
     check = "the server address and chat model" if home else "the model and service"
-    unknown = f"{Who} does not take what I send it. Check {check} in Settings under Brain."
+    unknown = f"{Who} does not take what I send it. Check {check} in Settings under Planning."
     own = dict(
         out="Ollama is signed out on this PC, and this model runs in its cloud. Sign in to Ollama, then ask me again." if who == "Ollama" and not key else f"{Who} did not accept the key. " + (f"Put the right one into {key}, then start me again." if key else "Put its key into a Windows variable, then run install.cmd with -Brain local and -Key with the name of that variable."),
         denied=f"{Who} does not let me in. Look at its own settings, then ask me again.",
@@ -153,7 +153,7 @@ def of_service(kind, who, model="", key="", home=False):
         memory=f"There is not enough memory for {model or 'the model'}. Close other programs, or choose a smaller model.",
         loading=f"{Who} is still loading {model or 'the model'}. Ask me again in a minute.",
         template=f"{Who} cannot use the chat template of {model or 'the model'}. Choose another model in the settings.",
-        model=f"{Who} has no model called {model}. " + ("Check its name against the server's model list in Settings under Brain." if home else "Choose another one in the settings."),
+        model=f"{Who} has no model called {model}. " + ("Check its name against the server's model list in Settings under Planning." if home else "Choose another one in the settings."),
         rate=f"{Who} says that is too much right now. Wait a minute, then ask me again.",
         late=f"{model or Who} took too long to answer. " + ("Use a smaller model, or ask for less at once." if home else "Ask me once more."),
         cut=f"{Who} broke off in the middle. Ask me once more."), **own}.get({"limit": "credit", "extern": "out", "gone": "broken"}.get(kind, kind), unknown)

@@ -29,10 +29,15 @@ from urllib.parse import quote, unquote_plus, urlencode
 import page                                 # first: it decides how COM runs in this program
 import comtypes
 import agenda
+import door
 import effects
 import envelope
+import mandate
 import mailstore
 import mailapp
+import mailmore
+import mailattach
+import mailfiles
 import pilot
 import reflex
 import sentproof
@@ -63,7 +68,7 @@ MORE = re.compile(r"(?i)more actions|weitere aktionen")
 ENDED = re.compile(r"(?i)unsubscribed|abgemeldet|cancelado|désabonné|disiscri")
 ENDS = one_of(r"abmelden|cancelar suscripción|annulla iscrizione")       # beside a sender these end a list. Elsewhere "Abmelden" signs him out
 UNREAD = re.compile(r"(?i)^(?:unread|ungelesen|no leído|non lus?|non letto|ongelezen)\W+")
-SUBJECT = re.compile(r"(.+) - \S+@\S+ - ")  # how Gmail calls the tab of an open mail
+SUBJECT = re.compile(r"(.+) - (\S+@\S+) - ")  # subject and account in Gmail's tab title
 WAIT, MOST = 8, 25                          # seconds for a page; senders in one go
 EVENING = re.compile(r"(?i)\b(?:dinner|supper|drinks?|party|concert|movies?|cinema|theat(?:er|re)|evening(?! (?:gown|dress))|bedtime|good ?night|night(?: (?:out|shift|class|walk|market|train|bus|flight))|(?:date|game|quiz|trivia|poker|bowling|family|girls'?|boys'?|guys'?) night|table for|abendessen|cena|dîner)\b")
 MORNING = re.compile(r"(?i)\b(?:breakfast|morning|sunrise|frühstück|desayuno)\b")
@@ -461,9 +466,12 @@ def fresh(item, items, before):
     return (not ident or all(i != ident for i, _ in before)) and items.count(item) == before.count(item) + 1
 
 
+SENT_CLOCK = r"(?:(?:0?[1-9]|1[0-2]):[0-5]\d ?[AP]M|(?:[01]?\d|2[0-3]):[0-5]\d)"
+GMAIL_SENT = re.compile(rf"To: (.+?) , (.*?), ({SENT_CLOCK}),(?: (.*))?", re.I)
+
+
 def sent_mail(sent, label):
     """A whole outgoing row. Truncated snippets, names alone and subject substrings cannot prove delivery."""
-    clock = r"\d\d?:\d\d(?: ?[AP]M)?"
     if not label.startswith('To: '):
         return
     rest, addresses = label[4:], []
@@ -475,12 +483,42 @@ def sent_mail(sent, label):
         if not rest.startswith((', ', '; ')):
             break
         rest = rest[2:]
-    shape = rf" , (.*?), {clock},(?: (.*))?" if sent.endswith('#sent') else rf" (.*?) {clock}(?: (.*))?"
+    shape = rf" , (.*?), {SENT_CLOCK},(?: (.*))?" if sent.endswith('#sent') else rf" (.*?) {SENT_CLOCK}(?: (.*))?"
     if addresses and (m := re.fullmatch(shape, rest, re.I)):
         return (base(sent), sorted(addresses)), (m[2] or '').strip(), m[1].strip()
 
 
+NAMED = re.compile(r"[^\W\d_][\w.'’-]*(?: [^\W\d_][\w.'’-]*){1,3}")
+_NAME = r"(?!(?:I|[A-Z][a-z]+day|Today|Tomorrow)\b)[^\W\d_a-z][\w’'-]+(?: (?!I\b)[^\W\d_a-z][\w’'-]+)?"
+BOTH = re.compile(rf"\b(?i:reply|respond|answer|write back|get back)(?i: back)?(?i: to)? (?P<who>(?i:him|her|them)|{_NAME})(?P<more>(?:(?:,? and |,? & |, ){_NAME})+)")
+
+
+def both(said):
+    """Those he names when an answer is for several: "reply to him and Priya both" is (True, ["Priya"]), the first says whether the one who wrote is only called him or her. Or None."""
+    if not (m := BOTH.search(" ".join(str(said or "").split()))):
+        return None
+    one = m["who"].casefold() in ("him", "her", "them")
+    return one, [re.sub(r"['’]s$", "", x) for x in [m["who"]] * (not one) + re.split(r",? and |,? & |, ", m["more"]) if x]
+
+
 many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
+
+
+YES_NO = dict(accept=re.compile(r"(?i)^(?:yes|accept|annehmen|zusagen|ja|sí|aceptar|oui|accepter|sì|accetta)$"), maybe=re.compile(r"(?i)^(?:maybe|tentative|vielleicht|mit vorbehalt|tal vez|provisional|peut-être|provisoire|forse|provvisorio)$"), decline=re.compile(r"(?i)^(?:no|decline|absagen|ablehnen|nein|rechazar|non|refuser|rifiuta)$"))
+VERBS = dict(accept="Accept", maybe="Accept tentatively", decline="Decline")
+
+
+def rsvp(row, window):
+    """What to ask before this is pressed, if it answers an invitation on the page of Gmail or of Google's calendar: all three answers stand there. Whoever sent it is told, so it is no mere click."""
+    url, said = str(getattr(window, "url", "") or ""), lambda r: str(r.get("label") or "").strip()
+    act = next((k for k, rule in YES_NO.items() if rule.match(said(row))), None)
+    if not act or not (site(url)[0] == "google" and base(url) or Mailweb.is_calendar(url)):
+        return None
+    if not all(any(rule.match(said(r)) and r["role"] in ("Button", "SplitButton", "Hyperlink", "RadioButton", "MenuItem", "ListItem") for r in window.body) for rule in YES_NO.values()):
+        return None
+    who = next((f"{m[1].strip()} ({m[2]})" for r in reversed(window.body) if base(url) and r["role"] not in ("Edit", "ComboBox", "DataItem", "ListItem") and (m := ADDRESS.search(words.shown(said(r))))), "the organizer")
+    about = re.sub(r"(?i)^(?:updated )?invitation(?: with note)?: ", "", Mailweb.subject(window)) if base(url) else ""
+    return f'{VERBS[act]} the invitation to "{agenda.title(about, 60) or "this event"}" and tell {who}'
 
 
 class Mailweb:
@@ -502,10 +540,17 @@ class Mailweb:
              'minutes and where only if known. If it stands in a mail, open that mail first: how long and where is further down in it. It opens the calendar, asks him with the exact time, saves and reads back by itself: after it only {"do":"done"}. "in":"file" makes a calendar file instead.')
     ABOUT = re.compile(r"(?i)\b(?:calendar|kalender|calendario|calendrier|agenda|appointments?|termin|ics)\b")
 
+    @property
+    def BRIEF(self):
+        import dayplan
+        return dayplan.BRIEF
+
     def __init__(self, host):
         self.host, self.outcome, self.start = host, "", os.startfile
         self.app, self.ours = mailapp.Apps(self), None          # ours: the draft that was written here last, as (window, text)
         self.known = None                   # the last search, and what it found
+        self.more = mailmore.More(self)     # four things more, each with its switch
+        self.enclosed = None               # only an attachment list verified on the open draft
 
     terppilot = property(lambda self: self.host.terppilot)
 
@@ -517,12 +562,13 @@ class Mailweb:
         return self.STEPS.format(name="Gmail" if google else "Outlook on the web", rules=home + ("#settings/filters" if google else "options/mail/rules"))
 
     def fits(self, goal):
+        import dayplan                          # on such a page its own description has the step to move an entry
         goal = goal or ""
         window = getattr(self.terppilot, "window", None)
         here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(getattr(window, "url", "") or "") or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
         mine = hasattr(window, "tap") and base(getattr(window, "url", "") or "") or self.app.of(window) or self.app.running()
         here = here or mine and (ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # "put lunch with Maya on Friday", with his mail before him and no word of a calendar
-        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + self.app.hints(goal)
+        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) and not (hasattr(window, "tap") and dayplan.calendar(getattr(window, "url", "") or "")) else "") + self.app.hints(goal) + self.more.hint(goal) + mailfiles.hint(goal)
 
     def quick(self, text, window):
         if sentproof.QUESTION.fullmatch(text):
@@ -534,6 +580,8 @@ class Mailweb:
             import dayplan
             if dayplan.request(text) and dayplan.calendar(page.address(window.at["window_id"]) or ""):
                 return dict(do="event", act="day", more=True)
+        if step := self.more.quick(text, window):
+            return step
         if not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
             request = text.removesuffix(" in thunderbird")
             day = re.search(r" (?:on )?(today|yesterday|\d{4}-\d\d-\d\d)$", request)
@@ -623,7 +671,7 @@ class Mailweb:
                     return self.save_open(step, window)
                 if step.get("act") == "day":
                     import dayplan
-                    order = dayplan.order(self.terppilot.goal, step)
+                    order = dayplan.order(self.terppilot.request() if "task" in step else self.terppilot.goal, step)
                     if not order:
                         raise Trouble("I need the event and what you want to do with it.")
                     return dayplan.serve(self, window, sentproof.carry(step, order))
@@ -631,25 +679,62 @@ class Mailweb:
             if unsent(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
-                step = dict(step, send=False)
-            if step.get("act") == "find" and not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
-                return self.app.bird.find(step)       # a visible Thunderbird message need not be indexed yet
-            if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
-                return program.serve(step, window)
-            if window is None or not hasattr(window, "tap") or not base(window.read().url):
-                raise Trouble("there is no Gmail or Outlook mail page in front")
-            act = dict(find=self.find, reply=self.reply, delete=self.delete, unsubscribe=self.unsubscribe, redo=self.redo, write=self.write, forward=self.forward, send=self.send, archive=self.archive, files=self.attached).get(str(step.get("act")))
-            if not act:
-                raise Trouble("a mail step has act find, reply, redo, write, forward, send, archive, files, unsubscribe or delete")
-            return act(step, window)
+                marks, step = getattr(step, "__dict__", {}), type(step)(step, send=False)
+                marks and step.__dict__.update(marks)          # what mandate.py says about it
+            act = step.get("act")
+            files = act == "attach" or any(k in step for k in ("attach", "files", "attachments"))
+            if files and act in ("attach", "write", "reply", "forward", "copy", "send", "redo"):
+                if not mailfiles.sending(self.host.order):
+                    step = sentproof.carry(step, dict(step, send=False, act="attach" if act == "send" else act))
+                    act = step["act"]
+                if step.get("in") and step.get("name"):
+                    return self.connected(step, window)
+                if act not in ("attach", "send"):
+                    self.compose(sentproof.carry(step, dict(step, send=False)), window)
+                program = self.more.program(window)
+                if not program and (window is None or not hasattr(window, "tap") or not base(window.read().url)):
+                    raise Trouble("Open your mail draft first.")
+                delivery = mailattach.prepare(self, step, window, program)
+                if act == "send" or step.get("send") is True:
+                    return program.send(step, delivery) if program else self.send(step, window, delivery)
+                delivery.approve(False)
+                return self.says("Attached " + ", ".join(f.name for f in delivery.batch.files) + ". The draft was not sent.")
+            return self.compose(step, window)
         except comtypes.COMError:
             raise Trouble("the browser does not answer any more")
+
+    def compose(self, step, window):
+        if step.get("act") == "send" and sentproof.native_mail(window) and not (self.app.of(window) or self.new_outlook(window)):
+            raise Trouble("I cannot verify this mail window. Open the draft before sending.")
+        if step.get("act") == "find" and not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
+            return self.app.bird.find(step)       # a visible Thunderbird message need not be indexed yet
+        if (got := self.more.take(step, window)) is not None:
+            return got
+        if step.get("act") == "reply" and (names := both(getattr(self.terppilot, "goal", ""))):
+            return self.reply_both(step, window, *names)
+        if program := self.more.program(window):
+            return program.serve(step, window)
+        if window is None or not hasattr(window, "tap") or not base(window.read().url):
+            raise Trouble("there is no Gmail or Outlook mail page in front")
+        act = dict(find=self.find, reply=self.reply, delete=self.delete, unsubscribe=self.unsubscribe, redo=self.redo, write=self.write, forward=self.forward, send=self.send, archive=self.archive, files=self.attached).get(str(step.get("act")))
+        if not act:
+            raise Trouble("a mail step has act find, reply, redo, write, forward, send, attach, archive, files, unsubscribe or delete")
+        return act(step, window)
+
+    def connected(self, step, window):
+        servers = self.host.addons.get("servers")
+        if not servers or step.get("act") != "write":
+            raise Trouble("Use write with an already connected mail account, or open your mail program.")
+        args = dict(to=step.get("to"), subject=step.get("subject", ""), body=step.get("text"))
+        action = sentproof.carry(step, {"do": "tool", "in": step["in"], "name": step["name"], "args": args,
+                                       "attach": mailattach.specs(step), "send": step.get("send") is True})
+        return self.says(servers.serve(action, window))
 
     def ask(self, what, item="", lines=()):
         """Blocks until he answered. The clock does not count this against the request."""
         self.terppilot.check()
         since = time.perf_counter()
-        yes = self.host.approve(what, item, **(dict(many=lines) if lines else {}))
+        yes = self.host.approve(what, item, **(dict(many=lines, literal_lines=True) if lines else {}))
         self.terppilot.waited += time.perf_counter() - since
         self.terppilot.check()
         if not yes:
@@ -824,6 +909,25 @@ class Mailweb:
         undo.note(self.host, "text", f"the reply{to and ' to ' + to} is still there and not sent. Discard deletes it.")
         return self.says(f"Your reply{to and ' to ' + to} is written and not sent.")
 
+    def reply_both(self, step, window, one, names):
+        """An answer for several that he named: to all in the mail, if these are they. One of them missing, or somebody more in it, and nothing goes out without his word."""
+        program = self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running()
+        if not program and (window is None or not hasattr(window, "tap") or not base(window.read().url)):
+            raise Trouble("there is no Gmail or Outlook mail page in front")
+        answer = sentproof.carry(step, dict(step, all=True, send=False))
+        try:
+            program.reply(answer) if program else self.reply(answer, window)
+        except Trouble as e:
+            raise Trouble(f"{str(e).rstrip('.')}. He wants it to go to {undo.listed(names)}: if one of them is not in this mail, ask him whether to write a new one to all of them") from e
+        who = (program.draft() if program else self.draft(window.steady()))[0]
+        fits = lambda n: [p for p in who if mailstore.fits(n, mailstore.Person(*p))]
+        missing, more = [n for n in names if not fits(n)], [p for p in who if not any(p in fits(n) for n in names)]
+        if missing or len(more) > one:
+            raise Trouble("the draft is open and not sent: " + (f"{undo.listed(missing)} {'is' if len(missing) == 1 else 'are'} not in this mail" if missing else f"it goes to {mailstore.addressed(who)}, and he named only some of them") + ". Ask him who is to get it")
+        if step.get("send"):
+            return program.send(step) if program else self.send(step, window)
+        return self.says(f"Your reply to {mailstore.everybody(who)} is written and not sent.")
+
     # ---- a draft: written anew, sent, begun
     @staticmethod
     def sender_of(window):
@@ -844,17 +948,25 @@ class Mailweb:
             raise Trouble("no mail is being written here")
         rows = [r for r in window.body if r["web"]]
         at = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
-        above, about, who = rows[max(0, at - 40):at], "", []
+        above, about, who, head = rows[max(0, at - 40):at], "", [], []
         for r in reversed(above):               # up to the head of the draft: a button to answer, or the text of the mail over it, is not part of it any more
             text = words.shown(str(self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")
+            head.insert(0, (r, text))
             if r["role"] == "Edit" and not about and "@" not in text and not re.match(r"(?i)(?:to|cc|bcc|an)\b", r["label"] or "") and text:
                 about = text
             elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
                 who = found + who
+                who += [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
                 break
+        near = False                            # an answer to several can show some of them by their names alone, right behind the others: they get it, so they are named
+        for r, text in head:
+            if mailstore.PEOPLE.search(text):
+                near = True
+            elif near := near and not own(r) and r["role"] in ("Text", "Group", "ListItem") and bool(NAMED.fullmatch(text.strip(" ,;"))) and not re.match(r"(?i)(?:to|an|cc|bcc|subject)\b", text):
+                who.append((text.strip(" ,;"), ""))
         about = about or (lambda x: x and (x if re.match(r"(?i)(?:re|aw|sv|rif|res|odp) ?:", x) else f"Re: {x}"))(self.subject(window))
-        return list(dict.fromkeys((n or m, m) for n, m in who)), about, str(window.value_of(box) or "").strip()
+        return list(dict.fromkeys((n or self.more.book.get(m.casefold()) or m, m) for n, m in who)), about, str(getattr(window, "all_of", window.value_of)(box) or "").strip()
 
     @staticmethod
     def value(window, r):
@@ -878,7 +990,7 @@ class Mailweb:
         undo.note(self.host, "text", "the draft has its new text and is not sent. Ctrl+Z in it brings the old one back.")
         return self.says("The draft has the new text. It is not sent.")
 
-    def send(self, step, window):
+    def send(self, step, window, delivery=None):
         """One yes, for these people, this subject and this text. If anything of it is another a moment later, nothing is sent."""
         who, about, text = draft = self.draft(window.steady())
         if not who:
@@ -889,9 +1001,14 @@ class Mailweb:
         place = "gmail" if site(here)[0] == "google" else "outlook"
         sent = here + ("#sent" if place == "gmail" else "sentitems")
         target = here, sorted(m.casefold() for _, m in who)
-        ticket = sentproof.Ticket(self.host, step, place, target, " ".join(text.split()), about)
+        delivery = delivery or mailattach.existing(self, step, window)
+        body = " ".join(text.split())
+        ticket = sentproof.Ticket(self.host, step, place, target, body, about)
         with ticket.approval():
-            self.ask(f"Send your email to {mailstore.addressed(who)}" + ticket.warning, f'"{about or "no subject"}": {text}')
+            if delivery:
+                delivery.approve(True, ticket.warning)
+            else:
+                self.ask(f"Send your email to {mailstore.addressed(who)}" + ticket.warning, f'"{about or "no subject"}": {text}')
         before = self.among_sent(window, sent)
         now = window.steady()
         if base(now.url) != here or self.draft(now) != draft:
@@ -901,19 +1018,34 @@ class Mailweb:
             if own(r) and SEND.match(r["label"] or ""):
                 below = r
                 break
+        if not below and self.new_outlook(window):
+            choices = buttons(SEND, now)
+            if len(choices) == 1:
+                below = choices[0]
         if not below:
             raise Trouble("I do not see its Send button, so it was not sent")
+        if delivery:
+            delivery.before_send()
         with ticket.pressing():
             window.click(below)
             if self.wait(window, lambda w: base(w.url) == here and not self.editor(w), 10):
-                self.among_sent(window, sent, before, ticket)
-        self.ours = None
+                self.among_sent(window, sent, before, ticket, body)
+        self.ours = self.enclosed = None
         undo.note(self.host, "mail", f"the email to {mailstore.everybody(who)} is sent and cannot be taken back.")
         return self.says(f"Sent to {mailstore.everybody(who)}.")
 
-    def among_sent(self, window, sent, before=None, ticket=None):
+    def among_sent(self, window, sent, before=None, ticket=None, body=None):
         """Read Sent in the same browser profile without navigating away from a draft."""
-        side, mine, was, back = self.new_tab(window, sent, window.at["window_id"])
+        native = self.new_outlook(window)
+        if native:
+            # WebView2 has no browser tab strip. Never navigate a live editor away.
+            side = window
+            if side.steady().url != sent:
+                if ticket is None or base(side.url) != base(sent) or self.editor(side):
+                    raise Trouble("Open Sent Items in New Outlook before composing so I can verify the send.")
+                self.open_outlook_sent(side)
+        else:
+            side, mine, was, back = self.new_tab(window, sent, window.at["window_id"])
 
         def snapshot(w):
             if w.url != sent:
@@ -928,10 +1060,16 @@ class Mailweb:
                 return None
             ident, label = items[0]
             if parts := sent_mail(sent, label):
-                if ticket.digest(*parts) == ticket.content:
-                    return ident, None
-                if len(parts[1]) < 90 and not parts[1].endswith(('...', '…')):
+                target, preview, title = parts
+                if ticket.digest(target, body, title) != ticket.content:
                     return None
+                if body == preview:
+                    return ident, None
+                prefix = preview.removesuffix('…').removesuffix('...')
+                if not prefix or not body.startswith(prefix):
+                    return None
+            if sent.endswith('#sent') and not GMAIL_SENT.fullmatch(label):
+                return None
             if label.startswith('To: '):
                 return ident, rows[0]
 
@@ -948,18 +1086,34 @@ class Mailweb:
                     now = mails(side.steady())
                     if side.url != sent or not now or now[0]['label'] != short_row['label'] or service_id(now[0]['row']) != ident:
                         return
-                    side.click(now[0]['row'])
-                    detail = self.wait(side, lambda w: self.sent_detail(w, sent, ticket))
+                    hit = now[0]['row']
+                    if sent.endswith('#sent'):
+                        # Chrome sometimes exposes the first cell (the checkbox) as the row.
+                        # Open its recipient cell instead, never another row in the same thread.
+                        hit = next((r for r in side.body if r['role'] == 'DataItem' and
+                                    r['at'][1] == hit['at'][1] and r['label'].startswith(short_row['label'] + ' ')), hit)
+                    side.click(hit)
+                    detail = self.wait(side, lambda w: self.sent_detail(w, sent, ticket, short_row['label']))
                     if not detail:
                         return
                     ident = ident or detail
                 ticket.observed(ident)
         finally:
-            self.close_tab(side, mine, was, back)
+            if not native:
+                self.close_tab(side, mine, was, back)
 
     @staticmethod
-    def sent_detail(w, sent, ticket):
-        opened = re.fullmatch(re.escape(sent) + (r'/([\w=-]+)' if sent.endswith('#sent') else r'/id/([\w=-]+)'), w.url)
+    def sent_detail(w, sent, ticket, label):
+        if sent.endswith('#sent'):
+            # Gmail can route a Sent click through #inbox. The row must have come
+            # from Sent on this account, with a clock (not yesterday's date).
+            opened = re.fullmatch(re.escape(base(sent)) + r'#(?:sent|inbox)/([\w=-]+)', w.url)
+            if not opened:
+                return
+            if (preview := GMAIL_SENT.fullmatch(label)) and Mailweb.gmail_thread(w, sent, ticket, preview):
+                return sentproof.identifier(opened[1])
+            return
+        opened = re.fullmatch(re.escape(sent) + r'/id/([\w=-]+)', w.url)
         if not opened:
             return
         rows = w.body
@@ -974,6 +1128,37 @@ class Mailweb:
         target = base(sent), addresses
         if addresses and any(ticket.digest(target, ' '.join(text.split()), title) == ticket.content for title in heads):
             return sentproof.identifier(opened[1])
+
+    @staticmethod
+    def gmail_thread(w, sent, ticket, preview):
+        who, subject, clock, start = preview.groups()
+        title = SUBJECT.match(w.title)
+        if not title or title[1] != subject or not start:
+            return False
+        rows = w.body
+        reply = next((n for n, r in enumerate(rows) if r['role'] == 'Button' and REPLY.match(r['label'] or '')), None)
+        if reply is None:
+            return False
+        heads = [words.shown(r['label']) for r in rows[:reply] if r['role'] in ('Header', 'Text', 'Group')]
+        if subject not in heads:
+            return False
+        headers = heads[heads.index(subject) + 1:]
+        recipients = [s[3:] for s in headers if s.startswith('to ')]
+        if len(recipients) != 1 or clock not in headers or not any(f'<{title[2]}>' in s for s in headers if not s.startswith('to ')):
+            return False
+        recipient = recipients[0]
+        addresses = sorted(x.casefold() for x in envelope.MAIL.findall(recipient))
+        if not addresses or who not in (recipient, re.sub(r'\s*[<(][^<>();]+@[^<>();]+[>)]', '', recipient)):
+            return False
+        body = []
+        for r in rows[reply + 1:]:
+            if own(r) and REPLY.match(r['label'] or ''):
+                break
+            if r['role'] in ('Text', 'Hyperlink'):
+                body.append(r['label'])
+        text = ' '.join(' '.join(body).split())
+        prefix = start.removesuffix('…').removesuffix('...')
+        return bool(prefix) and text.startswith(prefix) and ticket.digest((base(sent), addresses), text, subject) == ticket.content
 
     def received(self, window, receipt, key, content):
         if not hasattr(window, "tap"):
@@ -1027,6 +1212,45 @@ class Mailweb:
                         yield words.shown(e.CurrentName)
                         todo += [walk.GetNextSiblingElement(e), walk.GetFirstChildElement(e)]
 
+    @staticmethod
+    def new_outlook(window):
+        return str(getattr(window, "app", "")).casefold() == "olk.exe" and site(getattr(window, "url", ""))[0] == "outlook"
+
+    def open_outlook_sent(self, window):
+        here = base(window.url)
+        folders = [r for r in window.steady().body if r.get("web") and r["role"] == "TreeItem" and
+                   re.fullmatch(r"(?i)(?:sent items|gesendete elemente|éléments envoyés|elementos enviados)", r["label"])]
+        if len(folders) != 1:
+            raise Trouble("I need one Sent Items folder in New Outlook to verify the send.")
+        window.click(folders[0])
+        if not self.wait(window, lambda w: w.url == here + "sentitems" and not self.editor(w), 4):
+            raise Trouble("I could not open Sent Items in that account.")
+
+    def outlook_write(self, window, who, subject, text, sending):
+        """New Outlook's WebView has the same draft controls, but no address bar or Ctrl+T."""
+        here = base(window.url)
+        if sending and window.url != here + "sentitems":
+            self.open_outlook_sent(window)
+        create = buttons(one_of("new mail|new message|neue e-mail|nuevo correo|nouveau message"), window.steady())
+        if len(create) != 1:
+            raise Trouble("I cannot identify New mail in this window.")
+        window.click(create[0])
+        if not self.wait(window, self.editor):
+            raise Trouble("The new draft did not open.")
+        for label, value in ((r"to|an|para|à", ", ".join(m for _, m in who)), (r"(?:add a )?subject|betreff|asunto|objet", subject)):
+            rows = [r for r in window.steady().body if r.get("web") and r["role"] in ("Edit", "ComboBox") and re.fullmatch(label, r["label"].strip(" :"), re.I)]
+            if len(rows) != 1 or window.value_of(rows[0]) or base(window.url) != here:
+                raise Trouble("I could not identify the empty address or subject line.")
+            window.set(rows[0], value)
+        box = self.editor(window.steady())
+        had = str(window.value_of(box) or "")
+        window.set(box, text + ("\n\n" + had if had.strip() else ""))
+        def complete(w):
+            addresses, title, body = self.draft(w)
+            return base(w.url) == here and sorted(a for _, a in addresses) == sorted(a for _, a in who) and title == subject and body.startswith(text)
+        if not self.wait(window, complete, 4):
+            raise Trouble("New Outlook does not show the right address, subject and text. I left the draft alone.")
+
     def write(self, step, window):
         """A new mail in the mail's own page for that, with everything filled in by its address."""
         text, about = str(step.get("text") or "").replace("\r", "").strip(), " ".join(words.shown(step.get("subject")).split())[:200]
@@ -1040,6 +1264,10 @@ class Mailweb:
         mine = base(window.url)
         who = [self.person(str(n), window) for n in names]
         to = ",".join(mail for _, mail in who)
+        if self.new_outlook(window) and mailattach.specs(step):
+            self.outlook_write(window, who, about, text, mailfiles.sending(self.host.order))
+            self.ours = window.at["window_id"], text
+            return self.says("The New Outlook draft is written and not sent.")
         if site(mine)[0] == "google":
             url = f"{mine}?" + urlencode(dict(view="cm", fs=1, tf=1, to=to, su=about, body=text), quote_via=quote)
         else:
@@ -1109,6 +1337,7 @@ class Mailweb:
         inside = [] if some else [r for r in now.body if r["role"] == "ListItem" and re.match(r"(?i).+\.\w{2,5}\b", r["label"] or "") and not any(m["row"]["id"] == r["id"] for m in mails(now))]       # Outlook: each has a menu of its own
         if not some and not inside:
             raise Trouble("nothing is attached to this mail that I can download")
+        folder = mandate.place(self.host, to, names or [m[0] for r in inside if (m := re.search(r"[^\\/:*?\"<>|]+\.\w{2,5}(?=\b)", r["label"]))] or ["files that I cannot name yet"])
         here = lambda: {f.name: f.stat().st_mtime_ns for f in home.iterdir() if f.is_file()}
         had, came = here(), []
         for n, r in enumerate(some or inside):
@@ -1216,6 +1445,8 @@ class Mailweb:
         button = next(iter(buttons(ARCHIVE, window)), None)
         if not button:
             raise Trouble("there is no Archive button here")
+        if isinstance(step, door.Given) and (len(labels) > 1 or mandate.doubtful(step, *labels)):
+            self.ask(f"Archive {many(len(labels))}", lines=[f"{n}. {short(x)}" for n, x in enumerate(labels, 1)])
         window.click(button)
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
             raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")
@@ -1411,7 +1642,7 @@ class Mailweb:
         import dayplan
         goal = reflex.plain(self.terppilot.goal)
         if not MOVES.match(re.sub("^" + _PLEASE, "", goal)) or re.search(r"\b(?:never|don't|not|except|unless|wait)\b", goal):
-            raise Trouble("I need a request to move that event.")
+            return dayplan.serve(self, window, sentproof.carry(step, dayplan.order(self.terppilot.request(), dict(step, task="move"))))          # in other words, so each field is held against them
         return dayplan.serve(self, window, sentproof.carry(step, {k: step[k] for k in ("act", "title", "at", "day", "when", "tell") if k in step}))
 
     def moving(self, title, start, end, new, until, others, tell, entries, now, occurrence="", zone="", whole=False, warning=""):

@@ -22,6 +22,7 @@ for f, args, back in ((u.OpenClipboard, [P], w.BOOL), (u.GetClipboardData, [w.UI
                       (k.GlobalFree, [P], P), (g.GetEnhMetaFileBits, [P, w.UINT, P], w.UINT), (g.SetEnhMetaFileBits, [w.UINT, P], P), (g.DeleteEnhMetaFile, [P], w.BOOL)):
     f.argtypes, f.restype = args, back
 
+HTML = u.RegisterClipboardFormatW("HTML Format")
 TEXT, DRAWING, FILES, PAGE = 13, 14, 15, u.RegisterClipboardFormatW("Chromium internal source URL")
 turn = u.GetClipboardSequenceNumber             # another number after every copy, and asking costs nothing
 QUIET = {"ExcludeClipboardContentFromMonitorProcessing": b"\1", "CanIncludeInClipboardHistory": bytes(4), "CanUploadToCloudClipboard": bytes(4)}
@@ -31,6 +32,13 @@ ANSWER = '{"type":"excalidraw'                  # what a board says when it is a
 SMALL = 4_000_000                               # up to here his things also go back between two steps, so his own Ctrl+V works while we draw
 ONE, live, free = threading.Lock(), [], threading.Event()      # one at a time. live: who has it now. free: nobody has
 free.set()
+
+
+def fragment(rich):
+    """A piece of a page the way Windows wants it: with the places where it begins and ends, counted in bytes."""
+    head, top, end = "Version:0.9\r\nStartHTML:{:010}\r\nEndHTML:{:010}\r\nStartFragment:{:010}\r\nEndFragment:{:010}\r\n", b"<html><body><!--StartFragment-->", b"<!--EndFragment--></body></html>"
+    body, n = rich.encode("utf-8"), len(head.format(0, 0, 0, 0))
+    return head.format(n, n + len(top) + len(body) + len(end), n + len(top), n + len(top) + len(body)).encode() + top + body + end + b"\0"
 
 
 def echo(text):
@@ -165,12 +173,13 @@ class Clip:
         his = self.kept if not self.owed and sum(len(data) for _, data in self.kept) < SMALL else []
         return his + [x for x in QUIET if x[0] not in {number for number, _ in his}]
 
-    def put(self, text):
+    def put(self, text, rich=None):
+        """rich: the same as a piece of a page, for an editor that takes one."""
         with self.open():                       # looked at and written in one go, so nothing of his gets lost in between
             if self.over:
                 raise Trouble("TerpPilot is closing")
             self.renew()
-            self.fill([(TEXT, (text + "\0").encode("utf-16-le", "surrogatepass"))] + QUIET)
+            self.fill([(TEXT, (text + "\0").encode("utf-16-le", "surrogatepass"))] + ([(HTML, fragment(rich))] if rich else []) + QUIET)
 
     def give(self, wait=.5):
         """His things back on it, unless he copied something since. False when another program has it open."""
