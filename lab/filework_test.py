@@ -52,7 +52,7 @@ class Files(unittest.TestCase):
 
     # ---- looking
     def test_a_folder_and_a_file(self):
-        self.assertIn("cart.js (", self.do("list", "Documents/shop-page"))
+        self.assertRegex(self.do("list", "Documents/shop-page"), r"cart\.js \(\d+ bytes, written \d+ seconds ago\)")
         self.assertIn("toFixed", self.do("read", "Documents/shop-page/cart.js"))
         self.system.found = [str(self.shop)]
         self.assertIn("toFixed", self.do("read", "shop-page/cart.js"))         # below what was found

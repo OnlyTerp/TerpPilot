@@ -38,6 +38,11 @@ def cut(text):
     return {w for w in re.findall(r"[a-z]+|\d+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(text)).casefold())}
 
 
+def ago(seconds):
+    """When a file was written, so that a save can be seen."""
+    return f"written {round(seconds)} seconds ago" if seconds < 120 else f"written {round(seconds / 60)} minutes ago" if seconds < 7200 else time.strftime("%Y-%m-%d", time.localtime(time.time() - seconds))
+
+
 def outside(path, root):
     try:
         return not path.resolve().is_relative_to(root.resolve())
@@ -51,7 +56,7 @@ class Filework:
     UNSEEN, real = True, None       # what came back has to be read before it says done; and no address may carry it away
 
     STEPS = '''Text files, folders and commands, with no window needed. path: from Desktop, Documents or Downloads on, or below a folder that was found.
-{"do":"file","act":"list","path":"Documents/shop"}  what is in a folder
+{"do":"file","act":"list","path":"Documents/shop"}  what is in a folder, with size and time: shows whether a program really saved or exported a file, of any kind
 {"do":"file","act":"read","path":"Documents/shop/cart.js"}
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
@@ -219,7 +224,7 @@ After list, read and run write look: the answer comes next turn. change and writ
                 if x.name == ".git" or x.is_symlink() or playtest.SECRET.search(str(x)) or privacy.names.hides("", x.name):
                     continue
                 name = x.relative_to(path).as_posix()
-                out.append(name + "/" if x.is_dir() else f"{name} ({x.stat().st_size} bytes)")
+                out.append(name + "/" if x.is_dir() else f"{name} ({x.stat().st_size} bytes, {ago(time.time() - x.stat().st_mtime)})")
                 if x.is_dir() and deep < 2 and x.name not in playtest.SKIP:
                     left.append((x, deep + 1))
         git = " It is a git repository." if (path / ".git").exists() else ""
