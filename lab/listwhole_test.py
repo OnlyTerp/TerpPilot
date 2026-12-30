@@ -100,8 +100,9 @@ def plain():
 
 
 def writer():
-    import office_test as T
-    exe = T.SOFFICE; p = subprocess.Popen([exe, f"-env:UserInstallation=file:///{Path(tempfile.mkdtemp()).as_posix()}/profile", "--nologo", "--norestore", "--writer"])
+    argv, sys.argv = sys.argv, sys.argv[:1]; import office_test as T; sys.argv = argv
+    if not (exe := T.SOFFICE): return print("SKIP  no LibreOffice here, so nothing was tried in Writer")
+    p = subprocess.Popen([exe, f"-env:UserInstallation=file:///{Path(tempfile.mkdtemp()).as_posix()}/profile", "--nologo", "--norestore", "--writer"])
     try:
         d = T.Desk(T.window("SALFRAME", "Writer", 90)); time.sleep(2); d.host.terppilot.goal = "sort this list alphabetically"; Real, worst, seen = office.Writer, [], {"old": 0, "new": 0}; real = Real.rewrite; left = [None]
         def rewrite(self, r, words):
