@@ -3071,11 +3071,19 @@ class TerpPilot:
 
     def act(self, step, window, *args, **more):
         """One step in a window. However it ends, nothing of it is on its way any more after that."""
-        outer = self.bars.leaving
+        outer, whole = self.bars.leaving, undo.Whole(self, step, window)
         try:
             return TerpPilot._act(self, step, window, *args, **more)
         except bars.Said as e:
+            whole.back()
             raise Barred(str(e)) from e
+        except Stop as e:
+            if why := whole.back():
+                raise type(e)(f"{str(e).rstrip('.')}. {why}") from e
+            raise
+        except BaseException:
+            whole.back()
+            raise
         finally:
             if self.bars.leaving is not outer:
                 self.bars.is_out(self.bars.leaving, outer, False, self.past.count)
@@ -7284,7 +7292,7 @@ class TerpPilot:
                     expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
                 if last == "doc" and self.served == len(self.steps):         # the text of a document is not in the window, and each of these steps has read back where its words stand
-                    wrote = [proof.flat(t) for s in self.steps if s["do"] == "doc" for t in (s.get("add"), s.get("to")) if isinstance(t, str)]
+                    wrote = [proof.flat(t) for s in self.steps if s["do"] == "doc" for t in (s.get("add"), s.get("to"), *(s.get("order") or ())) if isinstance(t, str)]
                     says = lambda x: proof.flat(x.get("shows") if isinstance(x, dict) and set(x) <= {"shows"} else x if isinstance(x, str) else "")
                     expect = [x for x in expect if not (says(x) and any(says(x) in t for t in wrote))]
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
