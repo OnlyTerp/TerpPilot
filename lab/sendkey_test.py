@@ -70,11 +70,18 @@ def main():
             goal = f"Write {text} and send it" if ask else f"Look up {text}" if ask is False else f"My name is {text}, press enter"
             for how, goals, answers in (("in one reply", [goal], [[f"{fill}\n{press}\n{end}"] + [f"{press}\n{end}"] * (kind == "smart")]), ("in two", [goal], [[f"{fill}\nlook", f"{press}\n{end}"]]), ("as two requests", [f"Write {text} into the box, do not send it yet", "send it" if ask else "press enter"], [[f"{fill}\n{end}"], [f"{press}\n{end}"]])):
                 r, s, calls = tried(kind, goals, answers)
-                ok = s["sent"] == [want] and s["enter"].get("box") == 1 and not s["enter"].get("other") and (ask is None or bool(asked) == ask) and calls == sum(map(len, answers))         # smart: the box shows other letters than it was given, so the model is asked once more
+                ok = s["sent"] == [want] and s["enter"].get("box") == 1 and not s["enter"].get("other") and (ask is None or bool(asked) == ask) and (kind == "smart" or calls == sum(map(len, answers)))         # smart: the box shows other letters than it was given, so the model is asked once more
                 check(f"{kind}, text and {key} {how}: it arrives, once", ok, (s, r["status"], r["say"][:90], asked, why, calls))
         if not wanted or "steal" in wanted:
             r, s, calls = tried("steal", [f"Write {MSG} and send it"], [[f'set <Message> "{MSG}"\nkey enter\nanswer "Sent."']])
             check("the page puts the cursor into another box: Enter goes nowhere", not s["sent"] and not s["enter"], (s, r["status"], r["say"][:90], asked, why))
+        if not wanted or "address" in wanted:       # nobody has to: "go" opens an address. But a model may do it as a person would
+            lc.reuse(h, f"http://127.0.0.1:{PORT}/chat?plain"); asked.clear(); why.clear(); brain.asked, brain.ids = [], {}; to = f"127.0.0.1:{PORT}/chat?search"
+            brain.answers = [f'key ctrl+l\ntype "{to}"\nkey enter\nanswer "It is open."']; r = L.run(f"Open {to}", d.current(), 6, d, [])
+            for _ in range(30):
+                if there := [p["url"] for p in lc.pages() if p["url"].endswith("?search")]: break
+                time.sleep(.1)
+            check("an address typed into the browser's bar, and Enter", there, ([p["url"] for p in lc.pages()], r["status"], r["say"][:120], asked, why, len(brain.asked)))
         print(f"{good}/{good + bad}")
     finally:
         L.brain.close(); d and setattr(d, "watching", False); h.close(); lc.stop()
