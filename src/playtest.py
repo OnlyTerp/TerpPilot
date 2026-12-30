@@ -773,6 +773,9 @@ class Playtest:
             return Place(some[0])
         if place := self.front(window):
             return place
+        mine = getattr(getattr(self.host, "addons", {}).get("engine"), "mine", None)
+        if mine and (folder := mine(window)):       # Godot's editor says it itself
+            return Place(folder)
         if self.recent():
             return Place(self.at.folder, url=self.at.url)
         raise Trouble("I do not know which project you mean. Bring its window or its editor to the front, or tell me the folder")
