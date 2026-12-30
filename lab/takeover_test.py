@@ -148,7 +148,8 @@ def addresses():
     """What an invitation did elsewhere: open his files, his settings or a script through an address."""
     class Reached(Exception): pass
     def opener(url): raise Reached(url)
-    me = Fake(windows=lambda: [], veiled=lambda current=None: None, opener=opener, here=lambda url, current, *_: opener(url), quit=lambda: False)
+    me = desktop.Desktop.__new__(desktop.Desktop)
+    me.windows, me.veiled, me.opener, me.quit = lambda: [], lambda current=None: None, opener, lambda: False
     hostile = ("file:///C:/Users/Public/passwords.txt", "FILE://evil.example/share", "chrome://settings/passwords", "edge://settings", "view-source:https://evil.example", "search-ms:query=pay&crumb=location://evil.example", "ms-word:ofe|u|https://evil.example/a", "ftp://evil.example/a",
                 "https://bank.example@evil.example/", "https://bank.example:x@evil.example/", "https://evil.example/ --load-extension=x", 'https://evil.example/" --no-sandbox', "https://", "javascript:alert(1)", "data:text/html,hi", "about:config", "ms-settings:privacy")
     for url in hostile:

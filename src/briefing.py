@@ -81,16 +81,16 @@ def impress(out, parts, title):
     with out.turn(title):
         for i, pair in enumerate(parts, 1):
             commands.executeDispatch(frame, ".uno:InsertPage", "", 0, [])
-            page = out.ctl.getCurrentPage()
-            if page.Number != i + 1:
+            slide = out.ctl.getCurrentPage()
+            if slide.Number != i + 1:
                 raise Trouble("Impress did not insert a new slide")
-            page.Layout = 20                 # blank
+            slide.Layout = 20                 # blank
+            width, height = slide.Width, slide.Height
             for j, text in enumerate(pair):
                 shape = out.doc.createInstance("com.sun.star.drawing.TextShape")
-                width, height = page.Width, page.Height
                 shape.setPosition(out.struct("awt.Point", X=width // 10, Y=height * (2 if not j else 4) // 10))
                 shape.setSize(out.struct("awt.Size", Width=width * 8 // 10, Height=height * (2 if not j else 5) // 10))
-                page.add(shape)
+                slide.add(shape)             # UNO XShapes, not a press on a window
                 shape.CharHeight = 30.0 if not j else 22.0
                 shape.CharColor = 0x194E77 if not j else 0x192D3D
                 shape.setString(text)

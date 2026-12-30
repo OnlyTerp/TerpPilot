@@ -16,7 +16,7 @@ from sentences import SAID, VIEWS
 
 LONG, HOME = "long" in sys.argv, parts.read(said=dict(brain=dict(use="local", address="http://127.0.0.1:9/v1", model="some-27b")))
 PARTS = {n: getattr(importlib.import_module(n), c) for n, c in host.ADDONS.items() if n not in ("across", "office", "hello", "memory")}
-H = host.Host.__new__(host.Host); H.__dict__.update(addons={n: x for n, x in PARTS.items() if n not in ("servers", "skills", "gdocs", "mailweb")}, s=None, servers=None, skills=None, gdocs=None, mailweb=None)       # no server is connected, and he has no skills of his own
+H = host.Host.__new__(host.Host); H.__dict__.update(addons={n: x for n, x in PARTS.items() if n not in ("servers", "skills", "gdocs", "mailweb", "teamchat")}, s=None, servers=None, skills=None, gdocs=None, mailweb=None, teamchat=None)       # no server is connected, and he has no skills of his own
 undo.routine = lambda h: None              # the parts are only named here, not running
 LANG = lambda x: m[1] if (m := re.match(r"\[(\w\w)\] ", x["text"])) else "en"
 SPOKEN = lambda x: re.sub(r"^\[\w\w\] ", "", x["text"])
@@ -216,7 +216,7 @@ def offline():
     check("when the brain has forgotten its beginning, his words bring it again", full in l.brain.asked[0], l.brain.asked[0][:300])
     l.brain = Script(); job(l, "never mind", more, stop + "\n" + done); check("a new brain is told as well", full in l.brain.asked[1])
     l.brain = Script(); r = job(l, "never mind", *['{"do":"more","of":"%s"}' % n for n in ("media", "sys", "habit", "agent", "work", "draw", "nonsense", "media", "sys")])
-    check("one that only reads comes to an end", r["status"] == "unverified" and len(l.brain.asked) <= 7 and not did, (r["status"], len(l.brain.asked)))
+    check("one that only reads comes to an end with a question", r["status"] == "ask" and r["say"].endswith("?") and l.open and len(l.brain.asked) <= 7 and not did, (r, len(l.brain.asked)))
     l.brain = Script(); failing[:] = ["there is no act shrink"]; r = job(l, "never mind", '{"do":"media","act":"shrink"}', stop + "\n" + done)
     check("a step that failed brings the full instructions", full in l.brain.asked[1] and "there is no act shrink" in l.brain.asked[1] and r["status"] == "done", l.brain.asked[1][:200])
     l.brain = Script(); r = job(l, "never mind", '{"do":"drag","from":1,"to":2}\n' + more, stop + "\n" + done)

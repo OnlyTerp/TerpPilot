@@ -8,7 +8,7 @@ import json, os, subprocess, sys, tempfile, threading, time, wave
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
-import app, callnotes, host, meetings, parts, pc
+import app, callnotes, host, meetings, parts
 import callnotes_test as base
 OUT = Path(os.environ.get("TERPPILOT_OUT") or tempfile.mkdtemp(prefix="callnotes-")); OUT.mkdir(parents=True, exist_ok=True); until = base.until
 STILL = []
@@ -28,6 +28,7 @@ def out(path, name, rate, only):
 a, da = out(sys.argv[1], "Speakers (VB-Audio Virtual Cable" if any(d["name"].startswith("Speakers (VB-Audio Virtual Cable") for d in sd.query_devices()) else "CABLE Input", 48000, False); b, db = out(sys.argv[2], "Hi-Fi Cable Input", 44100, True)
 a.start(); b.start(); print("on", flush=True); da.wait(); db.wait(); time.sleep(.5)
 '''
+BUTTONS = ["mute me, my dog is barking", "unmute, sorry, I was on mute", "raise my hand, I wanna say something about the date", "put my hand down", "turn my camera off, I'm eating", "camera back on please", "unmute me, not yet", "leave the call, we're done here"]          # what the page of the call has to have done after each is read from the page
 AROUND = ["what did they just say", "sorry what was that, I missed it", "who's talking right now", "are you still taking notes", "who promised what", "what do I have to do", "what did {b} say he'd do", "what did we decide", "any open questions", "recap the call", "put my tasks on my to-do list", "draft the follow-up email", "remind me of that before the next call", "what did they say about the parking garage", "stop taking notes", "recap the call", "what did we decide last time"]
 
 
@@ -46,7 +47,7 @@ def chrome(query):
 
 
 def session(yes):
-    import lists, meetings_test as mt
+    import meetings_test as mt
     app.brains.make = host.make = lambda *a, **k: mt.Script(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"] = "none"; parts.NOW["ears"].update(use="auto", device="cpu"); parts.NOW["addons"]["use"] = ["callnotes", "listen", "hearsay", "meetings", "lists", "privacy", "system"]
     data = Path(tempfile.mkdtemp(dir=OUT)) / "data"; data.mkdir(); (data / "settings.json").write_text("{}", "utf-8"); seen, asked = [], []; s = app.Session(lambda **k: seen.append(k), set(), data / "calls"); s.voice.say, s.voice.know, s.state = lambda *a, **k: None, lambda t: None, "live"; s.notes.add("My name is Sam"); s.seen, s.questions, s.data_ = seen, asked, data
     s.approve = s.host.approve = s.terppilot.approve = lambda what, *a, **k: (asked.append(what), yes[0])[1]; s.ears.up.wait(120)
@@ -64,6 +65,7 @@ def calls():
         time.sleep(long * .5); go("what did they just say"); time.sleep(max(0, long * .7 - (time.time() - began))); go("who promised what"); player.wait(long + 30); cpu = time.process_time() - cpu
         time.sleep(1); shown = c.take.shown if c.take else None
         for x in AROUND: go(x.replace("{b}", people[0]))
+        for x in BUTTONS: had = len(json.loads(tab.js("JSON.stringify(did)"))); go(x); time.sleep(.3); rows[-1]["page"] = json.loads(tab.js("JSON.stringify(did)"))[had:]
         kept = sorted((s.data_ / "addons-data/callnotes").glob("20*.json")); take = callnotes.Take.of(json.loads(kept[-1].read_text("utf-8"))); lines, names, got = take.look(); how = base.score(call, got["tasks"], got["decided"], names)
         (OUT / f"{key}.json").write_text(json.dumps(dict(score=how, shown=shown, names=names, rows=rows, lines=lines, tasks=got["tasks"], decided=got["decided"], todo=s.host.lists.items("to-do"), mail=opened[-1:], cpu=round(cpu / long, 2)), ensure_ascii=False, indent=1), "utf-8")
         print(key, json.dumps(how, ensure_ascii=False), "names", names, "cores", round(cpu / long, 2), "slowest answer", max((x["ms"], x["said"]) for x in rows), flush=True); s.close(); page.kill(); subprocess.run(["taskkill", "/F", "/IM", "chrome.exe"], capture_output=True); time.sleep(2)

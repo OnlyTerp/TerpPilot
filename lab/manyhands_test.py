@@ -175,6 +175,11 @@ class Hands(unittest.TestCase):
         self.assertIn('Beryl', self.cards[0])
         self.assertEqual([self.a.did, self.b.did, self.c.did], [['Trails'], [], ['Breakfast']])
 
+    def test_two_windows_and_the_third_stays_as_it_is(self):
+        self.goal = 'Check Trails in Aster and turn on Breakfast in Clove.'
+        self.run_job(steps=[dict(window=1, id=1, on=True), dict(window=3, id=1, on=True)])
+        self.assertEqual([self.a.did, self.b.did, self.c.did], [['Trails'], [], ['Breakfast']])
+
     def test_named_card_holds_one_only_and_silence_is_no(self):
         self.ask_for(self.b)
         ready = threading.Event()

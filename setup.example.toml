@@ -23,6 +23,8 @@
 # quick = true                  # opt in: your [helper], any kind, is asked as well when you ask something about the window in front, and the first good answer counts. It never acts
 # It gets your question, the text of that window and the last lines of the talk. The brain above still gets every request.
 
+# With nothing yet, short commands only:
+#   use = "none"
 # With a Claude key:
 #   use = "api"
 #   key = "ANTHROPIC_API_KEY"  # and maker = "anthropic", which is what it takes without an address

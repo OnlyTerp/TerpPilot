@@ -27,6 +27,7 @@ import psutil
 import enginewords as say
 import native
 import pc
+import privacy
 import undo
 from pc import Declined, Trouble
 
@@ -359,10 +360,10 @@ class Engine:
 {"do":"engine","act":"rename","of":"Enemy","to":"Boss"}  "act":"copy", "remove" (it asks him itself), "select"
 {"do":"engine","act":"script","name":"coin","to":"Door"}  attaches one; "new":true makes it
 {"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
-{"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map; without keys: which key it is.  "mouse":1, "pad":0
-{"do":"engine","act":"layers","of":"Player"}  what it collides with and why not ("why":"Enemy"); "hits":"enemies" lets it, with "off":true no longer
+{"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map: adds a key; "only":true takes the others off, "off":[{"key":"Space"}] this one; without keys: which key it is.  "mouse":1, "pad":0
+{"do":"engine","act":"layers","of":"Player"}  what it collides with and why not ("why":"Enemy"); "hits":"enemies" lets it, with "off":true no longer; "on":"layer 3" puts it there
 {"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"}  {"do":"engine","act":"save"}
-"on", "of" and "to" take a node's name, or "it" for the selected one. What a script should do is not a step: that is work for his coding agent."""
+"on", "of" and "to" take a node's name, or "it" for the selected one. What a script should do is not a step: that is work for his coding agent. Each step is read back in Godot itself: after the last one end with done and no expect."""
 
     def __init__(self, host):
         self.host, self.halt, self.kinds, self.last = host, False, {}, 0.0
@@ -373,7 +374,7 @@ class Engine:
         """The editor in front, or the one that the game in front was started by."""
         at = getattr(window, "at", None) or {}
         pid, name = at.get("pid"), str(getattr(window, "app", "") or "").casefold()
-        if not pid or not name.startswith(("godot", "unity.exe", "unrealeditor")):
+        if not pid or not name.startswith(("godot", "unity.exe", "unrealeditor")) or privacy.names.hides(app=name):
             return None
         if (p := project(pid)) and p[0] != "godot":
             return Editor(*p, pid)
@@ -417,6 +418,8 @@ class Engine:
             if some[0]["act"] == "error":       # what stopped it stands on the screen, and a new helper would not know it
                 return None
         look, new = e.ask("look") if e.ready() else None, set()
+        if re.fullmatch(r"(?:copy|turn(?: \w+)?) (?:it|this|that)(?: thing)?(?: off| on)?", say.clear(text)) or look and not look.get("playing") and re.fullmatch(r"stop (?:it|this|that)", say.clear(text)):
+            return None                         # said of the music, the light and the cat just as well
         self.it, self.first = [], look["chosen"] if look else None
         try:
             for s in some:
@@ -425,6 +428,10 @@ class Engine:
         finally:
             self.it, self.first = [], None
         return dict(do="engine", **some[0]) if len(some) == 1 else dict(do="engine", act="each", steps=some)
+
+    def whole(self, text, window):
+        """Is all of this one request about the engine, though it looks like several?"""
+        return bool(self.quick(text, window))
 
     def fits(self, e, s, look=None, new=()):
         """Is there really such a thing in this project? "Open my email" is not about a scene."""
@@ -441,10 +448,12 @@ class Engine:
                 return bool(hits) and (hits == [1] or hits[0][0] > 2.5) or act == "find" and bool(look and self.named(s["name"], look, loose=False))
             if look is None:
                 return act not in ("set", "size", "move", "get", "remove", "copy", "select", "rename", "add") or not re.search(r"\b(?:window|file|page|lights?|sound|volume|text)\b", str(s))
+            if act == "rename" and re.fullmatch(r"(?:the |this |that )?(?:folder|file|chat|tab|photo|picture)s?", str(s["of"])) or act == "set" and re.search(r"\b(?:minutes?|hours?|o'?clock|am|pm)\b", str(s.get("to", ""))):
+                return False                    # a node can be called so, and his folder and his kitchen timer are more likely
             if act in ("size", "move", "remove", "copy", "select", "rename"):
                 self.which(s["of"], look, many=True)
             elif act in ("set", "get"):
-                if s.get("on") or not re.search(r"\b(?:it|this|that)\b", s["of"]):
+                if s.get("on") or s.get("hint") or not re.search(r"\b(?:it|this|that)\b", s["of"]):
                     self.it = [n["path"] for n, _, _ in self.place(e, s, look)]
                 else:
                     self.it = [n["path"] for n in self.which(s["of"], look, many=True)]
@@ -457,15 +466,18 @@ class Engine:
                 self.it = [NEW]
             elif act == "layers":
                 self.which(s["of"], look)
-            elif act == "script" and not s.get("new"):
-                return bool(find(s["name"] + " script", files(e.folder)))
-            elif act == "key" and not s.get("keys") and s.get("name") and not s.get("new"):
+            elif act == "script":
+                self.which(s.get("to"), look)
+                return bool(s.get("new") or find(s["name"] + " script", files(e.folder)))
+            elif act == "key" and (s.get("off") or not s.get("keys")) and s.get("name") and not s.get("new"):
                 return bool(self.action(s["name"], look["actions"]))
+            elif act == "key" and s.get("keys") and s.get("name") and not s.get("new"):          # "set the alarm to seven"
+                return bool(self.action(s["name"], look["actions"]) or re.search(r"\b(?:bind|map|assign|keys?|button)\b", str(getattr(self.host, "asked", "") or "").casefold()))
             elif act == "run" and s.get("scene"):
                 return bool(find(s["scene"] + " scene", files(e.folder)))
             return True
         except Trouble as why:
-            return str(why).startswith("nothing is selected") and act not in ("set", "size", "select", "copy")          # he has to hear that
+            return str(why).startswith(("nothing is selected", "only ")) and act not in ("set", "size", "select", "copy")          # he has to hear that
 
     def around(self):
         window = getattr(self.host.terppilot, "window", None)
@@ -490,7 +502,7 @@ class Engine:
         return (s.get("came") or "Worked in the game engine").rstrip(".")
 
     def serve(self, step, window=None):
-        self.halt = False
+        self.halt, self.window = False, window
         e = self.near(window)
         if not e:
             raise Trouble("no game engine with a project is open here")
@@ -506,6 +518,8 @@ class Engine:
             try:
                 out.append(do(e, s))
             except Trouble as why:
+                if self.now and not out:        # Godot was started again just now, and what he had selected is not selected any more
+                    raise Trouble(f"my helper is in the project now, but {why}")
                 if out:
                     raise Trouble(" ".join(out) + f" Then: {why}")
                 raise
@@ -515,6 +529,7 @@ class Engine:
         step["came"] = " ".join(x for x in out if x)
         return step["came"]
 
+    window = None                               # the one in front when he asked
     now = None                                  # the editor after it was started again
 
     # ---- the helper -------------------------------------------------------------
@@ -527,8 +542,9 @@ class Engine:
         had = (e.folder / "addons/terppilot/plugin.gd").is_file() and PLUGIN in read(e.folder / "project.godot")
         if had and self.waited(lambda: e.ready(), 6):          # it is only starting
             return e
-        if not self.host.approve(f"Put my small helper into the project {name} and start Godot again? It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
+        if not self.host.approve(f"Put my small helper into the project {name} and start Godot again", "It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
             raise Declined("I left the project as it is")
+        was = [title for _, pid, title in native.titles() if pid == e.pid]
         for h, pid, title in native.titles():
             if pid == e.pid and TITLE.search(title):
                 native.u.PostMessageW(native.w.HWND(h), 0x10, 0, 0)      # as with the cross: Godot asks about what is not saved
@@ -546,6 +562,8 @@ class Engine:
         if not new:
             raise Trouble("Godot started, but my helper does not answer in it" if p.poll() is None else "Godot did not start again")
         self.now = new
+        if any(".tscn" in title for title in was):
+            self.waited(lambda: new.ask("look")["nodes"], 20)      # it opens his scenes again a moment later
         undo.note(self.host, "other", 'I put my helper into the project. Say "take your helper out of this project" to remove it.')
         return new
 
@@ -558,7 +576,7 @@ class Engine:
     def do_leave(self, e, s):
         if not (e.folder / "addons/terppilot").is_dir():
             raise Trouble("my helper is not in this project")
-        if not self.host.approve("Take my helper out of this project? It removes the folder addons/terppilot"):
+        if not self.host.approve("Take my helper out of this project", "It removes the folder addons/terppilot"):
             raise Declined("I left it there")
         if e.ready():
             e.ask("leave")
@@ -632,6 +650,8 @@ class Engine:
             by = {n["path"]: n for n in look["nodes"]}
             chosen = self.first if self.first is not None and re.match(r"(?:this|that|these|those)\b", text) else self.it or look["chosen"]
             if hits := [by[p] for p in chosen if p in by]:
+                if re.match(r"(?:both|these two)\b", text) and len(hits) != 2:
+                    raise Trouble(f"only {self.title(hits[0], look)} is selected" if len(hits) == 1 else f"{len(hits)} nodes are selected, not two")
                 if many or len(hits) == 1:
                     return hits if many else hits[0]
                 raise Trouble(f"{len(hits)} nodes are selected. Pick one, or say its name")
@@ -670,7 +690,7 @@ class Engine:
     @staticmethod
     def value(text, list_):
         """The value he names among those of a node, and which part of it: (value, part or None)."""
-        t = re.sub(r"^(?:its|his|her|their|the|my) ", "", text.strip())
+        t = flat(re.sub(r"^(?:its|his|her|their|the|my) ", "", text.strip()))
         t = re.sub(r" (?:value|property|setting|variable)$", "", t)
         by = {flat(p["name"]): p for p in list_}
         ways = [t, flat(CALLED.get(t, "")), "is " + t, t + " enabled", "max " + t if t == "health" else ""]
@@ -697,6 +717,10 @@ class Engine:
     def place(self, e, s, look):
         """The nodes and the value that a "set" is about: [(node, value, part)]."""
         of = re.sub(r"^(?:the |my )", "", s["of"].strip())
+        if s.get("to") is True and (m := MORE.get(of)) and m[1]:            # "make him faster"
+            s.pop("to")
+            s.update(of=m[0], times=m[1])
+            of = m[0]
         try:
             on = self.which(s["on"], look, many=True) if s.get("on") else self.which("it", look, many=True)
         except Trouble:
@@ -712,7 +736,7 @@ class Engine:
         if re.fullmatch(say.THIS, of):
             if not on:
                 raise Trouble("nothing is selected in the scene. Click the node first, or say its name")
-            prime = "color" if isinstance(s.get("to"), dict) else s.get("property") or next((PRIME[k] for k in [on[0]["kind"]] if k in PRIME), "")
+            prime = "color" if isinstance(s.get("to"), dict) else s.get("property") or s.get("hint") or next((PRIME[k] for k in [on[0]["kind"]] if k in PRIME), "")
             hits = [(n, *hit) for n in on if (hit := self.value(flat(prime), of_node(n)) if prime else None)]
             if not hits:
                 raise Trouble(f"{self.title(on[0], look)} has nothing like that to set")
@@ -751,10 +775,10 @@ class Engine:
         """What the value becomes, as the helper takes it."""
         now, kind = p["now"], p["type"]
         to = s.get("to")
-        if "times" in s or "plus" in s:
+        if "times" in s or "plus" in s or "by" in s:
             if not isinstance(now, (int, float, list)) or isinstance(now, bool):
                 raise Trouble(f"{flat(p['name'])} is no number")
-            more = lambda x: x * s["times"] if "times" in s else x + s["plus"] * (-1 if x < 0 and "jump" in p["name"] else 1)
+            more = lambda x: x * s["times"] if "times" in s else x + s["plus"] if "plus" in s else x + s["by"] * (-1 if x < 0 and "jump" in p["name"] else 1)          # by: his words. A jump goes up, which is a smaller y, and "raise it by fifty" makes it stronger
             to = ([more(x) if part is None or i == part else x for i, x in enumerate(now)] if isinstance(now, list) else more(now))
         elif part is not None:
             if not isinstance(to, (int, float)) or isinstance(to, bool):
@@ -807,10 +831,7 @@ class Engine:
     def do_set(self, e, s):
         e = self.helped(e)
         look = self.look(e)
-        s = dict(s)
-        if s.get("to") is True and (m := MORE.get(s["of"])) and m[1]:
-            s = dict(act="set", of=m[0], on=s.get("on"), times=m[1])
-        told = []
+        s, told = dict(s), []
         hits = self.place(e, s, look)
         self.it = [n["path"] for n, _, _ in hits]
         for n, p, part in hits:
@@ -965,7 +986,7 @@ class Engine:
         if any(n["path"] == "." for n in some):
             raise Trouble("that is the root of the scene, and I leave it")
         inside = sum(any(x["path"].startswith(n["path"] + "/") for n in some) for x in look["nodes"])
-        if not self.host.approve(f"Remove {listed(names)} from this scene" + (f", with the {inside} node{'s' * (inside != 1)} inside" if inside else "") + "?"):
+        if not self.host.approve(f"Remove {listed(names)} from this scene" + (f", with the {inside} node{'s' * (inside != 1)} inside" if inside else "")):
             raise Declined("I removed nothing")
         d = e.ask("remove", nodes=[n["path"] for n in some])
         self.keep(e, d, listed(d["gone"]))
@@ -983,6 +1004,12 @@ class Engine:
         self.it = made
         self.keep(e, d, f"the copy of {self.title(n, look)}")
         return f"Copied {self.title(n, look)}: {listed(p.rsplit('/', 1)[-1] for p in made)}. It lies exactly on top of the first one."
+
+    def do_selected(self, e, s):
+        look = self.look(e)
+        by = {n["path"]: n for n in look["nodes"]}
+        some = [by[p] for p in look["chosen"] if p in by]
+        return "Selected: " + listed([f"{self.title(n, look)}, a{'n' * (n['kind'][0] in 'AEIO')} {n['kind']}" for n in some]) + "." if some else "Nothing is selected in this scene."
 
     def do_select(self, e, s):
         e = self.helped(e)
@@ -1085,11 +1112,12 @@ class Engine:
     # ---- running, and what went wrong ---------------------------------------------
     def keyed(self, e, keys):
         """Without the helper: the keys Godot comes with."""
-        window = next((h for h, pid, title in native.titles() if pid == e.pid and TITLE.search(title)), None)
-        if window is None:
+        h = next((h for h, pid, title in native.titles() if pid == e.pid and TITLE.search(title)), None)
+        if h is None:
             raise Trouble("I do not see the window of Godot")
-        d = self.host.desktop
-        self.host.terppilot.act(dict(do="key", keys=keys), d.at(dict(window_id=window, pid=e.pid, app_name=os.path.basename(e.exe))))
+        front = self.window if (getattr(self.window, "at", None) or {}).get("window_id") == h else self.host.desktop.at(dict(window_id=h, pid=e.pid, app_name=os.path.basename(e.exe)))
+        front.read()                            # a key only goes to a window as it was seen last
+        self.host.terppilot.act(dict(do="key", keys=keys), front)
 
     @staticmethod
     def games(e):
@@ -1240,8 +1268,8 @@ class Engine:
         a = self.action(name, actions) or snake(name)
         if not a:
             raise Trouble("I need a name for the action")
-        events = [k for k in s.get("keys") or [] if isinstance(k, dict)]
-        d = e.ask("action", name=a, events=events, only=bool(s.get("only")))
+        events, off = ([k for k in s.get(x) or [] if isinstance(k, dict)] for x in ("keys", "off"))
+        d = e.ask("action", name=a, events=events, off=off, only=bool(s.get("only")))
         if not d["saved"]:
             raise Trouble("Godot could not write the project settings")
 
@@ -1310,6 +1338,8 @@ class Engine:
         look = self.look(e)
         if s.get("hits"):
             return self.collide(e, s, look)
+        if s.get("on"):
+            return self.put_on(e, s, look)
         n = self.body(s.get("of"), look)
         dim = "3d" if n["kind"].endswith("3D") else "2d"
         names, title, area = look["layers"][dim], self.title(n, look), n["kind"].startswith("Area")
@@ -1355,6 +1385,16 @@ class Engine:
         d = e.ask("set", node=n["path"], property="collision_mask", to=to)
         self.keep(e, d, f"the collision mask of {title}")
         return f"{title} {'no longer collides' if s.get('off') else 'collides'} with {which}{'' if s.get('off') else ' now'}. Its mask: {listed(self.layer_names(to, names)) if to else 'nothing'}."
+
+    def put_on(self, e, s, look):
+        n = self.body(s.get("of"), look)
+        names, title = look["layers"]["3d" if n["kind"].endswith("3D") else "2d"], self.title(n, look)
+        mask, _ = self.meant_layers(str(s["on"]), look, names)
+        if not mask:
+            raise Trouble(f"there is no layer {say.named(str(s['on']))}. There is {listed(names.values())}" if names else "say the number of the layer, from 1 to 32")
+        d = e.ask("set", node=n["path"], property="collision_layer", to=mask)
+        self.keep(e, d, f"the collision layer of {title}")
+        return f"{title} is on {listed(self.layer_names(mask, names))} now, and on no other."
 
     # ---- in and out ---------------------------------------------------------------------
     def source(self, s):

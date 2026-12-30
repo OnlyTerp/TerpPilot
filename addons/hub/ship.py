@@ -190,7 +190,7 @@ class Ship:
     # ---- issues that are done ---------------------------------------------------------------
     def close_it(self, step, window):
         at, repo, kind, n = self.aim(step, window)
-        x, kind = self.topic(repo, kind, n)
+        (x, kind), fact, _ = self.gh.together(lambda: self.topic(repo, kind, n), lambda: self.facts(repo), self.me)
         repo, what = x["repo"], "pull request" if kind == "pr" else "issue"
         if x["state"] != "OPEN":
             return f"{what.capitalize()} {n} is {str(x['state']).casefold()} already."
@@ -199,14 +199,14 @@ class Ship:
         if step.get("of") and not same or same == n:
             raise RuntimeError("say the number of the one that it is a duplicate of")
         how = ["--duplicate-of", str(same)] if same else ["--reason", "not planned"] if reason in ("not planned", "wontfix", "won't fix", "no") else ["--reason", "completed"]
-        seen = self.facts(repo)["visibility"]
-        head = f"Close {what} {n} in {repo}{self.me()}, {self.who(seen)}" + (f", as a duplicate of {same}" if same else ", as not planned" if "not planned" in how else ", as done" if kind == "issue" else ", without taking it in")
+        seen = fact["visibility"]
+        head = f"Close {what} {n} in {repo}{self.whose}, {self.who(seen)}" + (f", as a duplicate of {same}" if same else ", as not planned" if "not planned" in how else ", as done" if kind == "issue" else ", without taking it in")
         if text:
             head += ", with a comment" + ", not all your own words" * self.foreign(text, len(head) + len(text) + 20 < 200)
         if not (self.ask(head, text) if text else self.headed(head, x["title"])):
             return "It stays open."
-        now, _ = self.topic(repo, kind, n)
-        if (now["title"], now["state"], now["repo"]) != (x["title"], x["state"], x["repo"]) or self.facts(repo)["visibility"] != seen:
+        (now, _), fact = self.gh.together(lambda: self.topic(repo, kind, n), lambda: self.facts(repo))
+        if (now["title"], now["state"], now["repo"]) != (x["title"], x["state"], x["repo"]) or fact["visibility"] != seen:
             raise RuntimeError(f"{what} {n} changed while I asked, so I left it open")
         self.gh.run(kind, "close", str(n), "--repo", repo, *(how if kind == "issue" else []), *([f"--comment={text}"] if text else []), writes=True)
         self.keep(at, repo, kind, n)
@@ -329,17 +329,18 @@ class Ship:
                 raise RuntimeError(f"there are {len(drafts)} drafts: {', '.join(clean(x, 30) for x in drafts[:4])}. Say which version" if drafts else "there is no draft to publish. Say write the release notes first")
             tag = drafts[0]
         look = lambda: self.gh.json("release", "view", tag, "--repo", repo, "--json", "tagName,name,body,isDraft,targetCommitish")
-        x, fact = self.gh.together(look, lambda: self.facts(repo))
+        x, fact, _ = self.gh.together(look, lambda: self.facts(repo), self.me)
         if x["isDraft"] is not True:
             return f"{clean(tag, 40)} is out already."
         aim, branch = str(x.get("targetCommitish") or ""), place.branch((fact.get("defaultBranchRef") or {}).get("name"))
         behind = 0
         if re.fullmatch(r"[0-9a-f]{40}", aim) and branch and self.tip(repo, branch) != aim:
             behind = self.gh.json("api", "--method", "GET", f"repos/{repo}/compare/{aim}...{self.safe(branch)}?per_page=1", "--jq", "{n: .ahead_by}")["n"]
-        head = f"PUBLISH release {clean(tag, 40)} of {repo}{self.me()}, {self.who(fact['visibility'])}, with its notes" + (f", WITHOUT the {some(int(behind), 'newer commit')}" if behind else "")
+        head = f"PUBLISH release {clean(tag, 40)} of {repo}{self.whose}, {self.who(fact['visibility'])}, with its notes" + (f", WITHOUT the {some(int(behind), 'newer commit')}" if behind else "")
         if not self.ask(head, sent(x.get("body"), True) or "no notes", sent(x.get("body"), True)):
             return "It stays a draft."
-        if look() != x or self.facts(repo)["visibility"] != fact["visibility"]:
+        now, seen = self.gh.together(look, lambda: self.facts(repo))
+        if now != x or seen["visibility"] != fact["visibility"]:
             raise RuntimeError("the draft changed while I asked, so I did not publish it")
         self.gh.run("release", "edit", tag, "--repo", repo, "--draft=false", writes=True)
         there = self.back(look, lambda y: y["isDraft"] is False)

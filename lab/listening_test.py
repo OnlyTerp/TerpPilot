@@ -119,7 +119,6 @@ class Listening(unittest.TestCase):
         s.moved = s.his = started = time.time() - app.BRIEF - 5
         soak.seen.clear()
         with patch.object(app.silent, "on", False):
-            s.sound(b"\x01\x00" * 512)
             for step in range(1, 301):              # 30 s of digital silence, warned at 12 and 24
                 clock[0] = step / 10
                 s.sound(bytes(1024))

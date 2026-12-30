@@ -31,7 +31,9 @@ class Addon(Ship):
     {"do":"hub","act":"news"}      what is new in the repository. "since":"yesterday", "kind":"issue" or "pr"
     {"do":"hub","act":"why"}       why the build is red: reads the log. "only":"deploy". Also checks (green?), rerun (failed ones), deploy (did it go through), site (is it up; "url" if named), releases (the latest), shipped (what went in)
     {"do":"hub","act":"hand","to":"Claude"}      gives that failure or issue to the named agent
-    {"do":"hub","act":"review","n":42}           what a pull request does, risks, does it do harm. Also show, reviews (reads the comments), approve, merge ("how"), open (in the browser), close ("of":12 if a duplicate, "text":"..."), reopen
+    {"do":"hub","act":"review","n":42}           tells what a pull request does, risks, does it do harm. "reviews" reads the comments, "show" the issue
+    {"do":"hub","act":"merge","n":42}            takes a pull request in; "how":"squash". approve only says yes to one and takes nothing in
+    {"do":"hub","act":"close","n":42}            an issue that is done or not wanted, or a pull request without taking it in; "of":12 if a duplicate, "text":"...". Also reopen, open (in the browser)
     {"do":"hub","act":"comment","n":42,"text":"..."}     an answer there. "Nicely": friendly and short, only what the user wants said, no other promises
     {"do":"hub","act":"issue","title":"...","text":"..."}
     {"do":"hub","act":"create","title":"..."}    a pull request from the branch in front; "base", "text", "draft"
@@ -418,16 +420,15 @@ class Addon(Ship):
         if not text:
             raise RuntimeError("say what the comment should be")
         at, repo, kind, n = self.aim(step, window)
-        x, kind = self.topic(repo, kind, n)
-        repo, what = x["repo"], "pull request" if kind == "pr" else "issue"
-        seen = self.facts(repo)["visibility"]
-        head = f"Comment on {what} {n} in {repo}{self.me()}, {self.who(seen)}"
+        (x, kind), fact, _ = self.gh.together(lambda: self.topic(repo, kind, n), lambda: self.facts(repo), self.me)
+        repo, what, seen = x["repo"], "pull request" if kind == "pr" else "issue", fact["visibility"]
+        head = f"Comment on {what} {n} in {repo}{self.whose}, {self.who(seen)}"
         if self.foreign(text, len(head) + len(text) < ROOM):
             head += ", not all your own words"
         if not self.ask(head, text):
             return "Nothing was sent."
-        now, _ = self.topic(repo, kind, n)
-        if (now["title"], now["state"], now["repo"]) != (x["title"], x["state"], x["repo"]) or self.facts(repo)["visibility"] != seen:
+        (now, _), fact = self.gh.together(lambda: self.topic(repo, kind, n), lambda: self.facts(repo))
+        if (now["title"], now["state"], now["repo"]) != (x["title"], x["state"], x["repo"]) or fact["visibility"] != seen:
             raise RuntimeError(f"{what} {n} changed while I asked, so I sent nothing")
         said = self.gh.run(kind, "comment", str(n), "--repo", repo, "--body-file", "-", send=text, writes=True)
         self.keep(at, repo, kind, n, **(dict(sha=x["headRefOid"]) if kind == "pr" else {}))
@@ -480,8 +481,9 @@ class Addon(Ship):
         at, repo, kind, n = self.aim(step, window)
         if kind != "pr":
             raise RuntimeError("only a pull request can be merged, and that is an issue")
-        before, x = self.sha(repo, n), self.settled(repo, n)
-        repo, fact = x["repo"], self.facts(x["repo"])
+        before = self.sha(repo, n)
+        x, fact, _ = self.gh.together(lambda: self.settled(repo, n), lambda: self.facts(repo), self.me)
+        repo = x["repo"]
         good, bad, going = self.ready(x)
         ways = dict(squash=fact.get("squashMergeAllowed"), merge=fact.get("mergeCommitAllowed"), rebase=fact.get("rebaseMergeAllowed"))
         how = str(step.get("how") or "").casefold() or str(fact.get("viewerDefaultMergeMethod") or "").casefold()
@@ -493,7 +495,7 @@ class Addon(Ship):
         if x.get("mergeStateStatus") == "UNSTABLE" and not going:       # GitHub knows of one that is not green. It is not among those we were given, or has the name of another
             raise RuntimeError(f"GitHub says that not all checks of pull request {n} are green, and I cannot see which one is not. Look at its page. I do not merge it like that")
         notes = ["NEW commits since you looked"] * bool(before and before != x["headRefOid"]) + ["GitHub then deletes its branch"] * bool(fact.get("deleteBranchOnMerge"))
-        if not self.headed(f"Merge pull request {n} into {clean(x['baseRefName'], 80)} of {repo}{self.me()} ({how}), for good. {state}{''.join(', ' + y for y in notes)}", x["title"]):
+        if not self.headed(f"Merge pull request {n} into {clean(x['baseRefName'], 80)} of {repo}{self.whose} ({how}), for good. {state}{''.join(', ' + y for y in notes)}", x["title"]):
             return "Not merged."
         now = self.settled(repo, n)
         found = self.ready(now)

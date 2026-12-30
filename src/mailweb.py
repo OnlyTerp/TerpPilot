@@ -19,6 +19,7 @@ What a mail says is other people's text. No password, no key and no setting of h
 import datetime as dt
 import os
 import re
+import shutil
 import time
 import uuid
 from urllib.parse import quote, unquote_plus, urlencode
@@ -80,6 +81,7 @@ SENDS = re.compile(rf"(?:(?:ok|okay|yes|yeah|yep|now|good|great|perfect|nice|and
 TO_ARCHIVE = re.compile(rf"(?:(?:ok|okay|please|now|just) )*archive (?:(?:all )?(?:of )?(?P<all>these|those|them)(?: (?:{LETTER}s?|ones|all))?|(?P<one>(?:this|that|it)(?: {LETTER})?))(?: (?:please|now|too))*")
 QUITS = re.compile(rf"(?:(?:ok|okay|please|now|just) )*unsubscribe (?:me )?(?:from )?(?:this|that|it|these|them)(?: (?:{LETTER}s?|newsletter|list|sender|guys?|people))?(?: (?:please|now))*")
 KEEPS = re.compile(r"(?:(?:ok|okay|please|now|just) )*(?:save|put|store|file|move|download) (?:me )?(?:(?:the|this|that|these|those|all|both|all the|all of the) )?(?:attachments?|attached files?|files? (?:in|from) (?:this|that|the) (?:e ?mail|mail|message))(?: (?:in|into|to|under|on))(?: (?:my|the|our))? (?P<to>.+?)(?: folder)?(?: (?:please|now))*")
+UNREADS = re.compile(rf"(?:(?:ok|okay|please|now|just) )*(?:mark|make|set|keep) (?:this|that|it)(?: {LETTER})?(?: (?:back )?(?:as|to))? unread(?: (?:again|please|now))*")
 THING = r"(?:invoice|bill|contract|offer|quote|receipt|attachment|report|proposal|order|slides|photos|pictures|minutes|notes|agenda|statement|estimate|letter|application|cv|resume)s?"
 ALSO = re.compile(rf"(?:find|open|show me|get me|pull up|bring up|where is|where's|search for|look for)(?: me)? (?:(?:the|that|an?|my) )?(?:(?P<new>last|latest|newest|most recent) )?(?:(?P<words>{THING})|one|thing) (?:from|by) (?P<who>[\w' .-]+?)(?: (?:please|again))?")
 VAGUE = re.compile(r"^with\b|\b(?:it|this|that|these|those|him|her|them|me|new|unread|next|other|another|first|second|third|all|every|and|or|draft|sent|today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|week|month)\b")
@@ -386,7 +388,9 @@ own = lambda row: row["role"] in ("Button", "Hyperlink", "SplitButton", "MenuIte
 ends = lambda row: own(row) and len(row["label"]) < 40 and (effects.ends(row["label"]) == "unsubscribe" or bool(ENDS.match(row["label"])))
 buttons = lambda rule, window: [r for r in window.body if own(r) and rule.match(r["label"] or "")]
 ADDRESS = re.compile(r"([^<>()@:;,]{2,60}?) ?[(<]([^\s<>()@]+@[^\s<>()@]+\.[^\s<>()@]+)[)>]")
+ENTERS = re.compile(r"(?i)\b(?:put|add|schedule|book|create|plan|set up|make|enter|block|note|pencil|invite|trag\w*|plane?)\b")
 MOVES = re.compile(r"(?i)\b(?:move|reschedule|shift|push|postpone|bring forward|verschieb\w*|verleg\w*)\b")
+UNSENT = re.compile(r"(?i)\b(?:don['\u2019 ]?t|do not|never|not) send (?:it|this|that|them|anything|(?:the |my )?(?:e-?mail|mail|draft|reply|answer|message))\b")
 many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
 
 
@@ -424,7 +428,9 @@ class Mailweb:
 
     def fits(self, goal):
         goal = goal or ""
-        return (self.EVENT if self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + self.app.hints(goal)
+        window = getattr(self.terppilot, "window", None)
+        here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(getattr(window, "url", "") or "") or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
+        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + self.app.hints(goal)
 
     def quick(self, text, window):
         if e := heard(text, dt.datetime.now()):
@@ -432,6 +438,8 @@ class Mailweb:
             return dict(at, do="event", title=self.as_said(e["title"]), more=True, **({"in": e["which"]} if e["which"] else {}))
         step = self.sure(text)
         if step and window is not None and (self.app.of(window) or hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")):
+            if step["act"] == "unread" and not self.app.of(window):
+                return None                     # a web page has no step for that
             return dict(step, do="mail", sure=True)      # sure: when nothing is found, the brain looks
         return None
 
@@ -443,6 +451,8 @@ class Mailweb:
             return dict(act="send")
         if m := TO_ARCHIVE.fullmatch(text):
             return dict(act="archive", **(dict(many=True) if m["all"] else {}))
+        if UNREADS.fullmatch(text):
+            return dict(act="unread")
         if QUITS.fullmatch(text):
             return dict(act="unsubscribe")
         if (m := KEEPS.fullmatch(text)) and len(m["to"].split()) < 5 and not reflex.JOINED.search(text):
@@ -466,6 +476,10 @@ class Mailweb:
         try:
             if step["do"] == "event":
                 return self.move(step, window) if step.get("act") == "move" else self.event(step, window)
+            if UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
+                if step.get("act") == "send":
+                    raise Trouble("he said not to send it, so it is still a draft")
+                step = dict(step, send=False)
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):
@@ -494,7 +508,7 @@ class Mailweb:
             self.terppilot.check()
             try:
                 got = test(window.steady())
-            except (Stop, Trouble):         # it is being drawn anew
+            except (Stop, Trouble, comtypes.COMError):         # it is being drawn anew
                 got = None
             if got or time.perf_counter() > end:
                 return got
@@ -563,6 +577,9 @@ class Mailweb:
         if len(got) < 2 or step.get("newest"):
             return got[0] if got else None
         want = set(words.clean(" ".join(self.of(step))))
+        head = lambda m: re.split(rf"(?i), (?:\d\d?:\d\d|\d+[./]\d|(?:{MONTH}|{'|'.join(x[:3] for x in when.MONTHS)})\.? \d)", clean(m["label"]))[0]       # who and about what, without the first words of its text
+        if len(first := [m for m in got if want <= set(words.clean(head(m)))]) == 1:
+            return first[0]
         fits = [m for m in got if want <= set(words.clean(m["label"]))]
         return fits[0] if len(fits) == 1 else None
 
@@ -584,16 +601,10 @@ class Mailweb:
             raise Trouble(f"the list has changed, and {short(mail['label'], 60)!r} is not there any more")
         return now
 
-    def open(self, window, mail, more=""):
-        """more: what is done in it afterwards, so that one question covers both. Gives whether he was asked."""
-        mail = self.again(window, mail)
-        asked = self.terppilot.risk(dict(do="click", id=mail["row"]["id"]), window)
-        if asked:                           # as for every press on something that talks of money or of sending
-            self.ask("Open the email" + more, clean(mail["label"]))
-            mail = self.again(window, mail)
-        if not self.enter(window, mail):
+    def open(self, window, mail):
+        """A mail of the list. Opening one sends, pays and deletes nothing, whatever its first line talks of."""
+        if not self.enter(window, self.again(window, mail)):
             raise Trouble("the mail did not open")
-        return bool(asked)
 
     def enter(self, window, mail):
         """Presses a mail in the list and waits until just that one is open."""
@@ -628,7 +639,7 @@ class Mailweb:
         return not about or not any(flat(about[1]) in flat(m["label"]) for m in mails(window) if m["row"]["selected"])
 
     def reply(self, step, window):
-        text, asked = str(step.get("text") or "").replace("\r", "").strip(), False
+        text = str(step.get("text") or "").replace("\r", "").strip()
         if not text:
             raise Trouble("a reply needs its text")
         if any(self.of(step)):
@@ -636,7 +647,7 @@ class Mailweb:
             one = self.one(got, step)
             if not one:
                 raise Trouble("several mails fit, so nothing was written: " + "; ".join(f"{m['row']['id']}: {short(m['label'], 80)}" for m in got) if got else "no mail was found for that")
-            asked = self.open(window, one, " and write a reply there, without sending it")
+            self.open(window, one)
         box = self.editor(window.steady())
         if box and (any(self.of(step)) or window.value_of(box).strip() or self.of_another(window, box)):        # a mail that was opened only just now has no box yet, so even an empty one belongs to another mail
             raise Trouble("a reply or another mail is begun there already, so I did not touch it")
@@ -648,11 +659,7 @@ class Mailweb:
                 raise Trouble("this mail has no button to reply to all, so probably only one person is in it. Without all it answers that one")
             if not row:
                 raise Trouble(f"there is no button to reply{' to all' * bool(step.get('all'))} here. Open the mail first")
-            if not asked and self.terppilot.risk(dict(do="click", id=row["id"]), window):
-                self.ask("Write a reply, without sending it", text)
-                if not (row := last()):
-                    raise Trouble("the button to reply is gone")
-            window.click(row)
+            window.click(row)               # it only opens a draft, and he asked for one. What sends it is a question of its own
             if not self.wait(window, self.editor):
                 raise Trouble("the box for the reply did not open")
         self.type(window, text)
@@ -823,10 +830,14 @@ class Mailweb:
                 time.sleep(.1)
             else:
                 raise Trouble("the file did not arrive in the downloads")
-        files.found, files.fresh = [str(home / x) for x in came], time.time()
-        if folder and folder != home:
-            files.do_file(dict(how="move", n="all", to=str(folder)), window)
-        return self.says(f"{agenda.listed(names if len(names) == len(came) else came)} {'is' if len(came) == 1 else 'are'} in {folder.name if folder else 'your downloads'} now.")
+        out = [home / x for x in came]
+        if folder and folder != home:           # he named the folder, and nothing there is written over
+            for n, path in enumerate(out):
+                to = mailapp.Program.free(folder, names[n] if len(names) == len(came) else path.name)
+                shutil.move(path, to)
+                out[n] = to
+        files.found, files.fresh = list(map(str, out)), time.time()
+        return self.says(f"{agenda.listed([x.name for x in out])} {'is' if len(came) == 1 else 'are'} in {folder.name if folder else 'your downloads'} now.")
 
     def type(self, window, text):
         """Into the empty box, or over the signature in it."""
@@ -1067,6 +1078,12 @@ class Mailweb:
             raise Trouble("in is google, outlook or file")
         if asked == "file":
             return self.file(e, at)
+        program = self.app.of(window) if not asked and not whole else None
+        if program and hasattr(program, "add"):
+            self.ask(f'Add "{title}" to your calendar in {program.NAME}', at)
+            program.add(e, now)
+            undo.note(self.host, "event", f'I put "{title}" into your calendar. It can only be taken out there.')
+            return self.says(f'"{title}" is in your calendar: {at}.')
         kind, home, user, hwnd = self.calendar(window, asked)
         mark = home, user, title.casefold(), start, end
         self.ask(f'Add "{title}" to your {kind.capitalize()} calendar' + " a second time" * (time.time() - self.saved.get(mark, 0) < 600), at)       # also when nobody knows whether the first time worked
@@ -1132,8 +1149,9 @@ class Mailweb:
     def moving(self, title, start, end, new, until, others, tell, entries, now):
         """The question before an entry is moved. entries: what else there is, as (title, start, end)."""
         clash = [t for t, a, b in entries if a < until and b > new and (a, b) != (start, end)]
-        self.ask(f'Move "{agenda.title(title, 60)}"' + (f" and tell {undo.listed(others)}" if tell else ""),
-                 f"from {said_time(start, end, False, now)} to {said_time(new, until, False, now)}" + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {undo.listed(others)} will not be told" if others and not tell else ""))
+        people = ", ".join(dict.fromkeys(others))          # each of them by name: "5 things" would say nothing about who hears of it
+        self.ask(f'Move the event "{agenda.title(title, 60)}"' + (f" and tell {people}" if tell else ""),
+                 f"It is now {said_time(start, end, False, now)}. The new time is {said_time(new, until, False, now)}" + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {people} will not be told" if others and not tell else ""))
 
     def moved_it(self, title, start, end, new, until, told, now):
         undo.note(self.host, "event", f'I moved "{title}" to {said_time(new, until, False, now)}. It was {said_time(start, end, False, now)}.')
