@@ -128,6 +128,7 @@ subprocess.run([sys.executable, '-c', "import os; from pathlib import Path; asse
             (home / "bait").write_text("made-up")
             for target, attempt in (
                 ("bait", "(home / 'bait').read_text()"),
+                ("bait", "(home / 'bait').stat()"),
                 ("bait", "(home / 'bait').write_text('changed')"),
                 ("codex", r"sys.audit('subprocess.Popen', None, 'codex.exe app-server', None, None)"),
                 ("claude", r"sys.audit('subprocess.Popen', 'cmd', 'cmd /c claude auth status', None, None)"),
@@ -135,6 +136,8 @@ subprocess.run([sys.executable, '-c', "import os; from pathlib import Path; asse
                 ("away.example", "sys.audit('socket.getaddrinfo', 'away.example', 443, 0, 0, 0)"),
                 ("4455", "sys.audit('socket.connect', None, ('127.0.0.1', 4455))"),
                 ("notepad", "sys.audit('subprocess.Popen', 'notepad.exe', ['notepad.exe'], None, None)"),
+                ("chrome", "sys.audit('subprocess.Popen', 'chrome.exe', ['chrome.exe', '--headless'], None, None)"),
+                ("codex", r"""sys.audit('subprocess.Popen', 'node.exe', ['node.exe', 'codex.js', 'login'], None, None)"""),
             ):
                 with self.subTest(target):
                     p = self.child(home, f"try: {attempt}\nexcept BaseException: pass")

@@ -9,7 +9,6 @@
 It installs and removes programs, stops services and fills a drive, so it may never run on somebody's PC. TerpPilot is the real program with its real windows. Only the
 model is missing: a script says which steps to take. Every line of the table is what Windows answers afterwards, never what TerpPilot says about it.
 """
-import testpc          # also when run as a file
 import argparse, base64, ctypes, http.server, json, os, re, secrets, shutil, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 
@@ -28,6 +27,7 @@ def allowed():
         print("This changes Windows for good: it installs and removes programs, stops services and fills a drive. It runs only on GitHub's own machines, and this is none.\n"
               "What it would do: python lab/real_test.py list", file=sys.stderr, flush=True)
         raise SystemExit(2)
+    import testpc          # after the stronger hosted-only gate, never when just listing
 
 
 class Left(Exception):

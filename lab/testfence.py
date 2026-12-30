@@ -18,7 +18,7 @@ ORIGINAL = ()
 # hold a proxy URL with a password, a login socket, or another app's profile.
 KEEP = set("""PATH PATHEXT COMSPEC SYSTEMROOT WINDIR SYSTEMDRIVE PROGRAMDATA PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432
 COMMONPROGRAMFILES COMMONPROGRAMFILES(X86) COMMONPROGRAMW6432 ALLUSERSPROFILE PUBLIC COMPUTERNAME NUMBER_OF_PROCESSORS
-PROCESSOR_ARCHITECTURE PROCESSOR_IDENTIFIER PROCESSOR_LEVEL PROCESSOR_REVISION OS LANG LC_ALL TZ TERM CI GITHUB_ACTIONS
+PROCESSOR_ARCHITECTURE PROCESSOR_IDENTIFIER PROCESSOR_LEVEL PROCESSOR_REVISION OS LANG LC_ALL TZ TERM CI GITHUB_ACTIONS ACT
 RUNNER_ENVIRONMENT RUNNER_OS GITHUB_SHA GITHUB_WORKSPACE PYTHONUTF8 PYTHONIOENCODING PYTHONUNBUFFERED PYTHONDONTWRITEBYTECODE
 LAB_STUCK TERPPILOT_HERE TERPPILOT_BROWSER TERPPILOT_GUEST_INK ELSEWHERE_HOME ELSEWHERE_SAID""".split())
 PRIVATE = "HOME USERPROFILE APPDATA LOCALAPPDATA ONEDRIVE ONEDRIVECOMMERCIAL ONEDRIVECONSUMER TERPPILOT_DATA TERPPILOT_SETUP XDG_CONFIG_HOME XDG_DATA_HOME CODEX_HOME CLAUDE_CONFIG_DIR AGY_HOME HERMES_HOME T3CODE_HOME AWS_SHARED_CREDENTIALS_FILE GOOGLE_APPLICATION_CREDENTIALS AZURE_CONFIG_DIR SSH_AUTH_SOCK".split()
@@ -30,6 +30,13 @@ def normal(path):
 
 def private():
     paths = {normal(TOP / 'data'), normal(Path.home()), *ORIGINAL}
+    if os.name == 'nt':
+        # A test may be started with HOME overridden without changing the
+        # Windows account's actual profile or Known Folder settings.
+        import ctypes
+        buf = ctypes.create_unicode_buffer(32768)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 40, None, 0, buf) == 0 and buf.value:
+            paths.add(normal(buf.value))
     paths.update(normal(os.environ[k]) for k in PRIVATE if os.environ.get(k) and os.path.isabs(os.environ[k]))
     return tuple(sorted(paths))
 
@@ -43,11 +50,13 @@ def environment(own, test, timeout=None):
     previous = private()
     env = {k: v for k, v in os.environ.items() if k.upper() in KEEP}
     home = own / 'home'
+    shared = own / 'public'
+    (shared / 'Desktop').mkdir(parents=True)
     roaming, local = home / 'AppData/Roaming', home / 'AppData/Local'
     for p in (roaming, local, *(home / n for n in ('Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Music'))):
         p.mkdir(parents=True, exist_ok=True)
     env.update(HOME=str(home), USERPROFILE=str(home), HOMEDRIVE=home.drive, HOMEPATH=str(home)[len(home.drive):], USER='tester', USERNAME='tester',
-               APPDATA=str(roaming), LOCALAPPDATA=str(local), TEMP=str(own), TMP=str(own), TMPDIR=str(own), RUNNER_TEMP=str(own),
+               APPDATA=str(roaming), LOCALAPPDATA=str(local), PUBLIC=str(shared), TEMP=str(own), TMP=str(own), TMPDIR=str(own), RUNNER_TEMP=str(own),
                XDG_CONFIG_HOME=str(home / '.config'), XDG_DATA_HOME=str(home / '.local/share'), XDG_CACHE_HOME=str(home / '.cache'),
                GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=str(home / '.gitconfig'), GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never',
                PYTHONNOUSERSITE='1', PYTHON_KEYRING_BACKEND='keyring.backends.fail.Keyring',
@@ -85,7 +94,7 @@ OFFLINE = {
     'chatgpt.com': {'pc_low', 'meter', 'oddpcs', 'pc_admin'},
     'www.youtube.com': {'listen'}, 'example.com': {'settingsdeep'},
     'tower': {'doctor'}, 'bad': {'key'}, 'no-such-pc.invalid': {'nearby'},
-    'nowhere.invalid': {'soak', 'planes'}, '192.0.2.1': {'soak', 'phones', 'pc_net'}, '2001:db8::1': {'soak'},
+    'nowhere.invalid': {'soak'}, '192.0.2.1': {'soak', 'phones', 'pc_net'}, '2001:db8::1': {'soak'},
 }
 AGENTS = re.compile(r'(?i)(?:^|[\\/\s"\'])(codex(?:-app-server)?|claude(?:-code)?|agy|antigravity|hermes|omp|tern|t3|t3code|agent-connect|robloxstudio(?:beta)?|obs(?:32|64)?|thunderbird|outlook|ssh|gcloud|aws|az|cmdkey)(?:\.(?:exe|cmd|com|ps1|bat|js))?(?=$|[\s"\'])')
 FILES = {'open', 'os.listdir', 'os.scandir', 'os.remove', 'os.rmdir', 'os.mkdir', 'os.chdir', 'os.chmod', 'os.truncate', 'os.utime', 'sqlite3.connect'}
@@ -128,8 +137,20 @@ def install(folder, previous, test):
         if (p.startswith(protected) or p in previous) and not inside(p, permitted):
             stop(value)
 
+    def metadata(func):
+        # os.stat and several fast paths of ntpath do not raise audit events.
+        def inspect(value, *args, **kwargs):
+            if not isinstance(value, int):
+                text = os.fsdecode(value)
+                if '..' in text or text.startswith('\\\\') or os.path.normcase(text).startswith(previous):
+                    path(text)
+            return func(value, *args, **kwargs)
+        return inspect
+
     def network(event, args):
-        if event in ('socket.getaddrinfo', 'socket.gethostbyname', 'socket.gethostbyaddr'):
+        if event == 'socket.getnameinfo':
+            address, port = args[0][:2]
+        elif event in ('socket.getaddrinfo', 'socket.gethostbyname', 'socket.gethostbyaddr'):
             address = args[0]
             port = None
         else:
@@ -161,7 +182,11 @@ def install(folder, previous, test):
         path(exe)
         basename = Path(exe).stem.lower()
         wrapper = basename in {'cmd', 'powershell', 'pwsh', 'bash', 'sh', 'node', 'npx', 'npm', 'wsl', 'start'}
-        agent = AGENTS.search(exe) or (wrapper and AGENTS.search(line))
+        # For Node the program is its script, not text inside a JS expression.
+        command = re.sub(r'^(?:"[^"]+"|\S+)\s+', '', line, count=1) if basename == 'node' else line
+        if basename == 'node':
+            command = command.split('"', 2)[1] if command.startswith('"') else command.split(' ', 1)[0]
+        agent = AGENTS.search(exe) or (wrapper and AGENTS.search(command))
         server = re.search(r'^(?:"[^"]+"|\S+)\s+app-server(?:\s|$)', line, re.I)
         if (agent or server) and not inside(normal(os.path.realpath(exe)), (own,)):
             stop(exe + (' ' + agent[1] if wrapper and agent else '') + (' app-server' if server else ''))
@@ -169,7 +194,8 @@ def install(folder, previous, test):
             profile = re.search(r'(?:--user-data-dir=|-profile\s+)"?([^" ]+)', line)
             if not profile or not inside(normal(profile[1]), (own,)):
                 stop(exe)
-        shows = (basename in {'notepad', 'explorer', 'mspaint', 'calc', 'wt', 'electron', 'cua-driver', 'soffice'} or
+        shows = (basename in {'notepad', 'explorer', 'mspaint', 'calc', 'wt', 'electron', 'soffice'} or
+                 basename == 'cua-driver' and not inside(normal(os.path.realpath(exe)), (own,)) or
                  basename in {'chrome', 'msedge', 'brave', 'firefox'} and 'headless' not in line and '--version' not in line or
                  wrapper and re.search(r'(?i)Windows\.Forms|PresentationFramework|Start-Process|SpeechSynthesizer', line))
         if shows and not desktop():
@@ -187,7 +213,7 @@ def install(folder, previous, test):
             finally:
                 sys.path.pop(0)
         hidden = sys.modules['hidden']
-        return name in hidden.THERE or name in hidden.GUEST or name in {'explorer', 'sent', 'deaf', 'habits', 'system', 'privacy', 'obs', 'listen'}
+        return name in hidden.THERE or name in hidden.GUEST or name in {'real', 'sent', 'deaf', 'habits', 'system', 'privacy', 'obs', 'listen', 'popups'}
 
     def audit(event, args):
         if event in FILES:
@@ -202,19 +228,25 @@ def install(folder, previous, test):
                 stop(args[0])
         elif event in ('os.system', 'webbrowser.open', 'os.exec', 'os.spawn'):
             stop(args[0])
-        elif event in ('socket.connect', 'socket.sendto', 'socket.getaddrinfo', 'socket.gethostbyname', 'socket.gethostbyaddr'):
+        elif event in ('socket.connect', 'socket.sendto', 'socket.sendmsg', 'socket.getaddrinfo', 'socket.gethostbyname', 'socket.gethostbyaddr', 'socket.getnameinfo'):
             network(event, args)
         elif event == 'ctypes.dlsym' and str(args[1]).startswith(('CredRead', 'CredWrite', 'CredEnumerate', 'CredDelete', 'VaultGetItem')):
             stop(args[1])
 
     sys.addaudithook(audit)
+    os.stat, os.lstat = metadata(os.stat), metadata(os.lstat)
     if os.name == 'nt':
+        for key in ('exists', 'isfile', 'isdir', 'lexists'):
+            func = getattr(os.path, key)
+            if getattr(func, '__module__', '') == 'nt':
+                setattr(os.path, key, metadata(func))
         windows(path, stop, desktop)
-    fixtures(stop, desktop)
+    fixtures(path, stop, desktop)
 
 
 def windows(path, stop, desktop):
     """Windows has paths and handles which never pass through Python's open()."""
+    import _winapi
     import ctypes
     import winreg
     from contextlib import nullcontext
@@ -223,7 +255,8 @@ def windows(path, stop, desktop):
 
     def key(hive, subkey, *a, **kw):
         label = (subkey or '').lower()
-        if hive == winreg.HKEY_CURRENT_USER and (label.endswith(('\\explorer\\user shell folders', '\\explorer\\shell folders')) or label == 'environment'):
+        if (hive == winreg.HKEY_CURRENT_USER and (label.endswith(('\\explorer\\user shell folders', '\\explorer\\shell folders')) or label == 'environment')
+                or hive == winreg.HKEY_LOCAL_MACHINE and label.endswith('\\session manager\\environment')):
             return nullcontext(folders)
         return opened(hive, subkey, *a, **kw)
 
@@ -251,21 +284,32 @@ def windows(path, stop, desktop):
             return self.fn(*args)
 
     def file(args):
-        if isinstance(args[0], (bytes, str)):
-            path(args[0])
+        p = args[0]
+        if isinstance(p, (ctypes.c_wchar_p, ctypes.c_char_p)):
+            p = p.value
+        if isinstance(p, (bytes, str)):
+            path(p)
+
+    _winapi.CreateFile = Checked(_winapi.CreateFile, file)
+
+    def visible(args):
+        if int(getattr(args[3], 'value', args[3])) & 0x10000000 and not desktop():
+            stop('CreateWindowEx')
 
     def function(dll, name):
         fn = lookup(dll, name)
         if name in ('CreateFileW', 'CreateFileA', 'WaitNamedPipeW', 'WaitNamedPipeA'):
             return Checked(fn, file)
-        if name in ('SendInput', 'keybd_event', 'mouse_event', 'SetCursorPos', 'PlaySoundW', 'PlaySoundA', 'ShellExecuteW', 'ShellExecuteA'):
+        if name in ('CreateWindowExW', 'CreateWindowExA'):
+            return Checked(fn, visible)
+        if name in ('SendInput', 'keybd_event', 'mouse_event', 'SetCursorPos', 'PlaySoundW', 'PlaySoundA', 'ShellExecuteW', 'ShellExecuteA', 'MessageBoxW', 'MessageBoxA'):
             return Checked(fn, lambda args: desktop() or stop(name))
         return fn
 
     ctypes.WinDLL.__getitem__ = function
 
 
-def fixtures(stop, desktop):
+def fixtures(path, stop, desktop):
     """Fit stand-ins when first imported, not by loading the app or COM at startup."""
     from importlib.machinery import PathFinder
 
@@ -275,12 +319,26 @@ def fixtures(stop, desktop):
             module.VOICES = Path(os.environ['TERPPILOT_DATA']) / 'voices'
         elif name == 'extras':
             module.PLACES = (module.PLACES[0], Path(os.environ['TERPPILOT_DATA']) / 'addons')
+        elif name == 'habits' and hasattr(module, 'Habits'):
+            module.Habits.downloads = staticmethod(lambda: Path.home() / 'Downloads')
+        elif name in ('win32file', 'win32pipe'):
+            def checked(fn):
+                def call(value, *args, **kw):
+                    path(value)
+                    return fn(value, *args, **kw)
+                return call
+            for key in ('CreateFile', 'WaitNamedPipe'):
+                if hasattr(module, key):
+                    setattr(module, key, checked(getattr(module, key)))
         elif name == 'agent_connect.hub':
             # Only implicit discovery. Explicit adapters, prompts, refusals,
             # delivery and receipt checks still go through the actual Hub.
             class Disconnected(module.Adapter):
                 def __init__(self, name):
                     self.name = name
+
+                def bind(self, data):
+                    self.data = data
 
                 def available(self):
                     return False
@@ -295,6 +353,7 @@ def fixtures(stop, desktop):
         elif name == 'win32com.shell.shell':
             from win32com.shell import shellcon
             folders = {str(getattr(shellcon, 'FOLDERID_' + key)): key for key in ('Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Music')}
+            folders['{C4AA340D-F20F-4863-AFEF-F87EF2E6BA25}'] = 'Desktop'
             known = module.SHGetKnownFolderPath
 
             def redirected(guid, *args):
@@ -303,11 +362,29 @@ def fixtures(stop, desktop):
 
             module.SHGetKnownFolderPath = redirected
         elif name in ('comtypes.client', 'win32com.client'):
+            class Voice:
+                # speech.Engine renders into memory; a new voice without that
+                # assignment would instead speak through the default device.
+                def __init__(self, raw):
+                    self.__dict__.update(raw=raw, redirected=False)
+
+                def __getattr__(self, key):
+                    if key.lower().startswith('speak') and not self.redirected:
+                        stop('SAPI.SpVoice.' + key)
+                    return getattr(self.raw, key)
+
+                def __setattr__(self, key, value):
+                    setattr(self.raw, key, value)
+                    if key == 'AudioOutputStream':
+                        self.__dict__['redirected'] = hasattr(value, 'GetData')
+
             def protect(func):
                 def called(progid, *args, **kwargs):
-                    if isinstance(progid, str) and progid.lower().startswith(('outlook.', 'sapi.spvoice')):
+                    kind = progid.lower() if isinstance(progid, str) else ''
+                    if kind.startswith('outlook.'):
                         stop(progid)
-                    return func(progid, *args, **kwargs)
+                    obj = func(progid, *args, **kwargs)
+                    return Voice(obj) if kind.startswith('sapi.spvoice') else obj
                 return called
             for key in ('GetActiveObject', 'CreateObject', 'Dispatch', 'DispatchEx'):
                 if hasattr(module, key):
@@ -316,14 +393,15 @@ def fixtures(stop, desktop):
             for key in ('CredRead', 'CredWrite', 'CredDelete', 'CredEnumerate'):
                 setattr(module, key, lambda *a, _key=key, **kw: stop(_key))
         elif not desktop():
-            for key in ('PlaySound', 'Beep', 'MessageBeep', 'keybd_event', 'mouse_event', 'SetCursorPos', 'play', 'rec', 'playrec'):
+            for key in ('PlaySound', 'Beep', 'MessageBeep', 'keybd_event', 'mouse_event', 'SetCursorPos', 'MessageBox', 'play', 'rec', 'playrec', 'OutputStream', 'RawOutputStream', 'Stream', 'RawStream', 'Tk', 'Toplevel'):
                 if hasattr(module, key):
                     setattr(module, key, lambda *a, _key=key, **kw: stop(_key))
 
     class Fixtures:
         @staticmethod
         def find_spec(fullname, path, target=None):
-            if fullname not in {'extras', 'speech', 'agent_connect.hub', 'win32com.shell.shell', 'comtypes.client', 'win32com.client', 'win32cred', 'winsound', 'sounddevice', 'win32api'}:
+            if fullname not in {'extras', 'speech', 'habits', 'agent_connect.hub', 'win32com.shell.shell', 'comtypes.client', 'win32com.client',
+                                'win32cred', 'win32file', 'win32pipe', 'winsound', 'sounddevice', 'win32api', 'tkinter'}:
                 return None
             spec = PathFinder.find_spec(fullname, path, target)
             if spec and spec.loader:
