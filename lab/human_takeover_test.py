@@ -13,7 +13,7 @@ import rules
 
 class Takeover(unittest.TestCase):
     def test_phrases_cancel_instead_of_becoming_work(self):
-        for text in ("let me do it", "I'll take over", "I’ll take over", "Please, let me do it.", "Hey Terp, let me do it.", "TerpPilot, I'll take over", "Um, let me do it"):
+        for text in ("let me do it", "I'll take over", "I’ll take over", "Please, let me do it.", "Hey Terp, let me do it.", "TerpPilot, I'll take over", "Um, let me do it", "Hmm, let me do it", "uhm let me do it"):
             with self.subTest(text=text):
                 self.assertEqual(app.Session.cancellation(text, "fill the form"), "")
                 self.assertEqual(app.Session.cancellation(text, "fill the form", asked=True), "")
