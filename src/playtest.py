@@ -33,6 +33,7 @@ import agentlog
 import deeds
 import pc
 import privacy
+import reflex
 import undo
 from pc import Trouble
 
@@ -232,6 +233,12 @@ def of_program(pid):
         return (root, argv) if root else None
     except (psutil.Error, OSError):
         return None
+
+
+def address(hwnd):
+    """The address of the page that shows, or nothing."""
+    import page                                             # here, because it needs terppilot, which needs the parts
+    return page.address(hwnd) or ""
 
 
 def listens(port):
@@ -657,6 +664,7 @@ class Playtest:
         self.lock, self.off = threading.RLock(), threading.Event()
         self.at, self.last, self.jobs, self.job, self.waits, self.now = None, 0, [], None, None, None        # at: the project of a moment ago; now: the program that runs from here
         self.out = set()                        # agents that turned out not to be signed in, or to have nothing left. They are only taken when he names them
+        self.pages = {}                         # (window, title): the page of his that it showed
         self.seen, self.asked, self.show, self.ports = {}, set(), os.startfile, {}          # ports: which project answered at which port, for when its server has died
         self.notes = self.load()
 
@@ -694,6 +702,15 @@ class Playtest:
         if window is None or not getattr(window, "at", None):
             return None
         hwnd, title, url = window.at.get("window_id"), str(getattr(window, "title", "") or ""), str(getattr(window, "url", "") or "")
+        if not url and str(getattr(window, "app", "") or "").casefold() in reflex.BROWSERS:          # not read yet
+            if getattr(window, "hasty", False):             # his ears ask, and must not wait for a browser
+                url = self.pages.get((hwnd, title), "")
+                if not url:
+                    return None
+            else:
+                url = address(hwnd)
+                if LOCAL.match(url):
+                    self.pages = {**dict(list(self.pages.items())[-9:]), (hwnd, title): url}
         key = hwnd, title, url
         got = self.seen.get(key)
         if not got or time.monotonic() - got[0] > 4:

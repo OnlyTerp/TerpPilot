@@ -200,7 +200,10 @@ def a_page():
     heard = (p.job.own / "heard.txt").read_text("utf-8")
     check("a page: the project behind localhost, its address and its console", p.job.root == root and "x is null" in heard and url in heard, heard)
     check("the page is loaded again, and no second server is started", did == ["reload"] and p.now is None and playtest.listens(port) and "Changed the heading." in h.said_ and "loaded site again" in h.said_, (did, h.said))
-    srv.stop(0); until(lambda: not playtest.listens(port)); p.seen.clear()
+    late, was_at, playtest.address = window("Shop - Google Chrome", "", "chrome.exe"), playtest.address, lambda hwnd: url
+    late.hasty = True; first = p.quick("the heading is wrong fix it", late); late.hasty = False; second = p.quick("the heading is wrong fix it", late); late.hasty = True
+    check("a page that was not read yet is looked up, but never while his ears wait", first is None and (second or {}).get("act") == "fix" and (p.quick("the heading is wrong fix it", late) or {}).get("act") == "fix", (first, second))
+    playtest.address = was_at; srv.stop(0); until(lambda: not playtest.listens(port)); p.seen.clear()
     check("its server has died: still his site", (p.quick("it s just a white screen now", page) or {}).get("act") == "fix")
     playtest.looks = was; p.close()
 
@@ -227,7 +230,8 @@ def what_he_says():
 
 
 try:
-    for part in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, in_a_chat, godot, a_page): part()
+    only = sys.argv[1:]
+    for part in (x for x in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, in_a_chat, godot, a_page) if not only or x.__name__ in only): part()
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))
