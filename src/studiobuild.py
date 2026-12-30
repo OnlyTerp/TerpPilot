@@ -239,7 +239,13 @@ def literal(value):
         return '{' + ','.join(f'[{literal(k)}]={literal(v)}' for k, v in value.items()) + '}'
     if isinstance(value, (list, tuple)):
         return '{' + ','.join(map(literal, value)) + '}'
+    if isinstance(value, str):                  # Luau writes a letter beyond ASCII in another way than JSON
+        return '"' + ''.join(c if ' ' <= c < '\x7f' and c not in '"\\' else '\\u{%x}' % ord(c) for c in value) + '"'
     return json.dumps(value, allow_nan=False)
+
+
+def studio(conn, name, q, model='Edit'):
+    return conn.luau('local q = ' + literal(q) + '\n' + source(name), model)
 
 
 def spec(plan):

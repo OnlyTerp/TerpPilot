@@ -17,8 +17,7 @@ import undo
 PROJECT = ("Workspace", "ServerScriptService", "ServerStorage", "StarterPlayer", "StarterGui", "StarterPack", "ReplicatedFirst", "ReplicatedStorage", "Lighting", "SoundService", "Teams")
 
 
-def studio(conn, name, q, model="Edit"):
-    return conn.luau("local q = " + studiobuild.literal(q) + "\n" + studiobuild.source(name), model)
+studio = studiobuild.studio
 
 
 SEARCH = re.compile(r'\b(find|list|trace|track|locate|check|search|look|show|where|which|what|uses?|references?|every|audit)\b')

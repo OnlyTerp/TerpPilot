@@ -6,8 +6,8 @@ import uuid
 import pc
 import privacy
 import reflex
+import studiobuild
 import studiolive
-import studioplace
 import undo
 from outcome import Outcome
 
@@ -198,7 +198,7 @@ def run(owner, window, conn, op, **args):
     owner.confirm_target(window, conn, f'Inspect the map in {conn.title} locally',
                          'Check object names, classes, layout and script presence. No source to a model, no edits, purchases or Play.')
     fields = dict(op=op, **args)
-    result = studioplace.studio(conn, 'studiomap', fields)
+    result = studiobuild.studio(conn, 'studiomap', fields)
     if result.startswith('ask:'):
         return Outcome('nothing', result[4:])
     if result == 'local':
@@ -215,7 +215,7 @@ def run(owner, window, conn, op, **args):
                          '\nConfirm Studio owns these objects, not Rojo or another place. One undo. No Play, save or publish.')
     studiolive.require_studio(window, owner.host.goal)
     mark = 'TerpPilot map ' + uuid.uuid4().hex[:12]
-    answer = studioplace.studio(conn, 'studiomap', dict(fields, expected=review['bound'], mark=mark))
+    answer = studiobuild.studio(conn, 'studiomap', dict(fields, expected=review['bound'], mark=mark))
     if answer == 'history':
         raise pc.Trouble('The map changed but Studio did not confirm an undo step. Check Studio history.')
     if answer != 'OK':

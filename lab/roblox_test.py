@@ -1010,7 +1010,7 @@ class Voice(Ground):
                 self.part.serve(step, self.window)
         self.assertFalse(self.run.calls or self.cards)
         self.yes = True
-        with patch("studioplace.studio", return_value=json.dumps(dict(note="Anchor 75 in Workspace.Harbor", bound="binding"))) as call:
+        with patch("studiobuild.studio", return_value=json.dumps(dict(note="Anchor 75 in Workspace.Harbor", bound="binding"))) as call:
             self.host.approve = lambda question, item="": not question.startswith("Change the map")
             with self.assertRaises(pc.Declined):
                 self.say(words)

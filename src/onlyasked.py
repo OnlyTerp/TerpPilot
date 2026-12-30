@@ -38,6 +38,11 @@ BOXES = re.compile(r"(?i)\b(?:search|find|address|filter|go to|command|name box|
 # "What's the average of B, stick it in C1": whatever is done with it, in words that nobody can list
 WITH_IT = re.compile(r"(?:(?:please|just|now|go|quickly) )*(?!(?:is|was|are|were|does|did|do|has|had|have|of|in|on|at|for|about|with|like|if|because|since|so|than|as|by|from|to|not|all|only|like)\b)[a-z]+(?: (?:up|down|out|in))? (?:it|that|this|them|those|these)\b")
 
+# What a question goes on with behind a comma or an "and". Anything else there may be the verb of an order
+GOES_ON = re.compile(rf"(?:{WH}|{AUX}|do|does|{WHOM.replace('|' + chr(92) + 'w+)', ')')}|me|us|him|them|in|on|at|of|for|from|with|without|by|to|about|before|after|since|until|between|under|over|near|if|whether|because|than|as|not|only|even|still|really|exactly|\w+ly|today|tomorrow|yesterday|now|\d\S*|"
+                     rf"[\w'-]+$)(?:\W|$)")
+BELOW = re.compile(r"(?<!is )(?<!'s )(?<!are )\b(?:in|into|under|next to) (?:the |this |that )?(?:cell|box|field|row|column|line|doc\w*|sheet|table|file)s? (?:below|above|here|beside|underneath|on the (?:right|left))\b|\b(?:in|into) [a-z]{1,2}\d+$")
+
 
 def asks(said):
     """Is this one sentence a question that wants an answer and nothing else?"""
@@ -51,6 +56,8 @@ def asks(said):
     if not told and not said.rstrip(" \"'\u201d)").endswith("?") and re.match(rf"(?:{WH}) (?:i|we|you|he|she|they|it|the|this|that|my|your)\b", text):
         return False                            # "when the build is done push it", "what I want is bold"
     rest = PARTS.split(text)[1:]
+    if any(p.strip() and not GOES_ON.match(p.strip()) for p in rest) or BELOW.search(text):
+        return False                            # "how many are there, note it down in B2": it begins like nothing that a question goes on with
     return not any(words.has_order(p) or words.has_change(p) or WITH_IT.match(p.strip()) for p in rest if p.strip())
 
 
