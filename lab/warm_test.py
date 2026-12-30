@@ -154,12 +154,24 @@ def corrections():
         if len(old.got) != had or new.end.split() != [f"new{i}"] * 3 or old.end is None: wrong.append((len(old.got), had, new.end))
     check(f"the new answer begins while the old one is still written (slowest {1000 * max(took):.0f} ms)", max(took) < 1 and not seen("wrong"), took)       # the rest of the old one took 1.1 s, and his hooks .3 s
     check("and nothing of the old one arrives any more", not wrong, wrong)
+    handed_on()
     b.ask("last x1"); knows = seen("put")[-1]["knows"]; put = [t for who, t in knows if who == "user" and t[0] != "("]; notes = [t for _, t in knows if t[0] == "("]
     check("the conversation that answers knows every question, in the order he asked", put == ["hello x1", "old0 x60", "new0 x3", "old1 x60", "new1 x3", "old2 x60", "new2 x3"], put)
     check("and of each answer nobody waited for, that it was not carried out", len(notes) == 3 and all("carried out" in n for n in notes), notes)
     until(lambda: not any(s.busy for s in b.sides)); b.tidy(); all_ = {m["thread"] for m in seen("put")}
     check("all are told the rest behind it, there are no more than three, and his hooks ran for every answer", not b.late and len(all_) <= 3 >= len(b.sides) and sorted(m["hook"] for m in seen("hook")) == sorted(m["put"] for m in seen("put")) and not seen("stop"), (all_, seen("hook")))
     b.kill()
+
+
+def handed_on():
+    """The next question has begun before the thread of the old one hears that it was given up: Windows may well wake that one last."""
+    b = made("hooks"); b.ask("hello x1"); until(lambda: not b.late); old = asked(b, "old x60"); until(lambda: len(old.got) > 5)
+    with b.news:                                # the old one waits for this, so it cannot hear anything yet
+        n = b.number; b.drop(); had = len(old.got); new = asked(b, "new x60"); until(lambda: b.number > n)
+    until(lambda: old.end is not None, 1)
+    check("given up while the next one begins already: nothing more of it arrives", old.end is not None and len(old.got) <= had + 1 and b.number == n + 1, (old.end, had, len(old.got)))
+    until(lambda: len(new.got) > 5); b.drop(); until(lambda: new.end is not None, 1); got = len(new.got)
+    check("  and the next one can be given up as well", new.end is not None and got < 60, (new.end, got)); b.kill()
 
 
 def random_order():
