@@ -286,6 +286,36 @@ class Recovery(unittest.TestCase):
             self.assertFalse(result["actions"], result)
             self.assertEqual(result["turns"][-1]["end"], "ask", result)
 
+    def covered(self, between):
+        """A banner lies over the box. Nothing the window says of itself changes when it goes."""
+        w, plans = Practice("Arrange the layout"), []
+        free, fill, click = [], w.set, w.click
+        def set_(row, value, *a, **k):
+            if not free: raise pilot.Stop("something lies over the box")
+            return fill(row, value, *a, **k)
+        w.set, w.click = set_, lambda row: free.append(1) if row["label"] == "Tools" else click(row)
+        def plan(prompt):
+            plans.append(prompt)
+            fills = dict(do="set", id=7, value="layout")
+            return [[fills], [*between, fills, dict(do="done", expect=[dict(shows="layout")], say="Filled in.")]][len(plans) - 1] if len(plans) < 3 else [dict(do="fail", say="I give up.")]
+        pilot.TerpPilot(rig.Driver(w), Script(plan), lambda *a: False).run(w.goal, w, 8)
+        return w.rows[7]["value"], plans
+
+    def test_what_did_not_go_is_tried_again_after_the_banner_over_it_is_gone(self):
+        self.assertEqual(self.covered([dict(do="click", id=1)])[0], "layout")
+
+    def test_the_same_step_with_nothing_in_between_is_still_held(self):
+        value, plans = self.covered([])
+        self.assertEqual(value, "")
+        self.assertIn("nothing is different since", plans[2])
+
+    def test_what_may_be_sent_already_stays_held_after_other_steps(self):
+        w = Practice("Arrange the layout")
+        ladder, step, now = unstick.Ladder(), dict(do="click", id=4), Fake(window=w, pressed=None)
+        ladder.fell(step, now, True)
+        ladder.after(dict(do="click", id=1), now, False)
+        self.assertIn("may have gone through already", ladder.held(step, now))
+
     def test_each_request_has_fresh_recovery_state(self):
         w = Practice("Arrange the layout")
         b = Script(lambda _: [dict(do="click", id=3), dict(do="done",
