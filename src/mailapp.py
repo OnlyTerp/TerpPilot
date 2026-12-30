@@ -229,7 +229,7 @@ class Program:
         if delivery:
             mailattach.native(self, step, delivery)
         else:
-            self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {whole or "nothing of your own"}' + f" ... with {', '.join(files)}" * bool(files))
+            self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {whole or text or "nothing of your own"}' + f" ... with {', '.join(files)}" * bool(files))
             if self.draft() != draft or self.whole != whole:
                 raise Trouble("the mail changed while I asked, so it was not sent")
             self.dispatch()
@@ -430,7 +430,9 @@ class Classic(Program):
         return self.web.says("The draft has the new text. It is not sent.")
 
     def dispatch(self):
-        self.writing().Send()
+        item = self.writing()
+        door.before_effect(self.terppilot)
+        item.Send()
 
     # ---- several
     def away(self, step, verb, place, to):
@@ -568,6 +570,7 @@ class Bird(Program):
         press = self.pattern(e, 10000, page.U.IUIAutomationInvokePattern)
         if not press:
             raise Trouble(f"{e.CurrentName or 'that button'} cannot be pressed")
+        door.before_effect(self.terppilot)
         press.Invoke()
 
     def fill(self, e, text):

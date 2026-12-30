@@ -220,11 +220,12 @@ class Projects(unittest.TestCase):
             self.a.serve(self.request('make me a game about cats'))
         self.assertFalse((self.home / 'Projects').exists())
 
-    def test_what_one_page_cannot_be_offers_to_put_an_agent_in(self):
+    def test_what_one_page_cannot_be_is_for_the_brain(self):
         self.alone()
-        with self.assertRaisesRegex(pc.Trouble, 'install Codex'):
-            self.a.serve(self.request('start a python tool for my invoices'))
-        self.assertFalse(self.asked)
+        for raw in 'build a small game in python', 'make me a game in godot about cats':
+            self.assertEqual(projectstart.intent(raw), 'build')
+            self.assertIsNone(self.a.quick(raw))
+        self.assertEqual(self.a.quick('make me a game about cats').name, 'build')
 
     def test_change_by_himself_one_yes_undo_and_a_broken_one_goes_back(self):
         new = self.PAGE.replace('Cats', 'Faster cats')

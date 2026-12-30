@@ -605,6 +605,7 @@ class HermesAdapter(Adapter):
                 self._check(cancelled)
                 if turn.cancelled or self._chats.get(c.id) is not c:
                     raise ConnectError("Stopped before sending to Hermes.")
+            leaving.listen(cancelled)           # saving and starting this thread can outlast a correction
             result = turn.wire.rpc("session/prompt", dict(sessionId=c.id, prompt=[dict(type="text", text=prompt)]),
                                    timeout=12 * 3600, update=update, cancelled=lambda: turn.cancelled or leaving.held(cancelled, turn.receipt["id"]))
             if result.get("stopReason") != "end_turn":

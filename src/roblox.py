@@ -131,6 +131,8 @@ def properties(text):
         changes[pair[0]] = pair[1]
     if len(changes) == 1:
         key, value = changes.popitem()
+        if key == "Anchored" and text.lower().startswith("make "):
+            return                              # as before: the brain has "anchor these" for it
         return dict(act="property", key=key, value=value)
     return dict(act="property", properties=changes)
 
@@ -240,6 +242,88 @@ def repair(text):
     return dict(act="repair", target="door" if re.search(r"(?i)\bdoor\b", text) else "")
 
 
+# A question about a value: his word, the property Studio lists it under, and how the answer is said.
+VALUES = {"Size": r"size|dimensions|measurements", "Color": r"colou?r", "Material": r"material", "Transparency": r"transparency", "Reflectance": r"reflectance",
+          "Position": r"position|location|coordinates", "Orientation": r"rotation|orientation", "Name": r"name", "ClassName": r"class|type",
+          "Brightness": r"brightness", "Range": r"range", "WalkSpeed": r"walk ?speed", "Volume": r"volume"}
+HOW = {"Size": r"big|large|small|tall|wide|long|high|deep|thick", "Transparency": r"transparent|see[- ]through|opaque|visible", "Reflectance": r"reflective|shiny", "Brightness": r"bright"}
+IS = {"Anchored": r"(?:un)?anchored(?: or not)?", "CanCollide": r"solid|collidable|can ?collide", "Transparency": r"(?:semi[- ]?)?transparent|see[- ]through|opaque|invisible|visible", "Massless": r"massless", "Locked": r"locked"}
+KEYWORD = "|".join(VALUES.values())
+ONES = r"(?:part|object|model|block|brick|light|sound)"
+NAMED = rf"the {ONES} (?:called |named )?({NAME}?)|(?:the )?({NAME}?) {ONES}"
+
+
+def number_said(x):
+    return f"{float(x):.4g}" if abs(float(x)) < 10000 else f"{float(x):.0f}"
+
+
+def triple(value, words):
+    return " and ".join(", ".join(f"{word.format(number_said(x))}" for word, x in zip(words, value.split(","))).rsplit(", ", 1))
+
+
+SAID = {"Size": lambda v: "is " + triple(v, ("{} wide", "{} tall", "{} deep")) + ", in studs",
+        "Position": lambda v: "is at " + triple(v, ("X {}", "Y {}", "Z {}")), "Orientation": lambda v: "is turned " + triple(v, ("X {}", "Y {}", "Z {}")) + " degrees",
+        "Color": lambda v: f"is {v.partition('#')[0].lower()}, hex {v.partition('#')[2].upper()}", "Material": lambda v: "is made of " + re.sub(r"(?<=[a-z])(?=[A-Z])", " ", v).lower(),
+        "Transparency": lambda v: {"0": "is not transparent at all", "1": "is fully transparent"}.get(v, f"is {number_said(100 * float(v))} percent transparent"),
+        "Anchored": lambda v: "is anchored" if v == "true" else "is not anchored", "CanCollide": lambda v: "has collisions on" if v == "true" else "has collisions off",
+        "CastShadow": lambda v: "casts shadows" if v == "true" else "casts no shadows", "Massless": lambda v: "is massless" if v == "true" else "is not massless",
+        "Locked": lambda v: "is locked" if v == "true" else "is not locked", "Name": lambda v: f"is called {v}", "ClassName": lambda v: f"is a {v}", "WalkSpeed": lambda v: f"has a walk speed of {v}"}
+
+
+def asked(text):
+    """Which properties he asks about, and of what: the selection, or an object that he calls a part, a model and so on."""
+    text = re.sub(r"(?i)(?:,? (?:right now|now|at the moment|currently|exactly)|,? (?:set to|at))+$|^(?:tell me|do you know|check|and|so|hey),? ", "", text)
+    text = re.sub(r"(?i)\b(what|how|where)'s\b", r"\1 is", text)
+    target = rf"(?:({THIS})|{NAMED})"
+    one = rf"(?:the |its |{THIS}'s )?(?:current |exact )?(?:{KEYWORD})"
+    keys = lambda words: [k for k, rule in VALUES.items() if re.search(rf"(?i)\b(?:{rule})\b", words)]
+    find, what = [], ()
+    if m := re.fullmatch(r"(?i)what (?:is|are) (?:the |its )?(?:current )?(transparency|material|reflectance|colou?r)", text):
+        find, what = keys(m[1]), ("this",)
+    elif m := re.fullmatch(rf"(?i)(?:what (?:is|are) |read (?:me )?|give me |show me )?({one}(?:(?:,| and|, and) {one})*) (?:of|for|on) {target}", text):
+        find, what = keys(m[1]), m.groups()[1:]
+    elif m := re.fullmatch(rf"(?i)what (?:is|are) ((?:its|{THIS}'s) (?:current |exact )?(?:{KEYWORD})(?:(?:,| and|, and) {one})*)", text):
+        find, what = keys(re.sub(rf"(?i)^{THIS}'s ", "", m[1])), ("this",)
+    elif m := re.fullmatch(rf"(?i)(?:what|which) ((?:{KEYWORD})(?:(?:,| and|, and) (?:what |which )?(?:{KEYWORD}))*) (?:is|are|does|do) {target}(?: have)?", text):
+        find, what = keys(m[1]), m.groups()[1:]
+    elif m := re.fullmatch(rf"(?i)how ({'|'.join(HOW.values())}) (?:is|are) {target}", text):
+        find, what = [next(k for k, rule in HOW.items() if re.fullmatch(rule, m[1], re.I))], m.groups()[1:]
+    elif m := re.fullmatch(rf"(?i)what (?:is|are) {target} made (?:out )?of", text):
+        find, what = ["Material"], m.groups()
+    elif m := re.fullmatch(rf"(?i)(?:is|are) (?:(?:all|any|every|each)(?: one)?(?: parts?)?(?: (?:of|in))? |(?:any|every)thing (?:of|in) )?{target} (?:all |both |really |not )?((?:{'|'.join(IS.values())}))", text):
+        find, what = [next(k for k, rule in IS.items() if re.fullmatch(rule, m[m.lastindex], re.I))], m.groups()[:-1]
+    elif m := re.fullmatch(rf"(?i)(?:does|do) {target} (collide|cast (?:a )?shadows?)", text):
+        find, what = ["CanCollide" if m[m.lastindex].lower() == "collide" else "CastShadow"], m.groups()[:-1]
+    elif m := re.fullmatch(rf"(?i)can (?:players?|people|you|i|we) (?:walk|run|go|pass|fall) through {target}", text):
+        find, what = ["CanCollide"], m.groups()
+    elif m := re.fullmatch(rf"(?i)(?:is|are) (?:the )?(?:can ?collide|collisions?) (?:on|off|enabled|disabled) (?:for|on) {target}", text):
+        find, what = ["CanCollide"], m.groups()
+    if not find:
+        return
+    name = next((x for x in what[1:] if x), None) if not what[0] else None
+    if not what[0] and (not name or NO_NAME.fullmatch(name) or re.search(r"(?i)\b(?:my|your|our|this|that|these|those|file|browser|video|song|selected|its|it)\b", name)):
+        return
+    return dict(act="values", keys=",".join(find), **(dict(name=name) if name else {}))
+
+
+def value_answer(reply):
+    """"Ramp is 4 wide, 1 tall and 2 deep, in studs." Where the selected parts differ, how many have which."""
+    name = "This" if reply["name"] == reply["class"] else reply["name"]
+    out = []
+    for row in reply["rows"]:
+        many = reply["count"] > 1 or row["total"] > 1
+        said = [(v["count"], SAID.get(row["key"], lambda x: f"has {row['key'].lower()} {x}")(v["value"])) for v in row["values"]]
+        of = f"{reply['count']} selected" if reply["count"] > 1 else f"{row['total']} parts of {name}"
+        plural = lambda x: re.sub(r"^is\b", "are", re.sub(r"^has\b", "have", re.sub(r"^casts\b", "cast", x)))
+        if not many:
+            out.append(f"{name} {said[0][1]}.")
+        elif len(said) == 1:
+            out.append(f"All {row['total'] if reply['count'] == 1 else of}{' parts of ' + name if reply['count'] == 1 else ''} {plural(said[0][1])}.")
+        else:
+            out.append(f"Of the {of if reply['count'] == 1 or reply['count'] == row['total'] else str(row['total']) + ' parts selected'}, " + ", ".join(f"{n} {plural(x) if n > 1 else x}" for n, x in said[:4]) + (f", and {len(said) - 4} more kinds" if len(said) > 4 else "") + ".")
+    return " ".join(out)
+
+
 def request(text):
     return studiobuild.request(text) or studiojob.request(text) or short(text)
 
@@ -269,7 +353,7 @@ def short(text):
         return dict(act="scale", value={"smaller": .8, "twice as big": 2, "half as big": .5}.get(m[1].lower(), 1.25))
     if m := re.fullmatch(rf"(?i)(double|halve) (?:the size of )?{THIS}(?: in size)?", text):
         return dict(act="scale", value=2 if m[1].lower() == "double" else .5)
-    if data := properties(text) or settings(text):
+    if data := asked(text) or properties(text) or settings(text):
         return data
     if re.fullmatch(r"(?i)(?:(?:start|run|launch|kick off) (?:a |the )?)?(?:(?:local )?(?:play ?test|test|server|simulation)(?: (?:the |this )?(?:game|place))? (?:with|for) (?:2|two)(?: local)? (?:players|clients)|(?:2|two)[ -](?:player|client) (?:play ?test|test|simulation))", text):
         return dict(act="multiplayer")
@@ -451,7 +535,7 @@ class Roblox:
     PROOF = "Studio answered how it is now"
     WHOLE = True
     PROMPT = '''{"do":"roblox","words":"play"}'''
-    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
+    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; how big is this (or: what color is this, what is this made of, how transparent is this, what is the position of this, is this anchored, is this solid; "the part Lobby Door" in place of "this" for one he names): that reads the property, never guess a value; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
 
     def __init__(self, host):
         self.host = host
@@ -768,6 +852,19 @@ class Roblox:
             return "The test started." if start else "The test stopped."
         if act in ("error", "fix", "repair"):
             return self.diagnose(conn, window, data, step.get("recent") if isinstance(step, Spoken) else None)
+        if act == "values":
+            if conn.playing():
+                raise pc.Trouble("Stop the test first. While it runs I can't tell which object you mean.")
+            self.front(window, title)
+            answer = conn.execute(**data)
+            if answer in ("none", "property"):
+                raise pc.Unmatched(f"I found no {data['name']} in this place." if answer == "none" else "What is selected has no such property.")
+            if not answer.startswith("values:"):
+                raise pc.Trouble(FAILURES.get(answer, "Studio didn't return the requested details."))
+            text = value_answer(decoded(answer[7:]))
+            if len(text) > 900 or not text.isprintable() or PRIVATE.search(text) or privacy.secret(text):
+                raise pc.Trouble("Check the details in Studio instead.")
+            return text
         if conn.playing():
             raise pc.Trouble("Stop the test first so the edit stays in the place.")
         if act in ("job", "multiplayer"):
@@ -795,6 +892,15 @@ class Roblox:
             self.confirm_target(window, conn, f"Read the open script in {title} for this edit",
                                 "Confirm Studio owns this script, not Rojo or another place. Send this script to your configured brain to propose one change.")
             return self.edit(conn, window)
+        if act == "inspect":
+            self.front(window, title)
+            answer = conn.execute(**data)
+            if not answer.startswith("properties:"):
+                raise pc.Trouble(FAILURES.get(answer, "Studio didn't return the requested details."))
+            text = answer[11:]
+            if not text or len(text) > 500 or not text.isprintable() or PRIVATE.search(text) or privacy.secret(text):
+                raise pc.Trouble("Check the details in Studio instead.")
+            return "Selected part: " + text
         if act in ("script", "find", "focus"):
             self.front(window, title)
             self.done(conn.execute(**data))
@@ -923,11 +1029,11 @@ class Roblox:
             return studiofix.run(self, window, conn, issue, data["target"])
         agents = self.host.addons.get("agents")
         if not agents:
-            raise pc.Trouble("I cannot hand off this error because Agents is switched off.")
+            raise pc.Unmatched("I cannot hand off this error because Agents is switched off.")
         to = data["to"]
         if not to:
             if not agents.lately():
-                raise pc.Trouble("I cannot hand off this error because no coding agent is available.")
+                raise pc.Unmatched("I cannot hand off this error because no coding agent is available.")
             to = "that one"
         # pack forces the ordinary Agents approval, including for a named recipient.
         # Send one error and at most the matching line, never the file or log.

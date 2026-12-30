@@ -182,16 +182,21 @@ class Projects:
         self.front = self.shown = None  # the window with his page, and the browser of its own that it is in
         self.starting = threading.Lock()
 
-    def begin(self, raw, stopped):
+    def starter(self, raw):
+        """(the agents he names, the one that would do it or "")."""
         named = [a for a in NAMES if re.search(rf'\b{a}\b', raw, re.I)]
-        if ownpage.small(raw):
-            return self.ready_made(raw, stopped)
-        if len(named) > 1:
-            raise pc.Trouble('Which agent should start this project, Codex or OMP?')
         recent = sorted(self.owner.contacts, key=lambda a: -self.owner.contacts[a]['at'])
         choices = named or [a for a in dict.fromkeys([*recent, 'omp', 'codex']) if a in NAMES]
         app = next((a for a in choices if a in self.owner.hub.apps and not self.owner.private(a)
                     and self.owner.hub[a].available() and (a != 'omp' or self.owner.hub[a].connection())), '')
+        return named, app
+
+    def begin(self, raw, stopped):
+        if ownpage.small(raw):
+            return self.ready_made(raw, stopped)
+        named, app = self.starter(raw)
+        if len(named) > 1:
+            raise pc.Trouble('Which agent should start this project, Codex or OMP?')
         if not app:
             if named:
                 raise pc.Trouble(f'{NAMES[named[0]]} is not connected here. Say it without {NAMES[named[0]]}, and I write it myself.')
@@ -239,8 +244,6 @@ class Projects:
 
     def write(self, raw, stopped):
         """No coding agent is here. One page is what his own model can write in one go."""
-        if ownpage.OTHER.search(raw):
-            raise pc.Trouble('That needs a coding agent, and none is connected here. Say “install Codex”, and I show you its installer first. Or ask for a web page: I write that myself.')
         to = self.mind()
         folder = self.free(name(raw), SELF, stopped)
         if not self.host.approve('Write this page and open it in your browser', folder.name, many=[f'“{raw}”', f'Goes into {folder}', f'Your words go to {to}, nothing else' if to else 'Nothing leaves this PC', 'If it does not load, the same model mends it once'], literal_lines=True):
