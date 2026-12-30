@@ -18,6 +18,8 @@ DATE = rf"(?:(?:{'|'.join(MONTHS)}) (?:the )?\d{{1,2}}(?:st|nd|rd|th)?|(?:the )?
 DAY = rf"(?:(?:this |next |on )?(?:{'|'.join(DAYS)})(?: (?:the )?\d{{1,2}}(?:st|nd|rd|th)?)?(?: {PART})?|tomorrow(?: {PART})?|today|tonight|this (?:morning|afternoon|evening|week|weekend|month)|next (?:week|month)|(?:the )?end of (?:the |this |next )?(?:day|week|month|year)|the weekend|{DATE}(?: {PART})?)"
 DUE = re.compile(rf"(?i)\b(?:(?:by|before|until|till|on|at|for|after|in) )?(?:(?:{DAY})(?:,? (?:by |at |before |after |right after |just after )?(?:{CLOCK}|closing))?|in (?:an hour|half an hour|(?:two|three|four|five|ten|\d+) (?:minutes|hours|days|weeks))|(?:by|before|after|at) {CLOCK}|(?:right |straight )?after (?:this|the) call)\b(?!'s)")
 PLAIN = re.compile(rf"(?i)\b(?:{'|'.join(DAYS)}|tomorrow|today|tonight|{DATE}|next week|end of (?:the )?(?:day|week|month))\b")
+WHICH = re.compile(rf"(?i)\b(?:the|our|for|their|his|her|my|your)(?: next)? (?:{'|'.join(DAYS)})$")          # "cover for Thursday pilates", "the Friday release": which one, not until when
+NOUN = re.compile(r"(?i) (?!(?:morning|afternoon|evening|night|noon|midday|by|at|before|after|because|please|instead|then|and|but|or|if|so|with|when|since|from|until|unless|okay|ok|works?|would|will|is|was|that|the|not|too|latest|maybe|probably|actually|though|anyway|right|yeah|for|on|in|to|as|i|we|you|he|she|they|it|sounds|suits|now|again|next|this|end)\b)[a-z]{3,}")
 
 FILL = r"(?:(?:uh+|um+|erm?|hm+|mm+|oh|ah|ok|okay|yeah|yes|yep|yup|right|so|well|and|but|then|alright|all right|cool|great|nice|perfect|thanks|thank you|no worries|sorry|anyway|actually|also|like|look|listen|hey|hi|hello|morning|good morning|before (?:we|i) (?:go|forget|leave)|while we're (?:here|at it)|for my part|on my (?:side|end)|in that case|i think|i guess|you know what|you know|by the way)\b[\s,.!-]*)*"
 NOT_NAMES = set("""okay ok yeah yes yep yup no nope right so well and but then alright cool great nice perfect thanks thank sorry anyway actually also like look listen hey hi hello morning good before while first second third last next one two three
@@ -54,8 +56,8 @@ BUT = re.compile(r"(?i)^(?:(?:u+gh+|uh+|um+|oo?h|oh|hm+|mm+|well|yeah|okay|sorry
 THAT = re.compile(r"(?i)^(?:(?:do|take|handle|get|send|grab|own|sort|manage|cover|finish|have|put|make|check|run|bring|fix|write|post|print|count|book|call|order|chase|change|swap|update|add|look at|deal with|look into|look after)(?: on)? (?:it|that|this|them|those|that one|this one)|do so|take care of (?:it|that|them)|get on (?:it|that)|do that one)\b(?! (?:the|an?|my|your|our|his|her|their|some|this|that|those)\b)(?P<rest>.*)")
 MINE = re.compile(rf"(?i)^{FILL}(?:(?:i've got|i got|i have) (?:it|that|this|that one)|(?:leave|put) (?:it|that|me|them) (?:with|to|down for|down)(?: me)?|on it|that's me|mine|(?:i can|i will|i'll|me)(?=[\s]*(?:[,.!]|$)))\b(?P<rest>[^.?!]*)")
 
-LETS = re.compile(rf"(?i)\blet's (?P<what>(?!see\b|start\b|begin\b|talk\b|move\b$|move[,.]|go\b$|park\b|(?:change|leave|skip) (?:it|that|this)\b|look\b|have a|take a|get (?:started|going|into)|go (?:through|over|on\b|back)|move on|jump|wrap|say\b|hear\b|be honest|circle|come back|not worry|find out|hope|catch|pick this up|meet\b|chat\b|continue|dive|wait and|call it\b)[a-z][^.?!]*)")
-SETTLED = re.compile(rf"(?i)\b(?P<what>(?:we've (?:decided|agreed|settled)|we (?:decided|agreed|settled)|it's (?:decided|settled|agreed)|(?:we're|we are) (?:going with|going for|gonna go with|going to (?:keep|use|go with|drop|launch|ship)|sticking with|not \w+ing)|we'll (?:go with|keep|use|stick with|stay with|drop|skip|leave|hold off|launch|ship|do it)|decision is|the plan is)\b[^.?!]*)")
+LETS = re.compile(rf"(?i)\blet's (?P<what>(?!see\b|start\b|begin\b|talk\b|move\b$|move[,.]|go\b(?=$|[,.])|park\b|(?:change|leave|skip) (?:it|that|this)\b|look\b|have a|take a|get (?:started|going|into)|go (?:through|over|on\b|back)|move on|jump|wrap|say\b|hear\b|be honest|circle|come back|not worry|find out|hope|catch|pick this up|meet\b|chat\b|continue|dive|wait and|call it\b)[a-z][^.?!]*)")
+SETTLED = re.compile(rf"(?i)\b(?P<what>(?:(?<!if )(?<!when )(?<!should )(?<!do )(?<!did )(?<!can )(?<!could )we (?:keep|drop|skip|stick with|go with|scrap)|we've (?:decided|agreed|settled)|we (?:decided|agreed|settled)|it's (?:decided|settled|agreed)|(?:we're|we are) (?:going with|going for|gonna go with|going to (?:keep|use|go with|drop|launch|ship)|sticking with|not \w+ing)|we'll (?:go with|keep|use|stick with|stay with|drop|skip|leave(?! (?:it|that)(?: there| at that)?[.!]?$)|hold off|launch|ship|do it)|decision is|the plan is)\b[^.?!]*)")
 KEEPS = re.compile(rf"(?i)^{FILL}(?P<what>(?:keep|drop|skip|leave|forget|scrap|use|go with|stick with|cut|don't (?!get\b|worry|tell|ask\b|forget|mind|think|know|even|start|you\b|we\b|they\b)|do not|no separate)\b[^.?!]*)")
 DO_THAT = re.compile(rf"(?i)\b(?:(?:let's|we'll|we should) (?:do|go with|take) (?:that|this|it|those|the (?:first|second|other|last) one)|do that|that's the plan|go with that|go for (?:it|that))\b")
 WHAT_IF = re.compile(r"(?i)\b(?:what if (?:we |it's |it was |i )?|how about (?:we )?|should we |shall we |do we (?:want to |just )|could we |can we |why don't we |we could |(?:can|could|should) (?=(?:the|it|this|that|our) ))(?P<what>[a-z][^.?!]*)")
@@ -82,7 +84,7 @@ def stems(text):
 
 def dues(text):
     """All days and times in it, one that says until when first: "send Jo the Friday window by Thursday"."""
-    got = [m[0] for m in DUE.finditer(text) if PLAIN.search(m[0]) or re.search(r"(?i)\b(?:by|before|after|at|in|this)\b", m[0])]
+    got = [m[0] for m in DUE.finditer(text) if not (WHICH.search(text[:m.end()]) and NOUN.match(text[m.end():])) and (PLAIN.search(m[0]) or re.search(r"(?i)\b(?:by|before|after|at|in|this)\b", m[0]))]
     return sorted(got, key=lambda x: not re.match(r"(?i)(?:by|before|until|till)\b", x))
 
 
@@ -448,7 +450,7 @@ class Book:
                 sure = bool(re.search(r"(?i)\b(?:forget|scrap)\b", " ".join(rows)))         # "Forget the banner. Keep what's there": the second one says what is done
             elif piece.endswith("?") and piece is rows[-1] and (m := WHAT_IF.search(piece)) and stems(m["what"]) and not dues(piece):         # "Can the button just say Order a box?" "Yes."
                 what = m["what"] if self.agreed(i, v) and self.again(i, v, piece) and not any(x["v"] != v and WILL.search(x["text"]) for x in self.lines[i + 1:i + 2]) else ""         # "Yeah, I'll send it today" is a task
-            elif re.search(r"(?i)\bonly\b", piece) and YES.match(rows[0]) and self.answers(i, v):
+            elif re.search(r"(?i)\bonly\b(?! (?:one|ones|person|thing)\b)", piece) and YES.match(rows[0]) and self.answers(i, v):
                 what = re.sub(rf"(?i)^{FILL}", "", piece)
                 sure = True
             if not what:

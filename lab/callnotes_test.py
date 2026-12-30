@@ -77,6 +77,7 @@ def rules():
         ("can we, sure", [("Ben", "Can we just make it six weeks?"), ("Sam", "Sure, I can change that.")], [("Sam", "make it six weeks", "")]),
         ("a day that he puts right himself", [("Kate", "I'll ring Fennick on Tuesday. Actually, make that Monday, Tuesday I'm at the dentist.")], [("Kate", "ring Fennick", "Monday")]),
         ("you said you'd", [("Ben", "Right, raffle prizes. Sam, you said you'd sort those?"), ("Sam", "Yeah, I can do that.")], [("Sam", "sort those", "")]),
+        ("which Thursday it is about is not until when", [("Kate", "Ben, can you email the teachers about cover for Thursday pilates?"), ("Ben", "Yeah, I'll do it. Tomorrow.")], [("Ben", "email the teachers about cover for Thursday pilates", "Tomorrow")]),
         ("if you send it I can is none", [("Ben", "If you send me the fields by Friday, I can do it.")], []),
         ("if and when are no promise", [("Ben", "If I'll find the time, sure.")], []),
         ("a voice nobody can tell gets no name", [("Who", "I'll send the invoice by Friday.")], [("", "send the invoice", "by Friday")])):
