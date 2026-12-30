@@ -267,7 +267,7 @@ class Watch:
     """The windows that stood there when his request began, and which programs it worked in since."""
 
     def __init__(self, me, window):
-        self.me, self.known, self.pids, self.tops, self.sheets = me, set(standing()), set(), set(), set()
+        self.me, self.known, self.pids, self.tops, self.sheets, self.webs = me, set(standing()), set(), set(), set(), set()       # webs: those of the programs that are browsers
         self.wall, self.stepped, self.told, self.said, self.owed = time.time(), 0.0, set(), [], ""       # stepped: when the last step ran that can bring one up; said: what was answered; owed: what he has to say first
         self.owes = False               # was the brain told already that a part is missing
         self.early, self.quiet = set(), set()           # early: dialogs that stood there before he asked; quiet: those of them that are looked at already
@@ -278,6 +278,8 @@ class Watch:
         if h and h not in self.tops:
             self.tops.add(h)
             self.pids.add(pid_of(h))
+            if not self.mine(window) and not getattr(window, "term", None):
+                self.webs.add(pid_of(h))
             self.early |= {x for x in beside([h]) if x in self.known}
             if self.sheets is not None and self.mine(window) and self.stepped and (q := sheet(h)):
                 self.sheets.add((h, says(q)))
@@ -295,7 +297,7 @@ class Watch:
             return []
         roots, out = {root(h) for h in self.tops}, []
         for h in new:
-            if h in self.tops:
+            if h in self.tops or native.kind(h) != "#32770" and pid_of(h) in self.webs:         # the bubble of a browser: how far it is zoomed, a bookmark, a download. Its file window is one of Windows' own
                 continue
             if (root(h) in roots if native.home(h) else kin(pid_of(h), self.pids) and loose(h)) and shaped(h):
                 out.append(h)
@@ -567,8 +569,8 @@ def finish(me, done):
                 q = watch.open(max(0.0, LATE - (time.perf_counter() - watch.stepped)) if watch.stepped and SAVES.search(me.goal or "") else 0)
                 if not q or not settle_one(me, q):
                     break
-            if q and (asked_for(q, me.goal or "") or q.fills and not (q.modal and SAVES.search(me.goal or ""))):
-                q = None
+            if q and (asked_for(q, me.goal or "") or q.fills and not (q.modal and SAVES.search(me.goal or "")) or not (q.modal or "?" in q.text + q.title or native.kind(q.hwnd) in KINDS)):
+                q = None                        # the last: a small window that only shows something
         if q:
             say = f"The window {json.dumps(q.title, ensure_ascii=False)} is still open, so that is not finished." if q.fills else f"The program asks: {q.text or q.title}"
             names = [n for n, _ in q.buttons if len(n) < 40 and not re.match(r"(?i)close (?:dialog|window)\b", n)][:5]
