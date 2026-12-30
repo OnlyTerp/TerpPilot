@@ -159,6 +159,26 @@ def folder_jobs():
                     if did:
                         s.do_put_back(step, window)
                         check("undo restored the same files", all(p.read_text() == p.name for p in files))
+            choose(3, 1)
+            album = root / "Album"; album.mkdir()
+            more = [root / x for x in ("lamp.jpg", "Boat.PNG", "setup-old.exe", "invoice-acme.txt", "invoice-bolt.txt")]
+            for p in more:
+                p.write_text(p.name)
+            for words in ("Delete the invoice.", "Delete the old text file.", "Move everything but the pictures into Album.", "Delete the setup file and the invoice.", "Move all the screenshots into the Album folder."):
+                host.said = host.order = host.hummed = words
+                check(f"not certain, so the brain finds what he means: {words}", s.quick(reflex.plain(words), window) is None)
+            step = request("Move all the pictures into the Album folder.")
+            check("all the pictures, by their kind, without a question", step and not asked and {p.name for p in album.iterdir()} == {"lamp.jpg", "Boat.PNG"} and all(p.exists() for p in more[2:]), (step, asked))
+            s.do_put_back(step, window)
+            check("  and undo", not list(album.iterdir()) and all(p.exists() for p in more))
+            host.approve = lambda what, *a, **k: asked.append((what, *a)) or False
+            try: request("Delete the old setup file.")
+            except system.Declined: pass
+            check("the one file with that word in its name, and the question says which", len(asked) == 1 and "setup-old.exe" in asked[0][0] and more[2].exists(), asked)
+            host.approve = lambda what, *args, **kw: asked.append(what) or True
+            for p in more:
+                p.unlink()
+            album.rmdir()
             host.hummed = 'Move these to ""'
             check("an empty destination isn't a deletion", not s.quick("move these to", window))
             folder = root / "Finished"

@@ -56,6 +56,43 @@ def notepad():
     r = typed(b, TEXT, leaves); check("he clicks into another box of that window: it stops there and says so", (r["ok"], "another box" in r["text"], len(b.text) < 80), (False, True, True))
 
 
+class Editor(Box):
+    """The completion list of a Scintilla editor takes Enter and Tab instead of beginning a line or putting in the tab."""
+    doc, readonly, suggesting = 1, False, False
+
+    def send(self, h, message, **_):
+        if message == 2101:
+            self.suggesting = False
+        elif message in (2327, 2329) and not self.suggesting:
+            self.text += "\t" if message == 2327 else "\n"
+        return {2140: self.readonly, 2357: self.doc}.get(message, len(self.text))
+
+    def SendMessageTimeoutW(self, h, message, x, *_):
+        self.suggesting = True
+        return super().SendMessageTimeoutW(h, message, x)
+
+    def type(self, text, check=lambda: None):
+        p = types.SimpleNamespace(send=self.driver, check=check, knob=pilot.TerpPilot.knob)
+        with patch.multiple(deaf, u=self, way=lambda h, w: None), patch.object(deaf.knobs, "send", self.send), \
+                patch.multiple(deaf.chords, focus=lambda h: self.cursor, awake=lambda h: True), patch.object(pilot.native, "kind", lambda h: "Scintilla" if h == 7 else "Editor"), patch.object(deaf.gaming, "closed", lambda h: ""):
+            return pilot.TerpPilot.type_out(p, types.SimpleNamespace(at=dict(window_id=5)), text)
+
+
+def editor():
+    b = Editor()
+    want = "harbor\twords\r\nharbor\n" * 235 + "end"
+    r = b.type(want)
+    check("a completion offered at a line break or tab does not eat it, even after 4096 letters", (r["ok"], b.text), (True, want.replace("\r\n", "\n")))
+    b = Editor(); b.readonly = True
+    check("a read-only editor is left alone", (b.type("no")["ok"], b.text), (False, ""))
+    b = Editor()
+
+    def changed():
+        if len(b.text) >= 30: b.doc = 2
+    r = b.type(want, changed)
+    check("another file in the same editor gets none of it", (r["ok"], 30 <= len(b.text) < 46), (False, True))
+
+
 class Chrome:
     """He leaves this window right before letter number `leaves`. From then on it gives letters to no box, until it is told that it is in front."""
     def __init__(self, leaves, back=None, same=False, key=None, tab=None, tells="title"):
@@ -122,6 +159,22 @@ def chrome():
     check("the request ends with that, and the brain is not asked what to say", got, "You went to another tab, so I stopped typing. About 3,100 letters are in the box.")
 
 
+def fetched():
+    """Wikipedia fetches the box that it puts in the place of its search only when that is pressed."""
+    import time
+    def typing(typed, comes):
+        old, new = dict(id=1), dict(id=2); w = object.__new__(page.Page); w.__dict__.update(in_bar=False, doc=True, into=old, fed_in=typed, seat=None); t0 = time.perf_counter()
+        at = types.SimpleNamespace(GetFocusedElement=lambda: "cursor", CompareElements=lambda a, b: False)
+        with patch.multiple(page.Page, foremost=lambda s: True, behind_tab=lambda s: False, up_there=lambda s: False, lost=staticmethod(lambda r: r is old), kin=lambda s, a, b: True, has_in_it=staticmethod(lambda r: ""),
+                            renewed=lambda s, r: new if comes is not None and time.perf_counter() - t0 > comes else r), patch.object(page, "client", lambda: at):
+            new["el"] = old["el"] = "box"
+            try: return w.prove(True) and w.into is new
+            except page.Left as e: return str(e)
+    check("nothing is typed yet, and the new box takes a second to come: it goes on in that one", typing("", 1), True)
+    check("it never comes: he hears so", typing("", None), "The page took that box away, so I stopped typing. I had not typed anything yet.")
+    check("with letters in the old one it does not wait", typing("squid", 1), "The page took that box away, so I stopped typing. 5 letters had been typed, and the box is gone.")
+
+
 def escape():
     """Windows tells only the first who asks that a key was pressed and let go. He presses Escape twice to stop everything, and typing must not be the one that hears it."""
     once = {}; asks = types.SimpleNamespace(GetAsyncKeyState=lambda k: once.pop(k, 0))
@@ -130,5 +183,5 @@ def escape():
         check("an Escape that is seen while a text is typed still counts as a stop", (page.held_keys(), page.native.since(0x1B, "escape") & 1), (True, 1))
 
 
-notepad(); chrome(); escape()
+notepad(); editor(); chrome(); escape(); fetched()
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))

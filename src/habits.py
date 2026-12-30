@@ -31,6 +31,7 @@ import veil
 import page                     # before comtypes: it chooses how COM works in this program
 import comtypes
 import privacy
+import markets
 import reflex
 import scheduler
 import sent
@@ -46,6 +47,8 @@ import when
 import words
 from pilot import No, Stop
 from native import u
+from tutor import key
+from words import one
 from pc import Alarm, Declined, Trouble, bytes_of, check_reminders, clock, held, keep, lasting, news
 
 k = c.WinDLL("kernel32", use_last_error=True)
@@ -70,7 +73,7 @@ GRACE = 60                      # seconds a schedule may be late after sleep or 
 STILL_SO = 30                   # seconds after which what set a follow-up off is looked at once more before it is done
 PARTIAL = (".crdownload", ".part", ".partial", ".opdownload", ".download")
 LOUD = re.compile(r"^(?:Chrome_WidgetWin_|Mozilla)")       # windows that announce every change; the others also have to be looked at now and then
-KINDS = ("shows", "gone", "changes", "still", "number", "title", "closes", "ends", "file", "id", "writes", "idle")
+KINDS = ("shows", "gone", "changes", "still", "number", "price", "title", "closes", "ends", "file", "id", "writes", "idle")
 NUM = re.compile(r"(?<![\w.,])[-+\u2212]?[$\u20ac\u00a3]?\s?\d[\d,]*(?:\.\d+)?(?:\s?[kmb](?![a-z]))?", re.I)
 AGO = re.compile(r"\b(?:a|an|\d+)\s?(?:s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?) ago\b|\bjust now\b|\b\d{1,2}:\d\d(?::\d\d)?(?:\s?[ap]\.?m\b\.?)?", re.I)
 # He has to have asked for it. A page that says "create a routine" has not.
@@ -126,10 +129,6 @@ WORDED = [(re.compile(rule), word) for rule, word in (
     (r"^(?:(?:do i have|have i got|are there|is there) (?:any |an )?alarms?(?: set| on| running)?|any alarms(?: set| on)?|(?:tell|read|give) me (?:all )?(?:my|the) alarms|check (?:all )?my alarms|what alarms do i have (?:set|on))$", "what alarms do i have"))]
 
 
-def key(text):
-    return " ".join(words.clean(str(text)))
-
-
 def wanted(kind, text):
     """Do his words ask for something of this kind? In English, or by the list of the language he speaks."""
     return bool(ASKED[kind].search(key(text))) or tongue.wants(kind, text)
@@ -142,10 +141,6 @@ def only_told(text):
     """"Tell me the time" is no wish to be told about something later. A page that the brain reads for it could make one of it, so he is asked then."""
     left = TOLD.sub(" ", key(text))
     return tongue.only_told(text) or left != key(text) and not ASKED["watch"].search(left) and not HAPPENS.search(left) and not tongue.wants("watch", left)
-
-
-def one(text, n=400):
-    return " ".join(str(text or "").split())[:n]
 
 
 def short(text, n=80):
@@ -363,6 +358,7 @@ class Eye:
             if privacy.names.shut(self.hwnd, self.url):
                 self.title, self.tabs, self.url = "", [], ""
                 raise Trouble("that window is private")
+            self.doc, self.quote = doc, None
             said = self.words(doc) if doc else ""
             if self.web and len(said) < 40:             # some apps stack several pages, and the first can be an empty one
                 said = max([said] + [self.words(x) for x in page.pages_in(root, self.hwnd)], key=len)
@@ -376,6 +372,25 @@ class Eye:
         except (comtypes.COMError, ValueError, AttributeError) as e:
             raise Trouble(f"the window cannot be read right now ({type(e).__name__})")
         return self
+
+    def price(self):
+        """Only for a price watch. DocumentRange flattens tiny prices and loses the leading-zero count."""
+        if self.quote is None and self.doc and (where := markets.site(self.url)):
+            a, kind = page.client(), 50006 if where == "tradingview" else 50020
+            visible = a.CreateAndCondition(a.CreatePropertyCondition(page.KIND, kind), a.CreatePropertyCondition(page.OFF, False))
+            rows = []
+            try:
+                found = self.doc.FindAllBuildCache(4, visible, a.glimpse)
+                for el in map(found.GetElement, range(found.Length)):
+                    if not (label := (el.CachedName or "").strip()):  # unnamed text wrappers around subscripts
+                        continue
+                    b = el.CachedBoundingRectangle
+                    rows.append(dict(role=page.ROLES[kind], label=label, at=(b.left, b.top, b.right, b.bottom)))
+            except comtypes.COMError:
+                return None                     # redraw; this sample cannot confirm a crossing
+            tab = next((t for t in self.tabs if t["selected"]), None)
+            self.quote = markets.quote_on(self.url, tab["label"] if tab else self.title, rows) or False
+        return self.quote
 
     @staticmethod
     def words(el):
@@ -666,9 +681,28 @@ After these, end with done and no expect.'''
                 self.write({d["name"]: None})
         self.show()
 
+    @staticmethod
+    def price_watch(raw, window):
+        if window is None or not (step := markets.watch(raw)):
+            return None
+        if hasattr(window, "tap"):
+            window.recent()
+        if markets.site(getattr(window, "url", "")):
+            return step
+
+    def whole(self, raw, window=None):
+        return super().whole(raw) or self.price_watch(raw, window)
+
     def quick(self, text, window=None):
         there = THERE.search(said := key(text)) and re.search(r"\b(?:timer|alarm|reminder)s?\b", said)
-        return self.rehearsal(text) or self.taking(text) or (None if there else self.short(reflex.plain(text))) or self.about(text) or self.long(text)
+        if (m := re.fullmatch(r"(?:every (\w+day) do (?:that|this|it)|do (?:that|this|it) every (\w+day))", said)) and self.recent:
+            # Only replay a named folder, never what happens to be selected next week.
+            from system import TIDY
+            at, job, numbered = self.recent[-1]
+            day = m[1] or m[2]
+            if time.time() - at <= 300 and not numbered and when.week([day]) and TIDY.fullmatch(reflex.plain(job)):
+                return dict(do="habit", act="schedule", request=reflex.plain(job), days=[day], at="09:00")
+        return self.rehearsal(text) or self.taking(text) or self.price_watch(text, window) or (None if there else self.short(reflex.plain(text))) or self.about(text) or self.long(text)
 
     def short(self, text):
         said = re.sub(r"^(?:switch|shut) off (?=.*\b(?:alarm|timer|reminder)s?\b)", "turn off ", re.sub(r"^(?:turn|switch|shut) (.*\b(?:alarm|timer|reminder)s?) off$", r"turn off \1", key(words.calm(text))))
@@ -1543,6 +1577,11 @@ After these, end with done and no expect.'''
         if len(kinds) != 1:
             raise Trouble("a watcher needs exactly one condition")
         kind, what, then, info = kinds[0], short(step.get("what") or "that", 120), one(step.get("then")), {}
+        if kind == "price":
+            asked = markets.watch(self.host.said or "")
+            if not asked or step["price"] != asked["price"] or then or step.get("each") or step.get("window") is not None:
+                raise Trouble("a price alert only tells you once, on the chart you asked about")
+            what = asked["what"]
         if kind == "writes" and READ.fullmatch(then):
             then = ""                           # it is read out anyway
         self.his("watch", f"When {what}, do this" if then else f"Tell you when {what}", then)
@@ -1613,6 +1652,19 @@ After these, end with done and no expect.'''
             x.update(dict(each=True) if step.get("each") else {})
         elif kind == "still":
             x["still"] = max(3.0, min(3600.0, 20.0 if step["still"] is True else float(step["still"])))
+        elif kind == "price":
+            price, rule = eye.price(), dict(step["price"])
+            if not price or eye.url != getattr(window, "url", "") or (rule["symbol"] and rule["symbol"] not in (price[0], price[0].split(":")[-1])):
+                raise Trouble("I couldn't match a price on this chart. Show the pair and its price first.")
+            markets.bind(rule, price)
+            if markets.passed(price[1], rule):
+                raise Trouble(f"the displayed price is already {price[1]}")
+            x["price"] = rule
+            if not rule["symbol"]:
+                if markets.site(eye.url) == "tradingview":
+                    x["what"] = x["what"].replace("the price", price[0].split(":")[-1], 1)
+                else:
+                    x["what"] += " on " + markets.site(eye.url)
         elif kind == "number":
             side = [s for s in ("above", "below") if step.get(s) is not None]
             if len(side) != 1 or step.get("now") in (None, ""):
@@ -1936,6 +1988,14 @@ After these, end with done and no expect.'''
         if kind in ("closes", "title"):
             return kind == "title" and flat(x["text"]) in flat(title)
         info["note"] = "waiting for that page to show again"
+        if kind == "price":
+            if eye.url != x["on"]["url"] or "tab" in x["on"] and not (tab and tab["selected"]):
+                return None
+            price = eye.price()
+            if not price or price[0] != x["price"]["instrument"]:
+                return None
+            info["note"] = ""
+            return f"Now {price[1]}." if markets.passed(price[1], x["price"]) else False
         if "tab" in x["on"] and not tab and eye.url != x["on"]["url"]:
             return None                                 # no tabs to be seen just now
         if tab and not tab["selected"]:                 # a tab that is not showing stands still, all but its title

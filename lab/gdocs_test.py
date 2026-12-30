@@ -209,7 +209,31 @@ def stopped_in_cell():
         check(f"{signal.__name__} after {cut!r}: only escape follows", stopped and sent == [*cut, "escape"] and not kept, (sent, kept))
 
 
+def invoice_table():
+    source = [["Customer", "Balance", "Due Date"], ["Leo", "$140.00", "2001-02-01"], ["", "", ""],
+              ["Mia", "$235.50", "2099-02-01"], [" Leo ", "$110.50", "2001-03-03"]]
+    w = Fake(url=gdocs.HOST + "/spreadsheets/d/book/edit#gid=1", at=dict(window_id=9), tap=True)
+    w.read = lambda: w
+    asked = []
+    g = gdocs.Gdocs(Fake(approve=lambda *args: asked.append(args) or False))
+    on = dict(was="A1:C5", key=g.key(w.url))
+    g.begin = lambda _: on
+    copy = Fake(text=lambda r, c: source[r - 1][c] if r <= len(source) and c < 3 else "", high=6, wide=12)
+    copy.all = lambda: copy
+    g.whole = lambda *a, **k: copy
+    def ask(text):
+        with patch.object(page, "address", return_value=w.url):
+            step = g.quick(text, w)
+        return step and g.serve(step, w)
+    got = ask("Which customer owes the most?")
+    check("Google Sheets: add balances across the blank row", got and "Leo" in got and "250.50" in got and not asked, got)
+    got = ask("show me what's overdue")
+    check("Google Sheets: only late balances", got and "2 rows" in got and "250.50" in got, got)
+    check("Google Sheets: a no before an autosaved change writes nothing", refuses("no", lambda: ask("clean up these names")) and len(asked) == 1 and "save" in str(asked).lower(), asked)
+
+
 def plain_words():
+    invoice_table()
     interrupted()
     stopped_in_cell()
     document_copies()

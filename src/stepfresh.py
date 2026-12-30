@@ -282,6 +282,8 @@ class Step:
         was = self.row
         if not was or was["role"] != now["role"] or bool(was.get("is_password")) != bool(now.get("is_password")) or now.get("enabled") is False and was.get("enabled") is not False:
             return False
+        if "letters" in was and any(now.get(k) != was[k] for k in ("id", "letters", "at", "label")):
+            return False
         if not same_words(was.get("label"), now.get("label"), self.full or was["role"] in PLACES):
             return False
         if was["role"] == "Hyperlink" and was.get("value") != now.get("value"):

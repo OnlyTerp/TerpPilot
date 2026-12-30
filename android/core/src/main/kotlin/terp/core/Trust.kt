@@ -58,6 +58,27 @@ object Trust {
     private val punctuation = Regex("""[.!。！।]+$""")
     private val spaces = Regex("""[\s,，、]+""")
 
+    /** Recognize replies even on the wrong card so they cannot become follow-on commands. */
+    internal fun reviewAction(said: String): Event.Hold.Action? {
+        if (said.length > 64 || ".." in said) return null
+        val words = said.trim().lowercase().replace(punctuation, "").replace(spaces, " ")
+        return when (words.removePrefix("yes ")) {
+            "send it" -> Event.Hold.Action.SEND
+            "draft it" -> Event.Hold.Action.DRAFT
+            "open it" -> Event.Hold.Action.OPEN
+            else -> null
+        }
+    }
+
+    internal fun confirmation(said: String, language: String, hold: Event.Hold): Boolean? {
+        answer(said, language)?.let { return it }
+        if (hold.asked?.yes == false || reviewAction(said) != hold.action) return null
+        val primary = language.trim().lowercase().substringBefore('-').substringBefore('_')
+        if (primary.isNotEmpty() && primary != "en") return null
+        if (hold.action == Event.Hold.Action.SEND && hold.asked?.deed != Asked.Deed.SEND) return null
+        return true
+    }
+
     /** true: a clear yes. false: a clear no. null: neither, so nothing happens and it goes on waiting. */
     fun answer(said: String, language: String = ""): Boolean? {
         if (said.length > 64) return null

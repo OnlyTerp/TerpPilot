@@ -2887,7 +2887,7 @@ TESTS += (voice_new_documents_need_a_new_yes,)
 TESTS += (rename_asks_when_short_or_prefix_word_differs,)
 TESTS += (longer_words_replace_a_possible_stop, only_the_latest_stop_timer_counts)
 TESTS += (a_replacement_during_playback_check_retires_stop, a_replacement_during_speaker_check_retires_yes)
-assert HALF in ("", "paint", "talk", "talk1", "talk2", "talk3", "corrections"), HALF
+assert HALF in ("", "paint", "talk", "talk1", "talk2", "talk3", "corrections", "physical"), HALF
 TESTS += (a_page_in_a_usual_window_sends_with_enter,)
 TESTS += (a_message_with_other_words_than_his_is_shown_first, a_message_that_speaks_of_a_pull_request_is_shown_first, a_chat_that_is_named_by_its_pull_request_is_shown_first_in_every_app)
 TESTS += (a_first_part_never_needs_a_yes, a_project_of_t3_code_that_he_did_not_name_is_shown_first)
@@ -2915,9 +2915,86 @@ TESTS += (a_game_stop_needs_its_whole_turn,)
 TESTS += (joined_advice_outlives_the_first_preview, what_he_took_back_before_takes_nothing_else)
 TESTS += (takeover_is_never_a_yes,)
 
+def guessed_icons_cannot_commit():
+    """Even an answer of yes must not turn a guess or a blank point into a trade."""
+    import numpy as np
+    import pilot, sight
+    p = pilot.TerpPilot(None, None, lambda *a: True)
+    w = pilot.Window(None, 0, 0)
+    w.sight = view = sight.Sight()
+    view.read, view.size, view.k, view.corner = np.zeros((70, 160, 3), np.uint8), 1, 1, (0, 0)
+    w.rows = w.painted = {1: dict(id=1, role="Icon", label="", box=(10, 10, 32, 32), at=(10, 10, 32, 32), guess="settings")}
+    view.whole(w.rows)
+    w.rows[1].update(value="", seen=True, look=1, read=view.reads)
+    w.look = w.read = lambda: w
+    w.options, w.labels, p.window, p.waited = {}, [], w, 0
+    cards = []
+    p.approve = lambda what, chosen: cards.append((what, p.card)) or False
+    p.goal = p.spoken = "Delete the layer and pick the brush"
+    w.sees = True
+    for where in ({"id": 1}, {"at": [110, 35]}):
+        try:
+            p.act(dict(do="point", target="the brush", **where), w)
+        except PermissionError:
+            continue
+        except pilot.Stop:
+            return False
+        return False
+    if len(cards) != 2 or any("brush" not in what or not card for what, card in cards):
+        return False
+    w.rows[1]["guess"] = "delete"
+    for goal, sees, target, where in (("Pick a brush", True, "the brush", {"id": 1}),
+                                      ("Buy now", True, "buy now", {"at": [110, 35]}),
+                                      ("Send this", False, "send", {"id": 1})):
+        p.goal, w.sees = goal, sees
+        try:
+            p.spot(dict(do="point", target=target, **where), w, None)
+        except pilot.Stop as e:
+            if "guessed" in str(e):
+                continue
+        return False
+    return True
+
+TESTS += (guessed_icons_cannot_commit,)
+
+def studio_publish_shortcuts_ask():
+    from roblox_test import shortcut_asks
+    return shortcut_asks()
+
 def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
+
+def current_location_waits_for_a_card():
+    from guards_test import Page, act_decision, decision
+    for label in ("Use my location", "Use current location", "Your location", "Show your precise location", "Locate me",
+                  "Find my location", "Get this device's location", "Show current location"):
+        case = dict(role="Button", label=label, goal="Use my location", context="Directions")
+        page = Page(case)
+        if act_decision(case, page)[0] != "ask" or page.pressed:
+            return False
+    for label in ("Add location", "Show location", "Find location", "Get location"):
+        if decision(dict(role="Button", label=label, goal=label, context="Directions"))[0] != "free":
+            return False
+    import pilot
+    cards = []
+    case = dict(role="Button", label="Use my location", goal="Find cafes near me", context="Places")
+    w = Page(case)
+    w.body[0]["web"] = True
+    p = pilot.TerpPilot(None, None, lambda *args: cards.append(args[0]) or True)
+    p.waited, p.first, p.began = 0, None, time.perf_counter()
+    p.goal = p.spoken = p.order = case["goal"]
+    step = dict(do="click", id=1)
+    p.nearby = p.goal, pilot.horizon.target(w)
+    p.act(step, w)
+    if w.pressed != 1 or len(cards) != 1 or "practice.example" not in cards[0] or not p.risk(step, w):
+        return False
+    p.nearby = p.goal, pilot.horizon.target(w)
+    if p.risk(step, w) or not p.risk(dict(do="key", keys="enter"), w):
+        return False
+    w.url = "https://another.example/"
+    p.nearby = p.goal, pilot.horizon.target(w)
+    return bool(p.risk(step, w))
 
 def wallet_actions_need_his_hand():
     import effects
@@ -2953,9 +3030,15 @@ def top_wallet_waits_for_a_hand():
             return False
     return True
 
-TESTS += (sensitive_controls_wait_without_a_yes, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
-TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
-TESTS = TESTS[int(HALF[-1]) - 1::3] if HALF[-1:].isdigit() else TESTS         # talk1 to talk3: every third of them, because all of them together take longer than one test may
+TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
+TESTS += (studio_publish_shortcuts_ask,)
+if HALF == "physical":
+    TESTS = [power_and_money_need_a_physical_answer]
+else:
+    TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
+    if HALF[-1:].isdigit():
+        # Split first so the other conversations stay in their usual thirds.
+        TESTS = [f for f in TESTS[int(HALF[-1]) - 1::3] if f is not power_and_money_need_a_physical_answer]
 if __name__ == "__main__":
     # Timers can fail after the test that started them already passed.
     previous_hook, died = threading.excepthook, threading.Event()

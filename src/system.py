@@ -38,6 +38,7 @@ import door
 import native
 import page                                 # sets up COM and the accessibility client the same way everywhere
 import pc
+import plain
 import privacy
 import pulse
 import reflex
@@ -109,6 +110,13 @@ HELPS = {"magnifier": "magnifier", "narrator": "narrator", "high contrast": "hig
 PAGES |= {name: "easeofaccess-" + at for name, at in HELPS.items()}
 PLAIN |= HELPS.keys() | {"accessibility", "text size"}
 LOOKS, SPACES = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"
+
+
+def settings_frame(h):
+    """A Store window's frame belongs to another program. Its children identify Settings in any language."""
+    kids, pid = [], w.DWORD()
+    u.EnumChildWindows(h, native.PROC(lambda x, _: kids.append(x) or True), 0)
+    return any(u.GetWindowThreadProcessId(x, c.byref(pid)) and program(pid.value).casefold() == "systemsettings.exe" for x in kids)
 
 
 def closed(page):
@@ -798,6 +806,15 @@ class FilenameSearch(dict):
         self.clause = clause
 
 
+class Unnamed(Trouble):
+    """What he said is no name in this folder: "the oldest recording". The brain can look which one that is."""
+
+
+def said_like(name):
+    """A file's name without what nobody says."""
+    return " ".join(re.findall(r"[^\W_]+", name.casefold()))
+
+
 class ExplorerFiles(dict):
     """Only a direct request can supply names. Never trust paths from a planner."""
     def __init__(self, h, what, to="", *, create=False):
@@ -821,6 +838,25 @@ class ExplorerFiles(dict):
             if to := m[2].strip('" '):
                 return cls(h, m[1], to)
 
+    KIND = {"picture": KINDS["picture"], "photo": KINDS["picture"], "image": KINDS["picture"], "video": KINDS["video"], "pdf": KINDS["pdf"], "spreadsheet": KINDS["spreadsheet"], "text file": {"txt"}, "zip file": {"zip"}}
+    SEVERAL = re.compile(rf"(?i)(?:all |every one )?(?:of )?(?:the |my |these |those )?({'|'.join(KIND)})s(?: (?:in here|here|in this folder))?")
+    ONE = re.compile(r"(?i)(?:the|my|that|this) (?:(old|new) )?([^,;]+?)(?: file| document)?")
+    OTHER = dict(old={"new", "newer", "newest", "latest", "current"}, new={"old", "older", "oldest", "previous", "backup", "bak"})         # a name that says the opposite
+
+    def described(self, folder):
+        """All of a kind, "all the pictures", or the one file whose name has his words in it: "the old setup file" is setup-old.exe, if there is no other setup. Nothing where that is not certain."""
+        kind, one = self.SEVERAL.fullmatch(self.what), self.ONE.fullmatch(self.what)
+        want = set(said_like(one[2]).split()) if one else set()
+        if not kind and (not want or want & {"and", "or", "but", "not", "no", "all", "other", "others", "except", "than", "files", "file", "folder", "one", "last", "first", "latest"} or max(map(len, want)) < 3):
+            return []
+        with os.scandir(folder) as entries:
+            files = [e.path for e in entries if e.is_file() and not e.stat().st_file_attributes & 6]          # hidden, or Windows' own
+        stem = lambda p: os.path.splitext(os.path.basename(p))
+        if kind:
+            return sorted(p for p in files if stem(p)[1][1:].casefold() in self.KIND[kind[1].casefold()])
+        fits = [(p, has) for p in files if want <= (has := set(said_like(stem(p)[0]).split()))]
+        return [fits[0][0]] if len(fits) == 1 and not fits[0][1] & self.OTHER.get((one[1] or "").casefold(), set()) else []
+
     def resolve(self):
         selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
         folder, paths = carry.shows(self.h, "", selection=bool(selected))
@@ -840,9 +876,21 @@ class ExplorerFiles(dict):
                 if any(hits[n] for n in names):
                     raise Trouble("That could name one file or several. Select the files first.")
                 names = [literal]
-            if any(len(hits[n]) != 1 for n in names):
+            if missed := [n for n in names if not hits[n]]:
+                # Nobody says the hyphen in demo-recording.mp4, and "the demo file" may be demo.txt
+                with os.scandir(folder) as entries:
+                    alike = [({said_like(entry.name), said_like(os.path.splitext(entry.name)[0])}, entry.path) for entry in entries]
+                for n in missed:
+                    bare = re.sub(r"^(?:the|my|that) ", "", said_like(n))
+                    hits[n] = next((found for x in dict.fromkeys((said_like(n), bare, re.sub(r" files?$", "", bare)))
+                                    if (found := [path for keys, path in alike if x in keys])), [])
+            if not any(hits[n] for n in names):
+                if not (paths := self.described(folder)):
+                    raise Unnamed("I couldn't match each name to one file in this folder. Select the files and try again.")
+            elif any(len(hits[n]) != 1 for n in names):
                 raise Trouble("I couldn't match each name to one file in this folder. Select the files and try again.")
-            paths = [hits[n][0] for n in names]
+            else:
+                paths = [hits[n][0] for n in names]
         if not paths or len(set(paths)) != len(paths) or any(
                 Path(p).parent != Path(folder) or not os.path.isfile(p) or words.shown(p) != p for p in paths):
             raise Trouble("Select just the files you mean in this folder first.")
@@ -2088,9 +2136,9 @@ SEEK = re.compile(rf"(find|what(?:'s| is)|open|show me|pull up|bring up|where(?:
                   rf"(?: (?:from|in|on) (?:the |my )?(downloads|documents|desktop|pictures|videos|recordings)(?: folder)?)?(?: (?:from |on )?({WHEN}))?")
 AGAIN = re.compile(r"(open|play|show|copy|unzip|unpack|extract) (?:it|that|that one|(?:the )?(first|second|third|fourth)(?: one| file)?|(?:that|this|the) (?P<kind>file|folder|picture|photo|image|screenshot|recording|video|document|doc|pdf|zip|zip file|archive))|(show) (?:it|me|that|me where it is)(?: in (?:the|its) folder)|(show) (?:me where (?:(?:it|that) (?:is|lives)|(?:it's|its) at|you found it)|the file location|me the folder it's in)")
 HOLDS = r"(?:setup|layout|windows|window layout|window setup|arrangement)"
-KEEP_AS = re.compile(rf"(?:save|remember|keep|store) (?:(?:this|my|the|these|current|how my) )*{HOLDS}(?: are)? (?:as|under|called|and call it) (?:my |the )?(.+?)(?: {HOLDS})?|(?:save this as|call this|make this) my (.+?) {HOLDS}")
+KEEP_AS = re.compile(rf"(?:save|remember|keep|store) (?:(?:this|my|the|these|current|how my) )*{HOLDS}(?: are)? (?:as|under|called|and call it) (?:my |the )?(.+?)(?: {HOLDS})?|(?:(?:save|remember|keep|store) this as|call this|make this|this is) my (.+?) {HOLDS}")
 PUT_UP = re.compile(rf"(?:(?:open|load|use|put up|put|show me|show|start|set up|switch to|go to|bring up|restore|get) )?(?:up )?(?:the |my )?(.+?) {HOLDS}(?: (?:back|up))?")
-TIDY = re.compile(r"(?:clean(?: up| out)?|tidy(?: up)?|organi[sz]e|sort(?: out)?) (?:all )?(?:the |my )?(downloads?|desktop|documents|pictures|videos|screenshots)(?: folder)?(?: up| out)?(?: (?:by|into) (kind|type|month|date)s?)?")
+TIDY = re.compile(r"(?:clean(?: up| out)?|tidy(?: up)?|organi[sz]e|sort(?: out)?) (?:all )?(?:the |my )?(downloads?|desktop|documents|pictures|videos|screenshots)(?: folder)?(?: up| out)?(?: into folders)?(?: (?:by|into) (kind|type|month|date)s?)?")
 PHOTOS = re.compile(r"(?:put|sort|organi[sz]e|file|group|arrange|move|split|tidy(?: up)?)(?: out)? (?:all )?(?:of )?(?:(?:the|my|all) )*(?:(?P<of>these|those|this) )?(?:loose )?(?:(?P<before>downloads|desktop) )?(?:photos?|pictures?|pics|images?)(?: folder)?"
                     r"(?: (?:that are in|inside|in|on|from) (?:the |my )?(?P<in>downloads|desktop|documents|pictures|this folder|here)(?: folder)?)?(?: (?:up|out))?"
                     r" (?:(?:in|into|to) (?:(?:separate|different|their own|new|sub) ?)*folders? (?:(?:by|per|for each|for every|for the|one per|one for each) )?(?:the )?(?:month|date)s?|(?:by|into) (?:the )?months?(?: folders?)?)(?: (?:(?:they were|it was) )?taken| i took them)?")
@@ -2737,7 +2785,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             L.check()                           # "yes", and "stop" right after it
             if sight() != was or self.clip.look() != on:
                 raise Trouble("the window or the clipboard changed while he was asked, so nothing was pasted")
-        unseen = "I typed it, but the terminal does not show it. It may have run, so look before you do it again"
+        unseen = "I typed it, but the terminal does not show it. It may have run, so look before you do it again" if shell else plain.PASTE
         if web:
             mine = None
             if step.get("id") is not None:
@@ -2762,7 +2810,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 # Given back before a slow page has read it, his own copy would go in there, a password maybe. That the same words stood there before proves nothing
                 there = until(lambda: sees() and (not clip or window.value_of(row) != had), 1.5 + 3 * bool(clip) + len(text) / 1000, .03) or bool(clip) and sees()
             if not there:
-                raise Trouble(unseen if shell else "I pasted, but the box does not show it" if kind == "text" else "I pasted it, but cannot see from here whether it arrived")
+                raise Trouble(unseen)
             return
         if kind == "text":
             undo.wrote(L, window, None, None, undo.boxes(window), text, "type")
@@ -2780,7 +2828,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not r["ok"]:
                 raise Trouble(r["text"][:200])
             if mint and not until(lambda: terminal.seen(window, had, text), 2.5, .1) or kind == "text" and not mint and not getattr(window, "term", None) and not until(lambda: shown() > was, 1.5 + 3 * bool(clip), .05) and not (was and shown()):         # longer, for the same reason as above
-                raise Trouble(unseen if shell else "I pasted, but the window does not show it")
+                raise Trouble(unseen)
 
     # ---- files ----------------------------------------------------------------
     def do_find(self, step, window):
@@ -3206,18 +3254,19 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if did:
                 step["book"] = one["id"]
                 some = list(dict.fromkeys(os.path.basename(x[1]) for x in did))
-                deed = undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some, deed))
+                deed = undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some, deed), batch=tidy_ids is not None)
             else:
                 self.kept["done"].remove(one)
             if did or plan:
                 self.save()
 
-    def rename(self, step, pairs):
+    def rename(self, step, pairs, *, extra=(), check=None, ids=None):
         """Many names at once. He sees all of them first."""
         show = [f"{os.path.basename(a)} becomes {os.path.basename(b)}" for a, b in pairs]
-        if not self.host.approve(f"Rename {len(pairs)} file{'s' * (len(pairs) != 1)}", "\n".join(show)):
-            raise Declined("the user said no, so nothing was renamed")
-        with self.noting(step, "renamed") as did:
+        self.file_plan(f"Rename {len(pairs)} file{'s' * (len(pairs) != 1)}", [*show, *extra], "renamed")
+        if check:
+            check()
+        with self.noting(step, "renamed", tidy_ids=ids) as did:
             try:
                 tidy.rename(pairs)
             except Trouble as e:                # one that could not even get its old name back has to be found again
@@ -3230,6 +3279,14 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.found = self.every[:8]
         self.files.dirty |= {os.path.dirname(b) for _, b in pairs}
         return f"Renamed {len(pairs)} file{'s' * (len(pairs) != 1)}, such as {os.path.basename(pairs[0][1])}."
+
+    def file_plan(self, title, lines, verb):
+        """Never put a change after the last line the approval card can show."""
+        text = "\n".join(lines)
+        if len(text) > 30000:
+            raise Trouble("that is too much to show on one card. Select fewer files")
+        if not (self.host.approve(title, text) if len(text) <= 6000 else self.host.approve(title, many=lines)):
+            raise Declined(f"the user said no, so nothing was {verb}")
 
     def do_tidy(self, step, window):
         """The plan first, one yes for all of it, and one undo for all of it."""
@@ -3251,7 +3308,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if why := tidy.off_limits(folder, [Path(os.path.realpath(p)) for x in self.files.places.values() for p in x]):
             raise Trouble(f"I do not tidy {folder.name or folder}: {why}")
         self.halt = False
-        moves, out = tidy.plan(str(folder), KINDS, by, step.get("bin") is not False and not photos, only=only, photos=photos, stopped=lambda: self.halt)
+        sorting = re.match(r"(?:sort|organi[sz]e)\b", reflex.plain(getattr(self.host, "said", "") or ""))
+        pending = []
+        moves, out = tidy.plan(str(folder), KINDS, by, step.get("bin") is not False and not photos and not sorting, only=only, photos=photos, stopped=lambda: self.halt, pending=pending)
         if self.halt:
             raise Trouble("stopped, and nothing was moved")
         kept = ""
@@ -3259,16 +3318,25 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             kept, out = f"{len(out)} file{'s' * (len(out) != 1)} would go to the Recycle Bin, but {why}, so I left {'it' if len(out) == 1 else 'them'}", []
             if not moves:
                 raise Trouble(kept)
+        waiting = "Left out because they may still be arriving: " + ", ".join(pending) if pending else ""
         if not moves and not out:
-            return f"{folder.name} is tidy already: no loose {'photos' if photos else 'files'} in it."
+            return waiting or f"{folder.name} is tidy already: no loose {'photos' if photos else 'files'} in it."
         into, some = [os.path.basename(os.path.dirname(b)) for _, b in moves], lambda n: f"{n} file{'s' * (n != 1)}"
         what = [f"move {some(len(moves))} into folders"] * bool(moves) + [f"put {len(out)} in the Recycle Bin"] * bool(out)
-        plan = [tidy.counted(into)] * bool(moves) + [f"Recycle Bin {len(out)}, {listed(dict.fromkeys(x for _, x in out))}: " + listed(os.path.basename(p) for p, _ in out)] * bool(out)
+        groups = {}
+        for (a, b), dest in zip(moves, into):
+            old, new = os.path.basename(a), os.path.basename(b)
+            groups.setdefault(dest, []).append(old if old == new else f"{old} as {new}")
+        plan = [f"{dest} ({len(names)}): " + ", ".join(names) for dest, names in groups.items()]
+        plan.extend(f"Recycle Bin: {os.path.basename(p)} ({why})" for p, why in out)
+        if waiting:
+            plan.append(waiting)
+            kept = ". ".join(filter(None, (kept, waiting)))
         before = {p: tidy.file_mark(p) for p, _ in out} | {p: tidy.file_mark(p, far=True) for p, _ in moves}
-        if not self.host.approve(f"Tidy {folder.name}: {listed(what)}", "\n".join(plan)):
-            raise Declined("the user said no, so nothing was moved")
+        self.file_plan(f"Tidy {folder.name}: {listed(what)}", plan, "moved")
         def unchanged(a, b):
-            return before[a] is not None and not os.path.lexists(b) and before[a] == tidy.file_mark(a, far=True)
+            parent = os.path.dirname(b)
+            return before[a] is not None and os.path.normcase(os.path.realpath(parent)) == os.path.normcase(parent) and not os.path.lexists(b) and before[a] == tidy.file_mark(a, far=True)
         end = time.perf_counter() + 3
         safe = [(p, why) for p, why in out if not self.halt and tidy.still_spare(p, why, before[p], end)]
         changed, out = len(out) - len(safe), safe
@@ -3364,7 +3432,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         """Takes back what is written down there. Gives what had to stay where it is, why, and how many it was about."""
         every, name, place = self.kept["done"], os.path.basename, lambda p: os.path.basename(os.path.dirname(p)) or p
         lost, why, stay, notes, count, todo, self.halt, self.held = [], [], [], {}, 0, one["did"][:], False, False
-        if one["what"] == "renamed" and len(todo) > 1 and all(x[0] == "move" for x in todo):          # 1 may have become 2 and 2 become 1, so all at once where that works
+        if one["what"] == "renamed" and "tidy_ids" not in one and len(todo) > 1 and all(x[0] == "move" for x in todo):          # 1 may have become 2 and 2 become 1, so all at once where that works
             try:
                 tidy.rename([(b, a) for _, a, b in todo])
                 count, todo = len(todo), []
@@ -4098,11 +4166,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             raise Trouble("a rule on this PC keeps that page of the settings shut. Only whoever manages the PC can change that")
         native.launch("ms-settings:" + at)
 
-        def inside(h):                          # its title is in the language of Windows, and the frame belongs to another program: what is in it tells
-            kids, pid = [], w.DWORD()
-            u.EnumChildWindows(h, native.PROC(lambda x, _: kids.append(x) or True), 0)
-            return any(u.GetWindowThreadProcessId(x, c.byref(pid)) and program(pid.value).casefold() == "systemsettings.exe" for x in kids)
-        there = lambda: next((x[0] for x in self.windows() if not u.IsIconic(x[0]) and (x[2].casefold() == "applicationframehost.exe" and ("setting" in x[3].casefold() or inside(x[0])) or x[2].casefold() == "systemsettings.exe")), None)
+        there = lambda: next((x[0] for x in self.windows() if not u.IsIconic(x[0]) and (x[2].casefold() == "applicationframehost.exe" and ("setting" in x[3].casefold() or settings_frame(x[0])) or x[2].casefold() == "systemsettings.exe")), None)
         if not until(there, 6, .04):
             raise Trouble("the settings window did not come up")
         self.front(there())
@@ -4135,6 +4199,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if (step := ExplorerFiles.request(window.at["window_id"], raw)) and native.kind(step.h) == "CabinetWClass":
                 if step.create:
                     step.here = carry.shows(step.h, "")[0]
+                    return step
+                try:
+                    step.resolve()
+                except Unnamed:
+                    return None
+                except Trouble:
+                    pass                        # said when the step runs
                 return step
         if not t or len(t) > 110:
             return None
@@ -4204,6 +4275,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return dict(do="sys", **level)
         if "settings" in t:
             t = re.sub(r"^(open|show|go to) (?:the )?settings for (.+)$", r"\1 \2 settings", t.replace("blue tooth", "bluetooth"))
+        elif (m := re.fullmatch(r"(?:go to|go into|take me to) (?:the |my )?(.+)", t)) and (m[1] in PAGES or m[1].removesuffix("s") in PAGES):
+            app = getattr(window, "app", "").casefold()
+            if app == "systemsettings.exe" or app == "applicationframehost.exe" and settings_frame(window.at["window_id"]):
+                return dict(do="sys", act="settings", to=m[1])
         if (m := SETTING.fullmatch(t)) and (name := next((x for x in (m[2], m[2].removesuffix("s")) if x in PAGES), None)) and (m[1] or name in PLAIN):
             return dict(do="sys", act="settings", to=m[2])
         if t in ("open windows settings", "windows settings"):

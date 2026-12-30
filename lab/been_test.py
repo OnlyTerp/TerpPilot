@@ -65,7 +65,7 @@ class Link:                                     # what the browser gives for a l
     def Invoke(s): did.append("its link")
 for name, at, value, now, want in (("a video", LIST, ONE, ONE, "its link"), ("the row is an advert by now", LIST, ONE, "https://ads.example/click", ONE), ("the row has gone", LIST, ONE, None, ONE), ("a channel", LIST, "https://www.youtube.com/@somebody", "x", "the place"), ("a video on another page", "https://news.example", ONE, ONE, "the place")):
     did, p = [], web.Page.__new__(web.Page); p.url, p.stir, p.reach, p.tap, p.visit = at, lambda: None, lambda r: (1, 1), lambda *a: did.append("the place"), lambda url, still=None: did.append(url)
-    p.staying, p.still_there = lambda: None, lambda: True
+    p.staying, p.still_there, p.beside = lambda: None, lambda: True, lambda: False
     p.click(dict(web=True, role="Hyperlink", value=value, label="x", el=Link(now))); check(f"{name}: pressed by {'its address' if want == ONE else want}", did == [want], did)
 code = Path(pilot.__file__).read_text("utf-8"); taps = [m.start() for m in __import__("re").finditer(r"page\.tap\(\*spot\)", code)]
 check("nothing on a page is pressed by its place before it was tried by its link", all('"video"' in code[at - 260:at] or "button[0]" in code[at - 260:at] for at in taps) and len(taps) == 3, len(taps))

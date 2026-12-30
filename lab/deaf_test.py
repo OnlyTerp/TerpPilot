@@ -42,7 +42,7 @@ def stopped_delivery():
                         chords=types.SimpleNamespace(awake=lambda h: True, typing=lambda h: None, settled=lambda h: None,
                                                      read=lambda k: ([], "up"), number=lambda *a: ([], 38)),
                         beside=lambda h: None, told=told, strike=lambda *a: sent.append("key"), corner=lambda h: (0, 0),
-                        click=lambda *a: sent.append("click")):
+                        click=lambda *a: sent.append("click")), patch.object(native, "send", return_value=1) as hit:
         for tool, action in (("press_key", "key"), ("click", "click")):
             for stop in (True, False):
                 stopped = False
@@ -50,6 +50,10 @@ def stopped_delivery():
                 try: deaf.send(tool, dict(window_id=7, key="up", x=1, y=1), check_stop); ok = not stop and sent == [action]
                 except PermissionError: ok = stop and not sent
                 check(f"{tool} when waking with stop={stop}", ok, sent)
+        hit.return_value = 20
+        sent.clear()
+        why = error(deaf.send, "click", dict(window_id=7, x=1, y=1))
+        check("the window woke up with Close under the target: no background click", "close button" in why and not sent, (why, sent))
 
 
 def plain():
@@ -93,6 +97,8 @@ def plain():
         def __enter__(self): self.check(); return self
         def __exit__(self, *args): pass
         def chord(self, codes): self.check(); sent.append("press_key")
+        def click(self, x, y): self.check(); sent.append(("click", x, y))
+        def move(self, x, y): self.check(); sent.append(("move", x, y))
     deaf.physical = types.SimpleNamespace(Session=Foreground)
     up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, __enter__=lambda s: s, __exit__=lambda s, *a: False))
     deaf.path = None; deaf.name = lambda h: "x"; deaf.Watch = lambda h: types.SimpleNamespace(saw=lambda wait: sees[0]); deaf.quiet = lambda check: None; deaf.watched = lambda h, what, how, go: go() or True; there = [0]
@@ -109,6 +115,19 @@ def plain():
         up[0] = False; r = go(); check("Windows keeps another window in front: no real key goes out", not r["ok"] and "press_key" not in sent and "nothing was sent" in r["text"], (r, sent)); up[0] = True
         sees[0] = True; r = go(); check("the window changed while he typed: nothing is sent", not r["ok"] and not sent, (r, sent)); sees[0] = "moving"; r = go(); check("  but a video in it is no change", r["ok"] and sent[-1:] == ["press_key"], (r, sent)); sees[0] = False
         there[0] = 7; go(); check("it is in front already: nothing to explain", not said, said); there[0] = 0
+        # A foreground fallback can move the window. Check the new screen point after bringing it up.
+        from unittest.mock import patch
+        with patch.object(deaf, "corner", return_value=(-500, 30)), patch.object(deaf.tk, "on_top", return_value=True), \
+                patch.object(deaf.native, "unsafe_point", create=True, return_value="close button") as refused:
+            sent.clear()
+            r = deaf.front(me, it, "click", dict(it.at, x=420, y=12))
+            check("a close button after focus changed is never pressed", not r["ok"] and sent == ["bring_to_front"] and
+                  refused.called and refused.call_args.args == (7, -80, 42), (r, sent))
+            refused.return_value = ""
+            sent.clear()
+            r = deaf.front(me, it, "click", dict(it.at, x=80, y=50))
+            check("a client press in front still goes out once, then the pointer goes back",
+                  r["ok"] and sent == ["bring_to_front", ("click", -420, 80), ("move", 0, 0)], (r, sent))
         # a window that takes nothing from the background: what the driver says about it, in its own words
         NO, answer, asks_way = "Background delivery is not available for target window class 'It' on this event kind (mouse_click): it broke off. Retry this action with delivery_mode:\"foreground\"", [None], deaf.way
         me.hands.call = lambda tool, **a: (sent.append(tool), answer[0] if tool == "press_key" and "delivery_mode" not in a else dict(ok=True, text="", ms=0))[1]; deaf.way = lambda h, what: None

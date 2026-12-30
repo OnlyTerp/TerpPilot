@@ -44,6 +44,7 @@ from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky
 from native import u, w                                                 # noqa: E402
 
 comtypes.client.GetModule("UIAutomationCore.dll")
+comtypes.client.GetModule("oleacc.dll")         # before simultaneous hit tests can generate the same Accessibility wrapper
 from comtypes.gen import UIAutomationClient as U                        # noqa: E402
 
 letgo.windows(U)
@@ -1007,7 +1008,9 @@ def field(window_id):
             e = found.GetElement(0)
             if not drawn(e, view, vivaldi=False):
                 return e
-        return None
+        if found.Length:
+            return None
+        # Chrome can draw just the buttons as HTML and keep the native Omnibox beside them.
     found = root.FindAll(4, a.edit)
     return next((e for e in map(found.GetElement, range(found.Length)) if BARS.search(e.CurrentClassName or "") and not drawn(e, root)), None)
 
@@ -1470,6 +1473,7 @@ class Page(Window):
     """Same as a Window for the brain: rows with ids. Only what is visible on the page is listed."""
     settle_for = 2.5
     in_bar = False                              # an address is being typed, so it is right that the address field has the cursor
+    sure = None                                 # the check that a step gets right before it is done, for whatever presses a control itself: gives its row, or raises
     firm = False                                # does what is pressed now have consequences? Then its place is looked at once more at the very last moment
     kept, keeps = "title doc outer_page tabs body url rows options labels text snapshot blind canvas asks".split(), Known
     outer_page = None                          # the browser's document when the reading below chose a different one
@@ -1587,9 +1591,12 @@ class Page(Window):
 
     def filled(self, wait=1.6):
         """Wait until a page that is still coming up stops growing, then give what is on it."""
-        if self.still(4) and changes.quiet(self.at["window_id"]) > 1.2 or self.up():
+        calm = changes.quiet(self.at["window_id"]) if self.still(4) else 0
+        if calm > 1.2 or self.up():
             return self.body                    # it is up, and has been for a while
         end, last, since = time.perf_counter() + wait, None, time.perf_counter()
+        if calm and len(self.body) >= THIN and not self.loading() and not overlay.waiting(self.body):
+            last, since = (self.url, len(self.body)), since - calm         # it has stood still for that long already, and said so
         while time.perf_counter() < end:
             now = (self.url, len(self.body))
             if now != last:
@@ -1791,8 +1798,8 @@ class Page(Window):
         if state := webstate.note(self):        # "This page says it does not exist (404)." To a model an error page looks like any other
             lines.append(state)
         lines.append("Visible part, top to bottom:")
-        body, words = [], []
-        for r in self.body + [dict(role="end")]:
+        body, words, field, searches = [], [], None, 0
+        for i, r in enumerate(self.body + [dict(role="end")]):
             if r["role"] == "Text":
                 words.append(r)
                 continue
@@ -1800,8 +1807,24 @@ class Page(Window):
                 body.append(q(in_blocks(words), 600))
                 words = []
             if r["role"] == "end" or r.get("is_password"):
+                field = None
                 continue
+            if r["role"] == "ComboBox" and not (r["label"] or r["value"] or r["id"] in self.options) and i + 1 < len(self.body):
+                child = self.body[i + 1]
+                # Some sites wrap each search input in an empty combobox.
+                # Only the inner edit takes text; the wrapper has no options.
+                if child["role"] == "Edit" and child["label"] and inside(child["at"], r["at"]):
+                    continue
             line = f"[{r['id']}] {r['role'].lower()} {q(r['label'] or '')}"
+            if r["role"] in ("Edit", "ComboBox"):
+                field = r
+            elif field and r["role"] == "Button" and (r["label"] or "").casefold() in ("search", "go", "find"):
+                _, y, right, bottom = field["at"]
+                left, top, _, end = r["at"]
+                if 0 <= left - right <= 3 * (bottom - y) and top <= (y + bottom) / 2 <= end:
+                    line += f" (beside [{field['id']}])"
+                    searches += 1
+                field = None
             if not r["label"] and r["hint"]:
                 line += f" (called {q(r['hint'], 40)})"
             if r["value"] and r["role"] not in ("Hyperlink", "Image", "ListItem"):
@@ -1821,6 +1844,8 @@ class Page(Window):
             if r["id"] in self.options:
                 line += " options " + json.dumps(self.options[r["id"]], ensure_ascii=False)[:900]
             body.append(line)
+        if searches > 1:
+            body.append("For a single search with several fields, set them all first. Search once beside the last field, then look for the result.")
         if any(r.get("win") for r in self.body):
             body.append("The last lines are a question of the browser itself.")
         notice = (overlay.notice(self.body, self.url) or {}) if self.url.startswith("http") else {}
@@ -1832,6 +1857,7 @@ class Page(Window):
         if self.painted:
             body.append("Painted part, read from its picture:")
             body += [f"[{i}] {r['role'].lower()}" + (f" {q(r['label'])}" if r["label"] else "") + (f" = {q(r['value'])}" if r["value"] else "") + (f", looks like {r['guess']}" if r["role"] == "Icon" and not self.sees else "")
+                     + (f", beside {q(r['beside'], 80)}" if r.get("beside") else "")
                      for i, r in self.painted.items() if self.sees or r["role"] != "Icon" or self.guessed(r)]
         size = 0
         for n, line in enumerate(body):
@@ -1998,7 +2024,22 @@ class Page(Window):
     def named(self, r):
         """What the control says at this very moment, however old the reading is."""
         try:
+            if "letters" in r:
+                el, a = r["el"], client()
+                if (el.CurrentName or el.CurrentIsOffscreen or not el.CurrentIsEnabled or not el.GetCurrentPropertyValue(CANINVOKE)
+                        or box_of(el) != r["at"]):
+                    return ""
+                children = rows_of(el.FindAllBuildCache(4, a.showing, a.wanted), self.known_page, True)
+                joined = lettering(r, children, 0)
+                if joined and joined[1] == r["letters"] and len(children) == len(joined[1]):
+                    return joined[0]
+                return ""
             says = (r["el"].CurrentName or "").strip() if "el" in r else r["label"]
+            if "caption" in r:
+                text = next((x for x in self.body if x["id"] == r["caption"] and x["role"] == "Text"), None)
+                if says or not text:
+                    raise Stop("The checkbox label changed.")
+                return (text["el"].CurrentName or "").strip()
             return says if r.get("web") or r["role"] != "TabItem" else tab_name(says)
         except comtypes.COMError:
             raise Stop(f"{r['label']!r} is no longer there")
@@ -2348,8 +2389,109 @@ class Page(Window):
         if was:
             time.sleep(.03)                     # pressed at once, it still hits what was there
 
+    def beside(self):
+        """Is he in another window of this very browser? A press here then takes the keyboard to this window: Windows only stops another program from doing that."""
+        if self.fox:                            # it has a way of its own, see gecko.wake
+            return False
+        his, me = u.GetForegroundWindow(), self.at["window_id"]
+        return bool(his) and his != me and native.home(his) != me and u.GetWindowThreadProcessId(his, None) == u.GetWindowThreadProcessId(w.HWND(me), None)
+
+    def aside(self):
+        """Around a press: if it takes the keyboard from him that way, he gets it back at once."""
+        return native.keep_focus(self.at["window_id"], lambda **at: self.hands.call("bring_to_front", **at)) if self.beside() else contextlib.nullcontext()
+
+    def softly(self, r, x, y):
+        """Presses it as a screen reader does. That leaves the keyboard where he types, so not even one letter of his goes astray. Gives whether it did.
+        Not what opens a list: pages often wait for the mouse there. This presses the control itself and not its place, and a page can use the same one for
+        another line by now: so it is looked at once more at the very last moment, in the same way as before a press with the mouse."""
+        if r.get("win") or r["role"] not in ("Button", "Hyperlink", "CheckBox", "RadioButton") or not self.beside():
+            return False
+        self.stir()                             # waking the page can take a while, so before the last look
+        press = self.default(r, x, y)
+        if not press:
+            return False
+        now = self.sure and self.sure()
+        if now and now is not r:                # the page was read again, and this is its row now
+            r, press, now = now, self.default(now, x, y), None
+            if not press:
+                return False
+        if not now and not self.as_read(r):     # else its words and those beside it were asked for just now
+            raise Stop("the target changed since it was read, so nothing was pressed; look again")
+        with self.aside(), contextlib.suppress(comtypes.COMError):        # it may have been pressed all the same, so never a second time with the mouse
+            press()
+        return True
+
+    def soft_field(self, row, value, check, dispatch):
+        Page.soft_switch(self, row, check, dispatch, value=value)
+
+    def soft_switch(self, row, check, dispatch, *, value=None):
+        """A background change must never scroll, hover, clear a popup or fall back to the mouse."""
+        self.stir()
+        left, top, right, bottom = row["at"]
+        x, y = (left + right) // 2, (top + bottom) // 2
+        if value is None:
+            press = self.default(row, x, y, switch=True)
+        else:
+            pattern = row["el"].GetCurrentPattern(10002).QueryInterface(U.IUIAutomationValuePattern)
+            press = lambda: pattern.SetValue(value)
+        check()                                 # includes the slower checks for a dialog or a private window
+        # A UIA toggle can take the caret within a page without changing the foreground HWND.
+        focused = self.has_it()
+        if focused and (focused.CurrentControlType in (50003, 50004) or focused.CurrentControlType != 50030 and editor(focused)):
+            raise Stop("You are writing here")
+        el = row["el"]
+        if (not press or not self.still_there() or address_of(self.doc) != self.url
+                or el.CurrentIsOffscreen or el.CurrentIsPassword or box_of(el) != row["at"]
+                or not self.as_read(row) or not self.takes_it(row, x, y) or not el.CurrentIsEnabled
+                or (el.GetCurrentPropertyValue(TOGGLE) != int(row["selected"]) if value is None else
+                    pattern.CurrentIsReadOnly or pattern.CurrentValue != row["value"])):
+            raise Stop("Control changed")
+        dispatch()
+        press()
+
+    def default(self, r, x, y, *, switch=False):
+        """What presses this control without the mouse, or nothing if it has no such thing. If it is not at this spot any more, something else can be, so then the mouse may not go there either."""
+        if self.takes_it(r, x, y) or not switch and self.reach(r, False) == (x, y):       # the second: of a tick box often only the drawn part shows
+            with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
+                el, way = r["el"], lambda n, kind: (p := r["el"].GetCurrentPattern(n)) and p.QueryInterface(kind)
+                lists = el.GetCurrentPropertyValue(30028)
+                # "Press" does nothing at all on a button that stays down, and "Check" nothing on many a round one, and neither says so. Each has a way of its own that works
+                if flips := way(10015, U.IUIAutomationTogglePattern):
+                    press = flips.Toggle
+                elif switch:
+                    return None
+                elif picks := r["role"] == "RadioButton" and way(10000, U.IUIAutomationInvokePattern):
+                    press = picks.Invoke
+                else:
+                    plain = r["role"] != "RadioButton" and way(10018, U.IUIAutomationLegacyIAccessiblePattern)
+                    press = plain.DoDefaultAction if plain and plain.CurrentDefaultAction else None
+                if not el.CurrentIsEnabled:
+                    raise Stop(f"{r['label'][:60]!r} is disabled")
+                return None if lists else press
+        raise Slid(f"{r['label'][:60]!r} moved away while it was being pressed, so nothing was pressed; look again")
+
+    def as_read(self, r):
+        """Does this control itself still say what it said when the page was read?"""
+        import stepfresh
+        nudge(self.doc)                         # else it tells of a change only 100 ms later
+        time.sleep(stepfresh.SOON)
+        try:
+            was, now = r["el"], r["el"].BuildUpdatedCache(client().wanted)
+            return (now.CachedControlType == was.CachedControlType and stepfresh.same_words(was.CachedName, now.CachedName, self.firm) and bool(now.CachedIsEnabled)
+                    and now.GetCachedPropertyValue(TOGGLE) == was.GetCachedPropertyValue(TOGGLE))
+        except (comtypes.COMError, OSError, ValueError, AttributeError):
+            return False
+
+    def tap(self, *a, **more):
+        his = self.beside() and u.GetForegroundWindow()
+        with self.aside():
+            self.touch(*a, **more)
+            end = time.perf_counter() + .4      # a slow page takes the press late, and the keyboard with it
+            while his and u.GetForegroundWindow() == his and time.perf_counter() < end:
+                time.sleep(.005)
+
     @native.single
-    def tap(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None, still=None):
+    def touch(self, x, y, hwnd=None, pause=.012, top=False, *, stay=None, still=None):
         """top: it is a part of the browser itself and not of the page, such as a line of the list under the address field.
         still: asked while the button is down. A page only counts a press when it goes down and up on the same thing, so if this says no, it goes up somewhere else and nothing was pressed."""
         self.stir()
@@ -2600,10 +2742,10 @@ class Page(Window):
             x, y = self.reach(r)
             try:
                 if not self.firm:
-                    return self.tap(x, y, r.get("win"))
+                    return self.softly(r, x, y) or self.tap(x, y, r.get("win"))
                 self.lies_at(r, x, y)
                 if not r.get("win") and self.takes_it(r, x, y):
-                    return self.tap(x, y, r.get("win"), still=lambda: self.takes_it(r, x, y))
+                    return self.softly(r, x, y) or self.tap(x, y, r.get("win"), still=lambda: self.takes_it(r, x, y))
                 if again and not r.get("win"):  # the page is moving, or a part of this control is drawn by something else: that is the same the next time
                     time.sleep(.04)
                     continue
@@ -2647,7 +2789,16 @@ class Page(Window):
         return True
 
     def press(self, r):
-        """A video on YouTube, or its play button, is pressed itself and not the place where it lies: an advert that slides in at that moment would get the press. Gives whether it was."""
+        """Press the actual control, not a spot, for a split label or a video that can move under an advert."""
+        if "letters" in r:
+            self.reach(r, False)
+            self.stir()
+            pattern = r["el"].GetCurrentPattern(10000)
+            if not pattern or self.named(r) != r["label"]:
+                raise Stop("that result changed, so I left it alone")
+            with self.aside():
+                pattern.QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+            return True
         if not r.get("web") or not OF_YOUTUBE.match(getattr(self, "url", "") or ""):
             return False
         try:
@@ -2657,7 +2808,8 @@ class Page(Window):
             elif r["role"] != "Button" or not re.match(r"(?i)play\b", r["el"].CurrentName or "") or "ytp-" not in (r["el"].CurrentClassName or ""):
                 return False
             self.stir()
-            r["el"].GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+            with self.aside():
+                r["el"].GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
             import deck
             deck.begun(self)
             return True
@@ -3997,7 +4149,7 @@ class Page(Window):
         while not self.in_bar and (self.doc or self.into) and (why := self.elsewhere_now(front)):
             if self.foremost() != front:
                 return False
-            if time.perf_counter() > end:
+            if time.perf_counter() > end + (2 if not self.fed_in and self.into and self.lost(self.into) else 0):         # a page can fetch the new box first, as Wikipedia does: nothing is typed yet, so waiting costs nothing
                 raise self.went_off(why)
             letgo.pause(.02)
         return True
@@ -4234,7 +4386,10 @@ class Page(Window):
         a = client()
         kids = r["el"].FindAllBuildCache(4, a.option, a.wanted)
         names = [kids.GetElement(i).CachedName for i in range(kids.Length)]
-        hit = next((i for i, n in enumerate(names) if n.casefold() == value.casefold()), None)
+        exact = [i for i, n in enumerate(names) if n.casefold() == value.casefold()]
+        if len(exact) > 1:
+            raise Stop(f"{len(exact)} choices have the same name in {r['label']!r}")
+        hit = exact[0] if exact else None
         if hit is None:                         # a page moves an option in with blanks that no brain writes
             flat = lambda t: " ".join(t.split()).casefold()
             alike = [i for i, n in enumerate(names) if flat(n) == flat(value) != ""]
@@ -5152,16 +5307,75 @@ def layer(got, holds):
     return over
 
 
+def caption(rows, n):
+    """A bare HTML checkbox followed by one line of text, not a link,
+    heading, shared caption or a sentence split over several controls."""
+    box = rows[n]
+    if (not box.get("web") or box.get("win") or box.get("seen") or box.get("is_password")
+            or box.get("hint") or n + 1 == len(rows)):
+        return
+    text = rows[n + 1]
+    if (text["role"] != "Text" or not text.get("web") or text.get("head") or text.get("win")
+            or text.get("seen") or text.get("is_password") or "el" not in text or not 0 < len(text["label"]) <= 100):
+        return
+    left, top, right, bottom = box["at"]
+    x, y, end, foot = text["at"]
+    height = bottom - top
+    if not (0 <= x - right <= height and end > x and 0 < foot - y <= 2 * height and y <= (top + bottom) / 2 <= foot):
+        return
+    for i in (n - 1, n + 2):
+        if 0 <= i < len(rows):
+            a, b, c, d = rows[i]["at"]
+            if b < bottom and d > top and c >= left - height and a <= end + height:
+                return
+    return text
+
+
+def lettering(group, rows, start):
+    """Highlighting can split a single result into one Text per character. Only a single line in one invokable control."""
+    letters, ids, last = [], [], None
+    for n in range(start, min(len(rows), start + 121)):
+        row = rows[n]
+        left, top, right, bottom = box = row["at"]
+        if not inside(box, group["at"]):
+            if row["role"] == "Text" and last and top == last[1]:
+                return None
+            break
+        c = row["label"]
+        if row["role"] != "Text" or len(c) > 1 or not row.get("enabled") or row.get("is_password") or right <= left or bottom <= top:
+            return None
+        if last:
+            gap = left - last[2]
+            if left <= last[0] or abs(top - last[1]) > 2 or abs(bottom - last[3]) > 2 or gap > bottom - top:
+                return None
+            if gap >= max(2, (bottom - top) / 6):
+                letters.append(" ")
+        letters.append(c or " ")
+        ids.append(row["id"])
+        last = box
+    name = " ".join("".join(letters).split())
+    if len(ids) <= 120 and sum(c.isalpha() for c in name) >= 3:
+        return name, tuple(ids)
+
+
 def tidy(rows):
     """Drop boxes that only repeat what is inside them, and text that a control already carries."""
-    out, open_ = [], []
+    out, open_, through = [], [], -1
     inside = lambda a, b: a[0] >= b[0] - 2 and a[1] >= b[1] - 2 and a[2] <= b[2] + 2 and a[3] <= b[3] + 2
     for n, r in enumerate(rows):
+        if n <= through:
+            continue
         x0, y0, x1, y1 = r["at"]
         if x1 - x0 < 2 or y1 - y0 < 2:
             continue
         if r["role"] in WRAP:
             nearby = rows[n + 1:n + 4]
+            if (r["role"] in ("Group", "ListItem") and not r["label"] and r.get("web") and r.get("enabled") and not r.get("is_password")
+                    and len(nearby) == 3 and all(k["role"] == "Text" and len(k["label"]) == 1 for k in nearby)
+                    and r.get("el") is not None and r["el"].GetCachedPropertyValue(CANINVOKE) and (joined := lettering(r, rows, n + 1))):
+                through = n + len(joined[1])
+                out.append(dict(r, role="Button", label=joined[0], letters=joined[1]))
+                continue
             if not r["label"] or r["selected"] is None and any(inside(k["at"], r["at"]) for k in nearby):
                 more = without(r, rows[n + 1:n + 60], inside)
                 if more:                                    # words that stand loose in a box are nowhere else: "Shop A" next to its "Unsubscribe"
@@ -5169,6 +5383,8 @@ def tidy(rows):
                 continue                                    # its contents follow anyway
         if r["role"] == "Image" and not r["label"]:
             continue
+        if r["role"] == "CheckBox" and not r["label"] and (text := caption(rows, n)):
+            r = dict(r, label=text["label"], caption=text["id"])
         open_ = [o for o in open_[-6:] if inside(r["at"], o["at"])]
         if r["role"] in ("Text", "Image") and any(r["label"].casefold() in o["label"].casefold() for o in open_):
             continue

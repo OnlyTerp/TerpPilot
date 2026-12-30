@@ -138,7 +138,7 @@ class Tap:
             many = n * self.wide
             out.append(np.zeros(many, np.float32) if flags & 2 else np.ctypeslib.as_array(c.cast(data, c.POINTER(c.c_float)), (many,)).copy())
             self.parts.ReleaseBuffer(n)
-        got = np.concatenate(out) if out else np.zeros(0, np.float32)
+        got = out[0] if len(out) == 1 else np.concatenate(out) if out else np.zeros(0, np.float32)
         return got.reshape(-1, 2) if self.wide > 1 else got
 
     def close(self):

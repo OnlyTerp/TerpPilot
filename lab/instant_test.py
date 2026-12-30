@@ -82,7 +82,7 @@ class Desktop:
 
 def drawing(*kinds, ago=5, batches=1):
     """The drawing add-on, with something of ours on the screen, drawn a few seconds ago."""
-    d = object.__new__(draw.Draw); d.host = Fake(terppilot=None); d.drawn_at = time.time() - ago
+    d = object.__new__(draw.Draw); d.host = Fake(terppilot=None); d.drawn_at = time.time() - ago; d.art = None
     d.made = [dict(id=str(n), k=k, name=k, words="", raw=None, batch=n % batches) for n, k in enumerate(kinds)]; return d
 
 
@@ -197,6 +197,23 @@ for text in ("scroll", "scroll down to the", "scroll the", "scroll down just", "
 
 # ---- loose words ---------------------------------------------------------------------------
 UP = drawing("ring")
+
+
+def dismiss_during_drawing():
+    s, d = app.Session.__new__(app.Session), drawing("board", "diagram")
+    d.making = 1
+    s.host, s.terppilot = Fake(addons={"draw": d}), Fake(serving=d)
+    s.active, s.going, s.pending, s.mode, s.off = "Draw a diagram of photosynthesis", None, None, "", (0, "")
+    s.state, s.piece, s.countdown = "live", ("", 0), None
+    stopped = []
+    s.running, s.stop, s.quoting = lambda text: True, lambda **kw: stopped.append(kw["said"]), lambda at: False
+    for text in ("Get rid of the ads", "Get rid of that and open Mail", "Type get rid of that"):
+        check("not a drawing dismissal: " + text, s.called_off(text, time.perf_counter()) is None and not stopped)
+    s.terppilot.serving = None
+    check("an old drawing cannot cancel another step", s.called_off("Get rid of that", time.perf_counter()) is None and not stopped)
+    s.terppilot.serving = d
+    check("dismissal never queues behind a half-drawn diagram", s.called_off("Get rid of that", time.perf_counter()) == "" and stopped == ["Get rid of that"])
+dismiss_during_drawing()
 LOOSE = {
     ("scroll", "down"): ["You can scroll down a bit more now", "scroll it down for me a tiny bit", "just scroll a little bit further down please", "Could you maybe scroll the page down some more?", "scroll down one more time", "go down a tad", "move the page down a little",
                          "would you mind scrolling down a bit", "scroll me down a page", "a little further down please", "yo scroll down some more real quick"],
