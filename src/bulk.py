@@ -16,6 +16,7 @@ from pathlib import Path
 import comtypes
 
 import effects
+import formdata
 import pilot
 import native
 import page
@@ -47,6 +48,11 @@ YES = {"yes", "y", "true", "1", "x", "on", "checked", "ja", "s\u00ed", "si", "ou
 NO = {"no", "n", "false", "0", "off", "unchecked", "nein", "non", "n\u00e3o", "-", "", "falsch", "faux", "falso"}
 PHONE = re.compile(r"\+?\(?\d[\d\s()/-]*")
 SILENT = "the form did not react"
+RECEIPT = re.compile(r"(?i)(?:thank you(?: for (?:your )?(?:submission|response|order|registration))?|"
+                     r"(?:(?:your )?(?:form|response|submission|order|request|record|application|payment|registration) (?:has been |was |is )?)?"
+                     r"(?:successfully )?(?:saved|submitted|sent|received|registered|accepted|confirmed|recorded|completed|created|paid|signed)(?: successfully)?(?:[: #]+[\w-]*\d[\w-]*)?)[.! ]*")
+REFUSED = re.compile(r"(?i)\b(?:not (?:saved|sent|submitted|accepted|received|completed)|declined|failure|cancelled|rejected|pending)\b")
+SAVED = re.compile(r"(?i)(?:gespeichert|guardado|enregistré|salvato|saved)[.! ]*")
 GONE = "not there any more, or it says something else now"
 CARD = 30                                   # as many lines as fit on the card at once
 MOST = 200
@@ -495,6 +501,8 @@ More: specific ids, per-item buttons, columns, skip.'''
     def ask(self, what, lines, must=True):
         """Blocks until he answered. The clock does not count this against the request. must: a no ends it."""
         self.terppilot.check()
+        if sum(len(line) + 1 for line in lines) > 30000:
+            raise Trouble("the whole list will not fit on the approval card; use fewer rows or fields")
         since = time.perf_counter()
         yes = self.host.approve(what, "", many=lines)
         self.terppilot.waited += time.perf_counter() - since
@@ -511,7 +519,7 @@ More: specific ids, per-item buttons, columns, skip.'''
                     for i in range(len(self.done) + len(self.left), self.total):
                         self.deliveries.setdefault(i, (kind, 'absent'))
                     break
-        self.ask(what, list(more) + [f"{n}. {self.line(x)}" for n, x in enumerate(items, 1)])
+        self.ask(what, list(more) + [x.get("checklist") or f"{n}. {self.line(x)}" for n, x in enumerate(items, 1)])
         self.yes = {id(x) for x in items}, {flat(t) for t in labels}
 
     def gate(self, item, row, more=""):
@@ -1206,6 +1214,9 @@ More: specific ids, per-item buttons, columns, skip.'''
         then = then if isinstance(then, list) else [then]
         then = [str((self.window.rows.get(int(t)) or {}).get("label") or t) if str(t).isdigit() else str(t) for t in then]        # first, because the window may show another tab while the rows are read
         rows = self.table(step["rows"])
+        reviewed = hasattr(step, "columns")
+        if reviewed:
+            self.source = step.arg
         if not rows:
             raise Trouble("there are no rows in it")
         fields = self.fields()
@@ -1213,10 +1224,24 @@ More: specific ids, per-item buttons, columns, skip.'''
             raise Trouble("say with then which button saves the form")
         where, rows = self.match(step, rows, fields)
         where = [(fields[i], col) for i, col in where]
+        from formcheck import CONSENT
+        if any(formdata.personal(r) or CONSENT.search(r["label"] or "") or any(c < len(row) and formdata.private_value(row[c]) for row in rows) for r, c in where):
+            raise Trouble("a personal field or declaration is for you alone; I left the rows untouched")
         labels = frozenset(r["label"] for r, _ in where)
         layout = labels if len(labels) == len(where) and all(labels) else None
         items = [dict(layout=layout, parts=tuple(x for x in cells if x) or ("(empty)",), cells=cells, row=dict(label=then[0]), key={(r["label"], x) for (r, _), x in zip(where, cells) if x})
                  for cells in ([r[c] if c < len(r) else "" for _, c in where] for r in rows)]
+        if reviewed:
+            import horizon
+            if step.target != horizon.target(self.window) or step.columns != [(r["role"], r["label"], r.get("hint")) for r, _ in where]:
+                raise Trouble("the form changed while I was reading the rows")
+            for n, item in enumerate(items, 2):
+                changes = []
+                for name, v in zip(step["rows"][0], item["cells"]):
+                    old = step.previous.get(formdata.key(name))
+                    changes.append(f"{name}: {v}" + (" (changed)" if old and old != v else " (same)" if old else ""))
+                item["checklist"] = f"Row {n}: " + "; ".join(changes)
+                item["target"] = step.target
         skip = step.get("skip") or []
         out = [self.meant(x, items) for x in (skip if isinstance(skip, list) else [skip])]
         items, sent = [x for x in items if not any(x is o for o in out)], list(self.sent)
@@ -1349,9 +1374,17 @@ More: specific ids, per-item buttons, columns, skip.'''
         """One row: every field, then the button that saves, then what the form makes of it. A row that did not go in is never saved twice."""
         L, end, tries, self.took = self.terppilot, time.perf_counter() + 4, 0, {}
         cells = list(zip((row for row, _ in where), item["cells"]))
+
+        def check_page(rows):
+            if "checklist" in item:
+                import horizon
+                if item["target"] != horizon.target(self.window) or sum(r["role"] in FIELDS | {"RadioButton"} and r.get("enabled") is not False for r in rows) != len(cells):
+                    raise pilot.Stop("the fields changed since the checklist")
+
         while True:                         # some forms are built anew after every save, or empty themselves only a moment later
             rows = self.whole()
             here = [(self.now(row, rows), value) for row, value in cells]
+            check_page(rows)
             if self.moved(self.where):
                 raise Trouble("another page is showing now, so I stopped")
             if all(row for row, _ in here):
@@ -1363,7 +1396,12 @@ More: specific ids, per-item buttons, columns, skip.'''
                     L.check()
                     if self.web:
                         self.bring(row)
-                    self.put(row, value, item)
+                    fresh = self.whole()
+                    check_page(fresh)
+                    current = self.now(row, fresh)
+                    if not current or current.get("enabled") is False or formdata.personal(current):
+                        raise pilot.Stop("a field changed before I could fill it")
+                    self.put(current, value, item)
                 end += time.perf_counter() - since          # a form with thirty fields takes longer than that to fill in
             if time.perf_counter() > end or tries > 5:
                 raise pilot.Stop("the form did not keep what was typed") if all(row for row, _ in here) else Trouble("the form is not there any more")
@@ -1391,9 +1429,10 @@ More: specific ids, per-item buttons, columns, skip.'''
                     if (not button or button["role"] != hits[0]["role"] or flat(button["label"]) != flat(label)
                             or button.get("enabled") is False or spot is not None and self.window.point(button) != spot):
                         raise pilot.Stop("the save button changed before I pressed it")
+                check_page(rows)
                 for field, value in cells:
                     current = self.now(field, rows)
-                    if not current or current["role"] != field["role"] or current["label"] != field["label"] or not self.holds(current, value):
+                    if not current or current["role"] != field["role"] or current["label"] != field["label"] or formdata.personal(current) or not self.holds(current, value):
                         raise pilot.Stop("the form changed before I could save it")
                 L.check()
                 self.pressed.append((item["parts"], label))
@@ -1424,7 +1463,7 @@ More: specific ids, per-item buttons, columns, skip.'''
     def now(self, row, rows=None):
         """The same control in a fresh look. A program numbers its controls anew every time, a page only when it is built anew."""
         rows, mark = self.whole() if rows is None else rows, lambda r: (r["role"], r["label"], r.get("hint"))
-        if self.web and row["role"] == "CheckBox":       # the same name elsewhere is not this box
+        if self.web and row["role"] in FIELDS:       # a reused id or the same name elsewhere is not this field
             hits = [r for r in rows if r["id"] == row["id"] and mark(r) == mark(row)]
         else:
             hits = self.web and [r for r in rows if r["id"] == row["id"]] or [r for r in rows if mark(r) == mark(row)]
@@ -1546,29 +1585,50 @@ More: specific ids, per-item buttons, columns, skip.'''
             return True
         return any(any(re.search(word(x), t) for t in texts) and any(re.search(word(name), re.sub(word(x), " ", t)) for t in texts) for x in more if sure(x))
 
+    @staticmethod
+    def receipt(item, label, row):
+        text = row["label"].strip()
+        if text in item["parts"] or len(text) > 500:
+            return False
+        if label in ("pay", "sign", "send", "submit"):
+            proof = {"pay": r"\b(?:paid|payment (?:was |has been )?(?:accepted|received|confirmed|completed))\b", "sign": r"\bsigned\b", "send": r"\bsent\b", "submit": r"\b(?:submitted|received|accepted|thank you)\b"}[label]
+            return RECEIPT.fullmatch(text) and re.search(proof, text, re.I)
+        if RECEIPT.fullmatch(text) or SAVED.fullmatch(FINE.sub("", text)):
+            return True
+        if not item["parts"]:
+            return False
+        name = re.escape(item["parts"][0])
+        return re.fullmatch(rf"(?i)(?:saved: {name}|{name} (?:was |has been )?(?:added|created|saved)|{name} .+ Edit (?:Duplicate )?Delete)[.! ]*", text) or (
+            row["role"] in ("ListItem", "DataItem") and Bulk.listed(item, [text]))
+
     def saved(self, here, item, before):
-        """Did the form take it? It empties itself, goes away, or shows the row somewhere else. A page that every save loads anew has no form for a moment, and what went wrong is said on the new one."""
-        gone, still, start, full = None, 0, time.perf_counter(), [(row, value) for row, value in here if value and row["role"] == "Edit"]
+        """A reset, a disappearing form and an echo are not receipts. Wait out a redraw and reject a subsequent error."""
+        start, positive = time.perf_counter(), None
         old = {r.get("label") for r in before.values() if r}
-        if self.stood is None:              # what came up later can be why the row before this one was not taken, and it can say the same about this one
+        if self.stood is None:
             self.stood = old
         label = flat((item.get("row") or {}).get("label"))
-        had, loading = any(r and r["role"] in PRESS and flat(r["label"]) == label for r in before.values()), getattr(self.window, "loading", bool)
+        had = any(r and r["role"] in PRESS and flat(r["label"]) == label for r in before.values())
+        loading = getattr(self.window, "loading", bool)
         while True:
-            said = [r["label"] for i, r in self.seen().items() if i not in before and r["role"] in ("Text", "ListItem", "DataItem") and r["label"]]
-            why, t = next((x for x in said if x not in self.stood and bad(x)), None), time.perf_counter() - start
+            seen = self.seen()
+            changed = [r for i, r in seen.items() if r["role"] in ("Text", "ListItem", "DataItem") and r["label"]
+                       and (i not in before or not before[i] or before[i].get("label") != r["label"])]
+            why = next((r["label"] for r in changed if r["label"] not in self.stood and (bad(r["label"]) or REFUSED.search(r["label"]) or ASKS.search(r["label"]))), None)
+            t = time.perf_counter() - start
             if why and t > .25:
                 return why[:100]
-            if not why:
-                rows = self.whole()
-                there = [(self.now(row, rows), value) for row, value in full]
-                if any(r and not (self.shows(r, value) or meant(value) & numbers(self.text_in(r))) for r, value in there) or self.listed(item, [x for x in said if not ASKS.search(x)]):
+            fresh = [r for r in changed if r["label"] not in old]
+            good = next((r["label"] for r in fresh if self.receipt(item, label, r)), None)
+            busy = loading() or had and any(r["role"] in PRESS and flat(r["label"]) == label and r.get("enabled") is False for r in seen.values())
+            if good and not why and not busy:
+                if not positive or positive[0] != good:
+                    positive = good, t
+                if t - positive[1] >= (.32 if self.web else .08):
                     return None
-                gone = None if all(r for r, _ in there) else gone or time.perf_counter()
-                still = time.perf_counter() if gone and self.web and loading() else still
-                if gone and (not self.web or time.perf_counter() - max(gone, still) > .6 or time.perf_counter() - gone > 6):
-                    return None
-            if t > 3 and (why or t > self.slow or not loading() and (not had or any(r["role"] in PRESS and flat(r["label"]) == label and r.get("enabled") is not False for r in rows))):       # its button is off or says "Saving...", or the browser waits for the next page: then it is still at it
-                return next((x[:100] for x in said if x not in old and ASKS.search(x)), SILENT)
+            else:
+                positive = None
+            if t > self.slow or t > 3 and not positive and (not busy or t > 6 and not any(r["role"] in PRESS for r in seen.values())):
+                return SILENT
             self.terppilot.check()
             time.sleep(.04)

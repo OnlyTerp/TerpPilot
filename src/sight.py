@@ -23,6 +23,7 @@ import numpy as np
 import effects
 import glyphs
 import native
+import paintbox
 import terminal
 import tk
 import tongue
@@ -226,7 +227,7 @@ def framed_tools(box, smaller, ink):
     return tiles
 
 
-def things(image, words, s, sure=()):
+def things(image, words, s, sure=(), *, panel=None):
     """What there is to press: [(role, label, value, box)], in reading order. words: pieces(). s: how large the display makes everything. sure: boxes that are known."""
     high, wide = image.shape[:2]
     edge = strongest(cv2.morphologyEx(image, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)))
@@ -391,7 +392,10 @@ def things(image, words, s, sure=()):
                 right = b[2] - at[first, 2]
             roomier = right > 2.5 * left + 10 * s or not len(marks) and left < 16 * s and right > left + 10 * s
             certain = outlined and left < .2 * bw and right > 2.5 * left + 10 * s
-            if b not in snug and field and not arrow and left < max(.2 * bw, 38 * s) and roomier and (certain or not acts(text) and len(text.split()) < 6):
+            if (panel and field and not arrow and bw >= 2 * bh and (label := beside(b)) and not acts(label)
+                    and (value := paintbox.slider(image, b, panel, text))):
+                out.append(("Edit", label, value, b))        # a centred number in a draggable box
+            elif b not in snug and field and not arrow and left < max(.2 * bw, 38 * s) and roomier and (certain or not acts(text) and len(text.split()) < 6):
                 out.append(("Edit", beside(b), text, b))        # words at the left end: a box that has something in it. In doubt a button, because that asks before it deletes
             elif parts == 1 or bw < 260 * s:
                 out.append(("Button", text, "", b))
@@ -857,7 +861,7 @@ class Sight:
             old, had, was_at = self.rows, self.read, self.place
             self.lines = lines
             self.words = "\n".join(wording(line) for line in (level(lines, cursor) if shell else lines))
-            found = things(now, pieces(lines), self.size, [tuple(round((v - self.corner[i % 2]) / self.k) for i, v in enumerate(b)) for b in tk.boxes(window.at["window_id"])])
+            found = things(now, pieces(lines), self.size, [tuple(round((v - self.corner[i % 2]) / self.k) for i, v in enumerate(b)) for b in tk.boxes(window.at["window_id"])], panel=reader if paintbox.panel(window) else None)
             other = differ(had, now) if old and had is not None and had.shape == now.shape else None          # once for all things: on a wide screen it takes 14 ms
             left = list(old)
             same = follow([(r["role"], r["label"], r["box"]) for r in old.values()], [(role, label, box) for role, label, _, box in found], had, now, self.size, self.size / was_at[2]) if old and found else {}
@@ -1025,6 +1029,11 @@ class Sight:
             if self.read is None or now.shape != self.read.shape or self.place != (self.corner, self.k, self.size):
                 return False
             regions = [row["box"], *self.about(row)]
+            if row.get("role") == "Edit" and paintbox.panel(window):
+                # A different property can have the same number. Cover the left/above
+                # label area used by beside() even when there was only one such field.
+                x, y, right, bottom = row["box"]
+                regions.append((x - round(180 * self.size), y - round(45 * self.size), right, bottom))
             return all(not differ(self.part(self.read, box), self.part(now, box)).any() for box in regions)
 
     def says(self, window, image, row):
@@ -1095,6 +1104,10 @@ class Sight:
         import deaf
         if page:
             window.tap(dx, dy)
+        elif text is not None and row.get("value") and paintbox.panel(window):
+            r, text = send(window, "fill", x=dx, y=dy, text=str(text), field=row), None
+            if r["ok"] and not ((r.get("data") or {}).get("input") or {}).get("exact"):
+                r = dict(ok=False, text=paintbox.VERIFY)
         elif text is not None and deaf.way(window.at["window_id"], "mouse") == "front":        # all of it while it is in front
             r, text = send(window, "fill", x=dx, y=dy, text=str(text)), None
         else:

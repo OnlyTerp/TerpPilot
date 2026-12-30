@@ -63,6 +63,9 @@ PERCENT = {
     "what's 10 percent of $3.459": "About $0.35.", "what's 2.12345 percent of 100": "About 2.12.",
     "What's 10 dollars divided by 2?": "$5.", "how much is 90 euros divided by 4": "\u20ac22.50.", "what's 10 dollars divided by 2 dollars": None}
 UNITS = {
+    "whats 16 ms in frames per second": "62.5 frames per second.", "convert 60 fps to ms": "About 16.67 milliseconds per frame.",
+    "what is eight milliseconds per frame in fps": "125 frames per second.", "what's 125 frames per second in milliseconds per frame": "8 milliseconds per frame.",
+    "0 ms in fps": None, "minus 12 fps to ms": None, "what is my 16 ms ping in fps": None, "16 ms in frames": None,
     "how many ounces in a pound": "16 ounces.", "How many ounces are there in a pound?": "16 ounces.", "convert 5 miles to km": "About 8.05 kilometers.", "what's five miles in kilometers": "About 8.05 kilometers.", "5km in miles": "About 3.11 miles.",
     "72 fahrenheit in celsius": "About 22.2 degrees Celsius.", "what's 20 degrees celsius in fahrenheit": "68 degrees Fahrenheit.", "what's 72 degrees in celsius": "About 22.2 degrees Celsius.", "350\u00b0F in \u00b0C": "About 176.7 degrees Celsius.",
     "minus 40 celsius in fahrenheit": "Minus 40 degrees Fahrenheit.", "convert 0 kelvin to celsius": "Minus 273.15 degrees Celsius.", "how many feet in a mile": "5,280 feet.", "how many inches in a foot": "12 inches.", "how many cm is 5 inches": "12.7 centimeters.",
@@ -253,6 +256,10 @@ def whole():
     ):
         r, asked = run(text)
         check("left for the brain: " + text, asked and not any(x.get("do") == "sums" for x in r["steps"]), (r, asked))
+    r, asked = run("whats 16 ms in frames per second")
+    check("a frame budget needs no model", r["status"] == "done" and r["say"] == "62.5 frames per second." and not asked, r)
+    r, asked = run("what's 16 ms in frames per second and change my settings")
+    check("a frame budget with a second request goes to the planner", asked and "62.5" not in r["say"], (r, asked))
     for text in ("What's 5 plus the total here?", "Add 5 percent to this cell", "What's 17 times 23 and open YouTube"): r, asked = run(text); check("the brain is asked: " + text, asked and "391" not in r["say"], (r, asked))
 
 

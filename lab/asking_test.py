@@ -34,19 +34,89 @@ def pressed(question, goal="save it", ext=".xlsx"):
 FORMAT = "This document may contain formatting or content that cannot be saved in the currently selected file format \u201cExcel 2007 (*.xlsx)\u201d."
 
 
+KNOWN = [
+    (q("Non-standard file format This document may contain formatting or content that cannot be saved in the currently selected file format \u201cWord 2007 (*.xlsx)\u201d. Use the default ODF file format (*.odt) to be "
+       "sure that the document is saved correctly.", "Use ODF Format", "Use Word 2007 Format"), "Use Word 2007 Format"),          # as it was read in LibreOffice 26.8, in a window without a title
+    (q(FORMAT, "Use ODF Format", "Use Excel 2007 Format", title="Non-standard file format"), "Use Excel 2007 Format"),
+    (q("The file budget.xlsx already exists. Do you want to replace it?", "Yes", "No"), "No"),
+    (q("Q3 budget.xlsx already exists.\nDo you want to replace it?", "Yes", "No", title="Confirm Save As"), "No"),
+    (q("old.txt already exists. Overwrite?", "Overwrite", "Cancel"), "Cancel"),
+    (q("File exists, overwrite?", "OK", "Cancel", title="Please Confirm..."), "Cancel"),
+    (q("A file named \u201ca.odt\u201d already exists. Do you want to replace it? The file already exists in \u201cDocuments\u201d. Replacing it will overwrite its contents.", "Cancel", "Replace"), "Cancel"),
+    (q("LibreOffice has many shortcuts", "Next Tip", "OK", title="Tip of the Day: 1/224"), "OK"),
+    (q("", "Credits", "Next", title="Welcome to LibreOffice!", fills=True), "closed"),
+    (q("The document was saved.", "OK"), "OK"),
+    (q("The export is complete.", "OK"), "OK")]
+YN, OK, GO = ("Yes", "No"), ("OK",), ("Continue",)
+HIS = [
+    ("report.docx already exists. Do you want to keep both files?", YN), ("report.docx already exists in this folder. Skip this file?", YN),
+    ("The file scene.glb already exists. Save under a new name instead?", YN), ("scene.glb already exists. Keep the existing file?", YN),
+    ("scene.glb already exists. Stop the export?", YN), ("scene.glb already exists. Do you want to cancel?", YN), ("The folder photos already exists. Merge or start empty?", ("Merge", "Don't")),
+    ("scene.glb already exists. Do you want to replace it?", ("Yes", "No", "Delete both")), ("scene.glb already exists. Do you want to replace it or delete it?", YN),
+    ("The project will be converted to the new version. Older versions cannot open it any more.", GO), ("Opening this scene upgrades it to version 5. This is permanent.", OK),
+    ("All data on drive E: will be overwritten.", GO), ("Drive E: will be formatted now.", OK), ("You will be charged 49 dollars for the export.", GO), ("This export uses 40 credits.", GO),
+    ("Your game goes live for everyone.", GO), ("The page will be public.", OK), ("The file is uploaded to the cloud when you go on.", GO), ("42 local files that are not on the server will be cleaned up.", OK),
+    ("All settings go back to factory state.", OK), ("The meeting is being recorded. By staying you consent.", ("Got it",)), ("The report goes to all 300 members of the list.", GO), ("Calling Ada Finch.", OK),
+    ("Your trial has ended. The plan renews at 20 euros a month.", GO), ("3 running renders will be stopped.", OK), ("Existing presets with the same names will be overwritten.", OK),
+    ("Welcome back! Your last session had changes that were not stored. They are dropped when this window closes.", ("Close",), "Welcome"),
+    ("This wizard installs version 5.", ("Next", "Cancel"), "Welcome to the setup"), ("Pick a template to begin.", ("Blank", "Close"), "Getting Started"), ("Restart to get it", ("Later", "Now"), "What's new"),
+    ("A new version of the preset is available. Use the old one?", YN), ("Reset to the default application settings?", YN), ("Links in this document point to other files. Break them?", YN),
+    ("This will update 12 links in other documents. Leave them as they are?", YN), ("The refresh of 3 external links failed. Try again?", YN), ("Please rate us. Not rating ends your bonus.", OK),
+    ("The disk is nearly full.", OK), ("Could not write the file.", OK), ("Export finished with 3 problems.", OK), ("2 of 40 pictures were skipped.", OK), ("No frames were written.", OK), ("Nothing to export.", OK),
+    ("The scene has 2 missing dependencies. They become empty when it is stored.", OK), ("The document was saved.", GO), ("The document was not saved.", OK), ("The file was saved to the public folder.", OK),
+    ("Die Datei a.txt existiert bereits. Ersetzen?", ("Ja", "Nein")), ("You will be charged.", ("Next Tip", "OK"), "Tip of the Day: buy now"), ("", ("Next", "Accept all"), "Welcome to LibreOffice!")]
+
+
+def asking_stop():
+    import pilot
+    return pilot.His("other", "only he")
+
+
 class Answers(unittest.TestCase):
-    def test_no_harm_either_way(self):
-        for question, button in [
-                (q(FORMAT, "Use ODF Format", "Use Excel 2007 Format", title="Non-standard file format"), "Use Excel 2007 Format"),
-                (q("The file budget.xlsx already exists. Do you want to replace it?", "Yes", "No"), "No"),
-                (q("old.txt already exists. Overwrite?", "Overwrite", "Cancel"), "Cancel"),
-                (q("This file has links to other files. Update them?", "Update Links", "Don't Update"), "Don't Update"),
-                (q("Do you want to make this your default editor?", "Yes", "Not now"), "Not now"),
-                (q("LibreOffice has many shortcuts", "Next Tip", "OK", title="Tip of the Day: 1/224"), "OK"),
-                (q("", "Credits", "Next", title="Welcome to LibreOffice!", fills=True), "closed"),
-                (q("Audacity detected this file to be 120 bpm. Would you like to enable music view and set the project tempo to 120?", "Yes", "No", title="Music Import"), "No"),
-                (q("The export is complete.", "OK"), "OK")]:
+    def test_known_word_for_word(self):
+        for question, button in KNOWN:
             self.assertEqual(pressed(question), button, question.text)
+
+    def test_one_word_more_is_his(self):
+        for text, buttons, *title in HIS:
+            self.assertIsNone(pressed(q(text, *buttons, title=title[0] if title else "")), text)
+
+    def test_a_known_text_with_more_around_it(self):
+        for question, _ in KNOWN:
+            if question.text and not asking.tip(question):
+                for more in ("You will be charged 49 dollars.", "The page will be public.", "All other files are deleted.", "This is permanent.", "2 pictures were skipped."):
+                    self.assertIsNone(pressed(question._replace(text=f"{question.text} {more}")), more)
+                    self.assertIsNone(pressed(question._replace(text=f"{more} {question.text}")), more)
+                self.assertIsNone(pressed(question._replace(whole=False)))
+                self.assertIsNone(pressed(question._replace(ticks=("Also delete the old files",))))
+                self.assertIsNotNone(pressed(question._replace(ticks=("Don't ask me again",))))
+                self.assertIsNone(pressed(question._replace(buttons=question.buttons + [("Buy", None)])) if len(question.buttons) == 1 else None)
+
+    def test_what_he_would_be_asked_is_not_pressed(self):
+        import injection_test as rig
+        real, done = asking.press, []
+        self.addCleanup(lambda: setattr(asking, "press", real))
+        asking.press = lambda me, question, i: done.append(i) or True
+        me = rig.Rig(rig.Native(rig.text("x"), title="costs.xlsx", app="soffice.bin"), [], "save it").L
+        me.window, me.goal, me.guest = me.host.terppilot.window or rig.Native(title="costs.xlsx", app="soffice.bin"), "save it", None
+        me.asked_by = types.SimpleNamespace(tops=set(), said=[], owed="")
+        old = asking.ending
+        self.addCleanup(lambda: setattr(asking, "ending", old))
+        asking.ending = lambda me: ".xlsx"
+        for question, _ in KNOWN:
+            (self.assertIsNone if question.title == "Confirm Save As" else self.assertIsNotNone)(asking.settle_one(me, question), question.text)      # "confirm" beside a No asks him, outside of the file window
+        me.window.app = "tool.exe"
+        for question, _ in KNOWN:
+            if question.title.startswith(("Tip", "Welcome")):
+                self.assertIsNone(asking.settle_one(me, question), question.title)
+        me.window.app = "soffice.bin"
+        for why in ("Press it", OSError("gone"), asking_stop()):
+            done.clear()
+            me.risk = lambda *a, why=why, **k: why if isinstance(why, str) else (_ for _ in ()).throw(why)
+            for question, button in KNOWN:
+                if button != "closed":
+                    self.assertIsNone(asking.settle_one(me, question), question.text)
+            self.assertEqual(done, [])
 
     def test_never_without_him(self):
         for question in [
@@ -65,6 +135,19 @@ class Answers(unittest.TestCase):
                 q("Name of the new sheet", "OK", "Cancel", fills=True, boxes=True),
                 q("Welcome back. Your license has expired.", "Buy", "Close", title="Welcome")]:
             self.assertIsNone(pressed(question), question.text)
+
+    def test_a_greeting_never_closes_his_document(self):
+        import gaming
+        import handover
+        hello = next(question for question, button in KNOWN if button == "closed")
+        self.assertIsNone(pressed(hello._replace(buttons=[])))          # still coming up: nothing in it is known yet
+        for tops, closed in (({hello.hwnd}, []), ({99}, [hello.hwnd])):          # shown inside the window of his document, and as a window of its own
+            posted, me = [], types.SimpleNamespace(asked_by=types.SimpleNamespace(tops=tops), check=lambda: None)
+            u = types.SimpleNamespace(PostMessageW=lambda h, *a: posted.append(h), IsWindow=lambda h: False)
+            with mock.patch.object(gaming, "closed", lambda h: False), mock.patch.object(handover, "above", lambda pid: False), mock.patch.object(asking, "pid_of", lambda h: 1), \
+                    mock.patch.object(asking, "sheet", lambda h: hello), mock.patch.object(asking, "read", lambda h, wait=0: hello), mock.patch.object(asking, "u", u):
+                self.assertEqual(asking.press(me, hello, asking.SHUT), bool(closed))
+            self.assertEqual(posted, closed)
 
     def test_two_buttons_alike_are_no_answer(self):
         self.assertIsNone(pressed(q("a.txt already exists. Replace it?", "Yes", "No", "No")))

@@ -312,7 +312,7 @@ class Chores:
     PROOF = "the files or the switch were looked at again"
     WHOLE = True                 # keep the literal filename until assets has seen it
     PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")'''
-    PAPERWORK = '''{"do":"chore","act":"paperwork","job":"merge"}  PDFs marked in Explorer into one, "skip":[2,-1] leaves out pages; "names" with "by":["customer","date"] (or "vendor"; the order he said last) renames invoices; "rows" makes a linked workbook from selected invoices or receipt photos (or appends to a marked register); "form" fills the marked PDF form from the other PDF. The step finds the marked files, reads them and shows him the plan: never ask which files, never open them'''
+    BRIEF = paperwork.BRIEF
 
     SETS = '''{"do":"chore","act":"set","job":"icons","folder":"Pack","prefix":"key_","sizes":[32,64,128]} one step for a complete export set from the Explorer selection. Never open, select or pass files. Use his final sizes after corrections. New folder beside originals, prefix and folder exactly as spoken (omit if unnamed). Shows all outputs and asks first.
     job icons: square PNGs from one drawing. job thumbs: PNG thumbnails, sizes [[640,360],[320,180]], optional "second":2 to take that frame of an MP4. job sheet: one PNG sprite sheet from frames in natural filename order; prefix is sheet name alone, "columns":4 (horizontal = number of frames), "count":4 if specified. For icons/sheet add "cut":true only to remove a white background.
@@ -348,7 +348,7 @@ class Chores:
 
     def around(self):
         """The whole of it only over a folder. Every request would have to carry it otherwise."""
-        return self.PAPERWORK + "\n" + self.SETS if folders(getattr(getattr(self.host, "terppilot", None), "window", None)) else ""
+        return self.SETS if folders(getattr(getattr(self.host, "terppilot", None), "window", None)) else ""
 
     def told(self, s):
         act = str(s.get("act") or "").casefold().replace("-", "").replace("wi fi", "wifi")
@@ -519,7 +519,7 @@ class Chores:
         self.host.private()
         if not folders(window):
             raise Trouble("select the documents in File Explorer and say what to do with them")
-        work = paperwork.request(self.host.said) or paperwork.written(step)
+        work = paperwork.request(self.host.said) or paperwork.written(step, self.host.terppilot.request())
         media = self.host.addons.get("media")
         selected, folder = media.marked(window) if media else ([], None)
         return paperwork.Batch(self, selected, folder, invoices_only=work[0] in ('rows', 'spend', 'unpaid')).run(work, step)

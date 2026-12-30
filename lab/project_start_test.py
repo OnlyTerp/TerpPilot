@@ -424,7 +424,7 @@ class Projects(unittest.TestCase):
                     reply = self.replies.pop()
         self.assertEqual(look.call_count, 3)
         self.assertEqual(len(self.h.asked), 1)
-        self.assertEqual([s[:8] for s in self.h.spoken], ['Round 1:', 'Round 2:', 'Round 3:'])
+        self.assertEqual(len(self.h.spoken), 1, 'Only the final fault needs his attention')
         self.assertEqual(len(self.writer.sent), 3)
         for ident, body, *_ in self.writer.sent[1:]:
             self.assertEqual(ident, 'n1')
@@ -450,8 +450,7 @@ class Projects(unittest.TestCase):
             answered(reply, time.time())
             answered(self.replies.pop(), since[0])
         self.assertEqual(look.call_count, 2)
-        self.assertEqual(len(self.h.spoken), 2)
-        self.assertEqual(self.h.spoken[-1], 'Round 2: the requested action works.')
+        self.assertEqual(self.h.spoken, ['Round 2: the requested action works.'])
         self.assertEqual(self.a.unheard(), '')
 
     def test_repaired_result_needs_new_evidence(self):
@@ -459,12 +458,11 @@ class Projects(unittest.TestCase):
         with patch.object(projectcheck, 'inspect', side_effect=[
                 projectcheck.Result(True, 'an image failed to load'), projectcheck.Result(True)]) as look:
             self.a.projects.finish(reply)
-            self.assertIn('works except', self.h.spoken[-1])
+            self.assertFalse(self.h.spoken, 'A fault sent back for repair is not the result')
             self.h.order = self.h.said = 'deploy it'
             self.a.projects.finish(self.replies.pop())
         self.assertEqual(look.call_args.args[1], 'make a web game where pressing Jump shows "Airborne"')
-        self.assertEqual(len(self.h.spoken), 2)
-        self.assertEqual(self.h.spoken[-1], 'Round 2: the requested action works.')
+        self.assertEqual(self.h.spoken, ['Round 2: the requested action works.'])
         self.assertEqual(len(self.writer.sent), 2)
 
     def test_no_send_on_decline_stop_or_target_change(self):
@@ -518,7 +516,7 @@ class Projects(unittest.TestCase):
             self.a.projects.finish(reply)
         self.assertEqual(len(self.writer.sent), 2)
         self.assertIn('HTTP 404', self.writer.sent[-1][1])
-        self.assertNotIn('works', self.h.spoken[-1])
+        self.assertFalse(self.h.spoken)
 
     def test_no_background_delivery_after_a_failed_handoff(self):
         reply = self.build()

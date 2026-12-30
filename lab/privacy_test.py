@@ -48,7 +48,7 @@ def session(privacy):
     s.speaking = False
     s.memory = Fake(told=lambda step: "Noted")
     s.notes, s.timers, s.answer_ = pc.Notes(s.data / "memory.md"), pc.Timers(s.data / "timers.json", lambda *a: None), True
-    s.terppilot = Fake(past=undo.Past(), window=None, spoken=""); s.outside = Fake(now=None, brain=None, known={})
+    s.terppilot = Fake(past=undo.Past(), window=None, spoken="", pages_read={}); s.outside = Fake(now=None, brain=None, known={})
     s.approve = lambda what, item: s.asked.append((what, item)) or s.answer_
     s.asked = []
     s.host = Fake(s=s, data=s.data, log=s.log, push=s.push, approve=s.approve, addons={}, minds={}, said="", owner=lambda do: None, desktop=Fake(has=lambda n: n in ("discord", "whatsapp")))

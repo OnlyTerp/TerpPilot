@@ -63,6 +63,7 @@ class Host:
 
 host, still = Host(), sys.argv[1:] in (["gate"], ["apart"])
 if still:
+    W.accounts.program = lambda who: None
     W.Workers.ready = lambda team: team.tools.set()
 team = W.Workers(host)
 

@@ -101,6 +101,15 @@ office.bar = lambda: Menu(entry(".uno:PickList", Menu(entry(".uno:ExportAsMenu",
 words[".uno:PickList"] = "~File"
 check("the PDF dialog under Export As, never Export Directly", error(office.find, ["File", "Export as PDF..."]) == "no error: ('.uno:ExportToPDF', None)")
 check("no arbitrary search under submenus for a different command", "not in" in error(office.find, ["File", "Export Directly as PDF"]))
+office.bar = lambda: Menu(entry(".uno:PickList", Menu(entry(".uno:Direct"), entry(".uno:ExportToPDF"))))
+check("Calc has the same PDF dialog without an Export As group", error(office.find, ["File", "Export As", "Export as PDF…"]) == "no error: ('.uno:ExportToPDF', None)")
+check("never skip an arbitrary folder in a menu", "not in" in error(office.find, ["File", "Wizards", "Export as PDF"]))
+check("never skip a folder for direct export", "not in" in error(office.find, ["File", "Export As", "Export Directly as PDF"]))
+office.bar = lambda: Menu(entry(".uno:PickList", Menu(entry(".uno:ExportToPDF"), entry(".uno:ExportToPDF"))))
+check("two PDF commands are ambiguous", "2 entries" in error(office.find, ["File", "Export As", "Export as PDF"]))
+words[".uno:Direct"] = "Export as PDF"
+office.bar = lambda: Menu(entry(".uno:PickList", Menu(entry(".uno:Direct"), entry(".uno:ExportToPDF"))))
+check("a lookalike sibling is ambiguous even if it has a different identifier", "not in" in error(office.find, ["File", "Export As", "Export as PDF"]))
 office.bar = format_menu
 check("  a name that is not in there is no command", "banana" in error(office.find, ["Format", "Banana"]), error(office.find, ["Format", "Banana"])); check("  nor what is behind an entry that has nothing behind it", "no menu behind" in error(office.find, ["Format", "Cells", "More"]))
 all_ = [dict(element_index=0, role="MenuItem", label="File"), dict(element_index=1, role="MenuItem", label="", parent_index=0), dict(element_index=2, role="MenuItem", label="", parent_index=1), dict(element_index=3, role="Button", label="Bold"), dict(element_index=4, role="Button", label="")]
@@ -118,6 +127,10 @@ for state, want in (("refused", True), ("unverifiable", False), ("delivered", Fa
     no = dict(ok=False, data=dict(status=state), text=reason)
     check(f"only a refusal before opening can lead to a press: {state}", menukeys.refused(no) is want)
 check("nothing is repeated after the first menu opened", not menukeys.refused(dict(ok=False, text=reason.replace("0", "1"))))
+for segment, effect in ((0, "refused"), (1, "refused"), (0, "unknown")):
+    message = "menu_path_unavailable: " + reason.replace("0", str(segment)) + "; read the window again."
+    reply = dict(ok=False, data=dict(code="menu_path_unavailable", status="refused", effect=effect, refusal=dict(message=message)), text=message)
+    check(f"prefixed CUA refusal at {segment}, {effect}", menukeys.refused(reply) == (segment == 0 and effect == "refused"))
 
 
 class Bar:
@@ -165,6 +178,26 @@ check("read the open menu with its ticks, then close only that menu", keys == [[
 for fault, message in (("duplicate", "2 entries"), ("changed", "changed"), ("disabled", "greyed out"), ("moved", "changed")):
     keys, _, saved, _, why = walk(fault)
     check(f"{fault}: neither Enter nor learning", [13] not in keys and not saved and message in why, (why, keys, saved))
+
+
+def calc_walk(path):
+    bar, approved = Bar(), []
+    bar.label = "File"
+    bar.entries = lambda: [menukeys.Entry(None, k + 1, menukeys.ITEM, name, 4 * (k == bar.at))
+                           for k, name in enumerate(("Export Directly as PDF", "Export as PDF…"))] if bar.open else []
+    def go(me, w, how, act):
+        act(bar)
+        return dict(ok=True, back=None)
+    with patch.object(deaf, "lend", go), patch.object(deaf, "remember"), patch.object(native, "kind", return_value="SALFRAME"), patch.object(menukeys, "bar", lambda h: [bar]):
+        error(menukeys.choose, None, types.SimpleNamespace(at=dict(window_id=7, pid=1)), path, lambda: None, approved.append, None)
+    return bar.did, approved
+
+
+check("without UNO the same PDF dialog is marked, checked and chosen once", calc_walk(["File", "Export As", "Export as PDF"]) ==
+      ([[18, 68], [40], [13]], [["File", "Export As", "Export as PDF…"]]))
+check("no such shortcut for Export Directly", [13] not in calc_walk(["File", "Export As", "Export Directly as PDF"])[0])
+
+
 
 
 # ---- a mailbox that does not stand still

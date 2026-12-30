@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "release" / "public"        # before the export the guides lie in two places, afterwards in one
 PLACES = [PUBLIC, ROOT] if PUBLIC.is_dir() else [ROOT]
 sys.path[:0] = [str(ROOT / "src" if (ROOT / "src").is_dir() else ROOT)]; sys.stdout.reconfigure(encoding="utf-8")
-import hello, parts as setup, reflex, words
+import bench_sums, hello, parts as setup, reflex, words
 
 MADE = {"requirements.txt", "lab/requirements.txt", "src"}                 # the export writes these
 # Written for people who build TerpPilot itself. They do not go out
@@ -160,7 +160,8 @@ for planted in (row.replace("47 of 48", "48 of 48"), row.split("[")[0], row.repl
 
 # ---- the Linux guides have their scores with real models: every number in those tables is counted from the record, too ----
 def counted(record):
-    rows = json.loads(find(record).read_text("utf-8"))["results"]
+    rows = json.loads(find(record).read_text("utf-8"))
+    rows = bench_sums.unpack(rows["packed"]) if "packed" in rows else rows["results"]           # the jobs kept out of tuning are packed
     n = lambda *verdicts: str(sum(r["verdict"] in verdicts for r in rows))
     alone = [r for r in rows if r["ok"] and r["one_go"]]
     middle = lambda key: f"{statistics.median(r[key] for r in alone if r[key] is not None) / 1000:.1f} s"
@@ -257,14 +258,14 @@ spoken = re.search(r"some = (\d+) if full else \d+", app)
 if not spoken or f"at most the first {spoken[1]} items" not in PAGES["docs/SAFETY.md"]:
     bad.append(("docs/SAFETY.md", "should say how much of a list is read out before a yes, even with Say every step out loud on"))
 
-KEYS = [re.search(rf'\b{x}=hotkey\(.*?"([A-Z])", "([A-Z])"', app) for x in ("name", "write")] + [re.search(r'\bhold="Ctrl\+Alt\+([A-Z])"', app), re.search(r'"Ctrl\+Alt\+[A-Z]", "Ctrl\+Alt\+([A-Z])"\)', dictate)]
+KEYS = [re.search(rf'\b{x}=hotkey\(.*?"([A-Z])", "([A-Z])"', app) for x in ("name", "write", "agents")] + [re.search(r'\bhold="Ctrl\+Alt\+([A-Z])"', app), re.search(r'"Ctrl\+Alt\+[A-Z]", "Ctrl\+Alt\+([A-Z])"\)', dictate)]
 if not all(KEYS):
     bad.append(("this check no longer finds the keys in src/app.py and src/dictate.py",))
 else:
-    call, call2, write, write2, hold, hold2 = (key for k in KEYS for key in k.groups())
-    bad += [("docs/COMMANDS.md", "should say", repr(s), "as the code has it") for s in (f"| **Ctrl+Alt+{call}** | Starts a call", f"| **Ctrl+Alt+{write}** | Type instead", f"| Hold **Ctrl+Alt+{hold}** | Speak",
-            f"Ctrl+Alt+{call2} for a call", f"Ctrl+Alt+{write2} to type", f"Ctrl+Alt+{hold2} to dictate") if s not in PAGES["docs/COMMANDS.md"]]
-    bad += [(n, "names the key", f"Ctrl+Alt+{k}", "which TerpPilot does not use") for n, t in GUIDES.items() for k in sorted(set(re.findall(r"Ctrl ?\+ ?Alt ?\+ ?([A-Z])\b", t)) - {call, call2, write, write2, hold, hold2})]
+    call, call2, write, write2, board, board2, hold, hold2 = (key for k in KEYS for key in k.groups())
+    bad += [("docs/COMMANDS.md", "should say", repr(s), "as the code has it") for s in (f"| **Ctrl+Alt+{call}** | Starts a call", f"| **Ctrl+Alt+{write}** | Type instead", f"| Hold **Ctrl+Alt+{hold}** | Speak", f"| **Ctrl+Alt+{board}** | Shows the board",
+            f"Ctrl+Alt+{call2} for a call", f"Ctrl+Alt+{write2} to type", f"Ctrl+Alt+{hold2} to dictate", f"Ctrl+Alt+{board2} for the board") if s not in PAGES["docs/COMMANDS.md"]]
+    bad += [(n, "names the key", f"Ctrl+Alt+{k}", "which TerpPilot does not use") for n, t in GUIDES.items() for k in sorted(set(re.findall(r"Ctrl ?\+ ?Alt ?\+ ?([A-Z])\b", t)) - {call, call2, write, write2, board, board2, hold, hold2})]
 
 # ---- the replay in docs/demo is made from the records ----
 def drifted(page):

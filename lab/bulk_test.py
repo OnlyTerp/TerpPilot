@@ -84,7 +84,8 @@ def words(T):
     b.whole = lambda: [field]
     def told(line): b.seen = lambda: {1: field, 9: dict(id=9, role="Text", label=line)}; return b.saved([(field, who)], dict(parts=[who]), {1: 0})
     no = [f"{who} is already registered", f"A user with {who} already exists", f"{who} has already been invited", f"Duplicate entry '{who}' for key", f"The invitation to {who} was not sent", f"{who} ist bereits registriert"]; check("a form that says it has that one already did not take it", [told(x) for x in no] == no, [told(x) for x in no])
-    yes = [f"Saved: {who}", f"{who} has been added", f"{who} Graz Edit Duplicate Delete", f"{who} Invoice: not sent"]; check("and a row that it took is saved", [told(x) for x in yes] == [None] * 4, [told(x) for x in yes])
+    yes = [f"Saved: {who}", f"{who} has been added", f"{who} Graz Edit Duplicate Delete"]; check("and a row that it took is saved", [told(x) for x in yes] == [None] * 3, [told(x) for x in yes])
+    check("a row with a negative status is not confirmation", told(f"{who} Invoice: not sent") == f"{who} Invoice: not sent")
     def looks(*places):
         """What stands before a press: each look has its own rows, and Chrome leaves the tabs out of one now and then."""
         c, looked = bulk.Bulk(None), []; c.where, c.web, c.place = "this page", True, lambda: places[min(len(looked), len(places) - 1)]
@@ -99,7 +100,7 @@ def words(T):
         b.whole, b.stood, out = lambda: [dict(field, value="")], None, []
         for was, now in rounds: b.seen = lambda: {9: dict(id=9, role="Text", label=now)}; out.append(b.saved([(field, who)], dict(parts=[who]), {1: field, 8: dict(id=8, role="Text", label=was)}))
         b.whole, b.stood = lambda: [field], None; return out
-    got = [drawn((x, x), (x, x)) for x in ("Name * Pflichtfeld", "Nombre (obligatorio)", "Name * required")]; check("a mark that stood in the form all along is no refusal, in any language", got == [[None, None]] * 3, got)
+    got = [drawn((x, x), (x, x)) for x in ("Name * Pflichtfeld", "Nombre (obligatorio)", "Name * required")]; check("a mark that stood in the form all along proves neither success nor refusal", got == [[bulk.SILENT, bulk.SILENT]] * 3, got)
     got = [drawn(("Name", x)) for x in ("Gespeichert. Keine Fehler", "Guardado. No hay errores", "Enregistr\u00e9. Aucune erreur", "Salvato. Nessun errore", "Saved. No error")]; check("nor is a line that says there was no error", got == [[None]] * 5, got)
     no = ["Fehler", "Keine Verbindung. Fehler", "Error: no hay sitio", "10 errors, invalid"]; got = [drawn(("Name", x), (x, x)) for x in no]; check("and a refusal is one, also when it stands there still from the row before", got == [[x, x] for x in no], got)
     shown = lambda cells, *said: bulk.Bulk.listed(dict(parts=cells), said); ben, al = ("2", "Ben Nair"), ("Al", "al@x.example")
@@ -113,7 +114,7 @@ def alone(T):
     class Form:
         app = title = "Members"; breaks = None; blind, painted, text = False, None, ""
         def __init__(s, now, clears): s.now, s.clears, s.saved, s.at, s.snapshot = now, clears, [], dict(window_id=0), 0; s.read()
-        def read(s): s.labels, s.rows = [], {i: dict(role="ComboBox" if k == "Diet" else "Edit", label=k, value=v) for i, (k, v) in enumerate(s.now.items(), 1)} | {9: dict(role="Button", label="Register", value=None)}; return s
+        def read(s): s.labels, s.rows = [f"Saved: {len(s.saved)}"] if s.saved else [], {i: dict(role="ComboBox" if k == "Diet" else "Edit", label=k, value=v) for i, (k, v) in enumerate(s.now.items(), 1)} | {9: dict(role="Button", label="Register", value=None)}; return s
         def call(s, what, element_token, value=None, **at):
             row = s.rows[int(element_token.split(":")[1])]
             if what == "set_value" and value == s.breaks: s.breaks = None; raise bulk.Trouble("the form is not there any more")
