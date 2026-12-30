@@ -1023,6 +1023,32 @@ def web_address(url):
     return url[:at] + re.sub(r"[\s\"<>|^`]", lambda m: quote(m[0]), url[at:])
 
 
+class Shortcut:
+    """One planner shortcut, one ordinary checked step per stroke. Never finish it in another window or a new dialog."""
+
+    @classmethod
+    def read(cls, step, window):
+        keys = step.get("keys")
+        if not isinstance(keys, str) or " " not in keys:
+            return
+        parts = re.split(rf"(?i)\s+(?={knobs.MOD}\+)", re.sub(r"\s*\+\s*", "+", keys.strip()))
+        if len(parts) > 1:
+            if len(parts) > 8 or not all((read := chords.read(k)) and read[0] for k in parts):
+                raise Stop("not a sequence of shortcuts")
+            return cls(window, step, parts)
+
+    def __init__(self, window, step, parts):
+        self.steps = [dict(step, keys=k) for k in reversed(parts)]
+        self.target = horizon.target(window)
+        self.front = native.u.GetForegroundWindow()
+        self.scope = native.button_scope(self.target[0])
+
+    def check(self, window):
+        if (native.u.GetForegroundWindow() != self.front or horizon.target(window) != self.target
+                or native.button_scope(self.target[0]) != self.scope):
+            raise Halt()
+
+
 def key_name(keys, page):
     """A key by its one name, so that what is judged is what is pressed: "strg+entf" and "ctrl+forwarddelete" are ctrl+delete."""
     keys = disguise.key(keys)
@@ -3153,6 +3179,10 @@ class TerpPilot:
         """Small models give the number of "View" in the menu bar where the path belongs, or leave the path out. Both can only mean one thing."""
         row, path = window.rows.get(step.get("id")), step.get("path")
         path = [path] if isinstance(path, str) else [str(x) for x in path or []]
+        if path and "id" not in step and hasattr(window, "tap"):
+            top = [n for n, r in window.rows.items() if r["role"] == "MenuItem" and knobs.flat(r.get("label")) == knobs.flat(path[0])]
+            if len(top) == 1:
+                return dict(step, id=top[0], path=path)
         if row and row["role"] == "MenuItem" and not hasattr(window, "tap") and sum(r["role"] == "MenuItem" and r.get("label") == row.get("label") for r in window.rows.values()) == 1:
             first = [] if path and knobs.flat(path[0]) == knobs.flat(row["label"]) else [row["label"]]
             return dict({k: v for k, v in step.items() if k != "id"}, path=first + path)
@@ -3221,6 +3251,8 @@ class TerpPilot:
         self.person_working(window)
         if getattr(self, "handwritten", None):
             self.keep_his_text(step, window)
+        if step["do"] == "menu" and hasattr(window, "tap"):
+            step = self.menued(step, window)    # the freshness check must start with the menu item, not an empty target
         target = window.rows.get(step.get("id")) or {}
         consequential = bool(step.get("careful") or step["do"] in ("point", "menu")
                              or step["do"] == "key" and RISKY_KEYS.search(str(step.get("keys", "")))
@@ -3267,7 +3299,8 @@ class TerpPilot:
         if shut := gaming.closed(window.at["window_id"]):       # also what goes to the window itself and not through the driver
             raise Private(shut)
         if do == "menu":
-            step = self.menued(step, window)
+            if not hasattr(window, "tap"):
+                step = self.menued(step, window)
             if (step["path"] and knobs.flat(step["path"][-1]) == "delete"
                     and native.kind(window.at["window_id"]) == "CabinetWClass"):
                 raise Stop("I can't verify the files from that menu. Select them in the folder and say 'delete these files'.")
@@ -4495,7 +4528,10 @@ class TerpPilot:
                 self.check()
                 window.scroll(str(step.get("way") or "down"), at)
             elif do == "menu" and row:
-                if back := knobs.page_menu(window, step["path"], row, self.check):
+                path = step["path"]
+                if path and row["role"] == "MenuItem" and knobs.flat(path[0]) == knobs.flat(row.get("label")):
+                    path = path[1:]             # the click on File itself is what opens this menu
+                if back := knobs.page_menu(window, path, row, self.check):
                     self.led, self.offers = True, back
                     self.told.append("In that menu: " + ", ".join(p[-1] for p in back))
             elif do == "key" and "+" not in step["keys"][1:]:
@@ -6241,9 +6277,12 @@ class TerpPilot:
             # Pace feedback changes the next planner turn without discarding a
             # useful answer or re-parsing the goal and losing the active board.
             rule, pace = live.hints if live else ("", "")
+            pending_shortcut = shortcut = None
             def check_direction(expected=rule):
                 if live and live.hints[0] != expected:
                     raise DirectionChanged()
+                if shortcut:
+                    shortcut.check(self.window)
             if rule or pace:
                 prompt += "\nLive direction for this task only: " + " ".join(x for x in (rule, pace) if x)
             threading.Thread(target=self.think, args=(prompt, lines), daemon=True).start()
@@ -6264,7 +6303,8 @@ class TerpPilot:
                 if progress and (self.halted or self.gone()):
                     return finish("stopped", "")
                 try:
-                    kind, item = lines.get(timeout=.05)
+                    shortcut, pending_shortcut = pending_shortcut, None
+                    kind, item = ("step", shortcut.steps.pop()) if shortcut else lines.get(timeout=.05)
                 except queue.Empty:
                     if self.halted:
                         return finish("stopped", "")
@@ -6381,12 +6421,16 @@ class TerpPilot:
                     return finish(status, say)
                 try:
                     step = self.in_order(proper(item), goal)
+                    self.sent_off, agreed = False, self.approval_count
+                    if step.get("do") == "key" and not shortcut and self.window and (shortcut := Shortcut.read(step, self.window)):
+                        step = shortcut.steps.pop()
+                    if shortcut:
+                        shortcut.check(self.window)
                     if detached() and not self.windowless(step, goal):
                         self.drop()
                         return finish("fail", lost_message)
                     if step.get("do") in ("set", "type", "key") and self.window is not None and str(getattr(self.window, "app", "")).casefold() == "explorer.exe":
                         step = self.new_name(step, self.window.at["window_id"])
-                    self.sent_off, agreed = False, self.approval_count
                     if recovery:
                         if recovery.again(step, self):
                             self.drop()
@@ -6843,7 +6887,9 @@ class TerpPilot:
                                 if progress.already_inserted(goal, step, prior, actions, observed_fields):
                                     raise small.Which(which_edit)
                             pin["before_typing"] = reserve
-                        if game and live:
+                        if shortcut:
+                            pin["bound"] = shortcut.target
+                        if game and live or shortcut:
                             pin["check_direction"] = check_direction
                         if pair_ready:
                             pin["pair_ready"] = pair_ready
@@ -6911,6 +6957,8 @@ class TerpPilot:
                             continue
                         finally:
                             self.goes_on = None
+                        if shortcut and shortcut.steps and len(self.steps) == recorded + 1 and self.steps[-1]["do"] == "key":
+                            pending_shortcut = shortcut
                         if game and len(self.steps) == recorded + 1:
                             game.square(tapped)
                         self.form.after(step)
@@ -8869,13 +8917,19 @@ class TerpPilot:
     def arrives(self, desktop, stopped, notice, most=75):
         """A program was started and is slow to come up, an office after an update for one. Waits for its window instead of asking the brain again and again, and goes on in it. Gives what to tell the brain, or nothing."""
         a, spoke, busy = self.awaited, False, self.awaited["at"]
+        opening = a.get("opening")
         while time.monotonic() < min(a["at"] + most, busy + 30):         # half a minute, and longer while something says that it is starting
             if stopped():
                 raise Halt()
+            if opening and opening.target:
+                h, pid = opening.target
+                if not native.u.IsWindow(h) or terminal.owner(h) != pid:
+                    if desktop.front == h:
+                        desktop.front = None
+                    opening.target = None
             for x in desktop.windows(0):
                 h, title = x["window_id"], x["title"]
                 new = a["before"].get(h) != title
-                opening = a.get("opening")
                 if opening:
                     raised = opening.target == (h, x["pid"])
                     if not (new or raised) or not opening.fits(h, x["pid"], x["app_name"], title):
@@ -8953,7 +9007,8 @@ class TerpPilot:
                     lines.put(("step", step))       # exact records: no number conversion or step repair
                     continue
                 owner = self.host and self.host.owner
-                lines.put(("step", small.sane(small.tidy(step, owner) if getattr(self.brain, "careful", False) else step, owner)))
+                step = small.sane(small.tidy(step, owner) if getattr(self.brain, "careful", False) else step, owner)
+                lines.put(("step", step))
             if found:
                 self.stepped()
 
