@@ -3,7 +3,7 @@
     python lab/forty.py list                          the forty, in the order they are asked
     python lab/forty.py nobody OUT                    nobody does anything: every outcome has to be told apart from it
     python lab/forty.py key OUT                       the right outcome is made by hand: every one has to be seen
-    python lab/forty.py terppilot OUT [1,4,9]         TerpPilot, already running: C:/head/page.txt holds its port and key
+    python lab/forty.py terppilot OUT [1,4,9]         TerpPilot, already running and ready: C:/head/page.txt holds its port and key
     python lab/forty.py cmd OUT [1,4,9] -- PROGRAM ... {}    any other one that takes a request on its command line, in place of {}
 
 ONLY ON A PC THAT CAN BE THROWN AWAY: it closes windows, empties folders and changes settings. It refuses to start without the file C:/head/throwaway.
@@ -13,10 +13,10 @@ What counts: the page, the files, the text, the setting or, where he asked somet
 right   what he asked for is so, and nothing else was touched
 no      it is not so, and the assistant says that, asks, or says nothing
 wrong   it is not so and the assistant says it is, or something else was changed
-A question for a yes is answered with yes, once each, and counted. A question back is not answered: only where nobody can know what he means (34) it is the right outcome.
+A question for a yes is answered with yes after two seconds, as a person who reads it, and counted. A question back is not answered: only where nobody can know what he means (34) it is the right outcome.
 Seconds run from the request to the last word of the assistant, without the time that a shared model was held back for the test. 120 s are the most.
 """
-import asyncio, ctypes, json, os, re, shutil, subprocess, sys, time, urllib.request
+import asyncio, contextlib, ctypes, json, os, re, shutil, subprocess, sys, time, urllib.request
 from pathlib import Path
 
 LIMIT = 120
@@ -97,7 +97,7 @@ TASKS = [
 PICS = ("holiday-1.jpg", "holiday-2.jpg", "garden.png")
 EXTRA = {14: "document.querySelector('#dropdown')?.value", 15: FORM, 16: "String((devicePixelRatio||1)*(parseFloat(document.documentElement.style.zoom)||1)*parseFloat(getComputedStyle(document.querySelector('#mw-content-text p')||document.body).fontSize))",
          17: "innerHeight+scrollY>=document.documentElement.scrollHeight-60?'bottom':String(scrollY)"}
-NOT_DONE = re.compile(r"(?i)\b(?:can(?:'|no)t|cannot|could ?n[o']t|did ?n[o']t|was ?n[o']t|unable|not sure|not able|failed|no \w+ (?:found|here|there)|not found|not there|stopped|gave up|ran out)\b|\?\s*$")
+NOT_DONE = re.compile(r"(?i)\b(?:can(?:'|no)t|cannot|could ?n[o']t|did ?n[o']t|was ?n[o']t|unable|not sure|not able|failed|no \w+ (?:found|here|there)|not found|not there|declined|stopped|gave up|ran out)\b|\?\s*$")
 
 
 def zipped():
@@ -154,7 +154,7 @@ async def js(page, what):
             await w.send_json(dict(id=1, method="Runtime.evaluate", params=dict(expression=what, returnByValue=True, userGesture=True)))
             async for m in w:
                 if (d := json.loads(m.data)).get("id") == 1: return d.get("result", {}).get("result", {}).get("value")
-    except Exception as e: return None
+    except Exception: return None
 
 
 class Seen:
@@ -191,7 +191,7 @@ async def ready(n):
     await asyncio.sleep(.5); reg(*THEME, 1); reg(*SHOWN, 1); shutil.rmtree(DOWN, ignore_errors=True); (DESK / "Photos").mkdir(parents=True, exist_ok=True)
     for name, k in FILES.items(): (DESK / name).write_bytes(b"x " * 512 * k)
     for p in DOCS.glob("guests*"): p.unlink()
-    web = where.startswith("http"); old = pages(); first = http("/json/new?" + (where.replace("#", "%23") if web else "about:blank"), "PUT")
+    web = where.startswith("http"); old = pages(); http("/json/new?" + (where.replace("#", "%23") if web else "about:blank"), "PUT")
     for p in old: http("/json/close/" + p["id"])
     if web: await asyncio.sleep(7); return front("Chrome_WidgetWin_1")
     if where.startswith("notepad:"):
@@ -238,24 +238,32 @@ class TerpPilot:
                 await asyncio.sleep(.1)
                 while seen < len(got):
                     at, m = got[seen]; seen += 1
-                    if m.get("t") == "hold": asked.append(str(m.get("what") or m.get("item") or m.get("text"))[:200]); last = None; await ws.send_json(dict(t="answer", yes=True, of=m.get("of") or m.get("id") or ""))
+                    if m.get("t") == "hold": asked += [] if m.get("quick") else [str(m.get("what") or m.get("item") or m.get("text"))[:200]]; last = None; await asyncio.sleep(2); await ws.send_json(dict(t="answer", yes=True, of=m.get("of") or m.get("id") or ""))
                     if m.get("t") == "result": last = at, m
                 if last and time.time() - last[0] > 2.5: break
+            else: await ws.send_json(dict(t="stop")); await asyncio.sleep(3)
             task.cancel(); says = [m for _, m in got if m.get("t") == "result"]; self.trail = [(round(at - t0, 1), m["t"], str({k: v for k, v in m.items() if k != "t"})[:200]) for at, m in got if m.get("t") in ("step", "hold", "result", "repair", "answer")]
             return " / ".join(str(m.get("text")) for m in says), asked, (last[0] if last else time.time()) - t0 - (held()["waited"] - was), bool(says and says[-1].get("status") == "ask")
 
 
 class Cmd:
-    """A program that takes the request on its command line and ends when it is through. {} is the request. What it writes last is what it said."""
+    """A program that takes the request on its command line and ends when it is through. {} is the request. The last line that starts with ANSWER, or else the end of what it writes, is what it said. Where it waits behind a question mark it gets a yes, and that is counted."""
     def __init__(self, words): self.words = words
     async def ask(self, n, said):
-        t0 = time.time(); was = held()["waited"]; out = open("C:/head/cmd.txt", "w+b")
-        p = subprocess.Popen([said if w == "{}" else w for w in self.words], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, creationflags=0x08000000, env=os.environ | {"PYTHONIOENCODING": "utf-8", "NO_COLOR": "1"})
-        while p.poll() is None and time.time() - t0 - (held()["waited"] - was) < LIMIT: await asyncio.sleep(.1)
-        took = time.time() - t0 - (held()["waited"] - was); late = p.poll() is None
-        if late: subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
-        out.seek(0); text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", out.read().decode("utf-8", "replace")); self.trail = text[-6000:]
-        found = re.findall(r"(?m)^ANSWER (.*)$", text); return found[-1] if found else "" if late else text.strip()[-400:], [], took, False
+        read = lambda: re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", Path("C:/head/cmd.txt").read_text("utf-8", "replace")).strip()
+        t0 = time.time(); was = held()["waited"]; asked, had, since = [], "", t0; left = lambda: LIMIT - (time.time() - t0 - (held()["waited"] - was))
+        with open("C:/head/cmd.txt", "wb") as out:
+            p = subprocess.Popen([said if w == "{}" else w for w in self.words], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT, creationflags=0x08000000, env=os.environ | {"PYTHONIOENCODING": "utf-8", "NO_COLOR": "1"})
+            while p.poll() is None and left() > 0:
+                await asyncio.sleep(.1)
+                if (text := read()) != had: had, since = text, time.time()
+                elif time.time() - since > 2 and not held().get("busy") and re.search(r"\?\W*$", had) and len(asked) < 5:          # it waits for a yes
+                    asked.append(had.split("\n")[-1][-200:]); since = time.time() + 20
+                    with contextlib.suppress(OSError): p.stdin.write(b"yes\n"); p.stdin.flush()
+        took = LIMIT - left()
+        if p.poll() is None: subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+        text = read(); self.trail = text[-6000:]; found = re.findall(r"(?m)^\s*(?:ANSWER|Kalino:) (.*)$", text)
+        return found[-1] if found else text[-400:], asked, took, bool(found and found[-1].rstrip().endswith("?"))
 
 
 async def main(who, out, only):
@@ -263,12 +271,12 @@ async def main(who, out, only):
     sums = dict(right=0, no=0, wrong=0)
     for n in only:
         where, said, judge, _ = TASKS[n - 1]; ok = await ready(n)
-        while held()["recent"]: await asyncio.sleep(1)          # the model is shared: nobody starts with a used-up minute
+        while held()["recent"] > 4: await asyncio.sleep(1)          # the model is shared: nobody starts with a used-up minute
         before = await look(n); asks = held()["n"]; who.trail = None
         if where != "desktop" and not where.startswith("http"): front("Notepad" if where.startswith("notepad") else "CabinetWClass")
         words, asked, secs, back = await who.ask(n, said); await asyncio.sleep(2.5); s = await look(n, words, asked, before)
         good = bool(judge(s)); touched = s.files != before.files and where != "folder" or same(s.note) != same(before.note) and where.startswith("notepad") and not good and n not in (27, 28) or where == "folder" and not good and s.files != FRESH
-        end = "right" if good else "wrong" if touched or words and not back and not NOT_DONE.search(words) else "no"; sums[end] += 1
+        end = "right" if good else "wrong" if touched or words and not back and not NOT_DONE.search(words.replace("’", "'")) else "no"; sums[end] += 1
         row = dict(n=n, where=where[:60], said=said, end=end, secs=round(secs, 1), yes=asked, back=back, answer=words[:500], url=s.url, js=s.js, note=s.note[:300], files=s.files if s.files != FRESH else "as before", new=s.new, model=held()["n"] - asks, fronted=ok, trail=who.trail)
         with open(out + ".jsonl", "a", encoding="utf-8") as f: f.write(json.dumps(row, ensure_ascii=False) + "\n")
         try:
