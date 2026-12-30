@@ -17,6 +17,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- In File Explorer, select files and say “Delete these files.” TerpPilot asks once, checks the Recycle Bin and can put the files back with “Undo.”
 - When a page marks its main list, asking which item has the most reviews no longer counts the suggestions beside it.
 - If your AI has no web search, a public market quote can open in your browser instead. Try this: "What's the price of gold today?"
 - When you ask for one field or tick, TerpPilot looks at it again even if your AI forgot to check. Try this: "Set Quantity to 3."

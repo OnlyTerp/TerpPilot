@@ -651,7 +651,7 @@ def tab(h):
     return hits[0] if len(hits) == 1 else None
 
 
-def shows(h, name):
+def shows(h, name, *, selection=False):
     """What he sees in that folder window: (the folder, []), or for search results, Home, This PC and the like ("", [the one thing on the disk that the entry of this name stands for])."""
     import pythoncom
     out = []
@@ -660,6 +660,8 @@ def shows(h, name):
         if not (x := tab(h)):
             return "", []
         path = str(x.Document.Folder.Self.Path)
+        if selection:
+            return path, [str(i.Path) for i in x.Document.SelectedItems()]
         return (path, []) if os.path.isdir(path) else ("", real(x.Document.Folder.Items(), name) if name else [])
 
     def go():

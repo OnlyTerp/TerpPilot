@@ -798,6 +798,36 @@ class FilenameSearch(dict):
         self.clause = clause
 
 
+class ExplorerFiles(dict):
+    """Only a direct request can supply names. Never trust paths from a planner."""
+    def __init__(self, h, what):
+        super().__init__(do="sys", act="explorer")
+        self.h, self.what = h, what
+
+    def resolve(self):
+        selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
+        folder, paths = carry.shows(self.h, "", selection=bool(selected))
+        if (not folder or folder.startswith("\\\\") or not os.path.isdir(folder) or "$recycle.bin" in folder.casefold()
+                or not u.IsWindowEnabled(H(self.h)) or carry.renaming(self.h)):
+            raise Trouble("Open the folder with the files first, and finish any rename.")
+        if not selected:
+            # A hidden extension is fine only if there is a single match.
+            names = re.split(r'(?i),\s*(?:and )?| and ', self.what)
+            names = [n.strip().strip('"').casefold() for n in names]
+            hits = {name: [] for name in names}
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    for key in {entry.name.casefold(), os.path.splitext(entry.name)[0].casefold()} & hits.keys():
+                        hits[key].append(entry.path)
+            if any(len(group) != 1 for group in hits.values()) or len(hits) != len(names):
+                raise Trouble("I couldn't match each name to one file in this folder. Select the files and try again.")
+            paths = [group[0] for group in hits.values()]
+        if not paths or len(set(paths)) != len(paths) or any(
+                Path(p).parent != Path(folder) or not os.path.isfile(p) or words.shown(p) != p for p in paths):
+            raise Trouble("Select just the files you mean in this folder first.")
+        return paths
+
+
 class Files:
     """What is in his usual folders, kept in memory. Windows says which folder changed, and only that one is looked at again."""
     ask = None                                  # a test can put a stand-in here for the question to the Windows index
@@ -2913,6 +2943,34 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if (not clear or odd(now if how == "rename" else said)) and not self.host.approve(what):
             raise Declined("the user said no, so nothing was changed")
 
+    def do_explorer(self, step, window):
+        if (not isinstance(step, ExplorerFiles) or not window or window.at["window_id"] != step.h
+                or native.kind(step.h) != "CabinetWClass" or getattr(getattr(self.host, "terppilot", None), "guest", False)):
+            raise Trouble("I need a direct request in the open folder.")
+        paths = step.resolve()
+        self.delete_files(step, paths)
+        return f"Moved {listed(os.path.basename(p) for p in paths)} to the Recycle Bin."
+
+    def delete_files(self, step, paths):
+        paths = list(dict.fromkeys(map(os.fspath, paths)))
+        bin_takes(paths)
+        before = {p: move_identity(p) for p in paths}
+        if len("\n".join(paths)) > 30000:
+            raise Trouble("There are too many files to show together. Please choose fewer.")
+        place, name = os.path.split(paths[0])
+        if not self.host.approve(f"Move {len(paths)} things to the Recycle Bin" if len(paths) > 1 else f"Move {name} from {os.path.basename(place) or place} to the Recycle Bin", paths):
+            raise Declined("the user said no, so nothing was deleted")
+        if (isinstance(step, ExplorerFiles) and set(step.resolve()) != set(paths)
+                or any(move_identity(p) != before[p] for p in paths)):
+            raise Trouble("The files changed while I was asking, so I left them alone.")
+        with self.noting(step, "deleted") as did:
+            for drive in {os.path.splitdrive(p)[0] for p in paths}:
+                part, notes = [p for p in paths if os.path.splitdrive(p)[0] == drive], {}
+                try:
+                    recycle(*part, notes=notes)
+                finally:
+                    did += [["bin", p, notes.get(p)] for p in part if not os.path.exists(p)]
+
     def do_file(self, step, window):
         n, how, to = step.get("n") or 1, str(step.get("how") or "open"), str(step.get("to") or "").strip()
         n, made = (1, self.newer()) if n == "it" else (n, None)
@@ -2941,18 +2999,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if how == "copy" and not to:
             return self.clip.files(paths)
         if how == "delete":
-            bin_takes(paths)
-            place = os.path.dirname(paths[0])           # another folder can have one of the same name
-            if not self.host.approve(f"Move {len(paths)} things to the Recycle Bin" if len(paths) > 1 else f"Move {names} from {os.path.basename(place) or place} to the Recycle Bin", [os.path.basename(p) for p in paths]):
-                raise Declined("the user said no, so nothing was deleted")
-            with self.noting(step, "deleted") as did:
-                for drive in {os.path.splitdrive(p)[0] for p in paths}:
-                    part, notes = [p for p in paths if os.path.splitdrive(p)[0] == drive], {}
-                    try:
-                        recycle(*part, notes=notes)
-                    finally:
-                        did += [["bin", p, notes.get(p)] for p in part if not os.path.exists(p)]
-            return None
+            return self.delete_files(step, paths)
         if how == "rename" and (len(paths) > 1 or step.get("swap") or "{" in to):
             return self.rename(step, tidy.names(paths, to, step.get("swap")))
         if how == "rename":
@@ -3954,6 +4001,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
+        if t.startswith(("delete ", "recycle ")) and getattr(window, "app", "").casefold() == "explorer.exe":
+            raw = getattr(self.host, "hummed", "") or text
+            if (m := re.fullmatch(r"(?i)(?:please |can you |could you )?(?:delete|recycle) (?:the files? )?([^/\\:?!*<>|]{1,400}?)\.?", raw.strip())) and native.kind(window.at["window_id"]) == "CabinetWClass":
+                return ExplorerFiles(window.at["window_id"], m[1])
         if not t or len(t) > 110:
             return None
         if COPY_TOKEN.fullmatch(t) and hasattr(window, "tap"):
