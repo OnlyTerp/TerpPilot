@@ -33,6 +33,8 @@ BRINGS = re.compile(r"(?i)\b(?:sav\w+|close|quit|exit|export\w*|open\w*|import\w
 KEYS = re.compile(r"(?i)(?:^|\+)(?:enter|return|f\d+)$|^(?:ctrl|alt)\+")
 SAVES = re.compile(r"(?i)\b(?:sav(?:e|ed|ing)|export(?:ed|ing)?|close|quit|exit|print)\b")
 
+UNSURE = re.compile(r"(?i)\b(?:can(?:no|['\u2019])t|could(?:n['\u2019]t| not)) (?:see|confirm|tell|verify)\b.*\bsaved?\b|\bplease check\b.*\b(?:file|title)\b")
+
 Question = namedtuple("Question", "hwnd title text buttons fills modal parts boxes", defaults=(False,))        # buttons: [(what it says, its element)]; fills: there is something to fill in or pick; boxes: to write in; parts: how much there is in it
 Answer = namedtuple("Answer", "button said asks saves", defaults=("", "", False))               # button: its place in the list, or SHUT; said: for him; asks: what he has to say before the job can go on; saves: this very answer lets the saving go on
 SHUT = -1               # no button leaves it as it is, so it is closed at its frame
@@ -554,6 +556,9 @@ def finish(me, done):
             put(me, done, "unproven", gap)
         elif done.get("status") == "done" and (gap := files_kept.owed(me, watch.wall)):
             put(me, done, "unproven", f"{done.get('say') or ''} {gap[0]}".strip())
+        if done.get("status") == "done" and UNSURE.search(done.get("say") or "") and (path := next((x for s in me.saves.values() if s.state == "yes" and not s.page and (x := files_kept.at(s))), None)):
+            rest = " ".join(x for x in re.split(r"(?<=[.!?])\s+", done["say"]) if not UNSURE.search(x))
+            done["say"] = f"{rest} {path.name} is saved.".strip()           # the disk knows what the window does not show
         extra = " ".join(x for x in watch.said if x not in (done.get("say") or ""))
         if extra:
             done["say"] = f"{done.get('say') or ''} {extra}".strip()
