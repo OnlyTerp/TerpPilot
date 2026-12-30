@@ -12,7 +12,7 @@ local line = screenLabel(NAME, UDim2.new(0, 12, .3, 0), v2(0, 0), UDim2.fromScal
 if BAR then
     local back = make("Frame", line, {Name = "Back", AnchorPoint = v2(.5, 0), Position = UDim2.new(.5, 0, 1, 10), Size = UDim2.new(1, 20, 0, 10), BackgroundColor3 = INK})
     make("UICorner", back, {CornerRadius = UDim.new(.5, 0)})
-    make("UICorner", make("Frame", back, {Name = "Fill", Size = UDim2.fromScale(.03, 1), BackgroundColor3 = rgb(110, 220, 130)}), {CornerRadius = UDim.new(.5, 0)})
+    make("UICorner", make("Frame", back, {Name = NAME .. "Fill", Size = UDim2.fromScale(.03, 1), BackgroundColor3 = rgb(110, 220, 130)}), {CornerRadius = UDim.new(.5, 0)})
 end
 if BEGINS == "signal" then line.Visible = false end
 === server
@@ -79,7 +79,7 @@ local function show()
     local n = player:GetAttribute(NAME .. "Has") or 0
     line.Text = if n >= TARGET then DONE else `{TEXT} {n}/{TARGET}`
     --if bar
-    line.Back.Fill.Size = UDim2.fromScale(math.max(.03, n / TARGET), 1)
+    line.Back:FindFirstChild(NAME .. "Fill").Size = UDim2.fromScale(math.max(.03, n / TARGET), 1)
     --end
     --if begins=signal
     line.Visible = player:GetAttribute(NAME .. "On") == true

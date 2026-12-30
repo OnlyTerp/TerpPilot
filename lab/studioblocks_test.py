@@ -67,7 +67,7 @@ one('teleporter','Warp',color='blue',sound='whoosh'),one('teleporter','Gateway',
 one('checkpoint','Flagpost',sound='fanfare',message='Checkpoint!',glow='yes'),one('checkpoint','Stage',style='pad',count=3),one('checkpoint','Archpoint',style='arch',lit='gold'),
 one('spawner','Boulders',every=2,hurts=20,width=8),one('spawner','Meteors',what='meteor',every=4,glow='yes',color='orange'),one('spawner','FruitRain',what='fruit',gives='Fruit',every=1),dict(blocks=[KNOB,B('spawner','BallDrop',what='ball')],links=[['RedKnob','BallDrop']]),
 one('tool','Blade',wait=2,trail='yes',sound='slash'),one('tool','Juice',style='potion',uses=2,damage=0,burst='sparkles'),dict(blocks=[KNOB,B('tool','Torch',style='torch',damage=0,color='orange')],links=[['RedKnob','Torch']]),one('tool','Axe',style='axe'),one('tool','Hammer',style='hammer',wait=3),one('tool','Wand',style='wand',color='purple',burst='confetti'),one('tool','Rod',style='rod',damage=0),one('tool','Pie',style='food',damage=0,uses=1),
-one('boost','SpeedPad',style='pad',to=40,seconds=4,shows='yes',burst='sparkles'),one('pickup','Hopper',bounces='yes',motion='spin',count=2),one('display','CyanCount',shows='number',color='cyan'),one('prop','Slide',what='ramp'),one('platforms','Whirl',turns='yes',count=3),one('platforms','Planks',made='wood',space=0,sound='click'),one('machine','FastDrill',better='speed'),one('pickup','Tagged',label='Mushroom',count=3),one('display','Pulse',shows='health',style='bar',warns=60,below=25),one('display','Warny',shows='health',style='words',warns=50),one('ability','Floaty',what='doublejump',power=40,floats=2),one('enemy','Big',style='robot',size=3,health=1000,moves='still',damage=25,rage='yes'),one('boost','Haste',style='hidden',to=30,inside='yes'),one('boost','Lake',style='water',to=8,inside='yes',color='blue'),one('boost','MoonZone',style='ring',what='gravity',to=30,inside='yes'),one('boost','MedPad',style='pad',what='heal',to=50),dict(blocks=[B('pickup','JumpPotion',style='potion',count=1,gives='Potions'),B('boost','HighJump',what='jump',to=20,seconds=6,shows='yes')],links=[['JumpPotion','HighJump']]),one('boost','Giant',style='pad',what='size',to=200,seconds=5),one('boost','Swamp',style='mud',to=6,inside='yes'),
+one('boost','SpeedPad',style='pad',to=40,seconds=4,shows='yes',burst='sparkles'),one('pickup','Hopper',bounces='yes',motion='spin',count=2),one('display','CyanCount',shows='number',color='cyan'),one('prop','Slide',what='ramp'),one('platforms','Whirl',turns='yes',count=3),one('npc','Trader',talks='use',waves='yes',says=['Bring me gems']),one('platforms','Planks',made='wood',space=0,sound='click'),one('machine','FastDrill',better='speed'),one('pickup','Tagged',label='Mushroom',count=3),one('display','Pulse',shows='health',style='bar',warns=60,below=25),one('display','Warny',shows='health',style='words',warns=50),one('ability','Floaty',what='doublejump',power=40,floats=2),one('enemy','Big',style='robot',size=3,health=1000,moves='still',damage=25,rage='yes'),one('boost','Haste',style='hidden',to=30,inside='yes'),one('boost','Lake',style='water',to=8,inside='yes',color='blue'),one('boost','MoonZone',style='ring',what='gravity',to=30,inside='yes'),one('boost','MedPad',style='pad',what='heal',to=50),dict(blocks=[B('pickup','JumpPotion',style='potion',count=1,gives='Potions'),B('boost','HighJump',what='jump',to=20,seconds=6,shows='yes')],links=[['JumpPotion','HighJump']]),one('boost','Giant',style='pad',what='size',to=200,seconds=5),one('boost','Swamp',style='mud',to=6,inside='yes'),
 one('npc','Smith',says=['Hello {name}!','Need a sword?'],waves='yes',talks='near',shirt='red'),one('npc','Guide',says=['Jump over the lava.'],mark='yes',gives='Coins',worth=10,once='yes'),one('npc','Farmer',says=['Bring me 3 apples.'],needs='Apples',amount=3,takes='yes',thanks='Thank you {name}, here are coins',gives='Coins',worth=30),one('npc','Wanderer',says=['Nice day'],wanders='yes',size=1.4),
 dict(blocks=[B('tool','Sword'),B('enemy','Zombie',count=2,drops='Coins',worth=5,back=6)]),one('enemy','Boss',style='robot',size=2.5,health=500,wait=2,warns=1,sound='roar',shake='yes',sees=26),one('enemy','Slimey',style='slime',moves='patrol',damage=5),one('enemy','Spook',style='ghost',fades='yes'),dict(blocks=[KNOB,B('enemy','Spider',style='spider',color='purple')],links=[['RedKnob','Spider']]),dict(blocks=[B('tool','Sword',damage=60),B('enemy','King',health=300,rage='yes',style='guard')]),
 one('pet','Kitty',called='Momo',gap=6),one('pet','Drake',style='dragon',color='green',glow='yes',lag=1),dict(blocks=[KNOB,B('pet','Pup',style='dog')],links=[['RedKnob','Pup']]),
@@ -114,6 +114,12 @@ def played(p, only=None):
 
 
 class Words(unittest.TestCase):
+    def test_a_whole_game_is_known_from_a_part_of_his(self):
+        for text in ("Make me an obby where each checkpoint is a jump pad.", "Build a dodgeball arena where players hit targets and score points.", "Make a treasure hunt where chests fill a backpack.", "Create an item game where players pick up keys around the map."):
+            self.assertTrue(b.requested(text), text)
+        for text in ("Let's add a checkpoint every time you finish a hard obby section.", "The coins in my tycoon should spin.", "I want a shop where players buy a sword with coins."):
+            self.assertFalse(b.requested(text), text)
+
     """What a model writes becomes a plan that can be played, and never more than it says."""
 
     def test_the_library_says_what_each_block_takes(self):
@@ -179,7 +185,7 @@ class Words(unittest.TestCase):
 
     def test_what_cannot_be_heard_or_driven_here_is_never_done(self):
         for x in (B("door", "Gate", sound="creak"), B("vehicle", "Car"), B("sounds", "Tune", kind="music"), B("platforms", "Ice", kind="slippery"), B("saving", "Keep")):
-            self.assertTrue(b.limits(plan([x], say="the sound of a creaky gate")), x)
+            self.assertTrue(b.limits(plan([x], say="save it, with the sound of a creaky gate")), x)
         self.assertEqual(plan([B("door", "Gate", sound="creak")], say="a door").uses[0]["sound"], "none")      # he did not ask for one
         self.assertFalse(b.limits(plan([B("door", "Gate", sound="boom")])))
 
