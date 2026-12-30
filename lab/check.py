@@ -363,6 +363,7 @@ def files(top=TOP):
 TESTS.append("menuing_test.py")
 TESTS.append("winapi_test.py")
 TESTS.append("pc_paths_test.py")
+TESTS.append("cutstart_test.py")          # the start cut off a recording; with an ffmpeg here also on small clips
 
 
 TESTS.append("byname_test.py"); STRICT.add("byname")
