@@ -252,6 +252,15 @@ def spelled(text, signs=False):
     return "".join(c if i in kept or unicodedata.category(c)[0] in "LMN" else " " for i, c in enumerate(text)).split()
 
 
+def titled(want, title):
+    """Are all of these words in the title? "Check out" and "checkout" are one name, "art" is not in "chart"."""
+    its = spelled(title, True)
+    if not want or all(w in its for w in want):
+        return bool(want)
+    whole = "".join(want)
+    return any(whole == "".join(its[a:b]) for a in range(len(its)) for b in range(a + 1, len(its) + 1))
+
+
 def spoken_title(name, *, framed=True):
     """The app and title of a spoken reply request. Only remove words framing the title."""
     text = " ".join(spelled(name, True))
@@ -2340,6 +2349,16 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if m and not NOT_NOW.search(text) and not re.search(r"\b(?:and|or|but|then|to|except)\b", m["topic"]):
             return m
 
+    def team_fits(self, step, text):
+        """Is it about a connected agent at all? An estate agent and a team on the pitch are named the same way, and then the planner decides."""
+        if kind := getattr(step, "kind", ""):
+            if kind in ("start", "choice") or step.prior:
+                return True
+            if step.name:
+                app, name = spoken_title(agentdesk.title(step.name), framed=False)
+                return bool(name) and any(titled(spelled(name, True), r["title"]) for a in self.session_cache() if app in (None, "", a["app"]) for r in a["rows"])
+        return bool(re.search(r"\b(?:agents?|sessions?)\b", text)) or any(r["state"] in (WORKING, NEEDS_YOU, DONE) for a in self.session_cache() for r in a["rows"])
+
     def team_request(self, step, window):
         """Local, whole requests only. No model field can choose a chat, supply text or approve."""
         with self.lock:
@@ -2373,7 +2392,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         if kind in ("tell", "nudge", "stop", "start"):
             if (not raw or raw.strip() != step.raw.strip() or held_back(raw) or redirected(body)
                     or _private_value(body) or privacy.scrub(body) != body
-                    or re.search(r"(?i)\b(?:never ?mind|scratch that|actually|cancel that|wait no|no wait)\b", raw)):
+                    or re.search(r"(?i)\b(?:never ?mind|scratch that|cancel that|wait no|no wait)\b", raw)):
                 return "Nothing was sent. Please say the agent and task again."
         if kind == "start":
             return self.team_start(window, body, stopped)
@@ -2435,7 +2454,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         else:
             # The outer "agent"/"session" or choice's "one" is the only
             # framing noun. "Build One" and "Build" are different chats.
-            title = name if step.kind == "choice" else re.sub(r" (?:agent|session)$", "", name, flags=re.I)
+            title = name if step.kind == "choice" else agentdesk.title(name)
             app, title = spoken_title(title, framed=False)
             if not title or app and app not in self.hub.apps:
                 raise pc.Trouble("Say the agent's full title.")
@@ -2445,8 +2464,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             want = spelled(title, True)
             if not want or want in (["this"], ["that"], ["other"]):
                 raise pc.Trouble("Say the agent's full title.")
-            candidates = [r for r in rows if all(w in spelled(r["title"], True) for w in want)]
-            exact = [r for r in candidates if spelled(r["title"], True) == want]
+            candidates = [r for r in rows if titled(want, r["title"])]
+            exact = [r for r in candidates if "".join(spelled(r["title"], True)) == "".join(want)]
             if stopped():
                 raise ChangedThread()
             self.about_these([])
@@ -6660,7 +6679,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
 
     def quick(self, text, window=None):
         raw = getattr(self.host, "hummed", "") or text
-        if step := agentdesk.match(self, text, raw):
+        if (step := agentdesk.match(self, text, raw)) and self.team_fits(step, text):
             return step
         if HERMES_STOP.fullmatch(text):
             return dict(do="agent", act="cancel", to="Hermes")
