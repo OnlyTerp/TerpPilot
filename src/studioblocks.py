@@ -1000,7 +1000,10 @@ def locals_(code, u, values, build):
             value = painted(value, build) if value in PALETTE else None
         elif key == "TINTS":
             value = tuple(painted(x, build) for x in value)
-        doc = f"  -- {s.doc}" + (f" ({s.kind.replace('..', ' to ')})" if ".." in s.kind else "") if s and s.doc and not build else ""
+        doc = ""
+        if s and s.doc and not build:
+            limits_ = s.kind.replace("..", " to ") if ".." in s.kind else s.kind.replace(" ", ", ") if " " in s.kind and s.kind != "yes no" else ""
+            doc = "  -- " + (re.sub(r"\byes =", "true =", re.sub(r"\bno =", "false =", s.doc)) if s.kind == "yes no" else s.doc) + (f" ({limits_})" if limits_ else "")
         rows.append(f"local {key} = {lua(value)}{doc}")
     if "TEAM_COLORS" in used:                   # Team wants the old kind of colour, made out of ours
         rows.append("local TEAM_COLORS = false")
@@ -1049,7 +1052,8 @@ def script(u, plan, part, side):
         find = [x for x in find if re.search(rf"\b{x.split()[1]}\b", whole) or "build =" in x and re.search(r"\b(?:build|block)\b", whole)]
     rows = locals_(whole, u, values, False)
     head = f"-- {u.name}: {tell(u, plan)}"
-    text = "\n".join([head, *(["-- Settings, change them as you like"] if any("  -- " in r for r in rows) else []), *rows, *find, whole])
+    whole = re.sub(r"(?m)^(end\)?)\n(?=(?:-- |local |[a-z]+[.:\w]*\(|while |for |[A-Z]\w+\.))", r"\1\n\n", whole)       # air between the parts of it
+    text = "\n".join([head, "", *(["-- Settings, change them as you like"] if any("  -- " in r for r in rows) else []), *rows, "", *find, whole])
     return text.replace("@BUILD@", plan.name) + "\n"
 
 
@@ -1879,7 +1883,10 @@ def places(u, plan):
         return [[f"{a}.y > {b}1.y"]] if way in ("on", "above") else []
     if u.kind == "platforms" and way == "after":
         return []                               # the jump to it is what counts
-    rows = [f"{a}.there is yes", f"{b}.there is yes", f"{a}.distance from {b} < {reach:g}"]
+    unseen_ = lambda x: x.kind == "zone" and x["style"] == "hidden" or x.kind == "boost" and x["style"] == "none" or x.kind in ("effect", "spawner") or x["begins"] == "signal" and x.kind in ("enemy", "pickup", "prop")
+    if unseen_(u) and unseen_(other):
+        return []
+    rows = [f"{x}.there is yes" for x, y in ((a, u), (b, other)) if not unseen_(y)] + [f"{a}.distance from {b} < {reach:g}"]
     if way == "behind":
         rows.append(f"{a}.z < {b}.z")
     elif way == "before":
@@ -2165,6 +2172,27 @@ def unseen(plan):
     return tuple(text)
 
 
+THINGS = [("door|gate", "door"), ("shop|store|vending machine", "shop button npc"), ("shopkeeper|npc|villager|guide|wizard|merchant|blacksmith", "npc"), ("enem(?:y|ies)|zombies?|monsters?|boss|slimes?|ghosts?|guards?|spiders?", "enemy"), ("checkpoints?", "checkpoint"), ("coins?|gems?|crystals?", "pickup display prop machine quest shop button chest"),
+          ("lava", "hazard"), ("pets?", "pet"), ("cars?|karts?|trucks?", "vehicle"), ("elevator", "mover"), ("teleporters?|portals?", "teleporter"), ("trampolines?|jump ?pads?", "bouncer"), ("leaderboard|scoreboard", "leaderboard"), ("obby|parkour|platforms?", "platforms mover"), ("sword|axe|wand", "tool"),
+          ("chests?", "chest"), ("bridge", "platforms prop"), ("waterfall|cave|tower|windmill|campfire|ladder|fence|statue|fountain|bench|trees?|mushrooms?", "prop button bouncer pickup"), ("signs?|board", "sign leaderboard")]
+
+
+def absent(plan):
+    """Things he names that stand nowhere, also when they are only what the rest belongs to: the door for the sign at the door."""
+    text = plan.text
+    for m in re.finditer(r"(?i)\b(?:so|because|since)\b", text):
+        if m.start() and w.PURPOSE.match(text[m.start():]):
+            text = text[:m.start()]
+            break
+    kinds, every, out = {u.kind for u in plan.uses}, "|".join(x for x, _ in THINGS), []
+    built = told(plan).casefold()
+    for rule, fits in THINGS:
+        m = re.search(rf"(?i)\b({rule})\b(?! (?:{every})\b)", text)
+        if m and not kinds & set(fits.split()) and not re.search(rf"\b(?:{rule})\b", built) and not any(re.search(rf"\b(?:{rule})\b", f"{q} {why}".casefold()) for q, why in plan.cannot):
+            out.append((m[1], f"no {m[1]} stands there. Make it too, so that the rest has its place"))
+    return out
+
+
 def compared(ask, plan):
     gone = unseen(plan)
     hint = f"(Not there word for word: {', '.join(gone)}. Often another word says the same.)\n" if gone else ""
@@ -2202,7 +2230,7 @@ def planned(ask, text, outline="", game=False):
             there = proven(ask, p, [q for q, _ in p.code])
             p = replace(p, code=tuple(x for x in p.code if x[0] not in there))
         gone = compared(ask, p)
-        return p, gone + [x for x in holes(p) if not any(x[0] in q for q, _ in gone)]
+        return p, gone + [x for x in holes(p) + absent(p) if not any(x[0] in q for q, _ in gone)]
     plan, gone = gaps(plan)
     if gone:
         faults = [f'he said "{q}", but {why or "it is not in it"}. Use a setting or another block for it, new code only if nothing fits' for q, why in gone] + wrong[:5]

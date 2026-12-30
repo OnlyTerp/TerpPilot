@@ -166,6 +166,8 @@ class Words(unittest.TestCase):
         self.assertEqual(b.proven(lambda q: "1. L9", p, ["a blue door"]), set())       # a line that is not there proves nothing
         self.assertEqual(b.compared(lambda q: answers.pop(0), p), [])
         self.assertEqual([x for x, _ in b.holes(replace(p, text="a red door for 7 people"))], ["7", "red"])
+        for text, there, gone in (("the shop door needs a sign", B("sign", "ShopSign"), ["door"]), ("a checkpoint after each obby section", B("checkpoint", "Post"), ["obby"]), ("a trampoline that squishes", B("bouncer", "Tramp"), []), ("a lamp so players find the cave", B("prop", "Lantern", what="lamp"), [])):
+            self.assertEqual([x for x, _ in b.absent(plan([there], say=text))], gone, text)
         made = w.Made(replace(w.Wish("x", "Gate"), left=("sings on fridays",), limits=()), verdicts=("",), plan=p)
         self.assertFalse(made.done)
         self.assertIn("sings on fridays", b.report(made))
