@@ -285,9 +285,9 @@ def clear():
 
 # ---- the message -------------------------------------------------------------------
 SHAPE = """The user talks to a coding agent by voice. Below is what he said, as speech recognition wrote it down. Write the message that the agent gets: what he means, in his words, as if he had typed it himself with a moment to think.
-- Keep everything he wants the agent to know: what is wrong, what he saw and tried, his reasons, limits, numbers, what is not to be touched, what matters most, what he only guesses ("I think", "maybe") and what he leaves open. Do not shorten the matter, only the talking.
+- Keep everything he wants the agent to know: what is wrong, what he saw and tried, his reasons, limits, numbers, what is not to be touched, what matters most, what he only guesses ("I think", "maybe", "like 0.12" is about 0.12) and what he leaves open. Do not shorten the matter, only the talking.
 - Leave out who he is talking to ("tell Claude"), um and like, false starts, and what he said twice.
-- Where he corrects himself, only the last version counts, and nothing in the message shows that there was another. "Five, no, three" is three. If he drops an idea ("forget the boss"), leave it out. An afterthought goes where it belongs, and a limit that holds for everything stands in a last line of its own.
+- Where he corrects himself, only the last version counts, and nothing in the message shows that there was another. "Five, no, three" is three. If he drops an idea ("forget the boss"), leave it out. "Ignore what I said yesterday" is for the agent and stays. An afterthought goes where it belongs, and a limit that holds for everything stands in a last line of its own.
 - Add nothing: no extra wish, step, test, reason, politeness or way of doing it that he did not name. Do not solve the problem and do not decide what he left open. A question stays a question.
 - Keep his tone: his plain words, short sentences, "I" for him and "you" for the agent. Not the language of a specification. Keep the language that he spoke.
 - One matter, or steps of one matter: a few plain sentences, no list, no heading. Only when he gave two or more separate things: one short opening line ("Three things:"), then a numbered list, "1. ", one line each, in his order.
@@ -319,13 +319,19 @@ def given(said, names=(), points=(), before="", wants=""):
     return "\n\n".join(f"=== {head} ===\n{x}" for head, x in parts if x)
 
 
+ASIDE = re.compile(r"(?i)\s*(?:(?:a )?(?:notes?|remarks?|mapping)(?: on| about)?(?: the)?(?: names?)?|names|hmm+\b.*|(?:here|this) is the message.*)\s*(?::|$)")       # what a small model says to itself
+RUNS = re.compile(r"(?i)\s+(?:(?:should|must|has to|does(?:n['\u2019]t| not)?|can) )?(?:return|throw|give back|run|fire|crash|get called|be called)(?:s|es)?\b|\s+is (?:never |always )?called\b")
+
+
 def settle(message, names):
     """A name that the model left in ordinary words, where they can hardly be anything else: "the decode access token function", or three words that are together one name."""
+    message = "\n".join(x for x in message.split("\n") if not ASIDE.match(x)) or message
+    message = re.sub(r"`([\w.-]+\.\w+)`,? \(?(?:in |at )?`?((?:[\w.@-]+/)+\1)\b`?\)?", r"`\2`", message)        # a file and right behind it the same with its path
     for was, name, what, at in names:
         if name in message or count(was) < 2:
             continue
         spot = re.search(rf"(?i)(?<![\w`/.-]){re.escape(was)}(?![\w`/-])", message)
-        if spot and (count(was) > 2 and len(_find("match").cut(name)) > 2 and what != "branch" or (cue := re.match(r"\s+(\w+)", message[spot.end():])) and cue[1].casefold() in CUES - {"page", "table"} and (cue[1].casefold() == "branch") == (what == "branch")):
+        if spot and (what == "function" and RUNS.match(message, spot.end()) or count(was) > 2 and len(_find("match").cut(name)) > 2 and what != "branch" or (cue := re.match(r"\s+(\w+)", message[spot.end():])) and cue[1].casefold() in CUES - {"page", "table"} and (cue[1].casefold() == "branch") == (what == "branch")):
             message = f"{message[:spot.start()]}`{name}`{message[spot.end():]}"
     return message
 
@@ -360,8 +366,8 @@ _AT = lambda name: _SPOT.replace("{0}", name)
 _FRONT = re.compile(r"(?i)^\W*(?:(?:no|nope|wait|okay|ok|um+|uh+|hm+|oh|yeah|yes but|but|and|please|actually|sorry|hey|terp(?: ?pilot)?|(?:can|could) you|just)\b\W*)+(?=\w)")
 _DROP = r"(?:drop|remove|delete|skip|take out|leave out|leave off|forget|scratch|lose|kill|cut|cut out|never ?mind|get rid of|without)"
 _DROPS = re.compile(rf"(?i){_DROP} {_AT('n')}(?: (?:and|,) {_AT('m')})?(?: (?:again|please|out|for now|completely))*")
-_ABOUT = re.compile(rf"(?i){_DROP} (?:the )?(?:one|part|point|bit|thing|line|sentence|stuff) (?:about|with|where|that says) (?:the )?(?P<what>[^,.;]+)")
-_ADDS = re.compile(r"(?i)(?:(?:also|and|then|plus)\W+)*(?:(?:say|mention|put in|add) (?:also )?(?!.*\b(?:to|on|in) (?:my|the) (?:\w+ )?(?:lists?|notes?|calendar|cart|basket|diary|agenda|to-?dos?)\b)(?:that )?|(?:tell|remind) (?:it|him|her|them|claude|codex|omp|hermes) (?:also )?(?:that )?)(?P<what>.+)", re.S)
+_ABOUT = re.compile(rf"(?i){_DROP} (?:the )?(?:one|part|point|pot|bit|thing|line|sentence|stuff) (?:about|with|where|that says) (?:the )?(?P<what>[^,.;]+)")
+_ADDS = re.compile(r"(?i)(?:(?:also|and|then|plus)\W+)*(?:(?<=also )(?=(?:don['\u2019]?t|do not|make sure|never|keep|leave|use|run|it|please)\b)|(?<=also, )(?=(?:don['\u2019]?t|do not|make sure|never|keep|leave|use|run|it|please)\b)|(?:say|mention|put in|add)[\s,:]+(?:also )?(?!.*\b(?:to|on|in) (?:my|the) (?:\w+ )?(?:lists?|notes?|calendar|cart|basket|diary|agenda|to-?dos?)\b)(?:that[\s,]+)?|(?:tell|remind) (?:it|him|her|them|claude|codex|omp|hermes)[\s,:]+(?:also )?(?:that[\s,]+)?)(?P<what>.+)", re.S)
 _FIRST = re.compile(rf"(?i)(?:(?:put|move|make|do) )?{_AT('n')} (?:first|at the (?:top|start|beginning)|on top|to the (?:top|start|front)|up front)")
 _LAST = re.compile(rf"(?i)(?:(?:put|move|make|do) )?{_AT('n')} (?:last|at the (?:end|bottom)|to the (?:end|bottom))")
 _SWAP = re.compile(rf"(?i)(?:swap|switch) {_AT('n')} (?:and|with) {_AT('m')}(?: around)?")
@@ -423,7 +429,8 @@ def edit(message, said, raw=""):
         return _numbered([x for i, x in enumerate(lines) if i not in gone]) if len(gone) < len(at) else None
     if (m := _ABOUT.fullmatch(said)) and at:
         want = {w for w in re.findall(r"\w{3,}", m["what"].casefold()) if w not in words.COMMON}
-        fits = [i for i in at if want and all(w.rstrip("s") in lines[i].casefold() for w in want)]
+        plain = lambda x: x.casefold().replace("colour", "color")
+        fits = [i for i in at if want and all(plain(w).rstrip("s") in plain(lines[i]) for w in want)]
         return _numbered([x for i, x in enumerate(lines) if i != fits[0]]) if len(fits) == 1 and len(at) > 1 else None
     if m := _FIRST.fullmatch(said) or _LAST.fullmatch(said):
         if (i := _which(m, "n", at)) is None or len(at) < 2:

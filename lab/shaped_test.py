@@ -69,22 +69,26 @@ check("one that he corrected is not", not ramble.lost("make it 100, no sorry, 60
 check("a don't that is gone is noticed", ramble.lost("fix the header but don't touch the tests", "Fix the header.") != [])
 
 check("what he pointed at has to have its name", ramble.lost("make this bigger", "Make this bigger.", ['When he said "this" his mouse was on Button "Place order" of "Total".']) and not ramble.lost("make this bigger", "Make Place order bigger.", ['When he said "this" his mouse was on Button "Place order".']))
+check("a file is not named twice", ramble.settle("Use `theme.css` (`src/styles/theme.css`), and `useCart` (`src/hooks/useCart.ts`).", []) == "Use `src/styles/theme.css`, and `useCart` (`src/hooks/useCart.ts`).")
+check("what a small model says to itself is not in the message", ramble.settle("Fix the bar.\nNote on names: \"bar\" could be NavBar.\nNotes about the release go into README.", []) == "Fix the bar.\nNotes about the release go into README.")
 NAMES = [("decode access token", "decode_access_token", "function", "a.py"), ("refresh token", "refresh_token", "function", "a.py"), ("log in", "log_in", "function", "a.py"), ("guest checkout", "feature/guest-checkout", "branch", "")]
 check("a name left in plain words is put right where it can be nothing else", ramble.settle("The decode access token throws a 500. The refresh token function too. People cannot log in. It is on the guest checkout branch, for guest checkout.", NAMES)
       == "The `decode_access_token` throws a 500. The `refresh_token` function too. People cannot log in. It is on the `feature/guest-checkout` branch, for guest checkout.")
+check("and what returns something is a function", ramble.settle("The limit is 60, and is allowed should return how many are left.", [("is allowed", "is_allowed", "function", "a.py")]) == "The limit is 60, and `is_allowed` should return how many are left."
+      and ramble.settle("Nothing is allowed there.", [("is allowed", "is_allowed", "function", "a.py")]) == "Nothing is allowed there.")
 
 # ---- 4. changing it by voice, without a model ----------------------------------------------
 LIST = "Three things for the shop:\n1. The buy button needs a sound.\n2. Show how many coins I have.\n3. The close button is behind the title on phones.\nDon't touch the tests."
 for said, want in (("no, drop the second one", "Three things for the shop:\n1. The buy button needs a sound.\n2. The close button is behind the title on phones.\nDon't touch the tests."),
                    ("forget number two", None), ("take out the last point please", "Three things for the shop:\n1. The buy button needs a sound.\n2. Show how many coins I have.\nDon't touch the tests."),
                    ("drop the one about the coins", None), ("put the third one first", "Three things for the shop:\n1. The close button is behind the title on phones.\n2. The buy button needs a sound.\n3. Show how many coins I have.\nDon't touch the tests."),
-                   ("also say do not touch the shop file", LIST + "\nDo not touch the shop file."), ("and also tell it not to push anything", LIST + "\nDo not push anything."), ("Oh, and tell it to run the linter.", LIST + "\nRun the linter."),
+                   ("also say do not touch the shop file", LIST + "\nDo not touch the shop file."), ("Also say, do not touch the shop file.", LIST + "\nDo not touch the shop file."), ("take out the part about the coins", None), ("And also don't touch the cart slice.", LIST + "\nDon't touch the cart slice."), ("and also tell it not to push anything", LIST + "\nDo not push anything."), ("Oh, and tell it to run the linter.", LIST + "\nRun the linter."),
                    ("change coins to gems", LIST.replace("coins", "gems")), ("just send what I said", "RAW")):
     got = ramble.edit(LIST, said, "RAW")
     check(f"change: {said}", got == (want or "Three things for the shop:\n1. The buy button needs a sound.\n2. The close button is behind the title on phones.\nDon't touch the tests."), got)
 for said in ("drop the seventh one", "make it shorter", "change it to something nicer", "drop the one about the button"):
     check(f"only the model can do that: {said}", ramble.edit(LIST, said) is None and ramble.edits(LIST, said), ramble.edit(LIST, said))
-for said in ("add milk to my shopping list", "write an email to Sam", "remind me to call Ann", "what is the weather", "open YouTube", "yes", "send it", "turn it down", "how long does that take"):
+for said in ("also open YouTube", "add milk to my shopping list", "write an email to Sam", "remind me to call Ann", "what is the weather", "open YouTube", "yes", "send it", "turn it down", "how long does that take"):
     check(f"no change of the message: {said}", not ramble.edits(LIST, said))
 check("two points left of three, one of two is no list any more", ramble.edit("Two things:\n1. A sound.\n2. A light.", "drop the first one") == "Two things:\nA light.")
 
