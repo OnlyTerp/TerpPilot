@@ -2084,6 +2084,9 @@ class TerpPilot:
                 return what
         if self.guest and (what := self.guest.risk(step, window)):
             return what
+        if do == "key" and not page and (getattr(window, "app", "") or "").casefold() in ("robloxstudiobeta.exe", "robloxstudio.exe"):
+            if re.fullmatch(r"(?:alt\+(?:shift\+)?|shift\+alt\+)p", key_name(step["keys"], False), re.I):
+                return f"Publish to Roblox from {whole(window.title or 'Roblox Studio', 100)}"
         if not page and native.kind(window.at["window_id"]) == "#32770" and (what := door.ask(self.host, "pickers", "asks", step, window, wait=6, broke=f"Answer {(window.rows.get(step.get('id')) or {}).get('label') or step.get('keys') or 'this window'}, although I cannot read what it asks", right=lambda x: x is None or door.text(x))) is not None:
             return what or None                 # "it already exists, replace it?" and the like
         if pastes(step, window) and (what := formula(self, step, window)):
