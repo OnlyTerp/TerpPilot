@@ -53,6 +53,13 @@ class Catalogue(unittest.TestCase):
                         with patch.dict(s.host.addons, {name: object()}):
                             self.assertIsNone(turnon.offer(s, pick))
 
+    def test_blender_only_in_its_own_window(self):
+        for text in ('Add a cylinder', 'Switch to top view', 'Blender, add a UV sphere', 'Render a preview'):
+            self.assertEqual(turnon.match(text, window('Blender.exe')), 'blender')
+            self.assertFalse(turnon.match(text, window('Notepad.exe')))
+        for text in ('Add a cone to the list', 'Show the front view of my car', 'Render a preview and publish'):
+            self.assertFalse(turnon.match(text, window('Blender.exe')))
+
     def test_sixty_ordinary_requests(self):
         for text in (
             'Open Notepad', 'Type hello', 'Save this', 'Copy that', 'Paste it here',
