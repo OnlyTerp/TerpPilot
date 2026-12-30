@@ -3423,6 +3423,7 @@ public final class Pilot: @unchecked Sendable {
         }
         var repairs = 0, hadRepair = false, failed = false, unproven = false
         var failedCommand = false, failedAction = false
+        var attemptedTerminalTabs = Set<Int>()
         // "Type it and save it" is not over once it is typed. It is asked once, because one step can be all of it.
         var halves = tongue.goesOn(goal) && !tongue.isLater(goal)
         var one: Bool { already.count + ran.count == 1 }
@@ -3569,6 +3570,13 @@ public final class Pilot: @unchecked Sendable {
                 if ledgerRunning, taskLedger?.reserve(step, on: screen, privateWindow: privateTaskWindow) == false {
                     brain.stop()
                     return finish(.ask, "That step was already attempted in this task. Please check it before giving a new request; I didn't repeat it.")
+                }
+                // A verification turn may choose a shortcut for a menu it just
+                // invoked. That would open a second tab, not verify the first.
+                if let s = screen, s.bundle == "com.apple.Terminal", FrontCommand.addsTerminalTab(step),
+                   !attemptedTerminalTabs.insert(s.key).inserted, !Self.often.has(goal), !Words.clean(goal).contains("tabs") {
+                    brain.stop()
+                    return finish(.unproven, "I already tried opening a Terminal tab. I didn't try again.")
                 }
                 let priorSteps = ran.count
                 let matchesBrowser = completedBrowsers < destinations.count && destination?.matches(step, screen) == true

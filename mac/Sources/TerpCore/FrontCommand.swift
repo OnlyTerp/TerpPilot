@@ -73,6 +73,14 @@ enum FrontCommand {
         groups: [("resume", "continue|resume|play|unpause|un pause|start|get playing")])
     static let examples = [newTab, newTerminal, playProject, resume]
     private static let competingPlayer = Rule(#"\b(?:song|music|track|other|another)\b"#)
+    static func addsTerminalTab(_ step: Step) -> Bool {
+        switch step.act {
+        case "menu": return step.strings("path") == ["Shell", "New Tab"]
+        case "pc": return step.string("act") == "new tab"
+        case "key": return Chord(step.string("keys") ?? "") == Chord([.cmd], "t")
+        default: return false
+        }
+    }
     private static let scopedPlayer = Rule(#"\b(?:video|player|browser|tab|page|site|safari|youtube|clip)\b"#)
     static func wouldToggleOtherAudio(_ step: Step, _ goal: String, _ screen: Screen?) -> Bool {
         guard step.act == "pc", let action = step.string("act"), ["pause", "play", "previous", "next"].contains(action),

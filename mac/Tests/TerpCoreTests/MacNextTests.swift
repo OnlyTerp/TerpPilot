@@ -153,6 +153,15 @@ import Testing
         #expect(s.did.isEmpty && result?.status != .done)
     }
 
+    @Test func aMenuAndItsShortcutAreNotTwoNewTabs() async {
+        let s = Fake([]), service = Broken()
+        s.app = "Terminal"; s.bundle = "com.apple.Terminal"; s.menus = [["Shell", "New Tab"]]
+        let first = #"{"do":"menu","path":["Shell","New Tab"]}"# + "\n" + #"{"do":"look"}"#
+        let (p, _) = pilot(Desk(s), [first, #"{"do":"pc","act":"new tab"}"#], service)
+        let o = await p.run("Give my next shell command a fresh spot in the same workspace", direct: true)
+        #expect(s.did == ["menu Shell/New Tab"] && service.commands.isEmpty)
+        #expect(o?.status == .unproven && o?.say.contains("didn't try again") == true)
+    }
     @Test func aPageIsNotTheSystemMediaKey() async {
         let s = Fake([]), service = Broken()
         s.isBrowser = true; s.bundle = "com.apple.Safari"; s.url = "https://example.org"
