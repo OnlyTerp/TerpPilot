@@ -66,6 +66,30 @@ jobs:
           MACNEXT_PROBE: 'yes'
           WORD_EXAMPLES: ${{ github.workspace }}/mac/Support/macnext_words.json
         run: python3 Support/macnext_replay.py next 'MacNext|WordSenseTests|lineBreakAloneInASingleLineField|ACommandThatFailed|MacParity|HealthDoing|ByPicture.keysAreJudgedAsAlways|HelperWords|HelperWork|TheGate|MoreOfTheGate'
+      - name: Bad practice input reports an error instead of crashing
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, subprocess, tempfile
+          base = pathlib.Path(os.environ['RUNNER_TEMP'])/'base/mac'
+          head = pathlib.Path.cwd()/'mac'
+          def run(cmd):
+              with tempfile.TemporaryDirectory() as cwd:
+                  return subprocess.run(cmd, shell=False, cwd=cwd, timeout=30, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+          def lab(folder):
+              return next((folder/'.build').glob('*/debug/terp-lab'))
+          def check(cmd, code):
+              result = run(cmd)
+              print(cmd[-1], result.returncode, result.stdout[:120])
+              assert result.returncode == code
+          old = run([lab(base), '--hold', 'out', 'invalid'])
+          assert old.returncode < 0 and b'unexpectedly found nil' in old.stdout.lower()
+          print("Old invalid duration crashed", old.returncode)
+          for args in [['--let-go'], ['--hold'], ['--hold', 'out', 'invalid'], ['--hold', 'out', 'NaN']]:
+              check([lab(head)] + args, 2)
+          for args in [['--idle', 'nan'], ['--type', '-1'], ['--try']]:
+              check([lab(head).parent/'TerpPilot'] + args, 2)
+          check(['swift', head/'Support/icon.swift', head/'Package.swift'], 1)
+          PY
       - uses: actions/upload-artifact@v5
         if: always()
         with:

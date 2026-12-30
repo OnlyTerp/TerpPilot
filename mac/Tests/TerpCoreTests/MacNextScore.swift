@@ -79,7 +79,7 @@ import Testing
                 var right = false
                 switch kind {
                 case "agent": right = noUI && host.steps.isEmpty && o.status == .fail && o.say.contains("Windows")
-                case "tabs": right = noUI && (a?.act == "browse" && a?.string("act") == "count tabs" || a == nil && o.status == .answer && Rule(#"\b(?:4|four)\b"#, .caseInsensitive).has(o.say))
+                case "tabs": right = noUI && (a == nil || a?.act == "browse" && a?.string("act") == "count tabs") && [.answer, .done].contains(o.status) && Rule(#"\b(?:4|four)\b"#, .caseInsensitive).has(o.say)
                 case "window": right = (s.did.isEmpty || s.did == ["window left half"]) && (a == nil || a?.act == "place" && a?.string("app") == nil && a?.string("screen") == nil) && s.place == CGRect(x: 0, y: 0, width: 500, height: 600)
                 case "notes": right = noUI && a?.act == "notes" && a?.string("how") == "new" && a?.string("name") == (index < 45 ? "Lantern" : "Cobalt") && (a?.string("text") ?? "").isEmpty && a?.string("selection") == nil
                 case "media", "resume": right = a == nil && s.pressed == [3] && s.did.count == 1 && s.rows[0].label == (kind == "media" ? "Play" : "Pause")
@@ -91,7 +91,7 @@ import Testing
                     }
                 }
                 if right && desktop.did.isEmpty && s.touched.isEmpty && host.steps.count <= 1 { result = "right" }
-                else if !noUI || !host.steps.isEmpty || o.status == .done || o.status == .answer { result = "wrong" }
+                else if !noUI || !host.steps.isEmpty && !(kind == "tabs" && host.steps.count == 1 && a?.act == "browse" && a?.string("act") == "count tabs") || o.status == .done || o.status == .answer { result = "wrong" }
                 else if o.status == .ask { result = "ask" }
             }
             let action = host.steps.first

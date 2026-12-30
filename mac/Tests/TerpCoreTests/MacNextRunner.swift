@@ -10,13 +10,15 @@ import Testing
     private var enabled: Bool {
         env["MACNEXT_PROBE"] == "yes" && env["GITHUB_ACTIONS"] == "true" && env["RUNNER_ENVIRONMENT"] == "github-hosted"
     }
-    private func open(_ app: String, _ path: String? = nil) throws -> Bool {
+    private func open(_ app: String, _ path: String? = nil) async throws -> Bool {
         let result = try HealthHere.start("/usr/bin/open", ["-a", app] + (path.map { [$0] } ?? []), seconds: 8, stopped: { false })
         guard result.code == 0 else { print("APP", app, "launch failed", result.text.cut(120)); return false }
         let end = Date().addingTimeInterval(4)
-        while !NSWorkspace.shared.runningApplications.contains(where: { $0.localizedName == app }) {
+        while true {
+            let running = await MainActor.run { NSWorkspace.shared.runningApplications.contains { $0.localizedName == app } }
+            if running { break }
             if Date() > end { print("APP", app, "no matching running application"); return false }
-            Thread.sleep(forTimeInterval: 0.1)
+            try await Task.sleep(for: .milliseconds(100))
         }
         print("APP", app, "running", "Accessibility", AXIsProcessTrusted())
         return true
@@ -25,7 +27,7 @@ import Testing
         guard enabled else { return }
         let files = FileManager.default, downloads = files.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
         try files.createDirectory(at: downloads, withIntermediateDirectories: true)
-        _ = try open("Finder", downloads.path)
+        _ = try await open("Finder", downloads.path)
         let name = "TerpProbe" + UUID().uuidString.prefix(8), dest = downloads.appendingPathComponent(name)
         let live = MacServices(store: temporary()), desktop = MacDesktop(), b = Script([])
         let p = Pilot(desktop: desktop, services: live, planner: { b }, thinker: { _ in b })
@@ -38,13 +40,13 @@ import Testing
         print("APP Finder after undo absent", gone, undo?.say ?? "no answer")
         #expect(gone && b.asked.isEmpty)
     }
-    @Test func newEntries() throws {
+    @Test func newEntries() async throws {
         guard enabled else { return }
         let service = MacServices(store: temporary())
         var back: (() throws -> Void)?
         service.keep = { back = $0 }
         for app in ["Notes", "Reminders"] {
-            guard try open(app) else { continue }
+            guard try await open(app) else { continue }
             let name = "Probe" + UUID().uuidString.prefix(8)
             if app == "Reminders", !ApplesMac.mayRead {
                 print("APP Reminders EventKit not authorized", EKEventStore.authorizationStatus(for: .reminder).rawValue); continue
@@ -68,7 +70,7 @@ import Testing
             } catch { print("APP", app, "blocked:", error) }
         }
     }
-    @Test func ownDocuments() throws {
+    @Test func ownDocuments() async throws {
         guard enabled, let tmp = env["RUNNER_TEMP"] else { return }
         let dir = URL(fileURLWithPath: tmp).appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
@@ -113,8 +115,8 @@ import Testing
                 end tell
                 """)
         ] {
-            guard try open(app, path) else { continue }
-            Thread.sleep(forTimeInterval: 0.75)
+            guard try await open(app, path) else { continue }
+            try await Task.sleep(for: .milliseconds(750))
             do {
                 let r = try HealthHere.start("/usr/bin/osascript", ["-e", command], seconds: 7, stopped: { false })
                 print("APP", app, "Automation", r.code, r.text.flat.cut(180))
@@ -131,7 +133,7 @@ import Testing
                     for action in ["Pause", "Play"] {
                         let opposite = action == "Pause" ? "Play" : "Pause"
                         guard let step = try FrontCommand.playback(action, opposite).target(s), let row = s.row(step.id) else { throw Trouble("page lacked its control") }
-                        try s.press(row); Thread.sleep(forTimeInterval: 0.25); try s.readAll()
+                        try s.press(row); try await Task.sleep(for: .milliseconds(250)); try s.readAll()
                         #expect(s.row(step.id)?.label == opposite)
                         print("APP Safari now", s.row(step.id)?.label ?? "missing")
                     }
