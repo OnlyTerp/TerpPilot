@@ -42,6 +42,7 @@ import once
 import runs
 import tongue
 import tutor
+import unasked
 import undo
 import when
 import words
@@ -921,14 +922,15 @@ After these, end with done and no expect.'''
 
     def drop(self, step, _):
         name = self.find(step.get("name"))
-        said = self.host.said or ""
-        if not (words.about(name) & words.about(said) or re.search(r"\b(?:routine|routines|macro|mode)\b", said, re.I) or tongue.wants("routine", said)):
+        said, meant = self.host.said or "", unasked.meant(self.host, step)
+        if not (meant or words.about(name) & words.about(said) or re.search(r"\b(?:routine|routines|macro|mode)\b", said, re.I) or tongue.wants("routine", said)):
             raise Trouble("he did not ask to change that routine, so it stays")
-        self.his("routine", f"Change {name}")
+        if not meant:
+            self.his("routine", f"Change {name}")
         old, hit = self.steps(name), self.which_step(name, step.get("step"))
         if len(old) == 1:
             raise Trouble("that is its only step; delete the routine instead")
-        if self.remote() and not self.host.approve(f"Take this out of {name}", hit):
+        if self.remote() and meant != "agreed" and not self.host.approve(f"Take this out of {name}", hit):
             raise Declined("he said no, so it stays as it is")
         return self.store(name, [x for x in old if x is not hit])
 
@@ -941,11 +943,12 @@ After these, end with done and no expect.'''
 
     def delete(self, step, _):
         name = self.find(step.get("name"))
-        said = self.host.said or ""
-        if not (words.about(name) & words.about(said) or re.search(r"\b(?:routine|routines|macro|mode)\b", said, re.I) or tongue.wants("routine", said)):
+        said, meant = self.host.said or "", unasked.meant(self.host, step)
+        if not (meant or words.about(name) & words.about(said) or re.search(r"\b(?:routine|routines|macro|mode)\b", said, re.I) or tongue.wants("routine", said)):
             raise Trouble("he did not ask to delete that routine, so it stays")
-        self.his("routine", "")
-        if not self.host.approve(f"Delete the routine {name}", "; ".join(self.steps(name))):
+        if not meant:
+            self.his("routine", "")
+        if meant != "agreed" and not self.host.approve(f"Delete the routine {name}", "; ".join(self.steps(name))):
             raise Declined("he wants to keep it")
         self.change({name: None})
 
@@ -1144,7 +1147,8 @@ After these, end with done and no expect.'''
             name = lambda t: f"{'' if t['what'] == 'Alarm' else t['what'] + ' '}alarm for {clock(t['at'], not when.often(t))}{self.timers.often(t)}" if t.get("kind") == "alarm" else f"reminder {t['what']}" if t.get("kind") or t["what"].startswith("to ") else timer_called(t["what"])
             return f"Okay, I cancelled {'the ' + name(mine[0]) if len(mine) == 1 else 'all ' + str(len(mine)) + ' of them'}."
         if step.get("cancel"):
-            old = self.timers.cancel(step["cancel"], lambda t: self.host.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]),
+            asked = unasked.meant(self.host, step) == "agreed"
+            old = self.timers.cancel(step["cancel"], lambda t: asked and step["cancel"].casefold().strip() == t["what"].casefold() or self.host.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]),
                                      order=self.host.said)
             undo.note(self.host, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None)
             what = old["what"]
@@ -1357,11 +1361,12 @@ After these, end with done and no expect.'''
         said = self.host.said or ""
         wanted_now = bool(re.search(r"\b(?:schedul\w*|plan(?:ned|s)?|calendar|remind\w*|appointment|timer|alarm)\b", said, re.I))
         named = set(words.clean(x["request"])) - words.SMALL <= set(words.clean(said))
-        generic = bool(re.match(r"(?i)^\W*(?:please )?(?:cancel|stop) (?:that|this|it)\W*$", said))
-        if not (wanted_now or named and wanted("schedule", said) or generic):
+        generic, meant = bool(re.match(r"(?i)^\W*(?:please )?(?:cancel|stop) (?:that|this|it)\W*$", said)), unasked.meant(self.host, step)
+        if not (meant or wanted_now or named and wanted("schedule", said) or generic):
             raise Trouble("he did not ask to take that off the schedule, so it stays")
-        self.his("schedule", "")
-        if (x.get("days") or x.get("every")) and not self.host.approve(f"Take this off the schedule, {self.when(x)}", x["request"]):
+        if not meant:
+            self.his("schedule", "")
+        if (x.get("days") or x.get("every")) and meant != "agreed" and not self.host.approve(f"Take this off the schedule, {self.when(x)}", x["request"]):
             raise Declined("he wants to keep it")
         self.note("schedules", self.take("schedules", [x], True), False)
         k.SetEvent(self.wake)                   # so that it is off Windows' list at once
@@ -1796,7 +1801,7 @@ After these, end with done and no expect.'''
 
     def unwatch(self, step, _):
         items = list(self.state["watchers"])
-        if not step.get("aloud"):
+        if not step.get("aloud") and not unasked.meant(self.host, step):
             said = self.host.said or ""
             watches = bool(re.search(r"\b(?:watch(?:ing|er|ers)?|waiting|monitor(?:ing)?|looking out)\b", said, re.I)) and wanted("watch", said)
             if not watches:

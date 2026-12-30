@@ -30,6 +30,19 @@ One file here is one language: `nl.toml` is Dutch, called by the letters Whisper
 | `that`, `beside` in `[xx.wants]` | "that" in "remember that ...", and small words after the verb: "remember *for me please*". Plain words |
 | `never` in `[xx.wants]` | "don't forget": what looks like `drop` and is the opposite |
 
+## `[xx.running]`
+
+What of his runs beside a request, and how he ends it: see `src/unasked.py`. Where these words do not find that he named it, he is asked, so what is missing costs a question and never a timer. `*` is any ending, `...` anything in between, `^` stands before a word that only counts at the beginning ("para" is stop there and "for" elsewhere).
+
+    timer routine schedule watch agent        the things, every form: timer, alarm, reminder; routine, mode, step; schedule, every day; watching; agent, team
+    gone        ends it: cancel, stop, delete, turn off, enough. In every form he may use
+    over        ends it with a no in it: "not any more", "don't wake me"
+    it          small words beside it that name nothing else: it, that, him
+    not         (optional) what only sounds like one of them: the temporary file in Arabic
+    otherwise   he says what is to happen when a step fails: "if it fails", "or else"
+    anyway      all the same, in spite of it. Nothing that people also say without meaning it
+    checks      tests
+
 ## `[xx.presses]`
 
 Words as they stand on buttons. Plain words, with `[...]` and `(a|b)` as above. In languages that effects.py knows already (nl pl tr ru sv ja zh ko ar) its own lists go first, and only the `say_` lists, `writes` and `never` are needed, and `nouns`.
@@ -46,3 +59,6 @@ Words as they stand on buttons. Plain words, with `[...]` and `(a|b)` as above. 
     say_unsubscribe say_block say_leave say_unfriend        how somebody asks for it himself: "block", "leave the", every form
     writes      write, say, search, read ...: what comes behind is not an order to press
     never       not, never, without, how, why, if: then it is no order either
+    twofold     a word alone that moves money or does nothing of the kind: withdraw and choose, renew and new. It asks beside a balance, not in a shop
+    purse       what stands on a page about his money: balance, wallet, bank
+    shop        what stands in a shop: basket, size, shipping

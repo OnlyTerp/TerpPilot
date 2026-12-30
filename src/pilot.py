@@ -1934,6 +1934,7 @@ def _explorer_search(window, step):
 
 class TerpPilot:
     waited = 0.0                        # seconds in which he was asked something, since this request began
+    meant = None                        # the step that ends something of his, and whether he was asked about that
     refused = doubt = None              # what a part said after his no to its last step; the step of this request that is not settled, see settled.py
     in_steps = 0                        # how many steps of parts are going on, one inside the other
     _halted = False
@@ -2621,7 +2622,7 @@ class TerpPilot:
             return None
         asks = self.unclear(id, window, row.get("label")) if role in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
         if named or not asks:                       # one without a name is told by what is around it, if anything is
-            if some(lambda x: risky(x) or deed(x) or GUARDS.search(x) or role not in ("CheckBox", "RadioButton") and self.unasked(x) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
+            if some(lambda x: risky(x) or deed(x) or GUARDS.search(x) or role in ("Button", "SplitButton", "Hyperlink") and effects.twofold(x, window) or role not in ("CheckBox", "RadioButton") and self.unasked(x) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
                 return f'{name}: "{whole(self.typed[1])}"' if self.typed and self.typed[1] else name
             if switch and some(lambda x: disguise.SWITCH.search(x) and words.strange(x, self.wish())[0]):
                 return name
@@ -4304,6 +4305,7 @@ class TerpPilot:
     def _serve(self, step, window):
         """Sound, timers, memory. The service does it, reads it back, and raises if it did not take."""
         self.check()
+        doubtful, self.meant = "", None         # what a part ends of his, and whether he named that: see unasked.py
         # An interval declined by the local parser must not become permanent
         # just because the planner dropped its end, or invented count/until.
         if step["do"] == "timer" and not step.get("cancel") and (step.get("every") or step.get("days")):
@@ -4312,8 +4314,10 @@ class TerpPilot:
                 raise Stop("A repeating timer has no end. Use separate one-time reminders within the requested span or ask for clarification.")
         if not self.past.busy:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
-            if why := unasked.left(step, self.order, self.talk):
-                raise Stop(why)
+            named = unasked.judge(step, self.order, self.talk)
+            if named is False:
+                raise Stop(unasked.why(step))
+            doubtful = unasked.card(step) if named is None else ""
         extra = self.host and self.host.owner(step["do"])
         if not isinstance(extra, extras.Extra):         # what the words of somebody else's add-on mean is its own business
             small.flags(step)
@@ -4326,7 +4330,7 @@ class TerpPilot:
         if call is None:
             raise Stop(f"{step['do']} is not available here")
         self.bars.heed(doing)
-        what = self.wanted(step) or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
+        what = self.wanted(step) or doubtful or (air := getattr(self.host, "addons", None) and self.host.addons.get("veil")) and air.asks(step)
         if what:
             t = time.perf_counter()
             self.emit("hold", what=what, selected=[])
@@ -4340,6 +4344,8 @@ class TerpPilot:
             self.bars.heed(doing)
             if not yes:
                 raise (Unheard if getattr(getattr(self.host, "s", None), "unanswered", False) else PermissionError)(what)
+        if not self.past.busy and unasked.about(step) and (tongue.code != "en" or named is None):
+            self.meant = step, bool(doubtful)
         outer = self.bars.leaving
         out = self.bars.let_out(doing, step["do"], self.past.count)
         try:

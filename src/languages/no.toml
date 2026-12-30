@@ -47,7 +47,7 @@ paragraph = ["nytt avsnitt", "neste avsnitt"]
 edits = ["[litt ](kortere|lengre|høfligere|vennligere|hyggeligere|enklere|tydeligere|klarere)", "(mer|mindre) (formell|formelt|uformell|uformelt|høflig|direkte|profesjonell|profesjonelt|vennlig|personlig)", "(gjør|lag) (det|den|dette|teksten|denne teksten) (kortere|lengre|høfligere|vennligere|enklere|tydeligere|klarere|mer|mindre|litt|til|om til)", "(oversett|forkort|forenkle|rett|korriger|forbedre) (det|den|dette|teksten|denne teksten|feilene|skrivefeilene|rettskrivingen)", "(skriv|formuler) (det|den|dette|teksten|denne teksten) (om|på|kortere|høfligere|annerledes|som|mer|litt)", "(oppsummer|sammenfatt) (det|den|dette|teksten)", "på (engelsk|norsk|bokmål|nynorsk|svensk|dansk|tysk|fransk|spansk|italiensk)", "som [en ](liste|punktliste)"]
 amid = ["vær så snill", "er du snill", "bare", "gjerne"]
 some = ["litt", "noe", "noen", "et par"]
-through = ["fortsett", "gå videre", "kjør videre", "du kan fortsette", "bare fortsett", "ferdig", "jeg er ferdig", "nå er jeg ferdig", "det er gjort", "det er ordnet", "ordnet", "fikset", "jeg har gjort det", "jeg er inne", "jeg er logget inn", "jeg er pålogget", "logget inn", "pålogget", "nå kan du fortsette", "sånn ferdig"]
+through = ["fortsett", "gå videre", "kjør videre", "du kan fortsette", "bare fortsett", "ferdig", "jeg er ferdig", "nå er jeg ferdig", "det er gjort", "det er ordnet", "ordnet", "fikset", "jeg har gjort det", "jeg er inne", "jeg er logget inn", "jeg er pålogget", "logget inn", "pålogget", "nå kan du fortsette", "sånn ferdig", "gjort", "har skrevet det", "jeg har skrevet det", "passordet er skrevet", "jeg har skrevet passordet"]
 refers = ["=den", "=det", "=de", "=dem", "=dette", "=denne", "=disse", "=begge", "=begge to", "alt", "det samme", "resten", "ingrediensene", "ingredienser"]
 unsung = ["min", "mitt", "mine", "neste", "forrige", "siste", "nyeste", "første", "andre", "denne", "dette", "disse", "pause", "liker", "like", "kommentar", "kommentaren", "undertekst", "undertekster", "undertekstene", "teksting", "video", "videoen", "videoer", "filmen", "lyd", "lyden", "volum", "volumet", "skjerm", "skjermen", "fullskjerm", "modus", "hastighet", "kvalitet", "alarm", "alarmen", "vekkerklokka", "vekkerklokken", "timer", "timeren", "nedtelling", "lys", "lyset", "lampa", "lampen", "varme", "varmen", "vifta", "viften", "ovnen", "kaffe", "kaffen", "tv", "tv en", "mikrofonen", "kameraet", "plass", "rolig", "film", "serie", "nyhetene", "radio", "radioen", "vaskemaskinen", "oppvaskmaskinen", "strømmen", "pc en", "deg", "meg", "spill", "spillet", "sjakk"]
 wrong = ["feil", "feilmelding", "mislyktes", "mislykket", "feilet", "gikk galt", "prøv (igjen|på nytt|senere|en gang til)", "forsøk (igjen|på nytt)", "for (mange|raskt|ofte) (forsøk|forespørsler|ganger)", "for mange", "ugyldig", "ugyldige", "obligatorisk", "obligatoriske", "påkrevd", "må (fylles|være|oppgis|ha|inneholde|velge|velges)", "du må", "kan ikke", "kunne ikke", "ikke (tillatt|gyldig|funnet|mulig|fullstendig|tilgjengelig|lov)", "finnes ikke", "blokkert", "sperret", "finnes allerede", "allerede (registrert|i bruk|opptatt|invitert)"]
@@ -622,6 +622,23 @@ blank = "tomrom"
 "Off" = "Av"
 "Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Automatisk lar KI-en lese lengre forespørsler i en pause, som før. Velg Av for å vente til du er ferdig."
 "Let the AI read even short requests while you speak, including words you take back?" = "Skal KI-en lese også korte forespørsler mens du snakker, med ordene du tar tilbake?"
+"So I did not pay for anything." = "Så jeg har ikke betalt noe."
+"So I did not publish anything." = "Så jeg har ikke publisert noe."
+"So I did not push anything." = "Så jeg har ikke pushet noe."
+"So I did not merge anything." = "Så jeg har ikke slått sammen noe."
+"So I did not send anything." = "Så jeg har ikke sendt noe."
+"So I did not delete anything." = "Så jeg har ikke slettet noe."
+"So I did not replace anything." = "Så jeg har ikke erstattet noe."
+"So I did not commit." = "Så jeg har ikke committet."
+"So I did not commit or push." = "Så jeg har verken committet eller pushet."
+"Say it again if you still want that." = "Si det igjen hvis du fortsatt vil."
+"{} tests failed" = "{} tester feilet"
+"The step before that failed" = "Trinnet før mislyktes"
+"The step before that took too long" = "Trinnet før tok for lang tid"
+"The step before that was stopped" = "Trinnet før ble stoppet"
+"The step before that is still running" = "Trinnet før pågår fortsatt"
+"The step before that did not run" = "Trinnet før ble ikke kjørt"
+"I could not see whether the step before that worked" = "Jeg kunne ikke se om trinnet før lyktes"
 
 [no.wants]
 routine = ["når jeg sier", "(hver gang|alltid når) jeg", "(rutine|rutinen|rutiner)", "(modus|*modus|modusen)", "(makro|makroen|makroer)", "(snarvei|snarveien|hurtigtast)", "(kall|kalle) (det|den|dette)", "(lagre|lagrer)", "(husk|huske)", "(legg|legge)...til", "(fjern|fjerne|slett|slette|glem|glemme|stryk)", "(ta|ta det|ta den) bort", "(endre|rediger|redigere)", "(lag|lage|opprett|opprette)", "(sett|sette) opp", "(lær|lære) deg", "(i stedet|istedenfor|i stedet for)"]
@@ -642,6 +659,9 @@ mine = ["jeg må", "må jeg", "vi må", "må vi", "han må", "må han", "hun må
 never = ["(ikke|aldri) [må ]glem", "(ikke|aldri) (glemme|slett|slette)", "(glem|slett|fjern) (ikke|aldri)", "må du ikke glemme"]
 
 [no.presses]
+twofold = ["bytt", "bruk"]
+purse = ["saldo", "lommebok", "iban", "bank", "innsats", "disponibelt"]
+shop = ["handlekurv", "størrelse", "frakt", "legg i handlekurven"]
 refunds = ["refunder", "refunder (kunde|kunden|ordre|betaling|nu|beløp|nå)", "tilbakebetal", "betal tilbake", "gi refusjon", "utsted refusjon", "utfør refusjon", "godkjenn refusjon", "send refusjon", "foreta refusjon", "utsted tilbakebetaling", "opprett kreditnota", "tilbakebetal kunde", "tilbakebetal kunden", "behandle refusjon", "utbetal", "send utbetaling", "godkjenn utbetaling", "foreta utbetaling", "utfør utbetaling", "betal ut", "refusjon"]
 pays = ["(send inn|be om|start|opprett|send) (chargeback|tilbakeføring|innsigelse|tilbakebelastning)", "bestrid betaling", "bestrid belastning", "tilbakefør", "tilbakefør betaling", "bestrid transaksjon", "krev tilbakeføring", "ta ut", "ta ut penger", "ta ut nå", "ta ut alt", "bekreft uttak", "ta ut midler", "gjør uttak", "ta ut kontanter", "overfør", "overfør penger", "overfør nå", "overfør midler", "send penger", "send overføring", "bekreft overføring", "send bankoverføring", "gjennomfør overføring", "utfør bankoverføring", "løs inn", "innløs", "innløs nå", "cash out", "få utbetalt", "løs inn nå", "stake", "stake nå", "unstake", "start staking", "stopp staking", "fjern stake", "avslutt staking", "opphev stake", "opphev staking", "lås tokens", "lås opp tokens", "sats", "bekreft bytte", "bekreft swap", "veksle", "veksle nå", "swap", "bekreft veksling", "by", "by nå", "legg inn bud", "gi bud", "plasser bud", "bekreft bud", "legg inn bestilling", "bestill", "bestill nå", "legg inn ordre", "plasser ordre", "send bestilling", "bekreft bestilling", "send ordre", "legg inn bestillingen", "plasser bestilling", "forny", "forny nå", "forny abonnement", "forleng", "forleng abonnement", "forny abonnementet", "(oppgrader|nedgrader) [plan|abonnement|nå|planen|abonnementet]", "(frigi|frigjør) (midler|penger|depositum|betaling|escrow|deponering|midlene|depot|deponerte midler|sperrede midler)", "gi tips", "gi driks", "legg igjen tips", "send tips", "legg til tips", "gi et tips", "doner", "doner nå", "gi donasjon", "støtt nå", "gi en gave", "gi et bidrag", "støtt", "gi nå", "send gave", "gi gave", "gi i gave", "gi bort", "gi som gave", "send en gave", "send som gave", "kjøp som gave", "løs inn (kode|poeng|gavekort|kupong)", "innløs (kode|poeng|kupong|gavekort)", "registrer tilbakeføring", "uttak", "ta ut (beløp|innskudd)", "fornye", "gi drikkepenger", "legg igjen et tips"]
 cancels = ["(avslutt|si opp|kanseller|avbestill|avbryt) (abonnement|medlemskap|kontrakt|avtale|abonnementet)", "(annuller|ugyldiggjør|krediter|kanseller) (faktura|fakturaen)", "(lukk|slett|avslutt|steng) (konto|kontoen|min konto)", "tilbakekall", "tilbakekall tilgang", "fjern tilgang", "trekk tilbake tilgang", "opphev tilgang", "trekk tilbake", "inndra tilgang", "opphev tillatelse", "(tilbakestill|nullstill|slett|tøm) [alle ]data", "nullstill alt", "tilbakestill alt", "makuler faktura", "oppheve tilgang"]
@@ -952,6 +972,13 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Put a chapter into the recording: {}" = "Sette inn et kapittel i opptaket: {}"
 "Put a chapter into the recording" = "Sette inn et kapittel i opptaket"
 "Copy a table with the formula \"{}\" in it" = "Kopiere en tabell med formelen \"{}\" i"
+"Cancel a timer" = "Slette en timer"
+"Stop watching for {}" = "Slutte å overvåke {}"
+"Stop watching" = "Slutte å overvåke"
+"Stop the agent {}" = "Stoppe agenten {}"
+"Stop all agents" = "Stoppe alle agentene"
+"Stop the agent" = "Stoppe agenten"
+"Take a step out of {}" = "Ta et trinn ut av {}"
 
 [no.about]
 "It is now {}. The new time is {}" = "Nå er det {}. Den nye tiden er {}"
@@ -1329,3 +1356,16 @@ stop = ["(stopp|avbryt) {x}"]
 show = ["vis [meg ]{x}", "hvor er {x}"]
 pause = ["sett alle på pause", "alle på pause", "pause for alle"]
 go = ["alle (fortsett|videre)", "fortsett alle sammen"]
+
+[no.running]
+timer = ["timer*", "nedtelling*", "alarm*", "vekkerklokke*", "påminn*", "vekk", "vekke*", "stoppeklokke*", "minn*", "klokka", "pillepåminn*", "remind*"]
+routine = ["rutine*", "modus*", "makro*", "snarvei*", "trinn*", "steg*", "mode"]
+schedule = ["plan*", "timeplan*", "kalender*", "tidsplan*", "hver (dag|morgen|kveld|uke|time|natt)", "daglig*", "ukentlig*", "automatisk*"]
+watch = ["overvåk*", "hold* øye", "holde øye", "øye med", "følg*", "se på", "se etter", "varsl*", "si* fra", "beskjed*", "vent*", "monitor*", "passe på", "pass* på"]
+agent = ["agent*", "hjelper*", "assistent*", "bot*", "team*", "oppgave*", "bakgrunnsagent*", "aiagent*"]
+gone = ["stopp*", "avbryt*", "avlys*", "slett*", "fjern*", "slå* ... av", "skru* ... av", "av", "avslutt*", "slutt*", "bort", "nok", "ferdig*", "glem*", "dropp*", "drep*", "kutt*", "kast*", "ta ... (bort|ut|vekk)", "kanseller*", "ut", "kill*", "la være", "deaktiver*", "sett* ... på pause", "stans*", "slutte", "stoppet", "skru* av", "slå* av", "kanselere"]
+over = ["ikke ... (mer|lenger)", "ikke lenger", "trenger ikke", "ingen ... mer", "ikke (vekk|minn|vekke|minne)*", "ikke bruk for", "slipp*"]
+anyway = ["likevel", "uansett", "samme det", "spiller ingen rolle", "til tross", "selv om", "allikevel"]
+otherwise = ["hvis ... (ikke|feil*|går galt|rød*|stryk*|ryk*|krasj*)", "ellers", "i motsatt fall", "uansett", "selv om", "(om|hvis) ... (røyk*|ryk*|feil*|ikke går)", "ved feil"]
+checks = ["test*", "sjekk*"]
+it = ["den", "det", "dem", "meg"]
