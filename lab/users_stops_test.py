@@ -58,6 +58,8 @@ def english():
     for t in NOT: ok(f"{t!r} stops the job", off(t) is None and not words.is_stop(t), off(t))
     for t in ("S-s-stop!", "stop i said stop", "s-stop scrolling", "fucking stop", "Stop dear"): ok(f"{t!r} does not end the scrolling", words.is_enough(t))
     for t in ("hold on a second", "No, no, no!", "That's enough.", "Stop sending it."): ok(f"{t!r} with a question open is left to those who take the answer", off(t, "send an email to the school", True) is None)
+    for t in ("stop talking", "stop talking please", "Stop talking!", "stop listening", "okay stop listening"): ok(f"{t!r} is about how it listens, and no work of that name", words.named_stop(t) is None and off(t) is None, (words.named_stop(t), off(t)))
+    for t in ("stop talking about the order", "stop talking and stop the timer", "stop the timer", "stop the reading"): ok(f"{t!r} names something", words.named_stop(t) is not None, words.named_stop(t))
     for t in ("fuck that", "Fuck that!", "nah fuck that", "screw that", "oh hell no"): ok(f"{t!r} is no", words.verdict(t) is False, words.verdict(t))
     for t in ("fuck yeah", "fuck it", "fuck it, whatever", "damn", "stop that shit, yes"): ok(f"{t!r} is no yes", words.verdict(t) is not True, words.verdict(t))
     # what is to stop is what is running

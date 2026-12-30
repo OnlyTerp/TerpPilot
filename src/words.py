@@ -2017,6 +2017,8 @@ def named_stop(text):
         return None
     if HERMES_STOP.fullmatch(text.strip()) or T3_STOP.fullmatch(text.strip()):
         return None                            # the native route verifies the exact turn and its owner
+    if is_goodbye(text) or turns_to(text) == "hush" and not besides(text):
+        return None                            # "stop talking", "stop listening": how it listens from now on, and the job goes on
     lang = tongue.code if tongue.code in _STOP_VERBS else "en"
     verb, no, only = _STOP_VERBS[lang], _STOP_NO[lang], _STOP_ONLY[lang]
     text = steady(stop_request(text)).strip()
