@@ -3062,6 +3062,16 @@ def changing_code_does_not_also_approve_running_it():
     finally:
         case.doCleanups()
 
+def a_changed_target_cancels_the_source_approval():
+    from bugmate_test import Repair
+    case = Repair('test_corrected_order_cannot_reuse_approval_or_change_the_target')
+    try:
+        case.setUp()
+        case.test_corrected_order_cannot_reuse_approval_or_change_the_target()
+        return True
+    finally:
+        case.doCleanups()
+
 def project_feedback_stops_with_his_voice():
     from unittest.mock import patch
     from project_start_test import Projects, projectcheck

@@ -69,6 +69,7 @@ class Seen:
     executable: str = ''
     # Explicit project work has no diagnostic. Never manufacture one to run a check.
     file: str = ''
+    notes: bool = False
 
 
 def arguments(command):
@@ -243,7 +244,7 @@ class Source:
         if seen.fault:
             path = own_file(seen.folder, seen.fault.file)
         else:
-            path = own_file(seen.folder, seen.file, extensions)
+            path = own_file(seen.folder, seen.file, {'.md'} if seen.notes else extensions)
         if not path:
             return None
         info = path.stat()

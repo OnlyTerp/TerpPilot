@@ -1,7 +1,9 @@
 """Bounded replay of one foreground project's failed invocation. No shell."""
+import ast
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import bugcause
@@ -229,6 +231,94 @@ class Tests(Program):
         if 'pytest' in self.argv:
             return bool(re.search(r'(?m)^=*\s*[1-9]\d* passed in [\d.]+s\s*=*\s*$', output))
         return bool(re.search(r'(?im)^(?:ok|pass(?:ed)?)(?:\b|$)', output))
+
+
+def local_build(text, folder):
+    """Recognize Python builders which run their own interpreter on local
+    sources. No shell, command variables, startup options or arbitrary modules.
+    Like any project code, still subject to a separate run approval.
+    """
+    if not safe(text.replace('subprocess', '')) or any((folder / (module + suffix)).exists()
+            for module in ('subprocess', 'py_compile', 'pathlib', 'shutil') for suffix in ('.py', '')):
+        return False
+    tree = ast.parse(text)
+    imports = [n for n in tree.body if isinstance(n, ast.Import)]
+    if any(alias.asname or alias.name not in ('pathlib', 'shutil', 'subprocess', 'sys') for n in imports for alias in n.names):
+        return False
+    if any(isinstance(n, (ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Lambda, ast.With, ast.Try)) for n in ast.walk(tree)):
+        return False
+    names = {}
+    launches = 0
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            if isinstance(node.value, (ast.Tuple, ast.List)):
+                names[node.targets[0].id] = ast.literal_eval(node.value)
+        if not isinstance(node, ast.Call):
+            continue
+        fn = ast.unparse(node.func)
+        if fn in ('pathlib.Path', 'shutil.copy', 'shutil.copyfile', 'print') or fn.endswith('.mkdir'):
+            continue
+        if (fn != 'subprocess.run' or len(node.args) != 1 or not isinstance(node.args[0], (ast.List, ast.Tuple))
+                or any(k.arg not in ('cwd', 'check') for k in node.keywords)):
+            return False
+        args = node.args[0].elts
+        if len(args) < 2 or ast.unparse(args[0]) != 'sys.executable':
+            return False
+        argv = []
+        for arg in args[1:]:
+            if isinstance(arg, ast.Starred) and isinstance(arg.value, ast.Name) and arg.value.id in names:
+                argv.extend(names[arg.value.id])
+            elif isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                argv.append(arg.value)
+            else:
+                return False
+        files = argv[2:] if argv[:2] == ['-m', 'py_compile'] else argv if len(argv) == 1 else []
+        if not files or not all(isinstance(n, str) and re.fullmatch(r'\w[\w.-]*\.py', n)
+                                and (p := own_file(folder, n)) and safe(termflow.contents(p)) for n in files):
+            return False
+        launches += 1
+    return launches and len(re.findall(r'\bsubprocess\b', text)) == 1 + launches
+
+
+def entry(seen, name, *, build=False):
+    path = own_file(seen.folder, name)
+    tool = next((t for t in ('python', 'node') if path and path.suffix in TYPES[t]), '')
+    text = tool and termflow.contents(path)
+    if not text or not (safe(text) or build and tool == 'python' and local_build(text, seen.folder)):
+        raise Uncertain('I could not verify the local script or what it starts.')
+    program = frontterm.program(tool, seen.folder)
+    argv = (*program, '-B', name) if tool == 'python' else (*program, name)
+    runner = Program(seen, (tool, termflow.definition(path, text), argv, tuple((Path(p), stamp(Path(p))) for p in program)))
+    runner.text = text
+    return runner
+
+
+# Display the captured check, never paste project output into an interactive
+# shell. The child reads data from a pipe and acknowledges a console write.
+SHOW = """import sys,time
+with open('CONOUT$', 'w', encoding='utf-8') as con:
+    con.write(sys.stdin.buffer.read().decode('utf-8'))
+    con.flush()
+print('shown', flush=True)
+time.sleep(90)
+"""
+
+
+def display(test, output, check):
+    check()
+    text = frontterm.report(output)
+    if any(not c.isprintable() and c not in '\\r\\n\\t' for c in text):
+        raise Uncertain('I could not safely show that output in a terminal.')
+    data = (subprocess.list2cmdline(test.argv) + '\\n\\n' + text + '\\n').encode()
+    python = Path(sys.executable).with_name('python.exe')
+    child = subprocess.Popen([str(python), '-I', '-S', '-c', SHOW], cwd=python.parent, creationflags=subprocess.CREATE_NEW_CONSOLE,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    child.stdin.write(data)
+    child.stdin.close()
+    shown = child.stdout.readline()
+    child.stdout.close()
+    if shown.strip() != b'shown':
+        raise Uncertain('I ran the check but could not display the output in a terminal.')
 
 
 def replay(seen, source):

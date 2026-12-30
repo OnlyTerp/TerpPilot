@@ -5086,6 +5086,12 @@ class TerpPilot:
                 return heard
             return None
 
+        def correction():
+            """Take the latest complete order when a local job, not the planner, owns the turn."""
+            nonlocal second
+            heard, second = second and second(), None
+            return heard or late and late()
+
         def said_more():
             return bool(pending_words())
         self.said_more = said_more
@@ -5251,6 +5257,12 @@ class TerpPilot:
                 self.window = None
                 done = self.reflex(goal, start, desktop)
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
+            if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
+                              or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
+                import codejob
+                if direct := codejob.handle(self, goal, start, desktop, correction):
+                    self.roll.stop()
+                    return direct
             if (live and self.window and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                                               or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
                 import bugmate, frontterm

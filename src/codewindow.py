@@ -25,11 +25,15 @@ def perform(me, window, desktop, action):
 
 def folder(me, window, desktop):
     import carry
-    from desktop import program_of
     hwnd = window.at['window_id']
     path = carry.shows(hwnd, '')[0]
     if not path or not os.path.isabs(path) or path.startswith('\\\\') or not os.path.isdir(path):
         return 'ask', 'Which local folder should I open in VS Code?'
+    return open_project(me, desktop, path, lambda: carry.shows(hwnd, '')[0] == path)
+
+
+def open_project(me, desktop, path, same):
+    from desktop import program_of
     apps = [a for a in desktop.installed().values() if program_of(a) == 'code.exe']
     if len(apps) != 1:
         return 'ask', 'Which installation of Visual Studio Code should I use?'
@@ -46,7 +50,7 @@ def folder(me, window, desktop):
     if not os.path.isabs(exe) or os.path.basename(exe).casefold() != 'code.exe' or not os.path.isfile(exe):
         return 'fail', 'I could not find the VS Code program.'
     me.check()
-    if carry.shows(hwnd, '')[0] != path:
+    if not same():
         return 'ask', 'The folder changed. Which one should I open?'
     before = {x['window_id'] for x in desktop.windows(0)}
     desktop.start(subprocess.list2cmdline([exe, '--new-window', path]))

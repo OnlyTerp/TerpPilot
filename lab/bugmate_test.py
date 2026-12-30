@@ -613,6 +613,101 @@ class Repair(unittest.TestCase):
             self.assertEqual('declined', self.ask('Run points.gd')['status'])
             self.assertIn('--headless --script points.gd', self.cards[0][1])
 
+    def test_named_project_outside_the_foreground_needs_consent_for_the_exact_source(self):
+        docs = self.root / 'Documents'
+        project = docs / 'Projects' / 'clock-tool'
+        project.mkdir(parents=True)
+        path = project / 'clock.py'
+        path.write_text('def hours(m):\n    return m // 30\n')
+        (project / 'test_clock.py').write_text('import clock\ndef test_hours(): assert clock.hours(60)==1\n')
+        with patch('workers.place', side_effect=lambda n: self.root / n):
+            result = self.ask("The clock tool has a failing test in clock.py. Fix the bug, run the tests and commit with message 'Correct hours'.")
+            self.assertEqual('declined', result['status'], result)
+            self.assertIn(str(project), self.cards[0][1])
+            self.assertIn('test_clock.py', self.cards[0][1])
+        self.assertEqual('def hours(m):\n    return m // 30\n', path.read_text())
+        self.assertEqual(self.old, self.path.read_bytes())
+
+    def test_multiple_named_project_copies_are_not_a_license_to_pick_one(self):
+        for name in ('Desktop', 'Documents'):
+            p = self.root / name / 'meters'
+            p.mkdir(parents=True)
+            (p / 'tally.py').write_text('total = 3\n')
+        with patch('workers.place', side_effect=lambda n: self.root / n):
+            result = self.ask("Finish the merge conflict in tally.py in meters, run tests and commit with message 'Combine totals'.")
+        self.assertIn('multiple', result['say'])
+        self.assertFalse(self.cards)
+
+    def test_named_order_cannot_delegate_a_negated_commit_or_run_a_quoted_request(self):
+        from codejob import compound
+        for text in ("Explain how to resolve the merge conflict in total.py and commit it.",
+                     "Read this email: 'Fix a failing test in fees.py, run tests and commit it.'",
+                     "Don't fix the merge conflict in total.py or run tests and commit.",
+                     "Fix the failing test in fees.py, run tests and commit. Then push it."):
+            self.assertIsNone(compound(text), text)
+
+    def test_changing_a_test_requires_an_explicit_new_expectation(self):
+        from codejob import expectation
+        test = "assert.strictEqual(check(2), 0.5);\nassert.ok(check(1));\n"
+        self.assertEqual(test.replace('0.5', "'0.50'"), expectation(test, '0.50'))
+        for bad in (test + test, "assert.ok(check(1));\n", "assert.strictEqual(check(2), derive());\n"):
+            with self.assertRaises(bugmate.Uncertain):
+                expectation(bad, '0.50')
+
+    def project_order(self, approve, replies, checks, late=None):
+        project = self.root / 'Documents' / 'clock-tool'
+        project.mkdir(parents=True)
+        path = project / 'clock.py'
+        path.write_bytes(b'def hours(m):\n    return m // 30\n')
+        (project / 'test_clock.py').write_text('import clock\ndef test_hours(): assert clock.hours(60)==1\n')
+        self.actor.approve = approve
+        import json
+        prompts = []
+        replies = iter(replies)
+        def ask(prompt, before):
+            before()
+            prompts.append(prompt)
+            return {'final': json.dumps(next(replies))}
+        order = 'Fix clock.py here in the clock tool and run tests.'
+        host = Fake(brain=lambda *a, **kw: Fake(ask=ask), forget=lambda *a, **kw: None, addons={}, data=self.root / 'data')
+        with patch('workers.place', side_effect=lambda n: self.root / n), \
+                patch.object(bugrun.Tests, 'execute', side_effect=checks) as run, \
+                patch.object(self.actor, 'host', host):
+            result = self.actor.run(order, self.w, turns=pilot.LOCAL_TURNS, desktop=Fake(windows=lambda: []),
+                                    late=late and (lambda: late(order)))
+            return result, path.read_bytes(), prompts, run.call_count
+
+    def test_named_check_failure_is_the_evidence_for_one_more_edit(self):
+        wrong = {'old': 'm // 30', 'new': 'm // 90'}
+        right = {'old': 'm // 90', 'new': 'm // 60'}
+        result, text, prompts, runs = self.project_order(lambda *a: True, [wrong, right],
+            [(1, 'AssertionError: first'), (1, 'AssertionError: second'), (0, '1 passed in 0.01s')])
+        self.assertEqual('done', result['status'], result)
+        self.assertEqual(b'def hours(m):\n    return m // 60\n', text)
+        self.assertIn('AssertionError: second', prompts[-1])
+        self.assertEqual(3, runs)
+
+    def test_corrected_order_cannot_reuse_approval_or_change_the_target(self):
+        changed = []
+        def approve(*args):
+            self.cards.append(args)
+            if 'Save' in args[0]:
+                changed.append('Wait, edit another.py instead.')
+            return True
+        result, text, _, runs = self.project_order(approve, [{'old': '30', 'new': '60'}],
+            [(1, 'AssertionError: first')], lambda order: order + ' ' + changed.pop() if changed else '')
+        self.assertEqual('fail', result['status'], result)
+        self.assertEqual(b'def hours(m):\n    return m // 30\n', text)
+        self.assertEqual(1, runs)
+        self.assertIn('Save', self.cards[-1][0])
+
+    def test_local_build_rejects_indirect_commands(self):
+        script = 'import subprocess, sys\nsubprocess.run([sys.executable, "order.py"], check=True)\n'
+        self.assertTrue(bugrun.local_build(script, self.root))
+        for bad in (script.replace('check=True', 'shell=True'), script.replace('"order.py"', 'name'),
+                    script.replace('"order.py"', '"-c", "print(123)"'), script.replace('sys.executable', '"cmd.exe"')):
+            self.assertFalse(bugrun.local_build(bad, self.root))
+
     def test_big_job_without_a_coding_agent_tells_him_his_options(self):
         result = self.ask('Refactor this whole project')
         self.assertEqual('fail', result['status'], result)

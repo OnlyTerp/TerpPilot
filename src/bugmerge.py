@@ -121,12 +121,65 @@ def resolution(goal, source, repo, name, propose):
     return text
 
 
+def message(goal):
+    hit = re.search(r"""(?i)\b(?:message|commit (?:called|named|as))\s*[:=]?\s*['"“‘]([^'"”’\r\n]{1,140})['"”’]""", goal)
+    if hit and not termflow.private(hit[1]) and hit[1].isprintable() and hit[1].strip() == hit[1]:
+        return hit[1]
+    return ''
+
+
+def commit_files(actor, folder, changes, title, check, original, tag=''):
+    """Only named, already tracked files. Never stage unrelated files, advance a tag or publish."""
+    with tempfile.TemporaryDirectory() as scratch:
+        repo = Repository(scratch, folder)
+        repo.can_merge()
+        branch = repo.run('symbolic-ref', '--short', 'HEAD').text
+        names = sorted(changes)
+        if (repo.head, branch) != original:
+            raise Uncertain(CHANGED)
+
+        def ready():
+            check()
+            repo.same(repo.head)
+            if (not title or termflow.private(title) or not title.isprintable() or (repo.dir / 'MERGE_HEAD').exists()
+                    or repo.run('symbolic-ref', '--short', 'HEAD').text != branch
+                    or sorted(repo.status()) != [' M ' + name for name in names]
+                    or any(Source.load(bugmate.Seen(None, folder, (), file=n), bugmate.PROJECT_TEXT) != changes[n] for n in names)):
+                raise Uncertain('I cannot verify that only the intended files would be committed.')
+            if tag and (not re.fullmatch(r'v?\d+\.\d+\.\d+', tag) or repo.run('tag', '--list', tag).text):
+                raise Uncertain('I cannot create that tag without replacing an existing one.')
+
+        ready()
+        detail = f'{folder} on {branch}\n{title}\n' + '\n'.join(names)
+        if not actor.approve('Commit only these changes locally' + (f' and create local tag {tag}' if tag else '') + '? No push.', detail):
+            return 'unproven', 'I saved the changes but did not commit them.'
+        ready()
+        repo.run('commit', '--only', '-m', title, '--', *names)
+        now = repo.run('rev-parse', 'HEAD').text
+        if (repo.run('show', '-s', '--format=%P', now).text != repo.head or repo.run('show', '-s', '--format=%s', now).text != title
+                or sorted(repo.run('diff', '--name-only', '-z', '--no-ext-diff', repo.head, now).parts()) != names or repo.status()
+                or any(repo.file(now + ':' + n).replace('\r\n', '\n') != changes[n].text.replace('\r\n', '\n') for n in names)):
+            return 'unproven', 'Git made a commit but I could not verify its contents.'
+        check()
+        if tag:
+            repo.same(now)
+            repo.run('tag', '--no-sign', tag, now)
+            if repo.run('rev-parse', 'refs/tags/' + tag).text != now:
+                return 'unproven', 'I could not verify the tag on the new commit.'
+        repo.same(now)
+        check()
+        return 'done', f'committed locally on {branch}' + (f' and tagged it {tag}.' if tag else '.')
+
+
 def merge(actor, seen, source, test, goal, unchanged, current, files, repo, propose):
     name = seen.file
     if not test or not source or repo.status() != ['UU ' + name]:
         raise Uncertain('I need one conflicted file, a matching test and no other pending tracked changes.')
     incoming = repo.merge_head()
     repo.can_merge()
+    branch = repo.run('symbolic-ref', '--short', 'HEAD').text
+    if (wanted := re.search(r'(?i)\bmerge into ([\w.-]+)', goal)) and wanted[1] != branch:
+        raise Uncertain('The merge is on a different branch.')
     new = resolution(goal, source, repo, name, propose)
     if new is None:
         return 'declined', 'I left the existing merge alone.'
@@ -135,11 +188,13 @@ def merge(actor, seen, source, test, goal, unchanged, current, files, repo, prop
 
     def pending():
         repo.same(repo.head)
-        if incoming != repo.merge_head() or index != (repo.dir / 'index').stat().st_mtime_ns:
+        if (incoming != repo.merge_head() or index != (repo.dir / 'index').stat().st_mtime_ns
+                or repo.run('symbolic-ref', '--short', 'HEAD').text != branch):
             raise Uncertain(CHANGED)
 
+    title = message(goal) or 'Resolve merge in ' + name
     if not actor.approve('Resolve this file and commit the merge locally if tests pass? On failure I will abort the entire merge.',
-                         f'{source.path}\n{repo.head[:10]} + {incoming[:10]}\n{patch}'):
+                         f'{source.path} on {branch}\n{repo.head[:10]} + {incoming[:10]}\n{title}\n{patch}'):
         return 'declined', 'I left the existing merge alone.'
     if not actor.approve('Test this merge before committing? Only run code you trust.', test.card):
         return 'declined', 'I did not start the resolution.'
@@ -162,7 +217,7 @@ def merge(actor, seen, source, test, goal, unchanged, current, files, repo, prop
         if (repo.merge_head() != incoming or repo.run('diff', '--cached', '--no-ext-diff', '--name-only', '-z').parts() not in ([], [name])
                 or repo.file(':' + name).replace('\r\n', '\n') != new.replace('\r\n', '\n')):
             raise Uncertain(CHANGED)
-        repo.run('commit', '--no-edit', '-m', 'Resolve merge in ' + name)
+        repo.run('commit', '--no-edit', '-m', title)
     except BaseException as error:
         # Stop is not permission to strand a half-staged merge. Cleanup uses
         # only the transaction he approved, never a changed HEAD or a new merge.
@@ -171,7 +226,7 @@ def merge(actor, seen, source, test, goal, unchanged, current, files, repo, prop
             others = [row for row in repo.status() if row[3:] != name]
             # Git's merge --abort preserves unrelated unstaged edits. Never reset
             # a new staged change or overwrite a user's newer resolution.
-            if (repo.merge_head() != incoming or Source.load(seen) != after
+            if (repo.merge_head() != incoming or repo.run('symbolic-ref', '--short', 'HEAD').text != branch or Source.load(seen) != after
                     or any(not row.startswith(' ') for row in others)):
                 raise Uncertain(CHANGED)
             repo.run('merge', '--abort')
@@ -185,10 +240,10 @@ def merge(actor, seen, source, test, goal, unchanged, current, files, repo, prop
             return 'fail', 'I could not prove the resolution; I aborted the whole merge.'
         raise
     parents = repo.run('show', '-s', '--format=%H %P', 'HEAD').text.split()
-    if (parents[1:] != [repo.head, incoming] or (repo.dir / 'MERGE_HEAD').exists() or repo.status()
+    if (parents[1:] != [repo.head, incoming] or repo.run('show', '-s', '--format=%s', 'HEAD').text != title
+            or (repo.dir / 'MERGE_HEAD').exists() or repo.status()
             or selfcode.inventory(seen.folder, actor.check) != files):
         return 'unproven', 'Git committed, but I could not verify the final merge and its diff.'
-
     def back():
         if not actor.approve('Undo this merge with a new local revert commit?', str(seen.folder) + '\n' + parents[0]):
             raise PermissionError('undo merge')
