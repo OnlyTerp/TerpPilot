@@ -171,7 +171,7 @@ def checked(how):
         if wrong := rules(tell(name, {})): print("FAIL", name, "with nothing in between |", wrong); failed += 1
     show(*everywhere(names[:1], ("stop", "escape", "button"), seconds=50), f"{how}: a stop at every place")
     show(*everywhere(names[1:], ("escape", "stop"), 5, 25), f"{how}: a stop at every fifth place of the longer ones")
-    show(*everywhere(names, ("yes", "aloud", "no", "other", "planned", "away", "hang_up"), 23, 25), f"{how}: everything else at some places")
+    show(*everywhere(names, ("yes", "aloud", "no", "other", "also", "planned", "away", "hang_up"), 23, 25), f"{how}: everything else at some places")
     rnd, found, told = random.Random(3), {}, 0
     for name in names:
         n = tell(name, {}).step
@@ -179,6 +179,11 @@ def checked(how):
             at = rnd.randint(1, n); event = rnd.choice(("escape", "button", "stop")); told += 1
             for rule, what in rules(tell(name, {at: event, at + rnd.randint(4, 260): "other"})).items(): found.setdefault((name, f"{event} and then a new request", rule), []).append((at, what))
     show(found, told, f"{how}: a stop, and then he wants something else")
+    found, told = {}, 0
+    for i in range(60):
+        at = rnd.randint(1, tell(names[0], {}).step); told += 1; plan = {at: "other", at + rnd.randint(4, 500): "also"}         # one thing, another, and the first once more
+        for rule, what in rules(tell(names[0], plan)).items(): found.setdefault((names[0], "another request and the first once more", rule), []).append((at, what))
+    show(found, told, f"{how}: three requests close together")
     found = look(names, 25, 5, stories=300); failed += len(found)          # so many, and not so long: a quicker PC must not find something else
     if not found: print(f"PASS {how}: several things at once")
     return failed

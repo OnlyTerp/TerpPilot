@@ -2212,7 +2212,7 @@ class Session:
                 if self.spurns(data["text"]) or self.waits_too(data):
                     return
                 if self.trying:             # it is being tried this very moment; what came of it decides
-                    self.held_over = data
+                    self.held_over = self.with_this(self.held_over, data) if self.held_over else data
                     return
                 self.passed_on(data)
         elif kind == "ended":
@@ -2230,13 +2230,17 @@ class Session:
         talks = self.ears.talking and not self.far() or self.ear is None and now - self.heard_from < 30
         return talks or now - max(self.ear or 0.0, self.caught) < more
 
+    @staticmethod
+    def with_this(box, data):
+        """Something that was passed on waits still, and here is more: both of it, or once if it is the same."""
+        had, new = words.clean(box["text"]), words.clean(data["text"])
+        return dict(data, text=data["text"] if new[:len(had)] == had else box["text"] if had[-len(new):] == new else f"{box['text'].rstrip(' .')} {data['text']}")
+
     def waits_too(self, data):
         """The voice service passes his words on after its own short pause, and that pause cannot be set. So they lie here until his time is over. What it passes on meanwhile belongs to them."""
         box = self.put_by
         if box and box["epoch"] == self.epoch:
-            had, new = words.clean(box["text"]), words.clean(data["text"])
-            text = data["text"] if new[:len(had)] == had else box["text"] if had[-len(new):] == new else f"{box['text'].rstrip(' .')} {data['text']}"
-            box.update(data, text=text)
+            box.update(self.with_this(box, data))
             return True
         def waiting():
             if self.may_go_on():
@@ -2261,7 +2265,7 @@ class Session:
                 if box["epoch"] != self.epoch or self.state != "live" or waiting():
                     return                      # he said stop meanwhile
                 if self.trying:
-                    self.held_over = box
+                    self.held_over = self.with_this(self.held_over, box) if self.held_over else box
                     return
                 if self.passed_on(box):
                     self.piece = ("", 0.0)      # leave a still-settling local request intact
@@ -2665,6 +2669,8 @@ class Session:
             self.near = (self.near + self.ears.level) / 2 if self.near else self.ears.level
         if not rest and cut != self.speech_cut:
             return
+        if self.handed and words.clean(earlier)[-len(self.handed):] == self.handed:
+            earlier = ""                        # passed on and dealt with: joined to what he says now, it would be done once more
         if earlier and not rest and (began - until < (1.6 if self.voice.kind == "chatgpt" and words.wants_advice(earlier + " " + text) else max(.8, words.promises(earlier), 1.6 * bool(words.JOINING.match(text)))) + words.extra()
                         or (self.owed or words.trails(earlier)) and began - until < within() + 1 and words.goes_on(earlier, text)):
             text, self.owed = words.continued(earlier, text), 0.0     # "I think we should ... go back": one sentence, and not a command

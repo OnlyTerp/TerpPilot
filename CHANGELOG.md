@@ -85,6 +85,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - An agent you let in can ask for a [close-up](docs/AGENTS.md) of small print without moving your mouse.
 - **Stop right behind a request counts.** Escape twice, the stop button or a typed "stop" in the first moment, before anything shows, sometimes came too early: the request was done all the same.
 - **What you say while a question waits is no longer lost.** Without a voice service, a new request spoken at that moment was dropped without a word. Now it has its turn once you have answered. It never counts as a yes.
+- **Three requests close together.** With a voice service, when you said the first one again right after the second, the second could be done twice. And of two requests that came while a planned job waited for your answer, the first was lost.
 
 ### Known gaps
 

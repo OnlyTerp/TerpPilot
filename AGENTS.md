@@ -51,6 +51,7 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
 - Never turn on "Use it from your phone" for them, and never pair a phone or press Allow for one. That is theirs too: [docs/PHONE.md](docs/PHONE.md).
 - Never turn on "Start with a phrase" or "Start with Windows" for them, and never write either into `data/settings.json`: the first keeps the microphone open between calls. Setup asks them, and with `-Yes` it leaves both off.
 - Never answer an approval for them, and never weaken the approval rules to make something pass.
+- Did you change what a stop, a yes, a request or the line of requests does? `python lab/orders_test.py search 300` tells the real session thousands of small stories on a made-up clock, with everything he can do in every order, and shows the shortest one that breaks a promise. `tell` shows one of them step by step. A new promise goes into `rules`.
 - Never commit `data/`. It holds their calls and memory.
 
 ## Use the PC through TerpPilot
@@ -169,7 +170,6 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 
 - `.venv\Scripts\python -m pip install -r lab\requirements.txt` once. Then `.venv\Scripts\python lab\check.py` before every commit: it reads all files and runs every test that needs no model and touches nothing on the screen. `lab\check.py quick` only reads, in seconds.
 - On Linux, `python lab/elsewhere.py lab/lists_test.py` runs one test with a stand-in for Windows, and `python lab/elsewhere.py all` the whole list (`all part 1/6` for a sixth of it). It says passed, failed, needs Windows or timed out, and only the first is a pass. To see what a change broke: `all --keep before.json` without it, then `all against before.json` with it. It is a first look; `lab/check.py` on Windows is what counts.
-- Did you change what a stop, a yes, a request or the line of requests does? `python lab/orders_test.py search 300` tells the real session thousands of small stories on a made-up clock, with everything he can do in every order, and shows the shortest one that breaks a promise. `tell` shows one of them step by step. A new promise goes into `rules`.
 - No Windows at hand? `bash lab/wine/setup.sh`, as root in a Debian or Ubuntu container that you can throw away, installs Wine and a Windows Python. Then `wintest "$PWD" "digits_test.py"` runs a test. It has no Chrome, Electron, UI Automation or sound, so GitHub's Windows machines stay the real check.
 - Anything that opens windows runs through `lab/aside.py`, on an invisible desktop: `python lab/aside.py lab/quick.py`.
 - Never open the microphone in a test, and never test on the user's real windows or accounts.
