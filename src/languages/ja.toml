@@ -1120,6 +1120,13 @@ over = ["(テスト|クイズ)は終わり", "問題はもういい", "もう質
 
 # what the bar says in the first minutes
 [ja.bar]
+"Connect ChatGPT or Claude" = "ChatGPT か Claude を接続"
+"For longer tasks, now or later" = "長い作業のために。今でも後でも"
+"Call disconnected" = "通話が切断されました"
+"Connected again" = "再接続しました"
+"Please repeat anything I missed" = "聞き逃したことをもう一度言ってください"
+"Please repeat anything I missed when connected" = "つながったら、聞き逃したことをもう一度言ってください"
+"Microphone stopped. Please say that again." = "マイクが止まりました。もう一度言ってください。"
 "Connect" = "接続"
 "Click Type, then press Enter" = "「入力」をクリックして Enter を押してください"
 "Practice" = "練習"

@@ -1248,6 +1248,13 @@ over = ["(סיים|תסיים) את המבחן", "אין יותר שאלות", "
 
 # what the bar says in the first minutes
 [he.bar]
+"Connect ChatGPT or Claude" = "חיבור ChatGPT או Claude"
+"For longer tasks, now or later" = "למשימות ארוכות יותר, עכשיו או אחר כך"
+"Call disconnected" = "השיחה התנתקה"
+"Connected again" = "מחובר שוב"
+"Please repeat anything I missed" = "נא לחזור על מה שפספסתי"
+"Please repeat anything I missed when connected" = "אחרי החיבור, נא לחזור על מה שפספסתי"
+"Microphone stopped. Please say that again." = "המיקרופון נעצר. נא לומר את זה שוב."
 "Connect" = "חיבור"
 "Click Type, then press Enter" = "ללחוץ על הקלדה ואז על Enter"
 "Practice" = "תרגול"

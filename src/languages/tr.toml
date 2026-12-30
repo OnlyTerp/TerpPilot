@@ -1283,6 +1283,13 @@ over = ["(testi|sınavı) bitir", "başka soru yok", "yeter bu kadar soru"]
 
 # what the bar says in the first minutes
 [tr.bar]
+"Connect ChatGPT or Claude" = "ChatGPT veya Claude'u bağla"
+"For longer tasks, now or later" = "Daha uzun işler için, şimdi ya da sonra"
+"Call disconnected" = "Arama kesildi"
+"Connected again" = "Yeniden bağlandı"
+"Please repeat anything I missed" = "Kaçırdıklarımı lütfen tekrarla"
+"Please repeat anything I missed when connected" = "Bağlanınca kaçırdıklarımı lütfen tekrarla"
+"Microphone stopped. Please say that again." = "Mikrofon durdu. Lütfen tekrar söyle."
 "Connect" = "Bağlan"
 "Click Type, then press Enter" = "Yaz'a tıkla, sonra Enter'a bas"
 "Practice" = "Alıştırma"

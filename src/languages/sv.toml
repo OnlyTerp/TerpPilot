@@ -1080,6 +1080,13 @@ over = ["(avsluta|stoppa) (provet|testet|quizet)", "inga fler frågor"]
 
 # what the bar says in the first minutes
 [sv.bar]
+"Connect ChatGPT or Claude" = "Anslut ChatGPT eller Claude"
+"For longer tasks, now or later" = "För längre uppgifter, nu eller senare"
+"Call disconnected" = "Samtalet bröts"
+"Connected again" = "Ansluten igen"
+"Please repeat anything I missed" = "Upprepa det jag missade"
+"Please repeat anything I missed when connected" = "Upprepa det jag missade när vi är anslutna"
+"Microphone stopped. Please say that again." = "Mikrofonen stannade. Säg det igen."
 "Connect" = "Anslut"
 "Click Type, then press Enter" = "Klicka på Skriv och tryck på Enter"
 "Practice" = "Övning"
