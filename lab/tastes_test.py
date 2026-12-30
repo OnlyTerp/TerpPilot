@@ -134,6 +134,7 @@ class Desk(desktop.Desktop):
         self.apps, self.front, self.seen, self.up = {x: {} for x in apps}, 1, {}, [dict(window_id=n, app_name=a, title=t) for n, (a, t) in enumerate(windows, 10)]
     def windows(self): return self.up
     def titled(self, name): return None
+    def tucked(self, want): return None         # no window here is hidden in the tray
     def elsewhere(self, pick, here=None): return None
     def current(self): return PAGE
     def describe(self, window): return ""
