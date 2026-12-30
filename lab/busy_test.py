@@ -1,6 +1,6 @@
 """A model server that is busy, restarts, loads its model or is set up a little wrong: a pretend one on this PC says what the real ones say. Costs nothing, opens nothing.
 
-    python lab/busy_test.py [part ...]        parts: busy drop loading wrong room odd claude goes_on awake
+    python lab/busy_test.py [part ...]        parts: busy pictures tools drop loading wrong room odd claude goes_on awake
 """
 import email.utils, json, re, sys, threading, time
 from datetime import datetime, timedelta, timezone
@@ -99,6 +99,53 @@ def busy_(make=local, where=AT, much="that is too much right now"):
     threading.Timer(.4, b.kill).start(); r = ask(b, after(6)); check("ending it does too", r.s < .9 and r.n == 1 and b.gone(), r)
 
 
+def pictures():
+    import base64, cv2, numpy as np
+    im = np.random.default_rng(10).integers(0, 256, (240, 360, 3), dtype=np.uint8)
+    png = base64.b64encode(cv2.imencode(".png", im)[1]).decode()
+    def sent(body):
+        block = body["messages"][-1]["content"][0]
+        return block["source"]["data"] if "source" in block else block["image_url"]["url"].split(",")[1]
+    for make in (local, claude):
+        b = make()
+        for n in (413, 400):
+            no = dict(status=n, said="Request body too large")
+            S.plan[:] = [no]
+            start = len(S.got)
+            reply = b.ask("read the counter", picture=png)
+            seen = [sent(m) for m in S.got[start:]]
+            def jpeg(m):
+                first = m["messages"][-1]["content"][0]
+                return first["source"]["media_type"] == "image/jpeg" if "source" in first else first["image_url"]["url"].startswith("data:image/jpeg;base64,")
+            check(f"{make.__name__} {n}: one smaller retry without moving a single target",
+                  reply["text"] == "Hello." and len(seen) == 2 and len(seen[1]) < len(seen[0]) < len(png)
+                  and all(jpeg(m) for m in S.got[start:])
+                  and all(cv2.imdecode(np.frombuffer(base64.b64decode(x), np.uint8), 1).shape == im.shape for x in seen))
+            S.plan[:] = [no, no]
+            start = len(S.got)
+            try:
+                b.ask("read that again", picture=png)
+            except brain.Down as e:
+                check("two refusals: say why and stop", "picture" in str(e) and "large" in str(e) and len(S.got) == start + 2, e)
+            else:
+                check("two refusals cannot succeed", False)
+            finally:
+                S.plan.clear()
+        b.close()
+        b = make()     # no old turns the model could legitimately drop to make room
+        start = len(S.got)
+        S.plan[:] = [dict(status=413, said="request exceeds maximum context length")]
+        try:
+            b.ask("read toolbar", picture=png)
+        except brain.Down as e:
+            check("a context limit does not cause a picture retry", len(S.got) == start + 1, e)
+        else:
+            check("a context refusal is not an answer", False)
+        finally:
+            S.plan.clear()
+            b.close()
+
+
 def tools():
     """No tool was offered, and it calls one all the same."""
     part = lambda n, name=None, given="", end=None: dict(choices=[dict(index=0, delta=dict(tool_calls=[dict(index=n, function=dict(**(dict(name=name) if name else {}), arguments=given))]), finish_reason=end)])
@@ -174,14 +221,14 @@ def wrong():
     for status in (400, 404):
         b = local(); b.at_once(); r = ask(b, dict(status=status, said=none)); check(f"LM Studio without a model says so ({status}), and nothing else is tried", r.n == 1 and r.say == f"{AT} has no model loaded. Load qwen there, then ask me again." and "reasoning_effort" in b.more, r)
     r = ask(local(), dict(status=404, said="404 page not found")); check("an address without /v1 is not a missing model", "no model is asked at that address" in r.say and "has no model" not in r.say, r)
-    r = ask(local(), dict(status=404, said=dict(error=dict(message='model "qwen" not found, try pulling it first')))); check("a missing model still is", r.say == f"{AT} has no model called qwen. Check its name against the server's model list in Settings under Brain.", r)
+    r = ask(local(), dict(status=404, said=dict(error=dict(message='model "qwen" not found, try pulling it first')))); check("a missing model still is", r.say == f"{AT} has no model called qwen. Check its name against the server's model list in Settings under Planning.", r)
     for status, reason in ((400, dict(message="Model qwen is not currently loaded")), (503, dict(code="model_not_loaded"))):
         r = ask(local(), dict(status=status, said=dict(error=reason)))
         check("the server answers but this model needs loading", r.n == 1 and r.say == f"{AT} answers, but qwen is not loaded. Load it there, then ask me again.", r)
     r = ask(local(), dict(status=400, said=dict(error="Unexpected endpoint or method. (POST /chat/completions)")))
     check("the server is there but the route is wrong", r.n == 1 and "Check the address" in r.say and "another model" not in r.say, r)
     r = ask(local(), dict(status=500, said=dict(error=dict(message="model requires more system memory (21.4 GiB) than is available (9.8 GiB)")))); check("a model that is too large for the card", r.n == 1 and "not enough memory for qwen" in r.say, r)
-    r = ask(local(), dict(status=400), dict(status=400)); check("a rejected request alone does not prove the model is missing", r.n == 1 and r.say == f"{AT} does not take what I send it. Check the server address and chat model in Settings under Brain.", r)
+    r = ask(local(), dict(status=400), dict(status=400)); check("a rejected request alone does not prove the model is missing", r.n == 1 and r.say == f"{AT} does not take what I send it. Check the server address and chat model in Settings under Planning.", r)
 
 
 def room():
@@ -260,7 +307,7 @@ def awake():
     busy.OTHER.clear(); S.pings.clear(); ask(local(key="TERP_PRACTICE")); check("a service with a key never", not busy.USED); busy.AHEAD = was
 
 
-PARTS = dict(busy=lambda: (busy_(), quota()), tools=tools, drop=drop, loading=loading, wrong=wrong, room=room, odd=odd, claude=claude_, goes_on=goes_on, awake=awake)
+PARTS = dict(busy=lambda: (busy_(), quota()), pictures=pictures, tools=tools, drop=drop, loading=loading, wrong=wrong, room=room, odd=odd, claude=claude_, goes_on=goes_on, awake=awake)
 for name in sys.argv[1:] or PARTS:
     print("==", name)
     try: PARTS[name]()

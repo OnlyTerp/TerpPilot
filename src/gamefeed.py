@@ -228,6 +228,7 @@ def answer(game, s, asks):
 
 class Gamefeed:
     DO, PROMPT = {"gamefeed"}, ""               # nothing for the planner to learn: in such a game it is given the numbers, see around()
+    PROOF = "it is written down"
     LEAGUE = "https://127.0.0.1:2999/liveclientdata/allgamedata"
 
     def __init__(self, host, steam=None):

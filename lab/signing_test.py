@@ -3,6 +3,7 @@ Also who can get at the secrets. It reads the files and works out which jobs run
 
     python lab/signing_test.py
 """
+import testpc          # also when run as a file
 import copy
 import re
 import sys

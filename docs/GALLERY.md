@@ -7,7 +7,7 @@ They are all off until you switch them on. [ADDONS.md](ADDONS.md) shows how, how
 
 ## Come with TerpPilot
 
-Switch them on in TerpPilot's settings, under **Add-ons**.
+In TerpPilot's settings, press **Change** beside **Add-ons**, and switch on what you want.
 
 ### air
 
@@ -19,11 +19,11 @@ Air quality, UV index and pollen, now, today or tomorrow. A forecast by CAMS, th
 
 ### blender
 
-Edits a game prop in the open Blender window. Install kit/blender\_pilot.py in Blender too. New FBX, GLB and preview files go in TerpPilot Exports in your home folder. Nothing is uploaded. Blender groups consecutive voice edits for undo.
+Edits props and builds game assets in Blender from a library of low-poly models. The first request makes the file to install in Blender. Asks before your AI looks at something the library does not have. FBX, GLB, OBJ and PNG files go in TerpPilot Exports in your home folder.
 
 - **Say:** *Blender, move this up two meters.* *Blender, what's wrong with this mesh?*
-- **It may:** read your open windows and work in them; know what you and TerpPilot said; read, change and delete files; keep what it finds out of TerpPilot's own logs
-- **By:** TerpPilot, version 0\.1
+- **It may:** read your open windows and work in them; know what you and TerpPilot said; ask your AI models, which counts towards your plan; read, change and delete files; keep what it finds out of TerpPilot's own logs
+- **By:** TerpPilot, version 0\.3
 
 ### bookmark
 

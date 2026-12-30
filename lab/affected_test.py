@@ -1,4 +1,5 @@
 """A narrow run must keep indirect users, all parts of a test, and checks outside the import graph."""
+import testpc          # also when run as a file
 import unittest
 
 import affected

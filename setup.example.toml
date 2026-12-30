@@ -1,5 +1,6 @@
-# What TerpPilot runs on. Copy this file to data/setup.toml, take the # away where you want something else, and start TerpPilot again.
-# As it stands here, nothing changes: Claude on your own Claude plan, and the live voice on your own ChatGPT plan.
+# What TerpPilot runs on. Is there a data/setup.toml already? Setup writes one with your choices. Then change that one, and take from here only the lines you need.
+# If there is none, copy this file to data/setup.toml and take the # away where you want something else. Start TerpPilot again afterwards.
+# Without any choice of yours it is Claude on your own Claude plan, and the live voice on your own ChatGPT plan.
 #
 # A key never goes in this file. Put it in an environment variable, and write only the variable's name here.
 
@@ -81,8 +82,8 @@
 # use = "local"                 # Windows' own voice, and this PC's ears. No sound leaves the PC
 # use = "none"                  # typing only
 # name = "Zira"                 # which voice, for "local". Without it, the most natural one that Windows has
-# speed = 120                   # how fast it talks, in percent. "Speak slower" changes it too. The live voice is only asked to
-# loud = 130                    # how loud, in percent. "Speak louder" and "speak quieter" change it: 50 to 300
+# speed = 120                   # how fast it talks, in percent: 50 to 300. "Speak slower" changes it too. The live voice is only asked to
+# loud = 130                    # how loud, in percent: 20 to 250. "Speak louder" and "speak quieter" change it
 # A more natural voice for "local", from this PC all the same. It talks as soon as its package is installed and its files lie in data/voices:
 #   Kokoro: .venv\Scripts\python src\configure.py --speaker kokoro     (or by hand: .venv\Scripts\python -m pip install kokoro-onnx, then kokoro-v1.0.onnx and voices-v1.0.bin from github.com/thewh1teagle/kokoro-onnx)
 #   Piper:  .venv\Scripts\python src\configure.py --speaker piper      (or by hand: .venv\Scripts\python -m pip install piper-tts, then NAME.onnx and NAME.onnx.json from huggingface.co/rhasspy/piper-voices)

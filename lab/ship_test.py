@@ -233,7 +233,61 @@ def ask(setup, out, only=""):
         rig.mind.real.close(); rig.close()
 
 
+def release_edges():
+    """Real project, ZIP, tags and gh stand-in. Every earlier release must survive."""
+    import zipfile
+    rig = Rig(on=("git", "hub"))
+    try:
+        root, w = rig.world.here, page("code", rig.world)
+        dist = root / "dist"
+        dist.mkdir()
+        (dist / "index.html").write_text("fine")
+        (dist / ".env").write_text("excluded")
+        (dist / "client.key").write_text("excluded")
+        (dist / "game.test.js").write_text("excluded")
+        (dist / "log.txt").write_text(r"C:\Users\Dev\file")
+        (dist / "config.json").write_text('{"api_key":"mock-only-123456"}')
+        (dist / "save.dat").write_text("keep")
+        pack = dict(act="pack", folder="dist", name="rocket.zip")
+        ship = rig.on["git"].serve
+        ship(pack, w)
+        assert not (root / "rocket.zip").exists() and len(rig.asked) == 1 and all(n in rig.asked[0] for n in (".env", "client.key", "game.test.js", "log.txt", "config.json", "save.dat"))
+        rig.yes = True
+        ship(pack, w)
+        with zipfile.ZipFile(root / "rocket.zip") as archive:
+            assert archive.namelist() == ["index.html"] and archive.read("index.html") == b"fine"
+        assert (dist / "save.dat").read_text() == "keep"
+        (dist / "index.html").write_text("different")
+        try:
+            ship(pack, w)
+        except RuntimeError as error:
+            assert "already exists" in str(error)
+        else:
+            raise AssertionError("replaced an old release")
+        with zipfile.ZipFile(root / "rocket.zip") as archive:
+            assert archive.read("index.html") == b"fine"
+        (root / "VERSION").write_bytes(b"1.3.0\r\n")
+        ship(dict(act="version", file="VERSION", version="1.4.0"), w)
+        notes = (root / "RELEASE-1.4.0.md").read_text("utf-8")
+        assert (root / "VERSION").read_bytes() == b"1.4.0\r\n" and all(word in notes for word in ("dark mode", "Give login a session")) and "First version" not in notes
+        rig.asked.clear()
+        step = dict(act="notes", version="1.4.0", tag=True)
+        rig.yes = False
+        rig.on["hub"].serve(step, w)
+        assert not rig.world.did and len(rig.asked) == 1 and "refs/tags/v1.4.0" in rig.asked[0]
+        rig.yes = True
+        rig.on["hub"].serve(step, w)
+        bare = rig.world.bare
+        assert len(rig.asked) == 2 and git(bare, "rev-parse", "refs/tags/v1.4.0") == git(bare, "rev-parse", "main")
+        assert rig.world.repos[R]["releases"][0]["isDraft"] and rig.world.repos[R]["releases"][1]["tagName"] == "v1.3.0"
+        print("PASS checked ZIP, no overwrite, version range, one reviewed remote tag and draft")
+    finally:
+        rig.close()
+
+
 def main():
+    if len(sys.argv) < 2 or sys.argv[1] == "release-edges":
+        release_edges()
     count = {}
     for talk in lines(sys.argv[1] if len(sys.argv) > 1 else ""):
         rig = Rig()

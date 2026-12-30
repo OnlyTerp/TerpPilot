@@ -4,14 +4,14 @@ TerpPilot can plan with Claude, ChatGPT, a key, or a model on your own PC. They 
 
 **Which one to use:**
 
-- **A Claude plan:** Claude Sonnet 5.6, which is what you get if you change nothing. It got 47 of the 48 harder jobs in each of its last two runs, and changed nothing wrong in them. Opus did not do better in the small test, and has not been run on the 48.
+- **A Claude plan:** Claude Sonnet 5.6, which is what you get if you change nothing. It got 47 of the 48 harder jobs in each of its last two runs, and changed nothing wrong in them. Opus did not do better in the small test, and has not been run on the 48 with TerpPilot for Windows. [The Linux preview](../linux/README.md#how-well-it-works) has a table of its own, with both.
 - **A ChatGPT plan:** GPT-6.2 Sol, which is what you get there. It got all of the small test, but that was 11 jobs, once each. It took about twice as long as Sonnet, and has not been run on the 48.
 - **A graphics card with 24 GB or more:** Qwen 3.8 27B with thinking off got 46 of 48 in its last run, on a card with 24 GB. Muse-Glimmer 1.5 30B (46 or 47), Inkling 2 Mini 26B (44 to 47) and Qwen4 35B A3B (43 to 46, and the quickest) ran on an RTX 5090, which has 32 GB. These gaps can be luck. Each of them changed something wrong at times: Inkling least often, Qwen4 most often.
 - **12 to 16 GB:** Gemma 4 12B with thinking on. It got 10 of 11 in the small test, and takes 16 seconds for a task. With thinking off it is not safe to use: 13 of 22.
 - **Under 12 GB:** no model to recommend yet. The best of [the small ones](#small-models-under-7b-25-december-2026) got 33 of 48, and changed something wrong in 6 of the others.
 - **No graphics card, but a mini PC with 128 GB of shared memory:** Mistral 5 Nano 95B got 45 of 48 in its one run. It is slow: about 8 seconds for a job.
 
-**How far to trust this.** The practice windows were made by the people who make TerpPilot, and TerpPilot was repaired with the same 48 jobs, so its scores there are too high for work it has never seen. On [12 jobs that nobody tuned for](#12-jobs-that-nobody-tuned-for) Sonnet got 10, twice. Claude and Qwen 3.8 were tried from one PC, the models of 25 December from another, and those only once or twice at each setting. Expect lower numbers in your own apps.
+**How far to trust this.** The practice windows were made by the people who make TerpPilot, and TerpPilot was repaired with the same 48 jobs, so its scores there are too high for work it has never seen. On [12 jobs that nobody tuned for](#12-jobs-that-nobody-tuned-for) Sonnet got 10, twice. Claude and Qwen 3.8 were tried from one PC, the models of 25 December from another and DeepSeek from a third, and those two only once or twice at each setting. Expect lower numbers in your own apps.
 
 **On this page:** [the small order program](#the-small-order-program) · [48 jobs in practice windows](#48-jobs-in-practice-windows) · [more runs at home](#more-runs-at-home-25-december-2026) · [small models under 7B](#small-models-under-7b-25-december-2026) · [pointing at one control](#pointing-and-picking-one-control-124-targets) · [12 jobs that nobody tuned for](#12-jobs-that-nobody-tuned-for) · [every one that went wrong](#every-one-of-the-48-that-went-wrong-in-runs-1-to-4) · [the same jobs, said aloud](#the-same-48-jobs-said-aloud) · [run it yourself](#run-it-yourself)
 

@@ -690,6 +690,7 @@ LONG = re.compile(r"how long is (?:that|the|my)(?: (?:last|latest|new|newest))? 
 
 class Media:
     DO, PAGE = {"media"}, ("work",)
+    PROOF = "nothing is being made any more"      # a silent end: only stop has one
     SHORT = '''media: {"do":"media","act":"edit","first":10} off the start of his newest recording; "last":5 off the end, "vertical":true, "subtitles":true, "silence":true (taken out), "as":"gif" or "mp3". All he asks for in ONE step, no find before it. Say only that you are on it.
 More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip, rename many, copy, stop.'''
     WHEN = re.compile(r"(?i)\b(?:clips?|for (?:shorts|tiktok|reels)|highlights|best (?:parts?|moments?|bits?)|thumbnail|zip|megabytes?|\d+ ?mb|subtitles?|gif|(?:stop|cancel)\b.*\b(?:video|clip|gif)|the first and (?:the )?\w+ one|(?:cut|chop|take|trim|keep|turn|remove)\b.*\b(?:part|bit|between|last|original|\d+:\d\d)|(?:recording|video)\b.*\b(?:smaller|together|joined)|put\b.*\btogether|join|so i can post|how long is (?:it|that|the (?:video|recording|clip))|rename (?:all|these|them|every\w*)|copy it)\b")          # his words that need all of PROMPT at once

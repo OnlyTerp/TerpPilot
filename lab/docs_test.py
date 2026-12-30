@@ -257,14 +257,14 @@ spoken = re.search(r"some = (\d+) if full else \d+", app)
 if not spoken or f"at most the first {spoken[1]} items" not in PAGES["docs/SAFETY.md"]:
     bad.append(("docs/SAFETY.md", "should say how much of a list is read out before a yes, even with Say every step out loud on"))
 
-KEYS = [re.search(rf'\b{x}=hotkey\(.*?"([A-Z])", "([A-Z])"', app) for x in ("name", "write")] + [re.search(r'\bhold="Ctrl\+Alt\+([A-Z])"', app), re.search(r'"Ctrl\+Alt\+[A-Z]", "Ctrl\+Alt\+([A-Z])"\)', dictate)]
+KEYS = [re.search(rf'\b{x}=hotkey\(.*?"([A-Z])", "([A-Z])"', app) for x in ("name", "write", "agents")] + [re.search(r'\bhold="Ctrl\+Alt\+([A-Z])"', app), re.search(r'"Ctrl\+Alt\+[A-Z]", "Ctrl\+Alt\+([A-Z])"\)', dictate)]
 if not all(KEYS):
     bad.append(("this check no longer finds the keys in src/app.py and src/dictate.py",))
 else:
-    call, call2, write, write2, hold, hold2 = (key for k in KEYS for key in k.groups())
-    bad += [("docs/COMMANDS.md", "should say", repr(s), "as the code has it") for s in (f"| **Ctrl+Alt+{call}** | Starts a call", f"| **Ctrl+Alt+{write}** | Type instead", f"| Hold **Ctrl+Alt+{hold}** | Speak",
-            f"Ctrl+Alt+{call2} for a call", f"Ctrl+Alt+{write2} to type", f"Ctrl+Alt+{hold2} to dictate") if s not in PAGES["docs/COMMANDS.md"]]
-    bad += [(n, "names the key", f"Ctrl+Alt+{k}", "which TerpPilot does not use") for n, t in GUIDES.items() for k in sorted(set(re.findall(r"Ctrl ?\+ ?Alt ?\+ ?([A-Z])\b", t)) - {call, call2, write, write2, hold, hold2})]
+    call, call2, write, write2, board, board2, hold, hold2 = (key for k in KEYS for key in k.groups())
+    bad += [("docs/COMMANDS.md", "should say", repr(s), "as the code has it") for s in (f"| **Ctrl+Alt+{call}** | Starts a call", f"| **Ctrl+Alt+{write}** | Type instead", f"| Hold **Ctrl+Alt+{hold}** | Speak", f"| **Ctrl+Alt+{board}** | Shows the board",
+            f"Ctrl+Alt+{call2} for a call", f"Ctrl+Alt+{write2} to type", f"Ctrl+Alt+{hold2} to dictate", f"Ctrl+Alt+{board2} for the board") if s not in PAGES["docs/COMMANDS.md"]]
+    bad += [(n, "names the key", f"Ctrl+Alt+{k}", "which TerpPilot does not use") for n, t in GUIDES.items() for k in sorted(set(re.findall(r"Ctrl ?\+ ?Alt ?\+ ?([A-Z])\b", t)) - {call, call2, write, write2, board, board2, hold, hold2})]
 
 # ---- the replay in docs/demo is made from the records ----
 def drifted(page):

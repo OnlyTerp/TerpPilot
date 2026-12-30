@@ -634,6 +634,7 @@ class Played(guide.Lesson):
 # ---- the add-on ------------------------------------------------------------------------
 class Lessons:
     DO = {"lesson"}
+    PROOF = "it has told him itself what came of it"
     PROMPT = '''{"do":"lesson","act":"make","name":"pay the invoice"}  what he showed, as a file for others. "play" opens one'''
 
     def __init__(self, host):

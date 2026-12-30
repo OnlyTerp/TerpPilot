@@ -76,10 +76,43 @@ def bird():
     check("he said which one: he is not", who("tell Anna Berger I'll be late", "Anna Berger") is None and who("the one at Bergmann", "Anna Bergmann") is None and who("tell her I'll be late", "Anna Berger") is None)
     check("somebody unknown gets nothing", str(one("Peter Stone")).startswith("NO: there is no Peter Stone"), one("Peter Stone"))
     check("how he sounds comes from his own mails", [m.text for m in b.own(OTHER[1])] == ["Monday is fine. Robin"], b.own())
+    web = Fake(of=mailweb.Mailweb.of, terppilot=Fake(goal="find the mail from Anna"), host=Fake())
+    bird = mailapp.Bird(web)
+    bird.files_ = b
+    live = mailstore.Mail("", *ANNA, "", "Printer docket", NOW, True, False, "", [], "Ticket 197", False, "")
+    bird.on_screen = lambda: [live]
+    row = Fake(CurrentAutomationId="threadTree-row0", CurrentName="Anna Smith <anna.smith@example.org>, 4:21 PM, Cargo slip, Unread", CurrentIsOffscreen=False, CurrentIsEnabled=True)
+    bird.main, bird.part = lambda: (dict(window_id=1), row), lambda e, name: row
+    bird.parts = lambda tree, key, role: [row] if role == 50007 else []
+    web.host.desktop = Fake(shy=lambda hwnd: False)
+    result = says(bird.find, {"from": "Anna Smith", "words": "cargo slip"})
+    check("a visible Thunderbird card not yet in the store", "Cargo slip" in result and "Anna Smith" in result, result)
+    result = says(bird.find, {"from": "Anna"})
+    check("even when the store has another Anna, mention the visible one", "Anna Smith" in result and "Anna Berger" in result and "?" in result, result)
+    bird.displayed_rows = lambda *a: []
+    opened = []
+    bird.show = opened.append
+    quick = mailweb.Mailweb(web.host)
+    quick.app.bird.files_ = b
+    step = quick.quick("find the email from anna yesterday", Fake(app="thunderbird.exe"))
+    check("yesterday is a date, not a surname", step and step.get("from") == "anna" and step.get("when") == "yesterday", step)
+    result = says(bird.find, {"from": "Anna Berger", "words": "docket", "sure": True})
+    check("an open mail not yet in the index, without opening an empty mid", "Printer docket" in result and not opened, result)
+    result = says(bird.find, {"from": "Anna", "sure": True, "newest": True})
+    check("even with Anna's mail on screen ask which Anna", "Anna Berger" in result and "Anna Bergmann" in result and not opened, result)
+    result = says(bird.find, {"from": "Anna Bergmann", "words": "docket", "sure": True})
+    check("a visible namesake never matches a different person", result.startswith("NO:") and not opened, result)
     db.close()
     box = home / "Mail" / "Local Folders"; box.mkdir(parents=True); one = f"From: {LENA[0]} <{LENA[1]}>\nSubject: Invoice 2026-118\nMessage-ID: <m3@x.example>\n\nAttached.\n"
     (box / "Archives").write_bytes(f"From - x\nFrom: Shop <no-reply@shop.example>\nSubject: FW\nMessage-ID: <other@x.example>\nContent-Type: message/rfc822\n\n{one}\n".encode()); (box / "Inbox").write_bytes(f"From - x\n{one}\n".encode())
     app = Fake(store=b); got = mailapp.Bird.raw(app, next(m for m in b.mails() if m.subject == "Invoice 2026-118")); check("the files come from the mail itself, not from one that has it inside", got is not None and got["subject"] == "Invoice 2026-118", got and got["subject"])
+    bird.on_screen = lambda: []
+    (box / "Inbox").write_bytes((f"From - x\nFrom: {ANNA[0]} <{ANNA[1]}>\nSubject: Northbound\nDate: Mon, 09 Mar 2026 12:00:00 +0000\n\nBlue ticket 198.\n"
+                                 f"From - x\nX-Mozilla-Status: 0008\nFrom: {OTHER[0]} <{OTHER[1]}>\nSubject: Northbound\n\nErased.\n").encode())
+    result = says(bird.find, {"from": "Anna", "words": "Northbound"})
+    check("unindexed local mail is read, not opened; deleted mail stays out", "Blue ticket 198" in result and "Erased" not in result and not opened, result)
+    result = says(bird.find, {"from": "Anna", "words": "Northbound", "when": "2026-02-01"})
+    check("mail in another month isn't returned", result.startswith("NO:") and not opened, result)
     keys = []; app.web = Fake(says=lambda t: t); app.key = lambda x, k: keys.append(k)
     one = Fake(id="1", mail="a@x.example", read=False, subject="A"); app.at = lambda step: (None, None, one); app.focus = lambda tab: None; app.mails = lambda mail: [one]; app.until = lambda test, wait: test()
     got = says(mailapp.Bird.unread, app, {}); check("an unread mail is not made a read one by asking for unread", not keys and "already" in got, (keys, got))

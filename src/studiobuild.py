@@ -283,10 +283,12 @@ def stop_test(owner, window, conn):
     owner.testing = None
 
 
-def play(owner, window, conn, build):
+def play(owner, window, conn, build, *, playing=None, jumps=None):
     plan, identity = build.plan, build.identity
     def check():
         owner.front(window, conn.title)
+        if playing:
+            playing()
 
     def sample(index, camera=False):
         q = dict(id=identity, count=plan.count, step=index, camera=camera)
@@ -324,8 +326,14 @@ def play(owner, window, conn, build):
             if not state.startswith('ready:') or index == plan.count:
                 return f'I could not verify landing {index} in Play.' if index else 'I could not verify the start in Play.'
             actions = keys(state.removeprefix('ready:'))
+            check()
             if sample(index, True) != 'aligned':
                 raise pc.Trouble('I could not line up the view for Play.')
+            if jumps is not None:
+                if index == len(jumps):
+                    jumps.append(actions)
+                else:
+                    actions = jumps[index]
             check()
             conn.call('user_keyboard_input', datamodel_type='Client', actions=actions)
     finally:
@@ -412,7 +420,7 @@ def run(owner, window, conn, data):
         owner.reverse(conn, window, mark)
         owner.built = old
 
-    undo.note(host, 'other', f'the {plan.kind} change in {conn.title}', back, do='roblox')
+    undo.note(host, 'other', f'the {plan.kind} change in {conn.title}', back, do='roblox', group='scene', place=conn.title, independent=True)
     said = f'Changed the {plan.kind}.' if old else f'Built the {plan.kind}.'
     if playing or (plan.play and not old):
         try:

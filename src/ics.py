@@ -15,7 +15,7 @@ from collections import namedtuple
 from datetime import date, datetime, timedelta
 from itertools import count, islice
 
-Entry = namedtuple("Entry", "start end name where whole free sure")       # start, end: seconds since 1970. whole: all day. free: the time still counts as free. sure: False if its zone or its rule could not be read
+Entry = namedtuple("Entry", "start end name where whole free sure note", defaults=("",))       # start, end: seconds since 1970. whole: all day. free: the time still counts as free. sure: False if its zone or its rule could not be read
 EPOCH, DAY = datetime(1970, 1, 1), 86400
 DAYS = "MO TU WE TH FR SA SU".split()
 LONG = 3660                 # days one entry can last
@@ -23,7 +23,7 @@ MANY, MOST = 50000, 3000    # steps of one rule at most, and times it gives. Str
 CROWDED = 96                # times that a rule gives for one day at most: every quarter of an hour
 TURNS = 10000               # steps of all rules of one zone together. Outlook's begin in 1601 and need about 450 each
 WANTED = {b"BEGIN", b"END", b"UID", b"DTSTART", b"DTEND", b"DURATION", b"RRULE", b"RDATE", b"EXDATE", b"RECURRENCE-ID", b"SUMMARY", b"LOCATION", b"STATUS", b"TRANSP", b"SEQUENCE", b"LAST-MODIFIED",
-          b"DTSTAMP", b"ATTENDEE", b"X-WR-CALNAME", b"X-MICROSOFT-CDO-BUSYSTATUS", b"TZID", b"TZOFFSETFROM", b"TZOFFSETTO"}
+          b"DTSTAMP", b"ATTENDEE", b"DESCRIPTION", b"X-WR-CALNAME", b"X-MICROSOFT-CDO-BUSYSTATUS", b"TZID", b"TZOFFSETFROM", b"TZOFFSETTO"}
 LINE = re.compile(r'([\w-]+)((?:;[^=:;"]+=(?:"[^"]*"|[^":;])*)*):(.*)', re.S)
 secs = lambda wall: (wall - EPOCH).days * DAY + (wall - EPOCH).seconds
 one = lambda found: found[0] if found else ("", {})
@@ -389,6 +389,7 @@ class Calendar:
             raise ValueError("ten years")
         free = one(p.get("TRANSP"))[0].strip().upper() == "TRANSPARENT" or one(p.get("X-MICROSOFT-CDO-BUSYSTATUS"))[0].strip().upper() == "FREE"
         x = dict(wall=wall, place=place, of=place, shift=timedelta(0), first=datetime.min, last=datetime.max, days=days, more=more, name=told(one(p.get("SUMMARY"))[0]), where=told(one(p.get("LOCATION"))[0]), whole=whole, free=free, sure=sure, skip=set(), extra=[], rule=None)
+        x["note"] = told(one(p.get("DESCRIPTION"))[0][:8192])
         if moved is None or not (p.get("RRULE") or p.get("RDATE")):
             self.single.append(self.entry(x, wall))
             return x
@@ -426,7 +427,7 @@ class Calendar:
             x["last"] = wall
             x = {**x, "first": wall, "last": datetime.max}
             if y:
-                x.update({k: y[k] for k in ("place", "days", "more", "name", "where", "whole", "free", "sure")}, shift=y["wall"] - wall, extra=[(w, {}) for w, _ in x["extra"]])         # how long they are is new as well, also for a day that had a length of its own
+                x.update({k: y[k] for k in ("place", "days", "more", "name", "where", "note", "whole", "free", "sure")}, shift=y["wall"] - wall, extra=[(w, {}) for w, _ in x["extra"]])         # how long they are is new as well, also for a day that had a length of its own
                 self.series.append(x)
 
     @staticmethod
@@ -435,7 +436,7 @@ class Calendar:
         start = x["place"].stamp(wall)
         end = (x["place"].stamp(wall + timedelta(x["days"])) if x["days"] else start) + x["more"]
         midnight = x["whole"] or end > start and wall.time() == datetime.min.time() and not (end + x["place"].offset(end)) % DAY       # midnight to midnight can be 23 or 25 hours
-        return Entry(start, end, x["name"], x["where"], midnight, x["free"], x["sure"])
+        return Entry(start, end, x["name"], x["where"], midnight, x["free"], x["sure"], x["note"])
 
     def times(self, x, since, until, n):
         """When one series is on between these two moments."""

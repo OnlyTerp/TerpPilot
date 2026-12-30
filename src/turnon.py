@@ -13,12 +13,14 @@ import tomllib
 from pathlib import Path
 
 import choices
+import door
 import extras
 import gaming
 import native
 import parts
 import pc
 import privacy
+import reflex
 import tongue
 import veil
 from fresh import owner
@@ -38,6 +40,7 @@ PROGRAM = {'robloxstudiobeta.exe': 'roblox', 'robloxstudio.exe': 'roblox', 'blen
               ('idea', 'pycharm', 'webstorm', 'phpstorm', 'clion', 'goland', 'rustrover',
                'datagrip', 'rubymine', 'dataspell', 'studio')}}
 FIRST = {'editor', 'blender', 'roblox', 'engine'}
+TWINS = dict(home='house', house='home', phone='phonenote', phonenote='phone')         # two for one job: whoever has one on is not asked for the other
 GROUPS = ('blender', 'editor', 'roblox', 'engine', 'office', 'chores', 'hub', 'git')
 
 
@@ -163,7 +166,9 @@ RULES = {
     'house': r'(?:turn|switch) (?:off|on) (?:the )?(?:kitchen|bedroom|office|living room) lights?|are any lights on',
 }
 HERE = {
-    'blender': r"(?:blender,? |in blender,? )?(?:bevel (?:this(?: edge)?|these edges|the selected edges?)(?: by [\d.]+ ?(?:mm|cm|m))?(?: with \d+ segments)?|(?:check|unwrap) this(?: mesh)?|what(?:'s| is) wrong with this mesh|export this as (?:glb|fbx)(?: for (?:godot|unity|roblox))?|make (?:this|it) low[ -]poly|extrude (?:this|the top) face .+|move this (?:up|down) \w+ meters|apply scale)",
+    'blender': (r"(?:blender,? |in blender,? )?(?:bevel (?:this(?: edge)?|these edges|the selected edges?)(?: by [\d.]+ ?(?:mm|cm|m))?(?: with \d+ segments)?|(?:check|unwrap) this(?: mesh)?|what(?:'s| is) wrong with this mesh|export this as (?:glb|fbx)(?: for (?:godot|unity|roblox))?|make (?:this|it) low[ -]poly|extrude (?:this|the top) face .+|move this (?:up|down) \w+ meters|apply scale"
+                r"|(?:add|create) (?:a |an )?(?:cube|plane|cone|cylinder|uv sphere|ico sphere|torus)(?: at the 3d cursor)?"
+                r"|(?:(?:switch to|show|go to) (?:the )?)?(?:front|back|top|bottom|left|right) view|render a preview)"),
     'editor': (r'(?:in vs code,? )?(?:(?:go|jump|take me) to (?:line [\w -]+|(?:the )?(?:definition|implementation)|where this function is defined)'
                r'|(?:toggle|set|add|remove|clear) (?:a |the )?break ?point(?: (?:here|on this line))?|(?:un)?comment (?:this|the selected) line'
                r'|rename this (?:symbol|variable) to [\w ]+|(?:find|show)(?: me)?(?: all)? (?:references|usages)|where is this used'
@@ -210,15 +215,27 @@ def match(text, window):
     return next((name for name, rule in RULES.items() if rule.fullmatch(said)), '')
 
 
+def running(s, name):
+    active = s.host.addons.get(name)
+    return bool(active) and (not isinstance(active, extras.Extra) or active.still())
+
+
+def answered(s, text, window):
+    """Is something that is on certain about these words already? The sums of TerpPilot itself know ounces and grams without `convert`, and `repo` the branch without `git`."""
+    said = reflex.smooth(text)
+    plainly = reflex.plain(said)
+    return any(step for _, step in door.each(s.host, 'quick', own=lambda a: (said if getattr(a, 'WHOLE', False) else plainly, window), enough=bool, wait=.5,
+                                             also=lambda name, a: name == 'sums' or isinstance(a, extras.Extra)))
+
+
 def candidate(s, text, window):
     """Leave ordinary turns, including active built-ins, on the original fast path."""
     name = match(text, window)
     if not name:
         return ''
-    active = s.host.addons.get(name)
-    if active and command(text) == text and (not isinstance(active, extras.Extra) or active.still()):
+    if running(s, name) and command(text) == text or running(s, TWINS.get(name)):
         return ''
-    return name
+    return '' if not running(s, name) and answered(s, text, window) else name
 
 
 class Question(str):

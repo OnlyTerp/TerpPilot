@@ -42,6 +42,7 @@ import sentproof
 import undo
 import when
 import words
+from outcome import Outcome
 from pilot import Stop, Unsure
 from pc import Trouble
 
@@ -403,6 +404,15 @@ ADDRESS = re.compile(r"([^<>()@:;,]{2,60}?) ?[(<]([^\s<>()@]+@[^\s<>()@]+\.[^\s<
 ENTERS = re.compile(r"(?i)\b(?:put|add|schedule|book|create|plan|set up|make|enter|block|note|pencil|invite|trag\w*|plane?)\b")
 MOVES = re.compile(r"(?i)\b(?:move|reschedule|shift|push|postpone|bring forward|verschieb\w*|verleg\w*)\b")
 UNSENT = re.compile(r"(?i)\b(?:don['\u2019 ]?t|do not|never|not) send (?:it|this|that|them|anything|(?:the |my )?(?:e-?mail|mail|draft|reply|answer|message))\b")
+AFTER_ALL = re.compile(r"(?i)(?<!['\u2019]t )(?<!dont )(?<!\bnot )(?<!\bnever )(?<!\bto )(?<!\bi )(?<!['\u2019]ll )(?<!\bwill )(?<!\bwe )(?<!\byou )\bsend (?:it|this|that|them|him|her|the|my)\b")
+
+
+def unsent(goal):
+    """He said not to send it, and has not said otherwise after that: "only a draft, don't send it. Actually, reply yes and send it". What goes out is asked with its text in any case."""
+    said = list(UNSENT.finditer(goal))
+    return bool(said) and not AFTER_ALL.search(goal, said[-1].end())
+
+
 # Orders that change something in his calendar or his mail. Opening the mail that they are about is not doing them.
 _PLEASE = r"(?:(?:please|can you|could you|would you|will you|ok|okay|and|then|now|just|also|hey|so|yes|go ahead and|i want you to|i need you to) )*"
 PUTS = re.compile(rf"{_PLEASE}(?:put|add|schedule|enter|pencil(?: in)?|block|book|create|make|set up|plan|note|save|stick|write) (?P<what>.+)")
@@ -511,6 +521,7 @@ def rsvp(row, window):
 
 class Mailweb:
     DO = {"mail", "event"}
+    PROOF = "the mail or the calendar was read again"
     PROMPT = ""                             # shown only with a mail page in front, or when he speaks of his calendar
     STEPS = ('\nThis is his {name}. Its own steps, quicker and safer than pressing:\n'
              '{{"do":"mail","act":"find","from":"Katrin","words":"deposit"}} searches all his mail and opens the one that fits. One or both of them, few words that stand in the mail; "newest":true for the last one\n'
@@ -526,6 +537,11 @@ class Mailweb:
     EVENT = ('\nAn entry in his calendar: {"do":"event","title":"Dentist","when":"Thursday at 3 pm","minutes":45,"where":"Lindenweg 4"}. when: his words or those of the mail, "2027-01-05 10:30", or a day alone. '
              'minutes and where only if known. If it stands in a mail, open that mail first: how long and where is further down in it. It opens the calendar, asks him with the exact time, saves and reads back by itself: after it only {"do":"done"}. "in":"file" makes a calendar file instead.')
     ABOUT = re.compile(r"(?i)\b(?:calendar|kalender|calendario|calendrier|agenda|appointments?|termin|ics)\b")
+
+    @property
+    def BRIEF(self):
+        import dayplan
+        return dayplan.BRIEF
 
     def __init__(self, host):
         self.host, self.outcome, self.start = host, "", os.startfile
@@ -544,12 +560,13 @@ class Mailweb:
         return self.STEPS.format(name="Gmail" if google else "Outlook on the web", rules=home + ("#settings/filters" if google else "options/mail/rules"))
 
     def fits(self, goal):
+        import dayplan                          # on such a page its own description has the step to move an entry
         goal = goal or ""
         window = getattr(self.terppilot, "window", None)
         here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(getattr(window, "url", "") or "") or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
         mine = hasattr(window, "tap") and base(getattr(window, "url", "") or "") or self.app.of(window) or self.app.running()
         here = here or mine and (ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # "put lunch with Maya on Friday", with his mail before him and no word of a calendar
-        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + self.app.hints(goal) + self.more.hint(goal) + mailfiles.hint(goal)
+        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) and not (hasattr(window, "tap") and dayplan.calendar(getattr(window, "url", "") or "")) else "") + self.app.hints(goal) + self.more.hint(goal) + mailfiles.hint(goal)
 
     def quick(self, text, window):
         if sentproof.QUESTION.fullmatch(text):
@@ -563,6 +580,11 @@ class Mailweb:
                 return dict(do="event", act="day", more=True)
         if step := self.more.quick(text, window):
             return step
+        if not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
+            request = text.removesuffix(" in thunderbird")
+            day = re.search(r" (?:on )?(today|yesterday|\d{4}-\d\d-\d\d)$", request)
+            if w := wanted(request[:day.start()] if day else request):
+                return dict(w, do="mail", act="find", more=True, sure=True, **({"when": day[1]} if day else {}))
         step = self.sure(text)
         if step and window is not None and (self.app.of(window) or hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")):
             if step["act"] == "unread" and not self.app.of(window):
@@ -647,12 +669,12 @@ class Mailweb:
                     return self.save_open(step, window)
                 if step.get("act") == "day":
                     import dayplan
-                    order = dayplan.order(self.terppilot.goal, step)
+                    order = dayplan.order(self.terppilot.request() if "task" in step else self.terppilot.goal, step)
                     if not order:
                         raise Trouble("I need the event and what you want to do with it.")
                     return dayplan.serve(self, window, sentproof.carry(step, order))
                 return self.move(step, window) if step.get("act") == "move" else self.event(step, window)
-            if UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
+            if unsent(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 step = sentproof.carry(step, dict(step, send=False))
@@ -681,6 +703,8 @@ class Mailweb:
     def compose(self, step, window):
         if step.get("act") == "send" and sentproof.native_mail(window) and not (self.app.of(window) or self.new_outlook(window)):
             raise Trouble("I cannot verify this mail window. Open the draft before sending.")
+        if step.get("act") == "find" and not hasattr(window, "tap") and str(getattr(window, "app", "")).casefold() in mailapp.Bird.EXE:
+            return self.app.bird.find(step)       # a visible Thunderbird message need not be indexed yet
         if (got := self.more.take(step, window)) is not None:
             return got
         if step.get("act") == "reply" and (names := both(getattr(self.terppilot, "goal", ""))):
@@ -804,7 +828,7 @@ class Mailweb:
             self.outcome = f"I opened it: {brief(one['label'])}"
             return self.outcome
         self.outcome = f"{len(got)} emails fit. " + " ".join(f"{n}: {brief(m['label'])}." for n, m in enumerate(got[:3], 1)) + " Which one?"
-        return self.outcome if step.get("sure") else "Nothing is open yet, these fit: " + "; ".join(f"{m['row']['id']}: {short(m['label'])}" for m in got)
+        return Outcome("nothing", self.outcome if step.get("sure") else "Nothing is open yet, these fit: " + "; ".join(f"{m['row']['id']}: {short(m['label'])}" for m in got))
 
     def again(self, window, mail, nth=0):
         """The same mail, where it stands now. nth: which one of those that look exactly the same."""
@@ -1419,7 +1443,7 @@ class Mailweb:
         if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
             raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")
         undo.note(self.host, "mail", f"I archived {many(len(labels))}. {'It is' if len(labels) == 1 else 'They are'} still in all mail.")
-        return self.says("Archived." if len(labels) == 1 else f"Archived {many(len(labels))}.")
+        return Outcome("done", self.says("Archived." if len(labels) == 1 else f"Archived {many(len(labels))}."), "archived mail")
 
     def delete(self, step, window, rule=DELETE):
         names, about = self.senders(step), self.of(step)[1]
@@ -1454,7 +1478,9 @@ class Mailweb:
             self.says((f"{many(gone)} {'is' if gone == 1 else 'are'} {place}." if gone == len(labels) else f"{gone} of {many(len(labels))} {'went to the trash' if rule is DELETE else 'were archived'}." + f" I pressed {verb} for {self.unsure}, and the list still shows {'it' if self.unsure == 1 else 'them'}. Look there before you try again." * bool(self.unsure) +
                        (" The others were not where they had been." if gone + self.unsure < len(labels) else "")) +
                       (f" Nothing was found from {undo.listed(none)}." if none else ""))
-        return self.outcome
+        if gone != len(labels) or none:
+            return Outcome("unsure" if self.unsure else "failed", self.outcome)
+        return Outcome("done", self.outcome, f"{gone} messages moved")
 
     def bin(self, window, got, want, rule=DELETE):
         """Ticks those of the list that he said yes to, looks that nothing else is ticked, and deletes or archives them. Gives how many."""
@@ -1513,7 +1539,9 @@ class Mailweb:
             if done:
                 undo.note(self.host, "mail", f"I unsubscribed you from {agenda.listed(done)}. Only signing up there again changes that.")
             self.says((f"You are unsubscribed from {agenda.listed(done)}." if done else "Nothing was unsubscribed.") + "".join(f" {n}: {why}." for n, why in left))
-        return self.outcome
+        if left:
+            return Outcome("unsure", self.outcome)
+        return Outcome("done", self.outcome, f"{len(done)} subscriptions removed")
 
     def quit(self, window):
         """The list that the open mail came from."""
@@ -1525,7 +1553,7 @@ class Mailweb:
         if why := self.end(window, who, None):
             raise Trouble(f"it did not work: {why}")
         undo.note(self.host, "mail", f"I unsubscribed you from {who}. Only signing up there again changes that.")
-        return self.says(f"You are unsubscribed from {who}.")
+        return Outcome("done", self.says(f"You are unsubscribed from {who}."), "unsubscribe confirmed")
 
     def end(self, window, name, label):
         """One list. Gives why not, if it did not work. label: None for the mail that is open."""
@@ -1587,14 +1615,14 @@ class Mailweb:
             self.ask(f'Add "{title}" to your calendar in {program.NAME}', at)
             program.add(e, now)
             undo.note(self.host, "event", f'I put "{title}" into your calendar. It can only be taken out there.')
-            return self.says(f'"{title}" is in your calendar: {at}.')
+            return Outcome("done", self.says(f'"{title}" is in your calendar: {at}.'), "calendar entry")
         kind, home, user, hwnd = self.calendar(window, asked)
         ticket = sentproof.Ticket(self.host, step, kind + "-calendar", (home, user, start, end), title, place)
         with ticket.approval():
             self.ask(f'Add "{title}" to your {kind.capitalize()} calendar' + ticket.warning, at)
         self.save(window, address(kind, home, user, e), hwnd, e, ticket)
         undo.note(self.host, "event", f'I put "{title}" into your calendar. It can only be taken out there.')
-        return self.says(f'"{title}" is in your calendar: {at}.')
+        return Outcome("done", self.says(f'"{title}" is in your calendar: {at}.'), "calendar entry")
 
     def move(self, step, window):
         """An entry of the calendar goes to another time. One question for all of it: which one, from when to when, and who hears of it."""
@@ -1606,7 +1634,7 @@ class Mailweb:
         import dayplan
         goal = reflex.plain(self.terppilot.goal)
         if not MOVES.match(re.sub("^" + _PLEASE, "", goal)) or re.search(r"\b(?:never|don't|not|except|unless|wait)\b", goal):
-            raise Trouble("I need a request to move that event.")
+            return dayplan.serve(self, window, sentproof.carry(step, dayplan.order(self.terppilot.request(), dict(step, task="move"))))          # in other words, so each field is held against them
         return dayplan.serve(self, window, sentproof.carry(step, {k: step[k] for k in ("act", "title", "at", "day", "when", "tell") if k in step}))
 
     def moving(self, title, start, end, new, until, others, tell, entries, now, occurrence="", zone="", whole=False, warning=""):

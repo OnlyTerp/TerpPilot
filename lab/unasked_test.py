@@ -61,7 +61,7 @@ OTHERS = [      # the step, words that do not ask for it, words that do
     (dict(do="habit", act="delete", name="stream mode"), [SAID, "start stream mode and delete the file hello", "run my routine and mute the pc"], ["delete the routine stream mode", "get rid of stream mode"]),
     (dict(do="habit", act="drop", name="stream mode", step="open OBS"), [SAID, "open obs and mute the pc"], ["take open obs out of stream mode", "remove the last step of stream mode"]),
     (dict(do="habit", act="unschedule", what="open my mail"), [SAID, "open my mail and delete the file hello", "what is on my schedule and mute the pc"], ["don't open my mail every day anymore", "take that off the schedule", "cancel the schedule for my mail"]),
-    (dict(do="habit", act="unwatch", what="the render"), [SAID, "tell me what time it is and mute the pc"], ["stop watching the render", "stop telling me about the render"]),
+    (dict(do="habit", act="unwatch", what="the render"), [SAID, "tell me what time it is and mute the pc", "stop reading and mute the pc", "read my messages and stop the music"], ["stop watching the render", "stop telling me about the render", "stop reading out messages from Sam", "stop reading my messages", "don't read the new mails any more"]),
     (dict(do="work", act="stop", name="research"), [SAID, "stop the music and mute the pc", "start an agent for the shop and stop the video"], ["stop the agent", "stop the research one", "mute the pc and stop all agents", "cancel the research"]),
     (dict(do="pair", act="stop", who="claude"), [SAID, "stop the music and mute the pc"], ["stop claude", "stop it"])]
 bad, count = [], collections.Counter()
@@ -130,10 +130,53 @@ def rule():
             check(f"{said!r} leaves {name}", not request(said, [step])[1])
         for said in his:
             check(f"{said!r} gets {name}", request(said, [step])[1] == [step], request(said, [step])[0].reply.get("say"))
+    watcher, pills = dict(do="habit", act="unwatch", id=2, aloud=True), dict(do="timer", cancel="to take the pills")
+    for step, his in {"watcher": (watcher, """stop reading out messages from Sam|stop reading me messages from Sam|stop reading out the build log|stop reading my messages out loud|don't read the messages from Sam any more|don't read out new mails anymore|stop looking for the parcel
+            stop waiting for the render|stop watching for mails from Eva|quit watching the auction|stop watching|stop notifying me about the build|turn off the notifications for Sam|don't tell me about the render any more|stop checking the download|no more updates about the render
+            you can stop following the auction|stop monitoring the server|turn the alerts off|stop looking out for the parcel|mute the pc and stop reading out messages from Sam"""),
+                      "reminder": (pills, """stop reminding me to take the pills|don't remind me about the pills any more|turn off the pills reminder|you don't have to remind me of the pills|stop notifying me about the pills|cancel the reminder for the pills""")}.values():
+        for said in [x.strip() for x in his.replace("\n", "|").split("|")]:
+            rig, ran = request(said, [step])
+            check(f"{said!r} ends it, as it always did", ran == [step] if step is watcher else rig.lost, (ran, rig.reply.get("say")))
+    for said in ("read out the messages from Sam and stop the music", "stop reading and mute the pc", "mute the pc and read my mail"):
+        check(f"{said!r} ends nothing", not request(said, [watcher])[1])
+    corrections()
     rig, ran = request(SAID, [DROP], SET)
     check("a timer spoken of before is not in this request", not rig.lost and not rig.asked, rig.asked)
     rig, ran = request("cancel the timer", [dict(do="timer", cancel="pills")])
     check("another one than he named is still asked about", rig.asked, rig.asked)
+
+
+# He has just set it and corrects himself. Then the step gets as far as the question that it always had, and is never carried out without one
+FIXES = """no wait, ten minutes|no, ten minutes|no ten|I meant ten|I mean ten minutes|sorry, ten minutes|sorry I meant fifteen|make it ten|make that ten minutes|not five, ten|ten, not five|actually ten|actually, make it twenty|wait, ten minutes|oops, ten|wrong, I wanted ten
+I said fifteen, not five|eight instead of seven|8 instead of 7|ten minutes instead|better ten|ten would be better|rather ten minutes|later, at nine|no, at half past seven|no, seven thirty|make it 7:30|actually at eight tomorrow|nope, an hour|no no, twenty five minutes|make it five minutes longer|earlier, at six|never mind|oh, never mind|actually never mind that|forget it""".replace("\n", "|").split("|")
+NO_FIX = """thanks|what's the weather|mute the pc|open notepad|yes|okay|ten minutes left?|and one for ten minutes|another one for ten minutes|also one for ten minutes|ten more minutes of music|wait ten minutes|wait for ten seconds|skip ten seconds|go back ten seconds|no, turn the volume to ten|actually open ten tabs|make the volume ten|make it ten percent louder
+play it for ten minutes|mute the pc for ten minutes|is it ten already|what is ten times five|no, ten people are coming|actually ten of them came|I have ten minutes|we have a meeting at nine|I will be back at nine|not now, I am busy until nine|make ten copies|sorry, I was ten minutes late|write ten minutes
+send it at nine|no, page ten|make a second one for ten minutes|how about ten?|the video is ten minutes long|order eight instead of seven eggs""".replace("\n", "|").split("|")
+ABROAD = dict(es=("no, diez minutos", "mejor diez"), de=("nein, zehn Minuten", "doch lieber zehn"), fr=("non, dix minutes", "plutôt dix"), pt=("não, dez minutos", "melhor dez"), it=("no, dieci minuti", "meglio dieci"))
+
+
+def corrections():
+    import tongue
+    was = ("user: set a jump test timer for five minutes", "assistant: Five minutes for the jump test.")
+    alarm = ("user: wake me at seven", "assistant: I will wake you at seven, with an alarm.")
+    for talk, step in (was, DROP), (alarm, dict(do="timer", cancel="Alarm")):
+        for said in FIXES:
+            rig, ran = request(said, [step], talk)
+            check(f"{said!r} after {talk[0]!r} gets its question", len(rig.asked) == 1 and len(rig.lost) == 1, (rig.asked, rig.lost, rig.reply.get("say")))
+        for said in NO_FIX:
+            rig, ran = request(said, [step], talk)
+            check(f"{said!r} after {talk[0]!r} leaves it", not rig.asked and not rig.lost, (rig.asked, rig.lost))
+    for said in FIXES:
+        check(f"{said!r} with no timer spoken of leaves it", not request(said, [DROP], ("user: open the shop", "assistant: It is open."))[0].lost)
+        check(f"{said!r}: the way without a question stays shut", not request(said, [dict(do="habit", act="timers", cancel="jump test")], was)[1])
+    for code, some in ABROAD.items():
+        tongue.use(code)
+        try:
+            for said in some:
+                rig, ran = request(said, [DROP], was); check(f"{code} {said!r} gets its question", len(rig.asked) == 1, (rig.asked, rig.reply.get("say")))
+        finally:
+            tongue.use("en")
 
 
 # the evening before that request, as it was: the timer stands from an earlier one

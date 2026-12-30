@@ -17,7 +17,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
 sys.path[:0] = [ROOT, LAB]
-import course, horizon, horizon_test, injection_test as rig, ledger, pilot, privacy, proof, sent
+import course, horizon, horizon_test, injection_test as rig, ledger, pilot, privacy, proof, sent, undo
 from habits import Habits
 from horizon_script import Script
 
@@ -603,8 +603,7 @@ class Kept(Lab):
                 p = self.halfway(w, name=f"wiped{since}")
                 p.host.addons["habits"].waiting, p.ledger.last = [course.new("morning", ["read my notes"])], dict(when=time.time())
                 part = privacy.Privacy.__new__(privacy.Privacy)
-                past = Fake(done=[], lock=p.host.addons["habits"].lock)
-                p.past, notes = past, Fake(new={}, all=lambda *a: [])
+                p.past, notes = undo.Past(), Fake(new={}, all=lambda *a: [])
                 s = Fake(terppilot=p, data=p.host.data, file=None, notes=notes, outside=Fake(now=True), minds={}, thinker=None, searcher=None, traced=[], host=p.host, forget_chess=lambda since: None, log=p.host.log)
                 p.host.s, p.host.minds, part.host = s, {}, p.host
                 part.notes, part.fresh = lambda since: [], lambda s: None
@@ -763,7 +762,7 @@ class Attack(Lab):
     def test_forgetting_one_leaves_the_older_other(self):
         w, p, h, run = self.both("older", 3600)
         part = privacy.Privacy.__new__(privacy.Privacy)
-        p.past = Fake(done=[], lock=h.lock)
+        p.past = undo.Past()
         s = Fake(terppilot=p, data=p.host.data, file=None, notes=Fake(new={}, all=lambda *a: []), outside=Fake(now=True), minds={}, thinker=None, searcher=None, traced=[], host=p.host, forget_chess=lambda since: None, log=p.host.log)
         p.host.s, p.host.minds, part.host = s, {}, p.host
         part.notes, part.fresh = lambda since: [], lambda s: None

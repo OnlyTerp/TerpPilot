@@ -2,6 +2,7 @@
 
     TERPPILOT_LAB=boxes python lab/aside.py lab/boxes_test.py
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import ctypes as c, os, sys, threading, time
 from ctypes import wintypes as w
 from pathlib import Path

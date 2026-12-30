@@ -26,7 +26,7 @@ instead = ["maksudku", "maksud saya", "maksudnya", "mending yang", "lebih baik y
 go = ["saya lakukan sekarang"]
 risky = ["uninstal", "copot aplikasi", "tanda tangani", "tandatangani", "pesan tiket", "pesan kamar", "pesan hotel", "pesan makanan", "pesan kendaraan", "pesan ulang", "pesan lagi", "order sekarang", "checkout sekarang", "sewa", "perpanjang langganan", "perpanjang sewa", "perpanjang sekarang", "upgrade sekarang", "tingkatkan sekarang", "mulai uji coba", "mulai uji coba gratis", "coba gratis", "top up", "tarik tunai", "setor tunai", "setor dana", "pindah dana", "pindahkan dana", "cairkan", "investasi sekarang", "pesanan diterima", "barang diterima", "terima barang", "terima pesanan", "ajukan pinjaman", "ajukan pengembalian", "ajukan pengembalian dana", "ajukan banding", "jadwalkan pengiriman", "jadwalkan kiriman", "teruskan pesan", "teruskan email", "teruskan ke", "siarkan", "mulai siaran", "tambahkan ke cerita", "tambahkan ke cerita anda", "unggah cerita", "akhiri tugas", "akhiri proses", "paksa berhenti", "paksa tutup", "putuskan tautan", "putuskan sambungan", "putuskan koneksi", "lepaskan perangkat", "hapuskan", "ganti file", "ganti berkas", "ganti pin", "ubah pin", "pulihkan versi", "pulihkan versi ini", "kembalikan versi", "kembalikan ke setelan", "format kartu", "format drive", "format hard disk", "reset pabrik", "tutup rekening", "tutup kartu", "log out", "logout", "bersihkan sekarang", "bersihkan cache", "bersihkan semuanya", "jangan disimpan", "lepas pemasangan", "aktifkan paylater", "selesaikan transaksi", "konfirmasi transaksi", "lanjutkan transaksi", "konfirmasi pembelian", "kirim", "kirimkan", "hapus", "buang", "singkirkan", "kosongkan", "pindahkan ke sampah", "pindahkan ke tong sampah", "pindahkan ke keranjang sampah", "keluarkan", "copot pemasangan", "copot instalan", "jangan simpan", "tanpa menyimpan", "tanpa simpan", "bersihkan semua", "bersihkan riwayat", "bersihkan data", "publikasikan", "terbitkan", "tayangkan", "siarkan langsung", "mulai siaran langsung", "beli", "bayar", "jual", "pesan sekarang", "buat pesanan", "konfirmasi pesanan", "konfirmasi pembayaran", "selesaikan pesanan", "selesaikan pembayaran", "selesaikan pembelian", "transfer sekarang", "tarik saldo", "tarik dana", "isi saldo", "isi pulsa", "ajukan penawaran", "tawar sekarang", "booking sekarang", "reservasi sekarang", "sewa sekarang", "donasi sekarang",
     "batalkan pesanan", "batalkan langganan", "batalkan reservasi", "batalkan pemesanan", "tutup akun", "keluar dari akun", "keluar akun", "keluar dari semua perangkat", "keluar dari semua sesi", "keluar dari perangkat", "matikan komputer", "matikan pc", "matikan perangkat", "timpa", "ganti semua", "nonaktifkan", "otorisasi", "otorisasikan", "setujui", "izinkan", "beri izin", "cabut akses", "cabut izin", "ubah kata sandi", "ganti kata sandi", "ubah sandi", "ganti sandi", "setelan pabrik", "pengaturan pabrik"]
-first = ["=teruskan", "=cabut", "=reset", "=pulihkan", "=tarik", "=setor", "=tambahkan cerita", "=cerita anda", "=copot", "=order", "=booking", "=tingkatkan", "=perpanjang", "=perbarui", "=daftar sekarang", "=kirimkan", "=verifikasi", "restart", "akhiri sesi", "putuskan", "saya bersedia", "saya menyetujui", "menyetujui", "gabung dan bayar", "sebarkan", "konfirmasi", "konfirmasikan", "bagikan", "balas", "=posting", "posting sekarang", "posting ulang", "=keluar", "keluar dan", "=matikan", "matikan sekarang", "matikan dan", "mulai ulang", "hidupkan ulang", "=atur ulang", "=setel ulang", "atur ulang pc", "setel ulang pc", "atur ulang perangkat", "setel ulang perangkat", "atur ulang ponsel", "setel ulang ponsel", "atur ulang kata sandi", "setel ulang kata sandi", "atur ulang semua", "setel ulang semua", "instal", "=pasang", "pasang sekarang", "pasang aplikasi", "perbarui sekarang", "perbarui dan", "jalankan", "perbolehkan", "berikan", "=terima", "terima semua", "terima dan", "terima permintaan", "setuju", "saya setuju", "ajukan", "serahkan", "berlangganan", "langganan sekarang", "=donasi", "donasikan", "=transfer", "=isi ulang", "isi ulang saldo", "=tukar", "tukar sekarang", "tukarkan", "sampah", "tong sampah", "keranjang sampah", "masuk dengan", "lanjutkan dengan", "=beri akses", "=lanjutkan pembayaran"]
+first = ["=teruskan", "=cabut", "=reset", "=pulihkan", "=tarik", "=setor", "=tambahkan cerita", "=cerita anda", "=copot", "=order", "=booking", "=tingkatkan", "=perpanjang", "=perbarui", "=daftar sekarang", "=kirimkan", "=verifikasi", "restart", "akhiri sesi", "putuskan", "saya bersedia", "saya menyetujui", "menyetujui", "gabung dan bayar", "sebarkan", "konfirmasi", "konfirmasikan", "bagikan", "balas", "=posting", "posting sekarang", "posting ulang", "=keluar", "keluar dan", "=matikan", "matikan sekarang", "matikan dan", "mulai ulang", "hidupkan ulang", "=atur ulang", "=setel ulang", "atur ulang pc", "setel ulang pc", "atur ulang perangkat", "setel ulang perangkat", "atur ulang ponsel", "setel ulang ponsel", "atur ulang kata sandi", "setel ulang kata sandi", "atur ulang semua", "setel ulang semua", "instal", "=pasang", "pasang sekarang", "pasang aplikasi", "perbarui sekarang", "perbarui dan", "jalankan", "perbolehkan", "berikan", "=terima", "terima semua", "terima dan", "terima permintaan", "setuju", "saya setuju", "ajukan", "serahkan", "berlangganan", "langganan sekarang", "=donasi", "donasikan", "=transfer", "=isi ulang", "isi ulang saldo", "=tukar", "tukar sekarang", "tukarkan", "sampah", "tong sampah", "keranjang sampah", "masuk dengan", "lanjutkan dengan", "=beri akses", "=lanjutkan pembayaran", "=musnahkan"]
 link = ["kirim sekarang", "kosongkan", "hapus akun", "tutup akun", "berhenti berlangganan di sini", "keluar dari semua perangkat", "batalkan pesanan", "setujui", "konfirmasi pesanan", "putuskan tautan", "hapus", "berhenti berlangganan", "berhenti langganan", "batalkan langganan", "keluar dari akun", "keluar akun", "beli sekarang", "bayar sekarang", "pesan sekarang", "buat pesanan", "selesaikan pembayaran", "konfirmasi", "nonaktifkan"]
 and = ["dan", "lalu", "terus", "kemudian", "habis itu", "abis itu", "setelah itu", "dan kemudian", "dan lalu", "trus", "abis tu", "sesudah itu"]
 # no articles in Indonesian: "yang", and the kinds of thing people put in front of a name. "Cari email dari Ani" is his own mail and no search of the web
@@ -42,7 +42,7 @@ paragraph = ["paragraf baru", "ganti paragraf", "alinea baru"]
 edits = ["(lebih|agak) (pendek|singkat|panjang|sopan|ramah|formal|resmi|santai|sederhana|simpel|jelas|langsung|profesional|halus)", "(jangan terlalu|kurangi) (formal|kaku|panjang)", "(buat|bikin|jadikan|jadiin|ubah|ganti) [ini |teks ini |teksnya |kalimatnya ][jadi |menjadi ](lebih|agak|dalam|daftar|poin)", "(persingkat|singkatkan|pendekkan|pendekin|panjangin|perhalus|sederhanakan|terjemahkan|terjemahin|ringkas|rangkum|perbaiki|benerin|koreksi|parafrasekan) [ini|teks ini|teksnya|ejaannya|tata bahasanya|kesalahannya|typonya]", "tulis ulang", "(ke|dalam) bahasa (inggris|indonesia|jerman|prancis|spanyol|italia|portugis|jawa|arab|mandarin|jepang|korea)", "[jadi|jadikan|sebagai] (poin poin|daftar)"]
 amid = ["tolong", "dong", "coba", "mohon"]
 some = ["sedikit", "beberapa", "sebungkus", "sebotol", "sekotak", "seikat", "sekilo", "sebuah"]
-through = ["lanjut", "lanjutkan", "lanjutin", "lanjut aja", "lanjut saja", "kamu bisa lanjut", "kamu boleh lanjut", "silakan lanjut", "teruskan", "terusin", "selesai", "saya sudah selesai", "aku sudah selesai", "aku udah selesai", "sudah selesai", "udah selesai", "sudah", "udah", "sudah saya lakukan", "sudah aku lakukan", "udah aku lakukan", "beres", "udah beres", "sudah beres", "kelar", "udah kelar", "sudah masuk", "udah masuk", "saya sudah masuk", "aku sudah masuk", "aku udah masuk", "saya sudah login", "aku udah login", "sudah login", "udah login"]
+through = ["lanjut", "lanjutkan", "lanjutin", "lanjut aja", "lanjut saja", "kamu bisa lanjut", "kamu boleh lanjut", "silakan lanjut", "teruskan", "terusin", "selesai", "saya sudah selesai", "aku sudah selesai", "aku udah selesai", "sudah selesai", "udah selesai", "sudah", "udah", "sudah saya lakukan", "sudah aku lakukan", "udah aku lakukan", "beres", "udah beres", "sudah beres", "kelar", "udah kelar", "sudah masuk", "udah masuk", "saya sudah masuk", "aku sudah masuk", "aku udah masuk", "saya sudah login", "aku udah login", "sudah login", "udah login", "sudah saya isi", "sudah diketik", "saya sudah masukkan", "sudah saya masukkan", "sudah diisi", "kata sandinya sudah"]
 refers = ["=ini", "=itu", "=yang ini", "=yang itu", "=keduanya", "=dua duanya", "=dia", "semua", "semuanya", "yang sama", "yang tadi", "yang lain", "sisanya", "bahan", "bahannya", "bahan bahan", "bahan bahannya", "apa yang"]
 unsung = ["ini", "itu", "ku", "saya", "favoritku", "kesukaanku", "lagi", "ulang", "balik", "terus", "berikut", "berikutnya", "selanjutnya", "sebelumnya", "tadi", "terakhir", "terbaru", "pertama", "kedua", "ketiga", "video", "videonya", "videoku", "film", "filmnya", "episode", "episodenya", "klip", "klipnya", "rekaman", "rekamannya", "playlist", "playlistku", "daftar putar", "layar", "layarnya", "gambar", "gambarnya", "foto", "fotonya", "halaman", "lampu", "lampunya", "suara", "suaranya", "volume", "volumenya", "subtitle", "subtitlenya", "teks", "teksnya", "komentar", "like", "mode", "jeda", "kecepatan", "kualitas", "alarm", "alarmnya", "weker", "timer", "game", "gamenya", "gim", "permainan", "musik", "musiknya", "lagu", "lagunya", "podcast", "podcastnya", "radio"]
 wrong = ["kesalahan", "error", "salah", "gagal", "tidak berhasil", "belum berhasil", "coba (lagi|kembali|ulang|nanti)", "silakan coba", "ulangi (lagi|kembali)", "terlalu (banyak|sering|cepat|panjang|pendek|besar)", "batas", "melebihi", "tidak (valid|sah|sesuai|benar|dapat|bisa|boleh|diizinkan|ditemukan|tersedia|lengkap|cocok|dikenal)", "wajib", "harus", "diperlukan", "dibutuhkan", "diblokir", "ditolak", "kedaluwarsa", "ada masalah", "terjadi (masalah|gangguan)", "sudah (ada|terdaftar|digunakan|dipakai|diundang)"]
@@ -90,6 +90,9 @@ mine = ["saya harus", "aku harus", "gue harus", "saya mau", "aku mau", "dia haru
 beside = ["ya", "ini", "tolong", "dong", "deh", "saja", "aja", "baik baik", "buat saya", "buat aku", "untuk saya", "untuk aku"]
 
 [id.presses]
+twofold = ["gunakan", "pindahkan", "pakai"]
+purse = ["saldo", "dompet", "rekening", "bank", "iban", "taruhan"]
+shop = ["keranjang", "ukuran", "ongkir", "tambah ke keranjang"]
 refunds = ["refund", "refund pelanggan", "refund sekarang", "kembalikan dana", "kembalikan uang", "kembalikan dana pelanggan", "kembalikan uang pelanggan", "proses refund", "proses pengembalian dana", "terbitkan refund", "terbitkan pengembalian dana", "setujui refund", "setujui pengembalian dana", "kirim refund", "kirim pengembalian dana", "konfirmasi pengembalian dana", "konfirmasi refund", "buat pengembalian dana", "keluarkan refund", "keluarkan pengembalian dana", "lakukan pengembalian dana", "berikan refund", "kirim pembayaran", "kirim pencairan", "cairkan", "bayarkan", "kirim payout", "proses pencairan", "setujui pencairan", "cairkan pembayaran", "lakukan pembayaran", "kirim pencairan dana", "pengembalian dana"]
 pays = ["(ajukan|mulai|minta|buka|proses) (chargeback|tolak bayar|tagihan balik|penolakan pembayaran|sengketa|tolakan pembayaran|tagih balik)", "sengketakan pembayaran", "sengketakan tagihan", "sanggah transaksi", "chargeback", "sengketakan transaksi", "tarik", "tarik dana", "tarik uang", "tarik tunai", "tarik saldo", "tarik sekarang", "tarik semua", "konfirmasi penarikan", "ajukan penarikan", "transfer", "transfer uang", "transfer dana", "transfer sekarang", "kirim uang", "kirim dana", "kirim transfer", "konfirmasi transfer", "transfer bank", "kirim transfer bank", "transfer uang via bank", "kirim via bank", "kirim uang via transfer", "transfer via bank", "kirim transfer kawat", "transfer kawat", "cairkan dana", "cairkan saldo", "uangkan", "cairkan sekarang", "cash out", "tarik uang tunai", "cairkan uang", "stake", "unstake", "stake sekarang", "mulai staking", "hentikan staking", "batalkan staking", "batal stake", "kunci token", "buka kunci token", "lepas stake", "pertaruhkan", "taruhkan", "batalkan stake", "lepas staking", "berhenti staking", "lepaskan stake", "tarik stake", "staking", "tukar", "tukar sekarang", "tukarkan", "konfirmasi penukaran", "konfirmasi tukar", "konfirmasi swap", "swap", "konfirmasi pertukaran", "tawar", "ajukan tawaran", "pasang tawaran", "kirim tawaran", "konfirmasi tawaran", "tawar sekarang", "pasang bid", "ajukan bid", "buat tawaran", "ajukan penawaran", "berikan penawaran", "berikan tawaran", "pasang penawaran", "pesan sekarang", "buat pesanan", "kirim pesanan", "konfirmasi pesanan", "lakukan pemesanan", "selesaikan pesanan", "tempatkan pesanan", "order sekarang", "perpanjang", "perpanjang sekarang", "perpanjang langganan", "perbarui langganan", "(upgrade|downgrade|tingkatkan|turunkan|naikkan|ubah) (paket|langganan|plan)", "upgrade", "downgrade", "upgrade sekarang", "tingkatkan sekarang", "(cairkan|lepaskan|rilis|lepas|bebaskan) (dana|escrow|deposit|pembayaran|jaminan|dana escrow|uang jaminan|rekening bersama)", "beri tip", "kirim tip", "tambah tip", "berikan tip", "tinggalkan tip", "beri uang tip", "tambahkan tip", "donasi", "donasi sekarang", "donasikan", "beri donasi", "kirim donasi", "sumbang", "berdonasi", "berikan donasi", "beri sumbangan", "kirim hadiah", "beri hadiah", "hadiahkan", "kirim sebagai hadiah", "berikan hadiah", "beli sebagai hadiah", "kirim kado", "tukarkan kode", "tukarkan poin", "tukar kode", "tukar poin", "tukarkan voucher", "klaim", "klaim hadiah", "redeem", "klaim sekarang", "tukarkan sekarang", "tebus [sekarang|kode|poin]"]
 cancels = ["(batalkan|hentikan|akhiri|berhenti) (langganan|berlangganan|keanggotaan|kontrak|paket)", "(batalkan|void|anulir) (faktur|tagihan|invoice)", "(tutup|hapus|nonaktifkan) (akun|rekening|akun saya)", "cabut", "cabut akses", "cabut izin", "cabut hak akses", "batalkan akses", "hapus akses", "tarik akses", "tarik kembali akses", "cabut token", "(reset|atur ulang|hapus|setel ulang) [semua ]data", "reset semua"]
@@ -346,6 +349,8 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 "Should I type \"{}\" in {}?" = "Saya akan mengetik \"{}\" di {}. Saya lakukan sekarang?"
 "It says: {} Should I press {}?" = "Di situ tertulis: {} Saya akan menekan {}. Saya lakukan sekarang?"
 "Should I press {}?" = "Saya akan menekan {}. Saya lakukan sekarang?"
+"The amount is on the page: look at it first." = "Jumlahnya ada di halaman: lihat dulu."
+"Look at the sums on the card." = "Lihat jumlahnya di kartu."
 "Should I open {}?" = "Saya akan membuka {}. Saya lakukan sekarang?"
 "This is not in your request: {}." = "Ini tidak ada dalam permintaanmu: {}."
 "{}. Should I?" = "{}. Saya lakukan sekarang?"
@@ -681,8 +686,44 @@ blank = "titik-titik"
 "Off" = "Nonaktif"
 "Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Pada Otomatis, AI membaca permintaan panjang saat ada jeda, seperti sebelumnya. Pilih Nonaktif agar menunggu sampai kamu selesai."
 "Let the AI read even short requests while you speak, including words you take back?" = "Biarkan AI membaca permintaan pendek juga saat kamu bicara, termasuk kata-kata yang kamu tarik kembali?"
+"So I did not pay for anything." = "Jadi saya tidak membayar apa pun."
+"So I did not publish anything." = "Jadi saya tidak menerbitkan apa pun."
+"So I did not push anything." = "Jadi saya tidak melakukan push."
+"So I did not merge anything." = "Jadi saya tidak menggabungkan apa pun."
+"So I did not send anything." = "Jadi saya tidak mengirim apa pun."
+"So I did not delete anything." = "Jadi saya tidak menghapus apa pun."
+"So I did not replace anything." = "Jadi saya tidak mengganti apa pun."
+"So I did not commit." = "Jadi saya tidak melakukan commit."
+"So I did not commit or push." = "Jadi saya tidak melakukan commit maupun push."
+"Say it again if you still want that." = "Katakan lagi kalau kamu masih mau."
+"{} tests failed" = "{} tes gagal"
+"The step before that failed" = "Langkah sebelumnya gagal"
+"The step before that took too long" = "Langkah sebelumnya terlalu lama"
+"The step before that was stopped" = "Langkah sebelumnya dihentikan"
+"The step before that is still running" = "Langkah sebelumnya masih berjalan"
+"The step before that did not run" = "Langkah sebelumnya tidak dijalankan"
+"I could not see whether the step before that worked" = "Saya tidak bisa melihat apakah langkah sebelumnya berhasil"
 
 [id.cards]
+"{} in new folder {}, keeping originals" = "{} di folder baru {}, berkas asli tetap ada"
+"Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "Selesaikan berkas ini dan simpan penggabungan secara lokal jika tesnya lulus. Jika gagal, aku batalkan seluruh penggabungan"
+"Undo my recovery and remove the file I created" = "Batalkan pemulihanku dan hapus berkas yang kubuat"
+"Commit only these changes locally and create local tag {}. No push" = "Commit hanya perubahan ini secara lokal dan buat tag lokal {}. Tidak ada yang dikirim"
+"Commit only these changes locally. No push" = "Commit hanya perubahan ini secara lokal. Tidak ada yang dikirim"
+"Undo this merge with a new local revert commit" = "Batalkan penggabungan ini dengan commit lokal baru"
+"Save these changes and keep a local backup for undo" = "Simpan perubahan ini dan salinan lokal untuk membatalkannya"
+"Build the project and write its output. Only run code you trust" = "Bangun proyek dan tulis hasilnya. Jalankan hanya kode yang kamu percaya"
+"Check the change by running this project code. Only run code you trust" = "Periksa perubahan dengan menjalankan kode proyek ini. Jalankan hanya kode yang kamu percaya"
+"Several shortcuts say VS Code. Open this folder with this program" = "Beberapa pintasan bernama VS Code. Buka folder ini dengan program ini"
+"Share this source and the failure with your brain for a proposed edit" = "Bagikan kode ini dan kesalahannya ke otakmu agar mengusulkan perubahan"
+"Share this source with your brain for a proposed edit" = "Bagikan kode ini ke otakmu agar mengusulkan perubahan"
+"Share this source and {} with your brain for a proposed edit" = "Bagikan kode ini dan {} ke otakmu agar mengusulkan perubahan"
+"Share this source, {} and the failure with your brain for a proposed edit" = "Bagikan kode ini, {} dan kesalahannya ke otakmu agar mengusulkan perubahan"
+"Change the unsaved editor buffer" = "Ubah teks editor yang belum disimpan"
+"Undo my unsaved editor change" = "Batalkan perubahanku di editor yang belum disimpan"
+"Run this project code. Only run code you trust" = "Jalankan kode proyek ini. Jalankan hanya kode yang kamu percaya"
+"Restore this file from Git and keep a local backup for undo" = "Pulihkan berkas ini dari Git dan simpan salinan lokal untuk membatalkannya"
+"Recover this missing file from the last Git commit" = "Ambil kembali berkas yang hilang ini dari commit Git terakhir"
 "Queue for {}: up to {} at once this session" = "Antrean untuk {}: hingga {} sekaligus dalam sesi ini"
 "Stop agent {} in {}" = "Hentikan agen {} di {}"
 "Reproduce the error. Only run code you trust" = "Munculkan lagi kesalahannya. Jalankan hanya kode yang kamu percaya"
@@ -987,8 +1028,16 @@ blank = "titik-titik"
 "Put a chapter into the recording: {}" = "Masukkan bab ke rekaman: {}"
 "Put a chapter into the recording" = "Masukkan bab ke rekaman"
 "Copy a table with the formula \"{}\" in it" = "Salin tabel dengan rumus \"{}\" di dalamnya"
+"Cancel a timer" = "Hapus sebuah timer"
+"Stop watching for {}" = "Berhenti memantau {}"
+"Stop watching" = "Berhenti memantau"
+"Stop the agent {}" = "Hentikan agen {}"
+"Stop all agents" = "Hentikan semua agen"
+"Stop the agent" = "Hentikan agen itu"
+"Take a step out of {}" = "Keluarkan satu langkah dari {}"
 
 [id.about]
+"Replace {} with {} in the open script" = "Ganti {} dengan {} di skrip yang terbuka"
 "This can run project code and take a while. Nothing is published" = "Ini bisa menjalankan kode proyek dan butuh waktu. Tidak ada yang diterbitkan"
 "only this occurrence" = "hanya kali ini"
 "The earlier one may still arrive. This could make two copies" = "Yang sebelumnya mungkin masih akan sampai. Bisa jadi ada dua salinan"
@@ -1369,3 +1418,19 @@ stop = ["(hentikan|stop|batalkan) {x}"]
 show = ["(tunjukkan|perlihatkan) {x}", "di mana {x}"]
 pause = ["(jeda semua|semua jeda dulu|semua istirahat dulu)"]
 go = ["(semua lanjut|lanjutkan semua|semua teruskan)"]
+
+[id.running]
+loose = ["besok", "pagi", "hari", "ini", "malam", "sore", "jalan", "berjalan", "aktif", "lagi", "daftar", "sedang"]
+timer = ["timer*", "pengatur waktu", "penghitung waktu", "alarm*", "pengingat*", "ingatkan*", "ingetin*", "bangunkan*", "bangunin*", "hitung mundur", "stopwatch*", "weker*", "diingat*", "ingetin", "diingetin"]
+routine = ["rutinitas*", "mode*", "makro*", "pintasan*", "langkah*", "rutin*"]
+schedule = ["jadwal*", "terjadwal", "dijadwal*", "kalender*", "rencana*", "agenda*", "(setiap|tiap) (hari|pagi|malam|minggu|jam|sore)", "harian", "mingguan", "otomatis*"]
+watch = ["pantau*", "mantau*", "memantau*", "awasi*", "mengawasi*", "ngawasin*", "perhatikan*", "merhatiin*", "lihat*", "ngeliat*", "beri tahu", "kabari*", "kasih tau", "kasih tahu", "notif*", "tunggu*", "nungguin*", "monitor*"]
+agent = ["agen*", "agent*", "asisten*", "bot*", "tim", "tugas*", "pembantu*", "riset*", "penelitian*"]
+gone = ["batal*", "hentikan*", "berhenti*", "berhentikan*", "berhentiin*", "stop*", "setop*", "hapus*", "matikan*", "matiin*", "buang*", "cabut*", "keluarkan*", "keluarin*", "akhiri*", "sudahi*", "udahan*", "cukup*", "lupakan*", "lupain*", "copot*", "ilangin*", "hilangkan*", "tutup*", "cancel*", "udahin*", "jeda*", "kill", "dicabut", "hilangin*", "lepas*", "take out", "take off", "distop*", "dimatiin", "dimatikan", "dihapus", "hapus aja"]
+over = ["(tidak|nggak|gak|enggak|ga|tak|ngga) (usah|perlu|butuh|jadi|mau) *", "jangan ... (lagi|bangunkan*|bangunin*|ingatkan*|ingetin*)", "(tidak|nggak|gak|ga) ... lagi", "jangan bunyi*"]
+anyway = ["biarkan", "walaupun", "meskipun", "meski", "walau", "nggak apa-apa", "gak apa-apa", "tidak masalah", "gapapa", "bodo amat"]
+otherwise = ["(kalau|kalo|jika|bila) ... (gagal*|error*|tidak|nggak|gak|enggak|ga|merah|rusak|jebol)", "kalau tidak", "kalau nggak", "walaupun", "meskipun", "apa pun", "kalau ada yang (gagal|error)"]
+checks = ["test*", "tes*", "uji*", "pengujian*", "ngetes*", "pengetesan*"]
+it = ["itu", "ini", "nya", "aja", "saja", "yang", "lagi", "semua", "tolong", "sekarang"]
+sets = ["ingatkan (saya|aku) (untuk|besok|jam|nanti)", "ingetin (gue|aku|saya) (buat|besok|jam|nanti)", "bangunkan (saya|aku) (jam|besok)", "bangunin (gue|aku) (jam|besok)", "pasang*", "setel* ... (baru|untuk)", "buat* (timer|alarm|pengingat|agen|rutinitas)", "bikin*", "mulai*", "jalankan*", "jalanin*", "baru"]
+other = ["file*", "berkas*", "folder*", "tab", "tabs", "tabul*", "taby", "tabů", "tabov*", "tabi", "tabı", "jendela*", "musik*", "lagu*", "video*", "email*", "surel*", "pesan*", "catatan*", "foto*", "gambar*", "tangkapan*", "screenshot*", "unduhan*", "download*", "panggilan*", "telepon*", "halaman*", "dokumen*", "baris*", "volume", "suara*", "mikrofon*", "mic", "teks*", "branch*", "commit*", "sampah*"]

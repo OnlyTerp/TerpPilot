@@ -388,13 +388,13 @@ def direct(goal, steps, before):
     if len(steps) > 1:
         # Only independent replacements on the same form, in the order named.
         # Never infer a save or a send from the contents of a field.
-        if any(s["do"] != "set" or type(s.get("id")) is not int for s in steps) or len({s["id"] for s in steps}) != len(steps):
+        if any(s["do"] not in ("set", "click") or type(s.get("id")) is not int for s in steps) or len({s["id"] for s in steps}) != len(steps):
             return []
-        parts = re.split(r"(?i),? (?:and then|and|then) (?=(?:set|put|type|enter) )", goal)
+        parts = re.split(r"(?i),? (?:and then|and|then) (?=(?:set|put|type|enter|(?:un)?(?:tick|check)|turn (?:on|off)) )", goal)
         if len(parts) != len(steps):
             return []
         checks = [x for part, step in zip(parts, steps) for x in direct(part, [step], before)]
-        return checks if len(checks) == len(steps) else []
+        return checks if len(checks) == len(steps) and all("field" in x or "switch" in x for x in checks) else []
     step = steps[0]
     i = step.get("id")
     if isinstance(i, list):                     # one step for several
@@ -411,11 +411,28 @@ def direct(goal, steps, before):
         if field and field[1] == str(step["value"]) and not NEXT.search(field[1]) and not privacy.secret(field[1]):
             return [dict(id=i, field=name, value=field[1])]
     if step["do"] == "click" and row["role"] in TICKS | {"Button"} and type(row.get("selected")) is bool:
-        if re.fullmatch(rf"(?i)(?:un)?(?:tick|check|select) (?:the )?{label}|turn (?:on|off) (?:the )?{label}", said):
-            return [dict(id=i, selected=wants(said, name))]
+        if action := re.fullmatch(rf"(?i)((?:un)?(?:tick|check|select)|turn (?:on|off)) (?:the )?{label}", said):
+            check = dict(id=i, selected=not action[1].casefold().startswith(("un", "turn off")))
+            if row["role"] == "CheckBox":
+                check["switch"] = name
+            return [check]
         if re.fullmatch(rf"(?i)(?:press|click) (?:the )?{label}", said):
             return [dict(id=i, selected=not row["selected"])]
     return []
+
+
+def opening(goal, step, before):
+    """A single named destination. Selection alone is not proof it opened."""
+    if not before or step["do"] != "click" or tongue.code != "en" or type(step.get("id")) is not int:
+        return None
+    row = before.rows.get(step["id"])
+    if not row or row["role"] not in ("TreeItem", "ListItem", "TabItem", "Hyperlink") or not (label := row.get("label")):
+        return None
+    if not re.fullmatch(rf"(?i)(?:please )?open (?:the )?{re.escape(label)}[.!]?", goal.strip()):
+        return None
+    if sum((r.get("label") or "").casefold() == label.casefold() for r in before.rows.values()) != 1:
+        return None
+    return label.casefold()
 
 
 FRONT_PAGE = ({"homepage"}, {"home"}, {"front"}, {"main"}, {"start"})

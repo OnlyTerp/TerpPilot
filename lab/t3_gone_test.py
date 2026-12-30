@@ -3,6 +3,7 @@ A folder like the one of T3 Code and a server that answers like its own. The rea
 
     python lab/t3_gone_test.py
 """
+import testpc          # also when run as a file
 import json, os, shutil, subprocess, sys, tempfile, threading
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

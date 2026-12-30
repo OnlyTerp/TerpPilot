@@ -30,6 +30,7 @@ import teach
 from across import alike, flat
 from guide import Sight
 from habits import key, short
+from outcome import Outcome
 from pc import Trouble
 
 THE_REST = r"(?:the (?:rest|others|other (?:ones|rows)|remaining (?:ones|rows)|ones that are left)(?: of (?:them|these|those|it|the (?:rows|list|table)))?|all the (?:rest|others))"
@@ -565,6 +566,7 @@ class Filler(bulk.Bulk):
 class Rest:
     WHOLE = True                        # keep his punctuation until quick checks it
     DO = {"rest"}
+    PROOF = "each row was looked at"
     PROMPT = ""                             # around() says it, and only while he shows one
 
     def __init__(self, host):
@@ -726,9 +728,9 @@ class Rest:
         try:
             filler = self.filler = Filler(self.host, self.form(plan.spot, plan.site), plan)
             filler.serve(dict(rows=True), filler.window)
-            return L.report
+            return Outcome("unsure", L.report) if filler.silent else L.report
         except pilot.No:
-            return L.report or "Okay, nothing was entered."
+            return Outcome("declined", L.report or "Okay, nothing was entered.")
         except pilot.Halt:
             if L.report and plan.items:
                 L.report += f" {self.many(plan)} left. Say go on, and I ask again."

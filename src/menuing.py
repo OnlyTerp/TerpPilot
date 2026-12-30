@@ -11,6 +11,7 @@ import time
 import types
 
 import chords
+import deaf
 import gaming
 import knobs
 import native
@@ -148,6 +149,7 @@ KEEP = ("menuing", "narrate", "keyboard", "key", "scroll", "scrolls", "pointer",
 
 class Menuing:
     DO = {"menuing"}
+    PROOF = "the window was read again"
     PROMPT = ""             # said in a few fixed ways, and none of them needs a model
 
     def __init__(self, host):
@@ -186,6 +188,11 @@ class Menuing:
             return do("choose") if now.at is not None else None
         if (m := CHOOSE.fullmatch(t)) and (hits := fits(m["what"], names := heard(m["what"], now))) and (m["loose"] or bare(said(names[hits[0]])) == bare(m["what"])):       # "open notes" can be the app, unless an entry is called just that
             return do("choose", name=m["what"], more=True)
+        if now.kind == "menu" and len(now.path) == 1:
+            name = m["what"] if m and m["loose"] else t
+            local = knobs.local_menu(name, names, now.path[0])
+            if local != name:
+                return do("choose", name=local)
         return None
 
     def in_rows(self, t, now):
@@ -332,6 +339,9 @@ class Menuing:
                 return None
             hwnd = window.at["window_id"]                   # while he is still talking only the names on the bar are read, and never a Java program: that takes long
             own = ([x[0] for x in knobs.entries(u.GetMenu(hwnd))] if getattr(window, "hasty", False) else [p[0] for p in knobs.commands(hwnd)]) + [r["label"] for _, r in hits]
+            if not hits:
+                own.extend(r["label"] for r in rows.values() if r["role"] == "MenuItem" and r.get("label") and not r.get("parent_index"))
+                name = bare(tidy(knobs.local_menu(name, list(dict.fromkeys(own)))))
             return next(((tidy(x), None) for x in own if bare(tidy(x)) == name), None)
         return (tidy(hits[0][1]["label"]), hits[0][0]) if len(hits) == 1 else None
 
@@ -565,7 +575,7 @@ class Menuing:
         self.now = None
         if names := self.act(step, window):
             return self.offer(Offer(window, now.kind, names, f"The {said(shown)} menu", path, now.row, on=getattr(window, "ticks", ())))
-        return self.after(window, said(shown), was, 1.5, had)
+        return self.after(window, said(shown), was, 1.5, had, choice=True)
 
     @staticmethod
     def again(window, key):
@@ -586,7 +596,7 @@ class Menuing:
         rows = [(r.get("label"), r.get("value"), r.get("selected"), r.get("open")) for r in list(window.rows.values())[:300]]
         return (getattr(window, "url", ""), window.title, len(window.rows), rows) if on_page(window) else (chords.looks(window.at["window_id"]), len(window.rows), rows)
 
-    def after(self, window, name, was, wait=1.5, had=None):
+    def after(self, window, name, was, wait=1.5, had=None, *, choice=False):
         """What came of it. Only what is seen counts."""
         L, end, seen, self.outcome = self.host.terppilot, time.perf_counter() + wait, None, f"Chose {name}."
         while True:
@@ -595,17 +605,19 @@ class Menuing:
                 window.steady() if on_page(window) else window.read()
                 changed = self.state(window) != was
             except Exception:                   # it closed, or another page is coming
-                changed = True
+                changed = False
                 if not u.IsWindow(window.at["window_id"]):
                     return None
-            new = [native.title(h) for h in knobs.tops(window.at["pid"]) if h not in had and h != window.at["window_id"]] if had is not None and window.at.get("pid") else []
-            if new := [x for x in new if x]:
+            if had is not None and window.at.get("pid") and (new := deaf.menu_window(window, had)):
                 return f"Chose {name}. {new[0][:80]} is open."
             seen = seen or changed and time.perf_counter()
             if seen and (had is None or time.perf_counter() - seen > .3):       # a dialog can come a moment later
                 break
             if not seen and time.perf_counter() >= end:
-                return L.honest() or f"I chose {name}, but nothing in the window changed that I can see."
+                message = L.honest() or f"I chose {name}, but nothing in the window changed that I can see."
+                if choice:
+                    raise Trouble(message)
+                return message
             time.sleep(.05)
         try:
             return L.honest() if L.pressed and L.pressed.complaint(window, "few") else None

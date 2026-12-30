@@ -16,6 +16,7 @@ from pathlib import Path
 import comtypes
 
 import effects
+import formdata
 import pilot
 import native
 import page
@@ -26,7 +27,8 @@ import settled
 import small
 import tongue
 import undo
-from pc import Trouble
+from outcome import Outcome
+from pc import Trouble, Unmatched
 
 PRESS = {"Button", "CheckBox", "RadioButton", "MenuItem", "Hyperlink", "SplitButton", "ListItem", "DataItem", "TreeItem", "TabItem", "Image"}
 NAMED = {"CheckBox", "RadioButton", "ListItem", "DataItem", "TreeItem"}         # these are called what the item is called, not what a press does
@@ -46,6 +48,11 @@ YES = {"yes", "y", "true", "1", "x", "on", "checked", "ja", "s\u00ed", "si", "ou
 NO = {"no", "n", "false", "0", "off", "unchecked", "nein", "non", "n\u00e3o", "-", "", "falsch", "faux", "falso"}
 PHONE = re.compile(r"\+?\(?\d[\d\s()/-]*")
 SILENT = "the form did not react"
+RECEIPT = re.compile(r"(?i)(?:thank you(?: for (?:your )?(?:submission|response|order|registration))?|"
+                     r"(?:(?:your )?(?:form|response|submission|order|request|record|application|payment|registration) (?:has been |was |is )?)?"
+                     r"(?:successfully )?(?:saved|submitted|sent|received|registered|accepted|confirmed|recorded|completed|created|paid|signed)(?: successfully)?(?:[: #]+[\w-]*\d[\w-]*)?)[.! ]*")
+REFUSED = re.compile(r"(?i)\b(?:not (?:saved|sent|submitted|accepted|received|completed)|declined|failure|cancelled|rejected|pending)\b")
+SAVED = re.compile(r"(?i)(?:gespeichert|guardado|enregistré|salvato|saved)[.! ]*")
 GONE = "not there any more, or it says something else now"
 CARD = 30                                   # as many lines as fit on the card at once
 MOST = 200
@@ -89,14 +96,16 @@ def rewritten(value, got, typed=True):
 
 class Bulk:
     DO, stood, window, slow = {"each"}, None, None, SLOW
+    PROOF = "each press was looked at"
     took = {}                               # what the form made of what was typed for this row, by the field: (typed, shown)
-    SHORT = '''each: "all of these", "every ...", "the first three": one step, never single clicks. {"do":"each","id":12,"only":"about cats"} this button on every item that fits, also further down; "most":3. {"do":"each","rows":"clipboard","then":[14]} a form filled once per row, 14 saves it. No say.
-More: certain ids, a second button after each, columns by hand, rows he did himself.'''
+    SHORT = '''each: all/every/first N in one step. {"do":"each","id":12,"only":"about cats"} press matching buttons, also below; "most":3. For boxes with one shared button add "then":["Archive"] once for all. {"do":"each","rows":"clipboard","then":[14]} fill each row; 14 saves. No say.
+More: specific ids, per-item buttons, columns, skip.'''
     WHEN = re.compile(r"(?i)\b(?:(?:delete|remove|archive|mark|like|unlike|follow|unfollow|unsubscribe|(?:un)?tick|check|uncheck|accept|decline|mute|add|star|report)\b.*\b(?:all|every\w*|each|these|those|(?:first|last|next) (?:\d+|two|three|four|five|six|ten|dozen)))\b")          # his words that need all of PROMPT at once
     PROMPT = '''
-    {"do":"each","id":12,"only":"about cats"}   one press on every item of a list. id: one example of the button or box; all like it are found, also further down the page. only: which items, in his words; without it all. What is ticked or liked already is left out. Certain ones: "id":[12,19,31]. "most":5 for a number of them. "then":["Block"]: buttons that come up after each press
-    {"do":"each","rows":"clipboard","then":[14]}   a form filled and saved once per row. rows: clipboard, marked, a file's name, or [["Name"],["Ada"]]. then: the button that saves. Columns find their fields by name; if told that they do not, add "fill":{"8":"Name"}. "skip":["Ada",2]: rows that he did himself, by what stands in them or by number, 1 is the first
-    From three items on use each, not single steps. It asks for the yes, checks and reports by itself: after it only done, no checks and no say.'''
+    {"do":"each","id":12,"only":"about cats"}   press all like button or box 12, also below. Skip already ticked or liked. only: filter in his words, else all. "id":[12,19,31] for specific items; "most":5 to limit. "then":["Block"] after each button.
+    {"do":"each","id":[12,19,31],"then":["Archive"]}   for checkboxes include the shared button in then: press once after all ticks.
+    {"do":"each","rows":"clipboard","then":[14]}   fill a form per row; 14 saves. rows: clipboard, marked, filename or [["Name"],["Ada"]]. Columns match fields by name; if not, add "fill":{"8":"Name"}. "skip":["Ada",2]: rows he did, by contents or number (first is 1).
+    For 3+ items use each, not single steps. It asks, checks and reports. Follow only with done, no checks or say.'''
 
     def __init__(self, host):
         self.host, self.job, self.did = host, None, []          # did: what this step pressed that "undo that" can put back
@@ -111,6 +120,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         self.sent = []                      # the rows of a form that were sent off, each with what went into which field
         self.missed, self.before, self.tried = [], [], []       # not done and not pressed either: (what it says, its entry in left or None if it was not begun, what was noted as it gave up); those of the tries before; what this try has taken on
         self.ends = 0                       # how many had come to an end before this try
+        self.unproven = self.ticked = ""
         self.was = {}                       # how each button was before its press
         self.book, self.silent = None, False                    # which rows went into this form, on the disk; silent: a form that never says whether it took one
         self.himself = {}                   # was this row in already, because he did it by hand? What he said to that
@@ -145,7 +155,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
 
     def serve(self, step, window):
         self.upto_step = len(self.pressed)
-        self.batch = getattr(step, 'fingerprint', None)
+        self.fingerprint = getattr(step, 'fingerprint', None)
         if window is None or getattr(window, "blind", False):
             raise Trouble("there is no window here with controls that can be read")
         L = self.terppilot = self.host.terppilot
@@ -164,10 +174,12 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             self.begun, self.kept, self.again, self.stood = self.total, self.notes, False, None
         self.ends = len(self.done) + len(self.left)
         self.half, self.broke, self.grows, had = "", False, False, len(self.done)
+        self.ticked = ""
         self.window, self.web, self.where = window, hasattr(window, "tap"), None
         self.yes, self.dialog, L.report = (set(), set()), None, ""      # yes: the items and the buttons it was given for; dialog: the question that came after a press, and its words
+        rows = step.get("rows") is not None
         try:
-            (self.fill if step.get("rows") is not None else self.press)(step)
+            (self.fill if rows else self.press)(step)
         except settled.Unsettled as e:
             self.settle()
             raise settled.Unsettled('unproven', self.report() + " I won't try again.") from e
@@ -175,6 +187,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             self.settle()
             if self.done or self.half or self.deliveries:
                 L.report = self.report("Stopped" if isinstance(e, pilot.Halt) else "You said no, so I stopped")
+                if isinstance(e, pilot.No):
+                    raise pilot.No(L.report) from e
             raise
         except (Trouble, pilot.Stop, comtypes.COMError, ValueError) as e:
             self.broke = True
@@ -195,9 +209,24 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                     undo.note(self.host, "other", f"I pressed {stays} more, and {'that stays as it is' if stays == 1 else 'those stay as they are'}.")
                 undo.note(self.host, "click", f"Took {'it' if len(self.did) == 1 else f'all {len(self.did)}'} back.", lambda items=self.did: self.back(items, window))
                 self.did = []
+        # Only a form can resume unstarted rows from its submission record. A list
+        # that stopped at an obstruction has a final report, not a request to replan.
+        # Check this try before settle brings back misses from earlier lists.
+        resume = rows and len(self.done) > had and not self.half and any(entry is None for _, entry, _ in self.missed)
         self.settle()
         L.report = self.report()
-        return L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])
+        text = L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])
+        if not self.total:
+            return Outcome("nothing", text)
+        if self.unproven:                       # one button for all of them: it asks which, or nobody could see what became of the press
+            return Outcome("nothing" if L.report.endswith("?") else "unsure", L.report, brain=text)
+        if resume and getattr(L, "in_steps", 0):
+            trouble = Trouble(L.report)
+            trouble.further = True
+            raise trouble
+        if len(self.done) == had or self.left:
+            return Outcome("failed", L.report, brain=text)
+        return Outcome("done", text, f"{len(self.done) - had} actions checked")
 
     def settle(self):
         """What an earlier try had left out and this one did not take on is still not done. Where it did go on, it is no longer true that it stopped there."""
@@ -228,6 +257,10 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         n, of = len(self.done), f"{len(self.done)} of {self.total}"
         if stopped:
             out = f"{stopped} after {of}." + (f" {self.half} was pressed, but not seen through." if self.half else "")
+        elif self.unproven and not n:
+            return self.unproven
+        elif self.ticked and n == self.total:
+            out = self.ticked
         elif not self.total:
             out = "None of them fits that, so I pressed nothing." if self.unfit else "There was nothing to do."
         else:
@@ -237,13 +270,16 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         for name, reason in self.left:
             why.setdefault(reason.rstrip("."), []).append(name)
         for reason, some in list(why.items())[:3]:
-            out += f" Skipped {', '.join(some) if len(some) < 4 else len(some)}: {reason}."
+            if self.unproven and reason == self.unproven.rstrip("."):
+                out += f" {reason}."
+            else:
+                out += f" Skipped {', '.join(some) if len(some) < 4 else len(some)}: {reason}."
         return " ".join([out] + self.notes)
 
-    def ahead(self, name):
+    def ahead(self, name, marked=0):
         """How far it is, on the bar."""
         self.host.shown = time.time() + 5
-        n = len(self.done) + len(self.left) + 1
+        n = len(self.done) + len(self.left) + marked + 1
         self.host.push(t="bulk", text=f"{n} of {self.total}", item=name, **({} if self.grows else dict(n=n, of=self.total)))
 
     def ended(self, name, why, most, missed=None):
@@ -296,7 +332,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 hits = [r for r in same if tokens(r["label"])[end] == want[end]]
         return hits
 
-    def climb(self, row, others):
+    def climb(self, row, others, container=False):
         """The boxes around one button, from the inside out, as long as no other button of the list is in them."""
         self.terppilot.check()
         a, out, el = page.client(), [], row["el"]
@@ -311,13 +347,40 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                     break
                 b = el.CachedBoundingRectangle
                 if any(b.left <= x < b.right and b.top <= y < b.bottom for x, y in others):
+                    if container:
+                        return el
                     break
                 out.append((el.CachedControlType, el))
                 if not others and self.words(el, row["label"]):
                     break
         except comtypes.COMError:
             pass
-        return out
+        return None if container else out
+
+    def list_boxes(self, rows, one):
+        """The nearest container shared by rows of this list, not a filter or switch elsewhere."""
+        boxes = [r for r in rows if r["role"] == "CheckBox"]
+        if self.web:
+            others = [((r["at"][0] + r["at"][2]) / 2, (r["at"][1] + r["at"][3]) / 2) for r in boxes if r["id"] != one["id"]]
+            group = self.climb(one, others, container=True)
+            if group:
+                children = page.asked(self.window.at["window_id"], group, "kinds")
+                ids = {r["id"] for r in page.rows_of(children, self.window.known_page, True) if r["role"] == "CheckBox"}
+                return [r for r in boxes if r["id"] in ids]
+        else:
+            # Native snapshots give the tree by parent number rather than by element.
+            def parents(r):
+                seen = []
+                while (i := r.get("parent_index")) in self.window.rows and i not in seen:
+                    seen.append(i)
+                    r = self.window.rows[i]
+                return seen
+            paths = [(r, parents(r)) for r in boxes]
+            for parent in parents(one):
+                together = [r for r, path in paths if parent in path]
+                if len(together) > 1:
+                    return together
+        return boxes                    # without a boundary, no extra tick is safe to ignore
 
     def words(self, box, label):
         """What an item says, piece by piece, without its button."""
@@ -331,9 +394,10 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         said = [x for n, x in enumerate(said) if x not in said[max(0, n - 2):n]]                # a heading and the words in it are two entries
         return tuple(said) or ((name.removesuffix(label).strip() or name,) if name else ())
 
-    def items(self, one, more=()):
+    def items(self, one, more=(), rows=None):
         """The list this button belongs to, top to bottom, every item with what it says: (items, how many buttons of that name stand somewhere else, all rows)."""
-        rows = self.whole()
+        if rows is None:
+            rows = self.whole()
         hits, seen, self.beyond = {r["id"] for r in self.alike(rows, one)} | set(more), {}, 0
         for r in rows if self.web else ():  # a list of thousands: the first of those that are still to do, and of those that are not
             if r["id"] in hits and r["id"] not in more and r["id"] != one["id"]:
@@ -376,6 +440,9 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         """Which items it will be, before anything is pressed."""
         ids = step["id"] if isinstance(step["id"], list) else ()
         found, far, rows = self.items(one, [int(i) for i in ids])
+        if one["role"] == "CheckBox" and step.get("then"):
+            members = {r["id"] for r in self.list_boxes(rows, one)}
+            found = [x for x in found if x["row"]["id"] in members]
         beyond = 0 if ids else self.beyond
         already = 0
         if ids:
@@ -434,6 +501,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
     def ask(self, what, lines, must=True):
         """Blocks until he answered. The clock does not count this against the request. must: a no ends it."""
         self.terppilot.check()
+        if sum(len(line) + 1 for line in lines) > 30000:
+            raise Trouble("the whole list will not fit on the approval card; use fewer rows or fields")
         since = time.perf_counter()
         yes = self.host.approve(what, "", many=lines)
         self.terppilot.waited += time.perf_counter() - since
@@ -450,7 +519,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                     for i in range(len(self.done) + len(self.left), self.total):
                         self.deliveries.setdefault(i, (kind, 'absent'))
                     break
-        self.ask(what, list(more) + [f"{n}. {self.line(x)}" for n, x in enumerate(items, 1)])
+        self.ask(what, list(more) + [x.get("checklist") or f"{n}. {self.line(x)}" for n, x in enumerate(items, 1)])
         self.yes = {id(x) for x in items}, {flat(t) for t in labels}
 
     def gate(self, item, row, more=""):
@@ -512,13 +581,18 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         self.verb = [] if one["role"] in NAMED else [t for t in tokens(one["label"]) if all(t in tokens(x) for x in labels)]
         name = "" if one["role"] in NAMED else one["label"] if len(labels) == 1 else " ".join(self.verb)
         risky = any([self.asks(x["row"]) for x in items]) or any(map(self.heavy, then))
+        # Pressed once for all of them, where all are in sight and each is a line of its own. Anything else goes one by one
+        lines = [flat(self.line(x)) for x in items] if len(then) == 1 and not self.grows and all(x["row"]["role"] == "CheckBox" for x in (dict(row=one), *items)) else []
+        shared = bool(lines) and all(lines) and len(set(lines)) == len(lines)
         strange = one["role"] not in NAMED and self.total - self.begun > MANY and any(effects.unknown(t) for t in labels)
         blind = [x["parts"] for x in items if x["parts"] == (x["row"]["label"],)]
-        if len(set(blind)) < len(blind) and (risky or not self.web):
+        if len(set(blind)) < len(blind) and (shared or risky or not self.web):
             raise Trouble(f"there are {len(blind)} called {blind[0][0][:40]!r} and nothing here says which is which. Take them one at a time")
         for x in items:
-            x.update(was=self.state(x["row"]), risky=risky or strange)       # what he said yes to line by line is found again to the letter
+            x.update(was=self.state(x["row"]), risky=shared or risky or strange)       # what he said yes to line by line is found again to the letter
         self.where, self.wrong = self.where or self.place(), 0
+        if shared:
+            return self.batch(items, then[0])
         for at in range(0, len(items), CARD):
             group = items[at:at + CARD]
             if risky or strange:
@@ -533,6 +607,175 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 before, what, why = len(self.pressed), (x["row"]["label"], *x["parts"]), self.one(x, then, group[n:])
                 if self.ended(self.called(x, 30), why, 2, what if len(self.pressed) == before else None):
                     return True
+
+    def batch(self, items, label):
+        """One approval per card, one press for the whole selection. A tick never proves the button was pressed."""
+        lines = [self.line(x) for x in items]
+        if len(set(map(flat, lines))) != len(items) or not all(lines) or not flat(label) or len(label) > 200:
+            raise Trouble("I cannot tell the items and button apart")
+        L, marked, proved = self.terppilot, 0, set()
+        before = self.here(self.whole())
+        address = self.window.url if self.web else None
+        what = f'Press "{label}" once for these {len(items)} items'
+        card = self.batch_card(before, what, label)
+        previous, L.card = L.card, card
+        try:
+            for at in range(0, len(lines), CARD):
+                self.ask(what, [f"{n}. {line}" for n, line in enumerate(lines[at:at + CARD], at + 1)])
+        finally:
+            L.card = previous
+        try:
+            for x in items:
+                self.ahead(self.called(x), marked)
+                L.check()
+                row = self.now(x["row"], self.here(self.whole()))
+                if row:
+                    self.bring(row, x["box"])
+                if not row or not self.fits(x) or self.web and self.window.url != address:
+                    raise pilot.Stop("The list changed. Which items should I use?")
+                if not self.tick(row):
+                    self.half = self.called(x, 30)
+                    self.put_box(row, "yes")
+                    self.pressed.append((x["parts"], row["label"]))
+                    self.half = ""
+                marked += 1
+            self.apply(items, label, before, card, address)
+            ticks = flat(label) in ("save", "apply", "update", "done", "ok") and bool(re.search(r"\b(?:tick|check|select|enable|choose|turn on)\b", flat(L.wish())))
+            proved = self.results(items, label, before, address, ticks)
+            if ticks and len(proved) == len(items) == self.total:
+                self.ticked = f"Ticked {marked} and pressed {label}."
+            why = f'I could not verify "{label}" for the others.' if proved else f'I only marked {marked}. I could not verify "{label}".'
+        except pilot.His:
+            raise
+        except pilot.Stop as e:
+            why = f"I only marked {marked} of {len(items)}. {e}" if marked else str(e)
+        self.half = ""
+        for n, x in enumerate(items):
+            name = self.called(x, 30)
+            if n in proved:
+                self.done.append(name)
+            else:
+                self.left.append((name, why))
+        if len(proved) != len(items):
+            self.unproven = why
+            return True
+
+    @staticmethod
+    def actions(rows):
+        return [r for r in rows if r["role"] in ("Button", "SplitButton", "MenuItem")]
+
+    def batch_card(self, rows, what, label):
+        """Keep the normal payment, sending and deletion gates even for a button not shown yet."""
+        hits = [r for r in self.actions(rows) if flat(r["label"]) == flat(label)]
+        if len(hits) == 1:
+            row = hits[0]
+            self.asks(row)                    # person-only controls remain off limits even with a yes
+            return self.terppilot.beside(dict(do="click", id=row["id"]), self.window, what)
+        return effects.card(what, {}, rows, label=label)
+
+    def apply(self, items, label, before, card, address):
+        """Check the entire selection again at the point of the one shared press."""
+        question = f'I did not find just one available "{label}". Which button should I use?'
+        end = time.perf_counter() + 1.5
+        while True:
+            self.terppilot.check()
+            buttons = self.actions(self.here(self.whole()))
+            hits = [r for r in buttons if flat(r["label"]) == flat(label)]
+            if len(hits) > 1:
+                raise pilot.Stop(question)
+            if hits and hits[0].get("enabled") is True:
+                break
+            if time.perf_counter() > end:
+                key = lambda r: (self.key_of(r), flat(r["label"]), r.get("enabled"))
+                old = {key(r) for r in self.actions(before)}
+                if hits or any(key(r) not in old for r in buttons):
+                    raise pilot.Stop(question)
+                raise pilot.Stop(f'I could not find the "{label}" button.')
+            time.sleep(.06)
+        button = hits[0]
+        self.bring(button)
+
+        def ready(rows, spot):
+            rows = self.here(rows)
+            hits = [r for r in self.actions(rows) if flat(r["label"]) == flat(label)]
+            if (len(hits) != 1 or hits[0]["id"] != button["id"] or hits[0].get("enabled") is not True
+                    or spot is not None and (self.window.point(hits[0]) != spot or self.over(hits[0]))):
+                raise pilot.Stop(question)
+            checked = [r for r in self.list_boxes(rows, items[0]["row"]) if r.get("selected") is not False]
+            if (self.web and self.window.url != address or len(checked) != len(items) or not all(r.get("selected") for r in checked)
+                    or any(not self.now(x["row"], checked) or not self.fits(x) for x in items)):
+                raise pilot.Stop("The selection changed. Which items should I use?")
+            for r in rows:
+                text = flat(r["label"])
+                count = re.search(r"\b(\d[\d,.]*)(?: \w+){0,2} selected\b|\bselected[: (]+(\d[\d,.]*)", text)
+                if re.search(r"\bselect all[: (]+\d", text) or count and (count[1] or count[2]) != str(len(items)):
+                    raise pilot.Stop("The page offers a different selection. Which items should I use?")
+            live = self.batch_card(rows, card["what"], label)
+            if effects.asked(live) != effects.asked(card) or any(live.get(k) != card.get(k) for k in ("does", "lines", "new")):
+                raise pilot.Stop("The action changed. Which button should I use?")
+            self.terppilot.check()
+
+        self.tap(button, ready)
+        self.pressed.append(((), label))
+
+    def checked_again(self, items, rows):
+        """Only when the ticks themselves were requested. A redraw may give each box a new id."""
+        if any(r.get("wrong") or r["role"] == "Text" and bad(r["label"]) for r in rows):
+            return set()
+        live, _, _ = self.items(items[0]["row"], rows=rows)
+        key = lambda x: (x["row"]["label"], x["row"].get("hint"), x["parts"])
+        found = {}
+        for x in live:
+            k = key(x)
+            found[k] = k not in found and x["row"].get("selected") is True
+        return {n for n, x in enumerate(items) if found.get(key(x))}
+
+    def results(self, items, label, before, address, ticks):
+        """Count only the approved rows that disappeared or acquired the requested state."""
+        action = flat(label)
+        state = {"flag": "flagged", "star": "starred", "archive": "archived", "complete": "completed", "resolve": "resolved", "close": "closed", "move": "moved"}.get(action)
+        if match := re.fullmatch(r"(?:mark (?:all )?(?:as )?|move to )(.+)", action):
+            state = match[1]
+        wanted = re.compile(rf"(?<!\w)(?<!not )(?<!not yet )(?<!never ){re.escape(state)}(?!\w)") if state else None
+        anchors = {self.key_of(r) for r in before if r.get("head") or r["role"] in ("CheckBox", "Button", "Header")}
+        anchors.difference_update(self.key_of(x["row"]) for x in items)
+
+        def observed(rows):
+            if ticks:
+                return self.checked_again(items, rows)
+            boxes = {self.key_of(r): r for r in rows if r["role"] == "CheckBox"}
+            names, proved = None, set()
+            for n, x in enumerate(items):
+                row = x["row"]
+                now = boxes.get(self.key_of(row))
+                if not now:
+                    if names is None:
+                        same_list = any(self.key_of(r) in anchors for r in rows) and not (self.web and self.window.loading())
+                        names = [flat(r["label"]) for r in rows] if same_list else []
+                    if names and not any(flat(p) in name for p in x["parts"] for name in names):
+                        proved.add(n)
+                elif wanted:
+                    words = self.words(x["box"], now["label"]) if x["box"] else ()
+                    was = flat(" ".join((row["label"], str(row.get("value") or ""), *x["words"])))
+                    is_now = flat(" ".join((now["label"], str(now.get("value") or ""), *words)))
+                    if wanted.search(is_now) and not wanted.search(was) and not bad(is_now):
+                        proved.add(n)
+            return proved
+
+        # A refresh can hide every row briefly, even on an unsuccessful press.
+        end, since = time.perf_counter() + 1.5, {}
+        while True:
+            self.terppilot.check()
+            rows = self.here(self.whole())
+            if self.web and self.window.url != address:
+                return set()
+            proved = observed(rows)
+            t = time.perf_counter()
+            since = {n: since.get(n, t) for n in proved}
+            steady = {n for n, start in since.items() if t - start >= .4}
+            if len(steady) == len(items) or t > end:
+                return steady
+            time.sleep(.1)
 
     def place(self):
         """Which page this is. In another tab or on another page nothing is pressed any more."""
@@ -664,7 +907,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 owner = self.host.addons.get('teamchat' if action['do'] == 'chat' else 'mailweb')
                 if not owner:
                     raise Trouble('I cannot check receipts here. I stopped before sending')
-                bound = sentproof.bind_item(action, self.batch, i - self.ends + 1)
+                bound = sentproof.bind_item(action, self.fingerprint, i - self.ends + 1)
                 if before_press:
                     bound.before_press = lambda: before_press(self.whole(), spot)
                 try:
@@ -910,7 +1153,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             if name[:2].replace("/", "\\") == "\\\\" or not (path.is_absolute() and path.is_file()):        # another PC's folder: only asking for it already signs him in there
                 found = [p for p, *_ in system.files.find(path.stem)[0] if Path(p).suffix.casefold() == path.suffix.casefold() or not path.suffix and Path(p).suffix.casefold() in (".csv", ".tsv", ".txt")] if system else []
                 if not found:
-                    raise Trouble(f"I found no file {name!r}")
+                    raise Unmatched(f"I found no file {name!r}")
                 path = Path(found[0])
             self.source = path.name
             if path.suffix.casefold() not in (".csv", ".tsv", ".txt"):
@@ -962,7 +1205,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             else:
                 lost.append(rows[0][n])
         if lost or not out:                 # with nothing to fill in, the empty form would be sent off once for each row
-            raise Trouble(f"no field of the same name for {', '.join(map(repr, lost[:12])) or 'any column'}. The first row is {json.dumps(rows[0][:12], ensure_ascii=False)}, the fields are "
+            raise Unmatched(f"no field of the same name for {', '.join(map(repr, lost[:12])) or 'any column'}. The first row is {json.dumps(rows[0][:12], ensure_ascii=False)}, the fields are "
                           f"{', '.join(f'{i} {name(r)!r}' for i, r in list(fields.items())[:20])}. Say with fill which goes where, by column name or number")
         return out, rows[1:]
 
@@ -971,6 +1214,9 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         then = then if isinstance(then, list) else [then]
         then = [str((self.window.rows.get(int(t)) or {}).get("label") or t) if str(t).isdigit() else str(t) for t in then]        # first, because the window may show another tab while the rows are read
         rows = self.table(step["rows"])
+        reviewed = hasattr(step, "columns")
+        if reviewed:
+            self.source = step.arg
         if not rows:
             raise Trouble("there are no rows in it")
         fields = self.fields()
@@ -978,10 +1224,24 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             raise Trouble("say with then which button saves the form")
         where, rows = self.match(step, rows, fields)
         where = [(fields[i], col) for i, col in where]
+        from formcheck import CONSENT
+        if any(formdata.personal(r) or CONSENT.search(r["label"] or "") or any(c < len(row) and formdata.private_value(row[c]) for row in rows) for r, c in where):
+            raise Trouble("a personal field or declaration is for you alone; I left the rows untouched")
         labels = frozenset(r["label"] for r, _ in where)
         layout = labels if len(labels) == len(where) and all(labels) else None
         items = [dict(layout=layout, parts=tuple(x for x in cells if x) or ("(empty)",), cells=cells, row=dict(label=then[0]), key={(r["label"], x) for (r, _), x in zip(where, cells) if x})
                  for cells in ([r[c] if c < len(r) else "" for _, c in where] for r in rows)]
+        if reviewed:
+            import horizon
+            if step.target != horizon.target(self.window) or step.columns != [(r["role"], r["label"], r.get("hint")) for r, _ in where]:
+                raise Trouble("the form changed while I was reading the rows")
+            for n, item in enumerate(items, 2):
+                changes = []
+                for name, v in zip(step["rows"][0], item["cells"]):
+                    old = step.previous.get(formdata.key(name))
+                    changes.append(f"{name}: {v}" + (" (changed)" if old and old != v else " (same)" if old else ""))
+                item["checklist"] = f"Row {n}: " + "; ".join(changes)
+                item["target"] = step.target
         skip = step.get("skip") or []
         out = [self.meant(x, items) for x in (skip if isinstance(skip, list) else [skip])]
         items, sent = [x for x in items if not any(x is o for o in out)], list(self.sent)
@@ -1114,9 +1374,17 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         """One row: every field, then the button that saves, then what the form makes of it. A row that did not go in is never saved twice."""
         L, end, tries, self.took = self.terppilot, time.perf_counter() + 4, 0, {}
         cells = list(zip((row for row, _ in where), item["cells"]))
+
+        def check_page(rows):
+            if "checklist" in item:
+                import horizon
+                if item["target"] != horizon.target(self.window) or sum(r["role"] in FIELDS | {"RadioButton"} and r.get("enabled") is not False for r in rows) != len(cells):
+                    raise pilot.Stop("the fields changed since the checklist")
+
         while True:                         # some forms are built anew after every save, or empty themselves only a moment later
             rows = self.whole()
             here = [(self.now(row, rows), value) for row, value in cells]
+            check_page(rows)
             if self.moved(self.where):
                 raise Trouble("another page is showing now, so I stopped")
             if all(row for row, _ in here):
@@ -1128,7 +1396,12 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                     L.check()
                     if self.web:
                         self.bring(row)
-                    self.put(row, value, item)
+                    fresh = self.whole()
+                    check_page(fresh)
+                    current = self.now(row, fresh)
+                    if not current or current.get("enabled") is False or formdata.personal(current):
+                        raise pilot.Stop("a field changed before I could fill it")
+                    self.put(current, value, item)
                 end += time.perf_counter() - since          # a form with thirty fields takes longer than that to fill in
             if time.perf_counter() > end or tries > 5:
                 raise pilot.Stop("the form did not keep what was typed") if all(row for row, _ in here) else Trouble("the form is not there any more")
@@ -1156,9 +1429,10 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                     if (not button or button["role"] != hits[0]["role"] or flat(button["label"]) != flat(label)
                             or button.get("enabled") is False or spot is not None and self.window.point(button) != spot):
                         raise pilot.Stop("the save button changed before I pressed it")
+                check_page(rows)
                 for field, value in cells:
                     current = self.now(field, rows)
-                    if not current or current["role"] != field["role"] or current["label"] != field["label"] or not self.holds(current, value):
+                    if not current or current["role"] != field["role"] or current["label"] != field["label"] or formdata.personal(current) or not self.holds(current, value):
                         raise pilot.Stop("the form changed before I could save it")
                 L.check()
                 self.pressed.append((item["parts"], label))
@@ -1189,7 +1463,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
     def now(self, row, rows=None):
         """The same control in a fresh look. A program numbers its controls anew every time, a page only when it is built anew."""
         rows, mark = self.whole() if rows is None else rows, lambda r: (r["role"], r["label"], r.get("hint"))
-        if self.web and row["role"] == "CheckBox":       # the same name elsewhere is not this box
+        if self.web and row["role"] in FIELDS:       # a reused id or the same name elsewhere is not this field
             hits = [r for r in rows if r["id"] == row["id"] and mark(r) == mark(row)]
         else:
             hits = self.web and [r for r in rows if r["id"] == row["id"]] or [r for r in rows if mark(r) == mark(row)]
@@ -1311,29 +1585,50 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             return True
         return any(any(re.search(word(x), t) for t in texts) and any(re.search(word(name), re.sub(word(x), " ", t)) for t in texts) for x in more if sure(x))
 
+    @staticmethod
+    def receipt(item, label, row):
+        text = row["label"].strip()
+        if text in item["parts"] or len(text) > 500:
+            return False
+        if label in ("pay", "sign", "send", "submit"):
+            proof = {"pay": r"\b(?:paid|payment (?:was |has been )?(?:accepted|received|confirmed|completed))\b", "sign": r"\bsigned\b", "send": r"\bsent\b", "submit": r"\b(?:submitted|received|accepted|thank you)\b"}[label]
+            return RECEIPT.fullmatch(text) and re.search(proof, text, re.I)
+        if RECEIPT.fullmatch(text) or SAVED.fullmatch(FINE.sub("", text)):
+            return True
+        if not item["parts"]:
+            return False
+        name = re.escape(item["parts"][0])
+        return re.fullmatch(rf"(?i)(?:saved: {name}|{name} (?:was |has been )?(?:added|created|saved)|{name} .+ Edit (?:Duplicate )?Delete)[.! ]*", text) or (
+            row["role"] in ("ListItem", "DataItem") and Bulk.listed(item, [text]))
+
     def saved(self, here, item, before):
-        """Did the form take it? It empties itself, goes away, or shows the row somewhere else. A page that every save loads anew has no form for a moment, and what went wrong is said on the new one."""
-        gone, still, start, full = None, 0, time.perf_counter(), [(row, value) for row, value in here if value and row["role"] == "Edit"]
+        """A reset, a disappearing form and an echo are not receipts. Wait out a redraw and reject a subsequent error."""
+        start, positive = time.perf_counter(), None
         old = {r.get("label") for r in before.values() if r}
-        if self.stood is None:              # what came up later can be why the row before this one was not taken, and it can say the same about this one
+        if self.stood is None:
             self.stood = old
         label = flat((item.get("row") or {}).get("label"))
-        had, loading = any(r and r["role"] in PRESS and flat(r["label"]) == label for r in before.values()), getattr(self.window, "loading", bool)
+        had = any(r and r["role"] in PRESS and flat(r["label"]) == label for r in before.values())
+        loading = getattr(self.window, "loading", bool)
         while True:
-            said = [r["label"] for i, r in self.seen().items() if i not in before and r["role"] in ("Text", "ListItem", "DataItem") and r["label"]]
-            why, t = next((x for x in said if x not in self.stood and bad(x)), None), time.perf_counter() - start
+            seen = self.seen()
+            changed = [r for i, r in seen.items() if r["role"] in ("Text", "ListItem", "DataItem") and r["label"]
+                       and (i not in before or not before[i] or before[i].get("label") != r["label"])]
+            why = next((r["label"] for r in changed if r["label"] not in self.stood and (bad(r["label"]) or REFUSED.search(r["label"]) or ASKS.search(r["label"]))), None)
+            t = time.perf_counter() - start
             if why and t > .25:
                 return why[:100]
-            if not why:
-                rows = self.whole()
-                there = [(self.now(row, rows), value) for row, value in full]
-                if any(r and not (self.shows(r, value) or meant(value) & numbers(self.text_in(r))) for r, value in there) or self.listed(item, [x for x in said if not ASKS.search(x)]):
+            fresh = [r for r in changed if r["label"] not in old]
+            good = next((r["label"] for r in fresh if self.receipt(item, label, r)), None)
+            busy = loading() or had and any(r["role"] in PRESS and flat(r["label"]) == label and r.get("enabled") is False for r in seen.values())
+            if good and not why and not busy:
+                if not positive or positive[0] != good:
+                    positive = good, t
+                if t - positive[1] >= (.32 if self.web else .08):
                     return None
-                gone = None if all(r for r, _ in there) else gone or time.perf_counter()
-                still = time.perf_counter() if gone and self.web and loading() else still
-                if gone and (not self.web or time.perf_counter() - max(gone, still) > .6 or time.perf_counter() - gone > 6):
-                    return None
-            if t > 3 and (why or t > self.slow or not loading() and (not had or any(r["role"] in PRESS and flat(r["label"]) == label and r.get("enabled") is not False for r in rows))):       # its button is off or says "Saving...", or the browser waits for the next page: then it is still at it
-                return next((x[:100] for x in said if x not in old and ASKS.search(x)), SILENT)
+            else:
+                positive = None
+            if t > self.slow or t > 3 and not positive and (not busy or t > 6 and not any(r["role"] in PRESS for r in seen.values())):
+                return SILENT
             self.terppilot.check()
             time.sleep(.04)

@@ -24,6 +24,8 @@ import effects
 import gaming
 import gecko
 import habits
+import knobs
+import points
 import undo
 import workbook
 import reflex
@@ -209,6 +211,7 @@ class Paper:
     def __init__(self, text):
         self.title, *self.lines = [x for x in map(flat, text.split("\n")) if x] or [""]
         self.text = "\n".join(self.lines)
+        self.points = []                        # which of them are points of a list
 
 
 def document_tab(url):
@@ -265,6 +268,7 @@ def word_count(text):
 class Gdocs:
     WHOLE = True                                # quick gets his words as they are: without its marks, -5 would be 5
     DO, PROMPT = {"gsheet", "gdoc"}, ""         # the planner is told in seen, and only while such a page is in front
+    PROOF = "the sheet or the document was read again"
     SHEET = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
 {"do":"gsheet","read":"all"}   every row of this sheet, or "A1:D40"; then look.
 {"do":"gsheet","table":"month"}   selected table with headings. month: monthly totals, owes: biggest balance by customer, due: overdue count and amount, late: overdue flags, names: cleaned names, chart: bar column, explain or repair: selected formula.
@@ -423,6 +427,7 @@ For other questions about the text use page."""
                 return None
             if kind == "document":
                 found = Paper(text)
+                found.points = self.drawn(side.doc)
             else:
                 grid = side.doc.FindFirst(4, client().CreatePropertyCondition(GRID, True))
                 if not grid or part and not grid.FindFirst(4, client().CreatePropertyCondition(page.AUTO, f"{part}R0")):       # it begins with the first sheet of the file
@@ -445,6 +450,11 @@ For other questions about the text use page."""
         if found is not None:
             self.kept[hwnd] = key, time.time(), window.glimpse(), found
         return found
+
+    @staticmethod
+    def drawn(doc):
+        """The points of the lists in Google's plain copy, as their words."""
+        return [flat(points.bare(e.CurrentName or whole(e))) for e in knobs.elements(doc, 50007)]
 
     def opened(self):
         """The sheets that are open in his browsers: (window, tab or None, what the file is called). None: that window has no tabs."""
@@ -1050,6 +1060,12 @@ For other questions about the text use page."""
             raise Trouble("this document is only there to be read")
         key, on = self.fits(window), dict(title=title_of(window), turned=page.turned(window.at["window_id"], window.tabs, window.doc), key=self.fits(window))
         before = self.whole(window)
+        point = bool(before.points) and points.wanted(str(getattr(self.host.terppilot, "goal", "") or ""))
+        if point:                                   # a new paragraph is a point only right behind one
+            if not atend or not words(before.lines[-1]).endswith(words(before.points[-1])):
+                raise Trouble(f"nothing was written: the list is not at the end of the document, and I can only write at its start and end. The last point is {before.points[-1][:80]!r}. He can click behind it and dictate the new one")
+            parts = [points.bare(x) for x in parts]
+            text = "\n".join(parts)
         had = words(before.text).count(words(text))
         if self.loose and self.loose[:2] == (key, text) and had > self.loose[2]:      # typed a moment ago, and Google had not saved it yet
             self.loose = None
@@ -1072,12 +1088,14 @@ For other questions about the text use page."""
         after = self.whole(window, lambda paper: words(paper.text).count(words(text)) > had)
         if words(after.text).count(words(text)) <= had:
             raise Trouble("it was typed, but Google's copy of the document does not have it yet. Do not type it again; look at the document")
+        if point and [words(x) for x in after.points] != [words(x) for x in before.points + parts]:
+            raise Trouble("the words stand at the end of the document now, but not as a point of the list. Do not type them again; tell him")
         self.loose, same = None, lambda lines: [x.translate(QUOTES) for x in lines]
         plain = all(ord(x) < 0x10000 and unicodedata.category(x) not in ("Mn", "Mc", "Me", "Cf") for x in text)      # of an emoji nobody knows how many presses it takes
         if deed and plain and same(after.lines) == same(before.lines + parts if atend else parts + before.lines):       # letter for letter, so it can be taken out letter for letter
             typed = len(text) + bool(before.lines)
             deed.back = lambda: self.unwrite(window, on, before.lines, after.lines, typed, atend)
-        return f"Wrote it at the {where} of the document."
+        return "Added it to the end of the list." if point else f"Wrote it at the {where} of the document."
 
     @staticmethod
     def focus(window):

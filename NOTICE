@@ -44,7 +44,7 @@ Nothing below is included in this repository. You install it yourself, under its
     pypdfium2                               Apache-2.0 OR BSD-3-Clause (with PDFium and its own notices)
     pywin32                                 PSF-2.0
     nvidia-ml-py                            BSD-3-Clause
-    playwright (tests only)                 Apache-2.0
+    playwright                              Apache-2.0      offline browser playtests
     pyflakes (tests only)                   MIT
     tokenizers, huggingface-hub             Apache-2.0
     nvidia-cublas-cu12, nvidia-cudnn-cu12   NVIDIA's own terms (optional, graphics card only)

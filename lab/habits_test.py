@@ -225,7 +225,7 @@ def test_clocks():
     for text, want in {"How long is left on the timer?": "Pasta rings in 10 minutes", "how much longer on the pasta timer": "Pasta rings in 10 minutes", "what timers are running": "The reminder to call Sam rings in 20 minutes"}.items():
         step = h.quick(text); host.said = text; said = step and h.serve(step); ok(text, said and want in said and not host.told, said)
     ok("the panel lists them", [x["text"] for x in h.listed()["timers"]] == ["Pasta", "To call Sam"], h.listed()["timers"])
-    ok("two of them: which one is for the brain", h.quick("cancel the timer") is None)
+    ok("two of them: he is asked which one", (h.quick("cancel the timer") or {}).get("act") == "which")
     ok("other things stay other things", not any(h.quick(t) for t in ("stop the timer on the page", "set a timer for ten minutes", "when is the timer update for iphone coming", "delete the reminder email from sam")))
     ok("half a word is not its name", h.quick("cancel a timer") is None and h.quick("cancel the past timer") is None)
     host.said = "cancel the pasta timer"; r = h.serve(h.quick(host.said)); ok("cancel the pasta timer: gone, and the app says it", [t["what"] for t in host.timers.list] == ["to call Sam"] and r == "Okay, I cancelled the pasta timer." and not host.told, (r, host.told))
@@ -391,7 +391,7 @@ def test_chat():
         b.js("document.getElementById('top').textContent='Sam Miller';document.getElementById('chat').innerHTML=Array.from({length:30},(_,i)=>'<p>older message '+i+'</p>').join('')"); time.sleep(3.5); ok("opening the whole chat is not a message", not host.told, host.told)
         h.close(); say("sam", "did you see that?"); time.sleep(.3); h = Mine(host); time.sleep(1.5); ok("written while the app was closed: read on return", [t for _, t in host.told] == ['While I was closed: Sam Miller wrote: "did you see that?"'], host.told); host.told.clear()
         h.close(); h = Mine(host); time.sleep(1.5); ok("  and never again", not host.told and len(h.state["watchers"]) == 1, host.told)
-        step = h.quick("stop watching for Sam"); host.said = "stop watching for Sam"; h.serve(step); ok("stop watching for Sam", not h.state["watchers"] and [t for _, t in host.told] == ["Okay, I stopped watching for Sam writes."], host.told); host.told.clear()
+        step = h.quick("stop watching for Sam"); host.said = "stop watching for Sam"; said = h.serve(step); ok("stop watching for Sam", not h.state["watchers"] and said == "Okay, I stopped watching for Sam writes." and not host.told, (said, host.told)); host.told.clear()
         # a chat that is only with him, named in its title
         b.js("document.title='@Sam - Discord';document.body.innerHTML='<p>hello</p><p>hello yourself</p><div id=chat></div><div contenteditable>Message</div>'"); time.sleep(.5); w("tell me when Sam writes and then open Twitch", what="Sam writes", writes="Sam", then="open Twitch")
         ok("a chat with only him, and what comes after", *fires(host, lambda: line("you up?"), 'Sam wrote: "you up?"', 1, 2)); time.sleep(.2); ok("  handed in for that window", host.did == ["open Twitch"] and host.at == b.hwnd, (host.did, host.at))
