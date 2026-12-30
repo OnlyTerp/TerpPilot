@@ -682,7 +682,7 @@ class Mailweb:
         to, copies = maildesk.sides(draft)
         self.ask((f"Send your email to {to}, in copy {copies}" if to and copies else f"Send your email to {to or copies}") + warning, maildesk.body(draft))
 
-    def answering(self, act, title, who, item, warning):
+    def answering(self, act, title, who, item, warning=""):
         verb = dict(accept='Accept', decline='Decline', maybe='Accept tentatively')[act]
         self.ask(f'{verb} the invitation to "{agenda.title(title, 60)}" and tell {who}' + warning, item)
 
