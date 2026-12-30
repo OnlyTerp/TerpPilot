@@ -187,6 +187,7 @@ Plain files in the `data` folder, for you to open, change or delete.
 | `games.key` | The key Counter-Strike or Dota has to show when it sends your numbers, once you connected it. The numbers themselves are never written down | deletes it, and you have to connect the game again |
 | `agents.key` | The key for other programs, only while that switch is on | stays |
 | `phones.json` | Which phones you paired: their name, when, when they were last used, and a fingerprint of their key, not the key itself. Gone when you switch that off | deletes it, and each phone has to be paired again |
+| `phonecrew.json` | Fingerprints of replies and stop requests from **PC agents** on Android, to avoid sending twice. No message text in this file. Gone when you switch phone access off | deletes it |
 | `phone.pem` | The certificate of the page for your phone and its key, only while that switch is on | stays |
 | `claude.key` | The key with which Claude Code can ask you something here, only while that switch is on | stays |
 | `windows.json` | How the Windows settings it changed for you were before, so they can be put back | stays |

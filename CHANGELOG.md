@@ -2,11 +2,9 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
-## Unreleased
+### After 0.5.4
 
-### New
-
-- **Check your agents from Android.** See who finished, what failed and who needs you. Answer an ordinary question in your own words or ask an agent to stop. Permissions stay on the PC. Try this: in the Android preview, tap **PC agents**. [Pair with your PC](docs/PHONE.md#pc-agents-in-the-android-preview)
+- **Check your agents from Android.** See who finished, what failed and who needs you. Answer an ordinary question in your own words or ask an agent to stop. Permissions stay on the PC. Try this: "PC agents" in the Android preview. [Pair with your PC](docs/PHONE.md#pc-agents-in-the-android-preview)
 
 ## 0.5.4
 

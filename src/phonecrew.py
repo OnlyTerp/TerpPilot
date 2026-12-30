@@ -10,6 +10,7 @@ import secrets
 import time
 from collections import Counter
 
+import agentdesk
 from agent_connect.core import ConnectError, DONE, NEEDS_YOU, WORKING
 from phones import No, Trouble, keep
 import words
@@ -22,8 +23,19 @@ STOP = "Stop after this step. Do not start another one."
 PERMISSION = re.compile(r"(?i)\b(?:yes|yep|yeah|ok(?:ay)?|sure|go ahead|go for it|do it|proceed|continue|"
                         r"allow\w*|approv\w*|accept\w*|authori[sz]\w*|confirm\w*|permission\w*|"
                         r"execute|run|push|publish|deploy|delete|remove|merge|commit|install|send|"
-                        r"grant|pay|buy|order|password|secret|token|credential\w*|sudo|shell|command)\b")
+                        r"grant|pay|buy|order|pass ?(?:word|code)s?|secrets?|api keys?|tokens?|credential\w*|"
+                        r"sudo|shell|command|git|apply|upload|erase|withdraw|transfer|overwrite|post|"
+                        r"click|press|start|stop|cancel|launch|do that)\b")
 QUESTION = re.compile(r"(?i)^(?:what|which|when|where|who|how)\b[^?]*\?$")
+
+
+def restricted(text):
+    plain = re.sub(r"[\W_]+", " ", words.plain(text).casefold()).strip()
+    return agentdesk.APPROVAL.match(plain) or PERMISSION.search(plain)
+
+
+def destination(row, job):
+    return f"{row['title']} · {job['number']}. {job['task']}" if job else row['title']
 
 
 def fingerprint(*parts):
@@ -150,10 +162,11 @@ class Board:
                         state = {'question': 'waiting', 'joined': 'done'}.get(job['state'], job['state'])
                 if not state:
                     continue
-                name = scrub(words.shown(row['title']))
+                title = destination(row, job)
+                name = scrub(words.shown(title))
                 item = dict(app=names[app], name=name, state=state)
                 items.append(item)
-                if (state not in ('working', 'waiting') or not name or name != row['title'] or len(name) > 160
+                if (state not in ('working', 'waiting') or not row['title'] or name != title or len(row['title']) > 160
                         or group.get('partial') or not row['id'] or counts[row['id']] != 1 or row.get('_tern')
                         or row.get('_activity_unknown') or row.get('_stopping') or row['status'] in ('closed', 'not connected')):
                     continue
@@ -195,6 +208,9 @@ class Board:
 
     def question(self, team, row, job):
         app = row['app']
+        if app == 'codex' and row.get('_request'):
+            # Codex signals the kind, not the prompt. Its transcript can still be on the previous turn.
+            return team.asks(row) or THERE, False
         try:
             messages = team.said_in(row, last=1, full=True)
             last = messages[-1] if messages else {}
@@ -211,7 +227,7 @@ class Board:
             return THERE, False
         shown = self.desk.agent_words(text)
         allowed = (verified and shown == text and len(text) <= 4000 and text.isprintable() and QUESTION.fullmatch(text)
-                   and not PERMISSION.search(text))
+                   and not restricted(text))
         return shown[:4000] or THERE, bool(allowed)
 
     def act(self, phone, team, stamp, data, gone):
@@ -249,7 +265,7 @@ class Board:
             return fresh
 
         fresh = current()
-        where = dict(name=row['title'], app=self.desk.agent_names[app])
+        where = dict(name=destination(row, job), app=self.desk.agent_names[app])
         if action == 'read':
             if row['state'] != NEEDS_YOU and job.get('state') != 'question':
                 raise No(409, CHANGED)
@@ -266,7 +282,7 @@ class Board:
                 raise No(409, CHANGED)
             text, stop = data['text'], ''
             if (not isinstance(text, str) or not text.strip() or not text.isprintable() or len(text) > 2000
-                    or self.desk.agent_words(text) != text or self.desk.refuses(text) or PERMISSION.search(text)):
+                    or self.desk.agent_words(text) != text or self.desk.refuses(text) or restricted(text)):
                 raise No(400, 'Only a plain answer, not a permission or private text. Check it on the PC.')
         elif action == 'stop':
             if not kind or self.stop_kind(team, fresh, job) != kind or self.claim_key(row, kind) in self.claims():
@@ -286,7 +302,10 @@ class Board:
             return live
 
         def recheck():
-            return verify(current())
+            live = verify(current())
+            if not stop and app == 't3':
+                live['_phone_question'] = question
+            return live
 
         verify(fresh)
         claim = self.claim_key(row, stop)

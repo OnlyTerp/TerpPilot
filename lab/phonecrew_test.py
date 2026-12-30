@@ -1,5 +1,6 @@
 """Android and the browser are different pairings. Real TLS; only the agents and PC switches stand in."""
 import copy
+import shutil
 import sys
 import threading
 import unittest
@@ -20,13 +21,13 @@ class Crew:
         self.rows = [dict(app=app, title=name, id=name, state=state, status=status, updated=1, **more)
                      for app, name, state, status, more in [
                          ('claude', 'Checkout', 'needs_you', 'idle', dict(_question=True, _pid=3, _binding=['verified'], _stop_source='turn')),
-                         ('codex', 'Ship', 'needs_you', 'active', dict(_request=[('waitingOnApproval', 'one')])),
+                         ('t3', 'Ship', 'needs_you', 'waiting', dict(_request=['request-one'])),
                          ('omp', 'Build', 'working', 'working', dict(_stop_ref='build1', _stop_source=1)),
                          ('omp', 'Tests', 'working', 'working', dict(_stop_ref='tests1', _stop_source=2)),
                          ('omp', 'Docs', 'done', 'idle', {}), ('codex', 'Search', 'idle', 'systemError', {})]]
         self.question = 'Which color should the $29 button for Ada use?'
         self.hidden = set()
-        self.hub = SimpleNamespace(apps={app: self for app in ('omp', 'codex', 'claude')})
+        self.hub = SimpleNamespace(apps={app: self for app in ('omp', 'codex', 'claude', 't3')})
         self.effects = []
         self.hold = None
         self.open = {(r['app'], r['id'], 1): dict(conv=r, receipt=dict(id=r['_stop_ref']), what='answer', gone=threading.Event())
@@ -41,8 +42,11 @@ class Crew:
     def still_open(self, row, **kwargs):
         return next((dict(r) for r in self.rows if r['id'] == row['id']), None)
 
+    def asks(self, row): return 'It needs your approval in Codex.'
+
     def said_in(self, row, **kwargs):
-        if row['app'] == 'codex': return [dict(role='tools', text='Push release to origin?')]
+        if row['app'] == 'codex': raise AssertionError('A Codex wait must not read the previous turn')
+        if row['app'] == 't3': return [dict(role='tools', text='(wants an OK: Push release to origin?)')]
         return [dict(role='agent', text=self.question)]
 
     def deliver(self, row, text, answer, **kwargs):
@@ -62,7 +66,7 @@ def attach(line, crew):
     desk.s = SimpleNamespace(host=SimpleNamespace(addons={'agents': crew}), hush=False, epoch=1)
     desk.let_agents = desk.let
     desk.agent_words = lambda text: text.replace('synthetic-secret', '[hidden]')
-    desk.agent_names = {'claude': 'Claude', 'codex': 'Codex', 'omp': 'OMP'}
+    desk.agent_names = {'claude': 'Claude', 'codex': 'Codex', 'omp': 'OMP', 't3': 'T3 Code'}
 
 
 class Android(unittest.TestCase):
@@ -126,13 +130,20 @@ class Android(unittest.TestCase):
             self.post('send', of=card, status=409)
         self.assertFalse(self.crew.effects)
 
+    def test_codex_permission_does_not_quote_previous_turn(self):
+        self.crew.rows[1].update(app='codex', _request=[('waitingOnApproval', 'one')])
+        ship = self.post('read', of=self.row('Ship')['of'])
+        self.assertFalse(ship['reply'])
+        self.assertEqual(ship['question'], 'It needs your approval in Codex.')
+
     def test_no_permission(self):
         ship = self.post('read', of=self.row('Ship')['of'])
         self.assertFalse(ship['reply'])
         self.assertIn('Push', ship['question'])
         self.post('review', of=ship['of'], text='Use green', status=409)
         q = self.post('read', of=self.row('Checkout')['of'])
-        for text in ('yes', 'OK, push it', 'delete that', 'synthetic-secret', 'Run the build', 'a\u202eb'):
+        for text in ('yes', 'OK, push it', 'delete that', 'synthetic-secret', 'Run the build', 'a\u202eb',
+                     'Please do', 'Ｇｏ ａｈｅａｄ', 'apply the patch', 'git checkout main', 'go-ahead'):
             self.post('review', of=q['of'], text=text, status=400)
         for question in ('May I run the tests?', 'Push the branch?', 'Which file can I delete?'):
             self.crew.question = question
@@ -164,6 +175,33 @@ class Android(unittest.TestCase):
         self.desk.refuses = lambda text: 'Only on the PC'
         self.post('review', of=q['of'], text='Dark green', status=400)
 
+    def test_t3_fixed_choice_during_handoff(self):
+        from agent_connect.adapters.t3 import T3Adapter
+        from agent_connect.core import ConnectError
+        adapter = T3Adapter(str(wire.HOME))
+        row = dict(id='one', _binding=['target', 'request'])
+        request = dict(id='q1', kind='user_input', blocking=True)
+        question = dict(id='q', question='Which color?', options=[], allowCustomAnswer=True)
+        item = dict(requestId='q1', type='user_input_request', status='waiting', runId='turn', questions=[question])
+        adapter._runtime = lambda: {}
+        adapter._thread = lambda *a, **kw: dict(pendingRuntimeRequest=request)
+        adapter._local_items = lambda _: [item]
+        sent = []
+        adapter._t3 = lambda *a, **kw: sent.append(kw['text']) or dict(threadId='one', requestId='q1', delivery='answered')
+        row['_phone_question'] = adapter.phone_question(row)
+        self.assertEqual(row['_phone_question'], 'Which color?')
+        question.update(options=[dict(label='Green', value='green')])
+        self.assertFalse(adapter.phone_question(row))
+        with self.assertRaises(ConnectError):
+            adapter.send(row, 'Green')
+        question.update(options=[], question='Which server?')
+        with self.assertRaises(ConnectError):
+            adapter.send(row, 'Green')
+        self.assertFalse(sent)
+        item.update(type='approval_request')
+        with self.assertRaises(ConnectError):
+            adapter.phone_question(row)
+
     def test_queue(self):
         job = dict(task='Run tests', id='Tests', state='working', receipt='tests1', turn='')
         pack = dict(app='omp', jobs=[job, dict(task='Readme', state='joined')])
@@ -171,7 +209,8 @@ class Android(unittest.TestCase):
             return next(r for r in group['rows'] if r['id'] == job['id'])
         queue = self.crew.queue = SimpleNamespace(lists=[pack], gate=threading.RLock(), current=current, hidden=lambda p: False)
         self.assertEqual(self.row('2. Readme')['state'], 'done')
-        card = self.post('stop', of=self.row('Tests')['of'])
+        card = self.post('stop', of=self.row('Tests · 1. Run tests')['of'])
+        self.assertEqual(card['name'], 'Tests · 1. Run tests')
         job.update(receipt='new')
         self.post('send', of=card['of'], status=409)
         self.assertFalse(self.crew.effects)
@@ -211,6 +250,17 @@ class Android(unittest.TestCase):
         self.assertFalse(self.crew.effects)
         self.assertEqual(self.row('Checkout')['state'], 'waiting')
 
+    def test_receipts(self):
+        card = self.draft()
+        self.post('send', of=card)
+        ledger = self.line.file.with_name('phonecrew.json')
+        raw = ledger.read_text('utf-8')
+        for value in ('Checkout', self.crew.question, 'Use  deep green'):
+            self.assertNotIn(value, raw)
+        self.line.forget()
+        self.assertFalse(ledger.exists())
+        self.post(status=401)
+
     def test_revoked(self):
         card = self.draft()
         self.line.remove(self.line.list()[0]['id'])
@@ -219,4 +269,7 @@ class Android(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main()
+    try:
+        unittest.main()
+    finally:
+        shutil.rmtree(wire.HOME, ignore_errors=True)

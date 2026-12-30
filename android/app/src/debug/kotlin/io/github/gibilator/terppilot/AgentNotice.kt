@@ -29,7 +29,10 @@ class AgentNotice : JobService() {
             try {
                 val board = AgentLink.load(this@AgentNotice).crew("list")
                 ensureActive()
-                update(this@AgentNotice, board)
+                if (AgentLink.paired(this@AgentNotice)) {
+                    AgentLink.prefs(this@AgentNotice).edit().putLong("last", System.currentTimeMillis()).apply()
+                    update(this@AgentNotice, board)
+                }
             } catch (e: PcError) {
                 if (e.status == 401) enable(this@AgentNotice, false)
             } catch (_: IOException) {

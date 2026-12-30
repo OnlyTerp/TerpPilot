@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
+import android.os.SystemClock
 import android.text.InputFilter
 import android.text.InputType
 import android.text.format.DateUtils
@@ -20,9 +21,13 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import javax.net.ssl.SSLException
 
+internal class FirstBoard(val pc: AgentLink, val board: JSONObject) {
+    val received = SystemClock.elapsedRealtime()
+}
+
 /** A list, a question and a literal review. No external intents, approvals or editable destination. */
 internal class AgentPage(
-    private val host: MainActivity, private val scope: CoroutineScope, private var connection: Deferred<AgentLink>?
+    private val host: MainActivity, private val scope: CoroutineScope, private var connection: Deferred<FirstBoard>?
 ) {
     private val dark = host.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private val ink = Color.parseColor(if (dark) "#F5F7F1" else "#151A10")
@@ -111,9 +116,9 @@ internal class AgentPage(
         val uncertain = sending
         clear("error")
         label(reason, 22, alert, true)
-        label(last(), 16, quiet)
+        if (AgentLink.paired(host)) label(last(), 16, quiet)
         if (uncertain) label("Check the agent on the PC. I won’t send again.")
-        button("Check again", true) { open() }
+        button(if (AgentLink.paired(host)) "Check again" else "Pair with your PC", true) { open() }
         if (AgentLink.paired(host)) button("Connection settings") { settings() }
         button("On this phone") { local() }
     }
@@ -170,10 +175,10 @@ internal class AgentPage(
     }
 
     private suspend fun fetch(action: String, of: String? = null, text: String? = null): JSONObject {
-        val pc = link ?: (connection?.await() ?: withContext(Dispatchers.IO) { AgentLink.load(host) }).also {
-            connection = null; link = it
-        }
-        val response = withContext(Dispatchers.IO) { pc.crew(action, of, text) }
+        val first = connection?.also { connection = null }?.await()
+        val pc = link ?: (first?.pc ?: withContext(Dispatchers.IO) { AgentLink.load(host) }).also { link = it }
+        val response = if (action == "list" && first != null && SystemClock.elapsedRealtime() - first.received < 500)
+            first.board else withContext(Dispatchers.IO) { pc.crew(action, of, text) }
         prefs.edit().putLong("last", System.currentTimeMillis()).apply()
         return response
     }
@@ -185,7 +190,6 @@ internal class AgentPage(
             while (front) {
                 val result = fetch("list")
                 if (!front) return@run
-                AgentNotice.update(host, result)
                 val signature = result.toString()
                 if (lastBoard != signature) {
                     val y = if (lastBoard.isEmpty()) 0 else page.scrollY
@@ -220,10 +224,14 @@ internal class AgentPage(
                     button("Connection settings", row = options) { settings() }
                     button("On this phone", row = options) { local() }
                     body.viewTreeObserver.registerFrameCommitCallback {
-                        if (front && current == "list") host.reportFullyDrawn()
+                        if (front && current == "list") {
+                            android.util.Log.i("PhoneReady", "Agent list drawn")
+                            host.reportFullyDrawn()
+                        }
                     }
                     if (y > 0) page.post { if (current == "list") page.scrollTo(0, y) }
                 }
+                AgentNotice.update(host, result)
                 delay(3500)
             }
         }

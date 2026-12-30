@@ -1,6 +1,7 @@
 package io.github.gibilator.terppilot
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
@@ -38,7 +39,14 @@ class MainActivity : Activity() {
         super.onCreate(state)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         val paired = AgentLink.paired(this)
-        val connection = if (paired) scope.async(Dispatchers.IO) { AgentLink.load(this@MainActivity) } else null
+        // Overlap the read-only, pinned handshake with layout. Never display a
+        // response until the activity has focus and the phone is unlocked.
+        val connection = if (paired && !getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+            scope.async(Dispatchers.IO) {
+                val pc = AgentLink.load(this@MainActivity)
+                FirstBoard(pc, pc.crew("list"))
+            }
+        } else null
         setContentView(R.layout.preview)
         agents = AgentPage(this, scope, connection)
         if (paired) agents.open() else localRequests()

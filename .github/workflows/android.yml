@@ -29,7 +29,7 @@ jobs:
       - name: PhoneMate preview and isolated PC
         if: github.ref == 'refs/heads/omp/next-phonemate'
         run: |
-          grep -E '^(aiohttp|cryptography)[<>=]' ../requirements.txt > "$RUNNER_TEMP/phone.txt"
+          grep -E '^(aiohttp|cryptography|psutil)[<>=]' ../requirements.txt > "$RUNNER_TEMP/phone.txt"
           python3 -m pip install -r "$RUNNER_TEMP/phone.txt"
           python3 ../lab/phonecrew_test.py -v
           ./gradlew :app:assembleDebug :app:assembleRelease

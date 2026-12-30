@@ -256,7 +256,13 @@ class Phones:
 
     def write(self):
         with self.lock:
-            keep(self.file, json.dumps([{k: getattr(p, k) for k in ("id", "name", "key", "since", "seen", "agents")} for p in self.phones.values()], indent=1, ensure_ascii=False))
+            entries = []
+            for phone in self.phones.values():
+                entry = {k: getattr(phone, k) for k in ("id", "name", "key", "since", "seen")}
+                if phone.agents:
+                    entry["agents"] = True
+                entries.append(entry)
+            keep(self.file, json.dumps(entries, indent=1, ensure_ascii=False))
 
     def list(self):
         with self.lock:

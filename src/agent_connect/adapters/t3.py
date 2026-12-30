@@ -848,6 +848,9 @@ class T3Adapter(Adapter):
         run, question = self._input_question(conv, ask)
         options = question["options"]
         reason = "t3: answer that question in T3 Code"
+        if "_phone_question" in conv and (options or question["question"] != conv["_phone_question"]
+                                          or not question.get("allowCustomAnswer", True)):
+            raise ConnectError(reason)
         # Like T3's messageAnswer: exact provider values win over trimmed labels.
         named = set()
         exact = False
@@ -873,7 +876,7 @@ class T3Adapter(Adapter):
         ask = dict(live.get("pendingRuntimeRequest") or {})  # Keep the verified id through the transcript read and dispatch.
         if ask.get("userOnly") or ask and (not isinstance(ask.get("id"), str) or not ask["id"].strip()):
             raise ConnectError("t3: the thread or its question changed. Check it in T3 Code")
-        if ask and ask.get("kind") != "user_input":
+        if (ask or "_phone_question" in conv) and ask.get("kind") != "user_input":
             raise ConnectError("t3: handle that request in T3 Code")
         receipt = receipt_for(text, _destination=conv["_binding"][0])
         if cancelled and cancelled():

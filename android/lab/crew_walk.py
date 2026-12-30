@@ -87,6 +87,10 @@ def walk():
     ui('Checkout', shot='04-home-light')
     shell('cmd', 'uimode', 'night', 'yes'); start()
     ui('Checkout', shot='05-home-dark')
+    shell('input', 'keyevent', 'HOME')
+    shell('log', '-t', 'PhoneWalk', 'Opening paired app from home')
+    print(shell('am', 'start', '-W', '-n', APP + '/io.github.gibilator.terppilot.MainActivity'))
+    ui('Checkout', shot='05-resume')
     ui('Build', True); ui('Cancel', True, '05-stop-one'); assert not TEAM.effects
     ui('Ship', True); ui('Waiting for you at the PC', shot='06-permission'); ui('Back to agents', True)
     draft('07'); TEAM.rows[0].update(state='working', status='working', updated=2)
@@ -102,6 +106,12 @@ def walk():
     TEAM.rows[0].update(state='done', updated=4)
     start(); ui('Stop all', True); ui('Request stop', True, '15-stop-first'); ui('Request stop', True, '16-stop-second')
     ui('Stop requested', shot='17-stopped'); assert TEAM.effects == [('Checkout', 'Use green'), ('Build', 'stop'), ('Tests', 'stop')]
+    TEAM.rows.append(dict(app='omp', title='Archive', id='Archive', state='working', status='working', updated=8,
+                          _stop_ref='archive1', _stop_source=3))
+    ui('Archive', True); ui('Request stop', True, '17-single-stop'); ui('Stop requested', shot='17-single-sent')
+    assert TEAM.effects == [('Checkout', 'Use green'), ('Build', 'stop'), ('Tests', 'stop'),
+                            ('Archive', 'Stop after this step. Do not start another one.')]
+    TEAM.rows.pop()
     adb('reverse', '--remove', 'tcp:47625'); start(); ui('PC cannot be reached', shot='18-offline')
     adb('reverse', 'tcp:47625', 'tcp:47625'); ui('Check again', True); ui('Checkout', shot='19-reconnected')
     ui('Connection settings', True); ui('Turn notices on', True, '20-settings')
@@ -112,8 +122,9 @@ def walk():
     assert notification.count('2 agents need you') == 1 and not any(x in notification for x in ['Checkout', 'Use green', 'Ada', 'Push release'])
     shell('cmd', 'statusbar', 'collapse')
     TEAM.rows.clear(); start(); ui('Start a chat', shot='22-empty')
-    log = shell('logcat', '-d', '-s', 'ActivityTaskManager:I')
-    times = [s for s in log.splitlines() if ('Fully drawn' in s or 'Displayed' in s) and APP in s]
+    log = shell('logcat', '-d', '-s', 'ActivityTaskManager:I', 'PhoneReady:I', 'PhoneWalk:I')
+    times = [s for s in log.splitlines() if ('Fully drawn' in s or 'Displayed' in s) and APP in s
+             or 'PhoneReady' in s or 'PhoneWalk' in s]
     print(times); (OUT / 'timing.txt').write_text('\n'.join(times))
     line.desk.shut = True; start(); ui('The PC is locked', shot='23-locked')
     line.remove(line.list()[0]['id']); ui('Check again', True); ui('This phone is not paired', shot='24-revoked')
