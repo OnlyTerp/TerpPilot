@@ -1568,9 +1568,12 @@ class Page(Window):
 
     def filled(self, wait=1.6):
         """Wait until a page that is still coming up stops growing, then give what is on it."""
-        if self.still(4) and changes.quiet(self.at["window_id"]) > 1.2 or self.up():
+        calm = changes.quiet(self.at["window_id"]) if self.still(4) else 0
+        if calm > 1.2 or self.up():
             return self.body                    # it is up, and has been for a while
         end, last, since = time.perf_counter() + wait, None, time.perf_counter()
+        if calm and len(self.body) >= THIN and not self.loading() and not overlay.waiting(self.body):
+            last, since = (self.url, len(self.body)), since - calm         # it has stood still for that long already, and said so
         while time.perf_counter() < end:
             now = (self.url, len(self.body))
             if now != last:
