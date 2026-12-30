@@ -31,17 +31,20 @@ NEW = {
     "event": {OWN: "move"},
     "chat": {LOOK: "missed waiting read find", OWN: "send reply react status unread mute"},
     "callnotes": {LOOK: "about just decided tasks due recap open is none who file", "record": "on resume _", "view": "off pause", "note": "list before name", OWN: "delete mail model"},
-    "engine": {LOOK: "error open find get read uses selected why", "view": "back leave stop select", "run": "run", "save": "save", "export": "export", "key": "key", OWN: "import agent remove", "edit": "add copy layers move rename script set size edit"},
+    "engine": {LOOK: "error open find get read uses selected why", "view": "back leave stop select", "run": "run", "save": "save", "export": "export", "key": "key", OWN: "import agent remove repair", "edit": "add copy layers move rename script set size edit"},
     "roblox": {"edit": "_"}, "blender": {"edit": "_"}, "openfile": {"edit": "_"},
     "editor": {"accept": "accept", "view": "new_terminal"},
     "hub": {LOOK: "news why review", OWN: "close hand merge notes"},
-    "chore": {OWN: "paperwork"},
+    "chore": {OWN: "paperwork set"},
+    "file": {LOOK: "list read open show folder", OWN: "change edit replace copy run command write create new _"},
+    "write": {OWN: "_"},
+    "review": {LOOK: "brief"},
     "loop": {"loop": "back stop cancel"},
     "agent": {LOOK: "project unsure"},
     "jobs": {LOOK: "list _"},
 }
 TABLE = {kind: {act.replace("_", " ").strip(): what for what, acts in some.items() for act in acts.split()} for kind, some in NEW.items()}
-WHOLE = {"callnotes", "engine", "chat", "roblox", "blender", "openfile"}         # none of their acts was there before: one that is not in the table is asked about
+WHOLE = {"callnotes", "engine", "chat", "roblox", "blender", "openfile", "file", "write"}         # none of their acts was there before: one that is not in the table is asked about
 # What a brain could write in 0.5.3. These ask as they did there
 BEFORE = frozenset("""agenda agent air answer appbook ask backup barsize bookmark boxes build call captions care cells check checklists checkout chore click code codefind convert cook count define doc done drag draw dwell each ease editor event fail
 feedback field fill fix follow forget formcheck gamefeed gaming gather gdoc git go gsheet guide habit headings headlines hearsay hello home hours house hub inbox java key keyboard lesson lift list listen loans look mail mate media

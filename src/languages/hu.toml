@@ -745,6 +745,20 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Archive mails, which you did not ask for" = "Levelek archiválása, amit nem kértél"
+"Mark mails as unread, which you did not ask for" = "Levelek olvasatlannak jelölése, amit nem kértél"
+"Run the game, which you did not ask for" = "A játék futtatása, amit nem kértél"
+"Save the scenes in Godot, which you did not ask for" = "A jelenetek mentése a Godotban, amit nem kértél"
+"Export the game, which you did not ask for" = "A játék exportálása, amit nem kértél"
+"Change the keys of the game, which you did not ask for" = "A játék billentyűinek módosítása, amit nem kértél"
+"Accept the change of an agent, which you did not ask for" = "Egy ügynök módosításának elfogadása, amit nem kértél"
+"Stop or take back the work on your program, which you did not ask for" = "A programodon végzett munka leállítása vagy visszavonása, amit nem kértél"
+"Do something that you did not ask for" = "Valami, amit nem kértél"
+"Copy {} into the project" = "Másolás a projektbe: {}"
+"{} files from {}" = "{} fájl innen: {}"
+"{} file from {}" = "{} darab fájl innen: {}"
+"Export the game for {} over the last one" = "A játék exportálása az előzőre, ide: {}"
+"It replaces {}" = "Ezt váltja fel: {}"
 "Make the file {}" = "Fájl létrehozása: {}"
 "Put in a formula that can reach outside this file" = "Olyan képlet beírása, amely kinyúlhat ebből a fájlból"
 "Put in a formula that can reach outside this file: {}" = "Olyan képlet beírása, amely kinyúlhat ebből a fájlból: {}"
