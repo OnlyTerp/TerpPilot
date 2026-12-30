@@ -722,6 +722,8 @@ blank = "κενό"
 "Let the AI read even short requests while you speak, including words you take back?" = "Να διαβάζει η τεχνητή νοημοσύνη και τα σύντομα αιτήματα όσο μιλάς, μαζί με τα λόγια που παίρνεις πίσω;"
 
 [el.cards]
+"Archive {}" = "Αρχειοθέτηση: {}"
+"Mark as unread: {}" = "Σήμανση ως μη αναγνωσμένο: {}"
 "Archive mails, which you did not ask for" = "Αρχειοθέτηση μηνυμάτων, που δεν ζήτησες"
 "Mark mails as unread, which you did not ask for" = "Σήμανση μηνυμάτων ως μη αναγνωσμένων, που δεν ζήτησες"
 "Run the game, which you did not ask for" = "Εκτέλεση του παιχνιδιού, που δεν ζήτησες"

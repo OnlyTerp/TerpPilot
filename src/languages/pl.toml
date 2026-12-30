@@ -901,6 +901,8 @@ blank = "luka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Czy AI ma czytać też krótkie prośby, gdy mówisz, razem ze słowami, które cofasz?"
 
 [pl.cards]
+"Archive {}" = "Zarchiwizować: {}"
+"Mark as unread: {}" = "Oznaczyć jako nieprzeczytane: {}"
 "Archive mails, which you did not ask for" = "Zarchiwizować wiadomości, o co nie prosiłeś"
 "Mark mails as unread, which you did not ask for" = "Oznaczyć wiadomości jako nieprzeczytane, o co nie prosiłeś"
 "Run the game, which you did not ask for" = "Uruchomić grę, o co nie prosiłeś"

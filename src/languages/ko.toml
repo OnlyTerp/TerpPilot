@@ -709,6 +709,8 @@ blank = "빈칸"
 "Let the AI read even short requests while you speak, including words you take back?" = "말하는 동안 짧은 요청도, 취소한 말까지 AI가 읽게 할까요?"
 
 [ko.cards]
+"Archive {}" = "{} 보관하기"
+"Mark as unread: {}" = "읽지 않음으로 표시하기: {}"
 "Archive mails, which you did not ask for" = "요청하지 않은 메일 보관하기"
 "Mark mails as unread, which you did not ask for" = "요청하지 않았지만 메일을 읽지 않음으로 표시하기"
 "Run the game, which you did not ask for" = "요청하지 않았지만 게임 실행하기"

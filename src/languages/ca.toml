@@ -674,6 +674,8 @@ blank = "buit"
 "Let the AI read even short requests while you speak, including words you take back?" = "Vols que la IA llegeixi també les peticions curtes mentre parles, incloses les paraules que retires?"
 
 [ca.cards]
+"Archive {}" = "Arxivar {}"
+"Mark as unread: {}" = "Marcar com a no llegit: {}"
 "Archive mails, which you did not ask for" = "Arxivar correus, que no has demanat"
 "Mark mails as unread, which you did not ask for" = "Marcar correus com a no llegits, que no has demanat"
 "Run the game, which you did not ask for" = "Executar el joc, que no has demanat"

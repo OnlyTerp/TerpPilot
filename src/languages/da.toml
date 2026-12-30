@@ -673,6 +673,8 @@ blank = "tomt felt"
 "Let the AI read even short requests while you speak, including words you take back?" = "Skal AI'en også læse korte ønsker, mens du taler, også ord, du tager tilbage?"
 
 [da.cards]
+"Archive {}" = "Arkivere {}"
+"Mark as unread: {}" = "Markere som ulæst: {}"
 "Archive mails, which you did not ask for" = "Arkivere mails, som du ikke har bedt om"
 "Mark mails as unread, which you did not ask for" = "Markere mails som ulæste, som du ikke har bedt om"
 "Run the game, which you did not ask for" = "Starte spillet, som du ikke har bedt om"

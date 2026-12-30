@@ -755,6 +755,8 @@ blank = "खाली जगह"
 "Let the AI read even short requests while you speak, including words you take back?" = "क्या AI आपके बोलते समय छोटे अनुरोध भी पढ़े, वे शब्द भी जो आप वापस लेते हैं?"
 
 [hi.cards]
+"Archive {}" = "{} को संग्रहित करना"
+"Mark as unread: {}" = "अपठित चिह्नित करना: {}"
 "Archive mails, which you did not ask for" = "मेल संग्रहित करना, जो आपने नहीं कहा था"
 "Mark mails as unread, which you did not ask for" = "मेल को अपठित चिह्नित करना, जो आपने नहीं कहा था"
 "Run the game, which you did not ask for" = "गेम चलाना, जो आपने नहीं कहा था"

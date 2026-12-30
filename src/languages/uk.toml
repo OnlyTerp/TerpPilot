@@ -863,6 +863,8 @@ blank = "пропуск"
 "Let the AI read even short requests while you speak, including words you take back?" = "Дозволити ШІ читати й короткі прохання, поки ти говориш, разом зі словами, які ти забираєш назад?"
 
 [uk.cards]
+"Archive {}" = "Архівувати: {}"
+"Mark as unread: {}" = "Позначити непрочитаним: {}"
 "Archive mails, which you did not ask for" = "Архівувати листи, про що ви не просили"
 "Mark mails as unread, which you did not ask for" = "Позначити листи непрочитаними, про що ви не просили"
 "Run the game, which you did not ask for" = "Запустити гру, про що ви не просили"

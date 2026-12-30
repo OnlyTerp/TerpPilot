@@ -690,6 +690,8 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Archive {}" = "Arkistoisin tämän: {}"
+"Mark as unread: {}" = "Merkitsisin lukemattomaksi: {}"
 "Archive mails, which you did not ask for" = "Arkistoisin viestejä, mitä et pyytänyt"
 "Mark mails as unread, which you did not ask for" = "Merkitsisin viestejä lukemattomiksi, mitä et pyytänyt"
 "Run the game, which you did not ask for" = "Käynnistäisin pelin, mitä et pyytänyt"

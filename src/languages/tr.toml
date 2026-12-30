@@ -731,6 +731,8 @@ blank = "boşluk"
 "Let the AI read even short requests while you speak, including words you take back?" = "Yapay zekâ sen konuşurken kısa istekleri de, geri aldığın sözlerle birlikte okusun mu?"
 
 [tr.cards]
+"Archive {}" = "Arşivlemek: {}"
+"Mark as unread: {}" = "Okunmadı olarak işaretlemek: {}"
 "Archive mails, which you did not ask for" = "İstemediğin halde e-postaları arşivlemek"
 "Mark mails as unread, which you did not ask for" = "İstemediğin halde e-postaları okunmadı olarak işaretlemek"
 "Run the game, which you did not ask for" = "İstemediğin halde oyunu çalıştırmak"

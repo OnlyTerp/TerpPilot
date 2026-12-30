@@ -666,6 +666,8 @@ blank = "lucka"
 "Let the AI read even short requests while you speak, including words you take back?" = "Ska AI:n läsa även korta önskemål medan du talar, också ord som du tar tillbaka?"
 
 [sv.cards]
+"Archive {}" = "Arkivera {}"
+"Mark as unread: {}" = "Markera som oläst: {}"
 "Archive mails, which you did not ask for" = "Arkivera mejl, som du inte bad om"
 "Mark mails as unread, which you did not ask for" = "Markera mejl som olästa, som du inte bad om"
 "Run the game, which you did not ask for" = "Köra spelet, som du inte bad om"

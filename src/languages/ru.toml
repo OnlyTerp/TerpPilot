@@ -850,6 +850,8 @@ blank = "пропуск"
 "Let the AI read even short requests while you speak, including words you take back?" = "Разрешить ИИ читать и короткие просьбы, пока ты говоришь, вместе со словами, которые ты берёшь назад?"
 
 [ru.cards]
+"Archive {}" = "Архивировать: {}"
+"Mark as unread: {}" = "Отметить непрочитанным: {}"
 "Archive mails, which you did not ask for" = "Архивировать письма, о чём вы не просили"
 "Mark mails as unread, which you did not ask for" = "Отметить письма непрочитанными, о чём вы не просили"
 "Run the game, which you did not ask for" = "Запустить игру, о чём вы не просили"

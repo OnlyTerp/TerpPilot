@@ -708,6 +708,8 @@ blank = "medzera"
 "Let the AI read even short requests while you speak, including words you take back?" = "Má AI čítať aj krátke požiadavky, kým hovoríš, vrátane slov, ktoré vezmeš späť?"
 
 [sk.cards]
+"Archive {}" = "Archivovať: {}"
+"Mark as unread: {}" = "Označiť ako neprečítané: {}"
 "Archive mails, which you did not ask for" = "Archivovať e-maily, o čo si nežiadal"
 "Mark mails as unread, which you did not ask for" = "Označiť e-maily ako neprečítané, o čo si nežiadal"
 "Run the game, which you did not ask for" = "Spustiť hru, o čo si nežiadal"

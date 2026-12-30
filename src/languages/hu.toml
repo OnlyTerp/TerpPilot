@@ -745,6 +745,8 @@ writes = ["írd", "írj", "írja", "írjál", "írd meg", "mondd", "mondja", "mo
 never = ["ne", "nem", "sose", "soha", "sosem", "nehogy", "nélkül", "hogyan", "hogy", "miért", "miképp", "mi történik", "mi lesz", "vajon", "letiltott", "blokkolt", "(tilos|kerüld|kerülje|tiltott|felesleges|ahelyett)", "óvakodj"]
 
 [hu.cards]
+"Archive {}" = "Archiválás: {}"
+"Mark as unread: {}" = "Megjelölés olvasatlanként: {}"
 "Archive mails, which you did not ask for" = "Levelek archiválása, amit nem kértél"
 "Mark mails as unread, which you did not ask for" = "Levelek olvasatlannak jelölése, amit nem kértél"
 "Run the game, which you did not ask for" = "A játék futtatása, amit nem kértél"

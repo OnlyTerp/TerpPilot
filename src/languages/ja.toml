@@ -709,6 +709,8 @@ blank = "空欄"
 "Let the AI read even short requests while you speak, including words you take back?" = "話している間に、短い依頼や取り消した言葉も AI に読ませますか？"
 
 [ja.cards]
+"Archive {}" = "{} をアーカイブします"
+"Mark as unread: {}" = "未読にします: {}"
 "Archive mails, which you did not ask for" = "頼まれていませんがメールをアーカイブします"
 "Mark mails as unread, which you did not ask for" = "頼まれていませんがメールを未読にします"
 "Run the game, which you did not ask for" = "頼まれていませんがゲームを実行します"

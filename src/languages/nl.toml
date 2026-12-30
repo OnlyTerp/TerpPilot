@@ -668,6 +668,8 @@ blank = "leeg vak"
 "Let the AI read even short requests while you speak, including words you take back?" = "Mag de AI ook korte verzoeken lezen terwijl je praat, met de woorden die je terugneemt?"
 
 [nl.cards]
+"Archive {}" = "{} archiveren"
+"Mark as unread: {}" = "Als ongelezen markeren: {}"
 "Archive mails, which you did not ask for" = "Mails archiveren, waar je niet om vroeg"
 "Mark mails as unread, which you did not ask for" = "Mails als ongelezen markeren, waar je niet om vroeg"
 "Run the game, which you did not ask for" = "Het spel starten, waar je niet om vroeg"

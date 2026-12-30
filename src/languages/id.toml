@@ -685,6 +685,8 @@ blank = "titik-titik"
 "Let the AI read even short requests while you speak, including words you take back?" = "Biarkan AI membaca permintaan pendek juga saat kamu bicara, termasuk kata-kata yang kamu tarik kembali?"
 
 [id.cards]
+"Archive {}" = "Arsipkan {}"
+"Mark as unread: {}" = "Tandai belum dibaca: {}"
 "Archive mails, which you did not ask for" = "Mengarsipkan email, yang tidak Anda minta"
 "Mark mails as unread, which you did not ask for" = "Menandai email belum dibaca, yang tidak Anda minta"
 "Run the game, which you did not ask for" = "Menjalankan game, yang tidak Anda minta"

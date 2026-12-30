@@ -680,6 +680,8 @@ blank = "chỗ trống"
 "Let the AI read even short requests while you speak, including words you take back?" = "Cho AI đọc cả những yêu cầu ngắn khi bạn đang nói, kể cả lời bạn rút lại?"
 
 [vi.cards]
+"Archive {}" = "Lưu trữ {}"
+"Mark as unread: {}" = "Đánh dấu là chưa đọc: {}"
 "Archive mails, which you did not ask for" = "Lưu trữ thư, điều bạn không yêu cầu"
 "Mark mails as unread, which you did not ask for" = "Đánh dấu thư là chưa đọc, điều bạn không yêu cầu"
 "Run the game, which you did not ask for" = "Chạy trò chơi, điều bạn không yêu cầu"

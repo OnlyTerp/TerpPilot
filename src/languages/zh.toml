@@ -702,6 +702,8 @@ blank = "空格"
 "Let the AI read even short requests while you speak, including words you take back?" = "让 AI 在你说话时也读取简短的请求，包括你收回的话吗？"
 
 [zh.cards]
+"Archive {}" = "归档 {}"
+"Mark as unread: {}" = "标为未读：{}"
 "Archive mails, which you did not ask for" = "归档邮件，你并没有要求这样做"
 "Mark mails as unread, which you did not ask for" = "把邮件标为未读，你并没有要求这样做"
 "Run the game, which you did not ask for" = "运行游戏，你并没有要求这样做"

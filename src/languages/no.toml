@@ -673,6 +673,8 @@ writes = ["skriv", "skrive", "si", "fortell", "svar", "svare", "søk", "søke", 
 never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", "hvis", "om", "ingen", "verken", "skal", "bør", "(la være|la vær|lat vere|unngå|forbudt|slipp å|i stedet for)", "vent med"]
 
 [no.cards]
+"Archive {}" = "Arkivere {}"
+"Mark as unread: {}" = "Merke som ulest: {}"
 "Archive mails, which you did not ask for" = "Arkivere e-poster, som du ikke ba om"
 "Mark mails as unread, which you did not ask for" = "Merke e-poster som uleste, som du ikke ba om"
 "Run the game, which you did not ask for" = "Kjøre spillet, som du ikke ba om"
