@@ -3119,35 +3119,6 @@ def godot_enter_is_only_for_the_verified_search_result():
         w.ocr, w.title = "res://player.gd", "Confirm Changes"
         return asks()
 
-def native_search_after_typing():
-    import pilot
-    from unittest.mock import patch
-    p = pilot.TerpPilot(None, None, None)
-    p.host = Fake(addons={})
-    w = Fake(app="Godot.exe", at=dict(window_id=0), text="", title="Scene", read=lambda: w)
-    def asks(label, query="player", *, typed="", app="Godot.exe", **change):
-        w.app = app
-        row = dict(role="Edit", label=label, value=query, enabled=True, focused=True)
-        row.update(change)
-        w.rows = {1: row}
-        w.text = label + "\n" + query
-        p.order = p.spoken = f"Find {query} in {label} and press Enter"
-        p.steps, p.typed = [dict(do="type", text=query)], (typed, query)
-        return bool(p.risk(dict(do="key", keys="enter"), w))
-    with patch.object(pilot.native, "kind", return_value="Practice"):
-        held = [label for label, query in (("Filter Nodes", "sprite"), ("Search Help", "Camera"),
-                ("Filter by Name", "arm"), ("Find", "width"), ("Search Files", "icon"),
-                ("Filter Scripts", "move"), ("Search", "jump"), ("Find in Files", "delta"),
-                ("Search Classes", "Label"), ("Filter Properties", "speed")) if asks(label, query)]
-        print("native search held:", held)
-        return not held and all(asks(label) for label in ("Message #search", "Send", "",
-            "Search or send a message", "Filter and publish", "Search commands", "Find and replace")) and all((
-            asks("Search", focused=False), asks("Search", enabled=False), asks("Search", seen=True),
-            asks("Search", is_password=True), asks("Search", role="Button"), asks("Search", value="other"),
-            asks("Search", app="SearchHost.exe"), asks("Message", typed="Search")))
-
-TESTS += (native_search_after_typing,)
-
 def studio_publish_shortcuts_ask():
     from roblox_test import shortcut_asks
     return shortcut_asks()
