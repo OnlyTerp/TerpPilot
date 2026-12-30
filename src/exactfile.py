@@ -507,7 +507,7 @@ file: his own name and ending; without an ending the one of the program he named
         # Some names are orders for a program that finds them there, such as AGENTS.md for a coding agent.
         import mandate
         steers = path and mandate.trapdoor(path.parent, [base], [p for some in getattr(getattr(getattr(self.host, "system", None), "files", None), "places", {}).values() for p in some])
-        if (out or steers or not ordered) and not self.host.approve(what, cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
+        if (out or steers or not ordered) and not self.host.approve(what, cells if steers else cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
             raise Declined("he does not want that file")
 
     def serve(self, step, window):
