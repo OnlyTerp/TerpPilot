@@ -34,6 +34,7 @@ import letgo                                                            # noqa: 
 from letgo import clock as time                                          # noqa: E402
 import gaming                                                           # noqa: E402
 import native                                                           # noqa: E402
+import openfile                                                         # noqa: E402
 import overlay                                                          # noqa: E402
 import pc
 import privacy                                                          # noqa: E402
@@ -1903,7 +1904,7 @@ class Page(Window):
             if not r["label"] and r["hint"]:
                 line += f" (called {q(r['hint'], 40)})"
             if r["value"] and r["role"] not in ("Hyperlink", "Image", "ListItem"):
-                line += f" = {q(str(r['value']), 300)}"
+                line += " = (a private file: its text stays on this PC)" if r["role"] == "Edit" and openfile.hides(self, r) else f" = {q(str(r['value']), 300)}"
             if r["selected"] is not None:
                 line += " (on)" if r["selected"] else " (off)" if r["role"] in ("CheckBox", "RadioButton", "Button") else ""
             elif r["role"] == "CheckBox":

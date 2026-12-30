@@ -28,6 +28,7 @@ OWN = "its own tab and the browser's bar"
 REVIEWED = {
     "deskwork.office": "only a normal close of the saved document; Ctrl+S goes through risk. Only the same program's keep-current-format button, never an overwrite or discard",
     "codewindow.Editor.key": "pilot.risk, then only the same focused VS Code buffer and a verified selection. No terminal or Enter.",
+    "codewindow.Editor.go": "Go to Line in VS Code: digits and Enter only while its own box holds a colon and just these digits, then the line number is read back",
     "codewindow.Editor.replace": "navigation with arrows only, before checking the selected number and position; Editor.key guards the paste",
     "across.Across.glimpse": "harmless: brings up a tab to read it, and then the one he had",
     "across.Across.write": "asks in Across.fill, by risk() and approve(), for formulas and addresses. Cells only, left with tab, never with enter",

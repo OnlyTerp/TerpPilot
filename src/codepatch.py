@@ -73,21 +73,39 @@ If two places fit, return {"lines":[first line number, second line number]} inst
 If no edit fits, return {}."""
 
 
-def plan(host, request, file, text, guard, **cursor):
-    """The next edit must not inherit this buffer or its conversation."""
+MOST = 48000                                # letters of a file that go to the brain for one edit
+PARTS = '''
+This file is long. buffer holds only parts of it, and near_cursor the lines around the cursor. Copy old exactly from one of them.
+If nothing in these parts fits, return {}. If two places fit, return {"lines":[1, 2]}.'''
+
+
+def passages(text, request, near):
+    """The parts of a long file that a request can be about: where its words stand, written_like_this or likeThis as well."""
+    import reader
+    return reader.pick(text, request, near, 36000)[0]
+
+
+def plan(host, request, file, text, guard, *, part=None, near='', **cursor):
+    """The next edit must not inherit this buffer or its conversation. text: what the edit has to fit. part: what of it is sent, where it is too long."""
     import playtest
-    if (not text.strip() or len(text) > 48000 or playtest.SECRET.search(file) or
-            any(playtest.clean(s) != s for s in (request, file, text))):
+    sent = text if part is None else part
+    if (not sent.strip() or len(sent) > MOST or playtest.SECRET.search(file) or
+            any(playtest.clean(s) != s for s in (request, file, sent, near))):
         return None
-    data = dict(request=request, file=file, buffer=text, **cursor)
+    data = dict(request=request, file=file, buffer=sent, **cursor)
+    if part is not None:
+        data['near_cursor'] = near
     owner = object()
     mind = host.brain('fast', whose=owner)
     try:
-        answer = mind.ask(PROMPT + '\n' + json.dumps(data, ensure_ascii=False), before=guard)
+        answer = mind.ask(PROMPT + (PARTS if part is not None else '') + '\n' + json.dumps(data, ensure_ascii=False), before=guard)
     finally:
         host.forget(owner, finished=True)
     guard()
-    return proposal(text, answer['final'])
+    edit = proposal(text, answer['final'])
+    if part is not None and isinstance(edit, str) and edit.startswith('Do you mean line'):
+        return 'That fits in more than one place in this file. Which one do you mean?'
+    return edit
 
 
 def edit_script(host, guard, editor):
