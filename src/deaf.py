@@ -378,7 +378,10 @@ def front(me, window, tool, args):
             me.check()
             if press:
                 left, top = corner(hwnd)
-                if not tk.on_top(hwnd, (left + round(args["x"]), top + round(args["y"]))):
+                point = left + round(args["x"]), top + round(args["y"])
+                if why := native.unsafe_point(hwnd, *point):
+                    raise ValueError(why)
+                if not tk.on_top(hwnd, point):
                     raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
             me.check()
             with physical.Session(hwnd, me.check) as hand:

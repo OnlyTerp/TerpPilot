@@ -109,6 +109,18 @@ def plain():
         up[0] = False; r = go(); check("Windows keeps another window in front: no real key goes out", not r["ok"] and "press_key" not in sent and "nothing was sent" in r["text"], (r, sent)); up[0] = True
         sees[0] = True; r = go(); check("the window changed while he typed: nothing is sent", not r["ok"] and not sent, (r, sent)); sees[0] = "moving"; r = go(); check("  but a video in it is no change", r["ok"] and sent[-1:] == ["press_key"], (r, sent)); sees[0] = False
         there[0] = 7; go(); check("it is in front already: nothing to explain", not said, said); there[0] = 0
+        # A foreground fallback can move the window. Check the new screen point after bringing it up.
+        from unittest.mock import patch
+        with patch.object(deaf, "corner", return_value=(-500, 30)), patch.object(deaf.tk, "on_top", return_value=True), \
+                patch.object(deaf.native, "unsafe_point", create=True, return_value="close button") as refused:
+            sent.clear()
+            r = deaf.front(me, it, "click", dict(it.at, x=420, y=12))
+            check("a close button after focus changed is never pressed", not r["ok"] and sent == ["bring_to_front"] and
+                  refused.called and refused.call_args.args == (7, -80, 42), (r, sent))
+            refused.return_value = ""
+            sent.clear()
+            r = deaf.front(me, it, "click", dict(it.at, x=80, y=50))
+            check("a client press in front still goes out once", r["ok"] and sent == ["bring_to_front", "click"], (r, sent))
         # a window that takes nothing from the background: what the driver says about it, in its own words
         NO, answer, asks_way = "Background delivery is not available for target window class 'It' on this event kind (mouse_click): it broke off. Retry this action with delivery_mode:\"foreground\"", [None], deaf.way
         me.hands.call = lambda tool, **a: (sent.append(tool), answer[0] if tool == "press_key" and "delivery_mode" not in a else dict(ok=True, text="", ms=0))[1]; deaf.way = lambda h, what: None

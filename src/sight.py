@@ -1035,11 +1035,16 @@ class Sight:
         start, r = time.perf_counter(), dict(ok=True, text="")
         x, y = middle(self.outer(row["box"]))
         still = text is not None and getattr(window, "fox", False) and window.near((x, y, x, y))
-        if hasattr(window, "tap"):
-            window.tap(round(x), round(y))
+        # Check the very pixel the driver will press, including its window-relative rounding.
+        page = hasattr(window, "tap")
+        left, top = (0, 0) if page else self.window_corner
+        dx, dy = round(x - left), round(y - top)
+        if why := native.unsafe_point(window.at["window_id"], dx + left, dy + top):
+            return dict(ok=False, text=why, ms=round(1000 * (time.perf_counter() - start), 1))
+        if page:
+            window.tap(dx, dy)
         else:
-            corner = self.window_corner
-            r = send(window, "click", target=dict(kind="window", **window.at), x=round(x - corner[0]), y=round(y - corner[1]))
+            r = send(window, "click", target=dict(kind="window", **window.at), x=dx, y=dy)
         if r["ok"] and text is not None:
             time.sleep(.08)
             if still and not still():               # the press can be lost, and it would go into what he is writing
