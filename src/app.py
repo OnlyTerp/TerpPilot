@@ -6242,6 +6242,29 @@ class Session:
                 return dict(step, **{key: "(not shown)"})
         return step
 
+    part_at = 0
+    part_request, part_items = None, ()
+
+    def named_parts(self):
+        goal = getattr(self, "active", None)
+        if goal is not self.part_request:
+            self.part_request, self.part_items = goal, onejob.targets(goal)
+        return self.part_items
+
+    def job_part(self, step, name):
+        """Use the order he named them in. An extra press, a shared name or going back to an earlier field gives no count."""
+        if step.get("do") not in ("click", "set", "open", "key") or self.hush or self.saves:
+            return "", ""
+        items = self.named_parts()
+        if not items:
+            return "", ""
+        key = step["do"], " ".join(words.clean(str(step.get("app") or step.get("keys") or name)))
+        matches = [(i, title) for i, (target, title) in enumerate(items, 1) if target == key]
+        if len(matches) != 1 or matches[0][0] < self.part_at:
+            return "", ""
+        self.part_at, title = matches[0]
+        return f"Part {self.part_at} of {len(items)}", title
+
     def on_step(self, kind, **f):
         if kind == "step":
             s, name = self.covered_up(f["step"], f.get("name")), f.get("name") or ""
@@ -6256,18 +6279,36 @@ class Session:
                 text = self.memory.told(s) if (said := door.told(self.host, s)) is None else said       # left out as an add-on, his notes belong to no part
             guarded = f.get("guarded") and f["ok"]
             status = "Saving..." if f.get("saving") and f["ok"] else "Checking..." if guarded else ""
-            self.push(t="step", text=tongue.say(status) if status else text[:120], ok=f["ok"], do=s["do"])
+            part = self.job_part(s, name)[0] if f["ok"] and not status else ""
+            self.push(t="step", text=tongue.say(status) if status else text[:120], ok=f["ok"], do=s["do"], **(dict(part=part) if part else {}))
             self.did = "" if not f["ok"] else dict(type="Typed it in", set=f"Filled in {name}" if name else "Filled it in").get(s["do"], text)      # said when he asks how far it is, so without what he had written
             if not guarded:
                 door.ask(self.host, "narrate", "stepped", text, f["ok"], (s, name) if f["ok"] and not f.get("saving") and not self.saves and not getattr(self.terppilot, "unseen", False) else None)
             self.saves = False
             self.log("step", text=text, ok=f["ok"], ms=f["ms"], code=f.get("code") or ("delivered" if f["ok"] else "could_not"))
+        elif kind in ("planning", "planned", "waiting") and self.active and not (self.pending or self.terppilot.halted or self.pondering):
+            self.wait_cued = True               # the bar already says what is going on; no "One moment" over it
+            if kind == "waiting":
+                self.push(t="reads", title=tongue.say(f["text"]), text="")
+            elif kind == "planning":
+                items = self.named_parts()
+                if items and not (self.hush or sent.BOOK.here() or self.secret(self.active)):
+                    self.push(t="reads", title=items[0][1], text=f"Planning {len(items)} parts")
+                else:
+                    self.push(t="thinking", web=False, picture=False)
+            else:
+                part, title = self.job_part(f["step"], f["name"])
+                if part and not (sent.BOOK.here() or self.secret(self.active)):
+                    self.push(t="reads", title=title, text=part)
+                elif self.part_items:
+                    self.push(t="reads", text="")
         elif kind == "saving":
             self.saves = True                   # the step that comes now is pressed, and maybe not saved
             self.push(t="step", text=tongue.say("Saving..."), ok=True, doing="save")        # it can take a while until that is known
         elif kind == "doing" and f["name"]:         # it has begun and can take a second or more. That it is done is only said afterwards
             name, how = str(f["name"]), dict(set="Searching for {}", tab="Switching to {}", click="Clicked {}").get(f["step"]["do"], "Opening {}")
-            self.push(t="step", text=tongue.say(how.format(name.removeprefix("results for "))[:120]), ok=True, doing=f["step"]["do"])          # doing: the step that ends it takes its place, see stepped() in capsule.html
+            part = self.job_part(f["step"], name)[0]
+            self.push(t="step", text=tongue.say(how.format(name.removeprefix("results for "))[:120]), ok=True, doing=f["step"]["do"], **(dict(part=part) if part else {}))
             if f["step"]["do"] != "click":      # that one is pressed already
                 door.ask(self.host, "narrate", "begun", f["step"], name)
         elif kind == "front":                   # once for each program, or a window that comes up by itself is a riddle
@@ -6447,7 +6488,7 @@ class Session:
                 self.going = more = Head(goal)
                 more.began, more.ended = said or (self.onset if self.alone else 0.0, self.asked[0])
                 more.hold = more.ended + rest_of(goal)
-            self.did, self.wait_cued = "", False
+            self.did, self.wait_cued, self.part_at = "", onejob.several(goal), 0
             if goal:                            # reading ahead is no request: what is still being said about the last one stays as private as it was
                 self.wake_result = None
                 self.last, self.hush = None, False
@@ -6650,6 +6691,7 @@ class Session:
                     # Keep the deferred part out of add-ons, caller receipts and logs.
                     later = r.pop("on_return", "") if r else ""
                 finally:
+                    self.part_request, self.part_items = None, ()
                     deck.alone(lambda: self.terppilot.halted)
                     with self.lane:             # what he added is a request of its own if the brain did not take it along
                         self.terppilot.live_task = None
