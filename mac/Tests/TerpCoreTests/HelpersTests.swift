@@ -97,6 +97,30 @@ private func helperDone(_ task: String, _ state: Helper.State = .done, ago: Doub
 }
 
 @Suite struct HelperWork {
+    @Test func namedCodingJobReturnsOnlyItsOwnAnswer() async throws {
+        let brain = HelperBrain(["Use a stack."], open: false)
+        let room = HelperRoom { provider, _ in
+            #expect(provider == "chatgpt")
+            return brain
+        }
+        let h = room.helpers(temporary()); defer { h.close() }
+        let create = try #require(h.asked("Start a new Codex coding agent to explain depth first search"))
+        let id = try #require(h.obey(create).startedHelper)
+        try #require(await helperWait { !brain.asked.isEmpty })
+        #expect(brain.asked.first?.contains("explain depth first search") == true)
+        let pending = try #require(h.asked("How is my Codex agent doing"))
+        #expect(pending == .status(id))
+        #expect(h.asked("Read me the Codex agent's answer") == .status(id))
+        brain.release()
+        try #require(await helperWait { h.all.first?.readable == true })
+        let answer = try #require(h.asked("Read me the Codex agent's answer"))
+        let reply = h.obey(answer)
+        #expect(reply.deed == .read && reply.helper?.id == id && reply.helper?.answer == "Use a stack.")
+        #expect(reply.startedHelper == nil && brain.asked.count == 1)
+        #expect(h.asked("Read me the Claude agent's answer") == nil)
+        let two = h.all + [Helper(task: "explain queues", who: ["chatgpt"])]
+        #expect(Helpers.asked("Read me the Codex agent's answer", two) == nil)
+    }
     @Test func queuedNoticeBelongsToOneRunEvenWithIdenticalTitles() async throws {
         let room = HelperRoom { _, _ in HelperBrain(["ready"]) }
         let h = room.helpers(temporary()), notice = Locked<Helpers.Completion?>(wrappedValue: nil)

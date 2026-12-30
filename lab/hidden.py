@@ -10,7 +10,7 @@ On your own PC nothing of it shows up, but it takes the better part of an hour a
 """
 import json, os, re, subprocess, sys, time
 
-import check
+import check, testpc
 
 SITES = {"diagram", "board", "strokes"}                 # these open excalidraw.com: a site that others may change at any time
 THERE = {k for k, needs in check.ELSEWHERE.items() if ("hidden desktop" in needs or "Cua Driver" in needs) and not any(x in needs for x in ("speech", "voices", "Electron", "ffmpeg", "Claude", "clips")) and (check.LAB / f"{k}_test.py").is_file()} | SITES
@@ -95,6 +95,7 @@ def main(words):
     if not words:
         for n in sorted(THERE): print(f"{n:16}{'Chrome, Electron and a hidden desktop' if n == 'session_stop' else check.ELSEWHERE[n]}")
         return 0
+    testpc.only()
     if words == ["guest"]: words = sorted(GUEST)
     if odd := [n for n in words if n not in THERE and n not in LOOKS and n not in GUEST]:
         print(f"There is no {', '.join(odd)} here. These there are: {', '.join(sorted(THERE))}"); return 2

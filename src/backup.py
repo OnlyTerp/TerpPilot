@@ -27,6 +27,7 @@ import scheduler
 import tidy
 import undo
 import when
+from outcome import Outcome
 from pilot import No, Unsure
 from pc import Trouble
 from space import Sure
@@ -172,6 +173,7 @@ def some(n, what, many=""):
 # ---- the add-on -------------------------------------------------------------------
 class Backup:
     DO = {"backup"}
+    PROOF = "the plan for it is written down"
     PROMPT = '''{"do":"backup","what":"documents","to":"E:","days":["sun"],"at":"19:00"}  copies on a schedule'''
     MORE = 'The backup step runs also while you are closed, and asks him itself. what: folders by name or path, a list if several. to: a drive, "external drive" or a folder. days as in a schedule, or "on" with a date; without a time: once, now. Or "act": list, verify (compare a saved backup with the originals, read only), now (run one that is set up) or drop, with what. After it done without expect or say.'
 
@@ -496,7 +498,7 @@ class Backup:
         """Now, not only when its time comes. Windows starts it here too, so it goes on when TerpPilot is closed."""
         r = self.came(p)
         if r and "ended" not in r and self.alive(r):
-            return f"The backup of {p['what']} is running already."
+            return Outcome("nothing", f"The backup of {p['what']} is running already.")
         with self.lock:
             before = self.before(p)
         if not self.tasks.run(p["id"]):
@@ -645,7 +647,7 @@ class Backup:
     def drop(self, step):
         hit = self.pick(step)
         if not hit:
-            return "There is no backup set up, so there is nothing to stop."
+            return Outcome("nothing", "There is no backup set up, so there is nothing to stop.")
         if not self.yes(step, f"Stop backing up {'; '.join(self.line(p) for p in hit)}", "The copies that are there stay"):
             return "Okay, it goes on as before."
         with self.lock:

@@ -61,7 +61,7 @@ class Lab:
         for real, own in (("https://mail.google.com", "/g"), ("https://calendar.google.com", "/g"), ("https://outlook.live.com", "/o"), ("https://outlook.office.com", "/o")):
             url = url.replace(real, s.base + own, 1) if url.startswith(real) else url
         return url
-    def approve(s, what, item="", who="", many=()):
+    def approve(s, what, item="", who="", many=(), **_):
         s.asked.append((what, list(many) or (item if isinstance(item, list) else [item]))); return s.yes(len(s.asked), what, many) if callable(s.yes) else s.yes
     def js(s, code, part=""):
         t = s.lc.Tab(next(x for x in s.lc.pages() if part in x["url"] and x["url"].startswith(s.base))["webSocketDebuggerUrl"])
@@ -241,7 +241,7 @@ def slow_pages(m, H, line):
                 if s.google: s.url, s.title = s.url + "/a1", f"{read_.split(' , ')[1].split(',')[0]} - me@x.com - Gmail"
     words_in = lambda q: q.casefold().replace("from:", " ").replace("(", " ").replace(")", " ").split()
     marked, m.marked = m.marked, lambda w: sorted(w.on)
-    asked = []; H.approve = lambda what, item="", many=(): (asked.append((what, list(many))), True)[1]; H.terppilot.risk = lambda *a: None
+    asked = []; H.approve = lambda what, item="", many=(), **k: (asked.append((what, list(many))), True)[1]; H.terppilot.risk = lambda *a: None
     def do(w, **step):
         asked.clear(); m.outcome = ""; m.known = None
         try: return m.serve(dict(step, do="mail"), w)
@@ -291,7 +291,43 @@ def mail_page(T, box, o):
     check("a draft is no question, also when the mail talks of money", T.asked == [], T.asked)
     n = len(T.asked); T.run("send it", lambda: '{"do":"click","id":%d}\n{"do":"done"}' % next(r["id"] for r in T.d.current().read().body if r["label"].startswith("Send") and r["role"] == "Button")); check("Send is asked about as ever, by the usual way", len(T.asked) == n + 1 and "Send" in T.asked[-1][0] and len(T.S("sent")) == 1, (T.asked, T.r))
     T.open(box); T.run("reply to Theo", step(act="reply", words="", text="Yes, gladly", all=True, **{"from": "Theo"})); check("to everybody when that is asked", "Maya" in str(T.S("drafts")[0]["to"]), T.S("drafts"))
+    import parts; parts.NOW = parts.read(said=dict(mail=dict(copies=False)))          # the way without copies, which are in more()
+    T.open(box); T.run("find the dinner email", step(act="find", words="dinner")); T.run("reply to him and Maya both, I'm in", step(act="reply", text="I'm in.", send=True)); got = T.S("sent"); check("both that he names get it, though the planner answers one, and both stand on the card", len(got) == 1 and "theo@" in got[0]["to"] and "Maya" in got[0]["to"] and "Maya" in T.asked[-1][0] and "theo@" in T.asked[-1][0], (got, T.asked, T.r))
+    T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply to her and Omar Haddad, Thursday works", '{"do":"mail","act":"reply","text":"Thursday works.","send":true}\n{"do":"done"}', '{"do":"ask","say":"Omar is not in this mail. Shall I write a new one to both?"}'); check("one of them is not in that mail: nothing goes out", not T.S("sent") and T.asked == [] and T.r["status"] == "ask", (T.S("sent"), T.asked, T.r))
+    parts.NOW = None; T.open(box); T.run("reply to Theo", step(act="reply", words="", text="Yes, gladly", all=True, **{"from": "Theo"}))
     T.run("reply again", '{"do":"mail","act":"reply","text":"Something else"}\n{"do":"done"}', '{"do":"fail","say":"There is one."}'); check("a reply that is begun is not written over", T.S("drafts")[0]["body"].strip() == "Yes, gladly" and "begun there already" in T.brain.asked[-1], T.S("drafts"))
+
+
+def long_gmail(T):
+    """Gmail opens the conversation from Sent under #inbox, without a Message body document."""
+    import sentproof
+    text = ("I can pick up the keys on Friday evening. Please leave the envelope with the person at the front desk. "
+            "I will call when I get there.")
+    def send():
+        T.run("answer Rosa", step(act="reply", words="keys", text=text, **{"from": "Rosa"}))
+        T.run("send it", step(act="send"))
+        return sentproof.lookup(T.host)
+
+    T.open("/g/mail/u/0/#inbox")
+    first = send()
+    check("Gmail: read a three-sentence reply in Sent", first.status == "seen" and first.id and
+          T.r["status"] == "done" and len(T.S("sent")) == 1 and T.S("sent")[0]["body"].strip() == text, (first, T.r))
+    # Repeat the request after a reload: Sent must survive while in-page counters reset.
+    T.js("location.reload();1")
+    T.host.mailweb.wait(T.d.current(), lambda w: any(r["role"] == "Button" and r["label"] == "Reply" for r in w.body))
+    second = send()
+    sent = json.loads(T.js("localStorage.sentbox||'[]'"))
+    check("Gmail: two deliberate copies, two receipts, two approvals",
+          second.status == "seen" and second.id and first.id != second.id and first.fingerprint != second.fingerprint and
+          len(T.asked) == 2 and "another copy" in T.asked[-1][0] and len(sent) == 2 and
+          all(m["text"].strip() == text and "rosa@vega.example" in m["who"] for m in sent), (first, second, sent, T.asked))
+    T.open("/g/mail/u/0/?swallow=1#inbox")
+    yesterday = [dict(id="old1", who="To: Rosa Vega (rosa@vega.example)", mail="", subject="Re: Keys", text=text, date="Yesterday")]
+    T.js(f"localStorage.sentbox={json.dumps(json.dumps(yesterday))};1")
+    lost = send()
+    check("Gmail: yesterday's identical thread is not proof of a new send",
+          lost.status == "unknown" and T.r["status"] == "unproven" and len(T.S("sent")) == 1 and
+          json.loads(T.js("localStorage.sentbox")) == yesterday, (lost, T.r))
 
 
 def drafts(T):
@@ -310,6 +346,24 @@ def drafts(T):
         check("passed on: to him alone, asked once, and it is that mail", len(got) == 1 and got[0]["to"] == "tom@reed.example" and got[0]["subject"] == "Fwd: Bike for sale" and "It is yours now." in got[0]["body"] and len(T.asked) == 1 and "tom@reed.example" in T.asked[0][0], (got, T.asked, T.r))
         T.open(box); T.run("archive the bike", step(act="find", words="bike for sale")); T.run("archive this", step(act="archive")); check("the open mail is archived without a question, and only that one", T.S("archived") == ["Bike for sale"] and T.asked == [], (T.S("archived"), T.asked, T.r))
         T.open(box); T.run("archive the ones from Uber and Nike", step(act="archive", **{"from": ["Uber", "Nike"]})); check("others' mails: with the list", sorted(T.S("archived")) == ["Our winter sale has begun", "Your Tuesday evening trip"] and T.asked[0][0] == "Archive 2 emails" and T.S("deleted") == [], (T.S("archived"), T.asked))
+
+
+def more(T):
+    """The added ones, on both pages: somebody in copy, and on Outlook's page a mail passed on by name. The planner forgets the copy every time, and his words count."""
+    import parts
+    parts.NOW = parts.read(said=dict(mail=dict(copies=True, pass_on=True)))
+    for box, name in (("/g/mail/u/0/#inbox", "Gmail"), ("/o/mail/0/inbox", "Outlook")):
+        T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply that Thursday works and cc Theo Park", step(act="reply", text="Thursday works.", send=True)); got = T.S("sent")
+        check(f"{name}: a reply with a copy goes to both, and the card names both", len(got) == 1 and "k.berger@" in got[0]["to"] and "theo" not in got[0]["to"] and got[0].get("cc") == "theo@park.example" and len(T.asked) == 1 and "Theo Park (theo@park.example)" in T.asked[0][0] and "k.berger@" in T.asked[0][0], (got, T.asked, T.r))
+        T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply that Thursday works", step(act="reply", text="Thursday works.")); T.run("cc Omar Haddad too", step(act="copy", cc=["Omar Haddad"])); d = T.S("drafts")
+        check(f"{name}: into the draft that is open, which stays as it is", len(d) == 1 and d[0]["cc"] == ["omar@haddad.example"] and "Thursday works." in d[0]["body"] and len(T.lc.pages()) == 1 and "not sent" in T.r["say"], (d, T.r))
+        T.run("take Omar off again", step(act="copy", without=["Omar"])); check(f"{name}: and out again", not T.S("drafts")[0]["cc"] and "Thursday works." in T.S("drafts")[0]["body"], (T.S("drafts"), T.r)); T.run("put Omar Haddad in copy", step(act="copy", cc=["Omar Haddad"]))
+        T.run("send it", step(act="send")); got = T.S("sent"); check(f"{name}: and it goes to both", len(got) == 1 and got[0].get("cc") == "omar@haddad.example" and "Omar Haddad" in T.asked[-1][0], (got, T.asked, T.r))
+        T.open(box); T.run("open the bike", step(act="find", words="bike for sale")); T.yes = False; T.run("forward this to Tom Reed", step(act="forward", to="Tom Reed", text="Yours now.", send=True)); check(f"{name}: passed on by name, and he says no", not T.S("sent") and ("Tom Reed (tom@reed.example)" if name == "Outlook" else "tom@reed.example") in T.asked[-1][0], (T.S("sent"), T.asked, T.r))
+        T.open(box); T.run("open the bike", step(act="find", words="bike for sale")); T.run("forward this to Tom Reed and cc Maya Lind", step(act="forward", to="Tom Reed", text="Yours now.", send=True)); got = T.S("sent")
+        check(f"{name}: passed on by name, with a copy", len(got) == 1 and got[0]["to"] == "tom@reed.example" and got[0].get("cc") == "maya@lind.example" and got[0].get("fwd") == "Bike for sale" and "Maya Lind" in T.asked[-1][0], (got, T.asked, T.r))
+        T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply that Thursday works and cc Zoe Quist", '{"do":"mail","act":"reply","text":"Thursday works.","send":true}\n{"do":"done"}', '{"do":"ask","say":"What is her address?"}'); check(f"{name}: somebody unknown: nothing is written", not T.S("drafts") and not T.S("sent") and T.asked == [], (T.S("drafts"), T.r))
+    parts.NOW = None
 
 
 def moves(T):
@@ -462,7 +516,7 @@ def claude(T):
 
 
 def main():
-    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "asks", "calendar", "moves", "odd", "planner", "app"]
+    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "long_gmail", "more", "asks", "calendar", "moves", "odd", "planner", "app"]
     if parts == ["words"]:
         words(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
     T = Lab()

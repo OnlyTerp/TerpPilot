@@ -293,6 +293,7 @@ class Sky:
 
 class Weather:
     DO = {"weather"}
+    PROOF = "the weather service answered"
     PROMPT = '''
     {"do":"weather","day":"saturday","place":"Rome"}  the forecast. Give only the day and town they named
     '''

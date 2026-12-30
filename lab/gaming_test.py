@@ -128,6 +128,10 @@ def rules():
     tick(); tick(); check("only once", len(notes) == 1 and len(Bell.puts) == 1); check("and the add-on for his stream is told, once", went == [1], went); check("and who looks after it, each time", care == [False] + [True] * 3, care)
     gaming.wants["health"] = False; tick(); check("switched off: nobody looks", care[-1] is False); gaming.wants["health"] = True
     write("more\n" + STOP); tick(); check("the stream ends: back on", Bell.now == Bell.OFF and "back on" in notes[-1] and not G.old, (Bell.now, notes))
+    G.prepare(); tick(); check("pop-ups stay off while getting ready", Bell.now == Bell.ON)
+    G.prepared = time.monotonic() - 1; tick(); check("abandoned prep expires", Bell.now == Bell.OFF and not G.old)
+    G.prepare(); write(START); tick(); write(STOP); tick()
+    check("ending a prepared stream restores the original setting", Bell.now == Bell.OFF and not G.old)
     Bell.now = Bell.ON; Bell.puts.clear(); write(START); tick(); write(STOP); tick(); check("quiet before already: that is his, and it stays", Bell.now == Bell.ON and not Bell.puts); Bell.now = Bell.OFF
     write(START); tick(); Bell.now = Bell.OFF; tick(); tick(); check("he turns it off himself while live: not turned on again", Bell.now == Bell.OFF); write(STOP); tick()
     write(START); tick(); running[0] = False; tick(); check("OBS crashes: back on", Bell.now == Bell.OFF and not G.old); running[0] = True; write(STOP); tick()

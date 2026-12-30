@@ -32,6 +32,7 @@ SMALL = set("the a an my that this file files called named about i of for with w
 FOLDERS = {"picture": ("Pictures", "images", "photos"), "video": ("Videos", "movies", "clips"), "audio": ("Music", "audio", "sounds"), "document": ("Documents", "docs"), "pdf": ("Documents", "docs"),
            "spreadsheet": ("Documents", "docs"), "presentation": ("Documents", "docs"), "archive": ("Zips", "archives", "zip files"), "app": ("Programs", "installers", "apps", "software"), "": ("Other", "misc")}
 LEAVE = {"desktop.ini", "thumbs.db"}
+SKIP = {"node_modules", ".git", "__pycache__", ".venv", "venv", "site-packages", "$recycle.bin", "appdata"}
 HALF = {"crdownload", "part", "partial", "download", "opdownload", "tmp", "!ut", "lnk", "url"}       # still on its way, or a shortcut that has its place
 PROJECT = {".git", ".svn", "package.json", "pyproject.toml", "node_modules", "cargo.toml", "cmakelists.txt"}
 SETUP = re.compile(r"set-?up|install", re.I)
@@ -160,12 +161,14 @@ def running(name):
     return ok
 
 
-def query(want, ends, roots, span=None, most=200):
+def query(want, ends, roots, span=None, most=200, *, names=False):
     """The question to the Windows index. Only letters, digits and his own folders ever get into it."""
     utc = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     parts = ["(" + " OR ".join(f"SCOPE='file:{r}'" for r in (str(r).replace(chr(92), "/").replace("'", "''") for r in roots)) + ")"]
-    parts += [f"(CONTAINS(System.FileName, '\"{x}*\"') OR CONTAINS(*, '\"{x}*\"'))" for x in want]
-    if ends:
+    parts += [f"CONTAINS(System.FileName, '\"{x}*\"')" if names else f"(CONTAINS(System.FileName, '\"{x}*\"') OR CONTAINS(*, '\"{x}*\"'))" for x in want]
+    if ends == {"folder"}:
+        parts.append("System.Kind = 'folder'")
+    elif ends:
         parts.append("(" + " OR ".join(f"System.FileExtension = '.{e}'" for e in sorted(ends) if re.fullmatch(r"\w+", e)) + ")")
     if span:
         parts.append("(" + " OR ".join(f"({x} >= '{utc(span[0])}' AND {x} <= '{utc(span[1])}')" for x in ("System.DateModified", "System.DateCreated")) + ")")
@@ -188,21 +191,26 @@ def ask_windows(sql):
         link.Close()
 
 
-def index(want, ends, roots, span=None, ask=None):
+def index(want, ends, roots, span=None, ask=None, *, names=False):
     """What Windows' own search index has: [(path, bytes, time)], from names and contents, on a disk of any size at once. Empty when it is off, or does not cover these folders."""
-    if not want or not ask and not running("WSearch"):
+    if not want or not roots or not ask and not running("WSearch"):
         return []
     try:
-        paths = (ask or ask_windows)(query(want, ends, roots, span))
+        paths = (ask or ask_windows)(query(want, ends, roots, span, names=names or ends == {"folder"}))
     except Exception:                           # it is only a faster way; the slower one is still there
         return []
     out = []
     for p in paths:
         try:
-            s = os.stat(p)
-            if os.path.isfile(p):
-                out.append((os.path.normpath(p), s.st_size, max(s.st_mtime, s.st_ctime)))
-        except (OSError, TypeError):
+            path = Path(os.path.normpath(p))
+            if not any(path.is_relative_to(r) for r in roots):
+                continue
+            if names and any(x.startswith(".") or x.casefold() in SKIP for x in path.parts[1:]):
+                continue
+            s = path.stat(follow_symlinks=False)
+            if not s.st_file_attributes & 2 and s.st_reparse_tag not in (0xA0000003, 0xA000000C) and (stat.S_ISDIR(s.st_mode) if ends == {"folder"} else stat.S_ISREG(s.st_mode)):
+                out.append((str(path), s.st_size, max(s.st_mtime, s.st_ctime)))
+        except (OSError, TypeError, ValueError):
             pass
     return out
 
@@ -518,8 +526,8 @@ def rename(pairs):
 
 
 # ---- zips ---------------------------------------------------------------------
-def unzip(path, stopped=lambda: False):
-    """Into a new folder of the same name beside it. Everything has to land inside that folder, and has to fit on the disk."""
+def unzip(path, stopped=lambda: False, *, folder=None, members=None):
+    """A new folder of its own, beside the archive unless he named another place."""
     if not zipfile.is_zipfile(path):
         raise Trouble("I can only unpack zip files")
     broken = "the zip is damaged, or packed in a way I cannot read"
@@ -528,23 +536,37 @@ def unzip(path, stopped=lambda: False):
     except (NotImplementedError, zipfile.BadZipFile, ValueError):       # its list of what is in it is broken: the end of the file, all that is looked at above, can still be whole
         raise Trouble(broken)
     with z:
-        every, to = z.infolist(), free(os.path.splitext(path)[0].rstrip(" ."), folder=True)        # Windows keeps no folder that ends like that
+        parent = str(folder) if folder else os.path.dirname(path)
+        every, to = z.infolist(), os.path.join(parent, os.path.splitext(os.path.basename(path))[0].rstrip(" ."))
+        if folder is None:
+            to = free(to, folder=True)
         if any(x.flag_bits & 1 for x in every):
             raise Trouble("it needs a password, and that is for you to type")
-        if len(every) > 200_000 or shutil.disk_usage(os.path.dirname(path)).free < sum(x.file_size for x in every) + 1e9:
+        if len(every) > 200_000 or shutil.disk_usage(parent).free < sum(x.file_size for x in every) + 1e9:
             raise Trouble("there is not enough room for what is in it")
         tops = {x.filename.split("/")[0] for x in every}
         if tops == {os.path.basename(to)} and all("/" in x.filename for x in every):
-            into = os.path.dirname(path)        # it brings its folder along
+            into = parent                       # it brings its folder along
         else:
             into = to
         inside_ = os.path.realpath(to) + os.sep
+        files = {} if members is None else members
         for x in every:
-            if not (os.path.realpath(os.path.join(into, x.filename)) + os.sep).startswith(inside_):
+            path_in_folder = os.path.normpath(os.path.join(into, x.filename))
+            if not (os.path.realpath(path_in_folder) + os.sep).startswith(inside_):
                 raise Trouble("a file in it wants to go somewhere else on your PC, so I left it packed")
+            if not x.is_dir():
+                name = os.path.normcase(path_in_folder)
+                if name in files:
+                    raise Trouble("two files would have the same name, so I left it packed")
+                files[name] = x.file_size
         mark = b""                              # Windows' mark that it came from the internet: what was in it did as well, and a program in there still has to get the usual warning
         with contextlib.suppress(OSError), open(path + ":Zone.Identifier", "rb") as f:
             mark = f.read(1 << 16)
+        try:
+            os.mkdir(to)                         # never clean up somebody else's folder on a race
+        except FileExistsError:
+            raise Trouble(f"{os.path.basename(to)} already exists there, so I left it packed")
         try:
             for x in every:
                 if stopped():
@@ -553,6 +575,11 @@ def unzip(path, stopped=lambda: False):
                 if mark and not x.is_dir():
                     with open(copies.long(os.path.abspath(out)) + ":Zone.Identifier", "wb") as f:         # the mark makes the path longer, and for a file that just fits it would be too long
                         f.write(mark)
+            for name, size in files.items():
+                if stopped():
+                    raise Trouble("stopped")
+                if not os.path.isfile(name) or os.path.getsize(name) != size:
+                    raise Trouble("a file did not arrive intact in the requested folder")
         except (OSError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zipfile.zlib.error, Trouble) as e:
             shutil.rmtree(to, True)             # only what this very call has made
             if isinstance(e, OSError):          # the zip itself may be fine

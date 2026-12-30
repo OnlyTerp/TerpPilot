@@ -215,6 +215,7 @@ def never(a, b, many):
 
 class Addon:
     DO, WHOLE = {"convert"}, True               # WHOLE: "2.5" and "-40" lose their marks otherwise
+    PROOF = "it only looked"
     PROMPT = """
     You can convert units exactly, whenever an amount in one unit is wanted in another. Do not work it out yourself:
     {"do":"convert","what":"5 ft 11 in","to":"cm"}      what: the amount with its unit, "350 F" or "2 1/2 cups". to: one unit, or "feet and inches". The answer is told to the user by itself.

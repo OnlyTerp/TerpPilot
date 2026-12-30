@@ -1,4 +1,5 @@
 """OBS window fallback. Exercise the real controller methods on simulated UIA elements only."""
+import testpc          # also when run as a file
 import ast
 from pathlib import Path
 import re
@@ -17,7 +18,7 @@ def controller():
     cls.body = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in ("serve", "do_record", "button")]
     tree.body = [cls]
     page = Box(U=Box(IUIAutomationInvokePattern=object()), comtypes=Box(COMError=OSError))
-    env = dict(re=re, pointing=Box(used=lambda *args: None), Trouble=obs.Trouble, undo=obs.undo, page=page, until=lambda test, *args: any(test() for _ in range(8)))
+    env = dict(re=re, pointing=Box(used=lambda *args, **more: None), Trouble=obs.Trouble, undo=obs.undo, page=page, until=lambda test, *args: any(test() for _ in range(8)))
     exec(compile(tree, str(file), "exec"), env)
     return env["System"](), page
 

@@ -3,6 +3,7 @@ exe = ["code.exe"]
 tried = false
 sources = ["https://code.visualstudio.com/docs/reference/default-keybindings", "https://raw.githubusercontent.com/microsoft/vscode-docs/main/docs/editing/editingevolved.md", "https://raw.githubusercontent.com/codebling/vs-code-default-keybindings/master/windows.keybindings.json"]
 note = "The terminal is a real shell: enter there starts the command. In the editor typed text goes straight into the file: open the right box first and look that it is there."
+job = "File > Open Folder opens a project. To change files the file steps are surer than typing into this editor: it shows the new text by itself as long as the file has no unsaved changes here. Terminal > New Terminal is his terminal; run in the file steps gives you what a command says. Source Control has the changes of Git."
 
 [[do]]
 say = ["open the command palette", "show the command palette", "show all commands"]

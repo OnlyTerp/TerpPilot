@@ -46,6 +46,10 @@ if (-not (Ask-Yes 'Delete it, with everything you changed in its code?')) { Note
 $mine = @($Yours | Where-Object { Test-In $_ })
 $all = $mine -and (Ask-Yes "Also delete your settings, calls and memory, and add-ons of your own ($($mine -join ', '))? They cannot be brought back")
 
+# Setup puts a key into his Windows variables, and other programs may use it. So it stays, and he hears its name at the end
+$keys = @([regex]::Matches("$(Get-Content -LiteralPath (Join-Path $Root 'data\setup.toml') -Raw -ErrorAction SilentlyContinue)", '(?m)^\s*key\s*=\s*"([A-Za-z_][A-Za-z0-9_]*)"') |
+    ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique | Where-Object { [Environment]::GetEnvironmentVariable($_, 'User') })
+
 $hub = if ($env:HF_HUB_CACHE) { $env:HF_HUB_CACHE } elseif ($env:HF_HOME) { Join-Path $env:HF_HOME 'hub' } else { Join-Path $env:USERPROFILE '.cache\huggingface\hub' }
 # the last four hear other languages than English
 $ears = @('Systran--faster-whisper-base.en', 'Systran--faster-whisper-small.en', 'Systran--faster-whisper-tiny.en', 'Systran--faster-distil-whisper-large-v3', 'Systran--faster-whisper-small', 'Systran--faster-whisper-tiny', 'mobiuslabsgmbh--faster-whisper-large-v3-turbo', 'csukuangfj--sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8' |
@@ -69,7 +73,7 @@ foreach ($platform in 'linux', 'android') {
     if (-not (Test-In $platform)) { continue }
     $path = Join-Path $Root $platform
     if (([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) -or
-        -not (Ask-Yes "Also delete the whole $path folder, including any local projects and signing keys inside it?")) {
+        -not (Ask-Yes "Also delete the whole folder $($path)? It came with TerpPilot, and nothing on this PC needs it. Say no if you put projects or signing keys of your own in it")) {
         Note "Kept $path"
     } else {
         $Ours = @($platform) + $Ours
@@ -134,5 +138,6 @@ Say 'Done'
 if ($left) { Note "Still in $Root, because it is yours: $(($left.Name | Select-Object -First 8) -join ', ')" }
 elseif (Test-Path -LiteralPath $Root) { Note "The empty folder $Root is open somewhere. Delete it when that is closed." }
 Note 'Python, Claude Code and Codex stay, because other programs may need them. Windows Settings, Apps lists what can be uninstalled there.'
+if ($keys) { Note "Still in your Windows variables, because other programs may use it: $($keys -join ', '). To delete it, press the Windows key, type environment variables, and open 'Edit environment variables for your account'" }
 Note 'Gave Claude Code or Codex access to it? claude mcp remove terppilot    or    codex mcp remove terppilot'
 Write-Host ''

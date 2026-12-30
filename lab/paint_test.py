@@ -1,4 +1,5 @@
 """Paint itself: a drawing lands on its page, goes away again, and what else is on the page stays as it is. python lab/paint_test.py [folder for the pictures] (opens Paint for a minute, and borrows the clipboard)"""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import io
 import json
 import os

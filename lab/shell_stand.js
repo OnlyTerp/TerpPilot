@@ -38,6 +38,7 @@ process.getCreationTime = () => Date.now()
 global.WebSocket = class { constructor(u) { this.url = u; this.readyState = 0; this.out = []; socks.push(this); setTimeout(() => { this.readyState = 1; this.onopen() }, 1) } send(t) { this.out.push(JSON.parse(t)) } close() { this.readyState = 3; this.onclose() } }
 const later = ms => new Promise(r => setTimeout(r, ms)); process.kill = (p, s) => { log.push('killed');  }
 const x = { all, desk, socks, log, S, app, later, screens: d => { displays = d }, order: m => socks.at(-1).onmessage({ data: JSON.stringify({ t: 'shell', ...m }) }), said: () => socks.flatMap(s => s.out), middle: w => [w.b.x + 380, w.b.y + 760 - 64],
+  typingIn: (w, on) => ipc.typing({ sender: w.webContents, senderFrame: { origin: 'http://127.0.0.1:47999' } }, on),
   typing: on => ipc.typing({ sender: all[0].webContents, senderFrame: { origin: 'http://127.0.0.1:47999' } }, on),
   tell: (w, kind, data) => ipc.emit('shell', { sender: w.webContents, senderFrame: { origin: 'http://127.0.0.1:47999' } }, kind, data) }
 /* "hold" in shell.json: another program has the file open. 0: only at the first look, 1: until the bar is up, 2: all the time */

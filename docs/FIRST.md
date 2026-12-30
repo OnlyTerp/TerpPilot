@@ -1,6 +1,6 @@
 # Your first few minutes
 
-The bar at the bottom of your screen has something to try: **"open Notepad"**. Click **Type** and press Enter, or press **Ctrl+Alt+L** and say it. That needs no account and no AI model. Afterwards the bar offers to connect one, if you have not done that yet.
+The bar at the bottom of your screen has something to try: **"open Notepad"**. Press **Ctrl+Alt+L** and say it. Rather type? Click **Type** and press Enter. If the button on the bar says **Talk**, press **Ctrl+Alt+K** instead: the words stand there already, and Enter sends them. That needs no account and no AI model. Afterwards the bar offers to connect one, if you have not done that yet.
 
 ## Practise first
 

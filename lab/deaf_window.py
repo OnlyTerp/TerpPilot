@@ -11,6 +11,7 @@
 A hidden desktop has no keyboard, no mouse and no window in front. So front and state also take a message of their own (REAL) for what the hardware would say;
 only lab/deaf_test.py's stand-in for "to the front" sends that.
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import ctypes as c, json, os, sys, time
 from ctypes import wintypes as w
 from pathlib import Path
