@@ -208,7 +208,7 @@ def even(look, items, wide, levels, high_all, least):
     raise Tight({0: f"too many words for the room: {worst[0][:60]!r}"})
 
 
-def stack(look, points, a, big=26, small=22):
+def stack(look, points, a, big=28, small=24):
     """Up to four points under each other, with a line between them, spread over the height."""
     points, out = pairs(points), []
     room = a.h / len(points)
@@ -290,7 +290,7 @@ def cover(look, p, _, by):
 
 def beside(look, words, items, name):
     """The statement on the left and what proves it on the right. Two short points move towards the middle of the page, together with their statement."""
-    things = stack(look, items, Area(6.35, .98, W - LEFT - 6.35, 5.55), 30, 23)
+    things = stack(look, items, Area(6.35, .98, W - LEFT - 6.35, 5.55), 32, 26)
     head = title(look, (LEFT, .85, 4.75, 5.2), words, 36)
     used = max(things[-1].at.y + things[-1].at.h - .98, high(look, head.data, head.levels, 4.75))
     down = max(0, (5.4 - used) * .42)
@@ -298,12 +298,16 @@ def beside(look, words, items, name):
     return Sheet(name, "paper", moved)
 
 
+def left_open(p):
+    return [f"Still open: {x[0].lower() + x[1:] if x[1:2].islower() else x}" for x in p.get("open") or []]
+
+
 def points(look, p, a, by):
-    items = p.get("points") or [f"Still open: {x[0].lower() + x[1:] if x[1:2].islower() else x}" for x in p.get("open") or []]
+    items = p.get("points") or left_open(p)
     if look.own and len(items) <= 1:
         x = [title(look, (LEFT, 1.3, 10.6, 3.4), p["title"], 48, "ink", "b", 34)]
         lead = [(": ".join(filter(None, pairs(items)[0])) if items else "", 0)]
-        return Sheet("Statement", "tint", x + ([text(look, (LEFT, 4.95, 9.6, 1.4), lead, Level(24, "muted"), name="Proof")] if items else []))
+        return Sheet("Statement", "tint", x + ([text(look, (LEFT, 4.95, 9.6, 1.4), lead, Level(28, "muted"), name="Proof", least=20)] if items else []))
     if look.own and len(items) <= 3:
         return beside(look, p["title"], items, f"Statement and {len(items)} points")
     both = pairs(items)
@@ -316,7 +320,7 @@ def points(look, p, a, by):
 
 
 def number(look, p, a, by):
-    more = p.get("points") or []
+    more = p.get("points") or left_open(p)
     if look.own:
         half = 6.0 if more else 7.2
         sizes = [text(look, (LEFT, 1.55, half - LEFT - .45, 2.6), [(p["number"], 0)], Level(s, "on", "head"), anchor="b", name="Number", least=s) for s in (150, 130, 112, 96, 84, 72, 60, 48) if width(p["number"], look.head, s) <= 72 * (half - LEFT - .5) and s * look.tall("head") * .94 <= 72 * 2.6][:1]
@@ -326,7 +330,7 @@ def number(look, p, a, by):
         right = half + .75
         wide = W - LEFT - right
         head = title(look, (right, .85, wide, 1.9 if more else 5.4), p["title"], 32 if more else 38, "ink", "t" if more else "ctr", 24)
-        rest = stack(look, more, Area(right, 3.05, wide, 3.5), 26, 22) if more else []
+        rest = stack(look, more, Area(right, 3.05, wide, 3.5), 28, 24) if more else []
         down = max(0, 6.4 - rest[-1].at.y - rest[-1].at.h) * .42 if rest else 0
         head, *rest = [t._replace(at=t.at._replace(y=t.at.y + down)) for t in [head, *rest]]
         return Sheet(f"Number and {len(more)} points", "paper", [Thing("area", Area(0, 0, half, H), None, "deep"), head, sizes[0], label, *rest])
@@ -469,7 +473,7 @@ def following(look, p, a, by):
         if still:
             box = Area(a.x + a.w - side, a.y, side, a.h)
             words = [("Still open", 0)] + [(s, 1) for s in still]
-            sized = fit(look, words, (Level(26, "ink", "head"), Level(22, "ink", before=9, bullet=True)), Area(0, 0, side - .7, a.h - .7), "open points", 18)
+            sized = fit(look, words, (Level(26, "ink", "head"), Level(24, "ink", before=9, bullet=True)), Area(0, 0, side - .7, a.h - .7), "open points", 18)
             tall = min(a.h, max(out[-1].at.h, high(look, words, sized, side - .7) + .8, 3.2))
             out += [Thing("area", box._replace(h=tall), None, "tint"), Thing("text", Area(box.x + .35, box.y + .32, side - .7, tall - .5), words, None, sized, "t", "Still open")]
     else:
@@ -556,7 +560,7 @@ def cells(n, look, t):
                 f'<a:tcPr marL="{0 if c == 0 else emu(.15)}" marR="{0 if right and c == len(d["wide"]) - 1 else emu(.15)}" marT="{emu(.08)}" marB="{emu(.08)}" anchor="ctr">{none}{top}{edge}<a:noFill/></a:tcPr></a:tc>')
     out = ""
     if d["head"]:
-        out += f'<a:tr h="{emu(.5)}">' + "".join(cell(w, c, "muted", "body", "ink", 19050, sz=min(18, size)) for c, w in enumerate(d["head"])) + "</a:tr>"
+        out += f'<a:tr h="{emu(.5)}">' + "".join(cell(w, c, "muted", "body", "ink", 19050, sz=min(20, size)) for c, w in enumerate(d["head"])) + "</a:tr>"
     for i, row in enumerate(d["rows"]):
         last = i == len(d["rows"]) - 1
         total = d["sums"] and last

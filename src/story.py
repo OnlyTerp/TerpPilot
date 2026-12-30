@@ -212,7 +212,7 @@ def two(points, most):
         if isinstance(p, dict):
             p = list(p.values())
         p = [line(x) for x in p][:2] if isinstance(p, list) else line(p)
-        if isinstance(p, list) and (len(p) < 2 or not p[1]):
+        if isinstance(p, list) and (len(p) < 2 or not p[1] or flat(p[1]) in flat(p[0])):
             p = p[0] if p else ""
         if p and p[0]:
             out.append(p)
@@ -616,7 +616,7 @@ def closed(story):
             last["open"] = story["open"]
         else:
             n = len(story["open"])
-            if n == 1 and last["page"] == "points" and not last["points"]:
+            if n == 1 and last["page"] in ("points", "number") and not last["points"]:
                 last["open"] = story["open"]    # a page with one statement has room for it
                 return story
             if n == 1 and len(story["open"][0]) < 80:

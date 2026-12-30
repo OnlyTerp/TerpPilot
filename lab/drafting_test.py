@@ -107,6 +107,9 @@ def facts():
     s = deck(); s["pages"][1:] = [dict(page="points", title="The work is ready by May 22", points=[["May 22", "Delivery date for the work"]])]
     s = story.closed(story.settle(s, "slides"))
     check("a statement is not said twice, and one open point stands under it, not on a slide of its own", len(s["pages"]) == 2 and s["pages"][1]["points"] == [] and s["pages"][1]["open"] == ["What support costs"], s["pages"])
+    s = story.closed(story.settle(deck(pages=[deck()["pages"][0], dict(page="number", title="The work is ready by May 22", number="$31,500", label="price", points=[])]), "slides"))
+    check("a big number has room for the open point too", len(s["pages"]) == 2 and s["pages"][1]["open"] == ["What support costs"])
+    check("an explanation that repeats its heading goes", story.two([["An assistant since 2024", "Since 2024"], ["Price", "$80"]], 4) == ["An assistant since 2024", ["Price", "$80"]])
     check("a fact of its own stays under the statement", story.settle(deck(pages=[deck()["pages"][0], dict(page="points", title="The work is ready by May 22", points=[["Price", "$31,500"]])]), "slides")["pages"][1]["points"] == [["Price", "$31,500"]])
     check("a name is not put under When", story.three([["Fog machine", "", "Mrs Yilmaz"], ["Songs", "", "May 1"]]) == [["Fog machine", "Mrs Yilmaz", ""], ["Songs", "", "May 1"]])
     s = deck(); s["pages"][0]["sub"] = "Why " + s["pages"][0]["title"]
