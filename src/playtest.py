@@ -1759,6 +1759,8 @@ class Playtest:
 
     def close(self):
         self.off.set()
+        if made := vars(self.host).get("_made"):            # the servers of apps that were made here
+            made.close()
         for it in (self.job and self.job.run, self.now and self.now[1]):
             if it and it.alive:
                 from workers import end

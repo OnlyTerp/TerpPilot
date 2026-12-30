@@ -145,6 +145,26 @@ class Apps(unittest.TestCase):
         back()
         self.assertEqual(newapp.listed(app.folder), was)
 
+    def test_an_engine_or_a_named_agent_is_not_for_here(self):
+        projects = Fake(writer=lambda goal: 'codex')
+        self.host.addons['agents'] = Fake(projects=projects)
+        for goal, here in (('make me a landing page for my taco truck', True), ('start a little platformer in Godot', False), ('make me a landing page with Codex', False), ('just build me a landing page', False), ('make me a react app', False)):
+            self.assertEqual(newapp.takes(self.host, goal, 'codex'), here, goal)
+        self.assertTrue(newapp.takes(self.host, 'make me a react app', ''))
+        self.assertFalse(newapp.takes(self.host, 'start a little platformer in Godot', ''))
+
+    def test_stop_while_it_is_written(self):
+        class Halt(RuntimeError):
+            pass
+
+        def check():
+            if self.cards:
+                raise Halt
+        self.actor.check = check
+        with self.assertRaises(Halt):
+            self.say('make me a reading log app', [PLAN, PAGE], [seen()])
+        self.assertFalse(self.opened)
+
     def test_one_question_and_then_it_goes_on(self):
         ask = json.dumps({**json.loads(PLAN), 'ask': 'For you alone or for the shop?'})
         self.actor.talk = ()
