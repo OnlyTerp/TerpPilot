@@ -1097,6 +1097,9 @@ class Whole:
         self.old = None
         if not row or row.get("role") not in ("Edit", "Document") or row.get("is_password") or row.get("seen") or not getattr(me, "past", None) or me.past.busy:
             return
+        from pilot import SHELL_APP, SHELL_BOX, SHELL_WINDOW
+        if SHELL_WINDOW.search(native.kind(window.at["window_id"])) or SHELL_APP.search(window.app) or SHELL_BOX.search(row.get("label") or ""):
+            return                              # what stands in a terminal is no text of his
         old = full(window, row)
         if "\n" in lines_of(old).strip("\n") or step.get("add") and old.strip() and "\n" in str(getattr(step.get("value"), "text", step.get("value")) or "").strip("\n"):
             self.step, self.me, self.window, self.row, self.id, self.old, self.count, self.url = step, me, window, row, step["id"], old, me.past.count, getattr(window, "url", "")
@@ -1110,26 +1113,29 @@ class Whole:
 
     def back(self):
         """What he hears about it, or nothing when nothing was written."""
-        deed = next((d for d in reversed(self.me.past.done) if d.n > self.count and d.kind == "text"), None) if self.old is not None else None
-        same = lambda: (now := self.now()) is not None and lines_of(now) == lines_of(self.old)
-        if not deed or not deed.back:           # nothing was typed, or it went into a terminal
+        if self.old is None:
             return ""
+        deed = next((d for d in reversed(self.me.past.done) if d.n > self.count and d.kind == "text"), None)          # in a program it can be gone: about() knows only what it read before
+        same = lambda: (now := self.now()) is not None and lines_of(now) == lines_of(self.old)
+        drop = lambda: deed and self.me.past.drop(deed)
         me, stopped, half = self.me, self.me.halted, "Part of the new text stands there now, and his could not be put back whole. Tell him to look at it"
         with letgo.finish():
             if same():
-                me.past.drop(deed)
+                drop()
                 return ""
-            if deed.settle:
+            if self.now() is None:              # the window or the box is gone, and with it what stood there
+                return ""
+            if deed and deed.settle:
                 deed.settle()
             if self.his(self.now()):
                 return half                     # he wrote there meanwhile, and that is not for us to take away
             me.past.busy, me.halted = True, False
             try:
-                for way in (self.quietly, *(() if stopped else (deed.back, self.typed))):          # after his stop no key is pressed any more
+                for way in (self.quietly, *(() if stopped else (deed and deed.back, self.typed))):          # after his stop no key is pressed any more
                     with contextlib.suppress(Exception):
                         way and way()
                     if until(same, 1.5):
-                        me.past.drop(deed)
+                        drop()
                         return "His text is back as it was"
             finally:
                 me.past.busy = False
@@ -1155,6 +1161,8 @@ class Whole:
             self.window.put(row, self.old)
 
     def typed(self):
+        if not hasattr(self.window, "tap"):
+            return
         row = find(self.window, self.row, self.id, self.url)[1]
         swap(self.window, row, None, self.old, self.old, False, "")
 
