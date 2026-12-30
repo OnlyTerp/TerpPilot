@@ -47,6 +47,7 @@ NAMED = re.compile(r'["“][^"”]*["”]|\b(?:in|inside) (?:the )?(' +
 
 def local(app, goal):
     """Only remove the name of the editor actually in front. Never redirect to a namesake."""
+    goal = re.sub(r'^(?:hey )?(?:' + APPS[app].spoken + r')[:,]\s+', '', goal, flags=re.I)
     target = None
     for m in NAMED.finditer(goal):
         if m[1]:
@@ -55,7 +56,8 @@ def local(app, goal):
             target = m
     if not target:
         return goal
-    return (goal[:target.start()].rstrip(' ,') + ' ' + goal[target.end():].lstrip(' ,')).strip()
+    left, right = goal[:target.start()].rstrip(' ,'), goal[target.end():].lstrip(' ,')
+    return left + ('' if not left or not right or right[0] in '.!?' else ' ') + right
 
 
 def workbench(app, url):

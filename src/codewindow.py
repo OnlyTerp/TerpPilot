@@ -42,6 +42,10 @@ def perform(me, window, desktop, action):
         return editor.save()
     if action[0] is None:
         return editor.mark(action[1])
+    if action[1] is None:
+        return editor.assignment(action[0])
+    if isinstance(action[0], tuple):
+        return editor.edit_pair(action)
     return editor.edit(*action, previous)
 
 
@@ -333,7 +337,7 @@ class Editor:
             if disk is None or not text or len(text) > 48000 or len(disk) > 48000:
                 return 'fail', 'I could not safely compare this file with its saved copy.', 0
             save = text == disk
-            if save and re.search(r'\bunsaved\b', me.goal, re.I):
+            if save and re.search(r'\b(?:unsaved|saved)\b', me.goal, re.I):
                 return 'answer', 'There are no unsaved changes in this file.', 0
             old, new = text, self.indexed() if save else disk
             if new is None or '\0' in new or '\ufffd' in new or '\r' in new:
@@ -442,6 +446,55 @@ class Editor:
                 if not self.saved(new):
                     return 'unproven', 'I could not verify the restored file on disk.', 0
         return 'done', playtest.clean(say), calls
+
+    def explain(self):
+        import playtest
+        self.me.host.private()
+        text = self.read_buffer()
+        answer, calls = codepatch.ask(self.me.host, codepatch.EXPLAIN, self.me.goal,
+                                      os.path.basename(self.path), text, self.guard)
+        if not answer.strip():
+            return 'fail', 'I could not explain that function from this file.', calls
+        if self.read_buffer() != text:
+            return 'fail', 'The file changed while I was reading it.', calls
+        return 'answer', playtest.clean(answer.strip()), calls
+
+    def assignment(self, name):
+        ext = os.path.splitext(self.path)[1].casefold()[1:]
+        if ext not in codevalue.LEX:
+            return 'fail', 'I cannot search for a numeric assignment in this type of file.'
+        text = self.read_buffer()
+        hits = codevalue.find(text, ext, name)
+        if len(hits) != 1:
+            return 'ask', f'I could not identify one numeric assignment to {name}. Which one?'
+        start, end = hits[0]
+        line = text.count('\n', 0, start) + 1
+        return 'answer', f'{name} is set to {text[start:end]} on line {line}.'
+
+    def edit_pair(self, changes):
+        """Resolve both against one snapshot before one reversible replacement."""
+        ext = os.path.splitext(self.path)[1].casefold()[1:]
+        if ext not in codevalue.LEX:
+            return 'ask', 'Which JSON, Python, Lua, C# or INI file should I edit?'
+        before = self.read_buffer()
+        if len(before) > 48000:
+            return 'fail', 'That file is too large for one edit.'
+        spans = []
+        for name, value in changes:
+            hits = codevalue.find(before, ext, name)
+            if len(hits) != 1:
+                return 'ask', f'I need a single number named {name}. Which field do you mean?'
+            spans.append((*hits[0], value))
+        (a, b, first), (c, d, second) = sorted(spans)
+        if b > c:
+            return 'ask', 'Both names point to the same number. Which value do you want?'
+        after = before[:a] + first + before[b:c] + second + before[d:]
+        if after != before:
+            if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
+                return 'fail', 'I left the file alone.'
+            if not self.write_buffer(before, after):
+                return 'unproven', 'I could not verify both changes. Please check before saving.'
+        return 'done', ' and '.join(f'{name} is {value}' for name, value in changes) + '.'
 
     def edit(self, name, value, previous):
         ext = os.path.splitext(self.path)[1].casefold()[1:]

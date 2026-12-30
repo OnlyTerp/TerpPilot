@@ -24,6 +24,41 @@ class NativeProof(unittest.TestCase):
             self.assertEqual(deskwork.match(None, window, 'Set the price to 12'), ('price', '12'))
             self.assertEqual(deskwork.match(None, window, 'Replace bread with bagels'), 'edit')
 
+    def test_two_numbers_need_two_distinct_matches_before_one_write(self):
+        editor = object.__new__(codewindow.Editor)
+        writes = []
+        editor.path, editor.window = 'settings.py', Box()
+        editor.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False)
+        editor.read_buffer = lambda: text
+        editor.write_buffer = lambda before, after: writes.append((before, after)) is None
+        changes = (('delay', '30'), ('retries', '1'))
+        for text in ('delay = 3\n', 'delay = 3\nretries = 4\nretries = 2\n'):
+            self.assertEqual(editor.edit_pair(changes)[0], 'ask')
+            self.assertFalse(writes)
+        text = 'retries = 10\n# delay = 42\ndelay = 4\n'
+        self.assertEqual(editor.edit_pair(changes)[0], 'done')
+        self.assertEqual(writes, [(text, 'retries = 1\n# delay = 42\ndelay = 30\n')])
+
+    def test_question_reads_the_unsaved_function_but_cannot_edit_it(self):
+        editor = object.__new__(codewindow.Editor)
+        editor.path = 'count.py'
+        calls = []
+        def ask(prompt, before):
+            before()
+            calls.append(prompt)
+            return dict(final='Returns the length of the list.')
+        host = Box(private=lambda: None, brain=lambda *a, **kw: Box(ask=ask), forget=lambda *a, **kw: None)
+        editor.me = Box(host=host, goal='What does the size function do here?')
+        editor.guard = lambda: None
+        editor.read_buffer = lambda: 'def size(items):\n    return len(items)\n'
+        editor.write_buffer = self.fail
+        self.assertEqual(deskwork.intent('cursor.exe', editor.me.goal), 'explain')
+        self.assertEqual(editor.explain(), ('answer', 'Returns the length of the list.', len(calls)))
+        self.assertIn('return len(items)', calls[0])
+        editor.read_buffer = lambda: '   '
+        self.assertEqual(editor.explain()[2], 0)
+        self.assertEqual(len(calls), 1)
+
     def test_discard_rechecks_disk_after_selecting(self):
         editor = object.__new__(codecontrol.Native)
         editor.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False)

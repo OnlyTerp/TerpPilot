@@ -80,6 +80,7 @@ EXAMPLE = Meaning('example', 'copy the first code snippet', 'put the first examp
                   "document browser window tab article viewer help coding",
                   reject=r"^open\b|\b(?:from|off) (?:my |the )?clipboard\b|\b(?:copy|grab) (?:my |the )?clipboard\b")
 OFFICE = ('soffice.bin', 'winword.exe', 'excel.exe')
+EDITOR_REQUESTS = ('edit', 'discard', 'explain')
 PARTS = {'browser': (EXAMPLE,), 'explorer.exe': (FOLDER,),
          **dict.fromkeys(codeapps.APPS, (SAVE,)), **dict.fromkeys(codeapps.MONACO, (SAVE, TERMINAL)),
          **dict.fromkeys(OFFICE, (SAVE, CLOSE))}
@@ -147,15 +148,23 @@ def intent(app, goal):
     editor = app in codeapps.APPS
     if editor:
         goal = codeapps.local(app, goal)
-        if number := codevalue.request(goal):
+        if number := codevalue.request(goal) or codevalue.pair(goal):
             return number                  # literal property and signed number, never inferred
         if mark := re.fullmatch(r'(?i)(?:please )?(?:mark|select|highlight) (?:the text )?["“]([^"”\r\n]{1,160})["”](?: in this file)?[.!]?', goal):
             return None, mark[1]
+        if mark := re.fullmatch(r'(?i)(?:please |(?:could|can|would) you )?(?:find and (?:highlight|select)|select|highlight|find(?= .+ and (?:select|highlight) it)) '
+                                r'(?:the exact text )?([^\r\n]{1,160}?) in (?:this|the) (?:open |current )?file'
+                                r'(?: and (?:select|highlight) it)?(?: for me)?[.!?]?', goal):
+            if not re.search(r'(?i)\b(?:and|then|instead|or|replace|delete|change)\b', mark[1]):
+                return None, mark[1]
         if re.fullmatch(r'(?i)(?:please )?(?:replace|change) ["“][^"”\r\n]+["”] (?:with|to) ["“][^"”\r\n]+["”](?: in this file)?[.!]?', goal):
             return 'edit'
     if '+' in goal and (editor or app in OFFICE):
         goal = re.sub(r'(?i)\b(?:ctrl|control) *\+ *s\b', 'ctrl s', goal)
     text = phrase(goal)
+    if editor and not text:
+        # Only the final quoted replacement is data; keep the surrounding order intact.
+        text = phrase(re.sub(r'(?i) (to|with) ["“][^"”\r\n]+["”]([.!?]?)$', r' \1 literal\2', goal))
     if not text:
         return None
     if editor and re.search(r'\b(?:commit|office|libreoffice)\b', text):
@@ -168,9 +177,21 @@ def intent(app, goal):
     if action == 'folder' and not codeapps.destination(goal):
         return None
     if editor and not action:
-        if re.fullmatch(r'(?:(?:please|could you|can you|would you) )*(?:throw away|discard|revert) '
-                        r'(?:(?:my|the|all|unsaved) )*changes (?:in|to|from|on) '
-                        r'(?:this (?:open |current )?|the (?:current|open|active) )file(?: please)?', text):
+        if where := re.fullmatch(r"(?:(?:find )?where(?:'s| is)?|which line is) ([^\W\d]\w*) (?:gets? |getting )?assigned"
+                                 r"(?: on)?(?: in (?:this|the open) file)?(?: which line is it on| give me the line number|"
+                                 r" find it for me in this file| and tell me what line)?", text):
+            return where[1], None
+        function = r'(?:the )?[^\W\d]\w* (?:function|method)'
+        if re.fullmatch(rf"(?:what does {function} do|what(?:'s| is) {function} doing|(?:explain|walk me through) {function}|"
+                        rf"explain how (?:{function}|[^\W\d]\w*) works in this file)"
+                        r"(?: here| in (?:this|the open) file)?(?: explain it| walk me through it(?: quick)?)?", text):
+            return 'explain'
+        source = r'(?:in|to|from|on) (?:this (?:open |current )?|the (?:current|open|active) )file'
+        saved = r"and (?:(?:go back|get back|return|revert) to|reload) (?:what's saved|the saved (?:version|file))"
+        if (re.fullmatch(r'(?:throw away|discard|revert|toss) (?:(?:my|the|all|unsaved) )*'
+                         rf'(?:changes|edits) {source}(?: {saved})?', text)
+                or re.fullmatch(rf'(?:discard|throw away|toss) (?:the |my )?unsaved (?:changes|edits|stuff) {saved}', text)
+                or re.fullmatch(rf"undo everything i(?:'ve| have) changed {source} {saved}", text)):
             return 'discard'
         return 'edit' if codepatch.requested(text, goal) else None
     return 'office save' if action == 'save' and app in OFFICE else action
@@ -191,7 +212,7 @@ def bind(me, window, action, goal):
         app = 'browser'
     if (app in codeapps.MONACO or app == 'browser') and not hasattr(window, 'tap'):
         return None
-    if app in codeapps.APPS and (action == 'edit' or isinstance(action, tuple)):
+    if app in codeapps.APPS and (action in ('edit', 'explain') or isinstance(action, tuple)):
         # A title may rule out a source edit. It can never establish the file
         # to edit: that still needs the focused editor's own checks.
         title = getattr(window, 'title', '') or ''

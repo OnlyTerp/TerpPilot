@@ -149,6 +149,30 @@ class Desk(unittest.TestCase):
         self.assertIsNone(deskwork.intent('cursor.exe', 'Close the terminal in VS Code'))
         self.assertIsNone(deskwork.intent('notepad++.exe', 'Close the terminal'))
 
+    def test_editor_scope_survives_polite_words(self):
+        for app, goal, action in (
+                ('cursor.exe', 'Hey Cursor, could you bump retries up to 8? Just the number.', ('retries', '8')),
+                ('cursor.exe', 'Hey, can you bump retries up to 8 in Cursor? Just that number, nothing else.', ('retries', '8')),
+                ('devenv.exe', 'Change limit to 4 and retries to 2 in Visual Studio.', (('limit', '4'), ('retries', '2'))),
+                ('notepad++.exe', 'Which line is delay assigned on?', ('delay', None)),
+                ('devenv.exe', 'Visual Studio, set retries to 3 here, only the value.', ('retries', '3')),
+                ('antigravity ide.exe', 'Swap blue for orange in the label line in Antigravity, please.', 'edit'),
+                ('notepad++.exe', 'Find and highlight return foo(x) + scale in the open file for me.', (None, 'return foo(x) + scale')),
+                ('cursor.exe', 'Select the exact text state = "open" in this file.', (None, 'state = "open"')),
+                ('devenv.exe', 'Find retries = 3 in this file and select it.', (None, 'retries = 3')),
+                ('devenv.exe', 'Change the last line to "Still waiting?"', 'edit'),
+                ('cursor.exe', 'Discard my unsaved edits in this file and return to the saved version.', 'discard'),
+                ('cursor.exe', 'Set retry_count to 2 and delay to 4 here', (('retry_count', '2'), ('delay', '4')))):
+            with self.subTest(goal=goal):
+                self.assertEqual(deskwork.intent(app, goal), action)
+                self.assertIsNone(deskwork.intent('notepad.exe', goal))
+        for goal in ('In Cursor, change retries to 6', 'Visual Studio, set a timer for 3',
+                     'Please discard my unsaved edits in the project and return to the saved version',
+                     'Discard the changes in this file and save it', 'Set retry_count to 2 and publish to 4',
+                     'Set delay to 5 here and run it', 'Change the title to "Later" then send it',
+                     'Change the date to Friday', 'Replace milk with eggs in my grocery list'):
+            self.assertIsNone(deskwork.intent('devenv.exe', goal), goal)
+
     def test_editor_names_are_not_operands(self):
         self.assertEqual(deskwork.intent('cursor.exe', 'Mark "pending in Cursor"'), (None, 'pending in Cursor'))
         self.assertEqual(deskwork.intent('code.exe', 'Select "available in Cursor"'), (None, 'available in Cursor'))
