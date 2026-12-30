@@ -493,12 +493,13 @@ def documents():
     pilot = x.host.terppilot
     pilot.brain = object()
     def draft(**step):
+        pilot.goal = "summarize this in word" if step["draft"] == "summary" else "turn this into five slides"
         pilot.past.begin()
         result = said(lambda: x.o.serve(dict(do="doc", **step), DEVICE))
         return result or x.o.last
     try:
-        for phrase in ("summarize this in word", "five slides from this"):
-            check(f"{phrase}: leave writing to the planner", x.o.quick(phrase, DEVICE) is None)
+        check("leave summary prose to the planner", x.o.quick("summarize this in word", DEVICE) is None)
+        check("a deck uses the source even with a planner", x.o.quick("five slides from this", DEVICE)["draft"] == "slides")
         parts = [["Delivery risk", "Friday is too late for the warehouse."], ["Decision", "Arrange an earlier delivery."]]
         paper = stand.Paper()
         paper.ActiveWindow = paper
@@ -510,6 +511,7 @@ def documents():
             got = draft(draft="slides", sections=parts)
             check("two sections cannot become five slides", got.startswith("NO:") and not dispatch.called, got)
             got = draft(draft="summary", sections=parts)
+            check("no finished claim without a render", got.startswith("NO:") and "verify" in got, got)
             check("the planner's sections land as written, never commands from the source",
                   paper.Content.Text == "Summary\rDelivery risk\rFriday is too late for the warehouse.\rDecision\rArrange an earlier delivery.\r" and source.Content.Text == raw, got)
             back = undo.take(pilot, {})
@@ -520,6 +522,76 @@ def documents():
             check("offline extract is identified as such", "extract" in got.lower() and "offline" in got.lower() and "vendor can ship" in paper.Content.Text, got)
     finally:
         x.close()
+
+
+def drafting():
+    import reflex
+    x = Excel()
+    source = stand.Paper()
+    source.Content.Text = "Scope: Build two lamps.\rPrice: TBD\rDelivery: Friday.\r"
+    x.opened = lambda: office.Word(source)
+    try:
+        for words, act in [
+            ("Make a one-page offer from these notes", "offer"), ("turn this into five slides", "slides"),
+            ("make the headings the same", "headings"), ("shorter", "shorter"),
+            ("Don't shorten this", None), ("make an offer and send it", None),
+            ("make a five page offer", None), ("change slide 3", None), ("Are the headings the same?", None),
+        ]:
+            step = x.o.quick(reflex.plain(words), DEVICE) or {}
+            check(words, step.get("draft") == act, step)
+        import briefing
+        notes = ["Scope: Build two lamps.", "Price: TBD", "Delivery: Friday.", "Terms: no returns.", "Owner: Lee"]
+        for kind in ("offer", "slides"):
+            plan = briefing.notes(notes, kind)
+            shown = " ".join(s for pair in plan.parts for s in pair)
+            check("missing price marked and told", "not provided" in shown.lower() and "price" in plan.warning.lower(), plan)
+            check("no new amounts, lost condition or altered deadline", not any(c.isdigit() for c in shown) and "no returns" in shown and "Friday" in shown, shown)
+        check("a changed amount must not land even when it looks plausible",
+              said(lambda: briefing.grounded("Price: $510", [("Price", "$501")])).startswith("NO:"))
+        check("a changed currency must not land", said(lambda: briefing.grounded("Price: $510", [("Price", "€510")])).startswith("NO:"))
+        check("two facts do not become five made-up slides", said(lambda: briefing.notes(notes[:2], "slides")).startswith("NO:"))
+        plan = briefing.notes(["Scope: Save $80 by reusing the frame.", "Deadline: Tuesday"], "offer")
+        check("a saving is not an offer price", ("Price", "[not provided]") in plan.parts and "price" in plan.warning.lower())
+        bare = briefing.notes(["Budget $120", "Site surveyed.", "Scope agreed.", "Delivery by truck.", "No refunds."], "slides")
+        check("a title does not duplicate a figure from an unlabelled note", str(bare.parts).count("$120") == 1, bare)
+        for term in ("Bid", "Project fee", "Cost per unit", "Deposit"):
+            plan = briefing.notes([f"{term}: $"], "offer")
+            check(f"an empty amount for {term} is marked and spoken", "[not provided]" in plan.parts[0][1] and term in plan.warning, plan)
+        x.host.terppilot.goal = "read my notes"
+        check("a step from notes cannot authorize a change", "ask directly" in said(lambda: x.o.serve(dict(do="doc", draft="shorter"), DEVICE)))
+        x.host.terppilot.goal = ""
+        check("empty user goal cannot authorize a new file", "ask directly" in said(lambda: x.o.serve(dict(do="doc", draft="slides"), DEVICE)))
+        check("no broken negation", briefing.concise("We do not promise a refund of $80.") == "We do not promise a refund of $80.")
+        check("keep the deadline and price", briefing.concise("In order to save $80, arrive by Monday.") == "To save $80, arrive by Monday.")
+    finally:
+        x.close()
+
+
+def layout():
+    import pageproof, pdf_pages, tempfile
+    from pathlib import Path
+    # PDF letter bounds, in points, in reading order. One bad page invalidates the entire deck.
+    line = [(20, 32, 60, 18, "A"), (32, 44, 60, 18, "B")]
+    pageproof.inspect(line, 100, 100, 12, 1)
+    for what, bad in [("right", (98, 107, 35, 18, "C")), ("bottom", (20, 32, 1, 18, "C")),
+                      ("tiny", (20, 32, 40, 6, "C")), ("overprint", (22, 34, 60, 18, "C")),
+                      ("lines cross", (28, 40, 55, 18, "C"))]:
+        got = said(lambda: pageproof.inspect(line + [bad], 100, 100, 12, 4))
+        check(f"refuse {what} on page four", isinstance(got, str) and got.startswith("NO:") and "4" in got, got)
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "slides.pdf"
+        title = pdf_pages.text((35, 700, "First slide", 25))
+        body = pdf_pages.text((35, 680, "Price $120", 21))
+        def render(second):
+            path.write_bytes(pdf_pages.pdf([(title, []), (second, [])]))
+            return said(lambda: pageproof.check(path, [["First slide"], ["Price $120"]], True, False))
+        check("read both pages of the actual PDF", isinstance(render(body), list))
+        for why, content in (("lost digit", body.replace("120", "12")), ("painted twice", body + body),
+                             ("too small", body.replace("21 Tf", "8 Tf")), ("outside", body.replace("35 680", "590 680"))):
+            got = render(content)
+            check(f"a good first slide does not hide a bad second slide: {why}", isinstance(got, str) and got.startswith("NO:") and "2" in got, got)
+        got = said(lambda: pageproof.check(path, [["First slide"]], False, True))
+        check("a one-page offer must not spill onto another page", isinstance(got, str) and "2 pages" in got, got)
 
 
 def currencies():
@@ -540,6 +612,8 @@ def invoices():
     def ask(text):
         x.host.terppilot.past.begin()
         step = x.o.quick(text, DEVICE)
+        if step and "draft" in step:
+            x.host.terppilot.goal = text
         return said(lambda: x.o.serve(step, DEVICE) or x.o.last) if step else ""
     try:
         got = ask("who owes us the most")
@@ -567,11 +641,14 @@ def invoices():
                 self.insert(n - 1, stand.bag(Shapes=shapes))
                 return self.Item(n)
         slides = Slides()
-        deck = stand.bag(Slides=slides, Windows=stand.bag(Item=lambda i: stand.bag(HWND=91)))
+        win = stand.bag(HWND=91)
+        deck = stand.bag(Slides=slides, Windows=stand.bag(Item=lambda i: win))
         ppt = stand.bag(Presentations=stand.bag(Add=lambda: deck), ActiveWindow=stand.bag(HWND=91), StartNewUndoEntry=lambda: None,
                         CommandBars=stand.bag(ExecuteMso=lambda action: slides.clear() if action == "Undo" else None))
+        win.Presentation, win.Application = deck, ppt
         with patch.object(office.late, "Dispatch", return_value=ppt):
             got = ask("make five powerpoint slides from this")
+        check("no PowerPoint success without a PDF", got.startswith("NO:") and "verify" in got, got)
         bodies = [slide.Shapes.Placeholders.Item(2).TextFrame.TextRange.Text for slide in slides]
         check("five slides carry the actual total, customer and outstanding amount", len(bodies) == 5 and "1,245" in bodies[1] and "Ada Lee" in bodies[3] and "170" in bodies[4], (got, bodies))
         slides[-1].Shapes.Title.TextFrame.TextRange.Text = "His own heading"
@@ -602,7 +679,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (drafting, layout, documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

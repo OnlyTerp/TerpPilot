@@ -1,6 +1,6 @@
 """office.py in a real LibreOffice and against a stand-in for Excel and Word, both on the hidden desktop.
 
-    python lab/aside.py lab/office_test.py [calc] [writer] [excel] [word]
+    python lab/aside.py lab/office_test.py [calc] [writer] [drafts] [excel] [word]
 
 LibreOffice is found where it is installed, or in SOFFICE=...\\soffice.exe. It gets a profile of its own in the scratch folder, and only that one is closed.
 The stand-in (lab/office_stand.py) answers like Excel and Word do, through the same door, from another process. It is not Microsoft Office: it knows only
@@ -13,7 +13,7 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 import office, native, pc, undo, reflex
 import psutil
 HERE, ROOT, good = Path(__file__).resolve().parent, Path(SCRATCH + "/office"), []
-WHAT = [a for a in sys.argv[1:] if a in ("calc", "writer", "excel", "word")] or ["calc", "writer", "excel", "word"]
+WHAT = [a for a in sys.argv[1:] if a in ("calc", "writer", "drafts", "excel", "word")] or ["calc", "writer", "drafts", "excel", "word"]
 SOFFICE = next((p for p in (os.environ.get("SOFFICE"), "C:/Program Files/LibreOffice/program/soffice.exe") if p and Path(p).is_file()), None)
 
 
@@ -322,6 +322,132 @@ def reports(d):
     check("combine never substitutes sheets of one file for three open files", lambda: refuses(lambda: d.cells(table="combine", yes=False), says="three spreadsheets") is True and not d.host.asked and d.grid("E2") == [[99999]])
 
 
+def drafts(d):
+    """No Microsoft files needed: check the actual OOXML parts and the application's undo stack."""
+    from xml.etree import ElementTree
+    from zipfile import ZipFile
+    import pageproof
+    pageproof.DRAFTS = ROOT / f"drafts-{time.time_ns()}"
+    lines = ["Client: Bay Mills", "Scope: In order to save $80, reuse the frame.", "Price: TBD", "Delivery: Friday", "Terms: no weekend work"]
+    def seed(a):
+        a.doc.getText().setString("")
+        a.doc.getStyleFamilies().getByName("ParagraphStyles").getByName("Heading 2").CharColor = 0x315279
+        for line in lines:
+            a.add(line, "text", "end")
+    d.app(seed)
+    def issue(words, yes=True):
+        d.host.terppilot.goal = words
+        step = d.o.quick(reflex.plain(words), d.window)
+        assert step, words
+        return d.do(yes=yes, **step) or d.o.last
+    def opened(a):
+        items = a.made.createInstance("com.sun.star.frame.Desktop").getComponents().createEnumeration()
+        while items.hasMoreElements():
+            doc = items.nextElement()
+            if doc.RuntimeUID != a.doc.RuntimeUID and doc.getURL().endswith((".docx", ".pptx")):
+                return doc
+        raise AssertionError("missing draft")
+    def new(slides):
+        got = issue("turn this into five slides" if slides else "make a one-page offer from these notes")
+        suffix = ".pptx" if slides else ".docx"
+        path, = pageproof.DRAFTS.glob("*" + suffix)
+        assert "price" in got.lower() and path.name in got, got
+        with ZipFile(path) as z:
+            names = [f"ppt/slides/slide{i}.xml" for i in range(1, 6)] if slides else ["word/document.xml"]
+            pages = [ElementTree.fromstring(z.read(name)) for name in names]
+            bodies = ["".join(node.text or "" for node in page.iterfind(".//{*}t")) for page in pages]
+            assert slides or pages[0].find(".//{*}tbl") is not None
+            for n, line in enumerate(lines):
+                assert line.split(": ", 1)[1] in bodies[n if slides else 0]
+            assert "[not provided]" in "".join(bodies)
+        if not slides:
+            assert d.app(lambda a: opened(a).getStyleFamilies().getByName("ParagraphStyles").getByName("Heading 2").CharColor) == 0x315279
+        d.undo()
+        def after(a):
+            doc = opened(a)
+            ok = doc.getDrawPages().getCount() == 1 if slides else not doc.getText().getString().strip()
+            doc.setModified(False)
+            doc.close(True)
+            return ok and a.text() == lines
+        return d.app(after)
+    check("offer: saved editable table, source style, missing price, native undo", lambda: new(False))
+    check("five slides: exact figures, missing price, source untouched, undo", lambda: new(True))
+    check("declined shortening changes nothing", lambda: refuses(lambda: issue("shorter", False), says="said no") is True and d.app(lambda a: a.text()) == lines)
+    def changed():
+        d.host.wait = lambda: d.app(lambda a: a.add("Cost: 95", "text", "end"))
+        try:
+            return refuses(lambda: issue("shorter"), says="changed") is True and d.app(lambda a: a.text()) == lines + ["Cost: 95"]
+        finally:
+            d.host.wait = None
+            d.app(seed)
+    check("a yes cannot apply a preview to a changed document", changed)
+    check("shorter keeps the price and deadline and undoes in one", lambda: issue("shorter") and d.app(lambda a: a.text()[1]) == "Scope: To save $80, reuse the frame." and d.undo() and d.app(lambda a: a.text()) == lines)
+    def styles(a):
+        return [a.find(line)[0].CharHeight for line in lines[:2]]
+    def headings(a):
+        for line, size in zip(lines[:2], (17, 25)):
+            a.look(a.find(line)[0], {"as": "heading 2", "size": size})
+    d.app(headings)
+    check("make the headings the same, then restore both sizes", lambda: issue("make the headings the same") and d.app(styles) == [17, 17] and d.undo() and d.app(styles) == [17, 25])
+    def tiny(a):
+        a.look(a.find(lines[-1])[0], {"size": 5})
+    d.app(tiny)
+    check("tiny type aborts the entire change", lambda: refuses(lambda: issue("make the headings the same"), says="too small") is True and d.app(styles) == [17, 25])
+    slide_objects(d)
+
+
+def slide_objects(d):
+    """Copy to a live presentation. Verify the editable model, not merely a picture of the chart."""
+    def make(a):
+        desktop = a.made.createInstance("com.sun.star.frame.Desktop")
+        deck = desktop.loadComponentFromURL("private:factory/simpress", "_blank", 0, [])
+        pages = deck.getDrawPages()
+        for i in range(3):
+            slide = pages.insertNewByIndex(i) if i else pages.getByIndex(0)
+            slide.Layout = 20
+            title = deck.createInstance("com.sun.star.drawing.TextShape")
+            slide.add(title)
+            title.setPosition(a.struct("awt.Point", X=1000, Y=500))
+            title.setSize(a.struct("awt.Size", Width=18000, Height=2000))
+            title.setString(("Plans", "Scope", "Expenses")[i])
+            title.CharHeight = 25.0
+        book = desktop.loadComponentFromURL("private:factory/scalc", "_blank", 0, [])
+        return [int(doc.getCurrentController().getFrame().getContainerWindow().getWindowHandle([], 1)) for doc in (deck, book)]
+    deck, book = map(Desk, d.app(make))
+    data = [["Month", "Expense"], ["Jan", 120], ["Feb", 140], ["Mar", 180]]
+    box = office.boxed("A1:B4")
+    book.cells(put=data, at="A1")
+    book.app(lambda a: a.chart(box))
+    def issue(kind, yes=True):
+        goal = f"put the {kind} from the sheet on slide 3"
+        book.host.terppilot.goal = goal
+        step = book.o.quick(reflex.plain(goal), book.window)
+        return book.do(yes=yes, **step) or book.o.last
+    def counts(a):
+        pages = a.doc.getDrawPages()
+        return [pages.getByIndex(n).getCount() for n in range(pages.getCount())]
+    before = deck.app(counts)
+    def chart():
+        assert issue("chart") and len(book.host.asked) == 1
+        assert deck.app(counts) == before[:2] + [before[2] + 1]
+        def read(a):
+            series = a.doc.getDrawPages().getByIndex(2).getByIndex(before[2]).Model.getData()
+            return [list(pair) for pair in zip(series.getRowDescriptions(), (row[0] for row in series.getData()))]
+        return deck.app(read) == data[1:] and book.undo() and len(book.host.asked) == 2 and deck.app(counts) == before and book.grid("A1:B4") == data
+    def table():
+        book.app(lambda a: a.show(box))
+        assert issue("table") and len(book.host.asked) == 1
+        def read(a):
+            t = a.doc.getDrawPages().getByIndex(2).getByIndex(before[2]).Model
+            return [[t.getCellByPosition(c, r).getString() for c in range(2)] for r in range(4)]
+        return deck.app(read) == [list(map(str, row)) for row in data] and book.undo() and deck.app(counts) == before
+    check("declined chart leaves the presentation alone", lambda: refuses(lambda: issue("chart", False), says="said no") is True and deck.app(counts) == before)
+    check("editable chart, only slide three, exact values, one undo", chart)
+    check("editable table, exact values, one undo", table)
+    for desk in (book, deck):
+        desk.o.close()
+
+
 def libre():
     if not SOFFICE: return print("SKIP LibreOffice is not on this PC")
     ROOT.mkdir(parents=True, exist_ok=True)
@@ -353,6 +479,11 @@ def libre():
                 return out
             d.styles = lambda: d.app(styles); d.bold = lambda: d.app(lambda a: a.here().CharWeight > 100); d.typed = lambda t: d.app(lambda a: a.doc.getText().insertString(a.ctl.getViewCursor().getEnd(), t, False))
             text(d)
+        if "drafts" in WHAT:
+            if "calc" in WHAT and "writer" not in WHAT:
+                subprocess.Popen([SOFFICE, f"-env:UserInstallation=file:///{ROOT.as_posix()}/profile", "--nologo", "--writer"])
+            d = Desk(window("SALFRAME", "Writer"))
+            drafts(d)
     finally:
         me = psutil.Process(p.pid) if psutil.pid_exists(p.pid) else None
         for q in (me.children(recursive=True) + [me]) if me else []:
@@ -497,6 +628,6 @@ def microsoft():
 
 
 if __name__ == "__main__":
-    if {"calc", "writer"} & set(WHAT): libre()
+    if {"calc", "writer", "drafts"} & set(WHAT): libre()
     if {"excel", "word"} & set(WHAT): microsoft()
     print(f"{sum(map(bool, good))}/{len(good)}"); sys.stdout.flush(); os._exit(0 if all(good) and good else 1)

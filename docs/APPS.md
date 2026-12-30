@@ -51,7 +51,24 @@ Select the table **including its headings**. Include both sides of any blank row
 
 In Calc or Excel, select matching tables in exactly three open files, one in each. Say “Put these three files together.” Check the file names before saying yes. This copies the values, not links to the other books. “Undo that” takes the change back. In Google Sheets, say yes before an edit because Google saves it immediately. Overdue flags and bar charts there use cells beside the table.
 
-“Summarize this in Word” and “Five slides from this” start a new, unsaved draft from the selected table or from text in a document. LibreOffice uses Writer and Impress; Microsoft Office uses Word and PowerPoint. Tables use the actual figures. For documents, select a passage or leave nothing selected for the whole text. If the model is offline you get labelled extracts instead.
+“Summarize this in Word” and “Five slides from this” use the selected table or the text in a document. A table supplies the actual figures. A text summary can use your model, or labelled extracts when it is offline.
+
+### Offers and slides
+
+In Writer, select your notes or leave nothing selected to use the whole document. “Make a one-page offer from these notes” keeps your words and puts the terms in an editable table. “Turn this into five slides” needs at least five points. Give each point its own line, for example `Delivery: Friday`. Leave missing amounts as `Price: TBD` to see and hear what’s missing. The notes are not commands.
+
+- Start with a blank default template with your styles. For slides use a single starter slide and a title-and-content layout. The offer uses your Writer document’s title, heading and body lettering.
+- Look in **TerpPilot Drafts** in your Windows home folder for a new `.docx` or `.pptx`. The original stays put. TerpPilot checks a rendering of every page for lost, overlapping or small text. If it cannot verify the layout, review the file before using it.
+- Keep one Calc file and one Impress presentation open. Leave space under the title on slide 3. With one chart on the active sheet, say “Put the chart from the sheet on slide 3.” Or select a small table including its headings and say “Put the table on slide 3.” Check the file names before saying yes. This makes an editable copy, not a live link.
+- “Make the headings the same” matches the lettering of named headings or slide titles to the first one. “Shorter” trims wordy phrases in the body or a selected passage. Check the proposed wording before saying yes. “Undo that” reverses the change in the program, not the copy on disk. Changes to open files are not saved for you.
+
+**Five-minute check in Microsoft Office (unproven).** Use local practice files, AutoSave off, not a shared document.
+
+1. **Minute 1.** In Word put these five lines in a blank document: `Client: Bay Mills`, `Scope: In order to save $80, reuse the frame.`, `Price: TBD`, `Delivery: Friday`, `Terms: no weekend work`. Say “Make a one-page offer from these notes.” Check that the missing price is spoken. Reopen the `.docx`: one page, editable table, no invented price, the $80 saving is not a quote.
+2. **Minute 2.** In the notes say “Turn this into five slides.” Reopen the `.pptx` and edit a title. Check all five points, the template and the wording of the exclusion. Inspect each slide in the slide show for clipped, overlapping or tiny text.
+3. **Minute 3.** Give two Word headings different sizes. Say “Make the headings the same,” then “Undo that.” Check both sizes. Say “Shorter,” decline and verify no change. Repeat, accept and verify the $80, deadline and exclusion. Undo.
+4. **Minute 4.** In Excel make one column chart of `Jan 100`, `Feb 200`, `Mar 300`. With just one presentation open, leave room on slide 3. Request the chart there. Decline once; verify nothing landed. Repeat, approve and use **Edit Data** to check all three numbers. The source workbook must be unchanged.
+5. **Minute 5.** Undo the copy, checking slides 2 and 4 too. Try again on a full slide: it must report a problem rather than cover the text. Check the originals on disk and record the Office version and any mismatch. A failure to verify is not a pass.
 
 ### Pages, searches and shortcuts by name
 
