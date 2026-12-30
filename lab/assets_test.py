@@ -62,11 +62,12 @@ class Host(host.Host):
             self.during()
         return self.yes
 
-    def ask(self, text):
+    def ask(self, text, window=None):
         self.words = speech.order(text)
-        step = self.quick(text, win)
-        assert step, "no direct chore"
-        return door.step(self, self.owner(step["do"]), step, win, lambda: False)
+        window = window or win
+        step = self.quick(text, window)
+        assert step, f"no direct chore: {text}"
+        return door.step(self, self.owner(step["do"]), step, window, lambda: False)
 
 
 win = SimpleNamespace(app="explorer.exe", title="Art", at=dict(window_id=23))
@@ -284,21 +285,161 @@ def safeguards():
     print("ok scope, refusal, stop, changed or empty selection, guarded undo, animated source")
 
 
-system.bin_takes = lambda paths: None
-system.recycle = lambda *paths: [Path(p).unlink() for p in paths]
-failed = []
-checks = [(act, words) for act, phrases in CASES for words in phrases]
-checks.extend(zip((act for act, _ in CASES), OTHER, strict=True))
-for action, words in checks:
-    if action in ("loop", "ogg") and not shutil.which("ffmpeg"):
-        print("SKIP needs ffmpeg:", words)
-        continue
-    try:
-        trial(action, words)
-    except Exception as e:
-        failed.append(words)
-        print("FAIL", words, type(e).__name__, e, flush=True)
-    else:
-        print("ok", words, flush=True)
-safeguards()
-assert not failed, len(failed)
+def properties():
+    with tempfile.TemporaryDirectory() as base:
+        d = Path(base)
+        pic = d / "Hero idle.png"
+        im = Image.new("RGBA", (8, 6), (1, 2, 3, 0))
+        im.paste((200, 80, 0, 255), (2, 1, 6, 5))
+        im.save(pic)
+        song = folder(d, "loop")[0]
+        selected = [pic]
+        carry.shows = lambda *a, **kw: (str(d), list(map(str, selected)))
+        h, before = Host(), snapshot(d)
+        assert "8 by 6" in h.ask("How big is this sprite?")
+        assert "8 by 6" in h.ask("Selected picture dimensions")
+        assert "transparent" in h.ask("Is the background transparent?")
+        colors = h.ask("Which colours does it use?")
+        assert "#C85000" in colors and "#010203" not in colors
+        assert "1.5 seconds" in h.ask("How long is rain1.wav?")
+        viewer = SimpleNamespace(app="mspaint.exe", title=f"{pic} - Paint")
+        assert "8 by 6" in h.ask("What are its dimensions?", viewer)
+        assert "8 by 6" in h.ask('What size is "Hero idle.png"?')
+        assert "1.5 seconds" in h.ask(f'How long is "{song}"?', viewer)
+        indexed = Host()
+        catalog = system.Files({})
+        indexed.addons["system"] = SimpleNamespace(files=catalog, DO=set())
+        catalog.dirs[str(d)] = [(pic.name, "png", 0, 0, 0), (song.name, "wav", 0, 0, 0)]
+        paint = SimpleNamespace(app="mspaint.exe", title=f"{pic.name} - Paint")
+        assert "8 by 6" in indexed.ask("How big is this picture?", paint)
+        assert "1.5 seconds" in indexed.ask("What's the duration of rain1 dot wav?", paint)
+        catalog.dirs[str(d / "other")] = catalog.dirs[str(d)]
+        try:
+            indexed.ask("Crop to the content", paint)
+        except pc.Trouble as e:
+            assert "location" in str(e)
+        else:
+            raise AssertionError("guessed between two files with the same name")
+        assert not h.cards and not h.me.past.done and snapshot(d) == before
+        h.ask("Crop to the content")
+        h.ask("Make it 512 by 512")
+        copies = snapshot(d).keys() - before.keys()
+        assert len(copies) == 2
+        for p in copies:
+            with Image.open(p) as saved:
+                assert saved.size in [(4, 4), (512, 512)]
+                assert saved.getcolors() and all(pixel in [(200, 80, 0, 255), (1, 2, 3, 0)] for _, pixel in saved.getcolors())
+                assert saved.getbbox() == ((0, 0, 4, 4) if saved.width == 4 else (128, 85, 384, 427))
+        selected[:] = [song]
+        assert "stereo" in h.ask("Is it stereo?")
+        assert "stereo" in h.ask("Channel count for this sound?")
+        assert "no full-scale" in h.ask("Does it clip?").lower()
+        for text in ("Cut the silence at the start", "Make it louder"):
+            was = snapshot(d)
+            h.ask(text)
+            result, = snapshot(d).keys() - was.keys()
+            with wave.open(str(result)) as f:
+                data = np.frombuffer(f.readframes(f.getnframes()), "<i2").reshape(-1, 2)
+                assert f.getframerate() == 24000 and np.all(data[-7200:] == 0)
+                if "louder" in text:
+                    assert len(data) == 36000 and 10000 < data.max() < 32767
+                else:
+                    assert 31199 <= len(data) <= 31200 and data.max() == 10000
+        assert before.items() <= snapshot(d).items()
+        selected[:] = [pic]
+        for text in ("Make it louder", "How do I crop this sprite to the content?", "Is it stereo in my headphones?",
+                     "Resize this and send it to Sam", "How big is this folder?", "Don't crop this", "Crop to the content and overwrite it"):
+            assert not h.quick(text, win), text
+        web = SimpleNamespace(app="chrome.exe", title="Hero idle.png - Google Chrome")
+        assert not h.quick("How big is this sprite?", web)
+        print("ok file facts, exact name, content crop, pixel edges, leading silence and gain")
+
+
+def checked_files():
+    with tempfile.TemporaryDirectory() as base:
+        d = Path(base)
+        pics = []
+        for i in range(8):
+            p = d / f"frame_{i}.png"
+            Image.new("RGB", (5, 4), (i, 2, 3)).save(p)
+            pics.append(p)
+        Image.new("RGB", (1, 1)).save(d / "leave.jpg")
+        selected = pics.copy()
+        carry.shows = lambda *a, **kw: (str(d), list(map(str, selected)))
+        h, before = Host(), snapshot(d)
+        h.ask("Sprite sheet from these 8")
+        sheet, = snapshot(d).keys() - before.keys()
+        with Image.open(sheet) as im:
+            assert im.size == (15, 12) and [im.getpixel((i % 3 * 5, i // 3 * 4))[0] for i in range(8)] == list(range(8))
+        assert len(h.cards) == 1 and len(h.cards[0][2]) == 8
+        selected.pop()
+        was = snapshot(d)
+        try:
+            h.ask("Sprite sheet from these eight")
+        except pc.Trouble as e:
+            assert "7" in str(e)
+        else:
+            raise AssertionError("made a sheet from fewer files than asked")
+        assert snapshot(d) == was
+        selected.clear()
+        h = Host()
+        h.ask("Resize all PNGs in this folder to 32 by 32")
+        assert len(h.cards) == 1 and len(h.cards[0][2]) == 9 and "leave.jpg" not in str(h.cards)
+        for p in snapshot(d).keys() - was.keys():
+            with Image.open(p) as im:
+                assert im.size == (32, 32)
+        assert was.items() <= snapshot(d).items()
+        h = Host()
+        added = d / "late.png"
+        h.during = lambda: Image.new("RGB", (3, 3)).save(added)
+        before = snapshot(d)
+        try:
+            h.ask("Resize all PNGs in this folder to 48 by 48")
+        except pc.Trouble as e:
+            assert "changed" in str(e)
+        else:
+            raise AssertionError("used an obsolete folder list")
+        assert snapshot(d).keys() - before.keys() == {added} and not h.me.past.done
+        for name, text in (("empty.png", "Which colors?"), ("broken.wav", "Is it stereo?"), ("bad.jpg", "Crop to the content")):
+            bad = d / name
+            bad.write_bytes(b"broken file")
+            selected[:] = [bad]
+            was, h = snapshot(d), Host()
+            try:
+                h.ask(text)
+            except pc.Trouble:
+                pass
+            else:
+                raise AssertionError("claimed to read a damaged file")
+            assert snapshot(d) == was and not h.me.past.done
+        for width in range(1, 5):
+            path = d / f"rail{width}.wav"
+            with wave.open(str(path), "wb") as out:
+                out.setparams((1, width, 8000, 0, "NONE", ""))
+                out.writeframes((2 ** (width * 8 - 1) - 1 if width > 1 else 255).to_bytes(width, "little") * 100)
+            selected[:] = [path]
+            assert "possible clipping" in h.ask("Does this sound clip?")
+        print("ok counted sheet, single folder review, unreadable files and full scale at four bit depths")
+
+
+if __name__ == "__main__":
+    properties()
+    checked_files()
+    system.bin_takes = lambda paths: None
+    system.recycle = lambda *paths: [Path(p).unlink() for p in paths]
+    failed = []
+    checks = [(act, words) for act, phrases in CASES for words in phrases]
+    checks.extend(zip((act for act, _ in CASES), OTHER, strict=True))
+    for action, words in checks:
+        if action in ("loop", "ogg") and not shutil.which("ffmpeg"):
+            print("SKIP needs ffmpeg:", words)
+            continue
+        try:
+            trial(action, words)
+        except Exception as e:
+            failed.append(words)
+            print("FAIL", words, type(e).__name__, e, flush=True)
+        else:
+            print("ok", words, flush=True)
+    safeguards()
+    assert not failed, len(failed)

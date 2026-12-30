@@ -308,6 +308,7 @@ WORDS = dict(one=1, two=2, three=3, four=4, five=5, ten=10, **{"half a": .5})
 
 class Chores:
     DO = {"chore"}
+    WHOLE = True                 # keep the literal filename until assets has seen it
     PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")'''
     PAPERWORK = '''{"do":"chore","act":"paperwork","job":"merge"}  PDFs marked in Explorer into one, "skip":[2,-1] leaves out pages; "names" with "by":["customer","date"] (or "vendor"; the order he said last) renames invoices; "rows" makes a linked workbook from selected invoices or receipt photos (or appends to a marked register); "form" fills the marked PDF form from the other PDF. The step finds the marked files, reads them and shows him the plan: never ask which files, never open them'''
 
@@ -317,7 +318,7 @@ class Chores:
     def serve(self, step, window):
         act = re.sub(r"[\s_-]+", " ", str(step.get("act") or "").casefold()).replace("wi fi", "wifi")
         do = dict(small=self.small, smaller=self.small, jpg=self.kind, jpeg=self.kind, png=self.kind, pdf=self.pdf, paperwork=self.papers, bluetooth=self.radio, wifi=self.radio).get(act) or ("bin" in act and self.empty)
-        if act == "assets" and folders(window):
+        if act == "assets":
             do = self.assets
         if not do:
             raise Trouble(f"there is no {step.get('act')!r} for chore; there is small, jpg, png, pdf, empty bin, bluetooth and wifi")
@@ -593,11 +594,12 @@ class Chores:
 
     # ---- certain words -------------------------------------------------------------------
     def quick(self, text, window):
-        t = " ".join(text.split())
-        if folders(window) and 8 <= len(t) <= 220:
+        if 5 <= len(text) <= 320 and (folders(window) or "." in text or " dot " in text.casefold() or "." in (getattr(window, "title", "") or "")):
             import assets
-            if assets.request(t):
+            if assets.quick(text, window):
                 return dict(do="chore", act="assets", more=True)
+        import reflex
+        t = reflex.plain(text)
         if not t or len(t) > 110:
             return None
         if folders(window) and paperwork.request(t):
