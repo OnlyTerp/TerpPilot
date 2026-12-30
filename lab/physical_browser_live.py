@@ -1,4 +1,5 @@
 """Disposable guest: Chromium textarea with actual autocomplete and auto-indent."""
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import argparse
 import ctypes as c
 from dataclasses import asdict

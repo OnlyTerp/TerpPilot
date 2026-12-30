@@ -36,6 +36,7 @@ def line(x):
 
 class Addon:
     DO = {"air"}
+    PROOF = "it only looked"
     WHOLE = True                        # a town keeps its capitals and its last word
     PROMPT = """
     You can look up air quality, UV index (sunscreen) and pollen. Not weather, rain or temperature:

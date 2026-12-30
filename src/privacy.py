@@ -421,6 +421,7 @@ class Sure(dict):
 
 class Privacy:
     DO = {"privacy"}
+    PROOF = "the files here were looked at again"
     SHORT = '''privacy: {"do":"privacy","act":"forget","for":"10 minutes"} {"do":"privacy","act":"hide","name":"Chase"} never look at it. "act":"have" for "what do you know about me", "act":"where" for "what leaves this PC".'''
     WHEN = re.compile(r"(?i)\b(?:(?:delete|erase|clear|forget)\b.*\b(?:heard|said|talked|know about me)|wipe|forget everything|look at .* again)\b")          # his words that need all of PROMPT at once
     PROMPT = '''

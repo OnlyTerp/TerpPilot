@@ -416,7 +416,8 @@ def restore(me, jobs, n):
                 stuck = True            # it stays on the list, so that "undo that" once more does not reach for something older
                 continue
             try:
-                bad += d.back() or []
+                back = d.back()
+                bad += [] if isinstance(back, str) else back or []          # a step that gave its words has put it back: any other end of it is raised
                 good.append(d.said)
                 if getattr(d, "saved", None):
                     good.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")

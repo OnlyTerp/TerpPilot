@@ -2,6 +2,7 @@
 
     python lab/crew_overlay_test.py [msedge]
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 import sys
 from pathlib import Path
 

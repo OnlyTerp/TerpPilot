@@ -219,6 +219,7 @@ def question(text, mine):
 class Onair:
     WHOLE = True                                # quick gets his words as they are: a title keeps its capitals and marks
     DO, PROMPT = {"onair"}, ""                  # the planner is told in seen, and only when he talks about his stream
+    PROOF = "it only looked"                    # a silent end: it has read the chat out itself
     STEPS = """What viewers of his stream see, done in his own browser. These steps ask him with the exact text, so never type or press it yourself:
 {"do":"onair","act":"info","title":"...","category":"..."}   only what he wants changed. "site":"twitch", "youtube" or "kick" if he named one.
 {"do":"onair","act":"look"}  the title and category now.  {"do":"onair","act":"chat"}  the last lines of his chat.  {"do":"onair","act":"say","text":"..."}  a message in it, as he would write it.

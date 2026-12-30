@@ -18,6 +18,7 @@ from pathlib import Path
 
 import reflex
 import words
+from outcome import Outcome
 from pilot import No, Unsure
 from pc import Trouble, news
 from system import listed, nice
@@ -405,6 +406,7 @@ PICK = re.compile(rf"(?:(?:install|update|uninstall|remove|take|i (?:mean|want))
 
 class Programs:
     DO, PAGE, WHOLE = {"program"}, ("work",), True          # WHOLE: his words as he wrote them, because "Notepad++" is not Notepad
+    PROOF = "winget was asked"
     PROMPT = '''{"do":"program","act":"install","name":"VLC"}  or act remove, update (name "all"), updates (lists them). It asks itself'''
 
     def __init__(self, host):
@@ -625,7 +627,7 @@ class Programs:
         for j in going:
             j.halted = True
         self.did = "Stopping" if going else "Nothing to stop"
-        return ("Okay, I stop the download." if going[0].loading else "Okay. The one that is running now finishes first.") if going else "I am not installing anything."
+        return Outcome("nothing", ("Okay, I stop the download." if going[0].loading else "Okay. The one that is running now finishes first.") if going else "I am not installing anything.")
 
     # ---- his yes, and the work -------------------------------------------------------
     def pending(self, row):
