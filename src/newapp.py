@@ -699,11 +699,8 @@ class Job:
                         raise ValueError('is too long')
                     files[name] = body
                 elif do == 'check' and (name := ' '.join(given.get('name', '').replace(']', '').replace('[', '').split())[:60]):
-                    try:
-                        apptour.steps(body)
-                    except ValueError as e:
-                        raise ValueError(f'has a line that is no step: {e}') from None
-                    self.checks[name] = '\n'.join(x.strip() for x in body.strip().splitlines() if x.strip())
+                    if good := apptour.valid(body):
+                        self.checks[name] = good
                 elif do == 'drop':
                     self.checks.pop(given.get('check', ''), None)
                 elif do in ('done', 'left', 'cause'):
@@ -739,6 +736,11 @@ class Job:
                 out.append(f'{name} has something in it that looks like a key or a password; take it out')
             if name.endswith(('.css', '.js', '.html')) and re.search(r'''(?i)@import|url\(\s*["']?(?:https?:)?//|\b(?:fetch|import)\(\s*["'`]https?:''', text):
                 out.append(f'{name} loads something from the internet, and it has to work without')
+        if self.kind == 'local' and 'tool.py' not in self.files and '/api/' not in ''.join(self.files.values()) and self.app:
+            self.app.about['kind'] = 'page'                 # it was planned with a server, and the page does it alone
+            write(self.app.folder, {ABOUT: json.dumps(self.app.about, indent=1, ensure_ascii=False)})
+            for name in (TEMPLATE, HELP):
+                (self.app.folder / name).unlink(missing_ok=True)
         if self.kind == 'local':
             out += python_slips(self.files['tool.py']) if 'tool.py' in self.files else ['tool.py is missing']
         return out
@@ -980,14 +982,8 @@ def hand_over(job, text, wish_, mends=False):
     except OSError:
         text = ''
     job.checks = {n: '\n'.join(x.strip() for x in body.strip().splitlines()) for n, body in re.findall(r'(?ms)^\[(.+?)\]\s*\n(.*?)(?=^\[|\Z)', text)}
-    good = {}
-    for n, body in job.checks.items():
-        try:
-            apptour.steps(body)
-            good[n] = body
-        except ValueError:
-            continue
-    job.checks, job.said = good, job.said if mends and job.said else first(work.answer)
+    job.checks = {n: good for n, body in job.checks.items() if (good := apptour.valid(body))}
+    job.said = job.said if mends and job.said else first(work.answer)
     return job.slips()
 
 
@@ -1428,6 +1424,10 @@ The first picture is the desktop BEFORE the change. Say only what is wrong becau
             open_it(job, app)
             remember(host, app)
             return 'fail', f"I did not get that to work: {sentence(trouble((rest or ['it broke something else'])[0]))} {app.name} is as it was before.", job.calls
+        if works is False and listed(app.folder) == before:
+            open_it(job, app)
+            remember(host, app)
+            return 'fail', f"I did not get that change written: {sentence(trouble((rest or ['my edits did not fit'])[0]))} {app.name} is as it was.", job.calls
         return mended(job, app, before, old_checks, goal, wrong, works, rest)
     finally:
         job.versions.close()

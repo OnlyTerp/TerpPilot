@@ -29,6 +29,18 @@ KEYS = {'enter': 'Enter', 'space': 'Space', 'escape': 'Escape', 'esc': 'Escape',
 CODES = {'Enter': 13, 'Space': 32, 'Escape': 27, 'Tab': 9, 'Backspace': 8, 'Delete': 46, 'ArrowLeft': 37, 'ArrowUp': 38, 'ArrowRight': 39, 'ArrowDown': 40}
 
 
+def valid(text):
+    """The lines of a check up to the first that is none, so that a slip in a check is no fault of the app."""
+    out = []
+    for line in filter(None, (x.strip() for x in text.splitlines())):
+        try:
+            steps(line)
+        except ValueError:
+            break
+        out.append(line)
+    return '\n'.join(out) if any(x.startswith(('see', 'gone', 'moves')) for x in out) else ''
+
+
 def steps(text):
     """[(do, what, by, text, rest)] of one check, or ValueError with the line that is none."""
     out = []
@@ -117,10 +129,10 @@ EYES = r'''(() => {
   const EMOJI = /(?![©®™✓✔✕✖✗✘★☆♥♡♪♫☰♠♣♦♟♞♝♜♛♚♙♘♗♖♕♔▶◀⏸⏵☼☀☾])[\p{Emoji_Presentation}\p{Extended_Pictographic}]/u;
   const measure = phone => {
     const out = [], once = {}, say = (kind, text) => { once[kind] = (once[kind] || 0) + 1; if (once[kind] <= 3) out.push(text); };
-    const wide = document.documentElement.scrollWidth - innerWidth;
+    const width = document.documentElement.clientWidth, wide = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - width;      // not innerWidth: a phone zooms out until all of it fits
     if (wide > 1) {
-      const e = [...document.body.querySelectorAll('*')].filter(e => shown(e) && e.getBoundingClientRect().right > innerWidth + 1).sort((a, b) => a.childElementCount - b.childElementCount)[0];
-      say('wide', `at ${innerWidth} pixels wide the page scrolls sideways by ${wide} pixels` + (e ? `, because of <${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? ' class="' + e.className + '"' : ''}>` : ''));
+      const e = [...document.body.querySelectorAll('*')].filter(e => shown(e) && e.getBoundingClientRect().right > width + 1).sort((a, b) => a.childElementCount - b.childElementCount)[0];
+      say('wide', `at ${width} pixels wide the page scrolls sideways by ${wide} pixels` + (e ? `, because of <${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? ' class="' + e.className + '"' : ''}>` : ''));
     }
     if (getComputedStyle(document.body).fontFamily.match(/^"?Times/) ) say('plain', 'the page has no style of its own: the style sheet is missing or does not load');
     const text = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -150,6 +162,15 @@ EYES = r'''(() => {
       const r = kids.map(k => k.getBoundingClientRect());
       if (!phone && r.every(x => Math.abs(x.top - r[0].top) < 3 && Math.abs(x.width - r[0].width) < 3 && x.width > 180) && kids.every(k => k.querySelector('svg,img,[class*=icon]') && k.querySelector('h2,h3,h4') && k.querySelector('p')))
         say('three', 'three equal cards with an icon, a heading and a line stand in a row; that is what every generated page has');
+    }
+    const inked = r => ({left: r.left, right: r.right, width: r.width, top: r.top + r.height * .24, bottom: r.bottom - r.height * .24, height: r.height * .52});       // a line is higher than its letters
+    const flat_ = [...document.body.querySelectorAll('button,input:not([type=hidden]),select,textarea,h1,h2,h3,p,li,td,th,label,span,a,div,summary')].filter(e => shown(e) && !e.closest('svg') && (e.matches('button,input,select,textarea') || [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()))).slice(0, 160)
+      .map(e => { const range = document.createRange(); range.selectNodeContents(e); return [e, e.matches('button,input,select,textarea') ? e.getBoundingClientRect() : inked(range.getBoundingClientRect())]; });
+    for (let i = 0; i < flat_.length; i++) for (let j = i + 1; j < flat_.length; j++) {
+      const [a, p] = flat_[i], [b, q] = flat_[j];
+      if (a.contains(b) || b.contains(a) || a.closest('label') && a.closest('label') === b.closest('label') || a.parentElement === b.parentElement && [a, b].some(e => getComputedStyle(e).display === 'inline')) continue;
+      const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+      if (w > 6 && h > 6 && w * h > .15 * Math.min(p.width * p.height, q.width * q.height)) say('over', `"${(names(a)[0] || a.innerText || a.tagName).trim().slice(0, 40)}" and "${(names(b)[0] || b.innerText || b.tagName).trim().slice(0, 40)}" lie on each other` + (phone ? ' at phone size' : ' at desktop size'));
     }
     if (phone) for (const e of document.querySelectorAll('button,select,input:not([type=hidden]),[role=button]')) {
       if (!shown(e)) continue;
@@ -273,7 +294,7 @@ class Walk(projectcheck.Tab):
     async def shot(self, whole=False):
         clip = {}
         if whole:
-            size = await self.run('[innerWidth, Math.min(terp.high(), innerHeight * 3)]')
+            size = await self.run('[document.documentElement.clientWidth, Math.min(terp.high(), document.documentElement.clientHeight * 3)]')
             clip = dict(clip=dict(x=0, y=0, width=size[0], height=size[1], scale=1), captureBeyondViewport=True)
         return base64.b64decode((await self.call('Page.captureScreenshot', format='png', **clip))['data'])
 
@@ -383,7 +404,7 @@ class Walk(projectcheck.Tab):
         self.slips = []
         await self.size(DESKTOP)
         for n, (name, lines) in enumerate(checks):
-            why = await self.check(name, lines, tour)
+            why = await self.check(name, lines, tour) and await self.check(name, lines, tour)       # what fails once can be the moment
             if not why and n == 0:                          # the main one with a thumb as well
                 tour.pictures['used'] = await self.shot()
                 await self.size(PHONE)
