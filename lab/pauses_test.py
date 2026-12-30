@@ -96,10 +96,10 @@ def privacy_cases():
     old = app.parts.NOW
     try:
         for kind, use, choice, route, allowed in [
-            ("chatgpt", "chatgpt", None, "normal", True), ("chatgpt", "claude", None, "normal", False),
-            ("local", "claude", None, "normal", False), ("local", "local", None, "normal", True),
+            ("chatgpt", "chatgpt", None, "normal", True), ("chatgpt", "claude", None, "normal", True),
+            ("local", "claude", None, "normal", True), ("local", "local", None, "normal", True),
             ("local", "claude", True, "normal", True), ("chatgpt", "chatgpt", False, "normal", False),
-            ("chatgpt", "claude", None, "split", False), ("local", "claude", None, "shortcut", False),
+            ("chatgpt", "claude", False, "split", False), ("local", "claude", False, "shortcut", False),
         ]:
             setup = dict(voice=dict(use=kind), brain=dict(use=use, model="test"))
             if choice is not None:
@@ -122,7 +122,15 @@ def privacy_cases():
             complete = [words.clean(goal) == words.clean(" ".join(halves)) for _, goal, _ in asked]
             check(f"{kind} -> {use}, choice={choice}, {route}: {len(early)} calls before last word",
                   bool(early) == allowed and any(complete) and (allowed or all(complete)), (asked, c.log))
-        app.parts.NOW = app.parts.read(said={})  # the live voice and the default planner are different companies
+        app.parts.NOW = app.parts.read(said={})
+        c = Call(("Click Add.", "in the other window."), ahead=None)
+        c.s.preview_credit = 10
+        now = time.perf_counter()
+        c.s.here(c.halves[0], now - 1, now - EAR)
+        time.sleep(.4)
+        check("automatic does not preview a missed live shortcut for another company", not c.terppilot.brain.asked)
+        c.s.state = "over"
+        app.parts.NOW = app.parts.read(said=dict(privacy=dict(think_ahead=False)))
         c = Call(("Set the item to coffee.", "with cream."), ahead=None)
         s = c.s
         h = s.going = app.Head(c.halves[0])

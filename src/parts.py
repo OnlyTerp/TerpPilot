@@ -447,7 +447,7 @@ def served(s):
 
 
 def think_ahead(s, voice=None):
-    """May the planner see unfinished speech? Only an explicit choice survives a change of provider."""
+    """True: plan early. None: only at the pauses used in 0.5.3. False: wait for the final request."""
     if "think_ahead" in s.get("privacy", {}):
         return s["privacy"]["think_ahead"]
     voice = s["voice"]["use"] if voice is None else voice
@@ -467,8 +467,10 @@ def think_ahead(s, voice=None):
         return address.lower().rstrip("/") in ("https://api.openai.com", "https://api.openai.com/v1")
 
     if voice == "local" and any(served(s).values()):
-        return False
-    return same(brain) and (not brain.get("fast") or same(s["helper"]))
+        return None
+    if same(brain) and (not brain.get("fast") or same(s["helper"])):
+        return True
+    return None
 
 
 def redirected(m):

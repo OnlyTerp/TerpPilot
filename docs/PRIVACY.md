@@ -6,7 +6,13 @@ Ask it any time: **"What leaves this PC?"** and **"What do you have on me?"**
 
 ## What goes where
 
-**Think ahead while I speak** lets the AI see unfinished requests, including words you take back. It starts on only when the live voice and planner both use OpenAI or speech and planning stay on this PC.
+**Think ahead while I speak** controls when the planner gets your words. It doesn't change where the microphone audio goes.
+
+- **Automatic** (the default): if the live voice and planner both use OpenAI, or speech and planning stay on this PC, it works like On. Otherwise, including local voice with a cloud planner and ChatGPT voice with Claude, the planner can read a longer request at a pause, as in 0.5.3. That can include words you take back. It doesn't get the new early preview of a short request.
+- **On**: the planner may start reading while you speak, even for short requests, including words you take back.
+- **Off**: even longer requests wait until TerpPilot judges you've finished speaking. A long pause can sound like the end. Changing the setting can't recall words already sent.
+
+If Automatic uses the 0.5.3 timing, TerpPilot may ask once on this PC after a slow request whether to turn On. Saying nothing or declining keeps Automatic. You can choose Off yourself in Settings.
 
 | | Everything local | Local brain, ChatGPT voice | Claude, local voice | Claude, ChatGPT voice (the default) | API key, local voice |
 |---|---|---|---|---|---|

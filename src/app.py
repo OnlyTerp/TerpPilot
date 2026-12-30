@@ -2155,7 +2155,7 @@ class Session:
             # A service can finish its first turn while the microphone is
             # already hearing the rest. Join its handoffs before planning.
             text, ended = self.piece
-            return text and not self.think_ahead() and (self.ears.talking and not self.far() or self.quiet_left(text, ended))
+            return text and self.think_ahead() is False and (self.ears.talking and not self.far() or self.quiet_left(text, ended))
 
         if words.is_stop(data["text"]) or not waiting():
             return False
@@ -2596,7 +2596,7 @@ class Session:
                     self.head.until = max(self.head.until, time.perf_counter() + max(2.5, rest_of(text) + .5) + words.extra())
                 if self.owed:                   # a longer order: a little more quiet first, he may still be thinking
                     wait = rest_of(text) or (1.3 if advice else 1.1 if words.lacks(text) else .45) + words.extra()
-                    if not agent_turn and not self.think_ahead():
+                    if not agent_turn and self.think_ahead() is False:
                         wait = max(wait, self.quiet_left(text, ended))
                     t = threading.Timer(wait, self.whole, (text, ended, self.epoch))
                     t.daemon = True
@@ -2633,7 +2633,8 @@ class Session:
 
     def ahead(self, text, ended, *, preview=False):
         """The voice service needs a second to pass his words on, or to answer them itself. The brain reads them meanwhile. Nothing at all is done until it is clear whose they are."""
-        if not self.think_ahead():
+        policy = self.think_ahead()
+        if policy is False or preview and not policy:
             return self.no_head()
         now = time.perf_counter()
         until = now + max(2.5, rest_of(text) + .5) + words.extra()
@@ -2802,7 +2803,7 @@ class Session:
                 head.disputed = True
             self.append_words(head, text)
             head.ended, head.hold, head.again = ended, ended + rest_of(text), (0.0, 0.0)
-            if not self.think_ahead():
+            if self.think_ahead() is False:
                 # A correction to work in progress can be a fragment too.
                 head.hold = max(head.hold, time.perf_counter() + self.quiet_left(text, ended))
             self.handed, self.kept, self.owed, self.piece, self.asked = words.clean(f"{head.text} {head.added}"), "", 0.0, ("", 0.0), (ended, time.perf_counter())
@@ -3248,7 +3249,7 @@ class Session:
         if epoch != self.epoch or self.piece != (text, ended):
             return True
         ahead = self.think_ahead()
-        if not ahead:
+        if ahead is False:
             self.no_head()
         elif self.head and (quick and not self.head.text or self.head.more(text)):
             pass                                # what needs no model waits for the end, it does not send one thinking
@@ -3265,7 +3266,7 @@ class Session:
         wait += words.extra()
         # A short command can miss its local shortcut and fall through to
         # the planner. Don't commit its words to history early either.
-        if not ahead and (not quick or short):
+        if ahead is False and (not quick or short):
             wait = max(wait, self.quiet_left(text, ended))
         self.later(wait)                        # at the latest: see rested()
         return True
@@ -3416,7 +3417,7 @@ class Session:
         now = time.perf_counter()
         if head.drag_change and not head.added and (now < head.drag_change or self.delivering):
             return True
-        if head.added and now < head.hold and not self.think_ahead():
+        if head.added and now < head.hold and self.think_ahead() is False:
             return True
         if self.alone and not head.begun:
             return self.piece[0] or self.delivering or self.ears.talking and not self.distant()       # delivering: what he added is on its way from one to the other
@@ -5389,7 +5390,9 @@ class Session:
         p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or what, of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
         if paste:
             p["card"].update(paste=True, code=True)
-        if effects.physical(what, card):
+        if p["switch"] and lent and lent["press"]:
+            p["card"].update(physical=True, press=True)
+        elif effects.physical(what, card):
             p["card"].update(physical=True, press=True)
             p["question"] = question = question + " " + tongue.say("Please confirm with a click or key, not your voice.")
         action = of[0]
@@ -6195,7 +6198,7 @@ class Session:
                 if errand:
                     errand.put(dict(status="stopped", say="Stopped before it began."))
                 continue
-            if head and not self.think_ahead():
+            if head and ((policy := self.think_ahead()) is False or not policy and (head.preview or not head.text)):
                 # A provider or the user's choice changed while this job
                 # was queued. The final transcript gets its own normal job.
                 with self.lane:
@@ -6715,6 +6718,10 @@ class Session:
                                 self.tell(spoken)
                 if (r["status"] == "done" or getattr(getattr(self.terppilot, "kept", None), "state", "no") != "no") and not errand and getattr(self.terppilot, "pressed", None):
                     threading.Thread(target=self.look_on, args=(epoch,), daemon=True).start()
+            if (took >= 2000 and r.get("calls") and r["status"] in ("answer", "done", "unproven")
+                    and not (errand or returning or stopped or early or routine or shut or deferred or r.get("addressed"))
+                    and getattr(self, "switches", None) and not getattr(self, "ahead_offered", False) and self.think_ahead() is None):
+                threading.Thread(target=turnon.offer_ahead, args=(self, epoch), daemon=True).start()
             if self.goals >= FRESH or self.goals >= 0 and full(self.terppilot):
                 self.goals = -10 ** 6
                 self.refresh()

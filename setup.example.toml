@@ -65,8 +65,8 @@
 
 
 [privacy]
-# think_ahead = false           # let the planner see unfinished requests if true; omit for automatic choice
-# On by default when voice and planner both use OpenAI, or speech and planning stay on this PC.
+# think_ahead = false           # false: wait for the end; true: let the planner read even short requests early
+# Omit for Automatic: on with OpenAI voice and planner or all local; otherwise longer requests at a pause, as in 0.5.3.
 
 [voice]
 # use = "chatgpt"               # live voice on your ChatGPT plan

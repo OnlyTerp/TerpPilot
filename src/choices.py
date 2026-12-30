@@ -1054,8 +1054,10 @@ class Choices:
                 news[n] = "its files changed while it was on"
         rows = self.rows(s)
         self.server.push(t="choices", wrong=wrong, looking=self.found is None, told=configure.display_routes(s), leaves=parts.leaves(s), doing=self.doing, tried=self.tried,
-                         think_ahead=parts.think_ahead(s), ahead_title=tongue.say("Think ahead while I speak"),
-                         ahead_hint=tongue.say("The AI can see unfinished requests, including words you take back."),
+                         ahead_mode=file.get("privacy", {}).get("think_ahead", "auto"), ahead_title=tongue.say("Think ahead while I speak"),
+                         ahead_options=[("auto", tongue.say("Automatic")), (True, tongue.say("On")), (False, tongue.say("Off"))],
+                         ahead_hint=tongue.say("The AI can see unfinished requests, including words you take back.") if parts.think_ahead(s) else
+                                    tongue.say("Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish."),
                          brains=rows, brain=source(s["brain"]), thinker=source(s["thinker"]) if file.get("thinker", {}).get("use") else "same",
                          absent=[SERVERS[a] for a in SERVERS if f and f[a] is None and not any(r["id"] == "at " + a for r in rows)],
                          live=accounts.words("chatgpt", f["chatgpt"])[0] if f.get("chatgpt") in ("out", "key", "missing") else "",
@@ -1308,7 +1310,7 @@ class Choices:
         self.show(last=wrong, slip=dict(what=what, id=id))
         return True
 
-    def change(self, do, d):
+    def change(self, do, d, *, current=None):
         what, id = str(d.get("what")), str(d.get("id") or "")
         self.tried.pop(f"{what} ", None)        # what was said about a key in the box for an address
         if self.slipped(do, d):
@@ -1332,12 +1334,17 @@ class Choices:
             self.doing = dict(what=what, id=id, say="Trying it" if what in ("brain", "thinker") or id.startswith("at ") else "Getting it ready")
             self.show()
             if what == "privacy":
-                if do != "use" or id != "think_ahead" or type(d.get("on")) is not bool:
+                if do != "use" or id != "think_ahead" or (type(d.get("on")) is not bool and d.get("on") != "auto"):
                     raise No("There is no such choice.")
                 original = configure.setup_snapshot()
                 said = self.said(repair=False)
-                said.setdefault("privacy", {})[id] = d["on"]
-                return self.put(said, original=original)
+                if current and (id in said.get("privacy", {}) or not current()):
+                    return                         # a card never overrides a newer choice in Settings
+                if d["on"] == "auto":
+                    said.get("privacy", {}).pop(id, None)
+                else:
+                    said.setdefault("privacy", {})[id] = d["on"]
+                return self.put(said, original=original, current=current)
             if do == "address":
                 return self.serve(what, id) if what in ("ears", "voice") else self.address(id)
             if do == "get":
@@ -1603,7 +1610,7 @@ class Choices:
             self.server.session.introduce()
         return why
 
-    def put(self, said, redo=(), *, original, claude_plan=False):
+    def put(self, said, redo=(), *, original, claude_plan=False, current=None):
         """In force, now and at the next start."""
         if self.cold and not said.get("brain", {}).get("use"):
             raise No("Your setup file has a mistake, and perhaps everything ran on this PC. Choose a model under Planning first, or correct data/setup.toml.")
@@ -1615,7 +1622,7 @@ class Choices:
             stopped(self.halt)
             if configure.setup_snapshot() != original:
                 raise No("Your setup changed while I was preparing this choice. Choose it once more.")
-            self.replace(parts.read(said=said), said, redo, original=original)
+            self.replace(parts.read(said=said), said, redo, original=original, current=current)
         again, self.server.stuck = self.server.stuck, None
         if again:
             threading.Thread(target=again, daemon=True).start()

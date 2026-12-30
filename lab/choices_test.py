@@ -991,23 +991,64 @@ def key_routes():
                       and trials[-1]["model"] == choices.copy_of("camera"), notices)
 
 
+def privacy_card():
+    from unittest.mock import Mock, patch
+    Fake = types.SimpleNamespace
+    with patch.object(app.native, "locked", return_value=False), patch.object(app.pc, "others", return_value=False) as watching, \
+            patch.object(app.turnon, "quiet", return_value=True):
+        for reply in (None, False, True, "left", "changed"):
+            write("")
+            with tempfile.TemporaryDirectory() as folder:
+                s = Fake(data=Path(folder), pending=None, state="live", epoch=3, practising=False, gone=False,
+                         ears=Fake(talking=False), host=Fake(), desktop=Fake(front=1), terppilot=Fake(guest=None),
+                         switches=choices.Choices(Quiet()), think_ahead=lambda: parts.think_ahead(parts.now()),
+                         from_phone=lambda: "phone", wanted=Mock(return_value=reply))
+                app.turnon.offer_ahead(s, 3)
+                s.from_phone = lambda: ""
+                watching.return_value = True
+                app.turnon.offer_ahead(s, 3)
+                check("no privacy question on a phone or while watched", not s.wanted.called)
+                watching.return_value = False
+                if reply == "left":
+                    def leave(*a, **kw):
+                        watching.return_value = True
+                        return True
+                    s.wanted.side_effect = leave
+                if reply == "changed":
+                    def changed(*a, **kw):
+                        FILE.write_text("[privacy]\nthink_ahead=false\n", "utf-8")
+                        return True
+                    s.wanted.side_effect = changed
+                app.turnon.offer_ahead(s, 3)
+                check(f"one physical card ({reply})", s.wanted.call_count == 1 and s.wanted.call_args.kwargs["press"])
+                expected = True if reply is True else False if reply == "changed" else None
+                check("only a current yes opts in", parts.read().get("privacy", {}).get("think_ahead") is expected)
+                watching.return_value = False
+                again = Fake(**vars(s))
+                again.wanted = Mock(return_value=True)
+                app.turnon.offer_ahead(again, 3)
+                check("no repeat after a restart", not again.wanted.called)
+
+
 def think_ahead():
     """Only a decision made by the user sticks to the next provider."""
     write('[brain]\nuse="chatgpt"\n')
     w = Quiet()
     page = choices.Choices(w)
     page.show()
-    check("same provider starts on", w.last.get("think_ahead") is True)
+    check("same provider starts on automatically", w.last.get("ahead_mode") == "auto" and parts.think_ahead(parts.now()) is True)
     page.asked(dict(do="use", what="voice", id="none"))
-    check("changing voice recomputes the default", w.last.get("think_ahead") is False and not parts.read().get("privacy"))
+    check("changing voice recomputes the default", w.last.get("ahead_mode") == "auto" and parts.think_ahead(parts.now()) is None and not parts.read().get("privacy"))
     page.asked(dict(do="use", what="privacy", id="think_ahead", on=True))
     check("the switch persists a yes", parts.read().get("privacy", {}).get("think_ahead") is True)
     page.asked(dict(do="use", what="privacy", id="think_ahead", on=False))
     page.asked(dict(do="use", what="voice", id="chatgpt"))
     check("an explicit no survives a voice change", parts.read()["voice"]["use"] == "chatgpt"
-          and parts.read().get("privacy", {}).get("think_ahead") is False and w.last.get("think_ahead") is False)
+          and parts.read().get("privacy", {}).get("think_ahead") is False and w.last.get("ahead_mode") is False)
     page.asked(dict(do="use", what="privacy", id="think_ahead", on="true"))
-    check("text is not consent", w.last.get("think_ahead") is False)
+    check("text is not consent", w.last.get("ahead_mode") is False)
+    page.asked(dict(do="use", what="privacy", id="think_ahead", on="auto"))
+    check("automatic forgets the override", "think_ahead" not in parts.read().get("privacy", {}) and w.last.get("ahead_mode") == "auto")
     from unittest.mock import patch
     own = dict(use="local", model="small")
     direct = dict(use="api", maker="openai", model="small")
@@ -1037,7 +1078,7 @@ def rules():
     check("trying changes nothing", FILE.read_text("utf-8") == "" and parts.now()["brain"]["use"] == "claude", parts.now())
     page.asked(dict(do="use", what="privacy", id="think_ahead", on=True))
     page.asked(dict(do="use", what="brain", id="at " + a, model="big-one"))
-    check("an explicit yes survives changing planner", w.last.get("think_ahead") is True and parts.read()["privacy"].get("think_ahead") is True)
+    check("an explicit yes survives changing planner", w.last.get("ahead_mode") is True and parts.read()["privacy"].get("think_ahead") is True)
     check("choosing: in force at once, and in the file", parts.now()["brain"]["model"] == "big-one" and parts.read()["thinker"]["model"] == "big-one" and w.last["brain"] == "at " + a, FILE.read_text("utf-8"))
     A.plan.update(status=500); before = FILE.read_text("utf-8"); B.plan.update(status=404); page.asked(dict(do="use", what="brain", id="at " + b, model="only-one"))
     check("one that does not answer is not taken", FILE.read_text("utf-8") == before and parts.now()["brain"]["model"] == "big-one" and "no model called" in w.last["tried"]["brain at " + b]["wrong"], w.last["tried"]); A.plan.pop("status"); B.plan.pop("status")
@@ -1307,6 +1348,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["others"]: others(); sys.exit()
     if sys.argv[1:] == ["window"]: window(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
     think_ahead()
+    privacy_card()
     trial_auth()
     fixed_model_rows()
     screenshot_choice(); repair_consent(); damaged_at_the_start(); vision_lookup(); claude_plan(); signed_in_while_looking(); denied(); key_routes(); told(); nearby(); mend(); rules(); print(f"{good}/{good + bad}"); sys.stdout.flush(); os._exit(int(bad > 0))
