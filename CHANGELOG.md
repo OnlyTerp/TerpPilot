@@ -123,7 +123,7 @@ A small release for your safety. If you work in a shop's pages, please take it. 
 - Other buttons that move money, end something or sign for you ask as well, such as "Withdraw", "Transfer funds", "Void invoice", "Close account" or "Accept offer", in every language TerpPilot speaks. Pages about it, such as "Payout history", still open without a question.
 - Money needs your click or key, not only your voice, under every name TerpPilot knows for such a button, in every language it speaks. "Send transfer" went out on a spoken yes in 0.5.3.
 - When a form names more than one sum, such as an amount and a fee, none is called the total any more. The card shows each with its own name: look at it before you press.
-- After your "no" to a step, nothing that depended on it is done either. Nothing is sent, published, paid or deleted on top of a step that failed: you hear what was left, and why. Try this in a project with changes, with the add-on `git` on: "Commit this and push it." Then say "No" to the commit.
+- After your "no" to a step, or after one that failed, mails, payments, publishing, pushes, merges and deletions that depended on it are left, and you hear what was left and why. Try this in a project with changes, with the add-on `git` on: "Commit this and push it." Then say "No" to the commit.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English.
 - "Stop" right after a request, before it has begun, now keeps it from being done with the live voice too. Try this: "Open Notepad." Then at once: "Stop."
 
@@ -131,6 +131,8 @@ A small release for your safety. If you work in a shop's pages, please take it. 
 
 - A button that moves money can still have a name TerpPilot does not know. Look at the page yourself when it is about money.
 - With the program in another language than English, your AI can still end a timer or an agent without asking, though you did not mention it.
+- Comments and issues on GitHub, messages to coding agents, going live in OBS and commands in a terminal are not held back yet when an earlier step failed.
+- "Five is too short, do ten" and "I already called her" leave the old timer or reminder running. Say "Cancel the timer" first.
 - A calendar entry made from a mail can be called done although it was not saved. Please check.
 - A name or folder you give as an answer can still end up in a web search. A later version mends that.
 
