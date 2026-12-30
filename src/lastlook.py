@@ -51,12 +51,13 @@ VERBS = (r"(?:add|adjust|align|append|arrange|attach|build|bring|bold|calculate|
          r"replace|resize|reply|restore|rotate|run|save|scale|search|select|send|set|show|sort|split|start|stop|store|style|sum|swap|switch|tell|test|throw|total|translate|trim|turn|undo|unzip|update|upload|use|write|zip|keep|let|do|don't|dont|do not|never)")
 JOIN = re.compile(rf"(?i)\s*(?:[;\u2014]|(?<=[.!?])\s|,)?\s*\b(?:and then|and also|and|then|but|after that|afterwards|also|plus)\b[\s,]*(?:(?:then|also|please|finally|just)\s+)*(?={VERBS}\b|(?:it|they|that|the)\b[^,.;]*\b(?:should|must|has to|have to|stays?)\b)|\s*[;\u2014]\s*|(?<=[.!?])\s+|,\s*(?=(?:(?:then|also|please|finally|just|but)\s+)*{VERBS}\b)")
 LEFT = re.compile(r"(?i)\b(?:leave|keep|let)\b\s+(?P<what>.+?)\s*(?:\b(?:alone|untouched|unchanged|out(?: of (?:it|this|that))?|(?:just )?(?:as|how|where|the way) (?:it|they|that|he|she) (?:is|are|was|were)|as is|there|in place|be|stay\b.*)\b.*)?$")
-DONT = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without|not)\s+(?:even )?(?:touch|chang|mov|renam|delet|remov|edit|alter|modify|overwrit|replac|clos|clear|us|includ|tak|add|sav|send|tidy|convert|format)\w*\s*(?P<what>.*)$")
-BUT = re.compile(r"(?i)(?:,\s*|\b(?:but|and)\s+|\s)(?:except(?: for)?|apart from|other than|excluding|but not|not)\s+(?P<what>(?:the|my|this|that|those|these|for|any|anything|in|\"|\d|[A-Z])[^,.;]*?)(?=$|[,.;]|\s+(?:to|into|in|and|from|then|under)\b)")
-CHANGED = re.compile(r"(?i)^\W*(?:(?:uh|um|oh|ah|hmm|but|and|okay|ok|hey|terp ?pilot|terp)\W+)*(?:no(?:pe)?\b(?! (?:problem|worries|need))|wait\b|actually\b|sorry\b|hold on\b|scratch that\b|make that\b|i mean\w*\b|i meant\b|rather\b|on second thought\b|instead\b|forget\b|never ?mind\b|correction\b)|\b(?:instead|after all)\W*$")
+DONT = re.compile(r"(?i)\b(?:(?:do not|don['\u2019]?t|never)\s+(?:even |you )?(?!(?:know|think|want|need|care|mind|worry|have|like|forget|see|say|get|be|bother|understand|remember)\b)\w+|"
+                  r"(?:without|not)\s+(?:touch|chang|mov|renam|delet|remov|edit|alter|modify|overwrit|replac|clos|clear|using|includ|tak|add|sav|send|convert|format)\w*)\s*(?P<what>.*)$")
+BUT = re.compile(r"(?i)(?:,\s*|\b(?:but|and)\s+|\s)(?:except(?: for)?|apart from|other than|excluding|but not|not)\s+(?P<what>(?:the|my|this|that|those|these|for|any|anything|in|\"|\d|(?-i:[A-Z]))[^,.;]*?)(?=$|[,.;]|\s+(?:to|into|in|and|from|then|under)\b)")
+CHANGED = re.compile(r"(?i)^\W*(?:(?:uh|um|oh|ah|hmm|but|and|okay|ok|hey|terp ?pilot|terp)\W+)*(?:no(?:pe)?\b(?! (?:problem|worries|need))|wait\b|actually\b|sorry\b|hold on\b|scratch\b|make that\b|i mean\w*\b|i meant\b|rather\b|on second thought\b|instead\b|forget\b|never ?mind\b|correction\b)|\b(?:instead|after all)\W*$")
 INSIDE = re.compile(r"(?i)[,.;\u2014-]*\s+(?=(?:oh |ah |uh |um )?(?:no,|no wait|nope,|wait,|actually,|sorry,|scratch that|make that|i meant?\b|on second thought|no (?:leave|keep|not|don['\u2019]?t|the|call|make|use|put|do)\b))")
 NAMED = re.compile(r"(?i)\b(?:(?:call|name)(?: (?:it|that|them|this|the \w+(?: \w+)?))?|called|named|titled|rename (?:it|that|this|.{1,60}?) (?:to|as)|(?:save|export|store)\b[^,.;]{0,60}? as)\s+(?P<name>\"[^\"]+\"|\u201c[^\u201d]+\u201d|'[^']+'|[\w][\w.\- ]*?)(?=\s*(?:$|[,.;!?](?:\s|$)|\b(?:and|then|in|on|to|with|but|inside|under|next)\b))")
-OTHER = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without|not)\s+(?:even )?(?:us|add|sav|send|clos)")         # "don't send it": no file shows whether that was kept
+OTHER = re.compile(r"(?i)\b(?:do not|don['\u2019]?t|never|without|not)\s+(?:even |you )?(?!(?:touch|chang|mov|renam|delet|remov|edit|alter|modify|overwrit|replac|clear|tidy|convert|format|includ|tak))\w")         # "don't send it": no file shows whether that was kept
 LEAD = re.compile(r"(?i)\W*(?:(?:oh|ah|uh|um|but|and|no|nope|wait|actually|sorry|hold on|scratch that|i mean|okay|ok|hey|please|terp ?pilot|terp|then|also)\W*)+|(?:in|on|under|inside|from|for) [^,.;]{1,60}")
 SMALL = set("the a an my your our this that these those it its them they one ones file files folder folders for of in on to from with all any other others rest thing things else is are was were be stay stays please alone just only first last new old row rows column columns sheet scene line lines there here what".split())
 TYPED = re.compile(r"(?i)\b(?:write|type|say|reply|post|dictate|note|tell \w+|text \w+|message \w+)\b[^.;!?]{0,40}?:\s")
@@ -85,6 +86,12 @@ def names(text):
     return {w for w in said if not (w in LONG and w[:3] + "#" in said)}
 
 
+DOING = tokens(re.sub(r"[^a-z]+", " ", VERBS)) | set("just him her me instead wait actually no not say saying want need".split())        # what is done to a thing does not say which thing
+
+
+VAGUE = set("it that them usual well a an the after with by like go goes and something".split())
+
+
 class Point:
     """One thing that he wants. kind: do, keep (it must not change), name (what the result is called), change (he corrected what he said before)."""
 
@@ -111,10 +118,10 @@ def covered(text):
     return text
 
 
-def clauses(text):
-    """His request, one thing after the other, and whether he said each to correct what stood before it."""
+def clauses(text, since=None):
+    """His request, one thing after the other: (words, may they change something that stands before them, did he say them later). since: where his later words begin."""
     seen, out, at = covered(text), [], 0
-    cuts = sorted({(m.start(), m.end()) for rule in (JOIN, INSIDE) for m in rule.finditer(seen) if m.start()})
+    cuts = sorted({(m.start(), m.end()) for rule in (JOIN, INSIDE) for m in rule.finditer(seen) if m.start() and not (since is not None and m.start() < since < m.end())} | ({(since, since)} if since else set()))
     start = 0
     for a, b in [*cuts, (len(text), len(text))]:
         if a < at:
@@ -123,37 +130,52 @@ def clauses(text):
         if a < len(text) and (LEAD.fullmatch(part) or not re.search(r"\w", part)):
             continue                            # "No." and "In the second sheet," belong to what comes after them
         if re.search(r"\w", part):
-            out.append((part, bool(CHANGED.search(covered(part))) and bool(out)))
+            late = since is not None and start >= since          # said later, while it was at work or right after
+            out.append((part, late or bool(CHANGED.search(covered(part))) and bool(out), late))
         start = b
     return out
 
 
-def points(text):
-    """What he wants, as a list. The last word counts: a correction stays beside what it corrects."""
-    out = []
-    for part, corrects in clauses(text):
+def about(out, part):
+    """Which point do these later words change? The one that shares the most with them. None: they are about something new."""
+    things = lambda text: tokens(text) - SMALL - DOING
+    said, old = things(part), [p for p in out if p.kind in ("do", "change") and not p.later]
+    best = max(old, key=lambda p: (len(said & things(p.text)), out.index(p)), default=None)
+    if best and said & things(best.text):
+        return best
+    return old[-1] if old and (CHANGED.search(covered(part)) or not words.has_order(part)) and not words.has_order(re.sub(CHANGED, "", part, count=1)) else None
+
+
+def points(text, since=None):
+    """What he wants, as a list. The last word counts: a correction stays beside the one point that it changes, and the others stay as they are."""
+    out, held = [], None
+    for part, corrects, late in clauses(text, since):
         seen = covered(part)
         keep = DONT.search(seen) or LEFT.search(seen) and not re.search(r"(?i)\b(?:leave|keep) (?:a |an |some |room|space|\d+)", seen) and LEFT.search(seen)
-        if keep and (what := part[keep.start("what"):keep.end("what")].strip()):
-            if keep.start() > 3 and not corrects and (before := part[:keep.start()].strip(" ,")) and len(before.split()) > 2:
-                out.append(Point(before))
+        if keep and (what := part[keep.start("what"):keep.end("what")].strip() or keep[0]):
+            if keep.start() > 3 and (before := part[:keep.start()].strip(" ,")) and len(before.split()) > 2 and words.has_order(before):
+                out.append(Point(before, "change" if corrects else "do"))
             out.append(Point(part, "not" if OTHER.search(seen) else "keep", what))
             continue
-        less = [m for m in BUT.finditer(seen) if names(part[m.start("what"):m.end("what")])]
+        less = [] if corrects else [m for m in BUT.finditer(seen) if names(part[m.start("what"):m.end("what")])]
         if corrects:
-            if out and not words.has_order(re.sub(CHANGED, "", part, count=1)):
-                last = next((p for p in reversed(out) if p.kind != "keep"), None)
-                if last:
-                    last.later = part
+            old = about(out, part)
+            if held and (old is None or not tokens(part) - SMALL - DOING) and re.search(r"(?i)\b(?:it|that|this|them|one|row|instead)\b", part):
+                old = held                      # "Wait, it is Tuesday. Change that row instead": both are about the same point
+            if old:
+                old.later, held = " ".join(filter(None, (old.later, part))), old
+            for p in out:                       # "don't send it", and then "send it"
+                if p.kind in ("keep", "not") and (verb := DONT.search(covered(p.text))) and re.search(rf"(?i)\b{verb[0].split()[1][:4]}\w*\b", seen) and (p.kind == "not" or names(p.what) <= tokens(part)):
+                    p.later = part
             out.append(Point(part, "change"))
         elif not less or part[:less[0].start()].strip(" ,"):
             out.append(Point(part))
         out += [Point(part, "keep", part[m.start("what"):m.end("what")].strip()) for m in less]
         for m in NAMED.finditer(part):
-            if (name := m["name"].strip(" .\"'\u201c\u201d")) and flat(name) and flat(name) not in ("it", "that", "them", "usual", "well"):
-                for old in out:                 # "call it Alpha. No, call it Beta"
-                    if old.kind == "name" and corrects:
-                        old.later = part
+            if (name := m["name"].strip(" .\"'\u201c\u201d")) and flat(name) and flat(name).split()[0] not in VAGUE:
+                for p in out:                   # "call it Alpha. No, call it Beta"
+                    if p.kind == "name" and corrects and held and p.text == held.text:
+                        p.later = part
                 out.append(Point(part, "name", name))
     return out
 
@@ -367,7 +389,9 @@ class Wish:
 
     def __init__(self, words_="", last=None):
         self.goal, self.points, self.folders, self.programs, self.rounds = "", [], {}, {}, 0
-        self.earlier, self.jobs, self.told_, self.ended, self.last = "", set(), "", 0.0, last         # last: the job that ended just before
+        self.earlier, self.jobs, self.told_, self.ended, self.last = "", set(), "", 0.0, last
+        self.since = None                       # where his later words begin
+        # last: the job that ended just before
         self.heard(words_)
 
     def said(self):
@@ -376,13 +400,16 @@ class Wish:
     def heard(self, goal):
         """All of his words so far. Called again when he goes on, and then the list is another one at once."""
         if goal and goal != self.goal:
-            self.goal, last = goal, self.last
+            was, self.goal, last = self.goal, goal, self.last
             whole = last and goal.startswith(last.said())            # the same job goes on, and these are its old words with the new ones
             if last and not self.jobs and (whole or words.corrects(goal) or CHANGED.search(goal)):         # he corrects that job: what was there before it still counts
                 self.earlier, self.folders, self.programs, self.jobs, self.last = last.said(), last.folders, last.programs, set(last.jobs), None
+                self.since = len(self.earlier)
+            elif was and goal.startswith(was) and self.since is None:
+                self.since = len(was)           # he went on, or changed his mind, while it was at work
             if self.earlier and goal.startswith(self.earlier):
                 self.earlier = ""
-            self.points = points(self.said())
+            self.points = points(self.said(), self.since)
 
     several = property(lambda self: several(self.points))
     keeps = property(lambda self: [p for p in self.points if p.kind == "keep" and not p.later])

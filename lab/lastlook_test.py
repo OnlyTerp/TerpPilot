@@ -81,6 +81,8 @@ class Looks(ledger_test.Lab):
 
         def plan(text, p):
             self.told.append(text)
+            if "end the same way again" in text and "Still open" not in text:      # pilot.py asks once by itself whether that was all. This planner is sure
+                return [dict(do="done", say="Done.", expect=[dict(shows=window.rows[max(window.rows)]["label"])])]
             out = []
             for x in (todo.pop(0) if todo else ["done"]):
                 out.append(dict(do="done", say="Done.", expect=[dict(shows=window.rows[max(window.rows)]["label"])]) if x == "done" else x if isinstance(x, dict) else dict(do="click", id=next(i for i, r in window.rows.items() if r["label"] == x)))
@@ -100,6 +102,7 @@ class Looks(ledger_test.Lab):
         self.p, self.folder = p, folder
         return p.run(goal, window, ledger_test.pilot.LOCAL_TURNS, self.desk, late=went_on if late else None, **more)
 
+    rounds = lambda self: sum("The job was about to end" in x for x in self.told)
     there = lambda self: sorted(x.relative_to(self.folder).as_posix() for x in self.folder.rglob("*") if x.is_file())
 
     ALL = ["Move January", "Move February", "Move March", "Rename notes", "Make totals", dict(do="look")]
@@ -136,7 +139,7 @@ class Looks(ledger_test.Lab):
     def test_unchanged_is_shown_by_the_comparison(self):
         goal = "Rename notes to minutes, make a list called totals and leave the March invoice alone"
         r = self.job(goal, [["Rename notes", "Make totals", dict(do="look")], ["done"]], [[*self.RIGHT[1:], so("the March invoice left alone", "yes", "as it was before the job")]])
-        self.assertEqual((r["status"], len(self.told)), ("done", 2), r)
+        self.assertEqual((r["status"], self.rounds()), ("done", 0), r)
 
     def test_nobody_answers(self):
         """No answer to the question is no proof."""
@@ -151,7 +154,7 @@ class Looks(ledger_test.Lab):
             r = self.job(goal, [self.ALL[:4] + [dict(do="look")], ["done"]], [right])
         self.assertIn("invoice-march.txt", self.there(), r)
         self.assertNotIn("Archive/invoice-march.txt", self.there())
-        self.assertEqual((r["status"], len(self.told)), ("done", 2), r)
+        self.assertEqual((r["status"], self.rounds()), ("done", 0), r)
         self.assertIn("invoice-march.txt put back", r["say"])
 
     def files(self):
@@ -232,13 +235,45 @@ class Words(unittest.TestCase):
 
     def test_points(self):
         self.assertEqual(self.kinds("Move all invoices to Archive. No, leave the March one."), [("do", "Move all invoices to Archive", False), ("keep", "the March one", False)])
-        self.assertEqual(self.kinds("Rename it to Alpha. No wait, call it Beta"), [("do", "Rename it to Alpha", False), ("name", "Alpha", True), ("change", "No wait, call it Beta", False), ("name", "Beta", False)])
+        self.assertEqual(self.kinds("Rename it to Alpha. No wait, call it Beta"), [("do", "Rename it to Alpha", True), ("name", "Alpha", True), ("change", "No wait, call it Beta", False), ("name", "Beta", False)])
         self.assertEqual(self.kinds("Copy everything except the drafts to Backup")[-1], ("keep", "the drafts", False))
         self.assertEqual(self.kinds("Turn off lunch, no, dinner"), [("do", "Turn off lunch", True), ("change", "no, dinner", False)])
 
     def test_one_order_is_one_point(self):
         for text in ("Write: Dear Ms. Okafor, the meeting moves to Thursday, and then we close.", "Make a new folder in here called Taxes 2026.", 'Search for "salt, and pepper"', "Change Monday to Tuesday everywhere.", "Delete the old setup file."):
             self.assertFalse(lastlook.several(lastlook.points(text)), text)
+
+    SWAP = ("The timetable needs the teacher swap in it. Update rooms so Tuesday period 2 shows Brandt, and check the swap note to be sure. Then write one line in a new text file called swap_done.txt, saying which cell you changed. Don't touch the old copy.",
+            "Wait, the swap is Tuesday period 1, not period 2. Change that row instead.")
+    MAIL = ("Take the old price list, change the basic plan to 55 euro and save it as price_list_q3.odt in Sales, then send it to Petra. Tomasz wants lunch, just write him a short reply in drafts, don't send it. Delete the newsletter from the inbox.",
+            "Scratch the lunch draft, reply to Tomasz saying Thursday works and send it.")
+
+    def later(self, first, new):
+        """All points of the first words are still there, and which of them the new ones change."""
+        for wish in (lastlook.Wish(first), lastlook.Wish(new, self.over(first))):
+            wish.heard(f"{first} {new}")
+            was = lastlook.points(first)
+            self.assertEqual([p.text for p in wish.points][:len(was)], [p.text for p in was])
+            yield {p.what or p.text for p in wish.points[:len(was)] if p.later}, wish
+
+    def over(self, words):
+        last = lastlook.Wish(words); last.jobs = {1}
+        return last
+
+    def test_a_change_changes_one_point(self):
+        """What he says later is about one thing of the list. The rest stays wanted."""
+        for changed, wish in self.later(*self.SWAP):
+            self.assertEqual(changed, {"Update rooms so Tuesday period 2 shows Brandt"})
+            self.assertEqual(wish.avoid(), ["the old copy"])
+            self.assertIn("swap_done.txt", [p.what for p in wish.points if p.kind == "name"])
+        for changed, wish in self.later(*self.MAIL):
+            self.assertEqual(changed, {"Tomasz wants lunch", "just write him a short reply in drafts", "it"})        # it: "don't send it"
+            self.assertTrue(any("newsletter" in p.text and not p.later for p in wish.points))
+        first = "Move the blue chair to the kitchen, rename the plan to Autumn and set the meeting to Monday"
+        for new, want in (("no, the other one", {"set the meeting to Monday"}), ("and Tuesday instead", {"set the meeting to Monday"}), ("Actually, call the plan Winter", {"rename the plan to Autumn", "Autumn"}), ("leave the March one", set())):
+            for changed, wish in self.later(first, new):
+                self.assertEqual(changed, want, new)
+        self.assertEqual(wish.avoid(), ["the March one"])
 
     def test_which_files_he_means(self):
         fits = lambda said, name: lastlook.names(said) <= lastlook.tokens(name)

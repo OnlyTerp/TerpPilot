@@ -95,6 +95,7 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              java=("Java programs", "Switches Java's own bridge on when you ask for something in a Java program. Asks first"),
              gaming=("Games and streams", "Quieter games while it talks, and no pop-ups while you are live"),
              veil=("Private while others watch", "While you are live or share your screen: sticky notes are hidden, a reminder does not say what it is about, and it asks before it shows or reads out lists, your day or notifications"),
+             filework=("Text files and commands", "In a job of several steps: reads and changes text files in the folder you named, and runs a command there after your yes"),
              gamefeed=("Your numbers in a game", "Health, money and score from Counter-Strike 2 and Dota 2 themselves"),
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
 PARTS["mailweb"] = "Mail and calendar", "Finds, answers, passes on and clears mail in Thunderbird, Gmail or Outlook, says who waits for you, and adds to your calendar. Asks before anything is sent, deleted or ended"
