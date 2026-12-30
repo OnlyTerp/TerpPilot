@@ -72,6 +72,13 @@ for delay in (20, 120, 300):
     check("  and its own voice alone is nobody", not found and not got and (b.nobody(102.3) or delay == 300), (found, [(round(t - 100.5, 2), bool(x)) for t, x in b.seen if x], b.echo.there, len(b.seen)))
 b, found, _ = played(ours, his, 1.8)
 check("with headphones he is found as well", len(found) == 1 and abs(found[0] - 1.8) < .3 and b.echo.there is False, (found, b.echo.there))
+new = beside.Beside()
+new.echo.dry, new.sure, new.came, new.born = False, 30.0, 100.4, 100.0
+check("in the first second of its voice nothing is surely his, unless he has headphones on", not new.surely(100.4))
+new.came = 101.5
+check("  later it is", new.surely(101.5))
+new.came, new.echo.dry = 100.4, True
+check("  and with headphones", new.surely(100.4))
 check("  and surely, but only that phrase", b.surely(102.3) and not b.surely(103.2) and not b.surely(100.8))
 check("  and nothing is called its own", not b.nobody(102.3) and not b.too_new(100.6))
 jumps = np.convolve(np.concatenate((np.zeros(8000), ours, np.zeros(32000))), room(280, 9))[:80000]

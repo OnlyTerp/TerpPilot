@@ -199,8 +199,9 @@ class Beside:
         return any(a - .1 <= (began if ended is None else max(began, ended)) and began <= b + .1 for a, b in list(self.spans))
 
     def surely(self, began, least=HIS):
-        """Is it this very phrase that was noticed, and far louder than all that could be left of its own voice? Then it is his, whatever he says. With headphones on there is nothing left of it."""
-        return self.sure >= (min(least, FRESH) if self.echo.there is False else least) and abs(self.came - began) < .5
+        """Is it this very phrase that was noticed, and far louder than all that could be left of its own voice? Then it is his, whatever he says. With headphones on there is nothing left of it.
+        Never in the first second of its voice: before it knew the room, 25 dB were left of "Done." once."""
+        return (self.echo.there is False or not self.born - .15 <= began < self.born + 1) and self.sure >= (min(least, FRESH) if self.echo.there is False else least) and abs(self.came - began) < .5
 
     def nobody(self, began):
         """Did its own voice come out of a loudspeaker when that began, with nobody beside it? Then the words are what was left of it. False as well if that cannot be told."""
