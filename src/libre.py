@@ -218,7 +218,9 @@ def put(window, row, text):
     quietly(hwnd, bringer(window), go)
     end = time.perf_counter() + .8
     while True:
-        now = next((r for i, r in window.read().rows.items() if (r["role"], r.get("label"), i) == (row["role"], row.get("label"), row["element_index"])), None)
+        now = window.read().rows.get(row["element_index"])
+        if now and (now["role"] != row["role"] or now.get("label") != row.get("label") and row.get("label") != row.get("value")):      # the box for the place in a sheet is called like what stands in it
+            now = None
         if now and str(now.get("value") or "").strip() == str(text).strip():
             return True
         if time.perf_counter() > end and now and now.get("value") and now["value"] != row.get("value"):

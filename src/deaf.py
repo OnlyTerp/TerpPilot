@@ -496,9 +496,9 @@ def front(me, window, tool, args):
         elif tool == "type_text":
             try:
                 state = hand.backend.text_state()
-                if itself(hwnd) and state.text is None and not state.caret:
+                if itself(hwnd) and state.text is None:         # Godot shows where its cursor is, and it does not follow each letter
                     import popup
-                    if not (getattr(me, "into", False) or popup.writes(hwnd, window.eyes, hand.pause)):
+                    if not (state.caret or getattr(me, "into", False) or popup.writes(hwnd, window.eyes, hand.pause)):
                         raise ValueError("no text box is open in there, and a letter would be a command. Nothing was typed. Click into the box first, with set where it is listed as an Edit")
                     progress = hand.plain(args["text"])
                     hand.pause(.12)
