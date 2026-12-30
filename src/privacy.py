@@ -42,6 +42,7 @@ FILES.append(("games.key", "the key with which your games tell me your numbers",
 FILES.append(("backups", "the plans for your backups, which stop with them", True))
 FILES.append(("habits.new", "an unfinished save of your routines", True))
 FILES.append(("phones.json", "which phones you paired", True))
+FILES.append(("phonecrew.json", "which agent replies or stops your phone already requested, as fingerprints", True))
 FILES.append(("phone.pem", "the certificate of the page for your phone, while that switch is on", False))
 FILES.append(("trouble.txt", "what went wrong in the window of the bar, and where a part of me broke off", True))
 FILES += [("rows.log", "which rows went into a form lately, as fingerprints", True), ("rows.key", "the key those fingerprints are made with", True)]
