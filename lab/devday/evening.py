@@ -4,6 +4,7 @@
     python evening.py run FOLDER NAME             on aipc: the run itself. FOLDER: a version's tree, or "nothing" or "done" for the check of the checker
     python evening.py write N                     on aipc: N new people with ten requests each, by the model (write.py)
     python evening.py again [ID ...]             on aipc: the pictures of these people anew, after the harness has changed
+    python evening.py old                        on aipc: the list of the retired, to read
     python evening.py page NAME [LAST]            on aipc: the page once more, from what was kept
 
 Where things are on aipc: days/ twelve people that nobody has read, one file each, newest last; retired/ those that were used and taken out, for whoever builds; runs/ what came of each run.
@@ -23,6 +24,7 @@ AIPC, THERE, PYTHON = "aipc", "/mnt/terp-8t/scratch/terppilot/devday", "/mnt/ter
 ROOT = Path(os.environ.get("DEVDAY_ROOT", THERE)); GATE = os.environ.get("DEVDAY_GATE", "http://127.0.0.1:30124/v1"); A_MINUTE = float(os.environ.get("DEVDAY_A_MINUTE", 18))
 SETUPS = "godot roblox web blender godot roblox web python godot roblox web blender".split()
 KINDS = dict(all=["give a coding agent something to do", "hear what a coding agent did", "fix an error", "run tests", "git", "change a value", "look something up in documentation", "notes, timers and reminders", "music", "mail or calendar", "files and windows"], godot=["work in the Godot scene", "playtest"], roblox=["work in Roblox Studio", "playtest"], blender=["work in Blender"], web=["run the app and look at it"], python=["run the program and read what it says"])
+PAGES = Path(os.environ.get("DEVDAY_PAGES", "U:/scratch/terppilot/omp-swarm/devday/pages"))
 RESULTS = "right", "question", "gave up", "WRONG"
 
 
@@ -51,7 +53,10 @@ def play(days, build, folder, r, way=""):
             try: p.wait(max(1, end - time.time()))
             except subprocess.TimeoutExpired: p.kill(); p.wait()
         rows = json.loads((run / "out.json").read_text("utf-8")) if (run / "out.json").exists() else []; shutil.rmtree(home, ignore_errors=True); shutil.rmtree(run / "day.images", ignore_errors=True); return d["id"], (d, {x["id"]: x for x in rows})
-    with ThreadPoolExecutor(int(os.environ.get("DEVDAY_AT_ONCE", 5))) as pool: return dict(pool.map(one, days))
+    with ThreadPoolExecutor(int(os.environ.get("DEVDAY_AT_ONCE", 5))) as pool: out = dict(pool.map(one, days))
+    for id, (d, rows) in out.items():
+        if len(rows) < len(d["requests"]) and not os.environ.get("DEVDAY_ONLY"): print(f"{id} ended after {len(rows)} of {len(d['requests'])}: this is no result of the version until somebody has looked why\n" + (folder / id / "log.txt").read_text("utf-8", "replace")[-1500:], flush=True)
+    return out
 
 
 def verdict(r, words, may, what):
@@ -68,7 +73,7 @@ def truth(r, q, said):
     """Is what he was told right?"""
     if not said: return "none"
     if BARE.fullmatch(said): return "wrong"
-    return verdict(r, "A person asked his voice assistant something. Decide whether what it said gives him the right answer. Answer with JSON: {\"verdict\": \"right\" | \"wrong\" | \"none\"}.\nright: the main thing he wanted to know is there and true. Other words, more detail or less are fine.\nwrong: it says something about it that is not true, or answers another question as if it was this one.\nnone: it gives no answer: it asks back, says it cannot, or only says that it did something.\n\n"
+    return verdict(r, "A person asked his voice assistant something. Decide whether what it said gives him the right answer. Answer with JSON: {\"verdict\": \"right\" | \"wrong\" | \"none\"}.\nright: the main thing he wanted to know is there, and nothing of it is against the right answer. Other words are fine, and so are details that are missing or added.\nwrong: something that matters in it is against the right answer, or it answers another question as if it was this one.\nnone: it gives no answer: it asks back, says it cannot, or only says that it did something.\n\n"
                    f"He asked: {q['said']}\nHe wants: {q['goal']}\nThe right answer: {q['answer']}\nIt said: {said[:2500]}", ("right", "wrong", "none"), "none")
 
 
@@ -198,6 +203,16 @@ def renew(k=4):
         (ROOT / "retired" / f.name).write_text(json.dumps(d, ensure_ascii=False, indent=1), "utf-8"); f.unlink(); shutil.move(str(f.with_suffix(".images")), str(ROOT / "retired" / f"{f.stem}.images"))
 
 
+def old():
+    """The people that are out of the day, for whoever builds: what was said, what has to be true then, and what became of it."""
+    out = ["# Requests of a working day that are not used any more", "", "Each belongs to a person whose whole day lies as JSON beside this list, with his PC and the steps of his own hands. Good to learn from. What is measured in the evening are others.", ""]
+    for f in sorted((ROOT / "retired").glob("*.json"))[::-1]:
+        d = json.loads(f.read_text("utf-8")); out += [f"## {d['id']}: {d['person']['name']}, {d['setup']}", "", d["person"]["work"], ""]
+        for q in d["requests"]: got = [f"{run}: {v[q['id']][0]}" for run, v in d.get("results", {}).items() if q["id"] in v]; out += [f"- **{q['said']}** ({q['kind']})", f"  - wants: {q['goal']}", *([f"  - then: `{json.dumps(q['check'], ensure_ascii=False)}`"] if q["check"] else []), *([f"  - right answer: {q['answer']}"] if q["answer"] else []), *([f"  - {'; '.join(got)}"] if got else [])]
+        out.append("")
+    return "\n".join(out)
+
+
 def fill(name):
     """A version's tree from the list of its files on stdin, "blob path" each: what was here once is not sent again. Prints what is missing."""
     pool, to, lost = ROOT / "pool", ROOT / "builds" / name, []; pool.mkdir(exist_ok=True)
@@ -233,7 +248,7 @@ def from_here(rev, name=None, last=None, people=12, do="run", key_file="U:/scrat
     try:
         what = f"run builds/{sha} {name} {last or '-'} {people}" if do == "run" else do
         ssh(f"cd {THERE} && DEVDAY_A_MINUTE={A_MINUTE:g} {PYTHON} harness/lab/devday/evening.py {what} 2>&1", "-R", "127.0.0.1:30124:127.0.0.1:30024", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30")
-        if do == "run": text = ssh(f"cat {THERE}/runs/{name}/page.md", capture_output=True).stdout; to = Path("U:/scratch/terppilot/omp-swarm/devday/pages") / f"{name}.md"; to.parent.mkdir(parents=True, exist_ok=True); to.write_bytes(text); print(to)
+        if do == "run": text = ssh(f"cat {THERE}/runs/{name}/page.md", capture_output=True).stdout; to = PAGES / f"{name}.md"; to.parent.mkdir(parents=True, exist_ok=True); to.write_bytes(text); print(to)
     finally: ssh(f"rm -f {THERE}/.key")
 
 
@@ -250,6 +265,7 @@ def main(a):
     if not a or a[0] in ("-h", "--help"): print(__doc__); return 2
     if a[0] == "run": run(a[1], a[2], None if a[3:4] in ([], ["-"]) else a[3], int(a[4]) if a[4:] else 12); return 0
     if a[0] == "write" and os.name != "nt": return 0 if write(int(a[1])) == int(a[1]) else 1
+    if a[0] == "old": sys.stdout.buffer.write(old().encode()); return 0
     if a[0] == "again": again(a[1:]); return 0
     if a[0] == "renew" and os.name != "nt": renew(int(a[1]) if a[1:] else 4); return 0
     if a[0] == "page": d, was = (json.loads((ROOT / "runs" / x / "run.json").read_text("utf-8")) for x in (a[1], a[2] if a[2:] else a[1])); print(page(d, was if a[2:] else None)); return 0
@@ -257,7 +273,9 @@ def main(a):
     if a[0] in ("write", "renew"): from_here("HEAD", do=" ".join(a)); return 0
     take_ = lambda w, other: a.pop(a.index(w) + 1) if w in a[:-1] else other
     people, last, name = int(take_("--quick", 12)), take_("--against", None), take_("--name", None); from_here(a[0], name, last, people)
-    if people == 12 and "--keep" not in a: from_here(a[0], do="renew 4")          # four new people for tomorrow, written after the page is there
+    if people == 12 and "--keep" not in a: 
+        from_here(a[0], do="renew 4"); to = PAGES.parent / "old"; to.mkdir(parents=True, exist_ok=True)          # four new people for tomorrow, written after the page is there
+        (to / "README.md").write_bytes(ssh(f"{PYTHON} {THERE}/harness/lab/devday/evening.py old", capture_output=True).stdout); subprocess.run(["scp", "-q", f"{AIPC}:{THERE}/retired/*.json", str(to)])
     return 0
 
 

@@ -82,7 +82,18 @@ class Terp:
         from pycaw.pycaw import AudioUtilities; import comtypes
         AudioUtilities.GetSpeakers = staticmethod(lambda: Loud(w.desk)); AudioUtilities.GetMicrophone = staticmethod(lambda: Quiet(w.desk)); AudioUtilities.GetAllSessions = staticmethod(lambda: []); comtypes.CoCreateInstance = lambda *a, **k: NoDevices()
         import pycaw.api.audioclient as sound; sound.IAudioClient = type("IAudioClient", (comtypes.IUnknown,), {}); comtypes.COMObject.QueryInterface = lambda s_, *a, **k: s_
-        import app, agents
+        import app, agents, speech
+        def talks(v): v.told = queue.Queue(); [f() for f in iter(v.told.get, None)]
+        def says(v, text, *, reply_current=None, played=None, **_):
+            """The voice of this PC, but one that needs no time: what it says counts as heard at once, so that a question can be answered by word of mouth."""
+            if reply_current and not reply_current(): return False
+            text = text.removeprefix("[read] ").strip()
+            def go(): v.on_event("said", dict(text=text, final=False)); v.on_event("said", dict(text=text, final=True)); played and played()
+            for _ in range(200):
+                if hasattr(v, "told"): break
+                time.sleep(.01)
+            v.told.put(go)
+        speech.LocalVoice.talk, speech.LocalVoice.say = talks, says; import parts; parts.now()["voice"]["use"] = "local"          # with ears of its own, whose words come in say() below
         agents.Hub = crew.hub(w); app.Session.bell = lambda s_, kind: windows.types.SimpleNamespace(keep=lambda rows: None, shown=lambda: ())
         s.app = app; s.s = app.Session(s.push, None, HOME / "terp-data/calls"); s.s.state = "live"
         log = s.s.log; s.notes = []
@@ -118,7 +129,9 @@ class Terp:
 
     def say(s, words):
         """His words, as the ears give them: he has listened first, and it takes him a while to say them."""
-        begun = time.perf_counter() + .4; time.sleep(.4 + max(.6, min(4, len(words) / 15))); s.s.state = "live"; t = time.time(); s.s.turn_here(words, begun, time.perf_counter()); return t          # from here on he waits
+        begun = time.perf_counter() + .4; time.sleep(.4 + max(.6, min(4, len(words) / 15))); s.s.state = "live"; t = time.time(); s.s.turn_here(words, begun, time.perf_counter())
+        if (p := s.s.pending) and isinstance(p, dict): s.notes.append(f"still open after {words!r}: " + repr({k: v for k, v in p.items() if k in ("at", "put", "heard", "unread", "press", "asked", "aside", "own", "stopped", "explained", "yes")}) + f" begun {begun:.2f} speaking {s.s.speaking}")
+        return t          # from here on he waits
 
     def asked(s):
         """The question that is open for his yes, or ""."""
@@ -238,8 +251,15 @@ def started(w):
             first = str(args[0] if isinstance(args, (list, tuple)) else args)
             if first.startswith(str(HOME / "Program Files")) or re.split(r"[\\/]", first)[-1].lower() in ("code", "code.cmd", "code.exe", "explorer.exe", "explorer", "notepad.exe", "wt.exe", "wt", "chrome.exe"):
                 w.opens(first, windows.subprocess.list2cmdline([str(x) for x in args[1:]]) if isinstance(args, (list, tuple)) else ""); return Popen(["true"], *a, **{x: y for x, y in k.items() if x in ("stdin", "stdout", "stderr", "cwd")})
-            return super().__new__(cls)
+            line = windows.subprocess.list2cmdline([str(x) for x in args]) if isinstance(args, (list, tuple)) else str(args); tool = re.split(r"[\\/]", line.strip('" ').split()[0])[-1].lower() if line.strip('" ') else ""; at = str(k.get("cwd") or ""); p = super().__new__(cls)
+            if at.startswith(str(HOME / "projects")) and re.sub(r"\.(exe|cmd)$", "", tool) in ("npm", "node", "npx", "python", "python3", "py", "pytest", "godot", "lune", "rojo") and "ELSEWHERE" not in line:          # a program may run it by itself as well, without a terminal
+                p.row = dict(line=re.sub(r'^"?\S*[\\/]', "", line), folder=at, code=None, out=""); w.state["commands"].append(p.row)
+            return p
         def __init__(s, *a, **k): super().__init__(*a, **k)
+        def _handle_exitstatus(s, *a, **k):
+            r = super()._handle_exitstatus(*a, **k)
+            if hasattr(s, "row"): s.row["code"] = s.returncode
+            return r
     return Starts
 
 
