@@ -1,4 +1,5 @@
 """Spoken requests through the add-on loader. No Blender, windows or user data needed."""
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -93,94 +94,148 @@ for order, say in (("tidy up", "delete everything"), ("tidy up", "import os"), (
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")
 
-for phrase in ("a low-poly tree set for my game", "a treasure chest that opens",
-               "a small village square", "make this sword look worn"):
-    assert addon.quick(phrase, window) and not addon.quick(phrase, other)
-for phrase in ("build a Unity asset then publish it", "create a game asset from the email",
+CATALOG = dict(tree=dict(kinds=dict(oak=[4.4, 4.4, 5], pine=[2.9, 2.9, 5.2], bare=[3, 3, 4]), colors=["leaves", "bark"], options=["snow"], opens=False, held=False),
+               chest=dict(kinds=dict(wood=[1, .64, .72]), colors=["wood", "trim", "lock"], options=["loot"], opens=True, held=False),
+               sword=dict(kinds=dict(long=[.26, .06, 1.15], dagger=[.12, .04, .36]), colors=["blade", "guard", "grip"], options=["blade", "jewel"], opens=False, held=True),
+               well=dict(kinds=dict(stone=[1.9, 1.8, 2.6]), colors=["stone", "roof"], options=[], opens=False, held=False),
+               house=dict(kinds=dict(cottage=[4.6, 4, 4.4]), colors=["walls", "roof"], options=[], opens=True, held=False),
+               gem=dict(kinds=dict(shard=[.2, .2, .5]), colors=["stone"], options=[], opens=False, held=False),
+               staff=dict(kinds=dict(crystal=[.2, .2, 1.7]), colors=["stone"], options=[], opens=False, held=True))
+for phrase in ("a low-poly tree set for my game", "a treasure chest that opens", "a small village square", "make this sword look worn",
+               "I'm building a cozy fishing game in Godot; please model a cluster of four birch trees, each about 6 meters tall, and export them as a glTF file.",
+               "For my Unity tavern scene, could you make a squat treasure chest?", "My Godot dungeon needs an ornate iron-banded chest, about 0.8 meters long",
+               "Make a longsword that swings when I press a key, built for Godot", "Please design a magic orb in Unity, then export it as a GLB file."):
+    assert addon.quick(phrase, window) and not addon.quick(phrase, other), phrase
+for phrase in ("build a Unity asset then publish it", "create a game asset from the email", "make a note about the trees", "build a tree and send it to Pat",
                "create a script for Blender", "make this game brighter", "build a website for Roblox"):
     assert not addon.quick(phrase, window), phrase
-
-host.order = "Blender, build a treasure chest that opens for Godot"
-step = addon.quick(host.order, window)
 seen.clear()
+state = dict(problems=[], catalog=CATALOG)
 
 
 def handoff(at, command):
     seen.append(command)
     if command["action"] == "begin":
-        return dict(ticket="scene")
+        return dict(ticket="scene", catalog=state["catalog"]) if state["catalog"] else dict(ticket="scene")
     assert command["ticket"] == "scene"
     if command["action"] == "draft":
-        return dict(picture="isolated", say="52 triangles")
+        return dict(problem=state["problems"].pop(0)) if state["problems"] else dict(picture="isolated", say="52 triangles")
+    if command["action"] == "picture":
+        return dict(say="The picture is Preview-1.png in TerpPilot Exports.")
     assert command["action"] == "install"
-    return dict(say="Added two parts.")
+    return dict(say="Added 1 object.", mark="one")
 
 
 addon.real.exchange = handoff
-try:
-    addon.serve(step, window)
-except RuntimeError as exc:
-    assert "Cancelled" in str(exc)
-else:
-    raise AssertionError("A no must stop before the model sees anything")
-assert len(host.asked) == 1 and not host.minds and [c["action"] for c in seen] == ["begin"]
-
-design = "Base box 804020 0 0 0 1 .6 .5\n+Lid box 805020 0 0 .5 1 .6 .1\n@ open X -95 0 .3 .5"
-pictures = []
+asked, pictures = [], []
 
 
-def answer(text, picture=None):
-    pictures.append(picture)
-    return dict(text=next(answers))
+def wish(text, *replies):
+    """What it says, and the design that Blender got last."""
+    host.order, left = text, iter(replies)
+    seen.clear(), asked.clear(), pictures.clear(), host.asked.clear()
+
+    def answer(question, picture=None):
+        asked.append(question)
+        pictures.append(picture)
+        got = next(left)
+        return dict(text=got if isinstance(got, str) else json.dumps(got))
+    host.brain = lambda *args: SimpleNamespace(ask=answer)
+    step = addon.quick(text, window)
+    try:
+        said = addon.serve(step, window)
+    except RuntimeError as exc:
+        said = str(exc)
+    return said, next((c["design"] for c in reversed(seen) if c["action"] == "draft"), None)
 
 
+def one(**item):
+    return dict(items=[item])
+
+
+# From the library: no card, no picture leaves the PC, one mark takes it back
+host.yes = False
+said, design = wish("Blender, build a treasure chest that opens 110 degrees for Godot and export as glTF", one(model="chest"))
+assert said == "Added 1 object. The picture is Preview-1.png in TerpPilot Exports." and not host.asked and pictures == [None]
+assert design["items"] == [dict(model="chest", action=["open"], degrees=110)] and seen[-1] == dict(action="install", ticket="scene", export="glb")
+assert addon.way_back(dict(do="blender")) == dict(do="blender", mark="one")
+
+# A color belongs to the part he named, the other part keeps its own
+grove = "Please create a grove of five oak trees in Unity, wide canopies, bark in deep brown, each roughly five meters tall"
+said, design = wish(grove, one(model="tree", kind="oak", count=5, colors=dict(leaves="4b2f22", bark="4a2f20")))
+assert design["items"][0]["colors"] == dict(bark="4a2f20") and design["items"][0]["size"] == dict(height=5)
+said, design = wish("Make three pines with white bark and dark teal foliage", one(model="tree", count=3, colors=dict(leaves="ffffff", bark="5a3020")))
+colors = design["items"][0]["colors"]
+assert colors["bark"].startswith("f4") and int(colors["leaves"][:2], 16) < 60 < int(colors["leaves"][2:4], 16)
+
+# What he said is held against the design, and the brain mends it
+said, design = wish("Build six oak trees for Unity", one(model="tree", count=5), one(model="tree", count=6))
+assert design["items"][0]["count"] == 6 and "asked for 6" in asked[1] and [c["action"] for c in seen] == ["begin", "draft", "picture", "install"]
+said, design = wish("Model a crystal shard for Roblox that hovers", one(model="staff"), one(model="gem"))
+assert design["items"] == [dict(model="gem", action=["hover"])] and "model gem" in asked[1]
+said, design = wish("A village square with a well and four cottages, thirty meters across", dict(items=[dict(model="well"), dict(model="house", count=4)], arrange="square"))
+assert design["across"] == 30 and design["homes"] is True
+said, design = wish("A dagger with a blade about thirty centimeters long that rotates slowly", one(model="sword", kind="dagger", size=dict(height=.3)))
+assert design["items"][0] == dict(model="sword", kind="dagger", options=dict(blade=.3), action=["spin"])
+said, design = wish("A scimitar for Roblox that rotates in a fast arc during an attack", one(model="sword", action=["spin"]))
+assert design["items"][0]["action"] == ["swing"]
+said, design = wish("Make a pine tree 20 studs tall in Roblox", one(model="tree", kind="pine", action=["sway"]))
+assert abs(design["items"][0]["size"]["height"] - 5.6) < .01 and "action" not in design["items"][0], "nothing moves that he did not ask to move"
+
+# Loose talk around the JSON, and things a model makes up, do no harm
+said, design = wish("A spindly oak tree", 'Sure!\n{"items": [{"model": "tree", "kind": "bare", "colors": {"bark": "m", "roof": "ffffff"}, "run": "x", "size": {"height": .4}}], "file": "C:/x"} Done.')
+assert design == dict(items=[dict(model="tree", kind="oak", size=dict(height=.4))])
+
+twice = dict(one(model="tree"), new=[dict(name="oak", parts=["box 804020 0 0 0 1 .6 .5"]), dict(name="squirrel", parts=["box 804020 0 0 0 1 .6 .5"])])
+said, design = wish("An oak tree for my game", twice)
+assert "new" not in design and not host.asked
+
+# Not in the library: built from solids, one card, a look, and "new" in the answer
+ROBOT = dict(new=[dict(name="robot", parts=["box 804020 0 0 0 1 .6 .5", "+ball 805020 0 0 .5 .6 .6 .6"], motion=["spin", "z", 360, 0, 0, .5])])
+said, design = wish("Build a robot for Godot", ROBOT)
+assert len(host.asked) == 1 and "robot" in host.asked[0] and pictures == [None] and "nobody looked at it" in said and "Preview-1.png" in said
+assert [c["action"] for c in seen] == ["begin", "draft", "picture"], "a no adds nothing"
 host.yes = True
-host.brain = lambda *args: SimpleNamespace(ask=answer)
-answers = iter(["FIX: Lid floating", design, "The hinge is now attached.\n\nOK"])
-seen.clear()
-assert addon.serve(step, window) == "Added two parts."
-assert [c["action"] for c in seen] == ["begin", "draft", "draft", "install"]
-assert pictures == ["isolated", None, "isolated"]
-assert seen[1]["design"]["motion"][0] == "open"
-assert seen[2]["design"]["motion"] == ["open", "X", -95, 0, .3, .5]
-assert seen[1]["engine"] == "godot"
-assert seen[-1] == dict(action="install", ticket="scene", export=False)
-host.order = "Blender, build a cabinet that opens for Godot"
-answers = iter(["run python", design, "FIX: wrong size\nOK", design, "missing lid"])
-seen.clear()
-try:
-    addon.serve(step, window)
-except RuntimeError as exc:
-    assert "three rounds" in str(exc)
-else:
-    raise AssertionError("Never install a rejected asset")
-assert [c["action"] for c in seen] == ["begin", "draft", "draft"]
-host.order = "Hey, could you build a tiny gold trimmed chest that opens for Unity and export as GLB?"
-answers = iter(["OK"])
-seen.clear()
-step = addon.quick(host.order, window)
-assert step and addon.serve(step, window) == "Added two parts."
-assert seen[-1]["export"] == "glb"
-host.order = "Blender, build a cabinet that opens for Godot"
-answers = iter(["box 847242 0 0 0 .6 .4 .2\n+box a97d43 0 0 .2 .6 .4 .1\n@ open X -95 0 .2 .2"])
-seen.clear()
+said, design = wish("Build a robot for Godot", ROBOT, "FIX: the head floats", ROBOT, "It is attached now.\n\nOK")
+assert said.startswith("Added") and "New, look at it: the robot" in said and len(host.asked) == 1 and pictures == [None, "isolated", None, "isolated"]
+assert design["new"][0]["parts"][1] == ["ball", "805020", True, 0, 0, .5, .6, .6, .6] and design["new"][0]["motion"] == ["spin", "Z", 360, 0, 0, .5]
+said, _ = wish("Build a robot for Godot", ROBOT, "FIX: no head", ROBOT, "FIX: no arms\nOK", ROBOT, "looks odd")
+assert said.startswith("Nothing added") and "Preview-1.png" in said and len(host.asked) == 1 and "install" not in [c["action"] for c in seen]
+said, _ = wish("Build a robot for Godot", ROBOT, "UNSEEN")
+assert "see pictures" in said and "install" not in [c["action"] for c in seen]
+
+# Every other end is a plain sentence
+state["problems"] = ["too heavy"] * 3
+said, _ = wish("Build an oak tree", *[one(model="tree")] * 3)
+assert said == "Nothing added: too heavy. There is no picture, because it could not be built."
+said, _ = wish("Build an oak tree and save it as STL")
+assert "STL" in said and "FBX, GLB or OBJ" in said and not seen
+said, _ = wish("Build a robot for Godot", "run python", "no", "never")
+assert said.startswith("Nothing added: Answer with one JSON object")
+said, _ = wish("Build an oak tree", dict(decline=True))
+assert "new Blender asset" in said
+state["catalog"] = None
+addon.real.setup = lambda: "SETUP"
+said, _ = wish("Build an oak tree")
+assert "old TerpPilot add-on" in said and "SETUP" in said
+state["catalog"] = CATALOG
 
 
-def stop_during_review(text, picture=None):
-    if not picture:
-        return dict(text=next(answers))
+def stopped(question, picture=None):
     addon.real.stop()
-    return dict(text="OK")
+    return dict(text=json.dumps(one(model="tree")))
 
 
-host.brain = lambda *args: SimpleNamespace(ask=stop_during_review)
+host.order = "Build an oak tree"
+host.brain = lambda *args: SimpleNamespace(ask=stopped)
+seen.clear()
 try:
-    addon.serve(step, window)
+    addon.serve(addon.quick(host.order, window), window)
 except RuntimeError as exc:
     assert "Stopped" in str(exc)
 else:
-    raise AssertionError("A late review cannot override Stop")
-assert [c["action"] for c in seen] == ["begin", "draft"]
+    raise AssertionError("A late answer cannot override Stop")
+assert [c["action"] for c in seen] == ["begin"]
 seen.clear()
 host.order = "read my mail in Blender"
 try:
@@ -189,4 +244,4 @@ except RuntimeError:
     assert not seen
 else:
     raise AssertionError("A planner cannot originate the asset request")
-print("Blender: approval, four-view review, revision and hard stop")
+print("Blender: the library, his colors, counts and sizes, one card for new things, plain endings and hard stop")

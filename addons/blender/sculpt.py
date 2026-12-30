@@ -2,7 +2,7 @@
 import json
 import re
 
-from .order import THINGS, check, measure, moving, paint
+from .order import THINGS, check, measure, moving, paint, subject
 from .spoken import LEAD, numbers
 
 FORMATS = r'fbx|glb|gltf|obj'
@@ -16,20 +16,28 @@ size: metres, one or more of width, depth, height. Name only what the user said.
 vary: ["height", 3, 5] for a set whose sizes range from 3 to 5 metres.
 colors: six hex digits for a part of that model, plus m for metal, g for polished, e for glowing. A color the user gives to one part belongs to that part alone: with "deep brown bark" the leaves stay as they are. A list of colors goes round the set: "roof": ["b8513a", "4a6d8c"]. If he describes a mood (pastel, sandy, muted), color the main parts of every item to match.
 options: the switches listed with the model.
-action: a list from open (a lid, door or gate), spin, swing (a weapon slashes, a hanging thing sways), thrust (a spear), hover (floats up and down), sway. Only what he asked for. With it, if he said so: degrees, seconds, travel (metres up and down), lift (metres above the ground).
+action: a list from open (the lid of a chest or crate, a door, a gate), spin, swing (a weapon slashes, a hanging thing sways), thrust (a spear), hover (floats up and down), sway. Only what he asked for. With it, if he said so: degrees, seconds, travel (metres up and down), lift (metres above the ground).
 place: "centre" for what stands in the middle of a square. on: the model it stands on or hovers over, another item: {"model": "gem", "on": "pedestal"}.
 
 arrange: single, row, ring, grove (a loose group), or square (a village or town square, plaza, market: houses around a middle, paved, with paths, trees, lamps and small things that are added by themselves).
-across: metres from edge to edge, only for a whole place. ground: cobble (paving and grass), grass, sand, snow, stone or none. paving: a color for the paving. A set of trees or a single prop has ground none unless he asks.
+across: metres from edge to edge, only for a whole place. ground: cobble (paving and grass), grass, sand, snow, stone or none. paving: a color for the paving, or a list of colors for segments. A set of trees or a single prop has ground none unless he asks.
 
 Library (usual width x depth x height in metres):
 LIBRARY
 
-If the library has a model for it, use it, also when the name differs (treasure box: chest, saber or scimitar: sword curved, church: house chapel, street lamp: lantern post, crystal: gem shard, flower garden: planter bed).
-Never pass off a model as something else: a drone is not an orb, a throne is not a bench, a boat is not a crate. For a thing that no model is, add "new": [{"name": "drone", "parts": ["ball 4b5568 0 0 .1 .4 .4 .2", ...], "size": {"width": .4}}]. A part is: shape RRGGBB x y bottom width depth height, and after it optional turns rx ry rz in degrees. Shapes: box, ball, cylinder, cone, stump (narrower above), gem, ring (lies flat), roof, arch. x, y are the middle, bottom is the lower edge, all in metres, front towards -y. Every part overlaps its neighbour, nothing floats. 8 to 40 parts with details that make it easy to recognize. A + before the shape marks a moving part, with "motion": ["open" or "spin", axis, degrees, pivot x, y, z].
+A tree without a species is an oak, bare is only for dead ones. If the library has a model for it, use it, also when the name differs (treasure box: chest, saber or scimitar: sword curved, church: house chapel, street lamp: lantern post, crystal: gem shard, flower garden: planter bed).
+Never pass off a model as something else: a drone is not an orb, a throne is not a bench, a boat is not a crate. For a thing that no model is, add "new": [{"name": "drone", "parts": ["ball 4b5568 0 0 0.1 0.4 0.4 0.2", ...], "size": {"width": 0.4}, "action": ["hover"]}]. A part is: shape RRGGBB x y bottom width depth height, and after it optional turns rx ry rz in degrees. Shapes: box, ball, cylinder, cone, stump (narrower above), gem, ring (lies flat), roof, arch. x, y are the middle, bottom is the lower edge, all in metres, front towards -y. Every part overlaps its neighbour, nothing floats. 8 to 40 parts with details that make it easy to recognize. A + before the shape marks a moving part, with "motion": ["open" or "spin", axis, degrees, pivot x, y, z].
 If the user does not ask for a new 3D thing, answer {"decline": true}.
 
+Roblox measures in studs: 1 stud is 0.28 metres.
+
 The request: '''
+
+
+VERB = (r"(?:make|create|build|model|sculpt|design|craft|generate|draw|give me|get me|put together|assemble|lay out|set up|produce|forge|whip (?:me )?up|mock up|add|construct|place|"
+        r"i(?:'d| would)? (?:really |just )?(?:need|want|like|love)|(?:can|could|may) (?:i|we) (?:get|have)|we need)")
+# "For my Unity tavern scene, could you make ..." and "I'm building a game in Godot; please model ..."
+BEFORE = re.compile(rf"(?i)^.{{3,160}}?[,;:.!] *(?=(?:(?:so|and|now|please|kindly|can you|could you|would you|will you)[, ]+)*{VERB}\b)")
 
 
 def wish(text):
@@ -37,7 +45,11 @@ def wish(text):
     if not text or len(text) > 500:
         return None
     text = re.sub(r"(?i)^(?:(?:hey|hi|ok(?:ay)?|so|well|um+|terp\w*)[, ]+|(?:would|will|can|could) you (?:please |kindly )?(?:like to )?|please )+", '', text.strip())
-    t = LEAD.sub('', ' '.join(text.split()).rstrip('.?!')).casefold().replace('’', "'")
+    text = text.replace('’', "'")
+    if not re.match(rf"(?i)(?:{LEAD.pattern[4:]})?{VERB}\b", text):
+        text = BEFORE.sub('', text) + ('' if re.search(r'(?i)\b(?:roblox|godot|unity)\b', BEFORE.sub('', text)) else ' for ' + m[1] if (m := re.search(r'(?i)\b(roblox|godot|unity)\b', text)) else '')
+    t = LEAD.sub('', ' '.join(text.split()).rstrip('.?!')).casefold()
+    t = re.sub(r'^my (?:[\w-]+ ){1,5}?needs (?=an?\b|some\b|\w+ )', 'i need ', t)
     wear = re.fullmatch(r'(?:make|give) (?:this|the|my|that) ([\w.-]{1,48}) (?:look |a )?(?:worn|weathered|battle[ -]worn|aged)(?: look)?', t)
     if wear:
         return dict(wear=wear[1], engine='', export=False)
@@ -55,9 +67,7 @@ def wish(text):
     target = re.findall(r'\b(roblox|godot|unity)\b', t)
     if len(set(target)) > 1:
         return None
-    if not re.match(r"(?:make|create|build|model|sculpt|design|craft|generate|draw|give me|get me|put together|assemble|lay out|set up|produce|forge|"
-                    r"i(?:'d| would)? (?:need|want|like|love)|(?:can|could|may) i (?:get|have)|add|construct|place|"
-                    r"whip (?:me )?up|mock up|an?|some|\d+|low[ -]poly|(?:in|for) (?:roblox|unity|godot))\b", numbers(t)):
+    if not re.match(rf"(?:{VERB}|an?|some|\d+|low[ -]poly|(?:in|for) (?:roblox|unity|godot))\b", numbers(t)):
         return None
     if not target and not re.search(rf'\b(?:blender|game|mesh|3d|low[ -]poly|asset|props?|scene|village|plaza|square|{THING})\b', t):
         return None
@@ -119,16 +129,21 @@ def tidy(thing, allowed, model=None):
 def understood(text, order, catalog, again=False):
     """The design in an answer, mended where his words are plain. ValueError says what the brain has to change."""
     try:
-        design = json.loads(text[text.index('{'):text.rindex('}') + 1])
+        # ".4" is no number in JSON, and what comes after the object does not count
+        design = json.JSONDecoder().raw_decode(re.sub(r'(?<=[:\[, -])\.(?=\d)', '0.', text[text.index('{'):]))[0]
     except ValueError:
         raise ValueError('Answer with one JSON object only.') from None
     if design.get('decline') and not again:
         raise RuntimeError('I need a request for a new Blender asset.')
     things = design.get('items', []), design.get('new', [])
     if not all(isinstance(q, list) and all(isinstance(i, dict) for i in q) for q in things) or not any(things):
-        raise ValueError('items and new are lists of objects, and one of them has something in it.')
+        raise ValueError('Put at least one thing into items or new. The answer was empty.')
     for key in set(design) - set('items new arrange across ground paving seed fill'.split()):
         del design[key]
+    if isinstance(design.get('paving'), str):
+        design['paving'] = design['paving'].lower().lstrip('#')
+    if not all(SHINE.fullmatch(str(c)) for c in (design['paving'] if isinstance(design.get('paving'), list) else [design.get('paving') or '000000'])):
+        del design['paving']
     for key in ('across', 'ground', 'paving', 'arrange'):
         if not design.get(key):
             design.pop(key, None)
@@ -140,10 +155,24 @@ def understood(text, order, catalog, again=False):
         new['parts'] = solids(new.get('parts'))
         if turned:
             new.setdefault('motion', json.loads(turned[1]))
-        if new.get('motion'):
-            new['motion'][1:2] = [str(new['motion'][1]).upper()]
-            if not any(p[2] for p in new['parts']):
-                del new['motion']             # nothing is marked as moving, so the whole of it moves
+        said = new.pop('motion', None)        # kind, axis, degrees and pivot. Without marked parts the whole of it moves
+        if isinstance(said, list) and len(said) == 6 and said[0] in ('open', 'spin') and any(p[2] for p in new['parts']):
+            try:
+                numbers_ = [float(v) for v in said[2:]]
+            except (TypeError, ValueError):
+                continue
+            if str(said[1]).upper() in ('X', 'Y', 'Z') and 0 < abs(numbers_[0]) <= 360:
+                new['motion'] = [said[0], str(said[1]).upper(), *numbers_]
+    for item in things[0]:                    # his words decide what is dead and what is a crescent
+        if item.get('kind') == 'bare' and not re.search(r'(?i)\b(?:bare|dead|leafless|withered|burnt|burned|charred|spooky|haunted|winter)\b', order):
+            item['kind'] = 'oak'
+    have = '|'.join(words for model, words in THINGS if model in {i.get('model') for i in things[0]})
+    if have:                                  # the same thing a second time, or something he never spoke of
+        design['new'] = [n for n in things[1] if not re.search(rf'\b(?:{have})\b', str(n.get('name', '')).lower())
+                         and any(w in order.lower() for w in re.findall(r'[a-z]{3,}', str(n.get('name', '')).lower()))]
+        if not design['new']:
+            del design['new']
+    subject(order, design, catalog, again)
     check(order, design, catalog)
     measure(order, design, catalog)
     if design.get('arrange') == 'square' and re.search(r'\b(?:village|town|hamlet|settlement)\b', order, re.I):

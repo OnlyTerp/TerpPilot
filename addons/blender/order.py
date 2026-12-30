@@ -8,14 +8,14 @@ COLORS = dict(red='c83a32', blue='3a6fc8', green='4f9a44', yellow='edc233', oran
               grey='8b919c', brown='7b4f34', emerald='1fa36a', crimson='ad2038', copper='c9793fm', turquoise='3fb8b4', violet='8a5fd6',
               amber='f0a22c', ruby='b8203b', brass='d2a23fm', iron='5a5f6dm', cream='f2e6c8', beige='dcc7a0', navy='27406f', maroon='7a2833',
               lavender='b9a5e2', mint='a4dcc0', honey='c98f3e', sandy='dcc08a', scarlet='d3302a', olive='7d8440', cyan='5fd6e8', magenta='d0469f',
-              charcoal='3b3e49', ivory='f3ecd8', indigo='4b4aa8', peach='f3b48e', rust='a8522e', slate='66707f', lime='9ccf3c', oak='a9763f')
+              charcoal='3b3e49', ivory='f3ecd8', indigo='4b4aa8', peach='f3b48e', rust='a8522e', slate='66707f', lime='9ccf3c', jade='2f9c74', coral='f0725c', sage='a3b899', ochre='c8922e', mustard='d9a52b', tan='c9a574', plum='6e3b6b', aqua='6cd0d8', sky='87c3ea')
 SHADES = {'deep': -.3, 'dark': -.35, 'rich': -.12, 'pale': .45, 'light': .35, 'bright': .0, 'soft': .3, 'pastel': .42, 'dusty': .2, 'mossy': -.1, 'muted': .1}
 HUE = '|'.join(COLORS)
 # "red", "deep brown", "honey-brown"
 NAME = rf"(?:(?:{'|'.join(SHADES)})[ -])?(?:{HUE})(?:[ -](?:{HUE}))?"
 SHADE = re.compile(rf"(?:({'|'.join(SHADES)})[ -])?({HUE})(?:[ -]({HUE}))?")
 # What he calls a part, and what the models call it
-PARTS = [('leaves', r'leaves|leaf|foliage|fronds?|canop(?:y|ies)|crowns?|needles|branches'), ('bark', r'bark|trunks?|stems?'), ('roof', r'roofs?|rooftops?'),
+PARTS = [('leaves', r'leaves|leaf|foliage|fronds?|canop(?:y|ies)|crowns?|needles|branches'), ('bark', r'bark|trunks?|stems?'), ('cover', r'covers?|binding'), ('body', r'body|shell|hull|dome|casing'), ('roof', r'roofs?|rooftops?'),
          ('walls', r'walls?|plaster'), ('door', r'doors?'), ('shutters', r'shutters?'), ('windows', r'windows?'), ('sails', r'sails?'),
          ('blade', r'blades?|(?:axe |spear )?heads?|edges?'), ('grip', r'grips?|handles?|hilts?|wraps?|wrapping'), ('handle', r'shafts?|handles?|hafts?'),
          ('guard', r'(?:cross)?guards?'), ('pommel', r'pommels?'), ('gem', r'gems?|jewels?'),
@@ -36,11 +36,13 @@ THINGS = [('tree', r'trees?|pines?|oaks?|firs?|spruces?|birch(?:es)?|willows?|pa
           ('bench', r'bench(?:es)?'), ('table', r'tables?'), ('planter', r'planters?|flower ?beds?|flower ?pots?|flower boxes|gardens?'), ('bridge', r'bridges?'), ('windmill', r'windmills?'),
           ('clocktower', r'clock ?towers?|bell ?towers?'), ('arch', r'arch(?:es|ways?)?|gateways?'), ('orb', r'orbs?|crystal balls?'), ('pedestal', r'pedestals?|plinths?|pillars?|columns?'),
           ('rune', r'rune ?stones?|runestones?|monoliths?|obelisks?'), ('sign', r'sign ?posts?|signs?'), ('cart', r'carts?|wagons?|wheelbarrows?'), ('campfire', r'camp ?fires?|bonfires?'),
-          ('mushroom', r'mushrooms?|toadstools?'), ('staff', r'staffs?|staves|wands?'), ('statue', r'statues?')]
+          ('mushroom', r'mushrooms?|toadstools?'), ('staff', r'staffs?|staves|wands?'), ('statue', r'statues?'),
+          ('chair', r'chairs?|thrones?|stools?'), ('cauldron', r'cauldrons?|kettles?'), ('book', r'books?|spellbooks?|tomes?|grimoires?'), ('boat', r'boats?|rowboats?|canoes?|dinghys?'),
+          ('drone', r'drones?'), ('bell', r'bells?'), ('anchor', r'anchors?'), ('bow', r'(?:long)?bows?'), ('spyglass', r'spyglass(?:es)?|telescopes?'), ('crown', r'crowns?')]
 # "in dark teal", not "in Unity"
 LINKS = r'(?:in|of|with|are|is|painted|colou?red|made of|:)'
 MOVES = [('hover', r'hover\w*|bob\w*|float\w*|levitat\w*'), ('open', r'open\w*|hinged?|hinges|lifts? up|swings? open|springs? open'), ('thrust', r'thrust\w*|stab\w*|jab\w*'),
-         ('swing', r'swing\w*|slash\w*|chop\w*|sway\w*|cleav\w*|arc|sweep\w*'), ('spin', r'spin\w*|rotat\w*|twirl\w*|revolv\w*|turns?|turning')]
+         ('swing', r'swing\w*|slash\w*|chop\w*|sway\w*|cleav\w*|arc|sweep\w*'), ('spin', r'spin(?:s|ning)?|rotat\w*|twirl\w*|revolv\w*|turns?|turning')]
 NUMBER = r'\d+(?:\.\d+)?'
 
 
@@ -60,8 +62,8 @@ def linked(order):
     found = {}
     for part, words in PARTS:
         # "red and white striped awning" stays with the brain: two colors are not one
-        for pattern in (rf'\b({NAME})(?:[ -](?:colou?red|metal|metallic|leather|wooden|stone|steel|iron|tiled?|glowing|faceted|crystal|oval|round|drooping|autumn|magic|painted))*[ -](?:{words})\b(?! (?:and|or) (?:{NAME}))',
-                        rf'\b(?:{words})\b(?: (?:all|a|an|both))? {LINKS}(?: (?:a|an|the))? ({NAME})\b(?! (?:and|or) )'):
+        for pattern in (rf'\b({NAME})(?:[ -](?:colou?red|metal|metallic|leather|wooden|stone|steel|iron|tiled?|glowing|faceted|crystal|oval|round|drooping|autumn|magic|painted))*[ -](?:{words})\b',
+                        rf'\b(?:{words})\b(?: (?:all|a|an|both))? {LINKS}(?: (?:a|an|the))? ({NAME})\b(?! (?:and|or) (?:{NAME})\b(?! (?:{words})))'):
             if m := re.search(pattern, text):
                 before = text[max(0, m.start() - 24):m.start()]
                 if not re.search(rf'(?:{NAME}) (?:and|or|to) $', before) or pattern.startswith(rf'\b(?:{words})'):
@@ -97,12 +99,17 @@ def paint(order, design, catalog):
                 if not isinstance(have, str) or not re.fullmatch('[0-9a-f]{6}[mge]?', have) or family(have) != family(right):
                     colors[part] = right
                 for other in [p for p in colors if p != part and p in parts and p not in wanted]:
-                    said = next(w for p, w in PARTS if p == other) if any(p == other for p, _ in PARTS) else other
                     value = colors[other] if isinstance(colors[other], str) else colors[other][0]
-                    if re.fullmatch('[0-9a-f]{6}[mge]?', str(value)) and family(value) == family(right) and not re.search(rf'\b(?:{said})\b', text) and len(set(re.findall(NAME, text))) <= len(wanted):
+                    if re.fullmatch('[0-9a-f]{6}[mge]?', str(value)) and family(value) == family(right) and len(set(re.findall(NAME, text))) <= len(wanted):
                         del colors[other]     # only one color was said, and it was for something else
         if colors:
             item['colors'] = colors
+
+
+def plain(order):
+    """His sentence with digits, and Roblox studs in metres."""
+    text = numbers(re.sub(r'(?<=\w)-(?=\w)', ' ', order.lower()))
+    return re.sub(rf'\b({NUMBER}) studs?\b', lambda m: f'{float(m[1]) * .28:.4g} meters', text)
 
 
 def counted(text, words):
@@ -112,10 +119,26 @@ def counted(text, words):
     return None
 
 
+def subject(order, design, catalog, again):
+    """What he wants has to be in it: not a staff for a crystal, and not the nearest model for something that is none."""
+    text = plain(order)
+    models = {i.get('model') for i in design.get('items', [])}
+    names = ' '.join(str(n.get('name', '')).lower() for n in design.get('new', []))
+    every = [(m.end(), model, m[0]) for model, words in THINGS for m in re.finditer(rf'\b(?:{words})\b', text)]
+    if not every and not design.get('new') and design.get('arrange') != 'square' and not again:
+        raise ValueError(f"No model is called what he asked for. If {', '.join(map(str, models))} really is that thing, give the same answer again. Otherwise build it under new.")
+    phrase = re.search(r"\b(?:make|create|build|model|sculpt|design|craft|generate|need|needs|want|like|love|produce|have|get|give me|forge)\b (?:me |us )?(.*?)(?:,| with\b| that\b| which\b| in\b| for\b| on\b| whose\b| having\b| and\b| made\b|;|$)", text)
+    if phrase and (heads := [(end, model, word) for end, model, word in every if phrase.start(1) < end <= phrase.end(1)]):
+        _, model, word = max(heads)
+        if model in catalog and model not in models and (not again or word.rstrip('s') not in names) and not (model == 'house' and 'clocktower' in models):
+            raise ValueError(f"He asked for {word}: that is the model {model} in items, with the kinds {', '.join(catalog[model]['kinds'])}. Do not build it under new.")
+
+
 def check(order, design, catalog):
     """Says what is missing, so that the brain can mend it."""
-    text = numbers(order.lower().replace('-', ' '))
-    text = re.sub(r'\b(?:a )?(?:pair|couple) of\b', '2', re.sub(r'\ba dozen\b', '12', text))
+    text = plain(order)
+    for words, n in ((r'(?:a )?(?:matching )?(?:pair|couple|duo) of(?: twin)?', '2'), (r'(?:a )?(?:trio|triplet) of', '3'), (r'(?:a )?quartet of', '4'), (r'a dozen', '12')):
+        text = re.sub(rf'\b{words}\b', n, text)
     have = {}
     for item in design.get('items', []):
         have[item.get('model')] = have.get(item.get('model'), 0) + (item.get('count') or 1)
@@ -126,7 +149,7 @@ def check(order, design, catalog):
         if not found or model not in catalog:
             continue
         told = counted(text, words)
-        if model in ('gem', 'key', 'rock', 'tree', 'planter', 'sign', 'orb', 'table', 'pedestal', 'grass', 'barrel', 'arch', 'house') and told is None:
+        if model in ('gem', 'key', 'rock', 'tree', 'planter', 'sign', 'orb', 'table', 'pedestal', 'grass', 'barrel', 'arch', 'house', 'crown', 'bow', 'bell', 'book') and told is None:
             continue                          # "press a key", "a gem in the hilt", "palm motif": words with other uses
         if model not in have and not re.search(rf'\b(?:{owned[model]})\b', fresh):
             if model == 'house' and re.search(r'\b(?:clock|bell) ?tower', text) and 'clocktower' in have:
@@ -138,7 +161,7 @@ def check(order, design, catalog):
 
 def measure(order, design, catalog):
     """A size he said is set here if the brain left it out. Nothing is asked twice for that."""
-    text = numbers(order.lower().replace('-', ' '))
+    text = plain(order)
     items, new = design.get('items', []), design.get('new', [])
     for m in re.finditer(rf'\b({NUMBER}) ?({UNIT}) (?:in )?(tall|high|wide|across|long|length|height|width|deep|diameter|square)\b', text):
         metres, word = distance(m[1], m[2])['value'], m[3]
@@ -181,6 +204,10 @@ def moving(order, design, catalog):
             fits = [t for t in things if catalog.get(t.get('model'), {}).get('held')] or (fits if 'open' not in asked else [])
         if fits:
             fits[0].setdefault('action', []).append(act)
+    if re.search(r'end over end|somersault|cartwheel|tumbl', text):
+        for thing in things:
+            if 'spin' in (thing.get('action') or []):
+                thing['axis'] = 'Y'
     if m := re.search(rf'\b({NUMBER}) ?degrees?\b', numbers(text)):
         for thing in things:
             if set(thing.get('action') or []) & {'open', 'swing'} and 1 <= float(m[1]) <= 360:

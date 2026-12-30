@@ -1,7 +1,7 @@
 name = "blender"
-about = "Edits props and builds new game assets in Blender. Install kit/blender_pilot.py in Blender too. Asks before sending isolated previews to your AI. FBX, GLB and PNG files go in TerpPilot Exports in your home folder."
+about = "Edits props and builds game assets in Blender from a library of low-poly models. The first request makes the file to install in Blender. Asks before your AI looks at something the library does not have. FBX, GLB, OBJ and PNG files go in TerpPilot Exports in your home folder."
 author = "TerpPilot"
-version = "0.2"
+version = "0.3"
 may = ["windows", "words", "brain", "files", "private"]
 portable = true
 

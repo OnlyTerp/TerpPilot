@@ -14,8 +14,8 @@ if ('--factory-startup' not in sys.argv or '--disable-autoexec' not in sys.argv 
         or Path(sys.argv[-1]).resolve() != Path(__file__).resolve()):
     raise RuntimeError('Start Blender with factory settings, no project and autoexec off.')
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'kit'))
-import blender_pilot as bridge
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from kit import blender_pilot as bridge
 
 ctx = bpy.context
 

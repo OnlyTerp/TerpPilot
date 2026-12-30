@@ -5,6 +5,7 @@ Blender's operator history owns undo, including edits to unsaved scenes.
 """
 from array import array
 import base64
+import contextlib
 from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
@@ -15,6 +16,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import sys
 import tempfile
 import time
 
@@ -23,6 +25,7 @@ import bpy
 from bpy.app.handlers import persistent
 from bpy_extras import view3d_utils
 from mathutils import Matrix, Vector
+import numpy as np
 
 from . import blender_props as props
 
@@ -422,6 +425,7 @@ def acting(spec, where):
     actions = spec.get('action', [])
     require(isinstance(actions, list) and all(a in props.ACTIONS for a in actions) and len(actions) == len(set(actions)) <= 3,
             f'{where}: action is a list from {", ".join(props.ACTIONS)}.')
+    require(spec.get('axis', 'Z') in ('X', 'Y', 'Z'), f'{where}: axis is X, Y or Z.')
     for key, low, high in (('degrees', 1, 360), ('travel', .005, 20), ('seconds', .1, 60), ('lift', 0, 50)):
         if key in spec:
             numeric(spec[key], low, high, f'{where} {key}')
@@ -435,13 +439,14 @@ def validate_design(design, engine):
     require(isinstance(items, list) and isinstance(new, list) and 1 <= len(items) + len(new) <= 24, 'Use 1 to 24 items.')
     require(design.get('arrange', 'single') in ('single', 'row', 'ring', 'grove', 'square'), 'arrange is single, row, ring, grove or square.')
     require(design.get('ground', 'none') in props.SCENERY, f'ground is one of {", ".join(props.SCENERY)}.')
-    require(CODE.fullmatch(design.get('paving', 'b9b3aa')), 'paving is six hex digits.')
+    paving = design.get('paving', 'b9b3aa')
+    require(paving and all(isinstance(c, str) and CODE.fullmatch(c) for c in (paving if isinstance(paving, list) else [paving])), 'paving is six hex digits, or a list of them for segments.')
     require(type(design.get('seed', 1)) is int and 0 <= design.get('seed', 1) < 10000 and type(design.get('fill', True)) is type(design.get('homes', True)) is bool, 'seed is a whole number, fill true or false.')
     if design.get('across') is not None:
         numeric(design['across'], 2, 200, 'across')
     total = 0
     for item in items:
-        exact(item, 'model kind count size vary exact colors options action degrees travel seconds lift place on', 'An item')
+        exact(item, 'model kind count size vary exact colors options action degrees travel seconds lift place on axis', 'An item')
         name = item.get('model')
         require(name in props.MODELS, f'There is no model {name!r}. Use new for it, or one of {", ".join(props.MODELS)}.')
         kinds, options = props.MODELS[name], item.get('options', {})
@@ -469,11 +474,13 @@ def validate_design(design, engine):
         acting(item, name)
         require('on' not in item or any(i.get('model') == item['on'] and 'on' not in i for i in items), f'{name}: on is the model it stands on, and that has to be an item too.')
         require('open' not in item.get('action', []) or name in props.OPENS, f'A {name} has nothing that opens.')
+        if name == 'crate' and 'open' in item.get('action', []):
+            item['kind'] = 'lid'
         if name == 'fence' and 'open' in item.get('action', []):
             item.setdefault('options', {})['gate'] = True
     require(total <= 60, 'Use at most 60 things.')
     for thing in new:
-        exact(thing, 'name parts motion size action degrees travel seconds lift', 'A new thing')
+        exact(thing, 'name parts motion size action degrees travel seconds lift axis', 'A new thing')
         require(re.fullmatch(r'[A-Za-z][\w -]{0,39}', str(thing.get('name'))), 'Give the new thing a short name.')
         require(isinstance(thing.get('parts'), list) and 1 <= len(thing['parts']) <= 80, 'Use 1 to 80 solids.')
         for shape, code, moving, *coords in thing['parts']:
@@ -569,9 +576,9 @@ def animate(spec, group, tall, unit):
             for target, (_, axis, amount) in own:
                 angle = math.copysign(turn or math.radians(abs(amount)), amount)
                 index, start = 'XYZ'.index(axis), target.rotation_euler['XYZ'.index(axis)]
-                keys(target, 'rotation_euler', index, [(0, start), ((seconds or 1), start + angle)])
+                keys(target, 'rotation_euler', index, [((seconds or 1) * a, start + angle * b) for a, b in ((0, 0), (.7, 1.06), (1, 1))])
         elif act == 'spin':
-            index = 2
+            index = 'XYZ'.index(spec.get('axis', 'Z'))
             if own and 'hover' not in spec['action']:
                 target, index = own[0][0], 'XYZ'.index(own[0][1][1])
             start, seconds = target.rotation_euler[index], seconds or 4
@@ -595,8 +602,9 @@ def animate(spec, group, tall, unit):
             obj.animation_data.action.name = ' and '.join(spec['action']).title()
 
 
-def assemble(ctx, design, source=None):
-    """Makes the objects in the scene that is open now. Checks each body on the way."""
+def assemble(ctx, design, source=None, close=None):
+    """Makes the objects in the scene that is open now. Checks each body on the way.
+    close: gets the things in a square that he named and that are too small to see from afar."""
     scene = ctx.scene
     unit = scene.unit_settings.scale_length
     group_id = secrets.token_hex(12)
@@ -640,6 +648,8 @@ def assemble(ctx, design, source=None):
                 group.append((root, motion))
             else:
                 group.append((add(f'{root.name} {piece.name}'[:60], mesh, (pivot - base) / unit, root), motion))
+        if close is not None and design.get('arrange') == 'square' and not spec.get('filler') and spec['model'] not in ('ground', *props.BUILDINGS):
+            close += [obj for obj, _ in group]
         if spec.get('action'):
             animate(spec, group, high.z - low.z, unit)
     palette.finish()
@@ -681,6 +691,21 @@ def corners(objects, graph):
             for c in ([v.co for v in obj.data.vertices] if obj.name.startswith('Ground') else obj.evaluated_get(graph).bound_box)]
 
 
+def measured(objects, graph):
+    """Lowest and highest corner of what is really there, turned objects too."""
+    lows, highs = [], []
+    for obj in objects:
+        if obj.type == 'MESH':
+            mesh = obj.evaluated_get(graph).data
+            spots = np.empty(3 * len(mesh.vertices), dtype=np.float32)
+            mesh.vertices.foreach_get('co', spots)
+            world = np.array(obj.matrix_world)
+            spots = spots.reshape(-1, 3) @ world[:3, :3].T + world[:3, 3]
+            lows.append(spots.min(0))
+            highs.append(spots.max(0))
+    return Vector(np.min(lows, 0)), Vector(np.max(highs, 0))
+
+
 def audit(ctx, objects, engine):
     graph = ctx.evaluated_depsgraph_get()
     total, seen = 0, set()
@@ -699,7 +724,7 @@ def audit(ctx, objects, engine):
                 raise ValueError(f'{obj.name}: {exc}') from exc
     require(total <= SCENE, f'{total:,} triangles, over the {SCENE:,} for one scene. Use fewer things.')
     points = corners(objects, graph)
-    low, high = extent(points)
+    low, high = measured(objects, graph)
     dimensions = (high - low) * ctx.scene.unit_settings.scale_length
     return f'{total:,} triangles, ' + ' x '.join(f'{x:.3g}' for x in dimensions) + ' metres.', points
 
@@ -733,8 +758,8 @@ def studio(ctx):
         bpy.data.batch_remove(ids=ids - existing)
 
 
-def pictures(scene, points, side=400, views=4):
-    """Four sides in one light. With a motion every second view shows it on the way."""
+def pictures(scene, points, side=400, views=4, close=()):
+    """Four sides in one light. With a motion every second view shows it on the way, in a square it goes closer."""
     r = scene.render
     r.engine = 'CYCLES'
     scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.device = 16, bool(getattr(bpy.app.build_options, 'openimagedenoise', True)), 'CPU'
@@ -790,13 +815,14 @@ def pictures(scene, points, side=400, views=4):
                 q = (-direction).to_track_quat('-Z', 'Y')
                 cam.rotation_euler = q.to_euler()
                 inverse = q.inverted()
-                aim = center.copy()
+                shown = corners(close, ctx.evaluated_depsgraph_get()) if close and i % 2 else points
+                aim = sum(shown, Vector()) / len(shown)
                 for _ in range(3):            # in the middle of the picture, and as large as it goes
-                    seen = [inverse @ (p - aim) for p in points]
+                    seen = [inverse @ (p - aim) for p in shown]
                     away = max(max(abs(p.x), abs(p.y)) * 1.05 * 70 / 18 + p.z for p in seen)
                     low, high = extent([(p.x / (away - p.z), p.y / (away - p.z), 0) for p in seen])
                     aim += q @ ((low + high) / 2 * away)
-                seen = [inverse @ (p - aim) for p in points]
+                seen = [inverse @ (p - aim) for p in shown]
                 away = max(max(abs(p.x), abs(p.y)) * 1.05 * 70 / 18 + p.z for p in seen)
                 cam.location = aim + away * direction
                 cam.data.clip_start, cam.data.clip_end = away / 100, away * 50
@@ -842,7 +868,7 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None):
     meshes = [obj for obj in objects if obj.type == 'MESH']
     animated = fmt != 'obj' and any(o.animation_data and o.animation_data.action for o in objects)
     count, unit = sum(triangles(o.data) for o in meshes), ctx.scene.unit_settings.scale_length
-    low, high = extent(corners(meshes, ctx.evaluated_depsgraph_get()))
+    low, high = measured(meshes, ctx.evaluated_depsgraph_get())
     folder = exports() if publish else None
     with tempfile.TemporaryDirectory(dir=folder) as temp:
         path = Path(temp) / f'{out.stem if out else title(objects)}.{fmt}'
@@ -875,10 +901,11 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None):
                     all(o.data.polygons and o.data.uv_layers and o.data.materials for o in copies),
                     'The exported meshes or UVs did not reopen correctly.')
             require(sum(triangles(o.data) for o in copies) == count or any(o.modifiers for o in meshes), 'The exported file has other triangles.')
+            reopened.frame_set(1)             # where the motion starts, as in the original
             ctx.view_layer.update()
-            a, b = extent(corners(copies, ctx.evaluated_depsgraph_get()))
+            a, b = measured(copies, ctx.evaluated_depsgraph_get())
             require(max(abs(x - y) for x, y in zip((b - a) * reopened.unit_settings.scale_length, (high - low) * unit)) <= .01 * (high - low).length * unit + .002,
-                    'The exported file has another size.')
+                    f'The exported {fmt.upper()} has another size: {tuple(round(v, 3) for v in b - a)} for {tuple(round(v, 3) for v in high - low)}.')
             got = textures(copies)
             require(bool(got) == bool(images) and all(max(img.size) and img.has_data | (len(img.pixels) > 0) for img in got), 'The colors did not reopen.')
             require(not animated or any(o.animation_data and o.animation_data.action for o in reopened.objects),
@@ -962,9 +989,10 @@ def asset(ctx, cmd):
             else:
                 validate_design(design, engine)
             with studio(ctx) as stage:
-                objects = assemble(ctx, design, source)
+                close = []
+                objects = assemble(ctx, design, source, close)
                 say, points = audit(ctx, objects, engine)
-                picture = pictures(stage, points)
+                picture = pictures(stage, points, close=close)
         except ValueError as exc:
             return dict(problem=str(exc))
         job.update(ready=design, engine=engine, say=say, picture=picture)
@@ -1144,12 +1172,22 @@ def tick():
     return .075
 
 
+def alone():
+    """Switches off the single file of an older TerpPilot: two would answer the same requests."""
+    if __package__ and 'blender_pilot' in bpy.context.preferences.addons:
+        with contextlib.suppress(RuntimeError):      # its operator is ours by now
+            bpy.ops.preferences.addon_disable(module='blender_pilot')
+        old = sys.modules.get('blender_pilot')
+        if old and bpy.app.timers.is_registered(old.tick):
+            bpy.app.timers.unregister(old.tick)
+        if not hasattr(bpy.types, 'WM_OT_terppilot_edit'):
+            bpy.utils.register_class(VoiceEdit)
+
+
 def register():
     global slot
     slot = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender' / str(os.getpid())
     slot.mkdir(parents=True, exist_ok=True)
-    if __package__ and 'blender_pilot' in bpy.context.preferences.addons:
-        bpy.ops.preferences.addon_disable(module='blender_pilot')     # the single file of an older TerpPilot
     clear_file()
     bpy.utils.register_class(VoiceEdit)
     bpy.app.handlers.depsgraph_update_post.append(changed)
@@ -1158,11 +1196,13 @@ def register():
     for hooks in (bpy.app.handlers.load_pre, bpy.app.handlers.load_post):
         hooks.append(clear_file)
     bpy.app.timers.register(tick, persistent=True)
+    bpy.app.timers.register(alone)            # nothing can be switched off while this one is being switched on
 
 
 def unregister():
-    if bpy.app.timers.is_registered(tick):
-        bpy.app.timers.unregister(tick)
+    for job in (tick, alone):
+        if bpy.app.timers.is_registered(job):
+            bpy.app.timers.unregister(job)
     for hooks in (bpy.app.handlers.undo_pre, bpy.app.handlers.redo_pre):
         hooks.remove(forget)
     for hooks in (bpy.app.handlers.load_pre, bpy.app.handlers.load_post):
