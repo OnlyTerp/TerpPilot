@@ -1,7 +1,7 @@
 """Holds a design from the brain against his own words: colors on the part he named, counts, sizes, motion."""
 import re
 
-from .spoken import UNIT, distance, numbers
+from .spoken import UNIT, numbers
 
 COLORS = dict(red='c83a32', blue='3a6fc8', green='4f9a44', yellow='edc233', orange='e5792c', teal='2a9d96', purple='7d4fc0', pink='ee8fb4',
               gold='e3ab3cm', golden='e3ab3cm', chestnut='85492c', walnut='6b4a35', mahogany='6e2f25', ebony='332b2a', bronze='b0733am', silver='cfd6e0m', steel='b9c4d2m', black='2b2a36', white='f4f1ea', gray='8b919c',
@@ -26,7 +26,7 @@ PARTS = [('leaves', r'leaves|leaf|foliage|fronds?|canop(?:y|ies)|crowns?|needles
          ('metal', r'metal|frame|cage|casing'), ('water', r'water'), ('face', r'face|field|front'), ('pattern', r'cross|stripes?|pattern|emblem'), ('rim', r'rims?|borders?|edges?'),
          ('boss', r'boss|studs?'), ('stone', r'stones?|rocks?|crystals?|bricks?|cobblestones?|marble|orb'), ('flowers', r'flowers?|blooms|blossoms'), ('moss', r'moss'), ('top', r'top|surface|deck'),
          ('side', r'sides?|base'), ('gate', r'gates?'), ('extra', r'berries')]
-THINGS = [('tree', r'trees?|cact(?:us(?:es)?|i)|pines?|oaks?|redwoods?|sequoias?|cedars?|firs?|spruces?|birch(?:es)?|willows?|palms?|cypress(?:es)?|maples?|grove|saplings?'), ('bush', r'bush(?:es)?|shrubs?|hedges?'),
+THINGS = [('tree', r'trees?|cact(?:us(?:es)?|i)|pines?|oaks?|redwoods?|sequoias?|cedars?|firs?|spruces?|conifers?|birch(?:es)?|willows?|palms?|cypress(?:es)?|maples?|grove|saplings?'), ('bush', r'bush(?:es)?|shrubs?|hedges?'),
           ('grass', r'grass tufts?|tufts?|wildflowers?'), ('rock', r'rocks?|boulders?'), ('chest', r'chests?|coffers?'), ('crate', r'crates?'), ('barrel', r'barrels?|kegs?|casks?'),
           ('sword', r'(?:long|broad|short|great|bastard|claymore)?swords?|claymores?|sabers?|sabres?|scimitars?|daggers?|katanas?|cutlass(?:es)?|rapiers?'), ('axe', r'(?:battle)?axes?|hatchets?|tomahawks?'),
           ('hammer', r'(?:war)?hammers?|mallets?|maces?'), ('spear', r'spears?|tridents?|lances?|halberds?'), ('shield', r'shields?|bucklers?'), ('potion', r'potions?|elixirs?|flasks?|vials?'),
@@ -38,7 +38,7 @@ THINGS = [('tree', r'trees?|cact(?:us(?:es)?|i)|pines?|oaks?|redwoods?|sequoias?
           ('rune', r'rune ?stones?|runestones?|monoliths?|obelisks?'), ('sign', r'sign ?posts?|signs?|(?:notice|bulletin|quest|message|job) ?boards?'), ('cart', r'carts?|wagons?|wheelbarrows?'), ('campfire', r'camp ?fires?|bonfires?'),
           ('mushroom', r'mushrooms?|toadstools?'), ('staff', r'staffs?|staves|wands?'), ('statue', r'statues?'),
           ('gazebo', r'gazebos?|pavilions?|bandstands?'), ('tent', r'tents?'), ('chair', r'chairs?|thrones?|stools?'), ('cauldron', r'cauldrons?|kettles?'), ('book', r'books?|spellbooks?|tomes?|grimoires?'), ('boat', r'boats?|rowboats?|canoes?|dinghys?'),
-          ('drone', r'drones?'), ('bell', r'bells?'), ('anchor', r'anchors?'), ('bow', r'(?:long|cross)?bows?'), ('scythe', r'scythes?'), ('hourglass', r'hourglass(?:es)?'), ('spyglass', r'spyglass(?:es)?|telescopes?'), ('crown', r'crowns?')]
+          ('scroll', r'(?:treasure )?maps? scrolls?|treasure maps?|scrolls?'), ('cone', r'(?:traffic|road|safety) cones?'), ('block', r'(?:ice|stone) (?:blocks?|cubes?)|blocks? of (?:ice|stone)'), ('drone', r'drones?'), ('bell', r'bells?'), ('anchor', r'anchors?'), ('bow', r'(?:long|cross)?bows?'), ('scythe', r'scythes?'), ('hourglass', r'hourglass(?:es)?'), ('spyglass', r'spyglass(?:es)?|telescopes?'), ('crown', r'crowns?')]
 THING_ = 'shields?|swords?|weapons?|potions?|crystals?|gems?|barrels?|coins?|orbs?|axes?|spears?|bows?|books?'
 # Things without a model that people ask for around the others. They have to be built, or he hears that they are missing.
 UNMODELED = re.compile(r'\b(stages?|hay ?bales?|banners?|flags?|ladders?|scarecrows?|totems?|turrets?|cannons?|catapults?|swing ?sets?|sandbox(?:es)?|snowm[ae]n|skulls?|gargoyles?|obelisks?|'
@@ -51,6 +51,7 @@ MOVES = [('hover', r'hover(?:s|ing)?|bob(?:s|bing)?|float(?:s|ing)?|levitat\w*')
 # Motions and light that no model has. He hears that they are missing.
 WHEN = re.compile(r'\b(?:when|once|whenever) (?:i |it |you |the player )?(?:is |gets? )?(?:triggered|activated|swung|used|click\w*|press\w*|tap\w*|touch\w*|pick\w*|test\w*|thrown)\b')
 BEYOND = re.compile(r'\b(extend(?:s|ing)?|retracts?|retracting|flicker(?:s|ing)?|puls(?:es|ing|ating)|blink(?:s|ing)?|toggles?|unfolds?|folds?|shatters?|explodes?|crackl(?:es|ing)|bounc(?:es|ing)|ripples?|drips?|shoots?|fires|figure eight|patrols?)\b')
+SNOWY = re.compile(r'\b(?:snow\w*|frost\w*)\b')
 NUMBER = r'\d+(?:\.\d+)?'
 
 
@@ -131,7 +132,16 @@ def plain(order):
     order = re.sub(r'(?i)\b(?:one|two|three|four|double|\d)(?=[ -](?:handed|sided|headed|stor(?:e?y|ied)|tier(?:ed)?|wheel(?:ed)?|legged|person)\b)', 'multi', order)
     order = re.sub(rf'(?i)\b(?:{THING_})[ -](?=(?:generators?|racks?|machines?|dispensers?|emitters?|projectors?|shrines?|altars?)\b)', '', order)
     order = re.sub(r'(?i)\b(turn\w*|spin\w*|rotat\w*|slowly|place|gently|glow\w*) (?:just )?like (?:an? |the )[^,.;]*', r'\1', order)      # "turns like a showcase pedestal"
-    text = re.sub(r'\bmushroom trees?\b', 'mushrooms', numbers(re.sub(r'(?<=\w)-(?=\w)', ' ', order.lower())))
+    text = re.sub(r'(?<=\w)-(?=\w)', ' ', order.lower())
+    text = re.sub(r'\bthree quarters of an? ', '0.75 ', text)
+    text = re.sub(r'\ba hundred\b', 'one hundred', re.sub(r'\ba (?:couple|pair) of (?=(?:met|cent|feet|foot|inch|yard|stud))', 'two ', text))
+    text = re.sub(r'\bmushroom trees?\b', 'mushrooms', numbers(text))
+    text = re.sub(r'\b(\d+) hundred(?: and)?(?: (\d+)(?! \d))?\b', lambda m: str(int(m[1]) * 100 + int(m[2] or 0)), text)
+    text = re.sub(r'\ban? (?=(?:met(?:er|re)|foot|yard|inch)\b)', '1 ', text)
+    text = re.sub(rf'\b({NUMBER}) (met(?:er|re)s?|f(?:oo|ee)t|yards?) and a? ?0\.5\b', r'\g<1>.5 \2', text)
+    text = re.sub(rf'\b({NUMBER}) ?(?:feet|foot|ft)(?: (?:and )?({NUMBER}) ?(?:inch(?:es)?|in)\b)?\b', lambda m: f'{float(m[1]) * .3048 + float(m[2] or 0) * .0254:.4g} meters', text)
+    text = re.sub(rf'\b({NUMBER}) ?inch(?:es)?\b', lambda m: f'{float(m[1]) * 2.54:.4g} centimeters', text)
+    text = re.sub(rf'\b({NUMBER}) ?yards?\b', lambda m: f'{float(m[1]) * .9144:.4g} meters', text)
     return re.sub(rf'\b({NUMBER}) studs?\b', lambda m: f'{float(m[1]) * .28:.4g} meters', text)
 
 
@@ -176,6 +186,8 @@ def whole(order, design, catalog):
 
 def counted(text, words):
     """How many of them he asked for: a number, None for "some", 1 for "a"."""
+    text = re.sub(rf'\b{NUMBER}(?: ?(?:{UNIT}))?(?: (?:to|by|x) {NUMBER})? ?(?:{UNIT})\b(?: (?:tall|high|wide|long|deep|thick|across)\b)?', '', text)      # "six 5 meter tall oaks"
+    text = re.sub(' +', ' ', text)
     if m := re.search(rf'\b(\d+) (?:(?!and\b|with\b|or\b|by\b|an?\b|the\b|of\b|in\b|on\b|at\b|for\b|around\b|near\b|beside\b|above\b|under\b|meters?\b|metres?\b|cm\b|m\b)[a-z-]+,? ){{0,5}}?(?:{words})\b', text):
         return int(m[1])
     return None
@@ -186,7 +198,7 @@ MOODS = dict(forest=r'forest|woodland|woods|jungle', desert=r'desert|dunes?|oasi
 ONLY = dict(dagger=r'daggers?|knife|knives|dirks?|stilettos?|kris', twin=r'twin|double|dual|2 bladed|both (?:ends|blades)', rapier=r'rapiers?|foils?|epees?|fencing|musketeer\w*|duel\w*', katana=r'katanas?|samurai|ninja\w*|japanese')
 ALONE = ('pond', 'well', 'fountain', 'stall', 'gazebo', 'windmill', 'clocktower', 'trough', 'campfire', 'statue', 'bridge', 'arch', 'sign', 'cart', 'tent', 'bench', 'boat', 'cauldron')
 KINDS = dict(pond=dict(frozen=r'frozen|icy|ice'), sign=dict(notice=r'(?:notice|bulletin|quest|message|job) ?boards?'), orb=dict(stand=r'stand|holder|claw|pedestal', floating=r'rings?|orbit\w*|shards|armillary', plain=r'sphere|ball|orbs?'), drone=dict(quad=r'rotors?|propellers?|quad\w*', dome=r'dome|round|saucer|dis[ck]'), sword=dict(rapier=r'rapiers?|foils?|epees?', dagger=r'daggers?', twin=r'twin blade[ds]?|double blade[ds]?|dual blade[ds]?|both blades|2 bladed|double ended'), barrel=dict(lid=r'lid'),
-             lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'double bladed|twin bladed|double headed'), tree=dict(cactus=r'cact\w+', pine=r'redwoods?|sequoias?|cedars?|ines?|firs?|spruces?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
+             bench=dict(stone=r'(?:stone|marble|granite) (?:[a-z]+ )?bench(?:es)?'), scroll=dict(rolled=r'rolled|closed|tied|sealed'), block=dict(ice=r'ice', stone=r'stone'), lantern=dict(paper=r'paper', post=r'post|street'), axe=dict(double=r'double bladed|twin bladed|double headed'), tree=dict(cactus=r'cact\w+', redwood=r'redwoods?|sequoias?', pine=r'pines?|firs?|spruces?|cedars?|conifers?', birch=r'birch\w*', willow=r'willows?', palm=r'palms?', cypress=r'cypress\w*|poplars?', oak=r'oaks?|maples?'))
 
 
 def named(order, design):
@@ -211,10 +223,6 @@ def named(order, design):
                 item.pop('size', None)
             if not re.search(r'\b(?:gem\w*|jewel\w*|crystal\w*|magic\w*|enchant\w*|ornate)\b', text):
                 item['options'] = {**(item.get('options') or {}), 'jewel': False}
-        if item.get('model') == 'bench' and re.search(r'\b(?:stone|marble|granite) (?:[a-z]+ )?bench', text) and 'wood' not in linked(order):
-            item['colors'] = {**(item.get('colors') or {}), 'wood': 'a3a4ab'}
-        if item.get('model') == 'clocktower' and re.search(r'\bwood\w* (?:bell|clock) ?tower', text):
-            item['colors'] = {**(item.get('colors') or {}), 'walls': 'b07c4c', 'stone': '8d6844'}
         if item.get('model') == 'house' and re.search(r'\b(?:clay|adobe|mud ?brick|sandstone)\b', text):
             item['colors'] = {**(item.get('colors') or {}), 'beams': 'b98a5e'}      # no dark timber in a clay wall
         if item.get('model') == 'sword' and item.get('kind') in ONLY and not re.search(rf"\b(?:{ONLY[item['kind']]})\b", text):
@@ -344,42 +352,6 @@ def check(order, design, catalog, again=False):
             raise ValueError(f'He asked for {told} {found[0]}, the design has {have[model]}.')
 
 
-def measure(order, design, catalog):
-    """A size he said is set here if the brain left it out. Nothing is asked twice for that."""
-    text = plain(order)
-    items, new = design.get('items', []), design.get('new', [])
-    if not re.search(rf'\b{NUMBER} ?(?:{UNIT})\b|\b(?:met(?:er|re)s?|foot|feet|inch(?:es)?|studs?)\b', text):     # he named no size, so nothing is stretched
-        for item in items:
-            size = item.get('size')
-            if isinstance(size, dict) and (len(size) > 1 or not re.search(r'\b(?:tiny|small|little|mini\w*|big|large|huge|giant|massive|tall|short|low|wide|oversized|towering)\b', text)):
-                item.pop('size')
-    for m in re.finditer(rf'\b({NUMBER}) ?({UNIT}) (?:in )?(tall|high|wide|across|long|length|height|width|deep|diameter|square)\b', text):
-        metres, word = distance(m[1], m[2])['value'], m[3]
-        sword = next((i for i in items if i.get('model') == 'sword'), None)
-        if sword and re.search(r'\bblade\b[^,.;]*$', text[:m.start()]) or sword and re.match(r'[^,.;]{0,12}\bblade\b', text[m.end():]):
-            sword.setdefault('options', {})['blade'] = metres
-            sword.pop('size', None)
-            continue
-        one = (items + new)[0] if len(items) + len(new) == 1 else {}
-        kinds = catalog.get(one.get('model'), {}).get('kinds', {})
-        usual = kinds.get(one.get('kind')) or next(iter(kinds.values()), [1, 1, 1])
-        side = {'tall': 'height', 'high': 'height', 'height': 'height', 'deep': 'depth'}.get(word) or (
-            ('width', 'depth', 'height')[usual.index(max(usual))] if word in ('long', 'length') else 'width')
-        if len(one.get('size') or {}) == 1 and abs(next(iter(one['size'].values())) - metres) <= .03 * metres:
-            one['size'] = {side: metres}      # the right number on the wrong side
-        sizes = [design.get('across') or 0]
-        for thing in items + new:
-            sizes += [v for v in [*(thing.get('size') or {}).values(), *(thing.get('vary') or [])[1:]] if type(v) in (int, float)]
-        if any(abs(s - metres) <= .03 * metres for s in sizes):
-            continue
-        if design.get('arrange') == 'square' and word in ('wide', 'across', 'square', 'diameter', 'long') and metres >= 8:
-            design['across'] = metres
-        elif one:
-            one['size'] = {side: metres}
-        else:
-            raise ValueError(f'He said {m[0]}. Set that as size in metres ({metres:g}), or as across for a whole place.')
-
-
 def central(order, design):
     """"Willows around a pond": what the others stand around is in the middle."""
     items = design.get('items', [])
@@ -393,15 +365,13 @@ def central(order, design):
                     item['place'], design['arrange'] = 'centre', 'ring'
 
 
-def spaced(order, design, catalog):
-    """How far things stand from each other, if he said it."""
-    if m := re.search(rf'\b({NUMBER}) ?({UNIT}) (?:apart|between)\b|\bspaced (?:about |roughly |by |every )*({NUMBER}) ?({UNIT})\b', plain(order)):
-        design['apart'] = distance(m[1] or m[3], m[2] or m[4])['value']
-        for item in design.get('items', []):  # a tree of its usual width would grow into the next one
-            kinds = catalog.get(item.get('model'), {}).get('kinds', {})
-            wide = (kinds.get(item.get('kind')) or next(iter(kinds.values()), [0]))[0]
-            if .5 * wide < .9 * design['apart'] < wide and not item.get('size') and not item.get('vary'):
-                item['size'] = dict(width=round(.9 * design['apart'], 2))
+def spaced(design, catalog):
+    """A tree of its usual width would grow into the next one, if he named how far they stand from each other."""
+    for item in design.get('items', []) if design.get('apart') else ():
+        kinds = catalog.get(item.get('model'), {}).get('kinds', {})
+        wide = (kinds.get(item.get('kind')) or next(iter(kinds.values()), [0]))[0]
+        if .5 * wide < .9 * design['apart'] < wide and not item.get('size') and not item.get('vary'):
+            item['size'] = dict(width=round(.9 * design['apart'], 2))
 
 
 def lacking(answer, design, catalog, order):

@@ -442,7 +442,7 @@ def acting(spec, where):
 def validate_design(design, engine):
     """A design is data from a model. Everything in it is checked against the library before anything is made."""
     require(engine in LIMITS, 'Unknown game target.')
-    exact(design, 'items new arrange across apart ground paving seed fill homes mood roofs walls', 'The design')
+    exact(design, 'items new arrange across apart spread ground paving seed fill homes mood roofs walls', 'The design')
     items, new = design.get('items', []), design.get('new', [])
     require(isinstance(items, list) and isinstance(new, list) and 1 <= len(items) + len(new) <= 24, 'Use 1 to 24 items.')
     require(design.get('arrange', 'single') in ('single', 'row', 'ring', 'grove', 'square'), 'arrange is single, row, ring, grove or square.')
@@ -457,6 +457,8 @@ def validate_design(design, engine):
         numeric(design['across'], 2, 200, 'across')
     if design.get('apart') is not None:
         numeric(design['apart'], .1, 40, 'apart')
+    if design.get('spread') is not None:
+        numeric(design['spread'], .5, 150, 'spread')
     total = 0
     for item in items:
         exact(item, 'model kind count size vary exact colors options action degrees travel seconds lift place on axis build', 'An item')
@@ -615,9 +617,10 @@ def animate(spec, group, tall, unit):
             obj.animation_data.action.name = ' and '.join(spec['action']).title()
 
 
-def assemble(ctx, design, source=None, close=None):
+def assemble(ctx, design, source=None, close=None, made=None, inks=None):
     """Makes the objects in the scene that is open now. Checks each body on the way.
-    close: gets the things in a square that he named and that are too small to see from afar."""
+    close: gets the things in a square that he named and that are too small to see from afar.
+    made: gets the measurements of each thing, for the comparison with his words."""
     scene = ctx.scene
     unit = scene.unit_settings.scale_length
     group_id = secrets.token_hex(12)
@@ -644,6 +647,8 @@ def assemble(ctx, design, source=None, close=None):
         ctx.view_layer.update()
         return objects
     palette, roots = props.Palette(design.get('mood', '')), []
+    items = design.get('items', [])
+    design = dict(design, items=[dict(q, nth=k) for k, q in enumerate(items)], new=[dict(q, nth=len(items) + k) for k, q in enumerate(design.get('new', []))])
     for prop, x, y, turn, spec in props.compose(design, palette):
         if spec['model'] == 'new':
             lost = props.loose(prop, standing=False)
@@ -668,13 +673,58 @@ def assemble(ctx, design, source=None, close=None):
             root.parent = carrier
             root.matrix_basis = carrier.matrix_world.inverted() @ place
         roots.append(root)
+        if made is not None and spec['model'] != 'ground':
+            made.append((prop, spec, group))
         if close is not None and design.get('arrange') == 'square' and not spec.get('filler') and spec['model'] not in ('ground', *props.BUILDINGS):
             close += [obj for obj, _ in group]
         if spec.get('action'):
             animate(spec, group, high.z - low.z, unit)
     palette.finish()
+    if inks is not None:
+        inks.append(palette.codes)
     ctx.view_layer.update()
     return objects
+
+
+def facts(made, unit, palette):
+    """What was really built, read from the finished meshes and motions: sizes in metres, colors on the faces."""
+    out = []
+    for prop, spec, group in made:
+        root = group[0][0]
+        lows, highs, shades = [], [], {}
+        for obj, _ in group:
+            spots = np.empty(3 * len(obj.data.vertices), dtype=np.float32)
+            obj.data.vertices.foreach_get('co', spots)
+            spots = spots.reshape(-1, 3) + (np.array(obj.location) if obj is not root else 0)
+            lows.append(spots.min(0))
+            highs.append(spots.max(0))
+            faces, cells = obj.data.polygons, props.Palette.CELLS
+            uv, first, area = np.empty(2 * len(obj.data.loops), np.float32), np.empty(len(faces), np.int32), np.empty(len(faces), np.float32)
+            obj.data.uv_layers['Palette'].uv.foreach_get('vector', uv)
+            faces.foreach_get('loop_start', first)
+            faces.foreach_get('area', area)
+            at = (uv.reshape(-1, 2)[first] * cells).astype(int)
+            for index, share in enumerate(np.bincount(at[:, 0] + cells * at[:, 1], area)):
+                if share:
+                    shades[palette[index]] = shades.get(palette[index], 0) + float(share)
+        low, high = np.min(lows, 0), np.max(highs, 0)
+        fact = dict(item=spec.get('nth'), model=spec['model'] if spec['model'] != 'new' else spec['name'], size=[float(v) * unit for v in high - low], colors={c: round(v / sum(shades.values()), 4) for c, v in shades.items()})
+        if 'hover' in spec.get('action', []):
+            fact['lift'] = float(root.matrix_world.translation.z + low[2]) * unit
+        if prop.edge is not None:
+            fact['blade'] = float(high[2]) * unit + prop.pieces[0].pivot.z - prop.edge
+        for obj, _ in group:
+            action = obj.animation_data and obj.animation_data.action
+            for curve in action.fcurves if action else ():
+                values = [k.co[1] for k in curve.keyframe_points]
+                if curve.data_path == 'location' and curve.array_index == 2 and max(values) - min(values) > 1e-6:
+                    first = values[0]
+                    fact['travel'] = (max(values) - (first if 'thrust' in spec['action'] else min(values))) * unit
+                if curve.data_path == 'rotation_euler' and set(spec['action']) & {'open', 'swing'}:
+                    far = abs(values[-1] - values[0]) if 'open' in spec['action'] else max(abs(v - values[0]) for v in values)
+                    fact['degrees'] = max(fact.get('degrees', 0), math.degrees(far))
+        out.append(fact)
+    return out
 
 
 def check_mesh(mesh, *, needs_uv=True):
@@ -1038,8 +1088,13 @@ def asset(ctx, cmd):
             else:
                 validate_design(design, engine)
             with studio(ctx) as stage:
-                close = []
-                objects = assemble(ctx, design, source, close)
+                close, made, made_with = [], [], []
+                objects = assemble(ctx, design, source, close, made, made_with)
+                unit = ctx.scene.unit_settings.scale_length
+                made = facts(made, unit, made_with[0])
+                ground = [o for o in objects if o.name.startswith('Ground')]
+                low, high = measured(ground or objects, ctx.evaluated_depsgraph_get())
+                wide = max(high.x - low.x, high.y - low.y) * unit
                 say, points = audit(ctx, objects, engine)
                 picture = pictures(stage, points, close=close)
                 spots = [o.location * ctx.scene.unit_settings.scale_length for o in objects if not o.parent and not o.name.startswith('Ground')]
@@ -1047,7 +1102,7 @@ def asset(ctx, cmd):
         except ValueError as exc:
             return dict(problem=str(exc))
         job.update(ready=design, engine=engine, say=say, picture=picture)
-        return dict(say=say, picture=picture, near=near)
+        return dict(say=say, picture=picture, near=near, made=made, wide=wide)
     if act == 'picture':                      # shown to him, whatever becomes of the draft
         require(job.get('picture'), 'There is no picture yet.')
         path = exports() / f'Preview-{secrets.token_hex(3)}.png'

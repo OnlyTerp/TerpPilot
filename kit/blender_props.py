@@ -324,6 +324,7 @@ class Prop:
     def __init__(self, seed, palette):
         self.rng, self.palette, self.pieces = random.Random(seed), palette, []
         self.free = ()                        # pieces that are meant to float
+        self.edge = None                      # where a blade of a named length begins
 
     def piece(self, name, pivot=(0, 0, 0)):
         self.pieces.append(Piece(name, self.palette, self.rng, pivot, self.pieces[0] if self.pieces else None))
@@ -432,6 +433,33 @@ def pine(p, s):
         t.loft([[Vector((0, 0, low + .09 * s.h)) + shift], skirt, waist, [Vector((0, 0, high)) + shift]],
                lambda b, i, c=shade: dim(c, .45) if b == 0 else ('f2f7fd' if b == 2 or i % 7 == 3 else c) if snow else
                (c if i % 4 < 2 else dim(c, .13)) if b == 1 else (lit(c, .1) if i % 4 < 2 else lit(c, .2)))
+
+
+def redwood(p, s):
+    """A bare trunk for the lower half, a narrow crown of short tiers above."""
+    t, rng, bark, leaf = p.piece('Redwood'), p.rng, s.colors['bark'], s.colors['leaves']
+    r = .034 * s.h * s.thick
+    t.tube([(0, 0, 0), (0, 0, .05 * s.h), (0, 0, .2 * s.h), (0, 0, .55 * s.h), (0, 0, .9 * s.h)], [r * 1.7, r * 1.2, r, r * .8, r * .3],
+           lambda k, i: bark if i % 3 else dim(bark, .16), 10)
+    roots(p, r, bark, 5)
+    for i in range(4):                        # a few short dead branches under the crown
+        a, z = i * 2.4 + rng.uniform(0, 1), (.36 + .035 * i) * s.h
+        t.tube([(0, 0, z), (math.cos(a) * r * 3, math.sin(a) * r * 3, z + .012 * s.h)], [r * .24, r * .1], dim(bark, .1), 5)
+    tiers, seg = 7, 8
+    for k in range(tiers):
+        f = k / (tiers - 1)
+        low, high = (.5 + .37 * f) * s.h, (.5 + .37 * f + .17 - .04 * f) * s.h
+        wide = s.w / 2 * (1 - .66 * f ** 1.1) * (.86 if k == 0 else 1)
+        phase, skirt, waist = rng.random(), [], []
+        for i in range(2 * seg):
+            a = TAU * (i / 2 + phase) / seg
+            tip = i % 2 == 0
+            out = wide * (rng.uniform(.92, 1.05) if tip else .7)
+            skirt.append(Vector((math.cos(a) * out, math.sin(a) * out, low + (rng.uniform(-.016, .006) if tip else .022) * s.h)))
+            waist.append(Vector((math.cos(a) * wide * (.66 if tip else .5), math.sin(a) * wide * (.66 if tip else .5), low + .3 * (high - low))))
+        shade = mix(dim(leaf, .2), lit(leaf, .12), f)
+        t.loft([[Vector((0, 0, low + .06 * s.h))], skirt, waist, [Vector((0, 0, high))]],
+               lambda b, i, c=shade: dim(c, .4) if b == 0 else ('f2f7fd' if s.snow and (b == 2 or i % 7 == 3) else (c if i % 4 < 2 else dim(c, .13)) if b == 1 else (lit(c, .1) if i % 4 < 2 else lit(c, .2))))
 
 
 def cypress(p, s):
@@ -983,7 +1011,7 @@ def sword(p, s):
     grip = {'long': .215, 'broad': .2, 'curved': .17, 'katana': .27, 'dagger': .5}[kind] * h
     if s.blade:                               # he gave the length of the blade alone
         h = s.blade * h / (h - grip)
-        grip = h - s.blade
+        p.edge = grip = h - s.blade
     half = s.w / 2 * {'long': .35, 'broad': .5, 'curved': .38, 'katana': .5, 'dagger': .68}[kind]
     t = p.piece('Sword' if not small else 'Dagger', (0, 0, grip * .5))
     r = grip * (.09 if not small else .095)
@@ -1024,6 +1052,7 @@ def rapier(p, s):
     grip = .19 * h
     if s.blade:
         h, grip = s.blade * 1.235, s.blade * .235
+        p.edge = grip
     t = p.piece('Rapier', (0, 0, grip * .5))
     r = .0125 * h
     pommel(t, r * 1.7, r * 1.6, s.colors['pommel'], s.colors['gem'] if s.jewel else None)
@@ -1042,6 +1071,7 @@ def twin(p, s):
     h, w = s.h, s.w / 2
     if s.blade:
         h = s.blade / .4
+        p.edge = .6 * h
     t, half, r, mid = p.piece('Sword', (0, 0, h / 2)), w * .42, .012 * h, h / 2
     long_blade(t, .1 * h, .5 * h, half, half * .42, s.colors['blade'])
     for v in t.bm.verts:                      # the lower one is the upper one turned over
@@ -2015,6 +2045,13 @@ def platform(p, s):
 
 
 def bench(p, s):
+    if s.kind == 'stone':                     # a slab on two hewn feet
+        t, c, w, d, h = p.piece('Bench'), s.colors['wood'], s.w, s.d, s.h
+        for x in (-1, 1):
+            t.box(.16 * w, .72 * d, .74 * h, (x * .33 * w, 0, 0), dim(c, .1), bevel=.02 * h, edge=lit(c, .15))
+            t.box(.22 * w, .82 * d, .12 * h, (x * .33 * w, 0, 0), dim(c, .16), bevel=.02 * h, edge=lit(c, .1))
+        t.box(w, d, .3 * h, (0, 0, .7 * h), c, bevel=.06 * h, edge=lit(c, .25))
+        return
     t, w, d, h, wood, iron = p.piece('Bench'), s.w, s.d, s.h, s.colors['wood'], s.colors['trim']
     seat = .46 * h if s.kind == 'back' else .88 * h
     for i in range(3):
@@ -2124,6 +2161,61 @@ def pond(p, s):
         t.lathe([(.05 * w, 0), (.055 * w, .08 * h)], p.tone(c['leaves']), spot, 8)
         if i % 2 == 0:
             t.lathe([(.012 * w, .05 * h), (.03 * w, .22 * h), (0, .16 * h)], c['flowers'], spot, 6)
+
+
+def scroll(p, s):
+    """open: a sheet with a map between two rolls, upright. rolled: tied with a ribbon. Both with a wax seal."""
+    c, w, d, h = s.colors, s.w, s.d, s.h
+    t, page = p.piece('Scroll', (0, 0, h / 2)), c['paper']
+    if s.kind == 'rolled':
+        r = h / 2
+        t.lathe([(r * .82, -w * .44), (r * .9, -w * .43), (r * .9, w * .43), (r * .82, w * .44)], [dim(page, .2), page, dim(page, .2)], (0, 0, r), 12, (0, 90, 0))
+        for x in (-1, 1):
+            t.lathe([(r * .3, 0), (r * .3, .05 * w), (r * .5, .055 * w), (r * .4, .09 * w), (0, .1 * w)], c['wood'], (x * w * .42, 0, r), 8, (0, 90 * x, 0))
+        t.lathe([(r * .96, -w * .07), (r * .96, w * .07)], c['seal'], (0, 0, r), 12, (0, 90, 0))
+        t.lathe([(r * .55, 0), (r * .5, r * .2), (r * .3, r * .24), (0, r * .2)], lit(c['seal'], .1), (0, -r * .92, r), 9, (90, 0, 0))
+        return
+    r = min(d / 2, .07 * h)
+    rows = 6                                  # the sheet, a little curved
+    t.loft([[(x * w * .43, y * .009 * h + d * .16 * math.sin(math.pi * i / rows), r * 1.4 + (h - r * 2.8) * i / rows) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for i in range(rows + 1)],
+           lambda k, i: page if (k + i) % 2 else lit(page, .08))
+    for z in (r, h - r):
+        t.lathe([(r * .78, -w * .44), (r * .78, w * .44)], dim(page, .1), (0, 0, z), 10, (0, 90, 0))
+        for x in (-1, 1):
+            t.lathe([(r * .45, 0), (r * .45, .02 * w), (r * .85, .03 * w), (r * .7, .055 * w), (0, .06 * w)], c['wood'], (x * w * .43, 0, z), 8, (0, 90 * x, 0))
+
+    def spot(x, z):
+        return Vector((x * w, d * .16 * math.sin(math.pi * z) - .009 * h, r * 1.4 + (h - r * 2.8) * z))
+    ink = c['ink']
+    for x, z, turn in ((-.3, .2, 60), (-.22, .33, 30), (-.1, .42, 70), (.03, .46, 80), (.14, .55, 35)):
+        t.box(.07 * w, .012 * h, .02 * h, spot(x, z), ink, (0, turn - 90, 0), 0)
+    for turn in (45, -45):
+        t.box(.16 * w, .014 * h, .028 * h, spot(.25, .69), c['seal'], (0, turn, 0), 0)
+    for x in (-.3, -.2):                      # two mountains
+        for lean in (-1, 1):
+            t.box(.018 * w, .012 * h, .1 * h, spot(x + lean * .025, .7), ink, (0, lean * 28, 0), 0)
+    t.lathe([(.075 * w, -.004 * h), (.075 * w, .014 * h), (.05 * w, .022 * h), (0, .018 * h)], c['seal'], spot(.28, .16), 9, (90, 0, 0))
+
+
+def cone(p, s):
+    """A traffic cone with two white bands."""
+    t, c, w, h = p.piece('Cone'), s.colors, s.w, s.h
+    t.box(w, s.d, .07 * h, (0, 0, 0), dim(c['body'], .1), edge=lit(c['body'], .2))
+    at = [(.4, .05), (.31, .3), (.25, .46), (.2, .6), (.145, .75), (.07, .97), (.045, 1)]
+    t.lathe([(r * w, z * h) for r, z in at], [c['body'], c['stripe'], c['body'], c['stripe'], c['body'], lit(c['body'], .2)], seg=14)
+
+
+def block(p, s):
+    """A block of ice with cracks in it, or a hewn stone."""
+    t, rng, code, w, d, h = p.piece('Block'), p.rng, s.colors['stone'], s.w, s.d, s.h
+    t.box(w, d, h, (0, 0, 0), code, bevel=.07 * min(w, d, h), edge=lit(code, .45 if s.kind == 'ice' else .2))
+    for side in range(4):                     # strokes on each side
+        turn = 90 * side
+        spin, long, out = Matrix.Rotation(math.radians(turn), 3, 'Z'), (w, d)[side % 2], (d, w)[side % 2] / 2
+        for i in range(3):
+            x, z = rng.uniform(-.28, .28) * long, h * (.24 + .22 * i)
+            t.box(rng.uniform(.14, .3) * long, .012 * min(w, d), .022 * h, spin @ Vector((x, -out, z)), lit(code, .6) if s.kind == 'ice' else dim(code, .22),
+                  (0, rng.choice((-1, 1)) * rng.uniform(25, 60) if s.kind == 'ice' else rng.uniform(-8, 8), turn), 0)
 
 
 def bridge(p, s):
@@ -2912,7 +3004,7 @@ MODELS = dict(
     tree=kinds(oak, dict(leaves='5f9e3d', bark='7b4f34', flower='e8577a'),
                oak=((4.4, 4.4, 5), {}), pine=((2.9, 2.9, 5.2), dict(leaves='2f7d55', bark='6b4630'), pine),
                birch=((2.7, 2.7, 5.2), dict(leaves='93b943', bark='ece7da'), birch), palm=((4.6, 4.6, 5.4), dict(leaves='4fa548', bark='a5794f'), palm),
-               willow=((5, 5, 4.6), dict(leaves='8fb65a', bark='6e4e38'), willow), cypress=((1.7, 1.7, 5.8), dict(leaves='3c7446', bark='6f4b33'), cypress),
+               willow=((5, 5, 4.6), dict(leaves='8fb65a', bark='6e4e38'), willow), redwood=((2.6, 2.6, 9), dict(leaves='3f7a4c', bark='9a4f36'), redwood), cypress=((1.7, 1.7, 5.8), dict(leaves='3c7446', bark='6f4b33'), cypress),
                bare=((3.6, 3.6, 4.6), dict(bark='6a5548'), bare), cactus=((1.2, .5, 1.8), dict(leaves='5b9a55'), cactus)),
     bush=kinds(bush, dict(leaves='559640', extra='e2476a'), round=((1.2, 1.1, .8), {}), berry=((1.2, 1.1, .85), dict(extra='d63a4e', berries=True))),
     grass=kinds(grass, dict(leaves='78b23f'), tuft=((.5, .5, .42), {}), flowers=((.6, .6, .55), {}, flowers)),
@@ -2948,9 +3040,12 @@ MODELS = dict(
     stall=kinds(stall, dict(wood='9b6a3c', cloth='d2453c', stripe='f7f0e0'), market=((2.5, 1.9, 2.45), {})),
     platform=kinds(platform, dict(top='7cb84a', side='94623e', rock='8b8d98', glow='3fe0d0e'), grass=((3, 3, 1.2), {}), stone=((3, 3, .5), dict(top='b4b6bd', side='8b8f9a')),
                    wood=((3, 2, .45), dict(top='b98348', side='80552f')), hover=((1.6, 1.6, .3), dict(top='c9d3de', side='4b5568m'))),
-    bench=kinds(bench, dict(wood='a8703c', trim='4d5261m'), back=((1.6, .55, .9), {}), plain=((1.5, .42, .48), {})),
+    bench=kinds(bench, dict(wood='a8703c', trim='4d5261m'), back=((1.6, .55, .9), {}), plain=((1.5, .42, .48), {}), stone=((1.5, .48, .46), dict(wood='9a9ca6'))),
     table=kinds(table, dict(wood='9b6a3c'), long=((1.8, .85, .78), {}), round=((1, 1, .76), {})),
     pond=kinds(pond, dict(water='3f97c8g', stone='8b919c', leaves='5f9e3d', flowers='f2a7c3'), stones=((3.2, 2.7, .34), {}), frozen=((3.2, 2.7, .34), dict(water='bfe3f3g', frozen=True))),
+    scroll=kinds(scroll, dict(paper='e3c98f', seal='b8322f', wood='7b4f34', ink='5f4630'), open=((.5, .09, .62), {}), rolled=((.46, .09, .09), {})),
+    cone=kinds(cone, dict(body='ee6a24', stripe='f4f1ea'), traffic=((.38, .38, .55), {})),
+    block=kinds(block, dict(stone='9fd8f0g'), ice=((1, 1, 1), {}), stone=((1, 1, 1), dict(stone='9a9ca6'))),
     trough=kinds(trough, dict(wood='9b6a3c', water='3f97c8g', trim='4d5261m'), water=((1.7, .65, .6), {})),
     planter=kinds(planter, dict(pot='a8703c', leaves='559640', flowers='e8577a'), box=((1.4, .5, .62), {}), pot=((.6, .6, .75), dict(pot='c06a45')), bed=((1.8, 1.8, .6), dict(pot='9a9ca6'))),
     bridge=kinds(bridge, dict(stone='a3a3aa', wood='9b6a3c'), stone=((6, 2.4, 2), {}), wood=((5, 2, 1.9), {})),
@@ -3338,6 +3433,14 @@ def laid(design, palette):
             prop, spec = all_[i]
             free = spec['model'] in ('tree', 'bush', 'rock', 'grass', 'mushroom')
             out.append((prop, x * wider, y * wider, rng.uniform(0, TAU) if free else rng.uniform(-.3, .3), spec))
+    if design.get('spread') and len(out) > 1:     # as far apart as the space he named
+        def across(k):
+            return max(max(q[i] * k + max(reach(q[0])) for q in out) - min(q[i] * k - max(reach(q[0])) for q in out) for i in (1, 2))
+        low, high = 1, 60
+        for _ in range(40):
+            k = (low + high) / 2
+            low, high = (k, high) if across(k) < design['spread'] else (low, k)
+        out = [(prop, x * low, y * low, turn, spec) for prop, x, y, turn, spec in out]
     if design.get('ground', 'none') != 'none':
         far = [max(abs(q[1 + i]) + max(reach(q[0])) for q in out) * 2.15 + .8 for i in (0, 1)]
         across, deep = max(design.get('across') or 0, far[0]), max(design.get('across') or 0, far[1], .45 * far[0])
@@ -3502,9 +3605,10 @@ def square(design, palette, rng):
         if 'tree' not in named:
             extra += [dict(model='tree', kind=leaves[0], colors={'leaves': leaves[1]}, size={'height': rng.uniform(3, 4.2) * min(1.3, max(.8, half / 12))}, options=dict(snow=design.get('ground') == 'snow'))
                       for _ in range(int(3 + half / 3 + half * half * .025))]
-        extra += [dict(model='bush', kind='round', size={'height': rng.uniform(.5, .85)}) for _ in range(int(4 + half / 2 + half * half * .02))]
-        extra += [dict(model='rock', kind='boulder', size={'height': rng.uniform(.3, .6)}) for _ in range(3)]
+        extra += [dict(model='bush', kind='round', size={'height': rng.uniform(.5, .85)}) for _ in range(int(4 + half / 2 + half * half * .02)) if 'bush' not in named]
+        extra += [dict(model='rock', kind='boulder', size={'height': rng.uniform(.3, .6)}) for _ in range(3) if 'rock' not in named]
         goods_ = [dict(model='barrel'), dict(model='crate', size={'height': .75}), dict(model='barrel'), dict(model='crate', size={'height': .55}), dict(model='planter', kind='pot'), dict(model='planter', kind='pot')]
+        goods_ = [q for q in goods_ if q['model'] not in named]
         for i, spec in enumerate(goods_):     # beside the doors and the stall
             hosts = [(x, y, prop) for prop, x, y, _, s in out if s['model'] in ('house', 'stall')]
             if hosts:
@@ -3523,7 +3627,7 @@ def square(design, palette, rng):
                     yard.take(*spot, r)
                     out.append((prop, *spot, way, dict(spec, filler=True)))
                     break
-        if 'fence' not in named:              # a front garden or two: a fence with flowers behind it
+        if not named & {'fence', 'planter'}:  # a front garden or two: a fence with flowers behind it
             for prop, x, y, turn, s in [q for q in out if q[4]['model'] == 'house'][:4]:
                 w, d = reach(prop)
                 for side in (-1, 1):

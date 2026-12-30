@@ -121,7 +121,7 @@ def handoff(at, command):
         return dict(ticket="scene", catalog=state["catalog"]) if state["catalog"] else dict(ticket="scene")
     assert command["ticket"] == "scene"
     if command["action"] == "draft":
-        return dict(problem=state["problems"].pop(0)) if state["problems"] else dict(picture="isolated", say="52 triangles")
+        return dict(problem=state["problems"].pop(0)) if state["problems"] else dict(picture="isolated", say="52 triangles", made=state.get("made", []), wide=state.get("wide", 0), near=0)
     if command["action"] == "picture":
         return dict(say="The picture is Preview-1.png in TerpPilot Exports.")
     assert command["action"] == "install"
@@ -253,6 +253,13 @@ said, design = wish("Three birch trees with golden leaves", one(model="tree", co
 assert design["items"][0]["colors"]["leaves"] == "e3ab3c"
 said, design = wish("Six oak trees, each about one and a half meters tall", one(model="tree", count=6))
 assert design["items"][0]["size"] == dict(height=1.5), design
+state["made"] = [dict(item=0, model="tree", size=[.4, .4, .5], colors={}) for _ in range(6)]
+said, _ = wish("Six oak trees, each about one and a half meters tall", one(model="tree", kind="oak", count=6))
+assert "Not as you said: the oak is 0.5 m high, not 1.5." in said, said
+state["made"].pop()
+said, _ = wish("Six oak trees", one(model="tree", kind="oak", count=6))
+assert "Not as you said: there are 5 oak trees, not 6." in said or "there are 5 oak, not 6" in said, said
+state["made"] = []
 said, _ = wish("A village square with a well and a dirt path", dict(items=[dict(model="well")], arrange="square", missing=["a dirt path"]))
 assert "Not in it" not in said
 said, design = wish("A single greatsword, 1.4 meters long", one(model="sword", kind="twin"))
@@ -307,8 +314,8 @@ said, _ = wish("Build an oak tree and save it as STL")
 assert "STL" in said and "FBX, GLB or OBJ" in said and not seen
 said, _ = wish("Build a robot for Godot", "run python", "no", "never")
 assert said.startswith("Nothing added: your AI found no way to build that.")
-said, _ = wish("Build an oak tree", dict(decline=True))
-assert "new Blender asset" in said
+said, _ = wish("Build an oak tree", dict(decline=True), dict(decline=True))
+assert "cannot build that one" in said and "swords" in said, "what it can make instead"
 state["catalog"] = None
 addon.real.setup = lambda: "SETUP"
 said, _ = wish("Build an oak tree")
