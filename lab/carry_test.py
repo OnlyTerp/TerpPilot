@@ -109,7 +109,7 @@ def host():
     import pilot
     H = type("Own", (Host,), dict(terppilot=None))(); H.asked, H.said, H.yes = [], "", False; H.terppilot = pilot.TerpPilot(None, None, lambda what, item="": H.approve(what))       # one planner that stays, because a guest is set on it
     H.approve = lambda what, item="": (H.asked.append(what), H.yes)[1]
-    S = system.System.__new__(system.System); S.host, S.found, S.halt = H, [], False
+    S = system.System.__new__(system.System); S.host, S.found, S.halt, S.store_lock = H, [], False, threading.RLock()
     S.kept, S.home = dict(done=[]), None
     S.files = Fake(dirty=set(), where=lambda name: (_ for _ in ()).throw(system.Trouble(f"I do not know a folder {name!r}")))
     H.system = S
@@ -128,7 +128,7 @@ def mixed():
         result = SimpleNamespace(cards=[], calls=[], copies=[], step={}, error=None)
         files = system.System.__new__(system.System)
         hand = strokes.Strokes.__new__(strokes.Strokes)
-        hand.halt, files.kept, files.home = False, dict(done=[]), None
+        hand.halt, files.store_lock, files.kept, files.home = False, threading.RLock(), dict(done=[]), None
         def approve(what, *, many, literal_lines):
             assert literal_lines
             result.cards.append((what, many))

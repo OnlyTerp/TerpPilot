@@ -27,13 +27,13 @@ import words
 
 FRONT, END = r"^(?:(?:okay|ok|no|wait|stop|actually|ugh|shit|oh|and|now|please|yo|terp) )*", r"(?: (?:please|bro|man|again|now))*$"
 WAS = r"(?: (?:how|the way|where|to what|to how|to the way|like) (?:it|they|that|things|everything) (?:all )?(?:was|were|looked))"
-SAID = re.compile(rf"{FRONT}(?:undo(?: (?:that|it|this|what you (?:just )?did|all of (?:it|that)|that all of it|(?:the|your) last (?:thing|step|one|change)))?|(?:put|change|turn|set) (?:it|that|them) back{WAS}?(?: before)?|"
+SAID = re.compile(rf"{FRONT}(?:undo(?: (?:(?:that|it|this)(?: shit| crap)?|what you (?:just )?did|all of (?:it|that)|that all of it|(?:the|your) last (?:thing|step|one|change|action)))?|roll (?:that|it) back|(?:put|change|turn|set) (?:it|that|them) back{WAS}?(?: before)?|"
                   rf"go back to (?:what|how) (?:you had|it was|we had)(?: it)?(?: before)?(?: that)?|take (?:that|it) back|revert(?: (?:that|it))?|bring back (?:that|the) tab(?: i just closed| you just closed)?){END}")
 SOME = re.compile(rf"{FRONT}(?:undo|take back|revert|reverse) (?:(?:the|your|my) )?(?:last |past )?(?:(two|three|four|five|six|seven|eight|nine|ten|[2-9]|10)|(?:a )?(couple|few))(?: of)?(?: (?:the|your|those|them|these))?(?: (?:last )?(?:things|steps|changes))?(?: (?:that )?you (?:just )?(?:did|made))?{END}")
 ALL = re.compile(rf"{FRONT}(?:undo everything(?: (?:that )?(?:you|you've|you have) (?:just )?(?:did|done|changed|made))?|(?:undo|revert) all (?:your|the) (?:changes|steps)(?: you made)?|"
                  rf"(?:(?:put|change|set|get|bring) (?:it|that|them|things|everything|it all) (?:all )?back(?: to)?|go back(?: to)?){WAS}? before you (?:started|began|did (?:anything|that|it|all that)|touched (?:it|anything)|changed (?:it|anything|things))(?: (?:it|this|that|all this))?){END}")
 ONE = {kind: re.compile(rf"{FRONT}(?:(?:undo|revert|take back) (?:the |that |your )?(?:last )?(?:{words})(?: change)?|(?:put|change|set|turn|take) (?:the |that )?(?:{words}) back{WAS}?){END}") for kind, words in {
-    "text": "text|words|typing|what you (?:wrote|typed)", "files": "files?|folders?|rename|renaming|names?", "files window": "move|moving", "window": "window|snap", "sound": "volume|sound", "setting": "settings?|brightness|theme|dark mode|light mode"}.items()}
+    "text": "text|words|typing|what you (?:wrote|typed)", "files": "files?|folders?|(?:file )?(?:rename|renaming)|(?:file ?)?names?", "files window": "move|moving", "window": "window|snap", "sound": "volume|sound", "setting": "settings?|brightness|theme|dark mode|light mode"}.items()}
 # What was taken back is no step of his. There is nothing older that he means by this, so the brain does the thing again, if it can
 AGAIN = re.compile(rf"{FRONT}(?:(?:undo|revert|reverse|take back) (?:the|that|your|this|my)(?: last)? undo(?:ing)?|(?:put|bring) back what (?:you|i)(?: just)? (?:undid|took back|reverted)){END}")
 # Whose: "undo what Codex did". The name has to be one that is on the list
@@ -784,8 +784,10 @@ def about(me, step, window, row, held=False):
     elif do == "type":
         deed = wrote(me, window, row, row and row["id"], full(window, row) if row else boxes(window), step["text"], "type")
 
-    def done(step):
-        if deed and not step:           # it failed, but a box may have made something else of the text, or got a part of it
+    def done(step, *, attempted=True):
+        if deed and not attempted:      # still at the highlight or final check: any new text belongs to him
+            me.past.drop(deed)
+        elif deed and not step:         # it failed, but a box may have made something else of the text, or got a part of it
             if deed.kind == "text" and deed.settle:
                 return deed.settle()
             now = full(window, row) if row and deed.kind == "text" and deed.back else None

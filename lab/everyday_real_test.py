@@ -309,6 +309,9 @@ def dry():
     check("one file is not told of as a numbered list", files.around().endswith('(n 1): "everyday_real_test.py"') and "Found files" not in files.around()); files.found = files.every = [__file__, I.__file__]
     check("two are", files.around().startswith('Found files: 1. "everyday_real_test.py"; 2. '))
     check("the first one of two files that he was told of", first("open the first one") == dict(do="sys", act="file", n=1, how="open"))
+    for n, word in enumerate(("first", "second"), 1):
+        check(f"open the {word} file selects by number", first(f"open the {word} file") == dict(do="sys", act="file", n=n, how="open"))
+    check("a name with two possible files stays ambiguous", first("open the invoice file") is None)
     check(f"{len(ASKS)} requests on known pages", len(ASKS) >= 120 and all(x[0] in PAGES and re.compile(x[2]) for x in ASKS))
     print(f"{sum(ok)}/{len(ok)}")
     return all(ok)

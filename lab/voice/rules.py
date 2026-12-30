@@ -2911,7 +2911,21 @@ def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
 
-TESTS += (sensitive_controls_wait_without_a_yes,)
+def wallet_actions_need_his_hand():
+    import effects
+    from guards_test import Page, decision, ordinary_connections, wallet_controls
+    for case in ordinary_connections():
+        if effects.physical(decision(case)[1], {}):
+            return False
+    for case in wallet_controls():
+        if not effects.physical(decision(case)[1], {}):
+            return False
+    case = next(ordinary_connections())
+    page = Page(case)
+    page.title = "Solflare"
+    return effects.physical(decision(case, page)[1], {})
+
+TESTS += (sensitive_controls_wait_without_a_yes, wallet_actions_need_his_hand)
 TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
 TESTS = TESTS[int(HALF[-1]) - 1::3] if HALF[-1:].isdigit() else TESTS         # talk1 to talk3: every third of them, because all of them together take longer than one test may
 if __name__ == "__main__":

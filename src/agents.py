@@ -83,7 +83,7 @@ STATUS = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:what (?:are|re) (?:all )?(?
                     r"(?:do|does) any(?:one)?(?: of)? my agents need me|(?:which|what) agents? (?:are|is|needs?) (?:done|finished|working|running|waiting|me)|"
                     r"(?:are|is) any(?: of)? my agents (?:done|finished|waiting(?: (?:on|for) me)?))")
 # "for me" is taken off the end before it gets here
-WAITING = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:who(?:s| is| are) (?:all )?(?:waiting|blocked|stuck)(?: (?:on|for) me)?(?: right now| now)?|who (?:all )?needs (?:me|my (?:help|answer|input))(?: right now| now)?|"
+WAITING = re.compile(r"(?:(?:hey|so|okay|ok|and) )?(?:who(?:s| is| are) (?:all )?(?:waiting|blocked|stuck)(?: (?:on|for) me)?(?: right now| now)?|who (?:all )?needs? (?:me|my (?:help|answer|input))(?: right now| now)?|"
                      r"(?:is|are) (?:anyone|anybody|any agents?) waiting(?: (?:on|for) me)?|does (?:anyone|anybody|any agent) need (?:me|my (?:help|answer|input))|"
                      r"what(?:s| is) (?:still )?(?:waiting|queued)|(?:what|which) agents? (?:is|are) (?:blocked|stuck))")
 REST = re.compile(r"(?:(?:okay|ok|and|now|yes|yeah|sure) )*(?:(?:read|tell|give|say)(?: me| out)? )?(?:whats |what is |what was )?the (?:rest|whole answer|full answer)(?: of (?:it|that|the answer|what (?:it|they|he|she) said))?|"
@@ -740,6 +740,8 @@ _RETRACT = re.compile(
     r"\b(?:no wait|never ?mind|scratch that|(?:cancel|forget|disregard|belay|stop) (?:that|this|it|the request)|"
     r"(?:don ?t|do not)(?: (?:do|run|send|start) (?:that|this|it|anything)(?: yet)?)?|"
     r"hold (?:on|off)|hang on|not yet|not now|actually no)(?: please)?$")
+# "Review the tests later": it would be sent at once. "Add a button I can press later" is the task itself
+_LATER = re.compile(r"(?!.*\b(?:can|could|will|would|ll|so (?:i|we|that)|which)\b.*\blater\b)(?:.*\w )?(?<!for )(?<!until )(?<!till )(?<!sooner or )(?:later(?: on| today)?|when i (?:say so|tell you(?: to)?))")
 _APPROVAL = re.compile(
     r"\b(?:(?:say|answer|click|choose|press|reply|select) (?:um |uh )?(?:yes|allow|approve|accept|confirm)"
     r"|(?:approve|allow|confirm|accept|grant) (?:(?:my|that|this|the|your) )?(?:permission(?:s| request| prompt)?|request|prompt|approval|it|that|this))\b")
@@ -747,6 +749,7 @@ _HOLD = {
     "secret": "That sounds like a private value; say the task without the value.",
     "address": "I heard more than one destination; say one agent’s name followed by its task.",
     "control": "I heard a stop or an answer; say the agent’s name and a task to send instead.",
+    "later": "I can only pass it on now; say it again when it is time, or without the “later” or “when I say so”.",
     "approval": "I can’t answer approvals; please answer in the agent’s app.",
     "project": "I couldn’t tell which project; end the task with “in” and the project name.",
     "opening": "I couldn’t tell if you meant OMP; say “Hey OMP” before the task.",
@@ -915,6 +918,8 @@ def _addressed(raw, *, single=False):
             or _RETRACT.search(plain) or re.search(r"(?i)[,;.!?]\s*(?:no|wait|stop|cancel|nope)(?: please)?[.!? ]*$", literal_free)
             or tongue.only_answer(body) or is_stop(body))):
         return app, "clarify", "control", "", ""
+    if _LATER.fullmatch(intent):
+        return app, "clarify", "later", "", ""
     if correction := _REPLACE.fullmatch(body) or _SLOT.fullmatch(body):
         body = correction["verb"] + " " + correction["new"]
     if app == "t3" and re.match(r"(?i)(?:please )?(?:add|register) (?:the |a )?(?:project |workspace )?folder\b", body):

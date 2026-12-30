@@ -41,7 +41,7 @@ DAY = re.compile(rf"\b(?:right now|now|currently|at the moment|(?:for )?tonight|
                  r"(?:(?:over|on|at|for|this|the|next|coming) )*+weekend|(?:(?:over|for|in|this|the|next|coming|all) )*+week|(?:(?:over|for|in|the) )*+(?:next|coming) (?:few |couple of |\w+ )?days)\b")
 _BE = r"(?: (?:is|be|been|like|look|looks|looking|going to|gonna|will|doing|still|get|getting|supposed to|likely to|it|there|any|a chance of|some|start|expected|too|very|really|to))*"
 _ASK = r"(?:(?:tell me|give me|check|get me|look up|do you know|let me know) )?(?:(?:what's|what is|whats|what|how's|how is|hows|how|what will|how will|what does|how does|if|whether) )?(?:the )?"
-_CARRY = r"(?:do|will|would|should|shall) i (?:(?:have to|need to|want to|need|want|take|bring|wear|carry|pack|grab|be wearing|better) )+(?:(?:a|an|my|the|some|any) )?(?:(?:warm|light|winter|thick|big) )?"
+_CARRY = r"(?:(?:do|will|would|should|shall) i|am i (?:going to|gonna)) (?:(?:have to|need to|want to|need|want|take|bring|wear|carry|pack|grab|be wearing|better) )+(?:(?:a|an|my|the|some|any) )?(?:(?:warm|light|winter|thick|big) )?"
 RULES = [(re.compile(rule), about, alone) for rule, about, alone in (        # alone: it is enough by itself. The others want a day or "outside" as well: "how hot is it" may be his graphics card
     (rf"{_ASK}(?:weather forecast|weather report|weather|forecast){_BE}", "", True),
     (rf"(?:what's|what is|what will|how's|how is) it{_BE} like", "", False),
@@ -54,7 +54,7 @@ RULES = [(re.compile(rule), about, alone) for rule, about, alone in (        # a
     (rf"(?:is it|will it){_BE} (?:nice|sunny|cloudy|foggy|dry)", "", False),
     (rf"how windy (?:is|will|does|it){_BE}|(?:is it|will it){_BE} windy", "wind", True),
     (r"(?:when's|when is|what time is|when does|what time does) (?:the )?(?:sun rise|sun come up|sunrise)", "sunrise", True),
-    (r"(?:when's|when is|what time is|when does|what time does) (?:the )?(?:sun set|sun go down|sunset)", "sunset", True))]
+    (r"(?:(?:tell me |do you know )?(?:when|what time) (?:the )?sunset is|(?:when's|when is|what time is|when does|what time does) (?:the )?(?:sun set|sun go down|sunset)(?: happen)?)", "sunset", True))]
 ABOUT = re.compile(r"weather|forecast|\brain|pouring|drizzl|shower|umbrella|snow|coat|jacket|sweater|hoodie|jumper|temp|windy|\bsun|\bit\b.*\b(?:like|warm|hot|cold|freezing|chilly|nice|cloudy|foggy|dry)\b|\bhow (?:warm|hot|cold|chilly)")
 IN = re.compile(r"(?P<said>.+?) (?:(?:over|down|up|out) )?(?:in|for|at|near|around) (?P<town>.+)")
 HERE = {"here", "town", "my town", "our town", "my city", "my area", "the city", "this area", "my place"}
@@ -329,6 +329,7 @@ class Weather:
 
     # ---- without a model
     def quick(self, text, window):
+        text = words.calm(text)
         text = re.sub(rf"\b(today|tomorrow|tonight|weekend|week|{'|'.join(WEEK)})'s\b", r"\1", text)
         if (m := SET.fullmatch(text)) and self.place(m[1] or m[2]):
             return Quick(do="weather", town=m[1] or m[2], aloud=True)
