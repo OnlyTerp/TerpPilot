@@ -29,6 +29,7 @@ WORD = 14               # frames of voice that may be one quick word such as "He
 SOFT = 40               # frames that are kept from before anybody was noticed. Of a "Hey" out of the quiet the voice detector is not sure at first
 GAP = 8                 # so much of a pause, a quarter of a second, is left in what the model looks at: a longer one makes it lose the words around it
 FURTHER = 16            # frames more, and that up to three times, before it is decided about what may be the name of an app
+BLIP = 3                # frames of something like a voice that are no word yet: a shot in a game, a drum
 DONE = 22               # and after which he has said what he wanted
 EARLY = 6               # and after which it is read already, so that the words are there when he is done
 LATE = .35              # seconds after he lets go of the key in which a word from before that may still come in, as in dictate.py
@@ -430,6 +431,8 @@ class Wake:
         self.softly, self.unread, self.room = 0, 0, 0.0      # frames since his last loud one; those that came after his words were read; how loud it was before he began
         self.guess, self.ahead, self.voiced = None, False, False      # what he has said up to this pause; was it read ahead in this one; was the last frame a voice, however soft
         self.extra_name = self.opened = self.lead = 0
+        self.behind = self.faint = self.calm = 0        # frames far below his loudest word, and how many of them were quiet in a row; and those that may be a voice, but not a loud one, since his words were read
+        self.wrote = [], 0, 0                   # what was read in his last pause, how much of a voice there was by then, and where that pause began
         self.sounded = []                       # the sound of what he has said last, without the quiet behind it
         self.still, self.parts, self.onset, self.address = [], [], None, ""       # which frames of what is kept are quiet; what is read already of a very long request, and when that began; the app it is for
         self.talks, self.top, self.lately = None, 0.0, collections.deque(maxlen=4)       # the loudest moment of this breath, as in ears.py
@@ -759,11 +762,15 @@ class Wake:
         """After the phrase: what he wants, in the same breath or the next one, until the call is up and he is quiet."""
         self.kept.append(frame)
         on, level = self.talking(frame)
+        self.calm = 0 if self.voiced or level > .25 * self.top else self.calm + 1
+        self.behind = self.behind + 1 if self.calm < EARLY and sum(list(self.lately)[-3:]) < 3 * .45 * self.top else 0
+        on = on and self.behind < ears.BEHIND       # a game or a song that goes on far behind him does not keep his request open, as in ears.py. But behind a pause he may go on more softly
         self.still.append(not (on or self.voiced))
         self.softly, self.unread = 0 if on else self.softly + 1, self.unread + 1
-        soft = self.loud and self.voiced and self.softly <= ears.SOFT and level > max(.0007, .03 * self.top, 1.2 * self.room)       # his last words, said far more softly, as in ears.py. Longer than that it is somebody else
+        soft = self.loud and self.voiced and max(self.softly, self.behind) <= ears.SOFT and level > max(.0007, .03 * self.top, 1.2 * self.room)       # his last words, said far more softly, as in ears.py. Longer than that it is somebody else
         self.loud, self.quiet = self.loud + on, 0 if on or soft else self.quiet + 1
-        if on or self.voiced:                   # he goes on, or says a last word softly: then all of it is read once more
+        self.faint = 0 if on else self.faint + self.voiced
+        if on or self.faint > BLIP:             # he goes on, or says a last word softly: then all of it is read once more
             self.guess = None
         if on:
             self.former, self.stale = "", False
@@ -772,9 +779,13 @@ class Wake:
         self.ahead = self.ahead and not (on or soft)      # once for each pause, or a television would have it read all the time
         if (not self.ahead and self.quiet >= EARLY or self.softly == EARLY > self.quiet) and (self.first or self.loud > 3):      # what comes in meanwhile waits in the queue
             self.ahead = True
-            self.guess = self.heard()
+            self.guess, self.faint = self.heard(), 0
             if self.softly == EARLY:
                 self.former = self.guess
+            if self.first and not self.parts and self.quiet == EARLY:
+                same = words.clean(self.guess) == self.wrote[0] != [] and self.loud - self.wrote[1] <= BLIP
+                self.wrote = words.clean(self.guess), self.loud, self.wrote[2] if same else len(self.kept) - self.quiet
+                self.quiet = len(self.kept) - self.wrote[2]         # not a word more: that was a shot or a beat, and he has been quiet all the time
         halt = False
         if self.softly == DONE > self.quiet and not self.parts and (self.first or self.loud > 3):     # somebody still says something softly. A stop, a yes and a no do not wait for that
             self.former = self.surest(self.heard()) if self.stale else self.former
@@ -783,7 +794,7 @@ class Wake:
                 self.guess = self.former
         if self.first and not halt and not self.parts and len(self.kept) < LONG and self.quiet >= DONE + self.more():
             if self.guess is None:
-                self.guess = self.heard()
+                self.guess, self.faint = self.heard(), 0
             if self.half(self.surest(self.guess)):      # what would go out, and that can be the earlier reading
                 return
         if self.first and self.address and (len(self.kept) >= LONG or self.ahead and self.quiet == EARLY and len(self.kept) > .7 * LONG):       # a long one is read in pieces and goes on its way as one

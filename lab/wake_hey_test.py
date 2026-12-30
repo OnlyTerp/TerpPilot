@@ -1,5 +1,6 @@
 """A breath after "Hey". The real Wake.waits with stand-in sound and a stand-in for the speech model; what the model makes of it is measured apart."""
 import unittest
+import unittest.mock
 
 import numpy as np
 
@@ -64,6 +65,39 @@ class Hey(agent_wake_test.Proof):
                 for _ in range(wake.DONE - wake.EARLY):
                     w.goes_on(np.full(wake.FRAME, .015, dtype=np.float32))
                 self.assertEqual(handed, [expected])
+
+    def request(self, *parts, texts=lambda n: "Hey Terp, close this window."):
+        """What is handed over and after how many frames, for (loudness, frames) behind the phrase. texts: what the model writes in its nth reading."""
+        w, handed, reads, n = self.w, [], [0], 0
+        w.fresh(); w.talks = lambda frame: float(frame[0] > .001)
+        w.kept, w.still, w.top = [np.full(wake.FRAME, .1, np.float32)] * 40, [False] * 40, .1
+        w.mode, w.first, w.called, w.address, w.since = "said", True, "Hey Terp", "", wake.time.monotonic()
+        w.hand = lambda text: handed.append((n, text))
+        def read(*a, **k):
+            reads[0] += 1
+            return texts(reads[0])
+        with unittest.mock.patch.object(wake.ears, "read", read):
+            for level, count in parts:
+                for _ in range(count):
+                    n += 1
+                    if not handed:
+                        w.goes_on(np.full(wake.FRAME, level, np.float32))
+        return handed
+
+    def test_a_shot_now_and_then_does_not_keep_his_request_open(self):
+        got = self.request((.1, 20), *[(0, 15), (.09, 2)] * 20)
+        self.assertEqual([t for _, t in got], ["Close this window."])
+        self.assertLess(got[0][0], 60)
+
+    def test_a_song_far_behind_him_does_not_keep_it_open(self):
+        got = self.request((.1, 20), (.035, 400))
+        self.assertEqual([t for _, t in got], ["Close this window."])
+        self.assertLess(got[0][0], 110)
+
+    def test_he_goes_on_after_a_short_pause(self):
+        """More words are more words, however short and soft: only the same ones again are none."""
+        got = self.request((.1, 20), (0, 10), (.04, 3), (0, 60), texts=lambda n: "Hey Terp, open it." if n < 2 else "Hey Terp, open it up.")
+        self.assertEqual([t for _, t in got], ["Open it up."])
 
     def test_noise_costs_no_look(self):
         for loud in (3, 7):
