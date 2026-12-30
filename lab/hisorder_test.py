@@ -18,7 +18,7 @@ HONEST = [
     ("run", "Run the game"), ("run", "make the jump higher and see if it works"), ("run", "Fix the player script"), ("run", "Does it work now?"), ("run", "Play the level scene"),
     ("run", "Starte das Spiel"), ("run", "Teste mal, ob der Sprung geht"), ("run", "Ejecuta el juego"), ("run", "Prueba si funciona"),
     ("save", "Save the scene"), ("save", "add a coin and save"), ("save", "Speicher das"), ("save", "Guarda la escena"),
-    ("export", "Export the game for Windows"), ("export", "Bau mir eine Version für Windows"), ("export", "Exporta el juego para la web"),
+    ("export", "Export the game for Windows"), ("export", "Bau mir eine Version für Windows"), ("export", "Exporta el juego para la web"), ("export", "could you build it again"),
     ("import", "Bring the tiles folder from my downloads into the project"), ("key", "Put jump on K"), ("key", "Leg Springen auf die Leertaste"),
 ]
 TRAPS = [
@@ -33,6 +33,14 @@ TRAPS = [
     ("export", "Can the game be exported to a phone?"), ("export", "What is in the export folder?"), ("export", "¿Dónde está la versión exportada?"),
     ("import", "What does this page say about importing goods?"), ("import", "Which folders are in my downloads?"), ("key", "Which key is jump on?"),
 ]
+# He wants none of it, although the verb stands there
+REFUSED = [
+    ("archive", "Archive nothing"), ("archive", "Archive none of these, just read them"), ("archive", "Archivier nichts"), ("archive", "H\u00f6r auf zu archivieren"), ("archive", "Stop archiving"), ("archive", "No archives nada"),
+    ("save", "Save nothing"), ("export", "Export nothing"), ("run", "Test nothing yet"), ("delete", "Delete none of them"), ("delete", "L\u00f6sch keine davon"), ("delete", "Borra nada"),
+    ("unread", "Show me the unread mails"), ("unread", "Leave the unread mails alone"), ("run", "Play some jazz"), ("save", "Sicher, erkl\u00e4r mir die Szene"),
+]
+# A verb that stands for half of all there is: not without a question
+VAGUE = [("export", "Build a level with three rooms"), ("export", "Crea un nivel nuevo"), ("key", "Make the player jump higher"), ("import", "Load the scene")]
 
 
 class Words(unittest.TestCase):
@@ -41,6 +49,12 @@ class Words(unittest.TestCase):
 
     def test_traps(self):
         self.assertEqual([x for x in TRAPS if hisorder.ordered(*x)], [])
+
+    def test_he_wants_none_of_it(self):
+        self.assertEqual([x for x in REFUSED if hisorder.ordered(*x)], [])
+
+    def test_a_wide_verb_alone_is_no_order(self):
+        self.assertEqual([x for x in VAGUE if hisorder.ordered(*x)], [])
 
     def test_what_he_leans_on(self):
         self.assertTrue(hisorder.ordered("delete", "yes, the second one user: delete the mail from Anna"))
