@@ -4635,6 +4635,8 @@ class TerpPilot:
             try:
                 approvals = self.approval_count
                 done = self._work(*given, **more)
+                if done and done["status"] == "error" and self.quick_no and not done["steps"]:         # there is no brain just now: then what the quick try said is the answer
+                    done = dict({k: v for k, v in done.items() if k not in ("why", "broke", "untouched")}, status="fail", say=plain.failed(self.quick_no))
                 if len(given) > 3 and given[2] is LOCAL_TURNS and given[3] and not more.get("led") and secondlook.wanted(self, done, approvals):
                     done = self._again(done, given, more)
                 if done:

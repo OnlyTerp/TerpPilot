@@ -21,6 +21,7 @@ CANT = re.compile(r"(?i)\b(?:i|we)(?:['\u2019]m| am| was| do| did| could| can)?(
                   r"\bcut off\b|\bnot (?:visible|shown|readable) (?:here|in|on)\b|\b(?:tell|show|give|paste|select|say)\b[^.?!]*\b(?:which|again|it here|to me|the (?:text|word))\b|"
                   r"\bich (?:kann|sehe|finde|weiß)\b[^.]*\b(?:nicht|kein\w*)\b|\bno (?:puedo|veo|encuentro|sé)\b|\bje ne (?:peux|vois|trouve|sais)\b|\bnon (?:posso|vedo|trovo|so)\b|\bnão (?:posso|consigo|vejo|encontro|sei)\b")
 OUT = {"agent", "mail", "chat", "event", "tool", "call", "work", "loop", "obs", "onair", "timer", "feedback", "remember", "forget", "undo", "each", "hands"}       # what these did is done
+EDITORS = {"engine", "cells", "doc", "gdoc", "gsheet", "field", "fill"}
 ENDS = {"ask", "fail", "unproven", "unverified"}
 OVER = re.compile(r"I waited \d|I have looked at this \d|.* closed, so I cannot go on")          # it has looked long enough
 SET_UP = ("turn", "on_return", "addressed", "saved_reminders", "led", "expired_reply", "broke", "needs", "lost_target")
@@ -40,10 +41,10 @@ def lasting(pilot):
 
 
 def untouched(error, step):
-    """Did an add-on fail at a quick order that changed nothing? Those that write down what they change have then written nothing down; the caller looks at that. What goes out, and a no of his, stay as they are."""
+    """Did a quick order in an editor fail that changed nothing? These parts write down what they change, and the caller looks whether they did. Other parts know better than a brain why something cannot be."""
     while error and not isinstance(error, pc.Trouble):
         error = error.__cause__ or error.__context__
-    return bool(error) and not isinstance(error, pc.Declined) and step["do"] not in OUT | {"playit"} and undo.CONTRACT.get(step["do"]) in ("notes", "reads")
+    return bool(error) and not isinstance(error, pc.Declined) and step["do"] in EDITORS
 
 
 def wanted(pilot, done, approvals):
