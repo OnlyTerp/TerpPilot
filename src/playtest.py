@@ -60,13 +60,17 @@ def cursor(env):
     env["NO_OPEN_BROWSER"] = "1"
 
 
+def gemini(env):
+    env["GEMINI_CLI_TRUST_WORKSPACE"] = "true"          # he said yes to this folder on the card. Without it Gemini quietly goes back to asking, and nobody is there to answer
+
+
 # name: how it is called, its program, what stands behind it, what goes into its surroundings. x: the job: ask (the file with the request), pic, own (the folder of the job), root, near (files that matter).
 # ask goes in through standard input where the program takes it. Each has only what its own help calls the way to change files and run no commands.
 HEADLESS = dict(
     claude=("Claude Code", "claude", lambda x: ["-p", "--output-format", "text", "--permission-mode", "acceptEdits", "--tools", FILES_ONLY, "--strict-mcp-config", "--add-dir", str(x.own)], None),
     codex=("Codex", "codex", lambda x: ["exec", "--sandbox", "workspace-write", "--skip-git-repo-check", "--color", "never", "-C", x.root, "-o", str(x.own / "last.txt"), *(["-i", str(x.pic)] if x.pic else []), "-"], None),
     cursor=("Cursor", "cursor-agent", lambda x: ["-p", "--output-format", "text", "--force", "--sandbox", "enabled", "--trust", "--workspace", x.root, "--add-dir", str(x.own), f"Read {x.ask} and do what it asks for in this workspace."], cursor),
-    gemini=("Gemini", "gemini", lambda x: ["--approval-mode", "auto_edit", "--include-directories", str(x.own), "-p", "Do what is asked for above."], None),
+    gemini=("Gemini", "gemini", lambda x: ["--approval-mode", "auto_edit", "--include-directories", str(x.own), "-p", "Do what is asked for above."], gemini),
     opencode=("OpenCode", "opencode", lambda x: ["run", "--dir", x.root, "-f", str(x.ask), *(["-f", str(x.pic)] if x.pic else []), "--", "Do what the attached request asks for."], opencode),
     omp=("OMP", "omp", lambda x: ["-p", "--no-session", f"--tools=read,edit,write,grep,glob", f"@{x.ask}", *([f"@{x.pic}"] if x.pic else [])], None),
     aider=("Aider", "aider", lambda x: ["--message-file", str(x.ask), "--yes-always", "--no-auto-commits", "--no-dirty-commits", "--no-suggest-shell-commands", "--no-check-update", "--no-gitignore", "--no-pretty", "--no-stream",
@@ -92,7 +96,7 @@ FIX_THE = re.compile(rf"{LEAD}{FIXES} (?:the|this|that|my) .+")
 HAND = re.compile(rf"\b(?:tell|ask|have|get|let|make|show) {WHO}\b|\b(?:send|give|hand|pass|show|forward)(?: \w+){{0,4}} (?:over )?to {WHO}\b")
 MORE = re.compile(rf"{LEAD}(?:also )?(?:tell|ask|have|let) (?:it|him|her|them) (?:to )?(?!me\b|what\b)\w+.*")
 STILL = re.compile(rf"{LEAD}(?:(?:it|that|the \w+(?: \w+)?)(?: is| s|'s)? )?(?:still |keeps? )(?:\w+ ){{0,3}}?(?:crash\w*|broken|bugged|the same|there|happen\w*|wrong|doing (?:it|that)|do(?:es)?n'?t \w+|not \w+|isn'?t \w+|there|fail\w*|floaty|error\w*|slow|laggy|stuck)\b.*|"
-                   rf"{LEAD}same (?:bug|problem|error|thing|issue|crash)\b.*|{LEAD}(?:that|it|this) (?:did ?n'?t|did not) (?:do (?:anything|it|shit|a thing)|work|help|fix (?:it|anything|that)|change (?:anything|a thing))\b.*|{LEAD}(?:it s|it's|that s|that's|its|thats)? ?(?:still )?not (?:fixed|working)\b.*|{LEAD}no change\b.*|{LEAD}try again(?: please)?")
+                   rf"{LEAD}same (?:bug|problem|error|thing|issue|crash)\b.*|{LEAD}(?:that|it|this) (?:did ?n'?t|did not) (?:do (?:anything|it|shit|a thing)|work|help|fix (?:it|anything|that)|change (?:anything|a thing))\b.*|{LEAD}(?:it s|it's|that s|that's|its|thats)? ?(?:still )?not (?:fixed|working)\b.*|{LEAD}no change\b.*|{LEAD}try (?:it |that )?again(?: with {WHO})?(?: please)?")
 # What people say of a thing that is wrong. Only while their own program is in front of them, or just ended
 WRONG = re.compile(r"\b(?:crash(?:es|ed|ing)?|bug(?:gy|ged)?|broken?|breaks|glitch\w*|lag(?:gy|s|ging)?|stutter\w*|freez\w*|frozen|hangs|stuck|floaty|sluggish|jitter\w*|janky|clunky|flicker\w*|(?:white|blank|black|empty) (?:screen|page)|errors?|went wrong|(?:is|are|looks?|feels?|goes?|s|re)\b(?: \w+){0,3} (?:wrong|off|weird|broken|flipped|backwards?|upside down|invisible|missing|misaligned|ugly|cut off|gone)|"
                    r"(?:is|are|s|re|feels?|moves?|goes|runs?|falls?)(?: \w+){0,2} too \w+|(?:does|do|did|is|are|wo|ca|can)n ?'?t\b|(?:does|do|did|is|are|can|will) not\b|cannot|won'?t|never|nothing happens|does nothing|do nothing|falls? (?:through|off|out)|clips? through|goes through|overlap\w*|doubles?|twice|throws|throwing|fails?|keeps \w+ing)\b")
@@ -642,6 +646,7 @@ class Playtest:
         self.host, self.home = host, Path(host.data) / "playtest"
         self.lock, self.off = threading.RLock(), threading.Event()
         self.at, self.last, self.jobs, self.job, self.waits, self.now = None, 0, [], None, None, None        # at: the project of a moment ago; now: the program that runs from here
+        self.out = set()                        # agents that turned out not to be signed in, or to have nothing left. They are only taken when he names them
         self.seen, self.asked, self.show, self.ports = {}, set(), os.startfile, {}          # ports: which project answered at which port, for when its server has died
         self.notes = self.load()
 
@@ -956,7 +961,7 @@ class Playtest:
             job.conv = rows[0]
             job.who = self.host.agents.name(rows[0])
             return
-        order = [want] if want else list(HEADLESS)
+        order = [want] if want else [k for k in HEADLESS if k not in self.out]
         job.who = next((k for k in order if k in HEADLESS and accounts.find(HEADLESS[k][1])), "")
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
@@ -1009,6 +1014,8 @@ class Playtest:
 
     def prepare(self, job, step, window, facts, files):
         place, last = job.place, self.jobs[-1] if self.jobs and self.jobs[-1].root == job.root else None
+        if last and last.state in ("failed", "stopped") and not last.answer and re.fullmatch(rf"{LEAD}try (?:it |that )?again(?: with {WHO})?(?: please)?", plain(job.words)):
+            job.words = last.words                          # nobody has worked on it yet
         lines, said, near = self.evidence(place, window)
         job.facts = [clean(x) for x in facts if str(x).strip()]
         if lines:
@@ -1055,7 +1062,7 @@ class Playtest:
         out = [f"It gets your words{', ' + ' and '.join(has) if has else ''}", (f"After that I {'load the page' if job.place.kind == 'web' and job.way and job.way.web else 'run ' + clean(job.way.shown)} again" if job.way else "After that I tell you, because I do not know how it is started"), f'"{clean(job.words)}"']
         out += [x for f in job.facts for x in f.split("\n") if x.strip()]
         out += [f"Files it should look at: {', '.join(job.near)}"] * bool(job.near)
-        out.append(f"It can change files in {job.root}. I keep a copy, so that you can go back")
+        out.append(f"It can change files in {job.root}, and uses the settings that the project has for it. I keep a copy, so that you can go back")
         return out
 
     def begin(self, job):
@@ -1200,10 +1207,14 @@ class Playtest:
             out = last
         if it.p.returncode or not out:
             both = f"{out}\n{err}"
+            if OUT_OF.search(both) or USED_UP.search(both):
+                self.out.add(job.who)
+                other = next((HEADLESS[k][0] for k in HEADLESS if k not in self.out and accounts.find(HEADLESS[k][1])), "")
+                other = f". Or say try again with {other}" if other else ""
             if OUT_OF.search(both):
-                raise Trouble(f"{name} is not signed in on this PC. Open a terminal, run {HOW_IN[job.who]} once and sign in there")
+                raise Trouble(f"{name} is not signed in on this PC. Open a terminal, run {HOW_IN[job.who]} once and sign in there{other}")
             if USED_UP.search(both):
-                raise Trouble(f"{name} says its limit is used up. Say use another agent for this project")
+                raise Trouble(f"{name} says its limit is used up{other}")
             row = next((x for x in reversed([*err.splitlines(), *out.splitlines()]) if x.strip()), "")
             raise Trouble(f"{name} broke off" + (": " + clean(bare(row)).strip()[:160] if row else ""))
         job.answer = out

@@ -132,7 +132,11 @@ def goes_wrong():
     p.close()
     h, p, root = fix_game("out", "print('Not logged in. Please run codex login', file=sys.stderr); sys.exit(1)")
     p.serve(dict(do="loop", act="fix"), None); over(p)
-    check("signed out: what he has to do", "not signed in" in h.said_ and "codex login" in h.said_, h.said)
+    check("signed out: what he has to do, and who else could", "not signed in" in h.said_ and "codex login" in h.said_, h.said)
+    playtest.accounts = Fake(find=lambda n: str(AGENT) + ".cmd" if n in ("codex", "aider") else None); h.order = "try again"
+    playtest.HEADLESS["aider"], was = ("Aider", "aider", lambda x: ["-o", str(x.own / "last.txt")], None), playtest.HEADLESS["aider"]
+    p.serve(dict(do="loop", act="fix"), None); over(p); playtest.HEADLESS["aider"] = was
+    check("try again: the same words, for another one that is there", p.job.who == "aider" and p.job.words == "it crashes when I jump, fix it", (p.job.who, p.job.words))
     p.close()
     h, p, root = fix_game("slow", "pathlib.Path('main.py').write_text('half'); time.sleep(60)")
     p.serve(dict(do="loop", act="fix"), None); until(lambda: p.job.run and (Path(root) / "main.py").read_text() == "half")
