@@ -144,7 +144,7 @@ def dates(text, loose=False):
             continue
         out[MONTHS[word[:3]] if m[1] else DAYS.index(word[:3]) + 100] = m[0]
     for m in ELSEWHERE.finditer(str(text)):
-        out[ABROAD[(m[1] or m[2]).casefold()]] = m[0]
+        out.setdefault(ABROAD[(m[1] or m[2]).casefold()], m[0])
     return out
 
 
