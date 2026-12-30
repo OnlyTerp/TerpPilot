@@ -398,7 +398,7 @@ class Keys:
             elif re.sub(r"\W", "", new) == re.sub(r"\W", "", name) and len(new) < len(name):        # the star that stands there until it is saved
                 self.outcome = "Saved."
             else:
-                self.unproven = "I told it to save, but I cannot see whether it did."
+                self.unproven = "I told it to save, but I cannot see whether it did." if back else "Told it to save."
                 return self.unproven
             self.unproven = ""
             return None

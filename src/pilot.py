@@ -4330,7 +4330,7 @@ class TerpPilot:
                 step["act"] = " ".join(step["act"].casefold().split())
         self.draft = None                       # "delete it" is about this now, and no longer about what was typed before
         call, start = (lambda step, window: door.step(self.host, extra, step, window, lambda: self.halted)) if extra else self.take_back if step["do"] == "undo" else self.services.get(step["do"]), time.perf_counter()
-        known = undo.before(self, step, window)
+        known, ran = undo.before(self, step, window), len(self.steps)
         doing = bars.kinds(step, window)
         if call is None:
             raise Stop(f"{step['do']} is not available here")
@@ -4439,11 +4439,10 @@ class TerpPilot:
         elif isinstance(extra, extras.Extra) and not self.past.busy:
             undo.way_back(self, extra, step, window)        # what it did before that no, if it names it: committed, and not pushed
         self.emit("step", step=step, ok=went or step["do"] == "undo", ms=ms, name=None, **({} if result.done else dict(code=result.status)))
-        if result.status == "nothing":
-            self.idle = result
-        elif went or self.past.count != known[0] or step["do"] == "undo":
-            self.steps.append(dict(step, ms=ms))
-            self.served += result.done and not (step["do"] == "page" and step.get("find"))        # that was only a look, or nobody saw whether it worked, and proves nothing
+        self.steps.append(dict(step, ms=ms))
+        self.served += (result.done or step["do"] == "undo") and not (step["do"] == "page" and step.get("find"))        # that was only a look, or nobody saw whether it worked, and proves nothing
+        if result.status == "nothing" and self.in_steps == 1:
+            self.idle = (self.idle[0] if self.idle else 0) + len(self.steps) - ran, result
         self.even = self.past.count
         return result
 
@@ -5126,9 +5125,9 @@ class TerpPilot:
             for at, piece in enumerate(pieces):         # "open Hacker News and tell me the top story": the first half needs no thought
                 if at < len(pieces) - 1 and reflex.rolls(reflex.plain(piece)):
                     break                       # "keep scrolling and tell me when you see a cat" is not two things
-                self.idle = None
+                was = self.idle
                 done = self.reflex(piece, start, desktop)
-                if done and at < len(pieces) - 1 and (self.idle is not None or done["status"] == "unproven" and self.doubt):
+                if done and at < len(pieces) - 1 and (self.idle is not was or done["status"] == "unproven" and self.doubt):
                     already.append(piece)       # it was so already, or nobody could see it: the next thing he wants does not wait for that
                     self.sound = len(self.steps), self.served, at + 1
                     continue
@@ -6716,8 +6715,11 @@ class TerpPilot:
                         if why := self.ledger.before(step, None, agrees):
                             raise Hint(why)
                         try:
+                            stood = self.past.count
                             result = self.serve(step, self.window)
                             if result.status == "declined":     # what the brain wrote behind it took a yes for granted
+                                if self.past.count == stood:    # else the first half of it is done: committed, and not pushed
+                                    self.steps.pop()
                                 self.drop()
                                 return finish(*result.end())
                             if result.status != "done":

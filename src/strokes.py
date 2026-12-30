@@ -44,6 +44,7 @@ import undo
 import words
 from borrow import Clip, QUIET
 from brain import Refused
+from outcome import Outcome
 from pilot import BoardChanged, DragCorrected, Halt, HIS, RIGHT, RISKY_KEYS, RISKY_LINK, Stop, called, in_view, risky, runs, secret, whole
 from native import k, kind, popups, stretch, u, untouched, w
 from pc import Declined, Trouble
@@ -117,20 +118,6 @@ def rolling(hwnd):
         return True
     u.EnumWindows(native.PROC(look), 0)
     return bool(found)
-
-
-def beside(hwnd):
-    """The windows of this program that show, such as the menu of a right click."""
-    found, pid = set(), w.DWORD()
-    u.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
-
-    def look(h, _):
-        its = w.DWORD()
-        if u.IsWindowVisible(w.HWND(h)) and u.GetWindowThreadProcessId(w.HWND(h), c.byref(its)) and its.value == pid.value:
-            found.add(h)
-        return True
-    u.EnumWindows(native.PROC(look), 0)
-    return found
 
 
 UPS = 0x101, 0x105, 0x202, 0x205, 0x208         # a key or a button is let go
@@ -2531,15 +2518,10 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
             window.steady()
             return None
         if act == "right":
-            shown = lambda: (beside(window.at["window_id"]), [(r["role"], r["label"]) for r in window.steady().body])
-            was, end = shown(), time.perf_counter() + 1
             pen.press(x, y, "right")
             time.sleep(.12)
-            while (same := shown() == was) and time.perf_counter() < end:
-                time.sleep(.05)
-            if same:
-                self.unproven = f"I right-clicked {name}, but I see no menu."
-            return None
+            window.steady()
+            return Outcome("done", "", "the right click went in")         # its menu is what the brain, or digits.py, looks for next
         tabs = lambda: [t["id"] for t in pages.tabs(window.at["window_id"])] if hasattr(window, "tap") else []
         page, open_, same = hasattr(window, "tap"), tabs(), self.unchanged(window, act == "double", row if act != "double" else None)
         if act == "middle" and row and row["role"] == "TabItem" and not row.get("web") and len(open_) < 2:

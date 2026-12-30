@@ -122,8 +122,8 @@ def ends(me, kind, same, shown=False):
         return None
     if (d := me.doubt) and d.result is not None:
         return None if d.passed(me.steps) else (d.status, " ".join([d.why, *d.since]))
-    if me.idle is not None and not me.steps:
-        return me.idle.end()                    # there was nothing to do, and that is what he hears instead of "Done"
+    if me.idle and me.idle[0] == len(me.steps):
+        return me.idle[1].end()                    # there was nothing to do, and that is what he hears instead of "Done"
 
 
 def received(me, step, result, pending):
@@ -277,7 +277,7 @@ class Doubt:
 
     def passed(self, steps):
         """It failed, and something else has done it since. A run that ended red stays red."""
-        return self.status == "fail" and not (self.result is not None and self.result.run) and any(changes(s) for s in steps[self.at:])
+        return self.status == "fail" and not (self.result is not None and self.result.run) and any(changes(s) for s in steps[self.at + (self.result is not None):])
 
     def before(self, step, window, what, steps, wish):
         """What has to be left because of it: raises, with the words he hears."""
