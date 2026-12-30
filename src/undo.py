@@ -33,7 +33,7 @@ SOME = re.compile(rf"{FRONT}(?:undo|take back|revert|reverse) (?:(?:the|your|my)
 ALL = re.compile(rf"{FRONT}(?:undo everything(?: (?:that )?(?:you|you've|you have) (?:just )?(?:did|done|changed|made))?|(?:undo|revert) all (?:your|the) (?:changes|steps)(?: you made)?|"
                  rf"(?:(?:put|change|set|get|bring) (?:it|that|them|things|everything|it all) (?:all )?back(?: to)?|go back(?: to)?){WAS}? before you (?:started|began|did (?:anything|that|it|all that)|touched (?:it|anything)|changed (?:it|anything|things))(?: (?:it|this|that|all this))?){END}")
 ONE = {kind: re.compile(rf"{FRONT}(?:(?:undo|revert|take back) (?:the |that |your )?(?:last )?(?:{words})(?: change)?|(?:put|change|set|turn|take) (?:the |that )?(?:{words}) back{WAS}?){END}") for kind, words in {
-    "text": "text|words|typing|what you (?:wrote|typed)", "files": "files?|folders?|rename|renaming|names?", "files window": "move|moving", "window": "window|snap", "sound": "volume|sound", "setting": "settings?|brightness|theme|dark mode|light mode"}.items()}
+    "text": "text|words|typing|what you (?:wrote|typed)", "files": "files?|folders?|(?:file )?(?:rename|renaming)|(?:file ?)?names?", "files window": "move|moving", "window": "window|snap", "sound": "volume|sound", "setting": "settings?|brightness|theme|dark mode|light mode"}.items()}
 # What was taken back is no step of his. There is nothing older that he means by this, so the brain does the thing again, if it can
 AGAIN = re.compile(rf"{FRONT}(?:(?:undo|revert|reverse|take back) (?:the|that|your|this|my)(?: last)? undo(?:ing)?|(?:put|bring) back what (?:you|i)(?: just)? (?:undid|took back|reverted)){END}")
 # Whose: "undo what Codex did". The name has to be one that is on the list

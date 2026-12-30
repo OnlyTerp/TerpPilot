@@ -33,10 +33,10 @@ VAGUE = {"home", "end", "insert", "plus", "minus", "dash"}         # "hit home" 
 ARROWS = {"up", "down", "left", "right"}
 
 EDITS = {act: (keys, re.compile(rule)) for act, keys, rule in (
-    ("copy", "ctrl+c", r"copy(?: (?:that|this|it|(?:the|my) (?:selection|(?:selected|marked) text)|what(?:'s| is) (?:selected|marked)|what i(?:'ve| have)? (?:selected|marked)))?"),         # with nothing marked, the planner finds out what "that" is
+    ("copy", "ctrl+c", r"copy(?: (?:that|this|it|(?:the|my) (?:selection|(?:selected|marked|highlighted) text)|what(?:'s| is) (?:selected|marked|highlighted)|what i(?:'ve| have)? (?:selected|marked|highlighted)))?"),         # with nothing marked, the planner finds out what "that" is
     ("cut", "ctrl+x", r"cut (?:that|this|(?:the|my) (?:selection|(?:selected|marked) text)|what(?:'s| is) (?:selected|marked))"),
     ("paste", "ctrl+v", r"paste(?: (?:that|this|it))?(?: in)?(?: here)?"),
-    ("all", "ctrl+a", r"select (?:all(?: of (?:it|this|that))?|everything)|(?:select|mark|highlight) (?:all (?:of )?the text|the whole text)"),
+    ("all", "ctrl+a", r"select (?:all of (?:it|this|that)|it all|everything in (?:the|this) box)|(?:select|highlight) everything|(?:select|mark|highlight) (?:all(?: (?:(?:of )?the )?text)?|the (?:whole|entire) text)"),
     ("undo", "ctrl+z", r"undo(?: (?:my (?:last )?typing|my last (?:edit|change)|in (?:the|this) (?:app|program)))?"),
     ("redo", "ctrl+y", r"redo(?: (?:my (?:last )?typing|my last (?:edit|change)|in (?:the|this) (?:app|program)))?"),
     ("save", "ctrl+s", r"save(?: (?:(?:the|this|my) (?:file|document)|my work))?"))}
@@ -61,7 +61,7 @@ def key_of(said):
 
 def read(text):
     """What to press in these words, or nothing: dict(keys, times, verb, name). keys as the hands write them, name as he said it."""
-    t = " ".join(words.numbers(text))
+    t = " ".join(words.numbers(text)).removesuffix(" on the keyboard")
     if not (m := SAID.fullmatch(t)):
         return None
     what, times = m["what"].split(), int(m["n"]) if (m["n"] or "").isdigit() else COUNTS.get(m["n"] or m["w"], 0)
