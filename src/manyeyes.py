@@ -146,6 +146,7 @@ class Reading:
             self.p.window = desktop.at(choices[self.current])
         self.limit = min(LIMIT, max(600, 24000 // len(choices)))
         self.texts, self.boxes, self.tabs, self.switches = {}, {}, {}, {}
+        self.forms = None
         self.stop = threading.Event()
         self.look = None
         if hasattr(self.p.host, 'push'):
@@ -332,7 +333,8 @@ class Reading:
                 self.p.sheet = self.p.window = None
             first = self.chunk(self.current) if self.current in self.texts else 'The current window changed.'
             self.boxes = {n: self.boxes[n] for n in sorted(places, key=places.get)}
+            import manyforms
             import manyhands
-            return first, '\n'.join(other) + (manyhands.offer(self, counts) or manysearch.hint(self.boxes))
+            return first, '\n'.join(other) + (manyforms.offer(self, counts) or manyhands.offer(self, counts) or manysearch.hint(self.boxes))
         finally:
             self.close()

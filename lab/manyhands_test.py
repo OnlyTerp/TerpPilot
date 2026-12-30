@@ -1,4 +1,5 @@
 """One reply, independent visible switches. Pure; no desktop, network or user input."""
+import json
 import threading
 from types import SimpleNamespace
 import unittest
@@ -257,6 +258,201 @@ class Hands(unittest.TestCase):
         self.assertEqual(result['status'], 'stopped')
         self.assertFalse(any(w.did for w in self.w.values()))
         self.assertFalse(self.p.past.done)
+
+
+class Form(Switches):
+    def __init__(self, n, title):
+        super().__init__(n, title, 'Maps', False)
+        for i, label in enumerate(('City', 'Topic', 'Send'), 3):
+            self.rows[i] = dict(self.rows[2], id=i, role='Edit' if i < 5 else 'Button', label=label,
+                                selected=None, at=(0, i * 40, 200, i * 40 + 32))
+        self.written = threading.Event()
+
+    def soft_field(self, row, value, check, dispatch):
+        check()
+        dispatch()
+        self.did.append(value)
+        self.rows[row['id']] = dict(row, value=value)
+        self.written.set()
+
+
+class Forms(unittest.TestCase):
+    def setUp(self):
+        eyes.FirstLook.setUp(self)
+        self.forms = [Form(n, self.w[n].title) for n in (1, 2, 3)]
+        self.goal = '; '.join(f'Fill {w.title}: City = {city}, Topic = Rail, check Maps, check Labels'
+                              for w, city in zip(self.forms, ('Oslo', 'Lyon', 'Bern')))
+        self.lines, self.cards = [], []
+        for n, w in enumerate(self.forms, 1):
+            self.w[n] = w
+            self.lines.append(json.dumps(dict(do='form', window=n, ids=[3, 4, 1, 2])) + '\n')
+        self.a, self.b, self.c = self.forms
+
+    def job(self, after_first=None, answer=lambda _: False, review='{"do":"review","held":[1,2,3]}'):
+        self.brain = eyes.Script(None)
+        def ask(text, on_text, **kw):
+            self.brain.prompts.append(text)
+            if len(self.brain.prompts) == 1:
+                on_text(self.lines[0])
+                if after_first:
+                    after_first()
+                on_text(''.join(self.lines[1:]))
+                out = ''.join(self.lines)
+            else:
+                out = review
+                on_text(out)
+            return dict(final=out, text=out, first=1, total=1)
+        self.brain.ask, self.brain.max_calls = ask, 2
+        def approve(what, chosen):
+            self.cards.append(what)
+            return answer(what)
+        self.p = pilot.TerpPilot(eyes.rig.Driver(self.a), self.brain, approve)
+        return self.p.run(self.goal, self.a, pilot.LOCAL_TURNS, self.desktop)
+
+    def test_starts_in_stream_and_one_yes_only_covers_that_forms_last_choice(self):
+        started = []
+        result = self.job(lambda: started.append(self.a.written.wait(1)), lambda what: 'Beryl' in what,
+                          '{"do":"review","held":[1,3]}')
+        self.assertEqual(started, [True], result)
+        self.assertEqual([w.did for w in self.forms], [['Oslo', 'Rail', 'Maps'], ['Lyon', 'Rail', 'Maps', 'Labels'],
+                                                       ['Bern', 'Rail', 'Maps']])
+        self.assertEqual(len(self.cards), 3)
+        for w in self.forms:
+            self.assertTrue(any(w.title in card and 'Labels' in card for card in self.cards))
+        self.assertEqual(len(self.brain.prompts), 2)
+        for n in (1, 2, 3):
+            self.assertIn(f'"window":{n}', self.brain.prompts[1])
+        self.assertEqual(result['status'], 'unproven')
+        self.assertEqual(len(self.p.past.jobs()[0]), 10)
+        undo = self.p.run('Undo that', self.a, pilot.LOCAL_TURNS, self.desktop)
+        self.assertEqual(undo['status'], 'done', undo)
+        for w in self.forms:
+            self.assertFalse(w.rows[1]['selected'] or w.rows[2]['selected'] or w.rows[3]['value'] or w.rows[4]['value'])
+
+    def test_round_reads_overlap_and_a_review_is_never_an_action(self):
+        meet = threading.Barrier(3)
+        def hold(what):
+            if len(self.cards) == 3:
+                for w in self.forms:
+                    w.before = lambda: meet.wait(1)
+            return False
+        result = self.job(answer=hold, review='{"do":"click","id":5}')
+        self.assertEqual(len(self.cards), 3, result)
+        self.assertEqual(meet.n_waiting, 0)
+        self.assertFalse(meet.broken)
+        self.assertTrue(all(w.did[-1] == 'Maps' for w in self.forms))
+        self.assertNotEqual(result['status'], 'done')
+
+    def test_changed_value_does_not_get_overwritten_or_sent_to_review(self):
+        self.job(lambda: self.b.rows[3].update(value='my own words'))
+        self.assertFalse(self.b.did)
+        self.assertEqual(self.b.rows[3]['value'], 'my own words')
+        self.assertEqual(self.c.did, ['Bern', 'Rail', 'Maps'])
+        self.assertNotIn('my own words', self.brain.prompts[1])
+
+    def test_bad_line_cannot_substitute_send_and_partial_tail_cannot_run(self):
+        self.lines[1] = self.lines[1].replace('1, 2]', '1, 5]')
+        self.lines[2] = self.lines[2].rstrip()[:-1]
+        result = self.job()
+        self.assertEqual(self.a.did, ['Oslo', 'Rail', 'Maps'], result)
+        self.assertFalse(self.b.did or self.c.did)
+        self.assertNotEqual(result['status'], 'done')
+
+    def test_stop_during_stream_holds_every_later_step(self):
+        stopped = threading.Event()
+        def stop():
+            self.p.halted = True
+            stopped.set()
+        self.a.before_press = stop
+        result = self.job(lambda: stopped.wait(1))
+        self.assertEqual(result['status'], 'stopped')
+        self.assertFalse(any('Maps' in w.did for w in self.forms))
+
+    def test_spoken_fields_require_neither_colons_nor_equals_signs(self):
+        self.goal = self.goal.replace(':', ',').replace(' = ', ' is ').replace('; Fill', ' and fill')
+        result = self.job()
+        self.assertEqual(self.a.did, ['Oslo', 'Rail', 'Maps'], result)
+        self.assertEqual(self.b.did, ['Lyon', 'Rail', 'Maps'])
+        self.assertEqual(self.c.did, ['Bern', 'Rail', 'Maps'])
+        self.assertEqual(len(self.cards), 3)
+
+    def test_duplicate_window_record_never_runs_twice_or_unlocks_following_steps(self):
+        self.lines.insert(1, self.lines[0])
+        result = self.job()
+        self.assertEqual(self.a.did, ['Oslo', 'Rail', 'Maps'], result)
+        self.assertFalse(self.b.did or self.c.did)
+        self.assertEqual(len(self.cards), 1)
+        self.assertEqual(len(self.p.past.jobs()[0]), 3)
+
+    def test_new_user_text_in_a_judged_finished_form_is_not_claimed(self):
+        def change(what):
+            if len(self.cards) == 3:
+                self.b.rows[4]['value'] = 'revised'
+            return True
+        result = self.job(answer=change, review='{"do":"review","held":[]}')
+        self.assertNotEqual(result['status'], 'done')
+        self.assertIn('Beryl', result['say'])
+        self.assertIn('Topic', result['say'])
+        self.assertNotIn('revised', self.brain.prompts[1])
+
+    def test_exact_records_only_no_repaired_keys_or_number_coercion(self):
+        for bad in ('"1"', '1.0', '[1]', '2, "window": 1'):
+            self.lines = ['{"do":"form","window":' + bad + ',"ids":[3,4,1,2]}\n']
+            with self.subTest(bad=bad):
+                result = self.job()
+                self.assertFalse(self.a.did, result)
+                self.assertFalse(self.b.did or self.c.did)
+
+    def test_missing_second_title_cannot_become_a_single_window_edit(self):
+        self.goal = self.goal.split(';')[0] + '; Fill Absent: City = Nice, Topic = Bus, check Labels'
+        self.lines = ['{"do":"set","id":3,"value":"Oslo"}\n']
+        result = self.job()
+        self.assertFalse(self.a.rows[3]['value'], result)
+
+    def test_already_set_choices_still_ask_for_the_last_actual_edit(self):
+        for w in self.forms:
+            w.rows[2]['selected'] = True
+        self.b.rows[1]['selected'] = True
+        result = self.job()
+        self.assertEqual(self.a.did, ['Oslo', 'Rail'], result)
+        self.assertEqual(self.b.did, ['Lyon'])
+        self.assertEqual(self.c.did, ['Bern', 'Rail'])
+        self.assertEqual(len(self.cards), 3)
+        self.assertTrue(any('Beryl' in card and 'Topic' in card and 'Rail' in card for card in self.cards))
+
+    def test_late_edit_and_read_only_pattern_cannot_be_replaced(self):
+        import page
+        log = []
+        pattern = SimpleNamespace(CurrentValue='mine', CurrentIsReadOnly=False, SetValue=log.append)
+        el = SimpleNamespace(CurrentIsOffscreen=False, CurrentIsPassword=False, CurrentIsEnabled=True,
+                             GetCurrentPattern=lambda k: SimpleNamespace(QueryInterface=lambda t: pattern))
+        row = dict(at=(0, 0, 20, 20), value='', el=el)
+        w = SimpleNamespace(stir=lambda: None, url='https://aster.invalid/', doc=object(), has_it=lambda: None,
+                            still_there=lambda: True, as_read=lambda r: True, takes_it=lambda *a: True)
+        with patch.object(page, 'address_of', return_value=w.url), patch.object(page, 'box_of', return_value=row['at']):
+            for read_only in (False, True):
+                pattern.CurrentIsReadOnly = read_only
+                with self.assertRaises(page.Stop):
+                    page.Page.soft_field(w, row, 'Oslo', lambda: None, lambda: log.append('commit'))
+                pattern.CurrentValue = ''
+        self.assertFalse(log)
+
+    def test_undo_keeps_a_field_the_owner_edited_later(self):
+        result = self.job(answer=lambda _: True, review='{"do":"review","held":[]}')
+        self.assertEqual(result['status'], 'done', result)
+        self.assertEqual(len(self.cards), 3)
+        self.b.rows[4]['value'] = 'mine'
+        self.p.run('Undo that', self.a, pilot.LOCAL_TURNS, self.desktop)
+        self.assertEqual(self.b.rows[4]['value'], 'mine')
+        self.assertFalse(self.a.rows[3]['value'] or self.c.rows[4]['value'])
+
+    def test_no_fallback_for_occupied_or_secret_fields_or_unbound_clauses(self):
+        self.lines = ['{"do":"set","id":3,"value":"Paris"}\n']
+        for change in (dict(value='mine'), dict(value='', is_password=True), dict(is_password=False, label='Home')):
+            self.b.rows[4].update(change)
+            result = self.job()
+            self.assertNotEqual(result['status'], 'done')
+            self.assertFalse(self.a.rows[3]['value'])
 
 
 if __name__ == '__main__':

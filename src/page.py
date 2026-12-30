@@ -43,6 +43,7 @@ from pilot import FIRST, SEARCHY, STRONG, Private, Stop, Window, reshaped, risky
 from native import u, w                                                 # noqa: E402
 
 comtypes.client.GetModule("UIAutomationCore.dll")
+comtypes.client.GetModule("oleacc.dll")         # before simultaneous hit tests can generate the same Accessibility wrapper
 from comtypes.gen import UIAutomationClient as U                        # noqa: E402
 
 letgo.windows(U)
@@ -2277,12 +2278,19 @@ class Page(Window):
             press()
         return True
 
-    def soft_switch(self, row, check, dispatch):
+    def soft_field(self, row, value, check, dispatch):
+        Page.soft_switch(self, row, check, dispatch, value=value)
+
+    def soft_switch(self, row, check, dispatch, *, value=None):
         """A background change must never scroll, hover, clear a popup or fall back to the mouse."""
         self.stir()
         left, top, right, bottom = row["at"]
         x, y = (left + right) // 2, (top + bottom) // 2
-        press = self.default(row, x, y, switch=True)
+        if value is None:
+            press = self.default(row, x, y, switch=True)
+        else:
+            pattern = row["el"].GetCurrentPattern(10002).QueryInterface(U.IUIAutomationValuePattern)
+            press = lambda: pattern.SetValue(value)
         check()                                 # includes the slower checks for a dialog or a private window
         # A UIA toggle can take the caret within a page without changing the foreground HWND.
         focused = self.has_it()
@@ -2292,8 +2300,9 @@ class Page(Window):
         if (not press or not self.still_there() or address_of(self.doc) != self.url
                 or el.CurrentIsOffscreen or el.CurrentIsPassword or box_of(el) != row["at"]
                 or not self.as_read(row) or not self.takes_it(row, x, y) or not el.CurrentIsEnabled
-                or el.GetCurrentPropertyValue(TOGGLE) != int(row["selected"])):
-            raise Stop("Switch changed")
+                or (el.GetCurrentPropertyValue(TOGGLE) != int(row["selected"]) if value is None else
+                    pattern.CurrentIsReadOnly or pattern.CurrentValue != row["value"])):
+            raise Stop("Control changed")
         dispatch()
         press()
 

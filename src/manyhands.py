@@ -1,4 +1,4 @@
-"""One answer can set independent, explicitly named switches in separate windows."""
+"""Bind explicit controls once. Each hand owns a window, never the foreground."""
 from concurrent.futures import ThreadPoolExecutor, wait
 from copy import copy
 from dataclasses import dataclass, replace
@@ -19,7 +19,7 @@ import tongue
 
 
 @dataclass(frozen=True)
-class Switch:
+class Control:
     window: int
     title: str
     bound: tuple
@@ -28,8 +28,17 @@ class Switch:
     role: str
     at: tuple
     hint: str
-    was: bool
-    on: bool
+    was: bool | str
+    on: bool | str
+
+    @property
+    def key(self):
+        return 'value' if self.role == 'Edit' else 'selected'
+
+    def step(self):
+        if self.role == 'Edit':
+            return dict(do='set', id=self.id, value=self.on)
+        return dict(do='click', id=self.id)
 
     @property
     def hwnd(self):
@@ -38,25 +47,54 @@ class Switch:
     def matches(self, w):
         row = w.rows.get(self.id)
         if (horizon.target(w) != self.bound or not row or row.get('hint') != self.hint or row['at'] != self.at
-                or row['role'] != self.role or row['label'] != self.label or find(w, self.label) is not row):
-            raise pilot.Stop('Switch changed')
+                or row['role'] != self.role or row['label'] != self.label or find(w, self.label, self.role == 'Edit') is not row):
+            raise pilot.Stop('Control changed')
         return row
 
 
 ORDER = re.compile(r'(check|uncheck|tick|untick|turn on|turn off|switch on|switch off) (.+?) (?:in|on) (.+)', re.I)
 
 
-def find(w, label):
+def find(w, label, field=False):
     if (not hasattr(w, 'soft_switch') or w.fox or w.blind or w.asks or w.painted or w.picking()
             or not w.url.startswith(('https://', 'http://')) or handover.wall(w) or handover.about(w)
             or any(r.get('win') or r.get('is_password') for r in w.body)):
         return None
-    matches = [r for r in w.body if r['role'] in ('CheckBox', 'Button') and r['label'].casefold() == label.casefold()]
+    roles = ('Edit',) if field else ('CheckBox', 'Button')
+    matches = [r for r in w.body if r['role'] in roles and r['label'].casefold() == label.casefold()]
     if len(matches) == 1:
         r = matches[0]
-        if (r.get('web') and r.get('enabled') and type(r.get('selected')) is bool and not r.get('seen')
-                and not effects.effect(label) and not effects.talks(label)):
-            return r
+        if (r.get('web') and r.get('enabled') and not r.get('seen') and not effects.effect(label) and not effects.talks(label)):
+            if field:
+                if (hasattr(w, 'soft_field') and not r.get('plain') and r['id'] not in w.options
+                        and not pilot.secret(r, w) and not w.lines(r) and isinstance(r.get('value'), str)):
+                    return r
+            elif type(r.get('selected')) is bool:
+                return r
+
+
+def bind(reading, counts, title, used, sites):
+    if not title.isprintable() or len(title) > 60 or counts[tongue.plain(title)] != 1:
+        raise pilot.Stop('Ambiguous title')
+    n = next((i for i, x in reading.choices.items() if manyeyes.document(x['title']).casefold() == title.casefold()), None)
+    if n not in reading.texts or n in used:
+        raise pilot.Stop('Window missing or repeated')
+    w = reading.p.window if n == reading.current else reading.jobs[n].result()[0]
+    host = urlsplit(w.url).hostname
+    site = tuple(host.rstrip('.').split('.')[-2:]) if host else ()
+    if not site or site in sites:
+        raise pilot.Stop('Sites must be separate')
+    sites.add(site)
+    return n, w
+
+
+def control(w, n, title, label, goal):
+    field = isinstance(goal, str)
+    r = find(w, label, field)
+    if not r or not label.isprintable() or len(label) > 80 or field and r['value'] not in ('', goal):
+        raise pilot.Stop('Not an available control')
+    return Control(n, title, horizon.target(w), r['id'], r['label'], r['role'], r['at'],
+                   r.get('hint'), r['value' if field else 'selected'], goal)
 
 
 def offer(reading, counts):
@@ -73,25 +111,11 @@ def offer(reading, counts):
         if not match:
             return ''
         verb, label, title = match.groups()
-        if (not title.isprintable() or len(title) > 60 or not label.isprintable() or len(label) > 80
-                or re.search(r'\b(?:then|after|before|unless|until|if|when|not|except)\b', clause, re.I)
-                or counts[tongue.plain(title)] != 1):
+        if re.search(r'\b(?:then|after|before|unless|until|if|when|not|except)\b', clause, re.I):
             return ''
-        n = next((i for i, x in reading.choices.items() if manyeyes.document(x['title']).casefold() == title.casefold()), None)
-        if n not in reading.texts or n in switches:
-            return ''
-        w = reading.p.window if n == reading.current else reading.jobs[n].result()[0]
         try:
-            row = find(w, label)
-            host = urlsplit(w.url).hostname if row else None
-            if not host:
-                return ''
-            site = tuple(host.rstrip('.').split('.')[-2:])
-            if site in sites:
-                return ''
-            sites.add(site)
-            switches[n] = Switch(n, title, horizon.target(w), row['id'], row['label'], row['role'], row['at'],
-                                 row.get('hint'), row['selected'], verb.lower() in ('check', 'tick', 'turn on', 'switch on'))
+            n, w = bind(reading, counts, title, switches, sites)
+            switches[n] = control(w, n, title, label, verb.lower() in ('check', 'tick', 'turn on', 'switch on'))
         except manysearch.FAILURES:
             return ''
     if len({s.hwnd for s in switches.values()}) != len(switches):
@@ -138,8 +162,11 @@ class Hand:
             self.live()
             if effects.physical(what, self.p.card):
                 raise pilot.Stop('Needs an ordinary step')
-            change = 'Turn on' if self.s.on else 'Turn off'
-            named = f'{change} {self.s.label} in {self.s.title}'
+            if self.s.role == 'Edit':
+                named = f'Set {self.s.label} in {self.s.title} to “{self.s.on}”'
+            else:
+                change = 'Turn on' if self.s.on else 'Turn off'
+                named = f'{change} {self.s.label} in {self.s.title}'
             if what != self.s.label:
                 named += f': {what}'
             card = dict(self.p.card, what=named)
@@ -156,8 +183,8 @@ class Hand:
     def press(self, row):
         s, p = self.s, self.parent
         def check():
-            if self.live() is not row or row['selected'] != s.was:
-                raise pilot.Stop('Switch changed')
+            if self.live() is not row or row[s.key] != s.was:
+                raise pilot.Stop('Control changed')
         def dispatch():
             self.check(final=True)
             if not p.past.busy:
@@ -165,42 +192,59 @@ class Hand:
                 def back():
                     reverse = replace(s, was=s.on, on=s.was)
                     Hand(p, desktop, reverse, threading.Event(), threading.Lock(), lambda: None).change()
-                p.past.add('click', f'{s.label} in {s.title}', back, job=self.job)
+                p.past.add('set' if s.role == 'Edit' else 'click', f'{s.label} in {s.title}', back, job=self.job)
             self.attempted = True
-        self.w.soft_switch(row, check, dispatch)
+        if s.role == 'Edit':
+            self.w.soft_field(row, s.on, check, dispatch)
+        else:
+            self.w.soft_switch(row, check, dispatch)
         if self.pointer and not self.cancel.is_set():
             self.pointer()
+            self.pointer = None
+
+    def open(self):
+        self.check()
+        s = self.s
+        item = next((x for x in self.d.windows(age=0) if x['window_id'] == s.hwnd), None)
+        if (not item or item['pid'] != s.bound[1] or not manyeyes.visible(item, self.d)
+                or manyeyes.document(item['title']).casefold() != s.title.casefold()):
+            raise pilot.Stop('Window changed')
+        w = self.w = self.d.at(item)
+        w.quit = lambda: self.cancel.is_set() or self.parent.halted
+        w.read()
+        return w
+
+    def apply(self, ask=False):
+        s, w = self.s, self.w
+        row = self.live()
+        if row[s.key] == s.on:
+            return
+        if row[s.key] != s.was:
+            raise pilot.Stop('Control changed')
+        # act owns the ordinary risk, card and freshness checks. No generated
+        # action fields, foreground fallback, or mutable shared card state.
+        p = self.p = copy(self.parent)
+        p.window, p.check, p.approve = w, self.check, self.approve
+        p.input_fields, p.input_marks, p.agreed = dict(p.input_fields), dict(p.input_marks), set(p.agreed)
+        p.steps = []
+        step = s.step()
+        if ask:
+            step['careful'] = s.label
+        p.act(step, w, (s.role, s.label), background=self.press)
+        end = time.monotonic() + 1.5
+        while True:
+            self.check()
+            w.read()
+            if self.live()[s.key] == s.on:
+                return
+            if time.monotonic() >= end:
+                raise pilot.Stop('Change not confirmed')
+            self.cancel.wait(.04)
 
     def change(self):
-        s = self.s
-        with manysearch.lease(s.hwnd):
-            self.check()
-            item = next((x for x in self.d.windows(age=0) if x['window_id'] == s.hwnd), None)
-            if (not item or item['pid'] != s.bound[1] or not manyeyes.visible(item, self.d)
-                    or manyeyes.document(item['title']).casefold() != s.title.casefold()):
-                raise pilot.Stop('Window changed')
-            w = self.w = self.d.at(item)
-            w.quit = lambda: self.cancel.is_set() or self.parent.halted
-            w.read()
-            row = self.live()
-            if row['selected'] == s.on:
-                return
-            # act owns the ordinary risk, card and freshness checks. No generated
-            # click fields, foreground fallback, or mutable shared card state.
-            p = self.p = copy(self.parent)
-            p.window, p.check, p.approve = w, self.check, self.approve
-            p.input_fields, p.input_marks, p.agreed = dict(p.input_fields), dict(p.input_marks), set(p.agreed)
-            p.steps = []
-            p.act(dict(do='click', id=s.id), w, (s.role, s.label), background=self.press)
-            end = time.monotonic() + 1.5
-            while True:
-                self.check()
-                w.read()
-                if self.live()['selected'] == s.on:
-                    return
-                if time.monotonic() >= end:
-                    raise pilot.Stop('Switch not confirmed')
-                self.cancel.wait(.04)
+        with manysearch.lease(self.s.hwnd):
+            self.open()
+            self.apply()
 
     def run(self):
         threading.current_thread().by = self.thread
