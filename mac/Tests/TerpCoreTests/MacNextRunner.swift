@@ -55,7 +55,7 @@ import Testing
             }
             do {
                 guard try names().isEmpty else { print("APP", app, "store not empty; no write"); continue }
-                let text = app == "Notes" ? "Make a note in Apple Notes called \(name)" : "Add a reminder called \(name) to Apple Reminders"
+                let text = app == "Notes" ? "Make a note in Apple Notes called \(name)" : "Add \(name) to my reminders"
                 let step = try #require(Knacks.asked(text)); back = nil
                 _ = try service.serve(Step(step), nil)
                 let after = try names()
@@ -82,16 +82,35 @@ import Testing
                     set d to first document whose name is "probe.txt"
                     if (text of d as text) is not "Fern" then error "unexpected document"
                     set text of d to "Palm"
+                    save d
                     if (text of d as text) is not "Palm" then error "write failed"
                     set text of d to "Fern"
+                    save d
                     return text of d as text
                 end tell
                 """),
             ("Terminal", dir.path, """
-                tell application "Terminal" to get count of tabs of front window
+                tell application "Terminal"
+                    set t to selected tab of front window
+                    set priorTitle to custom title of t
+                    set custom title of t to "TerpPilot proof"
+                    set changedTitle to custom title of t
+                    set custom title of t to priorTitle
+                    if changedTitle is not "TerpPilot proof" or custom title of t is not priorTitle then error "title did not round trip"
+                    return "title changed and restored"
+                end tell
                 """),
             ("Safari", page.path, """
-                tell application "Safari" to get name of front document
+                tell application "Safari"
+                    if name of front document is not "Terp local proof" then error "not the fixture page"
+                    set w to front window
+                    set priorCount to count of tabs of w
+                    set t to make new tab at end of tabs of w with properties {URL:"about:blank"}
+                    if (count of tabs of w) is not priorCount + 1 then error "no new tab"
+                    close t
+                    if (count of tabs of w) is not priorCount then error "tab not closed"
+                    return "extra tab opened and closed"
+                end tell
                 """)
         ] {
             guard try open(app, path) else { continue }
@@ -99,7 +118,10 @@ import Testing
             do {
                 let r = try HealthHere.start("/usr/bin/osascript", ["-e", command], seconds: 7, stopped: { false })
                 print("APP", app, "Automation", r.code, r.text.flat.cut(180))
-                if r.code == 0 && app == "TextEdit" { #expect(r.text.flat == "Fern") }
+                if r.code == 0 && app == "TextEdit" {
+                    let saved = try String(contentsOf: txt, encoding: .utf8)
+                    #expect(r.text.flat == "Fern" && saved.flat == "Fern")
+                }
             } catch { print("APP", app, "Automation blocked:", error) }
             guard AXIsProcessTrusted(), let s = MacDesktop().current(), s.app == app else { continue }
             do {

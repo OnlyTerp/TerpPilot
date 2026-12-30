@@ -41,5 +41,7 @@ class Replay(BaseHTTPRequestHandler):
 with HTTPServer(('127.0.0.1', 0), Replay) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     env = dict(os.environ, SCORE_URL=f'http://127.0.0.1:{server.server_port}', SCORE_BUILD=sys.argv[1])
-    result = subprocess.run(['swift', 'test', '--no-parallel', '--filter', sys.argv[2]], env=env, timeout=950)
+    built = list(Path('.build').glob('*/debug/*PackageTests.xctest'))
+    command = ['swift', 'test'] + (['--skip-build'] if built else []) + ['--no-parallel', '--filter', sys.argv[2]]
+    result = subprocess.run(command, env=env, timeout=950)
     sys.exit(result.returncode)

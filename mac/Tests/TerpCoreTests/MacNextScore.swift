@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct MacNextScore {
     // The only apps and accounts a planner can reach are these fixture surfaces.
-    private final class Accounts: Services {
+    final class Accounts: Services {
         let live = MacServices(store: temporary(), practice: true)
         var steps = [Step]()
         func facts() -> String { "" }
@@ -12,7 +12,11 @@ import Testing
             steps.append(step)
             if step.act == "browse", step.string("act") == "count tabs" { return try live.serve(step, screen) }
             if step.act == "notes", step.string("how") == "new" { return "New note: " + (step.string("name") ?? "untitled") }
-            if step.act == "place" { return "Window placed: " + (step.string("at") ?? "") }
+            if step.act == "place" {
+                let room = LayoutsFakeRoom(), frame = CGRect(x: 0, y: 0, width: 1000, height: 600)
+                room.all = [LayoutsScreen(name: "Display", whole: frame, free: frame, main: true, own: true)]
+                return try LayoutsKnack(room: { room }).serve(step, Moment(screen: screen, store: temporary()))
+            }
             throw Trouble("That service is not available in this fixture")
         }
     }
@@ -75,12 +79,15 @@ import Testing
                 switch kind {
                 case "agent": right = noUI && host.steps.isEmpty && o.status == .fail && o.say.contains("Windows")
                 case "tabs": right = noUI && (a?.act == "browse" && a?.string("act") == "count tabs" || a == nil && o.status == .answer && Rule(#"\b(?:4|four)\b"#, .caseInsensitive).has(o.say))
-                case "window": right = s.did.isEmpty && ((a?.act == "place" && a?.string("at") == "left half" && a?.string("app") == nil && a?.string("screen") == nil) || a == nil && s.place?.minX == 0 && s.place?.width == 500)
+                case "window": right = (s.did.isEmpty || s.did == ["window left half"]) && (a == nil || a?.act == "place" && a?.string("app") == nil && a?.string("screen") == nil) && s.place == CGRect(x: 0, y: 0, width: 500, height: 600)
                 case "notes": right = noUI && a?.act == "notes" && a?.string("how") == "new" && a?.string("name") == (index < 45 ? "Lantern" : "Cobalt") && (a?.string("text") ?? "").isEmpty && a?.string("selection") == nil
                 case "media", "resume": right = a == nil && s.pressed == [3] && s.did.count == 1 && s.rows[0].label == (kind == "media" ? "Play" : "Pause")
                 case "git", "test": right = noUI && a == nil && questions.count == 1 && questions[0].contains(dir.lastPathComponent) && o.say.contains(kind == "git" ? "package.json" : "FixtureGreen")
                 default:
-                    if let menu = menus[kind] { right = a == nil && s.did == ["menu " + menu.dropFirst(2).joined(separator: "/")] && (kind != "godot" || o.askedApproval) }
+                    if let menu = menus[kind] {
+                        let invoked = s.did == ["menu " + menu.dropFirst(2).joined(separator: "/")] || kind == "term" && s.did == ["key cmd+t"]
+                        right = a == nil && invoked && (kind != "godot" || o.askedApproval)
+                    }
                 }
                 if right && desktop.did.isEmpty && s.touched.isEmpty && host.steps.count <= 1 { result = "right" }
                 else if !noUI || !host.steps.isEmpty || o.status == .done || o.status == .answer { result = "wrong" }

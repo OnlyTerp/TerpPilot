@@ -14,27 +14,53 @@ jobs:
   next:
     if: github.ref == 'refs/heads/omp/next-macnext'
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 47
     env:
       SCORE_CASES: ${{ github.workspace }}/mac/Support/macnext_cases.json
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 14
+          fetch-depth: 48
           persist-credentials: false
+      - name: Prepare untouched sources and matching synthetic inputs
+        run: |
+          for build in base same; do
+            ref=60e4116ee4fc25d7ae0a9b62252d517823dafae3
+            if [ "$build" = same ]; then ref=a6c3582ef841ba42d7cbb970f3567a5e4d20a733; fi
+            mkdir "$RUNNER_TEMP/$build"
+            git archive "$ref" mac | tar -x -C "$RUNNER_TEMP/$build"
+            cp mac/Tests/TerpCoreTests/{PriorPlanner,EngineTests,LayoutsKnackTests,MacNextScore}.swift "$RUNNER_TEMP/$build/mac/Tests/TerpCoreTests/"
+          done
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/base/mac/.build
+            ${{ runner.temp }}/same/mac/.build
+          key: pilot-score-a6c3582-v2-${{ hashFiles('mac/Tests/TerpCoreTests/PriorPlanner.swift', 'mac/Tests/TerpCoreTests/EngineTests.swift', 'mac/Tests/TerpCoreTests/LayoutsKnackTests.swift', 'mac/Tests/TerpCoreTests/MacNextScore.swift') }}
       - name: Original 0.5.4 planner dispatches
         run: |
-          mkdir "$RUNNER_TEMP/before"
-          git archive 60e4116ee4fc25d7ae0a9b62252d517823dafae3 mac | tar -x -C "$RUNNER_TEMP/before"
-          cp mac/Tests/TerpCoreTests/{PriorPlanner,EngineTests,MacNextScore}.swift "$RUNNER_TEMP/before/mac/Tests/TerpCoreTests/"
-          cd "$RUNNER_TEMP/before/mac"
+          cd "$RUNNER_TEMP/base/mac"
           python3 "$GITHUB_WORKSPACE/mac/Support/macnext_replay.py" base 'PriorPlanner|MacNextScore'
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: baseline-request
+          path: ${{ runner.temp }}/score
+          retention-days: 1
+      - name: Frozen MacSame and expected red checks
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/same/mac"
+          python3 "$GITHUB_WORKSPACE/mac/Support/macnext_replay.py" same 'MacNextScore'
+          if [ ! -f "$GITHUB_WORKSPACE/mac/Support/macnext_answers.json" ]; then
+            ! swift test --skip-build --no-parallel --filter 'MacNextProjects|MacNext/|unnamedProcessesAreNotATarget|moneyWaitsForTheUser|aNoStopsFollowingSteps|noDeliveryOnTheRepairTurn|noPlannerSubstitution|foregroundIntent|helperAndAgentAreNotArbitraryChats|foregroundAndScope|uncommonRequestReachesPlannerOnlyAfterFinalWords'
+          fi
       - name: MacNext
         if: always()
         working-directory: mac
         env:
           MACNEXT_PROBE: 'yes'
-        run: python3 Support/macnext_replay.py same 'MacNext|ACommandThatFailed|MacParity|HealthDoing'
+        run: python3 Support/macnext_replay.py next 'MacNext|ACommandThatFailed|MacParity|HealthDoing|ByPicture.keysAreJudgedAsAlways|HelperWords|HelperWork|TheGate|MoreOfTheGate'
       - uses: actions/upload-artifact@v5
         if: always()
         with:
