@@ -7,6 +7,7 @@ import reflex
 
 
 STYLES = dict(trail='platformer', rain='catch and dodge game', maze='top-down maze', range='target shooter',
+              first_person='first person 3D corridor',
               runner='auto-run platformer', cave='darkening cave maze', river='frog and log crossing',
               traffic='road crossing', space='ship survival shooter', dodge='asteroid dodger',
               bricks='brick breaker', rally='paddle duel', snake='growing grid serpent',
@@ -44,6 +45,19 @@ class Game:
     stone: bool = False
     high: bool = False
     prompt: bool = False
+    dwell: int = 0
+    chase: bool = False
+    best: bool = False
+    parallax: bool = False
+    dialogue: bool = False
+    shop: bool = False
+    saving: bool = False
+    weapon: bool = False
+    unlock: bool = False
+    checkpoint_at: int = 0
+    shop_at: int = 0
+    dialogue_at: int = 0
+    price: int = 1
     avatar: bool = False
     floating: bool = False
     glow: bool = False
@@ -85,6 +99,20 @@ class Game:
         if self.guards:
             parts.append(f'{self.guards} {self.tint} patrol' + ('s' if self.guards > 1 else '') + f' at {self.speed} px/s' +
                          (' to the edges' if self.edge else ' between two markers'))
+        if self.chase:
+            parts.append('chase within 105 pixels')
+        if self.dwell:
+            parts.append(f'wait {self.dwell}s at each patrol marker')
+        if self.best:
+            parts.append('high score this session')
+        parts.extend(label for label, used in [('parallax sky', self.parallax), ('guide dialogue', self.dialogue),
+                     ('checkpoint saves in local game storage', self.saving), ('unlock double jump on pickup', self.unlock),
+                     ('projectile', self.weapon)] if used)
+        if self.shop:
+            parts.append(f'shop: buy one life for {self.price} in-game coins')
+        for kind, index in [('shop', self.shop_at), ('guide', self.dialogue_at), ('checkpoint', self.checkpoint_at)]:
+            if index:
+                parts.append(f'{kind} on platform {index}')
         if self.lives > 1:
             parts.append(f'{self.lives} lives')
         if self.timer:
@@ -149,6 +177,8 @@ def request(text, previous=None):
     words = words.replace("'", "")
     words = re.sub(r'\b(?:youve|ive|weve) got to\b', 'have to', words)
     words = re.sub(r'\bledges? so (?:it|they) never falls? off\b', 'edge', words)
+    # Only the name of the mechanic, not free-form script instructions or source.
+    words = re.sub(r'\bpatrol script (?=where |that |with )', 'patrol ', words)
     if DENY.search(words) or not (start := START.match(words)):
         return
     rest = words[start.end():].removesuffix(' instead')
@@ -178,7 +208,8 @@ def request(text, previous=None):
             or has('double jump|moving platforms?|checkpoint|respawn|spike trap|countdown timer|health bar|lives system|spikes')
             or has('door') and (pickup or has('next scene|next level'))
             or previous and (has('patrol|faster|slower|lava|levels|lives|timer|main menu|spikes|platforms') or pickup and revise)):
-        if has('game|tower defen[sc]e|(?:that|who) (?:fires|flies|chases|attacks)') and has('with|where|that|who'):
+        if (has('game|tower defen[sc]e|(?:that|who) (?:fires|flies|chases|attacks)|enemy|platform|player|menu|spawner|weapon|score|hud')
+                and has('with|where|that|who|when|after|while|once') or has('shop|dialogue|first person|parallax|playable|save system')):
             return Wish(Game(), 'those game rules')
         return
     old = previous if previous and (revise or not (course or maze or rain or shooter or style)) else Game()
@@ -220,7 +251,17 @@ def request(text, previous=None):
     guards = 0 if mode == 'range' else number(rf'(?:(?:{COLORS}|patrolling) )?(?:{GUARD})', old.guards or int(bool(guard or has(r'patrol\w*')) and mode != 'rain'), 1, 5)
     color = has(rf'({COLORS}) (?:patrolling )?(?:{GUARD})')
     speed = number('pixels?|px', int(old.speed * 1.5) if has('faster|fast') else int(old.speed * .65) if has('slower|slow') else old.speed, 20, 180)
-    timer = number('seconds?', old.timer or (30 if has('timer|countdown|clock|time limit|time runs out|timed') or mode == 'rain' and not count else 0), 5, 180)
+    chase = old.chase or bool(guards and has('chase|chases|chasing'))
+    if chase and mode != 'trail':
+        missing.append('chasing outside a platformer')
+    dwell = old.dwell
+    if guards and has(rf'(?:pauses?|waits?) (?:for )?(?:{NUMBER}) seconds? at (?:each|every|both) (?:waypoints?|markers?|ends?)'):
+        dwell = number('seconds?', dwell, 1, 5)
+        timer = old.timer
+        if has('timer|countdown|clock|time limit|timed'):
+            missing.append('separate patrol and game clocks')
+    else:
+        timer = number('seconds?', old.timer or (30 if has('timer|countdown|clock|time limit|time runs out|timed') or mode == 'rain' and not count else 0), 5, 180)
     lives = number('lives|hearts?|health points?', old.lives if not has('lives|hearts?|health') else 3, 1, 9)
     accelerate = old.accelerate
     if mode in BOARDS:
@@ -278,6 +319,7 @@ def request(text, previous=None):
                 bat=bat, stone=old.stone or bool(mode in ('trail', 'runner') and has('stone (?:platforms?|ledges?)')),
                 high=old.high or bool(has('double jump') and has('higher (?:platforms?|ledges?)')),
                 prompt=old.prompt or bool(menu and has('press enter')),
+                best=old.best or bool(menu and has('high score label')), chase=chase, dwell=dwell,
                 avatar=old.avatar or avatar, floating=old.floating or bool(has('floating')),
                 glow=old.glow or bool(pickup and has('glow|glowing')), walls=old.walls or bool(guards and has('walls?')),
                 fade=old.fade or bool(menu and has('fade|fades|fading')),
@@ -294,6 +336,8 @@ def request(text, previous=None):
         allowed.update(('find', 'room', 'dungeon'))
     if menu:
         allowed.update('launch launches returns return begins begin loads load animated logo submenu fullscreen toggle checkbox label centered switch switches clicked click changing uses fade fades fading resumes'.split())
+        if game.best:
+            allowed.add('high')
         if game.prompt:
             allowed.update(('flashing', 'prompt'))
         if has('final score'):
@@ -305,7 +349,11 @@ def request(text, previous=None):
     if game.bat:
         allowed.add('flying')
     if guards and patrol:
-        allowed.update(('route', 'steady'))
+        allowed.update(('route', 'steady', 'fixed'))
+    if game.chase:
+        allowed.update(('chase', 'chases', 'chasing', 'within', 'range'))
+    if game.dwell:
+        allowed.update(('waypoint', 'waypoints', 'wait', 'waits', 'ends'))
     if game.door and has('next scene|next level'):
         allowed.update(('loads', 'load'))
     if select:

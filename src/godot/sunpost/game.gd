@@ -1,5 +1,31 @@
 extends Node2D
 
+signal status_changed
+@export var pickup_scene: PackedScene
+@export var goal_scene: PackedScene
+@export var checkpoint_scene: PackedScene
+@export var spikes_scene: PackedScene
+@export var guide_scene: PackedScene
+@export var shop_scene: PackedScene
+@export var parallax := false
+@export var shop := false
+@export var dialogue := false
+@export var saving := false
+@export var unlock := false
+@export var price := 1
+@export var checkpoint_at := 0
+@export var dialogue_at := 0
+@export var shop_at := 0
+var goal
+var trap
+var merchant
+var guide
+var posts := []
+var use_item := false
+var goal_hit := false
+var spent := 0
+var can_load := false
+
 @export var levels: Array[PackedScene]
 @export var coins := 0
 @export var worth := 1
@@ -20,6 +46,8 @@ extends Node2D
 @export var stone := false
 @export var high := false
 @export var prompt := false
+@export var best := false
+var high_score := 0
 @export var glow := false
 @export var walls := false
 @export var fade := false
@@ -53,10 +81,10 @@ var pressed := {}
 var jump := false
 var down_time := 0.0
 var menu
-var action := Button.new()
-var restart := Button.new()
-var leave := Button.new()
-var title := Button.new()
+@onready var action: Button = $HUD/Pause/Action
+@onready var restart: Button = $HUD/Pause/Restart
+@onready var leave: Button = $HUD/Pause/Leave
+@onready var title: Button = $HUD/Pause/Title
 var chime := AudioStreamPlayer.new()
 
 func _ready():
@@ -66,7 +94,6 @@ func _ready():
 	for button in [action, restart, leave, title]:
 		button.size = Vector2(220, 46)
 		button.add_theme_font_size_override("font_size", 18)
-		$HUD.add_child(button)
 	action.position = Vector2(370, 270)
 	action.pressed.connect(resume)
 	restart.position = Vector2(370, 327)
@@ -127,6 +154,10 @@ func load_level():
 	patrols.clear()
 	pickups.clear()
 	islands.clear()
+	posts.clear()
+	goal_hit = false
+	spent = 0
+	use_item = false
 	saved = 0
 	collected = 0
 	elapsed = 0
@@ -141,6 +172,25 @@ func load_level():
 		finish = islands.back().position + Vector2(120, 0)
 	else:
 		arcade.prepare(self)
+	if goal_scene:
+		goal = feature(goal_scene, finish - Vector2(0, 19))
+		goal.touched.connect(func(_block): goal_hit = true)
+	for item in pickups:
+		item.follow(self, item.position)
+		item.touched.connect(collect)
+	for i in range(1, checkpoint + 1):
+		var mark = feature(checkpoint_scene, post(i) - Vector2(0, 19))
+		mark.touched.connect(reach.bind(i))
+		posts.append(mark)
+	if spikes:
+		trap = feature(spikes_scene, center(guards) - Vector2(0, 10))
+		trap.touched.connect(func(_block): die("spike"))
+	if dialogue:
+		guide = feature(guide_scene, spot(dialogue_at, 1))
+		guide.activated.connect(talk)
+	if shop:
+		merchant = feature(shop_scene, spot(shop_at, islands.size() - 2))
+		merchant.activated.connect(buy)
 	for i in guards:
 		var enemy = patrol_scene.instantiate()
 		enemy.speed = speed
@@ -149,6 +199,43 @@ func load_level():
 		patrols.append(enemy)
 		enemy.step(center(i), 0.0)
 	respawn()
+
+func feature(scene: PackedScene, at: Vector2):
+	var item = scene.instantiate()
+	$World.add_child(item)
+	item.follow(self, at)
+	return item
+
+func spot(index: int, fallback: int) -> Vector2:
+	return islands[index - 1 if index else fallback].position - Vector2(0, 19)
+
+func collect(item):
+	item.hide()
+	take()
+
+func reach(_mark, index: int):
+	if index != saved + 1:
+		return
+	saved = index
+	spawn = post(saved) + Vector2(3, -42)
+	if saving:
+		can_load = $Save.store(self)
+
+func wallet() -> int:
+	return score - spent
+
+func buy(item):
+	if item.used or wallet() < price:
+		return
+	item.used = true
+	spent += price
+	hp += 1
+	chime.play()
+	status_changed.emit()
+
+func talk(item):
+	item.used = true
+	set_state("talk")
 
 func center(index: int) -> Vector2:
 	if maze:
@@ -173,6 +260,7 @@ func respawn():
 
 func set_state(next: String):
 	state = next
+	status_changed.emit()
 	jump = false
 	pressed.clear()
 	action.visible = state in ["pause", "lost", "won"]
@@ -204,6 +292,8 @@ func die(reason: String):
 func take():
 	collected += 1
 	score += worth
+	high_score = maxi(high_score, score)
+	status_changed.emit()
 	chime.play()
 
 func complete():
@@ -221,8 +311,14 @@ func _input(event):
 	pressed[event.keycode] = event.pressed
 	if not event.pressed:
 		return
-	if event.keycode == KEY_R:
+	if state == "talk" and event.keycode in [KEY_ENTER, KEY_ESCAPE]:
+		set_state("play")
+	elif event.keycode == KEY_R:
 		begin()
+	elif saving and event.keycode == KEY_L and state == "play":
+		can_load = $Save.restore(self)
+	elif event.keycode == KEY_E and state == "play":
+		use_item = true
 	elif event.keycode in [KEY_ESCAPE, KEY_P] and state in ["pause", "play"]:
 		set_state("pause" if state == "play" else "play")
 	elif state == "play" and event.keycode in [KEY_SPACE, KEY_UP, KEY_W]:
@@ -235,9 +331,11 @@ func follow():
 	var limit := finish.x - 420 if trail else 480.0
 	$Camera.position = Vector2(clampf(hero.position.x, 480, limit), 270)
 	$Camera.force_update_scroll()
+	if parallax:
+		$Sky/Landscape.queue_redraw()
 
 func post(index: int) -> Vector2:
-	var island := roundi(index * (islands.size() - 1.0) / (checkpoint + 1))
+	var island := checkpoint_at - 1 if checkpoint_at else roundi(index * (islands.size() - 1.0) / (checkpoint + 1))
 	return islands[island].position - Vector2(135, 0)
 
 func _physics_process(delta):
@@ -269,16 +367,22 @@ func _physics_process(delta):
 					body.position.y = body.get_meta("top") + 16 * sin(elapsed * 2)
 		if mode == "runner":
 			hero.speed = minf(295, hero.speed + 3 * delta)
-		hero.step(1 if mode == "runner" else direction, jump, double, delta)
+		hero.step(1 if mode == "runner" else direction, jump, double and (not unlock or collected > 0), delta)
 		jump = false
 		if hero.position.y > 510:
 			die("fall")
 			return
-		if saved < checkpoint and hero.is_on_floor() and absf(hero.position.x - post(saved + 1).x - 62) < 62:
-			saved += 1
-			spawn = post(saved) + Vector2(3, -42)
-		if spikes and near(center(guards) - Vector2(0, 10)):
-			die("spike")
+		for i in posts.size():
+			posts[i].used = i < saved
+			posts[i].step(post(i + 1) - Vector2(0, 19))
+		if shop:
+			merchant.step(spot(shop_at, islands.size() - 2))
+		if dialogue:
+			guide.step(spot(dialogue_at, 1))
+		use_item = false
+		if spikes:
+			trap.step(center(guards) - Vector2(0, 10))
+		if state != "play":
 			return
 	else:
 		arcade.step(direction, axis(KEY_UP, KEY_DOWN, KEY_W, KEY_S), delta)
@@ -290,7 +394,7 @@ func _physics_process(delta):
 		var enemy = patrols[i]
 		if not enemy.visible:
 			continue
-		enemy.step(center(i), delta)
+		enemy.step(center(i), delta, hero.position)
 		if near(enemy.position):
 			if stomp and hero.velocity.y > 0 and hero.position.y < enemy.position.y - 15:
 				enemy.hide()
@@ -301,10 +405,9 @@ func _physics_process(delta):
 	for item in pickups:
 		if trail:
 			item.position.y = islands[item.get_meta("island")].position.y - 29
-		if item.visible and near(item.position):
-			item.hide()
-			take()
-	if collected >= coins and near(finish - Vector2(0, 19)):
+		item.step(item.position)
+	goal.step(finish - Vector2(0, 19))
+	if goal_hit:
 		complete()
 	queue_redraw()
 
@@ -336,28 +439,10 @@ func _draw():
 		if lava:
 			draw_rect(Rect2(0, 480, finish.x + 60, 60), Color("ff532b"))
 			draw_rect(Rect2(0, 480, finish.x + 60, 6), Color("ffd35f"))
-		for i in range(1, checkpoint + 1):
-			flag(post(i), Color("1fe5bd") if saved >= i else Color.WHITE)
-		if spikes:
-			var x := center(guards)
-			for i in [-1, 0, 1]:
-				var a := x + Vector2(i * 14, 0)
-				draw_colored_polygon(PackedVector2Array([a + Vector2(-7, 0), a - Vector2(0, 26), a + Vector2(7, 0)]), Color("dc2339"))
-	if door and (trail or maze):
-		draw_rect(Rect2(finish - Vector2(27, 74), Vector2(54, 74)), Color("ffd35f"))
-		draw_rect(Rect2(finish - Vector2(21, 68), Vector2(42, 68)), Color("192034"))
-		if collected < coins:
-			draw_rect(Rect2(finish - Vector2(19, 66), Vector2(38, 66)), Color("a65b45"))
-			draw_circle(finish - Vector2(11, 30), 4, Color("ffd35f"))
-	elif trail or maze:
-		flag(finish, Color("ffd35f") if collected == coins else Color("775666"))
-	for item in pickups:
-		if item.visible:
-			treasure(self, item.position + Vector2(0, 4 * sin(elapsed * 5)))
 
-func flag(p: Vector2, color: Color):
-	draw_line(p, p - Vector2(0, 76), Color("232a3e"), 5)
-	draw_rect(Rect2(p - Vector2(0, 74), Vector2(36, 24)), color)
+func flag_on(canvas: CanvasItem, p: Vector2, color: Color):
+	canvas.draw_line(p, p - Vector2(0, 76), Color("232a3e"), 5)
+	canvas.draw_rect(Rect2(p - Vector2(0, 74), Vector2(36, 24)), color)
 
 func treasure(canvas: CanvasItem, p: Vector2):
 	var gold := Color("ffd35f")

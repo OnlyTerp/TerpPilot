@@ -152,8 +152,33 @@ func start():
 			return end("paddle drag")
 		events.append("drag")
 		tap(KEY_R)
+	if game.mode == "first_person":
+		key(KEY_E, true)
+		for i in 6:
+			await physics_frame
+		release()
+		if absf(game.arcade.player.rotation.y) < .05:
+			return end("look around")
+		tap(KEY_R)
+		events.append("first person")
 	if game.double:
 		await physics_frame
+		if game.unlock:
+			tap(KEY_SPACE)
+			for i in 12:
+				await physics_frame
+			tap(KEY_SPACE)
+			await physics_frame
+			if hero.jumps != 1:
+				return end("already unlocked")
+			tap(KEY_R)
+			key(KEY_RIGHT, true)
+			for i in 35:
+				await physics_frame
+			release()
+			if game.collected == 0:
+				return end("missing jump pickup")
+			events.append("unlock jump")
 		tap(KEY_SPACE)
 		for i in 12:
 			await physics_frame
@@ -168,9 +193,18 @@ func start():
 		var guard = game.patrols[0]
 		var initial = guard.position.x
 		var right = initial
-		for i in ceili(60.0 * guard.travel / guard.speed) + 5:
+		var stationary := 0
+		for i in ceili(60.0 * guard.travel / guard.speed) + 60 * guard.dwell + 5:
 			await physics_frame
+			# A freshly restarted level hasn't stepped yet. Only count time at the far marker.
+			if guard.position.x == right and is_equal_approx(guard.offset, guard.travel):
+				stationary += 1
 			right = maxf(right, guard.position.x)
+		if guard.dwell:
+			if absi(stationary - guard.dwell * 60) > 1:
+				return end("wait: %d frames" % stationary)
+			events.append("wait")
+			events.append("at marker: %d frames" % stationary)
 		if right - initial < 8 or guard.position.x >= right:
 			return end("patrol did not reverse")
 		events.append("patrol")
@@ -183,6 +217,10 @@ func start():
 		if game.state != "title" or not game.menu.visible:
 			return end("loss menu")
 		events.append("loss menu")
+		if game.best:
+			if not game.menu.record.visible or game.score == 0 or not game.menu.record.text.ends_with(": %d" % game.score):
+				return end("high score")
+			events.append("high score")
 		tap(KEY_ENTER)
 		await lose()
 	if game.state != "lost" or game.hp != game.lives - 1 or game.cause == "time":
@@ -217,8 +255,30 @@ func start():
 	for i in (game.levels.size() * maxi(limit, 60 * (game.timer + 1)) + 1300):
 		ticks += 1
 		await physics_frame
+		if game.guards and not events.has("chase"):
+			var enemy = game.patrols[0]
+			if enemy.chasing and enemy.direction * (hero.position.x - enemy.position.x) > 0:
+				events.append("chase")
 		if game.state == "won":
 			break
+		if game.state == "talk":
+			release()
+			await photo("dialogue")
+			tap(KEY_ENTER)
+			if game.state != "play":
+				return end("conversation")
+			events.append("dialogue")
+		if game.dialogue and game.guide.ready_to_use and not game.guide.used:
+			tap(KEY_E)
+		if game.shop and game.merchant.ready_to_use and not game.merchant.used:
+			var wallet = game.wallet()
+			var lives = game.hp
+			tap(KEY_E)
+			await physics_frame
+			if game.wallet() != wallet - game.price or game.hp != lives + 1:
+				return end("payment")
+			events.append("purchase")
+			await photo("shop")
 		if game.level > previous:
 			if game.menu and game.level_select:
 				if game.menu.selector.is_item_disabled(game.level):
@@ -244,11 +304,22 @@ func start():
 				if hero.position.distance_to(post) > 8 or not game.saved:
 					return end("checkpoint")
 				events.append("checkpoint")
+				if game.saving:
+					tap(KEY_R)
+					await physics_frame
+					if game.saved:
+						return end("new game retained checkpoint")
+					tap(KEY_L)
+					await physics_frame
+					if not game.saved or hero.position.distance_to(post) > 8:
+						return end("load")
+					events.append("restore")
 				continue
 			return end(game.cause)
 		match game.mode:
 			"trail", "runner": play_trail()
 			"maze", "cave": play_maze()
+			"first_person": key(KEY_UP, true)
 			"range":
 				var dx = (360 if ticks < 24 else game.arcade.rock.x) - hero.position.x
 				key(KEY_LEFT, dx < -5)
@@ -285,6 +356,8 @@ func lose():
 	# Deliberately walk into a pit, wall hazard, or the path of a falling block.
 	if game.trail:
 		key(KEY_RIGHT, true)
+	elif game.mode == "first_person":
+		key(KEY_DOWN, true)
 	elif game.maze or game.mode in ["crates", "farm"]:
 		key(KEY_LEFT, true)
 	elif game.mode in ["river", "traffic"]:

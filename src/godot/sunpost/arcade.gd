@@ -17,7 +17,7 @@ func prepare(owner_game):
 		game.finish = Vector2(84, 449)
 		walls = [Rect2(0, 173, 800, 14), Rect2(160, 273, 800, 14), Rect2(0, 373, 800, 14)]
 		for i in game.coins:
-			var item := Marker2D.new()
+			var item = game.pickup_scene.instantiate()
 			item.position = Vector2(220 + 255 * (i / 4), 130 + 100 * (i % 4))
 			game.pickups.append(item)
 			game.get_node("World").add_child(item)
@@ -92,7 +92,7 @@ func _draw():
 		if game.mode == "range":
 			draw_circle(rock, 9, Color("232a3e"))
 			draw_circle(rock, 5, Color("ffd35f"))
-			if shot.y > 0:
-				draw_line(shot, shot + Vector2(0, 14), Color("ffd35f"), 6)
+			$Projectile.visible = shot.y > 0
+			$Projectile.position = shot
 		elif game.coins:
 			game.treasure(self, prize)

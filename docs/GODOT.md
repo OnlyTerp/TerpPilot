@@ -11,8 +11,11 @@ With a project open in Godot 4, try:
 - “Make a maze with five gems.” “Make a game where I dodge falling blocks for thirty seconds.”
 - “Build a game where I break bricks with a paddle and a ball.” “Make a runner with spikes.”
 - “Give me a level selection screen.” “Add a slime hopping back and forth on a ledge.”
+- “Make a guard that patrols and chases me within range.” “Give me a title screen with a high score label.” That score lasts until the game closes.
 
 These are small 2D games with a fixed set of rules, not a way to ask for any game or art style. Try the platformer, maze, road or river crossing, ship, paddle, growing snake, crates or planting games. If a rule isn't available, ask for a simpler version. The title menu has keyboard navigation, settings and credits. Level selection unlocks levels within the current run, not across sessions.
+
+For less familiar combinations the assistant can ask your configured brain to select scenes and settings from your words. The brain can't supply files, scripts or commands. Try “Build a platform game with a guide and a shop.” Press E to talk or spend collected coins for an extra life. Ask for checkpoint saving to store progress in the game's local data folder and press L to restore it. There's also a simple first-person 3D corridor: WASD to walk, Q/E to look.
 
 Review the plan and the new folders before saying yes. **These are new scenes, not edits to your current level.** An enemy or a menu comes with a playable example. A follow-up in the same editor uses the last plan to make a new version, not any changes you made by hand. Say “stop” to interrupt a test, then “make that two levels instead.” A change needs a new yes.
 

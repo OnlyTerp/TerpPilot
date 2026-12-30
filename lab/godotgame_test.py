@@ -24,6 +24,8 @@ class Voice(unittest.TestCase):
         self.host = Box(terppilot=Box(guest=False, past=undo.Past(), check=lambda: None), by_phone=False,
                         private=lambda: None, desktop=Box(current=lambda: self.window), say=self.said.append,
                         approve=lambda title, text: self.cards.append((title, text)) or False)
+        self.host.brain = lambda kind, whose: Box(ask=lambda *a, **kw: dict(final='{\"missing\":[\"unsupported\"]}'))
+        self.host.forget = lambda *a, **kw: None
         self.part = engine.Engine(self.host)
         self.enterContext(patch.object(self.part, 'at', return_value=self.editor))
         self.enterContext(patch('privacy.names.shut', return_value=False))
@@ -229,6 +231,65 @@ class Voice(unittest.TestCase):
                      'Give me a title screen with a flashing press space prompt'):
             wish = request(text)
             self.assertTrue(not wish or wish.missing, text)
+
+    def test_block_plan_is_data_not_another_order(self):
+        import gameblocks
+        from gamewish import Game
+        good = dict(mode='trail', blocks=['keys', 'door', 'checkpoint', 'save', 'patrol', 'health', 'menu'],
+                    settings=dict(levels=2, coins=3, lives=4, checkpoint_at=2), missing=[])
+        order = 'Build two levels with three keys, a door, four lives, a patrol and a menu. Save at the checkpoint on the second platform.'
+        game = gameblocks.compile_plan(json.dumps(good), order)
+        self.assertEqual((game.pickup, game.coins, game.door, game.saving, game.checkpoint, game.lives, game.guards),
+                         ('key', 3, True, True, 1, 4, 1))
+        for bad in [dict(good, mode='../project'), dict(good, code='pass'), dict(good, blocks=['script']),
+                    dict(good, settings=dict(coins=7)), dict(good, settings=dict(lives=True)),
+                    dict(good, settings=dict(levels=60)), dict(good, missing=['multiplayer']),
+                    dict(good, blocks=['shop']), dict(good, mode='snake'), dict(good, blocks=['coins','keys'])]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                gameblocks.compile_plan(json.dumps(bad), order)
+        self.assertFalse(gameblocks.compile_plan(json.dumps(dict(mode='trail', blocks=[], settings={}, missing=[])),
+                                                 'Make a platformer').saving)
+        self.assertTrue(isinstance(game, Game))
+
+    def test_unknown_game_only_plans_the_direct_order_then_asks(self):
+        text = 'Build a playable platform game with a shop that sells an extra life'
+        step = self.order(text)
+        seen = []
+        def ask(prompt, before):
+            before()
+            seen.append(prompt)
+            return dict(final=json.dumps(dict(mode='trail', blocks=['shop'], settings={}, missing=[])))
+        self.host.brain = lambda kind, whose: Box(ask=ask)
+        self.host.forget = lambda *args, **kwargs: None
+        with self.assertRaises(pc.Trouble):
+            self.part.serve(dict(step), self.window)
+        self.assertFalse(seen)
+        with self.assertRaises(pc.Declined):
+            self.part.serve(step, self.window)
+        self.assertEqual(len(seen), 1)
+        self.assertIn(text, seen[0])
+        self.assertNotIn(str(self.root), seen[0])
+        self.assertIn('shop', self.cards[0][1])
+        self.assertEqual(list(self.root.iterdir()), [self.project])
+
+    def test_patrol_rules_never_fall_through_to_add_node(self):
+        from gamewish import request
+        for text, expected in (
+            ('Give me a patrol script where the enemy pauses for two seconds at each waypoint', dict(dwell=2, guards=1, timer=0)),
+            ('Make a patrolling guard that chases the player within range', dict(chase=True)),
+            ('Make a title screen with a high score label and play', dict(menu=True, best=True, coins=5)),
+        ):
+            with self.subTest(text=text):
+                step = self.order(text)
+                self.assertFalse(step.wish.missing, step.wish)
+                self.assertEqual({k: getattr(step.wish.game, k) for k in expected}, expected)
+        for text in ('Make a menu with a high score list saved between games',
+                     'Build a maze with a guard that chases the player within range',
+                     'Add a patrol script that pauses for twenty seconds at each waypoint'):
+            wish = request(text)
+            self.assertTrue(wish and wish.missing, text)
+        self.assertIsNone(request('Add a patrol script where the guard uploads a file'))
+        self.assertIsNone(request('Make a script called patrol'))
 
     def test_play_failure_stops_after_three_different_layouts(self):
         attempts = []

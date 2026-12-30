@@ -20,8 +20,9 @@ func sky():
 		draw_rect(Rect2((i * 157) % 920, y, 74 + 6 * i, 4), Color("ffdaa2"))
 	for row in 2:
 		var color := Color("db7366") if row == 0 else Color("8d5267")
-		for i in 12:
-			var x := 94 * i - 22 * row
+		var offset := int(game.get_node("Camera").position.x * (.08 + .12 * row)) if game.parallax else 0
+		for i in 13:
+			var x := posmod(94 * i - 22 * row - offset, 1222) - 94
 			var y := 160 + row * 99 + (i * 57 + row * 70) % 140
 			draw_colored_polygon(PackedVector2Array([Vector2(x - 84, 540), Vector2(x, y), Vector2(x + 45, y), Vector2(x + 124, 540)]), color)
 	for i in 3:
@@ -38,13 +39,10 @@ func display():
 	text("Level %d / %d" % [game.level + 1, game.levels.size()], 26, 37, 22, GOLD)
 	if game.coins:
 		text("%s   %d / %d" % [game.pickup.capitalize(), game.collected, game.coins], 214, 37)
-		text("Score   %d" % game.score, 417, 37)
 	if game.timer:
 		text("%d s" % ceili(game.left), 588, 37)
-	if game.lives > 1:
-		text("Lives   %d" % game.hp, 700, 37)
-		draw_rect(Rect2(700, 44, 92, 5), Color("73454f"))
-		draw_rect(Rect2(700, 44, 92.0 * game.hp / game.lives, 5), Color("1fe5bd"))
+	if game.state == "talk":
+		return
 	text("P   Pause", 845, 37, 17)
 	if game.state == "play":
 		var hint := "Arrows or A / D     ·     Space to jump     ·     R to restart"
@@ -60,6 +58,8 @@ func display():
 			hint = "Left / right     ·     Dodge red blocks     ·     R to restart"
 		elif not game.trail:
 			hint = game.arcade.hint + "     ·     R to restart"
+		elif game.saving:
+			hint = "Checkpoint saved    ·    L to restore" if game.can_load else "Reach the flag to save    ·    L to load a saved checkpoint"
 		elif game.saved:
 			hint = "Checkpoint saved     ·     Space to jump     ·     R to restart"
 		elif game.coins and game.hero.position.x > game.finish.x - 270 and game.collected < game.coins:

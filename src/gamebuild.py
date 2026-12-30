@@ -80,9 +80,7 @@ def scene(files, name, scripts, body):
 
 def landscape(game, layout, level):
     """Normal editable Godot bodies and pickup markers. Coordinates are in game pixels."""
-    depth = 48 if game.floating else 220
-    rows = ['[sub_resource type="RectangleShape2D" id="ledge"]', f'size = Vector2(360, {depth})',
-            '[node name="Level" type="Node2D"]', '[node name="Ground" type="Node2D" parent="."]',
+    rows = ['[node name="Level" type="Node2D"]', '[node name="Ground" type="Node2D" parent="."]',
             '[node name="Pickups" type="Node2D" parent="."]']
     count = game.platforms
     for i in range(count):
@@ -90,13 +88,11 @@ def landscape(game, layout, level):
         y = 390 - ((i * level + level - 1) % 3) * layout.rise
         if game.high:
             y = 408 if i == 0 else 280 - ((i - 1) % 3) * layout.rise
-        kind = 'AnimatableBody2D' if game.moving and i % 2 else 'StaticBody2D'
-        name = f'Island{i + 1}'
-        rows.extend([f'[node name="{name}" type="{kind}" parent="Ground"]', f'position = Vector2({x}, {y})',
-                     f'[node name="Shape" type="CollisionShape2D" parent="Ground/{name}"]',
-                     f'position = Vector2(0, {depth // 2})', 'shape = SubResource("ledge")'])
+        kind = 'Lift' if game.moving and i % 2 else 'Platform'
+        rows.extend([f'[node name="Island{i + 1}" parent="Ground" instance=ExtResource("{kind}")]',
+                     f'position = Vector2({x}, {y})'])
         for n in range(i, game.coins, count):
-            rows.extend([f'[node name="{game.pickup.title()}{n + 1}" type="Marker2D" parent="Pickups"]',
+            rows.extend([f'[node name="{game.pickup.title()}{n + 1}" parent="Pickups" instance=ExtResource("Pickup")]',
                          f'position = Vector2({x - 110 + 32 * (n // count)}, {y - 29})', f'metadata/island = {i}'])
     return '\n'.join(rows)
 
@@ -115,38 +111,102 @@ def resources(game, part, folder, parent, layout):
         script('art', 'art.gd')
         script('hero', 'hero.gd')
         trail = game.mode in ('trail', 'runner')
+        maze = game.mode in ('maze', 'cave')
+        level_refs, components, exports = {}, [], []
+
+        def block(name, body, *uses):
+            scene(files, name, {key: refs[key] for key in uses}, body)
+            refs[name] = f'{folder}/{name}.tscn'
+
+        def instance(key, parent='.', name=None):
+            components.append(f'[node name="{name or key}" parent="{parent}" instance=ExtResource("{key}")]')
+
+        if trail:
+            depth = 48 if game.floating else 220
+            for key, kind in [('Platform', 'StaticBody2D'), ('Lift', 'AnimatableBody2D')]:
+                if key == 'Lift' and not game.moving:
+                    continue
+                block(key, f'''[sub_resource type="RectangleShape2D" id="ledge"]
+size = Vector2(360, {depth})
+[node name="{key}" type="{kind}"]
+[node name="Shape" type="CollisionShape2D" parent="."]
+position = Vector2(0, {depth // 2})
+shape = SubResource("ledge")''')
+                level_refs[key] = refs.pop(key)
+        if trail or maze:
+            script('feature', 'feature.gd')
+            for key, enabled in [('Pickup', game.coins), ('Door' if game.door else 'Exit', True),
+                                 ('Checkpoint', game.checkpoint), ('Spikes', game.spikes),
+                                 ('Shop', game.shop), ('Guide', game.dialogue)]:
+                if not enabled:
+                    continue
+                label = game.pickup.title() if key == 'Pickup' else key
+                block(label, f'[node name="{label}" type="Node2D"]\nscript = ExtResource("feature")\nkind = "{label}"', 'feature')
+                if key == 'Pickup' and trail:
+                    level_refs[key] = refs.pop(label)
+                else:
+                    prop = 'goal' if key in ('Door', 'Exit') else key.lower()
+                    exports.append(f'{prop}_scene = ExtResource("{label}")')
         if not trail:
-            script('arcade', 'board.gd' if game.mode in gamewish.BOARDS else 'arcade.gd')
+            first = game.mode == 'first_person'
+            script('arena', 'first.gd' if first else 'board.gd' if game.mode in gamewish.BOARDS else 'arcade.gd')
+            arena = 'FirstPerson' if first else 'TopDown' if maze else 'Spawner' if game.mode in ('range', 'rain', 'space', 'dodge') else game.mode.title()
+            body = f'[node name="{arena}" type="Node2D"]\nscript = ExtResource("arena")'
+            if first:
+                body += '\n[node name="Court" type="Node3D" parent="."]\n[node name="Walker" type="CharacterBody3D" parent="."]\n[node name="Eyes" type="Camera3D" parent="Walker"]\ncurrent = true'
+            if game.mode in ('range', 'space'):
+                block('Projectile', '[node name="Projectile" type="Line2D"]\npoints = PackedVector2Array(0, 0, 0, 14)\nwidth = 6.0\ndefault_color = Color(1, 0.827, 0.373, 1)\nvisible = false')
+                body += '\n[node name="Projectile" parent="." instance=ExtResource("Projectile")]'
+            block(arena, body, 'arena', *(['Projectile'] if 'Projectile' in refs else []))
+            instance(arena, name='Arcade')
+            components.append('z_index = -1')
         levels = []
         for level in range(1, game.levels + 1):
             name = f'Level{level}'
             geometry = landscape(game, layout, level) if trail else '[node name="Arena" type="Node2D"]'
-            scene(files, name, {}, geometry)
+            scene(files, name, level_refs, geometry)
             refs[name] = f'{folder}/{name}.tscn'
             levels.append(f'ExtResource("{name}")')
-        fields = {k: v for k, v in vars(game).items() if k not in ('guards', 'edge', 'slime', 'bat', 'speed', 'stomp', 'menu', 'tint', 'levels', 'platforms', 'pause')}
-        settings = '\n'.join(f'{k} = {json.dumps(v)}' for k, v in fields.items())
-        arena = '[node name="Arcade" type="Node2D" parent="."]\nz_index = -1\nscript = ExtResource("arcade")' if 'arcade' in refs else ''
-        body = f'''[sub_resource type="RectangleShape2D" id="player"]
+        fields = {k: v for k, v in vars(game).items() if k not in ('guards', 'edge', 'slime', 'bat', 'speed', 'stomp',
+                                                                   'chase', 'dwell', 'menu', 'tint', 'levels', 'platforms', 'pause', 'weapon')}
+        exports.extend(f'{k} = {json.dumps(v)}' for k, v in fields.items())
+        block('Player', '''[sub_resource type="RectangleShape2D" id="player"]
 size = Vector2(24, 38)
-[node name="Sunpost" type="Node2D"]
-script = ExtResource("game")
-levels = Array[PackedScene]([{', '.join(levels)}])
-{settings}
-[node name="World" type="Node2D" parent="."]
-{arena}
-[node name="Player" type="CharacterBody2D" parent="."]
+[node name="Player" type="CharacterBody2D" groups=["sunpost_player"]]
 script = ExtResource("hero")
-[node name="Shape" type="CollisionShape2D" parent="Player"]
-shape = SubResource("player")
-[node name="Camera" type="Camera2D" parent="."]
-[node name="Sky" type="CanvasLayer" parent="."]
+[node name="Shape" type="CollisionShape2D" parent="."]
+shape = SubResource("player")''', 'hero')
+        instance('Player')
+        block('FollowCamera', '[node name="Camera" type="Camera2D"]')
+        instance('FollowCamera', name='Camera')
+        block('Sky', '''[node name="Sky" type="CanvasLayer"]
 layer = -1
-[node name="Landscape" type="Node2D" parent="Sky"]
-script = ExtResource("art")
-[node name="HUD" type="CanvasLayer" parent="."]
-[node name="Score" type="Node2D" parent="HUD"]
-script = ExtResource("art")'''
+[node name="Landscape" type="Node2D" parent="."]
+script = ExtResource("art")''', 'art')
+        instance('Sky')
+        components.append('[node name="HUD" type="CanvasLayer" parent="."]')
+        block('Overlay', '[node name="Score" type="Node2D"]\nscript = ExtResource("art")', 'art')
+        instance('Overlay', 'HUD', 'Score')
+        for key, enabled in [('Points', game.coins), ('Health', game.lives > 1 or game.shop), ('Dialogue', game.dialogue)]:
+            if enabled:
+                if 'status' not in refs:
+                    script('status', 'status.gd')
+                block(key, f'[node name="{key}" type="Node2D"]\nscript = ExtResource("status")', 'status')
+                instance(key, 'HUD')
+        if game.saving:
+            script('progress', 'progress.gd')
+            block('Save', f'[node name="Save" type="Node"]\nscript = ExtResource("progress")\nslot = "{secrets.token_hex(16)}"', 'progress')
+            instance('Save')
+        block('Pause', '''[node name="Pause" type="Node2D"]
+[node name="Action" type="Button" parent="."]
+[node name="Restart" type="Button" parent="."]
+[node name="Title" type="Button" parent="."]
+[node name="Leave" type="Button" parent="."]''')
+        instance('Pause', 'HUD')
+        body = '\n'.join(['[node name="Sunpost" type="Node2D" groups=["sunpost_game"]]', 'script = ExtResource("game")',
+                          f'levels = Array[PackedScene]([{", ".join(levels)}])', *exports,
+                          '[node name="World" type="Node2D" parent="."]', *components])
+        refs = {key: path for key, path in refs.items() if f'ExtResource("{key}")' in body}
     else:
         child = part.title()
         script(part, part + '.gd')
@@ -155,6 +215,7 @@ script = ExtResource("art")'''
             travel = 158 if game.edge else layout.travel
             node += f'\nslime = {json.dumps(game.slime)}'
             node += f'\nbat = {json.dumps(game.bat)}'
+            node += f'\ndwell = {game.dwell}\nchase = {json.dumps(game.chase)}'
             for side, x in [('Left', -travel), ('Right', travel)]:
                 node += f'\n[node name="{side}" type="Marker2D" parent="."]\nposition = Vector2({x}, 0)'
         scene(files, child, refs, node)
@@ -166,7 +227,7 @@ script = ExtResource("art")'''
     return files
 
 
-def picture(path, overlay):
+def picture(path, overlay, corridor=False):
     """Find the courier in the playfield or the heading in the centre, not the HUD."""
     from PIL import Image, ImageChops
     with Image.open(path) as frame:
@@ -183,8 +244,14 @@ def picture(path, overlay):
         r, g, b = (channel.point(lambda x: 255 if abs(x - c) <= 4 else 0)
                    for channel, c in zip(image.split(), target))
         mask = ImageChops.darker(ImageChops.darker(r, g), b)
-        if mask.histogram()[255] >= (80 if overlay else 35):
-            return mask.getbbox()
+        if mask.histogram()[255] < (80 if overlay else 35):
+            return
+        if corridor:
+            # Movement in first person is expansion of the gold lights, not movement of the hand.
+            r, g, b = (channel.point(lambda x: 255 if abs(x - c) <= 4 else 0)
+                       for channel, c in zip(image.split(), (255, 211, 95)))
+            return ImageChops.darker(ImageChops.darker(r, g), b).getbbox()
+        return mask.getbbox()
 
 
 def inspect(root, game):
@@ -195,12 +262,18 @@ def inspect(root, game):
         need = {'death', 'retry', 'finish', 'restart'}
         if game.guards:
             need.update(('patrol', 'contact'))
+            if game.dwell:
+                need.add('wait')
+            if game.chase:
+                need.add('chase')
         if game.mode == 'bounce':
             need.add('drag')
         if game.menu:
             need.update(('menu', 'settings', 'credits', 'play', 'return', 'loss menu'))
             if game.prompt:
                 need.add('prompt')
+            if game.best:
+                need.add('high score')
         if game.menu and game.level_select:
             need.add('unlock')
         if game.stomp:
@@ -212,13 +285,24 @@ def inspect(root, game):
             need.add('double')
         if game.spikes:
             need.add('spike')
+        if game.dialogue:
+            need.add('dialogue')
+        if game.shop:
+            need.add('purchase')
+        if game.saving:
+            need.add('restore')
+        if game.unlock:
+            need.add('unlock jump')
+        if game.mode == 'first_person':
+            need.add('first person')
         if (not need.issubset(evidence['events']) or evidence['levels'] != game.levels or
                 evidence['score'] != game.coins * game.worth * game.levels or evidence.get('failed')):
             return 'play-through'
-        start = picture(root / 'start.png', False)
+        corridor = game.mode == 'first_person'
+        start = picture(root / 'start.png', False, corridor)
         if not start:
             return 'picture of start'
-        motion = [picture(root / f'{label}.png', False) for label in ('jump', 'moving', 'next')]
+        motion = [picture(root / f'{label}.png', False, corridor) for label in ('jump', 'moving', 'next')]
         if not all(motion) or start == motion[1] or motion[0] == motion[-1]:
             return 'picture of movement'
         for label in ('pause', 'death', 'finish'):
@@ -314,9 +398,22 @@ def build(owner, editor, step, window):
             raise pc.Trouble('The Godot project or window changed. Bring the same project to the front.')
 
     current()
-    if step.wish.missing:
-        raise pc.Trouble('I could not plan the whole game: ' + step.wish.missing + '. Nothing built.')
     game = step.wish.game
+    if step.wish.missing:
+        import gameblocks
+        if privacy.secret(host.goal):
+            raise pc.Trouble('The request may contain private material. Nothing built.')
+        # No project contents, earlier conversations, generated code or model-authored actions.
+        session = object()
+        try:
+            answer = host.brain('fast', whose=session).ask(gameblocks.prompt(host.goal), before=current)
+        finally:
+            host.forget(session, finished=True)
+        current()
+        try:
+            game = gameblocks.compile_plan(answer['final'], host.goal)
+        except (ValueError, KeyError, TypeError):
+            raise pc.Trouble('I could not plan the whole game: ' + step.wish.missing + '. Nothing built.') from None
     stages = list(gamewish.parts(game))
     index = 1
     while True:

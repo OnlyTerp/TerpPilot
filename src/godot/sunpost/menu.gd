@@ -5,6 +5,7 @@ signal volume_changed(value: float)
 var options := false
 var heading: Label
 var prompt: Label
+var record: Label
 var volume: HSlider
 var start: Button
 var settings: Button
@@ -46,6 +47,12 @@ func _ready():
 	prompt.size = Vector2(360, 32)
 	prompt.text = "Press Enter"
 	add_child(prompt)
+	record = Label.new()
+	record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	record.position = Vector2(300, 30)
+	record.size = Vector2(360, 38)
+	record.add_theme_color_override("font_color", Color("192034"))
+	add_child(record)
 	selector = OptionButton.new()
 	selector.position = Vector2(355, 153)
 	selector.size = Vector2(250, 33)
@@ -122,6 +129,8 @@ func show_options(open: bool):
 	fullscreen.visible = open
 	selector.visible = get_parent().level_select and not open
 	prompt.visible = get_parent().prompt and not open
+	record.visible = get_parent().best and not open
+	record.text = "High score this session: %d" % get_parent().high_score
 	fullscreen.set_pressed_no_signal(get_window().mode == Window.MODE_FULLSCREEN)
 	note.hide()
 	for item in [start, settings, credits, leave]:

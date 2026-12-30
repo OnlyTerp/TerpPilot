@@ -267,8 +267,9 @@ func _draw():
 				draw_circle(Vector2((i * 43) % 960, 60 + fposmod(i * 73 + 44 * game.elapsed, 440)), 1 + i % 2, Color("8d8da6"))
 			draw_circle(ball, 20, RED)
 			draw_circle(ball - Vector2(6, 5), 8, Color("a94840"))
-			if shot.y > 0:
-				draw_line(shot, shot + Vector2(0, 20), GOLD, 5)
+			if mode == "space":
+				$Projectile.visible = shot.y > 0
+				$Projectile.position = shot
 		"snake", "crates":
 			draw_rect(Rect2(46, 84, 868, 388), RED, false, 3)
 			for i in 18:
