@@ -2152,9 +2152,13 @@ class TerpPilot:
                     return f'Press {keys} in {words.plain(r["label"]) or "the password box"}'
                 box, (text, more) = words.plain(r["label"]), window.says(r, text)
                 text = " ".join(text.split())
-                if not self.lifted(text, self.spoken, window.text) and not self.hidden(text, window.text.replace(text, " ", 1)):
-                    if effects.searchy(r["label"]) or not effects.talks(r["label"]) and window.seeks():
-                        return None
+                own = text and text.casefold() in (self.order or self.spoken).casefold()
+                if (own or not self.lifted(text, self.spoken, window.text)) and not self.hidden(text, window.text.replace(text, " ", 1)):
+                    named = effects.searchy(r["label"])
+                    if named or not effects.talks(r["label"]):
+                        search = window.seeks()
+                        if search or named and search is not None:
+                            return None
                     if not effects.talks(r["label"]) and not re.search(r"(?i)\benter\b", self.order or self.spoken) and (it := self.button_of(window, r)):
                         raise Hint(f"the button {it['id']} {json.dumps(it['label'], ensure_ascii=False)} beside that box does the same. Click it instead of pressing enter")
                 return f'Send "{text}"{more} in {box or "this box"}' if len(text) < 240 else f'Press enter in {box or "this box"}, after "{text[-120:]}"{more}'

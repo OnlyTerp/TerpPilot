@@ -3537,27 +3537,38 @@ class Page(Window):
             self.tap(*spot, stay=hit)
 
     def seeks(self, box=None):
-        """Does the page itself say that the box with the cursor only looks something up: a search field (type=search or that role), or a box in the part of the page that is marked as its search?
-        Not when that form holds a password or another box with something in it, for then more goes out than a search. What the box is called says nothing here."""
-        a = client()
+        """True: marked as a search. False: no such marking. None: do not trust even a search label, as another value, post or command could go out with Enter."""
+        a, focused = client(), box is None
         try:
             box = up = box if box is not None else self.has_it()
             if not box or box.CurrentIsPassword:
-                return False
+                return None
             sure = (box.CurrentAriaRole or "").casefold() == "searchbox"
             for _ in range(14):
                 up = a.ControlViewWalker.GetParentElement(up)
                 if not up or a.CompareElements(up, self.doc):
                     break
                 role, land = (up.CurrentAriaRole or "").casefold(), up.GetCurrentPropertyValue(30157) or 0
-                if role in ("form", "search") or land in (80001, 80004):          # Windows' numbers for a form and a search
-                    sure = sure or role == "search" or land == 80004
-                    others = up.FindAll(4, a.CreatePropertyCondition(30003, 50004))
-                    others = [e for e in map(others.GetElement, range(others.Length)) if not a.CompareElements(e, box)]
-                    return sure and not any(e.CurrentIsPassword or e.GetCurrentPropertyValue(VALUE) for e in others)
-            return sure
+                if role in ("form", "search", "dialog", "alertdialog") or land in (80001, 80004):
+                    name = (up.CurrentName or "").strip()
+                    palette = role == "dialog" and name.casefold() == "command palette"
+                    if role == "alertdialog" or effects.talks(name) and not effects.searchy(name):
+                        return None
+                    sure = sure or role == "search" or land == 80004 or focused and (effects.searchy(name) or palette)
+                    # A palette can execute its current suggestion. Only the empty finder is a search.
+                    if palette and ((box.CurrentAriaRole or "").casefold() == "combobox" or up.FindFirst(4, a.CreatePropertyCondition(KIND, 50007))):
+                        return None
+                    controls = up.FindAll(4, a.CreateOrCondition(a.CreatePropertyCondition(KIND, 50004), a.CreatePropertyCondition(KIND, 50000)))
+                    for e in map(controls.GetElement, range(controls.Length)):
+                        if e.CurrentControlType == 50000:
+                            label = e.CurrentName or ""
+                            if not effects.searchy(label) and (effects.talks(label) or effects.deed(label)):
+                                return None
+                        elif not a.CompareElements(e, box) and (e.CurrentIsPassword or e.GetCurrentPropertyValue(VALUE)):
+                            return None
+            return bool(sure)
         except comtypes.COMError:               # it changed just now
-            return False
+            return None
 
     def has_it(self):
         """What says that it has the cursor: the address field, the page itself, or something on it. Nothing: none of them does."""

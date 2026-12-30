@@ -2182,6 +2182,14 @@ def enter_in_a_search_box_asks_in_no_language():      # and in a chat it asks in
     def asks(label): one = L.TerpPilot(None, None, None); row = dict(role="Edit", label=label, value="hi"); one.typed = label, "hi"; one.spoken = "hi"; return bool(one.risk(dict(do="key", keys="enter"), Fake(seeks=lambda: False, rows={1: row}, app="x", text="", title="", term=None, at=dict(window_id=0), recent=lambda: None, read=lambda: Fake(rows={1: row}, cursor=lambda: row), cursor=lambda: row, tap=1, body=[row], url="", lines=lambda r: False, says=lambda r, text="": ("hi", ""))))
     free, ask = "Search|Search messages|Search #general|Suchen|Kommentare durchsuchen|Buscar comentarios|Rechercher|Buscar|Pesquisar|Cerca", "Message #search-team|Nachricht an #suche|Envoyer un message dans #recherche|Mensaje a #buscar|Messaggio a #cerca|Rechercher ou envoyer un message|Buscar o enviar un mensaje|Rechercher ou commenter|Buscar o publicar algo|Antworten auf Suche Wohnung|Kommentar zu Suche Wohnung|Cerca de ti"
     return not any(map(asks, free.split("|"))) and all(map(asks, ask.split("|"))) or print("   ", [(x, asks(x)) for x in (free + "|" + ask).split("|")])
+def his_exact_search_is_not_a_code_from_the_page():
+    import pilot as L
+    def asks(box, query):
+        one = L.TerpPilot(None, None, None)
+        one.spoken = one.order = "Search for ŠKODA12345 in this site"
+        row = dict(role="Edit", label=box, value=query)
+        return bool(one.risk(dict(do="key", keys="enter"), Fake(seeks=lambda: False, rows={1: row}, app="x", text=query, title="", term=None, at=dict(window_id=0), read=lambda: Fake(cursor=lambda: row), tap=1, body=[row], url="", says=lambda r, text="": (query, ""))))
+    return not asks("Search", "ŠKODA12345") and asks("Search", "ŠKODA12346") and asks("Reply", "ŠKODA12345")
 def a_next_that_places_the_order_asks():       # its words say nothing, the page does: a total beside card boxes or a chosen way to pay, the last step, "by clicking you agree to pay". Any other Next goes on
     import pilot as L
     one = L.TerpPilot(None, None, None)
@@ -2945,7 +2953,7 @@ def top_wallet_waits_for_a_hand():
             return False
     return True
 
-TESTS += (sensitive_controls_wait_without_a_yes, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand)
+TESTS += (sensitive_controls_wait_without_a_yes, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
 TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
 TESTS = TESTS[int(HALF[-1]) - 1::3] if HALF[-1:].isdigit() else TESTS         # talk1 to talk3: every third of them, because all of them together take longer than one test may
 if __name__ == "__main__":
