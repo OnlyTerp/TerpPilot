@@ -27,7 +27,7 @@ IMPERIAL, US = ("-GB", "-IE"), "-US"
 SMALL = reflex.NUMBERS | reflex.TENS
 SCALE = dict(hundred=100, thousand=1000, million=10 ** 6, billion=10 ** 9)
 MONTHS = {x: n for n, name in enumerate(when.MONTHS, 1) for x in (name, name[:3])} | {"sept": 9}
-FRONT = re.compile(r"^(?:(?:yo|bro|hey|hi|ok|okay|alright|so|and|um|uh|well|now|please|quick question|terp ?pilot|terp|(?:can|could|would) you(?: please)?(?= (?:tell|calculate|compute|convert|work))|(?:do you|you) know(?= (?:what|how|when))|tell me(?= (?:what|how|when|the)\b)|"
+FRONT = re.compile(r"^(?:(?:yo|bro|hey|hi|ok|okay|alright|so|and|um|uh|well|now|please|quick question|terp ?pilot|terp|(?:can|could|would) you(?: please)?(?= (?:tell|calculate|compute|convert|work|split))|(?:do you|you) know(?= (?:what|how|when))|tell me(?= (?:what|how|when|the)\b)|"
                    r"i (?:want|need) to know(?= (?:what|how|when)))\b,? ?)+")
 BACK = re.compile(r"(?:,? (?:bro|bruh|man|dude|please|thanks|thank you|for me|real quick|quickly|terp ?pilot|terp))+$")
 WORDED = [(re.compile(rule), word) for rule, word in (          # "what the date is in three weeks", "the tip on $45 at 20 percent"
@@ -365,6 +365,11 @@ def listed(t, joined):
 
 def summed(t, joined):
     """Sums of all kinds, or nothing."""
+    if t.startswith("split "):
+        m = re.fullmatch(rf"split (?P<amount>\d+(?:\.\d+)?|{MONEY.pattern}) by (?P<parts>[1-9]\d*)", t)
+        if not m:
+            return None
+        t = f"{m['amount']} divided by {m['parts']}"
     coin = ""
     if re.search(r"[$\u20ac\u00a3]|\b(?:dollars?|bucks|euros?)\b", t):
         found = [COINS[(m[1] or m[4])[0]] for m in MONEY.finditer(t)]
@@ -474,6 +479,9 @@ INTO = re.compile(rf"(?:(?:what is|what's|whats|convert|how much is|how much are
 MANY = re.compile(rf"how many (?P<to>{A_UNIT}) (?:(?:is|are|are in|are there in|is in|in|make|make up|equal) {AMOUNT}|(?:does|do) {AMOUNT.replace('P<', 'P<x')} (?:have|make|equal|contain))")
 DEGREES = re.compile(rf"(?:(?:what is|what's|whats|convert|how (?:hot|cold|warm|much) is) )?(?P<n>(?:- )?{N}) (?P<of>{either(HEAT)}|degrees) {TOO} (?P<to>{either(HEAT)})")
 IN_MONTH = re.compile(rf"how many days (?:are |are there |does )?(?:in )?(?P<mon>{either(MONTHS)})(?: have)?(?: (?P<y>(?:19|20)\d\d))?")
+FRAME_TIME = r"(?:ms|milliseconds?)(?: per frame)?"
+FRAME_RATE = r"(?:fps|frames per second)"
+FRAMES = re.compile(rf"(?:(?:what is|what's|whats|convert) )?(?P<n>{N}) (?:(?P<time>{FRAME_TIME}) {TOO} {FRAME_RATE}|{FRAME_RATE} {TOO} {FRAME_TIME})")
 
 
 def meant(name, land, dry=False):
@@ -506,6 +514,12 @@ def spread(seconds, key):
 
 
 def converted(t, land):
+    if m := FRAMES.fullmatch(t):
+        n = num(m["n"])
+        if n <= 0:
+            return None
+        unit, span = ("frame", "second") if m["time"] else ("millisecond", "frame")
+        return f"{about(1000 / n)} {unit}{'s' if n != 1000 else ''} per {span}."
     if m := DEGREES.fullmatch(t):
         to, of = HEAT[m["to"]], HEAT.get(m["of"])
         if of is None:
