@@ -618,7 +618,7 @@ def off(lent, how=2):
 
 class Extra:
     """One of them, as the host uses it. It cannot be slow, loud or in the way."""
-    OPEN, recipe, ended, ours = (), None, False, False       # ended: its files changed while it was on. recipe: what it is made of when it has no Python, see recipe.py
+    OPEN, recipe, ended, ours, back = (), None, False, False, (None, None)       # ended: its files changed while it was on. recipe: what it is made of when it has no Python, see recipe.py
 
     def __init__(self, host, folder, said=None, *, approved=None):
         self.about = manifest(folder)
@@ -722,7 +722,10 @@ class Extra:
         try:
             back = self.real.serve(dict(step), self.pane(window))
             hazy = self.ours and type(back) is str and getattr(self.real, "unproven", "")       # it says so with its sentence
-            return outcome.Outcome("unsure", back) if hazy else back
+            if hazy or not self.ours or not (back is None or type(back) is str) or outcome.named(self.PROOF, step.get("act") or ""):
+                return outcome.Outcome("unsure", back) if hazy else back
+            proof = getattr(door.ASKING, "yes", None) is not False and self.known(dict(step))
+            return outcome.of(back, proof) if proof else back
         except door.SLIPS as e:                      # "'n'" out loud helps nobody
             raise RuntimeError(f"The add-on {self.name} has a mistake in it. {place(e, self.folder)}") from e
 
@@ -748,8 +751,20 @@ class Extra:
         except Exception:                       # what it did is done; only the line about it is missing
             return self.name
 
+    def known(self, step):
+        """How one that came with TerpPilot knows it where PROOF has no word for this act: by the way back that it names."""
+        try:
+            back = self.way_back(step)
+        except Exception:                       # it is asked again for "undo that", and what is wrong is told there
+            return ""
+        self.back = step, back                  # some only know it once
+        return outcome.READ if back == {} else "the change is kept" if back else ""
+
     def way_back(self, step):
         """The step of its own that takes back what this one just did, {} when it only looked at something, or None, see undo.py."""
+        (of, known), self.back = self.back, (None, None)
+        if of == step:
+            return known
         back = fence.flat(self.real.way_back(dict(step))) if hasattr(self.real, "way_back") else None
         if back not in (None, {}) and not (isinstance(back, dict) and back.get("do") in self.DO):
             raise TypeError(f"way_back gave {back!r}"[:80])
