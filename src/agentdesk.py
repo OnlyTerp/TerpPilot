@@ -27,7 +27,7 @@ ABOUT = [(re.compile(pattern), kind) for pattern, kind in (
 )]
 # Bind at the first complete address before "to" or "that"; an internal
 # "agent" or an initial "IT" may itself be part of the title.
-TELL = re.compile(rf"(?:tell|ask) (?P<name>(?:{ONE})(?= (?:to|that) )|{ONE}) (?:to |that )?(?P<body>.+)", re.I)
+TELL = re.compile(rf"(?:tell|ask) (?!me\b)(?P<name>(?:{ONE})(?= (?:to|that) )|{ONE}) (?:to |that )?(?P<body>.+)", re.I)
 # "Tell it like it is" and "ask it nicely" hand nothing over
 HANDS = re.compile(r"(?:tell|ask) (?:it|that (?:one|agent)) (?:(?:to|that|if|whether|what|which|when|where|why|how) \S|(?:yes|yeah|yep|ok|okay|sure|no|go ahead)\b)", re.I)
 STOP = re.compile(rf"(?:tell|ask) {EVERYONE} to (stop|pause) after (?:this|the current)(?: (?:step|task|turn|run))?")
