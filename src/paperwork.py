@@ -129,7 +129,7 @@ def value(key, text):
         return None
     if key in ('date', 'due date'):
         # 03/04 does not give us the right to pick March or April.
-        for pattern in ('%Y-%m-%d', '%Y/%m/%d', '%B %d, %Y', '%b %d, %Y', '%d %B %Y', '%d %b %Y'):
+        for pattern in ('%Y-%m-%d', '%Y/%m/%d', '%B %d, %Y', '%b %d, %Y', '%d %B %Y', '%d %b %Y', '%d-%b-%Y'):
             try:
                 return datetime.strptime(text, pattern).date().isoformat()
             except ValueError:
