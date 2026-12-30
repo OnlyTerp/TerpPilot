@@ -529,7 +529,7 @@ class Playit:
 
     def go_on(self, page):
         """What is open plays, or goes on."""
-        if "youtube.com" in (page.url or "") or deck.Deck(page).look():
+        if deck.Deck(page).look():
             return self.media_key("play", page)
         self.where = named_tab(page.title)[:90]
         self.runs(page, Thing(key_of(page.url), self.where, "", None))
