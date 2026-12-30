@@ -1952,11 +1952,9 @@ class Mailweb:
     @staticmethod
     def saved_rows(window, e):
         import dayplan
-        rows, google = window.body, site(window.url)[0] == 'google'
+        google = site(window.url)[0] == 'google'
         result = []
-        for n, r in enumerate(rows):
-            if n and (prev := rows[n - 1])["role"] in ("Button", "Hyperlink", "ListItem", "DataItem") and prev["label"] == r["label"] and sentproof.child(prev, r):
-                continue
+        for r in dayplan.calendar_rows(window):
             if r["role"] not in ("Button", "Hyperlink", "ListItem", "DataItem", "Text") or not r["label"]:
                 continue
             label = words.shown(r["label"])

@@ -187,6 +187,16 @@ def calendar(url):
     return bool(kind and home != 'https://mail.google.com' and url[len(home):].startswith('/calendar/'))
 
 
+def calendar_rows(window):
+    """A browser may expose the event both as a button and as text inside it."""
+    previous = None
+    for row in window.body:
+        if not (previous and previous['role'] in ('Button', 'Hyperlink', 'ListItem', 'DataItem')
+                and previous['label'] == row['label'] and sentproof.child(previous, row)):
+            yield row
+        previous = row
+
+
 class Week:
     def __init__(self, window):
         self.url = window.url
@@ -195,7 +205,7 @@ class Week:
         self.zone, self.label = ics.Here(), 'local time'
         self.sent = False
         if window.loading() or window.asks: raise Trouble(agenda.UNCERTAIN)
-        for row in window.body:
+        for row in calendar_rows(window):
             label = words.shown(row['label'])
             if not label: continue
             if row['role'] in ('Header', 'Text', 'Button', 'ColumnHeader') and (day := date(label)):

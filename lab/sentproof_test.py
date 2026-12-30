@@ -539,7 +539,10 @@ class Receipt(unittest.TestCase):
         e = dict(title=SUBJECT, start=dt.datetime(2035, 1, 12, 10), end=dt.datetime(2035, 1, 12, 11), whole=False)
         label = Web(self.host, True, True).entry()
         rows = [row('parent', 'Button', label, hint='event-540092'), row('child', 'Text', label)]
-        self.assertEqual(mailweb.Mailweb.saved_rows(Fake(body=rows, url='https://calendar.google.com/calendar/u/0/'), e), [('540092', label)])
+        import dayplan
+        page = Fake(body=rows, url='https://calendar.google.com/calendar/u/0/', loading=lambda: False, asks='')
+        self.assertEqual(mailweb.Mailweb.saved_rows(page, e), [('540092', label)])
+        self.assertEqual([r['id'] for r, _ in dayplan.Week(page).entries], ['parent'])
 
     def test_grouped_discord_posts_have_one_sender_heading(self):
         class Grouped(Chat):
