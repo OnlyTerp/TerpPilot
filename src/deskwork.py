@@ -6,44 +6,121 @@ import urllib.parse
 
 
 import codevalue
+from wordsense import Meaning, match as meaning, phrase
 
-# Word order is free for the arguments ("from this page ... to my clipboard"
-# and the reverse). Nothing outside a verb, its target and these modifiers
-# gets dropped: an extra instruction, negation, file name or quantity must
-# still go through the normal planner.
-def vocab(s):
-    return frozenset(s.split())
+HERE = ("the a an my me please now right here for to of in at on with it this that current currently active front foreground "
+        "up just have got am looking working using editing viewing open opened one frontmost visible")
+DOCUMENT = HERE + " file document doc workbook sheet spreadsheet worksheet window window's report office libreoffice microsoft calc writer excel word"
+IN_FRONT = (r"i(?:'m| am| have|'ve)? (?:currently )?(?:working|looking|editing|viewing|using|reading|reviewing|on|in|have|got|opened)|"
+            r"i(?:'ve| have)? (?:just |already )?(?:finished|done|made|typed)|i(?:'ve| have) got|"
+            r"in front of me|front most|(?:(?:that|what|whatever)(?:'s| is) (?:currently )?)?"
+            r"(?:in (?:the )?(?:foreground|focus)|on (?:the |my )?screen)|"
+            r"(?:that|what|whatever)(?:'s| is) (?:currently )?(?:open|active|in front|up)|right now|at the moment")
+ATTRIBUTE = r"(?:file )?(?:format|type|name|location|extension|path|folder)"
+FORMAT = rf"(?:the |its )?{ATTRIBUTE}(?: (?:and|or) (?:its )?{ATTRIBUTE})?"
+SAME = r"(?:original|same|existing|current|present|native)"
+IN_USE = r"(?:it's|it is|it was|it came|the file is|the document is) (?:already |currently )?in"
+SAVE = Meaning('save', 'save it', 'save my changes', 'write my changes', 'store the file', 'I want it saved', 'I need it saved with my changes',
+               save=r"(?:quick ?|hit |press |click |make the )?(?:save|ctrl s|control s)|store|persist|^saving|save back",
+               edits=r"changes|work|edits|progress|updates|modifications",
+               write=r"write|commit|apply|keep|record|lock in|put back|put(?= .+\bback\b)", want=r"i (?:want|need)|i'd like|make sure|ensure",
+               omit=IN_FRONT + r"|(?:keep (?:it|the file) )?as (?:it is|is|it stands|before)(?: and)?|"
+               r"(?:exactly )?where (?:it (?:already )?(?:is|was|lives|belongs|sits)|it's)(?: (?:saved|stored|located))?|in place|"
+               r"in view|(?:is|are|gets?)(?= saved)|(?:all|any)(?= (?:my |the )?(?:changes|edits|updates))|"
+               rf"(?:in |to )?(?:the |its )?{SAME} {FORMAT}(?: {IN_USE})?|{ATTRIBUTE} {IN_USE}|"
+               rf"(?:and )?(?:leave|keep) {FORMAT} (?:alone|unchanged|as is|the same|intact)|"
+               rf"(?:with )?no (?:change|changes) to {FORMAT}|"
+               r"without (?:a )?(?:conversion|format change|changing anything(?: else)?)|"
+               r"(?:and )?(?:do not|don't|dont) (?:do |use |choose )?(?:a )?save as|"
+               rf"without (?:changing|altering|switching) {FORMAT}|without (?:converting|renaming) it|"
+               rf"(?:and )?(?:i )?(?:do not|don't|dont) (?:want to )?(?:change {FORMAT}|rename it|convert it(?: to anything else)?)|"
+               r"without (?:a )?(?:save as|making a copy)|(?:and )?(?:keep|keeping|use|using|preserve|preserving|retain|retaining) "
+               rf"(?:it )?(?:in )?(?:the |its )?(?:{SAME} )?{FORMAT}(?: and)?|"
+               rf"{SAME} spot|(?:back )?into the original file",
+               ignore=DOCUMENT + " same existing original format type location place disk directly back its again what these top regular normal thing "
+               "unchanged already native simply only latest recent made i've standard normally",
+               reject=r"^(?:open|type|click on|is|are)\b|\b(?:from|into a|is it|is this|is the|open and)\b")
+CLOSE = Meaning('office close', 'close this file', 'shut the workbook', 'I need this document closed',
+                close=r"close|shut|exit|dismiss|x out(?: of)?|^closing", want=r"i (?:need|want)|i'd like",
+                target=r"document|doc|workbook|spreadsheet|file|window|report|it|this|that|one",
+                omit=IN_FRONT + r"|(?:but |and )?(?:not (?:the )?(?:whole |entire )?(?:excel |word |office )?(?:app|application|program|suite|office)|"
+                r"(?:keep|leave) (?:the )?(?:app|application|program|office|excel|word|libreoffice) (?:open|up|running|going)|"
+                r"leave the (?:rest|others) alone|(?:don't|do not) close everything|i have others (?:still )?open|"
+                r"(?:without (?:exiting|closing|quitting)|(?:don't|do not) (?:exit|quit|close)) (?:the )?(?:program|app|application|office|excel|word|libreoffice))|"
+                r"i(?:'m| am) (?:done|finished|all set)(?: editing| with (?:it|this))?(?: so)?|"
+                r"i(?:'ve| have)? (?:already |just )?saved(?: it)?|(?:it's|it is|is) (?:already )?saved",
+                ignore=DOCUMENT + " saved out down only just already",
+                reject=r"^open\b|\b(?:worksheet|sheet)\b|\b(?:close|shut) (?:down )?(?:the )?(?:office|excel|word|libreoffice)$|\b(?:is|was) (?:it|this|the)\b")
+FOLDER = Meaning('folder', 'open this folder in VS Code', 'open VS Code here',
+                 editor=r"vs ?code|visual studio code", folder=r"folder|directory|project|here",
+                 launch=r"open|launch|bring|pull|show|start|load|edit|use|fire|pop",
+                 omit=IN_FRONT, ignore=HERE + " inside where located explorer windows file from into")
+TERMINAL = Meaning('terminal', 'close the integrated terminal',
+                   close=r"close|shut|kill|end|terminate|exit|quit|dismiss|stop",
+                   omit=IN_FRONT + r"|vs ?code|visual studio code",
+                   ignore=HERE + " out down integrated built embedded internal session tab window")
+EXAMPLE = Meaning('example', 'copy the first code snippet', 'put the first example on my clipboard',
+                  'copy the top sample to the clipboard', 'clipboard the first code block',
+                  first=r"first|1st|top ?most|top|initial|earliest|opening|leading|number (?:one|1)|(?<=example )one|(?<=snippet )one",
+                  sample=r"code|example|sample|snippet|listing|demo",
+                  copy=r"copy(?:ing)?|grab|copied|capture|make a clipboard copy", put=r"put|take|place|get|move|pull|transfer|load|"
+                  r"duplicate|yank|drop|i (?:need|want)|i'd like",
+                  omit=IN_FRONT + r"|(?:grab|select|take|get|pull|highlight|lift|snag)(?: and)?(?= .*?\b(?:copy|drop)\b)|"
+                  r"and(?= (?:copy|put|place|drop|onto)\b)|a copy of(?= .+\bclipboard\b)|"
+                  r"(?:i (?:need|want)|i'd like|get)(?=.*\bcopied\b)|i(?:'m| am) (?:reading|viewing)|(?:i|you) (?:can )?(?:see|find)",
+                  ignore=HERE + " from off out into onto over very block section piece source programming shown shows showing displayed present see "
+                  "find found appears appearing comes available these docs documentation tutorial guide page site website web webpage doc screen only "
+                  "document browser window article viewer help",
+                  reject=r"^open\b|\b(?:from|off) (?:my |the )?clipboard\b|\b(?:copy|grab) (?:my |the )?clipboard\b")
+OFFICE = ('soffice.bin', 'winword.exe', 'excel.exe')
+PARTS = {'browser': (EXAMPLE,), 'explorer.exe': (FOLDER,), 'code.exe': (SAVE, TERMINAL),
+         **dict.fromkeys(OFFICE, (SAVE, CLOSE))}
 
-
-HERE = vocab("the a an my me i i'm i've you can could would will want need please thanks just now right here for to of in at on from into with "
-             "it this that current currently open active front foreground up have got am is looking working using")
-FILE = HERE | vocab("save file document doc workbook sheet spreadsheet changes edits work progress updates modifications disk place as is "
-                    "original existing same its format location name path keep keeping use directly back")
-CLOSE = HERE | vocab("close shut exit out down window file document doc workbook sheet spreadsheet")
-FOLDER = HERE | vocab("vscode directory folder project explorer windows file load start launch bring pull show use edit inside where located")
-TERMINAL = HERE | vocab("close out shut down kill end terminate exit quit dismiss stop terminal integrated built embedded internal panel session tab window vscode")
-EXAMPLE = HERE | vocab("copy grab put take place get clipboard onto over very first 1st top topmost initial one 1 number code source block example sample snippet listing "
-                       "programming shown shows shown displayed present see find appears comes available these docs documentation doc tutorial guide page site website web")
 SENTENCES = ('zero', 'one', 'two', 'three', 'four', 'five')
-REWRITE = vocab("write rewrite replace shorten trim cut reduce condense summarize boil limit make give keep change redo turn use try do start")
-DRAFT = HERE | REWRITE | vocab("instead nevermind scratch forget drop scrap ditch skip abandon stop cancel discard ignore start over again fresh actually no wait rather only "
-                               "that long draft version draft's text paragraph paragraphs note notes essay story previous shorter what wrote written writing typed started "
-                               "all and back down as about exactly total same topic short brief simple new entire whole time length sentence sentences")
-VS = re.compile(r'\b(?:vs ?code|visual studio code)\b')
-
-
-def phrase(goal):
-    return ' '.join(re.findall(r"[\w']+", goal.casefold().replace('’', "'")))
+COUNT = re.compile(r'\b([1-5]|one|two|three|four|five|a (?:couple|pair)(?: of)?) (?:short |brief |quick |concise |simple |complete )?sentences?\b')
+LONG = r"(?:(?:too|very|really|so|way too|overly) )?(?:long(?:er)?|lengthy|big|huge|wordy|verbose|extended|full|detailed|original|much|overkill)"
+WRITING = r"draft|version|text|paragraphs?|notes?|write ?up|piece|story|essay|document|file|entry|content|blurb|article|message|passage|post|response|description"
+OLD = (rf"(?:(?:all (?:of )?)?(?:the|this|that|these|those|my|your|it|what you) )?(?:whole |entire |extra )?"
+       rf"(?:{LONG} )?(?:notepad )?(?:{WRITING}|one|thing|stuff|it|that|this)")
+# The previous text and the requested length are separate slots. A correction
+# may reject the old draft ("not the long one"), never the writing action.
+DRAFT = Meaning('shorten', 'rewrite it in sentences', 'sentences instead', 'replace the draft with sentences',
+                rewrite=r"write|rewrite|replace|shorten|trim|cut|reduce|condense|summari[sz]e|boil|limit|make|give|keep|change|redo|turn|"
+                r"use|try|do|start|pare|distill|shrink|squash|swap|compress|rework|put|leave|switch|i (?:only |just )?(?:need|want)|i'd like|"
+                r"scale|rephrase|whittle|tighten|simplify|restate|recast|revise|sum|wrap|stick|re do|re write|edit|convert|chop|squeeze|"
+                r"squeezing|rewriting|making|shortening|trimming|cutting|reducing|condensing|instead|only|just|shorter|"
+                rf"(?:scratch|forget|drop|scrap|ditch|skip|abandon|discard|ignore|toss|cancel|stop|kill|lose|get rid of) (?:all (?:of )?that|{OLD})|"
+                r"never ?mind|(?:will|would|should) (?:do|suffice|cover it)|(?:would be|is|are) (?:plenty|enough|perfect|fine|good)|"
+                r"(?:all|what) (?:i|we) (?:need|want)|nothing more|i'd rather have",
+                omit=r"^(?:(?:no|nope|wait|actually) )*(?:no|nope|wait|actually)|(?:could|can|would|will) you|"
+                rf"(?:not|i (?:don't|do not) need|rather than) (?:all (?:of )?that|{OLD})|{OLD} (?:isn't|is not) needed|"
+                r"(?:what(?:ever)? )?you(?:'ve| have)? (?:just |already )?(?:written|drafted|put|made|composed|wrote|typed|started|were writing|came up with|created|generated)|"
+                r"(?:keep|keeping|leave) (?:it )?(?:on |about )?(?:the |this |that )?(?:topic|subject|idea|theme|message|meaning) (?:the same|intact|unchanged)|"
+                r"(?:instead of|rather than) (?:the )?rest|(?:in|taking) (?:its|that draft's) place|(?:and )?(?:forget|skip|drop) the rest|"
+                r"i(?:'ve| have)? changed my mind|on second thought|let's(?: go)?|"
+                r"(?:about|on|covering|addressing|with|for) (?:that |the |this )?same (?:topic|subject|thing|point|ground|idea|content|message|theme|stuff)|"
+                rf"what(?:'s| is) (?:in (?:the )?(?:notepad|document|note|file)|there)|(?:{OLD}|it|that)(?:'s| is) (?:{LONG}(?: detail)?|more than i need)|"
+                rf"(?:{WRITING}|{LONG})|(?:so )?(?:it|that)(?:'s| is| reads)|(?:could|can) {OLD} be",
+                ignore="the a an my me please now here for to of in on with it this that from into and rather "
+                "previous what wrote written writing typed started over again back down out as about exactly total same topic subject "
+                "thing short brief simple new entire whole time length notepad quick concise summary all fresh much way like go up "
+                "matter idea words draft's maximum max tops latest earlier recent existing current compact tiny little before than "
+                "one so there tight detail is these those window currently succinct small plain main point theme ground overall final actual anymore really",
+                reject=r"^(?:is|are|was|were)\b|\b(?:and|or)$|\b(?:first|last|more|additional|another|extra|one (?:and|to)) sentences\b|"
+                r"^(?:this|that|it|the)(?: \w+)?(?:'s| is) (?:just |only |already )?sentences\b")
 
 
 def restart(goal):
-    text = phrase(goal).replace('never mind', 'nevermind')
-    count = re.search(r'\b([1-5]|one|two|three|four|five) (?:short |brief )?sentences?\b', text)
-    if not count:
+    text = phrase(goal)
+    count = COUNT.search(text)
+    if not count or COUNT.search(text, count.end()):
         return None
-    terms = set((text[:count.start()] + text[count.end():]).split())
-    if terms <= DRAFT and (terms & REWRITE or terms & {'want', 'need', 'instead', 'nevermind'}):
-        return int(count[1]) if count[1].isdigit() else SENTENCES.index(count[1])
+    request = text[:count.start()] + 'sentences' + text[count.end():]
+    # A bare count is not a request, but "just two sentences" is a correction.
+    if re.search(r"\b(?:just|actually|too (?:long|wordy)|same topic)\b", goal.casefold()):
+        request += ' just'
+    if meaning(request, (DRAFT,)):
+        return 2 if count[1].startswith('a ') else int(count[1]) if count[1].isdigit() else SENTENCES.index(count[1])
 
 
 def extract(text, n):
@@ -55,38 +132,23 @@ def extract(text, n):
 def intent(app, goal):
     if app == 'notepad.exe':
         return restart(goal)
-    if app not in ('browser', 'code.exe', 'explorer.exe', 'soffice.bin', 'winword.exe', 'excel.exe'):
+    if app not in PARTS:
         return None
+    if app == 'code.exe' and (number := codevalue.request(goal)):
+        return number                  # literal property and signed number, never inferred
+    if '+' in goal and (app == 'code.exe' or app in OFFICE):
+        goal = re.sub(r'(?i)\b(?:ctrl|control) *\+ *s\b', 'ctrl s', goal)
     text = phrase(goal)
-    if re.search(r'\b(?:can|could|will|would) i\b', text):
+    if not text:
         return None
-    if app == 'browser':
-        terms = set(text.split())
-        if (terms <= EXAMPLE and terms & {'code', 'example', 'sample', 'snippet', 'listing'}
-                and (terms & {'copy', 'grab'} or 'clipboard' in terms and terms & {'put', 'place', 'take', 'get'})
-                and (terms & {'first', '1st', 'top', 'topmost', 'initial'} or re.search(r'(?:example|snippet|block|sample) (?:number )?(?:one|1)\b', text))):
-            return 'example'
+    if app == 'code.exe' and re.search(r'\b(?:commit|office|libreoffice)\b', text):
         return None
-    text = VS.sub('vscode', text)
-    terms = set(text.split())
-    if app == 'explorer.exe':
-        if ('vscode' in terms and terms <= FOLDER and terms & {'folder', 'directory', 'project', 'here'}
-                and terms & {'open', 'load', 'bring', 'pull', 'show', 'start', 'launch', 'edit', 'use'}):
-            return 'folder'
+    if app in ('code.exe', 'winword.exe') and re.search(r'\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', text):
         return None
-    if 'save' in terms:
-        text = re.sub(r'\bwithout changing (?:the |its )?(?:file )?format\b', 'in the same format', text)
-        if set(text.split()) <= FILE and not re.search(r'\bas(?! is\b)', text):
-            return 'save' if app == 'code.exe' else 'office save'
+    if app in ('code.exe', 'excel.exe') and re.search(r'\b(?:word|writer)\b', text):
         return None
-    if app == 'code.exe':
-        if ('terminal' in terms and terms <= TERMINAL and 'panel' not in terms
-                and terms & {'close', 'shut', 'kill', 'terminate', 'exit', 'end', 'dismiss', 'quit', 'stop'}):
-            return 'terminal'
-        return codevalue.request(goal)
-    if (terms <= CLOSE and terms & {'close', 'shut'} and
-            terms & {'it', 'this', 'that', 'document', 'doc', 'file', 'spreadsheet', 'workbook', 'window'}):
-        return 'office close'
+    action = meaning(text, PARTS[app])
+    return 'office save' if action == 'save' and app in OFFICE else action
 
 
 def match(me, window, goal):
