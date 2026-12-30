@@ -1,6 +1,6 @@
 # Coding by voice
 
-Two things are here: [the loop](#run-it-fix-it-run-it-again) for your own game, site or program, which is on from the start, and twelve add-ons.
+On from the start: [the loop](#run-it-fix-it-run-it-again) for your own game, site or program, [starting a project](#start-a-project), short reads in [a terminal](#what-asks-first), and [Roblox Studio](#roblox-studio). The rest here is [twelve add-ons](#the-add-ons), off until you switch them on.
 
 ## Run it, fix it, run it again
 
@@ -42,7 +42,7 @@ Twelve add-ons for people who write code. All are off until you switch them on. 
 
 ## Start a project
 
-With **Agents** on and OMP or Codex connected, try “Make me a landing page for my taco truck” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
+With Codex installed, or [OMP connected](TEAM.md#omp), try “Make me a landing page for my taco truck” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
 
 After the answer, a separate yes lets the project's code run on your PC. Only run code you trust. TerpPilot checks for a game window or a local page that answers, then tries to put it beside the Agents panel. It knows `index.html`, npm `dev` and `start`, `server.js`, web apps in `app.py` or `main.py`, and `project.godot`. It checks one folder down too. It doesn't install packages for you.
 
@@ -107,7 +107,7 @@ What people write in issues, pull requests and logs is only read to you. It is n
 
 ## What asks first
 
-With a local terminal in front, try "git status", "show the last three commits", "what folder am I in?", "cat README.md" or "npm ls". When it recognizes one safe read, it gives you the answer without typing into the shell. "cd src" changes folders only at a prompt it can check. "Stop it" interrupts the foreground command or stops a task it started there. In a player or a supported game editor it acts on what is playing in front.
+Some of this needs no add-on. With a local terminal in front, try "git status", "show the last three commits", "what folder am I in?", "cat README.md" or "npm ls". When it recognizes one safe read, it gives you the answer without typing into the shell. "cd src" changes folders only at a prompt it can check. "Stop it" interrupts the foreground command or stops a task it started there. In a player or a supported game editor it acts on what is playing in front.
 
 - **Other terminal lines** ask with the whole line, including installs, pushes, deletes, unknown flags and chains of commands. Some it refuses altogether, such as wiping a drive, or running a script straight from the internet.
 - **Project tasks:** if you ask directly for tests, the dev server, a build or lint in the terminal, it can run a matching definition from `package.json`, `pyproject.toml` or a simple `Makefile` without another question. **That runs project code. Only ask in a project you trust.** For a folder cloned or unpacked in the last 24 hours it asks once. Windows cannot always tell a freshly made folder from an unpacked one, so a new local folder can get that question too. Deploys, releases, publishing, pushes, cleanups, resets and migrations still ask, even if it finds them inside a test or build command. If it cannot tell which folder or task you mean, the usual question stays. The `build` add-on still asks with the command and folder.
@@ -136,7 +136,7 @@ Otherwise `code`, `snippets` and most keys of `editor` change your file without 
 
 ## Roblox Studio
 
-With a place in front, try "Play", "Stop the test", "Group these" or "Why is it erroring?" Without a connection TerpPilot can use Studio's shortcuts and look for a script error in visible Output text. It cannot tell from a shortcut alone that Studio acted. **"Publish this place" asks before pressing Alt+P once.** Check the result or finish any dialog in Studio yourself.
+This needs no add-on. With a place in front, try "Play", "Stop the test", "Group these" or "Why is it erroring?" Without a connection TerpPilot can use Studio's shortcuts and look for a script error in visible Output text. It cannot tell from a shortcut alone that Studio acted. **"Publish this place" asks before pressing Alt+P once.** Check the result or finish any dialog in Studio yourself.
 
 For edits and script navigation, turn on **Assistant → … → Manage MCP Servers → Enable Studio as MCP server** in [Studio](https://create.roblox.com/docs/studio/mcp). Add this to `data/setup.toml` and restart TerpPilot:
 
