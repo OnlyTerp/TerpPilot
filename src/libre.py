@@ -200,13 +200,15 @@ def give(hwnd, command, bring, check=lambda: None, wait=6):
 def put(window, row, text):
     """Into a box that takes no value from outside, as those of its dialogs: the cursor into it, all of it marked, and typed. Then it is read again."""
     import chords
-    hwnd, call = window.at["window_id"], window.hands.call
+    hwnd = window.at["window_id"]
 
     def go():
-        r = call("click", **window.at, element_token=f"{window.snapshot}:{row['element_index']}")
-        if not r["ok"]:
-            raise ValueError(r["text"][:240])
-        time.sleep(.08)
+        el = knobs.element(window, row)
+        inside = lambda: el is not None and bool(el.CurrentHasKeyboardFocus)
+        if el is not None and not inside():
+            el.SetFocus()
+        if not knobs.until(inside, .5):         # in a dialog with several boxes the letters would go into another one
+            raise ValueError("the cursor did not go into that box, so nothing was typed. Click into it, or use tab, then type")
         with deaf.told(hwnd):                   # it only came to the front itself when he was not typing just then
             chords.strike(hwnd, frozenset({"ctrl"}), 65)
             raw = text.replace("\r\n", "\n").replace("\n", "\r").encode("utf-16-le")
