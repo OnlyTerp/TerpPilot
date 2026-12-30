@@ -10,6 +10,7 @@ import io
 import re
 from xml.etree import ElementTree
 
+import draftwords
 from pack import Pack, about, esc, lettering, lines, width
 
 NS = ('xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
@@ -67,6 +68,7 @@ def contrast(a, b):
 
 class Look:
     """What the colours and letters are called in the theme, and what they are, to see whether one can be read on the other."""
+    words = draftwords.TONGUES["en"]            # ours on the page, in the language of the notes
 
     def __init__(self, mood="calm", seed=0, colours=()):
         """colours: the user's own, taken from a logo or from an earlier file."""
@@ -298,12 +300,12 @@ def beside(look, words, items, name):
     return Sheet(name, "paper", moved)
 
 
-def left_open(p):
-    return [f"Still open: {x[0].lower() + x[1:] if x[1:2].islower() else x}" for x in p.get("open") or []]
+def left_open(look, p):
+    return [f"{look.words['open']}: {x[0].lower() + x[1:] if x[1:2].islower() else x}" for x in p.get("open") or []]
 
 
 def points(look, p, a, by):
-    items = p.get("points") or left_open(p)
+    items = p.get("points") or left_open(look, p)
     if look.own and len(items) <= 1:
         x = [title(look, (LEFT, 1.3, 10.6, 3.4), p["title"], 48, "ink", "b", 34)]
         lead = [(": ".join(filter(None, pairs(items)[0])) if items else "", 0)]
@@ -320,7 +322,7 @@ def points(look, p, a, by):
 
 
 def number(look, p, a, by):
-    more = p.get("points") or left_open(p)
+    more = p.get("points") or left_open(look, p)
     if look.own:
         half = 6.0 if more else 7.2
         sizes = [text(look, (LEFT, 1.55, half - LEFT - .45, 2.6), [(p["number"], 0)], Level(s, "on", "head"), anchor="b", name="Number", least=s) for s in (150, 130, 112, 96, 84, 72, 60, 48) if width(p["number"], look.head, s) <= 72 * (half - LEFT - .5) and s * look.tall("head") * .94 <= 72 * 2.6][:1]
@@ -460,7 +462,7 @@ def following(look, p, a, by):
         new = {w for w in re.findall(r"\w{4,}", what.casefold()) if w[:5] not in seen}
         return points(look, dict(p, points=[x for x in [": ".join(filter(None, (what if len(new) > 1 else "", rest)))] if x]), a, by)
     if look.own and len(steps) == len(still) == 1 and not steps[0][1] and steps[0][2].casefold() in p["title"].casefold() and len({w for w in re.findall(r"\w{4,}", steps[0][0].casefold()) if w[:5] not in p["title"].casefold()}) < 3:
-        return points(look, dict(p, points=["Still open: " + (still[0][0].lower() + still[0][1:] if still[0][1:2].islower() else still[0])]), a, by)       # the title says the step already
+        return points(look, dict(p, points=[f"{look.words['open']}: " + (still[0][0].lower() + still[0][1:] if still[0][1:2].islower() else still[0])]), a, by)       # the title says the step already
     if look.own and not steps and len(still) <= 4:
         return beside(look, p["title"], still, f"Open points, {len(still)}")
     out = [title(look, a.title, p["title"])]
@@ -468,11 +470,11 @@ def following(look, p, a, by):
         side = 4.4 if still else 0
         room = a._replace(w=a.w - side - .45 * bool(side))
         keep = [0] + [c for c in (1, 2) if any(s[c] for s in steps)]
-        head = [("What", "Who", "When")[c] for c in keep] if len(keep) > 1 else None
+        head = [look.words[("what", "who", "when")[c]] for c in keep] if len(keep) > 1 else None
         out.append(grid(look, head, [[s[c] for c in keep] for s in steps], room, 26, accent="last" if 2 in keep else None, most=1.15))
         if still:
             box = Area(a.x + a.w - side, a.y, side, a.h)
-            words = [("Still open", 0)] + [(s, 1) for s in still]
+            words = [(look.words["open"], 0)] + [(s, 1) for s in still]
             sized = fit(look, words, (Level(26, "ink", "head"), Level(24, "ink", before=9, bullet=True)), Area(0, 0, side - .7, a.h - .7), "open points", 18)
             tall = min(a.h, max(out[-1].at.h, high(look, words, sized, side - .7) + .8, 3.2))
             out += [Thing("area", box._replace(h=tall), None, "tint"), Thing("text", Area(box.x + .35, box.y + .32, side - .7, tall - .5), words, None, sized, "t", "Still open")]
@@ -914,6 +916,7 @@ def opening(deck, page, by):
 def write(story, path, look=None, template=None, logo=None):
     """The deck as a file. Gives the words of each page, which must all be found again in what is rendered."""
     deck = Deck(look or Look(story.get("mood"), story.get("seed", 0)), template, logo)
+    deck.look.words = draftwords.words(story)
     by = " · ".join(filter(None, (story.get("by"), story.get("date"))))
     pages, wrong, done = story["pages"], {}, []
     if not deck.look.own:                   # one size for all titles, that of the longest one
@@ -932,6 +935,8 @@ def write(story, path, look=None, template=None, logo=None):
             wrong[n] = " and ".join(e.pages.values())
     if wrong:
         raise Tight(wrong)
+    for name in [n for n in deck.pack.parts if re.match(r"ppt/slides/slide\d+\.xml$", n)]:                 # what the spelling is checked in
+        deck.pack.parts[name] = deck.pack.parts[name].replace(b'lang="en-US"', f'lang="{deck.look.words["code"]}"'.encode())
     deck.save(path, story["name"])
     return done
 

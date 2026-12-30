@@ -8,6 +8,7 @@ import re
 from xml.etree import ElementTree
 
 import deckfile
+import draftwords
 from pack import HEAD, Pack, about, esc, width
 
 WNS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" '
@@ -69,7 +70,7 @@ class Paper:
                     f'<w:pPr>{extra}<w:spacing w:before="{round(20 * before * k)}" w:after="{round(20 * after * k)}" w:line="{round(240 * line)}" w:lineRule="auto"/>{more}</w:pPr>'
                     f'<w:rPr>{self.font(font)}{self.colour(role)}<w:sz w:val="{round(2 * (size + big))}"/><w:szCs w:val="{round(2 * (size + big))}"/></w:rPr></w:style>')
         head = one("Head", "heading 1", 15, "accent" if not look.dark else "ink", "head", 20, 5, 1.0, "<w:keepNext/>", more="<w:outlineLvl w:val=\"0\"/>").replace(' w:customStyle="1"', "")
-        fonts = f'<w:rPrDefault><w:rPr>{self.font("body")}<w:sz w:val="21"/><w:szCs w:val="21"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0"/></w:pPr></w:pPrDefault>'
+        fonts = f'<w:rPrDefault><w:rPr>{self.font("body")}<w:sz w:val="21"/><w:szCs w:val="21"/><w:lang w:val="{self.look.words["code"]}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0"/></w:pPr></w:pPrDefault>'
         return (f'<w:styles {WNS}><w:docDefaults>{fonts}</w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
                 '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>'
                 + one("Title", "Title", 28, "ink", "head", 0, 5, .98, "<w:keepNext/>", after_style="Subtitle") + one("Subtitle", "Subtitle", 13, "muted", "body", 0, 14) + head
@@ -198,7 +199,7 @@ class Paper:
             for r in rows:
                 self.add(r[0], "Bullet")
             return
-        rows = [[("What", "Who", "When")[c] for c in keep]] + [[r[c] for c in keep] for r in rows]
+        rows = [[self.look.words[("what", "who", "when")[c]] for c in keep]] + [[r[c] for c in keep] for r in rows]
         self.table(rows, self.widths(rows, [c for c in range(1, len(keep))]), True, right=())
         self.gap(4)
 
@@ -264,7 +265,7 @@ class Paper:
             for b in story["blocks"]:
                 self.block(b)
             if story.get("open"):
-                self.add("Still open", "Head")
+                self.add(self.look.words["open"], "Head")
                 for t in story["open"]:
                     self.add(t, "Bullet")
             if story["kind"] == "offer":
@@ -277,7 +278,7 @@ class Paper:
         cell = lambda w, words, edge: f'<w:tc><w:tcPr><w:tcW w:w="{w}" w:type="dxa"/>{edge}</w:tcPr>{self.para(words, "CellHead" if self.own else "Cell", chr(60) + "w:spacing w:before=" + chr(34) + "60" + chr(34) + "/>")}</w:tc>'
         self.gap(46)
         self.out.append(f'<w:tbl><w:tblPr><w:tblW w:w="{self.wide}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="{half}"/><w:gridCol w:w="{gap}"/><w:gridCol w:w="{half}"/></w:tblGrid>'
-                        f'<w:tr><w:trPr><w:cantSplit/></w:trPr>{cell(half, "Accepted by", side)}{cell(gap, "", "")}{cell(half, "Date", side)}</w:tr></w:tbl>')
+                        f'<w:tr><w:trPr><w:cantSplit/></w:trPr>{cell(half, self.look.words["accepted"], side)}{cell(gap, "", "")}{cell(half, self.look.words["date"], side)}</w:tr></w:tbl>')
 
     def letter(self, s):
         for t in s.get("from") or []:
@@ -300,7 +301,7 @@ class Paper:
         for t in s.get("sign") or []:
             self.add(t, "Text", '<w:spacing w:after="0"/>')
         if s.get("open"):
-            self.add("Still open before this goes out", "Head")
+            self.add("Still open before this goes out" if self.look.words["name"] == "English" else self.look.words["open"], "Head")
             for t in s["open"]:
                 self.add(t, "Bullet")
 
@@ -324,7 +325,7 @@ class Paper:
                 refs += f'<w:headerReference w:type="default" r:id="{pack.link(self.main, "header", "word/header1.xml")}"/>'
             if story["kind"] != "letter":
                 field = lambda name: f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {name} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>'
-                pack.add("word/footer1.xml", f'<w:ftr {WNS}><w:p><w:pPr><w:pStyle w:val="Footer"/><w:tabs><w:tab w:val="right" w:pos="{self.wide}"/></w:tabs></w:pPr>{self.run(story["name"])}<w:r><w:tab/></w:r>{self.run("Page ")}{field("PAGE")}{self.run(" of ")}{field("NUMPAGES")}</w:p></w:ftr>', "wordprocessingml.footer")
+                pack.add("word/footer1.xml", f'<w:ftr {WNS}><w:p><w:pPr><w:pStyle w:val="Footer"/><w:tabs><w:tab w:val="right" w:pos="{self.wide}"/></w:tabs></w:pPr>{self.run(story["name"])}<w:r><w:tab/></w:r>{self.run(self.look.words["page"] + " ")}{field("PAGE")}{self.run(" " + self.look.words["of"] + " ")}{field("NUMPAGES")}</w:p></w:ftr>', "wordprocessingml.footer")
                 refs += f'<w:footerReference w:type="default" r:id="{pack.link(self.main, "footer", "word/footer1.xml")}"/>'
             top = 1250 if tight < 1 else 900
             section = f'<w:sectPr>{refs}<w:pgSz w:w="{self.size[0]}" w:h="{self.size[1]}"/><w:pgMar w:top="{top + 350 * bool(self.logo)}" w:right="{MARGIN}" w:bottom="{top}" w:left="{MARGIN}" w:header="600" w:footer="560" w:gutter="0"/></w:sectPr>'
@@ -338,6 +339,7 @@ class Paper:
 def write(story, path, look=None, template=None, logo=None, size="letter", tight=0):
     """The document as a file. tight: 1 sets the lines closer, -1 gives them more room. Gives the words that must all be found again in what is rendered."""
     paper = Paper(look or deckfile.Look(story.get("mood") if story.get("mood") != "bold" else "serious", story.get("seed", 0)), template, logo, size)
+    paper.look.words = draftwords.words(story)
     paper.write(story)
     paper.save(path, story, tight)
     return [re.sub(r"\s+", " ", t).strip() for t in said(paper.out)]

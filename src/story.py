@@ -10,6 +10,7 @@ pages. What the notes leave open is collected once, for the end. Without a model
 import json
 import re
 
+import draftwords
 import facts
 import when
 from pc import Trouble
@@ -26,7 +27,7 @@ RULES = """Rules, all of them checked by a program afterwards:
 - An amount without a currency in the notes gets none here.
 - Never show part of a list as if it were all of it. Write numbers the usual way: 1,480 for 1480, February 20 for feb 20.
 - Plain words, active voice, sentence case, correct spelling and capital letters, also where the notes have none. No exclamation marks, no emojis, no filler. Never: seamless, robust, leverage, unlock, elevate, empower, cutting-edge, game-changer, journey, solutions, "not just X but Y".
-- Write in the language of the notes."""
+- Write in the language of the notes, every word of it."""
 
 SLIDES = """You turn somebody's raw notes into slides that he can show as they are. First find the one thing the listeners should do or remember. Then tell it in as few pages as it takes, each with one thought.
 
@@ -91,6 +92,10 @@ DULL = re.compile(r"(?i)(?:the |our |your )?(?:overview|introduction|intro|agend
 PUFF = re.compile(r"(?i)\b(?:seamless\w*|robust|leverag\w+|unlock\w*|elevat\w+|empower\w*|cutting[- ]edge|state[- ]of[- ]the[- ]art|game[- ]chang\w+|world[- ]class|revolutioni\w+|transformative|synerg\w+|holistic|streamlin\w+|(?:part of|included in) the (?:scope|offer|project|plan)|not (?:just|only)\b.{3,40}\bbut)\b")
 BLANK = re.compile(r"(?i)\b(?:tb[adc]|to be (?:determined|confirmed|decided|announced)|(?:not|not yet) (?:provided|specified|given|stated|set|known|decided|fixed)|unknown|n/a)\b|\[[^\]]*\]|\?\?|_{3,}")
 MONTHS = {m[:3]: i for i, m in enumerate(when.MONTHS, 1)}
+ABROAD = {name: n for row in ("januar februar märz april mai juni juli august september oktober november dezember", "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre", "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
+                              "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre", "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro", "januari februari maart april mei juni juli augustus september oktober november december")
+          for n, name in enumerate(row.split(), 1)}
+ELSEWHERE = re.compile(r"(?i)\b\d{1,2}\.?\s(?:de |di )?(" + "|".join(ABROAD) + r")\b|\b(" + "|".join(ABROAD) + r") \d{1,4}\b")          # only beside a number: "mars" is a planet too
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DATED = re.compile(r"(?i)\b(" + "|".join(when.MONTHS + [m[:3] for m in when.MONTHS] + ["sept"]) + r")\b\.?|\b((?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?s?)\b")
 WHEN = re.compile(rf"(?i)\b\d{{1,2}}[/.:]\d{{1,2}}\b(?:[/.]\d+)?|\b(?:{'|'.join(when.MONTHS + [m[:3] for m in when.MONTHS])})\.? \d{{1,2}}\b(?: ?[-+] ?\d{{1,2}}\b)?|\b\d{{1,2}}(?:st|nd|rd|th|am|pm| ?[ap]m)\b")
@@ -138,6 +143,8 @@ def dates(text, loose=False):
         if not loose and m[2] and word in ("sat", "sun", "wed", "mon") and not m[2][0].isupper():
             continue
         out[MONTHS[word[:3]] if m[1] else DAYS.index(word[:3]) + 100] = m[0]
+    for m in ELSEWHERE.finditer(str(text)):
+        out[ABROAD[(m[1] or m[2]).casefold()]] = m[0]
     return out
 
 
@@ -162,6 +169,7 @@ class Notes:
         self.words = {bare(w) for w in re.findall(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)?", both)}
         self.words |= {long for short, long in SHORT.items() if short in self.words}
         self.flat = re.sub(r"\W+", "", both.casefold())
+        self.lang = next((k for k, v in draftwords.TONGUES.items() if re.search(rf"(?i)\b(?:in|into|to) {v['name']}\b", more)), None) or draftwords.language(self.text)
         self.coins = {name for name, rule in COINS if rule.search(both)}
 
     def carry(self):
@@ -181,6 +189,8 @@ class Notes:
         for sentence in re.split(r"(?<=[.!?:;\u00b7\u201c\"(])\s*|\n", text):
             for m in list(re.finditer(r"[^\W\d_]+(?:['\u2019-][^\W\d_]+)*", sentence))[1:]:
                 word = m[0]
+                if self.lang == "de" and not re.search(r"\b(?:Herrn?|Frau|Dr\.|Prof\.)\s+$", sentence[:m.start()]):      # every noun has a capital there
+                    continue
                 if word[0].isupper() and not DATED.fullmatch(word) and word not in ("I", "I'm", "I'll", "I've") and not any(bare(p) in self.words for p in {word, *word.split("-")}) and re.sub(r"\W", "", bare(word)) not in self.flat and not sentence[m.end():m.end() + 1].isdigit():
                     out.append(word)
         return list(dict.fromkeys(out))
@@ -376,7 +386,7 @@ def settle(raw, kind):
     return out
 
 
-def texts(x, skip=("page", "b", "kind", "mood", "better", "file", "mark", "total", "seed", "open", "count", "pictures")):
+def texts(x, skip=("page", "b", "kind", "mood", "better", "file", "mark", "total", "seed", "open", "count", "pictures", "lang")):
     """Every word that will be read, without the names of the parts."""
     if isinstance(x, dict):
         return [t for k, v in x.items() if k not in skip for t in texts(v, skip)]
@@ -481,7 +491,7 @@ def poor(story, notes, count=None, pictures=()):
     return out
 
 
-LEFT = re.compile(r"(?i)\?|\b(?:tb[adc]|ask\w*|unclear|unknown|undecided|question|do we|(?:still|left|is|are) open|pending|missing|whether|maybe|nobody|no (?:idea|answer|price|date|quote|one)|not (?:sure|yet|known|decided|clear|fixed)|don'?t know|to (?:think|check|confirm|decide)|decid\w+|wait\w*|must agree|has to agree|if they want|find out|still)\b|_{2,}|:\s*[$\u20ac\u00a3?-]?\s*$")
+LEFT = re.compile(r"(?i)\?|\b(?:tb[adc]|ask\w*|unclear|unknown|undecided|question|do we|(?:still|left|is|are) open|offen|unklar|fehlt|pendiente|falta|reste|manca|nog open|onbekend|pending|missing|whether|maybe|nobody|no (?:idea|answer|price|date|quote|one)|not (?:sure|yet|known|decided|clear|fixed)|don'?t know|to (?:think|check|confirm|decide)|decid\w+|wait\w*|must agree|has to agree|if they want|find out|still)\b|_{2,}|:\s*[$\u20ac\u00a3?-]?\s*$")
 NEEDS = {"offer": r"price|cost|fee|pay|start|date|deliver\w*", "letter": r"address|name|date"}
 
 
@@ -518,7 +528,7 @@ def lost(story, notes):
     return out
 
 
-KEPT = re.compile(r"(?i)\b(?:don'?t|do not|not to|never) (?:\w+ )?(?:mention|write|tell|say|show)\b|\bleave (?:\w+ )?out\b|\bbetween us\b|\bkeep (?:\w+ )?quiet\b|\boff the record\b")
+KEPT = re.compile(r"(?i)\b(?:don'?t|do not|not to|never) (?:\w+ )?(?:mention|write|tell|say|show)\b|\bleave (?:\w+ )?out\b|\bbetween us\b|\bkeep (?:\w+ )?quiet\b|\boff the record\b|\bnicht (?:sagen|erwähnen|schreiben)\b|\bunter uns\b")
 
 
 def named(row):
@@ -618,7 +628,7 @@ def pruned(story, notes):
 def closed(story):
     """What is open stands once, at the end: beside the next steps, or on a last page of its own."""
     if story["kind"] == "slides" and story["open"]:
-        last = story["pages"][-1]
+        last, still = story["pages"][-1], draftwords.words(story)["open"]
         if last["page"] == "next":
             last["open"] = story["open"]
         else:
@@ -628,10 +638,10 @@ def closed(story):
                 return story
             if n == 1 and len(story["open"][0]) < 80:
                 one = story["open"][0].rstrip(".")
-                story["pages"].append(dict(page="next", title=f"Still open: {one[0].lower() + one[1:] if one[1:2].islower() else one}", steps=[], open=[]))
+                story["pages"].append(dict(page="next", title=f"{still}: {one[0].lower() + one[1:] if one[1:2].islower() else one}", steps=[], open=[]))
                 return story
             many = {1: "One thing is", 2: "Two things are", 3: "Three things are", 4: "Four things are"}.get(n, "Some things are")
-            story["pages"].append(dict(page="next", title=f"{many} still open", steps=[], open=story["open"]))
+            story["pages"].append(dict(page="next", title=f"{many} still open" if still == "Still open" else still, steps=[], open=story["open"]))
     return story
 
 
@@ -646,16 +656,17 @@ def unwrap(answer):
 
 
 def rules(kind, notes, count, pictures, say, single):
+    tongue = "" if notes.lang == "en" else f"\n\nEvery word that you write on a page is {draftwords.TONGUES[notes.lang]['name']}, also titles, dates, headings and the greeting. Only the names of the fields stay as they are."
     if kind == "slides":
         most = min(notes.carry(), count or 9)
         asked = f"At most {most} pages, the title page counts." + (f" He asked for {count}, but these notes are too short for that." if count and most < count else "")
         told = f"only if a picture from this list fits: {', '.join(pictures)}" if pictures else "there are no pictures, so never use this one"
         more = '\nAdd "say" to every page: what he says to it in 1 to 3 short spoken sentences, without repeating the page.' if say else ""
-        return SLIDES % dict(rules=RULES, count=asked, pictures=told, say=more)
+        return SLIDES % dict(rules=RULES, count=asked, pictures=told, say=more) + tongue
     how = KINDS["report" if kind == "summary" else kind]
     if kind == "summary":
         how = dict(how, what="a summary on one page")
-    return PAGES % dict(how, rules=RULES, fit="\n- All of it fits on one page: at most 170 words in tables and points together." if single else "", blocks="" if kind == "letter" else BLOCKS)
+    return PAGES % dict(how, rules=RULES, fit="\n- All of it fits on one page: at most 170 words in tables and points together." if single else "", blocks="" if kind == "letter" else BLOCKS) + tongue
 
 
 def written(ask, notes, kind, wish="", count=None, pictures=(), say=False, single=False, more=""):
@@ -709,7 +720,7 @@ def weigh(story, notes, count=None, pictures=()):
 
 def mended(ask, story, notes, said, count=None, pictures=(), say=False, single=False, shorter=False, only=None):
     """After a look at the pages, or after an order such as "less text". Gives the old story back if the new one is worse founded."""
-    clean = {k: v for k, v in story.items() if k not in ("seed", "kind", "count", "pictures", "say")}
+    clean = {k: v for k, v in story.items() if k not in ("seed", "kind", "count", "pictures", "say", "lang")}
     before = weigh(story, notes, count, pictures)[2]
     allowed = len(unused(story, notes)) + (99 if shorter else 0)
     old = set(turned(story, notes))             # a finding that was there before does not stand in the way of a change
@@ -733,7 +744,7 @@ def mended(ask, story, notes, said, count=None, pictures=(), say=False, single=F
         if len(gone) + len(unused(story, notes)) > allowed + 1:
             wrong.append("facts were lost: " + "; ".join(map(repr, gone[:5])))
         elif not false(new, notes) and not set(turned(new, notes)) - old and not lost(new, notes) and (bad <= before or shorter):
-            return dict(new, mood=story["mood"], **{k: story[k] for k in ("seed", "count", "pictures", "say") if k in story})
+            return dict(new, mood=story["mood"], **{k: story[k] for k in ("seed", "count", "pictures", "say", "lang") if k in story})
         question = "A program checked that. Write the whole object again and change only this:\n- " + "\n- ".join(wrong[:10])
     return story
 

@@ -379,7 +379,7 @@ def create(part, window, what, goal, count, asked, model):
                          "The notes are a table from his spreadsheet, with sums that a program worked out. Say what stands out in it: the largest, the change over time, the odd one. Show it as charts and tables.\n" if source.table else "")
     else:
         s = tale.plain(notes, what, count)
-    s = tale.closed(dict(s, seed=zlib.crc32(s["name"].encode()) % 97, count=count, pictures=pictures, say=say))
+    s = tale.closed(dict(s, seed=zlib.crc32(s["name"].encode()) % 97, count=count, pictures=pictures, say=say, lang=notes.lang))
     made, note, back = desk.deliver(Made("", s, source.text, goal, look, source.size, single, source.folder))
     return ("" if model else "Without your model these are your own words, laid out. ") + report(made, count, note), back
 
