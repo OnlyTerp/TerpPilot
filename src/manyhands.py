@@ -78,6 +78,9 @@ class Note(Control):
                 or row.get('is_password') or w.blind or w.painted
                 or (row.get('value') or '').replace('\r\n', '\n') != self.current()):
             raise pilot.Stop('Editor changed')
+        # Native snapshots omit value on an empty editor. The live text above
+        # must be empty as well before interpreting the omission that way.
+        row.setdefault('value', '')
         return row
 
 
@@ -90,12 +93,12 @@ def note(reading, counts, title):
     w = reading.p.window if n == reading.current else reading.jobs[n].result()[0]
     if (w.app.casefold() != 'notepad.exe' or hasattr(w, 'tap') or not w.title.lstrip('*').casefold().startswith(title.casefold() + ' - ')):
         raise pilot.Stop('Not a separate Notepad document')
-    row, = [r for r in w.rows.values() if r['role'] in ('Edit', 'Document')]
+    (index, row), = [(i, r) for i, r in w.rows.items() if r['role'] in ('Edit', 'Document')]
     child, = [h for h, kind, at in native.parts(w.at['window_id']) if kind == 'EDIT']
     value = row.get('value') or ''
     if len(value) > 4096 or pilot.secret(row, w):
         raise pilot.Stop('Not a short note')
-    s = Note(n, title, horizon.target(w), row['id'], row['label'], row['role'],
+    s = Note(n, title, horizon.target(w), index, row['label'], row['role'],
              pilot.knobs.frame(row), None, value, '', child, w.title.lstrip('*'))
     s.matches(w)
     return s
@@ -184,6 +187,7 @@ class Hand:
         self.parent, self.d, self.s = p, desktop, switch
         self.cancel, self.questions, self.direction, self.pointer = cancel, questions, direction, pointer
         self.goal, self.job, self.thread = p.goal, p.past.job, threading.current_thread()
+        self.finished = threading.Event()
         self.attempted = False
 
     def check(self, *, final=False):
@@ -254,11 +258,17 @@ class Hand:
         def dispatch():
             self.check(final=True)
             if not p.past.busy:
-                desktop = self.d
+                desktop, finished = self.d, self.finished
                 def back():
+                    # Stop returns without waiting for a provider. Immediate
+                    # Undo must not discard the record while it still owns the window.
+                    if not finished.wait(1):
+                        raise pilot.undo.Held('That window is still finishing its last step. Say undo that again.')
                     reverse = replace(s, was=s.on, on=s.was, **({'source': None} if isinstance(s, Note) else {}))
                     Hand(p, desktop, reverse, threading.Event(), threading.Lock(), lambda: None).change()
-                step = s.step()
+                # Copy and sort can contain text the owner never spoke. Keep it
+                # in the undo closure, not the job's public receipt.
+                step = dict(do='set', id=s.id) if isinstance(s, Note) else s.step()
                 p.past.add(step['do'], f'{s.label} in {s.title}', back, job=self.job)
                 # Stop need not wait for a blocked provider to return. Account
                 # for attempted work here, not when all the hands have joined.
@@ -349,6 +359,8 @@ class Hand:
             return 'left alone'
         except (pilot.DirectionChanged, *manysearch.FAILURES):
             return 'not confirmed' if self.attempted else 'left alone'
+        finally:
+            self.finished.set()
 
 
 def together(reading, step, direction):

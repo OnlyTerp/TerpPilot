@@ -667,6 +667,7 @@ class Notes(unittest.TestCase):
         result = self.job()
         self.assertEqual(self.values(), ['Rail 73'] * 4, result)
         self.assertNotIn('Rail 73', self.brain.prompts[0])
+        self.assertNotIn('Rail 73', str(result['steps']))
         self.b.rows[1]['value'] = 'mine'
         self.p.run('Undo that', self.a, pilot.LOCAL_TURNS, self.desktop)
         self.assertEqual(self.values(), ['', 'mine', '', 'Rail 73'])
@@ -705,6 +706,19 @@ class Notes(unittest.TestCase):
         self.assertEqual(self.values()[1:3], ['', ''])
         self.assertNotIn('late', str(self.brain.prompts))
 
+    def test_driver_numbers_native_rows_by_key_and_omits_empty_values(self):
+        for w in (self.a, self.b):
+            row = w.rows.pop(1)
+            row['element_index'] = 0
+            del row['id'], row['value']
+            w.rows[0] = row
+            w.describe = lambda w=w: w.title + ' [0] edit "Text Editor"'
+        self.lines = ['{"form":[1,0]}\n', '{"form":[2,0]}\n']
+        self.enterContext(patch.object(eyes.rig.Native, 'text', 'Text Editor'))
+        with patch.object(pilot.knobs, 'text_of', lambda h: self.w[h-100].rows[0].get('value', '')):
+            result = self.job(goal='Write Dragon in Aster.txt and write Tower in Beryl.txt')
+        self.assertEqual([w.rows[0].get('value') for w in (self.a, self.b)], ['Dragon', 'Tower'], result)
+
     def test_named_drafts_do_not_cross_windows(self):
         self.lines = self.lines[1::-1]
         result = self.job(goal='Write Oslo in Aster.txt and write Lyon in Beryl.txt')
@@ -712,8 +726,10 @@ class Notes(unittest.TestCase):
 
     def test_duplicate_document_and_occupied_target_do_not_fall_back(self):
         self.c.rows[1]['value'] = 'mine'
-        self.job()
+        result = self.job()
         self.assertEqual(self.values(), ['', '', 'mine', 'Rail 73'])
+        self.assertIn('Notepad', result['say'])
+        self.assertIn('empty', result['say'])
         self.c.rows[1]['value'] = ''
         self.c.title = self.b.title
         self.job()

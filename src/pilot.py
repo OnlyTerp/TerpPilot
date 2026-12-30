@@ -5504,6 +5504,8 @@ class TerpPilot:
                 # A missing or ambiguous second title must never turn this into
                 # ordinary unbound edits in whichever window is in front.
                 if not reading or not reading.forms or self.steps or scope.omitted or reading.goal != goal:
+                    if manyforms.drafts(goal):
+                        return finish("fail", "I left the drafts alone. Open each file in a separate classic Notepad window. Write and copy need empty destinations.")
                     return finish("fail", "I couldn't match all the forms to separate windows. I left them alone.")
                 prompt = together
                 lines.records = manyforms.Records()
