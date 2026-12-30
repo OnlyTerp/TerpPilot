@@ -2207,6 +2207,7 @@ def replacing(host, a, b, did, stopped):
         raise Trouble("stopped; the original is untouched")
     notes = {}
     try:
+        door.before_effect(getattr(host, "terppilot", None))
         recycle(b, notes=notes)
         if stopped():
             raise Trouble("stopped; the original is untouched")
@@ -3868,6 +3869,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             for drive in {os.path.splitdrive(p)[0] for p in paths}:
                 part, notes = [p for p in paths if os.path.splitdrive(p)[0] == drive], {}
                 try:
+                    door.before_effect(getattr(self.host, "terppilot", None))
                     recycle(*part, notes=notes)
                 finally:
                     did += [["bin", p, notes.get(p)] for p in part if not os.path.exists(p)]
@@ -4050,6 +4052,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         before = {a: fileproof.stamp(a) for a, b in pairs}
         with self.noting(step, "renamed", tidy_ids=ids) as did:
             try:
+                door.before_effect(getattr(self.host, "terppilot", None))
                 tidy.rename(pairs)
             except Trouble as e:                # one that could not even get its old name back has to be found again
                 did += [["move", a, b] for a, b in getattr(e, "left", ())]
@@ -4404,6 +4407,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 # If recycling succeeds but the move and immediate restoration fail,
                 # the only remaining row will be the original's bin receipt.
                 did.identities[b] = dict(parents=parents[::-1])
+            if not home and not replace:
+                door.before_effect(getattr(self.host, "terppilot", None))
             original = stack.enter_context(replacing(self.host, a, b, did if move else None, stopped)) if replace else None
             try:
                 if move and not far:

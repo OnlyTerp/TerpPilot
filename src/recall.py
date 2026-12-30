@@ -1,7 +1,7 @@
 """What he asked of Hermes, OMP or T3 Code, taken back or moved to another of them before it has left.
 
 A request is a flight from the moment it is looked at until some seconds after it went out. "No, wait" and "no, I meant Hermes" are about that flight and are
-never a request for the brain. The flight's lock decides which was first, his words or the message: never both."""
+never a request for the brain. Speech already in the listener takes precedence over the final write."""
 import difflib
 import re
 import threading
@@ -261,6 +261,7 @@ class Flight:
     def __init__(self, session, app, body, act="ask", exact=True, job=None):
         self.session, self.app, self.body, self.act, self.exact, self.job = session, app, body, act, exact, job
         self.lock = threading.Lock()
+        self.through = getattr(session, "asked", (0.,))[0]
         self.withdrawn = self.late = ""         # what he said before it left, and after
         self.waits = None                       # how to withdraw it while it waits on disk
         self.left, self.sent, self.over = False, False, 0.0     # over: when we were done with it
@@ -274,11 +275,20 @@ class Flight:
 
     def listen(self, cancelled=lambda: False):
         s, end = self.session, time.perf_counter() + LISTEN
-        while not self.withdrawn and not cancelled() and (s.hears_now()[0] and time.perf_counter() < end or of(s).naming()):
+        while not self.withdrawn and not cancelled() and (of(s).naming() or time.perf_counter() < end and (s.hears_now()[0] or self.hearing())):
             time.sleep(.01)
+
+    def hearing(self):
+        check = getattr(self.session, "hearing_after", None)
+        return check and check(self.through)
 
     def leave(self):
         with self.lock:
+            # May be under the transport lock. Don't wait here: speech starting
+            # after listen() (including while Hermes saved its chat) wins too.
+            if not self.withdrawn and (self.hearing() or of(self.session).naming()):
+                self.withdrawn = "back"
+                self.at = time.perf_counter()
             self.left = not self.withdrawn
             self.waits = None
             return self.left
@@ -407,7 +417,7 @@ class Recall:
             elif head:
                 self.fix = None                 # a new request
                 return False
-            if not f:
+            if not f or began < f.through:
                 return False
             now = time.perf_counter()
             if self.fix and self.goes_on(f, text):
@@ -421,21 +431,24 @@ class Recall:
                 return False
             said = text.lower().replace("’", "'").strip(" .,!\u2026").split()
             if not f.left and not f.over and 0 < len(said) < 3 and _BEGINS.issuperset(said):
-                self.began = text, now
+                self.began = text, began
                 addressed.reaches(s, now)       # the request waits as long as for anything he adds
                 return self.mark(text)
             if (bare := _BARE.fullmatch(text)) and s.alone and not (f.over and now - f.over > NAMED):
                 if not f.left and not f.over:
                     addressed.reaches(s, now)   # "T3 Code", and then "not Hermes" may still come
                     self.named = now, s.address_sent
-                self.began, self.address = (text, now), (f"Hey {addressed.NAMES[_app(bare['app'])]}", now)
+                self.began, self.address = (text, began), (f"Hey {addressed.NAMES[_app(bare['app'])]}", now)
                 return False                    # the head of a new request. The one before it stays where it is
             self.named = -99.0, None
             joined, before = f"{_PAUSE.sub('', self.began[0])} {text}", text
-            if now - self.began[1] < AGAIN and correction(joined, f.app) and (marked(text) or not _BARE.fullmatch(self.began[0])) and not takes_back(text):
+            if self.began[0] and 0 <= began - self.began[1] < AGAIN and correction(joined, f.app) and (marked(text) or not _BARE.fullmatch(self.began[0])) and not takes_back(text):
                 text = joined
             self.began = "", 0.0
             what = meant(text, unsent=not f.left and not f.over, origin=f.app)
+            if (not what and not f.left and not f.over and not words.quotes(text)
+                    and (words.corrects(text) or mends.points(text) or mends.replaced(f.body, text) or mends.bare(f.body, text))):
+                what = "back"
             if not what or what == f.app:
                 return bool(what) and self.mark(text)       # "yes, I meant Hermes"
             unsure = what == "else" and not f.over and not other_task(before)

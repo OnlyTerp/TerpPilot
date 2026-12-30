@@ -17,6 +17,7 @@ import subprocess
 import time
 from pathlib import Path
 
+import door
 import native
 import outcome
 import privacy
@@ -199,11 +200,14 @@ After list, read and run write look: the answer comes next turn. change and writ
 
         def same():
             pilot.check()
+            door.before_effect(pilot)
             if path.read_bytes() != had:
                 raise Trouble(f"{path.name} was changed by somebody else just now. Read it again")
         before = undo.mark(path) if had is not None else None
         if had is None:
+            door.before_effect(pilot)
             self.parents(path, base)
+            door.before_effect(pilot)
             with open(path, "xb") as f:
                 f.write(raw)
         else:
@@ -320,9 +324,12 @@ After list, read and run write look: the answer comes next turn. change and writ
         if not self.host.approve(f"Copy {path.name} to {to.name}", str(to)):
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
+        door.before_effect(self.host.terppilot)
         self.parents(to, root)
-        with open(path, "rb") as a, open(to, "xb") as b:
-            shutil.copyfileobj(a, b)
+        with open(path, "rb") as a:
+            door.before_effect(self.host.terppilot)
+            with open(to, "xb") as b:
+                shutil.copyfileobj(a, b)
         undo.written(self.host, to, None, f"the copy {to.name}")
         part = (getattr(self.host, "addons", None) or {}).get("system")
         if hasattr(part, "found"):              # "open it" is the copy now

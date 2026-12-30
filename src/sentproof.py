@@ -14,6 +14,7 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+import door
 import settled
 import tongue
 import words
@@ -272,6 +273,14 @@ class Ticket:
             self.before_press()
         self.host.terppilot.check()
         self.record('unknown')             # commit AND close before the irreversible operation
+        try:
+            door.before_effect(self.host.terppilot)
+        except pilot.Halt:
+            # The reservation exists. Only this attempt, before yielding, is
+            # still a certain non-send; never downgrade an unproven press.
+            with book(self.host.data) as (db, _):
+                db.execute("update attempts set state='absent' where fp=? and content=? and state='unknown'", (self.fp, self.content))
+            raise
         self.proven, self.pending = False, ''
         try:
             yield
