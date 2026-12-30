@@ -42,9 +42,13 @@ def count(text):
     return len(re.findall(r"[^\W_]+(?:['\u2019][^\W_]+)*", text or ""))
 
 
+# "Shorten this: ...": what stands behind it is the thing itself, and no thought to put in order
+_GIVEN = re.compile(r"(?i)^(?:\W*[\w'-]+){1,12}?\W+(?:this|these|the following|this (?:text|error|message|sentence|paragraph|code|log))\s*:\s")
+
+
 def needs(text):
     """Is it long, or does he correct himself in it? What he wants to be sent word for word stays."""
-    if not text or "\n" in text.strip() or LITERALLY.search(text):
+    if not text or "\n" in text.strip() or LITERALLY.search(text) or _GIVEN.search(text):
         return False
     n = count(text)
     return n >= LONG or n >= SOME and bool(TURNS.search(text))
