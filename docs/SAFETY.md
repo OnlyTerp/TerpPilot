@@ -50,11 +50,13 @@ Three more things to know. A file you name yourself is attached without another 
 
 **When a spoken yes doesn't count.** If TerpPilot hears speech playing on the PC, use a click or a key. If Windows doesn't let it monitor playback, a yes from the speakers can count. Use headphones or choose **Buttons or keys**. While OBS is live, actions that can't be undone also require a click or key by default. You can change that last rule under **Settings → Games and streams → A click for yes while you stream**.
 
+Paying or moving money, signing you out, changing what is allowed, and restarting or shutting down the PC always need a click or a key. A spoken yes and a resting mouse do not count there. You can still say no.
+
 If a yes comes too soon to have read an irreversible action, TerpPilot asks you to check again. This applies to clicks and, in quiet mode, to a spoken yes. If your voice is much softer than usual it can ask you to repeat yourself. If it sounds like another voice in the room, it can require a click. It can't prove who spoke.
 
 **No answer means no.** A question usually waits about a minute in a call or five minutes without one. A list can take longer. Outside a call, a locked screen can extend the wait to about 30 minutes. With a screen reader, **One key**, **Resting mouse** or extra time to speak, it normally waits at least ten minutes.
 
-**What no yes lifts.** A few steps are only yours. TerpPilot says "Your turn" and waits: going past a browser's warning about an unsafe page, the last button of a new password, and switching off protection or adding an exception in Windows Security. Switching protection on is fine when you ask for it.
+**What no yes lifts.** A few steps are only yours. TerpPilot says "Your turn" and waits: typing a password or a one-time code, showing a site that you are human, going past a browser's warning about an unsafe page, the last button of a new password, and switching off protection or adding an exception in Windows Security. Switching protection on is fine when you ask for it.
 
 **Who can say yes.** Only you. Text on a page, in a window or in a file is data, and so is what another agent writes. None of it can approve anything or give it orders. A yes you speak is what your ears or the live voice wrote down. So if you choose a [speech server](LOCAL.md#4-give-it-a-better-voice-or-other-ears) on another PC as your ears, that PC could write down a yes, or an order, that you never said. The same goes for somebody in your network who can change what it sends, unless its address begins with https. It only gets its turn when somebody seems to talk near your microphone, but then any word will do. Choose one you trust as much as this PC. [ElevenLabs as the ears](PRIVACY.md#elevenlabs-as-the-ears) writes down your yes as well; its address does begin with https.
 
@@ -83,7 +85,7 @@ Do not rely on it alone. What it leaves open:
 - **An answer can still use something it remembers about you.** Only the question for all of it is held back.
 - **Everything else stays as it is:** your mail, your files and every other window.
 
-To keep TerpPilot out of the picture, switch off "Show in recordings and streams" in Settings, under Privacy. Its bar, window, notes and drawings are then left out of OBS and screen shares, and you still see them. [How it knows that others watch](PRIVACY.md#while-others-see-your-screen).
+To keep TerpPilot out of the picture, switch off "Show in recordings" in Settings, under Privacy. Its bar, window, notes and drawings are then left out of OBS and screen shares, and you still see them. [How it knows that others watch](PRIVACY.md#while-others-see-your-screen).
 
 **They hear you.** While you are in a video call, live, recording in OBS or presenting, news that you did not just ask for, such as an agent that is done, is written on the bar and not said. An alarm still rings, and what you ask for is still said out loud. It notices a recording only while the window of OBS is open, and a presentation only in PowerPoint and Google Slides. Afterwards it tells you, or says how much there was: "What came in?" "Talk anyway" lets it speak while you use that program, until you tell it not to talk during calls.
 

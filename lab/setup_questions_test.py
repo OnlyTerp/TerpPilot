@@ -35,8 +35,9 @@ for name, found, want in (("nothing is here: as it always was", pc(), ["claude",
                           ("only a key", pc(keys=["GROQ_API_KEY"]), ["api", "claude"]), ("  what is only to be signed in to goes before what costs", pc("out", keys=["GROQ_API_KEY"]), ["claude", "api"]),
                           ("Claude would bill a key: the plan that is signed in goes first", pc("key", "in"), ["chatgpt", "claude"])):
     got = order(found)
-    check(f"thinking, {name}", got[:len(want)] == want and sorted(got) == ["api", "chatgpt", "claude", "local"], got)
+    check(f"thinking, {name}", got[:len(want)] == want and sorted(got) == ["api", "chatgpt", "claude", "local", "none"] and got[-1] == "none", got)
 check("what he has now stays the first, whatever else is here", order(pc("in", "in"), "api")[:2] == ["api", "claude"] and "what you have now" in text(pc("in"), "api", "api") and "what you have now" not in text(pc("in"), "claude", "api"))
+check("  also that he chose no account, and Enter keeps that", order(pc("in", "in"), "none")[0] == "none" and "what you have now" in text(pc("in"), "none", "none"))
 check("each says what was found", "Signed in on this PC" in text(pc("in"), "claude") and "Codex is here, and you sign in once" in text(pc(chatgpt="out"), "chatgpt") and "Claude Code is not here yet" in text(pc(), "claude"), configure.thinking(pc(), ""))
 check("  a server: its own copies and what runs elsewhere are not counted", "Ollama is running with 3 models." in text(pc(servers=three), "local") and "with 1 model." in text(pc(servers=[("vLLM", ["x"])]), "local"), text(pc(servers=three), "local"))
 check("  and that it has none, or that there is no server", "has no model on this PC yet" in text(pc(servers=[("Ollama", [])]), "local") and "No model server is running yet" in text(pc(), "local"))
@@ -50,7 +51,7 @@ check("  a small one is called that, and no card is only claimed after a look", 
 
 voices = lambda found, brain, now="": [v for v, _ in configure.talking(found, brain, now)]
 for name, got, want in (("Codex is signed in", voices(pc("in", "in"), "claude"), "chatgpt"), ("Codex is here, one sign-in away", voices(pc("in", "out"), "claude"), "chatgpt"), ("only Claude: no second plan needed", voices(pc("in"), "claude"), "local"),
-                        ("Codex has only a key", voices(pc("in", "key"), "claude"), "local"), ("he has just chosen the ChatGPT plan", voices(pc(), "chatgpt"), "chatgpt"), ("a model at home: the voice at home", voices(pc("in", "in"), "local"), "local"),
+                        ("Codex has only a key", voices(pc("in", "key"), "claude"), "local"), ("he has just chosen the ChatGPT plan", voices(pc(), "chatgpt"), "chatgpt"), ("a model at home: the voice at home", voices(pc("in", "in"), "local"), "local"), ("no account: the voice at home, also where Codex is signed in", voices(pc("in", "in"), "none"), "local"),
                         ("it could not be found out: as it was", voices({}, "claude"), "chatgpt"), ("what he has now stays", voices(pc("in", "in"), "claude", "none"), "none")):
     check(f"talking, {name}", got[0] == want and sorted(got) == ["chatgpt", "local", "none"], got)
 
@@ -308,10 +309,12 @@ with patch.object(sys.stdin, "isatty", return_value=True), patch.object(welcome,
     check("the combined preset", welcome.profile("both") == ("claude", *parts.MODELS["claude"], "chatgpt"))
     fresh()
     picker.return_value = None
+    out = []
     try:
-        go("--welcome", found=pc())
+        go("--welcome", found=pc(), output=out)
     except SystemExit as stopped:
         check("closing setup saves nothing", stopped.code == 1 and not parts.FILE.exists())
+        check("  it says where to choose, and how to come back to it", any("called Set up TerpPilot" in x for x in out) and "Run install.cmd again" in out[-1], out)
     else:
         check("closing setup must stop", False)
     picker.reset_mock()
@@ -331,6 +334,12 @@ fresh(); got = go("--yes", found=pc(chatgpt="in"))
 check("--yes never looks, and is the same on every PC", got == ("claude", "chatgpt", 0, []), got)
 fresh(); got = go("--yes", "--brain", "local", found={})
 check("  with a model at home: the voice at home", got == ("local", "local", 0, []), got)
+fresh(); got = go("--yes", "--brain", "none", found={})
+check("  without an account: no voice that needs one", got == ("none", "local", 0, []), got)
+got = go("--yes", "--brain", "none", "--voice", "none", found={}), go("--yes", "--brain", "none", found={})
+check("  and who only types goes on typing", got[1][:2] == ("none", "none"), got)
+fresh(); got = go(found=pc("in", "in"), answer=["none", "", ""])
+check("the questions in the window offer the start without an account as well", got[:3] == ("none", "local", 0), got)
 fresh(); got = go("--brain", "claude", found=pc("in"), answer=["", ""])
 check("the brain is said: the voice and the start phrase are asked, one look", got == ("claude", "local", 0, [False]), got)
 parts.FILE.write_text('[brain]\nuse = "chatgpt"\n\n[voice]\nuse = "none"\n', "utf-8")

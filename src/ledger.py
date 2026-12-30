@@ -434,6 +434,8 @@ class Ledger:
         self.job = Job.of(old) if old and old.get("led") and (run or old.get("goal") == goal) else None
         self.job, self.first, self.joined = self.job or Job(goal), bool(run), (run or {}).get("joined")
         self.job.placed = not (run and self.job.where)
+        if getattr(self.pilot, "past", None):
+            self.pilot.past.connect(self.job.salt)
 
     def heard(self, job):
         """He may have only just begun to speak when the job began, or have said more since. In the file stands what he said, and nothing if that is a secret."""
@@ -527,6 +529,10 @@ class Ledger:
 
     def told(self, calls=1):
         """For the next question. Before the first one it looks whether what it had filled in still stands there."""
+        wish = getattr(self.pilot, "wishes", None)
+        return self.told_job(calls) + (wish.told(self.pilot) if wish and self.job else "")          # his points, see lastlook.py
+
+    def told_job(self, calls):
         job, first = self.job, self.first
         if not job:
             return ""

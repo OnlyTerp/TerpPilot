@@ -23,6 +23,7 @@ class Shown:
     focus: int | None = None
     verb: str = ""
     asking: tuple = ()
+    view: tuple = ()
     made: float = field(default_factory=time.time)
     token: object = field(default_factory=object)
 
@@ -103,8 +104,16 @@ def row_key(row):
     return (row.get("id"), row["role"], row["label"], row.get("value") or "") if row else None
 
 
+def layout(window):
+    return tuple((row_key(r), r.get("at")) for r in window.rows.values() if r["role"] in ("Hyperlink", "ListItem", "DataItem"))
+
+
 def page(host, window, rows, focus=None):
     show(host, "page", ((row_key(row), title) for row, title in rows), window=window, focus=focus, verb="open")
+    if focus is not None and local(host) and (s := current(host)):
+        # He saw this list rather than hearing it. Recount after a scroll or inserted row,
+        # even when the old third item still happens to be in the window.
+        s.view = layout(window)
 
 
 def stamp(path):
@@ -163,6 +172,8 @@ def here(s, window):
 
 
 def still(s, window, matches):
+    if s.view and not s.asking and s.view != layout(window):
+        return False
     rows = {row_key(r) for r in (getattr(window, "rows", None) or {}).values()}
     return not rows or all(s.keys[i] in rows for i in matches)
 

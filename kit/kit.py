@@ -19,6 +19,7 @@ import argparse
 import ast
 import importlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -39,6 +40,8 @@ import practice
 import recipe
 import reflex
 import steps
+
+ME = r".venv\Scripts\python kit\kit.py" if os.name == "nt" else "python kit/kit.py"       # what the user types
 
 KINDS = dict(says=("says something", ROOT / "kit" / "template"), keeps=("keeps data, and takes back its last change", ROOT / "kit" / "kinds" / "keeps"),
              site=("asks a site on the internet", ROOT / "kit" / "kinds" / "site"), acts=("works in a window, looks whether it took, and can be undone", ROOT / "kit" / "kinds" / "acts"))
@@ -79,14 +82,14 @@ def new(name, like="", kind=""):
     for p in to.rglob("*.*"):
         p.write_text(p.read_text("utf-8").replace(f'"{old}"', f'"{name}"'), "utf-8", newline="\n")
     if recipe.is_one(extras.manifest(to)) and name != like:
-        print(f"{to}\n\nAll of it stands in addon.toml: what the user says, and the steps in words. Change those into yours.\n\n    python kit/kit.py try {name}                   what the planner gets to read\n    python kit/kit.py check {name}                 is all well?")
+        print(f"{to}\n\nAll of it stands in addon.toml: what the user says, and the steps in words. Change those into yours.\n\n    {ME} try {name}                   what the planner gets to read\n    {ME} check {name}                 is all well?")
         return
-    print(f"{to}\n" + (f"\n    python kit/kit.py check {name}      is all well?\n" if name == like else f"""
+    print(f"{to}\n" + (f"\n    {ME} check {name}      is all well?\n" if name == like else f"""
 It works already. Change addon.toml, test.py and addon.py into yours; kit/GUIDE.md says how.
 
-    python kit/kit.py try {name} words to say      what it does with a sentence
-    python kit/kit.py check {name}                 is all well?
-""" + ("" if like or kind else "\nThis is the plain kind. If yours does more, delete the folder and take a start that has it:\n\n" + "".join(f"    python kit/kit.py new {name} --kind {k:6} {what}\n" for k, (what, _) in KINDS.items() if k != "says"))))
+    {ME} try {name} words to say      what it does with a sentence
+    {ME} check {name}                 is all well?
+""" + ("" if like or kind else "\nThis is the plain kind. If yours does more, delete the folder and take a start that has it:\n\n" + "".join(f"    {ME} new {name} --kind {k:6} {what}\n" for k, (what, _) in KINDS.items() if k != "says"))))
 
 
 def attempt(name, words):
@@ -113,12 +116,12 @@ def attempt(name, words):
         if step["do"] not in a.DO:
             sys.exit(f"{step['do']} is not one of its steps. It has {', '.join(sorted(a.DO))}")
     elif re.match(r"(act|do)=", words[0]):       # a step with a loose word in it is no sentence
-        sys.exit("A step is only key=value. Put quotes around one with spaces in it, such as: " + f'python kit/kit.py try {name} {words[0]} "due=in two weeks"')
+        sys.exit("A step is only key=value. Put quotes around one with spaces in it, such as: " + f'{ME} try {name} {words[0]} "due=in two weeks"')
     else:
         host.order = host.said = " ".join(words)
         step = a.quick(host.said if a.WHOLE else reflex.plain(host.said), None)
         if step is None:
-            print(f"quick leaves it alone, so the planner decides. Hand in the step it should choose, such as: python kit/kit.py try {name} do={sorted(a.DO)[0]} ...")
+            print(f"quick leaves it alone, so the planner decides. Hand in the step it should choose, such as: {ME} try {name} do={sorted(a.DO)[0]} ...")
             return True
     if a.options:
         print("options    ", json.dumps(dict(a.options), ensure_ascii=False))

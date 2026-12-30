@@ -300,6 +300,39 @@ def wording():
     """Which words are an order to press one thing, and which ask about what is there. Yields what is wrong."""
     import pagelist
     step = lambda said: pagelist.meant(reflex.plain(reflex.smooth(said)))
+    rows = []
+    for i in range(6):
+        x, y = 120, 100 + 100 * i
+        url = f"https://shop.example/item/{i}"
+        if i == 1:
+            rows.append(dict(role="Text", label="Sponsored", at=(x, y - 18, x + 55, y - 2), value=""))
+        rows.append(dict(role="Hyperlink", label="", value=url, at=(x, y, x + 64, y + 64)))
+        rows.append(dict(role="Hyperlink", label=f"River lamp {i}", value=url, at=(x + 80, y, x + 340, y + 20)))
+    try: target, _ = pagelist.choose(rows, "https://shop.example/", n=2)
+    except pagelist.Unsure: pass
+    else:
+        if target.title != "River lamp 3": yield f"counted a sponsored card: {target.title}"
+    for said, n in (("the last one", -1), ("number five", 4), ("open the one below", "below")):
+        if (step(said) or {}).get("n") != n: yield f"did not understand {said}"
+    grid = []
+    for i in range(8):
+        x, y = 110 + 240 * (i % 2), 100 + 120 * (i // 2)
+        grid += [dict(role="Hyperlink", label=f"River lamp {i}", dir="rtl", selected=i == 1, pinned=i == 2, value=f"https://shop.example/item/{i}", at=(x, y, x + 210, y + 20)),
+                 dict(role="Text", label="Description of the lamp", value="", at=(x, y + 27, x + 210, y + 45))]
+    grid.insert(0, dict(role="MenuItem", label="Search", value="", at=(110, 20, 320, 40)))
+    for n, top, expected in ((0, 0, 1), ("below", 0, 3), (3, 0, 5), (0, 260, 5), (-1, 0, 6)):
+        try: hit, _ = pagelist.choose(grid, "https://shop.example/", n=n, top=top)
+        except pagelist.Unsure as e: yield f"could not count {n} in the grid: {e}"
+        else:
+            if hit.title != f"River lamp {expected}": yield f"grid {n} at {top}: {hit.title}"
+    import pointing
+    host = Fake()
+    window = Fake(rows={i: dict(r, id=i) for i, r in enumerate(grid) if r["role"] == "Hyperlink"})
+    pointing.page(host, window, ((r, r["label"]) for r in window.rows.values()), focus=0)
+    seen = pointing.current(host)
+    if not pointing.still(seen, window, [2]): yield "the third result has not moved"
+    window.rows[1]["at"] = (110, -20, 320, 0)
+    if pointing.still(seen, window, [2]): yield "scrolling should recount even though the old third link is still in view"
     for said in ASKS:
         if got := step(said): yield f"for the model: {said!r}, but {got}"
     for said in ORDERS:

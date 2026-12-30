@@ -932,7 +932,7 @@ def offline():
     print("status:", said)
     assert len(said.split()) <= 25 and said.startswith("Six are waiting")
     apps["claude"].rows = apps["claude"].rows[:-5]
-    assert a.serve(a.quick("show me my agents")) is None and any(d.get("shell") == "open-panel" and d["page"] == "agents" for d in h.pushed)
+    assert a.serve(a.quick("show me my agents list")) is None and any(d.get("shell") == "open-panel" and d["page"] == "agents" for d in h.pushed)
     apps["codex"].available = lambda: False
     a.clicked(dict(t="agent", do="list"))
     got = {x["app"]: x for x in h.pushed[-1]["apps"]}

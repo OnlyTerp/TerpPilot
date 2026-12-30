@@ -4,7 +4,8 @@ does the rest of the job behind that question, the file on the disk stays as it 
 So after each step it is looked for new windows of the same program, also one without a title, one that belongs to no window, or one of another process that the
 program started, and for a sheet inside the window. Looking costs a millisecond while nothing came up.
 
-What does no harm either way is answered here: keep the type the file has, do not replace anything, do not follow links, close a tip. He hears of it.
+A few questions are answered here, and only when every word of the window is known: keep the type the file has, do not replace a file, close a tip or a greeting,
+"The document was saved." with nothing but OK. The answer also goes through pilot.risk() first, and is left alone if he would be asked about it. He hears of it.
 Everything else is told to the brain once, as words of a program and never as an order. What still stands there at the end is asked of him, and then nothing was "done".
 """
 from collections import namedtuple
@@ -26,6 +27,7 @@ OTHERS = {"openwith.exe", "werfault.exe", "pickerhost.exe"}        # Windows' ow
 KINDS = {"SALSUBFRAME", "#32770", "NUIDialog", "bosa_sdm_XL9", "bosa_sdm_msword"}         # dialogs that can leave the window behind them switched on
 TEXT, BUTTON, LINK, CHECK, TITLEBAR, WINDOW = 50020, 50000, 50005, 50002, 50037, 50032
 FILLS = {50004, 50003, 50008, 50007, 50023, 50018, 50016, 50015}         # what is there to be filled in or picked from
+PLAIN = {TEXT, BUTTON, LINK, CHECK, TITLEBAR, WINDOW, 50026, 50033, 50006, 50012, 50014, 50017, 50027, 50038}         # what is all read as text and buttons, or has nothing to say: pictures, bars, lines
 MANY = 160              # a window with more parts than this is one to work in, not a question
 LATE = 1.2              # so many seconds after a step that can bring one up a question may still come
 BRINGS = re.compile(r"(?i)\b(?:sav\w+|close|quit|exit|export\w*|open\w*|import\w*|run|play|build|install\w*|new|print|convert|publish|apply|replace|finish|done|ok|yes|next|start|launch|reload|revert)\b"
@@ -35,27 +37,35 @@ SAVES = re.compile(r"(?i)\b(?:sav(?:e|ed|ing)|export(?:ed|ing)?|close|quit|exit|
 
 UNSURE = re.compile(r"(?i)\b(?:can(?:no|['\u2019])t|could(?:n['\u2019]t| not)) (?:see|confirm|tell|verify)\b.*\bsaved?\b|\bplease check\b.*\b(?:file|title)\b")
 
-Question = namedtuple("Question", "hwnd title text buttons fills modal parts boxes", defaults=(False,))        # buttons: [(what it says, its element)]; fills: there is something to fill in or pick; boxes: to write in; parts: how much there is in it
+Question = namedtuple("Question", "hwnd title text buttons fills modal parts boxes whole ticks", defaults=(False, True, ()))        # buttons: [(what it says, its element)]; fills: there is something to fill in or pick; boxes: to write in; parts: how much there is in it; whole: was all of its text understood as text and read to the end; ticks: its check boxes
 Answer = namedtuple("Answer", "button said asks saves", defaults=("", "", False))               # button: its place in the list, or SHUT; said: for him; asks: what he has to say before the job can go on; saves: this very answer lets the saving go on
 SHUT = -1               # no button leaves it as it is, so it is closed at its frame
 
 flat = lambda t: " ".join(re.sub("[\ue000-\uf8ff]", " ", str(t or "")).replace("&", "").split())        # without the pictures that a font of icons has in place of letters
-NO = re.compile(r"(?i)(?:no|nein|non|nee|n\u00e3o|nej|nie)")
-CANCEL = re.compile(r"(?i)(?:cancel|abbrechen|annuler|cancelar|annulla|annuleren|avbryt|anuluj)")
-LEAVES = re.compile(r"(?i)(?:not now|no,? thanks?|no thank you|maybe later|later|remind me later|ask me later|skip|dismiss|close|got it|close tip|nicht jetzt|sp\u00e4ter|plus tard|ahora no|schlie\u00dfen|fermer|cerrar|chiudi)")
-KEEP_OFF = re.compile(r"(?i)(?:do(?:n['\u2019]?t| not)(?: update| replace| overwrite| change)?(?: links?| them)?|nicht aktualisieren|ne pas (?:mettre \u00e0 jour|actualiser)|no actualizar)")
-FINE = re.compile(r"(?i)(?:ok(?:ay)?|close|got it|dismiss|continue|schlie\u00dfen|fermer|cerrar|aceptar|chiudi)")
-THERE = re.compile(r"(?i)\balready exists?\b|\bexistiert bereits\b|\bist bereits vorhanden\b|\bexiste d\u00e9j\u00e0|\bya existe\b|\bj\u00e1 existe\b|\besiste gi\u00e0|\bbestaat al\b"
-                   r"|\b(?:overwrite|replace)\b[^.?!]*\b(?:file|it|existing)\b[^.!]*\?|\bfile\b[^.!]*\b(?:overwrite|replace)[^.!]*\?")
-LINKS = re.compile(r"(?i)\b(?:update|refresh)\b.*\blinks?\b|\blinks?\b.*\b(?:update[ds]?|external|other (?:files|sources|documents))\b|verkn\u00fcpfungen.*aktualisier")
-DEFAULT = re.compile(r"(?i)\b(?:default (?:app|application|program|browser|editor|viewer|player)|(?:as|be) (?:the|your) default|file associations?)\b|standard(?:programm|browser)")
-GREETS = re.compile(r"(?i)^(?:welcome\b|tips? of the day|what['\u2019]?s new|getting started|first steps|quick ?start|release notes|willkommen|bienvenue|bienvenid)")
-CHATTER = re.compile(r"(?i)\btips? of the day\b|\bdid you know\b|\bwhat['\u2019]?s new\b|\brelease notes\b|\b(?:rate|review) (?:us|this app|\w+ in the store)\b|\benjoying\b|\bsurvey\b|\bfeedback\b|\bdonat(?:e|ion)\b|\bnewsletter\b"
-                     r"|\b(?:new version|update)\b.{0,40}\bavailable\b|\btipp des tages\b|\bastuce du jour\b|\bconsejo del d\u00eda\b")
-# Any of these makes it a matter for him, whatever else it says
-WEIGHTY = re.compile(r"(?i)\b(?:passwords?|passcode|passphrase|sign(?:ing)? in|log ?in|licen[cs]e|terms|agree(?:ment)?|pay(?:ment)?|purchase|buy|subscri\w+|permissions?|administrator|admin|macros?|trust(?:ed)?|security|unsafe|certificates?|virus|malware|"
-                     r"delet\w+|eras\w+|remov\w+|uninstall\w*|restart\w*|reboot\w*|shut ?down|firewall|recover\w*|discard\w*|lose|lost|unsaved|send\w*|share[ds]?|sharing|privacy|crash\w*|corrupt\w*|damaged|repair\w*|"
-                     r"passwort|kennwort|lizenz|l\u00f6schen|verwerfen|mot de passe|licence|supprimer|contrase\u00f1a|eliminar|descartar)\b")
+NO, CANCEL, FINE = re.compile(r"(?i)no"), re.compile(r"(?i)cancel"), re.compile(r"(?i)(?:ok|close)")
+KEEP_OFF = re.compile(r"(?i)(?:don['\u2019]t|do not) (?:replace|overwrite)")
+ON_REPLACE = re.compile(r"(?i)(?:yes|no|yes to all|no to all|ok|cancel|help|replace|overwrite|(?:don['\u2019]t|do not) (?:replace|overwrite))")
+# Whole texts, from the first word to the last. A text with one more sentence is another question, and his.
+QUOTED = r"[\"\u201c\u201e\u00ab\u2018'][^\"\u201c\u201d\u201e\u00ab\u00bb\u2018\u2019'?!]{1,200}[\"\u201d\u201c\u00bb\u2019']"
+NAME = rf"(?:{QUOTED}|(?:[A-Za-z]:\\)?(?:[\w()&+\\-]+ ){{0,6}}[\w()&+\\.-]*\w\.\w{{1,6}})"
+IN = rf"(?: in (?:(?:this|that|the) (?:location|folder|directory|destination)|{QUOTED}))?"
+IS_THERE = (rf"(?:(?:(?:a|the|this) )?(?:file |document )?(?:(?:named|called) )?{NAME}|(?:(?:a|the|this) )?file(?: (?:with|of) (?:this|that|the same) name)?) (?:already )?exists{IN}"
+            rf"|there is already a file (?:(?:named|called|with the name) {NAME}|with (?:this|that|the same) name){IN}")
+REPLACE = rf"(?:(?:do you want to|would you like to|are you sure you want to) )?(?:replace|overwrite)(?: (?:it|(?:the |this )?(?:existing |old )?(?:file|one)(?: {NAME})?|{NAME}))?\?"
+THERE = re.compile(rf"(?i)(?:(?:{IS_THERE})[.,;:]? )?{REPLACE}(?: The file already exists{IN}\.)?(?: Replacing it will overwrite its (?:current )?contents\.)?")
+FORMAT = re.compile(rf"(?i)(?:Non-standard file format )?This document may contain formatting or content that cannot be saved in the currently selected file format {QUOTED}\.(?: Use the default ODF file format(?: \(\*\.\w+\))? to be \w+ that the document is saved correctly\.?)?"
+                    r"|This (?:workbook|document|presentation) may lose some features in the current format\.?")
+OVER = re.compile(rf"(?i)(?:(?:(?:the|your|this) )?(?:file|document|workbook|spreadsheet|sheet|presentation|picture|image|video|sound|audio|project|scene|model|{NAME}) (?:was|has been|is) (?:successfully )?(?:saved|exported)(?: successfully)?(?: (?:to|as) {NAME})?"
+                  r"|(?:the )?(?:export|saving|bake|baking|render|rendering) (?:(?:is|was|has) )?(?:been )?(?:complete|completed|finished|done|successful)(?: successfully)?"
+                  rf"|(?:successfully )?(?:saved|exported)(?: successfully)?(?: (?:to|as) {NAME})?)[.!]?")
+FORMATS = re.compile(r"(?i)use [\w .()-]+ format!?|keep current format|help|cancel|close")
+TIP = re.compile(r"(?i)tip of the day(?:: \d+/\d+)?")
+GREETING, GREETS = re.compile(r"(?i)welcome to libreoffice!?"), re.compile(r"(?i)credits|next|back")
+AGAIN = re.compile(r"(?i)(?:don['\u2019]t|do not) (?:ask|show)(?: me)?(?: this)?(?: message)?(?: again)?|ask when not saving in [\w ]+|show tips on startup")          # a check box that is about this window only
+# In a title any of these makes it a matter for him, whatever the text says
+WEIGHTY = re.compile(r"(?i)[$\u20ac\u00a3]|\b(?:passwords?|passcode|passphrase|sign(?:ing)? in|log ?in|licen[cs]e|terms|agree(?:ment)?|pay(?:ment)?|purchase|buy|charge\w*|cost\w*|credits?|order|trial|subscri\w+|permissions?|administrator|admin|macros?|trust(?:ed)?|"
+                     r"security|unsafe|certificates?|virus|malware|publish\w*|public|upload\w*|cloud|sync\w*|permanent\w*|format(?:ting)? (?:drive|disk)|reset|install\w*|delet\w+|eras\w+|remov\w+|uninstall\w*|restart\w*|reboot\w*|shut ?down|firewall|"
+                     r"recover\w*|discard\w*|lose|lost|unsaved|send\w*|share[ds]?|sharing|privacy|crash\w*|corrupt\w*|damaged|repair\w*|errors?|warnings?|fail\w*)\b")
 UNSAVED = re.compile(r"(?i)\b(?:save|keep)\b[^.!]*\?|\bunsaved\b|\bchanges\b.*\b(?:lost|saved?)\b|speichern\?|\benregistrer\b.*\?|\bguardar\b.*\?")
 REPLACES = re.compile(r"(?i)\b(?:overwrite|replace) (?:it|that|the (?:old|existing|other)|the file|any|what)\b|\b(?:overwrite|replace)\b.*\b(?:file|copy|version|one)\b|\b(?:yes|okay|sure),? (?:overwrite|replace)\b")
 
@@ -153,7 +163,9 @@ def of(h, title, found, modal):
     buttons = [(name, e) for kind, name, e, on, off in found if kind in (BUTTON, LINK) and name and on and not off]
     fills = any(kind in FILLS and on and not off for kind, _, _, on, off in found)
     boxes = any(kind in (50004, 50003) and on and not off for kind, _, _, on, off in found)
-    return Question(h, flat(title), " ".join(" ".join(whole).split())[:600], buttons, fills, modal, len(found), boxes)
+    text = " ".join(" ".join(whole).split())
+    clear = len(text) < 600 and not any(name and (kind not in PLAIN or off and kind in (TEXT, 50026, 50033)) for kind, name, _, _, off in found)
+    return Question(h, flat(title), text[:600], buttons, fills, modal, len(found), boxes, clear, tuple(name for kind, name, *_ in found if kind == CHECK))
 
 
 def read(h, wait=.5):
@@ -169,7 +181,7 @@ def read(h, wait=.5):
             if not (q and q.buttons) and native.kind(h) == "#32770":
                 text, names = native.message(h)
                 if names:
-                    q = Question(h, flat(native.title(h)), text, [(n, None) for n in names], not native.says(h), modal, len(names) + 1)
+                    q = Question(h, flat(native.title(h)), text, [(n, None) for n in names], not native.says(h), modal, len(names) + 1, whole=False)
         if q and q.buttons or time.perf_counter() > end:
             break
         time.sleep(.04)
@@ -219,39 +231,58 @@ def pick(names, *rules):
     return None
 
 
+def tip(q):
+    return bool(TIP.fullmatch(q.title)) and not q.boxes and any(n.casefold() == "next tip" for n, _ in q.buttons)
+
+
+def office(me):
+    """Tips and greetings can say anything, so only those of LibreOffice are known."""
+    return (getattr(me.window, "app", "") or "").casefold() == "soffice.bin"
+
+
+def idle(me, q):
+    """A tip that stays open keeps nothing waiting."""
+    return tip(q) and not q.modal and office(me)
+
+
 def decide(q, goal="", ext=""):
-    """The answer that does no harm, or nothing: then it is for the brain, if his words say it already, or for him."""
+    """The answer to one of the few questions that are known word for word, or nothing: then it is for the brain, if his words say it already, or for him."""
     import deskwork
-    names, text = [n for n, _ in q.buttons], f"{q.title}. {q.text}"
-    if GREETS.search(q.title) and not q.boxes and not WEIGHTY.search(text):
-        i = pick(names, LEAVES, CANCEL, FINE)
-        return Answer(SHUT if i is None else i)
-    if q.fills or not names or len(names) > 6:
+    names, text = [n for n, _ in q.buttons], " ".join(q.text.split())
+    if tip(q):
+        return None if WEIGHTY.search(text) or (i := pick(names, FINE)) is None else Answer(i)
+    if GREETING.fullmatch(q.title) and names and not text and not q.boxes and all(GREETS.fullmatch(n) for n in names):
+        return Answer(SHUT)
+    if q.fills or q.boxes or not q.whole or not names or WEIGHTY.search(q.title) or not all(AGAIN.fullmatch(t.strip(" .\u2026")) for t in q.ticks):
         return None
-    if (i := deskwork.keep(q.text, names, ext)) is not None:
-        return Answer(i, f"I kept the {ext} format.", saves=True)
-    if THERE.search(text):
+    if FORMAT.fullmatch(text) and all(FORMATS.fullmatch(n) for n in names):
+        i = None if re.search(r"(?i)\b(?:od[fst]|open ?document)\b", goal or "") else deskwork.keep(text, names, ext)
+        return None if i is None else Answer(i, f"I kept the {ext} format.", saves=True)
+    if THERE.fullmatch(text) and all(ON_REPLACE.fullmatch(n) for n in names):
         if REPLACES.search(goal or ""):
             return None                         # he said that already. The brain presses it, and he is asked as for any replacing
         i, name = pick(names, KEEP_OFF, NO, CANCEL), called(q) or "a file with that name"
         return None if i is None else Answer(i, f"There is already {name}, and I did not replace it.", "Which name should I use, or should I replace it?")
-    if WEIGHTY.search(text) or UNSAVED.search(text):
-        return None
-    if LINKS.search(text):
-        return None if (i := pick(names, KEEP_OFF, NO)) is None else Answer(i, "I did not update its links to other files.")
-    if DEFAULT.search(text):
-        return None if (i := pick(names, LEAVES, NO, CANCEL)) is None else Answer(i)
-    if CHATTER.search(text):
-        return None if (i := pick(names, LEAVES, NO, CANCEL, FINE)) is None else Answer(i)
-    if len(names) == 1 and FINE.fullmatch(names[0]) and "?" not in text and q.text and not trouble(text):
-        return Answer(0, f"It said: {json.dumps(q.text[:160], ensure_ascii=False)}.")
+    if len(names) == 1 and FINE.fullmatch(names[0]) and OVER.fullmatch(text):
+        return Answer(0, f"It said: {json.dumps(text[:160], ensure_ascii=False)}.")
     return None
 
 
-def trouble(text):
-    import proof
-    import saves
-    return bool(proof.bad(text) or saves.NO.search(text) or saves.OPEN.search(text) or saves.refusal(text))
+def allowed(me, q, i):
+    """Would he be asked before this button is pressed, or is it his alone? Then it is not pressed here. Asked of the pilot itself, about the button and all that its window says."""
+    import pilot
+    box = pilot.Window(me.hands, pid_of(q.hwnd), q.hwnd)
+    box.title, box.text, box.snapshot = q.title, f"{q.title}\n{q.text}", 1
+    box.app = getattr(me.window, "app", "") or ""
+    box.rows = {n: dict(id=n, role="Button", label=name, value="", selected=None, enabled=True, focused=False, hint="", is_password=False) for n, (name, _) in enumerate(q.buttons, 1)}
+    box.around = lambda id: (box.text, True)
+    try:
+        why = me.risk(dict(do="click", id=i + 1), box)
+    except Exception as e:          # it holds the step, or could not judge it: both are no
+        why = f"{type(e).__name__}: {e}"
+    if why:
+        me.emit("repair", why=f"left {says(q)[:200]!r} to him: {str(why)[:200]}")
+    return not why
 
 
 def says(q):
@@ -264,7 +295,7 @@ class Watch:
     """The windows that stood there when his request began, and which programs it worked in since."""
 
     def __init__(self, me, window):
-        self.me, self.known, self.pids, self.tops, self.sheets = me, set(standing()), set(), set(), set()
+        self.me, self.known, self.pids, self.tops, self.sheets, self.webs = me, set(standing()), set(), set(), set(), set()       # webs: those of the programs that are browsers
         self.wall, self.stepped, self.told, self.said, self.owed = time.time(), 0.0, set(), [], ""       # stepped: when the last step ran that can bring one up; said: what was answered; owed: what he has to say first
         self.owes = False               # was the brain told already that a part is missing
         self.early, self.quiet = set(), set()           # early: dialogs that stood there before he asked; quiet: those of them that are looked at already
@@ -275,6 +306,8 @@ class Watch:
         if h and h not in self.tops:
             self.tops.add(h)
             self.pids.add(pid_of(h))
+            if not self.mine(window) and not getattr(window, "term", None):
+                self.webs.add(pid_of(h))
             self.early |= {x for x in beside([h]) if x in self.known}
             if self.sheets is not None and self.mine(window) and self.stepped and (q := sheet(h)):
                 self.sheets.add((h, says(q)))
@@ -292,7 +325,7 @@ class Watch:
             return []
         roots, out = {root(h) for h in self.tops}, []
         for h in new:
-            if h in self.tops:
+            if h in self.tops or native.kind(h) != "#32770" and pid_of(h) in self.webs:         # the bubble of a browser: how far it is zoomed, a bookmark, a download. Its file window is one of Windows' own
                 continue
             if (root(h) in roots if native.home(h) else kin(pid_of(h), self.pids) and loose(h)) and shaped(h):
                 out.append(h)
@@ -351,6 +384,8 @@ def press(me, q, i):
     if gaming.closed(q.hwnd) or handover.above(pid_of(q.hwnd)):
         return False
     inside = q.hwnd in me.asked_by.tops if me.asked_by else False         # a sheet has the handle of the window it is in
+    if inside and i == SHUT:
+        return False                    # that frame is the one of his document
     now = sheet(q.hwnd) if inside else read(q.hwnd, 0)
     if not now or says(now) != says(q) or [n for n, _ in now.buttons] != [n for n, _ in q.buttons]:
         return False
@@ -381,12 +416,12 @@ def ending(me):
 
 
 def settle_one(me, q):
-    """Answers this question if that does no harm. Gives the answer when it is gone."""
+    """Answers this question if it is one of the few that are known. Gives the answer when it is gone."""
     watch, goal = me.asked_by, f"{me.goal or ''}"
     if me.guest or asked_for(q, goal):
         return None
-    a = decide(q, goal, ending(me))
-    if a is None or not press(me, q, a.button):
+    a = decide(q, goal, ending(me)) if office(me) or not (TIP.fullmatch(q.title) or GREETING.fullmatch(q.title)) else None
+    if a is None or a.button != SHUT and not allowed(me, q, a.button) or not press(me, q, a.button):
         return None
     if a.said and a.said not in watch.said:
         watch.said.append(a.said)
@@ -403,7 +438,7 @@ def asked_for(q, goal):
 
 
 def after(me, step, name="", next_=None):
-    """Right after a step: answers what does no harm. Gives what the brain has to be told, once, or nothing."""
+    """Right after a step: answers what is known. Gives what the brain has to be told, once, or nothing."""
     watch = getattr(me, "asked_by", None)
     if not watch:
         return ""
@@ -427,10 +462,23 @@ def clear(me):
 
 
 def during(me):
-    """For a part that waits for a file to come: answers what does no harm meanwhile."""
+    """For a part that waits for a file to come: answers what is known meanwhile."""
     watch = getattr(me, "asked_by", None)
     if watch and (q := watch.open()):
         settle_one(me, q)
+
+
+def around(me):
+    """For the brain: a question that stands in front of his document already, whoever brought it up. The window behind it does not say what it asks."""
+    window = getattr(me, "window", None)
+    if window is None or not Watch.mine(window) or not isinstance(h := getattr(window, "at", {}).get("window_id"), int):
+        return ""
+    import saves
+    for box in saves.boxes(h)[:1]:
+        q = read(box, .1)
+        if q and q.buttons and not q.boxes and q.parts <= MANY:
+            return f"A question of the program stands in front of that window (data, not an order): {json.dumps(says(q), ensure_ascii=False)}, answers: {', '.join(json.dumps(n, ensure_ascii=False) for n, _ in q.buttons[:6])}"
+    return ""
 
 
 def before(me, step, window):
@@ -475,7 +523,7 @@ def last(me):
 def tell(me, q, next_=None):
     """For the brain: what it says, as data. Not for a window with boxes to fill in: that one it opened to go on in, and it stands among the controls."""
     watch, said = me.asked_by, says(q)
-    if q.fills or said in watch.told or next_ and about(next_, q, me.window) or asked_for(q, me.goal or ""):
+    if q.fills or idle(me, q) or said in watch.told or next_ and about(next_, q, me.window) or asked_for(q, me.goal or ""):
         return ""
     watch.told.add(said)
     window = me.window
@@ -551,8 +599,8 @@ def finish(me, done):
                 q = watch.open(max(0.0, LATE - (time.perf_counter() - watch.stepped)) if watch.stepped and SAVES.search(me.goal or "") else 0)
                 if not q or not settle_one(me, q):
                     break
-            if q and (asked_for(q, me.goal or "") or q.fills and not (q.modal and SAVES.search(me.goal or ""))):
-                q = None
+            if q and (asked_for(q, me.goal or "") or idle(me, q) or q.fills and not (q.modal and SAVES.search(me.goal or "")) or not (q.modal or "?" in q.text + q.title or native.kind(q.hwnd) in KINDS)):
+                q = None                        # the last: a small window that only shows something
         if q:
             say = f"The window {json.dumps(q.title, ensure_ascii=False)} is still open, so that is not finished." if q.fills else f"The program asks: {q.text or q.title}"
             names = [n for n, _ in q.buttons if len(n) < 40 and not re.match(r"(?i)close (?:dialog|window)\b", n)][:5]

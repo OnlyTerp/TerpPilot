@@ -90,6 +90,64 @@ def one(want, names, what="here", loose=False):
     raise ValueError(f"{want!r} is not {what}. There is: " + ", ".join(json.dumps(n, ensure_ascii=False) if "," in n else n for n in names if n)[:900])
 
 
+# English names for common dialogs, by the menu they live in. Only whole,
+# visible captions count. Never use a translation as a shortcut or a position.
+MENU_NAMES = {
+    "file": {
+        "datei": {"open": "öffnen", "save as": "speichern unter", "load session": "sitzung öffnen",
+                  "save session": "sitzung speichern", "properties": "eigenschaften", "export as pdf": "als pdf exportieren"},
+        "archivo": {"open": "abrir", "save as": "guardar como", "load session": "cargar sesión",
+                    "save session": "guardar sesión", "properties": "propiedades", "export as pdf": "exportar como pdf"},
+    },
+    "search": {
+        "suchen": {"find": "suchen", "go to": "gehe zu", "find in files": "in dateien suchen", "mark": "hervorheben"},
+        "buscar": {"find": "buscar", "go to": "ir a la línea", "find in files": "buscar en archivos", "mark": "marcar"},
+    },
+    "edit": {"bearbeiten": {"find": "suchen"}, "editar": {"find": "buscar"}},
+    "settings": {
+        "einstellungen": {"preferences": "optionen", "style configurator": "stile konfigurieren", "shortcut mapper": "tastenkombinationen verwalten"},
+        "configuración": {"preferences": "preferencias", "style configurator": "configurador de estilos", "shortcut mapper": "configurador de accesos directos"},
+    },
+    "view": {"ansicht": {}, "vista": {}}, "tools": {"werkzeuge": {}, "herramientas": {}}, "help": {"hilfe": {}, "ayuda": {}},
+}
+
+
+def local_menu(name, labels, parent=None):
+    """A unique caption in this menu, or the original request for exact matching."""
+    key = bare(flat(name))
+    if parent is None:
+        names = MENU_NAMES.get(key)
+    else:
+        root = flat(parent)
+        names = {group[root][key] for group in MENU_NAMES.values() if root in group and key in group[root]}
+    if not names or any(bare(flat(label)) == key for label in labels):
+        return name
+    hits = [label for label in labels if bare(flat(label)) in names]
+    return hits[0] if len(hits) == 1 else name
+
+
+def local_path(hwnd, path):
+    """Resolve before the approval check. The action looks up those same words again."""
+    if not 1 <= len(path) <= 2 or bare(flat(path[0])) not in MENU_NAMES or not (menu := u.GetMenu(hwnd)):
+        return path
+    roots = entries(menu)
+    title = local_menu(path[0], [x[0] for x in roots])
+    if title == path[0]:
+        return path
+    if len(path) == 1:
+        return [title]
+    group = next(x[2] for x in roots if x[0] == title)
+    if not group:
+        return path
+    return [title, local_menu(path[1], [x[0] for x in entries(group)], title)]
+
+
+def replace_dialog(window, path):
+    """Notepad++ Search > Replace only opens a dialog. Not the button inside it."""
+    return (len(path) == 2 and flat(path[0]) == "search" and flat(path[1]) == "replace"
+            and window.app.casefold() == "notepad++.exe" and native.kind(window.at["window_id"]) == "Notepad++")
+
+
 def named(window, said, long=25):
     """What a long drop-down offers of the things he spoke of. The brain gets only the beginning of such a list, and then takes what comes closest in it."""
     out, spoken = [], " ".join(re.findall(r"\w+", said.casefold()))
@@ -783,7 +841,7 @@ def ticked(menu, i):
         return False
 
 
-def bar(hwnd, path, window=None, check=lambda: None):
+def bar(hwnd, path, window=None, check=lambda: None, *, command=None):
     """A command of the window's own menu bar, given to it directly: the menu never opens. Gives nothing if this bar does not work that way."""
     menu, info = u.GetMenu(hwnd), (w.DWORD * 10)(40, 0x10)
     if not menu or u.GetMenuItemCount(menu) < 1 or u.GetMenuInfo(w.HMENU(menu), info) and info[2] & 0x08000000:
@@ -801,6 +859,16 @@ def bar(hwnd, path, window=None, check=lambda: None):
             if n < len(path) - 1:
                 raise ValueError(f"{name!r} has no menu behind it")
             check()
+            if command is not None and (number_ != command or entries(menu) != there):
+                raise ValueError("The menu command changed, so I left it alone.")
+            if window:
+                window.menu_pending = there[i][0].endswith(("...", "…"))
+                if number_ in (41002, 43001, 43003, 43013, 43054) and native.kind(hwnd) == "Notepad++":
+                    # Open sometimes lacks the dots. Search tabs share a dialog:
+                    # it is visible with the *previous* title while switching.
+                    window.menu_pending = True
+                    if number_ != 41002:
+                        window.menu_tab = there[i][0]
             if not u.PostMessageW(hwnd, 0x111, number_, 0):
                 raise ValueError(f"{name!r} could not be picked in this menu")
             return []
@@ -824,16 +892,25 @@ def tops(pid):
     return found
 
 
+MORE_OPTIONS = {"show more options", "weitere optionen anzeigen", "mostrar más opciones"}
+
+
 def menu(window, path, row=None, check=lambda: None):
     """Choose from the menu bar, or from the menu that belongs to a control. Gives [] when it is done, the names when the path only led to another menu,
     and nothing when this has to be done the old way, with the window in front.
     In window.ticks: which entries of the menu that was opened have a check mark. In window.had: whether the one that was chosen had one before."""
-    window.ticks, window.had = set(), None
+    window.ticks, window.had, window.menu_pending, window.menu_tab = set(), None, False, None
     top = window.at["window_id"]
     if row and "element_index" not in row:
         raise ValueError("this window tells nothing about its controls, so there is no menu of one")
     if not u.IsWindowEnabled(top) and u.IsWindow(top):      # a command given to it directly would still be carried out, behind the dialog
         raise ValueError("a dialog of this program is open and has to be answered first")
+    if row is None and replace_dialog(window, path):
+        # Never fall through to an unverified control with the same label.
+        result = bar(top, path, window, check, command=43003)  # IDM_SEARCH_REPLACE
+        if result is None:
+            raise ValueError("I couldn't verify the Replace dialog command.")
+        return result
     if j := java(top):
         if row:
             raise ValueError("the right-click menus of a Java program cannot be opened from the background")
@@ -846,6 +923,8 @@ def menu(window, path, row=None, check=lambda: None):
             return done
     before, shown = tops(window.at["pid"]), []
     opened = qt_thread = None
+    explorer = row and native.kind(top) == "CabinetWClass" and window.app.casefold() == "explorer.exe"
+    classic = False
 
     def qt_popup():
         # Qt popups have no owner. Only the single new menu on this window's own thread can be ours.
@@ -890,7 +969,7 @@ def menu(window, path, row=None, check=lambda: None):
             try:
                 check()
             except BaseException:
-                if not shown:                   # leave() already owns the open menus
+                if not shown or classic:        # the short menu can already have been replaced
                     with letgo.through(), contextlib.suppress(Exception):   # never mask Stop with a cleanup error
                         # A WinForms dropdown and its shadow have no owner HWND.
                         # Ask only the exact menu we expanded, never scan other windows on Stop.
@@ -899,7 +978,9 @@ def menu(window, path, row=None, check=lambda: None):
                         elif late := until(qt_popup if qt_thread else late_popup, .25):
                             shown.append(late)
                 raise
-            for h in ([qt_popup()] if qt_thread else tops(window.at["pid"])):
+            # Show more options replaces the short menu rather than expanding
+            # a child. Only the new native popup on this Explorer thread counts.
+            for h in ([late_popup()] if classic else [qt_popup()] if qt_thread else tops(window.at["pid"])):
                 if not h or h in before:
                     continue
                 try:
@@ -981,12 +1062,20 @@ def menu(window, path, row=None, check=lambda: None):
     try:
         while True:
             h, m, got = popped(.8 if row is None and len(said) == 1 else 3)        # the first from a bar: there is another way for those
+            classic = False
             if not got:
                 # Only the opener was invoked. Never try another route if
                 # a Qt popup appeared but its contents couldn't be read.
                 if row is None and len(said) == 1 and (not qt_thread or not any(h not in before for h in tops(window.at["pid"]))):
                     return None
                 raise ValueError(f"no menu came up for {(row or {}).get('label') or said[-1]!r}")
+            # Some installations open the full shell menu directly. Only
+            # skip the expander there, never a command or another submenu.
+            if explorer and m and not said and left and bare(flat(left[0])) in MORE_OPTIONS:
+                names = {bare(flat(x[0])) for x in got}
+                if (not names & MORE_OPTIONS and {"properties", "send to", "open"} <= names
+                        and u.GetWindowThreadProcessId(h, None) == u.GetWindowThreadProcessId(top, None)):
+                    left.pop(0)
             if not left:
                 window.ticks = {x[0] for k, x in enumerate(got) if ticked(m or x[2], k)}
                 if not leave():
@@ -999,7 +1088,10 @@ def menu(window, path, row=None, check=lambda: None):
                 raise ValueError(f"{got[i][0]!r} is greyed out right now")
             check()
             deep = got[i][2] if m else opener(got[i][2])
-            if left and not deep:                  # don't run a command while looking for its submenu
+            more = (explorer and not m and not deep and len(said) == 1
+                    and bare(flat(said[0])) in MORE_OPTIONS
+                    and u.GetWindowThreadProcessId(h, None) == u.GetWindowThreadProcessId(top, None))
+            if left and not (deep or more):         # don't run a command while looking for its submenu
                 raise ValueError(f"{said[-1]!r} has no menu behind it")
             if m:                                  # it listens to the keys its program gets, whichever window is in front
                 if send(h, 0x1E1) != m:
@@ -1036,7 +1128,9 @@ def menu(window, path, row=None, check=lambda: None):
                 elif not pointed(h, el, check):
                     check()
                     invoke(el)
-            if not deep:
+            if more:
+                classic = True
+            elif not deep:
                 window.had = had
                 return []
     except BaseException:
