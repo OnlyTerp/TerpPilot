@@ -33,6 +33,8 @@ def main():
         'Open Discord': 'open', 'Open YouTube': 'go', 'Google best pizza in Miami.': 'go',
         'Open sound settings': ('sys', 'settings'), 'Open your settings': ('meter', 'show'),
         'Take a screenshot': ('sys', 'shot'), 'Search my files for receipts': ('sys', 'filenames'),
+        'Take a screenshot of my right monitor': ('sys', 'shot'),
+        'Take a screenshot on my second screen': ('sys', 'shot'),
         'Turn on Bluetooth': ('chore', 'bluetooth'), 'Read the clipboard': ('sys', 'clipboard'),
         'Turn the mic off': ('call', 'mute mic'),
         'How are the agents doing?': ('work', 'status'), 'Catch me up on Codex.': ('agent', 'catchup'),
@@ -61,6 +63,18 @@ def main():
                 got.append('answer' if any(m.get('t') == 'result' and m.get('text') == 'Fine.' for m in rig.soak.seen) else 'planner')
             rig.check(('closed: ' if closed else 'bare: ') + goal,
                       got == [expected] and 'Confidential draft' not in str(rig.HEARD), (got, expected))
+    # With two programs left open, use only targets named by the speaker.
+    rig.OPEN = lambda desk: [(8, 8, 'Discord.exe', 'Discord'), (9, 9, 'CalculatorApp.exe', 'Calculator')]
+    for goal, expected in [('Put Discord on the left half', 'snap'),
+                           ('Put Discord and Calculator side by side', 'arrange'),
+                           ('Put this on the left half', None),
+                           ('Take a screenshot of this window', None)]:
+        rig.before(s)
+        rig.Desktop.page = None
+        rig.STEP.clear()
+        s.written(goal, origin=(7, 7))
+        got = [step['act'] for step in rig.STEP]
+        rig.check(goal, got == ([expected] if expected else []), got)
 
 
 if __name__ == '__main__':
