@@ -10,18 +10,61 @@ const none=!q.get('dates')&&!q.get('startdt'),soon=n=>new Date(new Date().setHou
 const [a,b]=none?[soon(1),soon(2)]:G?q.get('dates').split('/').map(at):[at(q.get('startdt')),at(q.get('enddt'))];[a,b].forEach(d=>d.setTime(+d+(how.shift||0)*36e5));
 const clock=d=>`${d.getHours()%12||12}:${two(d.getMinutes())}${G?(d.getHours()>11?'pm':'am'):(d.getHours()>11?' PM':' AM')}`,day=d=>G?d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):`${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`;
 const box=(n,v)=>el('input',{'aria-label':n,value:v}),f={title:box(G?'Title':'Add a title',q.get(G?'text':'subject')||''),day:box('Start date',day(a)),from:box('Start time',clock(a)),to:box('End time',clock(b)),end:box('End date',day(b)),place:box(G?'Location':'Add a location',q.get('location')||''),guests:box(G?'Guests':'Invite attendees','')};
-const E=()=>JSON.parse(localStorage.events||JSON.stringify(window.EVENTS||[])),keep=x=>localStorage.events=JSON.stringify(x);let editing=null;
+const E=()=>JSON.parse(localStorage.events||JSON.stringify(window.EVENTS||[]));let editing=null;
+function keep(x){
+  if(view){
+    const after=new Map(x.map(e=>[e.key,JSON.stringify(e)])),changed=[];
+    for(const e of E()){
+      if(after.get(e.key)!==JSON.stringify(e))changed.push(e.key);
+      after.delete(e.key)
+    }
+    localStorage.changes=JSON.stringify([...JSON.parse(localStorage.changes||'[]'),...changed,...after.keys()])
+  }
+  localStorage.events=JSON.stringify(x)
+}
 const long=d=>d.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}),wide=d=>d.toLocaleDateString('en-US',{weekday:'long'})+', '+long(d),names=e=>e.who.map(x=>x[0]);
+const view=JSON.parse(localStorage.week||'null');
+function occurrence(e,i,act){
+  if(!e.repeats)return act();
+  const d=el('div',{role:'dialog',style:'position:fixed;left:30%;top:45%;background:white;padding:18px;border:2px solid black'},
+    el('button',{on:()=>{d.remove();act()}},G?'This event':'This occurrence'),
+    el('button',{on:()=>{localStorage.series='all';keep(E().filter(x=>x.title!==e.title));d.remove();week()}},'All events'));
+  document.body.append(d)
+}
+function heads(){
+  if(!view)return [];
+  return [el('p',{},'Time zone: '+view.zone),...view.shared.map(n=>el('button',{role:'checkbox','aria-checked':'true'},'Calendar: '+n)),
+          ...view.days.map(a=>el('button',{},wide(new Date(...a))))];
+}
 const bare=d=>clock(d).replace(':00',''),card=(e,i)=>{document.querySelectorAll('[role=dialog]').forEach(x=>x.remove());const d=el('div',{role:'dialog','aria-label':G?'':'Event details',style:'position:fixed;left:30%;top:15%;width:430px;background:#fff;border:2px solid #333;padding:14px'}),edit=()=>{d.remove();history.pushState(0,'',B+(G?'/calendar/u/0/r/eventedit/ev'+i:'/calendar/0/item/ev'+i));change(i)};
-  d.append(el('div',{},el('button',{'aria-label':G?'Edit event':'Edit',on:edit},'\u270e'),el('button',{'aria-label':G?'Delete event':'Delete',on:()=>{const x=E();x.splice(i,1);keep(x);d.remove();week()}},'\u2717'),e.who.length?el('button',{'aria-label':G?'Email guests':'Reply all'},'\u2709'):'',el('button',{'aria-label':'Close',on:()=>d.remove()},'x')),el('h2',{},e.title),el('div',{},`${wide(new Date(e.start))} \u22c5 ${clock(new Date(e.start))} \u2013 ${clock(new Date(e.end))}`),el('div',{},e.place),el('div',{},e.who.length?`${e.who.length+1} guests`:''),...e.who.map(x=>el('div',{role:'listitem','aria-label':x[0]+', '+(x[2]||'Attending')},x[0]+' <'+x[1]+'>')));document.body.append(d)};
-const entries=()=>E().map((e,i)=>{const s=new Date(e.start),t=new Date(e.end),say=G?`${bare(s)} to ${bare(t)}, ${e.title}, Robin Vale, ${e.who.length?'Accepted, ':''}${e.place?'Location: '+e.place:'No location'}, ${long(s)}`:`${e.title}, ${clock(s)} to ${clock(t)}, ${wide(s)}, ${e.place?e.place+', ':''}By Robin Vale, Busy`;return [s,G?el('div',{role:'button',tabindex:0,'data-eventid':'ev'+i,on:()=>card(e,i)},el('div',{class:'XuJrye'},say)):el('div',{role:'button',tabindex:0,'aria-label':say,on:()=>card(e,i)},e.title)]}).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  const remove=()=>{const x=E();x.splice(i,1);keep(x);d.remove();week()};
+  d.append(el('div',{},el('button',{'aria-label':G?'Edit event':'Edit',on:()=>occurrence(e,i,edit)},'\u270e'),el('button',{'aria-label':G?'Delete event':'Delete',on:()=>occurrence(e,i,remove)},'\u2717'),e.who.length?el('button',{'aria-label':G?'Email guests':'Reply all'},'\u2709'):'',el('button',{'aria-label':'Close',on:()=>d.remove()},'x')),el('h2',{},e.title),el('div',{},`${wide(new Date(e.start))} \u22c5 ${e.whole?'All day':clock(new Date(e.start))+' \u2013 '+clock(new Date(e.end))}`),el('div',{},e.place),el('div',{},e.who.length?`${e.who.length+1} guests`:''),...e.who.map(x=>el('div',{role:'listitem','aria-label':x[0]+', '+(x[2]||'Attending')},x[0]+' <'+x[1]+'>')));document.body.append(d)};
+const entries=()=>E().map((e,i)=>{
+  const s=new Date(e.start),t=new Date(e.end),times=e.whole?'All day':G?`${bare(s)} to ${bare(t)}`:`${clock(s)} to ${clock(t)}`;
+  const say=(G?`${times}, ${e.title}, Robin Vale, ${e.who.length?'Accepted, ':''}${e.place?'Location: '+e.place:'No location'}, ${long(s)}`:`${e.title}, ${times}, ${wide(s)}, ${e.place?e.place+', ':''}By Robin Vale, Busy`)+(e.free?', Free':'')+(e.owner?', Calendar: '+e.owner:'')+(e.repeats?', Recurring event':'');
+  return [s,G?el('div',{role:'button',tabindex:0,'data-eventid':'ev'+i,on:()=>card(e,i)},el('div',{class:'XuJrye'},say)):el('div',{role:'button',tabindex:0,'aria-label':say,on:()=>card(e,i)},e.title)]
+}).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 const change=i=>{const e=E()[i];if(!e)return;editing=i;let s=new Date(e.start),t=new Date(e.end);const lay=()=>{f.day.value=day(s);f.from.value=clock(s);f.to.value=clock(t);f.end.value=day(t)};f.title.value=e.title;f.place.value=e.place;lay();
   const read=(d,c)=>{const m=/(\d\d?):?(\d\d)? ?([ap])/i.exec(c.value),x=new Date(d.value);if(!m||isNaN(x))return null;x.setHours(+m[1]%12+12*(m[3].toLowerCase()==='p'),+m[2]||0,0,0);return x};
   f.day.onchange=f.from.onchange=()=>{const x=read(f.day,f.from);if(x){t=new Date(+x+(t-s));s=x}lay()};f.to.onchange=f.end.onchange=()=>{const x=read(f.end,f.to);if(x&&x>s)t=x;lay()};
   form();main.append(...e.who.map(x=>el('div',{role:'listitem'},x[0]+' <'+x[1]+'>')));const store=told=>{const x=E();x[i]={...e,title:f.title.value,start:+s,end:+t,place:f.place.value};keep(x);if(told)localStorage.told=JSON.stringify([...JSON.parse(localStorage.told||'[]'),{title:e.title,start:+s,to:names(e)}]);editing=null;week();document.querySelector('#toast').textContent=told?'Event saved. Update sent':'Event saved';history.replaceState(0,'',G?B+'/calendar/u/0/r/week':B+'/calendar/0/view/week')};
   const b=main.querySelector('[aria-label=Save]');if(!G&&e.who.length){b.textContent='Send';b.setAttribute('aria-label','Send')}
+  if(view){
+    f.guests.value='';
+    f.guests.oninput=()=>{
+      main.querySelectorAll('[role=option]').forEach(x=>x.remove());
+      for(const person of view.contacts.filter(p=>f.guests.value&&p[0].toLowerCase().startsWith(f.guests.value.toLowerCase()))){
+        const option=el('div',{role:'option',tabindex:0,on:()=>{
+          e.who.push(person);f.guests.value='';f.guests.oninput();
+          main.append(el('div',{role:'listitem'},person[0]+' <'+person[1]+'>'));
+          if(!G){b.textContent='Send';b.setAttribute('aria-label','Send')}
+        }},person[0]+' <'+person[1]+'>');
+        main.append(option)
+      }
+    }
+  }
   b.onclick=()=>{if(!e.who.length||!G)return store(e.who.length>0);const d=el('div',{role:'dialog','aria-modal':'true',style:'position:fixed;left:30%;top:20%;width:430px;background:#fff;border:2px solid #333;padding:14px'},el('p',{},'Would you like to send updated invitation emails to existing Google Calendar guests?'),el('button',{on:()=>d.remove()},'Back to editing'),el('button',{on:()=>{d.remove();store(false)}},'Don\u2019t send'),el('button',{on:()=>{d.remove();store(true)}},'Send'));document.body.append(d)}};
-const week=()=>{main.replaceChildren(el('h1',{},'January 2027'),el('button',{on:form},G?'Create':'New event'),el('button',{},'Today'),...entries(),...(window.EVENTS?[]:Array.from({length:12},(_,i)=>el('button',{},'Day '+(i+1)))));document.title=G?'Google Calendar - Week':'Calendar - You - Outlook'};
+const week=()=>{main.replaceChildren(el('h1',{},view?view.month:'January 2027'),el('button',{on:form},G?'Create':'New event'),el('button',{},'Today'),...heads(),...entries(),...(window.EVENTS||view?[]:Array.from({length:12},(_,i)=>el('button',{},'Day '+(i+1)))));document.title=G?'Google Calendar - Week':'Calendar - You - Outlook'};
 const save=()=>{if(how.deaf)return;if(!how.lost)keep([...E(),{title:f.title.value,start:+a,end:+b,place:f.place.value,who:[]}]);localStorage.saved=JSON.stringify([...JSON.parse(localStorage.saved||'[]'),Object.fromEntries(Object.entries(f).map(([k,v])=>[k,v.value]))]);week();document.querySelector('#toast').textContent='Event saved';history.replaceState(0,'',G?B+'/calendar/u/0/r/week':B+'/calendar/0/view/week')};
 function form(){document.title=G?'Event details - Google Calendar':'Calendar - You - Outlook';main.replaceChildren(...Object.values(f).map(x=>el('p',{},x)),el('button',{'aria-label':'Save',on:save},'Save'),el('button',{},G?'More actions':'Discard'))}
 const which=/(?:eventedit|item)\/ev(\d+)/.exec(location.pathname);which?change(+which[1]):none?week():setTimeout(form,how.slow||0);
