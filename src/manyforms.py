@@ -1,5 +1,6 @@
 """One bounded plan per named form. Only complete records can start a hand."""
 from concurrent.futures import ThreadPoolExecutor, wait
+from dataclasses import replace
 import base64
 import json
 import queue
@@ -30,21 +31,74 @@ def clauses(goal):
     return [x.strip() for x in re.split(r';\s*(?:and )?|,?\s+and (?=fill )', goal.strip().removesuffix('.'), flags=re.I)]
 
 
+WRITE = re.compile(r"write ([^\W_][\w '-]{0,159}) in ([\w -]{1,55}\.txt)", re.I)
+COPY = re.compile(r'copy (?:the )?text from ([\w -]{1,55}\.txt) (?:into|to) (.+)', re.I)
+SORT = re.compile(r'sort (?:the )?lines (?:alphabetically )?in (.+)', re.I)
+
+
+def drafts(goal):
+    if goal.lower().count('.txt') < 2:
+        return None
+    text = goal.strip().removesuffix('.')
+    copying = COPY.fullmatch(text)
+    if match := copying or SORT.fullmatch(text):
+        names = re.split(r',\s*(?:and )?| and ', match[2 if copying else 1], flags=re.I)
+        if len(names) > 1:
+            return (copying[1] if copying else ''), [(name, '' if copying else None) for name in names]
+        return None
+    parts = [WRITE.fullmatch(part) for part in re.split(r'\s*[,;]\s*(?:and )?| and (?=write )', text, flags=re.I)]
+    if len(parts) > 1 and all(parts):
+        return '', [(m[2], m[1]) for m in parts]
+
+
+def notes(reading, counts, source, targets):
+    if not 2 <= len(targets) <= 6 or len(reading.choices) != len(targets) + bool(source):
+        return {}
+    original = manyhands.note(reading, counts, source) if source else None
+    if original and not original.was:
+        return {}
+    forms = {}
+    for title, value in targets:
+        if not re.fullmatch(r'[\w -]{1,55}\.txt', title, re.I):
+            return {}
+        s = manyhands.note(reading, counts, title)
+        if s.window in forms or original and original.hwnd == s.hwnd:
+            return {}
+        if value is None:
+            sep = '\r\n' if '\r\n' in s.was else '\n'
+            lines = s.was.removesuffix(sep).split(sep)
+            if not all(line.isprintable() for line in lines):
+                return {}
+            value = sep.join(sorted(lines, key=str.casefold)) + sep * s.was.endswith(sep)
+        elif s.was:
+            return {}
+        forms[s.window] = [replace(s, on=original.was if original else value, source=original)]
+    return forms
+
+
 def requested(goal):
     """Several forms, each by its name. Then no part of it may end up as an ordinary edit in whichever window is in front."""
-    return sum(bool(FORM.fullmatch(x)) and not ONE.match(x) and ('=' in x or ' is ' in x.lower()) for x in clauses(goal)) > 1
+    return drafts(goal) is not None or sum(bool(FORM.fullmatch(x)) and not ONE.match(x) and ('=' in x or ' is ' in x.lower()) for x in clauses(goal)) > 1
 
 
 def offer(reading, counts):
     if not requested(reading.goal):
         return ''
     goal = reading.goal.strip().removesuffix('.')
-    parts = clauses(goal)
-    if (reading.p.guest or reading.missing or not 2 <= len(parts) == len(reading.choices) <= 6
+    if (reading.p.guest or reading.missing
             or not goal.isprintable() or re.search(r'\b(then|after|before|unless|until|if|when|not|except)\b', goal, re.I)):
         return ''
     forms, sites = {}, set()
     try:
+        if draft := drafts(goal):
+            forms = notes(reading, counts, *draft)
+            if not forms:
+                return ''
+            parts = ()
+        else:
+            parts = clauses(goal)
+            if not 2 <= len(parts) == len(reading.choices) <= 6:
+                return ''
         for clause in parts:
             match = FORM.fullmatch(clause)
             if not match:
@@ -64,7 +118,7 @@ def offer(reading, counts):
                 else:
                     return ''
                 controls.append(manyhands.control(w, n, title, label, goal_value))
-            if not (2 <= fields <= 5 and 1 <= len(controls) - fields <= 5 and len({s.id for s in controls}) == len(controls)):
+            if not (1 <= fields <= 5 and len(controls) - fields <= 5 and len({s.id for s in controls}) == len(controls)):
                 return ''
             forms[n] = controls
     except manysearch.FAILURES:
@@ -81,6 +135,7 @@ def question(reading, plans):
     rows = [f'Goal: {compact(reading.goal)}', RULES]
     for n, controls in reading.forms.items():
         rows.append(f'Window {n} {compact(controls[0].title)}: ' + compact([
+            [s.id, s.label, 'Notepad editor'] if isinstance(s, manyhands.Note) else
             [s.id, s.label, 'edit' if s.role == 'Edit' else 'switch', s.was] for s in controls]))
     return '\n'.join(rows) + '\nProposed plans:\n' + plans
 
@@ -93,6 +148,8 @@ def picture(reading):
     import sight
 
     forms = reading.forms
+    if isinstance(next(iter(forms.values()))[0], manyhands.Note):
+        return
     paper = np.full((28 + 36 * max(map(len, forms.values())), 208 * len(forms), 3), 255, np.uint8)
     try:
         for col, (n, controls) in enumerate(forms.items()):
@@ -166,7 +223,7 @@ class Records:
 class Form(manyhands.Hand):
     def __init__(self, reading, controls, cancel, questions, direction, index):
         super().__init__(reading.p, reading.d, controls[0], cancel, questions, direction)
-        self.controls, self.steps, self.declined = controls, [], None
+        self.controls, self.declined = controls, None
         if reading.look:
             def point():
                 s = self.s
@@ -181,19 +238,16 @@ class Form(manyhands.Hand):
         return answer
 
     def change(self):
-        with manysearch.lease(self.s.hwnd):
-            w = self.open()
+        if isinstance(self.s, manyhands.Note):
+            return super().change()
+        with self.writing() as w:
             pending = [s for s in reversed(self.controls) if s.matches(w)[s.key] != s.on]
             while pending:
                 s = pending.pop()
                 self.s, self.attempted = s, False
-                try:
-                    # A previous edit can fill later controls too. Decide on
-                    # the last actual change from that edit's fresh readback.
-                    self.apply(ask=not any(t.matches(w)[t.key] != t.on for t in pending))
-                finally:
-                    if self.attempted:
-                        self.steps.append(dict(s.step(), window=s.window))
+                # A previous edit can fill later controls too. Decide on
+                # the last actual change from that edit's fresh readback.
+                self.apply(ask=not any(t.matches(w)[t.key] != t.on for t in pending))
 
     def snapshot(self):
         threading.current_thread().by = self.thread
@@ -245,8 +299,6 @@ def fill(reading, first, lines, direction):
         if not jobs:
             return 'fail', 'I couldn’t match the form steps. I changed nothing.', []
         problems = join(jobs)
-        for hand in hands.values():
-            p.steps.extend(hand.steps)
         observed = join({n: pool.submit(hand.snapshot) for n, hand in hands.items()})
         view, missed = [], []
         for n, controls in forms.items():
@@ -262,6 +314,10 @@ def fill(reading, first, lines, direction):
                     continue
                 if n in jobs and kind == 'end' and not reading.d.shy(controls[0].hwnd):
                     view.append(dict(window=n, matched=observed[n], missing=[s.id for s in missing], problem=problem))
+        if isinstance(next(iter(forms.values()))[0], manyhands.Note):
+            if missed or kind != 'end':
+                return 'unproven', 'Not confirmed: ' + (' '.join(missed) or 'the complete plan.'), view
+            return 'done', f'Checked all {len(forms)} Notepad drafts. I didn’t save the files.', view
         if missed or kind != 'end':
             return 'unproven', 'Not confirmed: ' + (' '.join(missed) or 'the complete plan.') + ' I didn’t press Send.', view
         return 'done', f'All {len(forms)} forms are filled. I didn’t press Send.', view

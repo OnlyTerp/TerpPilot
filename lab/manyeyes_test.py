@@ -116,6 +116,17 @@ class FirstLook(unittest.TestCase):
         self.assertIn('allowed', prompt)
         self.assertNotIn('report ', prompt)
 
+    def test_mixed_selected_chart_intervals_are_called_out_by_window(self):
+        for n, interval in enumerate(('1H', '24H'), 1):
+            self.w[n].rows[1].update(role='TabItem', label=interval, selected=True)
+        prompt, = self.job('Compare the Aster and Beryl chart changes today.')
+        self.assertIn('Window 1: 1H', prompt)
+        self.assertIn('Window 2: 24H', prompt)
+        self.assertIn('do not rank', prompt)
+        self.w[2].rows[1]['label'] = '1H'
+        prompt, = self.job('Compare the Aster and Beryl chart changes today.')
+        self.assertNotIn('do not rank', prompt)
+
     def test_one_turn_no_other_windows(self):
         first, = self.job('Compare Beryl, Clove and Dolomite.')
         for n in (2,3,4):

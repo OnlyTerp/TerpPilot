@@ -338,6 +338,28 @@ class Forms(unittest.TestCase):
         self.p = pilot.TerpPilot(eyes.rig.Driver(self.a), self.brain, approve)
         return self.p.run(self.goal if goal is None else goal, self.a, pilot.LOCAL_TURNS, self.desktop, **run)
 
+    def test_text_only_forms_keep_the_last_question_per_window(self):
+        self.lines = ['{"form":[1,3,4]}\n', '{"form":[2,3]}\n']
+        result = self.job(goal='Fill Aster: City = Oslo, Topic = Rail; Fill Beryl: City = Lyon',
+                          answer=lambda what: 'Beryl' in what)
+        self.assertEqual(result['status'], 'unproven', result)
+        self.assertEqual([self.a.did, self.b.did], [['Oslo'], ['Lyon']])
+        self.assertEqual(len(self.cards), 2)
+        self.assertTrue(any('Aster' in card and 'Topic' in card for card in self.cards))
+        self.assertTrue(any('Beryl' in card and 'City' in card for card in self.cards))
+
+    def test_stop_keeps_the_dispatched_edits_and_one_undo(self):
+        def interrupt():
+            self.assertTrue(self.a.written.wait(1))
+            self.p.halted = True
+        result = self.job(interrupt)
+        self.assertEqual(result['status'], 'stopped')
+        self.assertTrue(result['steps'], result)
+        self.assertFalse(self.b.did or self.c.did)
+        self.p.halted = False
+        self.p.run('Undo that', self.a, pilot.LOCAL_TURNS, self.desktop)
+        self.assertFalse(self.a.rows[3]['value'] or self.a.rows[4]['value'] or self.a.rows[1]['selected'])
+
     def test_one_form_with_a_semicolon_is_an_ordinary_job(self):
         for goal in ('Fill the form: City is Oslo; Topic is Rail', 'Fill out this form: City = Oslo; Topic = Rail',
                      'Fill in the city, it is Oslo, and fill in the topic, it is Rail', 'Fill City = Oslo and fill Topic = Rail'):
@@ -616,6 +638,86 @@ class Forms(unittest.TestCase):
             result = self.job()
             self.assertNotEqual(result['status'], 'done')
             self.assertFalse(self.a.rows[3]['value'])
+
+
+class Notes(unittest.TestCase):
+    job = Forms.job
+
+    def setUp(self):
+        eyes.FirstLook.setUp(self)
+        self.cards = []
+        for n, w in list(self.w.items()):
+            row = dict(role='Edit', label='Text Editor', frame=dict(x=0, y=0, w=200, h=120))
+            note = eyes.rig.Native(row, title=w.title + '.txt - Notepad', app='notepad.exe', url='', at=w.at)
+            note.hands = eyes.rig.Driver(note)
+            self.w[n] = note
+        self.a, self.b, self.c, self.source = self.w.values()
+        self.source.rows[1]['value'] = 'Rail 73'
+        self.goal = 'Copy text from Dolomite.txt into Aster.txt, Beryl.txt and Clove.txt'
+        self.lines = [json.dumps(dict(form=[n, 1])) + '\n' for n in (1, 2, 3)]
+        self.enterContext(patch.object(pilot.native, 'kind', return_value='Notepad'))
+        self.enterContext(patch.object(pilot.native, 'title', lambda h: self.w[h].title))
+        self.enterContext(patch.object(pilot.native, 'parts', lambda h: [(100+h, 'EDIT', (0, 0, 200, 120))]))
+        self.enterContext(patch.object(pilot.knobs, 'text_of', lambda h: self.w[h-100].rows[1]['value']))
+
+    def values(self):
+        return [w.rows[1]['value'] for w in self.w.values()]
+
+    def test_copy_bound_source_into_three_and_undo(self):
+        result = self.job()
+        self.assertEqual(self.values(), ['Rail 73'] * 4, result)
+        self.assertNotIn('Rail 73', self.brain.prompts[0])
+        self.b.rows[1]['value'] = 'mine'
+        self.p.run('Undo that', self.a, pilot.LOCAL_TURNS, self.desktop)
+        self.assertEqual(self.values(), ['', 'mine', '', 'Rail 73'])
+
+    def test_sort_preserves_line_endings_and_grouped_undo(self):
+        self.a.rows[1]['value'] = 'Zulu\r\nAlpha\r\n'
+        self.b.rows[1]['value'] = 'pear\nOrange'
+        before = self.values()
+        self.lines = self.lines[:2]
+        result = self.job(goal='Sort the lines in Aster.txt and Beryl.txt')
+        self.assertEqual(self.values()[:2], ['Alpha\r\nZulu\r\n', 'Orange\npear'], result)
+        self.p.run('Undo that', self.a, pilot.LOCAL_TURNS, self.desktop)
+        self.assertEqual(self.values(), before)
+
+    def test_one_copy_is_still_an_ordinary_request(self):
+        import manyforms
+        self.assertFalse(manyforms.requested('Copy text from Aster.txt into Beryl.txt'))
+
+    def test_native_drafts_keep_the_ordinary_per_window_gate(self):
+        risk = pilot.TerpPilot.risk
+        def ask(p, step, w, *a, **kw):
+            return 'Confirm draft' if w in (self.a, self.b) else risk(p, step, w, *a, **kw)
+        with patch.object(pilot.TerpPilot, 'risk', ask):
+            result = self.job(answer=lambda question: 'Beryl.txt' in question)
+        self.assertEqual(len(self.cards), 2, result)
+        self.assertEqual(self.values(), ['', 'Rail 73', 'Rail 73', 'Rail 73'])
+
+    def test_source_now_private_is_not_copied(self):
+        self.job(lambda: self.private.add(4))
+        self.assertEqual(self.values()[1:3], ['', ''])
+
+    def test_late_source_change_blocks_the_remaining_writes(self):
+        def change():
+            self.source.rows[1]['value'] = 'late'
+        self.job(change)
+        self.assertEqual(self.values()[1:3], ['', ''])
+        self.assertNotIn('late', str(self.brain.prompts))
+
+    def test_named_drafts_do_not_cross_windows(self):
+        self.lines = self.lines[1::-1]
+        result = self.job(goal='Write Oslo in Aster.txt and write Lyon in Beryl.txt')
+        self.assertEqual(self.values(), ['Oslo', 'Lyon', '', 'Rail 73'], result)
+
+    def test_duplicate_document_and_occupied_target_do_not_fall_back(self):
+        self.c.rows[1]['value'] = 'mine'
+        self.job()
+        self.assertEqual(self.values(), ['', '', 'mine', 'Rail 73'])
+        self.c.rows[1]['value'] = ''
+        self.c.title = self.b.title
+        self.job()
+        self.assertEqual(self.values(), ['', '', '', 'Rail 73'])
 
 
 if __name__ == '__main__':
