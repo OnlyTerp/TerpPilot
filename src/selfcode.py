@@ -13,6 +13,7 @@ import psutil
 import bugcause
 import bugmate
 import bugrun
+import codeapps
 import codevalue
 import diffread
 import frontterm
@@ -25,8 +26,8 @@ import undo
 from bugmate import CHANGED, Seen, Source, Uncertain
 
 FILE = re.compile(r'(?<![\w./\\:-])(?:\w[\w-]*[/\\])*\w[\w.-]*\.(?:' + '|'.join(sorted(x[1:] for x in bugmate.PROJECT_TEXT)) + r')\b', re.I)
-HERE = r'(?:(?:the|a|my|this|that|current|active|open|focused|source|code|python) )+(?:file|script|code|buffer)'
-READ = re.compile(rf"(?:read(?: me| out| back| what(?: is|['’]s) in)?|show me|what(?: is|['’]s) in|what does) (?:the (?:text|contents|code) of )?(?:{HERE}|@)(?: (?:that is |that['’]s |which is )?open)?(?: in (?:vs ?code|visual studio code|cursor))?(?: aloud| out loud| say| contain)?", re.I)
+HERE = r'(?:(?:the|a|my|this|that|current|active|open|focused|source|code|python|unsaved) )+(?:file|script|code|buffer)'
+READ = re.compile(rf"(?:read(?: me| out| back| what(?: is|['’]s) in)?|show me|what(?: is|['’]s) in|what does) (?:the (?:text|contents|code) of )?(?:{HERE}|@)(?: (?:that is |that['’]s |which is )?open)?(?: aloud| out loud| say| contain)?", re.I)
 SEARCH = re.compile(r'(?:search (?:the |this |my )?(?:project|repo|codebase|folder|code) for|find|where is|where do we (?:use|define)) (?:the )?(?:(?:symbol|function|variable|class|definition of) )?[`\'"]?([a-z_]\w{1,79})[`\'"]?(?: defined| used)?(?: in (?:this|the|my) (?:project|repo|codebase|code))?(?: and (?:tell me|say|show me) (?:which|the|what) file and line(?: it is on)?)?', re.I)
 LIMIT = re.compile(r"(?i)\b(?:don['’]?t|do not|without) (?:touch|change|edit|modify|changing|touching|editing|modifying) (?:anything else|other files)|\bnothing else (?:should |can |must )?change|\bleave (?:everything|the rest) (?:else )?(?:alone|unchanged)")
 NO = re.compile(r"(?i)\b(?:ask|tell|send|message|codex|claude|agent|push|publish|commit|upload|delete|erase|install|admin|deploy|rename|move|copy|email|approve|permission|stop|cancel|wait|instead|never|don['’]?t|do not|if you|maybe|unless|without|only explain|not now)\b|[;&|<>$\r\n]")
@@ -46,8 +47,10 @@ def request(goal):
     name = names[0].replace('\\', '/') if len(names) == 1 else ''
     if re.fullmatch(r"(?i)(?:which|what) (?:project|project folder|repo|repository) (?:is (?:open|in front|this)|am i in|are we in)", text):
         return 'folder', ''
-    if READ.fullmatch(text):
+    if READ.fullmatch(text) or re.fullmatch(r'(?i)(?:read|show me) (?:the |my )?unsaved text(?: aloud)?', text):
         return 'read', name
+    if task := re.fullmatch(r'(?i)(?:run|execute) (?:the )?(?:(build|lint|test) )?task', text):
+        return 'task', (task[1] or '').lower()
     if found := SEARCH.fullmatch(text):
         if re.search(r'(?i)\b(?:project|repo|codebase|code|function|variable|class|symbol|definition|defined|used)\b', text):
             return 'search', found[1]
@@ -71,8 +74,8 @@ def request(goal):
 def project(actor, window):
     app, hwnd = (getattr(window, 'app', '') or '').casefold(), window.at['window_id']
     editor, root, bound = None, None, ()
-    code = app in ('code.exe', 'cursor.exe', 'code - insiders.exe')
-    if code:
+    code = app in codeapps.APPS
+    if app in codeapps.MONACO:
         window.read()
         if playtest.lent('build', 'project').REMOTE.search(window.title):
             raise Uncertain('I can only work with a local project.')
@@ -83,7 +86,7 @@ def project(actor, window):
         root = bound and frontterm.directory(window, bound)
     elif code:
         import codewindow
-        editor = codewindow.Editor(actor, window)
+        editor = codewindow.opened(actor, window, refreshed=True)
         if editor.path:
             path = Path(editor.path)
             if bugmate.local_folder(path.parent):
@@ -275,15 +278,18 @@ def review(name, old, new):
 
 def handle(actor, window, goal, start):
     app = (getattr(window, 'app', '') or '').casefold()
-    if not (app in ('code.exe', 'cursor.exe', 'code - insiders.exe', 'explorer.exe') or app.startswith('godot') or playtest.TERMINALS.fullmatch(app)):
+    if not (app in codeapps.APPS or app == 'explorer.exe' or app.startswith('godot') or playtest.TERMINALS.fullmatch(app)):
         return None
-    chosen = request(goal)
+    chosen = request(codeapps.local(app, goal) if app in codeapps.APPS else goal)
     if not chosen or getattr(actor, 'guest', None):
         return None
     action, name = chosen
-    if app == 'code.exe' and action in ('value', 'function', 'fix') and hasattr(window, 'tap'):
+    if action == 'task' and app not in codeapps.APPS:
+        return None
+    if app in codeapps.APPS and action in ('value', 'function', 'fix'):
         import deskwork
-        if deskwork.intent(app, goal) == 'edit':
+        direct = deskwork.intent(app, goal)
+        if direct == 'edit' or (not name and isinstance(direct, tuple)):
             return None
     hwnd = window.at['window_id']
     changed = False
@@ -301,9 +307,11 @@ def handle(actor, window, goal, start):
 
     def current():
         front()
-        root, _, now = project(actor, window)
+        root, active_editor, now = project(actor, window)
         if root != folder or now != identity:
             raise Uncertain(CHANGED)
+        if action == 'task':
+            active_editor.guard()
 
     try:
         try:
@@ -315,6 +323,23 @@ def handle(actor, window, goal, start):
             return None
         if action == 'folder':
             return result('answer', 'The project in front is ' + str(folder) + '.')
+        if action == 'task':
+            if not editor or not editor.path or editor.dirty:
+                raise Uncertain('Focus a saved file in the project first. I did not run a task.')
+            if not name:
+                options = [key for key in ('build', 'lint', 'test') if termflow.plan(key, folder)]
+                if len(options) != 1 or (folder / '.vscode' / 'tasks.json').exists():
+                    return result('ask', 'Which project task should I run: build, lint or test?')
+                name = options[0]
+            task = termflow.plan(name, folder)
+            if not task or task.kind != 'project':
+                raise Uncertain('I could not verify a local project task by that name. I ran nothing.')
+            def same():
+                current()
+                if termflow.plan(name, folder) != task:
+                    raise Uncertain(CHANGED)
+            outcome = frontterm.run_task(actor, (hwnd, 'editor', identity[1]), folder, task, same, from_editor=True)
+            return result(*outcome) if outcome else result('declined', 'I did not run the task.')
         if action == 'run' and not name and identity[4] and termflow.plan(goal, folder):
             return None  # Keep the recognized terminal project's existing task and consent.
         if action == 'large':
@@ -359,7 +384,8 @@ def handle(actor, window, goal, start):
             raise Uncertain('I cannot verify a small, local, non-private source file by that name.')
         if action == 'read':
             current()
-            text = editor.read_buffer() if dirty else source.text
+            live = dirty or editor and active == name and re.search(r'(?i)\bunsaved\b', goal)
+            text = editor.read_buffer() if live else source.text
             if termflow.private(text):
                 raise Uncertain('This file may contain private information.')
             return result('answer', f'{name}: ' + frontterm.report(text))
@@ -465,7 +491,7 @@ def handle(actor, window, goal, start):
             return result('unproven', f'{summary} in {name}, but I could not prove it passed; say undo that to put it back.')
         return result('done', f'{summary} in {name} only; {checked}.')
     except (Uncertain, OSError, RuntimeError, ValueError, SyntaxError, pc.Trouble, psutil.Error) as e:
-        msg = str(e) if isinstance(e, Uncertain) else 'I could not verify the source, edit or run.'
+        msg = str(e) if isinstance(e, (Uncertain, pc.Trouble)) else 'I could not verify the source, edit or run.'
         if changed:
             return result('unproven', msg + ' Say undo that to put my change back.')
         return result('fail', msg)

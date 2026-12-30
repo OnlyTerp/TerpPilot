@@ -11,6 +11,7 @@ CODE = re.compile(r'\b(?:function|method|variable|class|parameter|argument|param
 ELSEWHERE = re.compile(r"\b(?:projects?|repo|repository|workspace|everywhere|across|files|modules?|callers|references|"
                        r"agent|codex|claude|gemini|opencode|aider|omp|terminal|breakpoint|folder|reminder|theme|font|"
                        r"email|chat|slack|discord|clipboard|pull request|settings|tests|imports|all calls|"
+                       r"(?:my|the|this|that) (?:alarm|timer|issue|invitation|meeting|web page|design review|packing list)|"
                        r"(?:other|another|second|each|every) file|(?:rename|move|create|add) (?:this |a |the )?file|"
                        r"text (?:size|color)|don't|do not|instead of editing|then|and (?:run|save|open|send|commit|push|publish|deploy))\b")
 

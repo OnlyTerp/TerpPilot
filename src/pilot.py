@@ -38,6 +38,7 @@ import door
 import checkout
 import course
 import chords
+import codeapps
 import daywords
 import deskwork
 import deaf
@@ -5101,7 +5102,7 @@ class TerpPilot:
                     return self.reflex(goal, start, desktop, sure=hit)
             if not (armed or self.guest or self.shy or self.open or already):
                 app = (getattr(self.window, "app", "") or "").casefold()
-                if app == "code.exe" and deskwork.intent(app, goal) in ("edit", "discard"):
+                if app in codeapps.APPS and deskwork.intent(app, goal) in ("edit", "discard"):
                     return self.reflex(goal, start, desktop, finish_edit=not quick)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             if (not (armed or self.guest or self.shy or self.open or already) and
@@ -7875,7 +7876,7 @@ class TerpPilot:
                         status, say, calls = result
                     elif action in ("edit", "discard"):
                         import codewindow
-                        result = codewindow.Editor(self, page.read()).change(discard=action == "discard")
+                        result = codewindow.change(self, page, discard=action == "discard")
                         if result is None:
                             return None
                         status, say, calls = result

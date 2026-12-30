@@ -22,7 +22,7 @@ def request(goal):
         name = re.sub(r"(?i)['’]s\b|\b(?:value|property|field|setting)\b", '', m[1]).strip()
         if pair := re.fullmatch(r'(?i)(.+?) (?:for|of|on) (?:the )?(.+)', name):
             name = f'{pair[2]} {pair[1]}'
-        if plain(name) and not re.search(r'(?i)\b(?:and|then|or|not|from|to|by|it|that|this|timer|alarm|zoom|brightness|volume|font|line|tab|window|for)\b', name):
+        if plain(name) and not re.search(r'(?i)\b(?:and|then|or|not|from|to|by|it|that|this|timer|alarm|zoom|brightness|volume|font|line|tab|window|for|in|inside)\b', name):
             return name, m[2]
 
 

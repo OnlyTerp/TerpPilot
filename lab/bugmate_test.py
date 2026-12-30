@@ -44,6 +44,7 @@ class Repair(unittest.TestCase):
         self.error = ('Traceback (most recent call last):\n  File "order.py", line 2, in <module>\n'
                       '    print(ttoal)\nNameError: name \'ttoal\' is not defined')
         self.w = Fake(app='Code.exe', title='order.py - project - Visual Studio Code', at=dict(window_id=8, pid=77),
+                      url='vscode-file://vscode-app/workbench.html',
                       rows={1:dict(role='Edit', focused=True, label='Terminal 1, PowerShell')})
         self.w.read = lambda: self.w
         self.display()
@@ -578,6 +579,39 @@ class Repair(unittest.TestCase):
         self.assertIn('pending = 71', result['say'])
         self.assertNotIn('ttoal', result['say'])
         self.assertEqual(self.old, self.path.read_bytes())
+
+    def test_unsaved_forks_and_non_workbench(self):
+        self.w.rows = {}
+        editor = Fake(path=str(self.path), dirty=True, read_buffer=lambda: 'pending = 71\n')
+        with patch('codewindow.Editor', return_value=editor):
+            for app in ('Cursor.exe', 'Code - Insiders.exe', 'VSCodium.exe', 'Windsurf.exe', 'Antigravity IDE.exe'):
+                self.w.app = app
+                self.assertIn('pending = 71', self.ask('Read the unsaved text')['say'])
+            self.w.url = 'https://example.org/workbench.html'
+            self.assertEqual('fail', self.ask('Read this file')['status'])
+        self.assertFalse(self.cards)
+
+    def test_editor_task_needs_exact_saved_project_and_one_approval(self):
+        self.w.rows = {}
+        self.w.app = 'VSCodium.exe'
+        project = self.root / 'pyproject.toml'
+        project.write_text('[tool.pytest.ini_options]\n')
+        editor = Fake(path=str(self.path), dirty=True, guard=self.actor.check)
+        with patch('codewindow.Editor', return_value=editor), patch.object(frontterm, 'program', return_value=[sys.executable]):
+            self.assertEqual('fail', self.ask('Run the test task')['status'])
+            editor.dirty = False
+            project.write_text('[tool.pytest.ini_options]\n[tool.ruff]\n')
+            self.assertEqual('ask', self.ask('Run the task')['status'])
+            self.assertFalse(self.cards)
+            project.write_text('[tool.pytest.ini_options]\n')
+            self.assertEqual('declined', self.ask('Run the task')['status'])
+            self.assertEqual(1, len(self.cards))
+            self.assertIn('pytest', str(self.cards))
+            def switch(*args):
+                project.write_text('[tool.pytest.ini_options]\naddopts = "-v"\n')
+                return True
+            self.actor.approve = switch
+            self.assertEqual('fail', self.ask('Run the test task')['status'])
 
     def test_cursor_open_file_and_explorer_folder_change(self):
         self.w.rows = {}

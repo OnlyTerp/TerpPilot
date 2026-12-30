@@ -22,9 +22,12 @@ class Desk(unittest.TestCase):
             self.assertIsNone(deskwork.keep(text, ['Yes', 'No'], '.docx'))
 
     def test_explicit_target(self):
-        for text in ('Open VS Code here', 'Open up the current directory with Visual Studio Code', 'Load this folder in VS Code please'):
+        for text in ('Open VS Code here', 'Open up the current directory with Visual Studio Code', 'Load this folder in VS Code please',
+                     'Open this folder in Cursor', 'Open VS Code Insiders here', 'Open the project in Windsurf',
+                     'Launch Antigravity IDE here', 'Open this folder in VSCodium'):
             self.assertEqual(deskwork.intent('explorer.exe', text), 'folder')
             self.assertIsNone(deskwork.intent('code.exe', text))
+        self.assertIsNone(deskwork.intent('explorer.exe', 'Open the folder in Cursor VS Code'))
         for text in ('Copy the top code snippet', 'Copy code example number one', 'Put the first block of code on the clipboard'):
             self.assertEqual(deskwork.intent('browser', text), 'example')
         for text in ('Shut down my integrated terminal', 'Close the terminal in VS Code', 'End the current terminal session'):
@@ -127,6 +130,32 @@ class Desk(unittest.TestCase):
                      'Save my changes in the format the file is already in.',
                      'Save the file without changing its name or format.'):
             self.assertEqual(deskwork.intent('winword.exe', text), 'office save', text)
+
+    def test_editor_file_not_an_agent_or_a_browser(self):
+        for app, name in [('cursor.exe', 'Cursor'), ('windsurf.exe', 'Windsurf'), ('code - insiders.exe', 'VS Code Insiders'),
+                          ('vscodium.exe', 'VSCodium'), ('antigravity ide.exe', 'Antigravity IDE'),
+                          ('notepad++.exe', 'Notepad++'), ('pycharm64.exe', 'PyCharm'), ('idea64.exe', 'IntelliJ'),
+                          ('rider64.exe', 'Rider'), ('devenv.exe', 'Visual Studio'), ('zed.exe', 'Zed')]:
+            with self.subTest(app=app):
+                self.assertEqual(deskwork.intent(app, f'In {name}, change speed to 17'), ('speed', '17'))
+                self.assertEqual(deskwork.intent(app, 'Rename this function to subtotal'), 'edit')
+                self.assertEqual(deskwork.intent(app, 'Discard unsaved changes in this file'), 'discard')
+                self.assertIsNone(deskwork.intent(app, 'In VS Code, change speed to 17'))
+                self.assertIsNone(deskwork.intent(app, 'Ask Cursor to change the function'))
+                self.assertIsNone(deskwork.intent(app, 'Set a timer for 17'))
+        for app in ('chrome.exe', 'codex.exe', 'agent.exe', 'antigravity.exe', 'devin.exe', 'mycursor.exe', 'notepad.exe', 'code.exe.bak'):
+            self.assertIsNone(deskwork.intent(app, 'Change speed to 17'), app)
+        self.assertIsNone(deskwork.intent('code.exe', 'Change the function in Cursor'))
+        self.assertIsNone(deskwork.intent('cursor.exe', 'Close the terminal in VS Code'))
+        self.assertIsNone(deskwork.intent('notepad++.exe', 'Close the terminal'))
+
+    def test_editor_names_are_not_operands(self):
+        self.assertEqual(deskwork.intent('cursor.exe', 'Mark "pending in Cursor"'), (None, 'pending in Cursor'))
+        self.assertEqual(deskwork.intent('code.exe', 'Select "available in Cursor"'), (None, 'available in Cursor'))
+        self.assertEqual(deskwork.intent('code.exe', 'Replace "print(cost)" with "print(limit)"'), 'edit')
+        for text in ('Change the label of my timer to pizza', 'Add a comment to the issue',
+                     'Replace "print(cost)" with "print(limit)" and commit', 'Change speed in order.py to 8'):
+            self.assertIsNone(deskwork.intent('rider64.exe', text), text)
 
     def test_one_buffer(self):
         for text in ('Rename this function to subtotal', 'Could you add a parameter called scale?',

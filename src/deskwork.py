@@ -4,6 +4,7 @@ import re
 import time
 import urllib.parse
 
+import codeapps
 import codepatch
 import codevalue
 from wordsense import Meaning, match as meaning, phrase
@@ -56,7 +57,7 @@ CLOSE = Meaning('office close', 'close this file', 'shut the workbook', 'I need 
                 ignore=DOCUMENT + " saved out down only just already alone",
                 reject=r"^open\b|\b(?:worksheet|sheet)\b|\b(?:close|shut) (?:down )?(?:the )?(?:office|excel|word|libreoffice)$|\b(?:is|was) (?:it|this|the)\b")
 FOLDER = Meaning('folder', 'open this folder in VS Code', 'open VS Code here',
-                 editor=r"vs ?code|visual studio code", folder=r"folder|directory|project|here|location",
+                 editor=codeapps.FAMILY_NAME, folder=r"folder|directory|project|here|location",
                  launch=r"open|launch|bring|pull|show|start|load|edit|use|fire|pop|put|get|import",
                  omit=IN_FRONT + r"|i (?:want|need) to|i'd like(?: to)?|i'm (?:in|browsing)|and open|that's showing", ignore=HERE + " inside where located explorer windows file from into path going editor")
 TERMINAL = Meaning('terminal', 'close the integrated terminal',
@@ -79,7 +80,8 @@ EXAMPLE = Meaning('example', 'copy the first code snippet', 'put the first examp
                   "document browser window tab article viewer help coding",
                   reject=r"^open\b|\b(?:from|off) (?:my |the )?clipboard\b|\b(?:copy|grab) (?:my |the )?clipboard\b")
 OFFICE = ('soffice.bin', 'winword.exe', 'excel.exe')
-PARTS = {'browser': (EXAMPLE,), 'explorer.exe': (FOLDER,), 'code.exe': (SAVE, TERMINAL),
+PARTS = {'browser': (EXAMPLE,), 'explorer.exe': (FOLDER,),
+         **dict.fromkeys(codeapps.APPS, (SAVE,)), **dict.fromkeys(codeapps.MONACO, (SAVE, TERMINAL)),
          **dict.fromkeys(OFFICE, (SAVE, CLOSE))}
 
 SENTENCES = ('zero', 'one', 'two', 'three', 'four', 'five')
@@ -142,21 +144,30 @@ def intent(app, goal):
         return restart(goal)
     if app not in PARTS:
         return None
-    if app == 'code.exe' and (number := codevalue.request(goal)):
-        return number                  # literal property and signed number, never inferred
-    if '+' in goal and (app == 'code.exe' or app in OFFICE):
+    editor = app in codeapps.APPS
+    if editor:
+        goal = codeapps.local(app, goal)
+        if number := codevalue.request(goal):
+            return number                  # literal property and signed number, never inferred
+        if mark := re.fullmatch(r'(?i)(?:please )?(?:mark|select|highlight) (?:the text )?["“]([^"”\r\n]{1,160})["”](?: in this file)?[.!]?', goal):
+            return None, mark[1]
+        if re.fullmatch(r'(?i)(?:please )?(?:replace|change) ["“][^"”\r\n]+["”] (?:with|to) ["“][^"”\r\n]+["”](?: in this file)?[.!]?', goal):
+            return 'edit'
+    if '+' in goal and (editor or app in OFFICE):
         goal = re.sub(r'(?i)\b(?:ctrl|control) *\+ *s\b', 'ctrl s', goal)
     text = phrase(goal)
     if not text:
         return None
-    if app == 'code.exe' and re.search(r'\b(?:commit|office|libreoffice)\b', text):
+    if editor and re.search(r'\b(?:commit|office|libreoffice)\b', text):
         return None
-    if app in ('code.exe', 'winword.exe') and re.search(r'\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', text):
+    if (editor or app == 'winword.exe') and re.search(r'\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', text):
         return None
-    if app in ('code.exe', 'excel.exe') and re.search(r'\b(?:word|writer)\b', text):
+    if (editor or app == 'excel.exe') and re.search(r'\b(?:word|writer)\b', text):
         return None
     action = meaning(text, PARTS[app])
-    if app == 'code.exe' and not action:
+    if action == 'folder' and not codeapps.destination(goal):
+        return None
+    if editor and not action:
         if re.fullmatch(r'(?:(?:please|could you|can you|would you) )*(?:throw away|discard|revert) '
                         r'(?:(?:my|the|all|unsaved) )*changes (?:in|to|from|on) '
                         r'(?:this (?:open |current )?|the (?:current|open|active) )file(?: please)?', text):
@@ -178,7 +189,7 @@ def bind(me, window, action, goal):
         return None
     if app in reflex.BROWSERS:
         app = 'browser'
-    if app in ('code.exe', 'browser') and not hasattr(window, 'tap'):
+    if (app in codeapps.MONACO or app == 'browser') and not hasattr(window, 'tap'):
         return None
     if action == 'example' and not getattr(me.host, 'system', None):
         return None
@@ -192,7 +203,7 @@ def bind(me, window, action, goal):
             if (re.search(r'(?i)\b(?:excel|worksheet|workbook|spreadsheet|sheet|calc)\b', goal) and not title.endswith('libreoffice calc')
                     or re.search(r'(?i)\b(?:writer|word)\b', goal) and not title.endswith('libreoffice writer')):
                 return None
-    if isinstance(action, tuple) and not action[0]:
+    if isinstance(action, tuple) and action[0] == '':
         previous = getattr(me, 'last_number', None)
         if not previous or previous[5] != me.past.job - 1 or previous[4] < time.monotonic():
             return None
