@@ -20,7 +20,7 @@ No, but good that you ask. A line that fetches a script and runs it at once is a
 Leave your protection as it is. If a program or a shortcut started the line, open PowerShell yourself and type or paste it there. If that is stopped too, get the TerpPilot ZIP of the [newest release](https://github.com/OnlyTerp/TerpPilot/releases/latest) and extract it, or clone the repository, and run `install.cmd`. You can read [get.ps1](../get.ps1), which is what the line runs, and [src/install.ps1](../src/install.ps1), which does the work, before you start anything. If a step is still stopped, [tell us which](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
 
 **Windows asks whether I trust `install.cmd`.**
-It does that with files from the internet. The file is a few lines of text: open it with Notepad and look.
+It does that with files from the internet. The file is a few lines of text: open it with Notepad and look. If it came from [our releases](https://github.com/OnlyTerp/TerpPilot/releases) and you want to go on, press **Run**. Where Windows says that it protected your PC, that is **More info** and then **Run anyway**.
 
 **It closes at once, or says that files are missing.**
 You started it inside the ZIP. Right-click the ZIP, choose Extract All, and run `install.cmd` in the new folder.
@@ -93,11 +93,12 @@ Run the health check above and do what stands behind FIX. Without Cua Driver, wh
 Windows has a key in the variable `ANTHROPIC_API_KEY`, and Claude Code takes that before your plan. To use your plan, search Windows for "environment variables", delete that variable and start TerpPilot again.
 ### Setting it up by hand
 
-`install.cmd` does this for you:
+`install.cmd` does this for you. In TerpPilot's folder, with Python 3.11 (64-bit) from [python.org](https://www.python.org/downloads/release/python-3119/):
 
 ```powershell
 py -3.11 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
+# Microsoft's Visual C++ runtime, for speech recognition. Not needed if the PC has it: https://aka.ms/vs/17/release/vc_redist.x64.exe
 # Cua Driver, for the clicks and typing: https://cua.ai/docs/cua-driver
 irm https://cua.ai/driver/install.ps1 -OutFile cua-driver.ps1
 $env:CUA_DRIVER_RS_VERSION = '0.85.0'
@@ -114,6 +115,7 @@ cd ..\..
 .venv\Scripts\python src\configure.py                               # what it runs on
 .venv\Scripts\python src\configure.py --ears cpu                    # the speech models; gpu with an NVIDIA card
 .venv\Scripts\python src\doctor.py                                  # is everything there?
+.\start.cmd                                                         # starts it
 ```
 
 For your plans you also need [Claude Code](https://code.claude.com/docs) and [Codex CLI](https://learn.chatgpt.com/docs/codex/cli), signed in by you. If your PC does not allow PowerShell scripts at all, the Cua Driver line above is stopped too: ask whoever manages the PC, or look on [Cua's page](https://cua.ai/docs/cua-driver) for another way. For speech on an NVIDIA card: `.venv\Scripts\python -m pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12>=9,<10"`.
@@ -242,7 +244,7 @@ That is a part of Microsoft Defender that lets only programs it knows write into
 
 **How do I change what it runs on?** On the settings page: it looks for what you have, tries your choice, and switches while it runs. Or run `install.cmd` again, or edit `data/setup.toml`.
 
-**How do I get rid of it?** Run `remove.cmd`. It asks about each thing: the program, your settings and calls, the speech models, the second names in Ollama, Cua Driver, and the copies of Python and Node that background agents worked with. Python, Claude Code and Codex stay, because other programs may need them. Windows Settings, Apps lists what can be uninstalled there.
+**How do I get rid of it?** Run `remove.cmd`. It asks about each thing: the program, your settings and calls, the speech models, the second names in Ollama, Cua Driver, the copies of Python and Node that background agents worked with, and the folders for Linux and Android that came with it. Python, Claude Code and Codex stay, because other programs may need them. So does an API key in your Windows variables: it says the name and where to delete it. Windows Settings, Apps lists what can be uninstalled there.
 
 **It says that Claude cannot be reached, or that my limit is reached.** When it cannot be reached, your request waits up to ten minutes and goes on by itself. At a limit it stops and says until when, if the service told it. With a second model, for example one on your own PC, it goes on with that one instead: [how to name it](LOCAL.md#a-second-model-that-takes-over).
 

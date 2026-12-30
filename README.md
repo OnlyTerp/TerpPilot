@@ -47,9 +47,10 @@ You need no account to start.
    ```powershell
    irm https://raw.githubusercontent.com/OnlyTerp/TerpPilot/main/get.ps1 | iex
    ```
-3. Say yes to the programs it needs, then click **Start without an account**, or the plan, key or model you want to use.
+3. Say yes to the programs it needs. Then a window opens: click **Start without an account**, or the plan, key or model you want to use. If this PC is signed in to a plan already, that plan is the large button, and the start without an account is called **Nothing for now**.
+4. Look at PowerShell once more. With an NVIDIA card it asks whether to hear with that, and Windows may ask you to allow Microsoft's runtime. Once it says that there are no more questions, you can do something else.
 
-After some minutes a small bar comes up at the bottom of your screen. Click **Type** on it and press Enter: Notepad opens. With a microphone, press **Ctrl+Alt+L** and say "open Notepad". Opening apps and pages, timers, the volume and many more short commands work like that. For everything longer, connect something that thinks along whenever you want to.
+After some minutes a small bar comes up at the bottom of your screen. Press **Ctrl+Alt+K** and then Enter: Notepad opens. With a microphone, press **Ctrl+Alt+L** and say "open Notepad". Opening apps and pages, timers, the volume and many more short commands work like that. For everything longer, connect something that thinks along whenever you want to.
 
 <details><summary><b>More about the setup: without PowerShell, what it installs, plans, keys and your own model</b></summary>
 
@@ -59,7 +60,7 @@ After some minutes a small bar comes up at the bottom of your screen. Click **Ty
 
 **Only [github.com/OnlyTerp/TerpPilot](https://github.com/OnlyTerp/TerpPilot) and its [releases](https://github.com/OnlyTerp/TerpPilot/releases) are official.** Windows downloads are called `TerpPilot-<version>.zip`, Mac ones `TerpPilot-Mac-<version>.dmg`. We never offer a `.7z` or an `.exe`. Did you run something else under this name? [What to do now](SECURITY.md#downloaded-it-somewhere-else).
 
-Setup looks at what this PC has already, such as a sign-in or a model server, and puts that first. It asks before it installs any other program, and ends with a health check. If something is missing, it names the one thing to do next. Which models, which voice and the start phrase stand behind **More choices**, and in the settings later. Everything goes into that one folder, except the speech models, an icon and a few programs it asks you about.
+Setup looks at what this PC has already. A plan you are signed in to becomes the large button, and a model server that runs is named on the button **My own model**. It asks before it installs any other program, or says on the button of a plan that it gets one, and ends with a health check. If something is missing, it names the one thing to do next. Which models, which voice and the start phrase stand behind **More choices**, and in the settings later. Everything goes into that one folder, except the speech models, an icon and a few programs it asks you about.
 
 - **With a plan** there is nothing to prepare. If Claude Code or Codex is missing, setup gets it. You sign in after the start, with the **Sign in** button on the bar. Short commands work before that.
 - **With your own model** setup looks for a running model server. If Ollama is there without a model, it offers to download one that fits an NVIDIA, AMD or Intel card of 12 GB or more. [How to start a model server](docs/LOCAL.md#2-start-your-server)
