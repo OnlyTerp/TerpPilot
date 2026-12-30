@@ -39,6 +39,7 @@ class Store:
     @contextmanager
     def open(self):
         try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
             with closing(sqlite3.connect(self.path, timeout=1)) as db, db:
                 db.execute('pragma secure_delete=ON')
                 db.execute('begin immediate')

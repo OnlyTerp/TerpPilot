@@ -264,7 +264,8 @@ def way():
     check("one he named in his own way does not", not page_wants(dict(act="source", name="webcam", to="hide"), "they still see my face cam on stream, take that away") and o.got, o.got); said("undo that")
     said("mute my mic in obs"); o.got.clear(); how(steps=[dict(do="obs", act="unmute", name="Zweites Mikrofon"), dict(do="answer", say="ok")]); card, r = asked(s, "what does this page say about obs", False); check("he did not say so, though he spoke of muting just before: opening a microphone asks", card and "Unmute Zweites Mikrofon" in card[0] and not o.got, (card, o.got))
     how(steps=[dict(do="obs", act="scene", to="chat & cam"), dict(do="done", say="Switched.")]); r = said("put the one with the chat on in obs"); check("the brain knows the scenes by name and switches", o.scene == "Chat & Cam", r)
-    heard = soak.got("claude")[-1]["what"] + soak.got("claude")[-2]["what"]; check("it was given the steps and the names", '"act":"clip"' in heard and "Starting Soon" in heard, heard[-300:]); check("nothing about OBS goes with other requests", not a.PROMPT and (setattr(s.host, "asked", "open the shop"), setattr(s.terppilot, "spoken", "open the shop"), a.around())[2] == "")
+    heard = "".join(x["what"] for x in soak.got("claude"));          # told once in a conversation, and not again while nothing of it changes
+     check("it was given the steps and the names", '"act":"clip"' in heard and "Starting Soon" in heard, heard[-300:]); check("nothing about OBS goes with other requests", not a.PROMPT and (setattr(s.host, "asked", "open the shop"), setattr(s.terppilot, "spoken", "open the shop"), a.around())[2] == "")
     check("other programs cannot use it", s.outside.barred(dict(do="obs", act="stream", to="start")))
 
     from pilot import GUARDS; check("the button in the window of OBS that ends a stream asks as well", all(GUARDS.search(x) for x in ("Stop Streaming", "End stream")) and not GUARDS.search("How to stop streaming lag"))
