@@ -1196,7 +1196,10 @@ class Lesson:
         x0, y0, x1, y1 = row["at"]
         level = [r for r in self.sight.rows.values() if r["at"][1] < (y0 + y1) / 2 < r["at"][3] and r["at"][0] >= x1 and (r["role"] == "Edit" or re.fullmatch(r"[-+.,\d]+ ?\S{0,3}", r["label"] or ""))]
         best = min(level, key=lambda r: r["at"][0], default=None)
-        return best if best and best["at"][0] - x1 < 3 * (y1 - y0) + 40 else row
+        if not best or best["at"][0] - x1 > 500:
+            return row
+        between = [r for r in self.sight.rows.values() if r["label"] and x1 <= r["at"][0] and r["at"][2] <= best["at"][0] and r["at"][1] < (y0 + y1) / 2 < r["at"][3]]
+        return row if between else best
 
     # ---- a second look at what has no words ----------------------------------------
     def doubtful(self, s, row):
