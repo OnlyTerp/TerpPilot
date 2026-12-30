@@ -187,8 +187,8 @@ function odd(why, times) {
   if (Date.now() - (told[kind] || 0) < 60000) return
   told[kind] = Date.now(); say({ t: 'shell trouble', why, again: times, state: { solid, held, drag: !!drag, force, parts: rects && rects.length, mouse: [c.x - b.x, c.y - b.y] } })
 }
-/* A press of the mouse began there, says Windows. If the page heard nothing of it, that is written down and the window told once more to take clicks. If the next one is lost as well, the window is taken away
-   and put back, which ends whatever still holds the mouse. Never while he holds or drags it: a press the page knows of is no lost one, however long it lasts. */
+/* A press of the mouse began there, says Windows. If the page heard nothing of it, that is written down, and the window lets go of the mouse and takes it anew. The window is not hidden for that: shown again, it often
+   takes no click until TerpPilot is started anew. Never while he holds or drags it: a press the page knows of is no lost one, however long it lasts. */
 let lost = 0
 function clicked(m) {
   const at_ = Date.now(), p = screen.screenToDipPoint({ x: Math.round(m.x), y: Math.round(m.y) }), b = capsule.getBounds(), x = p.x - b.x, y = p.y - b.y
@@ -196,8 +196,7 @@ function clicked(m) {
   setTimeout(() => {
     if (!capsule || capsule.isDestroyed()) return
     if (held || drag || pressed > at_ - 700) { lost = 0; return }
-    odd('a click did not reach the bar', ++lost); force = null; sure = 0; capsule.setIgnoreMouseEvents(!solid)
-    if (lost > 1) { lost = 0; capsule.hide(); capsule.setIgnoreMouseEvents(true); solid = false; capsule.showInactive(); capsule.setAlwaysOnTop(true, 'screen-saver'); capsule.moveTop() }
+    odd('a click did not reach the bar', ++lost); force = null; solid = false; capsule.setIgnoreMouseEvents(true)
     look()
   }, 350)
 }
