@@ -2,6 +2,8 @@
    and data-drag (he can move it by it); other things he can click, such as chips, get data-solid too. Where it goes, how it stays on screen and what it must not cover is main.js's job. */
 const { contextBridge, ipcRenderer } = require('electron')
 const tell = (kind, data) => ipcRenderer.send('shell', kind, data)
+let nextLook
+ipcRenderer.on('look', (_, ms) => { clearTimeout(nextLook); if (ms) nextLook = setTimeout(tell, ms, 'look') })
 const plain = b => b && { x: +b.x, y: +b.y, w: +b.w, h: +b.h }
 
 contextBridge.exposeInMainWorld('shell', {

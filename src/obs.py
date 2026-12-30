@@ -315,21 +315,25 @@ MUTE = re.compile(rf"(un)?mute {WHAT}(.+?){IN}|turn {WHAT}(.+?) (off|on){IN}")
 SOURCE = re.compile(rf"(show|hide|turn on|turn off|take off) {WHAT}(.+?)(?:{IN}| from (?:obs|{WHAT}stream))")
 CLIP = re.compile(r"clip (?:that|this|it)(?P<tall>(?: and)?(?: make it)?(?: for)? (?:a )?(?:vertical|shorts?|youtube shorts|tiktok|reels))?(?P<subs>(?: and)?(?: with| add| put)?(?: small)? (?:subtitles|captions)(?: on(?: it)?)?)?|"
                   r"save (?:the |that |a |my )?(?:instant )?replay(?: buffer)?")
+LAST = re.compile(r"(?:clip|save) (?:the )?last ([1-9][0-9]{0,3}) (seconds?|secs?|minutes?|mins?)(?: in obs)?")
 REPLAY = re.compile(r"(start|turn on|stop|turn off) (?:the |my |a )?(?:obs )?(?:instant )?replays?(?: buffer)?(?: in obs)?")
 LIVE = re.compile(rf"(start|begin) {WHAT}(?:a )?(?:live ?)?stream(?:ing)?(?: (?:in|on|with) obs)?|go live(?: (?:in|on|with) obs| now)?|(?:stop|end|finish) {WHAT}(?:live ?)?stream(?:ing)?(?: (?:in|on|with) obs)?")
 SPOT = r"(?: (?:moment|spot|part|point))?(?: in(?:to)? (?:the|my) recording)?"
-CHAPTER = r"(?:add|put|make|set|create) (?:a )?(?:new )?chapter(?: mark(?:er)?)?(?: here| now)?(?: in(?:to)? (?:the|my) recording)?"
+CHAPTER = r"(?:add|put|make|set|create|drop) (?:a )?(?:new )?(?:chapter(?: mark(?:er)?)?|marker)(?: here| now)?(?: in(?:to)? (?:the|my) recording)?"
 MARK = re.compile(rf"mark (?:that|this){SPOT}|{CHAPTER}")
 BEGINS = re.compile(rf"mark (?:that|this)\b|{CHAPTER}\b")
 THEN = re.compile(r"(?i)\bthen\b|\band (?:open|close|play|go|show|hide|start|stop|end|pause|switch|clip)\b")
 NAMED = re.compile(rf"(?i)(?:.{{0,20}}\W)??(?:mark (?:that|this){SPOT}(?:\s*[:\u2013\u2014]\s*|\s+-\s+)|{CHAPTER}(?:\s*[:\u2013\u2014]\s*|\s+-\s+|,? (?:called|named) ))(?P<name>.+)")      # "mark that as read" and "mark that, close the tab" are something else
 DROPS = r"(?:(?:how many|any) (?:dropped frames|frames (?:did i drop|have i dropped|am i dropping)))"
+LIST = re.compile(rf"(?:(?:list|show)(?: me)? {WHAT}(?:obs (scenes|sources)|(scenes|sources) in obs)|(?:what|which) (sources) are (?:in|on) {WHAT}(?:current )?scene(?: in obs)?)")
+FOLDER = re.compile(rf"where (?:does obs (?:put|save) {WHAT}recordings|are {WHAT}obs recordings(?: saved)?|is {WHAT}obs recording folder)")
+MUTED = re.compile(rf"is {WHAT}(.+?) muted{IN}")
 HOW = re.compile(rf"(?:(?:am i|are we) (?:still )?(?:live|streaming|recording|on air)|is {WHAT}stream (?:still )?(?:live|up|on|running|okay|ok|fine|good)|how(?:'s| is) {WHAT}stream(?: (?:doing|going|running|holding up))?|{DROPS}|"
                  rf"how long have (?:i|we) been (?:live|streaming|recording)|(?:what|which) scene(?: am i on| is on| is live| are we on|s do i have|s are there)|(?:what(?:'s| is) )?(?:the )?obs status)(?: right now| now| yet| in obs)*(?: and {DROPS})?")
 ABOUT = re.compile(r"(?i)\b(?:obs|(?:live)?stream\w*|s[cz][eè]ne\w*|(?:es)?cenas?|live|clip\w*|replay\w*|mic|mi[ck]ro\w*|record\w*|webcam|camera|overlay|brb|frames|chapters?|mark (?:that|this))\b")
 CLEAR = dict(scene=r"\b(?:s[cz][eè]ne\w*|(?:es)?cena|obs|(?:live)?stream\w*|switch|change|cut|go|show|put)\b", source=r"\b(?:show|hide|turn|take|put|obs|(?:live)?stream\w*)\b", mute=r"\b(?:un)?mute|\bmi[ck]|\bturn\b|\b(?:silent|quiet)\b", unmute=r"\bunmute|\b(?:turn|switch|put|bring|get)\b.*\b(?:on|back)\b",
              **{"mic on": r"^unmute(?: it| that)?$|\bunmute (?:me|myself)\b|\bunmute(?: \w+){0,3} mi[ck]|\b(?:turn|switch|put|bring|get)\b(?: \w+){0,3} mi[ck]\w*(?: \w+){0,2} (?:on|back)\b|\b(?:turn|switch|put)(?: back)? on(?: \w+){0,3} mi[ck]"},
-             replay=r"\breplay|\bclip|\bbuffer\b", clip=r"\bclip|\breplay|\bsave\b", chapter=r"\bmark\b|\bchapter")
+             replay=r"\breplay|\bclip|\bbuffer\b", clip=r"\bclip|\breplay|\bsave\b", chapter=rf"\bmark\b|\bchapter|^{CHAPTER}(?: (?:called|named) .+)?$")
 
 
 class Obs:
@@ -339,11 +343,11 @@ class Obs:
 {"do":"obs","act":"scene","to":"BRB"}  or "to":"previous"
 {"do":"obs","act":"source","name":"Webcam","to":"hide"}  or show, in the scene that is on
 {"do":"obs","act":"mute"}  his microphone, in OBS only, or "name": another sound. "unmute" the same
-{"do":"obs","act":"clip"}  saves what just happened; "vertical":true, "subtitles":true make a short of it as well
+{"do":"obs","act":"clip"}  saves what just happened; "seconds":30 cuts the last 30 seconds, "vertical":true, "subtitles":true make a short
 {"do":"obs","act":"chapter","name":"great fight"}  marks this moment in the recording that is running; the name only if they gave one
 {"do":"obs","act":"replay","to":"start"}  the replay buffer, or stop
 {"do":"obs","act":"stream","to":"start"}  or stop; it asks him itself
-{"do":"obs","act":"status"}  live or not, how long, dropped frames, the scene; then look'''
+{"do":"obs","act":"status"}  live or not, how long, dropped frames, the scene; or "what":"scenes", "sources", "folder" (recordings), "muted" (with "name"); then look'''
 
     def __init__(self, host):
         self.host, self.on, self.lock, self.file, self.halt = host, None, threading.RLock(), Path(host.data) / "obs.key", False
@@ -606,6 +610,9 @@ class Obs:
             raise Trouble("OBS did not do it; look at its window, it may be asking something")
 
     def do_clip(self, step):
+        seconds = step.get("seconds")
+        if seconds is not None and (type(seconds) is not int or seconds <= 0):
+            raise Trouble("say how many whole seconds to keep")
         w = self.wire()
         if not self.replays(w):
             raise Trouble("OBS was not keeping the last moments. Say start the replay buffer, and from then on clip that works")
@@ -633,15 +640,29 @@ class Obs:
         undo.made(self.host, path, "the clip")
         self.found(path)
         try:
-            long = f"the last {media.spoken(round(media.probe(path)['seconds']))}"
+            duration = media.probe(path)["seconds"]
         except (OSError, subprocess.SubprocessError, Trouble):      # no ffmpeg on this PC, and the clip is there all the same
-            long = "that"
+            duration = None
+        long = f"the last {media.spoken(duration)}" if duration is not None else "that"
         said, more = f"Clipped {long}: {path.name}.", {k: True for k in ("vertical", "subtitles") if step.get(k)}
+        edits = []
+        if seconds:
+            if duration is None:
+                said += " I could not check its length, so I kept the whole replay."
+            elif duration < seconds:
+                said = f"OBS had only {media.spoken(duration)}. Saved that: {path.name}."
+            elif duration > seconds:
+                more["from"] = -seconds
+                edits.append(f"keeping the last {media.spoken(seconds)}")
+        if "vertical" in more:
+            edits.append("vertical")
+        if "subtitles" in more:
+            edits.append("with subtitles")
         if more:
             try:
                 if not (cutter := getattr(self.host, "media", None)):
                     raise Trouble("the part that edits videos is switched off")
-                said += f" {cutter.serve(dict(act='edit', file=str(path), **more))}, " + ("vertical" if "vertical" in more else "") + " and " * (len(more) > 1) + ("with subtitles" if "subtitles" in more else "") + "."
+                said += f" {cutter.serve(dict(act='edit', file=str(path), **more))}, {system.listed(edits)}."
             except Trouble as e:
                 said += f" But only that, because {plain.why(e)}."
         step["came"] = said
@@ -782,13 +803,22 @@ class Obs:
         w = self.wire()
         if on and self.air(w) != shown:
             raise Trouble("the scene or the microphone changed while I asked, so I did not go live. Ask me again")
-        if state()["outputActive"] != on:
-            w.events.clear()
-            w.ask("StartStream" if on else "StopStream")
-            failed = lambda: on and any(e.get("eventType") == "StreamStateChanged" and str(e["eventData"].get("outputState")).endswith("_STOPPED") for e in list(w.events))
-            self.until(lambda: state()["outputActive"] == on or failed(), 25)
+        veil = self.host.addons.get("veil")
+        if on and veil:
+            veil.put(starting=True)
+        try:
             if state()["outputActive"] != on:
-                raise Trouble("OBS has the order, but you are not live yet; its window says why" if on else "OBS is still ending the stream; look at its window")
+                w.events.clear()
+                w.ask("StartStream" if on else "StopStream")
+                failed = lambda: on and any(e.get("eventType") == "StreamStateChanged" and str(e["eventData"].get("outputState")).endswith("_STOPPED") for e in list(w.events))
+                self.until(lambda: state()["outputActive"] == on or failed(), 25)
+                if state()["outputActive"] != on:
+                    raise Trouble("OBS has the order, but you are not live yet; its window says why" if on else "OBS is still ending the stream; look at its window")
+            if veil:
+                veil.streams(on)
+        finally:
+            if on and veil:
+                veil.put(starting=False)
         undo.note(self.host, "other", "You are live. Say end the stream, and I ask you first." if on else "I ended the stream. Say go live for a new one.")
         return "You are live." if on else "The stream has ended."
 
@@ -797,8 +827,22 @@ class Obs:
         return media.spoken(max(1, round((d.get("outputDuration") or 0) / 1000)))
 
     def do_status(self, step):
-        w = self.wire()
-        live, rec, (names, scene) = w.ask("GetStreamStatus"), w.ask("GetRecordStatus"), self.scenes(w)
+        w, what = self.wire(), step.get("what")
+        if what == "folder":
+            return f"OBS saves recordings in {w.ask('GetRecordDirectory')['recordDirectory']}."
+        if what == "muted":
+            want = step.get("name") or "mic"
+            names = self.mics(w) if re.fullmatch(MIC, flat(want)) else [find(want, self.inputs(w), "sound")]
+            return " ".join(f"{n} is {'' if self.muted(n) else 'not '}muted." for n in names) or "There is no microphone in OBS."
+        names, scene = self.scenes(w)
+        def listed(items):
+            return system.listed(items[:12]) + (f" and {len(items) - 12} more" if len(items) > 12 else "")
+        if what == "sources":
+            return f"Sources in {scene}: {listed([i[0] for i in self.items(w, scene)])}."
+        asked = getattr(self.host, "asked", "") or self.host.said or ""
+        if what == "scenes" or re.search(r"(?i)\bscenes\b", asked):
+            return f"Your scenes are {listed(names)}. {scene} is on."
+        live, rec = w.ask("GetStreamStatus"), w.ask("GetRecordStatus")
         out, lost, every = [], live.get("outputSkippedFrames") or 0, live.get("outputTotalFrames") or 0
         if live["outputActive"]:
             out.append(f"You are live, for {self.long(live)}." + (" But OBS lost the connection and is trying to get it back." if live.get("outputReconnecting") else ""))
@@ -807,9 +851,9 @@ class Obs:
             out.append("You are not live.")
         if rec["outputActive"]:
             out.append(f"The recording is {'paused at' if rec.get('outputPaused') else 'running, for'} {self.long(rec)}.")
-        elif re.search(r"(?i)\brecording\b", self.host.said or ""):
+        elif re.search(r"(?i)\brecording\b", asked):
             out.append("OBS is not recording.")
-        out.append(f"The scene is {scene}." if not re.search(r"(?i)\bscenes\b", self.host.said or "") else f"Your scenes are {system.listed(names[:12])}" + (f" and {len(names) - 12} more" if len(names) > 12 else "") + f". {scene} is on.")
+        out.append(f"The scene is {scene}.")
         if (live["outputActive"] or rec["outputActive"]) and (mics := self.mics(w)) and all(map(self.muted, mics)):
             out.append("Your microphone is muted in OBS.")
         return " ".join(out)
@@ -819,7 +863,11 @@ class Obs:
         t = " ".join(text.split())
         if BEGINS.match(t):
             return self.marks(t)
-        p, m = next(((p, m) for p in (CLIP, LIVE, REPLAY, HOW, SCENE, MUTE, SOURCE) if len(t) < 110 and (m := p.fullmatch(t))), (None, None))
+        if len(t) < 110 and t.startswith(("clip ", "save ")) and (last := LAST.fullmatch(" ".join(words.numbers(t)))):
+            if self.there():
+                return dict(do="obs", act="clip", seconds=int(last[1]) * (60 if last[2].startswith("m") else 1))
+            return None
+        p, m = next(((p, m) for p in (CLIP, LIVE, REPLAY, HOW, LIST, FOLDER, MUTED, SCENE, MUTE, SOURCE) if len(t) < 110 and (m := p.fullmatch(t))), (None, None))
         if not m or not self.there():
             return None
         way, step = self.reach(), dict(do="obs")
@@ -830,6 +878,12 @@ class Obs:
                 return dict(step, act="replay", to="start" if m[1] in ("start", "turn on") else "stop")
             if p is HOW:
                 return dict(step, act="status")
+            if p is LIST:
+                return dict(step, act="status", what=m[m.lastindex])
+            if p is FOLDER:
+                return dict(step, act="status", what="folder")
+            if p is MUTED:
+                return dict(step, act="status", what="muted", name=m[1])
             if p is LIVE:
                 on = bool(m[1]) or t.startswith("go")
                 if not on and "obs" not in t and way and not way.ask("GetStreamStatus")["outputActive"]:

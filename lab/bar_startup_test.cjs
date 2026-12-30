@@ -69,9 +69,9 @@ function bar(voice = 'chatgpt', firstOffer) {
   // Keep paint, call, hang, the message dispatcher, form and click handlers intact.
   run(script.replace("stir();say('Waking up'", `
     ws=wire; globalThis.captureAbove=above; more=grow=above=far=fit=weigh=steps=roomy=none;
-    sound=async()=>{}; listen=cue=blip=none;
-    meter=()=>({}); globalThis.captureTap=tap; tap=()=>({close:none});
-    ctx={createMediaStreamDestination:()=>({stream:{}}),close:none};
+    listen=cue=blip=none;
+    globalThis.captureMeter=meter; meter=()=>({close:none}); globalThis.captureTap=tap; tap=()=>({close:none});
+    sound=async()=>{ctx??={createMediaStreamDestination:()=>({stream:{getTracks:()=>[]}}),close:none}}; sound()
     stir();say('Waking up'`))
   const push = message => context.window.preview(message)
   if (voice !== null) push({t: 'ready', voice})
@@ -230,6 +230,34 @@ test('wake check needs a fresh enabled idle frame on the same stream', async () 
   push({t:'wait', phrase:'', on:false})
   frame()
   assert.deepEqual(sent('wake checked'), [{t:'wake checked', of:2},{t:'wake checked', of:4}])
+})
+
+test('hanging up retires both meters and the local playback track, not the next call', async () => {
+  const {run, mics} = bar('local')
+  run(`
+    meter=captureMeter; roughly=none
+    const connected=new Set(), playing=new Set(), pending=new Set()
+    const audio=ctx; sound=async()=>{ctx=audio}
+    ctx.close=()=>pending.clear()
+    ctx.createAnalyser=()=>({})
+    ctx.createMediaStreamSource=stream=>({connect(){connected.add(stream);pending.add(stream)},disconnect(){connected.delete(stream)}})
+    ctx.createMediaStreamDestination=()=>{
+      const track={stop(){playing.delete(track)}}
+      playing.add(track)
+      return {stream:{getTracks:()=>[track]}}
+    }
+  `)
+  for (let i=0; i<2; i++) {
+    const call=run('call()')
+    mics[i].resolve(stream())
+    await call
+    assert.equal(run('connected.size'), 2)
+    assert.equal(run('playing.size'), 1)
+    run('hang()')
+    assert.equal(run('connected.size'), 0)
+    assert.equal(run('playing.size'), 0)
+    assert.equal(run('pending.size'), 0)
+  }
 })
 
 function player() {

@@ -116,6 +116,7 @@ function put(a) {
   }
   const now = capsule.getBounds()
   if (now.x !== b.x || now.y !== b.y || now.width !== b.width || now.height !== b.height) capsule.setBounds(b)
+  if (publicBar) followBar()
   room()
 }
 const hits = (r, q) => r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h
@@ -171,13 +172,17 @@ function avoid(q) {
 }
 /* Clicks: Windows either gives the whole window the mouse or none of it. So the cursor is looked up, often when it is near and seldom when it is far:
    no mouse hook (that would sit in the path of every mouse move of every game), and a card that opens under a resting cursor works at once. */
-let looking = null, looked = Date.now(), beat = 0, sure = 0, pressed = 0
+// Electron's main-process timer can spin between ticks on Windows. Sleep in
+// the bar's unthrottled preload instead. Only the main process tests the hit.
+let looking = false, looked = Date.now(), beat = 0, sure = 0, pressed = 0
 function look() {
-  clearTimeout(looking)
   if (!capsule || capsule.isDestroyed()) return
+  // Over a game there is nothing to hit. The next rects, drop or override wakes us immediately.
+  if (rects && !rects.length && !solid && !held && !drag && force === null) { looking = false; return }
   let far = 960
   try { far = feel() } catch (e) { odd('a look at the mouse failed: ' + (e.message || e)) } finally {       // whatever goes wrong in one look, the next one comes: without it every click would fall through the bar for good
-    looked = Date.now(); looking = setTimeout(look, clamp(far / 8 || 12, 12, 120))
+    looked = Date.now(); looking = true
+    capsule.webContents.send('look', clamp(far / 8 || 12, 12, 120))
   }
 }
 /* What nobody can see from outside, for the log: once a minute for each kind */
@@ -287,7 +292,8 @@ function mend() {           // one per monitor, exactly as big as it. Runs at th
     let o = overlays.find(o => o.id === d.id)
     const address = url('/overlay', `&screen=${n}&scale=${d.scaleFactor}`)
     if (!o) {
-      o = { id: d.id, w: make('overlay', { ...CLEAR, icon: undefined, movable: false, ...d.bounds }, address, { backgroundThrottling: false }) }
+      // Unlike the microphone page, drawings can sleep until showInactive. No hidden full-screen first paint.
+      o = { id: d.id, w: make('overlay', { ...CLEAR, icon: undefined, movable: false, paintWhenInitiallyHidden: false, ...d.bounds }, address) }
       o.w.setIgnoreMouseEvents(true); o.w.setAlwaysOnTop(true, 'screen-saver'); overlays.push(o)
     } else if (o.w.address !== address) { o.w.address = address; o.w.loadURL(address) }
     o.screen = n; o.w.name = `overlay ${n}`; o.box = physical(d); o.scale = d.scaleFactor
@@ -379,6 +385,37 @@ function openPractice() {
   w.on('closed', () => { if (lesson === w) { lesson = null; seat = false; settle(true) } })
 }
 
+/* The stream sees a separate, scriptless status strip behind the protected capsule.
+   No preload, app URL, key, transcript, card or user-supplied text ever enters it. */
+let publicBar = null
+const strip = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><style>
+body{margin:0;background:#10110f;color:#fafaf8;border:1px solid #585952;border-radius:21px;
+height:40px;display:flex;align-items:center;justify-content:center;gap:10px;font:600 14px "Segoe UI"}
+body:before{content:"";width:8px;height:8px;border-radius:50%;background:#ffba50}
+span{color:#cccfc7;font-weight:400}span:not(:target){display:none}
+</style>TerpPilot<span id="ready">Ready</span><span id="thinking">Thinking</span><span id="working">Working</span>`)}`
+function followBar() {
+  const a = at || home, b = nearest(a).bounds
+  publicBar.setPosition(Math.round(clamp(a.x - 100, b.x, b.x + b.width - 200)), Math.round(Math.max(a.y - 42, b.y)))
+}
+function activity(state) {
+  if (!publicBar) return
+  const next = state === 'thinking' || state === 'working' ? state : 'ready'
+  if (publicBar.state === next) return
+  publicBar.state = next
+  publicBar.loadURL(strip + '#' + next).catch(e => { if (e.code !== 'ERR_ABORTED') say({ t: 'shell trouble', why: e.message }) })
+}
+function broadcast(on) {
+  if (!on) { publicBar?.destroy(); publicBar = null; return }
+  if (publicBar) return
+  const w = publicBar = new BrowserWindow({ ...CLEAR, title: 'TerpPilot status', show: false, width: 200, height: 42,
+    webPreferences: { sandbox: true, javascript: false, devTools: false } })
+  w.setIgnoreMouseEvents(true)
+  w.once('ready-to-show', () => { if (publicBar === w) { followBar(); w.showInactive(); capsule?.moveTop() } })
+  w.on('closed', () => { if (publicBar === w) publicBar = null })
+  activity('ready')
+}
+
 /* ---- tray ---- */
 function menu() {
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -395,6 +432,7 @@ function openTray() {
 /* ---- what the pages and the server ask for ---- */
 const WINDOWS = { microphone: 'ms-settings:privacy-microphone', sound: 'ms-settings:sound' }       // the only pages of Windows' own settings the bar can open. It sends the name, never an address
 const DO = {
+  look: w => { if (w === capsule && looking) look() },
   size: (w, m) => { if (w === capsule && !rects) { box = { w: clamp(m.w, 40, STAGE.w), h: clamp(m.h, 20, STAGE.h - PAD) }; settle(false) } },
   rects: (w, m) => {
     if (w !== capsule) return
@@ -434,7 +472,12 @@ const ORDER = {
  
   'open-panel': m => openPanel(m.page), 'close-panel': () => panel && panel.hide(),
   'open-practice': openPractice, 'close-practice': () => lesson && lesson.destroy(),
-  'capture': m => { captured = m.on !== false; for (const w of BrowserWindow.getAllWindows()) w.setContentProtection(!captured) },      // on: he can record it
+  'capture': m => {
+    captured = m.on !== false
+    for (const w of BrowserWindow.getAllWindows()) if (w !== publicBar) w.setContentProtection(!captured)
+    broadcast(!captured && m.bar === true)
+  },
+  'activity': m => activity(m.state),
   'look': () => { if (looking && Date.now() - looked > 1500 && Date.now() - beat < 9000) odd('the bar had stopped looking for the mouse'); beat = Date.now(); if (looking) look() },           // from the program every few seconds, so that it cannot stay that way
   'clicked': m => capsule && !capsule.isDestroyed() && clicked(m),
   'let-go': letGo,
@@ -505,6 +548,6 @@ Promise.all([secret, app.whenReady()]).then(([line]) => {
   let wait
   const changed = () => { clearTimeout(wait); wait = setTimeout(() => { if (leaving || !capsule) return; home = place(); block = null; settle(false); fitPanel(); mend(); full() }, 300) }
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, changed)
-  if (TEST) require('./test/hooks.js')({ ORDER, DO, say, setCursor: f => { cursor = f }, stop: () => clearTimeout(looking), win: n => n === 'capsule' ? capsule : n === 'panel' ? panel : n === 'practice' ? lesson : overlays[+n.slice(8)]?.w, state: () => ({ solid, held, drag: !!drag, at, home, block, box, marks, menu: !!tray, silent: !!capsule?.webContents.isAudioMuted() }), changed })
+  if (TEST) require('./test/hooks.js')({ ORDER, DO, say, setCursor: f => { cursor = f }, stop: () => capsule.webContents.send('look', 0), win: n => n === 'capsule' ? capsule : n === 'panel' ? panel : n === 'practice' ? lesson : overlays[+n.slice(8)]?.w, state: () => ({ solid, held, drag: !!drag, at, home, block, box, marks, menu: !!tray, silent: !!capsule?.webContents.isAudioMuted() }), changed })
   setTimeout(openTray, 400)
 }).catch(e => { console.error(String(e)); app.exit(3) })

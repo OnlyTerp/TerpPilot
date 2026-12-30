@@ -133,11 +133,11 @@ for c, said in dict(de="Drück Enter", es="pulsa enter").items():
 form = lambda **k: Page(dict(role="Edit", label="Name", focused=True), dict(role="Edit", label="Town"), dict(role="Button", label="Next"), dict(role="Button", label="Delete account"), **k)
 p = form(); p.does = lambda k: k == "tab" and p.on(min(4, next(i for i, r in p.rows.items() if r["focused"]) + 1)); g = Rig(p); r = g("press tab twice")
 check("tab twice, and where it is now", r["did"] == ["tab"] * 2 and r["status"] == "done" and r["say"] == "Pressed Tab twice. Now on Next, a button." and not g.asked, see(r, g.asked))
-p = form(); r = Rig(p)("press escape"); check("nothing happened, and it says so", r["did"] == ["escape"] and "nothing that I can see changed" in r["say"], see(r))
+p = form(); r = Rig(p)("press escape"); check("nothing happened, and it says so", r["did"] == ["escape"] and "Nothing changed on screen" in r["say"], see(r))
 p = Page(dict(role="Edit", label="Text", focused=True, value="abc")); r = Rig(p)("press the left arrow twice"); check("in a text nobody sees the cursor move, so nothing is claimed", r["say"] == "Pressed the left arrow twice.", see(r))
 p = form(); r = Rig(p)("press down 60 times"); check("not without end", not r["did"] and "50 times at most" in r["say"], see(r)); r = Rig(p)("press backspace 30 times"); check("and fewer of those that change something", not r["did"] and "20 times at most" in r["say"], see(r))
 a = App(dict(role="Document", label="Text", focused=True), app="notes.exe"); g = Rig(a); r = g("press down three times"); check("in a program too", r["did"] == ["down"] * 3 and r["say"] == "Pressed the down arrow 3 times.", see(r))
-a.does = lambda k: f"{k} {chords.UNKNOWN}"; r = g("press control k"); check("a shortcut that the program may not know: told in plain words", r["did"] == ["ctrl+k"] and r["say"] == "I sent Control K, but nothing that I can see changed." and not g.L.unseen, see(r))
+a.does = lambda k: f"{k} {chords.UNKNOWN}"; r = g("press control k"); check("a shortcut that the program may not know: told in plain words", r["did"] == ["ctrl+k"] and r["say"] == "I sent Control K. I couldn't confirm the result." and not g.L.unseen, see(r))
 
 # ---- 3. what is asked, and once -------------------------------------------------------------------------------------------------------------
 chat = lambda **k: Page(dict(role="Edit", label="Message Tom", focused=True, value="see you at noon"), **k)
@@ -190,7 +190,7 @@ check("no other program gets here: that needs OPEN, see outside.py", not hasattr
 p = form(); g = Rig(p); p.does = lambda k: WIN.update(clip=2); r = g("copy that"); check("copied", r["did"] == ["ctrl+c"] and r["say"] == "Copied.", see(r)); p.does = lambda k: None
 r = g("copy that"); check("copy that with nothing marked goes to the brain", r["status"] == "to the brain", see(r)); r = g("press control c"); check("but not when he named the keys", r["status"] == "fail" and "nothing was copied" in r["say"].casefold(), see(r))
 r = g("cut that"); check("nothing to cut", r["status"] == "fail" and "nothing was cut" in r["say"].casefold(), see(r))
-p = Page(dict(role="Edit", label="Text", focused=True, value="abc")); g = Rig(p); r = g("paste"); check("a paste that did nothing", r["did"] == ["ctrl+v"] and r["say"] == "I pasted, but nothing that I can see changed.", see(r))
+p = Page(dict(role="Edit", label="Text", focused=True, value="abc")); g = Rig(p); r = g("paste"); check("a paste that did nothing", r["did"] == ["ctrl+v"] and r["say"] == "I tried to paste but couldn't confirm it worked.", see(r))
 text = dict(v="abc"); p.does = lambda k: p.rows[1].update(value={"ctrl+v": "abc def", "ctrl+z": "abc", "ctrl+y": "abc def"}.get(k, "")); r = g("paste"); check("pasted", r["say"] == "Pasted.", see(r))
 r = g("undo"); check("undo right after it takes it back in the same box", r["did"] == ["ctrl+z"] and p.rows[1]["value"] == "abc" and r["status"] == "done", see(r)); r = g("undo"); check("undo with nothing of TerpPilot's is the program's own", r["did"] == ["ctrl+z"], see(r)); r = g("redo"); check("redo", r["did"] == ["ctrl+y"] and r["say"] == "Done again.", see(r))
 check("and an undo is nothing to undo", not g.L.past.jobs(), g.L.past.done)
