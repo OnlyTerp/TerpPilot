@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -38,6 +39,12 @@ class BadStart(pc.Trouble):
     def __init__(self, message, observation=''):
         super().__init__(message)
         self.observation = observation or message.split('. ')[0].rstrip('.')
+
+
+def python():
+    """His own Python, or the one that TerpPilot runs with: somebody who never wrote a line has no other."""
+    own = Path(sys.executable).with_name('python.exe')
+    return tool('python') or (str(own) if own.is_file() else '')
 
 
 def missing(name):
@@ -214,8 +221,8 @@ def plan(folder, private=lambda folder: False):
             raise missing('Godot')
         return run('Godot game', godot, '--path', str(root))
     if file.suffix == '.py':
-        python = root / '.venv' / 'Scripts' / 'python.exe'
-        exe = str(python) if python.is_file() and python.resolve().is_relative_to(root) else tool('python')
+        venv = root / '.venv' / 'Scripts' / 'python.exe'
+        exe = str(venv) if venv.is_file() and venv.resolve().is_relative_to(root) else python()
         if not exe:
             raise missing('Python')
         with file.open(encoding='utf-8', errors='replace') as stream:
@@ -291,7 +298,7 @@ def home_page(port):
         connection.close()
 
 
-def static(root):
+def static(root, port=0):
     """Only public web assets, no folder listings, config files or links out of the project."""
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
     from urllib.parse import unquote, urlsplit
@@ -312,10 +319,14 @@ def static(root):
                 return self.send_error(404)
             return super().send_head()
 
+        def end_headers(self):
+            self.send_header('Cache-Control', 'no-cache')        # after a change he sees the new page, not the one his browser kept
+            super().end_headers()
+
         def log_message(self, *args):
             pass
 
-    server = ThreadingHTTPServer((HOST, 0), lambda *args: Page(*args, directory=str(root)))
+    server = ThreadingHTTPServer((HOST, port), lambda *args: Page(*args, directory=str(root)))
     threading.Thread(target=server.serve_forever, args=(.1,), daemon=True).start()
     return server
 
@@ -356,7 +367,7 @@ class Preview:
 
     def launch(self):
         if not self.plan.command:
-            self.server = static(self.plan.file.parent)
+            self.server = static(self.plan.file.parent, self.port)
             self.port = self.server.server_port
             return
         import playtest

@@ -151,6 +151,13 @@ class Tab:
         elif method == 'Network.loadingFailed' and p['requestId'] in self.request_ids and not p.get('canceled') and not self.fault:
             self.fault = 'a local request failed to load'
 
+    def allows(self, request, kind):
+        return (request['method'] == 'GET' and request['url'].startswith(self.url)
+                and (kind != 'Document' or not self.loaded and request['url'] == self.url))
+
+    def answer(self, event, data):
+        """A command that the browser waits for before it answers the last one."""
+
     async def call(self, method, **params):
         if self.stopped():
             raise pc.Declined('Stopped.')
@@ -163,9 +170,7 @@ class Tab:
                 return msg['result']
             event, data = msg.get('method'), msg.get('params', {})
             if event == 'Fetch.requestPaused':
-                req = data['request']
-                allow = (req['method'] == 'GET' and req['url'].startswith(self.url) and not self.stopped()
-                         and (data['resourceType'] != 'Document' or not self.loaded and req['url'] == self.url))
+                allow = not self.stopped() and self.allows(data['request'], data['resourceType'])
                 options = dict(requestId=data['requestId'])
                 if not allow:
                     self.blocked = True
@@ -174,6 +179,8 @@ class Tab:
                 await self.socket.send_json(dict(id=2, method='Fetch.continueRequest' if allow else 'Fetch.failRequest', params=options))
             elif event:
                 self.event(event, data)
+                if reply := self.answer(event, data):
+                    await self.socket.send_json(dict(id=2, method=reply[0], params=reply[1]))
 
     async def settle(self, seconds):
         # Pump intercepted requests and console events while asynchronous handlers run.
@@ -272,29 +279,29 @@ async def debug_port(browser, profile, stopped):
         await asyncio.sleep(.08)
 
 
-async def visit(browser, profile, preview, wish, stopped):
+async def visit(browser, profile, preview, stopped, work):
     import aiohttp
     import playtest
     port = await debug_port(browser, profile, stopped)
     if not port or stopped() or playtest.listens(port) not in browser.pids():
-        return Result()
+        return None
     async with aiohttp.ClientSession() as session:
         async with session.get(f'http://127.0.0.1:{port}/json/list', allow_redirects=False) as response:
             pages = [p['id'] for p in await response.json() if p['type'] == 'page' and p['url'] == 'about:blank']
         if len(pages) != 1 or not re.fullmatch('[a-zA-Z0-9-]+', pages[0]) or not preview.ready():
-            return Result()
-        async with session.ws_connect(f'ws://127.0.0.1:{port}/devtools/page/{pages[0]}', max_msg_size=8_000_000) as socket:
-            tab = Tab(socket, f'http://127.0.0.1:{preview.port}/', stopped)
-            return await tab.try_one(wish)
+            return None
+        async with session.ws_connect(f'ws://127.0.0.1:{port}/devtools/page/{pages[0]}', max_msg_size=32_000_000) as socket:
+            return await work(socket, f'http://127.0.0.1:{preview.port}/')
 
 
-def inspect(preview, wish, stopped):
+def browse(preview, stopped, work, seconds):
+    """A browser of its own, without a window, his sign-ins or the internet. None when it could not be used."""
     import aiohttp
     import playtest
     import workers
     exe = playtest.browser()
     if not exe or stopped():
-        return Result()
+        return None
     try:
         with tempfile.TemporaryDirectory(prefix='TerpPilot-check-', ignore_cleanup_errors=True) as temp:
             profile = Path(temp) / 'profile'
@@ -306,9 +313,13 @@ def inspect(preview, wish, stopped):
                     '--remote-debugging-port=0', f'--user-data-dir={profile}', 'about:blank']
             browser = playtest.Running(args, temp, Path(temp) / 'browser.log', env=workers.plain_env())
             try:
-                return asyncio.run(asyncio.wait_for(visit(browser, profile, preview, wish, stopped), 12))
+                return asyncio.run(asyncio.wait_for(visit(browser, profile, preview, stopped, work), seconds))
             finally:
                 browser.stop(kindly=0)
                 browser.p.wait(timeout=2)
     except (aiohttp.ClientError, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
-        return Result()
+        return None
+
+
+def inspect(preview, wish, stopped):
+    return browse(preview, stopped, lambda socket, url: Tab(socket, url, stopped).try_one(wish), 12) or Result()

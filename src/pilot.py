@@ -5371,8 +5371,8 @@ class TerpPilot:
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
             if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                               or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
-                import codejob
-                if direct := codejob.handle(self, goal, start, desktop, correction):
+                import codejob, newapp
+                if direct := codejob.handle(self, goal, start, desktop, correction) or newapp.handle(self, goal, start, desktop, correction):
                     self.roll.stop()
                     return direct
             if (live and self.window and not (quick or self.shy or begun or went or led or returning or self.steps or self.open

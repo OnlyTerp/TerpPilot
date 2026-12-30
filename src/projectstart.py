@@ -35,6 +35,7 @@ RECENT_WHY = re.compile(WHY.format(r"(?:it|(?:the |my |our |this )?(?:project|ap
                         r"|whats (?:stopping (?:the|my) (?:app|project|server) from (?:starting|running)|missing from (?:my|the) project)")
 OTHER = re.compile(r'\b(?:spreadsheet|excel|powerpoint|sheets|presentation|lyrics|video|intro|podcast|movie|speech|story|logo|copy|outline|ideas?|mockup|mock up|instructions|tutorial|explain|describe|draft|rather|instead|change|update|edit|fix)\b')
 NAMES = {'codex': 'Codex', 'omp': 'OMP'}
+MAKERS = {**NAMES, 'terppilot': 'TerpPilot'}        # the last one: written here, see newapp.py
 RESERVED = re.compile('con|prn|aux|nul|com[0-9]|lpt[0-9]')
 LOOP = ('It builds, I run it, look at it and send faults back, up to 3 rounds, in this project.\n'
         'Only this chat, this session and a local browser preview. Say “stop” to end it.\n'
@@ -100,7 +101,7 @@ def prompt(raw):
 
 def valid(record):
     return (isinstance(record, dict) and set(record) == {'app', 'name', 'at', 'device', 'inode'}
-            and isinstance(record['app'], str) and record['app'] in NAMES and isinstance(record['name'], str)
+            and isinstance(record['app'], str) and record['app'] in MAKERS and isinstance(record['name'], str)
             and re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', record['name']) and not RESERVED.fullmatch(record['name'])
             and type(record['at']) in (int, float) and 0 < record['at'] < float('inf')
             and all(type(record[key]) is int for key in ('device', 'inode')))
@@ -170,16 +171,28 @@ class Projects:
         self.pending = self.preview = self.failure = None
         self.starting = threading.Lock()
 
-    def begin(self, raw, stopped):
+    def writer(self, raw):
+        """The connected agent for a new project, the one he names first. '' when there is none."""
         named = [a for a in NAMES if re.search(rf'\b{a}\b', raw, re.I)]
         if len(named) > 1:
             raise pc.Trouble('Which agent should start this project, Codex or OMP?')
         recent = sorted(self.owner.contacts, key=lambda a: -self.owner.contacts[a]['at'])
         choices = named or [a for a in dict.fromkeys([*recent, 'omp', 'codex']) if a in NAMES]
-        app = next((a for a in choices if a in self.owner.hub.apps and not self.owner.private(a)
-                    and self.owner.hub[a].available() and (a != 'omp' or self.owner.hub[a].connection())), '')
+        return next((a for a in choices if a in self.owner.hub.apps and not self.owner.private(a)
+                     and self.owner.hub[a].available() and (a != 'omp' or self.owner.hub[a].connection())), '')
+
+    def begin(self, raw, stopped):
+        import newapp
+        app, actor = self.writer(raw), getattr(self.host, 'terppilot', None)
+        if not (app and newapp.connected(self.host, raw)) and hasattr(actor, 'past') and hasattr(self.host, 'brain') and not getattr(actor, 'guest', None):
+            import playtest
+            if stopped():
+                raise pc.Declined('Stopped.')
+            status, say, _ = newapp.guarded(self.host, lambda: newapp.make(actor, raw))
+            return playtest.LocalResult(status, say)
         if not app:
-            raise pc.Trouble('Connect ' + (NAMES[named[0]] if named else 'OMP or Codex') + ' first. No project was created.')
+            named = next((NAMES[a] for a in NAMES if re.search(rf'\b{a}\b', raw, re.I)), 'OMP or Codex')
+            raise pc.Trouble(f'Connect {named} first. No project was created.')
         slug = name(raw)
         folder = folder_for(slug)
         for suffix in range(2, 1001):
@@ -327,6 +340,20 @@ class Projects:
     def handle(self, action, stopped, check=None, gone=None):
         record = self.last
         folder = self.folder(record)
+        if record['app'] == 'terppilot':
+            import newapp
+            import playtest
+            app = newapp.known(self.host, folder)
+            if not app:
+                raise pc.Trouble('What I noted about that app is gone. I left its folder alone.')
+            if action == 'where':
+                last = app.past[-1][0] if app.past else app.about['wish']
+                return f'{app.name}, in Projects, {folder.name}.\n{"Running now" if app.runs else "Not running"}. Last you wanted: {last[:160]}\nSay “open {app.name}”, or what should be different.'
+            if action == 'why':
+                got = newapp.guarded(self.host, lambda: newapp.change(self.host.terppilot, app, 'Why does it not work?'))
+            else:
+                got = newapp.guarded(self.host, lambda: newapp.again(self.host, app))
+            return playtest.LocalResult(*got[:2])
         try:
             plan = projectrun.plan(folder, lambda child: self.owner.private_folder(record['app'], child))
         except (OSError, pc.Trouble) as e:

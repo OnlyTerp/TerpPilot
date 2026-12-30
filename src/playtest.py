@@ -721,7 +721,7 @@ class Playtest:
     PROOF = "the project was looked at again"
     PROMPT = """
     His own game, site or program needs a change: {"do":"loop","act":"fix","text":"his words","folder":"the folder he named"}.
-    It can make a small reviewed local edit without a coding agent. Never claim a handoff without a receipt. act run, back, why, status, stop
+    A new app, site, small game or tool of his own that does not exist yet, made from his wish: act "new", at once and without questions. It can make a small reviewed local edit without a coding agent. Never claim a handoff without a receipt. act run, back, why, status, stop
     """
     # The rest is told while his project is in front or an agent is at work on it, see around(). Every request would have to carry it otherwise
     DETAILS = """loop is only for what he makes himself. "who":"Codex" only if he names one (Claude, Cursor, Gemini, OpenCode, OMP and Aider as well). act "run" also runs it again; "run":"npm run dev" only if he tells the command, "folder" only if he names one. "back" undoes the last fix, also for "that made it worse"; "why" it crashed; "status" of the agent; "show" before and after; "changed"; "stop" closes the program; "cancel" the agent; "use" with "who". End with done and no expect."""
@@ -1060,6 +1060,14 @@ class Playtest:
             raise NoAgent(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
                           f"I found no coding agent, but I can read or search the project, change one file or fix one failing test. For larger jobs, connect a coding agent in {job.root}")
 
+    def new(self, step, window):
+        """The planner heard a wish for something new in his words."""
+        import newapp
+        actor, words = getattr(self.host, "terppilot", None), self.words(step)
+        if not actor or getattr(actor, "guest", None) or not words:
+            raise Trouble("I make a new app only when you say so yourself")
+        return LocalResult(*newapp.guarded(self.host, lambda: newapp.make(actor, words))[:2])
+
     def words(self, step):
         """His own words. What the planner made of them only when he said it in pieces."""
         own = getattr(self.host, "order", None) or getattr(self.host, "said", "") or ""
@@ -1079,6 +1087,8 @@ class Playtest:
         place, words = place or self.where(step, window), words or self.words(step)
         if not words:
             raise Trouble("what should be different in it?")
+        if done := self.made_here(place, words):
+            return done
         self.touch(place)
         self.tidy()
         own = self.home / f"job-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}"
@@ -1104,6 +1114,15 @@ class Playtest:
                 return f"{job.called} gets that next."
             self.begin(job)
         return f"{job.called} is on it. I run {place.name} again when it is done."
+
+    def made_here(self, place, words):
+        """An app that TerpPilot wrote from a wish is changed and tried by newapp.py, whoever wrote it there."""
+        import newapp
+        actor = getattr(self.host, "terppilot", None)
+        if not actor or getattr(actor, "guest", None) or not newapp.read(place.folder):
+            return None
+        got = newapp.guarded(self.host, lambda: newapp.change(actor, newapp.known(self.host, place.folder), words))
+        return LocalResult(*got[:2]) if got else None
 
     @staticmethod
     def command(folder, way):
@@ -1509,7 +1528,7 @@ class Playtest:
     # ---- what the program asks of a part -----------------------------------------------------
     def serve(self, step, window=None):
         act = str(step.get("act") or "fix")
-        do = dict(fix=self.mend, run=self.run, back=self.back, stop=self.stop_it, status=self.status, show=self.pictures, changed=self.changed, why=self.why, cancel=self.cancel, use=self.use, keep=self.keep).get(act)
+        do = dict(fix=self.mend, new=self.new, run=self.run, back=self.back, stop=self.stop_it, status=self.status, show=self.pictures, changed=self.changed, why=self.why, cancel=self.cancel, use=self.use, keep=self.keep).get(act)
         if act == "inspect":
             do = lambda s, w: pointfix.inspect(self, s, w)
         if not do:
@@ -1606,7 +1625,7 @@ class Playtest:
         return "\n".join([*out, self.DETAILS] if out else out)
 
     def told(self, step):
-        return dict(fix="Checked the project repair", run="Started the project", back="Put the files back", stop="Closed the project", status="Said how far the agent is", show="Showed before and after", changed="Said what was changed",
+        return dict(fix="Checked the project repair", new="Made the app", run="Started the project", back="Put the files back", stop="Closed the project", status="Said how far the agent is", show="Showed before and after", changed="Said what was changed",
                     why="Said why it crashed", cancel="Stopped the agent", use="Noted which agent does it", keep="Kept the change").get(step.get("act") or "fix", "Worked on the project")
 
     def forget(self, since=0):
