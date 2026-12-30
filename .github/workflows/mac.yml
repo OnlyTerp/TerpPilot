@@ -1,7 +1,7 @@
 name: mac
 on:
   push:
-    branches: [try-mac, main]
+    branches: [try-mac, main, omp/next-macnext]
     paths: ['mac/**', .github/workflows/mac.yml, LICENSE, NOTICE]
   pull_request:
     paths: ['mac/**', '.github/workflows/mac.yml', LICENSE, NOTICE]
@@ -11,7 +11,36 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  next:
+    if: github.ref == 'refs/heads/omp/next-macnext'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 14
+          persist-credentials: false
+      - name: Original 0.5.4 planner dispatches
+        run: |
+          mkdir "$RUNNER_TEMP/before"
+          git archive 60e4116ee4fc25d7ae0a9b62252d517823dafae3 mac | tar -x -C "$RUNNER_TEMP/before"
+          cp mac/Tests/TerpCoreTests/PriorPlanner.swift "$RUNNER_TEMP/before/mac/Tests/TerpCoreTests/"
+          cd "$RUNNER_TEMP/before/mac"
+          swift test --no-parallel --filter PriorPlanner
+      - name: MacNext
+        if: always()
+        working-directory: mac
+        env:
+          MACNEXT_PROBE: 'yes'
+        run: swift test --no-parallel --filter 'MacNext|ACommandThatFailed|MacParity|HealthDoing'
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: synthetic-request
+          path: ${{ runner.temp }}/request.json
+          retention-days: 1
   mac:
+    if: github.ref != 'refs/heads/omp/next-macnext'
     runs-on: macos-26
     # The full serial suite can take over 25 minutes after compilation.
     # Leave room for the separate optimized build, DMG checks and upload.

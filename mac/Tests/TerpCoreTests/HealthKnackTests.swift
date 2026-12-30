@@ -281,6 +281,12 @@ private func healthAsked(_ t: String) -> [String: String]? { HealthKnack().asked
         f.loud = [900]; #expect(try healthSay(f, "sound").hasPrefix("No app plays sound"))
         f.loud = nil; #expect(throws: Trouble.self) { try healthSay(f, "sound") }
     }
+    @Test func unnamedProcessesAreNotATarget() {
+        let f = healthMac(), k = HealthKnack(tools: f), s = Step(["do": "health", "what": "quit"])
+        #expect(k.question(s, spoken: "quit whatever is slowing down my Mac") == nil)
+        #expect(throws: Trouble.self) { try k.serve(s, Moment(store: temporary())) }
+        #expect(f.quitted.isEmpty)
+    }
     @Test func quitsOnlyWhatWasNamed() throws {
         let f = healthMac(), k = HealthKnack(tools: f), s = Step(["do": "health", "what": "quit"]), m = Moment(store: temporary())
         #expect(throws: Trouble.self) { try k.serve(s, m) }
