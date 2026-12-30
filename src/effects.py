@@ -334,7 +334,7 @@ SENSITIVE = {
     "medical": r"(?:request|refill|renew|order|submit|book|schedule|cancel|consent to|agree to|change|start|stop) (?:my |the |a |an )?(?:prescription|medical appointment|doctor appointment|treatment|medication|dose)\b|(?:in )?(?:rezept|arzttermin|behandlung|medikament|dosis)(?: \w+){0,2} (?:nachbestellen|erneuern|buchen|vereinbaren|absagen|einwilligen|ändern|beginnen|beenden)\b|(?:solicitar|renovar|reservar|cancelar|consentir|cambiar|iniciar|suspender) (?:la |mi |una )?(?:renovación de receta|receta|cita médica|tratamiento|medicación|dosis)\b",
     "unsafe": r"(?:proceed|continue|visit|go).{0,70}(?:unsafe|not safe)|(?:weiter|fortfahren).{0,50}unsicher|continuar.{0,50}(?:no seguro|inseguro)",
     "password_change": r"(?:change|reset|update) (?:my |your |the )?password\b|(?:passwort|kennwort) (?:ändern|zurücksetzen|aktualisieren)\b|(?:cambiar|restablecer|actualizar) (?:mi |la )?contraseña\b",
-    "wallet": r"(?:connect|sign)\W*$|(?:connect|link|unlock|import) (?:an? |my |your |this |the )?(?:\w+ )?wallet\b|"
+    "wallet": r"(?:connect|link|unlock|import) (?:an? |my |your |this |the )?(?:\w+ )?wallet\b|"
               r"sign (?:(?:my |your |this |the |a )?(?:transactions?|messages?)|(?:and|&) (?:send|broadcast|submit))\b|(?:approve|authorize) (?:the |this )?(?:transactions?|token (?:spending|allowance))\b",
     "swap": r"(?:confirm|execute|quick|instant) (?:the |this )?swap\b|swap(?: tokens?| now)?\W*$|swap (?:[$\d]|\w+ (?:for|to) \w)",
 }
@@ -376,7 +376,12 @@ PUBLIC_REQUEST = {k: re.compile(rf"\W*(?:please |bitte |por favor )?(?:{v})(?: p
 UNCLEAR_ACCOUNT = re.compile(r"choose (?:an? |the )?account|which account|switch account|konto (?:auswählen|wechseln)|cuenta (?:a usar|seleccionada)|(?:elegir|cambiar) cuenta", re.I)
 
 
-def sensitive(label, around="", dialog=False):
+WALLET_VERB = re.compile(r"\W*(?:connect|sign)\W*", re.I)
+WALLET_CONTEXT = re.compile(r"\b(?:wallets?|walletconnect|(?:block)?chains?|dapps?|tokens?|web3|solana|ethereum|bitcoin|polygon network|arbitrum|"
+                            r"phantom|metamask|solflare|backpack|rabby|trustwallet|coinbase wallet|ledger live|trezor|keplr|exodus|okx wallet)\b", re.I)
+
+
+def sensitive(label, around="", dialog=False, window=None):
     """A concrete commitment, or the subject of a plain yes in its own dialog."""
     label = " ".join(words.shown(str(label or "")).split())
     direct = next((k for k, pattern in SENSITIVE.items() if pattern.match(label)), None)
@@ -385,7 +390,16 @@ def sensitive(label, around="", dialog=False):
     if dialog and SENSITIVE_YES.fullmatch(label):
         if UNSAFE_PAGE.search(around):
             return "unsafe"
-        return next((k for k, pattern in SENSITIVE.items() if pattern.search(around)), None)
+        if kind := next((k for k, pattern in SENSITIVE.items() if pattern.search(around)), None):
+            return kind
+        if not re.search(r"\b(?:connect|sign)\W*$", around, re.I):
+            return None
+    elif not WALLET_VERB.fullmatch(label):
+        return None
+    # The same words connect a printer or sign a document. Leave those to the
+    # ordinary rules; only the current page or dialog can make this a wallet.
+    if WALLET_CONTEXT.search(around) or any(WALLET_CONTEXT.search(getattr(window, key, "") or "") for key in ("title", "text", "asks")):
+        return "wallet"
     return None
 
 
