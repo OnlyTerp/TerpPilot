@@ -291,7 +291,7 @@ def edited(actor, seen, source, change, check):
         try:
             if Source.load(seen) != after:
                 raise undo.Left('That file changed again, so I left it alone.')
-            if not actor.approve('Undo my source change?', str(source.path)):
+            if not actor.approve('Undo my source change', str(source.path)):
                 raise PermissionError('source change')
             after.replace(seen, source.text, actor.check)
         except Uncertain as e:
@@ -378,7 +378,10 @@ def handle(actor, window, goal, start):
         actor.person_working(window)
 
     try:
-        front()
+        try:
+            front()
+        except Uncertain:                       # he typed it, or looks at something else by now: the usual way answers, and only a repair of ours stops
+            return result('fail', CHANGED) if fixing and previous else None
         seen = observe(window)
         if not seen:
             # Ordinary code questions belong to the existing routes. Never
@@ -425,18 +428,18 @@ def handle(actor, window, goal, start):
                 raise Uncertain(CHANGED)
             front()
         same()
-        if not actor.approve('Reproduce the error? Only run code you trust.', run.card):
+        if not actor.approve('Reproduce the error. Only run code you trust', run.card):
             return result('declined', 'I did not run or change anything.')
         same()
         if not run.reproduces(source, front):
             return result('fail', 'I could not reproduce the same error, so I changed nothing.')
         same()
-        if not actor.approve(change.describe() + f' on line {line}?', str(source.path)):
+        if not actor.approve(change.describe() + f' on line {line}', str(source.path)):
             return result('declined', 'I reproduced the error and left the source alone.')
         same()
         after = edited(actor, seen, source, change, current)
         changed = True
-        if not actor.approve('Check the change by running the same thing again?', run.card):
+        if not actor.approve('Check the change by running the same thing again', run.card):
             return result('unproven', 'I changed one place but did not check it. Say undo that to put it back.')
         same()
         if not run.proves(after, front):
