@@ -78,7 +78,7 @@ final class Program: @unchecked Sendable {
 
     static let places: [String] = {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.claude/local", "\(home)/.npm-global/bin", "\(home)/.bun/bin", "\(home)/.volta/bin"]
+        return ["\(home)/.local/bin", "\(home)/.gemini/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.claude/local", "\(home)/.npm-global/bin", "\(home)/.bun/bin", "\(home)/.volta/bin"]
     }()
     /// Where a command line program is installed, if it is.
     static func find(_ name: String) -> URL? {
