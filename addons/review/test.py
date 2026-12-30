@@ -265,6 +265,10 @@ check("a password that changed is not told, in no form", "hunter" not in tell('p
 
 # ---- the short commands ----------------------------------------------------------------------------------
 check("without a review nothing is taken", not any(a.quick(x, None) for x in ("next change", "previous change", "skip this file")))
+agent = "show me what the agent changed"
+for app in ("Code.exe", "Cursor.exe", "Antigravity.exe", "WindowsTerminal.exe"):
+    check("review only uncommitted work from a coding window", a.quick(agent, win("a.py - shop", app)) == dict(do="review", act="start", what="changes", agent=True))
+check("not in a browser named after an editor", not a.quick(agent, win("Visual Studio Code", "chrome.exe")))
 real.at = dict(top=str(WORK), spec=dict(what="changes", says=""), n=0, heard=[], skipped=[], ids=["x"], used=time.time())
 TAKEN = {"next": ["next change", "the next change", "go to the next change", "show me the next change", "read the next change", "next hunk", "go on to the next change", "take me to the next change"],
          "previous": ["previous change", "the previous change", "go back to the previous change", "go back a change", "back one change", "previous hunk", "show me the previous change"], "skip": ["skip this file", "skip the rest of this file", "skip the whole file"]}

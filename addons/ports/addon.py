@@ -234,6 +234,8 @@ class Addon:
         self.halt.clear()
         self.wire = "tcp"
         act = str(step.get("act") or ("who" if step.get("port") else "list"))
+        if act == "stop":
+            return self.stop_here(window)
         if act == "restart":
             raise RuntimeError("I can stop a server, but not start it again")
         if act not in ("list", "who", "up", "open", "free"):
@@ -386,6 +388,23 @@ class Addon:
             return what, f"Port {n}"
         return what, f"All its ports: {', '.join(map(str, [n, *others]))}" + (f". Project: {x.folder}" if x.folder else "") + (f". Programs it started: {', '.join(names)}" if names else "")
 
+    def stop_here(self, window):
+        """Without a port, require a known web server in the project in front. Never pick a generic interpreter."""
+        project_name = here(window)
+        if not project_name:
+            raise RuntimeError("I cannot tell which project is open. Say stop the server on port and its number")
+        all_ = self.programs()
+        found = [x for x in all_.values() if x.sort in ("site", "web") and x.folder and (x.folder.casefold() == project_name or x.folder.casefold().endswith(" folder of " + project_name))]
+        if not found:
+            raise RuntimeError("I see no web server for this project. Say which port")
+        if len(found) != 1:
+            raise RuntimeError(f"Which port? I see {listed([self.about(x, age=False) for x in found], 4)}")
+        x = found[0]
+        n = min(x.at)
+        if len(self.on(n, all_)) != 1 or self.never(x):
+            raise RuntimeError(f"I cannot safely stop the server on port {n}")
+        return self.one(n, x, all_) or self.freed(n, [x.called], {x.pid})
+
     def free(self, step):
         n = self.port(step)
         all_ = self.programs()
@@ -480,6 +499,8 @@ class Addon:
     def quick(self, text, window):
         if len(text) > 90 or not GATE.search(text):
             return None
+        if re.fullmatch(r"stop (?:the|this|my) (?:local |dev |development )?server", text) and here(window):
+            return dict(do="ports", act="stop", more=True)
         for rule, act in ON:
             if m := rule.fullmatch(text):
                 n = spoken(m[1])
@@ -505,7 +526,18 @@ class Addon:
         self.halt.set()
 
 
-# What is certain without a model. Everything else is for the planner: "open port 3000" can also mean the firewall, "stop the server" does not say which.
+# What is certain without a model. "Open port 3000" can also mean the firewall.
+def here(window):
+    """Only a project title in an editor or an actual path in a prompt."""
+    if bare(getattr(window, "app", "")) in ("code", "code - insiders", "cursor", "windsurf", "vscodium", "antigravity"):
+        parts = re.split(r" [-\u2013\u2014] ", str(window.title or ""))
+        if len(parts) >= 3:
+            return parts[-2].strip().casefold()
+    if term := getattr(window, "term", None):
+        if m := re.fullmatch(r"(?:PS )?([A-Za-z]:\\[^>]+)>\s*", str(term.before)):
+            return pieces(m[1])[-1].casefold()
+
+
 GATE = re.compile(r"\bports?\b|\blocal ?host\b|\bservers?\b|\blocal (?:web ?)?site\b|\b(?:api|back ?end|front ?end|database|postgres|redis|mongo|mysql)\b")
 P, L, IS = r"port (?:number )?", r"(?:https? )?(?:colon )?(?:slash slash )?local ?host (?:colon )?(?:port )?", r"(?:is|'s)"
 SEE = r"(?:tell me |show me |check |see |look (?:at )?)?"

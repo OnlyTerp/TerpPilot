@@ -47,7 +47,7 @@ AFTER = [(re.compile(p), step, needs) for p, step, needs in (   # these need som
     (r"(?:read|tell|give)(?: me)? the first (?:error|failure)(?: message)?|what(?:'s| is| was) the first (?:error|failure)|what(?:'s| is| was) the (?:test|build|compile|compiler|lint) (?:error|failure)", dict(act="error", n=1), "bad"),
     (r"(?:read|tell|give)(?: me)? the next (?:error|failure)(?: message)?|what(?:'s| is) the next (?:error|failure)|next (?:error|failure)", dict(act="error", n="next"), "bad"))]
 FIRST = set("run rerun re execute kick fire retry try build rebuild compile recompile lint type typecheck do check".split())
-CODING = re.compile(r"(?i)code|cursor|windsurf|codium|devenv|idea|pycharm|webstorm|clion|goland|rider|rustrover|phpstorm|studio64|sublime|notepad\+\+|zed|vim|terminal|powershell|pwsh|^cmd|wezterm|alacritty|conhost|mintty|openconsole")
+CODING = re.compile(r"(?i)code|cursor|windsurf|antigravity|codium|devenv|idea|pycharm|webstorm|clion|goland|rider|rustrover|phpstorm|studio64|sublime|notepad\+\+|zed|vim|terminal|powershell|pwsh|^cmd|wezterm|alacritty|conhost|mintty|openconsole")
 SURFING = re.compile(r"(?i)chrome|msedge|firefox|brave|opera|vivaldi|arc|discord|slack|teams|outlook|spotify|telegram|whatsapp")
 
 
