@@ -497,6 +497,43 @@ func do_script(a: Dictionary) -> Dictionary:
 
 
 # ---- files, settings -------------------------------------------------------------
+func do_buffer(_a: Dictionary) -> Dictionary:
+	var ed := EditorInterface.get_script_editor()
+	var script := ed.get_current_script()
+	var tab := ed.get_current_editor()
+	if (EditorInterface.is_playing_scene() or not script or not tab or not tab.get_base_editor() is CodeEdit
+			or not script.resource_path.begins_with("res://") or not script.resource_path.ends_with(".gd")):
+		return {}
+	var code: CodeEdit = tab.get_base_editor()
+	if (not code.is_visible_in_tree() or not code.editable or code.get_caret_count() != 1
+			or script.is_tool() or "@tool" in code.text or code.text.length() > 48000):
+		return {}
+	return {file = script.resource_path, document = str(code.get_instance_id()), version = code.get_version(),
+			text = code.text, line = code.get_caret_line() + 1, selection = code.get_selected_text()}
+
+
+func do_patch(a: Dictionary) -> Dictionary:
+	var doc := do_buffer({})
+	# JSON numbers come back as floats, unlike the integers in a fresh snapshot.
+	if (doc.is_empty() or not a.old or doc.document != a.before.document or doc.file != a.before.file
+			or doc.text != a.before.text or doc.version != a.before.version
+			or doc.line != a.before.line or doc.selection != a.before.selection):
+		return {wrong = "The open script changed, so I left it alone."}
+	var text: String = doc.text
+	var first := text.find(a.old)
+	if first < 0 or first != text.rfind(a.old) or "@tool" in text.replace(a.old, a.new):
+		return {wrong = "I could not verify one safe edit."}
+	var last: int = first + a.old.length()
+	var code: CodeEdit = EditorInterface.get_script_editor().get_current_editor().get_base_editor()
+	var start := text.left(first)
+	var end := text.left(last)
+	code.begin_complex_operation()
+	code.select(start.count("\n"), first - start.rfind("\n") - 1, end.count("\n"), last - end.rfind("\n") - 1)
+	code.insert_text_at_caret(a.new)
+	code.end_complex_operation()
+	return {edited = true}
+
+
 func do_open(a: Dictionary) -> Dictionary:
 	var path: String = a.path
 	if not FileAccess.file_exists(path):

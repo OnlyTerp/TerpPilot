@@ -845,7 +845,7 @@ def registered(path):
     out, n = c.create_unicode_buffer(600), w.DWORD(600)
     if c.WinDLL("shlwapi").AssocQueryStringW(0, 2, os.path.splitext(path)[1], None, out, c.byref(n)) or os.path.basename(out.value).casefold() == "openwith.exe":
         return ""
-    return out.value if Path(out.value).is_file() else ""
+    return out.value if os.path.isfile(out.value) else ""
 
 
 def born(name, since):
