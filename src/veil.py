@@ -90,6 +90,8 @@ class Veil:
     def __init__(self, host, look=sharing):
         self.host, self.look, self.why, self.live, self.call = host, look, "", False, ""       # why: "you are live", "your screen is shared in Zoom", or nothing
         self.yes = self.no = 0
+        self.starting = False       # between his yes in TerpPilot and OBS reporting that the stream is up
+        self.broadcast = False      # only the public status bar, never an actual window of his
         self.lock, self.off, self.thread = threading.RLock(), threading.Event(), None
         self.obs = gaming.Obs() if host.s.real else None        # a test must never go by what he shares
         if host.s.real:
@@ -124,23 +126,40 @@ class Veil:
     def put(self, **now):
         """How it is now. Gives whether something began to be hidden just now."""
         with self.lock:
-            was = self.why
+            was, available = self.why, self.can_show()
             for name, value in now.items():
                 setattr(self, name, value)
-            self.why = "you are live" if self.live else f"your screen is shared in {self.call}" if self.call else ""
+            self.why = "you are live" if self.live or self.starting else f"your screen is shared in {self.call}" if self.call else ""
+            if not self.can_show():
+                self.broadcast = False
             if self.why != was:
                 self.tell()
+            elif available != self.can_show():
+                self.panel()
             return bool(self.why) and not was
+
+    def can_show(self):
+        return self.live and not self.call
+
+    def show_bar(self, on):
+        """Only this OBS stream. A simultaneous screen share takes precedence."""
+        with self.lock:
+            self.broadcast = on and self.can_show()
+            self.panel()
+            return self.broadcast
+
+    def panel(self):
+        self.host.push(t="veil", why=self.why, available=self.can_show(), broadcast=self.broadcast)
 
     def tell(self):
         """To the parts that show something of his by themselves, and to the panel."""
+        self.panel()       # keep the windows off the shared screen before the cards change
         for a in [*self.host.addons.values(), self.host.s]:         # the session: reminders ring there
             if hasattr(a, "watched"):
                 try:
                     a.watched(self.why)
                 except Exception as e:          # the others still have to hear it
                     self.host.log("note", text=f"watched: {e!r}"[:200])
-        self.host.push(t="veil", why=self.why)
 
     def asks(self, step):
         """What he is asked before this step runs, or nothing. The question itself says nothing of what will be shown."""
@@ -166,7 +185,7 @@ class Veil:
 
     def close(self):
         self.off.set()
-        self.put(live=False, call="")
+        self.put(live=False, starting=False, call="")
 
 
 def why(host):
