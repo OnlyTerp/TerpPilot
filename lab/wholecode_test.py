@@ -302,6 +302,21 @@ class Shop(unittest.TestCase):
         with self.assertRaises(agents.ChangedThread):
             send('Codex')
 
+    def test_the_brain_can_add_to_the_job_that_runs_and_a_push_has_its_card(self):
+        import threading
+        job = Fake(state='working', called='Codex', words='double the coins', place=Fake(name='corner-shop'), added=[], again=threading.Event(), conv=None)
+        loop = playtest.Playtest.__new__(playtest.Playtest)
+        loop.host, loop.job, loop.lock, loop.front = Fake(order='double the coins user: The shield too.', approve=self.approve, private=lambda: None, say=lambda text: None), job, threading.RLock(), lambda window: None
+        self.assertIn('"act":"add"', loop.around())
+        loop.serve(dict(do='loop', act='add', text='make the shield golden'))
+        self.assertEqual((['The shield too.'], [], True), (job.added, self.cards, job.again.is_set()))
+        self.no, loop.host.order = ('Give Codex',), 'double the coins user: And then push it to GitHub.'
+        with self.assertRaises(wholecode.pc.Declined):
+            loop.serve(dict(do='loop', act='add'))
+        self.assertEqual(['The shield too.'], job.added)
+        job.state = 'done'
+        self.assertNotIn('"act":"add"', loop.around())
+
     def test_words_for_the_job_that_runs(self):
         for said in ("Hmm, but don't spam that, only send it once a minute.", 'Do the same for invoices too.', 'Uh, actually make it six.', 'And if there is none, use six.', 'Scratch that, use the mail address.'):
             self.assertTrue(wholecode.goes_on(said), said)

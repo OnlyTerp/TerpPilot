@@ -1266,6 +1266,12 @@ class Playtest:
             self.begin(job)
         return f"{job.called} is on it. I {'run its tests and look at its changes' if job.guard and job.guard.project.commands else f'run {place.name} again'} when it is done."
 
+    def add(self, step, window):
+        """His own last words, not what the planner makes of them."""
+        if getattr(getattr(self.host, "terppilot", None), "guest", None):
+            raise Trouble("only he can change what the agent works on")
+        return self.amend((getattr(self.host, "order", None) or str(step.get("text") or "")).rsplit(" user: ", 1)[-1])
+
     def works(self, name):
         """Is the one of that name at a job of ours, with no chat of its own?"""
         job = self.job
@@ -1276,6 +1282,12 @@ class Playtest:
         with self.lock:
             job = self.job
             if not job or job.state != "working":
+                raise Trouble("no agent is working on it any more")
+        # The first card was about his first words. What leaves this PC or is gone for good has its own
+        if re.search(r"(?i)\b(?:push|publish|deploy|releas|upload|merg|install|delet|wip)(?:e|es|ed|ing|s)?\b", text) and not self.host.approve(f"Give {job.called} this too", job.place.name, many=[text.strip()]):
+            raise pc.Declined(f"Then {job.called} does not get that")
+        with self.lock:
+            if self.job is not job or job.state != "working":
                 raise Trouble("no agent is working on it any more")
             job.added.append(text.strip())
             job.again.set()
@@ -1762,7 +1774,7 @@ class Playtest:
     # ---- what the program asks of a part -----------------------------------------------------
     def serve(self, step, window=None):
         act = str(step.get("act") or "fix")
-        do = dict(fix=self.mend, run=self.run, back=self.back, stop=self.stop_it, status=self.status, show=self.pictures, changed=self.changed, why=self.why, cancel=self.cancel, use=self.use, keep=self.keep).get(act)
+        do = dict(fix=self.mend, run=self.run, back=self.back, stop=self.stop_it, status=self.status, show=self.pictures, changed=self.changed, why=self.why, cancel=self.cancel, use=self.use, keep=self.keep, add=self.add).get(act)
         if act == "inspect":
             do = lambda s, w: pointfix.inspect(self, s, w)
         if act in ("play", "replay", "report", "repair"):
@@ -1865,12 +1877,12 @@ class Playtest:
                    "Use loop fix to repair or change the project, not a series of presses. A small edit in the open file is not a project change. Do not promise an agent or claim a handoff.")
             out.append(f"The window in front {what}: {place.name}. {how}" + " A command or a Git job is typed in the terminal, never handed to an agent." * (place.kind == "term"))
         if self.job:
-            out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}.")
+            out.append(f"loop: {self.job.called} is {'at work on' if self.job.state == 'working' else 'through with'} \"{clean(self.job.words)[:120]}\" in {self.job.place.name}." + (' Whatever he adds, corrects, limits or takes back about that job, also a small thing in a few words: one step {"do":"loop","act":"add"}, and his words go to it as they are. Do not ask him whether you should, and send no message to an agent for it.' if self.job.state == "working" else ""))
         return "\n".join([*out, self.DETAILS] if out else out)
 
     def told(self, step):
         return dict(fix="Checked the project repair", run="Started the project", back="Put the files back", stop="Closed the project", status="Said how far the agent is", show="Showed before and after", changed="Said what was changed",
-                    why="Said why it crashed", cancel="Stopped the agent", use="Noted which agent does it", keep="Kept the change").get(step.get("act") or "fix", "Worked on the project")
+                    why="Said why it crashed", cancel="Stopped the agent", use="Noted which agent does it", keep="Kept the change", add="Passed that on to the agent").get(step.get("act") or "fix", "Worked on the project")
 
     def forget(self, since=0):
         """"Delete everything you have on me" and "forget the last minutes"."""
