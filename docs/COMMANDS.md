@@ -9,6 +9,7 @@ You don't have to learn these. Say it your way, and say more than one thing at o
 | **Ctrl+Alt+L** | Starts a call and ends it |
 | **Ctrl+Alt+K** | Type instead of talking. Enter sends, Escape closes, arrow up brings back what you asked before |
 | Hold **Ctrl+Alt+D** | Speak, let go, and it is typed where your cursor is. No call needed. Tap it to keep going, tap again to end |
+| **Ctrl+Alt+A** | Shows the board with your [agents](TEAM.md#the-board), and puts it away again. The keyboard stays where it is. With **Shift** as well it goes into the board, and Escape brings it back |
 | **Ctrl+Alt+K**, then **Alt+Y** or **Alt+N** | Goes to a question that is waiting, and answers yes or no |
 | Hold **Ctrl+Alt+L** | Off until you switch on "Hold to talk" in Settings: you are heard only while it is down |
 | **Escape twice** | Stops what it is doing for you, from any window. Agents in the background go on until you say "stop the agents" |

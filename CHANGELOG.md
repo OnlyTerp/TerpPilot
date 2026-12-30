@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **See all your agents at a glance.** A small board beside the bar: first the one that waits for you, with a line to answer it, then what failed, who works and since when, and what is done. Every number says who counted it. It does not take the keyboard from your game or editor, stays on the screen you pull it to and goes when nobody works any more. Try this: "Show me my agents." Or press Ctrl+Alt+A
 - **Keep track of coding agents.** With a connected Codex or OMP project open in your editor, try this: "Fix the login bug, add dark mode and write tests for the shop, three agents." Each gets a separate local branch and folder. Ask "What's left?" or "Who is waiting for me?" Say "Next one" to resume after a restart, or "Join the finished branches" to test them together on a new local branch.
 - **Review a change by ear.** Hear what changed, where to look and what test results are available, without approving a merge. In your editor or on a GitHub pull request, try this: "What did it change?" Then: "Show me the risky part."
 

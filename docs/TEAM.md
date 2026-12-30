@@ -54,6 +54,7 @@ In Claude it reaches your Claude Code sessions, not the usual chats. If TerpPilo
 | "Check what Codex did." | An agent of its own reads the changes and runs the tests on a copy. It changes nothing in your project |
 | "Let me answer Claude here." | When Claude Code asks for a permission, you can also say yes or no here. You see the lines this adds to its settings file first |
 | "What are my agents doing?" | Who is working, finished, or waiting for you |
+| "Show me my agents." "Hide my agents." | [The board](#the-board) beside the bar, with all of them |
 | "Who needs me?" "Who's asking for permission?" "What did it just ask?" | Checks the connected apps locally. "It" means the one agent just named. "Open that one" brings up a Tern pane or a T3 Code thread |
 | "Tell the login agent to run the smoke tests." "The login UI one." | If the title is incomplete, give the full name. You see the destination and the message before it goes |
 | "Tell it yes, but only the tests." | Offers to send a tests-only task, not a yes to a permission prompt. Answer a waiting permission in its app |
@@ -189,6 +190,17 @@ If T3 Code refuses access to the list of threads, TerpPilot stops asking until y
 Of pull requests TerpPilot knows what T3 Code shows beside the thread, and asks nobody else. What people wrote there is not part of that. For comments, or to have something repaired, ask the thread: "Ask the thread for PR 133 whether there are new comments."
 
 This uses parts of those apps that are not documented, so an update of theirs can break it.
+
+## The board
+
+Say **"Show me my agents"** or press **Ctrl+Alt+A**. A small board opens beside the bar: whoever waits for you is in front, with the question and a line to answer it. Under it, one line each: what failed, who is at work and since when, what is done.
+
+- **Click a line** to see where it works, its last sign of life, how many files it touched and its tests. "Says the agent" is a run that stands in its chat. "Seen by TerpPilot" is one TerpPilot ran itself. If several work in the same folder, it does not guess whose files those are.
+- **Look at the change** tells you in three sentences what is different and where to look first. **Next** goes to the next question. **Stop** is there only where TerpPilot can really stop that agent.
+- **Permissions stay where they were:** on the card at the bar, or in the agent's own app.
+- **It leaves your keyboard alone.** Ctrl+Alt+Shift+A takes the keyboard to the board; the arrow keys go from line to line, and Escape brings it back to your window.
+- **Pull it by its top** to where you want it, also to a second screen. It stays there the next time. If a game fills the screen it is on, it makes room until the game is over, or until you ask for it.
+- **It goes by itself** a minute after the last agent is done.
 
 ## The other way round
 

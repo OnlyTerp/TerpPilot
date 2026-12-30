@@ -158,7 +158,10 @@ class Queue:
             self.warned.clear()
 
     def save(self, pack):
-        pack['at'] = time.time()
+        pack['at'] = now = time.time()
+        for job in pack['jobs']:                # since when it is how it is, and when its work began: agentboard.py shows both
+            if job.get('was') != job['state']:
+                job.update(was=job['state'], at=now, **(dict(began=now) if job['state'] == 'starting' else {}))
         if not self.owner.save():
             self.armed.clear()
             raise pc.Trouble('I could not save the agent list; further starts are paused.')
@@ -168,10 +171,11 @@ class Queue:
         return (self.owner.private(app) or self.owner.private_folder(app, pack['root'])
                 or any(self.owner.private(app, j['task']) for j in pack['jobs']))
 
-    def handle(self, request, window, stopped):
+    def handle(self, request, window, stopped, pack=None):
+        """pack: the very list that a button belongs to. Without it, that of the project in front."""
         with self.gate:
             try:
-                return self.act(request, window, stopped)
+                return self.act(request, window, stopped, pack)
             except OSError as e:
                 raise pc.Trouble('I could not verify the project files; I stopped there.') from e
 
@@ -200,10 +204,10 @@ class Queue:
             finally:
                 owner.was = was
 
-    def act(self, request, window, stopped):
+    def act(self, request, window, stopped, pack=None):
         owner, action = self.owner, request.action
         generation = self.generation
-        choices = self.context(window)
+        choices = [p for p in self.lists if p is pack] if pack else self.context(window)
         if action == 'batch':
             root, rows = owner.connected_project(window, stopped)
             choices = [p for p in self.lists if Path(p['root']) == root]
@@ -346,6 +350,13 @@ class Queue:
         receipt = conv['receipt']
         job.update(id=conv['id'], receipt=receipt['id'], turn=receipt.get('turn_id', ''),
                    state='working' if seen == 'landed' else 'checking')
+
+    def answered(self, pack, job, receipt):
+        """He answered its question himself: it is at work again, and its next answer is that of this message."""
+        with self.gate:
+            if pack in self.lists and job['state'] in ('question', 'waiting') and receipt:
+                job.update(receipt=receipt['id'], turn=receipt.get('turn_id', ''), state='working')
+                self.save(pack)
 
     def find(self, mine):
         conv = mine['conv']
