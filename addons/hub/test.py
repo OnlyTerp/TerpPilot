@@ -128,7 +128,8 @@ def fails(says, act, window=None, **step):
     except RuntimeError as e:
         assert says in str(e), f"{act} {step} said: {e}"
         return str(e)
-    raise AssertionError(f"{act} {step} went through: {got}")
+    assert getattr(got, "status", "") == "unsure" and says.casefold() in got.casefold(), f"{act} {step} went through: {got}"         # it was sent and is not there: no error, or it would be sent a second time
+    return str(got)
 
 
 def check(name="tests", conclusion="SUCCESS", run=7, status="COMPLETED", at="2026-01-01T00:00:00Z", flow="CI"):

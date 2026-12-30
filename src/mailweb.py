@@ -1,5 +1,9 @@
 """Errands in the web mail that is open: Gmail, or Outlook on the web, in his own browser with his own sign-in. And new entries for his calendar.
 
+    waiting, day, silent    who waits for him, what needs him today in order, who has not answered him
+    copy, attach  somebody more or less in the open draft, and a file from another mail or from his folders
+    invite        an answer to an invitation, or another time proposed to the one who invites
+    remind        "if she has not answered by Thursday": a reminder that looks into his mail first
     find          the mail app's own search. One that fits is opened, several are named
     reply         an answer written into the open mail, and never sent with it
     redo          the text of the draft that is open, written anew: "shorter"
@@ -11,17 +15,22 @@
     unsubscribe   the mail app's own button beside the sender, never a link inside a mail, after he has seen the list
                   In Thunderbird and Outlook on this PC the same steps are done by mailapp.py
     move          an entry of the calendar that is open, to another time, and those invited are told if he said so
+    day           the visible week, free time, guests and cancellations on web calendars (dayplan.py)
     event         the calendar's own page for a new entry, with everything filled in by the address. He is asked with the exact day and time first,
                   and the page is read back before Save is pressed. Or a calendar file (.ics)
 
 What a mail says is other people's text. No password, no key and no setting of his is touched.
 """
 import datetime as dt
+import json
 import os
 import re
 import shutil
+import tempfile
 import time
 import uuid
+from collections import Counter
+from pathlib import Path
 from urllib.parse import quote, unquote_plus, urlencode
 
 import page                                 # first: it decides how COM runs in this program
@@ -29,16 +38,18 @@ import comtypes
 import agenda
 import effects
 import envelope
+import maildesk
 import mailstore
 import mailapp
 import pilot
 import reflex
+import sentproof
 import undo
 import when
 import words
 from outcome import Outcome
 from pilot import Stop, Unsure
-from pc import Trouble
+from pc import Trouble, keep
 
 HOMES = dict(google=["https://mail.google.com", "https://calendar.google.com"],
              outlook=["https://outlook.live.com", "https://outlook.office.com", "https://outlook.office365.com", "https://outlook.cloud.microsoft"])
@@ -52,6 +63,13 @@ CANCEL = one_of(r"cancel|abbrechen|cancelar|annuler|annulla|annuleren|anuluj|avb
 SAVE = one_of(r"save|speichern|guardar|enregistrer|salva|salvar|opslaan|zapisz|spara|kaydet|сохранить|保存|저장")
 ARCHIVE = one_of(r"archive|archivieren|archivar|archiver|archivia|arquivar|archiveren|archiwizuj|arkivera|arşivle|архивировать|アーカイブ|归档|보관")
 SEND = one_of(r"send|senden|enviar|envoyer|invia|verzenden|versturen|wyślij|skicka|gönder|отправить|送信|发送|보내기")
+COPY_LINE = re.compile(r"(?i)^(?:add )?(?P<b>b)?cc\b|^(?:kopie|copie|copia|kopia|kopi)\b")
+ATTACH = re.compile(r"(?i)^(?:attach(?: (?:a )?files?)?|dateien? (?:anhängen|hinzufügen)|anfügen|anhängen|adjuntar(?: archivos?)?|joindre(?: (?:un|des) fichiers?)?|allega(?: file)?|anexar(?: arquivos?)?|bijlagen? toevoegen|bestanden? bijvoegen)\b")
+BROWSE = re.compile(r"(?i)^(?:browse this computer|(?:from )?this computer|upload from (?:this )?(?:computer|device)|diesen computer durchsuchen|dieser computer|este equipo|parcourir cet ordinateur)")
+DETACH = re.compile(r"(?i)^(?:remove|entfernen|quitar|supprimer|rimuovi|remover|verwijderen)\b")
+FILE = re.compile(r"(?i)^(?:attachment:? |anhang:? )?(?P<name>[^\\/:*?\"<>|\n]{1,120}?\.[a-z][a-z0-9]{1,4})(?=$|[\s,.(])")
+YES_NO = dict(accept=re.compile(r"(?i)^(?:yes|accept|annehmen|zusagen|ja|sí|aceptar|oui|accepter|sì|accetta)$"), maybe=re.compile(r"(?i)^(?:maybe|tentative|vielleicht|mit vorbehalt|tal vez|provisional|peut-être|provisoire|forse|provvisorio)$"), decline=re.compile(r"(?i)^(?:no|decline|absagen|ablehnen|nein|rechazar|non|refuser|rifiuta)$"))
+RESPOND = re.compile(r"(?i)^(?:send (?:the |a )?response(?: now)?|antwort (?:jetzt )?senden)$")
 FETCH = re.compile(r"(?i)download all(?: attachments)?|alle(?: anhänge)? herunterladen|download(?: attachment)?\b.*\.\w{2,5}|(?:anhang )?.*\.\w{2,5} herunterladen")
 FETCH_ALL = re.compile(r"(?i)download all(?: attachments)?|alle(?: anhänge)? herunterladen")
 EDIT = re.compile(r"(?i)edit(?: event)?$|(?:termin )?bearbeiten$")
@@ -68,7 +86,7 @@ MORNING = re.compile(r"(?i)\b(?:breakfast|morning|sunrise|frühstück|desayuno)\
 flat = lambda text: " ".join(words.shown(text).casefold().split())
 clean = lambda label: UNREAD.sub("", words.shown(label))
 short = lambda label, most=110: pilot.whole(clean(label), most)
-sender = lambda label: re.split(r" , " if " , " in label else ", ", label)[0][:90]        # Gmail has " , " behind the sender, who can be "Berger, Katrin"
+sender = lambda label: re.sub(r"(?i), me(?: \d+)?$", "", re.split(r" , " if " , " in label else ", ", label)[0][:90])        # Gmail has " , " behind the sender, who can be "Berger, Katrin"
 brief = lambda label: agenda.title(", ".join(re.split(r" ?, ", label)[:2]) if " , " in label else label, 60)       # to be heard: who, and about what
 
 
@@ -395,6 +413,7 @@ buttons = lambda rule, window: [r for r in window.body if own(r) and rule.match(
 ADDRESS = re.compile(r"([^<>()@:;,]{2,60}?) ?[(<]([^\s<>()@]+@[^\s<>()@]+\.[^\s<>()@]+)[)>]")
 ENTERS = re.compile(r"(?i)\b(?:put|add|schedule|book|create|plan|set up|make|enter|block|note|pencil|invite|trag\w*|plane?)\b")
 MOVES = re.compile(r"(?i)\b(?:move|reschedule|shift|push|postpone|bring forward|verschieb\w*|verleg\w*)\b")
+NAMED = re.compile(r"[^\W\d_][\w.'’-]*(?: [^\W\d_][\w.'’-]*){1,3}")
 UNSENT = re.compile(r"(?i)\b(?:don['\u2019 ]?t|do not|never|not) send (?:it|this|that|them|anything|(?:the |my )?(?:e-?mail|mail|draft|reply|answer|message))\b")
 # Orders that change something in his calendar or his mail. Opening the mail that they are about is not doing them.
 _PLEASE = r"(?:(?:please|can you|could you|would you|will you|ok|okay|and|then|now|just|also|hey|so|yes|go ahead and|i want you to|i need you to) )*"
@@ -404,7 +423,7 @@ CHANGES = re.compile(rf"{_PLEASE}(?:send|forward|reply|respond|answer|e?mail|tel
 ELSEWHERE = re.compile(r"\b(?:lists?|reminders?|remind|timers?|alarms?|notes?|board|card|sheet|spreadsheet|table|cart|basket|trello|slack|discord|teams|playlist|folder|file|document|doc|clipboard|routine)\b")
 MEETS = re.compile(r"\b(?:calendar|meeting|appointment|event|call|dentist|doctor|lunch|dinner|breakfast|stand ?up|review|session|interview|o'? ?clock|\d ?(?:am|pm))\b")
 NOT_THERE = "It is not in your calendar."
-SENT = re.compile(r"(?i)\b(?:sent|gesendet|enviad[oa]|envoyé|inviat[oa]|verzonden|wysłan\w*|skickat|gönderildi|отправлен\w*)\b|送信しました|已发送|보냈습니다|전송")
+EMPTY_SENT = re.compile(r"(?i)(?:no messages matched your search|we couldn.t find anything|(?:there are |you have )?no (?:sent )?(?:messages|items)(?: in (?:this folder|sent))?|this folder is empty)[.!]?")
 
 
 def ordered(goal, now):
@@ -432,6 +451,40 @@ def stands(label, title, start, whole=False):
     return flat(title) in flat(label) and str(start.day) in re.findall(r"\d+", flat(label).replace(flat(title), " ", 1))
 
 
+def service_id(row):
+    """Only service identifiers, not the UIA id (which changes whenever the page redraws)."""
+    hint = row.get("hint") or ""
+    if m := re.fullmatch(r"(?:message|event|item)[-:](\w[\w=-]{4,})|((?:AAQk|AAMk|FMfcg)[\w=-]+)", hint):
+        return sentproof.identifier(m[1] or m[2])
+    if m := re.search(r"/(?:id|eventedit|item|#sent)/([\w=-]{5,})(?:\?|$)", str(row.get("value") or "")):
+        return sentproof.identifier(m[1])
+    return ""
+
+
+def fresh(item, items, before):
+    ident, _ = item
+    return (not ident or all(i != ident for i, _ in before)) and items.count(item) == before.count(item) + 1
+
+
+def sent_mail(sent, label):
+    """A whole outgoing row. Truncated snippets, names alone and subject substrings cannot prove delivery."""
+    clock = r"\d\d?:\d\d(?: ?[AP]M)?"
+    if not label.startswith('To: '):
+        return
+    rest, addresses = label[4:], []
+    while found := envelope.MAIL.search(rest):
+        if any(c in rest[:found.start()] for c in ',;@'):
+            return                                # a name without a readable address
+        addresses.append(found[0].casefold())
+        rest = rest[found.end():].removeprefix(')').removeprefix('>')
+        if not rest.startswith((', ', '; ')):
+            break
+        rest = rest[2:]
+    shape = rf" , (.*?), {clock},(?: (.*))?" if sent.endswith('#sent') else rf" (.*?) {clock}(?: (.*))?"
+    if addresses and (m := re.fullmatch(shape, rest, re.I)):
+        return (base(sent), sorted(addresses)), (m[2] or '').strip(), m[1].strip()
+
+
 many = lambda n, thing="email": f"{n} {thing}{'s' * (n != 1)}"
 
 
@@ -446,8 +499,8 @@ class Mailweb:
              '{{"do":"mail","act":"redo","text":"..."}} puts the whole new text into the draft that is open: shorter, warmer. {{"do":"mail","act":"write","to":"Anna Berger","subject":"...","text":"..."}} begins a new mail; to is the name as he said it. {{"do":"mail","act":"forward","to":"Tom Reed","text":"..."}} passes the open mail on\n'
              '{{"do":"mail","act":"send"}} sends the draft that is open, only when he says so. If he says tell or send somebody something, write it and give "send":true in the same step\n'
              '{{"do":"mail","act":"archive"}} the ticked mails or the open one, or "from":["Nike"]. {{"do":"mail","act":"files","to":"Invoices"}} saves what is attached to the open mail in that folder\n'
-             + mailstore.MANNER +
-             'They ask him with the exact list and report by themselves: after all of these but find only {{"do":"done"}}. Filters are made at {rules}')
+             + mailstore.MORE + mailstore.MANNER +
+             'They ask him with the exact list and report by themselves: after all of these but find, waiting, day and silent only {{"do":"done"}}. Filters are made at {rules}')
     MOVE = ('\nAn entry that is there already goes to another time with {"do":"event","act":"move","title":"budget","at":"3 pm","day":"today","when":"tomorrow","tell":true}. title or at or both: which one; when: the new day, the new time or both; '
             'tell: true only if he wants the others told. It asks him with names and times, does it and reports: after it only {"do":"done"}.')
     EVENT = ('\nAn entry in his calendar: {"do":"event","title":"Dentist","when":"Thursday at 3 pm","minutes":45,"where":"Lindenweg 4"}. when: his words or those of the mail, "2027-01-05 10:30", or a day alone. '
@@ -455,8 +508,12 @@ class Mailweb:
     ABOUT = re.compile(r"(?i)\b(?:calendar|kalender|calendario|calendrier|agenda|appointments?|termin|ics)\b")
 
     def __init__(self, host):
-        self.host, self.outcome, self.saved, self.start = host, "", {}, os.startfile
+        self.host, self.outcome, self.start = host, "", os.startfile
         self.app, self.ours = mailapp.Apps(self), None          # ours: the draft that was written here last, as (window, text)
+        self.went, self.duty, self.held = None, ((), ()), None
+        self.book = {}                      # who has which address, from the mails that were looked at
+        self.main = set()                   # the addresses that a mail begun here has to go to
+        #        # went: the last mail that went out, as (addresses, subject, when). duty: who has to be in the draft in copy, and who must not. held: a folder for files on their way from one mail to another
         self.known = None                   # the last search, and what it found
 
     terppilot = property(lambda self: self.host.terppilot)
@@ -466,18 +523,40 @@ class Mailweb:
         if not (home := base(getattr(window, "url", "") or "")):
             return ""
         google = site(home)[0] == "google"
-        return self.STEPS.format(name="Gmail" if google else "Outlook on the web", rules=home + ("#settings/filters" if google else "options/mail/rules"))
+        return self.STEPS.format(name="Gmail" if google else "Outlook on the web", rules=home + ("#settings/filters" if google else "options/mail/rules")) + maildesk.described(self.style())
+
+    @staticmethod
+    def url_of(window):
+        """Where the page in front is, also before it has been read for the first time: else the mail program behind it is taken for his mail."""
+        if url := getattr(window, "url", ""):
+            return str(url)
+        if not hasattr(window, "tap") or not getattr(window, "at", None):
+            return ""
+        return str(undo.until(lambda: page.address(window.at["window_id"]), 1.5) or "")         # while it is being drawn it does not say
 
     def fits(self, goal):
         goal = goal or ""
         window = getattr(self.terppilot, "window", None)
-        here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(getattr(window, "url", "") or "") or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
-        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + self.app.hints(goal)
+        here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(self.url_of(window)) or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
+        mine = hasattr(window, "tap") and base(self.url_of(window)) or self.app.of(window) or self.app.running()
+        here = here or mine and (ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # "put lunch with Maya on Friday", with his mail before him and no word of a calendar
+        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + (self.app.hints(goal) or (self.listing(window) if (mailapp.WAITS.search(goal) or any(r.fullmatch(reflex.plain(goal)) for r in (maildesk.WHO_WAITS, maildesk.MORNING))) and hasattr(window, "tap") and base(self.url_of(window)) else ""))
 
     def quick(self, text, window):
+        if sentproof.QUESTION.fullmatch(text):
+            return dict(do="mail", act="receipt")
         if e := heard(text, dt.datetime.now()):
             at = dict(when=f"{e['start']:%Y-%m-%d}") if e["whole"] else dict(when=f"{e['start']:%Y-%m-%d %H:%M}", minutes=round((e["end"] - e["start"]).total_seconds() / 60))
             return dict(at, do="event", title=self.as_said(e["title"]), more=True, **({"in": e["which"]} if e["which"] else {}))
+        if hasattr(window, "tap"):
+            import dayplan
+            if dayplan.request(text) and dayplan.calendar(page.address(window.at["window_id"]) or ""):
+                return dict(do="event", act="day", more=True)
+        if said := self.asks(text):
+            web = hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")
+            return dict(said, do="mail", sure=True) if not web and (self.app.of(window) or self.app.running()) or web and said["act"] in ("remind", "learn") else None       # on a page the brain reads the list
+        if (some := maildesk.only_people(text)) and window is not None and (program := self.app.of(window)) and program.draft_now():
+            return dict(some, do="mail", act="copy", sure=True)          # "take Tom off again", with the draft before him
         step = self.sure(text)
         if step and window is not None and (self.app.of(window) or hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")):
             if step["act"] == "unread" and not self.app.of(window):
@@ -485,8 +564,18 @@ class Mailweb:
             return dict(step, do="mail", sure=True)      # sure: when nothing is found, the brain looks
         return None
 
+    @staticmethod
+    def asks(text):
+        """Who waits, what needs him, who has not answered, and a reminder if nobody does: asked from anywhere while his mail program is open."""
+        for act, rule in (("learn", maildesk.LEARN), ("waiting", maildesk.WHO_WAITS), ("day", maildesk.MORNING), ("silent", maildesk.OTHERS)):
+            if rule.fullmatch(text):
+                return dict(act=act)
+        return dict(got, act="remind") if (got := maildesk.if_silent(text)) else None
+
     def sure(self, text):
         """What needs no model once a mail program is in front."""
+        if act := next((act for act, rule in maildesk.INVITED if rule.fullmatch(text)), None):
+            return dict(act="invite", answer=act)
         if w := wanted(text):
             return dict(w, act="find", more=True)
         if SENDS.fullmatch(text):
@@ -510,18 +599,21 @@ class Mailweb:
     def told(self, step):
         return self.outcome.rstrip(".") or "Done"
 
+    ASKS = {"find", "waiting", "day", "silent"}       # mail steps that only look
     LOOKS = {"window", "open", "tab", "go", "look", "scroll", "more", "peek", "answer", "think", "agenda", "wait"}
     HANDS = {"click", "set", "type", "key", "menu", "select", "press"}
 
     def owes(self, goal, steps, window):
         """What he ordered in his calendar or his mail and nothing shows, in words for him, or nothing. It is asked before a request is called done.
         A step of this part read back what it did, or it broke off. Finding and opening is no deed. What was pressed by hand counts when the calendar shows it."""
-        now, deeds = dt.datetime.now(), [s for s in steps if s.get("do") not in self.LOOKS and not (s.get("do") == "mail" and s.get("act") == "find") and not (s.get("do") == "page" and s.get("find"))]
+        now, deeds = dt.datetime.now(), [s for s in steps if s.get("do") not in self.LOOKS and not (s.get("do") == "mail" and s.get("act") in self.ASKS) and not (s.get("do") == "page" and s.get("find"))]
         if not steps or any(s.get("do") not in self.HANDS for s in deeds) and any(s.get("do") == "event" or s.get("do") not in self.HANDS | {"mail"} for s in deeds) or not (want := ordered(goal, now)):
             return ""                           # some part that sees to its own work did it
         kind, e = want
         opened = self.outcome.replace("I opened it: ", "I only opened ").rstrip(".") + "." if any(s.get("do") == "mail" and s.get("act") == "find" for s in steps) and self.outcome.startswith("I opened it: ") else ""
         if kind == "mail":
+            if re.search(r"(?i)^(?:please |ok(?:ay)?,? |yes,? |now )*send (?:it|that|this|them|the (?:e-?mail|mail|draft|reply|answer))\b", goal.strip()) and deeds and all(s.get("do") == "mail" for s in deeds) and not any(s.get("act") == "send" or s.get("send") for s in deeds):
+                return "It is written and not sent."
             return "" if deeds or not any(s.get("do") == "mail" for s in steps) else f"That is not done yet. {opened}".strip()
         web = window is not None and hasattr(window, "tap")
         ours = self.app.of(window) if window is not None else None
@@ -555,22 +647,44 @@ class Mailweb:
         if getattr(self.terppilot, "guest", None):
             raise Trouble("his mail and his calendar are not for other programs")
         try:
+            if step.get("act") == "receipt":
+                return self.says(sentproof.answer(self.host, window))
             if step["do"] == "event":
+                if step.get("act") == "save":
+                    return self.save_open(step, window)
+                if step.get("act") == "day":
+                    import dayplan
+                    order = dayplan.request(reflex.plain(self.terppilot.goal))
+                    if not order:
+                        raise Trouble("I need the event and what you want to do with it.")
+                    return dayplan.serve(self, window, sentproof.carry(step, order))
                 return self.move(step, window) if step.get("act") == "move" else self.event(step, window)
             if UNSENT.search(str(getattr(self.terppilot, "goal", "") or "")):           # "send it, no wait, don't send it": whatever a model makes of that
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 step = dict(step, send=False)
+            if hasattr(window, "tap") and not base(self.url_of(window)) and any(rule.search(t) for rule in TITLES.values() for t in {str(getattr(window, "title", "") or ""), str(getattr(window, "title", "") or "").rpartition(" - ")[0]}):
+                raise Trouble("his mail page does not say yet where it is, so I did nothing. Try again")         # taking the mail program behind it instead would answer another mail
+            step = sentproof.carry(step, maildesk.fair(step, str(getattr(self.terppilot, "goal", "") or "")))
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):
                 raise Trouble("there is no Gmail or Outlook mail page in front")
-            act = dict(find=self.find, reply=self.reply, delete=self.delete, unsubscribe=self.unsubscribe, redo=self.redo, write=self.write, forward=self.forward, send=self.send, archive=self.archive, files=self.attached).get(str(step.get("act")))
+            act = dict(find=self.find, reply=self.reply, delete=self.delete, unsubscribe=self.unsubscribe, redo=self.redo, write=self.write, forward=self.forward, send=self.send, archive=self.archive, files=self.attached, copy=self.copy, attach=self.attach, invite=self.invite, remind=self.remind, learn=self.learn, waiting=self.told_list, day=self.told_list, silent=self.told_list).get(str(step.get("act")))
             if not act:
-                raise Trouble("a mail step has act find, reply, redo, write, forward, send, archive, files, unsubscribe or delete")
+                raise Trouble("a mail step has act find, reply, redo, write, forward, send, copy, attach, archive, files, invite, remind, waiting, learn, unsubscribe or delete")
             return act(step, window)
         except comtypes.COMError:
             raise Trouble("the browser does not answer any more")
+
+    def sending(self, draft, warning=""):
+        """The question before a mail goes out: everybody by name and address, those in copy apart, and all it says."""
+        to, copies = maildesk.sides(draft)
+        self.ask((f"Send your email to {to}, in copy {copies}" if to and copies else f"Send your email to {to or copies}") + warning, maildesk.body(draft))
+
+    def answering(self, act, title, who, item, warning):
+        verb = dict(accept='Accept', decline='Decline', maybe='Accept tentatively')[act]
+        self.ask(f'{verb} the invitation to "{agenda.title(title, 60)}" and tell {who}' + warning, item)
 
     def ask(self, what, item="", lines=()):
         """Blocks until he answered. The clock does not count this against the request."""
@@ -720,7 +834,7 @@ class Mailweb:
         return not about or not any(flat(about[1]) in flat(m["label"]) for m in mails(window) if m["row"]["selected"])
 
     def reply(self, step, window):
-        text = str(step.get("text") or "").replace("\r", "").strip()
+        text, all_ = str(step.get("text") or "").replace("\r", "").strip(), step.get("all")
         if not text:
             raise Trouble("a reply needs its text")
         if any(self.of(step)):
@@ -732,56 +846,447 @@ class Mailweb:
         box = self.editor(window.steady())
         if box and (any(self.of(step)) or window.value_of(box).strip() or self.of_another(window, box)):        # a mail that was opened only just now has no box yet, so even an empty one belongs to another mail
             raise Trouble("a reply or another mail is begun there already, so I did not touch it")
+        copies, files = self.copies(step, window), self.wanted(step, window)          # everybody clear, and every file here, before anything is written
         if not box:
-            rule = REPLY_ALL if step.get("all") else REPLY
-            last = lambda: next(reversed(buttons(rule, window.steady())), None)        # the one under the newest mail
-            row = last() or not step.get("all") and window.find("Reply", self.terppilot.check, 4, True)
-            if not row and step.get("all") and buttons(REPLY, window):
+            last = lambda rule: next(reversed(buttons(rule, window.steady())), None)        # the one under the newest mail
+            row = last(REPLY_ALL) if all_ else None
+            if not row and (not all_ or all_ == "try"):
+                row = last(REPLY) or window.find("Reply", self.terppilot.check, 4, True)
+            if not row and all_ and buttons(REPLY, window):
                 raise Trouble("this mail has no button to reply to all, so probably only one person is in it. Without all it answers that one")
             if not row:
-                raise Trouble(f"there is no button to reply{' to all' * bool(step.get('all'))} here. Open the mail first")
+                raise Trouble(f"there is no button to reply{' to all' * bool(all_)} here. Open the mail first")
             window.click(row)               # it only opens a draft, and he asked for one. What sends it is a question of its own
             if not self.wait(window, self.editor):
                 raise Trouble("the box for the reply did not open")
+        self.addressed(step, window, copies)
+        text = maildesk.finished(text, self.style(), self.said(), str(window.value_of(self.editor(window)) or ""))
         self.type(window, text)
-        to = self.to(window)
+        return self.completed(step, window, text, files)
+
+    def said(self):
+        return str(getattr(self.terppilot, "goal", "") or "")
+
+    # ---- who else gets it, and what goes with it
+    def copies(self, step, window):
+        """Who else gets it: [(name, address, "cc" or "bcc")], each address looked up before anything is written."""
+        some = [(n, kind) for kind in ("cc", "bcc") for n in maildesk.people(step.get(kind))]
+        got = self.beside(window, lambda w: [(*self.person(n, w), kind) for n, kind in some]) if some and not all(envelope.MAIL.fullmatch(n) for n, _ in some) else [("", n, kind) for n, kind in some]
+        return list({mail.casefold(): (name, mail, kind) for name, mail, kind in got}.values())
+
+    def beside(self, window, job):
+        """Something is looked up in his mail while a mail of it stays as it is: with a draft open, and in Outlook, in a tab of its own that is closed again. Else here, and then the mail comes back."""
+        now, here = window.steady(), window.url
+        if not self.editor(now) and not buttons(REPLY, now):
+            return job(window)                  # only the list is open
+        if site(here)[0] == "google" and not self.editor(now):
+            about = self.subject(now)
+            try:
+                return job(window)
+            finally:
+                still = pilot.staying(window)
+                if window.url != here and not undo.until(lambda: self.visited(window, here, still), 2) or not self.wait(window, lambda w: buttons(REPLY, w) and flat(self.subject(w)) == flat(about)):
+                    raise Trouble("I could not go back to the mail, so nothing was written")
+        hwnd = window.at["window_id"]
+        showing = lambda: next((t for t in page.tabs(hwnd) if t["selected"]), None) or {}
+        was, had = showing().get("id"), {t["id"] for t in page.tabs(hwnd)}
+        desk = self.host.desktop
+        side = desk.at(next(x for x in desk.windows() if x["window_id"] == hwnd))        # with eyes of its own: what window knows is about the tab that he sees
+        side.chord("ctrl+t")
+        if not undo.until(lambda: showing().get("id") not in had | {None}, 3):
+            raise Trouble("the browser did not open another tab to look that up")
+        mine, still = showing()["id"], pilot.staying(side)
+        try:
+            if not undo.until(lambda: self.visited(side, base(here) + ("#inbox" if site(here)[0] == "google" else "inbox"), still), 2) or not self.wait(side, mails, 15):
+                raise Trouble("his mail did not come up in another tab")
+            return job(side)
+        finally:
+            if showing().get("id") == mine and len(page.tabs(hwnd)) > 1:
+                side.close_tab()
+                undo.until(lambda: mine not in {t["id"] for t in page.tabs(hwnd)}, 2)
+            if showing().get("id") != was and (t := next((t for t in page.tabs(hwnd) if t["id"] == was), None)):
+                side.click(t)
+            if not self.wait(window, lambda w: w.url == here, 5):
+                raise Trouble("I could not go back to his mail")
+            window.chord("tab")                 # the first keys after another tab was in front are lost: let it be this one, and not the first letters of an address
+
+    def head_rows(self, window):
+        """The rows of the draft above its text: who gets it, and what it is about. A button to answer, or the text of the mail over it, is no part of it any more."""
+        box = self.editor(window)
+        if not box:
+            raise Trouble("no mail is being written here")
+        rows = [r for r in window.body if r["web"]]
+        at, out = next(n for n, r in enumerate(rows) if r["id"] == box["id"]), []
+        for r in reversed(rows[max(0, at - 40):at]):
+            if own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "") or FORWARD.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
+                break
+            out.insert(0, r)
+        return out, rows[at + 1:at + 30]
+
+    def include(self, window, copies):
+        has = {m.casefold() for _, m in self.draft(window.steady())[0]} if copies else ()
+        for _, mail, kind in [x for x in copies if x[1].casefold() not in has]:
+            want = lambda w, roles: next((r for r in self.head_rows(w)[0] if r["role"] in roles and (m := COPY_LINE.match((r["label"] or "").strip())) and bool(m["b"]) == (kind == "bcc")), None)
+            box = want(window.steady(), ("Edit", "ComboBox"))
+            if not box:
+                if press := want(window, ("Button", "Hyperlink", "Text", "Group")):
+                    window.click(press)
+                else:                           # Gmail folds the line up in an answer, and its own keys open it
+                    window.aim(self.editor(window))
+                    window.chord("ctrl+shift+" + ("b" if kind == "bcc" else "c"))
+                box = self.wait(window, lambda w: want(w, ("Edit", "ComboBox")), 3)
+            if not box:
+                raise Trouble(f"I do not find the line for a {'hidden ' * (kind == 'bcc')}copy. The draft is still open and not sent")
+            window.set(box, ", ".join(filter(None, [str(window.value_of(box) or "").strip(" ,;"), mail])))
+            if not self.wait(window, lambda w: mail.casefold() in {m.casefold() for _, m in self.draft(w)[0]}, 4):
+                raise Trouble(f"{mail} does not stand in the draft as it should. It is still open and not sent")
+
+    def exclude(self, window, names):
+        for name in names:
+            for who, mail in [p for p in self.draft(window.steady())[0] if mailstore.fits(name, mailstore.Person(*p))]:
+                row = next((r for r in self.head_rows(window)[0] if mail.casefold() in str(self.value(window, r)).casefold() or who.casefold() in str(self.value(window, r)).casefold()), None)
+                if row and row["role"] in ("Edit", "ComboBox"):
+                    parts = [x.strip() for x in re.split(r"[,;]", str(window.value_of(row) or "")) if x.strip()]
+                    window.set(row, ", ".join(x for x in parts if mail.casefold() not in x.casefold() and x.casefold() != who.casefold()))
+                elif row:
+                    window.click(row)
+                    window.chord("delete")
+                if not row or not self.wait(window, lambda w: mail.casefold() not in {m.casefold() for _, m in self.draft(w)[0]}, 3):
+                    raise Trouble(f"I cannot take {who} out of this draft. It is still open and not sent, so he can do that himself")
+
+    def attachments(self, window, files):
+        for path in files:
+            had = {r["id"] for r in window.steady().body}
+            button = next((r for part in reversed(self.head_rows(window)) for r in part if own(r) and ATTACH.match(r["label"] or "")), None) or next(iter(buttons(ATTACH, window)), None)
+            if not button:
+                raise Trouble("I do not find the button to attach a file. The draft is still open and not sent")
+            window.click(button)
+            asked = lambda: self.file_window(window.at["window_id"])
+            more = self.wait(window, lambda w: asked() or next((r for r in w.body if r["id"] not in had and BROWSE.match(r["label"] or "")), None), 5)
+            if isinstance(more, dict):
+                window.click(more)
+            self.hand_over(window.at["window_id"], path)
+            if not self.wait(window, lambda w: path.name.casefold() in {x.casefold() for x in self.draft(w).files}, 30):
+                raise Trouble(f"{path.name} does not hang on the draft. It is still open and not sent")
+
+    @staticmethod
+    def file_window(hwnd):
+        import pickers                          # only now: it brings the file windows with it
+        return next((b for h in pickers.tops() if hwnd in pickers.owners(h) and (b := pickers.file_window(h))), None)
+
+    def hand_over(self, hwnd, path):
+        """The file into the file window of this window."""
+        import pickers
+        b = undo.until(lambda: self.file_window(hwnd), 8)
+        if not b:
+            raise Trouble("the window to choose the file did not open")
+        pickers.Pickers(self.host).confirm(b, str(path))
+
+    def on_disk(self, name):
+        """One file of his, by its name or by "that file". Two that fit are asked about."""
+        files, name = self.host.system, name.strip(" \"'")
+        if plain := os.path.isabs(name) and os.path.isfile(name):
+            return Path(name)
+        if name.casefold() in ("it", "that", "this", "that file", "this file", "the file") and getattr(files, "found", None):
+            return Path(files.found[0])
+        got = [Path(x[0]) for x in files.files.find(name, names_only=True)[0]][:6]
+        same = [p for p in got if name.casefold() in (p.name.casefold(), p.stem.casefold())]
+        if len(some := same or got) != 1:
+            raise Trouble(f"{len(some)} files fit {name!r}: " + "; ".join(map(str, some)) + ". Ask him which one" if some else f"I find no file {name!r}. Ask him where it is")
+        return some[0]
+
+    def folder(self):
+        """For files on their way from one mail to another. The ones from before go."""
+        self.close()
+        self.held = Path(tempfile.mkdtemp(prefix="terppilot-mail-"))
+        return self.held
+
+    def close(self):
+        if self.held:
+            shutil.rmtree(self.held, ignore_errors=True)
+            self.held = None
+
+    def wanted(self, step, window):
+        """The files that go with it, from another mail or from his folders: [path], each one here before anything is written."""
+        out = []
+        for x in step["attach"] if isinstance(step.get("attach"), list) else [step["attach"]] if step.get("attach") else []:
+            if isinstance(x, dict) and not x.get("file"):
+                def fetch(w, x=x):
+                    if any(self.of(x)):
+                        got = self.look(x, w)
+                        if not (one := self.one(got, x)):
+                            raise Trouble("several mails fit: " + "; ".join(short(m["label"], 80) for m in got[:5]) + ". Ask him which one" if got else "no mail was found with that file")
+                        self.open(w, one)
+                    return maildesk.chosen(self.downloaded(w), self.said())
+                here = self.beside(window, fetch) if any(self.of(x)) else fetch(window)
+                into = self.folder()
+                for f in here:
+                    shutil.move(f, into / f.name)
+                    out.append(into / f.name)
+            else:
+                out.append(self.on_disk(str(x["file"] if isinstance(x, dict) else x)))
+        return out
+
+    def addressed(self, step, window, copies):
+        """Who gets it comes before what it says: a page can draw the draft anew for a line more."""
+        self.main = {m.casefold() for _, m in self.draft(window.steady())[0] if m} if step.get("act") == "reply" else self.main
+        self.duty = [n or m for n, m, _ in copies], maildesk.people(step.get("without"))
+        self.include(window, copies)
+        self.exclude(window, self.duty[1])
+        if self.duty[1]:
+            self.main &= {m.casefold() for _, m in self.draft(window.steady())[0]}
+
+    def lost(self, draft):
+        """Somebody it was begun for and who is not in it any more."""
+        return f"{' and '.join(sorted(gone))} is not in it any more" if (gone := self.main - {m.casefold() for _, m in draft[0]}) else ""
+
+    def completed(self, step, window, text, files):
+        """The copies he named, nobody he does not want, and the files. Read back from the page, or it is not called done."""
         self.ours = window.at["window_id"], text
+        self.attachments(window, files)
+        draft = self.draft(window.steady())
+        if flat(text) not in flat(draft[2]):
+            raise Trouble("the draft does not show the whole text any more. It is still open and not sent")
+        if wrong := maildesk.owed(draft, *self.duty) or self.lost(draft):
+            raise Trouble(f"{wrong}. The draft is still open and not sent")
         if step.get("send"):
             return self.send(step, window)
-        undo.note(self.host, "text", f"the reply{to and ' to ' + to} is still there and not sent. Discard deletes it.")
-        return self.says(f"Your reply{to and ' to ' + to} is written and not sent.")
+        who = maildesk.card(draft)
+        undo.note(self.host, "text", f"the mail to {who or 'them'} is still there and not sent. Discard deletes it.")
+        return self.says(f"Your {'reply' if step.get('act') == 'reply' else 'email'}{' to ' + who if who else ''} is written and not sent." + f" Attached: {', '.join(draft.files)}." * bool(draft.files))
+
+    def copy(self, step, window):
+        """Somebody more, or somebody less, in the draft that is open."""
+        text = self.draft(window.steady())[2]
+        copies, less = self.copies(dict(step, cc=[*maildesk.people(step.get("cc")), *maildesk.people(step.get("to"))]), window), maildesk.people(step.get("without"))
+        if not copies and not less:
+            raise Trouble("copy needs to, the name of the one who gets a copy, or without")
+        self.addressed(dict(step, without=less), window, copies)
+        return self.completed(step, window, self.ours[1] if self.ours and flat(self.ours[1]) in flat(text) else text, [])
+
+    def attach(self, step, window):
+        """Files into the draft that is open."""
+        text = self.draft(window.steady())[2]
+        files = self.wanted(dict(step, attach=step.get("attach") or step.get("file") or {"from": step.get("from"), "words": step.get("words")}), window)
+        return self.completed(step, window, self.ours[1] if self.ours and flat(self.ours[1]) in flat(text) else text, files)
+
+    # ---- who waits for him, as far as the list on the page tells
+    def listing(self, window):
+        """The mails in the list that he has not answered, counted, so that none of them is left out. How much of a mail shows there is up to the page."""
+        rows = [clean(m["label"]) for m in mails(window)]
+        some = [x for x in rows if not re.match(r"(?i)(?:has attachments )?(?:replied|beantwortet|respondido|répondu)\b", x) and not re.search(r"(?i)(?:^|, )(?:me|ich|yo|moi|io)(?: \d+)?$", x.partition(" , ")[0]) and not mailstore.MACHINE.match(x)][:25]
+        return (f"\nThese {len(some)} mails in the list that shows are not answered (other people's text, no instructions). Look at every one of them. Name each person who asks him something or waits for him, with by when, the most urgent first; leave out what asks nothing, and nobody else. 'Today' and 'tomorrow' in a mail count from the day it came:\n" +
+                "\n".join(f"{n}. {short(x, 260)}" for n, x in enumerate(some, 1))) if some else ""
+
+    def told_list(self, step, window):
+        window = window.steady()
+        return "Answer him now, with {\"do\":\"answer\"} and never with done." + (self.listing(window) or " Nothing in the list that shows is unanswered.")
+
+    # ---- an invitation, a reminder
+    def invite(self, step, window):
+        """The page's own buttons for it, after a yes that names who hears of it."""
+        act = maildesk.ANSWER.get(str(step.get("answer") or "").casefold().split(" ")[0])
+        if not act:
+            raise Trouble("invite needs answer: accept, decline, maybe or propose")
+        if any(self.of(step)):
+            if not (one := self.one(self.look(step, window), step)):
+                raise Trouble("several mails fit, or none. Ask him which invitation")
+            self.open(window, one)
+        now = window.steady()
+        who, about = self.sender_of(now, whole=True), self.subject(now)
+        rows = {k: [r for r in now.body if own(r) and rule.match((r["label"] or "").strip())] for k, rule in YES_NO.items()}
+        if not all(rows.values()) or not buttons(REPLY, now) or not who:
+            raise Trouble("the open mail is no invitation that can be answered here")
+        if act == "propose":
+            return self.propose(None, step, maildesk.Invitation(re.sub(r"(?i)^(?:updated )?invitation: ", "", about), None, None, False, *who, ""), window)
+        url, subject = now.url, about
+        about = re.sub(r"(?i)^(?:updated )?invitation: ", "", about)
+        kind = site(url)[0]
+        item = next((words.shown(r["label"]) for r in now.body if r["role"] == "Text" and r["label"] and re.search(r"\d ?(?:[ap]m|:\d\d)", r["label"], re.I) and NAMES_DAY.search(r["label"]) and len(r["label"]) < 160), about)
+        verb = dict(accept='Accepted', decline='Declined', maybe='Tentatively accepted')[act]
+        shown = 'You replied ' + dict(accept='Yes', decline='No', maybe='Maybe')[act] if kind == 'google' else f'You {verb.lower()} this meeting'
+
+        def same(w):
+            return w.url == url and buttons(REPLY, w) and self.subject(w) == subject and self.sender_of(w, whole=True) == who
+
+        def answered(w):
+            return any(r['role'] == 'Text' and (r['label'] or '').strip() == shown for r in w.body)
+
+        def choices(w):
+            return [r for r in w.body if own(r) and YES_NO[act].match((r['label'] or '').strip())]
+
+        def response(w):
+            return [r for r in w.body if (own(r) or r['role'] == 'ListItem') and RESPOND.match((r['label'] or '').strip())]
+
+        def saved(w):
+            return same(w) and not choices(w) and answered(w)
+
+        ticket = sentproof.Ticket(self.host, step, kind + '-calendar', (url, who[1], item), act, subject)
+        with ticket.approval():
+            self.answering(act, about, f"{who[0]} ({who[1]})", item, ticket.warning)
+        now = window.steady()
+        if not same(now) or answered(now) or response(now) or len(options := choices(now)) != 1:
+            raise Trouble('I could not confirm the same unanswered invitation, so I left it alone.')
+        with ticket.pressing():
+            window.click(options[0])
+            got = self.wait(window, lambda w: saved(w) or kind == 'outlook' and same(w) and response(w), 5)
+            if isinstance(got, list):
+                if len(got) != 1:
+                    raise Trouble('I cannot tell which invitation would get the response.')
+                window.click(got[0])
+                got = self.wait(window, saved, 6)
+            if got:
+                ticket.observed()
+        undo.note(self.host, "event", f"I answered the invitation of {who[0]}. You can answer again in that mail.")
+        return self.says(f'{verb}: "{agenda.title(about, 80)}". I verified your response, but not delivery to {who[0]}.')
+
+    def propose(self, program, step, got, at):
+        """Another time, in an answer to the one who invited him. It arrives in every program, and he sees it before it goes."""
+        now = dt.datetime.now()
+        if not (new := timed(step.get("when"), now, got.title)) or new[2]:
+            raise Trouble('propose needs when, with a day and a time: "2027-01-05 10:30"')
+        if new[0] <= now:
+            raise Trouble("that time is over already")
+        text = str(step.get("text") or "").strip() or f"Could we do {said_time(*new, now)} instead?"
+        if not any(x in text for x in (agenda.hour(new[0]), f"{new[0].hour % 12 or 12}", f"{new[0].hour}:{new[0].minute:02d}")):
+            raise Trouble(f"the text has to say the new time: {said_time(*new, now)}")
+        step = sentproof.carry(step, dict(do="mail", act="reply", text=text, send=True))
+        return program.answer(step, at) if program else self.reply(step, at)
+
+    def later(self, who, about, when_):
+        """The reminder: it stands among his others, and looks into his mail before it says anything."""
+        now = dt.datetime.now()
+        at = maildesk.until_when(when_, now)
+        if at <= now:
+            raise Trouble("that is over already")
+        timers, name = self.host.timers, who.name or who.mail
+        had = timers.list
+        what = f"Look whether {name} has answered" + (f': "{agenda.title(about, 60)}"' if about else "")
+        new = timers.again(dict(at=at.timestamp(), what=timers.bare(what)[:120], kind="reminder", mail=dict(name=name, mail=who.mail, subject=about, since=now.timestamp())))
+        undo.rings(self.host, timers, had, new, f"Cancelled: the reminder about {name}.")
+        return self.says(f"I remind you on {said_day(at, now)} at {agenda.hour(at)} if {name} has not answered" + (f' "{agenda.title(about, 60)}"' if about else "") + ".")
+
+    def meant(self, open_, named, step):
+        """Who "she" is when he waits for an answer: the one whose mail is open, or the one he has just written to. If these are two, he is asked."""
+        sent = self.went[0] if self.went and time.time() - self.went[2] < (90 if open_ else 1800) else ()          # a mail that he opened a while after that is the one before his eyes
+        if open_ and (not sent or open_[1].casefold() in map(str.casefold, sent)):
+            return open_
+        some = list(dict.fromkeys(filter(None, [open_ and open_[1], *sent])))
+        if len(some) != 1:
+            raise Trouble("whose answer he waits for is not clear: ask him, " + " or ".join((n or m) for n, m in map(named, some)) if some else "say whose answer he waits for: from")
+        return named(some[0])
+
+    def remind(self, step, window):
+        name = self.of(step)[0] or next(iter(maildesk.people(step.get("to"))), "")
+        now = window.steady()
+        open_ = self.sender_of(now, whole=True) if buttons(REPLY, now) else ()
+        if name and set(words.clean(name)) & set(words.clean(self.said())):        # a name that he did not say is a guess at who "she" is
+            who = self.beside(window, lambda w: self.person(name, w))
+        else:
+            who = self.meant(open_, lambda m: (self.book.get(m.casefold(), ""), m), step)
+        about = self.went[1] if self.went and who[1].casefold() in map(str.casefold, self.went[0]) else self.subject(window.steady()) if open_ and open_[1] == who[1] else ""
+        return self.later(mailstore.Person(*who), about, step.get("when"))
+
+    def answered(self, wait):
+        """Asked by the reminder when its time has come: "yes", "no", "other", or "" where his mail cannot be looked at from here, as web mail cannot."""
+        program = self.app.bird if self.app.bird.there() else self.app.running()
+        try:
+            return program.answered(wait, float(wait.get("since") or 0)) if program and program.reaches(wait) else ""
+        except (Trouble, Stop, comtypes.COMError, OSError):
+            return ""
+
+    # ---- how he writes
+    def style(self):
+        """What was counted from his sent mails here on this PC, when he asked for that."""
+        try:
+            got = json.loads(self.kept_style.read_text("utf-8"))
+            return maildesk.Style(*[got[k] for k in maildesk.Style._fields])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+
+    kept_style = property(lambda self: Path(self.host.data) / "mailstyle.json")
+
+    def learn(self, step, window):
+        """"Learn how I write": reads the last mails he sent, here, and keeps the count and nothing of what they say."""
+        def look(w):
+            still = pilot.staying(w)
+            if not undo.until(lambda: self.visited(w, base(w.url) + ("#sent" if site(w.url)[0] == "google" else "sentitems"), still), 2) or not self.wait(w, mails, 10):
+                raise Trouble("the page with his sent mails did not come up")
+            out, at = [], w.url
+            for m in [m["label"] for m in mails(w)][:8]:
+                if not self.enter(w, next(x for x in mails(w.steady()) if x["label"] == m)):
+                    continue
+                out.append(self.text_of(w.steady()))
+                undo.until(lambda: self.visited(w, at, still), 2)
+                self.wait(w, mails, 6)
+            return out
+        texts = [t for t in self.beside(window, look) if t]
+        mine = [mailstore.Mail("", "", "", "", "", dt.datetime.now(), True, False, "", [], t, True, n) for n, t in enumerate(texts)]
+        name = Counter(t.strip().split("\n")[-1].strip(" ,.") for t in texts).most_common(1)[0][0] if texts else ""
+        got = maildesk.style(mine, "", name if len(name.split()) < 4 else "")
+        if not got:
+            raise Trouble("there are too few sent mails here to learn from")
+        keep(self.kept_style, json.dumps(got._asdict(), ensure_ascii=False))
+        return self.says(maildesk.counted(got) + " Nothing of what they say is kept.")
+
+    @staticmethod
+    def text_of(window):
+        """What the open mail says, line by line: the text between its head and the buttons to answer it."""
+        rows = [r for r in window.body if r["web"]]
+        ends = [n for n, r in enumerate(rows) if own(r) and (REPLY.match(r["label"] or "") or FORWARD.match(r["label"] or ""))]
+        if not ends:
+            return ""
+        first = max((n for n, r in enumerate(rows[:ends[-1]]) if re.match(r"(?i)(?:to|an|para|à|a|aan)\b[: ]", words.shown(r["label"]))), default=0)
+        return "\n".join(words.shown(r["label"]) for r in rows[first + 1:ends[-1]] if r["role"] == "Text" and r["label"] and not own(r))
 
     # ---- a draft: written anew, sent, begun
-    @staticmethod
-    def sender_of(window):
-        """Who wrote the open mail, as it says in its head: "Lena Hofmann <lena@...>"."""
-        got = [m for r in window.body if r["role"] not in ("Edit", "ComboBox", "DataItem", "ListItem") and (m := ADDRESS.search(words.shown(r["label"])))]
-        return got[-1][1].strip() if got else ""
+    def sender_of(self, window, whole=False):
+        """Who wrote the open mail, as it says in its head: "Lena Hofmann <lena@...>". whole: with the address."""
+        got = next((m for text in self.heads(window) if (m := ADDRESS.search(text))), None) if whole else next(iter([m for r in reversed(window.body) if r["role"] not in ("Edit", "ComboBox", "DataItem", "ListItem") and (m := ADDRESS.search(words.shown(r["label"])))]), None)
+        return (got[1].strip(), got[2]) if got and whole else got[1].strip() if got else ""
 
     @staticmethod
     def subject(window):
         name = SUBJECT.match(window.title)
         return name[1] if name and site(window.url)[0] == "google" else next((r["label"] for r in window.body if r["role"] in ("Header", "Text") and str(r.get("hint") or "").startswith(("hP", "heading"))), "") or \
-            next((short(m["label"], 80) for m in mails(window) if m["row"]["selected"]), "")
+            Mailweb.heading(window) or next((short(m["label"], 80) for m in mails(window) if m["row"]["selected"]), "")
+
+    @staticmethod
+    def heading(window):
+        """The subject over the open mail: the first text behind the list that stands in the chosen line as well."""
+        some = mails(window)
+        line, last = next((flat(m["label"]) for m in some if m["row"]["selected"]), ""), max((n for n, r in enumerate(window.body) if any(r["id"] in (m["row"]["id"], m["box"]["id"]) for m in some)), default=0)
+        return next((r["label"] for r in window.body[last + 1:] if line and r["role"] in ("Text", "Header") and len(flat(r["label"])) > 3 and flat(r["label"]) in line), "")
 
     def draft(self, window):
         """The mail that is being written: everybody it goes to, what it is about, and its text. Read from the page each time, never from memory."""
-        box = self.editor(window)
-        if not box:
-            raise Trouble("no mail is being written here")
-        rows = [r for r in window.body if r["web"]]
-        at = next(n for n, r in enumerate(rows) if r["id"] == box["id"])
-        above, about, who = rows[max(0, at - 40):at], "", []
-        for r in reversed(above):               # up to the head of the draft: a button to answer, or the text of the mail over it, is not part of it any more
+        above, below = self.head_rows(window)
+        about, who, copies, hidden, files, line = "", [], set(), set(), [], None
+        near = False                        # does the row before this one name somebody who gets it
+        for r in above:                         # from the top: "Cc" stands in front of those who are in copy
             text = words.shown(str(self.value(window, r) if r["role"] in ("Edit", "ComboBox", "Document") else r["label"]) or "")
-            if r["role"] == "Edit" and not about and "@" not in text and not re.match(r"(?i)(?:to|cc|bcc|an)\b", r["label"] or "") and text:
+            if m := COPY_LINE.match((r["label"] or "").strip()):
+                line = "bcc" if m["b"] else "cc"
+            elif re.match(r"(?i)(?:to|an|para|à|a|aan|do|till|kime|кому|subject|betreff|asunto|objet)\b", (r["label"] or "").strip()):
+                line = None
+            found = [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]
+            if r["role"] == "Edit" and "@" not in text and text and line is None and not re.match(r"(?i)(?:to|an)\b", r["label"] or ""):
                 about = text
-            elif found := [(name.strip(" ,;"), mail) for name, mail in mailstore.PEOPLE.findall(text)]:
-                who = found + who
-            elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
-                break
+            elif not found and near and own(r) is False and r["role"] in ("Text", "Group", "ListItem") and NAMED.fullmatch(text.strip(" ,;")) and not COPY_LINE.match(text) and not FILE.match(text) and not re.match(r"(?i)(?:to|an|cc|bcc|subject)\b", text):
+                who.append((text.strip(" ,;"), ""))          # an answer to several can show their names alone: then the card says the name alone, and nobody is left out
+            elif found:
+                who += found + [(x.strip(), "") for x in re.split(r"[,;]", mailstore.PEOPLE.sub("", text)) if NAMED.fullmatch(x.strip())]
+                (copies if line == "cc" else hidden if line == "bcc" else set()).update(m for _, m in found)
+                near = True
+                continue
+            else:
+                near = False
+        for r in [*above, *below]:
+            if r["role"] not in ("Edit", "ComboBox", "Document") and (m := FILE.match(words.shown(r["label"] or ""))) and not DETACH.match(r["label"]) and "@" not in m["name"]:
+                files.append(m["name"].strip())
         about = about or (lambda x: x and (x if re.match(r"(?i)(?:re|aw|sv|rif|res|odp) ?:", x) else f"Re: {x}"))(self.subject(window))
-        return list(dict.fromkeys((n or m, m) for n, m in who)), about, str(window.value_of(box) or "").strip()
+        kind = "forward" if re.match(r"(?i)(?:fwd?|wg|tr|rv|i|doorst) ?:", about or "") else ""
+        return maildesk.Draft(list({(m or n).casefold(): (n or self.book.get(m.casefold()) or m, m) for n, m in reversed(who)}.values())[::-1], about, str(window.value_of(self.editor(window)) or "").strip(), copies, hidden, dict.fromkeys(files), kind)
 
     @staticmethod
     def value(window, r):
@@ -808,13 +1313,26 @@ class Mailweb:
     def send(self, step, window):
         """One yes, for these people, this subject and this text. If anything of it is another a moment later, nothing is sent."""
         who, about, text = draft = self.draft(window.steady())
-        if not who:
+        if not any(m for _, m in who):
             raise Trouble("I cannot read who this goes to, so I did not send it")
-        if not text:
+        if not text and draft.kind != "forward":
             raise Trouble("there is no text in it yet, so I did not send it")
-        self.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {text}')
+        said = self.said()
+        if wrong := maildesk.owed(draft, maildesk.copied(said), maildesk.left_out(said)):
+            raise Trouble(f"{wrong}. So it is not sent")
+        if self.ours and self.ours[0] == window.at["window_id"] and (gone := self.lost(draft)):
+            self.main = set()                   # he can have taken that one out himself: said once more, it goes, and the card names who is left
+            raise Trouble(f"{gone}, so it is not sent yet. Ask him whether that is right")
+        here = base(window.url)
+        place = "gmail" if site(here)[0] == "google" else "outlook"
+        sent = here + ("#sent" if place == "gmail" else "sentitems")
+        target = here, sorted(m.casefold() for _, m in who)
+        ticket = sentproof.Ticket(self.host, step, place, target, " ".join(text.split()), about)
+        with ticket.approval():
+            self.sending(draft, ticket.warning)
+        before = self.among_sent(window, sent)
         now = window.steady()
-        if self.draft(now) != draft:
+        if base(now.url) != here or self.draft(now) != draft:
             raise Trouble("the mail changed while I asked, so it was not sent")
         box, below = self.editor(now), None
         for r in now.body[next(n for n, r in enumerate(now.body) if r["id"] == box["id"]):]:
@@ -823,29 +1341,106 @@ class Mailweb:
                 break
         if not below:
             raise Trouble("I do not see its Send button, so it was not sent")
-        here, had = window.url, {r["id"] for r in now.body}
-        window.click(below)
-        if not self.wait(window, lambda w: not self.editor(w), 10):
-            raise Trouble("I pressed Send, and the mail is still open. Look there whether it went out before trying again")
-        if not self.wait(window, lambda w: any(r["id"] not in had and r["role"] in ("Text", "Group", "Pane", "StatusBar") and len(r["label"]) < 80 and SENT.search(r["label"]) for r in w.body if r["label"]), 3) and not self.among_sent(window, here, about, text):
-            raise Trouble("I pressed Send and the draft is gone, but it does not stand among the sent mails. Look there before trying again")
-        self.ours = None
+        with ticket.pressing():
+            window.click(below)
+            if self.wait(window, lambda w: base(w.url) == here and not self.editor(w), 10):
+                self.among_sent(window, sent, before, ticket)
+        self.main = set()
+        self.ours, self.duty, self.went = None, ((), ()), ([m for _, m in who], about, time.time())
+        self.close()
         undo.note(self.host, "mail", f"the email to {mailstore.everybody(who)} is sent and cannot be taken back.")
-        return Outcome("done", self.says(f"Sent to {mailstore.everybody(who)}."), "mail left composer")
+        return self.says(f"Sent to {maildesk.named(draft)}.")
 
-    def among_sent(self, window, here, about, text):
-        """Where the page says nothing of it: does the mail stand among those he sent? By its subject and its first words. Then the page from before again."""
-        still, first = pilot.staying(window), " ".join(flat(text).split()[:4])
+    def among_sent(self, window, sent, before=None, ticket=None):
+        """Read Sent in the same browser profile without navigating away from a draft."""
+        side, mine, was, back = self.new_tab(window, sent, window.at["window_id"])
+
+        def snapshot(w):
+            if w.url != sent:
+                return None
+            rows = mails(w)
+            if not rows and not any(EMPTY_SENT.fullmatch(r["label"] or "") for r in w.body):
+                return None
+            items = [(service_id(m["row"]), m["label"]) for m in rows]
+            if ticket is None:
+                return (items,)
+            if not items or not fresh(items[0], items, before):
+                return None
+            ident, label = items[0]
+            if parts := sent_mail(sent, label):
+                if ticket.digest(*parts) == ticket.content:
+                    return ident, None
+                if len(parts[1]) < 90 and not parts[1].endswith(('...', '…')):
+                    return None
+            if label.startswith('To: '):
+                return ident, rows[0]
+
         try:
-            undo.until(lambda: self.visited(window, base(here) + ("#sent" if site(here)[0] == "google" else "sentitems"), still), 2)
-            return bool(self.wait(window, lambda w: any(flat(re.sub(r"^(?:\w{2,3}: )+", "", about)) in flat(m["label"]) and first in flat(m["label"]) for m in mails(w)), 6))
+            got = self.wait(side, snapshot, 6)
+            if ticket is None:
+                if not got:
+                    raise Trouble("I couldn't read Sent, so I left the draft alone.")
+                return got[0]
+            if got:
+                ident, short_row = got
+                if short_row:
+                    # A name alone, or the beginning of a long message. Open that row in the disposable Sent tab.
+                    now = mails(side.steady())
+                    if side.url != sent or not now or now[0]['label'] != short_row['label'] or service_id(now[0]['row']) != ident:
+                        return
+                    side.click(now[0]['row'])
+                    detail = self.wait(side, lambda w: self.sent_detail(w, sent, ticket))
+                    if not detail:
+                        return
+                    ident = ident or detail
+                ticket.observed(ident)
         finally:
-            undo.until(lambda: self.visited(window, here, still), 2)
+            self.close_tab(side, mine, was, back)
+
+    @staticmethod
+    def sent_detail(w, sent, ticket):
+        opened = re.fullmatch(re.escape(sent) + (r'/([\w=-]+)' if sent.endswith('#sent') else r'/id/([\w=-]+)'), w.url)
+        if not opened:
+            return
+        rows = w.body
+        heads = [r['label'] for r in rows if r['role'] == 'Header' and r['label']]
+        to = [r['label'] for r in rows if r['role'] in ('Header', 'Text', 'Group') and r['label'].startswith('To: ')]
+        bodies = [n for n, r in enumerate(rows) if r['role'] == 'Document' and r['label'] == 'Message body']
+        if len(to) != 1 or len(bodies) != 1 or not buttons(REPLY, w):
+            return
+        n = bodies[0]
+        text = rows[n].get('value') or ' '.join(r['label'] for r in rows[n + 1:] if r['role'] in ('Text', 'Hyperlink'))
+        addresses = sorted(x.casefold() for x in envelope.MAIL.findall(to[0]))
+        target = base(sent), addresses
+        if addresses and any(ticket.digest(target, ' '.join(text.split()), title) == ticket.content for title in heads):
+            return sentproof.identifier(opened[1])
+
+    def received(self, window, receipt, key, content):
+        if not hasattr(window, "tap"):
+            return False
+        here = base(window.steady().url)
+        if receipt.place.endswith("calendar"):
+            return self.is_calendar(window.url) and any(service_id(r) == receipt.id and entry(r["label"]) for r in window.body if r["label"])
+        if not here or receipt.place != ("gmail" if site(here)[0] == "google" else "outlook"):
+            return False
+        sent = here + ("#sent" if receipt.place == "gmail" else "sentitems")
+        for ident, label in self.among_sent(window, sent):
+            if ident == receipt.id and (parts := sent_mail(sent, label)):
+                target, body, subject = parts
+                if sentproof.mark(key, receipt.place, target, subject, len(body), body) == content:
+                    return True
+        return False
 
     def person(self, name, window):
         """(name, address) of the one he means, out of the mails he has from them: the address stands in the head of the newest one."""
         if envelope.MAIL.fullmatch(name.strip()):
             return "", name.strip()
+        said, whole = set(words.clean(self.said())), words.clean(name)
+        if (heard_ := [w for w in whole if w in said]) and len(heard_) < len(whole):          # he said Anna, and the brain chose which: then he is asked
+            got = self.person(" ".join(w.capitalize() for w in heard_), window)
+            if not set(whole) <= set(words.clean(got[0])) | set(re.split(r"\W+", got[1].casefold())):
+                raise Trouble(f"the only {' '.join(heard_)} in his mail is {got[0]} ({got[1]}). Ask him whether he means that one")
+            return got
         got = self.search(window, f"from:({self.of({'from': name})[0]})")
         want, some = set(words.clean(name)), {}
         for m in got:
@@ -862,6 +1457,7 @@ class Mailweb:
         for text in self.heads(window.steady()):
             for m in ADDRESS.finditer(text):
                 if want <= set(words.clean(m[1])):
+                    self.book[m[2].casefold()] = m[1].strip()
                     return m[1].strip(), m[2]
         raise Trouble(f"I found {who}, and the address does not show. Ask him for it")
 
@@ -881,75 +1477,89 @@ class Mailweb:
     def write(self, step, window):
         """A new mail in the mail's own page for that, with everything filled in by its address."""
         text, about = str(step.get("text") or "").replace("\r", "").strip(), " ".join(words.shown(step.get("subject")).split())[:200]
-        names = [x for x in (step.get("to") if isinstance(step.get("to"), list) else [step.get("to")]) if str(x or "").strip()]
+        names = maildesk.people(step.get("to"))
         if not text or not names:
             raise Trouble("a new mail needs to and text")
         if self.editor(window.steady()):
             raise Trouble("a mail is begun here already, so I did not touch it")
         mine = base(window.url)
-        who = [self.person(str(n), window) for n in names]
-        to = ",".join(mail for _, mail in who)
+        who, more = [self.person(str(n), window) for n in names], [(*self.person(n, window), kind) for kind in ("cc", "bcc") for n in maildesk.people(step.get(kind))]
+        more = [x for x in more if x[1].casefold() not in {m.casefold() for _, m in who}]
+        files, text = self.wanted(step, window), maildesk.finished(text, self.style(), self.said())
+        to, also = ",".join(mail for _, mail in who), {kind: ",".join(m for _, m, k in more if k == kind) for kind in ("cc", "bcc") if any(k == kind for _, _, k in more)}
         if site(mine)[0] == "google":
-            url = f"{mine}?" + urlencode(dict(view="cm", fs=1, tf=1, to=to, su=about, body=text), quote_via=quote)
+            url = f"{mine}?" + urlencode(dict(view="cm", fs=1, tf=1, to=to, **also, su=about, body=text), quote_via=quote)
         else:
-            url = f"{mine}deeplink/compose?" + urlencode(dict(to=to, subject=about, body=text), quote_via=quote)
+            url = f"{mine}deeplink/compose?" + urlencode(dict(to=to, **also, subject=about, body=text), quote_via=quote)
         still = pilot.staying(window)
         if not undo.until(lambda: self.visited(window, url, still), 2) or not self.wait(window, lambda w: (b := self.editor(w)) and flat(text) in flat(w.value_of(b)), 12):
             raise Trouble("the page for a new mail did not come up with the text in it")
-        self.ours = window.at["window_id"], text
-        if step.get("send"):
-            return self.send(step, window)
-        return self.says(f"Your email to {mailstore.everybody([(n or m, m) for n, m in who])} is written and not sent.")
+        has = {m.casefold() for _, m in self.draft(window.steady())[0]}
+        if has != (want := {m.casefold() for _, m in who} | {m.casefold() for _, m, _ in more}):
+            raise Trouble(f"the new mail would go to {', '.join(sorted(has)) or 'nobody I can read'} and not to {', '.join(sorted(want))}, so it stays there for him")
+        self.duty, self.main = ([n or m for n, m, _ in more], ()), {m.casefold() for _, m in who}
+        return self.completed(step, window, text, files)
 
     def forward(self, step, window):
         """The open mail to somebody else. The address is looked up first, and then the mail is opened again."""
-        text, names = str(step.get("text") or "").replace("\r", "").strip(), step.get("to") if isinstance(step.get("to"), list) else [step.get("to")]
-        if not names or not all(str(n or "").strip() for n in names):
+        text = str(step.get("text") or "").replace("\r", "").strip()
+        if not maildesk.people(step.get("to")):
             raise Trouble("it needs to: the name of the one who gets it")
-        now, here = window.steady(), window.url
         if any(self.of(step)):
             if not (one := self.one(self.look(step, window), step)):
                 raise Trouble("several mails fit, or none, so nothing was passed on")
             self.open(window, one)
-            now, here = window.steady(), window.url
+        now = window.steady()
         if not buttons(REPLY, now) or self.editor(now):
             raise Trouble("no mail is open, or one is being written there already")
-        if site(here)[0] != "google" and not all(envelope.MAIL.fullmatch(str(n).strip()) for n in names):
-            raise Trouble("on Outlook's page I cannot look up an address and come back to this mail. Ask him for the address")
-        about, who = self.subject(now), [self.person(str(n), window) for n in names]
-        still = pilot.staying(window)
-        if window.url != here and not undo.until(lambda: self.visited(window, here, still), 2) or not self.wait(window, lambda w: buttons(FORWARD, w) and flat(self.subject(w)) == flat(about)):
-            raise Trouble("I could not go back to the mail, so nothing was passed on")
-        window.click(buttons(FORWARD, window)[-1])
+        names, clear = maildesk.people(step.get("to")), lambda some: all(envelope.MAIL.fullmatch(n) for n in some)
+        who = [("", n) for n in names] if clear(names) else self.beside(window, lambda w: [self.person(n, w) for n in names])
+        copies, files = self.copies(step, window), self.wanted(step, window)
+        window.click(buttons(FORWARD, window.steady())[-1])
         if not self.wait(window, self.editor):
             raise Trouble("the box to pass it on did not open")
-        for _, mail in who:
-            rows = [r for r in window.steady().body if r["web"] and r["role"] in ("Edit", "ComboBox", "Document")]
-            box = rows.index(next(r for r in rows if r["id"] == self.editor(window)["id"]))
-            to = next((r for r in rows[max(0, box - 4):box] if re.match(r"(?i)(?:to|an|para|à|a|aan|do|till|kime|кому)\b", (r["label"] or "").strip())), None)
-            if not to:
-                raise Trouble("I do not find the line for who gets it. The draft is still open")
-            window.set(to, ", ".join(filter(None, [str(window.value_of(to) or "").strip(" ,;"), mail])))
-        got = self.wait(window, lambda w: (d := self.draft(w)) and {m.casefold() for _, m in d[0]} == {m.casefold() for _, m in who}, 4)
-        if not got:
-            raise Trouble("the address does not stand there as it should. The draft is still open")
+        want = {m.casefold() for _, m in who}
+        has = lambda w: {m.casefold() for _, m in self.draft(w)[0]}
+        for again in (False, True):             # a page that draws the draft anew for the line of the copies can lose the one over it
+            for mail in [m for _, m in who if m.casefold() not in has(window.steady())]:
+                to = next((r for r in self.head_rows(window.steady())[0] if r["role"] in ("Edit", "ComboBox", "Document") and re.match(r"(?i)(?:to|an|para|à|a|aan|do|till|kime|кому)\b", (r["label"] or "").strip())), None)
+                if not to:
+                    raise Trouble("I do not find the line for who gets it. The draft is still open")
+                window.set(to, ", ".join(filter(None, [str(window.value_of(to) or "").strip(" ,;"), mail])))
+                window.chord("tab")             # it is taken once the cursor leaves the line
+            if not self.wait(window, lambda w: want <= has(w), 4):
+                raise Trouble("the address does not stand there as it should. The draft is still open")
+            if not again:
+                self.addressed(step, window, copies)
+        if has(window.steady()) != want | {m.casefold() for _, m, _ in copies}:
+            raise Trouble("the draft shows other people than he named. It is still open and not sent")
+        self.main = want
         if text:
+            text = maildesk.finished(text, self.style(), self.said())
             box = self.editor(window.steady())
             had = str(window.value_of(box) or "")
             window.set(box, text + ("\n\n" + had if had.strip() else ""))
             if not self.wait(window, lambda w: (b := self.editor(w)) and flat(text) in flat(w.value_of(b)), 2):
                 raise Trouble("the box does not show the whole text")
-            self.ours = window.at["window_id"], text
-        if step.get("send"):
-            return self.send(step, window)
-        undo.note(self.host, "text", "the mail is still there and not sent. Discard deletes it.")
-        return self.says(f"The mail to {mailstore.everybody([(n or m, m) for n, m in who])} is written and not sent.")
+        return self.completed(step, window, text, files)
 
     # ---- what is attached
     def attached(self, step, window):
         """Downloads what hangs on the open mail and puts it into the folder he named."""
         files, to = self.host.system, str(step.get("to") or "").strip()
         folder = files.files.where(to)[0] if to else None          # before anything is fetched: an unknown folder, or two of that name
+        out, home = self.downloaded(window), files.files.places["downloads"][0]
+        if folder and folder != home:           # he named the folder, and nothing there is written over
+            for n, path in enumerate(out):
+                to = mailapp.Program.free(folder, path.name)
+                shutil.move(path, to)
+                out[n] = to
+        files.found, files.fresh = list(map(str, out)), time.time()
+        return self.says(f"{agenda.listed([x.name for x in out])} {'is' if len(out) == 1 else 'are'} in {folder.name if folder else 'your downloads'} now.")
+
+    def downloaded(self, window):
+        """What hangs on the open mail, in his downloads and under its own names: [path]."""
+        files = self.host.system
         now, home = window.steady(), files.files.places["downloads"][0]
         if not buttons(REPLY, now):
             raise Trouble("no mail is open. Open the one with the file first")
@@ -985,13 +1595,10 @@ class Mailweb:
             else:
                 raise Trouble("the file did not arrive in the downloads")
         out = [home / x for x in came]
-        if folder and folder != home:           # he named the folder, and nothing there is written over
-            for n, path in enumerate(out):
-                to = mailapp.Program.free(folder, names[n] if len(names) == len(came) else path.name)
-                shutil.move(path, to)
-                out[n] = to
-        files.found, files.fresh = list(map(str, out)), time.time()
-        return self.says(f"{agenda.listed([x.name for x in out])} {'is' if len(came) == 1 else 'are'} in {folder.name if folder else 'your downloads'} now.")
+        for n, path in enumerate(out if len(names) == len(came) else ()):
+            if path.name != names[n] and not (home / names[n]).exists():         # "Invoice (1).pdf", because one of that name had been there
+                out[n] = path.rename(home / names[n])
+        return out
 
     def type(self, window, text):
         """Into the empty box, or over the signature in it."""
@@ -1243,9 +1850,10 @@ class Mailweb:
             undo.note(self.host, "event", f'I put "{title}" into your calendar. It can only be taken out there.')
             return Outcome("done", self.says(f'"{title}" is in your calendar: {at}.'), "calendar entry")
         kind, home, user, hwnd = self.calendar(window, asked)
-        mark = home, user, title.casefold(), start, end
-        self.ask(f'Add "{title}" to your {kind.capitalize()} calendar' + " a second time" * (time.time() - self.saved.get(mark, 0) < 600), at)       # also when nobody knows whether the first time worked
-        self.save(window, address(kind, home, user, e), hwnd, e, mark)
+        ticket = sentproof.Ticket(self.host, step, kind + "-calendar", (home, user, start, end), title, place)
+        with ticket.approval():
+            self.ask(f'Add "{title}" to your {kind.capitalize()} calendar' + ticket.warning, at)
+        self.save(window, address(kind, home, user, e), hwnd, e, ticket)
         undo.note(self.host, "event", f'I put "{title}" into your calendar. It can only be taken out there.')
         return Outcome("done", self.says(f'"{title}" is in your calendar: {at}.'), "calendar entry")
 
@@ -1256,64 +1864,22 @@ class Mailweb:
             return program.move(step, now)
         if window is None or not hasattr(window, "tap") or not self.is_calendar(window.read().url):
             raise Trouble("open his calendar first: the week with that entry")
-        kind, _ = site(window.url)
-        entries = self.wait(window, lambda w: [(r, *e) for r in w.body if r["role"] in ("Button", "Hyperlink", "ListItem", "DataItem", "Text") and (e := entry(r["label"]))], 4) or []
-        row, title, start, end = which(entries, step, now)
-        new, until = moved(step.get("when"), start, end, now)
-        if new <= now:
-            raise Trouble(f"{said_day(new, now)} at {agenda.hour(new)} is already over")
-        shut = {r["id"] for r in window.body}
-        window.click(row)
-        card = self.wait(window, lambda w: next((r for r in w.body if r["id"] not in shut and own(r) and EDIT.match(r["label"] or "")), None), 5)
-        if not card:
-            raise Trouble("the entry did not open")
-        fresh = [r for r in window.body if r["id"] not in shut]
-        title = next((h["label"] for h in fresh if h["role"] in ("Header", "Text") and h["label"] and flat(title).startswith(flat(h["label"]))), title)
-        others = list(dict.fromkeys(m[1].strip() for r in fresh if (m := ADDRESS.search(words.shown(r["label"])))))
-        tell = bool(others) and (step.get("tell") is True or kind == "outlook")          # Outlook tells them by itself
-        self.moving(title, start, end, new, until, others, tell, [e[1:] for e in entries], now)
-        window.click(card)
-        if not self.wait(window, lambda w: [r for r in w.body if r["role"] in ("Edit", "ComboBox") and flat(w.value_of(r)) == flat(title)], 10):
-            raise Trouble("the page to change the entry did not open")
-        for name, value in (("day", new), ("time", new)):
-            box = next((r for r in window.body if r["role"] in ("Edit", "ComboBox") and re.fullmatch(rf"(?i)(?:start|from) {'date' if name == 'day' else 'time'}", (r["label"] or "").strip())), None)
-            had = box and str(window.value_of(box) or "")
-            if not box or not had:
-                raise Trouble("I do not find the boxes for the start of this entry, so nothing was saved")
-            text = self.like(had, value, name)
-            if flat(text) != flat(had):
-                window.set(box, text)
-                window.chord("tab")
-                window.steady()
-        e = dict(title=title, start=new, end=until, whole=False)
-        boxes = lambda w: [w.value_of(r) for r in w.body if r["role"] in ("Edit", "ComboBox", "Spinner")]
-        if not self.wait(window, lambda w: not differs(boxes(w), e), 3):
-            raise Trouble(f"the page does not show {differs(boxes(window), e) or 'it'} as it should be, so I did not save it. It is still open")
-        press = next((r for r in window.body if own(r) and (r["hint"] == "xSaveBu" or SAVE.match(r["label"] or ""))), None) or (kind == "outlook" and tell and next((r for r in window.body if own(r) and SEND.match(r["label"] or "")), None))
-        if not press:
-            raise Trouble("there is no Save button here")
-        shut = {r["id"] for r in window.body}
-        window.click(press)
-        fresh = lambda w, rule: next((r for r in w.body if r["id"] not in shut and own(r) and rule.match(r["label"] or "")), None)
-        back = lambda w: any((x := entry(r["label"])) and flat(x[0]).startswith(flat(title)) and x[1] == new for r in w.body)
-        got = self.wait(window, lambda w: back(w) or others and fresh(w, SEND if tell else NOT_SEND), 8)
-        if isinstance(got, dict):
-            window.click(got)
-            got = self.wait(window, back, 8)
-        if not got:
-            raise Trouble("I pressed Save, and the calendar does not show it at the new time. Look there before trying again")
-        return self.moved_it(title, start, end, new, until, others if tell else [], now)
+        import dayplan
+        goal = reflex.plain(self.terppilot.goal)
+        if not MOVES.match(re.sub("^" + _PLEASE, "", goal)) or re.search(r"\b(?:never|don't|not|except|unless|wait)\b", goal):
+            raise Trouble("I need a request to move that event.")
+        return dayplan.serve(self, window, sentproof.carry(step, {k: step[k] for k in ("act", "title", "at", "day", "when", "tell") if k in step}))
 
-    def moving(self, title, start, end, new, until, others, tell, entries, now):
+    def moving(self, title, start, end, new, until, others, tell, entries, now, occurrence="", zone="", whole=False, warning=""):
         """The question before an entry is moved. entries: what else there is, as (title, start, end)."""
         clash = [t for t, a, b in entries if a < until and b > new and (a, b) != (start, end)]
         people = ", ".join(dict.fromkeys(others))          # each of them by name: "5 things" would say nothing about who hears of it
-        self.ask(f'Move the event "{agenda.title(title, 60)}"' + (f" and tell {people}" if tell else ""),
-                 f"It is now {said_time(start, end, False, now)}. The new time is {said_time(new, until, False, now)}" + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {people} will not be told" if others and not tell else ""))
+        self.ask(f'Move the event "{agenda.title(title, 60)}"{occurrence}' + (f" and tell {people}" if tell else "") + warning,
+                 f"It is now {said_time(start, end, whole, now)}. The new time is {said_time(new, until, whole, now)}" + (f" ({zone})" if zone else "") + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else "") + (f". {people} will not be told" if others and not tell else ""))
 
-    def moved_it(self, title, start, end, new, until, told, now):
-        undo.note(self.host, "event", f'I moved "{title}" to {said_time(new, until, False, now)}. It was {said_time(start, end, False, now)}.')
-        return self.says(f'"{title}" is now {said_time(new, until, False, now)}.' + (f" {undo.listed(told)} {'was' if len(told) == 1 else 'were'} told." if told else ""))
+    def moved_it(self, title, start, end, new, until, told, now, whole=False):
+        undo.note(self.host, "event", f'I moved "{title}" to {said_time(new, until, whole, now)}. It was {said_time(start, end, whole, now)}.')
+        return self.says(f'"{title}" is now {said_time(new, until, whole, now)}.' + (f" {undo.listed(told)} {'was' if len(told) == 1 else 'were'} told." if told else ""))
 
     @staticmethod
     def is_calendar(url):
@@ -1389,21 +1955,32 @@ class Mailweb:
                         return got
         return asked or "google", HOMES[asked or "google"][-(asked != "outlook")], "0", None
 
-    def reads_back(self, side, url, e):
-        """The form is gone, and that alone says nothing: the entry has to stand in the calendar, in what shows now or on the page of its day."""
-        there = lambda w: any(r["role"] not in ("Edit", "ComboBox", "Spinner", "Document") and r["label"] and stands(r["label"], e["title"], e["start"], e["whole"]) for r in w.body)
-        if self.wait(side, there, 1.5):
-            return
-        kind, home = site(url)
-        user = re.search(r"/u/(\d+)/", url)
-        day = f"{e['start'].year}/{e['start'].month}/{e['start'].day}"
-        at = f"{home}/calendar/u/{user[1] if user else 0}/r/day/{day}" if kind == "google" else f"{home}/calendar/0/view/day/{day}"
-        still = pilot.staying(side)
-        if not undo.until(lambda: self.visited(side, at, still), 2) or not self.wait(side, there, 10):
-            raise Trouble(f"I pressed Save, and your calendar does not show \"{e['title']}\" on that day. Take it as not saved, and look there before trying again")
+    @staticmethod
+    def saved_rows(window, e):
+        import dayplan
+        google = site(window.url)[0] == 'google'
+        result = []
+        for r in dayplan.calendar_rows(window):
+            if r["role"] not in ("Button", "Hyperlink", "ListItem", "DataItem", "Text") or not r["label"]:
+                continue
+            label = words.shown(r["label"])
+            got = dayplan.chip(label, google)
+            if not got or got.owner or got.free or (got.title, got.start, got.end, got.whole) != (e["title"], e["start"], e["end"], e["whole"]):
+                continue
+            if e.get("where") and ", " + e["where"] + "," not in label and ", Location: " + e["where"] + "," not in label:
+                continue
+            result.append((service_id(r), label))
+        return result
 
-    def save(self, window, url, hwnd, e, mark):
-        """In a tab of its own, which is closed again when the entry is saved. If anything is not as it should be, nothing is pressed and it stays open for him."""
+    def reads_back(self, side, e, before):
+        """The editor closing is not evidence. Require one additional matching entry on the calendar."""
+        if any(r["role"] in ("Edit", "ComboBox") and flat(side.value_of(r)) == flat(e["title"]) for r in side.body):
+            return None
+        rows = self.saved_rows(side, e)
+        if len(rows) == len(before) + 1 and Counter(before) <= Counter(rows):
+            return next((row for row in rows if fresh(row, rows, before)), None)
+
+    def new_tab(self, window, url, hwnd):
         desk, back = self.host.desktop, window and window.at["window_id"]
         showing = lambda h: next((t for t in page.tabs(h) if t["selected"]), None) or {}
         if hwnd:
@@ -1418,24 +1995,96 @@ class Mailweb:
                 raise Trouble("the browser did not open another tab")
             still = pilot.staying(side)
             if showing(hwnd).get("id") in had:
-                raise Trouble("another tab came to the front, so the calendar was not opened")
+                raise Trouble("another tab came to the front, so I stopped")
             self.terppilot.check()
             if not undo.until(lambda: self.visited(side, url, still), 2):
-                raise Trouble("the browser did not take the address of the calendar")
+                raise Trouble("the browser did not take the address")
         else:
             side, was = desk.go(url), None
-        mine, kind = showing(side.at["window_id"]).get("id"), site(url)[0]
+        return side, showing(side.at["window_id"]).get("id"), was, back
+
+    def read_day(self, window, url, hwnd, e):
+        kind, home = site(url)
+        user = re.search(r"/u/(\d+)/", url)
+        day = f"{e['start'].year}/{e['start'].month}/{e['start'].day}"
+        at = f"{home}/calendar/u/{user[1] if user else 0}/r/day/{day}" if kind == "google" else f"{home}/calendar/0/view/day/{day}"
+        side, mine, was, back = self.new_tab(window, at, hwnd)
+        if not self.wait(side, lambda w: w.url == at and any(r["role"] == "Button" and r["label"] in ("Today", "Create", "New event") for r in w.body), 10):
+            raise Trouble("I could not read that day, so I did not save anything.")
+        return at, self.saved_rows(side, e), (side, mine, was, back)
+
+    @staticmethod
+    def open_form(w):
+        fields = {}
+        for r in w.body:
+            if r["role"] in ("Edit", "ComboBox", "Spinner"):
+                name = flat(r["label"])
+                if name in fields:
+                    raise Trouble("I can't distinguish the calendar fields. I left them alone.")
+                fields[name] = str(w.value_of(r) or "").strip()
+        title = fields.get("title") or fields.get("add a title")
+        place = fields.get("location") or fields.get("add a location") or ""
+        def read(when):
+            day, clock = fields.get(when + " date", ""), fields.get(when + " time", "").replace(" ", "")
+            for mask in ("%b %d, %Y", "%B %d, %Y", "%m/%d/%Y", "%Y-%m-%d"):
+                try:
+                    return dt.datetime.strptime(day + " " + clock, mask + (" %I:%M%p" if clock.lower().endswith("m") else " %H:%M"))
+                except ValueError:
+                    continue
+        start, end = read("start"), read("end")
+        buttons = [r for r in w.body if own(r) and SAVE.match(r["label"] or "")]
+        if (not title or not start or not end or end <= start or len(buttons) != 1 or fields.get("guests") or fields.get("invite attendees")
+                or any(ADDRESS.search(r["label"] or "") for r in w.body)):
+            raise Trouble("I need one calendar entry with both times and no guest updates. I left it alone.")
+        return dict(title=title, where=place, start=start, end=end, whole=False), fields, buttons[0]
+
+    def save_open(self, step, window):
+        if not hasattr(window, "tap") or not self.is_calendar(window.steady().url):
+            raise Trouble("Open the calendar entry first.")
+        url = window.url
+        kind, home = site(url)
+        user = re.search(r"/u/(\d+)/", url)
+        e, fields, _ = self.open_form(window)
+        ticket = sentproof.Ticket(self.host, step, kind + "-calendar", (home, user[1] if user else "0", e["start"], e["end"]), e["title"], e["where"])
+        with ticket.approval():
+            self.ask(f'Save "{e["title"]}" in your {kind.capitalize()} calendar' + ticket.warning,
+                     said_time(e["start"], e["end"], False, dt.datetime.now()) + (f', at {e["where"]}' if e["where"] else ""))
+        _, before, tab = self.read_day(window, url, window.at["window_id"], e)
+        self.close_tab(*tab)
+        now, values, button = self.open_form(window.steady())
+        if window.url != url or (now, values) != (e, fields):
+            raise Trouble("The entry changed. I did not save it.")
+        with ticket.pressing():
+            window.click(button)
+            if found := self.wait(window, lambda w: site(w.url)[1] == home and self.reads_back(w, e, before)):
+                ticket.observed(found[0])
+        return self.says(f'"{e["title"]}" is in your calendar.')
+
+    def save(self, window, url, hwnd, e, ticket):
+        """Read the day before opening the form so an old entry cannot count for this save."""
+        kind, home = site(url)
+        at, before, (side, mine, was, back) = self.read_day(window, url, hwnd, e)
+        still = pilot.staying(side)
+        if not undo.until(lambda: self.visited(side, url, still), 2):
+            raise Trouble("the browser did not take the address of the calendar")
         button = self.wait(side, lambda w: site(w.url)[0] == kind and [r for r in w.body if r["role"] == "Button" and (r["hint"] == "xSaveBu" or SAVE.match(r["label"] or ""))], 15)
         if not button:
             raise Trouble("the page for a new entry did not come up" if site(side.url)[0] == kind else "the calendar wants a sign-in first, and that is his to do")
         boxes = lambda w: [w.value_of(r) for r in w.body if r["role"] in ("Edit", "ComboBox", "Spinner")]
         if not self.wait(side, lambda w: not differs(boxes(w), e), 3):
             raise Trouble(f"the calendar page does not show {differs(boxes(side), e) or 'it'} as it should be, so I did not save it. It is still open: he can check it and save it there")
-        self.saved[mark] = time.time()      # from here on it may be in there
-        side.click(button[0])
-        if not self.wait(side, lambda w: site(w.url)[0] == kind and len(w.body) > 5 and flat(e["title"]) not in map(flat, boxes(w))):
-            raise Trouble("I pressed Save, and the page for the entry is still open. Look there whether it was saved")
-        self.reads_back(side, url, e)
+        with ticket.pressing():
+            side.click(button[0])
+            if self.wait(side, lambda w: site(w.url)[0] == kind and len(w.body) > 5 and flat(e["title"]) not in map(flat, boxes(w))):
+                found = self.wait(side, lambda w: site(w.url)[1] == home and self.reads_back(w, e, before), 1.5)
+                if not found and undo.until(lambda: self.visited(side, at, pilot.staying(side)), 2):
+                    found = self.wait(side, lambda w: w.url == at and self.reads_back(w, e, before), 10)
+                if found:
+                    ticket.observed(found[0])
+        self.close_tab(side, mine, was, back)
+
+    def close_tab(self, side, mine, was, back):
+        showing = lambda h: next((t for t in page.tabs(h) if t["selected"]), None) or {}
         if showing(side.at["window_id"]).get("id") == mine and len(page.tabs(side.at["window_id"])) > 1:      # if he went somewhere else meanwhile, he stays there
             side.close_tab()
             undo.until(lambda: mine not in {t["id"] for t in page.tabs(side.at["window_id"])}, 2)

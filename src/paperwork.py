@@ -16,6 +16,7 @@ import reflex
 import tidy
 import words
 from pc import Trouble
+from wordsense import Meaning, match
 
 NUMBERS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split()
 NUMBER = rf"(?:[0-9]{{1,4}}|{'|'.join(NUMBERS)})"
@@ -26,14 +27,27 @@ SHEET = rf'{THE}(?:(?:a|an) )?(?:new )?(?:excel )?(?:sheet|spreadsheet|workbook|
 IMPORT = re.compile(rf'(?:put|get|add|log|copy|import|enter|transfer|take|turn|convert|organize|compile|list|collect|combine|summarize|move|export|dump|save) (?:the (?:data|details) (?:of|from) )?{BILLS}(?: and (?:put|enter) them)? (?:in|into|in to|to|onto|as|on) {SHEET}')
 MAKE = re.compile(rf'(?:make|build|create|prepare|generate|give me|set up|put together|start|produce)(?: me)? {SHEET} (?:from|for|of|with|listing|using|out of|containing) {BILLS}')
 MONTHS = 'january february march april may june july august september october november december'.split()
-UNPAID = re.compile(r"\b(?:unpaid|outstanding|unsettled|(?:not|never|haven't|hasn't|isn't|aren't|weren't|didn't)(?: yet| been| already| still| got)* (?:paid|pay|settled)|needs? (?:payment|paying|to pay|to be paid)|(?:left|yet|have) to pay|still open|owe)\b")
-DOCUMENTS = {'invoice', 'invoices', 'bill', 'bills', 'receipt', 'receipts'}
-SHEETS = {'sheet', 'spreadsheet', 'workbook', 'excel'}
-MAKE_WORDS = set('put get add log copy import enter transfer take turn convert organize compile list collect combine summarize export dump save make build create prepare generate give set start produce pull gather extract populate'.split())
-SELECTION = set("all of the my our these those ones this that them selected highlighted marked files selection folder currently current here pdf pdfs attached documents pictures scans photos images in from on out among for me i you please can could would just go through take look at and".split())
-SHEET_WORDS = MAKE_WORDS | DOCUMENTS | SHEETS | SELECTION | set("a an new into with to up together one single as onto details data information info using want need containing each row per everything ve i've its it into listing list date dates vendor vendors amount amounts supplier suppliers total totals numbers number columns column tax net currency due receipt's invoice's".split())
-QUESTION_WORDS = SELECTION | DOCUMENTS | set("show list find tell give identify check which what are is have has we do did been yet still that remain remains need needs to be got were any there left pay paid owe owing money outstanding unpaid not settled unsettled open paying already balance payments payment with pick only off or never if see whether let know report get pull up waiting being need haven't hasn't isn't aren't weren't didn't".split())
-SPENDING_WORDS = SELECTION | DOCUMENTS | set("software what's whats how much what was did we have my our is me tell give show on total amount spent spend spending pay paid cost costs charges expenses expense expenditure outlay purchases during month calculate add up sum tally break down altogether exactly back about overall come to went toward towards figure out number across altogether money find check".split())
+DOCUMENT = r'invoices?|bills?|receipts?'
+SELECTION = ("all of the my our these those ones this that them selected highlighted marked files selection folder currently current here "
+             "pdf pdfs attached documents pictures scans photos images in from on out among for me i you please can could would just go through "
+             "look at and file explorer right now are got have i've picked")
+ROWS = Meaning('rows', 'make a sheet of the receipts', 'put the invoices in a spreadsheet',
+               make=r'put|get|add|log|copy|import|enter|transfer|take|turn|convert|organize|compile|list|collect|combine|summarize|export|dump|save|make|build|create|prepare|generate|give|set|start|produce|pull|gather|extract|populate',
+               bills=DOCUMENT, sheet=r'sheet|spreadsheet|workbook|excel|table',
+               ignore=SELECTION + " a an new fresh into with to up together single as onto details data information info using want need containing each row per everything its it listing date dates vendor vendors amount amounts supplier suppliers total totals numbers number columns column tax net currency due receipt's invoice's")
+UNPAID = Meaning('unpaid', 'which invoices are unpaid', 'which of these is not paid yet',
+                 bills=DOCUMENT + r'|these|those|ones',
+                 due=r"unpaid|outstanding|unsettled|pending payment|(?:not|never|haven't|hasn't|isn't|aren't|weren't|didn't)(?: yet| been| already| still| got)* (?:paid|pay|settled)|needs? (?:payment|paying|to pay|to be paid)|(?:left|yet|have) to pay|still open|owe",
+                 ignore=SELECTION + " show list find tell give identify check which what is has we do did been yet still remain remains need needs to be were any there left owing money balance payments payment with pick only off if see whether let know report get pull up waiting being point")
+SPEND = Meaning('spend', 'total my software spending',
+                amount=r"how much|spent|spend|spending|pay|paid|costs?|expenses?|charges|total|sum|add up|outlay|purchases|bills?|expenditure|went",
+                omit=r'invoices?|receipts?',
+                ignore=SELECTION + " what's whats what was were did we is tell give show amount during month calculate add up tally break down altogether exactly back about overall come to toward towards figure number across money find check",
+                reject=r"^(?:pay|buy)\b|\b(?:and|please|you) pay\b")
+SINGLE = re.compile(r'\b(?:invoice|bill|receipt)\b(?! (?:selection|files|pdfs|details|data|pictures|photos|scans|attachments)\b)')
+COUNTED = re.compile(rf'\b({NUMBER}) (?=(?:selected |marked |highlighted )?{DOCUMENT}\b)')
+PERIOD = re.compile(r"\b(" + '|'.join(MONTHS) + r")(?:'s)?\b")
+YEAR = re.compile(r'\b(?:19|20)\d\d\b')
 REMOTE = ' using the brain for scans'
 LOCAL = ' on this pc only'
 FORM = rf'{THE}(?:pdf )?form'
@@ -52,22 +66,24 @@ def request(text):
     text = reflex.plain(reflex.smooth(text)).replace('p d f', 'pdf')
     text = text.removesuffix(REMOTE).removesuffix(LOCAL)
     if m := IMPORT.fullmatch(text) or MAKE.fullmatch(text):
-        singular = re.search(r'\b(?:invoice|bill|receipt)\b(?! (?:pdfs|details|data)\b)', text)
-        count = number(m['count']) if m['count'] else 1 if singular else None
+        count = number(m['count']) if m['count'] else 1 if SINGLE.search(text) else None
         kind = '.csv' if ' csv' in text else '.xlsx' if re.search(r' (?:workbook|excel)\b', text) else None
         return 'rows', (count, kind)
-    tokens = set(text.split())
-    if tokens & SHEETS and tokens & DOCUMENTS and tokens <= SHEET_WORDS and tokens & MAKE_WORDS:
-        return 'rows', (None, '.xlsx' if 'excel' in tokens else None)
-    if 'software' in tokens and re.search(r"\b(?:how much|spent|spend|spending|pay|paid|cost|costs|expenses?|charges|total|sum|add up|outlay|purchases|bill|bills|expenditure)\b", text):
-        months = [i for i, name in enumerate(MONTHS, 1) if name in tokens or name + "'s" in tokens]
-        years = re.findall(r'\b(?:19|20)\d\d\b', text)
-        scope = tokens - set(years) - set(MONTHS) - {name + "'s" for name in MONTHS}
-        if len(months) == 1 and len(years) <= 1 and scope <= SPENDING_WORDS and not text.startswith('pay '):
-            return 'spend', (months[0], int(years[0]) if years else None)
-    if tokens & (DOCUMENTS | {'these', 'those', 'ones'}) and tokens <= QUESTION_WORDS and UNPAID.search(text):
-        if not re.search(r"^(?:pay|settle)\b|\b(?:and|please|you) pay\b|\b(?:not|aren't|isn't) (?:unpaid|outstanding|unsettled)\b", text):
-            return 'unpaid', None
+    # Keep the numeric slots literal. An unbound count, a second period or
+    # e.g. "only subscriptions" must not widen a selection or a total.
+    if 'software' in text:
+        months, years = PERIOD.findall(text), YEAR.findall(text)
+        if len(months) == 1 and len(years) <= 1 and match(PERIOD.sub('', YEAR.sub('', text)), (SPEND,)):
+            return 'spend', (MONTHS.index(months[0]) + 1, int(years[0]) if years else None)
+    counted = COUNTED.search(text)
+    scope = text[:counted.start()] + text[counted.end():] if counted else text
+    if match(scope, (ROWS,)):
+        if counted and len(re.findall(rf'\b{DOCUMENT}\b', scope)) != 1:
+            return
+        count = number(counted[1]) if counted else 1 if SINGLE.search(scope) else None
+        return 'rows', (count, '.xlsx' if re.search(r'\b(?:workbook|excel)\b', text) else None)
+    if match(text, (UNPAID,)):
+        return 'unpaid', None
     if FILL.fullmatch(text):
         return 'form', None
     if m := RENAME.fullmatch(text):
@@ -129,7 +145,7 @@ def value(key, text):
         return None
     if key in ('date', 'due date'):
         # 03/04 does not give us the right to pick March or April.
-        for pattern in ('%Y-%m-%d', '%Y/%m/%d', '%B %d, %Y', '%b %d, %Y', '%d %B %Y', '%d %b %Y'):
+        for pattern in ('%Y-%m-%d', '%Y/%m/%d', '%B %d, %Y', '%b %d, %Y', '%d %B %Y', '%d %b %Y', '%d-%b-%Y'):
             try:
                 return datetime.strptime(text, pattern).date().isoformat()
             except ValueError:

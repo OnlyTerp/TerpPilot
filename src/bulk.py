@@ -21,6 +21,8 @@ import native
 import page
 import rowbook
 import sent
+import sentproof
+import settled
 import small
 import tongue
 import undo
@@ -105,6 +107,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         self.fresh()
 
     def fresh(self):
+        self.deliveries = {}
         self.upto_step = 0                     # as many presses are from the steps before this one
         self.done, self.left, self.total, self.unfit, self.notes, self.pressed = [], [], 0, 0, [], []       # left: (name, why)
         self.sent = []                      # the rows of a form that were sent off, each with what went into which field
@@ -144,6 +147,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
 
     def serve(self, step, window):
         self.upto_step = len(self.pressed)
+        self.batch = getattr(step, 'fingerprint', None)
         if window is None or getattr(window, "blind", False):
             raise Trouble("there is no window here with controls that can be read")
         L = self.terppilot = self.host.terppilot
@@ -167,9 +171,12 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         rows = step.get("rows") is not None
         try:
             (self.fill if rows else self.press)(step)
+        except settled.Unsettled as e:
+            self.settle()
+            raise settled.Unsettled('unproven', self.report() + " I won't try again.") from e
         except (pilot.Halt, pilot.No) as e:
             self.settle()
-            if self.done or self.half:
+            if self.done or self.half or self.deliveries:
                 L.report = self.report("Stopped" if isinstance(e, pilot.Halt) else "You said no, so I stopped")
                 if isinstance(e, pilot.No):
                     raise pilot.No(L.report) from e
@@ -182,6 +189,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 self.left.append((self.half, "it was pressed, but not seen through"))
             if isinstance(e, comtypes.COMError) or "NULL COM" in str(e):
                 e = "this window went away or changed while I was reading it"
+            if self.deliveries:
+                raise Trouble(f"{e}. {self.report()}") from e
             trouble = Trouble(f"{e}. {len(self.done)} of {self.total} were done before that" if self.done else str(e))
             trouble.further = len(self.done) > had and not self.half        # some more are done and none hangs between: the same step again goes on with the rest
             raise trouble
@@ -224,6 +233,16 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
 
     def report(self, stopped=""):
         """What was done and what was not, short enough to be said."""
+        if self.deliveries:
+            parts = [stopped + '.'] if stopped else []
+            for kind, verb in [('message', 'sent'), ('calendar', 'saved')]:
+                states = [state for what, state in self.deliveries.values() if what == kind]
+                if states:
+                    parts.append(f"{states.count('seen')} {verb}, {states.count('absent')} not {verb}, {states.count('unknown')} not sure.")
+            unsure = [str(i + 1) for i, (_, state) in self.deliveries.items() if state == 'unknown']
+            if unsure:
+                parts.append('Check item ' + ', '.join(unsure) + ' before trying again.')
+            return ' '.join(parts + self.notes)
         n, of = len(self.done), f"{len(self.done)} of {self.total}"
         if stopped:
             out = f"{stopped} after {of}." + (f" {self.half} was pressed, but not seen through." if self.half else "")
@@ -443,6 +462,12 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
 
     def ask_all(self, what, items, labels, more=()):
         """One yes for these items and these buttons, as they stand on the card. Nothing is added to it later."""
+        if self.web:
+            for label in labels:
+                if kind := sentproof.outward(self.window.url, label):
+                    for i in range(len(self.done) + len(self.left), self.total):
+                        self.deliveries.setdefault(i, (kind, 'absent'))
+                    break
         self.ask(what, list(more) + [f"{n}. {self.line(x)}" for n, x in enumerate(items, 1)])
         self.yes = {id(x) for x in items}, {flat(t) for t in labels}
 
@@ -649,6 +674,25 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             wide, high = (row["at"][2] - row["at"][0]) // 2, (row["at"][3] - row["at"][1]) // 2
             L.touch(dict(at=(spot[0] - wide, spot[1] - high, spot[0] + wide, spot[1] + high)))
             L.check()
+            if row['role'] in PRESS and (kind := sentproof.outward(w.url, row['label'])):
+                i = len(self.done) + len(self.left)
+                if self.deliveries.setdefault(i, (kind, 'absent'))[1] != 'absent':
+                    raise settled.Unsettled('unproven', 'I will not press twice for one item.')
+                action = sentproof.interface(dict(do='click'), w, row)
+                owner = self.host.addons.get('teamchat' if action['do'] == 'chat' else 'mailweb')
+                if not owner:
+                    raise Trouble('I cannot check receipts here. I stopped before sending')
+                bound = sentproof.bind_item(action, self.batch, i - self.ends + 1)
+                if before_press:
+                    bound.before_press = lambda: before_press(self.whole(), spot)
+                try:
+                    owner.serve(bound, w)
+                finally:
+                    receipt = sentproof.lookup(self.host, bound.fingerprint)
+                    self.deliveries[i] = kind, receipt.status
+                if receipt.status != 'seen':
+                    raise settled.Unsettled('unproven', 'I could not check this item.')
+                return True
             if before_press:
                 before_press(self.whole(), spot)
             w.tap(*spot)
@@ -701,9 +745,12 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             self.was[row["id"]] = dict(row, own=self.own)
             self.half = self.called(item, 30)
             self.tapped.add((row["id"], item["parts"]))
-            self.tap(row)
+            if self.tap(row):
+                return None
             for label in then:
                 before = self.follow(item, label, before)
+                if before is None:
+                    return None
             return self.outcome(item, before, rest)
         except pilot.Stop as e:            # it went away under the hand
             return str(e)[:100]
@@ -734,7 +781,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             new = [r for i, r in now.items() if i not in before]
             asked = self.confirm(item, new, before, now) if answered < 2 else None
             if asked:
-                self.agree(item, asked, " ".join(r["label"] for r in new if r["role"] == "Text"), rest)
+                if self.agree(item, asked, " ".join(r["label"] for r in new if r["role"] == "Text"), rest):
+                    return None
                 answered, before, start = answered + 1, before | now, time.perf_counter()
                 end, question, shut = start + 2.5, asked["id"], 0
                 continue
@@ -792,7 +840,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         else:
             self.ask_all(f'Press "{pilot.whole(label, 200)}" ' + (f"for each of these {len(rest)}" if len(rest) > 1 else "for this one"), rest, {x["row"]["label"] for x in rest} | {label}, [f"It asks: {pilot.whole(says, 400)}"] if says else [])
             self.dialog = label, told(says)
-        self.tap(row)
+        return self.tap(row)
 
     def follow(self, item, label, before):
         """The next button that belongs to each item: one that came up, or one that is there once."""
@@ -805,7 +853,8 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             if len(new or old) == 1:
                 row = (new or old)[0]
                 self.gate(item, row)
-                self.tap(row)
+                if self.tap(row):
+                    return None
                 return before | now
             if self.confirm(item, [r for i, r in now.items() if i not in before], before, now) or time.perf_counter() - start > .5 and self.changed(item):
                 return before               # it asks in other words, or this one needed no second press
@@ -1134,7 +1183,10 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 self.sent.append(item)
                 self.half = self.called(item, 30)
                 press = self.book.start(item["mark"]) if self.book else None         # on the disk before the press: after a crash this is all that is left of it
-            self.tap(hits[0], before_press if not n else None)
+            if self.tap(hits[0], before_press if not n else None):
+                if press:
+                    self.book.end(press, rowbook.SENT)
+                return
             if not n:
                 why = self.saved(here, item, before)
                 if why:
