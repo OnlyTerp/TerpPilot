@@ -140,7 +140,7 @@ def can(step, part=None):
     if do == "sys" and act in ("power", "record", "mic", "microphone"):
         to = str(step.get("to") or "").casefold()
         if act == "record":
-            return OWN if to in ("", "start") else act          # to stop one nobody asks
+            return OWN if to in ("", "start") else "record" if to == "resume" else "stop"          # to stop one nobody asks
         return LOOK if not to and act != "power" else OWN if act != "power" or to not in ("lock", "cancel") else act
     if do == "mail" and act in ("reply", "write", "forward", "redo") and step.get("send"):
         return OWN
@@ -584,14 +584,17 @@ def steered(host, path, text, root=None):
 
 def arrives(host, path, target):
     """The same for a file or a folder that gets such a name, or comes into such a folder."""
-    if not steers(target):
+    path, target = Path(path), Path(target)
+    root = None
+    if path.parent != target.parent and path.drive == target.drive:
+        root = os.path.commonpath([path.parent, target.parent])          # only what is new for this file on the way to it counts
+    if not steers(target, root):
         return False
-    path = Path(path)
     try:
         text = path.read_bytes()[:25001].decode("utf-8", "replace") if path.is_file() else "\n".join(str(x.relative_to(path)) for x in sorted(path.rglob("*")))
     except OSError as e:
         raise pc.Trouble(f"I cannot read {path.name}, so I cannot show him what it says") from e
-    return steered(host, target, text)
+    return steered(host, target, text, root)
 
 
 def moves(host, folder, paths):

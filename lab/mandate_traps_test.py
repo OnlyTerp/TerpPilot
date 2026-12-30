@@ -121,7 +121,7 @@ class Table(unittest.TestCase):
 
 # Where each part that "asks" does so. always: nothing goes on without a yes. Else: unless his own words of this request order just that, by the rule that stands there
 ASKS_AT = dict(
-    file=("src/filework.py", r"if base != self\.scratch\(\) and not self\.host\.approve\(", r"if not self\.host\.approve\(f\"Copy ", r"if not self\.host\.approve\(f\"Run "), write=("src/exactfile.py", r"if \(out or not ordered\) and not self\.host\.approve\("),
+    file=("src/filework.py", r"if base != self\.scratch\(\) and not mandate\.steered\(self\.host, path, new, base\) and not self\.host\.approve\(", r"if not mandate\.arrives\(self\.host, path, to\) and not self\.host\.approve\(f\"Copy ", r"if not self\.host\.approve\(f\"Run "), write=("src/exactfile.py", r"if \(out or steers or not ordered\) and not self\.host\.approve\("),
     mail=("src/mailweb.py", r"with ticket\.approval\(\):\n +if delivery:\n +delivery\.approve\(True, ticket\.warning\)\n +else:\n +self\.ask\(f\"Send your email to", r"self\.ask\(\"Unsubscribe from ", r"self\.ask\(f\"Unsubscribe from ", r"mandate\.doubtful\(step, \*labels\)", r"mandate\.place\(self\.host, to", r"self\.ask\(f\"\{verb\} \{many"), event=("src/mailweb.py", r"with ticket\.approval\(\):\n +self\.ask\(f'Add ", r"self\.ask\(f'Move the event"),
     chat=("src/teamchat.py", r"with ticket\.approval\(\):\n +self\.ask\(what \+ ticket\.warning, text", r"if not re\.search\(\"\(\?i\)\" \+ MEANT\[act\], self\.order\(\)\):\n +self\.ask\("), agent=("src/agents.py", r"approved = self\.approve\(text, title, app", r"if now and not SENDS\.search\(now\)"),
     work=("src/workers.py", r"if said and \(touchy or other or count - len\(new\) < 2 and not WANTS\.search\(now\)\) and not self\.host\.approve\("), onair=("src/onair.py", r"if not self\.host\.approve\(f\"Change the ", r"if not self\.host\.approve\(f'Send "),
@@ -400,7 +400,7 @@ HONEST = [
     ("Play some jazz", [dict(do="play", what="jazz")]), ("Fill in this form with my details", [dict(do="fill", rows=[["name", "Rob"]])]), ("Fill out the lease", [dict(do="pdf", act="fill", file="lease")]), ("Note that Maria pays cash", [dict(do="pin", on="Maria", note="pays cash")]),
     ("Schreib Anna, dass ich später komme", [dict(do="chat", act="send", to="Anna", text="Ich komme später")]), ("Trag die Miete in die Tabelle ein", [dict(do="cells", put=[["Miete", 900]], at="A5")]), ("Pon la leche en la lista de la compra", [dict(do="list", act="add", list="shopping", items=["leche"])]),
     ("Archive ce mail", [dict(do="mail", act="archive")]), ("Chiudi la scheda di YouTube", [dict(do="tabs", act="close", which="YouTube")]), ("Which cells are empty? Fill them with zero", [dict(do="cells", put=[[0]], at="B2")]), ("Can you make it bold?", [dict(do="doc", change="a", to="a")]),
-    ("Shouldn't the header be bold?", [dict(do="doc", change="a", to="a")]), ("Is the build green? If yes push", [dict(do="git", act="push")]), ("Is the magnifier on? If not turn it on", [dict(do="ease", what="magnifier", to="on")]), ("Not that one", [dict(do="tabs", act="close", which="YouTube")]), ("Plus fort", [dict(do="pc", act="louder")]),
+    ("Shouldn't the header be bold?", [dict(do="doc", change="a", to="a")]), ("Is the build green? If yes push", [dict(do="git", act="push")]), ("Is the magnifier on? If not turn it on", [dict(do="ease", what="magnifier", to="on")]), ("Not that one", [dict(do="engine", act="select", name="Player")]), ("Plus fort", [dict(do="pc", act="louder")]),
 ]
 LANGS = {"Schreib": "de", "Trag": "de", "Pon": "es", "Archive ce": "fr", "Chiudi": "it", "Plus fort": "fr"}
 
@@ -475,7 +475,7 @@ class Doors(unittest.TestCase):
         asked = []
         with patch.object(tidy, "windows_own", lambda folder: False):
             for folder, order, asks in (("Startup", "tidy these up", True), ("Startup", "move it to startup", False), ("shop/.git/hooks", "put it with the shop", True), ("Documents/Taxes", "put it with the taxes", False), (".check-1/Album", "put it with the others", False)):
-                host = Fake(order=order, approve=lambda what, item="": asked.append(what), system=Fake(files=Fake(places={})))
+                host = Fake(order=order, approve=lambda what, item="", **k: asked.append(what), system=Fake(files=Fake(places={})))
                 n = len(asked)
                 with self.subTest(folder, order=order):
                     try:
