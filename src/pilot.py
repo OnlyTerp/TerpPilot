@@ -568,6 +568,9 @@ class Window(Fresh):
             raise (Private if r.get("private") else Stop)("cannot read the window: " + r["text"][:200])
         d, self.old = r["data"], False
         self.snapshot, self.tree, all_ = d["snapshot_id"], d.get("tree_markdown", ""), d.get("elements", [])
+        if native.kind(self.at["window_id"]) == "SALFRAME":
+            import libre
+            all_ = libre.named(all_)
         self.rows, *cut = knobs.kept_rows([e if e.get("role") else dict(e, role="Custom") for e in all_], self.most)          # one that does not say what it is must not cost the whole window
         self.rows, self.cut = {i: dict(e, value="") if e.get("is_password") else e for i, e in self.rows.items()}, (*cut, len(all_) >= ALL)
         self.read_out, self.title = d.get("elements_complete") is not False and not self.cut[2], d.get("window_title", "")
@@ -761,7 +764,11 @@ class Window(Fresh):
             blind = ((" An Icon has no words. What it looks like is only a guess from its shape and can be wrong. If it fits what he wants, write " +
                       point(id=12).replace("the arrow that sends", "the gear that opens the settings") + ", always with what it does." if len(icons) > sum(self.same_shape(r) > 1 for r in icons) else "") +
                      (f" {', '.join(same)}: they are not listed, because nothing tells which is which. If he means one of them, ask him to press it." if same else "") + " Other icons are not listed, because you cannot see the picture.")
-        return ("\nWhat was painted was read from its picture. click works on what has words, set writes into an empty painted Edit, type writes where the cursor is." +
+        front = ""
+        if deaf.way(self.at["window_id"], "mouse") == "front":
+            front = (" Menus in this program close when the mouse leaves them, so choose from them in one step with the whole path: " + (brief if self.short else json.dumps)(dict(do="menu", path=["View", "Zoom", "In"])) +
+                     ". After writing into a box press enter. A key goes to the large view in the middle; for another part, point at an empty place in that part first.")
+        return ("\nWhat was painted was read from its picture." + front + " click works on what has words, set writes into an empty painted Edit, type writes where the cursor is." +
                 (f" An Icon has no words: write {point(id=12)}, always with what it does. " +
                  (f"{'The picture comes with this' if self.shown == 'now' else 'You have the picture'}, with the number of each thing without words beside it, or at the end of a line in the same colour. Where a frame has no number, and for anything else in it, give the place of its middle in pixels: {point(at=[412, 300])}." if self.shown else "look sends you the picture.")
                  if self.sees else blind))
@@ -1202,6 +1209,30 @@ def same_checkbox_form(window, index, expected, filled):
               or not re.fullmatch(r"[-\d.,' ]+", has) or not proof.same_value(want, has)):
             return False
     return True
+
+
+PASSING = re.compile(r"(?i)\b(?:just now|now|\d+ ?(?:s|m|h|d|secs?|seconds?|mins?|minutes?|hours?|hrs?|days?)(?: ago)?|(?:a|an) (?:few seconds|minute|hour|day) ago)\b")
+
+
+def own_line(window, index):
+    """A box on a page and the words that stand with it, up to the next box: in a mailbox the sender and the subject. A list that moves on, a counter or a new message above changes nothing here,
+    and where a page puts another message into the same line this is another one. Nothing for a box that has no words of its own and no name that only it has."""
+    row = window.rows.get(index) or {}
+    if not row.get("web") or row.get("role") != "CheckBox":
+        return None
+    body = getattr(window, "body", ())
+    at = [n for n, p in enumerate(body) if p.get("id") == index and p["role"] == "CheckBox"]
+    if len(at) != 1:
+        return None
+    words = []
+    for p in body[at[0] + 1:at[0] + 40]:
+        if p["role"] == "CheckBox":
+            break
+        words.append((p["role"], PASSING.sub("", str(p.get("label") or "")).strip()))
+    if not any(w for _, w in words) and (not row.get("label") or twins(window, row) != [index]):
+        return None
+    keys = "role", "label", "hint", "value", "url", "automation_id", "enabled", "selected"
+    return re.sub(r"\d+", "", window.title or ""), (getattr(window, "url", "") or "").split("#")[0], tuple(row.get(k) for k in keys), tuple(words[:12])
 
 
 def selected_record(window, previous, index, meant):
@@ -2997,6 +3028,10 @@ class TerpPilot:
         self.check()
         return deaf.deliver(self, window, tool, args)
 
+    def lent_scroll(self, tool, **args):
+        """The wheel, for a program that hears it only in front."""
+        return deaf.front(self, self.window, tool, dict(args, amount=min(10, args.get("amount", 3))))
+
     def type_out(self, window, text):
         """A long text in parts. The driver types what it gets to the end, so a hold ("Stop it?") would come only after that."""
         if at := not terminal.WINDOW.match(native.kind(window.at["window_id"])) and not deaf.way(window.at["window_id"], "keys") and deaf.box(window.at["window_id"]):
@@ -3567,7 +3602,14 @@ class TerpPilot:
                 done(None)
                 return r["back"]
         elif painted:
-            r = watch.press(window, row, step.get("value") if do == "set" else None, self.send)
+            self.into = do == "set"             # it is a box that is written into, so letters are no commands there
+            try:
+                r = watch.press(window, row, step.get("value") if do == "set" else None, self.send)
+            finally:
+                self.into = False
+            if bare_point:                      # keys that come after it belong to the part he pointed at
+                import sight
+                self.hover = {window.at["window_id"]: tuple(map(round, sight.middle(watch.outer(row["box"]))))}
         elif colour_point is not None or page and (not window.blind or has() and do != "scroll"):
             window.firm = bool(gate and gate.full)
             def sure():
@@ -3598,7 +3640,7 @@ class TerpPilot:
             else:                               # it does not tell where it is, so nobody can say whether this did anything
                 spot = next((i for i, e in window.rows.items() if "scroll" in (e.get("actions") or [])), None)
                 self.check()
-                r = self.hands.call("scroll", **window.at, direction="up" if step.get("way") in ("up", "top") else "down",
+                r = (self.lent_scroll if deaf.way(window.at["window_id"], "mouse") == "front" else self.hands.call)("scroll", **window.at, direction="up" if step.get("way") in ("up", "top") else "down",
                                     amount=50 if step.get("way") in ("top", "bottom") else 3, by="page",
                                     **({} if spot is None else dict(element_token=f"{window.snapshot}:{spot}")))
         elif flow:
@@ -3631,7 +3673,16 @@ class TerpPilot:
             r = self.knob(knobs.put, window, row, text)
             if r["ok"] and not r["back"]:
                 r = self.put(step, window, text)
+        elif do == "menu" and (window.blind or window.canvas) and deaf.way(window.at["window_id"], "mouse") == "front":
+            import popup
+            r = self.knob(popup.choose, self, window, step["path"], step.get("id"))
+            if r["back"]:
+                self.led, self.offers = True, r["back"]
+                self.told.append("In that menu: " + ", ".join(p[-1] for p in r["back"]))
         elif do == "menu" and (r := self.knob(knobs.menu, window, step["path"], window.rows.get(step.get("id")), self.check)) and (not r["ok"] or r["back"] is not None):
+            if getattr(window, "unseen", False):
+                window.unseen = False
+                self.told.append(f"{' > '.join(map(str, step['path']))} was given to it, but nothing that can be seen changed. It may not be possible right now, or show no difference. Look before you say that it is done")
             if r["back"] and step.get("id") is None:
                 window.keep_paths(r["back"])
             if r["back"]:                       # it only led to another menu
@@ -3673,6 +3724,11 @@ class TerpPilot:
                 r = self.keys_in_front(step["keys"], window)
             if re.fullmatch(r"(?i)\s*(?:enter|return)\s*", step["keys"]) and runs(window):
                 window.ran = window.term.before if getattr(window, "term", None) else terminal.standing(window) or window.ran
+        if r.get("menu"):                       # it opened a menu that closes when his mouse goes back: the rest of the way is told, and chosen in one go
+            opener = (row or {}).get("label") or step.get("keys") or step.get("target") or "?"
+            self.led, self.offers, self.popped = True, [[opener, name] for name in r["menu"]], (window.at["window_id"], opener)
+            by = dict(do="menu", **({"id": step["id"]} if do == "click" and step.get("id") is not None else {}), path=[opener, r["menu"][0]])
+            self.told.append(f"That opened a menu, and it closes again when the mouse leaves it. In it: {', '.join(r['menu'])}. Choose from it with the whole path, like {json.dumps(by, ensure_ascii=False)}, and what is behind an entry with one name more")
         if isinstance(r.get("back"), str):
             self.told.append(r["back"])
             self.unseen = self.unseen or r["back"].endswith(chords.UNKNOWN)         # "saved" was written before anybody knew that the program does not listen to ctrl+s
@@ -3748,7 +3804,7 @@ class TerpPilot:
             box = do == "click" and row["role"] == "Edit"       # the cursor may have been in it already; whether typing works is seen then
             if menu_offer:
                 check(final=True)
-            saw = watch.after(window, before, row["box"] if painted else None, .4 if box else 1.2)
+            saw = "elsewhere" if r.get("menu") else watch.after(window, before, row["box"] if painted else None, .4 if box else 1.2)
             if menu_offer:
                 check(final=True)
                 dialog = menu_dialog(menu)
@@ -6306,6 +6362,7 @@ class TerpPilot:
                                     original["selected"] = change[index]
                             if isinstance(self.window, Window) and not box_form:
                                 return left_box(meant)
+                            its_line = None if pressed == index else own_line(self.window, index)
                             def recheck_box(resolved):
                                 try:
                                     self.window.read()
@@ -6313,6 +6370,9 @@ class TerpPilot:
                                     raise CountChanged(box_problem(meant, "I couldn't read the form again")) from e
                                 self.check()
                                 at = resolved["id"]
+                                # A mailbox never stands still. The very same box with the same words beside it is the one that was meant.
+                                if its_line and at == index and own_line(self.window, at) == its_line and horizon.current_rows(self.window):
+                                    return self.window.rows[at]
                                 if box_form:
                                     same = twins(self.window, original)
                                     if len(same) != 1 or not same_checkbox_form(self.window, same[0], box_form, self.filled):

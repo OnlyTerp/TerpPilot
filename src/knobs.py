@@ -804,6 +804,10 @@ def menu(window, path, row=None, check=lambda: None):
         return j.menu(top, path)
     if row is None and (done := bar(top, path, window, check)) is not None:
         return done
+    if native.kind(top) == "SALFRAME" and (row is None or row["role"] == "MenuItem" and not row.get("parent_index")):
+        import libre
+        if (done := libre.menu(window, path, check)) is not None:
+            return done
     before, shown = tops(window.at["pid"]), []
     opened = qt_thread = None
 

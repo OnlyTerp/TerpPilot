@@ -80,11 +80,12 @@ def stop_all(hwnd=None):
 
 class Session:
     """One foreground target, with no focus stealing or automatic retry."""
-    def __init__(self, hwnd, check=lambda: None, backend=None):
+    def __init__(self, hwnd, check=lambda: None, backend=None, own=False):
+        """own: menus and dialogs that this window opens as windows of their own still count as the target."""
         self.hwnd, self.check = hwnd, check
-        self.backend = backend or Windows(hwnd)
+        self.backend = backend or Windows(hwnd, own)
         self.lock, self.cancelled, self.closed = threading.RLock(), "", False
-        self.held, self.progress = {}, None
+        self.held, self.progress, self.at = {}, None, None         # at: where the pointer was put last
         self.layout = self.backend.layout()
         self.watch = None
 
@@ -209,6 +210,7 @@ class Session:
         x, y = round(x), round(y)
         self.backend.point(x, y, target)
         self.guard()
+        self.at = x, y
         if self.backend.where() == (x, y):
             return                              # Windows need not report a no-op move
         left, top, width, height = self.layout[0]
@@ -276,6 +278,29 @@ class Session:
         self.backend.point(x, y, True)
         self.send((0, 0, 0, int(delta), 0x1000 if horizontal else 0x800))
         self.pause(.016)
+
+    def plain(self, text):
+        """As the keys of his keyboard, for a program that takes no letters any other way. Nothing here can be read back, so callers look at the picture.
+        A dialog that opens in the middle ends it: the rest would go into that."""
+        progress = self.progress = Progress(len(text), method="plain keys")
+        front = self.backend.front()
+        for char in tidy(text):
+            self.guard()
+            if self.backend.front() != front:
+                raise DeliveryError(f"another part of the program opened; {progress.describe()}")
+            code = {"\n": 13, "\t": 9}.get(char) or self.backend.typed(char)
+            if code is None:
+                self.character(char)
+            else:
+                codes = [vk for vk, bit in ((16, 0x100), (17, 0x200), (18, 0x400)) if code & bit] + [code & 0xFF]
+                try:
+                    for vk in codes:
+                        self.key(vk)
+                finally:
+                    for vk in reversed(codes):
+                        self.key(vk, False)
+            progress.delivered += 1
+        return progress
 
     def character(self, char):
         # Surrogate pairs remain together. Progress counts Unicode code points,
@@ -489,8 +514,8 @@ class Batch:
 
 
 class Windows:
-    def __init__(self, hwnd):
-        self.hwnd, self.interrupted = hwnd, ""
+    def __init__(self, hwnd, own=False):
+        self.hwnd, self.interrupted, self.own = hwnd, "", own
         self.u, self.k = c.WinDLL("user32", use_last_error=True), c.WinDLL("kernel32", use_last_error=True)
         self.proc = c.WINFUNCTYPE(c.c_ssize_t, c.c_int, w.WPARAM, w.LPARAM)
         self.enum = c.WINFUNCTYPE(w.BOOL, w.HANDLE, w.HDC, c.POINTER(w.RECT), w.LPARAM)
@@ -505,7 +530,7 @@ class Windows:
             ("GetMessageW", [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT], w.BOOL),
             ("PostThreadMessageW", [w.DWORD, w.UINT, w.WPARAM, w.LPARAM], w.BOOL),
             ("GetGUIThreadInfo", [w.DWORD, c.POINTER(Gui)], w.BOOL),
-            ("MapVirtualKeyExW", [w.UINT, w.UINT, c.c_void_p], w.UINT),
+            ("MapVirtualKeyExW", [w.UINT, w.UINT, c.c_void_p], w.UINT), ("VkKeyScanExW", [w.WCHAR, c.c_void_p], c.c_short),
             ("SetThreadDpiAwarenessContext", [c.c_void_p], c.c_void_p),
             ("EnumDisplayMonitors", [w.HDC, c.POINTER(w.RECT), self.enum, w.LPARAM], w.BOOL),
             ("SendMessageTimeoutW", [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)], c.c_size_t),
@@ -540,8 +565,29 @@ class Windows:
         finally:
             self.u.SetThreadDpiAwarenessContext(old)
 
-    def foreground(self):
+    def front(self):
         return self.u.GetForegroundWindow()
+
+    def foreground(self):
+        front = self.front()
+        return self.hwnd if self.ours(front) else front
+
+    def ours(self, hwnd):
+        """The window itself, or with `own` a menu or a dialog of it."""
+        if hwnd == self.hwnd:
+            return True
+        if not self.own or not hwnd:
+            return False
+        import native
+        return native.part_of(hwnd, self.hwnd)
+
+    def typed(self, char):
+        """The key for this letter on the keyboard of that window, with 0x100 for shift, or nothing where it has none or one that waits for the next letter."""
+        layout = self.layout()[2]
+        code = self.u.VkKeyScanExW(char, layout) if len(char) == 1 and ord(char) < 0x10000 else -1
+        if code == -1 or code & 0xFF == 0xFF or self.u.MapVirtualKeyExW(code & 0xFF, 2, layout) & 0x80000000:
+            return None
+        return code & 0xFFFF
 
     def where(self):
         p = w.POINT()
@@ -558,12 +604,12 @@ class Windows:
             if not self.u.GetClipCursor(c.byref(rect)) or not rect.left <= x < rect.right or not rect.top <= y < rect.bottom:
                 raise DeliveryError("the pointer is confined outside that point")
             under = self.u.WindowFromPoint(w.POINT(x, y))
-            if target and self.u.GetAncestor(under, 2) != self.hwnd:
+            if target and not self.ours(self.u.GetAncestor(under, 2)):
                 raise DeliveryError("another window covers the input point")
             if target:
                 self.target = x, y
             info = self.gui()
-            if info.capture and self.u.GetAncestor(info.capture, 2) != self.hwnd:
+            if info.capture and not self.ours(self.u.GetAncestor(info.capture, 2)):
                 raise DeliveryError("another window has captured the pointer")
         finally:
             self.u.SetThreadDpiAwarenessContext(old)
@@ -625,8 +671,8 @@ class Windows:
                         if not kind and flags in (2, 8, 32):
                             # Only our marked down, at its actual dispatch point. Never block an up.
                             if ((item.point.x, item.point.y) != self.target or self.interrupted
-                                    or self.u.GetForegroundWindow() != self.hwnd
-                                    or self.u.GetAncestor(self.u.WindowFromPoint(item.point), 2) != self.hwnd):
+                                    or self.foreground() != self.hwnd
+                                    or not self.ours(self.u.GetAncestor(self.u.WindowFromPoint(item.point), 2))):
                                 self.withheld = item.extra
                                 seen.set()
                                 return 1
@@ -875,6 +921,79 @@ class Windows:
                     pass
             return (runtime,), full, min(len(head), len(full)), min(len(head) + len(selected), len(full))
         return read
+
+
+def by_hand(item):
+    """Did this key come from a keyboard, and not from a program?"""
+    return not item.flags & 0x10
+
+
+class Kept:
+    """While another window is in front for a moment, what he types is kept back, and his own window gets it in the same order once it is in front again. The step that runs hears of it and stops."""
+    MARK = 0x54505254
+
+    def __init__(self, hwnd):
+        """hwnd: the window that is in front only for a moment."""
+        self.hwnd, self.held, self.downs, self.through, self.lost = hwnd, [], set(), False, 0
+        self.lock, self.ready, self.thread_id = threading.Lock(), threading.Event(), None
+        self.windows = Windows(hwnd, True)
+        self.u = self.windows.u
+
+    def __enter__(self):
+        self.his = self.u.GetForegroundWindow()
+        self.thread = None
+        if self.his and not self.windows.ours(self.his):        # in that window itself his keys are where they belong
+            self.thread = threading.Thread(target=self.hook, daemon=True)
+            self.thread.start()
+            self.ready.wait(1)
+        return self
+
+    def hook(self):
+        def see(code, message, address):
+            if code >= 0 and not self.through:
+                item = c.cast(address, c.POINTER(KeyboardHook)).contents
+                up = message in (0x101, 0x105)
+                if item.extra != self.MARK and by_hand(item):
+                    with self.lock:
+                        if not self.through and (self.held or not up and self.u.GetForegroundWindow() != self.his):
+                            if up and item.vk not in self.downs:        # it went down before: the window that saw that sees this
+                                return self.u.CallNextHookEx(None, code, message, address)
+                            (self.downs.discard if up else self.downs.add)(item.vk)
+                            self.held.append((1, item.vk, item.scan, 0, (2 if up else 0) | (1 if item.flags & 1 else 0)))
+                            return 1
+            return self.u.CallNextHookEx(None, code, message, address)
+        call = self.windows.proc(see)
+        hook = self.u.SetWindowsHookExW(13, call, self.windows.k.GetModuleHandleW(None), 0)
+        self.thread_id, message = self.windows.k.GetCurrentThreadId(), w.MSG()
+        self.u.PeekMessageW(c.byref(message), None, 0, 0, 0)
+        self.ready.set()
+        while hook and self.u.GetMessageW(c.byref(message), None, 0, 0) > 0:
+            pass
+        if hook:
+            self.u.UnhookWindowsHookEx(hook)
+
+    def __exit__(self, *_):
+        """Call it after his window is back."""
+        if not self.thread:
+            return False
+        end = time.monotonic() + 1
+        while self.held and self.u.GetForegroundWindow() != self.his and time.monotonic() < end:
+            time.sleep(.005)
+        while True:
+            with self.lock:
+                batch, self.held = self.held, []
+                if not batch:
+                    self.through = True
+                    break
+            if self.u.GetForegroundWindow() != self.his:        # he went somewhere else himself, or his window is gone: they are not for that one
+                self.lost += sum(not event[4] & 2 for event in batch)
+                continue
+            data = (Input * len(batch))(*(packet(event, self.MARK) for event in batch))
+            self.u.SendInput(len(batch), data, c.sizeof(Input))
+        if self.thread_id:
+            self.u.PostThreadMessageW(self.thread_id, 0x12, 0, 0)
+        self.thread.join(1)
+        return False
 
 
 def release_watch():

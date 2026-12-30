@@ -1,0 +1,259 @@
+"""The menus and shortcuts of LibreOffice, without its window in front.
+
+Its menus have no names until they are open, they only open while it is in front, and shortcuts do nothing before that either. But it tells other programs all of its menus, which command each
+entry stands for and which key belongs to which command, and carries a command out where it is, also behind other windows. That is the way here. The words are the ones that he sees, in his language.
+What was asked for by name goes through the same questions as ever before it gets here: "Delete sheet" is asked about, whichever way it goes.
+"""
+import re
+import threading
+import time
+
+import page                                 # noqa: F401  it sets up COM the same way for every part
+import pythoncom                            # noqa: E402
+from win32com.client import VARIANT         # noqa: E402
+import win32com.client.dynamic as late      # noqa: E402
+
+import deaf
+import knobs
+import native
+import physical
+from native import u, w
+
+KIND = "SALFRAME"
+UNO = "com.sun.star."
+KEYS = dict(enter=1280, escape=1281, tab=1282, backspace=1283, space=1284, insert=1285, delete=1286, plus=1287, minus=1288, down=1024, up=1025, left=1026, right=1027, home=1028, end=1029, pageup=1030, pagedown=1031,
+            **{f"f{i}": 767 + i for i in range(1, 25)}, **{chr(48 + i): 256 + i for i in range(10)}, **{chr(97 + i): 512 + i for i in range(26)}, **{"*": 1289, "/": 1290, ".": 1291, ",": 1292, "=": 1295})
+EDITING = {"a", "c", "x", "v", "z", "y"}        # in a box these are about what stands in the box
+SAME = "the menu there has no such command that can be given to it"
+
+
+def ours(hwnd):
+    return native.kind(hwnd) == KIND
+
+
+class Office:
+    """One LibreOffice window: its commands."""
+
+    def __init__(self, hwnd):
+        from office import LIBRE
+        self.hwnd = hwnd
+        self.made = late.Dispatch(pythoncom.CoCreateInstance(LIBRE, None, pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.IID_IDispatch))
+        frames = self.new("frame.Desktop").Frames
+        self.frame = next((f for f in (frames.getByIndex(i) for i in range(frames.getCount())) if self.handle(f) == hwnd), None)
+        if self.frame is None:
+            raise LookupError("no such window")
+        self.module = self.new("frame.ModuleManager").identify(self.frame)
+        self.words = self.new("frame.UICommandDescription").getByName(self.module)
+
+    def new(self, name):
+        return self.made.createInstance(UNO + name)
+
+    @staticmethod
+    def handle(frame):
+        try:
+            return int(frame.getContainerWindow().getWindowHandle([], 1))
+        except (pythoncom.com_error, AttributeError):
+            return 0
+
+    def label(self, command, given=""):
+        """What stands in the menu for it, without the mark of the underlined letter."""
+        name = given
+        if not name and command:
+            try:
+                got = {p.Name: p.Value for p in self.words.getByName(command)}
+                name = got.get("Label") or got.get("Name") or ""
+            except pythoncom.com_error:
+                name = ""
+        return re.sub(r"(?:\.{3}|\u2026)$", "", re.sub(r"~(.)", r"\1", str(name or ""))).strip()
+
+    def bar(self):
+        return self.frame.LayoutManager.getElement("private:resource/menubar/menubar").getSettings(True)
+
+    def inside(self, menu):
+        """[(name, command, what is behind it)] of one menu."""
+        out = []
+        for i in range(menu.getCount()):
+            it = {p.Name: p.Value for p in menu.getByIndex(i)}
+            if it.get("Type") == 1 or not it.get("CommandURL"):
+                continue
+            if name := self.label(it["CommandURL"], it.get("Label")):
+                out.append((name, it["CommandURL"], it.get("ItemDescriptorContainer")))
+        return out
+
+    # ---- the list of toolbars is made by the program while the menu opens, so it is not in there
+    def bars(self):
+        kept, out = self.new("ui.WindowStateConfiguration").getByName(self.module), []
+        for url in kept.getElementNames():
+            if "/toolbar/" in url and (name := next((p.Value for p in kept.getByName(url) if p.Name == "UIName"), "")):
+                out.append((name, "bar:" + url, None))
+        return out
+
+    def find(self, path):
+        """The command at the end of these words, or the entries of the menu they lead to."""
+        menu, there = self.bar(), None
+        for n, want in enumerate(path):
+            there = self.inside(menu) if menu is not None else there
+            i = knobs.one(want, [x[0] for x in there], f"in the menu {' > '.join(path[:n])}".rstrip() if n else "in the menu bar")
+            name, command, menu = there[i]
+            if menu is not None and menu.getCount() == 0:
+                menu = None
+            if menu is None:
+                there = self.bars() if command == ".uno:AvailableToolbars" else None
+                if n < len(path) - 1 and not there:
+                    raise ValueError(f"{name!r} has no menu behind it that can be read")
+                if not there:
+                    return command, None
+        there = self.inside(menu) if menu is not None else there
+        return None, [path + [x[0]] for x in there]
+
+    def shortcut(self, held, last):
+        """The command behind this key, in this document, this program and the whole of LibreOffice, in that order."""
+        code = KEYS.get(last)
+        if not code or "win" in held:
+            return None
+        key = self.struct("awt.KeyEvent")
+        key.KeyCode, key.Modifiers = code, ("shift" in held) + 2 * ("ctrl" in held) + 4 * ("alt" in held)
+        for where in (lambda: self.frame.getController().getModel().getUIConfigurationManager().getShortCutManager(),
+                      lambda: self.new("ui.ModuleUIConfigurationManagerSupplier").getUIConfigurationManager(self.module).getShortCutManager(), lambda: self.new("ui.GlobalAcceleratorConfiguration")):
+            try:
+                if command := where().getCommandByKeyEvent(key):
+                    return command
+            except (pythoncom.com_error, AttributeError):        # none of its own, or none for this key
+                continue
+        return None
+
+    def struct(self, name):
+        it = self.made._oleobj_
+        return late.Dispatch(it.Invoke(it.GetIDsOfNames("Bridge_GetStruct"), 0, pythoncom.DISPATCH_METHOD, True, UNO + name))
+
+    def real(self, command):
+        """The command that this one stands for: some entries only point at another."""
+        for _ in range(3):
+            try:
+                to = next((p.Value for p in self.words.getByName(command) if p.Name == "TargetURL"), "")
+            except pythoncom.com_error:
+                break
+            if not to or to == command:
+                break
+            command = to
+        return command
+
+    def takes(self, command):
+        """Is there anybody in this window for that command right now?"""
+        url = self.struct("util.URL")
+        url.Complete = command
+        whole = VARIANT(pythoncom.VT_BYREF | pythoncom.VT_DISPATCH, url._oleobj_)
+        self.new("util.URLTransformer").parseStrict(whole)
+        return self.frame.queryDispatch(late.Dispatch(whole.value), "", 0) is not None
+
+    def give(self, command):
+        if command.startswith("bar:"):
+            layout, bar = self.frame.LayoutManager, command[4:]
+            if layout.isElementVisible(bar):
+                return layout.hideElement(bar)
+            layout.createElement(bar)
+            return layout.showElement(bar)
+        command = self.real(command)
+        if not self.takes(command):
+            raise ValueError("LibreOffice cannot do that right now. It is greyed out in its menu, or needs something else to be selected first")
+        self.new("frame.DispatchHelper").executeDispatch(self.frame, command, "", 0, [])
+
+
+def closed(hwnd):
+    if not u.IsWindowEnabled(hwnd):
+        raise ValueError("a dialog of this program is open and has to be answered first")
+
+
+def give(hwnd, command, bring, check=lambda: None, wait=6):
+    """A dialog that comes up takes the keyboard from the window he is typing in. That one gets it back, with what he typed meanwhile. bring: puts a window in front."""
+    with physical.Kept(hwnd), native.keep_focus(hwnd, bring) as focus:
+        saw = hand_over(hwnd, command, check, wait)
+        end = time.perf_counter() + .9
+        while saw == "opened" and focus.before != hwnd and u.GetForegroundWindow() == focus.before and time.perf_counter() < end:
+            time.sleep(.02)                     # a dialog puts itself in front when it is drawn, which can be a moment after it is there
+    return saw
+
+
+def hand_over(hwnd, command, check, wait):
+    """Hand it over and look what comes of it. A command that opens a dialog only comes back when that is closed again, so another thread waits for it. False: nothing could be seen."""
+    closed(hwnd)
+    before, watch, bad, done = set(knobs.tops(deaf.owner(hwnd))), deaf.Watch(hwnd), [], threading.Event()
+
+    def go():
+        try:
+            pythoncom.CoInitialize()
+            Office(hwnd).give(command)
+        except (pythoncom.com_error, LookupError, AttributeError, ValueError) as e:
+            if u.IsWindow(hwnd):                # it closed itself, as it was asked to
+                bad.append(e)
+        finally:
+            done.set()
+    check()
+    threading.Thread(target=go, daemon=True).start()
+    end = time.perf_counter() + wait
+    while time.perf_counter() < end:
+        check()
+        if done.wait(.03):
+            break
+        if set(knobs.tops(deaf.owner(hwnd))) - before or not u.IsWindow(hwnd):
+            return "opened"
+    if bad:
+        raise bad[0] if isinstance(bad[0], ValueError) else ValueError(f"LibreOffice did not take that ({type(bad[0]).__name__})")
+    return "opened" if set(knobs.tops(deaf.owner(hwnd))) - before else watch.saw(.6) is True
+
+
+def menu(window, path, check=lambda: None):
+    """As knobs.menu: [] when it is done, the names when the path only led to a menu, and nothing when this window is no part of LibreOffice that can be asked."""
+    hwnd = window.at["window_id"]
+    if not path:
+        return None
+    try:
+        office = Office(hwnd)
+        command, names = office.find([str(x) for x in path])
+    except (pythoncom.com_error, LookupError, AttributeError):       # an older one, or it runs with other rights
+        return None
+    if names is not None:
+        window.ticks = set()
+        return names
+    window.unseen = not give(hwnd, command, bringer(window), check)
+    return []
+
+
+def bringer(window):
+    return lambda **at: window.hands.call("bring_to_front", **at)
+
+
+def press(window, held, last, check=lambda: None):
+    """A shortcut, as the command it stands for. True or False: was anything to be seen; nothing when LibreOffice knows none for it, or it belongs to the box he writes in."""
+    hwnd = window.at["window_id"]
+    if not (held & {"ctrl", "alt"} or re.fullmatch(r"f\d+", last)):
+        return None
+    if last in EDITING and held == {"ctrl"} and boxed(hwnd):
+        return None
+    try:
+        command = Office(hwnd).shortcut(held, last)
+    except (pythoncom.com_error, LookupError, AttributeError):
+        return None
+    return give(hwnd, command, bringer(window), check) if command else None
+
+
+def boxed(hwnd):
+    """Is the cursor in a box of its toolbars or its sidebar, and not in the document?"""
+    try:
+        at, pid = knobs.uia()[0].GetFocusedElement(), w.DWORD()
+        u.GetWindowThreadProcessId(w.HWND(hwnd), native.c.byref(pid))
+        return at.CurrentProcessId == pid.value and at.CurrentControlType in (50003, 50004)
+    except (knobs.COMError, ValueError, AttributeError):
+        return False
+
+
+def named(rows):
+    """Its closed menus are listed entry by entry without any name, some 500 of them, and took the place of its buttons. What says nothing about itself is left out."""
+    menus, out = {e["element_index"] for e in rows if e.get("role") == "MenuItem"}, []
+    for e in rows:
+        if e.get("parent_index") in menus:
+            menus.add(e["element_index"])
+            if not e.get("label"):
+                continue
+        out.append(e)
+    return out

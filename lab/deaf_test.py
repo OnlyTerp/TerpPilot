@@ -91,18 +91,24 @@ def plain():
         except PermissionError: check("stop ends the waiting", clock[0] < .1)
     finally: deaf.u, deaf.time = was
     # to the front, with a pretend window and driver
-    names = "u name native gaming Watch quiet watched path physical"; was, sent, said, sees, asks = {n: getattr(deaf, n) for n in names.split()}, [], [], [False], []
+    names = "u name native gaming Watch quiet watched path physical itself"; was, sent, said, sees, asks = {n: getattr(deaf, n) for n in names.split()}, [], [], [False], []
     class Foreground:
-        def __init__(self, hwnd, check): self.check = check
+        backend = types.SimpleNamespace(interrupted="", text_state=lambda: types.SimpleNamespace(text="", caret=()))
+        def __init__(self, hwnd, check, own=False): self.check, self.at = check, (0, 0)
+        def where(self): return self.at
         def __enter__(self): self.check(); return self
         def __exit__(self, *args): pass
         def chord(self, codes): self.check(); sent.append("press_key")
-        def click(self, x, y): self.check(); sent.append(("click", x, y))
-        def move(self, x, y): self.check(); sent.append(("move", x, y))
-    deaf.physical = types.SimpleNamespace(Session=Foreground)
+        def click(self, x, y): self.check(); self.at = x, y; sent.append(("click", x, y))
+    class Kept:
+        lost = 0
+        def __init__(self, hwnd): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+    deaf.physical, deaf.itself = types.SimpleNamespace(Session=Foreground, Kept=Kept), lambda h: False
     up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, __enter__=lambda s: s, __exit__=lambda s, *a: False))
     deaf.path = None; deaf.name = lambda h: "x"; deaf.Watch = lambda h: types.SimpleNamespace(saw=lambda wait: sees[0]); deaf.quiet = lambda check: None; deaf.watched = lambda h, what, how, go: go() or True; there = [0]
-    deaf.u = types.SimpleNamespace(GetCursorPos=lambda p: 1, SetCursorPos=lambda *a: 1, GetForegroundWindow=lambda: there[0]); deaf.gaming = types.SimpleNamespace(keys_free=lambda: None)
+    deaf.u = types.SimpleNamespace(GetCursorPos=lambda p: 1, SetCursorPos=lambda *a: sent.append(("move", *a)), GetForegroundWindow=lambda: there[0]); deaf.gaming = types.SimpleNamespace(keys_free=lambda: None)
     deaf.native = types.SimpleNamespace(untouched=lambda: 0, keep_focus=Focus, title=lambda h: "It", kind=lambda h: "Own")
     def call(tool, **a): sent.append(tool); return dict(ok=up[0] or tool != "bring_to_front", text="", ms=0)
     me = types.SimpleNamespace(check=lambda: asks and asks[0](), hands=types.SimpleNamespace(call=call), emit=lambda k, **f: said.append(k), focus_ms=0)
@@ -235,7 +241,10 @@ def stage(h, log):
         return dict(ok=True, text="", data={}, ms=0, image=None)
     h.call = call
     class StageInput:
-        def __init__(self, hwnd, check): self.hwnd, self.check, self.progress = hwnd, check, None
+        backend = types.SimpleNamespace(interrupted="", text_state=lambda: types.SimpleNamespace(text="", caret=()))
+        def __init__(self, hwnd, check, own=False): self.hwnd, self.check, self.progress = hwnd, check, None
+        at = 0, 0
+        def where(self): return 0, 0
         def __enter__(self): self.check(); return self
         def __exit__(self, *args): pass
         def chord(self, codes):
@@ -256,7 +265,8 @@ def stage(h, log):
             return self.progress
     # This test already emulates hardware on a hidden desktop (see its header).
     # Real hooks and readback are tested only by physical_live.py on a guest.
-    deaf.physical = types.SimpleNamespace(Session=StageInput)
+    from contextlib import nullcontext
+    deaf.physical = types.SimpleNamespace(Session=StageInput, Kept=lambda hwnd: nullcontext(types.SimpleNamespace(lost=0)))
 
 
 class Brain:

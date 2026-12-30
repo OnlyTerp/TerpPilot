@@ -622,6 +622,19 @@ def home(hwnd):
     return c.WINFUNCTYPE(w.HWND, w.HWND, w.UINT)(("GetWindow", u))(hwnd, 4)
 
 
+def part_of(h, hwnd):
+    """Is it this window, or a menu or a dialog of it? Godot's menus say nothing of whose they are: a bare window of the same kind and the same thread that never takes the keyboard."""
+    of, at = (c.WINFUNCTYPE(w.DWORD, w.HWND, c.c_void_p)(("GetWindowThreadProcessId", u))(x, None) if x else 0 for x in (h, hwnd)), h
+    if len({*of}) != 1 or not h:
+        return False
+    for _ in range(9):
+        if at == hwnd:
+            return True
+        if not (at := home(at)):
+            break
+    return kind(h) == kind(hwnd) and not title(h) and u.GetWindowLongW(w.HWND(h), -20) & 0x08000000 != 0 and u.GetWindowLongW(w.HWND(h), -16) & 0xC00000 == 0
+
+
 def over(hwnd):
     """The window right above this one, also one that nobody sees."""
     return c.WINFUNCTYPE(w.HWND, w.HWND, w.UINT)(("GetWindow", u))(hwnd, 3)
