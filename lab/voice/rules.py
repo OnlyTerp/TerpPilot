@@ -323,8 +323,8 @@ def programs_that_let_others_in_are_asked_about():
     return not wrong or print("   ", wrong)
 def opens_folders_and_asks_for_programs():
     import os, tempfile, system
-    asked_, opened = [], []; host = Fake(approve=lambda what, item="": asked_.append(what) and False, hands=None)
-    s = system.System.__new__(system.System); s.host, s.windows, s.front = host, lambda: [], lambda h: None; real, system.until, start = system.until, lambda test, *a: True, getattr(os, "startfile", None)
+    asked_, opened = [], []; host = Fake(approve=lambda what, item="": asked_.append(what) and False, hands=None, desktop=Fake(starting=lambda since: False))
+    s = system.System.__new__(system.System); s.host, s.windows, s.front = host, lambda: [], lambda h, pid=None: None; real, system.until, start = system.until, lambda test, *a: True, getattr(os, "startfile", None)
     os.startfile = opened.append
     try:
         with tempfile.TemporaryDirectory() as d:

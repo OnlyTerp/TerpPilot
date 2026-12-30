@@ -370,7 +370,7 @@ def search_run(text, planned=None):
         app, title, text, blind, snapshot = "chrome.exe", "Shop", "Search", False, True
         at, rows = dict(pid=1, window_id=7), {r["id"]: r.copy() for r in Shop.body}
         def read(self): return self
-        steady = glance = filled = read
+        steady = glance = filled = settle = read
         def describe(self): return "[1] Edit Search"
         def cursor(self): return None
         def links(self): return []
@@ -394,7 +394,7 @@ for source in ("this tab", "my notes", "saved notes in databases", "the PDFs I d
     planned = dict(do="go", url="https://www.google.com/search?q=amber+finch")
     status, sent, calls = search_run("Search Google for Amber Finch in " + source, planned)
     check("a planner cannot redirect a private lookup from " + source,
-          status == "ask" and calls == 1 and not sent, (status, sent, calls))
+          status == "ask" and calls == 2 and not sent, (status, sent, calls))          # told once to look here instead
 
 for text in LOCAL_SEARCHES:
     got = search_run(text)

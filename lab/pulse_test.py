@@ -51,7 +51,7 @@ def download_pick():
     pc.kept, pc.windows, p.s = dict(done=[], layouts={}), lambda: [], pc
     at, opened, asked = time.time(), [], []
     file = Fake(st_size=100, st_mtime=at, st_ctime=at)
-    files = Fake(path=Fake(basename=os.path.basename, splitext=os.path.splitext, exists=lambda path: True), stat=lambda path: file, startfile=opened.append)
+    files = Fake(path=Fake(basename=os.path.basename, splitext=os.path.splitext, exists=lambda path: True, isdir=lambda path: False), stat=lambda path: file, startfile=opened.append)
     p.downloads = lambda: ([], [(name, 100, at)])
     pick = lambda: pc.quick("open it", None)
     def blocked(step):

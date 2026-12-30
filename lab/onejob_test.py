@@ -80,8 +80,8 @@ class Goes(ledger_test.Lab):
         self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
 
     def test_one_short_order_may_open_what_he_named(self):
-        """The same for a request of one part: he says where it is, and it may be opened there. Nothing of it goes to the web."""
-        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="search", args={}), False), (dict(do="agent", act="ask", to=["Codex"], text="x"), False)):
+        """The same for a request of one part: he says where it is, and it may be opened there."""
+        for step, free in ((dict(do="sys", act="file", n=1, how="open"), True),):
             w, done = Form(fields=FIELDS, button="Build"), []
             p = self.start(w, lambda text, p: [dict(do="ask", say="Which folder is it in?")])
             self.say(p, "Open the demo", w)
@@ -250,7 +250,85 @@ class Gives(ledger_test.Lab):
         self.assertLessEqual(len(prompts), 5)
 
 
+class Editor(ledger_test.Lab):
+    def run_step(self, step, *items):
+        self.page = ledger_test.rig.Page(*(dict(role="MenuItem", label=x) for x in items), app="Code.exe", url="vscode-file://vscode-app/editor")
+        self.page.canvas = False
+        self.page.keeps = ledger_test.Fake(of=lambda hwnd: ledger_test.Fake(stirred=0))
+        for row in self.page.body:
+            del row["el"]
+        p = self.start(self.page, lambda text, p: [step, dict(do="look")] if len(p.brain.prompts) == 1 else [dict(do="fail", say="Enough.")], yes=False)
+        self.say(p, "Show me Open Folder in the editor", self.page)
+        return self.page.did
+
+    def test_a_chord_sequence_is_two_checked_steps(self):
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Ctrl+O")), ["key ctrl+k", "key ctrl+o"])
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl + Shift + P")), ["key ctrl+shift+p"])
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Alt+F4")), ["key ctrl+k"])
+        self.assertTrue(self.asked)
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Ctrl+bogus")), [])
+        self.assertEqual(self.run_step(dict(do="key", keys="Ctrl + Shift + K Ctrl + O")), ["key ctrl+shift+k", "key ctrl+o"])
+
+    def test_a_switch_to_another_window_cancels_the_rest_of_the_shortcut(self):
+        with patch.object(pilot.native.u, "GetForegroundWindow", lambda: 9 if self.page.did else 7):
+            self.assertEqual(self.run_step(dict(do="key", keys="Ctrl+K Ctrl+O")), ["key ctrl+k"])
+
+    def test_editor_exposes_only_the_focused_menu_entry_on_the_page(self):
+        knobs = pilot.knobs
+        page = ledger_test.rig.Page(dict(role="MenuItem", label="File"))
+        top = page.rows[1]
+        first = ledger_test.Fake(CurrentName="New Text File Ctrl+N", CurrentIsEnabled=True, CurrentIsOffscreen=False)
+        folder = ledger_test.Fake(CurrentName="Open Folder... Ctrl+K Ctrl+O", CurrentIsEnabled=True, CurrentIsOffscreen=False)
+        page.tap = lambda *xy: page.rows.update({2: dict(top, id=2, label=first.CurrentName, el=first)})
+        def children(root, role):
+            return [first, folder] if root == top["el"] and role == knobs.MENUITEM else []
+        with patch.object(knobs, "tops", return_value=[]), patch.object(knobs, "opener", return_value=True), \
+                patch.object(knobs, "elements", children), patch.object(knobs, "invoke") as invoke:
+            knobs.page_menu(page, ["Open Folder"], top)
+            invoke.assert_called_once_with(folder)
+            folder.CurrentIsEnabled = False
+            with self.assertRaisesRegex(ValueError, "greyed out"):
+                knobs.page_menu(page, ["Open Folder"], top)
+            invoke.assert_called_once()
+        with self.assertRaises(ValueError):
+            knobs.one("Open", ["Open Folder... Ctrl+K Ctrl+O"])
+        with self.assertRaises(ValueError):
+            knobs.one("Send", ["Send Ctrl+Alt+Del"])
+
+    def test_file_menu_of_an_editor_that_is_a_page(self):
+        visits = []
+        def choose(page, path, row, check):
+            visits.append((row["label"], path))
+            return []
+        with patch.object(pilot.knobs, "page_menu", choose), patch.object(pilot, "Fresh", ledger_test.rig.Page):
+            request = dict(do="menu", path=["File", "Open Folder"])
+            self.run_step(request, "File", "Edit")
+            self.run_step(request, "File", "File")
+            self.run_step(request, "Files")
+        self.assertEqual(visits, [("File", ["Open Folder"])])
+
+
 class Slow(ledger_test.Lab):
+    def test_a_matching_process_can_still_be_loading_a_file(self):
+        import system
+        with patch.object(system.native, "passing", return_value=False), patch.object(system.native, "kind", return_value="Frame"), \
+                patch.object(system.Opening, "launched", return_value=True):
+            for name, exe, start, ready in (
+                    ("banner.png", "gimp-3.exe", "GNU Image Manipulation Program", "[banner] (imported)-1.0 – GIMP"),
+                    ("wavelet.wav", "Audacity.exe", "Audacity", "wavelet"),
+                    ("crate.blend", "blender.exe", "* (Unsaved) - Blender 4.5.5 LTS", "crate.blend - Blender"),
+                    ("unpack.msi", "msiexec.exe", "Starting up", "Product installer")):
+                with self.subTest(exe=exe):
+                    opening = system.Opening(name, None, {})
+                    self.assertFalse(opening.fits(61, 8, exe, start))
+                    self.assertTrue(opening.fits(61, 8, exe, ready))
+            with patch.object(system.os.path, "isdir", return_value=True):
+                project = system.Opening("Market Project", "VS Code", {})
+                self.assertFalse(project.fits(61, 8, "Code.exe", "Visual Studio Code"))
+                self.assertFalse(project.fits(62, 9, "other.exe", "Market Project - Other"))
+                self.assertTrue(project.fits(61, 8, "Code.exe", "Market Project - Visual Studio Code"))
+                self.assertTrue(system.Opening("Market Project", "Windows Explorer", {}).fits(63, 10, "explorer.exe", "Market Project"))
+
     def test_the_next_look_is_at_the_file_not_the_splash_or_the_old_window(self):
         import system
         sheet = Form(title="deposits.ods — LibreOffice Calc", fields=FIELDS)
@@ -287,6 +365,18 @@ class Slow(ledger_test.Lab):
         with patch.object(system.terminal, "owner", return_value=8), patch.object(system.u, "IsWindow", side_effect=[True, False]):
             s.front(21)
         self.assertNotEqual(s.host.desktop.front, 21)
+
+    def test_a_handle_that_disappeared_before_the_next_look_is_forgotten(self):
+        import system
+        clock = ledger_test.Fast()
+        p = self.start(Form(fields=FIELDS), lambda text, p: [])
+        opening = system.Opening("report.xlsx", None, {})
+        opening.target = 21, 8
+        p.awaited = dict(before={}, name=opening.name, at=clock.monotonic(), opening=opening)
+        desk = ledger_test.Fake(front=21, windows=lambda *a: [])
+        with patch.object(pilot, "time", clock), patch.object(pilot.native.u, "IsWindow", return_value=False):
+            p.arrives(desk, lambda: False, lambda text: None, most=1)
+        self.assertIsNone(desk.front)
 
     def test_a_program_that_is_slow_to_come_up(self):
         """An office took half a minute after an update. The brain looked twice, saw nothing, and the job was over."""

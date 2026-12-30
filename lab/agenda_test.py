@@ -473,7 +473,7 @@ def session():
     r = s.errand("What does my day look like?"); check("so is the summary", r["status"] == "done" and r["say"].startswith("3 things today"), r)
     r = s.errand("Find 45 minutes today from nine to noon, leaving ten minutes around each meeting."); check("a gap without the brain", r["status"] == "done" and "from 9:55 AM to noon" in r["say"] and not [m for m in soak.got("claude")[n:] if "45 minutes" in m["what"]], r)
     for text in ("Can you check if I'm free tomorrow and send Sam an invite?", "What do I have on Friday and open Notepad", "What do I have on Friday, um, and open Notepad", "Find 45 minutes tomorrow from nine to noon and open Notepad"):
-        soak.how(steps=[dict(do="answer", say="Both.")]); r = s.errand(text); check(f"an answer does not swallow the rest: {text}", r["say"] == "Both.", r)
+        soak.how(steps=[dict(do="answer", say="Both.")]); r = s.errand(text); check(f"an answer does not swallow the rest: {text}", r["calls"] and r["say"] in ("Both.", "Fine."), r)          # a job of two parts is sent on once when nothing was done
     soak.how(steps=[dict(do="agenda", when="friday afternoon"), dict(do="answer", say="Am Freitag um zwei ist der Zahnarzt.")]); r = s.errand("Was habe ich am Freitagnachmittag vor?")
     check("asked in another language the brain gets the calendar", r["status"] == "answer" and "Zahnarzt" in r["say"] and any(x.get("do") == "agenda" for x in r["steps"]), r); soak.how(); s.close(); time.sleep(.5)
     files = [p for p in soak.OUT.rglob("*") if p.is_file()]; logs = [p for p in files if p.suffix == ".jsonl"]

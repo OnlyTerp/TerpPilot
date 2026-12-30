@@ -15,7 +15,7 @@ import pilot
 
 
 class Fallback(unittest.TestCase):
-    def run_order(self, goal, *, focused=True):
+    def run_order(self, goal, *, focused=True, disk=None):
         planned = []
         def ask(text, on_text=None, picture=None):
             planned.append(text)
@@ -39,7 +39,7 @@ class Fallback(unittest.TestCase):
         me.pointed = lambda g: ''
         editor = object.__new__(codewindow.Editor)
         editor.me, editor.window, editor.path = me, window, r'C:\demo\price.py'
-        editor.guard, editor.buffer, editor.key = me.check, self.fail, self.fail
+        editor.guard, editor.buffer, editor.key, editor.disk = me.check, self.fail, self.fail, lambda: disk
         with patch.object(codewindow, 'Editor', return_value=editor), \
                 patch('gaming.closed', return_value=False), patch('handover.above', return_value=False):
             result = me.run(goal, window, 1, Box(describe=lambda w: '', current=lambda: window), [])
@@ -82,6 +82,11 @@ class Fallback(unittest.TestCase):
                 self.assertFalse(codepatch.script(goal))
         self.assertTrue(codepatch.script('Could you rename this function to subtotal?'))
         self.assertEqual(deskwork.intent('code.exe', 'Change this text to "What now?"'), 'edit')
+
+    def test_a_file_that_is_only_shown_in_part_is_not_touched(self):
+        with patch.object(codepatch, 'plan', side_effect=AssertionError('only a part of the file')):
+            planned, result = self.run_order('Rename this function to subtotal', disk='x = 1\n' * 900)
+        self.assertTrue(planned, result)
 
     def test_no_matching_script_edit_is_not_a_failed_write(self):
         doc = dict(file='bill.gd', document=1, text='func bill(): pass', line=1, selection='')

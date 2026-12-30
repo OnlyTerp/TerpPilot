@@ -180,9 +180,9 @@ class Loops(unittest.TestCase):
             finally:
                 restore(window_id=2)
         @contextlib.contextmanager
-        def physical(hwnd, check):
+        def physical(hwnd, check, own=False):
             check()
-            yield Fake(chord=lambda keys: sent.append(("press_key", hwnd)))
+            yield Fake(chord=lambda keys: sent.append(("press_key", hwnd)), where=lambda: (0, 0), at=(0, 0), backend=Fake(interrupted=False))
         window = Fake(at=dict(window_id=1))
         with patch.object(deaf.physical, "Session", physical), patch.object(deaf.native, "keep_focus", focus), patch.object(deaf.native, "untouched", return_value=10), \
              patch.object(deaf.gaming, "keys_free"), patch.object(deaf.u, "GetForegroundWindow", return_value=1), \
