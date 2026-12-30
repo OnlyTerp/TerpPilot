@@ -82,7 +82,7 @@ class Looks(ledger_test.Lab):
         def plan(text, p):
             self.told.append(text)
             if "end the same way again" in text and "Still open" not in text:      # pilot.py asks once by itself whether that was all. This planner is sure
-                return [dict(do="done", say="Done.", expect=[dict(shows=window.rows[max(window.rows)]["label"])])]
+                return [dict(do="answer", say=self.HANDS)] if plans[0][0] == dict(do="answer", say=self.HANDS) else [dict(do="done", say="Done.", expect=[dict(shows=window.rows[max(window.rows)]["label"])])]
             out = []
             for x in (todo.pop(0) if todo else ["done"]):
                 out.append(dict(do="done", say="Done.", expect=[dict(shows=window.rows[max(window.rows)]["label"])]) if x == "done" else x if isinstance(x, dict) else dict(do="click", id=next(i for i, r in window.rows.items() if r["label"] == x)))
@@ -360,6 +360,26 @@ class Words(unittest.TestCase):
                 self.assertEqual(changed, want, new)
         self.assertEqual(wish.avoid(), ["the March one"])
 
+    def test_a_change_does_not_end_the_job(self):
+        """Typed while it runs: "Wait, the swap is Tuesday period 1" ended the job, and the rest of it was gone. "Cancel that and open Chrome" still ends it."""
+        import app, onejob
+        def typed(new, first):
+            s = Fake(active=first, pending=None, mode="", typed_job=Fake(text=first), going=None)
+            return app.Session.changes_one(s, s.typed_job, new)
+        for first, new in (self.SWAP, self.MAIL, ("Make a dues statement for each member and mail it to them. Fill in the 2026 dues and the 2025 balance, so for Greta it is 120.", "Greta paid her 2025 dues this morning, so her balance is 0, please have her statement say that.")):
+            self.assertTrue(typed(new, first), new)
+        for new in ("Cancel that and open Chrome", "Stop", "Wait", "Never mind, play some jazz instead", "Forget it", "Which cell was it?", "What time is it?", "Wait a moment please"):
+            self.assertFalse(typed(new, self.SWAP[0]), new)
+        self.assertFalse(typed("Wait, the other tab", "Open the tab"))          # a short order is ended and begun anew, as ever
+
+    def test_words_that_cut_a_job_off(self):
+        """It was ended by his next words all the same: they are still about the old list."""
+        last = self.over(self.SWAP[0]); last.cut = True
+        wish = lastlook.Wish("the swap is Tuesday period 1, not period 2. Change that row.", last)
+        self.assertIn("swap_done.txt", [p.what for p in wish.points])
+        last = self.over(self.SWAP[0]); last.cut = True
+        self.assertEqual(len(lastlook.Wish("Play some jazz", last).points), 1)
+
     def test_which_files_he_means(self):
         fits = lambda said, name: lastlook.names(said) <= lastlook.tokens(name)
         self.assertTrue(fits("the March one", "invoice-2026-03.pdf") and fits("the March invoice", "Invoice_March.docx") and fits("the drafts", "draft offer.txt"))
@@ -371,6 +391,7 @@ class Words(unittest.TestCase):
         again = lastlook.Wish.of(json.loads(json.dumps(wish.as_dict())))
         self.assertEqual((again.as_dict(), again.avoid()), (wish.as_dict(), ["the March one"]))
 
+    @unittest.skipUnless(Path("C:/x").drive, "the paths of Windows")
     def test_the_folder_that_explorer_shows(self):
         """A window as the program has it: its program stands beside its place, not in it."""
         folder = ledger_test.HOME / "shown"; folder.mkdir(exist_ok=True)

@@ -155,6 +155,8 @@ class Files(unittest.TestCase):
         self.assertEqual(len(self.cards), 2)                                    # one yes is for one run
         (self.shop / "test.py").write_text("raise SystemExit(3)\n", "utf-8")
         self.assertIn("ended with 3 (it did NOT work)", self.do("run", "Documents/shop-page", command="python test.py"))
+        self.do("write", "scratch/quiet.py", text="print('OSError: no such file')\n")
+        self.assertIn("ended with 0, but it speaks of an error", self.do("run", "Documents/shop-page", command="python scratch/quiet.py"))          # as Blender does
         (self.shop / "test.py").write_text("open('ran.txt', 'w')\n", "utf-8")
         self.yes = False
         with self.assertRaises(Declined):
@@ -207,6 +209,12 @@ class Files(unittest.TestCase):
         self.do("run", "Documents/shop-page", command="git add cart.js")
         self.assertIn("it worked", self.do("run", "Documents/shop-page", command='git commit -m "Round the total"'))
         self.assertEqual((git("log", "-1", "--format=%s"), git("status", "--porcelain")), ("Round the total", ""))
+        git("switch", "-q", "-c", "dark", "HEAD~1"); (self.shop / "dark.css").write_text("a{}\n", "utf-8"); git("add", "."); git("commit", "-qm", "Dark")
+        main = next(b for b in ("main", "master") if git("rev-parse", "--verify", b))
+        self.do("run", "Documents/shop-page", command=f"git rebase {main}")
+        self.assertEqual(git("log", "--format=%s").splitlines(), ["Dark", "Round the total", "first"])
+        for line in (f"git rebase -x evil {main}", f"git rebase --exec=evil {main}", "git rebase --skip"):
+            self.refused("throws work away", "run", "Documents/shop-page", command=line)
 
     def test_the_planner_hears_of_it_only_in_a_longer_job(self):
         self.assertEqual(filework.Filework.PROMPT, "")
