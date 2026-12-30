@@ -148,6 +148,30 @@ class Doubt(unittest.TestCase):
         self.assertFalse(s.terppilot.roll.on)
         self.assertFalse(gate())
 
+    def test_repeated_followup_does_not_replay_an_earlier_request(self):
+        from app import Head
+        s = session()
+        for goal, age in (("highlight the title", .5), ("underline the date", 10)):
+            s.active = goal
+            s.going = head = Head(goal)
+            head.ended = time.perf_counter() - age
+            head.began = head.ended - 1
+            self.say(s, "in blue")
+            s.turn_over(*s.piece, s.epoch)
+            self.assertEqual(s.went_on(head, dict(do="look")), goal + " in blue")
+
+    def test_typed_withdrawal_after_voice_reread_reaches_planner(self):
+        from app import Head
+        s = session("write the reply")
+        s.ears.once_more = lambda began: "write a reply in blue"
+        s.going = head = Head(s.active)
+        head.ended = time.perf_counter() - .5
+        head.began = head.ended - 1
+        self.say(s, "in blue")
+        s.turn_over(*s.piece, s.epoch)
+        self.assertTrue(s.left_out("don't send it"))
+        self.assertEqual(s.went_on(head, dict(do="look")), "write a reply in blue don't send it")
+
     def test_late_doubt_callback_cannot_stop_replacement(self):
         s = session("edit the document")
         self.say(s, "not that one")

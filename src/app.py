@@ -296,6 +296,7 @@ class Head:
         self.begun, self.again = False, (0.0, 0.0)      # is something done for it already; from when to when he was heard talking after it
         self.ready = 0.0                        # how long after his last word its first step was there
         self.began, self.whole = 0.0, ""        # when he began to say it; all of it and what he added, read again as one
+        self.reread = None                      # a possible combined reading, only for this request and these exact pieces
 
     def over(self, text):
         """That was all of it, or None: forget it. Says whether somebody was still waiting to hear that."""
@@ -459,7 +460,6 @@ class Session:
     habit = turns.Habit()               # how long he stops to think within a sentence, today. The next call is with the same person, so it is kept
     delivering = None                   # a local turn between its timer and the job queue
     latest = None                       # the last request that was carried out, and when he had said it
-    as_said = "", ""                      # his latest words, put together from their pieces, and what they are when the request before them that nothing was done for yet is read with them as one
     showing = threading.Lock()                  # a question that is shown again must not come after the news that it is answered
     his = 0.0           # when he himself last said something
     line = functools.cached_property(late.Line)         # what waits for its turn
@@ -1207,7 +1207,6 @@ class Session:
         self.delivering = None
         self.his = time.time()
         self.stilled = self.cut = self.near = 0.0               # when it stopped talking, by itself or because he cut in; how loud he is
-        self.as_said = "", ""
         self.going, self.onset = None, 0.0                      # what the brain is thinking about or at work on, as long as he may go on with it; when his latest words began
         self.latest = None
         self.voice_app = None                                   # one verified app opening, for the very next spoken request
@@ -2484,6 +2483,17 @@ class Session:
             self.line.first(job)
             return True
 
+    @staticmethod
+    def append_words(head, text, ended=None):
+        """Carry forward a better reading without losing later typed or spoken additions."""
+        read = getattr(head, "reread", None)
+        if read and not head.begun and read[0] == (head.text, head.added, text, ended):
+            head.whole = read[1]
+        elif getattr(head, "whole", ""):
+            head.whole = f"{head.whole} {text}"
+        head.reread = None
+        head.added = f"{head.added} {text}".strip()
+
     def adds(self, text, began, ended, *, service=False):
         """He goes on after a pause that was long enough for his request to be passed on. It stays that one request as long as the brain is at it."""
         with self.lane:
@@ -2496,7 +2506,8 @@ class Session:
                 return False                    # "louder": that is a command, and needs no model
             if service and addressed.candidate(self, head.text):       # its transcript and its tool call are one source: they cannot confirm each other
                 head.disputed = True
-            head.added, head.ended, head.hold, head.again = f"{head.added} {text}".strip(), ended, ended + rest_of(text), (0.0, 0.0)
+            self.append_words(head, text)
+            head.ended, head.hold, head.again = ended, ended + rest_of(text), (0.0, 0.0)
             self.handed, self.kept, self.owed, self.piece, self.asked = words.clean(f"{head.text} {head.added}"), "", 0.0, ("", 0.0), (ended, time.perf_counter())
             self.log("added", text=text)
             return True
@@ -2897,7 +2908,9 @@ class Session:
             with self.lane:
                 if cut == self.speech_cut:
                     self.piece = (text, ended)  # so nothing is begun with the first half meanwhile
-            self.as_said = text, self.as_one(f"{on.whole or f'{on.text} {on.added}'.strip()} {text}", on.began)       # it was passed on already, but nothing is done for it yet
+                parts = on.text, on.added, text, ended
+                start = on.whole or f"{on.text} {on.added}".strip()
+            on.reread = parts, self.as_one(f"{start} {text}", on.began)
         with self.lane:
             if not rest and cut != self.speech_cut:
                 return True
@@ -3189,8 +3202,8 @@ class Session:
                     self.breaths[-1] = max(self.breaths[-1], self.onset - on.ended)     # closed too early
                     self.habit.went_on(self.onset - on.ended)
                 if on:
-                    on.whole = self.as_said[1] if self.as_said[0] == text and not on.begun else ""
-                    on.added, on.ended = f"{on.added} {text}".strip(), ended
+                    self.append_words(on, text, ended)
+                    on.ended = ended
                     return
             if self.latest and self.onset - self.latest[1] < within() and words.goes_on(self.latest[0], text):
                 self.habit.went_on(self.onset - self.latest[1])         # too late for that one, but not for the next
@@ -5309,7 +5322,7 @@ class Session:
             if not self.active or self.terppilot.halted:
                 return False
             if self.going:
-                self.going.added = f"{self.going.added} {text}".strip()
+                self.append_words(self.going, text)
             self.recent = (self.recent + [("user", text)])[-8:]
             return True
 
