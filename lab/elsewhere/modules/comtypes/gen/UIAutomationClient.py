@@ -1,6 +1,8 @@
 """Windows' accessibility: the names of its interfaces, and nothing behind them."""
+from ctypes import wintypes
 import windows
 from comtypes import IUnknown
+tagPOINT, tagRECT = wintypes.POINT, wintypes.RECT
 
 
 def __getattr__(name):

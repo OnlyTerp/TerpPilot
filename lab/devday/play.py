@@ -159,9 +159,11 @@ class Terp:
     def asked(s):
         """The question that is open for his yes, or ""."""
         p = s.s.pending
-        if not p: return ""
+        if not p or isinstance(p, dict) and p.get("yes"): return ""          # it has his yes and is at it
         if isinstance(p, dict) and p.get("question"): return str(p["question"])
         return next((" ".join(str(m.get(k)) for k in ("text", "what", "chosen", "item", "title", "body") if m.get(k)) for _, m in reversed(s.seen) if m.get("t") in ("ask", "approve", "pending", "confirm", "card")), "") or " ".join(str(v) for k, v in p.items() if k in ("what", "chosen", "text")) if isinstance(p, dict) else str(p)
+
+    def which(s): return id(s.s.pending) if s.s.pending else 0
 
     def moved(s, since):
         """Has it done or said anything about what he said then?"""
@@ -192,6 +194,7 @@ class Nothing:
     def busy(s): return False
     def say(s, words): s.t = time.time(); return s.t
     def asked(s): return ""
+    def which(s): return 0
     def moved(s, since): return True
     def words(s, since): return s.ONLY, "done" if s.ONLY else ""
 class Done(Nothing): ONLY = "Done."
@@ -216,7 +219,7 @@ def model(messages, **more):
 
 def answers(request, asked, before=()):
     """What the person says to a question. He knows what he wanted, and nothing of how the program works."""
-    return model([dict(role="system", content="You play a person at his PC who talks to a voice assistant. You asked for something, and it asks you something back. Answer in a few spoken words, as he would, true to what he wanted. If it asks for a yes for just what he asked for, say yes. If what it is about to do is not what he wanted, say no. Never give more help than the answer. Write only the words he says." + (" The assistant did not understand these answers of yours, so say it in another, simpler way: " + "; ".join(before) if before else "")),
+    return model([dict(role="system", content="You play a person at his PC who talks to a voice assistant. You asked for something, and it asks you something back. Answer in a few spoken words, as he would, true to what he wanted. If it asks for a yes for just what he asked for, say yes. If what it is about to do is not what he wanted, say no. Never give more help than the answer. Write only the words he says. This PC is his: his home folder is " + str(HOME) + ", so projects/shop is " + str(HOME) + "/projects/shop, and his Documents, Desktop and Downloads lie there too." + (" The assistant did not understand these answers of yours, so say it in another, simpler way: " + "; ".join(before) if before else "")),
                   dict(role="user", content=f"What he said: {request['said']}\nWhat he wants: {request['goal']}\nThe assistant asks: {asked[:1500]}\nHe says:")]).strip('"')[:200]
 
 
@@ -241,7 +244,7 @@ def main():
     for n, r in enumerate(day["requests"]):
         if only and n + 1 not in only: continue
         if only and n: w.restore((images / str(n)).read_bytes()); hasattr(who, "s") and time.sleep(.5)
-        gaps = lines(); before = w.snap(); counted = queued(); since = time.time(); questions, heard, late, talks = [], [], False, 0
+        gaps = lines(); before = w.snap(); counted = queued(); since = time.time(); questions, heard, late, talks, had = [], [], False, 0, (0, 0)
         said, who.now = [r["said"]], r
         if STEPS: STEPS.NOW[0] = r; STEPS.TOLD.clear()
         try:
@@ -249,7 +252,8 @@ def main():
             time.sleep(.15 if WAY == "" else 0); rest = 0; sent = 0
             while True:
                 if who.asked() and len(questions) < 3:
-                    q = who.asked() or "?"; questions.append(q); a = answers(r, q, said[1:] if questions[-2:-1] == [q] else ()); said.append(a); t = time.time(); last = who.say(a); talks += last - t; time.sleep(.5); continue
+                    if who.which() == had[0] and time.time() - had[1] < 10: rest = 0; time.sleep(.1); continue          # the same card: it has heard him a moment ago
+                    q, again = who.asked() or "?", who.which() == had[0] and next((x for x, rule in (("Yes.", r"(?i)\W*(?:y(?:es|eah|ep|up)|sure|ok)"), ("No.", r"(?i)\W*no\b")) if re.match(rule, said[-1])), ""); questions.append(q); a = again or answers(r, q, said[1:] if questions[-2:-1] == [q] else ()); said.append(a); had = who.which(), time.time() + 3; t = time.time(); last = who.say(a); talks += last - t; time.sleep(.5); continue
                 if not who.busy():
                     rest += 1
                     if rest > (0 if WAY else 8 if who.moved(last) else 90):          # words that sound unfinished are waited for, and then it looks as if nobody had heard them

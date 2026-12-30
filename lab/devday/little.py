@@ -755,7 +755,7 @@ def install(desk):
         got = desk.message(h, number(m), number(a), number(b)); return int(got is not None)
     def under(p): a = desk.top_at(p.x, p.y); return (a.hwnd + 1 if a.web and (lambda n: n and n.at[1] <= p.y < n.at[3])(a.node("pane")) else a.hwnd) if a else 0
     def inner(h, p, how=0): a, part = desk.window(h); return a.hwnd + 1 if a and a.web and not part and (lambda n: n and n.at[1] <= p.y + a.box[1] < n.at[3])(a.node("pane")) else a.hwnd + part if a else 0
-    def state(n): return -32768 if desk.keys[number(n) & 255] & 0x80 and False else 0          # his own hands: nobody touches this PC
+    def state(n): return -32768 if number(n) in down else 0          # his own hands: nobody touches this PC but a program that sends keys as if it had some
     def keyboard(buf): [buf.__setitem__(i, v) for i, v in enumerate(desk.keys)]; return 1
     def set_keyboard(buf): desk.keys[:] = list(buf); return 1
     def cursor(p): thing(p).x, thing(p).y = desk.mouse; return 1
@@ -811,6 +811,55 @@ def install(desk):
         return paint(sheet, all_.crop((number(sx), number(sy), number(sx) + number(wide), number(sy) + number(high))), number(x), number(y)) if sheet else 0
     def drop(h): windows.HANDLES.pop(number(h), None); return 1
 
+    # keys and the mouse as from a hand: whoever listens to them hears each one first and can hold it back, then it goes to the window that is in front or under the pointer
+    listens, down, was = {}, set(), dict(at=(0, 0), up=(0, 0, 0.0), half=0)
+    def listen(kind, call, module, thread): n = hold("told of keys"); listens[n] = number(kind), call; return n
+    def no_more(h): return int(bool(listens.pop(number(h), None)) or bool(HANDLES_.pop(number(h), None)))
+    HANDLES_ = windows.HANDLES
+    def heard(kind, message, raw):
+        b = c.create_string_buffer(raw, len(raw)); return any([call(0, message, c.addressof(b)) for k, call in list(listens.values()) if k == kind])
+    def input_(n, data, size):
+        import struct
+        at, n = c.addressof(thing(data)), number(n)
+        for i in range(n):
+            raw = c.string_at(at + i * number(size), number(size)); kind = struct.unpack_from("<I", raw)[0]
+            if kind == 0:
+                x, y, more, flags, _, extra = struct.unpack_from("<iiIII4xQ", raw, 8)
+                if flags & 0x8000: desk.mouse = (x * WIDTH >> 16, y * HEIGHT >> 16)
+                elif flags & 1: desk.mouse = (desk.mouse[0] + x, desk.mouse[1] + y)
+                x, y = desk.mouse; message = next((m for f, m in ((2, 0x201), (4, 0x202), (8, 0x204), (16, 0x205), (32, 0x207), (64, 0x208), (0x800, 0x20A)) if flags & f), 0x200)
+                if heard(14, message, struct.pack("<iiIII4xQ", x, y, (more & 0xFFFF) << 16 if message == 0x20A else 0, 1, tick_(), extra)): continue
+                a = desk.top_at(x, y)
+                if message in (0x201, 0x204): was["at"] = x, y; down.add(1 if message == 0x201 else 2)
+                if message in (0x202, 0x205): down.discard(1 if message == 0x202 else 2)
+                if not a or a.small: continue
+                if message in (0x202, 0x205):
+                    fx, fy = was["at"]; now = time.monotonic(); twice = message == 0x202 and was["up"][:2] == (x, y) and now - was["up"][2] < .5; was["up"] = x, y, now; desk.bring(a)
+                    if abs(fx - x) + abs(fy - y) > 6: a.dropped(dict(from_x=fx - a.box[0], from_y=fy - a.box[1], to_x=x - a.box[0], to_y=y - a.box[1]), None); continue
+                    how = "right" if message == 0x205 else "double" if twice else "left"; hit = a.hit(x, y)
+                    if hasattr(a, "pointed"): a.pointed(hit, how, dict(x=x - a.box[0], y=y - a.box[1]))
+                    elif hit: a.press(hit, how)
+                elif message == 0x20A: a.scroll(-c.c_short(more & 0xFFFF).value / 120 * .12)
+            elif kind == 1:
+                vk, scan, flags, _, extra = struct.unpack_from("<HHII4xQ", raw, 8); up = bool(flags & 2); letter = bool(flags & 4)
+                if heard(13, 0x101 if up else 0x100, struct.pack("<IIIIQ", 0xE7 if letter else vk, scan, 0x10 | 0x80 * up, tick_(), extra)): continue
+                if letter:
+                    if up: continue
+                    if 0xD800 <= scan < 0xDC00: was["half"] = scan; continue
+                    x = chr(0x10000 + ((was["half"] - 0xD800) << 10) + scan - 0xDC00) if 0xDC00 <= scan < 0xE000 else chr(scan)
+                    if desk.front: desk.front.type(x)
+                    continue
+                if up: down.discard(vk); continue
+                down.add(vk); held_ = {m for m, codes in (("shift", (16, 0xA0, 0xA1)), ("ctrl", (17, 0xA2, 0xA3)), ("alt", (18, 0xA4, 0xA5)), ("win", (91, 92))) if down & set(codes)}
+                if vk in (16, 17, 18, 91, 92) or 0xA0 <= vk <= 0xA5 or not desk.front: continue
+                name = NAMES.get(vk) or (chr(vk).lower() if 0x30 <= vk <= 0x5A else {0xBF: "/", 0xBE: ".", 0xBC: ",", 0xBA: ";", 0xC0: "`"}.get(vk, "")); a = desk.front; n_ = a.cursor()
+                if len(name) == 1 and not held_ - {"shift"} and (n_ and n_.writes): a.type(name.upper() if "shift" in held_ else name)
+                elif name == "space" and n_ and n_.writes and not held_: a.type(" ")
+                elif name: a.key(name, held_)
+        return n
+    def rect_all(out): r = thing(out); r.left, r.top, r.right, r.bottom = 0, 0, WIDTH, HEIGHT; return 1
+    def tick_(): return int(time.monotonic() * 1000) & 0xFFFFFFFF
+
     # the clipboard and its memory
     def alloc(flags, size): b = c.create_string_buffer(max(1, number(size))); MEMORY[c.addressof(b)] = b; return c.addressof(b)
     def size(h): b = MEMORY.get(number(h)); return len(b) if b is not None else 0
@@ -835,7 +884,7 @@ def install(desk):
              OpenClipboard=lambda h: 1, CloseClipboard=lambda: 1, EmptyClipboard=empty, SetClipboardData=set_clip, GetClipboardData=get_clip, GetClipboardSequenceNumber=lambda: desk.turn, GetClipboardOwner=lambda: 0, IsClipboardFormatAvailable=lambda n: int(number(n) in desk.clip), EnumClipboardFormats=next_format, CountClipboardFormats=lambda: len(desk.clip),
              GetClipboardFormatNameW=lambda *a: 0, AddClipboardFormatListener=lambda h: 1, RemoveClipboardFormatListener=lambda h: 1, GetOpenClipboardWindow=lambda: 0, CreateWindowExW=lambda *a: 0x90010, DestroyWindow=lambda h: 1, RegisterClassW=lambda *a: 1, RegisterClassExW=lambda *a: 1, UnregisterClassW=lambda *a: 1,
              DefWindowProcW=lambda *a: 0, SetLayeredWindowAttributes=lambda *a: 1, RegisterHotKey=lambda *a: 1, UnregisterHotKey=lambda *a: 1, GetDoubleClickTime=lambda: 500, GetSysColor=lambda n: 0xFFFFFF, SystemParametersInfoW=lambda *a: 0, HungWindowFromGhostWindow=lambda h: 0, GhostWindowFromHungWindow=lambda h: 0, GetMenuItemCount=lambda h: -1,
-             GetWindowPlacement=lambda h, out: 1 if app(h) else 0, GetDlgCtrlID=lambda h: 0, GetDC=lambda h: 0, GetWindowDC=lambda h: hold("the picture of a window") if app(h) else 0, PrintWindow=print_window, ReleaseDC=lambda *a: 1, GetIconInfo=lambda *a: 0, SetWindowsHookExW=lambda *a: hold("told of keys"), CallNextHookEx=lambda *a: 0, UnhookWindowsHookEx=lambda *a: 1, GetCaretBlinkTime=lambda: 530, FlashWindowEx=lambda *a: 0, CloseWindow=lambda h: 1, LockWorkStation=lambda: 1)
+             GetWindowPlacement=lambda h, out: 1 if app(h) else 0, GetDlgCtrlID=lambda h: 0, GetDC=lambda h: 0, GetWindowDC=lambda h: hold("the picture of a window") if app(h) else 0, PrintWindow=print_window, ReleaseDC=lambda *a: 1, GetIconInfo=lambda *a: 0, SetWindowsHookExW=listen, CallNextHookEx=lambda *a: 0, UnhookWindowsHookEx=no_more, SendInput=input_, SetThreadDpiAwarenessContext=lambda x: 2, GetClipCursor=lambda out: rect_all(out), SetCursorPos=lambda x, y: setattr(desk, "mouse", (number(x), number(y))) or 1, MapVirtualKeyExW=lambda k_, how, more: windows.place_of(k_, 0) or number(k_) & 0xFF or 1, GetCaretBlinkTime=lambda: 530, FlashWindowEx=lambda *a: 0, CloseWindow=lambda h: 1, LockWorkStation=lambda: 1)
     k.update(GlobalAlloc=alloc, GlobalLock=lambda h: number(h), GlobalUnlock=lambda h: 1, GlobalSize=size, GlobalFree=lambda h: MEMORY.pop(number(h), None) and 0, GetACP=lambda: 1252, GetConsoleCP=lambda: 65001, CreateMutexW=lambda *a: hold("a lock"), ReleaseMutex=lambda h: 1, SetPriorityClass=lambda *a: 1, GetCurrentProcess=lambda: 0xFFFFFFFF, GetThreadPriority=lambda h: 0,
              ProcessIdToSessionId=lambda p, out: setattr(thing(out), "value", 1) or 1, GetUserDefaultLocaleName=lambda buf, n: (setattr(buf, "value", "en-US"), 6)[1], GetLogicalDrives=lambda: 4, SetThreadExecutionState=lambda n: 1, Beep=lambda *a: 1, GetModuleHandleW=lambda n: 0x400000, GetUserDefaultGeoName=lambda buf, n: (setattr(buf, "value", "US"), 3)[1])
     windows.SYSTEM.add("gdi32"); KNOWN.setdefault("gdi32", {}).update(CreateCompatibleDC=lambda dc: hold(dict(sheet=None)), CreateDIBSection=new_sheet, SelectObject=select, BitBlt=blit, GdiFlush=lambda: 1, DeleteObject=drop, DeleteDC=drop)

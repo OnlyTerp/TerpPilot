@@ -81,6 +81,8 @@ def brain():
         if "Warm up" in words or not NOW[0]: return '{"do":"look"}'
         q = NOW[0]; n = asked[q["id"]] = asked.get(q["id"], 0) + 1
         number = {m[2]: m[1] for m in re.finditer(r'"window": ?(\d+), ?"app": ?"([^"]+)"', words)}; put = lambda rows: re.sub(r'"@([\w.]+)"', lambda m: number.get(m[1], "1"), "\n".join(rows))          # the windows have other numbers each time
+        ids = re.findall(r'\{"id": ?(\d+),[^{}]*?"name": ?"([^"]*)"', words) + re.findall(r'\[(\d+)\] \w+ "([^"]*)"', words); of = lambda name: next((i for i, x in ids if x == name), None) or next((i for i, x in ids if re.search(rf"\b{re.escape(name)}$", x)), "0")
+        put = lambda rows, put=put: re.sub(r'"#([\w ]+)"', lambda m: of(m[1]), put(rows))          # "#Coin": the number that the thing with this name has now
         return put(q["steps"]) if n == 1 else put(q["then"][n - 2] if isinstance(q["then"][0], list) else q["then"]) if q.get("then") and n - 2 < (len(q["then"]) if isinstance(q["then"][0], list) else 1) else '{"do":"done","say":"Done."}'
     class H(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
