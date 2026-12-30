@@ -592,6 +592,7 @@ def atlas(s, said, app_id, manage):
 def before(s, page="social", what=None):
     """As if nothing had been said yet, and then what this sentence needs."""
     s.standing = None       # a watch belongs to the sentence that started it
+    s.terppilot.sent = 0    # nor has the model been told anything: else a project of its own needs a new conversation, and the stand-in has none
     s.host.agents.direct_clear()
     s.host.agents.last.clear()
     s.host.agents.meant = s.host.agents.team_choice = None
