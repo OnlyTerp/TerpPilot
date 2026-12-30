@@ -5083,9 +5083,13 @@ class Page(Window):
             raise Stop("there is nothing to scroll here")
         (x, y), turn = mid or native.free(self.at["window_id"], (box.left, box.top, box.right, box.bottom), .5), self.turner(gone)
         turns = dict(down=-6, up=6, bottom=-60, top=60)[where]
-        for _ in range(abs(turns)):
+        import access
+        gap = access.wheel_gap(.01)
+        for i in range(abs(turns)):
+            if i and gap:
+                letgo.pause(gap)
+            letgo.check()
             turn(x, y, 120 if turns > 0 else -120)
-            letgo.pause(.01)
 
     def turner(self, gone=None):
         """A function that turns the wheel at a spot of this page. In Firefox no longer once he has gone to another tab, or another window lies there: it would move what he is reading."""

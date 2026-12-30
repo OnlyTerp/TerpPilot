@@ -725,6 +725,8 @@ def rules():
     r, calls = landing([card, bin_], [card, bin_])
     check("a control that did not move at all is told, not done", "did not land there" in str(r), r)
     tray = dict(role="Pane", label="Tray", automation_id="tray", at=(0, 0, 600, 500))
+    r, calls = landing([card, tray], [card, tray])
+    check("a card put back at its start is not a drop just because both are inside the tray", "did not land" in str(r), r)
     r, calls = landing([tray, bin_], [tray, bin_])
     check("a painted thing inside one control is not judged by the control's own place", r is None, r)
     r, calls = landing([tray, bin_], [tray, bin_], trace="far")
@@ -830,9 +832,54 @@ def rules():
         finally:
             strokes.native.kind, strokes.time = orig_kind, orig_time
         check("a list keeps the old pace. Another control is dragged quickly, if it is seen to come along half way, and at the old pace from there if not, or if nobody looks", got == [20, 0, 11, 20] and set(sleeps) == {.012}, got)
+        import access
+        try:
+            access.use(dict(hand_speed="fast"))
+            sent.clear()
+            s.child_stroke(777, [(140, 130), (400, 200)], "left", lambda end=False: True, fast=True)
+            path = [m[4:] for m in sent if m[0] == "msg" and m[2] == 0x200 and m[3] == 1]
+            check("Fast still crosses the middle, then finishes exactly without twenty moves", 4 <= len(path) < 20 and (270,165) in path and path[-1] == (400,200), path)
+            seen = []
+            def behind(end=False):
+                seen.append(end)
+                return not end or len(seen) == 4
+            sent.clear()
+            strokes.time = N(sleep=lambda t: None, perf_counter=orig_time.perf_counter)
+            s.child_stroke(777, [(140, 130), (400, 200)], probe=behind, fast=True)
+            check("a late canvas catches up before the only release", seen == [False, True, True, True] and [m[4:] for m in sent if m[0] == "msg" and m[2] == 0x202] == [(400, 200)], seen)
+            sent.clear()
+            s.child_stroke(777, [(140, 130), (400, 200)], probe=lambda end=False: False, fast=True)
+            path = [m[4:] for m in sent if m[0] == "msg" and m[2] == 0x200 and m[3] == 1]
+            check("no response halfway: give the app the full second half, in order", len([x for x,y in path if x > 270]) >= 10 and path == sorted(path) and path[-1] == (400,200), path)
+            access.use(dict(hand_speed="careful"))
+            sleeps.clear()
+            strokes.time = N(sleep=sleeps.append, perf_counter=orig_time.perf_counter)
+            s.child_stroke(777, [(140, 130), (400, 200)], probe=lambda: True)
+            check("Careful spaces even the moves a control followed at once", len(sleeps) == 20, sleeps)
+        finally:
+            strokes.time = orig_time
+            access.use(dict(hand_speed="normal"))
     finally:
         fail_at = None
         strokes.u.ScreenToClient, strokes.u.SendMessageTimeoutW, strokes.u.PostMessageW, strokes.knobs.under = was
+    original_speed = access.wants["hand_speed"]
+    try:
+        host = Host()
+        host.asked = []
+        s = object.__new__(strokes.Strokes)
+        s.host, s.halt = host, False
+        w = N(at=dict(window_id=0), rows={
+            1: dict(role="Text", label="Alpha", frame=dict(x=10,y=10,w=50,h=20)),
+            2: dict(role="Button", label="Delete", frame=dict(x=240,y=10,w=50,h=20))})
+        for speed in ("careful", "normal", "fast"):
+            access.use(dict(hand_speed=speed))
+            host.asked.clear()
+            try: s.drag({"from": 1, "to": 2}, w)
+            except strokes.Declined:
+                check(f"{speed}: dropping on Delete asks and stops on no", len(host.asked) == 1 and "Delete" in host.asked[0], host.asked)
+            else: check(f"{speed}: dropping on Delete should have stopped", False)
+    finally:
+        access.use(dict(hand_speed=original_speed))
     def twice(answer):
         state, calls = {"child": (100, 100, 180, 160)}, {"drive": 0, "probe": 0, "drag": 0}
         w = N(at=dict(window_id=777), rows={}, read=lambda: w, hands=N(call=lambda tool, **a: (calls.__setitem__("drag", calls["drag"] + 1), dict(ok=True, text="", data={}))[1]))
@@ -844,7 +891,7 @@ def rules():
             calls["drive"] += 1
             return N(left=0, top=0, right=600, bottom=500), 1.0
         s.framed = framed
-        def child_stroke(leaf, points, button, probe=None):
+        def child_stroke(leaf, points, button, probe=None, *, fast=False):
             calls["probe"] += 1
             if answer:
                 state["child"] = (360, 170, 440, 230)
@@ -870,7 +917,7 @@ def rules():
         """Half way, the picture shows it further on. moves: is it a control of its own, whose place says so too?"""
         s, at, seen = object.__new__(strokes.Strokes), [(100, 100, 180, 160)], []; s.host, s.halt = N(said=""), False; s.asked = s.meant = s.held = lambda *a: None
         s.find, s.rect, s.unchanged, s.landed_native = lambda w, p: (tuple(p), None), lambda w: N(left=0, top=0, right=600, bottom=500), lambda w: differs(), lambda *a: True
-        def stroke(leaf, points, button, probe): at[0] = (230, 135, 310, 195) if moves else at[0]; seen.append(probe())
+        def stroke(leaf, points, button, probe, *, fast=False): at[0] = (230, 135, 310, 195) if moves else at[0]; seen.append(probe())
         s.child_stroke = stroke; was = strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow
         strokes.knobs.under, strokes.knobs.rect, strokes.u.IsWindow = lambda hwnd, x, y: 888, lambda h: at[0], lambda h: True
         try: looked_at(lambda: s.drag({"points": [(140, 130), (400, 200)]}, N(at=dict(window_id=777), rows={})), "way")
@@ -888,6 +935,33 @@ def rules():
             return same(), len(reads)
         finally: strokes.picture = was
     plain = np.zeros((60, 80, 3), np.uint8); other = plain.copy(); other[10, 10:30] = 255
+    saved = strokes.picture, strokes.time, strokes.stretch
+    clock, events = [1.], []
+    try:
+        strokes.time = N(perf_counter=lambda: clock[0], sleep=lambda n: clock.__setitem__(0, clock[0] + n))
+        def read():
+            events.append(("read", clock[0]))
+            clock[0] += .04
+        def snap(hwnd, **_):
+            events.append(("look", clock[0]))
+            return (other if len(events)>1 else plain), (0,0)
+        strokes.picture, strokes.stretch = snap, lambda h: 1
+        window = N(at=dict(window_id=777), text="A", rows={}, read=read, lately=lambda: True, turned=lambda: False)
+        pen = object.__new__(strokes.Strokes)
+        pen.host = N(terppilot=N(window=window, coming=lambda: {"do":"drag", "from":"Next card"}))
+        same = pen.unchanged(window, drag=True)
+        check("preparing the next named card overlaps, but never substitutes for, the settled picture",
+              not same() and [e[0] for e in events] == ["look","read","look"] and 1.08 <= events[-1][1] < 1.1, events)
+        trip = N(takes=0)
+        aim = strokes.Aim(777, (10,20), lambda:(40,40), (0,4))
+        aim.fast = True
+        aim(aim.goal, trip)
+        clock[0] += .035
+        refused = aim(aim.goal, trip)
+        trip.takes = 2
+        check("a steady target still must accept the drop; then Fast can let go", refused == aim.goal and aim(aim.goal, trip) is None)
+    finally:
+        strokes.picture, strokes.time, strokes.stretch = saved
     check("a normal window that looks different has changed, and its words need not be read once more for that", looks(other) == (False, 1), looks(other))
     check("  and it has when only its words are different", looks(plain, "b") == (False, 2), looks(plain, "b"))
     S, W = strokes.Strokes(Host()), type("P", (), dict(url="https://excalidraw.com/", tap=1, rows={}, body=[], at=dict(window_id=0)))()
