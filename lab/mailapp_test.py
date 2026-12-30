@@ -105,7 +105,10 @@ class Many(list):
     def GetFirst(s): s.at = 0; return s[0] if s else None
     def GetNext(s): s.at += 1; return s[s.at] if s.at < len(s) else None
     def ResolveAll(s): return True
-    def Add(s, who): m = mailstore.sender(who); s.append(Fake(Name=m[0], Address=m[1], AddressEntry=None, Type=1))
+    def Add(s, who):
+        if ":" in who: return s.append(Fake(FileName=Path(who).name))          # a file, among the attachments
+        m = mailstore.sender(who); s.append(Fake(Name=m[0], Address=m[1], AddressEntry=None, Type=1)); return s[-1]
+    def Remove(s, n): del s[n - 1]
 
 
 class Paper:
@@ -160,12 +163,44 @@ def outlook():
     got = do(act="send"); check("somebody added while he is asked: it is not sent", len(world.sent) == sent and "changed while I asked" in got, got); yes[0] = True; world.open = None
     got = do(act="write", to="Anna", subject="Contract", text="It is signed."); check("two Annas: nothing is written, he is asked", "there are 2 people called Anna" in got and world.open is None and len(world.sent) == sent, got)
     got = do(act="write", to="Anna Berger", subject="Late", text="Ten minutes late.", send=True); check("a new mail to the right Anna, one yes, sent once", len(world.sent) == sent + 1 and world.sent[-1][:2] == ([ANNA[1]], "Late"), (got, world.sent[-1]))
+    more(world, web, job, do, asked, inbox, folder)
     world.chosen[:] = [inbox[2]]; got = do(act="files", to="Invoices"); got = do(act="files", to="Invoices"); check("files go into the folder he names, and nothing is written over", sorted(p.name for p in (folder / "Invoices").iterdir()) == ["Invoice 2026-118 (2).pdf", "Invoice 2026-118.pdf"], got)
     n = len(asked); do(act="archive"); check("the chosen mail is archived without a question", world.moved == [("Invoice 2026-118", "Archive")] and len(asked) == n, world.moved)
     move = lambda **k: says(web.serve, dict(k, do="event", act="move"), w); sent = len(world.sent)
     got = move(at="3 o'clock", when="tomorrow", tell=True); check("the 3 o'clock goes to tomorrow, those invited are told, and the question says it all", meet.Start == at + dt.timedelta(1) and meet.End == at + dt.timedelta(days=1, hours=1) and world.sent[-1] == "meet" and all(x in asked[-1] for x in ("Budget review", "Sofia Marsh, Tom Reed", "from 3 to 4 PM")) and "Room 4" not in asked[-1], (got, asked[-1]))
     got = move(title="Planning", when="tomorrow at 9", day="tomorrow"); check("a meeting that somebody else called is left alone", "only they can move it" in got and len(world.sent) == sent + 1, got)
     mailapp.undo.note = mailweb.undo.note = real; shutil.rmtree(folder, ignore_errors=True)
+
+
+def more(world, web, job, do, asked, inbox, folder):
+    """Who is in copy and who is not, files between mails, an answer that never came, an invitation, how he writes."""
+    def said(goal, **k): job.goal = goal; got = do(**k); job.goal = ""; return got
+    fresh = lambda n: (world.chosen.__setitem__(slice(None), [inbox[n]]), setattr(world, "open", None))
+    who = lambda: [(r.Address, r.Type) for r in world.open.Recipients] if world.open else []
+    fresh(1); sent = len(world.sent); got = said("reply that I will sign it and loop in Lena Hofmann", act="reply", text="I will sign it.", send=True)
+    check("somebody to loop in, whom the model forgot: she is in copy, and the card says so", world.sent[sent:] and world.sent[-1][0] == [OTHER[1], LENA[1]] and f"in copy Lena Hofmann ({LENA[1]})" in asked[-1], (got, asked[-1], world.sent[sent:]))
+    fresh(1); got = said("loop in Anna on this", act="reply", text="Anna, please see below."); check("two Annas: he is asked, and nothing is written", "there are 2 people called Anna" in got and world.open is None, got)
+    fresh(1); got = said("loop in Lena Hofmann", act="forward", to="Lena Hofmann", text="fyi"); check("looped in is not passed on", "act reply" in got and world.open is None, got)
+    fresh(1); got = said("forward this to Lena Hofmann", act="reply", text="fyi"); check("passed on is not an answer to the one who wrote", "act forward" in got and world.open is None, got)
+    fresh(0); got = said("reply that Thursday works", act="reply", all=True, text="Thursday works."); check("a model that answers everybody by itself: only the one who wrote gets it", who() == [(ANNA[1], 1)], (got, who()))
+    fresh(0); got = said("reply all, I'm in", act="reply", text="I'm in."); check("reply all, and the model forgets it: all of them", [m for m, _ in who()] == [ANNA[1], OTHER[1]], (got, who()))
+    got = said("take Anna Bergmann off", act="copy", without="Anna Bergmann"); check("one is taken out of the draft", [m for m, _ in who()] == [ANNA[1]] and "not sent" in got, (got, who()))
+    sent = len(world.sent); got = said("send it and cc Lena Hofmann", act="send"); check("send, with somebody in copy who is not in it yet: it is not sent without her", len(world.sent) == sent and "Lena Hofmann" in got and "not sent" in got, got)
+    got = said("send it and cc Lena Hofmann", act="copy", to="Lena Hofmann", send=True); check("then with her", len(world.sent) == sent + 1 and world.sent[-1][0] == [ANNA[1], LENA[1]] and who() == [], (got, world.sent[-1]))
+    fresh(0); got = said("reply with Lena's invoice attached and send it", act="reply", text="Attached.", send=True, attach=[{"from": "Lena Hofmann", "words": "invoice"}]); check("the file of another mail goes with it, and the card names it", "attached: Invoice 2026-118.pdf" in asked[-1] and len(world.sent) == sent + 2, (got, asked[-1]))
+    fresh(0); said("reply that it is attached", act="reply", text="It is attached."); said("send it", act="send"); check("the text speaks of a file and there is none: the card says so", "nothing is attached" in asked[-1], asked[-1])
+    got = said("send it to nobody", act="attach", **{"from": "Anna Bergmann"}); check("no draft, no file", "no mail is being written" in got, got)
+    rows = Fake(list=[], again=lambda t: rows.list.append(t) or t, bare=lambda t: t); web.host.timers = rows; real = mailapp.undo.rings; mailapp.undo.rings = lambda *a, **k: None
+    fresh(0); got = said("if Lena Hofmann has not answered by Thursday remind me", act="remind", when="Thursday", **{"from": "Lena Hofmann"}); check("a reminder that knows whose answer it waits for", rows.list and rows.list[0]["mail"]["mail"] == LENA[1] and "Lena Hofmann" in got, (got, rows.list))
+    web.went = [ANNA[1]], "RE: Can we meet on Thursday?", 0; said("if she has not answered by Thursday remind me", act="remind", when="Thursday"); check("she is the one he wrote to last", rows.list[-1]["mail"]["mail"] == ANNA[1] and "Thursday?" in rows.list[-1]["mail"]["subject"], rows.list[-1])
+    wait = dict(rows.list[-1]["mail"], since=(NOW + dt.timedelta(hours=1)).timestamp()); before = web.answered(wait); inbox.append(Item(world, ANNA, "Re: Can we meet on Thursday?", "Great.", [ROBIN], True, 0)); inbox[-1].ReceivedTime = NOW + dt.timedelta(hours=2); after = web.answered(wait); del inbox[-1]
+    check("it looks whether she answered", (before, after) == ("no", "yes"), (before, after)); check("somebody he never had mail from: it does not claim to know", web.answered(dict(wait, mail="nobody@x.example")) == "", web.answered(dict(wait, mail="nobody@x.example"))); mailapp.undo.rings = real
+    at = NOW + dt.timedelta(1); told = []; meet = Fake(Subject="Kick-off", Start=at, End=at + dt.timedelta(hours=1), AllDayEvent=False, Organizer="Anna Berger", Location="Room 2", Respond=lambda how, quiet: Fake(Send=lambda: told.append(how)))
+    one = Item(world, ANNA, "Invitation: Kick-off", "Please join.", [ROBIN], True, 1); one.Class = 53; one.GetAssociatedAppointment = lambda add: meet; inbox.append(one); fresh(-1)
+    got = said("accept it", act="invite", answer="accept"); check("an invitation is accepted after a yes that names who hears of it, what and when", told == [3] and f"Anna Berger ({ANNA[1]})" in asked[-1] and "Kick-off" in asked[-1] and "from noon to 1 PM" in asked[-1] and "is told" in got, (got, asked[-1], told))
+    sent = len(world.sent); got = said("propose Monday at 3 instead", act="invite", answer="propose", when=f"{NOW + dt.timedelta(5):%Y-%m-%d} 15:00"); check("another time is a mail to her, with the new time in it, after a yes", told == [3] and len(world.sent) == sent + 1 and world.sent[-1][0] == [ANNA[1]] and "3 to 4 PM" in world.sent[-1][2] and ANNA[1] in asked[-1], (got, world.sent[-1])); del inbox[-1]
+    fresh(1); hint = web.app.outlook.about("who is waiting for me, and answer the most urgent", NOW); check("the model gets who waits, and none of his own mails", "want an answer from him" in hint and "see you then" not in hint, hint[-500:])
+    got = web.serve(dict(do="mail", act="waiting"), Fake(app="OUTLOOK.EXE", at=dict(window_id=1))); check("who waits: Anna and the one with the contract", "Anna Berger" in got, got); world.chosen.clear(); world.open = None
 
 
 def times():
@@ -184,8 +219,11 @@ def times():
 def said():
     m = mailweb.Mailweb(Fake(terppilot=Fake(window=None), asked=""))
     for text, want in {"send it": "send", "ok send it": "send", "send the reply now": "send", "send it to Tom": None, "send it tomorrow": None, "don't send it": None, "archive this": "archive", "archive all of these": "archive", "archive the newsletters": None, "unsubscribe from this": "unsubscribe", "unsubscribe from Nike": None,
-                       "save the attachment to my invoices folder": "files", "put those attachments in the harbor folder": "files", "find the invoice from Lena": "find", "open the last one from Priya": "find", "find the one from him": None, "find the slides from the meeting": None, "show me the last one from the bank": "find", "find the invoice from Lena and pay it": None}.items():
+                       "save the attachment to my invoices folder": "files", "put those attachments in the harbor folder": "files", "find the invoice from Lena": "find", "open the last one from Priya": "find", "find the one from him": None, "find the slides from the meeting": None, "show me the last one from the bank": "find", "find the invoice from Lena and pay it": None, "accept it": "invite", "decline the meeting": "invite", "accept the changes": None}.items():
         got = m.sure(text); check(f"said: {text}", (got or {}).get("act") == want, got)
+    m.app = Fake(of=lambda w: 1 if w else None, running=lambda: 1)
+    for text, want in {"who is still waiting for an answer from me": "waiting", "what needs me today in order": "day", "who hasn't answered me yet": "silent", "if she has not answered by thursday remind me": "remind", "who is waiting at the door": None, "learn how i write": "learn"}.items():
+        got = m.quick(text, Fake(app="x")); check(f"at once, without a model: {text}", (got or {}).get("act") == want, got)
     check("the folder is a name, not a sentence", m.sure("save the attachment to my invoices folder")["to"].casefold() == "invoices", m.sure("save the attachment to my invoices folder"))
 
 

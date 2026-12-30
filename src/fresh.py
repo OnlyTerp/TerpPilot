@@ -136,11 +136,13 @@ class Kept:
         return cls.windows.get(window_id) or cls.windows.setdefault(window_id, cls())
 
     @staticmethod
-    def forget():
-        """The windows that are closed. Their last text would stay for as long as the app runs, and over days they add up."""
-        for known in (*(x.windows for x in (Kept, *Kept.__subclasses__())), changes.count, changes.last):
-            for hwnd in [x for x in list(known) if x and not u.IsWindow(w.HWND(x))]:
-                known.pop(hwnd, None)
+    def forget(*more):
+        """Retire readings and controls only when their windows are gone, not when hidden or minimized."""
+        for known in (*(x.windows for x in (Kept, *Kept.__subclasses__())), changes.count, changes.last, *more):
+            for key in list(known):
+                hwnd = key[0] if isinstance(key, tuple) else key  # some also identify the process
+                if hwnd and not u.IsWindow(w.HWND(hwnd)):
+                    known.pop(key, None)
 
 
 class Fresh:

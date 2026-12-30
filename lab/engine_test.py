@@ -62,15 +62,35 @@ class Godot:
     def on_set(self, d):
         p = self.nodes[d["node"]]["v"][d["property"]]; was, p["now"] = p["now"], d["to"]
         return self.did(lambda: p.update(now=was), was=was, now=d["to"])
+    def on_patch(self, d):
+        values = [(self.nodes[c["node"]]["v"][c["property"]], c) for c in d["changes"]]
+        if any(p["now"] != c["expect"] for p, c in values):
+            return dict(wrong="changed during edit")
+        for p, c in values:
+            p["now"] = c["to"]
+        return self.did(lambda: [p.update(now=c["expect"]) for p, c in values],
+                        changes=[dict(was=c["expect"], now=p["now"]) for p, c in values])
     def on_undo(self, d):
         if len(self.steps) != d["step"]: return dict(left=True)
         self.steps.pop()(); return dict(left=False)
+    def on_defaults(self, d):
+        if d.get("scene"):
+            return dict(kind="Area2D", properties=[P("position", [0, 0], 5)])
+        return dict(properties=[P("text", "", 4)] if d["kind"] in ("Label", "Button") else [])
+    def on_add_many(self, d):
+        groups = [self.on_add(g) for g in d["groups"]]
+        back = [self.steps.pop() for _ in groups]
+        return self.did(lambda: [undo() for undo in back], groups=groups)
     def on_add(self, d):
         made = []
         for _ in range(d["count"]):
             path, i = ("" if d["under"] == "." else d["under"] + "/") + d["name"], 2
             while path in self.nodes: path = re.sub(r"\d*$", "", path) + str(i); i += 1
             self.nodes[path] = dict(kind=d["kind"] or "Area2D", v={}, **({"scene": d["scene"]} if d["scene"] else {})); made.append(path)
+            for prop in self.on_defaults(d)["properties"]:
+                self.nodes[path]["v"][prop["name"]] = prop
+            for change in d.get("initial", []):
+                self.nodes[path]["v"][change["property"]]["now"] = change["to"]
         return self.did(lambda: [self.nodes.pop(p) for p in made], made=made)
     def on_rename(self, d):
         n = self.nodes.pop(d["node"]); self.nodes[d["to"]] = n
@@ -133,6 +153,56 @@ for text, want in {"I need a sprite and a collision shape on this.": [dict(act="
 for text in ("What's the weather?", "What's his name?", "What is the capital of France?", "Tell me a joke", "I need a break and a coffee", "Give me five minutes"): host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
 # ---- values
 script = lambda name="player": (ROOT / f"scripts/{name}.gd").read_text("utf-8")
+before = len(god.steps)
+_, answer = ask("Double Player's speed and move it left by 5.")
+check("mixed Inspector and movement share an undo", val("Player", "speed") == 440 and val("Player", "position") == [95, 280] and len(god.steps) == before + 1, answer)
+if len(god.steps) > before:
+    back()
+check("one undo restores both", val("Player", "speed") == 220 and val("Player", "position") == [100, 280])
+_, answer = ask("Make Enemy three times faster.", chosen=["Door"])
+check("specified multiplier, not a vague speed bump", val("Enemy", "speed") == 180 and val("Player", "speed") == 220, answer)
+if len(god.steps) > before:
+    back()
+_, answer = ask("Copy the speed from this to Enemy.", chosen=["Player"])
+check("copy from the initial selection to a different node", val("Enemy", "speed") == 220 and val("Player", "speed") == 220, answer)
+if len(god.steps) > before:
+    back()
+_, answer = ask("Make Player as fast as Enemy.", chosen=["Door"])
+check("read from one node and write to another", val("Player", "speed") == 60 and val("Enemy", "speed") == 60, answer)
+if len(god.steps) > before:
+    back()
+god.chosen = ["Player"]
+_, answer = ask("Hide Coin and Coin 2.")
+check("both targets named, not just the second", not val("Coin", "visible") and not val("Coin2", "visible") and val("Player", "visible"), answer)
+if len(god.steps) > before:
+    back()
+check("both names restored together", val("Coin", "visible") and val("Coin2", "visible"))
+_, answer = ask("Transfer Enemy's speed to Player.", chosen=["Coin"])
+check("explicit source before target", val("Player", "speed") == 60 and val("Enemy", "speed") == 60 and len(god.steps) == before + 1, answer)
+if len(god.steps) > before:
+    back()
+god.chosen = ["Player"]
+_, answer = ask("Add a label called Score and make it say Try Again.")
+check("label and its words together", "Player/Score" in god.nodes and god.nodes["Player/Score"]["v"].get("text", {}).get("now") == "Try Again" and len(god.steps) == before + 1, answer)
+if len(god.steps) > before:
+    back()
+check("one undo removes the new label", "Player/Score" not in god.nodes)
+_, answer = ask("Hide both of these.", chosen=["Player", "SpawnTimer"])
+check("no partial edit when one selected node lacks the field", val("Player", "visible") and len(god.steps) == before, answer)
+if len(god.steps) > before:
+    back()
+god.chosen = ["Player"]
+_, answer = ask("Instantiate the Coin scene as Bonus at 50, 80.")
+check("scene instance and placement together", "Bonus" in god.nodes and god.nodes["Bonus"].get("scene") == "res://scenes/coin.tscn" and val("Bonus", "position") == [50, 80] and len(god.steps) == before + 1, answer)
+if len(god.steps) > before:
+    back()
+check("one undo removes the placed instance", "Bonus" not in god.nodes)
+_, answer = ask("I need a sprite and a collision shape on this.", chosen=["Coin"])
+check("two additions share one undo", {"Coin/Sprite2D", "Coin/CollisionShape2D"} <= god.nodes.keys() and len(god.steps) == before + 1, answer)
+if len(god.steps) > before:
+    back()
+check("one undo removes both new nodes", {"Coin/Sprite2D", "Coin/CollisionShape2D"}.isdisjoint(god.nodes))
+god.chosen = ["Player"]
 check("a value of what is selected", ask("Set the speed to 300.")[1] == "Player: speed is 300, it was 220." and val("Player", "speed") == 300 and val("Enemy", "speed") == 60)
 check("undo that", (back(), val("Player", "speed"))[1] == 220, val("Player", "speed"))
 check("three fifty is a number", ask("Make his speed three fifty.", chosen=["Enemy"])[1] and val("Enemy", "speed") == 350 and (back(), val("Enemy", "speed"))[1] == 60, val("Enemy", "speed")); god.chosen = ["Player"]
@@ -204,6 +274,15 @@ sent = []; host.addons = dict(playtest=Fake(fix=lambda words, folder, facts, fil
 check("to his agent: the error, the lines and the right files", ask("Give this error to Claude and have it fix it.")[1] == "Sent." and any("flip_h" in f for f in sent[0][2]) and any(f.endswith("enemy.gd") for f in sent[0][3]) and any(f.endswith("enemy.tscn") for f in sent[0][3]) and sent[0][1] == str(ROOT), sent)
 god.errors = []; check("no error is said as it is", ask("Read me the error.")[1].startswith("I see no errors"))
 # ---- keys and layers
+before = dict(god.actions)
+_, answer = ask("Add K as a binding for the existing jump action in the input map.")
+check("a binding is not a new action name", god.actions == {**before, "jump": ["Space - Physical", "K - Physical"]}, answer)
+if god.actions != before:
+    back()
+_, answer = ask("Map the existing fly action to Q.")
+check("no invented action for an unknown binding", god.actions == before, answer)
+if god.actions != before:
+    back()
 told = ask("Add a dash button, put it on shift.")[1]; check("a new action, and what a script needs for it", god.actions.get("dash") == ["Shift - Physical"] and 'is_action_just_pressed("dash")' in told, told)
 back(); check("the action goes back", "dash" not in god.actions, god.actions)
 check("one more key, the old one stays", ask("Let me jump with W too.")[1] == "Jump is on Space and W now." and god.actions["jump"] == ["Space - Physical", "W - Physical"], god.actions)

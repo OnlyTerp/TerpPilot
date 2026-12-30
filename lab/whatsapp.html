@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8"><title>WhatsApp</title>
+<style>body{margin:3rem;font:16px Arial}main{width:32rem}textarea{width:28rem;height:3rem}button{vertical-align:top}article{margin:1rem 0}time{padding:0 1rem}</style>
+<main>
+  <h2>Ana Ruiz</h2>
+  <div id="messages"><article>Ana Ruiz:<p>Which day shall we meet?</p><time>10:30 AM</time></article></div>
+  <textarea aria-label="Type a message to Ana Ruiz"></textarea><button>Send</button>
+</main>
+<script>
+const S = window.S = {app: 'whatsapp', open: {n: 'Ana Ruiz'}, sent: []};
+const box = document.querySelector('textarea');
+document.querySelector('button').onclick = () => {
+  if (!box.value) return;
+  S.sent.push({place: S.open.n, thread: '', text: box.value, also: false});
+  const line = document.createElement('article');
+  line.innerHTML = '<span>You:</span><p></p><time>11:20 AM</time><span role="img" aria-label="Delivered">Read</span>';
+  line.querySelector('p').textContent = box.value;
+  document.querySelector('#messages').append(line);
+  box.value = '';
+};
+</script>
