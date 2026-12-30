@@ -73,6 +73,28 @@ class Files(unittest.TestCase):
         (self.docs / "old/hopper/notes.txt").write_text("x", "utf-8")
         self.refused("more than one place", "read", "Documents/hopper/notes.txt")
 
+    def test_the_saved_copy_of_an_open_document(self):
+        import exactfile
+        import papers
+        self.host.said = "Read the figures from costs and write a short note in the shop page folder"
+        self.host.private = lambda: setattr(self.host, "hidden", True)
+        self.host.system = Fake(files=Fake(roots=[str(self.docs)]))
+        self.host.addons["papers"] = papers.Papers(self.host)
+        for ext in ("docx", "odt", "xlsx", "ods"):
+            path = self.shop / ("costs." + ext)
+            exactfile.write(str(path), dict(rows=[["Item", "Price"], ["Shortbread", 16]]) if ext in ("xlsx", "ods") else dict(text=["Shortbread 16"]))
+            with path.open("rb") as other:
+                got = self.do("read", "Documents/shop-page/" + path.name)
+                self.assertIn("Shortbread", got)
+                self.assertIn("16", got)
+                self.assertEqual(other.read(), path.read_bytes())
+            self.assertTrue(self.host.hidden)
+            self.refused("own program", "change", "Documents/shop-page/" + path.name, old="16", new="17")
+        self.assertFalse(self.cards)
+        self.host.said, self.yes = "Make a shopping list", False
+        with self.assertRaises(Declined):
+            self.do("read", "Documents/shop-page/costs.docx")
+
     def test_what_nobody_may_read(self):
         (self.shop / ".env").write_text("KEY=1", "utf-8")
         (self.shop / "passwords.txt").write_text("x", "utf-8")
@@ -116,6 +138,16 @@ class Files(unittest.TestCase):
         self.do("change", "Documents/shop-page/cart.js", old="\n// label", new="")
         self.assertEqual(path.read_bytes().count(b"\n"), before.count(b"\n") + 2)
 
+    def test_a_partial_reversal_preserves_the_other_edit_and_mixed_line_endings(self):
+        path = self.shop / "cart.js"
+        base = b"// author\n\r\n// title\r\n\n// end"
+        path.write_bytes(base)
+        rel = "Documents/shop-page/cart.js"
+        self.do("change", rel, old="// title", new="// title\n\n// label")
+        self.do("change", rel, old="// author", new="// owner")
+        self.do("change", rel, old="// label", new="")
+        self.assertEqual(path.read_bytes(), base.replace(b"author", b"owner"))
+
     def test_one_place_only(self):
         self.refused("2 times", "change", "Documents/shop-page/cart.js", old="items", new="rows")
         self.refused("no such lines.*(?s:.*)toFixed", "change", "Documents/shop-page/cart.js", old="return 7", new="return 8")
@@ -145,6 +177,24 @@ class Files(unittest.TestCase):
         self.backs[-1][2]()
         self.assertFalse((self.shop / "more/new.txt").exists())
         self.refused("own program", "write", "Documents/shop-page/summary.docx", text="x")
+
+    def test_a_withdrawn_copy_and_a_later_edit_of_the_same_size(self):
+        import os
+        self.pilot.past = self.past
+        self.pilot.ledger = Fake(job=Fake(salt="the job"))
+        for name in ("first.js", "second.js"):
+            self.do("copy", "Documents/shop-page/cart.js", to="Documents/shop-page/" + name)
+        path = self.shop / "second.js"
+        when = path.stat().st_mtime_ns
+        changed = path.read_bytes().replace(b"items", b"lines")
+        path.write_bytes(changed)
+        os.utime(path, ns=(when, when))
+        self.assertEqual(self.f.changed_since("the job"), {"second.js"})
+        self.assertFalse(self.f.withdraw("another job", "first.js"))
+        self.assertTrue(self.f.withdraw("the job", "first.js"))
+        self.assertFalse((self.shop / "first.js").exists())
+        self.assertFalse(self.f.withdraw("the job", "second.js"))
+        self.assertEqual(path.read_bytes(), changed)
 
     def test_a_copy_under_a_new_name(self):
         (self.shop / "offer_old.odt").write_bytes(b"PK\x03\x04 old")

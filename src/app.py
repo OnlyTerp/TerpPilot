@@ -3670,7 +3670,9 @@ class Session:
                 return head and head.over(None)
             on = self.going
             separate = on and (words.SHUT_IT.fullmatch(text) or recall.called_again(text) != text) and not self.quoting(self.onset)       # "no wait, hey OMP, ...": for somebody else
-            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)):       # it still belongs to what the brain is at
+            if on and not separate and not self.terppilot.halted and not (addressed.wake_target(text) and (on.begun or not (addressed.salutation(on.text) or addressed.greeting(on.text)))) and (
+                    not on.begun or (self.onset - on.ended < within() or words.corrects(text)) and words.goes_on(on.text, text)
+                    or onejob.several(on.text) and onejob.belongs(text, on.text, "", 0)):
                 if self.overtaken(self.pending, text):
                     on = None                   # the card is closed, and these words are a request of their own
                 elif self.breaths and self.onset - on.ended < within():
@@ -6464,7 +6466,8 @@ class Session:
 
                 local_command = turns is LOCAL_TURNS and not (returning or ours or went or about) and (not errand or getattr(errand, "here", False))
                 steerable = local_command and not (getattr(self.terppilot, "guest", None) or self.from_phone())
-                typed = self.typed_job = Head(goal) if steerable and errand and not more and onejob.several(goal) else None
+                prior_job = self.terppilot.ledger.over if steerable else None
+                typed = self.typed_job = Head(goal) if steerable and errand and not more and (onejob.several(goal) or prior_job and prior_job.accepts(goal)) else None
                 if steerable or early:
                     reply_rules = privacy.names.all()
                     live.origin = getattr(errand or talk, "origin", None)
@@ -6565,7 +6568,7 @@ class Session:
                     # A quick draft can finish before the correction starts. Only a settled continuation
                     # from this microphone may touch the previous job; never act on a speculative transcript.
                     receipt = None
-                    if (boundary and not ahead and not check_words and words.corrects(goal)
+                    if (boundary and not ahead and not check_words and words.corrects(goal) and not (prior_job and prior_job.accepts(goal))
                             and self.onto(goal, more.ended) and not self.terppilot.gone() and not self.terppilot.halted):
                         self.terppilot.provisional = None
                         receipt = undo.withdraw(self.terppilot, *boundary)

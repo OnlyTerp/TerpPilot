@@ -188,7 +188,10 @@ def words_of(step, row):
     if do in ("click", "point", "menu", "key"):
         return privacy.scrub(f"pressed {name or 'a control'}")
     if do == "file":
-        return privacy.scrub(f"{dict(change='changed', write='wrote', copy='copied', run='ran').get(step.get('act'), 'looked into')} {step.get('command') or step.get('path') or ''}")[:160]
+        act = step.get("act")
+        target = step.get("command") if act in ("run", "command") else step.get("to") if act == "copy" else step.get("path")
+        word = dict(change="changed", edit="changed", replace="changed", write="wrote", create="wrote", new="wrote", copy="copied", run="ran", command="ran").get(act, "looked into")
+        return privacy.scrub(f"{word} {target or ''}")[:160]
     return " ".join(x for x in (do, str(step.get("act") or "")) if x)
 
 
@@ -228,7 +231,7 @@ class Job:
     # ---- as it goes ----------------------------------------------------------
     def add(self, e):
         last = self.did[-1] if self.did else None
-        if last and last["ok"] and e["ok"] and last["what"] == e["what"] and not e.get("box"):
+        if last and last["ok"] and e["ok"] and last["what"] == e["what"] and not e.get("box") and e["do"] != "file":
             last["n"] += 1
             return
         self.did.append(e)
@@ -237,7 +240,7 @@ class Job:
             self.more += 1
 
     def entry(self, step, row):
-        e = dict(what=words_of(step, row), n=1, ok=None, do=step["do"])
+        e = dict(what=words_of(step, row), n=1, ok=False if step["do"] == "file" else None, do=step["do"])
         if step["do"] in ("set", "type"):
             value = str(step.get("value", step.get("text")))
             e["mark"] = "" if hidden(step, row, value) or privacy.secret(value) else self.mark(proof.flat(value))       # not even a mark of a secret
@@ -377,6 +380,7 @@ class Ledger:
     def __init__(self, pilot):
         self.pilot, self.job, self.last, self.first, self.said = pilot, None, None, False, ""        # said: what he was told when the last one stopped
         self.over, self.joined = None, None     # the last job of several parts, for a while; what of it goes on now, see onejob.py
+        self.plan = None
 
     def habits(self):
         h = (getattr(self.pilot.host, "addons", None) or {}).get("habits")
@@ -432,11 +436,90 @@ class Ledger:
         self.job = Job.of(old) if old and old.get("led") and (run or old.get("goal") == goal) else None
         self.job, self.first, self.joined = self.job or Job(goal), bool(run), (run or {}).get("joined")
         self.job.placed = not (run and self.job.where)
+        if self.joined and self.over and self.over.resume is run and self.over.plan:
+            self.plan = self.over.plan
+            self.plan.inverse = ""
+            if not self.joined["asked"] or onejob.belongs(self.joined["said"], self.over.goal, "", 0):
+                self.revise(self.joined["said"])
+        else:
+            self.plan = onejob.Checklist(goal) if onejob.several(goal) else None
+
+    def revise(self, said):
+        self.plan.revise(said, self.job, self.withdraw)
+
+    def written(self, window, row, stood):
+        """Keep only a reference to Undo's own guarded inverse, never a copy of the old text in the job file."""
+        p = self.pilot
+        if not self.plan or p.past.busy or not row or row.get("is_password") or not row.get("label"):
+            return
+        deeds = [d for d in reversed(p.past.done) if d.n > stood and d.job == p.past.job and d.kind == "text" and d.back]
+        if len(deeds) == 1:
+            self.plan.fields.setdefault(label({}, row).casefold(), []).append((window.at["window_id"], deeds[0]))
+
+    def withdraw(self, name):
+        """Only his own, explicit correction can call this. Never roll a submitted form back."""
+        import undo
+        p, job = self.pilot, self.job
+        if p.guest or p.past.busy or job.private or self.shut():
+            return False
+        if onejob.FILE.fullmatch(name):
+            files = (getattr(p.host, "addons", None) or {}).get("filework")
+            return files and files.withdraw(job.salt, name)
+        held = self.plan.fields.get(name)
+        if not held or not p.window or any(w != p.window.at["window_id"] or not d.back or d not in p.past.done for w, d in held):
+            return False
+        live = [e for e in job.live() if e["box"].casefold() == name]
+        if len(live) != 1 or not job.stands(live[0], p.window, job.mark):
+            return False
+        deeds = [d for _, d in reversed(held)]
+        ran, served, p.past.busy = len(p.steps), p.served, True
+        try:
+            result = undo.restore(p, [deeds], 1)
+            rows = [r for r in p.window.read().rows.values() if label({}, r).casefold() == name]
+            return result and result[0] and len(rows) == 1 and undo.full(p.window, rows[0]) == deeds[-1].was
+        finally:
+            p.past.busy, p.served, p.steps[ran:] = False, served, []
+
+    def missing(self, final=False):
+        job = self.job
+        job.absorb(self.pilot.steps)
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        return self.plan.missing(job, self.pilot.window, files.changed_since(job.salt) if files and final else ())
+
+    def reversal(self):
+        """He withdrew an already written result, and that was the only change. Nothing to ask the planner."""
+        if self.plan and (name := self.plan.inverse):
+            if name in self.plan.blocked:
+                return "unproven", f"I couldn't put {name} back safely. Please check it."
+            if not self.missing():
+                return "done", f"I took back my changes to {name}."
+
+    def conclusion(self, result):
+        if not result or not self.plan or not self.job:
+            return
+        status = result.get("status")
+        if status not in ("done", "answer", "unproven", "unverified", "fail"):
+            return
+        self.heard(self.job)
+        left = self.missing(final=True)
+        say = result.get("say") or ""
+        if left:
+            reason = say.strip() + " " if status in ("fail", "unproven", "unverified") and say and not re.search(r"(?i)\b(?:done|finished|complete)\b", say) else ""
+            result.update(status="fail" if status == "fail" else "unproven",
+                          say=reason + "I couldn't verify: " + "; ".join(short(privacy.scrub(x), 120) for x in left) + ".")
+            result.pop("proof", None)
+        elif status == "done" and (self.plan.wants or self.plan.inverse):
+            # The planner can neither add accomplishments nor contradict the readbacks.
+            note = " ".join(getattr(getattr(self.pilot, "asked_by", None), "said", ()))
+            result["say"] = " ".join(filter(None, ("Done.", f"I took back my changes to {self.plan.inverse}." if self.plan.inverse else "", note)))
 
     def heard(self, job):
         """He may have only just begun to speak when the job began, or have said more since. In the file stands what he said, and nothing if that is a secret."""
         goal = self.pilot.goal
         if goal and goal != job.goal:
+            if self.plan and goal.startswith(job.goal):
+                job.absorb(self.pilot.steps)
+                self.revise(goal[len(job.goal):].strip())
             job.goal, job.private = goal, job.private or privacy.secret(goal)
 
     # ---- one step ------------------------------------------------------------------
@@ -448,6 +531,10 @@ class Ledger:
             return ""
         self.heard(job)
         job.absorb(p.steps)
+        if self.plan and self.plan.withdrawn and step["do"] == "file" and step.get("act") not in ("read", "list", "open", "show"):
+            name = str(step.get("to") if step.get("act") == "copy" else step.get("path")).replace("\\", "/").rsplit("/", 1)[-1].casefold()
+            if name in self.plan.withdrawn:
+                return f"He took back the change to {name}. Leave it alone."
         if row is not None and meant and (row.get("role"), row.get("label")) != tuple(meant):
             same = [r for r in p.window.rows.values() if (r.get("role"), r.get("label")) == tuple(meant)]
             row = same[0] if len(same) == 1 else dict(role=meant[0], label=meant[1])
@@ -457,6 +544,12 @@ class Ledger:
             job.placed = any(s["do"] in ("window", "open", "tab", "go") for s in p.steps) or job.here(p.window)
             if not job.placed:
                 return f"this is not the window that the job stopped in. That was {json.dumps(job.window(), ensure_ascii=False)}. Nothing was pressed here. Go to that window first, or ask"
+        if self.plan and step["do"] == "set" and label(step, row).casefold() in self.plan.withdrawn:
+            return "He took that field back. Leave it alone."
+        if self.plan and step["do"] == "set" and (change := self.plan.replaced.get(label(step, row).casefold())):
+            old, new = change
+            if str(step.get("value")).casefold() == old.casefold() != new.casefold():
+                return f"That is the value he took back. He now wants {json.dumps(new, ensure_ascii=False)}."
         if job.over(step, row, p.steps):
             job.warned.add("over")
             return f"{json.dumps(label(step, row)[:80], ensure_ascii=False)} still shows what was saved or sent already, before the job stopped. Writing here can change that one. For another entry press what makes a new one first, such as New or Add. If this form is right, write the step again"
@@ -536,9 +629,9 @@ class Ledger:
                     if e["ok"] and job.stands(e, self.pilot.window, job.mark) is False:
                         e["ok"] = False
         if first and self.joined:               # it did not stop: it waited for his answer, or he has thought of something else
-            return onejob.told(self.joined) + job.told(False, calls)
+            return onejob.told(self.joined) + job.told(False, calls) + (self.plan.told() if self.plan else "")
         fell = self.pilot.fell[-5:] if len(self.pilot.fell) > 1 else ()
-        return job.told(first, calls) + (f"\nTried in this job without success, so take another way: {json.dumps(fell, ensure_ascii=False)}" if fell else "")
+        return job.told(first, calls) + (f"\nTried in this job without success, so take another way: {json.dumps(fell, ensure_ascii=False)}" if fell else "") + (self.plan.told() if self.plan else "")
 
     # ---- it is over ------------------------------------------------------------------
     def end(self, result):
@@ -546,7 +639,9 @@ class Ledger:
         job, self.job, p = self.job, None, self.pilot
         status, say = (result or {}).get("status", "error"), str((result or {}).get("say") or "")
         if result and not p.guest and status not in ("waiting", "think"):
+            self.over = None
             self.leave(job, status, say)
+        self.plan = None
         if not job:
             return
         lost = job.absorb(p.steps)
@@ -578,10 +673,11 @@ class Ledger:
         job.absorb(p.steps)
         job.check(p.window, False)
         self.over = onejob.Last(goal, job.run(), status, say, p.fell, p.came)
+        self.over.plan = self.plan or onejob.Checklist(goal)
 
     def forget(self, since=0):
         """"Forget the last ten minutes" and "delete everything". The file itself is habits.py's."""
-        self.job, self.said, self.over, self.joined = None, "", None, None
+        self.job, self.said, self.over, self.joined, self.plan = None, "", None, None, None
         if self.last and self.last.get("when", 0) >= since:
             self.last = None
         if h := self.habits():

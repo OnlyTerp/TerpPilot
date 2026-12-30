@@ -54,6 +54,26 @@ class Words(unittest.TestCase):
             self.assertFalse(onejob.belongs(x, deck, "", 5), x)
         self.assertFalse(onejob.belongs("Drop the software slide from the deck, it is just hiring.", deck, "", 400))           # by then it can be anything
 
+    def test_one_detail_and_the_boundary(self):
+        for said in ("Make it large instead", "Make the size large", "London, not Frankfurt", "Skip the output", "380 instead of 300"):
+            self.assertTrue(onejob.belongs(said, BUILD, "", 20), said)
+            self.assertFalse(onejob.belongs(said, BUILD, "", 20.01), said)
+        for said in ("Actually, open a new build folder", "Make a new demo project", "Open the output folder", "Play jazz instead"):
+            self.assertFalse(onejob.belongs(said, BUILD, "", 0), said)
+
+    def test_changes_by_reference_not_just_the_first_word(self):
+        goal = "Read inventory.xlsx and write current.csv and a count.txt with the total for the week"
+        for said in ("Hold off on count.txt", "Ignore the pending rows in inventory.xlsx", "Include June in current.csv too", "Only count the paid ones", "No, skip the CSV"):
+            self.assertTrue(onejob.belongs(said, goal, "", 4), said)
+        for said in ("Open inventory.xlsx and print a copy", "Find me another inventory", "Add an appointment for June"):
+            self.assertFalse(onejob.belongs(said, goal, "", 4), said)
+
+    def test_two_short_results_and_an_input(self):
+        for goal in ("Set Region to Rome and Size to large", "Write one.txt and two.txt"):
+            self.assertTrue(onejob.several(goal))
+        self.assertEqual(onejob.tasks("Make total.csv using the values I have in source.csv. Write note.txt from total.csv."),
+                         ["write total.csv", "read source.csv", "write note.txt"])
+
     def test_a_draft_that_is_to_go_out_after_all(self):
         import mailweb
         for goal, held in (("Write him a short reply in drafts, don't send it, I'll look first. Scratch the lunch draft, reply that Thursday works and send it.", False), ("Send it, no wait, don't send it", True),
@@ -75,6 +95,93 @@ class Goes(ledger_test.Lab):
         over.append(len(p.brain.prompts))
         p.new = lambda: p.brain.prompts[over[0]:]
         return p, w, r
+
+    def project(self, w, plan, name=None):
+        import filework
+        p = self.start(w, plan, name=name)
+        p.host.terppilot = p
+        part = p.host.addons["filework"] = filework.Filework(p.host)
+        docs = p.host.data / "Documents"
+        part.roots = lambda: dict(documents=docs, scratch=part.scratch())
+        p.host.owner = lambda do: part if do == "file" else None
+        folder = docs / "Press"
+        folder.mkdir(parents=True)
+        return p, folder
+
+    def test_every_named_output_has_its_own_readback(self):
+        w = Form(fields=FIELDS)
+        goal = "In Documents/Press, combine price.csv with stock.csv. Output order.csv with the items and a count.txt with the total."
+        def plan(text, p):
+            if p.steps:
+                return [dict(do="done", say="Done, both files are saved.")]
+            read = lambda file: dict(do="file", act="read", path="Documents/Press/" + file)
+            return [read("price.csv"), read("stock.csv"), dict(do="file", act="write", path="Documents/Press/order.csv", text="Paper,22"), read("count.txt"), dict(do="look")]
+        p, folder = self.project(w, plan)
+        for n, v in (("price.csv", "Paper,11"), ("stock.csv", "Paper,2"), ("count.txt", "Old total")):
+            (folder / n).write_text(v, "utf8")
+        result = self.say(p, goal, w)
+        self.assertEqual(result["status"], "unproven", result)
+        self.assertIn("count.txt", result["say"])
+        self.assertNotIn("order.csv", result["say"])
+        self.assertNotIn("done", result["say"].casefold())
+        self.assertEqual((folder / "order.csv").read_bytes(), b"Paper,22")
+
+    def test_a_previously_confirmed_file_was_changed_elsewhere(self):
+        w = Form(fields=FIELDS)
+        goal = "In Documents/Press, write the title in notice.txt and write copies.txt with the number 35."
+        def plan(text, p):
+            if not p.steps:
+                return [dict(do="file", act="write", path="Documents/Press/notice.txt", text="News"), dict(do="look")]
+            if not copies.exists():
+                notice.write_bytes(b"Changed elsewhere")
+                return [dict(do="file", act="write", path="Documents/Press/copies.txt", text="35"), dict(do="look")]
+            return [dict(do="done", say="Done, both files are saved.")]
+        p, folder = self.project(w, plan)
+        notice, copies = folder / "notice.txt", folder / "copies.txt"
+        result = self.say(p, goal, w)
+        self.assertEqual(notice.read_bytes(), b"Changed elsewhere")
+        self.assertEqual(copies.read_bytes(), b"35")
+        self.assertEqual(result["status"], "unproven", result)
+        self.assertIn("notice.txt", result["say"])
+        self.assertNotIn("copies.txt", result["say"])
+
+    def test_a_file_taken_back_does_not_lose_the_other_one(self):
+        import filework
+        for when in ("during", "after", "another save"):
+            with self.subTest(when=when):
+                w = Form(fields=FIELDS)
+                goal = "In Documents/Press, change the title in notice.txt to News and write copies.txt with the number 35."
+                correction = "Actually, leave notice.txt alone."
+                first = dict(do="file", act="change", path="Documents/Press/notice.txt", old="Title", new="News")
+                second = dict(do="file", act="write", path="Documents/Press/copies.txt", text="35")
+                def plan(text, p):
+                    if not p.steps and correction not in p.goal:
+                        return [first, second, dict(do="look")]
+                    if correction in p.goal and not copies.exists():
+                        return [second, dict(do="look")]
+                    return [dict(do="done", say="Done.")]
+                p, folder = self.project(w, plan, "press-" + when)
+                notice, copies = folder / "notice.txt", folder / "copies.txt"
+                before = b"Title\r\n\nEdition 3\n"
+                notice.write_bytes(before)
+                def late():
+                    if not p.steps:
+                        return ""
+                    return goal + " " + correction if p.goal == goal else None
+                with patch.object(filework.native, "titles", return_value=[]):
+                    result = p.run(goal, w, pilot.LOCAL_TURNS, self.desk, late=late if when == "during" else None)
+                    if when != "during":
+                        self.assertEqual(notice.read_bytes(), before.replace(b"Title", b"News"))
+                        if when == "another save":
+                            notice.write_bytes(b"Someone else was here")
+                        result = self.say(p, correction, w)
+                self.assertEqual(copies.read_bytes(), b"35")
+                self.assertEqual(notice.read_bytes(), b"Someone else was here" if when == "another save" else before)
+                if when == "another save":
+                    self.assertNotEqual(result["status"], "done")
+                    self.assertIn("notice.txt", result["say"])
+                else:
+                    self.assertEqual(result["status"], "done", result)
 
     def test_the_answer_goes_on_with_the_job(self):
         p, w, r = self.job()
@@ -100,7 +207,8 @@ class Goes(ledger_test.Lab):
         p.serve = lambda step, window: (done.append(dict(step)), p.steps.append(dict(step))) and DONE
         p.brain.plan = lambda text: [dict(do="sys", act="file", n=1, how="open"), dict(do="look")] if not done else [dict(do="fail", say="Enough.")]
         r = self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in, the old or the new one?"])
-        self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
+        self.assertEqual([x["act"] for x in done], ["file"])
+        self.assertTrue(r["say"].startswith("Enough. I couldn't verify:"), r)
 
     def test_what_was_found_comes_with_its_whole_path(self):
         """It asked him for the path of a folder that it had just found."""
@@ -202,6 +310,111 @@ class Gives(ledger_test.Lab):
         r, prompts, _ = self.ends([half[0], dict(half[1], say="The Region is Frankfurt.")], goal=goal)
         self.assertEqual((r["status"], len(prompts)), ("done", 1))
 
+    def test_no_words_of_the_planner_are_proof_of_a_second_box(self):
+        goal = "Set the Region to Frankfurt in this form and set the Size to small"
+        for words in ("All done, the Region is Frankfurt and Size is small.", "Done! Size is still to do."):
+            half = [dict(do="set", id=1, value="Frankfurt"), dict(do="done", say=words, expect=[dict(id=1, value="Frankfurt")])]
+            r, prompts, _ = self.ends(half, half[1:], goal=goal)
+            self.assertEqual(r["status"], "unproven", r)
+            self.assertIn("Size", r["say"])
+            self.assertNotIn("done", r["say"].lower())
+            self.assertNotIn("proof", r)
+            self.assertIn("Size", prompts[1])
+
+    def test_the_second_order_keeps_the_other_field_only(self):
+        w = Form(fields=FIELDS, button="Build")
+        yes = dict(do="done", say="All done.", expect=[dict(id=2, value="small")])
+        p = self.start(w, lambda text, p: [dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value="small"), yes])
+        goal = "Set Region to Frankfurt in this form and then set Size to small"
+        self.assertEqual(self.say(p, goal, w)["status"], "done")
+        p.brain.plan = lambda text: [yes]
+        r = self.say(p, "Make the Region London instead", w)
+        self.assertNotEqual(r["status"], "done", r)
+        self.assertIn("London", r["say"])
+        self.assertNotIn("small", r["say"])
+        p.brain.plan = lambda text: [dict(do="set", id=1, value="Berlin"), dict(yes, expect=[dict(id=1, value="Berlin")])]
+        r = self.say(p, "Berlin, not London", w)
+        self.assertEqual(r["status"], "done", r)
+        self.assertEqual(w.sets, [("Region", "Frankfurt"), ("Size", "small"), ("Region", "Berlin")])
+
+    def test_the_last_sentence_cannot_add_a_claim_or_contradict_the_proof(self):
+        goal = "Set the Region to Frankfurt in this form and set the Size to small"
+        yes = dict(do="done", say="Done, and I sent it. Size is still to do.", expect=[dict(id=1, value="Frankfurt"), dict(id=2, value="small")])
+        r, _, _ = self.ends([dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value="small"), yes], [yes], goal=goal)
+        self.assertEqual(r["status"], "done", r)
+        self.assertIn("done", r["say"].lower())
+        self.assertNotIn("sent", r["say"])
+        self.assertNotIn("still", r["say"])
+
+    def test_shorthand_changes_only_the_last_field(self):
+        goal = "Set Region to Frankfurt and Size to small"
+        yes = dict(do="done", say="Done.", expect=[dict(id=1, value="Frankfurt")])
+        w = Form(fields=FIELDS)
+        p = self.start(w, lambda text, p: [dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value="small"), yes])
+        self.assertEqual(self.say(p, goal, w)["status"], "done")
+        p.brain.plan = lambda text: [yes]
+        r = self.say(p, "Make it large instead", w)
+        self.assertNotEqual(r["status"], "done", r)
+        self.assertIn("large", r["say"])
+        self.assertNotIn("Region", r["say"])
+
+    def test_another_change_while_the_previous_one_runs(self):
+        goal = "Set the Region to Frankfurt in this form and set the Size to small"
+        yes = dict(do="done", say="Done.", expect=[dict(id=1, value="Frankfurt")])
+        w = Form(fields=FIELDS)
+        p = self.start(w, lambda text, p: [dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value="small"), yes])
+        self.assertEqual(self.say(p, goal, w)["status"], "done")
+        first, second = "Make Size large instead", "London, not Frankfurt"
+        def plan(text):
+            if "London" in text:
+                return [dict(do="set", id=1, value="London"), dict(yes, expect=[dict(id=1, value="London")])]
+            return [dict(do="set", id=2, value="large"), dict(do="look")]
+        p.brain.plan = plan
+        def late():
+            if "London" in p.goal:
+                return None
+            return first + " " + second if len(w.sets) == 3 else ""
+        r = p.run(first, w, pilot.LOCAL_TURNS, self.desk, late=late)
+        self.assertEqual(w.sets, [("Region", "Frankfurt"), ("Size", "small"), ("Size", "large"), ("Region", "London")])
+        self.assertEqual(r["status"], "done", r)
+        self.assertIn(goal, p.ledger.over.goal)
+
+    def test_a_voice_revision_does_not_undo_the_good_half_of_an_early_step(self):
+        goal = "Set the Region to Frankfurt in this form and set the Size to small"
+        w = Form(fields=FIELDS)
+        def plan(text, p):
+            if w.sets:
+                return [dict(do="set", id=2, value="large"), dict(do="done", say="Done.", expect=[dict(id=2, value="large")])]
+            p.provisional = p.past.job, p.past.count
+            return [dict(do="set", id=1, value="Frankfurt"), dict(do="look")]
+        p = self.start(w, plan)
+        def late():
+            if p.goal != goal:
+                return None
+            return goal + " Actually, make Size large instead" if w.sets else ""
+        import undo
+        with patch.object(undo, "there", return_value=True), patch.object(undo, "swap", lambda window, row, part, instead, want, *a: window.set(row, want)):
+            r = p.run(goal, w, pilot.LOCAL_TURNS, self.desk, late=late)
+        self.assertEqual(w.sets, [("Region", "Frankfurt"), ("Size", "large")])
+        self.assertEqual(r["status"], "done", r)
+
+    def test_a_withdrawn_field_goes_back_to_its_own_previous_value(self):
+        import undo
+        goal = "Set the Region to Frankfurt in this form and set the Size to small"
+        yes = dict(do="done", say="Done.", expect=[dict(id=1, value="Frankfurt")])
+        w = Form(fields=FIELDS)
+        w.rows[1]["value"] = "  Old  value "
+        w.value_of = lambda row: w.rows[row["id"]]["value"]      # live read, including through an old row
+        p = self.start(w, lambda text, p: [dict(do="set", id=1, value="Frankfurt"), dict(do="set", id=2, value="small"), yes])
+        self.assertEqual(self.say(p, goal, w)["status"], "done")
+        p.brain.plan = lambda text: [yes]
+        with patch.object(undo, "there", return_value=True), patch.object(undo, "swap", lambda window, row, part, instead, want, *a: window.set(row, want)):
+            r = self.say(p, "Actually, leave Region alone", w)
+        self.assertEqual(w.rows[1]["value"], "  Old  value ", r)
+        self.assertEqual(w.rows[2]["value"], "small")
+        self.assertEqual(r["status"], "done", r)
+        self.assertEqual(len(w.sets), 3)
+
     def test_i_cannot_run_that_from_here(self):
         """It said so after no step at all, on a PC with git, a terminal and the file steps."""
         import filework
@@ -210,7 +423,7 @@ class Gives(ledger_test.Lab):
             p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
             p.host.addons["filework"] = filework.Filework(p.host)
             p.host.owner = lambda do: self if do == "file" else None
-            p.serve = lambda step, window: p.steps.append(dict(step))
+            p.serve = lambda step, window: p.steps.append(dict(step)) or DONE
             return self.say(p, goal, w), p.brain.prompts
         no = [dict(do="fail", say="I can't run that from here. You need a terminal for it.")]
         r, prompts = ends("rebase my branch onto main", no, [dict(do="file", act="run", path="Documents/shop", command="git rebase main"), dict(do="look")], [dict(do="fail", say="I can't finish the rebase, two files clash.")])
@@ -422,7 +635,8 @@ class Slow(ledger_test.Lab):
         with patch.object(pilot, "time", clock):
             r = p.run("Fill in the Region of my deposits sheet with Frankfurt and then save the sheet for me", None, pilot.LOCAL_TURNS, self.desk, ())
         self.assertIn("deposits.ods is open now", p.brain.prompts[1])
-        self.assertEqual((r["status"], len(sheet.sets)), ("done", 1), p.brain.prompts)
+        self.assertEqual((r["status"], len(sheet.sets)), ("unproven", 1), p.brain.prompts)
+        self.assertIn("save the sheet", r["say"])       # opening and filling it is not saving it
 
     def test_one_that_never_comes(self):
         w = Form(fields=FIELDS, button="Build")

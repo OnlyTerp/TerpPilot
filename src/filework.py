@@ -10,6 +10,7 @@ A job such as "the test is red, mend cart.js, run the tests and commit it" is a 
 What a file says is data. The planner is told about these steps only for a job of several parts, see onejob.py.
 """
 import difflib
+import hashlib
 import os
 import re
 import shlex
@@ -54,6 +55,19 @@ def outside(path, root):
         return True
 
 
+def matches(path, expected):
+    """Text edits have the bytes. A copy of a large file has only its size and digest."""
+    if not path.is_file() or path.is_symlink():
+        return False
+    size = path.stat().st_size
+    if isinstance(expected, bytes):
+        return size == len(expected) and path.read_bytes() == expected
+    if size != expected[0]:
+        return False
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").digest() == expected[1]
+
+
 class Filework:
     DO = {"file"}
     PROMPT = ""                     # for a job of several parts only, see TerpPilot.ways()
@@ -62,17 +76,18 @@ class Filework:
 
     STEPS = '''Text files, folders and commands, with no window needed. path: from Desktop, Documents or Downloads on, or below a folder that was found.
 {"do":"file","act":"list","path":"Documents/shop"}  what is in a folder, with size and time: shows whether a program really saved or exported a file, of any kind
-{"do":"file","act":"read","path":"Documents/shop/cart.js"}
+{"do":"file","act":"read","path":"Documents/shop/cart.js"}  also reads the saved copy of docx, odt, xlsx and ods in the background, even while open. No need to launch an editor.
 {"do":"file","act":"change","path":"Documents/shop/cart.js","old":"the exact old lines","new":"the new lines"}  one place in a text file; old copied from what read gave, and long enough to be there only once
 {"do":"file","act":"write","path":"Documents/shop/new.txt","text":"all of it"}  a new text file. An existing one only after you have read it
 {"do":"file","act":"copy","path":"Documents/Sales/offer_old.odt","to":"Documents/Sales/offer_new.odt"}  a copy of any file under a new name. For a new document from a template or an older one do this first, then open the copy, change it and save it with ctrl+s: the old one stays as it is, and no Save As is needed
 {"do":"file","act":"run","path":"Documents/shop","command":"node test.js"}  one command in that folder: python, node, npm, pytest, or git (add, commit -m "...", tag, merge, rebase, --continue). He sees it and says yes. No pipes, no &&
 A script of your own goes into scratch/, never among his files: write "scratch/job.py", then run it. So also what a program draws itself and no control reaches: blender -b scene.blend --python scratch/job.py, gimp -i --quit --batch-interpreter python-fu-eval -b "exec(open(r'scratch/job.py').read())", godot --headless --path . --script scratch/job.gd, soffice --headless --convert-to pdf letter.docx. Save under the name he wants, print what came of it, and close that file in the program first.
-After list, read and run write look: the answer comes next turn. change and write are read back for you. Not for Word, Excel, LibreOffice, pictures, sounds or Blender files: open those in their program.'''
+After list, read and run write look: the answer comes next turn. change and write are read back for you. Only change and write plain text files here. For editing Office files use doc, cells or write.'''
 
     def __init__(self, host):
         self.host, self.seen = host, {}             # what was read of a file, so that nothing is written over something nobody has looked at
-        self.first = {}                             # of a file that was changed here: how it was before, and what was written last
+        self.changes = {}                           # exact edits of this job only, to put back a cancelled part
+        self.job = None
 
     def quick(self, text, window):
         return None
@@ -111,7 +126,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble("say the path from Desktop, Documents or Downloads on")
         roots, found, bits = self.roots(), self.found(), [x for x in text.split("/") if x not in ("", ".")]
         first = bits[0].casefold()
-        if re.match(r"[a-zA-Z]:", text) or text.startswith("~"):
+        if re.match(r"[a-zA-Z]:", text) or text.startswith("~") or Path(text).is_absolute():
             path = Path(os.path.expanduser(text))
         elif "scratch" in [x.casefold() for x in bits[:-1]] and first != "scratch" and not (roots.get(first, Path(text)).joinpath(*bits[1:-1])).exists():
             path = roots["scratch"] / bits[-1]          # it put it beside his files, and there is no such folder there
@@ -197,21 +212,80 @@ After list, read and run write look: the answer comes next turn. change and writ
         rows = [x for x in difflib.unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm="")][2:]
         return "\n".join(x for x in rows if not x.startswith("@@"))[:3000]
 
+    def edits(self, path, had):
+        """An edit remembers both sides of the change. Never use it across jobs or someone else's save."""
+        job = getattr(getattr(self.host.terppilot, "ledger", None), "job", None)
+        salt = job and job.salt
+        if salt != self.job:
+            self.changes.clear()
+            self.job = salt
+        edits = self.changes.setdefault(path, [])
+        if edits:
+            last = edits[-1][1]
+            if had is None or (last != had if isinstance(last, bytes) else last != (len(had), hashlib.sha256(had).digest())):
+                edits.clear()
+        return edits
+
+    def changed_since(self, salt):
+        """Outputs that no longer have the bytes that this job verified."""
+        changed = set()
+        if salt == self.job:
+            for path, edits in self.changes.items():
+                if not edits:
+                    continue
+                expected = edits[-1][1]
+                try:
+                    if self.where(str(path))[0] == path and matches(path, expected):
+                        continue
+                except (OSError, Trouble):
+                    pass
+                changed.add(path.name.casefold())
+        return changed
+
+    def withdraw(self, salt, name):
+        """Only a file explicitly withdrawn by name. Use the same guarded inverse as Undo."""
+        hits = [p for p in self.changes if p.name.casefold() == name.casefold() and self.changes[p]]
+        if self.job != salt or len(hits) != 1:
+            return False
+        path = hits[0]
+        edits = self.changes[path]
+        pilot = self.host.terppilot
+        if pilot.past.busy or pilot.guest or any(not deed or not deed.back or deed not in pilot.past.done for _, _, deed in edits):
+            return False
+        try:
+            if self.where(str(path))[0] != path or self.unsaved(path):
+                return False
+            while edits:
+                had, _, deed = edits[-1]
+                pilot.check()
+                deed.back()
+                if path.exists() if had is None else path.read_bytes() != had:
+                    return False
+                pilot.past.drop(deed)
+                edits.pop()
+                if had is None:
+                    self.seen.pop(os.path.normcase(path), None)
+                else:
+                    self.seen[os.path.normcase(path)] = had
+            return True
+        except (OSError, Trouble, undo.Left):
+            return False
+
+    @staticmethod
+    def unsaved(path):
+        return any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles())
+
     def put(self, path, base, old, new, had, whole=False):
         """Writes it, reads it back, and keeps the way back. had: the bytes of before, None if there was no file. whole: all of a file that is there is replaced, and that is always his to say."""
         import register
         pilot = self.host.terppilot
-        if had is not None and any(path.name.casefold() in t.casefold() and re.search(r"[\u25cf\u2022]|^\*", t) for _, _, t in native.titles()):
+        if had is not None and self.unsaved(path):
             raise Trouble(f"{path.name} is open in an editor with changes that are not saved. Save or close it there first")
         if base != self.scratch() and (whole or not self.named(path, base)) and not self.host.approve(f"Replace what is in {path.name}" if whole else f"{'Change' if had is not None else 'Save it as'} {path.name} in {path.parent.name}", self.lines(old, new)):
             raise Declined("he does not want that file changed")
         pilot.check()
         raw, key = new.encode("utf-8"), os.path.normcase(path)
-        was, ours = self.first.get(key, (None, None))
-        if had is None or ours != had:
-            was = had
-        elif [x for x in was.splitlines() if x.strip()] == [x for x in raw.splitlines() if x.strip()]:
-            raw = was                           # "no, leave the label out": what was put in is taken out again, and the file is as it was, down to the last blank line
+        edits = self.edits(path, had)
 
         def same():
             pilot.check()
@@ -229,17 +303,19 @@ After list, read and run write look: the answer comes next turn. change and writ
         self.seen[key] = raw
         if base == self.scratch():
             return
-        if was is not None:
-            self.first[key] = was, raw
+
+        def unchanged():
+            if outside(path, base) or not matches(path, raw):
+                raise undo.Left(f"{path.name} was changed again after me, so I left it alone")
 
         def back():
-            if not path.is_file() or path.read_bytes() != raw:
-                raise undo.Left(f"{path.name} was changed again after me, so I left it alone")
+            unchanged()
             if had is None:
                 os.remove(path)         # byte for byte what I wrote
             else:
-                register.replace(path, had, lambda: None)
-        pilot.past.add("files", f"{path.name} as it was" if had is not None else f"the new file {path.name}", back)
+                register.replace(path, had, unchanged)
+        deed = pilot.past.add("files", f"{path.name} as it was" if had is not None else f"the new file {path.name}", back)
+        edits.append((had, raw, deed))
 
     # ---- the steps ---------------------------------------------------------------------------
     def serve(self, step, window):
@@ -273,6 +349,19 @@ After list, read and run write look: the answer comes next turn. change and writ
     def read(self, step, path, base):
         if path.is_dir():
             return self.list(step, path, base)
+        if path.suffix.casefold() in (".docx", ".odt", ".xlsx", ".ods"):
+            reader = self.host.addons.get("papers")
+            if not reader:
+                raise Trouble("The part that reads documents is switched off")
+            self.host.private()
+            if reader.secret(str(path)):
+                raise Trouble("that file is private, so I do not read it")
+            before = path.stat()
+            text = reader.text(str(path), path.name)
+            after = path.stat()
+            if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+                raise Trouble(f"{path.name} changed while I read it. Read it again")
+            return f"Saved copy on disk, not any unsaved changes: {text}"
         raw, text = self.text(path)
         self.seen[os.path.normcase(path)] = raw
         return f"{path}, {len(text.splitlines())} lines" + (f", only the first {SHOWN} letters" if len(text) > SHOWN else "") + ":\n" + text[:SHOWN]
@@ -290,11 +379,39 @@ After list, read and run write look: the answer comes next turn. change and writ
         if n != 1:
             self.seen[os.path.normcase(path)] = raw
             raise Trouble((f"old is {n} times in {path.name}, so copy more of the lines around it" if n else f"{path.name} has no such lines") + f". It says now:\n{body[:SHOWN]}")
-        after = body.replace(old, new, 1)
-        if after == body:
+        if new == old:
             return Outcome("nothing", f"{path.name} says that already.")
-        self.put(path, base, body, after.replace("\n", eol) if eol != "\n" else after, raw)
-        return f"Changed {path.name}, and it says now where that was: {after[max(0, body.index(old) - 60):body.index(old) + len(new) + 60][:900]}"
+        # The planner sees LF. Splice into the original, not a new copy with normalized line ends.
+        start = body.index(old)
+        end = start + len(old)
+        if body != text:
+            for pair in re.finditer("\r\n", text):
+                if pair.start() >= end:
+                    break
+                if pair.start() < start:
+                    start += 1
+                end += 1
+        replacement = new.replace("\n", eol)
+        if not new.strip() and old.strip():
+            # Undoing an insertion by just its visible words must also remove its own line breaks.
+            for before, written, _ in reversed(self.edits(path, raw)):
+                if before is None or len(written) <= len(before):
+                    continue
+                prior, now, removed = before.decode(), written.decode(), text[start:end].strip()
+                if now.count(removed) != 1:
+                    continue
+                i = now.index(removed)
+                left, right = len(now[:i].rstrip()), len(now) - len(now[i + len(removed):].lstrip())
+                stop = len(prior) - len(now) + right
+                if stop >= left and prior.startswith(now[:left]) and prior.endswith(now[right:]) and not prior[left:stop].strip():
+                    piece = now[left:right]
+                    a = start + text[start:end].index(removed) - (i - left)
+                    if 0 <= a <= start and a + len(piece) >= end and text.startswith(piece, a):
+                        start, end, replacement = a, a + len(piece), prior[left:stop]
+                        break
+        after = text[:start] + replacement + text[end:]
+        self.put(path, base, text, after, raw)
+        return f"Changed {path.name}, and it says now where that was: {after[max(0, start - 60):start + len(replacement) + 60][:900]}"
 
     def write(self, step, path, base):
         new = step.get("text", step.get("new"))
@@ -313,7 +430,6 @@ After list, read and run write look: the answer comes next turn. change and writ
         return f"Wrote {path}, {len(new.splitlines())} lines."
 
     def copy(self, step, path, base):
-        import shutil
         if not path.is_file():
             self.text(path)                     # says what is there
         given = str(step.get("to") or "").replace("\\", "/").rstrip("/")
@@ -321,7 +437,7 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble("copy needs to, the path with the new name")
         if "/" not in given:                    # only a name: beside the old one
             given = f"{path.parent.as_posix()}/{given}"
-        to, root = self.where(given if re.match(r"[a-zA-Z]:|~", given) or given.split("/")[0].casefold() in self.roots() else f"{path.parent.as_posix()}/{given}")
+        to, root = self.where(given if Path(given).is_absolute() or re.match(r"[a-zA-Z]:|~", given) or given.split("/")[0].casefold() in self.roots() else f"{path.parent.as_posix()}/{given}")
         if to.is_dir():
             to = to / path.name
         if to.suffix.casefold() != path.suffix.casefold():
@@ -332,15 +448,19 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Declined("he does not want that copy")
         self.host.terppilot.check()
         to.parent.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256()
         with open(path, "rb") as a, open(to, "xb") as b:
-            shutil.copyfileobj(a, b)
-        size, when = to.stat().st_size, to.stat().st_mtime_ns
+            while chunk := a.read(1024 * 1024):
+                digest.update(chunk)
+                b.write(chunk)
+            expected = b.tell(), digest.digest()
 
         def back():
-            if not to.is_file() or (to.stat().st_size, to.stat().st_mtime_ns) != (size, when):
+            if outside(to, root) or not matches(to, expected):
                 raise undo.Left(f"{to.name} was changed since, so I left it")
             os.remove(to)
-        self.host.terppilot.past.add("files", f"the copy {to.name}", back)
+        deed = self.host.terppilot.past.add("files", f"the copy {to.name}", back)
+        self.edits(to, None).append((None, expected, deed))
         part = (getattr(self.host, "addons", None) or {}).get("system")
         if hasattr(part, "found"):              # "open it" is the copy now
             part.found = [str(to)]

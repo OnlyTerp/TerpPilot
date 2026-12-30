@@ -4024,6 +4024,8 @@ class TerpPilot:
         if not r["ok"]:
             closing = do == "menu" and step["path"] and small.CLOSE.fullmatch(str(step["path"][-1])) and not page and small.SHUT.match(self.goal)
             raise Stop(r["text"][:240] + (f". The whole window is closed with {json.dumps(dict(do='pc', act='close'))}" if closing else ""))
+        if do == "set" and self.ledger.job:
+            self.ledger.written(window, row, stood)
         if nearby and what:
             self.location_sites.add(nearby)
         self.draft = None
@@ -5036,6 +5038,13 @@ class TerpPilot:
                 if sure:
                     head, led = None, kept(goal)
             if led and turns is LOCAL_TURNS:
+                if late and led.get("joined"):
+                    # The listener has only this utterance. Keep the job prefix for further corrections.
+                    prefix = led["goal"].removesuffix(led["joined"]["said"])
+                    def continued():
+                        heard = late()
+                        return prefix + heard if heard and heard.startswith(goal) else heard
+                    return self._carry_out(goal, window, turns, desktop, talk, led=led, late=continued)
                 return self._carry_out(goal, window, turns, desktop, talk, led=led)
         if turns is LOCAL_TURNS and desktop and not (quick or self.guest or went or returning or begun):
             after = horizon.after_report(goal, window, talk)
@@ -5098,6 +5107,7 @@ class TerpPilot:
             try:
                 asking.begin(self, given[1] if len(given) > 1 else None)
                 done = asking.finish(self, self._work(*given, **more))
+                self.ledger.conclusion(done)
                 if done:
                     self.more_page = None
                     page, steps = self.window, done.get("steps") or ()
@@ -6280,6 +6290,8 @@ class TerpPilot:
                 calls += job.calls
                 return finish("unverified", "I couldn't confirm the move." if game else "The status changed or timed out.")
 
+        if joined and (back := self.ledger.reversal()):
+            return finish(*back, **(dict(proof=["read back"]) if back[0] == "done" else {}))
         while calls < turns:
             if self.halted or progress and self.gone() or left_target():
                 return finish("stopped", "")
@@ -7031,10 +7043,9 @@ class TerpPilot:
                                 if answer := frontterm.handle(self, window, goal, start, desktop, suggestion=step["text"]):
                                     self.drop()
                                     return finish(answer["status"], answer["say"])
-                            if news := asking.before(self, step, self.window):
-                                self.told.append(news)
-                                ending = dict(do="look")
-                                continue
+                            if news := asking.before(self, self.window):
+                                self.drop()
+                                return finish("ask", news)
                             revealed = self.act(step, self.window, meant, **pin)
                             if revealed is MENU_DIALOG:
                                 ending = dict(do="look")    # don't run old steps in a newly opened dialog
@@ -7114,9 +7125,9 @@ class TerpPilot:
                             self.drop()
                             return finish("unproven", gap[1])
                         self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
-                        if news := asking.after(self, step, self.pressed.name if self.pressed else "", self.coming()):
-                            self.told.append(news)
-                            ending = dict(do="look")
+                        if news := asking.after(self, step, self.pressed.name if self.pressed else ""):
+                            self.drop()
+                            return finish("ask", news)
                     elif desktop and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
                         acted = True
                         step["do"] == "undo" and step.pop("who", None)       # whose work goes back is his to say, in his own words
@@ -7165,6 +7176,8 @@ class TerpPilot:
                         try:
                             stood = self.past.count
                             result = self.serve(step, self.window)
+                            if self.ledger.job and (entry := self.ledger.job.coming.get(len(self.steps) - 1)):
+                                entry[0]["ok"] = result.done
                             if result.final:              # it settled the whole request, or asked for what is missing
                                 self.drop()
                                 return finish(*result.end())
@@ -7198,9 +7211,9 @@ class TerpPilot:
                                     remember_page(opened)
                             continue
                         self.first = self.first or round(1000 * (time.perf_counter() - start - self.waited))
-                        if news := asking.after(self, step, next_=self.coming()):
-                            self.told.append(news)
-                            ending = dict(do="look")
+                        if news := asking.after(self, step):
+                            self.drop()
+                            return finish("ask", news)
                     elif step.get("do") == "window" and not step.get("say") and step.get("window") in self.near:      # read already, so the brain goes straight on there
                         self.check()
                         destination = self.near[step["window"]]
@@ -7404,7 +7417,7 @@ class TerpPilot:
                 return his(ending["kind"], ending.get("say", ""))
             if more:
                 boundary, self.provisional = self.provisional, None
-                if boundary and words.corrects(more.removeprefix(self.goal).strip()):
+                if boundary and not self.ledger.plan and words.corrects(more.removeprefix(self.goal).strip()):
                     self.told.append(undo.withdraw(self, *boundary))
                 goal, spoken, calls = more, more + " " + spoken, calls - 1
                 mode = watch_mode(goal)
