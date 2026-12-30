@@ -835,6 +835,13 @@ blank = "пропуск"
 "{} steps done." = "Готово шагов: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT недоступен, поэтому этот разговор идёт собственным голосом этого компьютера."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Живой голос твоего тарифа пока израсходован, поэтому этот разговор идёт собственным голосом этого компьютера."
+"Think ahead while I speak" = "Думать заранее, пока я говорю"
+"The AI can see unfinished requests, including words you take back." = "ИИ может видеть незаконченные просьбы, в том числе слова, которые ты берёшь назад."
+"Automatic" = "Автоматически"
+"On" = "Вкл."
+"Off" = "Выкл."
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "В автоматическом режиме ИИ читает длинные просьбы во время паузы, как раньше. Выбери «Выкл.», чтобы он ждал, пока ты закончишь."
+"Let the AI read even short requests while you speak, including words you take back?" = "Разрешить ИИ читать и короткие просьбы, пока ты говоришь, вместе со словами, которые ты берёшь назад?"
 
 [ru.cards]
 "Add \"{}\" to your calendar in {}" = "Добавить \"{}\" в твой календарь в {}"

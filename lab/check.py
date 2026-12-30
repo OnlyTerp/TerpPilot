@@ -50,6 +50,7 @@ TESTS.append("harms_test.py")
 TESTS.append("guards_test.py"); STRICT.add("guards")
 STRICT.add("browsers")          # which windows are private
 TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
+TESTS.insert(10, "termflow_test.py"); STRICT.add("termflow")
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")
@@ -682,6 +683,7 @@ TESTS.append("formboxes_test.py")
 TESTS += ["unstick_test.py", "unstick_attack_test.py"]
 TESTS.append("joins_test.py")
 TESTS += ["horizon_test.py turns1", "horizon_test.py turns2", "horizon_test.py others", "queued_typing_test.py", "chess_history_test.py", "chess_consent_test.py"]
+TESTS += ["quick_turn_test.py"]
 ELSEWHERE["horizon_page"] = "Chrome and a hidden desktop"
 ELSEWHERE["horizon_schedule"] = "WinForms and a hidden desktop"
 TESTS.append("agentlog_test.py"); STRICT.add("agentlog")
@@ -846,6 +848,7 @@ TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring 
 TESTS.append("spoken_files_test.py")
 STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
+TESTS.append("codevalue_test.py")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)

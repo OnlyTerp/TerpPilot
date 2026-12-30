@@ -306,6 +306,32 @@ def quiet(s, hwnd):
             and not gaming.games.at(hwnd) and not gaming.playing_now())
 
 
+def offer_ahead(s, epoch):
+    """One private, desktop-only invitation after a slow spoken request."""
+    def current():
+        return (not s.gone and s.epoch == epoch and s.state == "live" and not s.practising
+                and not s.from_phone() and not s.terppilot.guest and not s.ears.talking
+                and s.think_ahead() is None and native.locked() is False
+                and not pc.others(s.host) and quiet(s, s.desktop.front))
+
+    if s.pending or not current():
+        return
+    # Reserve before showing it: closing the card or the app also means don't ask again.
+    s.ahead_offered = True
+    try:
+        (s.data / "think-ahead-asked").touch(exist_ok=False)
+    except OSError:
+        return
+
+    class Left:
+        def is_set(self):
+            return not current()
+
+    line = Question(tongue.say("Let the AI read even short requests while you speak, including words you take back?"))
+    if s.wanted(line, "", ask=line, once=True, press=True, gone=Left()) is True and current():
+        s.switches.change("use", dict(what="privacy", id="think_ahead", on=True), current=current)
+
+
 def idle(s):
     """Called by the existing idle clock; do no window reads or polling of our own."""
     hwnd = s.desktop.front

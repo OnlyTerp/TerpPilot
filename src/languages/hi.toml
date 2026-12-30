@@ -740,6 +740,13 @@ blank = "खाली जगह"
 "{} steps done." = "{} कदम पूरे हुए।"
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT से संपर्क नहीं हो रहा, इसलिए इस कॉल में इसी PC की अपनी आवाज़ है।"
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "आपके प्लान की लाइव आवाज़ फिलहाल खत्म हो गई है, इसलिए इस कॉल में इसी PC की अपनी आवाज़ है।"
+"Think ahead while I speak" = "मेरे बोलते समय पहले से सोचना"
+"The AI can see unfinished requests, including words you take back." = "AI अधूरे अनुरोध देख सकता है, वे शब्द भी जो आप वापस लेते हैं।"
+"Automatic" = "अपने आप"
+"On" = "चालू"
+"Off" = "बंद"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "अपने आप में AI लंबे अनुरोध रुकने पर पढ़ता है, पहले की तरह। आपके पूरा बोलने तक रुकने के लिए बंद चुनें।"
+"Let the AI read even short requests while you speak, including words you take back?" = "क्या AI आपके बोलते समय छोटे अनुरोध भी पढ़े, वे शब्द भी जो आप वापस लेते हैं?"
 
 [hi.cards]
 "Add \"{}\" to your calendar in {}" = "\"{}\" को आपके कैलेंडर में जोड़ना, {} में"

@@ -615,6 +615,13 @@ blank = "tomrom"
 "{} steps done." = "{} steg er ferdige."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT kan ikke nås, så denne samtalen bruker PC-ens egen stemme."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Livestemmen i abonnementet ditt er brukt opp foreløpig, så denne samtalen bruker PC-ens egen stemme."
+"Think ahead while I speak" = "Tenk fremover mens jeg snakker"
+"The AI can see unfinished requests, including words you take back." = "KI-en kan se uferdige forespørsler, også ord du tar tilbake."
+"Automatic" = "Automatisk"
+"On" = "På"
+"Off" = "Av"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Automatisk lar KI-en lese lengre forespørsler i en pause, som før. Velg Av for å vente til du er ferdig."
+"Let the AI read even short requests while you speak, including words you take back?" = "Skal KI-en lese også korte forespørsler mens du snakker, med ordene du tar tilbake?"
 
 [no.wants]
 routine = ["når jeg sier", "(hver gang|alltid når) jeg", "(rutine|rutinen|rutiner)", "(modus|*modus|modusen)", "(makro|makroen|makroer)", "(snarvei|snarveien|hurtigtast)", "(kall|kalle) (det|den|dette)", "(lagre|lagrer)", "(husk|huske)", "(legg|legge)...til", "(fjern|fjerne|slett|slette|glem|glemme|stryk)", "(ta|ta det|ta den) bort", "(endre|rediger|redigere)", "(lag|lage|opprett|opprette)", "(sett|sette) opp", "(lær|lære) deg", "(i stedet|istedenfor|i stedet for)"]

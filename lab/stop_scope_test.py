@@ -23,12 +23,34 @@ def session(work=""):
     s.speaking, s.saying, s.stilled, s.cut = False, "", -9, -9
     s.ears.peak = s.near = .08
     s.terppilot.gone = lambda: False
+    s.ringing, s.wake, s.spoken_at, s.timers = False, None, None, None
     return s
 
 
 class Stops(unittest.TestCase):
     def tearDown(self):
         tongue.use("en")
+
+    def test_idle_stop_it_belongs_to_the_foreground_once(self):
+        from app import Errand
+        s = session()
+        began = time.perf_counter()
+        s.settled("Stop it.", began, preview=True)
+        self.assertTrue(s.jobs.empty())
+        s.settled("Stop it.", began)
+        self.assertEqual(s.jobs.get_nowait()[1], "Stop it.")
+        s.settled("Stop it.", began)
+        self.assertTrue(s.jobs.empty())
+        self.assertFalse(s.stop_front("Stop it and close the terminal", time.perf_counter()))
+        t = session()
+        with t.looking_at("stop it") as turn:
+            request = t.typed("stop it", turn, None, t.epoch, None)
+        self.assertIsInstance(request, Errand)
+        self.assertTrue(request.here)
+        self.assertEqual(request.asks[0], "stop it")
+        active = session("transcribe my video")
+        self.assertFalse(active.stop_front("stop it", time.perf_counter()))
+        self.assertTrue(active.jobs.empty())
 
     def test_named_work_and_other_work(self):
         for text, work in (("Cancel the print job.", "print the document"),
