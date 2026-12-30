@@ -2140,8 +2140,9 @@ They are checked here, so end with done and no checks. Answer questions about th
         mine = points.bare(old).strip()
         there = [x for x in lines if x in text and x != mine]
         ordered = points.ordered(goal)
-        whole = all(points.bare(app.words(app.whole(r)).strip("\r\x07")).strip() == mine for r in spots)
-        if whole and there and (ordered or not any(x.casefold() in goal.casefold() for x in there)) or whole and ordered and not lines and not re.search(r"(?i)\b(?:delete|remove|drop|cut|take|erase|without|strike|cross)\b", goal):
+        doubled = there and (ordered or not any(x.casefold() in goal.casefold() for x in there))
+        gone = ordered and not lines and not re.search(r"(?i)\b(?:delete|remove|drop|cut|take|erase|without|strike|cross)\b", goal)
+        if (doubled or gone) and all(points.bare(app.words(app.whole(r)).strip("\r\x07")).strip() == mine for r in spots):
             raise Trouble("nothing was changed: done line by line, one line would stand there twice and another one would be gone. Use order, with all lines of the list in their new order, in one step")
 
     def doc_look(self, app, how, step):
