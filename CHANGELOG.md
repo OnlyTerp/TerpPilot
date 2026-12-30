@@ -2,6 +2,12 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## Unreleased
+
+### New
+
+- **Review a change by ear.** Hear what changed, where to look and what test results are available, without approving a merge. In your editor or on a GitHub pull request, try this: "What did it change?" Then: "Show me the risky part."
+
 ## 0.5.4
 
 ### New

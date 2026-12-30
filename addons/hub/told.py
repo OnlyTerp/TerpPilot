@@ -38,6 +38,23 @@ def tests(rollup, repo):
     return out
 
 
+def test_report(rollup):
+    """A green lint job, a skipped run and a check *named* tests are three different things."""
+    outcomes = {}
+    for check in rollup or ():
+        name = check.get("name") or check.get("context") or ""
+        if not re.search(r"(?i)(?:^|[^a-z])(?:tests?|pytest|unittest|jest|vitest|specs?|e2e)(?:$|[^a-z])", name):
+            continue
+        state = str(check.get("state") or check.get("conclusion") or "").upper()
+        if check.get("status") and check["status"] != "COMPLETED":
+            state = "IN_PROGRESS" if check["status"] == "IN_PROGRESS" else "PENDING"
+        label = dict(SUCCESS="passed", FAILURE="failed", ERROR="failed", SKIPPED="skipped", CANCELLED="cancelled",
+                     IN_PROGRESS="running", PENDING="pending", TIMED_OUT="timed out", NEUTRAL="neutral").get(state, "unknown")
+        outcomes[label] = outcomes.get(label, 0) + 1
+    if not outcomes:
+        return "No test results identified in GitHub checks"
+    return "GitHub test checks: " + ", ".join(f"{n} {state}" for state, n in outcomes.items())
+
 def names(xs, most=3):
     xs = list(dict.fromkeys(x["name"] for x in xs))
     return ", ".join(xs[:most]) + (f" and {len(xs) - most} more" if len(xs) > most else "")
