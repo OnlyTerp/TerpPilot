@@ -301,6 +301,7 @@ IF_FREE = re.compile(r"(?i)\b(?:unless|clash\w*|conflict\w*|overlap\w*|if (?:i(?
 ASKS_WHO = re.compile(r"(?i)\b(?:who|whom|whose|any ?(?:one|body)|some ?(?:one|body)|people|everyone|everybody)\b.*\b(?:wait\w*|answer\w*|repl(?:y|ied)|owe\w*|respon\w+|(?:get|got|gotten|written) back|heard back)\b|\b(?:wait\w*|unanswered|owe)\b.*\b(?:me|my|answer|reply|i)\b")
 THEY_OWE = re.compile(r"(?i)\bowes? (?:me|us)\b|\b(?:am i|i'm|i am)(?: still)? waiting\b|\b(?:has|have|did|does|do)(?:n't| not)(?: yet| still)? (?:(?:answer|repl|respon)\w*|(?:got|gotten|get|written|write|heard|hear) back)(?! (?:by|from) me)|\bnever (?:answered|replied|responded|(?:wrote|write|got|gotten|get) back)")
 HE_OWES = re.compile(r"(?i)\b(?:have|did|do) i(?: still)? not\b|\b(?:have|did|do)n't i\b|\bi(?: still)? (?:have|did|do)(?:n't| not)|\bi(?:'ve| have)(?: still)? (?:not|yet to)|\bfrom me\b|\b(?:on|for) me\b|\bi (?:still )?owe\b|\bhas(?:n't| not)(?: yet)? (?:got|had|heard)")
+ADDS = re.compile(r"(?:^|[.!?,] |\b(?i:and|also|please|actually|oh|then) )(?i:add|include|put) (?P<who>[^\W\d_a-z][\w'’-]+(?:(?: | and |, )[^\W\d_a-z][\w'’-]+)*)(?i:(?: on (?:it|this|there))?(?: too| as well| also)?)(?=[,.!?]|$| (?:so|because|since|as|and|then|who|she|he|they)\b)")          # "Add Priya so she knows": with a draft open, that is somebody more in it
 NO_NAME = re.compile(r"(?i)(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|monday morning)(?: .*)?")          # "add Friday to it" is about a day
 COPY_LINE = re.compile(r"(?i)^(?:add )?cc\b|^(?:kopie|copie|copia|kopia|kopi)\b")
 
@@ -325,7 +326,19 @@ class More:
         some, less = ([n for n in rule(goal) if not NO_NAME.fullmatch(n)] for rule in (copied, left_out)) if self.on("copies") else ([], [])
         if self.on("copies"):                   # "reply to him and Priya both": she is not left out because the step answers one
             some += [n for n in also_to(goal) if n[:1].isupper() and n not in some and not NO_NAME.fullmatch(n)]
+            if not some and not less and (m := ADDS.search(goal)) and self.drafting():
+                some = [n for n in re.split(r" and |, ", m["who"]) if n and not NO_NAME.fullmatch(n)]
         return (some, less) if (some or less) and not {plain(x) for x in some} & {plain(x) for x in less} else None
+
+    def drafting(self):
+        """Is a mail being written in what he has before him?"""
+        window = getattr(self.terppilot, "window", None)
+        try:
+            if program := self.program(window):
+                return bool(program.draft_now())
+            return hasattr(window, "tap") and bool(self.web.editor(window))
+        except (Trouble, Stop):
+            return False
 
     def program(self, window):
         """The mail program that a step here is about, as mailweb.Mailweb.serve finds it."""
