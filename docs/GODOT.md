@@ -2,9 +2,23 @@
 
 With Godot in front, say what you would otherwise click through docks for. TerpPilot does it inside the editor, in the background, and most of it without an AI model. Tried in the real Godot 4.8 on Windows with one small 2D project; 4.2 is the oldest it is written for. Speak English to it.
 
+## A playable game or a part to try
+
+With a project open in Godot 4, try:
+
+- “Make me a little platformer with three levels and coins.”
+- “Add an enemy that patrols.” “Give me a main menu.”
+- “Make a maze with five gems.” “Make a game where I dodge falling blocks for thirty seconds.”
+
+Review the plan and the new folders before saying yes. **These are new scenes, not edits to your current level.** An enemy or a menu comes with a playable example. A follow-up in the same editor uses the last plan to make a new version, not any changes you made by hand. Say “stop” to interrupt a test, then “make that two levels instead.” A change needs a new yes.
+
+TerpPilot builds each part with ordinary Godot scenes, GDScript and its own drawings. It plays a copy with keys in a separate Godot window off screen, checks pictures and the game state, and saves only the parts that passed. It tries at most three layouts per part. That proves the new scenes on their own, **not** that your startup scripts, input settings or other scenes work with them. No asset downloads, changes to your main scene, Git operations or publishing.
+
+Open the scene it names and press **F6**. With the helper below it can open the scene for you; say “run this scene.” Use the arrows or A and D, Space to jump, P to pause, Enter to retry, R to start over. Collect every pickup to unlock the yellow flag. Use “undo that” for the new folders; it asks before moving each unchanged part to the Recycle Bin. Later parts use the earlier scenes, so keep their folders together.
+
 ## The first time
 
-The first request that changes something asks: **"Put my small helper into the project and start Godot again?"** After your yes, Godot closes (it asks you about unsaved work itself), a folder `terppilot` goes into the `addons` of your project, and Godot opens again. Without the helper you can still run and stop the game, look for files and export.
+The first edit inside the editor asks: **"Put my small helper into the project and start Godot again?"** After your yes, Godot closes (it asks you about unsaved work itself), a folder `terppilot` goes into the `addons` of your project, and Godot opens again. Without the helper you can still build the new scenes above, run and stop the game, look for files and export.
 
 The helper is one readable script. It opens no port, runs nothing that is sent to it, and only answers TerpPilot on this PC, through files in the project's `.godot` folder. If you share the project with others, leave that folder and its line in `project.godot` out of what you commit. "Take your helper out of this project" removes both.
 
@@ -25,11 +39,11 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 
 "This" and "it" are what you selected in the scene. Say it wrong and mend it in the same breath: "make the jump velocity minus 450, no wait, minus 500."
 
-"Undo that" takes back what TerpPilot did, as long as you changed nothing in Godot since. Every change is also one step for Ctrl+Z there.
+"Undo that" takes back what TerpPilot did, as long as you changed nothing in Godot since. Each node edit is also one step for Ctrl+Z there.
 
 ## Good to know
 
-- **It asks** before it removes a node, before it hands work to an agent, and before the helper goes in or out. Everything else is a change you can undo, and nothing is saved until you save.
+- **It asks** before it builds new playable scenes, removes a node, hands work to an agent, or puts the helper in or takes it out. Edits to your open scene stay unsaved until you save.
 - **Importing** copies. Programs in a folder or zip are left out, and nothing in the project is replaced.
 - **Exporting** needs Godot's export templates, about 1.3 GB. If they are missing, it opens Godot's own window for them. The build goes to the folder in your export preset, or else to `build`. It makes a preset when there is none.
 - **A new key** in the input map does nothing by itself. A script has to ask for it, and you are told the line.

@@ -2,6 +2,10 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+### Unreleased
+
+- **Build a little game in Godot 4.** Try this: “Make me a platformer with three levels and coins.” After your yes it plays through new scenes before saving them, without replacing your work. [How to play or change it](docs/GODOT.md).
+
 ## 0.5.4
 
 ### New

@@ -402,6 +402,10 @@ class Engine:
         front = str(getattr(window, "app", "") or "").casefold().startswith(("godot", "unity.exe", "unrealeditor"))
         if not front and not re.search(r"(?i)\b(?:godot|the game|my game|import|the (?:error|crash))\b", text):
             return None
+        if front and window.app.casefold().startswith("godot"):
+            import gamebuild
+            if wish := gamebuild.spoken(self, text, window):
+                return wish
         some = [dict(act="leave")] if re.fullmatch(r"(?:take|remove|delete|get)(?: out)? your helper(?: out)?(?: (?:of|from) (?:this|the|my) (?:project|game)| of (?:here|godot))?", say.clear(text)) else [dict(act="back")] if undo.asked(say.clear(text)) == dict(do="undo") else [dict(act="back", redo=True)] if re.fullmatch(r"redo(?: (?:it|that|the last (?:one|change|step)))?", say.clear(text)) else say.steps(re.sub(r"(?i) in godot\b", "", text))
         if not some or not front and any(s["act"] not in ("run", "stop", "error", "import", "agent") for s in some):
             return None
@@ -506,6 +510,10 @@ class Engine:
         e = self.near(window)
         if not e:
             raise Trouble("no game engine with a project is open here")
+        if step.get("act") == "build":
+            import gamebuild
+            step["came"] = gamebuild.build(self, e, step, window)
+            return step["came"]
         some = step["steps"] if step.get("act") == "each" else [step]
         out = []
         self.it, self.first, self.now = [], e.ask("look")["chosen"] if len(some) > 1 and e.ready() else None, None
