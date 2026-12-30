@@ -57,6 +57,7 @@ import letgo
 from letgo import clock as time
 import line
 import native
+import onejob
 import onhand
 import outcome
 import effects
@@ -494,6 +495,10 @@ def step_code(error):
     if isinstance(error, (PermissionError, MovingPicture)):
         return "not_confirmed"
     return "could_not"
+
+
+STARTS = re.compile(r"(?i)\b(?:updater?|start(?:ing|up)(?: up)?|loading|please wait|splash)\b\W*$")          # the title of what an office or an editor shows before its real window
+STARTING = re.compile(r"is still starting|was started, but its window did not appear")
 
 
 class Unsure(Stop):
@@ -4910,7 +4915,8 @@ class TerpPilot:
         self.wait_status, self.talk = "", tuple(talk or ())
         self.replied = getattr(getattr(talk, "reply", None), "text", "") or next((x.removeprefix("assistant: ") for x in reversed(self.talk) if isinstance(x, str) and x.startswith("assistant: ")), "")     # what he was told last
         after = None
-        if desktop and not (went or returning or begun) and (led := self.ledger.meant(goal, talk)):
+        kept = lambda goal: self.ledger.meant(goal, talk) or self.ledger.joins(goal)
+        if desktop and not (went or returning or begun) and (led := kept(goal)):
             if quick:
                 return None
             while head and turns is LOCAL_TURNS:        # "go on" may be the beginning of "go on to the next page"
@@ -4918,7 +4924,7 @@ class TerpPilot:
                 if not goal or self.halted or self.gone():
                     return None
                 if sure:
-                    head, led = None, self.ledger.meant(goal, talk)
+                    head, led = None, kept(goal)
             if led and turns is LOCAL_TURNS:
                 return self._carry_out(goal, window, turns, desktop, talk, led=led)
         if turns is LOCAL_TURNS and desktop and not (quick or self.guest or went or returning or begun):
@@ -5016,7 +5022,11 @@ class TerpPilot:
         name_reply = self.name_question if choosing else ""
         reminder_reply = answering and self.reminder_question
 
+        joined = (led or {}).get("joined")      # his answer to a question about a job of several parts, or a change of it: that job goes on, see onejob.py
+
         def local_lookup(text):
+            if joined or onejob.several(text):
+                return False                    # one of its parts may be to find something of his. The others are none, see at_home
             if choosing and reflex.search_name(text, bool(name_reply or local_reply)):
                 return True
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
@@ -5077,6 +5087,10 @@ class TerpPilot:
             self.nearby = goal, horizon.target(window)
         reply = None if self.guest or returning or went or begun else getattr(talk, "reply", None)
         goal = led["goal"] if led else goal
+        self.awaited = None                 # a program that was started and shows no window yet, see arrives()
+        self.fell, self.came = list(joined["problems"]) if joined else [], []      # the steps that did not work, and why
+        if joined:                              # his own words of a minute ago, and it is the same job
+            self.spoken, self.order = goal + " " + spoken, goal
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
         self.unseen = False                 # an answer came back that may say no, and the brain has not read it yet
         self.came = []                      # what the steps of this request brought back so far
@@ -5550,7 +5564,7 @@ class TerpPilot:
                 return ahead()
             if horizon.observing(mode, goal):
                 return ""
-            return (self.pointed(goal) + (self.recollect("recall", goal, other="") if goal and not scope.omitted else "") + ahead() + beside() +
+            return (self.ways(goal) + self.pointed(goal) + (self.recollect("recall", goal, other="") if goal and not scope.omitted else "") + ahead() + beside() +
                     fits("servers", "fitting") + fits("skills", "guide") + fits("mailweb", "fits") + fits("teamchat", "fits"))
 
         peek, skills = False, getattr(self.host, "skills", None)        # does the brain want to see it
@@ -5654,6 +5668,7 @@ class TerpPilot:
         tried = None                            # how many steps had run when a check failed last
         doubtful = []           # rows it was asked about because nobody saw that amount there
         looked_on = False       # was it told once that a page has more, when it gave up
+        sent_on = []            # in a job of several parts: after how many steps it was sent on instead of ending, see onejob.not_yet
         def closure(shut, now_open):
             return (f"Closed since this job began: {json.dumps(shut, ensure_ascii=False)}. Waiting does not bring it back. Still open: {json.dumps([x[:80] for x in now_open.values() if x][:20], ensure_ascii=False)}. "
                     "Go on with what is open, open it again if you know where it is, or end with fail and say what is missing")
@@ -5702,7 +5717,7 @@ class TerpPilot:
             if question := notes(real):
                 self.drop()
                 return clarify(question, calls)
-            if local and not self.steps and (run := self.ledger.meant(real, talk)):
+            if local and not self.steps and (run := self.ledger.meant(real, talk) or self.ledger.joins(real)):
                 self.drop()
                 self.ledger.job = None
                 return dict(status="think", led=run, said=real)
@@ -6171,6 +6186,7 @@ class TerpPilot:
             calls, known_report, self.unfolded, before, manual = calls + 1, self.report, "", len(self.steps), ""
             # Re-evaluate the corrected transcript on every planning turn.
             local_only = local_lookup(goal)
+            at_home = not local_only and any(reflex.local_search(x) and not reflex.searches_here(x, self.window) for x in tongue.parts(goal))      # a job in which something of his own is looked for
             if self.steps and self.steps[-1]["do"] == "tweak":
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
             lines, trouble, ending, misheard, more, opened, fault, stale = queue.Queue(), None, None, None, None, "", True, False        # opened: the text of a skill, for the next look; stale: this answer is about a page that is gone
@@ -6387,12 +6403,18 @@ class TerpPilot:
                             and not (step.get("do") == "fill" and reflex.writes_after(goal))      # from one table he can see into another
                             and not (name_reply == "app" and step.get("do") == "open"
                                      and str(step.get("app") or "").casefold() == goal.strip().strip('"“”').casefold())
+                            and not (name_reply != "app" and (step.get("do") in ("sys", "open") or step.get("do") in ("click", "menu") and self.window is not None and not hasattr(self.window, "tap")))      # it is told where something lies, and goes there
                             and not _explorer_search(self.window, step)
                             and not (step.get("do") == "sys" and step.get("act") == "find")):
+                        if name_reply != "app" and "at home" not in self.warned:
+                            self.warned.add("at home")
+                            raise Hint("this is about a file or folder of his. Nothing of it goes to the web, into a page or to another program: find it with sys find or open it. If he has just said where it is, look there")
                         self.drop()
                         if name_reply == "app":
                             return finish("ask", "Which app should I open? Please give its full name.")
                         return finish("ask", "Which local folder or file should I search? For a web search, please give me a separate public query.")
+                    if at_home and step.get("do") == "go" and RESULTS.search(str(step.get("url") or "")) and not re.search(r"(?i)\b(?:google|bing|web|online|internet)\b", goal):
+                        raise Hint("he wants that looked for on this PC, so it does not go to a web search. Use sys find, and go on with the job")
                     if progress and not game and step.get("do") in ("type", "set"):
                         field = "text" if step["do"] == "type" else "value"
                         flow = step.get(field)
@@ -7101,6 +7123,8 @@ class TerpPilot:
                         recovery.fell(step, self, self.sent_off and self.approval_count != agreed)
                     trouble = f"{step.get('do')} needs {e.args[0]!r}" if type(e) is KeyError and isinstance(e.args[0], str) and e.args[0] not in step else str(e) or f"that step did not work ({type(e).__name__})"
                     there = trouble.partition(" is not in this menu. There is: ")[2]
+                    if not there and not isinstance(e, (His, Unseen)):
+                        self.fell.append(f"{self.written(outlined(step))}: {trouble}"[:260])
                     fault = not isinstance(e, (Unseen, Barred)) and (not there or there in self.warned)       # the first miss in a menu shows it what is there. That is a look, and three of them do not end the job
                     self.warned.add(there)
                     if isinstance(e, His) and not self.guest:
@@ -7314,7 +7338,16 @@ class TerpPilot:
                     return give_up()
             if (kind == "fail" or kind == "answer" and WRITES.search(goal) and not any(s["do"] in ("set", "type", "cells", "doc") for s in self.steps)) and not trouble and not (self.guest or game or mode or looked_on) and calls < turns and (rest := pages.more_to_see(goal)):
                 looked_on = True                # once: what it says after that is the end
+                sent_on.append(len(self.steps))
                 trouble, kind, fault = f"that is not the end yet. Not found so far: {json.dumps(rest[0], ensure_ascii=False)}. {'; '.join(rest[1])}. Turn the page there or search for each of them, and go on with the job. End with fail only if that does not bring it", None, False
+            if (kind in ("fail", "ask") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
+                    and (why := onejob.look_first(ending, self))):
+                self.warned.add("look first")
+                trouble, kind, fault = why, None, False
+            if (kind in ("fail", "ask", "done", "answer") and not trouble and not self.unseen and local and calls < turns and not (game or mode or reminder or scope.omitted or batch or self.drafts.get("at")) and onejob.several(goal)
+                    and (why := onejob.not_yet(ending, self, sent_on))):
+                sent_on.append(len(self.steps))
+                trouble, kind, fault = why, None, False
             if kind in ("declined", "ask", "fail", "answer") and not trouble:
                 if kind == "answer" and self.report != known_report:           # written before the brain knew what came of its step
                     return finish("done", "")
@@ -7387,7 +7420,13 @@ class TerpPilot:
                             if (not progress.can_open(self.window, str(ending.get("app") or ""), batch, latest)
                                     or horizon.target(desktop.current()) != batch[0]):
                                 return finish("unproven", "The starting window changed before the app opened.")
-                        self.window = launch()
+                        there = {x["window_id"]: x["title"] for x in desktop.windows()} if local else {}
+                        try:
+                            self.window = launch()
+                        except Stop as e:
+                            if local and STARTING.search(str(e)):
+                                self.awaited = dict(before=there, stem="", name=str(name), at=time.monotonic())
+                            raise
                         self.trail.append(dict(do="open", place="", role="App", name=str(name), on=False, alone=not self.waited))
                     else:
                         show, since = bool(ending.get("say")), time.perf_counter() - start
@@ -7582,6 +7621,9 @@ class TerpPilot:
                     was = recovery.active
                     if looking := recovery.advance(self, web=bool(desktop) and not local_only):
                         turns = max(turns, recovery_limit)
+                    elif was and onejob.more_tries(goal, self.fell) and len(self.fell) < 10 and not recovery.asked and not recovery.unsure:
+                        recovery.afresh()       # one part of the job cannot be done that way. There are others
+                        recovery.stuck = self.stuck
                     elif was:
                         return give_up()
             elif recovery and not trouble:
@@ -7589,7 +7631,7 @@ class TerpPilot:
                 recovery.rest()
             if trouble:
                 repairs += fault
-                if not looking and repairs - (progress.repairs if progress else 0) > 2 + (guard.nudges if guard else 0):
+                if not looking and repairs - (progress.repairs if progress else 0) > 2 + (guard.nudges if guard else 0) + onejob.more_tries(goal, self.fell):
                     return last_look()
                 if guard and guard.left:
                     trouble, guard.left = f"{trouble} ({'; '.join(guard.left)})", []
@@ -7642,6 +7684,15 @@ class TerpPilot:
                             and self.pressed.busy(self.window)
                             and not (not self.guest and hasattr(self.window, "tap") and self.pressed.arrived(self.window)))
 
+            opening = self.awaited and self.awaited.get("opening")
+            if (self.awaited and desktop and not game and (not opening or local and not (reminder or mode or scope.omitted))
+                    and (kind == "look" or trouble and STARTING.search(trouble) or kind is None and opening)):
+                try:
+                    if came_up := self.arrives(desktop, cancelled_wait, wait_notice):
+                        self.told.append(came_up)
+                        trouble = None if trouble and STARTING.search(trouble) else trouble
+                except Halt:
+                    return finish("stopped", "")
             quiet, listing = kind == "look" and not (trouble or opened or more or self.told or game or mode) and len(self.steps) == had, places
             if not quiet:
                 vain, vainly = 0.0, 0
@@ -8814,6 +8865,59 @@ class TerpPilot:
         new = {k: v for k, v in filter(None, (manual(n, bool(self.guest)) for n in names)) if k not in self.read_up[2]}
         self.read_up[2].update(new)
         return "".join("\n" + text for text in new.values())
+
+    def arrives(self, desktop, stopped, notice, most=75):
+        """A program was started and is slow to come up, an office after an update for one. Waits for its window instead of asking the brain again and again, and goes on in it. Gives what to tell the brain, or nothing."""
+        a, spoke, busy = self.awaited, False, self.awaited["at"]
+        while time.monotonic() < min(a["at"] + most, busy + 30):         # half a minute, and longer while something says that it is starting
+            if stopped():
+                raise Halt()
+            for x in desktop.windows(0):
+                h, title = x["window_id"], x["title"]
+                new = a["before"].get(h) != title
+                opening = a.get("opening")
+                if opening:
+                    raised = opening.target == (h, x["pid"])
+                    if not (new or raised) or not opening.fits(h, x["pid"], x["app_name"], title):
+                        continue
+                    if not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
+                        continue
+                    window = desktop.known(h) if raised else desktop.front_of(x)
+                    if not window or not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
+                        if desktop.front == h:
+                            desktop.front = None
+                        continue
+                elif new and not native.LATE.search(title) and (a["stem"] in title.casefold() if a["stem"] else not native.passing(h, title)):
+                    window = desktop.front_of(x)
+                else:
+                    continue
+                self.awaited, self.window = None, window
+                if self.doubt and self.doubt.status == "unproven" and self.doubt.name[0] == "sys":
+                    self.doubt = None           # that nobody saw it come up is over
+                return f"{a['name']} is open now." if opening else f"{a['name']} is open now: {json.dumps(title[:100], ensure_ascii=False)}"
+            if not spoke and time.monotonic() > a["at"] + 8:
+                spoke = True
+                notice(f"Waiting for {a['name'][:60]}")
+            if any(STARTS.search(t) for t in [*(t for _, _, t in native.titles()), *(x["title"] for x in desktop.windows())]):
+                busy = time.monotonic()
+            time.sleep(.25)
+        self.awaited = None
+        took = round(time.monotonic() - a["at"])
+        others = [x["title"][:80] for x in desktop.windows() if x["window_id"] not in a["before"]][:4]
+        return f"{a['name']} has not come up in {took} seconds." + (f" These are new: {json.dumps(others, ensure_ascii=False)}. It may ask something there" if others else " Open it another way")
+
+    def ways(self, goal):
+        """How a job of several parts is done here, and with which steps besides the presses. Once in a conversation, and an ordinary request never hears of it."""
+        if self.guest or not self.host or not onejob.several(goal):
+            return ""
+        now = self.brain, getattr(self.brain, "cut", 0)
+        if self.read_up[:2] != now:
+            self.read_up = *now, set()
+        if "a whole job" in self.read_up[2]:
+            return ""
+        self.read_up[2].add("a whole job")
+        part = (getattr(self.host, "addons", None) or {}).get("filework")
+        return "\n" + onejob.HOW + ("\n" + part.STEPS if part else "")
 
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.

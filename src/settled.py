@@ -24,10 +24,10 @@ OUT = {k: re.compile(rf"\b(?:{v})\b") for k, v in OUT.items()}
 LABELS = dict(buy="pay", post="publish", overwrite="overwrite", send="send", hand="send", delete="delete")          # what effects.py calls it on a control
 LEFT = dict(pay="pay for anything", publish="publish anything", push="push anything", merge="merge anything", send="send anything", delete="delete anything", overwrite="replace anything")
 # Steps that change his work: what is done with it afterwards depends on them.
-WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch"}
+WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch", "file"}
 FILES = {"file", "tidy", "copy", "paste", "shot", "screenshot", "record", "undo"}
 READS = {"git": {"", "status", "branch", "branches", "log", "who", "stashes", "conflicts", "projects", "diff"}, "hub": {"", "waiting", "list", "checks", "read"}, "build": {"wait", "status", "failed", "error"},
-         "mail": {"find", "read", "receipt"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
+         "file": {"list", "read"}, "mail": {"find", "read", "receipt"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
 EITHER_WAY = re.compile(r"(?i)\b(?:if (?:it|that|this|they|the|any|something|anything)\b.*\b(?:fails?|breaks?|broken|red|not|doesn.?t|isn.?t|can.?t|errors?)|otherwise|either way|anyway|regardless|no matter|in any case|even if)\b")
 
 
@@ -97,13 +97,15 @@ def command_kind(line, goal):
 def enter(me, window, entered):
     line, pending = terminal.observe(window, entered, me.goal)
     if line:
-        me.runs.append(((command_kind(line, me.goal) or "terminal", "unknown", 0), pending))
+        me.runs.append(((command_kind(line, me.goal) or "terminal", "unknown", 0), pending, line))
 
 
 def came(me, step, window, result):
     """What is kept of a step that did not simply work: until it is settled, nothing goes out on top of it, and the request does not end as if it had."""
     if result.run and result.run[1] != "good":
         received(me, step, result.run, result.pending)
+    elif result.run:                            # the very same run is green by now: red, mended, run again
+        me.runs = [x for x in me.runs if x[2] != rerun(step)]
     if step["do"] == "undo":
         return                                  # what could not go back is told by undo.py
     if result.status in ("unsure", "failed"):
@@ -134,12 +136,17 @@ def known(me, expect):
     return bool(expect and me.proven) and me.served == len(me.steps) and all(isinstance(x, dict) and set(x) == {"shows"} and any(proof.stands_in(x["shows"], t) for t in me.proven) for x in expect)
 
 
+def rerun(step):
+    """What a run has to share with an earlier one to be the same again. Another check that is green says nothing about this one."""
+    return (*name(step), *(str(step.get(k) or "") for k in ("what", "text", "say", "command", "path")))
+
+
 def received(me, step, result, pending):
     kind, how, n = result
     if kind in ("editor", "terminal"):
         line = str(step.get("what") or step.get("text") or step.get("say") or "")
         kind = command_kind(line or acts(step), me.goal) or kind
-    me.runs.append(((kind, how, n), pending))
+    me.runs.append(((kind, how, n), pending, rerun(step)))
 
 
 def run_kind(step):
@@ -168,6 +175,8 @@ def consequences(step, window, what):
         return kinds | {"commit"}
     if do == "editor" and act == "command":
         line = step.get("what")
+    elif do == "file" and act == "run":
+        line = step.get("command")
     elif do in ("click", "point"):
         row = (getattr(window, "rows", None) or {}).get(step.get("id")) or {}
         line = row.get("label") or step.get("target")
@@ -222,7 +231,7 @@ def before(me, step, window, what=""):
         if action:
             if me.retry_run and me.retry_run[0] == action and AGAIN.search(goal):
                 me.run_warning = me.retry_run[1] + "."
-            for (kind, how, n), pending in runs:
+            for (kind, how, n), pending, _ in runs:
                 if action == "commit" and kind not in CHECKS:
                     continue
                 if pending is not None:
