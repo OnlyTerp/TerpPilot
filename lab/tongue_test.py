@@ -20,7 +20,7 @@ def ok(what, true):
     global n
     n += 1
     if not true: bad.append(what)
-def row(i, label): return dict(id=i, role="Button", label=label, web=True, enabled=True)
+def row(i, label): return dict(id=i, role="Button", label=label, web=True, enabled=True, at=[0, 0, 9, 9])
 def tab(i, label, on=False): return dict(id=i, label=label, selected=on, role="TabItem")
 def numbered(command):
     import digits; return any(p.fullmatch(reflex.plain(command)) for p in (digits.SHOW, digits.HIDE, digits.GRID, digits.SIZE)) or bool(re.fullmatch(r"right click \d+", command) and digits.POKE.fullmatch(command))          # the last two only do something while numbers are up

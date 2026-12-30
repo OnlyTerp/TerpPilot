@@ -292,7 +292,7 @@ def others():
     check("the plan does only the thinking: it is not back before the thinker answers", not worker.is_alive() and s.standin.home and not any("plan is back" in x for x in texts("note")), texts("note"))
     s.close()
     s = begin(True); how(claude="limit"); ask(s, "one"); stands, home = parts.now(), {k: v for k, v in parts.now().items() if k != "away"} | {r: s.standin.home[r] for r in ("brain", "thinker")}; undone, refit = [], choices.refit
-    def slow(*a): parts.NOW, s.standin.home = home, None; return lambda: None, lambda: undone.append(1)
+    def slow(*a, **k): parts.NOW, s.standin.home = home, None; return lambda: None, lambda: undone.append(1)
     choices.refit = slow; page = choices.Choices(Fake(session=s, push=lambda **k: None, learned=None))
     try: page.replace(parts.read(said=dict(voice=dict(use="none", speed=120))), dict(voice=dict(use="none", speed=120))); no = ""
     except choices.No as e: no = str(e)
