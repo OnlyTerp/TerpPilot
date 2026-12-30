@@ -237,6 +237,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Tell me when the render is done." "Let me know when Bitcoin is above 150 thousand."
 - "As soon as it says Uploaded, open Twitch." It watches the window and acts within a second.
 - "When I say stream mode, open OBS, open Discord and turn the volume to 30."
+- "What was I doing?" Everything that runs, waits, stopped or is done, in one list with the reasons. Then "go on with the first one" or "forget the second one". Asking starts nothing.
 - "Where did you stop?" "Try again." "Skip it." When a routine stopped midway. "Continue", or later "go on with the task", when a long request did. "Let me teach you a routine called podcast setup" makes one step by step.
 - "When Sam writes, read it to me." "What are you watching?"
 - "Every weekday at nine, open my calendar." Only while TerpPilot is running. "Every weekday at nine, open my calendar, even when you're closed" also works while it is closed: Windows starts it first, after your yes. "Back up my documents to the external drive every Sunday at 8 pm" needs no such words.
@@ -317,7 +318,7 @@ More: [Windows, files and clips](PC.md).
 - "Make these small enough to send." "Make a PDF out of these pictures." For the pictures you marked. The originals stay.
 - "Switch the sound to my headphones."
 - "Play that." "Play the second one." "Play the one by Daft Punk." What is on the page in front plays at once. "It" is what TerpPilot has just named, or else the first real result. A name that is not on the page is searched for, on the site you are on or on YouTube. "Loop this" and "stop looping" work on YouTube too.
-- "Open the third issue." "Open the most downloaded one." "Open the first one in the left list." "Click Star next to that repo." "Click the green button." "Close that." On many pages with a list, at once. Adverts do not count. Whenever something speaks against its first guess, such as two lists that are equally likely, it thinks first or asks you.
+- "Open the third issue." "Open the most downloaded one." "Open the first one in the left list." "Click Star next to that repo." "Click the green button." "Close that." On many pages with a list, at once if it only opens, closes, shows or plays something. Any other button takes a moment longer, because the AI looks at it first. Adverts do not count. Whenever something speaks against its first guess, such as two lists that are equally likely, it thinks first or asks you.
 - "Play some jazz." "Play Taylor Swift on Spotify." It starts behind the window you work in. "Something else" goes to the next one.
 - "Put this on the left half of my second screen." "Move the diagram to my other screen."
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).
@@ -357,5 +358,6 @@ More: [Privacy](PRIVACY.md).
 - "Never look at Chase." "What's private?"
 - "What leaves this PC?" "What do you have on me?"
 - "Forget the last ten minutes." "Delete everything you have on me."
+- "Forget that." Right after "Remember that ...": it forgets the note you have just given.
 
 Something went wrong? Say so: "That was wrong, you should have clicked home." It writes that down with what it had just done, in `data/feedback.md` on your PC.

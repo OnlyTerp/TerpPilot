@@ -109,6 +109,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/recalls.py` | what it knows about one topic, and forgetting that or what it learned |
 | `src/tongue.py`, `src/languages.toml`, `src/languages/`, `src/offer.py` | languages other than English: what is understood and said, and the offer to somebody new. The words are in the second and in the folder, one file for each newer language: [how to add one](src/languages/README.md) |
 | `src/likely.py`, `src/speakers.py`, `src/whose.py`, `src/wake.py`, `src/aloud.py` | names on the screen as a help for hearing, telling the PC's own sound from the user, whether a yes came from another voice, the start phrase, how text is read out |
+| `src/twins.py` | short commands that sound alike: "undo that" and "and do that", told apart by the sound and by what has just happened |
 | `src/desktop.py`, `src/page.py`, `src/hands.py` | windows, web pages, clicks and typing |
 | `src/dictate.py` | writing by voice: from what was heard to what stands in the box. The files below down to `src/lastsaid.py` each do one part of it, by rules and without a model |
 | `src/meant.py` | is a word a command here, or only itself: "comma", and "the the" |
@@ -146,6 +147,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/pc.py`, `src/when.py`, `src/bell.py`, `src/lists.py`, `src/weather.py`, `src/inbox.py` | sound and timers, clock times, ringing while closed, lists and notes, weather, notifications |
 | `src/habits.py`, `src/teach.py`, `src/lesson.py`, `src/pins.py`, `src/react.py`, `src/skills.py` | routines, watchers and schedules, learning by watching, lessons to share, notes that wait, pressing at the right moment, SKILL.md folders |
 | `src/rehearsal.py`, `src/ui/practice.html` | "let me practise": the first two minutes in a made-up chat. While it is open his words go there and nowhere else |
+| `src/jobs.py` | "what was I doing?": one list over the parts that have jobs, with go on and forget. It keeps nothing itself; `add` takes one more store |
+| `src/problems.py` | the problems the bar can name, and the one button that helps with each |
 | `src/late.py` | requests whose time went by, and what waits behind the one that is running |
 | `src/backup.py`, `src/copies.py`, `src/scheduler.py` | backups that go on while TerpPilot is closed: arranging them, the small program that copies, and Windows' own scheduler |
 | `src/draw.py`, `src/diagram.py`, `src/script.py`, `src/scene.py`, `src/guide.py`, `src/follow.py` | marks and diagrams on the screen, pointing the way step by step, following a video |

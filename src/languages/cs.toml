@@ -96,6 +96,10 @@ more = { "jednu" = 1, "jeden" = 1, "jedno" = 1, "dvě" = 2, "dvacet pět" = 25, 
 "mapu" = "Mapa"
 
 [cs.presses]
+refunds = ["provést vrácení platby", "vrátit peníze", "vrátit platbu", "vrátit zákazníkovi", "vrátit peníze zákazníkovi", "vrátit částku", "refundovat", "refundovat zákazníkovi", "refundovat zákazníka", "provést refundaci", "vystavit refundaci", "provést vrácení", "provést vrácení peněz", "odeslat refundaci", "schválit refundaci", "vystavit vrácení peněz", "vydat refundaci", "zahájit vrácení peněz", "vrátit prostředky", "vyplatit", "odeslat výplatu", "provést výplatu", "poslat výplatu", "schválit výplatu", "vyplatit peníze", "vystavit dobropis"]
+pays = ["vložit (do stakingu|příhoz)", "(podat|zahájit|požádat o|vyžádat) (chargeback|zpětné zúčtování|reklamaci platby)", "rozporovat platbu", "reklamovat platbu", "rozporovat transakci", "zpětné zúčtování", "vybrat peníze", "vybrat prostředky", "vybrat hotovost", "potvrdit výběr", "provést výběr", "převést", "převést peníze", "převést prostředky", "převést nyní", "poslat peníze", "odeslat peníze", "odeslat převod", "potvrdit převod", "provést převod", "poslat převod", "odeslat platbu", "odeslat bankovní převod", "provést bankovní převod", "vyplatit hotově", "proplatit", "vyplatit výhru", "stakovat", "vsadit", "zahájit staking", "unstakovat", "odstakovat", "ukončit staking", "zrušit staking", "zrušit stake", "uzamknout tokeny", "odemknout tokeny", "vybrat ze stakingu", "vyměnit", "směnit", "prohodit", "potvrdit výměnu", "potvrdit směnu", "potvrdit swap", "vyměnit nyní", "swapovat", "přihodit", "podat nabídku", "dražit", "potvrdit nabídku", "přihazovat", "učinit nabídku", "zadat nabídku", "potvrdit příhoz", "objednat", "odeslat objednávku", "zadat objednávku", "potvrdit objednávku", "dokončit objednávku", "vytvořit objednávku", "objednat nyní", "obnovit předplatné", "prodloužit", "prodloužit předplatné", "prodloužit nyní", "obnovit členství", "obnovit nyní", "(upgradovat|downgradovat|povýšit|snížit|vylepšit|navýšit|zvýšit) [plán|tarif|předplatné]", "přejít na vyšší tarif", "přejít na nižší tarif", "přejít na vyšší plán", "přejít na nižší plán", "(uvolnit) (prostředky|peníze|úschovu|zálohu|platbu|kauci|depozit|escrow|finance|prostředky z úschovy)", "dát spropitné", "nechat spropitné", "přidat spropitné", "poslat spropitné", "zanechat spropitné", "darovat", "přispět", "darovat nyní", "přispět nyní", "poslat dar", "věnovat", "poslat dárek", "odeslat dárek", "darovat dárek", "koupit jako dárek", "poslat jako dárek", "dát dárek", "uplatnit", "uplatnit kód", "uplatnit kupón", "uplatnit body", "uplatnit poukaz", "vyměnit body", "uplatnit kupon", "proplatit body", "podat reklamaci", "výběr peněz", "proměnit v hotovost", "uplatnit slevový kód"]
+cancels = ["(zrušit|ukončit|vypovědět) (předplatné|členství|smlouvu|tarif)", "(stornovat|zrušit|anulovat|zneplatnit) fakturu", "(zavřít|zrušit|uzavřít|smazat|odstranit) účet", "odvolat", "zrušit přístup", "odebrat přístup", "odvolat přístup", "zneplatnit", "odebrat oprávnění", "odejmout přístup", "odvolat oprávnění", "odebrat", "(resetovat|obnovit|vymazat|smazat|vynulovat) [všechna ]data", "resetovat vše"]
+signs = ["(přijmout|akceptovat) (nabídku|návrh|smlouvu)", "podepsat (smlouvu|dohodu|transakci|kontrakt)", "podepsat", "(schválit|autorizovat|potvrdit) (transakci|platbu|převod)"]
 backs = ["zrušit", "storno", "zpět", "ponechat", "nechat", "zachovat"]
 pushes = ["stisknout", "stisknu", "kliknout", "zmáčknout"]
 on = ["(pokračovat|další|dále)", "(hotovo|dokončit|použít|spustit|začít|uložit|rozumím|jsem si jistý|jsem si jistá)"]         # buttons that only go on, or say yes without saying to what
@@ -676,6 +680,13 @@ blank = "mezera"
 "{} steps done." = "Hotové kroky: {}."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "ChatGPT je nedostupný, takže tento hovor používá vlastní hlas tohoto počítače."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Živý hlas tvého tarifu je zatím vyčerpaný, takže tento hovor používá vlastní hlas tohoto počítače."
+"Think ahead while I speak" = "Přemýšlet dopředu, zatímco mluvím"
+"The AI can see unfinished requests, including words you take back." = "AI může vidět nedokončené požadavky, i slova, která vezmeš zpět."
+"Automatic" = "Automaticky"
+"On" = "Zapnuto"
+"Off" = "Vypnuto"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "V automatickém režimu čte AI delší požadavky při pauze, jako dřív. Zvol Vypnuto, aby počkala, až skončíš."
+"Let the AI read even short requests while you speak, including words you take back?" = "Má AI číst i krátké požadavky, zatímco mluvíš, včetně slov, která vezmeš zpět?"
 
 [cs.cards]
 "Add \"{}\" to your calendar in {}" = "Přidat \"{}\" do tvého kalendáře v {}"
@@ -1128,6 +1139,13 @@ over = ["skonči (test|kvíz)", "konec (testu|kvízu)", "už žádné otázky", 
 
 # what the bar says in the first minutes
 [cs.bar]
+"Connect ChatGPT or Claude" = "Připoj ChatGPT nebo Claude"
+"For longer tasks, now or later" = "Pro delší úkoly, teď nebo později"
+"Call disconnected" = "Hovor se odpojil"
+"Connected again" = "Znovu připojeno"
+"Please repeat anything I missed" = "Zopakuj prosím, co mi uniklo"
+"Please repeat anything I missed when connected" = "Po připojení prosím zopakuj, co mi uniklo"
+"Microphone stopped. Please say that again." = "Mikrofon se zastavil. Řekni to prosím znovu."
 "Connect" = "Připojit"
 "Click Type, then press Enter" = "Klikni na Psát a stiskni Enter"
 "Practice" = "Procvičování"

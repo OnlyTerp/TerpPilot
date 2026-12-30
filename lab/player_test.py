@@ -58,6 +58,10 @@ def windows():
         return (out[:-1], out[-1]["log"]) if out else ([], r.stderr[-600:])
     is_ = lambda name, got, log, ok: check(name, got[1] == log and len(got[0]) and ok(got[0]), got)
     song, video = "$a = New-Player song 4 River; ", "$b = New-Player video 5 Cats; "
+    is_("stop it pauses just the foreground player", run(song + "$b = New-Player VLC.exe 4 Cats", "pause:vlc"), ["VLC.exe pause"], lambda r: r[0]["ok"] and r[0]["title"] == "Cats")
+    is_("stop it cannot pick one of two windows of the same player", run("$a = New-Player VLC.exe 4 Cats; $b = New-Player VLC.exe 4 Dogs", "pause:vlc"), [], lambda r: not r[0]["ok"])
+    is_("no matching player never means stop everything", run(song, "pause:vlc"), [], lambda r: not r[0]["ok"])
+    if "front" in sys.argv: return
     is_("the song is stopped, Windows then thinks of a video that stands: play goes on with the song", run(video + song + "$top = 'video'", "pause", "play"), ["song pause", "song play"], lambda r: all(x["ok"] for x in r) and r[1]["title"] == "River" and r[1]["playing"])
     is_("two play at once: both stop, and both go on", run(song + "$b = New-Player video 4 Cats", "pause", "play"), ["song pause", "video pause", "song play", "video play"], lambda r: all(x["ok"] for x in r))
     is_("one that only says it plays: the other one stopped, so it worked", run(song + "$b = New-Player stale 4 Old deaf", "pause"), ["song pause", "stale pause"], lambda r: r[0]["ok"])
@@ -102,4 +106,8 @@ def main():
     pc.subprocess.Popen = real; windows(); print("all good" if not failed else f"{len(failed)} failed: {failed}"); sys.exit(bool(failed))
 
 
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    if "front" in sys.argv:
+        windows()
+        sys.exit(bool(failed))
+    main()

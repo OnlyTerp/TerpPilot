@@ -51,6 +51,8 @@ FILES.append(("trouble.txt", "what went wrong in the window of the bar", True))
 FILES.append(("hermes_chats.json", "local references to Hermes chats", True))
 FILES.append(("voice-ready.json", "whether the start phrase can be heard right now", False))
 FILES.append(("agent_links", "which agent connections I added, for disconnecting them", False))
+FILES.append(("terminal-projects.json", "in which new projects you let me run the tests, for a day and as fingerprints", True))
+FILES.append(("think-ahead-asked", "that I asked once whether the AI may read along while you speak", False))
 
 # ---- secrets --------------------------------------------------------------
 _PASS = r"passwor[dt]|kennwort|mots? de passe|contrase[nñ]a|senha|palavra-passe|parola d'ordine|clave (?:secreta|de acceso|del? wi-?fi)|passcode|passphrase"          # in the six languages he can speak

@@ -67,6 +67,7 @@ QUIET |= dict(mail=None, event=None, chat=None)        # mailweb.py and teamchat
 QUIET["headings"] = None             # it reads and scrolls, and what it presses counts by itself
 QUIET["lesson"] = None              # the file it makes is noted down by itself
 QUIET["playit"] = None              # where he was, a pause or the loop: it notes each by itself
+QUIET["listed"] = None              # pagelist.py: what it presses counts by itself
 QUIET["captions"] = {"", "on", "off", "bigger", "smaller", "higher", "lower", "top", "bottom", "both", "single", "place"}
 PICKS = {"ListItem", "TabItem", "TreeItem", "DataItem", "RadioButton", "Text"}      # one of several: pressing it again changes nothing
 # The two names of one switch. "Save" that became "Saved" is none: pressed again, it saves again.
@@ -79,12 +80,13 @@ QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "mu
 # unknown: it can change something without an entry, and "undo that" passes over it.
 CONTRACT = {kind: how for how, kinds in dict(
     reads=("scrolls", "agenda", "check", "sums", "checkout", "formcheck", "page state", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
-    notes=("ease", "engine", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chat", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo", "loop"),
+    notes=("ease", "engine", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chat", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "listed", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo", "loop"),
     final=("barsize", "patience", "agent", "before", "call", "captions", "drag", "draw", "each", "feedback", "gather", "results", "sitesearch", "trail", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
     unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 
 
-CONTRACT |= dict(roblox="final", callnotes="final")
+QUIET["jobs"] = {"", "list"}
+CONTRACT |= dict(roblox="final", callnotes="final", jobs="final")
 
 
 class Left(Exception):
@@ -217,7 +219,7 @@ class Past:
                 if self.recent(d, time.time(), later.get(d.job)):
                     later[d.job] = d
                 elif d.kind != "files":
-                    d.back = d.settle = d.was = None
+                    d.back = d.settle = d.was = d.now = None
                     d.waits = bool          # no longer
 
     def drop(self, deed):
@@ -644,7 +646,7 @@ def setting(host, kind, said, was, read, write, same=lambda a, b: a == b, now=No
         write(was)
         if not until(lambda: same(read(), was), 1):
             raise pc.Trouble("it did not change")
-    note(host, kind, said, back)
+    note(host, kind, said, back, now=now)
 
 
 def rings(host, timers, had, new, said):
@@ -1006,6 +1008,8 @@ def wrote(me, window, row, id, was, ours, way="set"):
                 deed.back = None
                 return
             deed.ours, deed.whole, deed.interrupted = shown, True, True
+            if getattr(deed, "draft", None) and not old and ours.text.replace("\r\n", "\n").startswith(shown.replace("\r\n", "\n")):
+                deed.draft = shown
         except Exception:                          # the window may have gone away with the stop
             deed.back = None
 
@@ -1077,6 +1081,11 @@ def wrote(me, window, row, id, was, ours, way="set"):
 
     deed = me.past.add("text", name if row and row["role"] not in ("Edit", "Document") else f"the text in {name}", back, ours=ours if hasattr(ours, "text") else str(ours), was=was, whole=False,
                        document=document(window), settle=interrupted if hasattr(ours, "text") else None)
+    if deed and window.app.casefold() == "notepad.exe" and (was == "" or isinstance(was, dict) and list(was.values()) == [[""]]):
+        # Keep the intended text separate. A failed press can leave arbitrary
+        # contents in deed.ours for undo, not evidence of who wrote them.
+        deed.draft = ours if hasattr(ours, "text") else str(ours)
+        deed.topic = getattr(me, "goal", "")
     return deed
 
 

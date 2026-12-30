@@ -23,7 +23,7 @@ import app, choices, extras, hello, host, parts, tongue, turnon
 
 def window(exe):
     title = 'example.py - Project - Visual Studio Code' if exe == 'Code.exe' else ''
-    return Fake(app=exe, at=dict(window_id=41, pid=7), url='', title=title, term=None)
+    return Fake(app=exe, at=dict(window_id=41, pid=7), url='', title=title, term=None, snapshot=True)       # its contents have been read
 
 
 CASES = {
@@ -134,6 +134,29 @@ class Request(unittest.TestCase):
         with self.assertRaises(addressed_test.Complete):
             s.carry_out()
         return job.get_nowait()
+
+    def test_privacy_card_requires_its_own_press(self):
+        s = self.s
+        del s.wanted
+        s.room, s.worker, s.lastly = None, None, ''
+        s.asking, s.showing = threading.Lock(), threading.RLock()
+        self.enterContext(patch.object(turnon.pc, 'others', return_value=False))
+        self.enterContext(patch.object(turnon, 'quiet', return_value=True))
+        self.enterContext(patch.dict(app.access.wants, answer='rest'))
+        cards = []
+        def push(**m):
+            if m['t'] == 'hold':
+                cards.append(m)
+                self.assertNotIn('dwell', m)
+                s.pending['shown'] -= 60
+                s.answer(True, 'voice')
+                s.clicked(True, 'a previous card')
+                self.assertFalse(s.pending['done'].is_set())
+                s.clicked(True, m['of'])
+        s.push = push
+        turnon.offer_ahead(s, s.epoch)
+        self.assertEqual(len(cards), 1)
+        self.assertIs(parts.read()['privacy']['think_ahead'], True)
 
     def test_offer_and_resume(self):
         result = self.send()

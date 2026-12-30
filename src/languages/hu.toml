@@ -687,6 +687,13 @@ blank = "hiányzó szó"
 "{} steps done." = "{} lépés kész."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "A ChatGPT nem érhető el, ezért ez a hívás a gép saját hangját használja."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "A csomagod élő hangja egyelőre elfogyott, ezért ez a hívás a gép saját hangját használja."
+"Think ahead while I speak" = "Előre gondolkodás, amíg beszélek"
+"The AI can see unfinished requests, including words you take back." = "Az MI láthatja a befejezetlen kéréseket, azokat a szavakat is, amelyeket visszavonsz."
+"Automatic" = "Automatikus"
+"On" = "Be"
+"Off" = "Ki"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Automatikus módban az MI a hosszabb kéréseket szünetben olvassa, mint eddig. Válaszd a Ki lehetőséget, hogy megvárja, amíg befejezed."
+"Let the AI read even short requests while you speak, including words you take back?" = "Olvassa az MI a rövid kéréseket is, amíg beszélsz, a visszavont szavakkal együtt?"
 
 [hu.wants]
 yes_send = ["(küldd|küldje|küldheted|elküldheted)"]
@@ -707,6 +714,10 @@ beside = ["nekem", "kérlek", "légy szíves", "légyszi", "ezt", "azt", "ezt is
 never = ["(ne|nehogy) (felejtsd|felejtse) el", "nehogy elfelejtsd", "(ne|nem szabad) (töröld|törölje|elfelejteni|vedd le)"]
 
 [hu.presses]
+refunds = ["összeg visszautalása", "visszatérítés kiutalása", "visszatérítés (indítása|kiadása|küldése|végrehajtása|jóváhagyása|feldolgozása|megerősítése|kiállítása|teljesítése)", "visszatérít", "visszatérítem", "pénz visszatérítése", "pénz visszaadása", "összeg visszatérítése", "vásárló visszatérítése", "vevő visszatérítése", "ügyfél visszatérítése", "visszafizetés", "visszafizet", "visszafizetés az ügyfélnek", "jóváírás kiállítása", "visszatérítés", "visszatérítés az ügyfélnek", "visszatérítés a vásárlónak", "visszatérítés ügyfélnek", "visszatérítés vevőnek", "kifizetés", "kifizetés (küldése|indítása|jóváhagyása)", "kifizet"]
+pays = ["visszaterhelés kezdeményezése", "készpénz felvétele", "tét (visszavonása|behelyezése)", "előfizetés hosszabbítása", "letéti összeg kiutalása", "visszaterhelés", "visszaterhelés (indítása|kérése|kérelmezése|benyújtása)", "chargeback (indítása|kérése|benyújtása)", "terhelés vitatása", "fizetés vitatása", "tranzakció vitatása", "kivétel", "pénzkivétel", "pénz kivétele", "pénzfelvétel", "pénz felvétele", "kivét", "felvétel megerősítése", "kivétel megerősítése", "kifizetés kérése", "összeg kivétele", "készpénzfelvétel", "utalás", "átutalás", "pénz átutalása", "pénz utalása", "pénz küldése", "pénzküldés", "átutal", "utalás (indítása|küldése|megerősítése)", "átutalás (indítása|küldése|megerősítése)", "banki átutalás", "átutalom", "utalás most", "átvezetés", "banki átutalás küldése", "pénzátutalás", "beváltás készpénzre", "készpénzre váltás", "nyeremény kifizetése", "készpénz kivétele", "stake", "unstake", "staking (indítása|leállítása|megszüntetése|befejezése|visszavonása|megkezdése)", "stake-elés", "letétbe helyezés", "lekötés", "lekötés feloldása", "stakelés", "tokenek lekötése", "tokenek feloldása", "stakelés megszüntetése", "stake feloldása", "stake visszavonása", "stake megszüntetése", "stake-elés megszüntetése", "stake-elés visszavonása", "csere", "átváltás", "cserélés", "csere (megerősítése|jóváhagyása|végrehajtása)", "átváltás megerősítése", "swap megerősítése", "swap", "beváltom", "licitálás", "licitálok", "licit", "licit (leadása|megerősítése|elküldése)", "ajánlat leadása", "licitál", "ajánlattétel", "ajánlatot teszek", "licitálj", "megrendelés", "megrendelem", "rendelés (leadása|elküldése|megerősítése|véglegesítése)", "megrendelés (leadása|elküldése|véglegesítése)", "megrendel", "rendelés most", "megújítás", "megújítom", "megújítás most", "előfizetés (megújítása|meghosszabbítása)", "meghosszabbítás", "megújít", "(csomag|előfizetés|terv) (frissítése|bővítése|csökkentése|visszaminősítése|visszalépése|váltása|magasabbra váltása|alacsonyabbra váltása)", "váltás magasabb csomagra", "váltás alacsonyabb csomagra", "váltás kisebb csomagra", "váltás nagyobb csomagra", "magasabb csomagra váltás", "alacsonyabb csomagra váltás", "magasabb csomag", "alacsonyabb csomag", "visszalépés alacsonyabb csomagra", "(pénz|összeg|letét|kaució|fizetés|escrow|pénzeszközök|letéti összeg|fedezet) (felszabadítása|feloldása|kiadása|elengedése)", "borravaló (adása|küldése|hozzáadása|hagyása)", "borravalót adok", "borravaló", "borravalót hagyok", "adományozás", "adományozok", "adomány küldése", "támogatom", "adakozás", "adományoz", "adományozás most", "adományozz", "támogatás", "ajándék küldése", "ajándékozás", "ajándékozom", "ajándékba küldés", "ajándékoz", "küldés ajándékként", "ajándékküldés", "ajándék vásárlása", "beváltás", "kód beváltása", "kupon beváltása", "pontok beváltása", "utalvány beváltása", "bevált", "ajándékkártya beváltása", "letét visszavonása", "csomag váltása (magasabbra|alacsonyabbra)"]
+cancels = ["(előfizetés|tagság|szerződés) (lemondása|megszüntetése|felmondása|törlése|visszavonása)", "számla (sztornózása|érvénytelenítése|törlése|sztornója|stornózása)", "(fiók|számla|fiókom|bankszámla) (lezárása|megszüntetése|bezárása|törlése)", "hozzáférés (visszavonása|megvonása|megszüntetése|törlése)", "engedély visszavonása", "jogosultság visszavonása", "jogosultság megvonása", "engedélyek visszavonása", "[összes ]adatok (visszaállítása|törlése|alaphelyzetbe állítása|nullázása|resetelése)", "összes adat (törlése|visszaállítása)", "minden (visszaállítása|törlése)"]
+signs = ["művelet aláírása", "szerződés aláírása elektronikusan", "(ajánlat|szerződés|árajánlat|javaslat) (elfogadása|megerősítése)", "ajánlatot elfogadom", "(szerződés|megállapodás|tranzakció) aláírása", "aláírás", "aláírom", "aláírás most", "szerződést aláírom", "(tranzakció|fizetés|utalás|átutalás|művelet) (jóváhagyása|engedélyezése|megerősítése)"]
 backs = ["mégse", "mégsem", "elvetés", "vissza", "megtartás", "megtart"]
 pushes = ["nyomnám", "nyomom", "megnyomjam", "kattintok"]
 on = ["rendben", "(folytatás|tovább|következő)", "(kész|befejezés|alkalmaz|alkalmazás|indítás|kezdés|mentés|értem|megértettem|biztos vagyok benne)"]         # buttons that only go on, or say yes without saying to what
@@ -1161,6 +1172,13 @@ over = ["fejezd be (a tesztet|a kvízt)", "nincs több kérdés", "elég a kérd
 
 # what the bar says in the first minutes
 [hu.bar]
+"Connect ChatGPT or Claude" = "Kösd össze a ChatGPT-vel vagy a Claude-dal"
+"For longer tasks, now or later" = "Hosszabb feladatokhoz, most vagy később"
+"Call disconnected" = "A hívás megszakadt"
+"Connected again" = "Újra kapcsolódva"
+"Please repeat anything I missed" = "Ismételd meg, amiről lemaradtam"
+"Please repeat anything I missed when connected" = "Kapcsolódás után ismételd meg, amiről lemaradtam"
+"Microphone stopped. Please say that again." = "A mikrofon leállt. Mondd el újra, kérlek."
 "Connect" = "Csatlakozás"
 "Click Type, then press Enter" = "Kattints az Írás gombra, majd nyomj Entert"
 "Practice" = "Gyakorlás"

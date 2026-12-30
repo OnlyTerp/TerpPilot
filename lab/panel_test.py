@@ -180,7 +180,7 @@ def again():
     part.turn = turn
     def push(**m): s.sent.append(m); part.turn = None
     s.push = push; s.back_again(); check("over in that very moment: the last word is that it is over", [m["text"] for m in s.sent] == [turn.say, ""], s.sent)
-    bar = (Path(app.__file__).parent / "ui/capsule.html").read_text("utf-8"); check("and the bar forgets it with the connection", re.search(r"ws\.onclose=[^\n]+?\byours=''[^\n]+?paint\(\)", bar))
+    bar = (Path(app.__file__).parent / "ui/capsule.html").read_text("utf-8"); check("and the bar forgets it with the connection", re.search(r"(?s)ws\.onclose=.{1,900}?\byours=''.{1,900}?\bpaint\(\)", bar))
     check("Silent closes the sound, and nothing touches it afterwards", re.search(r"function silence\(m\)[^\n]+clearTimeout\(nap\);if\(ctx\)\{ctx\.close\(\);ctx=null", bar))
 
 
