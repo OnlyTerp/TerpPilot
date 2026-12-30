@@ -98,6 +98,16 @@ class Commands(unittest.TestCase):
         p.url = "https://www.tradingview.com.example/chart/"
         self.assertFalse(charts.applies(p, intent))
 
+    def test_a_chart_setting_is_not_a_symbol(self):
+        for group, word in (("interval", "weekly"), ("type", "candles"), ("scale", "log"), ("appearance", "dark"),
+                            ("type", "LINE"), ("type", "bars"), ("interval", "monthly"), ("appearance", "light")):
+            with self.subTest(group=group, word=word):
+                self.assertIsNone(charts.request("switch the chart to " + word))
+        self.assertEqual(charts.request("change the chart to 1h"), ("interval", ("1h", "1 hour")))
+        self.assertEqual(charts.request("switch the symbol to LINE"), ("symbol", "LINE"))
+        self.assertEqual(charts.request("switch the chart to NASDAQ:LINE"), ("symbol", "NASDAQ:LINE"))
+        self.assertEqual(charts.request("switch the chart to solusdt"), ("symbol", "SOLUSDT"))
+
     def test_verify_both_bounds_not_just_a_visit_or_a_filter_count(self):
         query = dict(maxAge=["1"], minLiq=["20000"])
         rows = [dict(role="Button", label=s) for s in ("TOKEN", "PRICE", "AGE", "Age: ≤1h", "Liquidity: >$20,000.00")]

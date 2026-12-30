@@ -12,8 +12,8 @@ STUDIES = {"rsi": "relative strength index", "macd": "moving average convergence
 NAMES = {name: key for key, title in STUDIES.items() for name in (key, title)}
 STUDY = re.compile(rf"(add|put|throw|chuck|show|take|remove) (?:the )?({'|'.join(NAMES)})(?: indicator)?(?: (off|on|from|to)(?: (?:there|here|it|(?:the |this |my )?chart))?)?")
 NUMBERS = dict(one=1, two=2, three=3, four=4, five=5, ten=10, fifteen=15, thirty=30)
-INTERVAL = re.compile(rf"(?:put (?:this|it|the chart) on|go to|switch (?:the chart )?to|make (?:it|this)|set (?:the )?(?:time ?frame|chart) to) (?:the |a )?([1-9][0-9]?|{'|'.join(NUMBERS)})[ -]?(minutes?|mins?|m|hours?|hrs?|h|days?|d)(?: chart| time ?frame)?")
-SYMBOL = re.compile(rf"(?:change|switch|set) (?:the |this )?(?:chart|symbol) to ({markets.SYMBOL})")
+INTERVAL = re.compile(rf"(?:put (?:this|it|the chart) on|go to|switch to|make (?:it|this)|(?:change|switch|set) (?:the |this )?(?:time ?frame|chart) to) (?:the |a )?([1-9][0-9]?|{'|'.join(NUMBERS)})[ -]?(minutes?|mins?|m|hours?|hrs?|h|days?|d)(?: chart| time ?frame)?")
+SYMBOL = re.compile(rf"(?:change|switch|set) (?:the |this )?(chart|symbol) to ({markets.SYMBOL})")
 TOOL = 'Indicators, metrics, and strategies'
 
 
@@ -28,8 +28,10 @@ def request(text):
     if m := INTERVAL.fullmatch(said):
         n, unit = NUMBERS.get(m[1], m[1]), m[2][0]
         return "interval", (str(n) + ("D" if unit == "d" else unit), f"{n} " + dict(m="minute", h="hour", d="day")[unit] + ("" if str(n) == "1" else "s"))
-    if (m := SYMBOL.fullmatch(said)) and any(c.isalpha() for c in m[1]):
-        return "symbol", m[1].upper()
+    if (m := SYMBOL.fullmatch(said)) and any(c.isalpha() for c in m[2]):
+        # Chart also takes a look, type, scale or period. Only infer a ticker from a pair or exchange.
+        if m[1] == "symbol" or ":" in m[2] or m[2].endswith(("usd", "usdc", "usdt", "btc", "eth", "sol")):
+            return "symbol", m[2].upper()
     if re.fullmatch(r"(?:toggle|switch) (?:the )?log(?:arithmic)? scale", said):
         return "log", "alt+l"
     if re.fullmatch(r"(?:go |make (?:the |this )?chart )?full ?screen(?: (?:the |this )?chart)?", said):
@@ -211,10 +213,12 @@ def run(pilot, page, intent):
         key = NAMES[value]
         if not (row := removal(page.body, key)):
             return "unproven", f"I couldn't find a unique remove button for {value}."
-        # TradingView draws the legend's buttons on hover. Reveal the row, never click a coordinate.
-        if horizon.same_page(page, bound):
+        # Hover the legend title. Hovering an invisible button can move the crosshair instead.
+        name = page.body[next(legends(page.body, key))]["label"].removeprefix("More options for ")
+        label = single("Text", name)
+        if label and row["at"][1] <= label["at"][1] < row["at"][3] and horizon.same_page(page, bound):
             pilot.check()
-            left, top, right, bottom = row["at"]
+            left, top, right, bottom = label["at"]
             page.hover((left + right) // 2, (top + bottom) // 2)
         def same(step):
             current = removal(page.steady().body, key)
