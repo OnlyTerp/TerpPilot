@@ -14,6 +14,7 @@ import collections
 import contextlib
 import ctypes as c
 import datetime as dt
+import hashlib
 import itertools
 import json
 import os
@@ -22,8 +23,10 @@ import re
 import threading
 import time
 import urllib.parse
+import urllib.request
 from ctypes import wintypes as w
 from pathlib import Path
+from urllib.request import url2pathname
 
 import effects
 import door
@@ -70,6 +73,16 @@ PIECE = 6000                                # letters of a long text the planner
 PLAIN = str.maketrans("\u2018\u2019\u201a\u201c\u201d\u201e\u2010\u2011\u2013\u2014\u00a0\u202f", "'''\"\"\"----  ")      # what Word makes of plain quotes, lines and spaces, and what a model makes of those again
 
 Ask = collections.namedtuple("Ask", "what item state")      # a question for him. state is what it was about: a yes counts only while that is still so
+
+
+def new_row(n, filled, above, table):
+    """Values for a new row of a table go into row n. That they stand there says nothing about the place, so this says no where it is none. filled: is something there already? above: what is in the row over it. table: is there anything higher up?"""
+    if filled:
+        raise Trouble(f"row {n} is filled already, and he wants a new one. Put it into the first free row under the table, or insert an empty row first")
+    if above is not None and not any(str(v) for v in above) and table():
+        raise Trouble(f"row {n - 1} above it is empty, so that would be no row of the table. Put it right under the last row of the table")
+    if above and (any(COLUMN_TOTAL.fullmatch(str(v)) for v in above) or ADDED.match(str(above[0]))):
+        raise Trouble(f"row {n - 1} holds the totals. Insert an empty row {n - 1} first, and put the values there")
 
 
 # ---- cells and their names ----------------------------------------------------
@@ -310,10 +323,14 @@ class Libre:
         if not past.isUndoPossible() or past.getCurrentUndoActionTitle() != title:
             return False
         past.undo()
-        return True
+        return past.isRedoPossible() and past.getCurrentRedoActionTitle() == title
 
     def kept(self):
         return None
+
+    def on_disk(self):
+        url = urllib.parse.urlsplit(self.doc.getURL() or "")
+        return Path(url2pathname(url.path)) if url.scheme == "file" and not url.netloc else None
 
     def store(self):
         """Into its own file and in the format that has, without the question which one to use. Gives the file's name."""
@@ -769,6 +786,9 @@ class Excel:
             if not done:
                 self.back(title, self.kept())
 
+    def on_disk(self):
+        return Path(self.book.FullName) if self.book.Path else None
+
     def store(self):
         if not self.book.Path:
             raise Trouble("this one has no file yet. It needs a name first")
@@ -777,6 +797,26 @@ class Excel:
     def kept(self):
         """What takes this step back: how it was before, and how the cells are right after it. Nothing if a part of it cannot be taken back."""
         return None if None in self.saved else (self.saved, [self.now(s) for s in self.saved])
+
+    @classmethod
+    def pack(cls, value):
+        """Retain the distinction between rectangles, colours and a grid of cells in JSON."""
+        if isinstance(value, tuple):
+            kind = "pattern" if isinstance(value, cls.Pattern) else "theme" if isinstance(value, cls.Theme) else "tuple"
+            return {kind: [cls.pack(v) for v in value]}
+        if isinstance(value, list):
+            return [cls.pack(v) for v in value]
+        if value is not None and not isinstance(value, (str, int, float)):
+            raise TypeError("Excel value needs a live workbook")
+        return value
+
+    @classmethod
+    def unpack(cls, value):
+        if isinstance(value, dict):
+            key, items = next(iter(value.items()))
+            fields = tuple(cls.unpack(v) for v in items)
+            return fields if key == "tuple" else {"theme": cls.Theme, "pattern": cls.Pattern}[key](*fields)
+        return [cls.unpack(v) for v in value] if isinstance(value, list) else value
 
     def now(self, s):
         """What is in the cells of this change now. In new rows that is nothing, or else he wrote there and they stay."""
@@ -808,6 +848,8 @@ class Excel:
                 for at, value in old:
                     if self.get(at, what) != value:       # leave unchanged formats, including defaults, alone
                         self.set(at, what, value)
+            if what != "lines" and self.now((what, sheet, box, old)) != old:
+                return False
         return True
 
     def title(self):
@@ -1173,21 +1215,28 @@ class Word:
 
     @contextlib.contextmanager
     def turn(self, title):
-        past, done, was = self.prog.UndoRecord, False, self.kept()
+        past, done, was = self.prog.UndoRecord, False, self.signature()
+        self.original = was
         past.StartCustomRecord(title)
         try:
             yield
             done = True
         finally:
             past.EndCustomRecord()
-            if not done and self.kept() != was:
+            if not done and self.signature() != was:
                 self.doc.Undo(1)
 
+    def signature(self):
+        # Text alone cannot tell that he changed a style or a table.
+        return hashlib.sha256(self.doc.Content.WordOpenXML.encode("utf-8")).digest()
+
     def kept(self):
-        return self.doc.Content.Text
+        return dict(before=self.original, after=self.signature())
 
     def back(self, title, kept):
-        return self.kept() == kept and bool(self.doc.Undo(1))       # else he wrote something since, and that would go instead
+        if not kept or self.signature() != kept["after"] or kept["before"] == kept["after"]:
+            return False
+        return bool(self.doc.Undo(1)) and self.signature() == kept["before"]
 
     def text(self):
         return self.doc.Content.Text.removesuffix("\r").replace("\x07", "").split("\r")
@@ -1297,6 +1346,9 @@ class Word:
 
     def drop(self, r):
         r.Paragraphs(1).Range.Delete()
+
+    def on_disk(self):
+        return Path(self.doc.FullName) if self.doc.Path else None
 
     def store(self):
         if not self.doc.Path:
@@ -1537,7 +1589,7 @@ They are checked here, so end with done and no checks. Answer questions about th
 They are checked here, so end with done and no checks. Answer questions about the text from it."""
 
     def __init__(self, host):
-        self.count = itertools.count(int(time.time()) % 100000)
+        self.count = itertools.count(time.time_ns())
         self.host, self.line, self.last = host, None, ""
         self.transfer_job, self.transferred = None, {}
 
@@ -1588,6 +1640,40 @@ They are checked here, so end with done and no checks. Answer questions about th
         if not hint and native.kind(window.at["window_id"]) == "XLMAIN":
             return Excel.UNAVAILABLE + " Do not click, type or press keys to edit cells."
         return hint or ""
+
+    def filed(self, window):
+        """(the file of this document, or "" before its first save; is there something in it that is not in the file yet), or None where nobody can tell."""
+        if not self.fits(window):
+            return None
+
+        def read(app):
+            if app is None:
+                return None
+            if hasattr(app, "ctl"):
+                url = urllib.parse.urlsplit(str(app.doc.getURL()))
+                return urllib.request.url2pathname(url.path) if url.scheme == "file" and not url.netloc else "", bool(app.doc.isModified())
+            doc = getattr(app, "book", None) or app.doc
+            return str(doc.FullName) if doc.Path else "", not doc.Saved
+        return self.ask(window, read, 1.5, True)
+
+    def stands(self, window):
+        """For lastlook.py: what the cells or the text are now, line by line. A part that cannot be read gives nothing."""
+        if not self.fits(window):
+            return []
+
+        def read(app):
+            if app is None:
+                return []
+            if not hasattr(app, "sheet"):
+                return [f"{n}: {p}" for n, p in enumerate(app.text(), 1) if p.strip()][:400]
+            end = app.used()
+            bold = []
+            for r in {*range(min(end[2], 5) + 1), end[2]}:         # the headings and the totals
+                look = app.cells((r, 0, r, min(end[3], 40)))
+                if look.CharWeight == 150 if hasattr(app, "ctl") else look.Font.Bold is True:
+                    bold.append(r + 1)
+            return [f"sheets: {', '.join(map(str, app.names()))}", *(f"sheet {app.title()}, row {row}" for row in self.rows(app, (0, 0, min(end[2], 299), min(end[3], 40)), 24000)), f"rows all in bold, of the first six and the last: {', '.join(map(str, sorted(bold))) or 'none'}"]
+        return self.ask(window, read, 1.5, True) or []
 
     def table(self, app):
         """The first 60 rows, the last three, and how to work with them."""
@@ -1781,8 +1867,15 @@ They are checked here, so end with done and no checks. Answer questions about th
                     raise Trouble("he did not ask to save, so the file on the disk stays as it is")
                 if late or stopped(asked):
                     raise Trouble("nobody waits for this any more")
-                work.begun = True
-                return f"Saved {app.store()}."
+                work.begun, path = True, app.on_disk()
+                path = path if path and path.is_file() else None
+                old, before = (path.read_bytes(), undo.mark(path)) if path else (None, None)
+                name = app.store()
+                if path:
+                    undo.written(self.host, path, old, f"{name} on the disk as it was", before=before)
+                else:
+                    undo.note(self.host, "other", f"I saved {name}. I can't take that back.", job=job)
+                return f"Saved {name}."
             if sheet and step.get("on"):
                 if not (name := self.sheet(app, step["on"])):
                     raise Trouble(f"there is no sheet called {step['on']}")
@@ -1808,7 +1901,15 @@ They are checked here, so end with done and no checks. Answer questions about th
                 back = go()
             if mine := self.own(app):
                 self.host.terppilot.fetched[mine] = time.time()
-            undo.note(self.host, "text", f"the {kind}", lambda kept=app.kept(): self.undo(window, title, kept), job=job)
+            at = getattr(window, "at", {})
+            kept = app.kept()
+            receipt = None
+            if at.get("pid") and (isinstance(app, Libre) or kept and isinstance(app, (Word, Excel))):
+                with contextlib.suppress(TypeError):
+                    receipt = dict(op="office", hwnd=at["window_id"], pid=at["pid"], title=title,
+                                   excel=isinstance(app, Excel), kept=Excel.pack(kept) if isinstance(app, Excel) else kept)
+            undo.note(self.host, "text", f"the {kind}", lambda: self.undo(window, title, kept), job=job,
+                      group="table" if sheet else "document", place=getattr(window, "title", "") or kind, independent=True, receipt=receipt)
             return back
         work.begun, asked = False, door.watch()
         while True:
@@ -1828,12 +1929,11 @@ They are checked here, so end with done and no checks. Answer questions about th
     def own(self, app):
         """The file in this window, if it was closed until a job of several parts had it opened to change it. Nobody else has written in there, so what the job put in belongs
         on the disk, asked for in so many words or not. What he had open himself is only saved when he says so."""
-        import deskwork
         import onejob
         me = self.host.terppilot
         if not getattr(me, "fetched", None) or me.bars.barred({"save"}) or not onejob.several(self.goal()):
             return None
-        at = re.sub(r"^/(?=[A-Za-z]:)", "", deskwork.file_state(app)[0])
+        at = app.on_disk()
         return next((p for p in me.fetched if at and os.path.normcase(p) == os.path.normcase(os.path.abspath(at))), None)
 
     def undo(self, window, title, kept):
@@ -2266,13 +2366,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             raise Trouble(f"those values would go outside {called(at)}, so nothing was changed")
         new, was = [[cooked(v) for v in r + [None] * (wide - len(r))] for r in rows], app.formulas(box)
         if len(rows) == 1 and wide > 1 and points.row(self.goal()) == "row":         # that the values stand there says nothing about the place
-            if any(str(old) and v is not None for old, (v, _) in zip(was[0], new[0])):
-                raise Trouble(f"row {box[0] + 1} is filled already, and he wants a new one. Put it into the first free row under the table, or insert an empty row first")
-            above = app.formulas((box[0] - 1, box[1], box[0] - 1, box[3]))[0] if box[0] else [""]
-            if box[0] and not any(str(v) for v in above) and any(str(v) for r in app.formulas((0, box[1], box[0] - 1, box[3])) for v in r):
-                raise Trouble(f"row {box[0]} above it is empty, so that would be no row of the table. Put it right under the last row of the table")
-            if any(COLUMN_TOTAL.fullmatch(str(v)) for v in above) or ADDED.match(str(above[0])):
-                raise Trouble(f"row {box[0]} holds the totals. Insert an empty row {box[0]} first, and put the values there")
+            above = app.formulas((box[0] - 1, box[1], box[0] - 1, box[3]))[0] if box[0] else None
+            new_row(box[0] + 1, any(str(old) and v is not None for old, (v, _) in zip(was[0], new[0])), above, lambda: any(str(v) for r in app.formulas((0, box[1], box[0] - 1, box[3])) for v in r))
         shut = app.shut()
         if shut and not all(app.free((box[0] + y, box[1] + x, box[0] + y2, box[1] + x2)) for y, x, y2, x2 in self.pieces(new)):
             raise Trouble("this sheet is protected")

@@ -224,7 +224,7 @@ class SearchScope(unittest.TestCase):
 
     def test_local_search_after_app_question_is_about_files(self):
         self.assertEqual(self.request("Open my chat app", [dict(do="ask", say="Which app should I open?")]), "ask")
-        self.assertEqual(self.request(PRIVATE, [GO]), "ask")
+        self.assertEqual(self.request(PRIVATE, [GO], [GO]), "ask")            # told once that it is about his files, and it tries the web again
         self.assertIn("local folder", self.talk[-1])
         self.assertEqual(self.request("the blue one", [GO]), "ask")
         self.assertFalse(self.out)

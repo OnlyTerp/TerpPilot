@@ -27,6 +27,7 @@ import spare
 import words
 import parts
 import pagelist
+import quickchoices
 import reflex
 from pilot import SHELL_WINDOW, Stop
 from listen import sentences, whole
@@ -809,6 +810,8 @@ class Reader:
         if window is None or len(text) > 170:
             return None
         about = next((name for name, rule in (("error", ERROR), ("change", CHANGE), ("marked", MARKED), ("sum", SUM), ("", ABOUT), ("", ABROAD)) if rule.fullmatch(text)), None)
+        if about == "change" and quickchoices.pull(self.host, window):
+            return None                         # on a pull request he means what it changes, not what is new since he last looked
         if about is None and hasattr(window, "tap"):
             about = next((kind for kind, rule in MARKET.items() if rule.fullmatch(text)), None)
             # An implicit comparison belongs to this page only if its main

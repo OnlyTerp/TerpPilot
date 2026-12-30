@@ -172,7 +172,7 @@ def ladder(hwnd, control, check, behind, menu, front):
         routes = routes[2:]
     elif start == "menu" and menu:
         routes = routes[1:]
-    last = None
+    last, went = None, False
     for route, send_one in routes:
         if not send_one:
             continue
@@ -190,7 +190,10 @@ def ladder(hwnd, control, check, behind, menu, front):
         if not result["ok"]:
             if unsent(result):
                 continue
+            if went:                            # this way was not open, but the one before it was, so "nothing was sent" is not true
+                break
             return result
+        went = True
         if result.get("opened") or result.get("menu") or isinstance(result.get("back"), list) and result["back"]:
             saw = True
         else:
@@ -660,12 +663,17 @@ def front(me, window, tool, args, verify=None):
             if not tk.on_top(hwnd, point) and not (own and hand.backend.ours(u.GetAncestor(u.WindowFromPoint(w.POINT(*point)), 2))):
                 raise ValueError("another window lies over that place, so nothing was pressed. That window has to be moved or closed first")
             me.check()
-            if own:
+            if own and not args.get("field"):
                 hand.move(*point, target=True)
                 hand.pause(.09)
         if own and tool != "fill":
             looks.append(popup.whole(hwnd))
-        if tool == "fill":                      # twice opens a box that is a slider at the first press, and marks a word in any other
+        if tool == "fill" and (field := args.get("field")):
+            import paintbox
+            if not getattr(me, "into", False) or not window.sight.same_target(window, field):
+                raise ValueError("The box changed, so nothing was typed.")
+            progress = paintbox.fill(hand, window, point, field, args["text"])
+        elif tool == "fill":                      # twice opens a box that is a slider at the first press, and marks a word in any other
             hand.click(*point, count=2)
             hand.pause(.15)
             if not own and not getattr(me, "into", False):
@@ -740,6 +748,8 @@ def quiet_call(me, window, tool, args):
 def deliver(me, window, tool, args):
     """What the driver does with a normal window, and with a deaf one what reaches it."""
     hwnd, what = window.at["window_id"], "mouse" if tool in ("click", "fill") else "keys"
+    if tool == "fill" and args.get("field"):
+        return front(me, window, tool, args)
     how = way(hwnd, what)
     if tool in ("press_key", "hotkey") and not chords.read(args.get("key") or "+".join(args["keys"])):          # the menu key and the like, which only the driver knows
         how = None

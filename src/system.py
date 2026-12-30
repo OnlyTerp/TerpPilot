@@ -993,6 +993,19 @@ def born(name, since):
     return out
 
 
+def moved_mark(path):
+    """What a file is after it was moved here. One that is only in the cloud is not fetched for that."""
+    mark = undo.moved_mark(path) or tidy.file_mark(path, far=True)
+    return mark and list(mark)
+
+
+def same_moved(was, now):
+    """Its old place is given back to the same file with the same words in it. Another date alone is no work of his that would go back unasked."""
+    if was and now and len(was) == len(now) == 5 and isinstance(was[-1], str):
+        was, now = was[:3] + was[4:], now[:3] + now[4:]
+    return bool(was) and was == now
+
+
 def said_like(name):
     """A file's name without what nobody says."""
     return " ".join(re.findall(r"[^\W_]+", name.casefold()))
@@ -3197,7 +3210,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
     def paste_files(self, step, window, paths):
         """File paste in Explorer. The selected sidebar item is not the active tab's folder."""
-        order = fileproof.ordered(self.host)
+        order = fileproof.ordered(self.host, "paste", "copy", "move")
         h = window.at["window_id"]
         if not order or not order.to or order.how not in ("paste", "copy", "move"):
             raise Trouble("Please name the destination folder for these files.")
@@ -3233,8 +3246,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             kind, text = "text", past[n - 1]
         if kind == "nothing":
             raise Trouble("the clipboard is empty")
-        if (getattr(window, "app", "").casefold() == "explorer.exe" and (order := fileproof.ordered(self.host))
-                and order.to and order.how in ("copy", "move", "paste")):
+        if (getattr(window, "app", "").casefold() == "explorer.exe" and (order := fileproof.ordered(self.host, "copy", "move", "paste"))
+                and order.to):
             if kind == "files":
                 if native.kind(window.at["window_id"]) != "CabinetWClass":
                     raise Trouble("Open the destination folder in Explorer first.")
@@ -3724,6 +3737,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if (not clear or odd(now if how == "rename" else said)) and not self.host.approve(what):
             raise Declined("the user said no, so nothing was changed")
 
+    def do_mark_files(self, step, window):
+        from filemarks import Mark
+        if not isinstance(step, Mark):
+            raise Trouble("Please ask directly in the file window.")
+        paths = step.run(self.host, window, ExplorerFiles.KIND)
+        return f"Selected {listed(p.name for p in paths)}." if len(paths) <= 5 else f"Selected {len(paths)} files."
+
     def do_explorer(self, step, window):
         if (not isinstance(step, ExplorerFiles) or getattr(getattr(self.host, "terppilot", None), "guest", False)
                 or (step.source is None and (not window or window.at["window_id"] != step.h or native.kind(step.h) != "CabinetWClass"))):
@@ -3758,8 +3778,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return f"Created {step.what} and selected it."
         if step.to:
             # A model, a filename or a previous turn cannot authorize a transfer.
-            request = ExplorerFiles.request(step.h, (getattr(self.host, "order", "") or "").partition(" user: ")[0], self.files)
-            if not request or (request.how, request.what, request.to, request.source, request.folder) != (step.how, step.what, step.to, step.source, step.folder):
+            asked = (ExplorerFiles.request(step.h, part, self.files) for part in fileproof.said(self.host))
+            if not any(x and (x.how, x.what, x.to, x.source, x.folder) == (step.how, step.what, step.to, step.source, step.folder) for x in asked):
                 raise Trouble("Please say which files and where in one request.")
             if step.folder:                     # a folder beside another one in this window: known by its identity, before and after
                 paths = step.resolve()
@@ -3778,7 +3798,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return f"Moved {source.name} to {folder.name}."
             paths = step.resolve()
             source = Path(paths[0]).parent
-            if step.how in ("unzip", "rename") or fileproof.ordered(self.host).within:
+            if step.how in ("unzip", "rename") or any(o.within for o in fileproof.orders(self.host) if o.how == step.how):
                 fileproof.check_source(self.host, self.files, step.how, paths)
             if words.shown(step.to) != step.to:
                 raise pc.Unmatched("Please name the destination directly.")
@@ -3853,21 +3873,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if how in ("copy", "move", "rename", "unzip"):
             fileproof.check_source(self.host, self.files, how, paths)
         if how == "unzip":
-            order = fileproof.ordered(self.host)
-            where = to or (order.to if order and order.how == "unzip" else "")
+            order = fileproof.ordered(self.host, "unzip")
+            where = to or (order.to if order else "")
             folder = fileproof.destination(self.files, where, Path(paths[0]).parent) if where else None
             if folder:
-                fileproof.check_folder(self.host, self.files, "unzip", folder, Path(paths[0]).parent)
+                fileproof.check_folder(self.host, self.files, "unzip", folder, Path(paths[0]).parent, paths)
                 if not folder.is_dir() or tidy.windows_own(folder) or envelope.away(folder, self.host.said or ""):
                     raise Trouble("Please choose a local folder of your own for unpacking.")
-                if not (order and order.how == "unzip" and order.to) and not self.host.approve(f"Unpack {names} in {folder}"):
+                if not (order and order.to) and not self.host.approve(f"Unpack {names} in {folder}"):
                     raise Declined("the user said no, so I left it packed")
             return self.unpack(paths[0], folder or Path(paths[0]).parent)
         if how == "show":
             return self.show(paths[0])
         if how == "copy" and not to:
-            order = fileproof.ordered(self.host)
-            if not order or order.how != "copy" or not order.to:
+            order = next((o for o in fileproof.orders(self.host) if o.how == "copy" and not fileproof.amiss(self.files, o, paths)), None)
+            if not order or not order.to:
                 return self.clip.files(paths)
             # An exact name was checked against the chosen result above.
             # Do not turn a planner's vague selection into a silent transfer.
@@ -3884,7 +3904,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if how not in ("move", "copy"):
             raise Trouble(f"I cannot {how!r} a file")
         folder = Path(os.path.normpath(self.files.where(to)[0]))
-        fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent)
+        fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent, paths)
         self.transfer(step, paths, how, to, folder)
 
     def rename_one(self, step, old, to):
@@ -3895,8 +3915,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         to = stem + end
         if not stem.strip(". ") or re.search(r'[<>:"/\\|?*\x00-\x1f]', to) or tidy.reserved(stem):
             raise Trouble(f"{(raw or to)!r} cannot be a file name")
-        order = fileproof.ordered(self.host)
-        if order and fileproof.NAME.fullmatch(order.to) and not fileproof.rename_matches(self.host, old, to):
+        if end and any(o.how == "rename" and fileproof.NAME.fullmatch(o.to) for o in fileproof.orders(self.host)) and not fileproof.rename_matches(self.host, old, to):
             raise Trouble("That is not the name you asked for.")
         target = os.path.join(os.path.dirname(old), to)
         collision = Path(old) != Path(target) and os.path.lexists(target)
@@ -3913,6 +3932,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         members = {}
         to, count = tidy.unzip(path, lambda: self.halt, folder=folder, members=members)
         fileproof.record(self.host, "unzip", [to], members=members)
+        undo.made(self.host, to, f"the folder {os.path.basename(to)} that I unpacked")
         self.files.dirty |= {os.path.dirname(to), to}
         self.found, self.fresh = [to], time.time()          # "open it" is what came out of it, and not the zip
         return f"Unpacked {count} file{'s' * (count != 1)} into {os.path.basename(to)}."
@@ -3988,7 +4008,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if did:
                 step["book"] = one["id"]
                 some = list(dict.fromkeys(os.path.basename(x[1]) for x in did))
-                deed = undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some, deed), batch=tidy_ids is not None)
+                pairs = [(x[1], x[2]) for x in did if x[0] == "move"]
+                one["marks"] = {} if verify_moves else {b: moved_mark(b) for _, b in pairs}
+                receipt = dict(op="system", id=one["id"], at=one["at"], pairs=pairs, marks=one["marks"])
+                place = pairs[0][1] if pairs else did[0][1]
+                deed = undo.note(self.host, "files", listed(some) if len(some) < 4 else f"{len(some)} files", lambda: self.undone(one, some, deed),
+                                 batch=tidy_ids is not None, place=place, group=undo.group(place), receipt=receipt)
             else:
                 self.kept["done"].remove(one)
             if did or plan:
@@ -4172,7 +4197,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         """Takes back what is written down there. Gives what had to stay where it is, why, and how many it was about."""
         every, name, place = self.kept["done"], os.path.basename, lambda p: os.path.basename(os.path.dirname(p)) or p
         lost, why, stay, notes, count, todo, self.halt, self.held = [], [], [], {}, 0, one["did"][:], False, False
-        if one["what"] == "renamed" and "tidy_ids" not in one and len(todo) > 1 and all(x[0] == "move" for x in todo):          # 1 may have become 2 and 2 become 1, so all at once where that works
+        def unchanged(path):
+            return "marks" not in one or same_moved(one["marks"].get(path), moved_mark(path))
+        if one["what"] == "renamed" and "tidy_ids" not in one and len(todo) > 1 and all(x[0] == "move" and unchanged(x[2]) for x in todo):
             try:
                 tidy.rename([(b, a) for _, a, b in todo])
                 count, todo = len(todo), []
@@ -4232,6 +4259,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                                 raise Trouble("the file, folder or its location changed after I moved it")
                     elif os.path.lexists(a) and not os.path.lexists(b[0]):
                         continue
+                    elif os.path.lexists(b[0]) and not unchanged(b[0]):
+                        raise Trouble(str(undo.changed(self.host, b[0])))
                     no = f"There is another {name(a)} in {place(a)} now, so I left both." if os.path.exists(b[0]) else f"{name(b[0])} is not in {place(b[0])} any more."
                     ok = os.path.exists(b[0]) and (not os.path.lexists(a) or os.path.normcase(a) == os.path.normcase(b[0]))
                     if not guarded:
@@ -4649,7 +4678,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.paint((light, light))
         if self.looks() != (light, light):
             raise Trouble("Windows did not keep the setting")
-        undo.setting(self.host, "setting", "the theme", was, self.looks, self.paint)
+        undo.setting(self.host, "setting", "the theme", was, self.looks, self.paint, persist="theme")
 
     @staticmethod
     def looks():
@@ -4951,6 +4980,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
+        if t.startswith(("select ", "highlight ", "take ", "mark ", "pick ", "on ", "in ", "please ", "can you ", "could you ", "all ", "everything ", "the ")) and pointing.local(self.host):
+            from filemarks import Mark
+            if step := Mark.request(window, getattr(self.host, "hummed", "") or text):
+                return step
         if t.startswith(("delete ", "recycle ", "move ", "copy ", "make ", "create ", "shift ", "put a copy ", "grab ", "take ", "extract ", "unzip ", "unpack ", "rename ", "drag ", "in file explorer", "in windows explorer", "in explorer", "using ")):
             raw = getattr(self.host, "hummed", "") or text
             h = window.at["window_id"] if getattr(window, "app", "").casefold() == "explorer.exe" else None

@@ -315,6 +315,7 @@ snooze = ["เลื่อนปลุก[ไปก่อน|ออกไป|อ
 "leave the call" = ["ออกจาก(สาย|การโทร|ห้องประชุม|การประชุม)"]
 
 [th.says]
+"I can't take this back." = "เรื่องนี้ย้อนกลับไม่ได้"
 "Should I save it under another name?" = "บันทึกด้วยชื่ออื่นไหม"
 "Which name should I use?" = "ใช้ชื่ออะไรดี"
 "Where should I save it instead?" = "จะบันทึกไว้ที่ไหนแทน"
@@ -365,7 +366,8 @@ snooze = ["เลื่อนปลุก[ไปก่อน|ออกไป|อ
 "Should I type \"{}\" in {}?" = "จะพิมพ์ \"{}\" ใน {}. ให้ทำเลยไหม?"
 "It says: {} Should I press {}?" = "มีข้อความว่า: {} จะกด {}. ให้ทำเลยไหม?"
 "Should I press {}?" = "จะกด {}. ให้ทำเลยไหม?"
-"I can't tell which amount belongs to this button. Look at the page." = "ไม่รู้ว่ายอดเงินไหนเป็นของปุ่มนี้ ดูที่หน้าเว็บก่อนนะ"
+"The amount is on the page: look at it first." = "ยอดเงินอยู่ในหน้าเว็บ ดูก่อนนะ"
+"Look at the sums on the card." = "ดูยอดเงินบนการ์ดก่อนนะ"
 "Should I open {}?" = "จะเปิด {}. ให้ทำเลยไหม?"
 "This is not in your request: {}." = "อันนี้ไม่ได้อยู่ในสิ่งที่คุณขอ: {}"
 "{}. Should I?" = "{}. ให้ทำเลยไหม?"
@@ -739,6 +741,7 @@ not = ["เปิดโหมด"]
 
 [th.presses]
 twofold = ["เปลี่ยน", "ใช้", "รับ", "แปลง"]
+amount = ["จำนวนเงิน", "ยอด", "เท่าไหร่"]
 purse = ["ยอดเงิน", "ยอดคงเหลือ", "กระเป๋าเงิน", "วอลเล็ท", "ธนาคาร", "เลขบัญชี", "เดิมพัน"]
 shop = ["ตะกร้า", "รถเข็น", "ขนาด", "จัดส่ง"]
 refunds = ["คืนเงิน", "คืนเงินลูกค้า", "คืนเงินให้ลูกค้า", "ออกเงินคืน", "ดำเนินการคืนเงิน", "อนุมัติการคืนเงิน", "ยืนยันการคืนเงิน", "ส่งเงินคืน", "ทำการคืนเงิน", "คืนเงินทันที", "คืนเงินเต็มจำนวน", "คืนเงินบางส่วน", "ออกการคืนเงิน", "จ่ายเงินคืน", "อนุมัติคืนเงิน", "ยืนยันคืนเงิน", "จ่ายเงิน", "จ่ายเงินออก", "ส่งเงินให้ผู้รับ", "อนุมัติการจ่ายเงิน", "โอนจ่าย", "ส่งการจ่ายเงิน", "ส่งเงินจ่าย", "ส่งการชำระเงิน", "จ่ายเงินให้", "ส่งยอดจ่าย"]
@@ -771,6 +774,47 @@ never = ["อย่า", "อย่าเพิ่ง", "ไม่", "ไม่�
 spares = ["=ประวัติการถอนเงิน", "[ยก]เลิก[การ](บล็อก|บล็อค)", "ปลด[การ](บล็อก|บล็อค)", "(บัญชี|ผู้ใช้|ผู้ติดต่อ|รายชื่อ|รายการ|หมายเลข|เบอร์|คน|ผู้ส่ง|เว็บไซต์)ที่[ถูก|คุณ]บล็อก[ไว้|แล้ว]", "รายการบล็อก", "ตัวบล็อกโฆษณา", "บล็อกโฆษณา", "บล็อก(ป๊อปอัป|ป๊อปอัพ)", "บล็อกโค้ด", "เพิ่มบล็อก", "ส่งแล้ว", "รายการที่ส่ง", "ส่งออก", "(รายการ|ข้อความ|ไฟล์|รูปภาพ|อีเมล)ที่ลบ[แล้ว|ล่าสุด]", "ที่ลบล่าสุด", "ยกเลิกการลบ", "แชร์แล้ว", "แชร์กับ(ฉัน|คุณ)", "จ่ายแล้ว", "ชำระ[เงิน]แล้ว", "ยืนยัน[ตัวตน]แล้ว"]
 
 [th.cards]
+"Discard unsaved changes and restore the version on disk" = "ทิ้งการแก้ไขที่ยังไม่บันทึกและคืนฉบับที่อยู่ในดิสก์"
+"Create {} beside {}" = "สร้าง {} ไว้ข้าง {}"
+"Compare editor and exported startup in a temporary copy: {} for {}" = "เทียบการเริ่มเกมในโปรแกรมแก้ไขกับหลังส่งออกในสำเนาชั่วคราว: {} สำหรับ {}"
+"Export and start the game once: {} for {}" = "ส่งออกและเริ่มเกมหนึ่งครั้ง: {} สำหรับ {}"
+"Remember the fields I fill on this PC for next time" = "จำช่องที่กรอกไว้ในพีซีนี้สำหรับครั้งหน้า"
+"Play and replay your own offline game in {}" = "เล่นและเล่นซ้ำเกมออฟไลน์ของคุณเองใน {}"
+"Reproduce the playtest error with a script check" = "ทำให้ข้อผิดพลาดจากการทดลองเล่นเกิดซ้ำด้วยการตรวจสคริปต์"
+"Check the changed script with Godot" = "ตรวจสคริปต์ที่แก้แล้วด้วย Godot"
+"Switch to {}, muting your microphone until you come back" = "เปลี่ยนไปที่ {} และปิดไมโครโฟนจนกว่าคุณจะกลับมา"
+"Return to {} when you come back" = "กลับไปที่ {} เมื่อคุณกลับมา"
+"Change {} in OBS (text changes in every scene)" = "เปลี่ยน {} ใน OBS (ข้อความจะเปลี่ยนในทุกฉาก)"
+"Change and fit {} in OBS (text changes in every scene)" = "เปลี่ยนและปรับขนาด {} ใน OBS (ข้อความจะเปลี่ยนในทุกฉาก)"
+"Upload to YouTube Studio as drafts only, channel {}" = "อัปโหลดไปยัง YouTube Studio เป็นฉบับร่างเท่านั้น ช่อง {}"
+"Quiet Windows notifications while you get ready to stream" = "ปิดเสียงการแจ้งเตือนของ Windows ระหว่างเตรียมสตรีม"
+"Change Studio Settings and press {}" = "เปลี่ยนการตั้งค่า Studio และกด {}"
+"Upload to {} and save a private draft only. No publishing or price change. Checked keys, .env, private paths and test files" = "อัปโหลดไปยัง {} และบันทึกเป็นฉบับร่างส่วนตัวเท่านั้น ไม่เผยแพร่และไม่เปลี่ยนราคา ตรวจคีย์ .env พาธส่วนตัว และไฟล์ทดสอบแล้ว"
+"Make another copy as {}" = "ทำสำเนาอีกชุดชื่อ {}"
+"Unpack {} in {}" = "แตกไฟล์ {} ใน {}"
+"Keep your changes to {} and continue undoing the rest" = "เก็บการแก้ไขของคุณใน {} และเลิกทำส่วนที่เหลือต่อ"
+"Several shortcuts say {}. Open this folder with this program" = "มีทางลัดชื่อ {} หลายอัน. เปิดโฟลเดอร์นี้ด้วยโปรแกรมนี้"
+"Archive {}" = "เก็บ {} เข้าคลัง"
+"Mark as unread: {}" = "ทำเครื่องหมายว่ายังไม่อ่าน: {}"
+"Archive mails, which you did not ask for" = "เก็บเมลเข้าคลัง ซึ่งคุณไม่ได้ขอ"
+"Mark mails as unread, which you did not ask for" = "ทำเครื่องหมายเมลว่ายังไม่อ่าน ซึ่งคุณไม่ได้ขอ"
+"Run the game, which you did not ask for" = "รันเกม ซึ่งคุณไม่ได้ขอ"
+"Save the scenes in Godot, which you did not ask for" = "บันทึกฉากใน Godot ซึ่งคุณไม่ได้ขอ"
+"Export the game, which you did not ask for" = "ส่งออกเกม ซึ่งคุณไม่ได้ขอ"
+"Change the keys of the game, which you did not ask for" = "เปลี่ยนปุ่มของเกม ซึ่งคุณไม่ได้ขอ"
+"Accept the change of an agent, which you did not ask for" = "ยอมรับการเปลี่ยนแปลงของเอเจนต์ ซึ่งคุณไม่ได้ขอ"
+"Stop or take back the work on your program, which you did not ask for" = "หยุดหรือย้อนงานในโปรแกรมของคุณ ซึ่งคุณไม่ได้ขอ"
+"Do something that you did not ask for" = "ทำสิ่งที่คุณไม่ได้ขอ"
+"Copy {} into the project" = "คัดลอก {} เข้าโปรเจกต์"
+"{} files from {}" = "{} ไฟล์ จาก {}"
+"{} file from {}" = "{} ไฟล์เดียว จาก {}"
+"Export the game for {} over the last one" = "ส่งออกเกมสำหรับ {} ทับอันล่าสุด"
+"It replaces {}" = "จะแทนที่ {}"
+"Make the file {}" = "สร้างไฟล์ {}"
+"Put in a formula that can reach outside this file" = "ใส่สูตรที่เข้าถึงภายนอกไฟล์นี้ได้"
+"Put in a formula that can reach outside this file: {}" = "ใส่สูตรที่เข้าถึงภายนอกไฟล์นี้ได้: {}"
+"Put in {} formulas that can reach outside this file" = "ใส่ {} สูตรที่เข้าถึงภายนอกไฟล์นี้ได้"
+"Put in {} formulas that can reach outside this file: {}" = "ใส่ {} สูตรที่เข้าถึงภายนอกไฟล์นี้ได้: {}"
 "{} in new folder {}, keeping originals" = "{} ในโฟลเดอร์ใหม่ {} โดยเก็บต้นฉบับไว้"
 "Resolve this file and commit the merge locally if tests pass. On failure I will abort the entire merge" = "แก้ข้อขัดแย้งในไฟล์นี้และคอมมิตการรวมในเครื่องถ้าการทดสอบผ่าน. ถ้าไม่สำเร็จฉันจะยกเลิกการรวมทั้งหมด"
 "Undo my recovery and remove the file I created" = "เลิกการกู้คืนของฉันและเอาไฟล์ที่ฉันสร้างออก"
@@ -780,7 +824,6 @@ spares = ["=ประวัติการถอนเงิน", "[ยก]เ�
 "Save these changes and keep a local backup for undo" = "บันทึกการเปลี่ยนแปลงนี้และเก็บสำเนาในเครื่องไว้ย้อนกลับ"
 "Build the project and write its output. Only run code you trust" = "สร้างโปรเจกต์และเขียนผลลัพธ์. รันเฉพาะโค้ดที่คุณเชื่อถือ"
 "Check the change by running this project code. Only run code you trust" = "ตรวจการเปลี่ยนแปลงโดยรันโค้ดของโปรเจกต์นี้. รันเฉพาะโค้ดที่คุณเชื่อถือ"
-"Several shortcuts say VS Code. Open this folder with this program" = "มีทางลัดชื่อ VS Code หลายอัน. เปิดโฟลเดอร์นี้ด้วยโปรแกรมนี้"
 "Share this source and the failure with your brain for a proposed edit" = "ส่งโค้ดนี้และข้อผิดพลาดให้สมองของคุณเสนอการแก้ไข"
 "Share this source with your brain for a proposed edit" = "ส่งโค้ดนี้ให้สมองของคุณเสนอการแก้ไข"
 "Share this source and {} with your brain for a proposed edit" = "ส่งโค้ดนี้และ {} ให้สมองของคุณเสนอการแก้ไข"
@@ -841,6 +884,9 @@ spares = ["=ประวัติการถอนเงิน", "[ยก]เ�
 "Remove {} from this scene, with the {} nodes inside" = "ลบ {} ออกจากฉากนี้ พร้อมโหนดข้างใน {} โหนด"
 "Remove {} from this scene, with the {} node inside" = "ลบ {} ออกจากฉากนี้ พร้อมโหนดข้างใน {} โหนด"
 "Send your email to {}" = "ส่งอีเมลของคุณถึง {}"
+"Accept the invitation to \"{}\" and tell {}" = "ตอบรับคำเชิญ \"{}\" และแจ้ง {}"
+"Decline the invitation to \"{}\" and tell {}" = "ปฏิเสธคำเชิญ \"{}\" และแจ้ง {}"
+"Accept tentatively the invitation to \"{}\" and tell {}" = "ตอบรับคำเชิญ \"{}\" ไว้ก่อนและแจ้ง {}"
 "Archive {} emails" = "เก็บอีเมล {} ฉบับเข้าคลัง"
 "Archive 1 email" = "เก็บอีเมล 1 ฉบับเข้าคลัง"
 "Show {} to everybody in the {} call" = "แสดง {} ให้ทุกคนเห็นในสาย {}"
@@ -1100,6 +1146,11 @@ spares = ["=ประวัติการถอนเงิน", "[ยก]เ�
 "Take a step out of {}" = "เอาหนึ่งขั้นตอนออกจาก {}"
 
 [th.about]
+"Copy the saved scene, sharing its external resources, and open the copy" = "คัดลอกฉากที่บันทึกไว้โดยใช้ทรัพยากรภายนอกร่วมกัน แล้วเปิดฉบับคัดลอก"
+"This runs your game code as you, with a separate game profile. Only continue if you trust this project" = "การทำนี้จะรันโค้ดเกมด้วยสิทธิ์ของคุณ โดยใช้โปรไฟล์เกมแยก ทำต่อเมื่อคุณเชื่อถือโปรเจ็กต์นี้เท่านั้น"
+"For repairs, read the named script and Workspace child names locally" = "สำหรับการซ่อม อ่านสคริปต์ที่ระบุและชื่อใน Workspace ในเครื่องนี้"
+"{} is already in that folder" = "{} อยู่ในโฟลเดอร์นั้นแล้ว"
+"Read Studio's place list, test state, selection and Output" = "อ่านรายชื่อสถานที่ สถานะการทดสอบ รายการที่เลือก และผลลัพธ์ใน Studio"
 "Replace {} with {} in the open script" = "แทนที่ {} ด้วย {} ในสคริปต์ที่เปิดอยู่"
 "This can run project code and take a while. Nothing is published" = "อาจรันโค้ดของโปรเจกต์และใช้เวลาสักครู่. ไม่มีการเผยแพร่สิ่งใด"
 "only this occurrence" = "เฉพาะครั้งนี้"
@@ -1115,7 +1166,6 @@ spares = ["=ประวัติการถอนเงิน", "[ยก]เ�
 "It adds the folder addons/terppilot and switches it on" = "เพิ่มโฟลเดอร์ addons/terppilot และเปิดใช้งาน"
 "Without it I can only run, stop and look for files there" = "ถ้าไม่มี ฉันทำได้แค่รัน หยุด และค้นหาไฟล์ที่นั่น"
 "It removes the folder addons/terppilot" = "โฟลเดอร์ addons/terppilot จะถูกลบ"
-"Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "อ่านรายชื่อสถานที่ สถานะการทดสอบ รายการที่เลือก และผลลัพธ์ใน Studio อ่านบรรทัดที่เกิดข้อผิดพลาดเพื่อแก้ไข"
 "Repair formula in {}: {} → {}" = "แก้ไขสูตรใน {}: {} → {}"
 "Clean up names in {}" = "จัดระเบียบชื่อใน {}"
 "Monthly totals for {}" = "ยอดรวมรายเดือนสำหรับ {}"

@@ -132,6 +132,19 @@ def pin(plan, port=''):
         raise pc.Trouble('I couldn’t read the start definition. I didn’t run it.') from None
 
 
+def one_file(body, folder):
+    """The local file that "node server.js" starts, when it can be read and nothing in it is risky. The first start always asks; this only decides whether that yes holds for the same file in another round."""
+    import termflow
+    m = re.fullmatch(r'node ([\w./-]+\.(?:js|cjs|mjs))(?: [\w./:=-]+)*', body)
+    if not m or '..' in body or re.search(r' (?:-c|-e|--eval|--exec|--require|--import|--fix|--write|--force|--shell)\b', body) or termflow.DANGER.search(body) or termflow.TASK_RISK.search(body):
+        return None
+    path = termflow.child(folder, m[1])
+    source = path and termflow.contents(path)
+    if not source or termflow.private(source) or termflow.TASK_RISK.search(source) or termflow.DANGER.search(source):
+        return None
+    return path
+
+
 def resolve_start(plan, port):
     """Only ordinary, directly resolved local starts can carry over to another round."""
     import termflow
@@ -167,15 +180,14 @@ def resolve_start(plan, port):
                 if not source or termflow.private(source):
                     raise pc.Trouble('I can’t show the complete start definition safely. I didn’t run it.')
                 definitions.append(f'{indirect}: {json.dumps(source)}')
-            targets = []
             if body == 'vite':
                 for file in (folder / 'node_modules/.bin/vite.cmd', folder / 'node_modules/vite/bin/vite.js'):
                     if file.is_file():
                         files.append(file)
                     else:
                         repeat = False
-            elif body.startswith('node ') and termflow.ordinary(body, folder, targets) and targets:
-                files.extend(target[0] for target in targets)
+            elif target := one_file(body, folder):
+                files.append(target)
             else:
                 repeat = False
         # npm prepends package bin folders when it resolves a bare program.

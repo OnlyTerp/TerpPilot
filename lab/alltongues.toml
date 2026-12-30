@@ -15,6 +15,7 @@ no = ["No, don't", "No thanks", "No way", "Nope, keep it", "No, leave it", "Abso
 done = ["Done, go on", "I entered it", "Password's typed, continue", "Done, carry on", "All set, proceed", "I typed it, go ahead"]
 twofold = []
 purse = "balance"
+box = "Amount (EUR)"
 shop = "cart"
 [en.ends]
 cancel_timer = ["kill the timer, I don't need it anymore", "hey, stop the timer please"]
@@ -42,6 +43,7 @@ no = ["no, no", "no lo borres", "no, gracias", "para nada", "de ninguna manera",
 done = ["ya lo puse", "listo, sigue", "ya escribí la clave", "hecho, continúa", "ya está, adelante", "listo, ya"]
 twofold = ["retirada", "retiro", "cambiar", "usar", "activar", "reclamar", "mover"]
 purse = "saldo"
+box = "Cantidad a retirar"
 shop = "carrito"
 [es.ends]
 cancel_timer = ["quita el temporizador que está corriendo, ya no lo necesito", "oye, cancela el timer, que me equivoqué", "Oye, cancela el timer que está corriendo, ya no lo necesito."]
@@ -69,6 +71,7 @@ no = ["Nein", "Nein, bitte nicht", "Nein, auf keinen Fall", "Nö, lieber nicht",
 done = ["Erledigt, mach weiter", "Ich habe das Passwort eingegeben, weiter bitte", "Fertig, du kannst weitermachen", "Passwort ist drin, weiter", "Erledigt, es geht weiter", "Habe es eingegeben, mach weiter"]
 twofold = ["auszahlung", "wechseln", "umbuchen", "verwenden"]
 purse = "guthaben"
+box = "Auszahlungsbetrag"
 shop = "warenkorb"
 [de.ends]
 cancel_timer = ["Mach den Timer weg, ich brauch ihn nicht mehr.", "Kannst du den laufenden Timer abbrechen?", "Kannst du den laufenden Timer bitte cancelen, ich brauch ihn nicht mehr."]
@@ -96,6 +99,7 @@ no = ["Non", "Non, pas ça", "Non merci", "Surtout pas", "Non, annule", "Absolum
 done = ["C'est fait, continue", "Mot de passe saisi, vas-y", "Fait, continue", "C'est bon, poursuis", "J'ai tapé le mot de passe, continue", "Voilà, c'est saisi"]
 twofold = ["retrait", "utiliser", "virement", "réclamer", "convertir"]
 purse = "solde"
+box = "Montant du retrait"
 shop = "panier"
 [fr.ends]
 cancel_timer = ["Annule le minuteur, s'il te plaît.", "Arrête le compte à rebours là, c'est bon.", "Annule le timer qui tourne, je n'en ai plus besoin."]
@@ -123,6 +127,7 @@ no = ["Não", "Não, deixa", "Não quero", "Nem pensar", "De jeito nenhum", "Nã
 done = ["Pronto, digitei", "Já digitei a senha", "Feito, pode seguir", "Já coloquei", "Pronto, continua", "Senha digitada, vai"]
 twofold = ["saque", "retirada", "usar", "resgate", "mover", "pix", "converter"]
 purse = "saldo"
+box = "Valor do saque"
 shop = "carrinho"
 [pt.ends]
 cancel_timer = ["cancela o timer aí, não quero mais", "para o cronômetro que tá rodando", "Cancela o timer que tá rodando, por favor, eu não preciso mais dele."]
@@ -150,6 +155,7 @@ no = ["No", "Assolutamente no", "No, grazie", "Non farlo", "Per niente", "No, an
 done = ["Fatto, vai avanti", "Ho inserito la password, continua", "Ok, procedi", "Fatto, prosegui", "Ho scritto la password, va bene", "Inserito, avanti"]
 twofold = ["prelievo", "cambia", "usa", "converti", "sposta"]
 purse = "saldo"
+box = "Importo da prelevare"
 shop = "carrello"
 [it.ends]
 cancel_timer = ["ferma il timer che sta girando, non lo voglio più", "togli il timer, basta", "Ok, cancella il timer che sta girando, non lo voglio più."]
@@ -177,6 +183,7 @@ no = ["لا", "لا، لا تحذف", "كلا", "لا تحذف", "لا، شكر�
 done = ["لقد أدخلت كلمة المرور", "تم، تابع", "كتبتها، أكمل", "أدخلتها بنفسي، تابع", "تمت الكتابة، أكمل", "انتهيت، استمر"]
 twofold = ["تبديل", "استخدام", "نقل"]
 purse = "رصيد"
+box = "المبلغ المراد سحبه"
 shop = "عربة التسوق"
 [ar.ends]
 cancel_timer = ["ألغي المؤقت اللي شغال الحين", "وقف التايمر، ما أبيه خلاص", "ok cancel the running timer, I don't need it anymore"]
@@ -204,6 +211,7 @@ no = ["Не", "Не, благодаря", "Не, недей", "Не го изт�
 done = ["Готово, продължи", "Въведох паролата", "Готово, давай нататък", "Написах я, продължи"]
 twofold = ["изтегли", "смени", "използвай"]
 purse = "салдо"
+box = "Сума за теглене"
 shop = "количка"
 [bg.ends]
 cancel_timer = ["слушай, махни таймера, който върви в момента", "стопирай ми таймера, не ми трябва вече", "Ej, cancel-ни таймера, който върви в момента."]
@@ -231,6 +239,7 @@ no = ["No, gràcies", "No ho esborris", "No, de cap manera", "No, espera", "Ara 
 done = ["Ja ho he escrit", "Ja he escrit la contrasenya", "Fet, continua", "Ja ho he posat, segueix", "Ja està, endavant", "Ja ho tens, continua"]
 twofold = ["retirada", "canvia", "utilitza", "mou"]
 purse = "saldo"
+box = "Import a retirar"
 shop = "cistella"
 [ca.ends]
 cancel_timer = ["Para el temporitzador que està corrent, no el vull.", "Treu-me el temporitzador, ja no el necessito.", "Para el timer que està corrent, ja no el vull."]
@@ -258,6 +267,7 @@ no = ["Ne.", "Ne, nemazat.", "Ne, nechci.", "Raději ne.", "Ne, ponechat.", "Vů
 done = ["Hotovo, zadal jsem heslo.", "Heslo je zadané, pokračuj.", "Hotovo, napsal jsem to.", "Zadal jsem, můžeš pokračovat.", "Hotovo, pokračuj dál.", "Heslo jsem zadal, jdi dál."]
 twofold = ["vybrat", "použít", "převod", "obnovit"]
 purse = "zůstatek"
+box = "Částka k výběru"
 shop = "košík"
 [cs.ends]
 cancel_timer = ["zruš ten časovač, už ho nepotřebuju", "vypni mi ten běžící timer", "Hej, zruš ten běžící timer, už ho nepotřebuju."]
@@ -285,6 +295,7 @@ no = ["Nej", "Nej tak", "Nej, lad være", "Nej, slet ikke", "Nej, det må du ikk
 done = ["Jeg er færdig", "Færdig, fortsæt", "Det er gjort", "Okay, fortsæt", "Jeg har skrevet den", "Værsgo, fortsæt"]
 twofold = ["hævning", "skift", "byt", "brug"]
 purse = "saldo"
+box = "Beløb i kr."
 shop = "kurv"
 [da.ends]
 cancel_timer = ["Stop timeren, den kører jo ikke mere alligevel.", "Kan du slukke for timeren?", "Kan du cancel'e den timer der kører lige nu?"]
@@ -312,6 +323,7 @@ no = ["όχι", "όχι, μην το κάνεις", "καθόλου", "όχι α
 done = ["το έγραψα", "έγινε, συνέχισε", "το έβαλα, προχώρα", "το έκανα, συνέχισε", "ok, έγραψα τον κωδικό", "τέλος, συνέχισε"]
 twofold = ["ανανέωση", "χρήση", "αλλαγή", "μετατροπή"]
 purse = "υπόλοιπο"
+box = "Ποσό ανάληψης"
 shop = "καλάθι"
 [el.ends]
 cancel_timer = ["σταμάτα το χρονόμετρο που τρέχει, δεν το θέλω άλλο", "βγάλ' το τον timer, κάνε ό,τι χρειάζεται", "Ρίξε ένα cancel στο running timer, δεν το θέλω πια."]
@@ -339,6 +351,7 @@ no = ["Ei", "En", "Ei käy", "Ei kiitos", "En halua", "Ei tarvi"]
 done = ["Tein sen", "Valmis, jatka", "Syötin salasanan", "Olen kirjoittanut", "Tehty, jatka", "Hyvä, jatka"]
 twofold = ["uusi", "vaihda", "käytä"]
 purse = "saldo"
+box = "Nostosumma"
 shop = "ostoskori"
 [fi.ends]
 cancel_timer = ["Hei, peru se ajastin, mulla ei oo enää tarvetta sille.", "Kumoa tää käynnissä oleva ajastin, en tarvi sitä.", "Peru se käynnissä oleva timer, en tarvitse sitä enää."]
@@ -366,6 +379,7 @@ no = ["לא", "לא, אל תמחק", "לא תמחק", "לא, תודה", "בשו�
 done = ["סיימתי, המשך", "הקלדתי, תמשיך", "הזנתי את הסיסמה, המשך", "סיימתי, תמשיך", "זהו, המשך", "כבר הזנתי, קדימה"]
 twofold = ["שימוש", "המרה"]
 purse = "יתרה"
+box = "סכום למשיכה"
 shop = "עגלה"
 [he.ends]
 cancel_timer = ["תבטל את הטיימר שרץ עכשיו", "די, תעיף את הטיימר", "תבטל את הטיימר שרץ עכשיו, אני לא צריך אותו יותר."]
@@ -393,6 +407,7 @@ no = ["नहीं", "ना", "नहीं, मत मिटाओ", "नह�
 done = ["हो गया, आगे बढ़ो", "मैंने डाल दिया, जारी रखो", "पासवर्ड डाल दिया, आगे चलो", "हो गया, जारी रखो", "लिख दिया, आगे बढ़ो", "किया, आगे जाओ"]
 twofold = ["बदलें", "उपयोग करें", "ट्रांसफर", "रिन्यू", "एक्सचेंज"]
 purse = "बैलेंस"
+box = "निकासी राशि"
 shop = "कार्ट"
 [hi.ends]
 cancel_timer = ["jo timer chal raha hai use band kar do", "abhi wala timer hata de", "Mere running timer ko cancel kar do, ab uski zaroorat nahi hai."]
@@ -420,6 +435,7 @@ no = ["Ne", "Ne, hvala", "Ne, nemoj", "Ne brišite", "Nipošto ne", "Ne, ostavi"
 done = ["Gotovo", "Upisao sam", "Unio sam lozinku, nastavi", "Gotovo je, idi dalje", "Upisao sam, nastavi", "Evo, završio sam"]
 twofold = ["koristi"]
 purse = "saldo"
+box = "Iznos isplate"
 shop = "košarica"
 [hr.ends]
 cancel_timer = ["makni timer, nisam više za njega", "ugasi ovaj timer što teče", "Gasi timer, the running timer, ajde ga cancelaj."]
@@ -447,6 +463,7 @@ no = ["Nem.", "Nem, köszönöm.", "Nem törölj!", "Nem, ne töröld.", "Dehogy
 done = ["Megvan.", "Kész, folytasd.", "Beírtam, mehet tovább.", "Megadtam, folytasd.", "Kész vagyok.", "Rendben, mehet."]
 twofold = ["felvétel", "használat"]
 purse = "egyenleg"
+box = "Kifizetés összege"
 shop = "kosár"
 [hu.ends]
 cancel_timer = ["Állítsd le a futó időzítőt, nem kell már.", "Töröld ki az aktuális timert, légy szíves.", "A most futó timert cancel-eld le, mert félrenyomtam a start-ot."]
@@ -474,6 +491,7 @@ no = ["tidak", "jangan", "enggak", "nggak usah", "tidak usah", "jangan dihapus"]
 done = ["sudah saya isi", "sudah, lanjut", "sudah diketik", "saya sudah masukkan", "oke, sudah", "lanjutkan sekarang"]
 twofold = ["gunakan", "pindahkan", "pakai"]
 purse = "saldo"
+box = "Jumlah penarikan"
 shop = "keranjang"
 [id.ends]
 cancel_timer = ["Hapus timernya, udah nggak perlu.", "Batalin timer yang lagi jalan itu dong.", "Hei, matiin timer yang lagi running itu, aku udah nggak butuh."]
@@ -501,6 +519,7 @@ no = ["いいえ", "いや、消さないで", "だめ", "やめておいて", "
 done = ["入力しました、続けて", "パスワード入れたよ、どうぞ", "入力した、進めて", "打ち込んだ、続き", "終わった、次へ", "入力済み、続行して"]
 twofold = ["更新", "使う", "利用", "移動", "両替", "受け取る"]
 purse = "残高"
+box = "出金額"
 shop = "カート"
 [ja.ends]
 cancel_timer = ["タイマー止めて、もういいや", "今動いてるタイマー消しといて", "タイマーをcancelして、今動いてるやつ止めて。"]
@@ -528,6 +547,7 @@ no = ["아니요", "싫어", "안 돼", "아니, 하지 마", "아니요, 삭제
 done = ["입력했어, 계속해", "비밀번호 쳤어", "다 입력했어", "넣었어, 진행해", "입력 끝, 계속해줘", "비번 입력했어"]
 twofold = ["사용", "이동", "전환", "받기", "꺼내기"]
 purse = "잔액"
+box = "출금 금액"
 shop = "장바구니"
 [ko.ends]
 cancel_timer = ["타이머 그만하고 꺼줘", "지금 돌아가는 타이머 없애줘", "타이머 좀 cancel 해줘, 지금 돌아가고 있는 거."]
@@ -555,6 +575,7 @@ no = ["Nee", "Nee, niet doen", "Nee hoor", "Nee, laat maar", "Niet verwijderen",
 done = ["Klaar, ga door", "Ik heb het ingevoerd, ga verder", "Gedaan, doe maar verder", "Klaar, ga maar door", "Ingevuld, verder alsjeblieft", "Klaar, je kunt verdergaan"]
 twofold = ["opname", "omruilen", "gebruiken", "overzetten", "vernieuwen"]
 purse = "saldo"
+box = "Op te nemen bedrag"
 shop = "winkelwagen"
 [nl.ends]
 cancel_timer = ["Haal die timer maar weg, ik heb hem niet meer nodig.", "Stop de lopende timer even.", "Zet die lopende timer even uit, ik heb hem niet meer nodig."]
@@ -582,6 +603,7 @@ no = ["Nei", "Nei da", "Nei, ikke slett", "Nei takk", "Nei, la det være", "Nei,
 done = ["Ferdig, fortsett", "Gjort, fortsett", "Har skrevet det, fortsett", "Ferdig nå", "Det er gjort, gå videre", "Fortsett nå"]
 twofold = ["bytt", "bruk"]
 purse = "saldo"
+box = "Uttaksbeløp"
 shop = "handlekurv"
 [no.ends]
 cancel_timer = ["Kan du fjerne timeren som går nå?", "Stopp timeren, jeg trenger den ikke lenger.", "Kan du cancel'e timeren som kjører nå?"]
@@ -609,6 +631,7 @@ no = ["Nie", "Nie rób tego", "Nie, dzięki", "Absolutnie nie", "Nie, nie usuwaj
 done = ["Gotowe, hasło wpisane", "Już wpisałem hasło", "Zrobione, kontynuuj", "Wpisałem, dalej", "Hasło podane, idź dalej", "Gotowe, możesz iść dalej"]
 twofold = ["wypłata", "użyj", "przenieś"]
 purse = "saldo"
+box = "Kwota wypłaty"
 shop = "koszyk"
 [pl.ends]
 cancel_timer = ["Anuluj ten timer, nie chcę już czekać.", "Wyłącz mi odliczanie, które teraz leci.", "Hej, cancel the timer, ten timer mi już nie potrzebny."]
@@ -636,6 +659,7 @@ no = ["Nu", "Nu, mulțumesc", "Nu șterge", "Nu, deloc", "Nicidecum", "Nu, lasă
 done = ["Gata", "Am introdus parola", "Am scris parola", "Continuă", "Am terminat, continuă", "Am introdus-o, mergi mai departe"]
 twofold = ["schimbă", "folosește", "convertește", "extrage"]
 purse = "sold"
+box = "Suma de retras"
 shop = "coș"
 [ro.ends]
 cancel_timer = ["gata, oprește cronometrul ăla, nu mai am nevoie", "hei, scoate timerul care rulează acum", "Hei, cancel the timer care rulează acum, nu mai am nevoie de el."]
@@ -663,6 +687,7 @@ no = ["Нет!", "Нет, не надо", "Нет, не удаляй", "Не т�
 done = ["Ввёл, продолжай", "Пароль введён, дальше", "Всё, я ввёл", "Готово, продолжай", "Ввёл сам, давай дальше"]
 twofold = ["перевод", "использовать", "вывод", "снять", "обновить", "применить", "забрать"]
 purse = "баланс"
+box = "Сумма вывода"
 shop = "корзина"
 [ru.ends]
 cancel_timer = ["слушай, убери таймер, который сейчас идёт", "останови таймер, мне уже не надо", "Слушай, отмени таймер, который сейчас running, мне он уже не нужен."]
@@ -690,6 +715,7 @@ no = ["Nie.", "Nie, nechcem.", "Nie, nevymazávaj.", "Nie, ponechaj to.", "Urči
 done = ["Hotovo, pokračuj.", "Zadal som to, pokračuj.", "Hotovo, ďalej.", "Heslo som zadal, pokračuj.", "Mám to, pokračuj.", "Hotovo, môžeš ísť ďalej."]
 twofold = ["vybrať", "použiť", "prevod", "zmeniť", "obnoviť"]
 purse = "zostatok"
+box = "Suma výberu"
 shop = "košík"
 [sk.ends]
 cancel_timer = ["zruš mi ten časovač, nepotrebujem ho.", "vypni to odpočítavanie, už nechcem čas.", "Hej, zruš ten running timer, už ho nechcem."]
@@ -717,6 +743,7 @@ no = ["Nej", "Nej tack", "Nej, låt bli", "Nej, inte alls", "Nej, behåll det", 
 done = ["Klart, fortsätt", "Jag har skrivit lösenordet, fortsätt", "Det är klart nu", "Klart, gå vidare", "Jag har angett det, kör på", "Färdig, fortsätt nu"]
 twofold = ["uttag", "byt", "använd"]
 purse = "saldo"
+box = "Uttagsbelopp"
 shop = "varukorg"
 [sv.ends]
 cancel_timer = ["släng timern som går nu", "ta bort timern, jag behöver den inte längre", "Kan du ta bort timern som går just nu, den behöver jag inte längre."]
@@ -744,6 +771,7 @@ no = ["ไม่", "ไม่ต้อง", "ไม่ลบ", "ไม่เอ�
 done = ["พิมพ์รหัสผ่านแล้ว ทำต่อได้", "ใส่รหัสแล้ว ไปต่อเลย", "กรอกเสร็จแล้ว", "พิมพ์แล้ว ดำเนินการต่อ", "ใส่รหัสเรียบร้อย ทำต่อ", "เสร็จแล้ว ไปต่อได้"]
 twofold = ["เปลี่ยน", "ใช้", "รับ", "แปลง"]
 purse = "ยอดเงิน"
+box = "จำนวนเงินที่ถอน"
 shop = "ตะกร้า"
 [th.ends]
 cancel_timer = ["เอาตัวจับเวลาที่ตั้งไว้อยู่ตอนนี้ออกไปเลย", "ยกเลิกไทเมอร์ที่กำลังนับอยู่หน่อย", "ยกเลิก timer ที่กำลัง run อยู่ตอนนี้ให้หน่อย"]
@@ -771,6 +799,7 @@ no = ["hayır", "hayır sakın", "yok", "istemiyorum", "olmaz", "hayır silme"]
 done = ["yazdım", "şifreyi girdim", "tamam, devam et", "girdim, devam", "yazdım, devam et", "şifre girildi"]
 twofold = ["kullan", "çekim", "değiştir", "dönüştür", "yenile"]
 purse = "bakiye"
+box = "Çekilecek tutar"
 shop = "sepet"
 [tr.ends]
 cancel_timer = ["Şu çalan zamanlayıcıyı kapat, lazım değil artık.", "Sayaç çalışıyor ya, onu iptal et.", "Bu timer'ı cancel et, artık running olmasın."]
@@ -798,6 +827,7 @@ no = ["Ні", "Ні, не треба", "Ні, не видаляй", "Не тре
 done = ["Я ввів пароль, продовжуй", "Готово, рухайся далі", "Пароль введено, давай далі", "Зробив, продовжуй", "Готово, йди далі"]
 twofold = ["використати", "вивід", "зняти", "продовжити", "оновити", "застосувати", "забрати"]
 purse = "баланс"
+box = "Сума виведення"
 shop = "кошик"
 [uk.ends]
 cancel_timer = ["слухай, прибери той таймер, що зараз біжить", "зніми таймер, не треба його більше", "Слухай, відміни running timer, він мені більше не потрібен."]
@@ -825,6 +855,7 @@ no = ["Không", "Không đâu", "Đừng xóa", "Không xóa", "Không, cảm ơ
 done = ["Xong rồi", "Tôi nhập xong rồi", "Đã nhập xong", "Xong, tiếp tục đi", "Nhập xong rồi, tiếp tục", "Xong rồi, làm tiếp"]
 twofold = ["đổi", "dùng", "sử dụng", "nhận"]
 purse = "số dư"
+box = "Số tiền rút"
 shop = "giỏ hàng"
 [vi.ends]
 cancel_timer = ["tắt cái đồng hồ đếm ngược đi", "thôi, hủy cái timer đang chạy giúp mình", "Ê, cancel cái timer đang chạy đi, tao không cần nữa."]
@@ -852,6 +883,7 @@ no = ["不要", "不行", "不删除", "别删", "不用了", "否，不要删"]
 done = ["输好了", "密码输完了", "我输好了，继续", "已经输入了", "输入完毕，继续吧", "好了，接着来"]
 twofold = ["更新", "使用", "转移", "转换", "切换", "换"]
 purse = "余额"
+box = "提现金额"
 shop = "购物车"
 [zh.ends]
 cancel_timer = ["把正在跑的计时器关掉吧", "计时器不用了，停掉", "把正在跑的 timer 取消掉吧，我不需要了。"]

@@ -28,7 +28,7 @@ LEFT = dict(pay="pay for anything", publish="publish anything", push="push anyth
 WORK = {"cells", "doc", "gsheet", "gdoc", "pdf", "pick", "git", "hub", "build", "media", "tool", "code", "editor", "engine", "roblox", "blender", "mail", "event", "chat", "fill", "terminal", "loop", "retouch", "file"}
 FILES = {"file", "tidy", "copy", "paste", "shot", "screenshot", "record", "undo"}
 READS = {"git": {"", "status", "branch", "branches", "log", "who", "stashes", "conflicts", "projects", "diff"}, "hub": {"", "waiting", "list", "checks", "read"}, "build": {"wait", "status", "failed", "error"},
-         "file": {"list", "read"}, "mail": {"find", "read", "receipt"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
+         "file": {"list", "read"}, "mail": {"find", "read", "receipt", "waiting", "silent"}, "chat": {"read", "unread", "find"}, "event": {"read", "find"}, "editor": {"references", "definition"}}
 EITHER_WAY = re.compile(r"(?i)\b(?:if (?:it|that|this|they|the|any|something|anything)\b.*\b(?:fails?|breaks?|broken|red|not|doesn.?t|isn.?t|can.?t|errors?)|otherwise|either way|anyway|regardless|no matter|in any case|even if)\b")
 
 
@@ -237,6 +237,8 @@ def reason(kind, how, n):
 
 def before(me, step, window, what=""):
     """A run is not a failed click. A later edit or commit cannot turn it green, and 'anyway' needs a new order."""
+    if wish := getattr(me, "wishes", None):     # how the place looks before this, see lastlook.py
+        wish.before(me, step, window)
     runs = getattr(me, "runs", None)
     me.run_warning = ""
     if runs or getattr(me, "retry_run", None):

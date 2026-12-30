@@ -1,6 +1,6 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/page" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:fitsSystemWindows="true" android:fillViewport="true" android:importantForAutofill="noExcludeDescendants">
+    android:fillViewport="true" android:importantForAutofill="noExcludeDescendants">
     <LinearLayout android:orientation="vertical" android:padding="22dp"
         android:layout_width="match_parent" android:layout_height="wrap_content">
         <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
@@ -25,6 +25,8 @@
                 <Button android:id="@+id/speak" style="@style/RequestButton" android:text="@string/speak" />
                 <Button android:id="@+id/submit" style="@style/RequestButton.Primary" android:text="@string/submit" />
             </LinearLayout>
+            <Button android:id="@+id/agents" style="@style/RequestButton" android:text="@string/agents"
+                android:layout_width="match_parent" android:layout_weight="0" />
             <TextView android:id="@+id/result" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="28dp" android:accessibilityLiveRegion="polite" android:textIsSelectable="true"
                 android:textColor="#F5F7F1" android:textSize="19sp" android:lineSpacingExtra="3dp" />

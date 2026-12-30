@@ -34,17 +34,51 @@ GONE = (r"cancel\w*|stop\w*|end|drop|delet\w+|remov\w+|clear|kill|scrap|forget|d
 GONE = re.compile(rf"\b(?:{GONE})\b")
 # "Move the alarm to eight": the brain ends the old one and sets a new one
 ALTERS = re.compile(r"\b(?:change|move|push|make|replace|rename|update|adjust|extend|shorten|shift|postpone|delay|restart|reset|pause|snooze|swap|turn|edit|fix|take|(?:set|put|bring) (?:the|my|that|this|it))\b")
-RINGS = re.compile(r"\b(?:remind\w*|notif\w*|wak\w+|ring\w*|beep\w*)\b")
+RINGS = re.compile(r"\b(?:remind\w*|notify\w*|wak\w+|ring\w*|beep\w*)\b")
 CREATES = re.compile(r"\b(?:set|start|add|create|make|put|want|need|give me|have|remind)\b(?: \w+){0,3}? (?:an?|another|new|one)\b|\bremind me\b")
 # "Remind me to cancel the gym", "write: cancel the timer"
 SAYS = re.compile(r"(?:(?:and|please|can you|could you|hey|okay|ok|now) )*(?:remind me|(?:set|start|add|create) (?:an?|another) |write|type|dictate|(?:tell|ask) (?!me))")
 ASKS = re.compile(r"(?:and |so |hey )*(?:what|what's|whats|when|when's|where|who|which|why|how|how's|is|are|does|do i|did|tell me (?:what|when|how|which|if|about)|show me|read(?: me)?|list)\b")
-OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?|screenshots?)\b")
+OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|screenshots?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?|percent|volume|louder|quieter|brighter|darker)\b")
 POINTS = re.compile(r"\b(?:it|that|this|them|those|these|one|ones|both|all|everything|each)\b")
 EVERY = re.compile(r"\b(?:all|both|every|everything|any)\b(?! (?:day|week|month|hour|\w+day|morning|evening|night)s?\b)")
 LOOSE = set("need needs want wants anymore any more longer have has had got get put take please one ones called named i've i'll don't dont not never mind today tomorrow am pm o'clock clock already did done actually sorry go going away list set when tell telling remind reminding alert ringing ring running current active list wake waking watch watching read reading out loud aloud was were still instead let's".split())
 JOINT = re.compile(r"[,.;:!?\n\u2013\u2014]+|\b(?:and then|and also|and|then|also|but|plus|while)\b")
 ALSO = re.compile(r"(?:the|my|all|both|any|every|that|this)\b")
+
+
+# "No wait, ten minutes", "eight instead of seven", right after it was set. Nothing but a time and such words: "no, ten people are coming" and "and one for ten minutes" are something else
+TIME = {"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "ninety", "half", "quarter", "hour", "noon", "midnight"}
+FIXES = {"no", "way", "nope", "nah", "wait", "actually", "rather", "mean", "meant", "said", "wanted", "make", "instead", "not", "better", "sorry", "oops", "wrong", "later", "earlier"}
+BESIDE = {"i", "it", "that", "the", "a", "an", "for", "at", "to", "in", "and", "be", "is", "was", "would", "should", "please", "oh", "um", "well", "past", "o'clock", "am", "pm", "minute", "minutes", "second", "seconds", "hours", "longer", "shorter", "tomorrow", "today", "tonight", "morning", "evening", "afternoon", "timer", "alarm", "reminder"}
+
+
+UNITS = {"minute", "minutes", "second", "seconds", "hours"}          # "No wait, ten minutes" arrives as "10 minutes." too
+OFF = re.compile(r"\W*(?:(?:oh|no|okay|ok|actually|sorry|and)\W+)*(?:never ?mind(?: (?:that|it|then))?|forget (?:it|that|about it)|scratch that|no,? don't)\W*")
+
+
+def heard(talk, order):
+    """What was said before this request, line by line. The app keeps TerpPilot's own last answer apart from the lines, so here it goes back to its place."""
+    lines, reply = list(talk or ()), getattr(talk, "reply", None)
+    if reply:
+        at = getattr(talk, "at", None)
+        if at is None:
+            at = len(lines) - bool(lines and set(words.clean(str(lines[-1]).removeprefix("user: "))) & set(words.clean(order)))
+        lines.insert(at, f"assistant: {reply.text}")
+    return tuple(lines)
+
+
+def corrects(order, name, talk):
+    """Is this only another time for what was spoken of a moment ago, or a "never mind"?"""
+    now = order.partition(" user: ")[0].casefold().replace("\u2019", "'")
+    said = re.findall(r"\d+(?::\d\d)?|[a-z']+", re.sub(r"\binstead of\b", "instead", now))
+    times = [w for w in said if w in TIME or w[0].isdigit()]
+    if not OFF.fullmatch(now) and ("?" in now or not times or not (FIXES & set(said) or set(said) <= TIME | UNITS | set(times)) or not set(said) <= TIME | FIXES | BESIDE | set(words.clean(name)) | set(times) or said[0] == "and" or re.search(r"\b(?:a|the) second (?:one|timer|alarm|reminder)\b", now) or re.match(r"\W*wait (?:for )?(?:an? )?(?:\d|" + "|".join(TIME) + ")", now)):
+        return False
+    talk = [t for t in talk if isinstance(t, str)]
+    while talk and talk[-1].startswith("user: "):
+        talk.pop()
+    return any(KINDS["timer"].search(t.casefold()) or RINGS.search(t.casefold()) for t in talk[-2:])
 
 
 def about(step):
@@ -180,15 +214,18 @@ UNDONE = {k: re.compile(v) for k, v in UNDONE.items()}
 # Where one thing ends and the next begins without an "and": \u6b62\u3081\u3066, \ub044\uace0, kapat\u0131p
 CHAINS = dict(ja=r"\u305d \u3057 \u3066 |\u305d \u308c \u304b \u3089 |\u3042 \u3068 (?=\S)|(?<=\S )[\u3066\u3067] (?=\S)(?!\u304f|\u3044|\u3042|\u307b|\u3082|\u3057\u307e|\u3057 \u307e|\u4e0b|\u306d|\u3088|\u307f|\u304a|\u5927|\u3059)", ko=r"(?<=\w)\uace0 (?!\uc788|\uc2f6)", tr=r"(?<=\w)[iu\u0131\u00fc]p ", zh="\u7136 \u540e|\u518d |\u5e76 |\u540c \u65f6|\u987a \u4fbf|\u63a5 \u7740", th="\u0e41 \u0e25 \u0e49 \u0e27 (?=\\S)")
 CHAINS = {k: re.compile(v) for k, v in CHAINS.items()}
+DECLINE = {"cs", "sk", "pl", "hr", "bg", "ru", "uk", "hu", "fi", "tr", "ro", "el"}          # the end of a name changes with its place in the sentence
 FRONTS = dict(ar="(?:\u0648|\u0641)?(?:\u0647\u0627\u0644|\u0628\u0627\u0644|\u0644\u0644|\u0627\u0644|\u0628|\u0644|\u0643)?", he="[\u05d5\u05d4\u05d1\u05dc\u05de\u05e9\u05db]{0,3}")          # what is written together with the word behind it
 
 
 @functools.lru_cache(None)
 def rule(of, kind):
-    """One list of [xx.running] as a rule, for plain() text. * is any ending, ... is anything in between, ^ stands before what only counts at the beginning."""
+    """One list of [xx.running] as a rule, for plain() text. * is any ending or beginning, ... is anything in between, ^ stands before what only counts at the beginning."""
     def bit(b):
         if b == "\u2026":
             return r"\b.*?\b"
+        if b.startswith("*"):                   # "Nudeltimer", "Eierwecker"
+            return r"\w*" + bit(b[1:])
         said, end = tongue.plain(b), r"\w*" * b.endswith("*")
         if end and len(last := said.rpartition(" ")[2]) < 4:             # a short word keeps its accents, a longer one with the same beginning does not
             return f"(?:{re.escape(said)}|{re.escape(said[:len(said) - len(last)] + tongue.fold(last + 'xxxx')[:len(last)])}){end}"
@@ -226,6 +263,7 @@ started stay step still stop such sunday switch tab tabs take talk tell ten text
 turn turned twelve twenty twice two type under undo until unmute upload us use very video videos view volume wait wake was watch way wednesday week weekend well went when where which while whole why window windows without won't word words
 work working write wrong yesterday yet zoom agent agents alarm alarms app apps book browser building builds button calendar chat code coding commit computer data desktop document documents download downloads editor email emails error
 errors failed fails game icon image internet keyboard laptop link links meetings mode monitor mouse office pc phone playlist printer program reminders routine routines schedule server settings sheet site spreadsheet stream terminal test tests worker
+skip notepad mind meant oops actually nope nah sorry rather earlier
 i'll i've he's she's they're you're we'll that's there's let's isn't doesn't can't cannot wasn't aren't haven't hasn't wouldn't couldn't shouldn't won't what're who's where's how's it'll gonna wanna gotta lemme""".split())
 
 
@@ -237,7 +275,7 @@ def small():
 
 def plainly(text):
     """The words that are not English, and how many there are in all. What stands in quotes is a name."""
-    said = [w for w in words.clean(re.sub(r"[\"\u201c\u201d\u201e\u00ab\u00bb][^\"\u201c\u201d\u201e\u00ab\u00bb]*[\"\u201c\u201d\u201f\u00ab\u00bb]", " ", text)) if not w.isdigit()]
+    said = [w for w in words.clean(re.sub(r"[\"\u201c\u201d\u201e\u00ab\u00bb][^\"\u201c\u201d\u201e\u00ab\u00bb]*[\"\u201c\u201d\u201f\u00ab\u00bb]", " ", re.sub(r"(?i)\bnever mind\b", "never", text))) if not w.isdigit()]          # "mind" alone is Danish for "remind"
     known = lambda w: w in ENGLISH or any(w.endswith(x) and (w[:-len(x)] in ENGLISH or w[:-len(x)] + "e" in ENGLISH) for x in ("s", "ed", "ing", "'s", "ly", "er"))
     return [w for w in said if not known(w)], len(said)
 
@@ -271,8 +309,9 @@ def split(of, part):
 def taken(kind, name, order, talk, of):
     """The same as named() for another language, with English words in between if he puts them there. False says no more than that it is not certain."""
     its, over, gone = (rule(of, k) for k in ("agent" if kind == "session" else kind, "over", "gone"))
-    called = {w[:5] for w in tongue.plain(name).split() if len(w) > 1 or w.isdigit()} - {w[:5] for w in words.SMALL}
-    calls = lambda said: called and bool(called & {w[:5] for w in said.split()})
+    stem = lambda w: w[:min(5, max(4, len(w) - 1))] if of in DECLINE else w[:5]          # "vypni pastu" is about the timer pasta
+    called = {stem(w) for w in tongue.plain(name).split() if len(w) > 1 or w.isdigit()} - {stem(w) for w in words.SMALL}
+    calls = lambda said: called and bool(called & set(map(stem, said.split())))
     is_kind = lambda said: bool(any(r.search(said) for r in (its, LOANS[kind])))
     talk = [t for t in talk if isinstance(t, str)]
     while talk and talk[-1].startswith("user: "):
@@ -291,17 +330,18 @@ def taken(kind, name, order, talk, of):
         no = re.search(rf"\b(?:{'|'.join(re.escape(tongue.plain(x)) for x in tongue.NOTS.get(of, '').split()) or '(?!)'}|not|don't|keep)\b", no_more) if no_more == part else None
         # "Remind me to take the bins out", "have an agent delete the old files": a word for ending is in it, and it ends no reminder and no agent.
         new = no_more == part and kind != "routine" and rule(of, "sets").search(part)         # "take out the step that opens OBS" sets nothing
-        about_else = new and new.start() < min(ends, default=(0, 0))[0] or any(not (is_kind(part) and called & {w[:5] for w in m[0].split()}) for m in (*rule(of, "other").finditer(part), *OTHER.finditer(part)))
+        about_else = new and new.start() < min(ends, default=(0, 0))[0] or any(not (is_kind(part) and called & set(map(stem, m[0].split()))) for m in (*rule(of, "other").finditer(part), *OTHER.finditer(part)))
         if ends and no:
             return False                        # "Leave it running, don't stop it": what stands before that no longer counts
         if ends and not no and not about_else and not (no_more == part and w.asks.search(tongue.plain(now)) and tongue.QUESTION.search(now)) and not (no_more == part and of in UNDONE and UNDONE[of].search(part)):
-            names = [m.span() for r in (its, LOANS[kind]) for m in r.finditer(part)] + [m.span() for m in re.finditer(r"\S+", part) if m[0][:5] in called]
+            names = [m.span() for r in (its, LOANS[kind]) for m in r.finditer(part)] + [m.span() for m in re.finditer(r"\S+", part) if stem(m[0]) in called]
             # What stands between the two words, and says neither: "stop the music, how long is the timer" is one part where nobody wrote the comma.
             between = lambda a, b: len(around(of).sub(" ", LOANED.sub(" ", gone.sub(" ", part[min(a[1], b[1]):max(a[0], b[0])]))).split())
             beside = around(of).sub(" ", LOANED.sub(" ", gone.sub(" ", no_more))).split()
             if any(between(a, b) <= (7 if w.packed else 3) for a in names for b in ends) or last and not beside and not any(len(m[0].split()) > (8 if w.packed else 4) for m in over.finditer(part)) or last and kind == "session" and min(ends)[0] < 4:
                 return True
-        last = its_own
+        # "Der Agent, der l\u00e4uft noch? Stopp den": what only says more of it, in a few words that name no other thing, does not change what "den" is. Nor does "ach nee".
+        last = its_own or last and (part.split()[0] in small() and len(part.split()) < 5 or len(part.split()) < 3) and not ends and not rule(of, "other").search(part)
     return False
 
 
@@ -310,6 +350,8 @@ def judge(step, order, talk=()):
     if isinstance(step, privacy.Sure) or not (what := about(step)) or not order:
         return True                             # Sure: read from his words by a rule, or his answer to a question about it
     kind, name = what[0], str(what[1])
+    if kind == "timer" and tongue.code == "en" and corrects(order, name, talk):
+        return step["do"] == "timer"            # only another time for it: the step gets as far as the question that it always had, see TerpPilot.wanted
     of, sure = language(order.partition(" user: ")[0])
     if of == "en":
         return named(kind, name, order, talk) or (False if sure else tongue.code != "en" and taken(kind, name, order, talk, tongue.code) or None)          # with the program in English, a sentence in no language it knows is not certain either

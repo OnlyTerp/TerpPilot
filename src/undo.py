@@ -13,6 +13,7 @@ import stat
 import threading
 import time
 import urllib.parse
+from pathlib import Path
 from types import SimpleNamespace as Deed
 
 import win32gui
@@ -27,6 +28,7 @@ import pc
 import saves
 import small
 import words
+import undokeep
 
 FRONT, END = r"^(?:(?:okay|ok|no|wait|stop|actually|ugh|shit|oh|and|now|please|yo|terp) )*", r"(?: (?:please|bro|man|again|now))*$"
 WAS = r"(?: (?:how|the way|where|to what|to how|to the way|like) (?:it|they|that|things|everything) (?:all )?(?:was|were|looked))"
@@ -64,7 +66,7 @@ QUIET["sums"] = None            # it only answers
 QUIET["file"] = None            # filework.py writes down itself what can go back
 QUIET["gamefeed"] = None        # a connection to a game is noted by the part itself
 QUIET["before"] = {"which", "whom", "usual"}   # questions alone do not change preferences
-QUIET["roblox"] = {"find", "script", "focus", "error", "prove", "undo"}   # looking around doesn't bury a place edit
+QUIET["roblox"] = {"find", "where", "inspect", "panel", "script", "focus", "error", "prove", "undo", "job"}   # looking around doesn't bury a place edit
 QUIET |= dict(mail=None, event=None, chat=None)        # mailweb.py and teamchat.py say themselves what they did
 QUIET["headings"] = None             # it reads and scrolls, and what it presses counts by itself
 QUIET["lesson"] = None              # the file it makes is noted down by itself
@@ -88,7 +90,7 @@ CONTRACT = {kind: how for how, kinds in dict(
 
 
 QUIET["jobs"] = {"", "list"}
-CONTRACT |= dict(roblox="final", callnotes="final", jobs="final", write="notes")
+CONTRACT |= dict(roblox="final", callnotes="final", jobs="final", write="notes", fault="notes")
 
 
 class Left(Exception):
@@ -119,8 +121,20 @@ def gone(text):
     return back
 
 
+def permanent(what, card):
+    import effects
+    return card.get("does") in (effects.DOES[k] for k in ("send", "post", "pay", "buy", "hand", "delete")) or bool(
+        re.match(r'(?i)^(?:Press "?)?(?:send|publish|post|push|pay|buy|delete)\b', what))
+
+
 def asked(text):
     """The step for his words, or nothing. n: how many requests, or "all"; what: only things of that kind."""
+    if re.fullmatch(rf"{FRONT}what (?:did you|have you) (?:just )?(?:change|changed|do|done)(?: in (?:that|the last) job)?{END}", text):
+        return dict(do="undo", show=True)
+    if re.fullmatch(rf"{FRONT}(?:undo|take back) (?:only |just )?(?:the )?last (?:part|step only|change only){END}|{FRONT}undo (?:only|just) (?:the )?last (?:step|change){END}", text):
+        return dict(do="undo", last=True)
+    if m := re.fullmatch(rf"{FRONT}keep (?:the )?(table|sheet|spreadsheet|document|slides|code|scene|settings?|windows?) (?:but |and )?undo (?:the rest|everything else){END}", text):
+        return dict(do="undo", keep=m[1])
     if re.fullmatch(r"undo (?:that|this|the last) batch", text):
         return dict(do="undo", what="batch")
     if SAID.match(text):
@@ -184,6 +198,53 @@ class Past:
         self.hint = ""                  # what he can do about a press that stays, when he asked himself and nobody goes on with it
         self.going, self.who, self.names, self.asked = (None, 0), "", {}, None        # the routine that runs and its request; which program works right now, and which requests were a program's; what he was asked: when, the step, whose
 
+        self.store, self.host, self.link, self.problem = None, None, "", False
+
+    def attach(self, host):
+        """At startup, rehydrate the same deeds, not a second list of jobs."""
+        self.host, self.store = host, undokeep.Store(host.data)
+        try:
+            records = self.store.load()
+        except (OSError, ValueError):
+            self.problem = True
+            return
+        for row in records:
+            who = row.pop("who")
+            d = Deed(**row, do=None, settle=None, waits=bool, part=None, back=None)
+            d.independent = bool(d.receipt and d.receipt["op"] in ("godot", "studio", "office"))
+            if who:
+                self.names[d.job] = who
+            if d.receipt:
+                d.back = lambda d=d: replay(host, d)
+            self.count, self.last = d.n, max(self.last, int(d.job))
+            self.done.append(d)
+
+    def save(self, d):
+        if self.store:
+            try:
+                self.store.save(d, self.names.get(d.job, ""))
+            except OSError:
+                self.problem = True
+
+    def clear(self, since):
+        with self.lock:
+            self.done = [d for d in self.done if d.at < since]
+            self.asked, self.report, self.hint = None, None, ""
+            self.names = {j: name for j, name in self.names.items() if any(d.job == j for d in self.done)}
+            if self.store:
+                self.store.clear(since)
+                self.problem = False
+
+    def connect(self, link):
+        """A resumed ledger run keeps its earlier steps, even across a restart."""
+        if link and self.job not in self.names:
+            self.link = link
+            with self.lock:
+                earlier = [d for d in self.done if getattr(d, "link", "") == link and d.job not in self.names and d.job != self.job]
+                for d in earlier:
+                    d.job = self.job
+                    self.save(d)
+
     def begin(self, going=None, who=""):
         """A new request. going: which run of a routine it is a step of, if any; all steps of that go back together. who: the program that asked for it, if it was not him."""
         if going and going == self.going[0] and not who:
@@ -194,7 +255,7 @@ class Past:
             self.names[self.job] = who
         else:
             self.going = going, self.job
-        self.report, self.hint = None, ""
+        self.report, self.hint, self.link = None, "", ""
 
     def add(self, kind, said, back=None, job=None, **more):
         """said: what is put back ("the text in Notes"), or a sentence for when it is. Without back: what was done ("I pressed Send"), because then that is all there is to say."""
@@ -204,7 +265,15 @@ class Past:
         with self.lock:                 # agents add theirs from the background
             self.count += 1
             deed.n = self.count
-            self.done = self.done[-499:] + [deed]
+            deed.link = self.link if deed.job == self.job else ""
+            self.done.append(deed)
+            if len(self.done) > 500:
+                oldest = self.done[0].job
+                self.done = [d for d in self.done if d.job != oldest]
+                if oldest == deed.job:
+                    deed.said, deed.back, deed.receipt = "That whole job did not fit in undo. Earlier steps remain.", None, None
+                    self.done.append(deed)
+            self.save(deed)
         self.expire()
         return deed
 
@@ -213,6 +282,9 @@ class Past:
         """A long request stays together while consecutive steps are less than ten minutes apart."""
         return now - d.at < (DAY if files and d.kind == "files" else AGE) or later is not None and later.at - d.at < AGE
 
+    def alive(self, d, now, later=None, files=False):
+        return now - d.at < DAY if self.store else self.recent(d, now, later, files)
+
     def expire(self):
         """Lets go of what jobs() gives no more: the way back holds whole windows, documents and pictures. Asked now and then too, because he may do nothing more for hours."""
         with self.lock:
@@ -220,13 +292,30 @@ class Past:
             for d in () if self.busy else reversed(self.done):        # not while some of it is being put back
                 if self.recent(d, time.time(), later.get(d.job)):
                     later[d.job] = d
-                elif d.kind != "files":
+                elif d.kind != "files" and not getattr(d, "receipt", None):
+                    if self.store and d.back:
+                        d.said = f"I can't restore {getattr(d, 'place', '') or d.kind} any more."
                     d.back = d.settle = d.was = d.now = None
                     d.waits = bool          # no longer
+
+            if self.store and not self.busy and self.done and self.done[0].at < time.time() - DAY:
+                self.done = [d for d in self.done if d.at > time.time() - DAY]
+                try:
+                    self.store.clear_before(time.time() - DAY)
+                except OSError:
+                    self.problem = True
+
+    def removed(self, deed):
+        if self.store:
+            try:
+                self.store.remove(deed.n)
+            except OSError:
+                self.problem = True
 
     def drop(self, deed):
         with self.lock:
             self.done = [d for d in self.done if d is not deed]
+            self.removed(deed)
 
     def saved(self, window, stood, state):
         """A plain document Save commits the edit but doesn't undo it.
@@ -246,7 +335,8 @@ class Past:
                     return
                 edit.job = press.job
             edit.saved = state
-            self.done.pop()
+            self.removed(self.done.pop())
+            self.save(edit)
 
     def forget(self, do, every=False):
         """An add-on took back its own last one, or wiped them all away."""
@@ -258,7 +348,7 @@ class Past:
         out, now, kinds = {}, time.time(), (what or "").split()
         for d in reversed(self.done):
             later = out[d.job][-1] if d.job in out else None
-            if not self.recent(d, now, later, files=bool(kinds)):
+            if not self.alive(d, now, later, files=bool(kinds)):
                 continue
             if (getattr(d, "batch", False) if what == "batch" else d.kind in kinds if kinds else not d.waits()):
                 out.setdefault(d.job, []).append(d)
@@ -271,13 +361,13 @@ class Past:
             return
         job = max(d.job for d in done)
         deeds = [d for d in reversed(done) if d.job == job]
-        until = deeds[0].at + AGE
+        until = deeds[0].at + (DAY if self.store else AGE)
         if until <= now:
             return
         labels = dict(files="files", text="text", mail="mail", sound="sound", window="windows", setting="settings", clipboard="the clipboard", timer="timers", note="notes", list="lists", habit="routines", drawing="drawings", click="button presses", pick="selections", agent="agent work", event="calendar entries", tab="tabs", page="pages", went="where you were")
         active, old = [], []
         for d in deeds:
-            if self.recent(d, now, active[-1] if active else None):
+            if self.alive(d, now, active[-1] if active else None):
                 active.append(d)
             else:
                 old.append(labels.get(d.kind, "other steps"))
@@ -287,12 +377,12 @@ class Past:
             name = labels.get(d.kind, "other steps")
             # Never call an agent to build a preview. Steps kept alive only by
             # one that may still be waiting are uncertain too.
-            uncertain = d.waits is not bool or not self.recent(d, now, later)
+            uncertain = d.waits is not bool or not self.alive(d, now, later)
             if not uncertain:
                 later = d
             if d.kind == "went" and other or getattr(d.back, "nothing", False):
                 continue
-            if d.settle or uncertain or stuck and d.kind not in LOOSE:
+            if d.settle or uncertain or stuck and d.kind not in LOOSE and not getattr(d, "independent", False):
                 unsure.append(name)
             elif d.back is None:
                 stays.append(name)
@@ -308,7 +398,7 @@ class Past:
         Only where he is, a page or a window, is no reason for one. Nor is something that lies behind a press that stays: take() does not go past that either."""
         deeds, stuck = next(iter(self.jobs()), []), False
         for d in deeds if deeds and deeds[0].job == job else []:
-            if d.kind == "went" or stuck and d.kind not in LOOSE:
+            if d.kind == "went" or stuck and d.kind not in LOOSE and not getattr(d, "independent", False):
                 continue
             if d.back is None or d.kind == "page":
                 stuck = True
@@ -350,18 +440,56 @@ def listed(things):
 def take(me, step):
     """Put back his last request, the last few, or all of them. Gives whether everything went back, and what to tell him. Nothing if there is nothing."""
     import reflex
-    if not step.get("what") and (kind := (asked(reflex.plain(getattr(me, "goal", "") or "")) or {}).get("what")):
-        step = dict(step, what=kind)            # the brain writes only "undo", and he had said what of
+    request = asked(reflex.plain(getattr(me, "goal", "") or "")) or {}
+    if not step.get("what") and request.get("what"):
+        step = dict(step, what=request["what"])
+    if any(k in request for k in ("show", "last", "keep")):
+        step = request
     past, n = me.past, step.get("n") or 1
     who = step["who"] if "who" in step else "" if n == "all" else None      # "everything" is his own: a program's work goes back only when he means it
     jobs = past.jobs(step.get("what"), who)
+    if past.problem:
+        return False, "I couldn't read or save the local undo history reliably. I left everything alone."
+    if step.get("show"):
+        if not jobs:
+            return False, "There are no recent changes of mine."
+        items = []
+        for d in jobs[0]:
+            if d.kind == "went" or getattr(d.back, "nothing", False):
+                continue
+            where = getattr(d, "place", "") or {"sound": "this PC", "setting": "Windows", "mail": "Mail"}.get(d.kind, "")
+            r = getattr(d, "receipt", None) or {}
+            action = {"move": "Moved or renamed", "folder": "Made folder", "made": "Created", "recycle": "Recycled",
+                      "write": "Created" if r.get("old") is None else "Edited"}.get(r.get("op"))
+            items.append(f"{action or d.said.rstrip('.') or d.kind}{' — ' + str(where) if where else ''}")
+        return True, "; ".join(items[:8] + ([f"and {len(items)-8} more"] if len(items) > 8 else [])) + "." if items else "Nothing changed."
     if "who" not in step and n != "all" and jobs and (theirs := past.names.get(jobs[0][0].job)):
         # The newest is a program's, and he may not even have seen it. Only when it just happened and nothing of his own is near is it clear what "that" is
         own = past.jobs(step.get("what"), "")
         if time.time() - jobs[0][0].at > 60 or own and jobs[0][-1].at - own[0][0].at < 5:
             past.asked, what = (time.time(), step, theirs, not own), lambda deeds: next((f", {d.said}" for d in deeds if d.back and d.said and not d.said.endswith(".")), "")
             return False, f"Which one, what you asked me for last{what(own[0])}, or what {theirs} did{what(jobs[0])}?" if own else f"The last change was not yours but {theirs}'s{what(jobs[0])}. Should I put that back?"
-    return restore(me, jobs, 1000 if n == "all" else max(1, int(n)))
+    if step.get("keep") or step.get("last"):
+        deeds = [d for d in jobs[0] if d.kind != "went" and not getattr(d.back, "nothing", False)] if jobs else []
+        if not deeds:
+            return False, "There is nothing of mine left to take back."
+        if step.get("last"):
+            jobs = [deeds[:1]]
+        else:
+            word = step["keep"]
+            group = {"sheet": "table", "spreadsheet": "table", "settings": "setting", "windows": "window"}.get(word, word)
+            other = [d for d in deeds if (getattr(d, "group", "") or d.kind) != group]
+            if len(other) == len(deeds):
+                return False, f"I couldn't identify the {word}, so I left everything alone."
+            if not other:
+                return True, f"Kept the {word}. Nothing else to take back."
+            jobs = [other]
+        n = 1
+    past.conflicted = False
+    result = restore(me, jobs, 1000 if n == "all" else max(1, int(n)))
+    if result and step.get("keep"):
+        return result[0], f"Kept the {step['keep']}. " + result[1]
+    return result
 
 
 def withdraw(me, job, since):
@@ -396,16 +524,20 @@ def restore(me, jobs, n):
     past, good, bad = me.past, [], []
     for deeds in jobs:
         theirs, had = past.names.get(deeds[0].job, ""), (len(good), len(bad))
-        before, away, stuck, alone = len(good) + len(bad), False, False, ""
+        before, stuck, alone = len(good) + len(bad), False, ""
         for d in deeds:
             me.check()
-            if stuck and d.kind not in LOOSE:
+            if stuck and d.kind not in LOOSE and not getattr(d, "independent", False) and d.back is not None:
+                bad.append(f"I left {getattr(d, 'place', '') or d.kind} alone after that step.")
                 continue                # what is in the window may hang together with what was pressed there
             if d.kind == "went" and any(x.kind != "went" for x in deeds):
                 past.drop(d)            # where he was matters only when going there was all of it
                 continue
             if d.settle:
                 d.settle(True)
+            if getattr(d, "receipt", None) and d.receipt["op"] == "office" and hasattr(me, "guest") and me.guest:
+                bad.append("I left your Office changes alone.")
+                continue
             if d.waits():
                 bad.append("The agent is still working on those; stop it first.")
                 break
@@ -422,18 +554,19 @@ def restore(me, jobs, n):
                 bad += [] if isinstance(back, str) else back or []          # a step that gave its words has put it back: any other end of it is raised
                 good.append(d.said)
                 if getattr(d, "saved", None):
-                    good.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")
-                away = away or d.kind in ("page", "tab")
+                    bad.append("The file on disk still has the saved version." if d.saved == "yes" else "I left the file on disk alone.")
             except Halt:
                 raise
             except Gone as e:
                 bad += [str(e)] if str(e) else []
                 alone = alone or getattr(e, "alone", "")
+            except LeaveRest as e:
+                return False, " ".join([*bad, str(e)])
             except Held as e:
                 bad += [str(e)] if str(e) else []
                 continue
             except Left as e:
-                bad += [] if away else [str(e)]         # it was on the page that he has just left again
+                bad.append(str(e) or f"I left {d.said or d.kind} alone.")
             except pc.Busy as e:            # as with Held: the file is as it was, and the way back is still good
                 bad.append(f"I could not put back {'it' if d.said.endswith('.') else d.said}: {e}.")
                 continue
@@ -463,7 +596,9 @@ def restore(me, jobs, n):
     told = list(dict.fromkeys(x for x in good if x.endswith(".")))
     if things:
         told.insert(0, f"Put back {listed(things)}.")
-    return not bad, " ".join(told + bad[:3] + [f"{len(bad) - 3} more stay as they are."] * (len(bad) > 3)) or "Put it back."
+    lasting = [x for x in bad if re.search(r"(?i)\b(?:sent|mail|paid|pushed|published|deleted|cannot be taken back)\b", x)]
+    shown = lasting + [x for x in bad if x not in lasting][:3]
+    return not bad, " ".join(told + shown + [f"{len(bad) - len(shown)} more stay as they are."] * (len(bad) > len(shown))) or "Put it back."
 
 
 # ---- the PC and the add-ons ---------------------------------------------------
@@ -593,12 +728,7 @@ def on_pc(me, act, window, was):
             window.loud(slider, *(("unmute" if act == "mute" else "mute",) if level is None else ("volume", level)))
         past.add("sound", "the video's sound", video)
     elif act in LOUDNESS:
-        def write(old):
-            if old[0] != pc.volume()[0]:
-                pc.sound("volume", old[0])
-            if old[1] != pc.volume()[1]:
-                pc.sound("mute" if old[1] else "unmute")
-        setting(me.host, "sound", "the volume", was, pc.volume, write, lambda a, b: a and b and abs(a[0] - b[0]) < 2 and a[1] == b[1])
+        setting(me.host, "sound", "the volume", was, pc.volume, write_volume, same_volume, persist="volume")
     elif act in MEDIA:
         def play():
             import deck                         # here, because it needs the page, and the page needs this file
@@ -633,7 +763,28 @@ def on_pc(me, act, window, was):
         past.add("page", "Went to the page you had before.", travel(window, "forward" if act == "back" else "back", window.url))
 
 
-def setting(host, kind, said, was, read, write, same=lambda a, b: a == b, now=None):
+def write_volume(old):
+    if old[0] != pc.volume()[0]:
+        pc.sound("volume", old[0])
+    if old[1] != pc.volume()[1]:
+        pc.sound("mute" if old[1] else "unmute")
+
+
+def same_volume(a, b):
+    return a and b and abs(a[0] - b[0]) < 2 and a[1] == b[1]
+
+
+def put_setting(said, was, now, read, write, same=lambda a, b: a == b):
+    if same(read(), was):
+        raise Gone(f"{big(said)} is as it was already.")
+    if not same(read(), now):
+        raise Left(f"You changed {said} since, so I left it.")
+    write(was)
+    if not until(lambda: same(read(), was), 1):
+        raise pc.Trouble("it did not change")
+
+
+def setting(host, kind, said, was, read, write, same=lambda a, b: a == b, now=None, *, persist=""):
     """Something with one value. It goes back only while it still has the value it was given."""
     now = read() if now is None else now
     if was is None or now is None:
@@ -641,15 +792,8 @@ def setting(host, kind, said, was, read, write, same=lambda a, b: a == b, now=No
     if same(now, was):
         return note(host, kind, said, gone(f"{big(said)} was like that already, so there is nothing to put back."))
 
-    def back():
-        if same(read(), was):
-            raise Gone(f"{big(said)} is as it was already.")
-        if not same(read(), now):
-            raise Left(f"You changed {said} since, so I left it.")
-        write(was)
-        if not until(lambda: same(read(), was), 1):
-            raise pc.Trouble("it did not change")
-    note(host, kind, said, back, now=now)
+    receipt = dict(op=persist, was=was, now=now) if persist else None
+    note(host, kind, said, lambda: put_setting(said, was, now, read, write, same), now=now, receipt=receipt)
 
 
 def rings(host, timers, had, new, said):
@@ -674,7 +818,7 @@ def look(h):
     return h, "small" if native.u.IsIconic(native.w.HWND(h)) else "full" if native.u.IsZoomed(native.w.HWND(h)) else "normal", system.rect(h, True), win32gui.GetWindowPlacement(h)[4]
 
 
-def windows(host, was, then=lambda: None, **more):
+def windows(host, was, then=lambda: None, *, restore=None, **more):
     """was: look() of each window before. Those that are different now were moved, and only what he left alone since goes back."""
     def name(h):
         import privacy
@@ -686,14 +830,25 @@ def windows(host, was, then=lambda: None, **more):
     home = lambda box: pc.screen_at(box)[0]
     # A window that fills its screen grows into it for a moment, so there only the screen counts.
     like = lambda a, b: a[1] == b[1] and (a[1] == "small" or a[1] == "full" and home(a[2]) == home(b[2]) or all(abs(x - y) < 16 for x, y in zip(a[2], b[2])))
-    pairs = [(old, new) for old in was if there(old[0]) and not like(old, new := look(old[0]))]
-    names, some = {old[0]: name(old[0]) for old, _ in pairs}, lambda hs: names[hs[0]] if len(hs) == 1 else f"{len(hs)} windows"
+    if restore:
+        pairs = restore.receipt["pairs"]
+    else:
+        pairs = [(old, new) for old in was if there(old[0]) and not like(old, new := look(old[0]))]
+    names = {old[0]: name(old[0]) if there(old[0]) else "the window" for old, _ in pairs}
+    some = lambda hs: names[hs[0]] if len(hs) == 1 else f"{len(hs)} windows"
     if not pairs:
         return note(host, "window", "", gone("The windows were like that already, so there is nothing to put back."), **more)
 
+    def identities():
+        return {str(h): [pid, native.kind(h)] for h, pid, _ in native.titles() if h in names}
+
+    receipt = restore.receipt if restore else dict(op="windows", pairs=pairs, ids=identities()) if getattr(past(host), "store", None) else None
+
     def back():
         import system
-        still = [(old, new) for old, new in pairs if there(old[0])]
+        ids = identities() if receipt else {}
+        still = [(old, new) for old, new in pairs if there(old[0]) and (
+            not receipt or str(old[0]) in ids and ids[str(old[0])] == receipt["ids"].get(str(old[0])))]
         until(lambda: all(like(new, look(old[0])) for old, new in still), .5)      # what was put back a moment ago may still be on its way
         now = [(old, new, look(old[0])) for old, new in still]
         shut = [old[0] for old, _ in pairs if old[0] not in {x[0] for x, _ in still}]
@@ -701,6 +856,8 @@ def windows(host, was, then=lambda: None, **more):
         mine = [old for old, new, at in now if like(new, at)]
         system.restore(mine)
         then()
+        if not until(lambda: all(there(old[0]) and like(old, look(old[0])) for old in mine), 1):
+            raise Left("I could not verify that all the windows went back.")
         told = [f"You moved {his[0] if len(his) == 1 else f'{len(his)} windows'} since, so I left {'it' if len(his) == 1 else 'those'}."] if his else []
         told += [f"{big(some(shut))} {'is' if len(shut) == 1 else 'are'} closed by now."] if shut else []
         if not mine:
@@ -708,7 +865,10 @@ def windows(host, was, then=lambda: None, **more):
         if told and deed:
             deed.said = some([old[0] for old in mine])          # he hears what went back, and not what I had moved
         return told
-    deed = note(host, "window", some(list(names)), back, **more)
+    if restore:
+        deed = restore
+        return back()
+    deed = note(host, "window", some(list(names)), back, receipt=receipt, place="Desktop", **more)
 
 
 # ---- where he was -------------------------------------------------------------
@@ -1098,6 +1258,13 @@ def swap(window, row, part, instead, want, gap, left):
     """In a box of a page: mark my part of the text, or all of it, and type over it what was there before. The rest keeps its looks."""
     import page
     fox = getattr(window, "fox", False)
+    if row["role"] == "Edit" and want.strip() and page.kinds.drawn(window, row):          # its points and headings stay what they are
+        try:
+            window.reachable(row)
+            page.kinds.mend(window, row, want)
+        except page.Stop as e:
+            raise Left(f"I could not put that text back line by line, so I left it: {e}")
+        return
 
     def shows():
         now = full(window, row)
@@ -1252,9 +1419,178 @@ def carry(b, a):
             raise
 
 
-def files(host, pairs, said, ask=None, **more):
+class LeaveRest(Left):
+    """He declined continuing past a changed file."""
+
+
+def changed(host, path):
+    """One question, never permission to overwrite. A no stops the remaining inverses."""
+    p = past(host)
+    if p and not getattr(p, "conflicted", True) and hasattr(host, "approve"):
+        p.conflicted = True
+        if not host.approve(f"Keep your changes to {Path(path).name} and continue undoing the rest", str(path)):
+            raise LeaveRest(f"I left {Path(path).name} and the remaining steps alone.")
+    return Left(f"{Path(path).name} was changed since, so I left it alone.")
+
+
+def group(path):
+    suffix = Path(path).suffix.lower()
+    if suffix in (".xlsx", ".xls", ".ods", ".csv", ".tsv"):
+        return "table"
+    if suffix in (".odt", ".docx", ".doc", ".rtf"):
+        return "document"
+    if suffix in (".odp", ".pptx"):
+        return "slides"
+    if suffix in (".tscn", ".tres", ".godot", ".rbxl", ".rbxlx"):
+        return "scene"
+    return "code" if suffix in (".py", ".js", ".ts", ".cs", ".gd", ".luau", ".lua", ".cpp", ".rs") else "files"
+
+
+def mark(path):
+    """Identity plus content. A same-size save with the same date is still his edit."""
+    path = Path(path)
+    try:
+        if any(p.is_symlink() or getattr(p.lstat(), "st_file_attributes", 0) & 0x400 for p in path.parents):
+            return None
+        info = path.lstat()
+        if not info.st_ino or getattr(info, "st_file_attributes", 0) & 0x401400:
+            return None
+        if stat.S_ISDIR(info.st_mode):
+            return [info.st_dev, info.st_ino]
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            return None
+        digest = file_digest(path, lambda: False)
+        now = path.lstat()
+        if os.path.samestat(info, now) and (info.st_size, info.st_mtime_ns) == (now.st_size, now.st_mtime_ns):
+            return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, digest.hex()]
+    except OSError:
+        return None
+
+
+def moved_mark(path):
+    """A folder move also moves what he added to it. Refuse an unreadable tree."""
+    root = mark(path)
+    if not root or len(root) != 2:
+        return root
+    digest = hashlib.sha256()
+    try:
+        for child in sorted(Path(path).iterdir()):
+            stamp = moved_mark(child)
+            if not stamp:
+                return None
+            digest.update(repr((child.name, stamp)).encode("utf-8", "surrogatepass"))
+    except OSError:
+        return None
+    return root + [digest.hexdigest()]
+
+
+def written(host, path, old, said, *, before=None, ask="", batch=False, expected=None, digest=None):
+    """A file the program itself wrote. None means the path did not exist."""
+    after = mark(path)
+    if expected is not None:
+        digest = hashlib.sha256(expected).hexdigest()
+    if not after or len(after) != 5 or digest is not None and after[-1] != digest:
+        return note(host, "files", f"I couldn't verify {path.name} for undo.")
+    receipt = dict(op="write", path=str(path), old=old, before=before, after=after, ask=ask)
+    return note(host, "files", said, lambda: unwrite(host, receipt), place=str(path), group=group(path), receipt=receipt, batch=batch)
+
+
+def unwrite(host, receipt):
+    import register
+    path, old = Path(receipt["path"]), receipt["old"]
+
+    def same():
+        if mark(path) != receipt["after"]:
+            raise changed(host, path)
+
+    same()
+    if receipt["ask"]:
+        if not host.approve(receipt["ask"], str(path)):
+            raise PermissionError(path.name)
+        same()
+    try:
+        if old is None:
+            path.unlink()
+        else:
+            register.replace(path, old, same)
+    except (PermissionError, pc.Trouble) as e:  # Windows, and not he: a program has it open. It can still go back later
+        raise Held(f"{path.name} is open in another program. Close it there and say undo that again.") from e
+    if old is None:
+        if os.path.lexists(path):
+            raise Left(f"I couldn't verify removal of {path.name}.")
+        return
+    now = mark(path)
+    if not now or now[-1] != hashlib.sha256(old).hexdigest():
+        raise Left(f"I couldn't verify the old {path.name}.")
+    # ReplaceFile gives the restored file a new identity. Follow only the exact
+    # object we replaced; never adopt a stranger between two steps.
+    before = receipt["before"]
+    if before and before[-1] == now[-1] and isinstance(past(host), Past):
+        key = str(path)
+        for d in reversed(past(host).done):
+            r = getattr(d, "receipt", None) or {}
+            if r.get("op") == "write" and r["path"] == key and r["after"] == before:
+                r["after"] = now
+                past(host).save(d)
+                break
+            if r.get("op") in ("system", "move") and r["marks"].get(key) == before:
+                r["marks"][key] = now
+                past(host).save(d)
+                key = next(a for a, b in r["pairs"] if b == key)
+
+
+def replay(host, d):
+    """Only known guarded inverses, never a key press in whatever is in front."""
+    r = d.receipt
+    op = r["op"]
+    if op == "write":
+        if "source" in r:
+            import bugmate
+            if bugmate.own_file(Path(r["source"]), r["path"]) != Path(r["path"]):
+                raise Left("I can't verify the source file any more, so I left it alone.")
+        return unwrite(host, r)
+    if op == "recycle":
+        return recycled(host, r["paths"], receipts=r["notes"], restore=d)
+    if op == "windows":
+        return windows(host, (), restore=d)
+    if op == "move":
+        return files(host, r["pairs"], d.said, r["ask"], restore=d)
+    if op == "made":
+        was = {p: {name: tuple(s) for name, s in tree.items()} if tree else None for p, tree in r["was"].items()}
+        return made(host, r["paths"], r["what"], was=was, restore=True)
+    if op == "folder":
+        return folder(host, r["path"], restore=d)
+    if op == "system":
+        part = host.addons.get("system")
+        one = part and next((x for x in part.kept["done"] if (x["id"], x["at"]) == (r["id"], r["at"])), None)
+        if one:
+            one["marks"] = r["marks"]
+            return part.undone(one, list(dict.fromkeys(os.path.basename(x[1]) for x in one["did"])), d)
+    if op == "volume":
+        return put_setting(d.said, tuple(r["was"]), tuple(r["now"]), pc.volume, write_volume, same_volume)
+    if op == "theme" and (part := host.addons.get("system")):
+        return put_setting(d.said, tuple(r["was"]), tuple(r["now"]), part.looks, part.paint)
+    if op == "godot" and (part := host.addons.get("engine")):
+        import engine
+        editor = next((e for e in engine.editors() if e.pid == r["pid"] and str(e.folder) == r["folder"]), None)
+        if editor:
+            return part.reverse(editor, r, d.said)
+    if op in ("office", "studio"):
+        window = host.desktop.known(r["hwnd"])
+        if window and window.at.get("pid") == r["pid"]:
+            if op == "office" and (part := host.addons.get("office")):
+                import office
+                if saves.STAR.sub("", window.title).strip() == saves.STAR.sub("", d.place).strip():
+                    return part.undo(window, r["title"], office.Excel.unpack(r["kept"]) if r["excel"] else r["kept"])
+            if op == "studio" and (part := host.addons.get("roblox")):
+                return part.resume_undo(window, r)
+    raise Held(f"I can't reach {d.place or d.kind} for undo. I left it alone.")
+
+
+def files(host, pairs, said, ask=None, *, restore=None, **more):
     """Moved or renamed: [(from, to)]. ask: the question for files that he did not move himself."""
     pairs = [(str(a), str(b)) for a, b in pairs]
+    receipt = restore.receipt if restore else dict(op="move", pairs=pairs, ask=ask, marks={b: moved_mark(b) for _, b in pairs})
     name, place = os.path.basename, lambda p: os.path.basename(os.path.dirname(p)) or p
 
     def back():
@@ -1266,13 +1602,20 @@ def files(host, pairs, said, ask=None, **more):
         for a, b in reversed(pairs):
             if not os.path.exists(b):
                 bad += [] if os.path.exists(a) else [f"{name(b)} is not in {place(b)} any more."]
-            elif os.path.exists(a) and os.path.normcase(a) != os.path.normcase(b):
+            elif os.path.lexists(a) and os.path.normcase(a) != os.path.normcase(b):
+                if getattr(past(host), "store", None):
+                    changed(host, a)
                 bad.append(f"There is another {name(a)} in {place(a)} now, so I left both.")
+            elif not receipt["marks"].get(b) or moved_mark(b) != receipt["marks"][b]:
+                bad.append(str(changed(host, b)))
             else:
                 try:
                     os.makedirs(os.path.dirname(a), exist_ok=True)
                     carry(b, a)
-                    moved[os.path.normcase(b)] = a
+                    if not os.path.exists(a) or os.path.normcase(a) != os.path.normcase(b) and os.path.lexists(b):
+                        bad.append(f"I couldn't verify the move of {name(b)}.")
+                    else:
+                        moved[os.path.normcase(b)] = a
                 except OSError as e:
                     bad.append(f"{name(b)} stays in {place(b)}: " + ("it is open in another program." if getattr(e, "winerror", 0) == 32 else f"Windows said no, {e.strerror or e}."))
                     if isinstance(e, PermissionError):
@@ -1286,12 +1629,18 @@ def files(host, pairs, said, ask=None, **more):
         if bad and deed:
             deed.said = f"{len(moved)} of {said}"
         return bad
-    deed = note(host, "files", said, back, **more)
+    if restore:
+        deed = restore
+        return back()
+    deed = note(host, "files", said, back, receipt=receipt, place=pairs[0][1], group=group(pairs[0][1]), **more)
 
 
-def folder(host, path, *, stamp=None):
+def folder(host, path, *, stamp=None, restore=None):
     """A new folder. It goes again only if still ours and empty."""
+    receipt = restore.receipt if restore else dict(op="folder", path=str(path), after=mark(path))
     def back():
+        if not receipt["after"] or mark(path) != receipt["after"]:
+            raise Left(f"I left {os.path.basename(path)} alone. The folder changed since.")
         if stamp:
             import system
             if not system.undo_partial({path: stamp}) or os.path.lexists(path):
@@ -1302,13 +1651,18 @@ def folder(host, path, *, stamp=None):
         except OSError:
             if os.path.isdir(path) and any(d.job == deed.job and d.n > deed.n and d.kind == "files" and d.back for d in past(host).done):
                 raise Held          # what was put into it can still go back later, when he said no to that just now: then the folder waits for it
+            if os.path.isdir(path):
+                raise Left(f"The folder {os.path.basename(path)} has something in it or is in use, so I left it.")
             e = Gone()
-            e.alone = "The folder I made is gone or has something in it, so I left it."
+            e.alone = "The folder I made is gone, so I left it."
             raise e
-    deed = note(host, "files", f"Removed the empty folder {os.path.basename(path)}." if stamp else "", back)
+    if restore:
+        deed = restore
+        return back()
+    deed = note(host, "files", f"Removed the empty folder {os.path.basename(path)}." if stamp else "", back, receipt=receipt, place=str(path))
 
 
-def recycled(host, paths, *, receipts=None, **more):
+def recycled(host, paths, *, receipts=None, restore=None, **more):
     """Put into the Recycle Bin, and out of it again."""
     paths = [str(p) for p in paths]
     said, at = os.path.basename(paths[0]) if len(paths) == 1 else f"{len(paths)} files", time.time() - 60
@@ -1319,6 +1673,8 @@ def recycled(host, paths, *, receipts=None, **more):
         notes = {p: n.name for p, x in at_.items() if (n := now[os.path.splitdrive(x)[0]].get(x.casefold()))}
     else:
         notes = {str(p): name for p, name in receipts.items()}
+    if restore:
+        at = restore.receipt["at"]
 
     def back():
         his_order(host, f"Take {said} out of the Recycle Bin")
@@ -1343,7 +1699,10 @@ def recycled(host, paths, *, receipts=None, **more):
         if bad and deed:
             deed.said = f"{count - len(bad)} of {said}"
         return bad
-    deed = note(host, "files", said, back, **more)
+    if restore:
+        deed = restore
+        return back()
+    deed = note(host, "files", said, back, place=paths[0], receipt=dict(op="recycle", paths=paths, notes=notes, at=at), **more)
 
 
 def file_digest(path, stopped):
@@ -1380,7 +1739,7 @@ def copied_file(source, destination, copy, stopped):
             pass
 
 
-def made(host, path, what, *, was=None, batch=False):
+def made(host, path, what, *, was=None, batch=False, restore=False):
     """New files. Taking that back means deleting them, so that asks."""
     paths = [str(p) for p in (path if isinstance(path, (list, tuple)) else [path])]
     base = os.path.basename
@@ -1424,6 +1783,10 @@ def made(host, path, what, *, was=None, batch=False):
         if stopped():
             from pilot import Halt
             raise Halt()
+        if len(mine) != len(candidates) and getattr(past(host), "store", None):
+            why = changed(host, next(p for p in candidates if p not in mine))
+            if not mine:
+                raise why
         if not mine:
             raise Left(f"You changed {name} since, so I left {it}.")
         return mine
@@ -1447,4 +1810,7 @@ def made(host, path, what, *, was=None, batch=False):
             raise Held(f"{big(str(e).rstrip('.'))}, so {name} may be open in another program. Close it there and say undo that again.")
         known(host, {}, {os.path.dirname(p) for p in mine})
         return [f"You changed {base(p)} since, so I left it." for p in here if p not in mine]
-    note(host, "files", f"Put {what} in the Recycle Bin.", back, batch=batch)
+    if restore:
+        return back()
+    note(host, "files", f"Put {what} in the Recycle Bin.", back, batch=batch, place=paths[0], group=group(paths[0]), outputs=tuple(p for p in paths if was.get(p)),
+         receipt=dict(op="made", paths=paths, was=was, what=what))

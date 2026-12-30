@@ -111,6 +111,11 @@ def plain():
             partial = dict(ok=False, text="Background delivery is not available", data=dict(effect="unverifiable"))
             r = deaf.ladder(5, "press:Button", lambda: None, lambda: partial, act("menu"), act("front"))
             check("partial delivery is not a refusal", r is partial and not sent, sent)
+        for text in "this program hears that only while it is in front, and Windows kept another window there, so nothing was sent", "Background delivery is not available":
+            sent.clear()
+            with patch.object(deaf, "Watch", return_value=types.SimpleNamespace(before=1, moves=1, saw=lambda wait: False)):
+                r = deaf.ladder(6, "press:Button", lambda: None, act("behind"), None, lambda: dict(ok=False, text=text, data={}))
+            check("one press went out and the next way was closed: not a word of nothing sent", not r["ok"] and sent == ["behind"] and "nothing was sent" not in r["text"] and "couldn't see" in r["text"], (r, sent))
         with patch.object(deaf.Watch, "looks", return_value=()), patch.object(deaf.Watch, "shot", side_effect=[None, None, None]), \
                 patch.object(deaf.u, "IsWindow", return_value=True):
             w = deaf.Watch(1)

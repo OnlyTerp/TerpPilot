@@ -644,9 +644,20 @@ class Place:
         return len(rewrite.tidy(to.GetText(-1)))
 
     def part(self, a, b):
-        """These letters, for Windows. A new line is one step in some boxes and two in others, so it looks where it got to and goes on from there."""
+        """These letters, for Windows. An editor whose list marks are elements of their own does not let every step over them, so a second try comes from the end."""
+        try:
+            return self.steps(a, b, self.spot.Clone())
+        except Trouble:
+            if any(self.state.cut):
+                raise
+            last = self.doc.Clone()
+            last.MoveEndpointByRange(0, self.doc, 1)
+            return self.steps(a, b, last)
+
+    def steps(self, a, b, out):
+        """The same, counted from out. A new line is one step in some boxes and two in others, so it looks where it got to and goes on from there."""
         import rewrite
-        st, out = self.state, self.spot.Clone()
+        st = self.state
         for end, want in ((0, a), (1, b)):
             for _ in range(12):
                 off = want - self.index(out, end)

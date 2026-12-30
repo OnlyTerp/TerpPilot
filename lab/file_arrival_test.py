@@ -15,6 +15,7 @@ sys.path[:0] = [ROOT, LAB]
 import injection_test as I
 import carry
 import fileproof
+import pc
 import native
 import pickers
 import pilot
@@ -342,7 +343,8 @@ class Arrival(unittest.TestCase):
                     window = kind(I.item('Pending'), app=app)
                     r = I.Rig(window, [dict(do='board'), dict(do='done', say='Done.')], goal, parts={'board': part})
                     self.assertIn('Complete', window.read().text)
-                    self.assertEqual(r.reply['status'], 'done', r.reply)
+                    # a name that he gave is looked for on the disk, see files_kept.py
+                    self.assertEqual(r.reply['status'], 'unproven' if app == 'notepad.exe' and goal.endswith('.txt') else 'done', r.reply)
 
     def test_the_download_itself_can_prove_an_otherwise_unconfirmed_click(self):
         goal = 'Save the file from this open page as letter.txt, would you?'
@@ -506,8 +508,9 @@ class Arrival(unittest.TestCase):
         p.confirm = lambda b, name, *a: Path(name).write_bytes(b'pine')
         self.r.L.order = 'Save this as Letter to Mom.txt on my desktop'
         with patch.object(pickers.saves, 'written', lambda h: 'pine woods'), patch.object(pickers, 'text', lambda h: 'Untitled.txt'), patch.object(pickers, 'until', lambda f, *a: f()):
-            with self.assertRaisesRegex(system.Trouble, 'could not verify'):
-                p.serve(dict(act='save', name='Letter to Mom.txt'), self.w)
+            got = p.serve(dict(act='save', name='Letter to Mom.txt'), self.w)
+        self.assertEqual(got.status, 'unsure')
+        self.assertIn('could not verify', got)
         self.assertEqual((self.desktop / 'Letter to Mom.txt').read_bytes(), b'pine')
 
     def test_save_and_download_cannot_substitute_a_neighbor(self):
@@ -516,8 +519,7 @@ class Arrival(unittest.TestCase):
         p.confirm = lambda b, name, *a: Path(name).write_bytes(b'')
         self.r.L.order = 'Save as pine.txt on the desktop'
         with patch.object(pickers, 'text', lambda h: 'Untitled.txt'), patch.object(pickers, 'until', lambda f, *a: f()):
-            with self.assertRaises(system.Trouble):
-                p.serve(dict(act='save', name='pine.txt', **{'in': 'desktop'}), self.w)
+            self.assertEqual(p.serve(dict(act='save', name='pine.txt', **{'in': 'desktop'}), self.w).status, 'unsure')
             self.assertFalse(p.did)
         self.r.L.order = 'Download pine.txt to Downloads'
         self.r.L.spoken = self.r.L.order
@@ -525,6 +527,41 @@ class Arrival(unittest.TestCase):
         with self.assertRaises(system.Trouble):
             p.serve(dict(act='download', name='pine.txt'), self.w)
         self.assertFalse(p.did)
+
+
+class SeveralParts(unittest.TestCase):
+    """A file order beside something else, or beside another one. Each file goes where he sent that one."""
+    HOME = Path(tempfile.gettempdir()).resolve() / "nobody"
+
+    def tried(self, order, how, name, to, at="Downloads"):
+        from types import SimpleNamespace
+        places = {x.casefold(): [self.HOME / x] for x in ("Desktop", "Downloads", "Pictures", "Documents")}
+        files, host = SimpleNamespace(places=places, where=lambda x: [self.HOME / x]), SimpleNamespace(order=order)
+        paths = [str(self.HOME / at / name)]
+        try:
+            fileproof.check_source(host, files, how, paths)
+            fileproof.check_folder(host, files, how, self.HOME / to, self.HOME / at, paths)
+        except pc.Trouble:
+            return False
+        return True
+
+    def test_a_file_and_something_else(self):
+        for join in (" and then ", ", then ", " and "):
+            for said in ("Move report.pdf from my downloads to my desktop" + join + "set a timer for 50 minutes", "Set a timer for 50 minutes" + join + "move report.pdf from my downloads to my desktop"):
+                self.assertTrue(self.tried(said, "move", "report.pdf", "Desktop"), said)
+                self.assertFalse(self.tried(said, "move", "other.pdf", "Desktop"), said)
+                self.assertFalse(self.tried(said, "move", "report.pdf", "Pictures"), said)
+                self.assertFalse(self.tried(said, "copy", "report.pdf", "Desktop"), said)
+
+    def test_two_files_do_not_change_places(self):
+        said = "Move report.pdf from my downloads to my desktop and then move photo.jpg from my downloads to my pictures"
+        self.assertTrue(self.tried(said, "move", "report.pdf", "Desktop") and self.tried(said, "move", "photo.jpg", "Pictures"))
+        self.assertFalse(self.tried(said, "move", "report.pdf", "Pictures") or self.tried(said, "move", "photo.jpg", "Desktop"))
+
+    def test_the_box_is_no_folder(self):
+        said = "Move a.pdf to my desktop and put Rome in the City box"
+        self.assertTrue(self.tried(said, "move", "a.pdf", "Desktop"))
+        self.assertFalse(self.tried(said, "move", "b.pdf", "Desktop") or self.tried(said, "move", "a.pdf", "Pictures"))
 
 
 if __name__ == '__main__':
