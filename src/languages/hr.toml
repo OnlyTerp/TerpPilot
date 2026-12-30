@@ -409,6 +409,7 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 "Should I type \"{}\" in {}?" = "Upisat ću „{}“, i to ovdje: {}. Smijem li?"
 "It says: {} Should I press {}?" = "Piše: {} Pritisnut ću {}. Smijem li?"
 "Should I press {}?" = "Pritisnut ću {}. Smijem li?"
+"I can't tell which amount belongs to this button. Look at the page." = "Ne znam koji iznos pripada ovom gumbu. Pogledaj stranicu."
 "Should I open {}?" = "Otvorit ću {}. Smijem li?"
 "This is not in your request: {}." = "Ovoga nema u tvom zahtjevu: {}."
 "{}. Should I?" = "{}. Smijem li?"

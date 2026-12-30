@@ -19,7 +19,7 @@ KINDS = dict(
     timer=r"timers?|alarms?|reminders?|countdowns?",
     routine=r"routines?|macros?|modes?|shortcuts?|steps?",
     schedule=r"(?:un)?schedul\w*|plan(?:s|ned)?|calendar|appointments?|reminders?|timers?|alarms?|routines?|jobs?|every (?:\w*day|hour|morning|evening|night|week|month)|daily|weekly",
-    watch=r"(?:un)?watch\w*|waiting|monitor\w*|look(?:ing)? out|lookout|notif\w*|alerts?|eye|tell(?:ing)?",
+    watch=r"(?:un)?watch\w*|waiting|monitor\w*|look(?:ing)?(?: out| for)|lookout|notif\w*|alerts?|updates?|eye|tell(?:ing)?|check(?:ing)?|follow(?:ing)?|track(?:ing)?|read(?:ing|s)?(?: me| out| aloud)* \w+",
     agent=r"agents?|workers?|swarm|helpers?|jobs?|tasks?|team",
     session=r"agents?|claude|codex|gemini|aider|opencode|open code|copilot|cursor|session|terminal")
 KINDS = {k: re.compile(rf"\b(?:{v})\b") for k, v in KINDS.items()}
@@ -29,7 +29,7 @@ GONE = (r"cancel\w*|stop\w*|end|drop|delet\w+|remov\w+|clear|kill|scrap|forget|d
 GONE = re.compile(rf"\b(?:{GONE})\b")
 # "Move the alarm to eight": the brain ends the old one and sets a new one
 ALTERS = re.compile(r"\b(?:change|move|push|make|replace|rename|update|adjust|extend|shorten|shift|postpone|delay|restart|reset|pause|snooze|swap|turn|edit|fix|take|(?:set|put|bring) (?:the|my|that|this|it))\b")
-RINGS = re.compile(r"\b(?:remind\w*|wak\w+|ring\w*|beep\w*)\b")
+RINGS = re.compile(r"\b(?:remind\w*|notif\w*|wak\w+|ring\w*|beep\w*)\b")
 CREATES = re.compile(r"\b(?:set|start|add|create|make|put|want|need|give me|have|remind)\b(?: \w+){0,3}? (?:an?|another|new|one)\b|\bremind me\b")
 # "Remind me to cancel the gym", "write: cancel the timer"
 SAYS = re.compile(r"(?:(?:and|please|can you|could you|hey|okay|ok|now) )*(?:remind me|(?:set|start|add|create) (?:an?|another) |write|type|dictate|(?:tell|ask) (?!me))")

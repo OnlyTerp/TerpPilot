@@ -396,6 +396,7 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "Should I type \"{}\" in {}?" = "\"{}\" metnini {} içine yazacağım. Yapayım mı?"
 "It says: {} Should I press {}?" = "Şöyle yazıyor: {} Basacağım düğme: {}. Yapayım mı?"
 "Should I press {}?" = "{} düğmesine basacağım. Yapayım mı?"
+"I can't tell which amount belongs to this button. Look at the page." = "Hangi tutarın bu düğmeye ait olduğunu anlayamıyorum. Sayfaya bak."
 "Should I open {}?" = "Şunu açacağım: {}. Yapayım mı?"
 "This is not in your request: {}." = "Bu, istediklerin arasında yok: {}."
 "{}. Should I?" = "{}. Yapayım mı?"

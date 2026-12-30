@@ -338,6 +338,7 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "Should I type \"{}\" in {}?" = "Jeg er klar til at skrive \"{}\" i {}. Skal jeg gøre det?"
 "It says: {} Should I press {}?" = "Der står: {} Jeg er klar til at trykke på {}. Skal jeg gøre det?"
 "Should I press {}?" = "Jeg er klar til at trykke på {}. Skal jeg gøre det?"
+"I can't tell which amount belongs to this button. Look at the page." = "Jeg kan ikke se, hvilket beløb der hører til denne knap. Se på siden."
 "Should I open {}?" = "Jeg er klar til at åbne {}. Skal jeg gøre det?"
 "This is not in your request: {}." = "Det her har du ikke bedt om: {}."
 "{}. Should I?" = "{}. Skal jeg gøre det?"

@@ -356,6 +356,7 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 "Should I type \"{}\" in {}?" = "Chci napsat \"{}\" v okně {}. Mám to udělat?"
 "It says: {} Should I press {}?" = "Stojí tam: {} Chci stisknout {}. Mám to udělat?"
 "Should I press {}?" = "Chci stisknout {}. Mám to udělat?"
+"I can't tell which amount belongs to this button. Look at the page." = "Nepoznám, která částka patří k tomuto tlačítku. Podívej se na stránku."
 "Should I open {}?" = "Chci otevřít {}. Mám to udělat?"
 "This is not in your request: {}." = "Tohle v tvém zadání není: {}."
 "{}. Should I?" = "{}. Mám to udělat?"

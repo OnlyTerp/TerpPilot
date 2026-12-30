@@ -350,6 +350,7 @@ snooze = ["(tunda|snooze) [alarm|alarmnya|dulu|sebentar|bentar][ ya]", "(bangunk
 "Should I type \"{}\" in {}?" = "Saya akan mengetik \"{}\" di {}. Saya lakukan sekarang?"
 "It says: {} Should I press {}?" = "Di situ tertulis: {} Saya akan menekan {}. Saya lakukan sekarang?"
 "Should I press {}?" = "Saya akan menekan {}. Saya lakukan sekarang?"
+"I can't tell which amount belongs to this button. Look at the page." = "Saya tidak tahu jumlah mana yang untuk tombol ini. Lihat halamannya."
 "Should I open {}?" = "Saya akan membuka {}. Saya lakukan sekarang?"
 "This is not in your request: {}." = "Ini tidak ada dalam permintaanmu: {}."
 "{}. Should I?" = "{}. Saya lakukan sekarang?"

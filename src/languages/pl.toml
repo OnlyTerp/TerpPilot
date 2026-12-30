@@ -566,6 +566,7 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "Should I type \"{}\" in {}?" = "Chcę wpisać \"{}\", miejsce: {}. Czy mam to zrobić?"
 "It says: {} Should I press {}?" = "Jest tam napisane: {} Chcę nacisnąć: {}. Czy mam to zrobić?"
 "Should I press {}?" = "Chcę nacisnąć: {}. Czy mam to zrobić?"
+"I can't tell which amount belongs to this button. Look at the page." = "Nie wiem, która kwota należy do tego przycisku. Spójrz na stronę."
 "Should I open {}?" = "Chcę otworzyć: {}. Czy mam to zrobić?"
 "This is not in your request: {}." = "Tego nie ma w twoim poleceniu: {}."
 "{}. Should I?" = "{}. Czy mam to zrobić?"
