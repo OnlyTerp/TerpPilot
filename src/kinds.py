@@ -213,6 +213,7 @@ def mend(page, box, value):
     """The new text, line by line. False: this box has no points and no headings, or none of them stays and it takes the text only as a whole."""
     if not value.strip() or not drawn(page, box):
         return False
+    value = re.sub(r"(?m)^([ \t]*(?:[-*+\u2022\u25e6\u25aa]|\d{1,3}[.)]))[ \t]*\n(?=[^\W_])", r"\1 ", value)          # Quill's marks are lines of their own, and so they come back
     try:
         return each(page, box, value)
     except Anew:

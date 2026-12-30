@@ -657,6 +657,8 @@ class Place:
                 to.MoveEndpointByRange(1, wide, end)
                 if to.GetText(-1).endswith("\r\n"):
                     out.MoveEndpointByRange(end, wide, end)
+        if a < b and rewrite.tidy(out.GetText(-1)) != st.text[a:b] and st.text.count(st.text[a:b]) == 1 and "\n" not in st.text[a:b]:
+            out = self.doc.FindText(st.text[a:b], False, False) or out          # an editor whose marks are elements of their own counts them in another way
         if rewrite.tidy(out.GetText(-1)) != st.text[a:b] or a == b and st.text[min(a, i := self.index(out, 0)):max(a, i)].strip():
             raise Trouble("I could not find that place in the box")
         return out

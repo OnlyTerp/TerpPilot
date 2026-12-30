@@ -72,10 +72,11 @@ def boxes(real):
             return why, round(time.perf_counter() - at, 1)
         def shape(name): return [tuple(x) for x in json.loads(tab.js(f"{SHAPE}([...document.querySelectorAll('[contenteditable]')].find(e=>e.getAttribute('aria-label')=={json.dumps(name)}))"))]
         def text(rows): return "\n".join(("\u2022 " if k == "LI" else "") + t for k, t in rows)
-        def does(what, name, rows, also=lambda: True):
-            why = put(name, text(rows)); now = shape(name); check(f"{name}: {what} ({why[1]} s)", not why[0] and now == rows and also(), (why, now))
+        def does(what, name, rows, also=lambda: True, text=text):
+            why = put(name, text if isinstance(text, str) else text(rows)); now = shape(name); check(f"{name}: {what} ({why[1]} s)", not why[0] and now == rows and also(), (why, now))
         def round_(name, h1="H1"):
             a, b, c, d, e = shape(name)
+            does("the marks on lines of their own, as some editors show them", name, [a, b, c, d, ("LI", "Call the hotel"), e], text=f"{a[1]}\n{b[1]}\n1. \n{c[1]}\n2. \n{d[1]}\n3. Call the hotel\n{e[1]}"); does("  and that point goes again", name, [a, b, c, d, e])
             does("a point in the middle of the text", name, [a, b, c, d, ("LI", "Book the room"), e]); does("another name for a point and for the heading", name, [(h1, "Trip to Rome"), b, ("LI", "Check both passports"), d, ("LI", "Book the room"), e])
             does("a point goes", name, [(h1, "Trip to Rome"), b, d, ("LI", "Book the room"), e]); does("another order", name, [(h1, "Trip to Rome"), b, ("LI", "Book the room"), d, e]); does("a line behind the list is no point", name, [(h1, "Trip to Rome"), b, ("LI", "Book the room"), d, ("P", "Thank you"), e])
             does("two points at once", name, [(h1, "Trip to Rome"), b, ("LI", "Book the room"), d, ("LI", "Pack"), ("LI", "Sleep"), ("P", "Thank you"), e]); does("and back to how it began", name, [a, b, c, d, e])
