@@ -553,6 +553,15 @@ class Host:
         """Is this one of the steps that a description gave the brain? Then the part checks its fields itself, and says what is wrong with them."""
         return any(x["do"] == step.get("do") and x.get("act") == step.get("act") for name, a in list(self.addons.items()) if step.get("do") in a.DO for brief in self.briefs(name) for x, _ in brief.steps)
 
+    def amiss(self, step, said):
+        """Why a described step is not what he asked for, for the parts that cannot hold it against his words themselves."""
+        for brief in [b for name, a in list(self.addons.items()) if step.get("do") in a.DO for b in self.briefs(name)]:
+            if brief.holds and (why := brief.holds(step, said)):
+                return why
+            if tongue.code == "en" and callable(brief.front) and any(x["do"] == step["do"] and x.get("act") == step.get("act") for x, _ in brief.steps) and not brief.near(said):
+                return "he did not ask for that, only for what he said. Do that"
+        return ""
+
     def likely(self, goal, window):
         """The descriptions that this question needs, the likeliest first, as {(part, which of its): text}. By his words, by what is in front, and by what he did last.
         What everybody needs stands in the instructions, which stay the same from question to question. These would make each of them longer."""
@@ -561,7 +570,7 @@ class Host:
             for n, brief in enumerate(self.briefs(name)):
                 here = brief.front and door.ask(self, name, "BRIEF", part=Front(brief.front, self, window), other=False, broke=False, wait=.3)
                 score = brief.score(goal) if here or not brief.front else 0
-                if score >= brief.least or here == "now":
+                if score >= brief.least or here == "now" and (tongue.code != "en" or brief.near(goal)):
                     fits.append((-score - 3 * bool(here) - (name == self.used), len(fits), (name, n), brief.text))
         return {key: text for _, _, key, text in sorted(fits)[:LIKELY]}
 

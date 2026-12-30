@@ -92,6 +92,13 @@ def terms(text):
     return out
 
 
+# "Close the browser tab" and "read me the first lines" are said of every window. In front of one that a part knows they do not mean the part
+ANYWHERE = terms("window screen tab browser page app program open close click press button type write message file folder box line text copy paste search find look read reading say send sending save take new switch next last document run running")
+POINTS = re.compile(r"(?i)\b(?:this|that|that's|thats|these|those|it|it's|its|here|here's|both|them)\b")
+# "Click the button that says Save", "read me the first lines of this document": what to do is named, and it is no question about what is in front
+HANDS = re.compile(r"(?i)\b(?:click|press|tap|type|send|text|copy|paste|scroll|minimi[sz]e|maximi[sz]e|close|switch|play|pause|skip|mute|remind|screenshot|read me|find the word)\b")
+
+
 class Brief:
     """What a part tells the brain, kept beside its examples for the matcher. One for each part, as BRIEF of its class.
 
@@ -102,16 +109,17 @@ class Brief:
     isnt   what it is not for, and what is
     front  does it work in this window: False, True, or "now" if it is so near that his words need not name it. Without it the part is there everywhere
     words  more words that people say for it. They only help to choose it, and the brain never sees them
-    least  so many words of his have to be among them, unless it is "now". One alone is in every other request
+    holds  (step, his words) -> why this step is not what he asked for, or "". For an add-on, which cannot see his words. A part of our own looks itself
+    least  so many words of his have to be among them, unless it is "now", see near. One alone is in every other request
 
     Only the likeliest few go along with a question, see Host.likely. It is a constant of the program: nothing from a window, a file, an
     agent or a page is ever put into it. The part checks each field against what he said, however the step came about."""
     ROOM = 1700         # characters, about 450 tokens
 
-    def __init__(self, does, *steps, isnt, fields="", front=None, words="", least=2):
+    def __init__(self, does, *steps, isnt, fields="", front=None, words="", least=2, holds=None):
         if not (does and isnt and steps and all(step.get("do") and said for step, said in steps)):
             raise ValueError("a description needs what the part does, a step with its words, and what it is not")
-        self.steps, self.front, self.least = steps, front, least
+        self.steps, self.front, self.least, self.holds = steps, front, least, holds
         self.text = "\n".join([does, *(f"{json.dumps(step, ensure_ascii=False, separators=(',', ':'))}  {said}" for step, said in steps), *filter(None, [fields]), f"Not for {isnt}"])
         if len(self.text) > self.ROOM:
             raise ValueError(f"{len(self.text)} characters are too many for one description: at most {self.ROOM}")
@@ -119,4 +127,8 @@ class Brief:
 
     def score(self, goal):
         """How many of his words are among those that this part is asked for with."""
-        return len(terms(goal) & self.terms)
+        return len((terms(goal) & self.terms) - (ANYWHERE if self.front else frozenset()))
+
+    def near(self, goal):
+        """May he mean what is in front, for a part that knows this window? By one of its words, or by pointing at it: "is this okay". Not with "how many ounces are in a cup"."""
+        return bool(self.score(goal) or POINTS.search(goal) and not HANDS.search(goal))

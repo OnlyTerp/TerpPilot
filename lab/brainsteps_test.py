@@ -13,6 +13,7 @@ from types import SimpleNamespace as Fake
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parents[1] / "kit"))
 import handsfree_clash_test as clash
 import injection_test as rigs
 import agentqueue
@@ -96,6 +97,21 @@ class Told(unittest.TestCase):
             for n in every: del HOST.addons[n]
         self.assertTrue(5 <= host.LIKELY <= 10)
 
+    def test_what_is_in_front_draws_nothing_else_to_it(self):
+        window = Page("cmd.exe", "Command Prompt", tap=False, term="Traceback (most recent call last):\n  File \"a.py\", line 1\nNameError: name 'x' is not defined\nC:\\shop>")
+        pull, names = Page(url="https://github.com/acme/shop/pull/71"), lambda goal, w: [name for name, _ in HOST.likely(goal, w)]
+        HOST.addons["hub"] = Fake(DO={"hub"}); self.addCleanup(HOST.addons.pop, "hub")
+        self.assertIn("hub", names("is this one okay", pull)); self.assertIn("hub", names("anything dodgy in the pull request", pull))
+        for goal in ("How many ounces are in a cup and a half?", "Open a new browser tab and search for good hiking trails near Denver."):
+            self.assertNotIn("hub", names(goal, pull), goal)
+            self.assertIn("did not ask", HOST.amiss(dict(do="hub", act="review"), goal), goal)
+        for goal in ("Close the browser tab I was reading.", "Click the button that says Save.", "Send Maya a message saying I'm running a bit late.", "Read me the first few lines of this document."):
+            self.assertNotIn("bugmate", names(goal, window), goal)
+            self.assertIn("did not ask", HOST.amiss(dict(do="fault", act="cause"), goal), goal)
+        self.assertIn("did not ask", HOST.amiss(dict(do="fault", act="cause"), "Close the browser tab I was reading."))
+        self.assertEqual("", HOST.amiss(dict(do="fault", act="cause"), "so why did that blow up"))
+        self.assertEqual("", HOST.amiss(dict(do="hub", act="review"), "is this one okay"))
+
     def test_a_front_that_breaks_costs_only_its_own_description(self):
         HOST.addons["odd"] = Fake(DO={"odd"}, BRIEF=Brief("Odd invoices.", (dict(do="odd"), "Odd"), isnt="y", least=1, front=lambda host, window: 1 / 0))
         try: self.assertEqual([n for n, _ in HOST.likely("odd invoices", FOLDER)], ["chores"])
@@ -144,9 +160,9 @@ class Steps(unittest.TestCase):
         self.assertTrue(order(dict(job="next", look=True), "What comes after this", True).looks)
 
     def test_a_correction_in_the_same_breath_reaches_no_agent(self):
-        for words in ("Stop agent two, no, three", "Kill number two. Actually leave it", "Three agents: login, shop, wait, never mind"):
+        for words in ("Stop agent two, no, three", "Kill number two. Actually leave it", "Three agents: login, shop, wait, never mind", "Stop agent two. Wait, three", "Two agents, no, three agents: login, shop, tests"):
             self.assertTrue(agentqueue.CORRECTS.search(words), words)
-        for words in ("Okay, send agents to fix the login, add dark mode and run shop tests", "Who is waiting on me", "Start the next one, then tell me"):
+        for words in ("Okay, send agents to fix the login, add dark mode and run shop tests", "Who is waiting on me", "Start the next one, then tell me", "Three helpers: login, dark mode, shop tests, because the rest can wait", "Three agents, one job each, no more agents than that"):
             self.assertFalse(agentqueue.CORRECTS.search(words), words)
 
     def test_money_and_months_have_to_be_his(self):
@@ -155,6 +171,8 @@ class Steps(unittest.TestCase):
         self.assertIn("Which month", self.refused(lambda: w(dict(job="spend", month="May"), "What went to apps"), small.Which))
         self.refused(lambda: w(dict(job="spend", month="May"), "What went to apps in November"))
         self.refused(lambda: w(dict(job="spend", month="November"), "What did travel cost in November"))
+        for said in ("Do these two still need paying", "Is one of them waiting on payment", "What do I owe here"):
+            self.assertEqual(w(dict(job="unpaid"), said), ("unpaid", None))
         self.refused(lambda: w(dict(job="unpaid"), "Put these into a sheet"))
         self.assertEqual(w(dict(job="rows"), "Get my three receipts into Excel")[1], (3, ".xlsx"))
 
@@ -168,8 +186,10 @@ class Steps(unittest.TestCase):
 
 class Whole(unittest.TestCase):
     """The real run of a request with a brain that writes what it is given here."""
-    def ask(self, said, *answers, serve=None, guest=False, talk=()):
+    def ask(self, said, *answers, serve=None, more=None, talk=()):
+        for n in [n for n in HOST.addons if n not in NEW]: del HOST.addons[n]
         clash.clear(HOST, NEW)
+        HOST.addons.update(more or {})
         window = rigs.Native(title="Downloads", app="explorer.exe", url="", text="part1.pdf")
         window.term, window.recent, window.learn = None, window.read, lambda *a: ""
         rig = rigs.Rig(window, [], "hello")
@@ -199,6 +219,24 @@ class Whole(unittest.TestCase):
         self.ask("What do I pay for programs these days", self.STEP, serve=serve, talk=before[:2])
         self.assertEqual(kept, ["What do I pay for programs these days November", "What do I pay for programs these days"])
         self.assertEqual(paperwork.written(dict(job="spend", month="November"), kept[0]), ("spend", (11, None)))
+
+    def test_he_hears_the_answer_of_an_add_on_and_not_a_promise(self):
+        from practice import load
+        review, _ = load(Path(__file__).resolve().parents[1] / "addons" / "review")
+        review.serve = lambda step, window: "Saved edits: retries 2 to 5."
+        try:
+            done, heard, _ = self.ask("Anything dodgy in what the agent touched", '{"do":"review","act":"brief"}\n{"do":"done","say":"I am reading it now."}', more=dict(review=review))
+            self.assertEqual((done["say"], len(heard)), ("Saved edits: retries 2 to 5.", 1))
+            kept = []
+            review.serve = lambda step, window: kept.append(bool(step.get("jump"))) or "Saved edits: retries 2 to 5."
+            step = '{"do":"review","act":"brief","jump":true}\n{"do":"done","say":"There."}'
+            done, heard, _ = self.ask("What is different in there and does it look like trouble", step, '{"do":"review","act":"brief"}\n{"do":"done"}', more=dict(review=review))
+            self.assertEqual((len(heard), kept), (2, [False])); self.assertIn("not to be taken there", heard[1]); kept.clear()
+            done, heard, _ = self.ask("Can you get me to the bit I should worry about", step, more=dict(review=review))
+            self.assertEqual((done["say"], len(heard), kept), ("Saved edits: retries 2 to 5.", 1, [True]))
+            HOST.addons["review"].folder = Path("somewhere/else/review")
+            self.assertEqual(HOST.briefs("review"), ())          # one of the same name from somebody else gets no description of ours
+        finally: del HOST.addons["review"]
 
     def test_a_refusal_goes_back_once_with_its_reason(self):
         def serve(step, window): raise pc.Trouble("one month at a time")

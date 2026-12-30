@@ -4735,6 +4735,8 @@ class TerpPilot:
             if unasked.about(step) and (which := door.ask(self.host, "habits", "other_one", step, wait=2)):
                 raise small.Which(which)        # not surely the one he named: one question with their names, and nothing ends
             doubtful = unasked.card(step) if named is None else ""
+            if isinstance(step, door.Given) and hasattr(self.host, "amiss") and (why := self.host.amiss(step, self.request())):
+                raise Stop(why)
         if step["do"] == "drag" and getattr(window, "app", "").casefold() == "explorer.exe":
             order = fileproof.ordered(self.host)
             if order and order.how in ("copy", "move") and order.to:
@@ -4821,6 +4823,8 @@ class TerpPilot:
                 if step["do"] == "sys" and step.get("act") == "find" and not self.guest and (lie := getattr(extra, "found", None)) and onejob.several(self.goal):       # for a script or a file step it needs more than "in audio"
                     heard += f" Whole path{'s' * (len(lie) > 1)}: {', '.join(str(x).replace(chr(92), '/') for x in lie[:5])}"
                 self.told.append(heard[:6000])
+                if isinstance(extra, extras.Extra) and not self.report and hasattr(self.host, "described") and self.host.described(step):
+                    self.report = back[:6000]        # an add-on has no such field to write to. He hears its answer, not "I'm reading it now"
                 if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
                     self.brought = [x for x in self.brought if x[1] != heard[:6000]][-63:] + [(time.time(), heard[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
@@ -9354,7 +9358,7 @@ class TerpPilot:
             self.read_up = *now, set()
         new = {k: v for k, v in self.host.likely(goal, self.window).items() if k not in self.read_up[2]}
         self.read_up[2].update(new)
-        return "\nMore steps, for what is in front or was asked for. One that fits his words comes before think, look, page and pressing by hand: it knows more than this window shows. Write it, then done without a check.\n" + "\n\n".join(new.values()) if new else ""
+        return "\nMore steps, for what is in front or was asked for. One that fits his words comes before think, look, page and pressing by hand: it knows more than this window shows. Write it, then done without a check. If he asks for something else, go on as if they were not there.\n" + "\n\n".join(new.values()) if new else ""
 
     def little(self, now, may=None, doubt=False):
         """The window as it is now, told as what changed since this brain saw it last. Nothing if it has to be told in full.
