@@ -461,6 +461,16 @@ class Reader:
         return f"I last saw it, {when}" if back else f"you came to it, {when}", differ(old[1], p["now"][1])
 
     # ---- answering ----------------------------------------------------------------
+    @staticmethod
+    def ranked(got, window, ask):
+        """Don't let a recommendation in the margin compete with the page's list."""
+        if (not getattr(window, "doc", None) or got.pages or got.gaps
+                or not re.search(r"(?i)\b(most|least|fewest|highest|lowest|largest|smallest|biggest|cheapest|best|worst|top)\b", ask)
+                or re.search(r"(?i)\b(side ?bar|aside|side list|margin|whole page|entire page|header|footer|navigation)\b", ask)):
+            return
+        if (main := page.main_part(window.doc)) and (text := tidy(whole(main, window.doc))):
+            got.text, got.near, got.thin = text, "", False
+
     def serve(self, step, window):
         self.outcome, about, ask = "", str(step.get("about") or ""), str(step.get("ask") or self.host.said).strip()
         if window is None:
@@ -474,6 +484,7 @@ class Reader:
             try:
                 OTHERS.search(str(step["find"])) and self.under(window, turn)
                 got = self.read(window)
+                self.ranked(got, window, f"{ask} {step['find']}")
             except comtypes.COMError:
                 raise Trouble("the window closed, or does not answer")
             self.still(turn)
@@ -530,6 +541,8 @@ class Reader:
         if about == "marked" or about in ("sum", "") and re.search(r"\b(?:this|that|it)\b", ask) and not re.search(rf"\b(?:{THING}|whole)\b", ask):
             marked = self.marked(window)
         self.still(turn)
+        if not marked and about in ("", "ask"):
+            self.ranked(got, window, ask)
         if about == "marked" and not marked:
             return self.tell("Nothing is marked in this window. Mark the part you mean, then ask me again.")
         if about == "change":
