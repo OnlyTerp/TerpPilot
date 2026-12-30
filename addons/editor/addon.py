@@ -305,32 +305,42 @@ class Addon:
 
     def quickly(self, ed, window, keys, text):
         """VS Code's box at the top: opens it, makes sure that it has the cursor, and types. Gives what it offers."""
-        was = (self.cursor(window) or {}).get("id")
+        prefix = {"ctrl+g": ":", "ctrl+shift+o": "@", "ctrl+shift+p": ">"}.get(keys, "")
         self.keys(window, keys)
 
-        def up():
+        def picker():
             window.read()
             at = self.cursor(window)
-            return at and at["role"] in BOXES and self.where(ed, window)[0] == "box" and (QUICK.match(str(at.get("label") or "")) or at["id"] != was and str(at.get("value") or "")[:1] in (">", "@", ":"))
-        if not self.until(up, 2):
+            if not at:
+                return None
+            if at["role"] in BOXES and self.where(ed, window)[0] == "box" and QUICK.match(str(at.get("label") or "")):
+                return at
+            # With an active suggestion, Chromium reports focus on the list item.
+            # Address only the named input immediately above it, never type blindly.
+            if at["role"] == "ListItem" and (area := at.get("at")):
+                boxes = [r for r in self.rows(window) if r["role"] in BOXES and QUICK.match(str(r.get("label") or ""))
+                         and (rect := r.get("at")) and 0 <= area[1] - rect[3] < 80 and rect[0] < area[2] and rect[2] > area[0]]
+                if len(boxes) == 1:
+                    return boxes[0]
+
+        box = self.until(picker, 2)
+        if not box or str(box.get("value") or "").strip() != prefix:
             raise RuntimeError(f"the box for that did not come up in {ed.name}, so I typed nothing")
-        box = self.cursor(window)
         had = [str(r.get("label")) for r in self.offers(window)]
-        self.host.step({"do": "type", "text": text}, window)
+        if box.get("focused"):
+            self.host.step({"do": "type", "text": text}, window)
+        else:
+            self.host.step({"do": "set", "id": box["id"], "value": prefix + text}, window)
         last = [None]
 
         def settled():                          # it looks while he types, so what it offers has to stand still first
-            window.read()
-            at = self.cursor(window)
-            if not at or at["id"] != box["id"] or self.where(ed, window)[0] != "box":
-                raise RuntimeError("the editor box lost focus, so I chose nothing")
+            at = picker()
+            if not at or at.get("label") != box.get("label") or str(at.get("value") or "").strip() != prefix + text:
+                raise RuntimeError("the editor box changed or lost focus, so I chose nothing")
             now = [str(r.get("label")) for r in self.offers(window)]
             same, last[0] = now == last[0], now
             return same and now != had and now
         self.until(settled, 2.5)
-        prefix = {"ctrl+g": ":", "ctrl+shift+o": "@", "ctrl+shift+p": ">"}.get(keys, "")
-        if str(self.cursor(window).get("value") or "").strip() != prefix + text:
-            raise RuntimeError("the editor box does not show what I typed, so I chose nothing")
         return self.offers(window)
 
     def offers(self, window):
@@ -429,7 +439,8 @@ class Addon:
         hits = self.quickly(ed, window, way["keys"], want)
         def name(row):
             label = str(row["label"]).split(",")[0].strip()
-            return re.sub(r" \([^()]+\)$", "", label) if act == "symbol" else label
+            # Quick Open uses "file.js lib, recently opened"; symbols use "name (function)".
+            return re.sub(r" \([^()]+\)$", "", label) if act == "symbol" else label.split(" ", 1)[0]
         last = flat(re.split(r"[/\\]", want)[-1])
         fits = [r for r in hits if last in flat(name(r))]
         exact = [r for r in fits if flat(name(r)) in (last, flat(want))]
@@ -438,7 +449,10 @@ class Addon:
             fits = exact
         folder = flat(want)[:-len(last)].strip("/\\") if act == "file" and last else ""
         if folder:
-            exact = [r for r in exact if folder.replace("\\", "/") in [flat(x).replace("\\", "/") for x in str(r["label"]).split(",")[1:]]]
+            def parent(row):
+                tail = str(row["label"])[len(name(row)):].lstrip(", ").split(",")[0]
+                return flat(tail).replace("\\", "/")
+            exact = [r for r in exact if folder.replace("\\", "/") == parent(r)]
         if act == "file" and (folder or "." in last):
             fits = exact
         if not fits:
@@ -446,6 +460,8 @@ class Addon:
             raise RuntimeError(f"{ed.name} finds no {'file' if act == 'file' else 'symbol'} called {want[:60]}")
         if len(exact) > 1 or not exact and len({name(r) for r in fits}) > 1:
             self.leave(window)
+            if act == "symbol" and len({name(r) for r in exact}) == 1:
+                raise RuntimeError(f"I found {len(exact)} symbols called {name(exact[0])[:60]} in this file. Put the cursor on a use and say go to definition")
             some = [" ".join(str(r["label"]).split(", ")[:2])[:60] for r in (exact or fits)[:3]]
             raise RuntimeError(f"there are {len(exact or fits)} that fit: {', '.join(some)}. Say which one")
         hit = (exact or fits)[0]
