@@ -3421,8 +3421,8 @@ class TerpPilot:
         if shut := gaming.closed(window.at["window_id"]):       # also what goes to the window itself and not through the driver
             raise Private(shut)
         if do in ("key", "click", "point", "menu") and getattr(window, "app", "").casefold() == "explorer.exe":
-            order = fileproof.ordered(self.host, "copy", "move")
-            transfer = order and order.how in ("copy", "move") and order.to
+            order, paste = fileproof.ordered(self.host, "copy", "move"), fileproof.ordered(self.host, "paste")
+            transfer = order and order.to
             if transfer:
                 label = step.get("path") if do == "menu" else (target or {}).get("label") if do == "click" else ""
                 if isinstance(label, list) and label:
@@ -3430,7 +3430,7 @@ class TerpPilot:
                 if (do == "point" or pastes(step, window) or do == "key" and step["keys"] in ("ctrl+c", "ctrl+x", "ctrl+insert")
                         or knobs.flat(label or "").casefold() in ("copy", "cut")):
                     raise Stop("Use sys find and file with the requested destination, not Explorer's clipboard.")
-            if order and order.how == "paste" and order.to and (do == "point" or pastes(step, window)) and native.u.IsClipboardFormatAvailable(15):
+            if paste and paste.to and (do == "point" or pastes(step, window)) and native.u.IsClipboardFormatAvailable(15):
                 if do == "point" or self.guest or not getattr(self.host, "system", None) or native.kind(window.at["window_id"]) != "CabinetWClass":
                     raise Stop("Use sys paste so I can verify the destination folder.")
                 check(final=True)
@@ -5438,7 +5438,7 @@ class TerpPilot:
         self.form, self.heed = proof.Form(), heed.Heed(talk)
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
-        self.file_results = {}
+        self.file_results, self.file_trail = {}, {}
         self.nearby = None
         if (turns is LOCAL_TURNS and not (self.guest or led or went or begun or returning or head or self.shy)
                 and effects.NEAR_ME.fullmatch(goal.strip())):
@@ -5736,7 +5736,8 @@ class TerpPilot:
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             split = len(pieces) > 1
             if not armed:
-                pieces = onejob.shortcuts(goal, pieces)
+                if not (len(pieces) == 1 and self.host and not self.guest and door.ask(self.host, "agents", "whole", goal)):      # one message for an agent, with all he puts into it
+                    pieces = onejob.shortcuts(goal, pieces)
                 if not pieces:
                     return None
             if len(pieces) == 2 and self.host and not (self.guest or armed or self.open or self.shy or already):

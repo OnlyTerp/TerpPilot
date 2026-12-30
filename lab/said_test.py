@@ -960,8 +960,9 @@ def live_figures(s):
                                    ("What is the current price of my shares?", ""), ("What is the price of gold and send it to Sam?", ""),
                                    ("What is the price of gold from this file?", ""), ("What's my account balance?", "")):
             Brain.says = '{"do":"think","needs":"web"}\n'
-            did, _, saw = say(s, question)
-            check(question, len(STEP) == 1 and STEP[0][0] == "site" and expected in STEP[0][1].lower() if expected else "go" not in did, (STEP, saw))
+            say(s, question)
+            soak.until(lambda: any(m["t"] == "result" for m in soak.seen), 2)          # the typed caller wakes before the result is there
+            check(question, len(STEP) == 1 and STEP[0][0] == "site" and expected in STEP[0][1].lower() if expected else "go" not in DID, (DID, STEP, [m for m in soak.seen if m["t"] in ("note", "result")]))
 
         # Only the just-opened result counts. The desktop and model are stand-ins;
         # the real Session chooses the fallback, reads the page and publishes the answer.
