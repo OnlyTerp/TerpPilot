@@ -171,7 +171,7 @@ def asked(text):
         find, what = [next(k for k, rule in HOW.items() if re.fullmatch(rule, m[1], re.I))], m.groups()[1:]
     elif m := re.fullmatch(rf"(?i)what (?:is|are) {target} made (?:out )?of", text):
         find, what = ["Material"], m.groups()
-    elif m := re.fullmatch(rf"(?i)(?:is|are) {target} ((?:{'|'.join(IS.values())}))", text):
+    elif m := re.fullmatch(rf"(?i)(?:is|are) (?:(?:all|any|every|each)(?: one)?(?: parts?)?(?: (?:of|in))? |(?:any|every)thing (?:of|in) )?{target} (?:all |both |really |not )?((?:{'|'.join(IS.values())}))", text):
         find, what = [next(k for k, rule in IS.items() if re.fullmatch(rule, m[m.lastindex], re.I))], m.groups()[:-1]
     elif m := re.fullmatch(rf"(?i)(?:does|do) {target} (collide|cast (?:a )?shadows?)", text):
         find, what = ["CanCollide" if m[m.lastindex].lower() == "collide" else "CastShadow"], m.groups()[:-1]
