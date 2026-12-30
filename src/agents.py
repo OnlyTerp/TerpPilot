@@ -34,6 +34,7 @@ import door
 import mends
 import envelope
 import figures
+import line
 import native
 import outside
 import parts
@@ -4290,8 +4291,15 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         missing = lambda got: [] if wants else ramble.lost(text, got, points)
         owner, got = object(), ""
         try:
-            mind = self.host.brain("fast", whose=owner)
-            got = ramble.settle(self.tidy(mind.ask(ramble.SHAPE + given, before=still)["final"]), names)
+            begun, mind = time.monotonic(), self.host.brain("fast", whose=owner)
+            try:
+                got = mind.ask(ramble.SHAPE + given, before=still)["final"]
+            except (OSError, line.Down) as e:   # a line that broke off at once is tried once more. He waits, so not after a long silence
+                if time.monotonic() - begun > 6:
+                    raise
+                self.host.log("note", text=f"agents.shaped, once more: {e!r}"[:200])
+                got = mind.ask(ramble.SHAPE + given, before=still)["final"]
+            got = ramble.settle(self.tidy(got), names)
             if got and (strange(got) or missing(got)):
                 wrong = "".join((f"\nNobody said this, so leave it out: {', '.join(strange(got)[:8])}." if strange(got) else "", f"\nHe said this, and it is missing: {'; '.join(missing(got)[:6])}." if missing(got) else ""))
                 again = self.tidy(mind.ask(f"{ramble.SHAPE}{given}\n\n=== Your message ===\n{got}\n{wrong}\nWrite the message again.", before=still)["final"])
@@ -4335,7 +4343,7 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         raw = getattr(self.host, "hummed", "") or text
         if raw != text and reflex.plain(reflex.smooth(raw)) != text:
             raw = text
-        if (d := self.drafted(600)) and time.time() - d.get("closed", time.time()) < 20 and ramble.edits(d["got"], raw):         # it is in front of him, or was a moment ago
+        if (d := self.drafted(600)) and not d.get("agreed") and time.time() - d.get("closed", time.time()) < 20 and ramble.edits(d["got"], raw):         # it is in front of him, or was a moment ago
             return dict(do="agent", act="ask", proper=True, change=raw)
         if tongue.code != "en" or not (begun := ramble.begins(raw)) or TERN.search(raw[:80]):
             return None
@@ -4546,7 +4554,10 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         place = title if re.search(rf"(?:^|\bin )(?:{CALLED[app]})$", title.lower()) else f"{title} in {APPS[app]}"     # "Codex", "the billing one in Codex"
         ordered = (d := self.draft) and d["got"] == text and d["step"].get("ramble")        # all of it is on the card. Aloud he hears how each line begins, and not his whole minute again
         if (len(rows) > 1 or ordered) and len(text) < 30_000:
-            return self.host.approve(f"Send this to {place}", many=rows, **options)
+            yes = self.host.approve(f"Send this to {place}", many=rows, **options)
+            if yes and ordered:
+                d["agreed"] = True              # it is on its way: what he says now changes nothing in it
+            return yes
         return self.host.approve(f'Send "{text}" to {place}', title, **options)
 
     def dispatched(self, conv, receipt, text, team=None):
