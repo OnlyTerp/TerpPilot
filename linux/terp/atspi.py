@@ -364,7 +364,7 @@ KIND = {43: "button", 62: "button", 129: "button", 9: "button", 88: "link", 79: 
         29: "text", 116: "text", 83: "text", 81: "text", 0: "other", 7: "checkbox", 8: "checkbox", 130: "checkbox", 44: "radio", 45: "radio", 37: "tab", 11: "popup", 51: "slider", 15: "slider", 114: "slider",
         32: "row", 90: "row", 91: "row", 56: "row", 13: "row", 26: "image", 27: "image", 42: "progress", 103: "progress", 35: "menu", 33: "menu", 57: "button", 10: "text", 47: "text", 58: "text", 122: "text", 123: "text",
         73: "para", 85: "para", 54: "para", 64: "text", 101: "para", 109: "para", 105: "para", 111: "para", 97: "para"}
-SECRET, COMBO, MENU_BAR, SCROLL_BAR, SCROLL_PANE, TABLE_CELL, WEB = 40, 11, 34, 48, 49, 56, 95
+SECRET, COMBO, MENU_BAR, SCROLL_BAR, SCROLL_PANE, TABLE_CELL, TERMINAL, PAGE, WEB = 40, 11, 34, 48, 49, 56, 60, 84, 95
 DIALOGS = frozenset((2, 16, 19, 22, 9))
 DOCS = frozenset((82, 92, 93, 94, 95, 96))
 BIG = frozenset((31, 55, 65, 66, 98))                # list, table, tree, tree table, list box: they may hold a hundred thousand things
@@ -389,11 +389,11 @@ def _checked(role: int, states: int) -> bool | None:
 
 
 class Node:
-    __slots__ = ("acc", "role", "states", "name", "about", "frame", "kids", "web", "up", "text", "chars", "attrs", "num", "label", "url", "rel", "act", "short", "place", "extra")
+    __slots__ = ("acc", "role", "states", "name", "about", "frame", "kids", "web", "up", "text", "chars", "attrs", "num", "label", "url", "rel", "act", "short", "place", "extra", "clip")
 
     def __init__(self, acc: Acc, up: "Node | None"):
         self.acc, self.up, self.role, self.states, self.name, self.about, self.frame, self.kids = acc, up, 0, 0, "", "", None, []
-        self.web, self.text, self.chars, self.attrs, self.num, self.label, self.url, self.rel, self.act, self.short, self.place, self.extra = up.web if up else False, None, 0, {}, None, "", "", (), acc, False, (0, 0), None
+        self.web, self.text, self.chars, self.attrs, self.num, self.label, self.url, self.rel, self.act, self.short, self.place, self.extra, self.clip = up.web if up else False, None, 0, {}, None, "", "", (), acc, False, (0, 0), None, None
 
     @property
     def enabled(self) -> bool:
@@ -453,6 +453,7 @@ class Look(NamedTuple):
 PRIVATE = "(private)"
 KEEP_OUT = "that is private, so I stay out of it"
 NO_SECRET = "that is a password field, and I never type in those"
+_DUE: dict[str, float] = {}         # by program: when the button that was pressed there last does what it is for
 
 
 class AtspiScreen:
@@ -474,6 +475,7 @@ class AtspiScreen:
         self.rows: list[Row] = []
         self.partial, self.dialog, self.frame, self.ms = False, None, None, 0
         self.hint = ""                  # a sentence for the user, if this program could tell more than it does
+        self.silent: Rect | None = None         # a large part of the window that takes the keyboard and tells nothing about what is in it, such as the icons in Thunar. eyes.py reads those
         self._title, self._url, self._private = "", "", False
         self._watch_only = False
         self._nodes: dict[int, Node] = {}
@@ -493,6 +495,7 @@ class AtspiScreen:
         self._info: Any = None          # what the window manager says about this window
         self._cells: dict[Acc, str] = {}        # of a spreadsheet, and their names
         self._grid: dict[tuple[Acc, int, int], Acc] = {}
+        self._clicked: tuple[tuple[int, int], float] = (-99, -99), 0.0          # the last real click, and when
         self._wants_off = False         # only scrolling wants to know what is out of sight
         self.pid, self.kit, self.gtk4, self.qt, self.gecko, self.bundle, self.app, self.is_browser = 0, "", False, False, False, "", "", False
         self._know()
@@ -554,6 +557,8 @@ class AtspiScreen:
     def _check(self) -> None:
         if self.stopped():
             raise Halt()
+        if (left := _DUE.pop(self.acc.bus, 0) - time.monotonic()) > 0:          # or "save it" would be faster than the "Replace All" before it
+            time.sleep(min(left, .3))
         self._check_private()
 
     @property
@@ -826,6 +831,10 @@ class AtspiScreen:
                         self._bar = n.acc
                         n.kids = [Node(k, n) for k in kids]
                         self._name(n.kids, end)
+                        if opened := [k for k in n.kids if self._in_bar(k) and k.states & EXPANDED]:
+                            for k, v in zip(opened, ask_all([(k.acc, ACC, "GetChildren", "") for k in opened], end - time.monotonic())):
+                                k.kids = [Node(x, k) for x in _refs(v)]
+                                nxt += k.kids
                     continue
                 if len(kids) > 3000:
                     kids, short = kids[:3000], True
@@ -842,6 +851,8 @@ class AtspiScreen:
             for n in nxt:
                 up = n.up
                 box = clip.get(id(up), top.frame if up is top else up.frame if up.web and up.role in DOCS else None)
+                if n.role == SCROLL_BAR and n.up.frame and n.up.role != SCROLL_PANE and n.up not in self._panes:       # LibreOffice has bars, and no pane
+                    self._panes.append(n.up)
                 if n.role == SCROLL_PANE and n.frame:
                     self._panes.append(n)
                     box = _cross(box, n.frame) if box else n.frame
@@ -849,7 +860,7 @@ class AtspiScreen:
                     box = _cross(box, n.frame) if box else n.frame
                 if n.role in (41, 69) or n.role == 33 and up.role != MENU_BAR:
                     box = None
-                clip[id(n)] = box
+                clip[id(n)] = n.clip = box
                 if self._sees(n, box, up):
                     level.append(n)
             for u in {id(n.up): n.up for n in nxt}.values():
@@ -877,6 +888,8 @@ class AtspiScreen:
             self._off.append((n.acc, n.frame))
         if not n.states & SHOWING:
             return False
+        if n.role == PAGE and not web:                                  # Evince counts wrong where a page is, but not whether it is in sight
+            return True
         if n.frame is None:
             return n.role not in BIG and not self.gtk4
         if box is None:
@@ -984,6 +997,8 @@ class AtspiScreen:
                     want((n.acc, TEXT, "GetText", "ii", 0, -1), put(n, "text"))         # Firefox has the words of a page nowhere else
                 if self.gecko and kind == "popup":
                     want((n.acc, ACC, "GetAttributes", ""), put(n, "attrs"))
+                if n.role == PAGE and not n.web:                        # of a PDF
+                    want((n.acc, TEXT, "GetText", "ii", 0, -1), put(n, "text"))
                 if kind in ("field", "area") or n.states & EDITABLE or n.acc in self._cells:
                     want((n.acc, TEXT, "GetText", "ii", 0, self.MOST), put(n, "text"))
                     want(_get(n.acc, TEXT, "CharacterCount"), put(n, "chars"))
@@ -1081,6 +1096,8 @@ class AtspiScreen:
                 x, y = x - wide / 2, y - max(0, high) / 2
         elif abs(wide) <= 2 * k and 0 < -high < 80 * k:                 # a title bar that the window manager draws
             y -= high
+        elif 2 * k < -wide < 40 * k and abs(wide - high) <= 2 * k:      # GTK 4 without a compositor draws a plain border around itself, and does not count it
+            x, y = x - wide / 2, y - high / 2
         self._shift, self._k = (x, y), k
 
     def _real(self, f: Rect) -> Rect:
@@ -1110,6 +1127,8 @@ class AtspiScreen:
             if len(out) >= most:
                 short = True
                 return
+            if kind == "row" and not n.web and n.frame and n.clip and not self._shown_part(n)[1]:
+                return                              # only a sliver of it is in sight, and its middle is under something else
             i = self._number(n.acc)
             if i in nodes:
                 return
@@ -1186,6 +1205,8 @@ class AtspiScreen:
                     for k in n.kids:
                         if k.states & SHOWING and flat(k.name):
                             add(k, "menu", flat(k.name))
+                            for o in k.kids:                    # it is open
+                                walk(o)
                 return
             if kind in ("field", "area"):
                 if n.states & (READ_ONLY | EDITABLE) == READ_ONLY and not n.states & FOCUSABLE or n.role == 61 and not n.states & EDITABLE and not n.states & FOCUSABLE:
@@ -1276,13 +1297,22 @@ class AtspiScreen:
             if kind == "other":
                 if self._listed(n) and not n.web:
                     return cells(n)
+                if n.role == PAGE and not n.web and not n.kids and (n.text or "").strip():
+                    for i, line in enumerate([t for t in map(flat, n.text[:self.MOST].splitlines()) if t][:300]):
+                        bit = Node(Acc(n.acc.bus, f"{n.acc.path}/line{i}"), n)          # for reading only: there is nothing in the program that stands for one line
+                        bit.role, bit.states = 29, n.states
+                        add(bit, "text", line)
+                    return
                 if name and not n.kids and not inside and n.role in (6, 18, 20, 23, 39, 67, 70):         # something of the program's own making, like the display of a calculator
                     return add(n, "text", name, "", flat(n.about))
                 for k in sorted(n.kids, key=lambda k: k.role != 38) if self.qt else n.kids:        # Qt has the tabs behind their page
                     walk(k, inside)
                 return
             if kind == "tab" and not self.is_browser or kind != "tab":
-                label = name
+                label = re.sub(r"(^|\s)_(?=\w)", r"\1", name, count=1) if self.gtk4 and kind in ("checkbox", "radio", "button") and name.count("_") == 1 else name          # the letter for the Alt key is marked like that
+                if kind == "button" and "\n" in n.name.strip():         # Qt gives the whole tip for a name: "Play", and below that what it is good for
+                    label, _, rest = n.name.strip().partition("\n")
+                    label, n.about = flat(label), n.about if flat(n.about) != name else flat(rest)
             else:
                 label = "private tab" if self.is_private and self.is_private(Look("", "", name, "", "", True, 0, 0)) else name
             inner = None
@@ -1292,11 +1322,18 @@ class AtspiScreen:
                     n.act, n.states = inner.acc, n.states | inner.states & (PRESSED | SENSITIVE | ENABLED | HAS_POPUP)            # since GTK 4.2x only the inner one says that it has a menu
             if n.states & HAS_POPUP and kind == "button":
                 openers.append(n)
-            if not label:
+            if not label and not (kind == "tab" and self.kit == "gtk" and not self.gtk4):       # below a tab of GTK 3 is its whole page
                 label = cut(", ".join(dict.fromkeys(words(n))), 300)
             tip = flat(n.about)
-            if not label or label.lower() in ("button", "image") or kind == "button" and tip and _alike(_joined(tip), _joined(label)) < .5 and re.fullmatch(r"[\w-]+", label) and _joined(label) in _joined(tip):
+            if not label or label.lower() in ("button", "image") or kind == "button" and tip and re.fullmatch(r"\w+(?:[-_]\w+)+", label) and _joined(label) in _joined(tip):       # "edit-find" is written nowhere, "Find" is
                 label = tip or label
+            if kind == "row" and self.gtk4 and n.role in (32, 90):          # there a row is often called by its tip, "Open your personal folder", or by all of its columns in one
+                said = ", ".join(dict.fromkeys(w for k in n.kids for w in words(k)))
+                if n.role == 90 and any(k.role == TABLE_CELL for k in n.kids):
+                    said = " · ".join(dict.fromkeys(t for k in n.kids if (t := ", ".join(dict.fromkeys(words(k)))) and not all(KIND.get(x.role) in ("button", "image", "other", None) for x in k.below())))
+                if said:
+                    tip = tip or (name if _joined(name) not in _joined(said) else "")
+                    label = cut(said, 300)
             if kind == "row" and label and n.role == 32 and not n.states & (SELECTABLE | FOCUSABLE) and not n.web and any(KIND.get(k.role) in ("button", "checkbox", "popup") for k in n.below()):
                 pass
             if label or kind in ("checkbox", "radio", "row"):
@@ -1306,9 +1343,13 @@ class AtspiScreen:
                     if action_tip and action_tip not in (label, hint) and not inner.states & EDITABLE and not HUSH.search(action_tip) and not MASK.fullmatch(action_tip):
                         hint = f"{hint} · {action_tip}" if hint else action_tip
                 add(n, kind, label, "", hint, chosen)
-            for k in n.kids:
+            for k in pieces(n) if self.gtk4 and kind == "row" else n.kids:
                 if k is not inner and not (kind == "tab" and k.role == 29 and flat(k.name) == name):
                     walk(k, kind != "tab" or n.web)
+
+        def pieces(n: Node) -> list[Node]:
+            """What is in a cell or a row of GTK 4, without the cells in it that only say the same once more."""
+            return [x for k in n.kids for x in (pieces(k) if k.role == TABLE_CELL else [k])]
 
         def cells(n: Node) -> None:
             """A table that only knows cells: what stands on one line is one row."""
@@ -1317,7 +1358,7 @@ class AtspiScreen:
             def done() -> None:
                 if line:
                     a = next((c for c in line if flat(c.name)), line[0])
-                    name = " · ".join(flat(c.name) or ", ".join(words(c)) for c in line if flat(c.name) or c.kids)
+                    name = " · ".join(t for c in line if (t := flat(c.name) or ", ".join(dict.fromkeys(words(c)))))
                     f = line[0].frame
                     was, a.frame = a.frame, Rect(f.x, f.y, line[-1].frame.x + line[-1].frame.w - f.x, f.h) if f and line[-1].frame else a.frame
                     if name:
@@ -1327,9 +1368,19 @@ class AtspiScreen:
                         if c.states & FOCUSED:
                             focus.append(c)
                         for k in c.kids:
-                            walk(k, True)
+                            if k.role != TABLE_CELL:                    # those are the pieces of one cell in GTK 3: a picture, a name, a gap
+                                walk(k, True)
                 line.clear()
             for k in n.kids:
+                if self.gtk4 and k.role == TABLE_CELL:                  # its grids have things side by side, each one for itself. The lines of its tables are rows of their own
+                    name = flat(k.name) or cut(", ".join(dict.fromkeys(words(k))), 300)
+                    if name:
+                        add(k, "row", name, selected=True if k.states & SELECTED else None)
+                    if k.states & FOCUSED:
+                        focus.append(k)
+                    for x in pieces(k):
+                        walk(x, True)
+                    continue
                 if k.role != TABLE_CELL:
                     done()
                     if k.role == 58:
@@ -1344,12 +1395,16 @@ class AtspiScreen:
         for o in tops:
             walk(o) if o is not top or o.role in MENUS else [walk(k) for k in o.kids]
         live = [r for r in out if r.kind != "other"]
+        self._captions(live, nodes)
         if not any(r.selected for r in live if r.kind == "tab"):        # Qt before 6 does not tell which one it is
             for r in live:
                 if r.kind == "tab":
                     r.selected = None
         self.rows, self._nodes, self.partial, self._openers = live, nodes, short, openers
         self.frame = place
+        mute = [n.frame for n in top.below() if n.role in (20, 30, 39) and n.frame and not n.kids and not flat(n.name) and n.states & FOCUSABLE] if self.kit == "gtk" and not self.gtk4 and place else []
+        large = max(mute, key=lambda f: f.w * f.h, default=None)
+        self.silent = self._real(large) if large and t.w and large.w * large.h > .15 * t.w * t.h else None
         self._focus = focus[-1].acc if focus else None
         if dialogs and not asking:
             inside = {id(x) for d in dialogs[-1:] for x in d.below()}
@@ -1359,6 +1414,32 @@ class AtspiScreen:
             self.dialog = [r.label for r in live if r.kind == "text"] if asking else None
         if len(self._ids) > 20000:          # a page that is open for days
             self._ids = {a: i for a, i in self._ids.items() if i in nodes}
+
+    def _captions(self, rows: list[Row], nodes: dict[int, Node]) -> None:
+        """Many programs never say that the words beside a box belong to it. What a person takes for its name is on the same line right before it, or, with a colon, right above it."""
+        bare = [r for r in rows if r.kind in ("field", "popup", "slider") and not r.label and not r.web and r.frame]
+        said = [r for r in rows if r.frame and not r.web and (r.kind == "text" and len(r.label) < 50 or r.kind in ("checkbox", "radio") and r.label.endswith(":"))] if bare else []
+        k = self._k
+        taken: set[int] = set()
+        for b in bare:
+            f = b.frame
+            line = [r for r in rows if r is not b and r.frame and min(f.y + f.h, r.frame.y + r.frame.h) - max(f.y, r.frame.y) > .5 * min(f.h, r.frame.h) and r.frame.x + r.frame.w <= f.x + 6 * k]
+            before = max(line, key=lambda r: r.frame.x + r.frame.w, default=None)
+            name = before if before in said and f.x - before.frame.x - before.frame.w < 60 * k else None
+            if name is None and not line:
+                name = next((r for r in said if r.kind == "text" and r.label.endswith(":") and 0 <= f.y - r.frame.y - r.frame.h < 14 * k and abs(r.frame.x - f.x) < 16 * k), None)
+            if name is None or name.id in taken:
+                continue
+            b.label = name.label
+            taken.add(name.id)
+            if self.gtk4 and b.kind == "field" and HUSH.search(b.label):
+                b.secret, b.value = True, ""
+
+    @staticmethod
+    def _shown_part(n: Node) -> tuple[Rect, bool]:
+        """The part of it that is inside of its list, and whether that is enough of it to see and to press."""
+        part = _cross(n.frame, n.clip) if n.clip else n.frame
+        return part or n.frame, bool(part) and part.h >= .4 * n.frame.h
 
     @staticmethod
     def _bare(n: Node) -> bool:
@@ -1424,7 +1505,7 @@ class AtspiScreen:
             return Row(self._number(f), "field", "password", secret=True)
         st = _states(st)
         kind = KIND.get(_or(role, 0), "other")
-        kind = "area" if st & EDITABLE and (st & MULTI_LINE or kind not in ("field",)) else "other" if kind == "para" else kind
+        kind = "area" if st & EDITABLE and (st & MULTI_LINE or kind not in ("field",)) else "other" if kind == "para" else "row" if role in BIG else kind          # a list as a whole, with none of its lines
         if self.gtk4 and kind == "field" and self._masks(ask_all([(f, TEXT, "GetStringAtOffset", "iu", at, 0) for at in (0, 1)], .5)):
             return Row(self._number(f), "field", "password", secret=True)
         value = _or(self._all(f), "")[:self.MOST] if kind in ("field", "area") else ""
@@ -1646,12 +1727,13 @@ class AtspiScreen:
         if before:
             before()
         self._acting([(up, SEL, "SelectChild", "i", i)], .8)
-        end = time.monotonic() + .4
-        while time.monotonic() < end:
-            if self._state(n) & (SELECTED | CHECKED):
-                return True
-            time.sleep(.015)
-        return False
+        if not self._soon(lambda: self._state(n) & (SELECTED | CHECKED), .4):
+            return False
+        k = ask_all([_get(up, SEL, "NSelectedChildren")], .4)[0]
+        if isinstance(k, int) and k > 1:            # a list of files keeps what was chosen before. A click would not, and "delete it" means this one alone
+            self._acting([(up, SEL, "ClearSelection", ""), (up, SEL, "SelectChild", "i", i)], .8)
+            return self._soon(lambda: self._state(n) & (SELECTED | CHECKED) and ask_all([_get(up, SEL, "NSelectedChildren")], .4)[0] == 1, .4)
+        return True
 
     def _mark_row(self, n: Node) -> bool:
         """Chooses the line of a table that this cell stands in, and only that."""
@@ -1730,11 +1812,18 @@ class AtspiScreen:
         if n.role == 37 or n.role in (32, 56, 91, 90) and not n.web:
             if st & SELECTED and n.role == 37:
                 return
+            if self.gtk4 and n.role != 37 and self.hands and row.frame and self.frame:
+                # GTK 4 can mark a line from outside, but not put the cursor on it, so F2 or Delete would still go to another one.
+                try:
+                    return self._click(row, n)
+                except Trouble:
+                    pass
+            was = self._place_shown(n)
             if not (n.role == 37 and self._acts(n.acc)[:1] == ["press"]) and self._select(n.acc):
-                return
+                return self._follow(row, n, was)
             if n.role in (32, 56, 91, 90):
                 if n.role == TABLE_CELL and self._mark_row(n):
-                    return
+                    return self._follow(row, n, was)
                 if self.qt and self._toggle(n):
                     return
                 can = self._acts(n.acc)
@@ -1754,6 +1843,8 @@ class AtspiScreen:
         if got is None:                                                 # it is still busy with the press, for instance with a dialog
             return
         if got:
+            if self.gtk4 and n.role in (43, 62):                        # it shows the button pressed for a quarter of a second, and only then does it
+                _DUE[self.acc.bus] = time.monotonic() + .28
             return
         if n.states & SELECTABLE and self._select(n.acc, before=before):
             return
@@ -1771,11 +1862,58 @@ class AtspiScreen:
                 return self.hands.key("space" if row.kind in ("checkbox", "radio", "button") else "enter")
         raise Trouble(f"{quote(row.name)} could not be pressed. It offers no way to do it from outside" + ("" if self.hands else ", and there is no mouse I can use here"))
 
-    def _click(self, row: Row, n: Node) -> None:
+    def _place_shown(self, n: Node) -> tuple | None:
+        """What a press on a line of a side bar changes: the title, and what there is to press and to fill in. None if this is no side bar, but a list in which a line is only chosen."""
+        table = next((u for u in n.above() if u.role in BIG), None)
+        plain = self.kit == "gtk" and not n.web and table is not None and (n.role == 32 or n.role == TABLE_CELL and not self.gtk4 and not any(k.role in (57, 58, 43) for k in table.kids))        # with heads over its columns it is a table
+        return self._shown_now() if plain else None
+
+    def _shown_now(self) -> tuple:
+        with self._lock:
+            return self._title, [(r.kind, r.label) for r in self.rows if r.kind != "text"]
+
+    def _went(self, was: tuple, wait: float, row: Row | None = None) -> bool:
+        """Does the window show another place by now, or is it gone, or something else in front of it? `row`: a list may change by itself. As long as this line is in it, and the title is the same, it is the same place."""
+        def look() -> bool:
+            try:
+                self.read()
+            except Trouble:
+                return True
+            return (self._shown_now() != was if row is None else self._title != was[0] or row.id not in self._nodes) or not self._ahead()
+        return self._soon(look, wait)
+
+    def _follow(self, row: Row, n: Node, was: tuple | None) -> None:
+        """A line of a list is marked. The cursor has to go there as well, or Enter and Delete go to what had it before. And a side bar of GTK marks the line that it is told to, but only a click on it leads there."""
+        if self.kit == "gtk" and n.role != 37:
+            ask_all([(n.acc, COMP, "GrabFocus", "")], .4)
+        if was is None or not self.hands or not row.frame or not self.frame or self._went(was, .2):
+            return
+        try:
+            self._click(row, n)
+        except Trouble:                                                 # it is marked, and that is all that can be done from here
+            pass
+
+    def open_row(self, row: Row) -> None:
+        """Opens a line of a list, as a double click does. Where one press leads there already, nothing more is done."""
+        n = self._node(row)
+        with self._lock:
+            was = self._shown_now()
+        self.press(row)
+        if self._went(was, .25, row):
+            return
+        self._check()
+        if not ("activate" in self._acts(n.acc) and self._do(n.acc, ("activate",)) is not False):
+            self._click(row, n, "double")
+        self._went(was, 1.0, row)
+
+    def _click(self, row: Row, n: Node, how: str = "") -> None:
         """Only for a control that offers no other way: a real click in its middle."""
         hands = self._front()
         self._check()
         f = row.frame
+        if n.clip and n.frame and not n.web and (part := self._shown_part(n)[0]).h < n.frame.h:         # half of it lies under the edge of its list
+            k = f.h / n.frame.h
+            f = Rect(f.x, f.y + round((part.y - n.frame.y) * k), f.w, max(1, round(part.h * k)))
         x, y = f.middle
         if self.gtk4:               # margins count twice there, so things are a little further up and left than it says
             x, y = max(f.x + 2, x - round(6 * self._k)), y - min(round(6 * self._k), f.h // 4)
@@ -1786,7 +1924,11 @@ class AtspiScreen:
                 raise Trouble(f"something else lies over {quote(row.name)}")
         if row.kind == "checkbox":
             self._check_box(row, n)
-        hands.click(x, y)
+        at, when = self._clicked
+        if abs(at[0] - x) < 6 and abs(at[1] - y) < 6 and (left := .6 - (time.monotonic() - when)) > 0:          # two clicks in a row on one file open it
+            time.sleep(left)
+        hands.click(x, y, how) if how else hands.click(x, y)
+        self._clicked = (x, y), time.monotonic()
 
     @staticmethod
     def _pad(n: Node) -> tuple[int, int]:
@@ -1918,6 +2060,8 @@ class AtspiScreen:
                     return
             got = ask_all([(n.acc, EDIT, "SetTextContents", "s", text)], 1.5)[0]
             if got is True and shows(.6 if n.web else .4):
+                if not n.web and row.kind == "field" and re.search(r"\b(?:page|zoom)\b", _joined(row.label or row.hint)) and re.fullmatch(r"\d{1,5}(?:[.,]\d+)?\s*%?", value):
+                    self._do(n.acc, ("activate",))          # a number of a page or a zoom only counts once it is entered, as in a spin box
                 return
             if self._text(n) != was and written():
                 return
@@ -2054,6 +2198,9 @@ class AtspiScreen:
         was = flat(self._chosen(n))
         offers = list(n.extra or [])
         opened = False
+        box = next((k for k in n.below() if k.role in (61, 79) and k.states & EDITABLE), None)
+        if box and value and not any(_joined(o[0]) == want for o in offers):        # it takes other words as well, as many a search box with its old searches does
+            return self._fill(row, box, value)
         if self.gtk4 and self._state(n.acc) & EXPANDED:                 # it may be sliding shut from the last time
             self._soon(lambda: not self._state(n.acc) & EXPANDED, .5)
         if not offers and not self._state(n.acc) & EXPANDED:            # it has to be opened to say what it offers
@@ -2156,6 +2303,13 @@ class AtspiScreen:
             raise Trouble(f"{quote(row.name)} went to {quote(now)} instead of {quote(hit[0])}")
         raise Trouble(f"{quote(row.name)} did not change to {quote(value)}" + ("" if self.hands else ". This app wants real keys for that, and there are none I can use here"))
 
+    def _fill(self, row: Row, box: Node, value: str) -> None:
+        """Writes into the text box of a popup that has one."""
+        text = insertion_text(value, single=True)
+        ask_all([(box.acc, EDIT, "SetTextContents", "s", text)], 1.0)
+        if not self._soon(lambda: flat(_or(self._all(box.acc), "")) == flat(text), .5):
+            raise Trouble(f"{quote(row.name)} does not show the text that was written")
+
     def _chosen(self, n: Node) -> str:
         """What a popup is set to at this moment, or "" if that is not sure."""
         if self.gecko and n.web:
@@ -2227,14 +2381,14 @@ class AtspiScreen:
 
     # ---- keys ----
 
-    def _typed(self, text: str, lines: bool = True) -> None:
+    def _typed(self, text: str, lines: bool = True, runs: bool = False) -> None:
         """Types it with real keys. A new line is one, never "send", and a tab is a space: as a key it goes to the next control, and a space behind it presses that."""
         parts = insertion_text(text, single=False, keys=True).split("\n")
         for i, line in enumerate(parts):
             if i:
                 if self.stopped():
                     raise Halt()
-                self.hands.key(("enter" if "office" in self.bundle else "shift+enter") if lines else "space")
+                self.hands.key(("enter" if runs or "office" in self.bundle else "shift+enter") if lines else "space")
             for at in range(0, len(line), 80):
                 if self.stopped():
                     raise Halt()
@@ -2250,8 +2404,11 @@ class AtspiScreen:
         if self.hands:
             self._front()
             f = self._never_secret(activation=True, target=target)
-            single = bool(f) and ("\n" in text or "\r" in text) and not self._state(f) & MULTI_LINE
-            return self._typed(insertion_text(text, single=single, typing=True))
+            broken = bool(f) and ("\n" in text or "\r" in text)
+            from .gate import is_shell
+            runs = broken and self._role(f) == TERMINAL and is_shell(self, self.focused())          # a terminal does not say that it has several lines. There a new line is the enter key, and the gate has asked about that
+            single = broken and not runs and not self._state(f) & MULTI_LINE
+            return self._typed(insertion_text(text, single=single, typing=True), runs=runs)
         f = self._never_secret(target=target)
         if not f:
             raise Trouble("the cursor is in no text box")
@@ -2441,6 +2598,12 @@ class AtspiScreen:
         self.read()
         n = self._nodes.get(row.id) if row else None
         in_page = self._page and (n is None or n.web)
+        if far and self._cells and self.hands and (n is None or n.acc in self._cells):          # the bar of a sheet has no end: it grows with every step down
+            before = self._shown_now()
+            self._front().key("ctrl+home" if up else "ctrl+end")
+            if self._went(before, .8):
+                return
+            raise Trouble("nothing moved, so this may be the " + ("top" if up else "end") + " already")
         if in_page:
             for i in range(12 if far else 1):
                 before = self._marks()
@@ -2482,7 +2645,7 @@ class AtspiScreen:
             for u in n.above():
                 if any(k.role == SCROLL_BAR for k in u.kids) or u.role == SCROLL_PANE:
                     return u
-        return max((p for p in self._panes if p.frame), key=lambda p: p.frame.w * p.frame.h, default=None)
+        return max((p for p in self._panes if p.frame and not any(k.role == MENU_BAR for k in p.below())), key=lambda p: p.frame.w * p.frame.h, default=None)
 
     def _wide(self, n: Node | None) -> list[Node]:
         """Qt has no part that is called a scrolling one: there it is the list or the long text itself. The one that is meant, or the largest first."""
@@ -2525,6 +2688,13 @@ class AtspiScreen:
                     raise Trouble("nothing moved, so this may be the " + ("top" if up else "end") + " already")
                 ask_all([(bar, PROPS, "Set", "ssv", VAL, "CurrentValue", dbus.Double(aim, variant_level=1))], .8)
                 if self._soon(lambda: isinstance(v := ask_all([_get(bar, VAL, "CurrentValue")], .4)[0], (int, float)) and abs(v - now) > 1e-6, .4):
+                    for _ in range(8 if far and not up else 0):         # what comes into sight can make the list longer
+                        time.sleep(.05)
+                        more = ask_all([_get(bar, VAL, "MaximumValue")], .4)[0]
+                        if not isinstance(more, (int, float)) or more <= hi + 1e-6:
+                            break
+                        hi = more
+                        ask_all([(bar, PROPS, "Set", "ssv", VAL, "CurrentValue", dbus.Double(hi, variant_level=1))], .8)
                     return True
         return False
 
@@ -2585,7 +2755,7 @@ class AtspiScreen:
             end = time.monotonic() + wait
             out: list[tuple[list[str], str, Acc, int, tuple]] = []
             level = [((i,), [], a) for i, a in enumerate(_refs(ask_all([(bar, ACC, "GetChildren", "")], .5)[0]))]
-            for depth in range(6):
+            for depth in range(40 if self.gtk4 else 6):                 # GTK 4 has a dozen boxes between a menu and its commands
                 if not level or time.monotonic() > end:
                     break
                 got = ask_all([q for _, _, a in level for q in ((a, ACC, "GetRole", ""), _get(a, ACC, "Name"), (a, ACC, "GetState", ""), (a, ACC, "GetChildren", ""), (a, ACC, "GetRole", "") if self.gecko else (a, ACT, "GetKeyBinding", "i", 0))], end - time.monotonic())
@@ -2595,11 +2765,11 @@ class AtspiScreen:
                     name, kids = flat(_or(name, "")), _refs(kids)
                     if not name and self.gtk4 and role in MENUS:
                         name = self._labelled(a)
-                    if role == 50 or role == 59:
+                    if role == 50 or role == 59 or self.gtk4 and role in (29, 26, 27):
                         continue
-                    if role in (41, 33) and not name:                   # the box that holds the commands
+                    if role in (41, 33) and not name or self.gtk4 and role not in MENUS:        # the box that holds the commands
                         nxt += [((*at, j), path, k) for j, k in enumerate(kids[:80])]
-                    elif name and kids:
+                    elif name and kids and not (self.gtk4 and path and not _states(st) & HAS_POPUP):
                         nxt += [((*at, j), path + [name], k) for j, k in enumerate(kids[:80])]
                     elif name and path:
                         out.append((path + [name], _keys("" if self.gecko else _or(key, "")), a, _states(st), at))
@@ -2658,13 +2828,20 @@ class AtspiScreen:
                 if "paste" in _joined(path[-1]):
                     self._never_secret()
                 if not self._state(a) & (SENSITIVE | ENABLED):
+                    if self._fills_late:                                # LibreOffice only looks what is possible right now when the menu opens
+                        try:
+                            if self._lazy_menu(hit[0]):
+                                self._menus = None
+                                return
+                        except Trouble:
+                            pass
                     raise Trouble(f"the menu command {quote(path[-1])} is greyed out right now")
                 got = self._do(a)
                 self._menus = None                                      # "Show Sidebar" may be "Hide Sidebar" now
                 if got is False:
                     raise Trouble(f"the menu command {quote(path[-1])} could not be chosen")
                 return
-        if self.kit in ("gecko", "chromium") and self._lazy_menu(path):
+        if (self.kit in ("gecko", "chromium") or self._fills_late and self._bar and len(path) > 1) and self._lazy_menu(path):
             return
         if not self._openers and not self.rows:
             self.read()
@@ -2672,8 +2849,13 @@ class AtspiScreen:
             return
         raise Trouble(f"there is no menu command {quote(path[-1])} there")
 
+    @property
+    def _fills_late(self) -> bool:
+        """GTK 3 lets an app fill a menu, or say what is greyed out in it, at the moment it opens."""
+        return self.kit == "gtk" and not self.gtk4 and self.hands is not None          # without keys an opened menu would stay open
+
     def _lazy_menu(self, path: list[str]) -> bool:
-        """Firefox and Thunderbird have a menu bar also when it is hidden, but they only fill a menu when it opens. Electron opens each one in a window of its own."""
+        """Firefox, Thunderbird and Thunar only fill a menu when it opens, the first two also have a menu bar when it is hidden. Electron opens each menu in a window of its own."""
         level, bar = [self.acc], None
         for _ in range(8):
             got = ask_all([q for a in level for q in ((a, ACC, "GetRole", ""), (a, ACC, "GetChildren", ""))], .6)
@@ -2731,7 +2913,17 @@ class AtspiScreen:
     def _open_menu(self, b: Node) -> bool:
         if self._state(b.acc) & EXPANDED or self._state(b.act) & (PRESSED | CHECKED):
             return True
-        return self._do(b.act) is not False
+        if self._do(b.act) is not False:
+            return True
+        r = next((r for r in self.rows if r.id == self._ids.get(b.acc)), None)          # one in the menu bar of GTK 4 only opens for the mouse
+        if not (self._in_bar(b) and self.hands and r and r.frame and self.frame):
+            return False
+        self._click(r, b)
+        return self._soon(lambda: self._state(b.acc) & EXPANDED, .8)
+
+    def _in_bar(self, n: Node) -> bool:
+        """A menu in the menu bar of GTK 4. What is in it is only there while it is open."""
+        return self.gtk4 and bool(n.up) and n.up.role == MENU_BAR and bool(n.states & HAS_POPUP)
 
     def _opened(self, old: set[Acc] = frozenset()) -> list[tuple[str, Acc, int, str, bool]]:
         """The commands of the menus that are open now: name, whom, states, shortcut, does it lead further."""
@@ -2773,7 +2965,7 @@ class AtspiScreen:
     def _through_button(self, path: list[str]) -> bool:
         """A menu behind a button, as GNOME's programs have them: opened, walked through, and closed again if the command is not there."""
         want = [_joined(p) for p in path]
-        openers = [b for b in self._openers if KIND.get(b.role) == "button"]
+        openers = [b for b in self._openers if KIND.get(b.role) == "button"] + ([n for n in self._nodes.values() if self._in_bar(n) and _joined(n.name) == want[0]] if len(path) > 1 else [])
         named = [b for b in openers if want[0] and want[0] in (_joined(b.name), _joined(b.about))]
         rest = path[1:] if named and len(path) > 1 else path
         for b in named or [b for b in openers if re.search(r"menu|more|option|main|men[uü]", f"{b.name} {b.about}", re.I)] or openers[:1]:
