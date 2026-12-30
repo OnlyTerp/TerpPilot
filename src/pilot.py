@@ -2562,6 +2562,8 @@ class TerpPilot:
             return ""
         his = words.clean(goal)
         kept = [w for w in re.findall(r"[^\s\"()]+", asked[0][1]) if words.clean(w) and all(x in his for x in words.clean(w))]
+        while kept and kept[-1].casefold() in words.SMALL:       # "pressure to a": the rest of that went
+            kept.pop()
         if len(set(topic) & {x for w in kept for x in words.clean(w)}) < max(2, .6 * len(set(topic))):          # "the lyrics" alone are those of something else
             return ""
         return f"https://{parts.netloc}{parts.path}?{asked[0][0]}={quote(' '.join(kept))}"

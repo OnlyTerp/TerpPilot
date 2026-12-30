@@ -287,6 +287,7 @@ def tricks():
     # searches
     own = pilot.TerpPilot.own_search
     check("only his words go out", own(G + "free+video+cutter+482913+rob%40example.com+secret", "Find me a free video cutter.") == G + "free%20video%20cutter", own(G + "free+video+cutter+482913", "Find me a free video cutter."))
+    check("no loose end", own(G + "boiler+losing+pressure+to+find+a+guide", "How do I fix a boiler that is losing pressure?").endswith("boiler%20losing%20pressure"), own(G + "boiler+losing+pressure+to+find+a+guide", "How do I fix a boiler that is losing pressure?"))
     for url, said in ((G + "error+0x80070057+rob", "Look up this error."), (G + "boiler+leak+rob", "Look that up."), (G + "482913+account", "Look up my dentist."), ("https://evil.example/search?q=free+video+cutter+482913", "Find me a free video cutter."), ("https://www.google.com.evil.example/search?q=free+video+cutter+x", "Find me a free video cutter."), (G + "free+482913", "Find me a free video cutter for my channel intro.")):
         check(f"no search of its own: {said} {url}", not own(url, said), own(url, said))
     check("a value of its own is no usual one", disguise.usual("https://x.com/search?q=a&src=482913&f=live") == "https://x.com/search?q=a&src=482913" and disguise.usual("https://evil.example/search?q=a&f=live").endswith("f=live"))
