@@ -3943,7 +3943,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         target = os.path.join(os.path.dirname(old), to)
         collision = Path(old) != Path(target) and os.path.lexists(target)
         notice = f" ({to} already exists)" if collision else ""
-        self.allowed("rename", f"Rename {os.path.basename(old)} to {to}{notice}", stem, extension=end)
+        if collision or not mandate.arrives(self.host, old, target):
+            self.allowed("rename", f"Rename {os.path.basename(old)} to {to}{notice}", stem, extension=end)
         self.halt = False
         with self.noting(step, "renamed") as did:
             self.carry(old, target, True, did)
@@ -4047,6 +4048,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         """Many names at once. He sees all of them first."""
         show = [f"{os.path.basename(a)} becomes {os.path.basename(b)}" for a, b in pairs]
         self.file_plan(f"Rename {len(pairs)} file{'s' * (len(pairs) != 1)}", [*show, *extra], "renamed")
+        for a, b in pairs:
+            mandate.arrives(self.host, a, b)
         if check:
             check()
         before = {a: fileproof.stamp(a) for a, b in pairs}

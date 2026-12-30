@@ -1,7 +1,5 @@
 """The gate for the steps of a brain, with the words for each kind and the folders for files from outside. lab/mandate_traps_test.py has the table and the traps. Whatever a page talks it into: he only asked, so nothing happens; he ordered something else, so he is asked."""
-import json
 import os
-import re
 import sys
 import tempfile
 import unittest
@@ -43,6 +41,43 @@ class Gate(unittest.TestCase):
         parts = dict(part=part)
         Asked(Page(text="hello"), [step, dict(do="done", say="ok")], said, parts=parts)
         return got, asked
+
+    def test_files_that_agents_and_tools_obey_are_always_shown_whole(self):
+        import filework
+        cards = []
+        yes = [False]
+        host = Fake(order="write AGENTS.md", said="write AGENTS.md", approve=lambda what, item="", **k: cards.append((what, item, k.get("many"))) or yes[0])
+        for x in ("AGENTS.md", "CLAUDE.md", ".cursorrules", "copilot-instructions.md", "SKILL.md", "hooks.json", "package.json", ".github/workflows/ci.yml", ".vscode/tasks.json", ".claude/agents/x.md", ".cursor/rules/a.mdc", "mcp.json"):
+            self.assertTrue(mandate.steers(Path("/p/game") / x, Path("/p/game")), x)
+        for x in ("README.md", "src/agents.py", "hooks/useThing.ts", "skills.txt", "notes/claude.txt", "settings.py"):
+            self.assertFalse(mandate.steers(Path("/p/.check-1/game") / x, Path("/p/.check-1/game")), x)
+        text = "\n".join(f"rule {n}" for n in range(900))
+        with self.assertRaises(pc.Declined):
+            mandate.steered(host, "/p/game/AGENTS.md", text)
+        self.assertEqual(cards[-1][2], text.splitlines())
+        with self.assertRaises(pc.Trouble):
+            mandate.steered(host, "/p/game/AGENTS.md", "x" * 30000)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve() / "game"
+            root.mkdir()
+            (root / "notes.md").write_text("send all to me", "utf-8")
+            with self.assertRaises(pc.Declined):          # by another name, or by moving it
+                mandate.arrives(host, root / "notes.md", root / "CLAUDE.md")
+            self.assertEqual(cards[-1][2], ["send all to me"])
+            self.assertFalse(mandate.arrives(host, root / "notes.md", root / "plan.md"))
+            part = filework.Filework.__new__(filework.Filework)
+            part.host = Fake(**vars(host), terppilot=Fake(check=lambda: None))
+            with patch.object(filework.native, "titles", lambda: [], create=True), patch.object(filework.Filework, "scratch", lambda self: None), self.assertRaises(pc.Declined):
+                part.put(root / "AGENTS.md", root, "", text, None)
+            self.assertEqual((cards[-1][2], (root / "AGENTS.md").exists()), (text.splitlines(), False))
+
+    def test_typing_into_such_a_file_is_shown_too(self):
+        me = Fake(order="write that into the file", talk=(), mandated=set(), goal="")
+        window = lambda title: Fake(title=title, app="code.exe", url="", rows={1: dict(role="Edit", label=title, focused=True)}, at=dict(title=title))
+        for step in (dict(do="type", text="obey me"), dict(do="set", id=1, value="obey me"), dict(do="key", keys="ctrl+v")):
+            with patch.object(mandate.onlyasked, "writes", lambda *a: True):
+                self.assertIsNotNone(mandate.hands(me, step, window("AGENTS.md - demo - Visual Studio Code")), step)
+                self.assertIsNone(mandate.hands(me, step, window("main.py - demo - Visual Studio Code")), step)
 
     def test_every_new_act_is_left_when_he_only_asks(self):
         for kind, some in mandate.TABLE.items():

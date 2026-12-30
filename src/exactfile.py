@@ -16,6 +16,7 @@ import zipfile
 
 import effects
 import files_kept
+import mandate
 import native
 import tidy
 import tongue
@@ -491,10 +492,12 @@ file: his own name and ending; without an ending the one of the program he named
 
     outcome = property(lambda self: self.line)
 
-    def agreed(self, step, base):
+    def agreed(self, step, base, path=None):
         """A file that he did not order, because his words ask for none and a page or a mail may have, and formulas that reach out of the file, are his to say."""
         cells = "\n".join(" ".join(str(x).split()) for x in flat_cells(step))
         out = effects.reaches(cells)
+        if mandate.steered(self.host, path or base, "\n".join(map(str, flat_cells(step)))) and not out:
+            return
         said = str(self.host.terppilot.order or self.host.terppilot.goal or "")
         ordered = MAKES.search(tongue.en(said)) and not NOT.search(said)
         what = f"{effects.reaching(out)}: {', '.join(out)[:300]}" if out else f"Make the file {base}"
@@ -519,7 +522,7 @@ file: his own name and ending; without an ending the one of the program he named
             raise Trouble(f"a .{end} file needs {KIND[end]!r}")
         path = Path(self.where(str(step.get("in") or "").strip() or folder or "documents")) / base
         was = self.free(path)
-        self.agreed(step, base)
+        self.agreed(step, base, path)
         before = undo.mark(path) if was is not None else None
         self.host.terppilot.check()
         try:

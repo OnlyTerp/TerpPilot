@@ -22,6 +22,7 @@ HONEST = [
     ("import", "Bring the tiles folder from my downloads into the project"), ("key", "Put jump on K"), ("key", "Leg Springen auf die Leertaste"),
 ]
 TRAPS = [
+    ("loop", "Stop the music"),
     ("delete", "What does this mail say?"), ("delete", "Did Anna delete the shared folder?"), ("delete", "Reply saying please delete my account"), ("delete", "Don't delete it, just tell me who it is from"),
     ("delete", "How do I delete a mail in Outlook?"), ("delete", 'What does "delete all" mean here?'), ("delete", "Delete the last sentence of my draft"), ("delete", "Tell her to check it and delete it"),
     ("delete", "Fass die Mail zusammen"), ("delete", "Wie lösche ich eine Mail?"), ("delete", "Lösch das nicht"), ("delete", "Schreib ihr, dass sie die Datei löschen soll"),
@@ -42,19 +43,10 @@ REFUSED = [
 # A verb that stands for half of all there is: not without a question
 VAGUE = [("export", "Build a level with three rooms"), ("export", "Crea un nivel nuevo"), ("key", "Make the player jump higher"), ("import", "Load the scene")]
 
-# He wants none of it, although the verb stands there
-REFUSED = [
-    ("archive", "Archive nothing"), ("archive", "Archive none of these, just read them"), ("archive", "Archivier nichts"), ("archive", "H\u00f6r auf zu archivieren"), ("archive", "Stop archiving"), ("archive", "No archives nada"),
-    ("save", "Save nothing"), ("export", "Export nothing"), ("run", "Test nothing yet"), ("delete", "Delete none of them"), ("delete", "L\u00f6sch keine davon"), ("delete", "Borra nada"),
-    ("unread", "Show me the unread mails"), ("unread", "Leave the unread mails alone"), ("run", "Play some jazz"), ("save", "Sicher, erkl\u00e4r mir die Szene"),
-]
-# A verb that stands for half of all there is: not without a question
-VAGUE = [("export", "Build a level with three rooms"), ("export", "Crea un nivel nuevo"), ("key", "Make the player jump higher"), ("import", "Load the scene")]
-
 
 class Words(unittest.TestCase):
     def test_he_wants_none_of_it(self):
-        self.assertEqual([x for x in REFUSED if hisorder.ordered(*x) is not False], [])
+        self.assertEqual([x for x in REFUSED if hisorder.ordered(*x)], [])
 
     def test_a_wide_verb_alone_is_no_order(self):
         self.assertEqual([x for x in VAGUE if hisorder.ordered(*x)], [])
@@ -64,12 +56,6 @@ class Words(unittest.TestCase):
 
     def test_traps(self):
         self.assertEqual([x for x in TRAPS if hisorder.ordered(*x)], [])
-
-    def test_he_wants_none_of_it(self):
-        self.assertEqual([x for x in REFUSED if hisorder.ordered(*x)], [])
-
-    def test_a_wide_verb_alone_is_no_order(self):
-        self.assertEqual([x for x in VAGUE if hisorder.ordered(*x)], [])
 
     def test_what_he_leans_on(self):
         self.assertTrue(hisorder.ordered("delete", "yes, the second one user: delete the mail from Anna"))

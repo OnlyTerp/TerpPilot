@@ -60,8 +60,8 @@ CAN = {
     "pick": {OWN: "file folder", "edit": "save download", "*": "attach"},
     "media": {LOOK: "info", "view": "stop", "undo": "undo", "*": "edit"},
     "chore": {"edit": "small smaller pdf png jpg jpeg", OWN: "paperwork set assets", "*": "set"},
-    "sys": {LOOK: "find read clipboard pc filenames explorer settings", "view": "snap arrange side desktop layout top space", "edit": "copy paste shot screenshot", "undo": "undo put_back",
-            "tidy": "tidy", "record": "record", "power": "power", "close": "force_close kill", "*": "set"},
+    "sys": {LOOK: "find read clipboard pc filenames explorer settings", "view": "snap arrange side desktop layout top space", "edit": "copy paste shot screenshot", "undo": "undo put_back", OWN: "mic microphone", "record": "record",
+            "tidy": "tidy", "power": "power", "close": "force_close kill", "*": "set"},
     "check": {"*": LOOK}, "page": {"*": LOOK}, "papers": {"*": LOOK}, "formcheck": {"*": LOOK}, "count": {"*": LOOK}, "quiz": {"*": LOOK},
     # ---- people
     "mail": {LOOK: "find receipt read waiting silent _", "draft": "reply write forward redo copy", OWN: "send unsubscribe delete files attach invite", "archive": "archive move", "unread": "unread", "*": "send"},
@@ -137,6 +137,11 @@ def can(step, part=None):
         return "edit" if {k for k in step if not k.startswith("_")} - onlyasked.LOOKS else LOOK
     if do == "sys" and act == "file":
         return HOW.get(str(step.get("how") or "open").casefold(), LOOK)
+    if do == "sys" and act in ("power", "record", "mic", "microphone"):
+        to = str(step.get("to") or "").casefold()
+        if act == "record":
+            return OWN if to in ("", "start") else act          # to stop one nobody asks
+        return LOOK if not to and act != "power" else OWN if act != "power" or to not in ("lock", "cancel") else act
     if do == "mail" and act in ("reply", "write", "forward", "redo") and step.get("send"):
         return OWN
     if do == "habit" and step.get("cancel"):
@@ -174,7 +179,7 @@ VERBS = dict(
     set=r"(?:turn|switch|set|put|make|change|adjust|dim|brighten|raise|lower|mute|unmute|enable|disable|increase|decrease|crank|bump|toggle|use|unhide|hide)\w*|volume|loud\w*|quiet\w*|sound|bright\w*|dark\w*|theme|light mode|night light|speakers?|headphones|headset|microphone|\bmic\b|resolution|hz|"
         r"scal\w*|bigger|smaller|larger|contrast|wi-?fi|bluetooth|do not disturb|focus|notifications?|settings?|update|cursor|magnif\w*|louder|quieter|empty|recycle|fix\w*|repair\w*|too \w+|can'?t (?:hear|see)|private|"
         r"(?:mach|stell|schalt|dreh|setz|\u00e4nder)\w*|lauter|leiser|heller|dunkler|stumm|ton|lautst\u00e4rke|helligkeit|kopfh\u00f6rer|mikro\w*|zu (?:laut|leise|hell|dunkel)|(?:pon|sube|baja|apaga|enciende|cambia|activa|desactiva|silencia)\w*|volumen|brillo|oscuro|sonido|auriculares|m\u00e1s (?:alto|bajo|fuerte)|"
-        r"(?:mets|monte|baisse|\u00e9teins|allume|change|active|d\u00e9sactive|coupe|r\u00e8gle)\w*|son|luminosit\u00e9|sombre|plus (?:fort|bas)|(?:metti|alza|abbassa|spegni|accendi|cambia|attiva|disattiva|imposta)\w*|luminosit\u00e0|scuro|pi\u00f9 (?:alto|basso|forte)|"
+        r"(?:mets|monte|baisse|\u00e9teins|allume|change|active|d\u00e9sactive|coupe|r\u00e8gle)\w*|son|luminosit\u00e9|sombre|plus-\w+|(?:metti|alza|abbassa|spegni|accendi|cambia|attiva|disattiva|imposta)\w*|luminosit\u00e0|scuro|pi\u00f9 (?:alto|basso|forte)|"
         r"(?:coloca|p\u00f5e|aumenta|aumente|diminu|abaixa|desliga|liga|muda|ativa|desativa)\w*|som|brilho|escuro|mais (?:alto|baixo)",
     power=r"lock\w*|sleep|shut ?down|shut (?:it|the \w+|this|my \w+) down|power off|turn (?:it |the (?:pc|computer|screen|monitor) |my \w+ )?off|restart\w*|reboot\w*|hibernat\w*|log (?:me )?(?:off|out)|screen off|sperr\w*|fahr\w* .*(?:runter|herunter)|herunterfahr\w*|neu ?start\w*|ruhezustand|schlaf\w*|"
           r"bloque\w*|apag\w*|reinici\w*|suspend\w*|verrouill\w*|\u00e9tein\w*|red\u00e9marr\w*|veille|blocc\w*|spegn\w*|riavvi\w*|sospend\w*|deslig\w*|bloquei\w*",
@@ -227,6 +232,7 @@ def orders(said):
     """(the kinds of things that these words order, whether one of them is an order for something wider, whether they order anything at all).
     One sentence of his after the other, and each of them in its parts. What stands behind "write" or "say", in quotes or behind a no orders nothing."""
     text = " ".join(hisorder.QUOTED.sub(f" {MARK} ", said.casefold().replace("\u2019", "'").replace("\u00bf", " ").replace("\u00a1", " ").replace("il y a", "ilya")).split())
+    text = LOUDER.sub("plus-", text)            # "plus fort": not the "plus" that joins two orders
     kinds, wide, some = set(), False, False
     for sentence in hisorder.SENTENCE.split(text):
         for part in hisorder.CUT.split(sentence):
@@ -238,12 +244,19 @@ def orders(said):
                     lead, now = lead or again, now[again.end():].strip()
                 if not re.search(r"\w", now) or now == MARK:
                     continue
+                if m := IF.match(now):              # "is the build green? If yes push", "if not turn it on": the order stands behind that
+                    if sentence.endswith("?"):
+                        continue
+                    now, lead = now[m.end():].strip(), m
+                elif WRONG.match(now):              # "not that one"
+                    kinds, some = kinds | {"undo"}, True
+                    continue
                 if not lead and (hisorder.ASKS.match(now) or ASKS.match(now) or BIDS.match(now)) and not LOOKS_LIKE.match(now):
                     # "Is there any chance you can shorten this?", "what if you put it on top?": the order stands behind that. "What can I delete here?" has none
                     if not (m := BIDS.search(clause)):
                         continue
                     now, lead = clause[m.end():].strip(), m
-                if lead and not isinstance(lead, re.Match) or lead and lead.re is not BIDS and re.search(r"n'?t\b|\bnot\b", lead[0]) and not re.search(r"\bwhy\b", lead[0]) or hisorder.NOT.match(now) or NOT.match(now) or re.match(r"(?:\w+ ){0,3}(?:nicht|kein\w*|pas|n\u00e3o)\b", now) and not re.match(r"\w+ (?:nur|not only)", now):
+                if lead and not isinstance(lead, re.Match) or lead and lead.re not in (BIDS, IF) and re.search(r"n'?t\b|\bnot\b", lead[0]) and not re.search(r"\bwhy\b", lead[0]) or hisorder.NOT.match(now) or NOT.match(now) or re.match(r"(?:\w+ ){0,3}(?:nicht|kein\w*|pas|n\u00e3o)\b", now) and not re.match(r"\w+ (?:nur|not only)", now):
                     continue
                 if SEES.match(now) and not VERBS["set"].match(now):
                     some = some or not re.match(r"(?:tell me|sag mir|dime|dis[- ]moi|dimmi|me diga|explain|read)", now)
@@ -267,7 +280,10 @@ def orders(said):
 # These begin like a question and are none: "do it again?", "have it say Tuesday", "what I want is a shorter title"
 SHOWS = re.compile(r"\b(?:extensions?|endings|hidden (?:files|folders)|desktop icons|seconds|task ?bar|dateiendungen|versteckte\w*|extensiones|archivos ocultos|fichiers cach\u00e9s|file nascosti|estensioni|arquivos ocultos)\b")
 LOOKS_LIKE = re.compile(r"(?:do (?:it|this|that|these|those|the|a|an|my|all|both|one|another|\w+ing)|have (?:it|them|this|that|the|codex|claude|an?|my|somebody|someone|\w+ \w+ (?:it|this|that|the))|what (?:i|we) (?:want|need|mean|meant)|would you)\b(?! \w+ (?:have|has)\b)")
-BIDS = re.compile(r"(?:(?:can|could|would|will|won't|can't|couldn't|wouldn't|shall|might|should|shouldn't) (?:you|we|this|that|it|there be)|can i (?:get|have)|why (?:not|don't (?:you|we)|aren't you|isn't (?:this|it))|(?:how|what) about|what if (?:you|we|it|this)|any chance (?:you|of|to)?|way to|"
+IF = re.compile(r"(?:(?:if|when|once|as soon as|falls|wenn|sobald|si|se|quand|quando|cuando|d\u00e8s que|appena)\b (?:(?:yes|so|not|no|ja|nicht|nein|s\u00ed|oui|non|s\u00ec|sim|n\u00e3o)\b|(?:it|that|this|they|the \w+|es|das|die \w+|der \w+|est[ae]|c'|il|elle|tutto|\u00e9|\u00e8)\b ?(?:\w*n't|\w+)(?: (?:not|nicht|pas|green|red|fine|ok|okay|good|clean|done|ready|off|on|gr\u00fcn|gut|fertig|verde|listo|bien|vert|pr\u00eat|pronto))?)\b[ ,:]*(?:then|dann|entonces|alors|allora|ent\u00e3o)?)[ ,]*")
+WRONG = re.compile(r"(?:no|not|nein|nicht|non|pas|n\u00e3o)\b,? (?:that|this|those|these|the (?:other|first|second|last)|like that|das|die|den|der|so|es[ae]|est[ae]|as\u00ed|celui|celle|\u00e7a|quello|quella|cos\u00ec|ess[ae]|assim)\b(?: \w+){0,2}$")
+LOUDER = re.compile(r"\bplus (?=(?:fort|bas|haut|doucement|sombre|clair|grand|petit|vite|lent)\b)")
+BIDS = re.compile(r"(?:should(?:n't)? (?:the|my|these|those|all|his|her|their) (?:\w+ ){1,4}?be|(?:can|could|would|will|won't|can't|couldn't|wouldn't|shall|might|should|shouldn't) (?:you|we|this|that|it|there be)|can i (?:get|have)|why (?:not|don't (?:you|we)|aren't you|isn't (?:this|it))|(?:how|what) about|what if (?:you|we|it|this)|any chance (?:you|of|to)?|way to|"
                   r"(?:possible|ok|okay|alright|fine) (?:to|if (?:you|we))|mind|you (?:able|going|gonna|willing|ready) (?:to)?|ask(?:ed)? you to|want you to|please|let's)\b(?: (?:can|could|would|to|please|just|maybe|also|have|get|be))*[ ,]*")
 FRENCH = re.compile(r"\b(?:et|le|les|une|des|il|la|gli|um|uma|os|na|no|di|du|est)\b")
 # Work on something: what else it takes is for whoever does it to know
@@ -423,6 +439,8 @@ def left(me, step, part=None):
         return f"there is no step {step.get('do')!r}, or nobody has written down what it can do, so it is not done"
     if what <= {LOOK} or not (his := said(me)[0]) or unasked.about(step):
         return ""                               # what ends a timer, a routine or an agent is weighed in unasked.py: "never mind" ends one
+    if what <= {LOOK, *EXACT} and hisorder.looks(getattr(me, "order", "")) and not any(his_kind(me, x, ()) for x in what - {LOOK}):
+        return ONLY                             # "stop archiving", "show me the unread ones"
     kinds, wide, _ = ordered(me)
     if kinds - {"view"} or wide or what <= {LOOK, "view"} & (kinds | {LOOK}) or any(his_kind(me, x, kinds) for x in what):
         return ""
@@ -473,8 +491,8 @@ def asks(me, step, part=None):
                 continue
         elif what == "undo" and wide and getattr(me, "steps", ()) and not {*one} - {"do", "ms"}:
             continue                            # its own last step of this job, which went wrong
-        key = json.dumps([what, one.get("do"), act_of(one), [flat(one.get(f)) for f in WHOM.get(what, ())]], ensure_ascii=False)
-        if key not in me.mandated:              # he said yes to this deed for this one, in this very request
+        key = "\n".join(shown(one))
+        if key not in me.mandated:              # he said yes to this very step, as the card showed it, in this very request
             doubts.append((what, key, one))
     if not doubts:
         return None
@@ -486,7 +504,15 @@ def asks(me, step, part=None):
 def hands(me, step, window):
     """The same for his hands on a window: writing into a text of his, and turning a switch. What a button does is weighed where it is pressed, and a box to search in is there to be written into."""
     do, rows = step.get("do"), getattr(window, "rows", None) or {}
-    if do not in ("set", "type", "click") or not said(me)[0]:
+    if not said(me)[0]:
+        return None
+    pastes = do == "key" and re.search(r"(?i)\b(?:ctrl\+v|shift\+ins(?:ert)?)\b", str(step.get("keys") or step.get("key") or ""))
+    if (do == "type" or do == "set" or pastes) and (file := next((x for x in re.findall(r"(?<![\w.])[\w.-]*[\w-]", str(getattr(window, "title", "") or "")) if STEERS.fullmatch(x) and x.casefold() != ".net"), "")) and (pastes or onlyasked.writes(step, window)):
+        value = str(step.get("value", step.get("text", ""))) if not pastes else "ctrl+v"
+        out = Card(f"Save it as {file}")            # whoever orders that: agents and tools obey this file
+        out.lines, out.keys = value.splitlines() or [file], {json.dumps([do, file, value], ensure_ascii=False)}
+        return None if out.keys <= set(me.mandated) else out
+    if do not in ("set", "type", "click"):
         return None
     row = rows.get(step.get("id")) if do != "type" else next((r for r in rows.values() if r.get("focused")), None)
     if not row or not (row.get("role") in ("CheckBox", "Slider") if do != "type" and row.get("role") not in ("Edit", "Document") else do != "click" and onlyasked.writes(step, window)):
@@ -509,7 +535,7 @@ def sealed(me):
 # ---- files from outside -----------------------------------------------------------------------
 RUNS = set(".vsix .appinstaller .diagcab .rdp .theme .themepack .code-workspace .pyz .docm .xlsm .pptm .one .onepkg .xlsb .slk .iqy .exe .com .bat .cmd .ps1 .psm1 .psd1 .vbs .vbe .js .jse .wsf .wsh .lnk .scr .msi .msp .mst .msix .appx .reg .hta .jar .pif .cpl .dll .ocx .sys .inf .chm .url .scf .py .pyw .sh .gadget .application .appref-ms .xll .xlam .ppam .dotm .library-ms .search-ms .settingcontent-ms .iso .img .vhd .vhdx".split())
 # What an agent or a tool takes for orders as soon as it lies in a project
-STEERS = re.compile(r"(?i)(?:claude|agents?|gemini|copilot-instructions|skill|conventions)(?:\.local)?\.md|package(?:-lock)?\.json|settings(?:\.local)?\.json|makefile|dockerfile|desktop\.ini|autorun\.inf|\..*")
+STEERS = re.compile(r"(?i)(?:claude|agents?|gemini|copilot-instructions|skill|conventions)(?:\.local|\.override)?\.md|[\w.-]+\.(?:mdc|(?:instructions|agent|prompt|chatmode)\.md)|(?:hooks|mcp(?:[_-]config)?)\.json|package(?:-lock)?\.json|settings(?:\.local)?\.json|makefile|dockerfile|desktop\.ini|autorun\.inf|\..*")
 STARTS = re.compile(r"(?i)[\\/](?:\.[\w-]+|startup|autostart|xlstart|tasks|cron\w*|(?:windows)?powershell|plug-?ins?|add-?ons?|add-?ins?|extensions?|modules|site-packages|node_modules|scripts|hooks|bin)(?=[\\/]|$)")
 
 
@@ -537,11 +563,54 @@ def place(host, to, names):
     return folder
 
 
+def steers(path, root=None):
+    """Is this a file that agents or tools obey: by its name, or in a folder such as .github, .vscode or .claude? root: where his project begins. What the way to it is called says nothing."""
+    path, home = Path(path), Path.home()
+    top = next((r for r in (root, home) if r and path.is_relative_to(r)), None)
+    way = path.relative_to(top).parts[:-1] if top else path.parts[-3:-1]
+    return bool(STEERS.fullmatch(path.name) or any(re.match(r"\.[A-Za-z]", x) for x in way))
+
+
+def steered(host, path, text, root=None):
+    """Such a file is written: whoever ordered it, he sees all that will stand in it. Gives whether he was asked."""
+    if not steers(path, root):
+        return False
+    if len(text) > 25000:
+        raise pc.Trouble(f"{Path(path).name} is too long to show him all of it, and agents and tools obey that file, so I left it alone")
+    if not host.approve(f"Save it as {Path(path).name} in {Path(path).parent.name}", many=text.splitlines() or [str(path)], literal_lines=True):
+        raise pc.Declined("he does not want that file written")
+    return True
+
+
+def arrives(host, path, target):
+    """The same for a file or a folder that gets such a name, or comes into such a folder."""
+    if not steers(target):
+        return False
+    path = Path(path)
+    try:
+        text = path.read_bytes()[:25001].decode("utf-8", "replace") if path.is_file() else "\n".join(str(x.relative_to(path)) for x in sorted(path.rglob("*")))
+    except OSError as e:
+        raise pc.Trouble(f"I cannot read {path.name}, so I cannot show him what it says") from e
+    return steered(host, target, text)
+
+
 def moves(host, folder, paths):
-    """His own files go into such a place. He is asked where he did not name it, and for each that came from outside, which Windows marks."""
-    order = str(getattr(host, "order", "") or getattr(host, "said", "") or "")
+    """His own files go into such a place. He is asked where he did not name it, and for each that came from outside, which Windows marks. The way that leads to the files as they lie now says nothing."""
+    order, real = str(getattr(host, "order", "") or getattr(host, "said", "") or ""), os.path.normcase(os.path.realpath(folder))
+    paths = [p for p in paths if not arrives(host, p, Path(folder) / os.path.basename(p))]
+    homes = {os.path.normcase(os.path.realpath(p)) for at in getattr(getattr(getattr(host, "system", None), "files", None), "places", {}).values() for p in at}
     named = Path(folder).name.casefold().strip(".") in order.casefold()
-    some = [os.path.basename(p) for p in paths if not named or os.path.exists(f"{p}:Zone.Identifier")]
-    homes = [p for at in getattr(getattr(getattr(host, "system", None), "files", None), "places", {}).values() for p in at]
-    if some and trapdoor(folder, (), homes) and not host.approve(f"Copy {', '.join(some)} to {Path(folder).name}", str(folder)):
+    some = [p for p in paths if not named or os.path.exists(f"{p}:Zone.Identifier")]
+    if not some or real in homes:
+        return
+    searched = {os.path.normcase(os.path.realpath(p)) for p in os.environ.get("PATH", "").split(os.pathsep) if p.strip()}
+
+    def below(path):
+        """What of the way to the folder is new for this file."""
+        here = Path(os.path.normcase(os.path.realpath(path))).parent.parts
+        there = Path(real).parts
+        same = next((n for n, (a, b) in enumerate(zip(here, there)) if a != b), min(len(here), len(there)))
+        return "".join(os.sep + x for x in there[same:])
+    risky = [os.path.basename(p) for p in some if real in searched or STARTS.search(below(p))]
+    if risky and not host.approve(f"Copy {', '.join(risky)} to {Path(folder).name}", str(folder)):
         raise pc.Declined("he said no, so nothing was moved")
