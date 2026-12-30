@@ -1,5 +1,6 @@
 package terp.core
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -18,6 +19,21 @@ class NavigationMenuTest {
             assertEquals(Asked.Deed.PRESS, result.deed)
         }
         assertTrue(review(button.copy(code = "navigation_button")).yes)
+    }
+
+    @Test fun oneYesOpensItOnceAndNoLeavesItAlone() = runBlocking {
+        val phone = FakePhone(listOf(button), "Phone", "com.google.android.dialer")      // here every press is asked about, as it could ring somebody
+        val asked = mutableListOf<Event.Hold>()
+        var yes = true
+        val pilot = Pilot(phone, phone, { null }, { null }, { asked += it; yes }, {})
+        pilot.run("press Open navigation drawer")
+        assertEquals(Event.Hold.Action.OPEN, asked.single().action)
+        assertTrue(asked.single().question, "Open navigation drawer" in asked.single().question)
+        assertEquals(listOf("press Open navigation drawer"), phone.did)
+        yes = false
+        pilot.run("press Open navigation drawer")
+        assertEquals(2, asked.size)
+        assertEquals(1, phone.did.size)
     }
 
     @Test fun neverInferAnEffectFromAnIconOrPosition() {
