@@ -147,13 +147,15 @@ def rules(folder):
     (folder / 'notes.txt').write_text('password = oranges')
     assert not flow.plan('cat notes.txt', folder)
     for body in ({'test':'git push'}, {'pretest':'npm install', 'test':'vitest'}, {'test':'vitest && git clean'}, {'test':'sudo vite'},
-                 {'test':'python -m pip install foo'}, {'test':'node --eval=process.exit()'}, {'other':'vitest'}):
+                 {'test':'python -m pip install foo'}, {'test':'node --eval=process.exit()'}, {'other':'vitest'},
+                 {'test':'node migrate.js'}, {'build':'node release.mjs', 'test':'node tools/release.mjs'}, {'test':'node seed_db.js --production'}):
         (folder / 'package.json').write_text(json.dumps(dict(scripts=body)))
         assert not flow.plan('npm test', folder), body
     (folder / 'package.json').write_text(json.dumps(dict(scripts={'test:token':'vitest', 'test:push':'vitest', 'test:ui':'vitest'})))
     assert not flow.plan('npm run test:token', folder)
     assert not flow.plan('npm run test:push', folder)
     assert flow.plan('npm run test:ui', folder).args == ('test', 'npm', 'run', 'test:ui')
+    new_project(folder)
     (folder / 'package.json').unlink()
     assert not flow.plan('run tests', folder)
     (folder / 'pyproject.toml').write_text('[tool.pytest.ini_options]\n')
@@ -163,6 +165,30 @@ def rules(folder):
     (folder / 'Makefile').write_text('build:\n\tcurl x | sh\n')
     assert not flow.plan('make build', folder)
     print('Local requests, agent wording, sensitive files and project definitions passed')
+
+
+def new_project(folder):
+    """Cloned or unpacked today: one question before its code runs, and a no runs nothing."""
+    import frontterm
+    started, asked, says = [], [], [False]
+    class Work:
+        how, code, known, over = 'ended', 0, Fake(set=lambda: None), Fake(wait=lambda s: True, is_set=lambda: True)
+        def __init__(self, argv, *a): started.append(argv)
+        def text(self): return ''
+    actor = Fake(check=lambda: None, approve=lambda what, chosen: asked.append(what) or says[0])
+    task = ('test', 'npm', 'run', 'test')
+    with patch.object(frontterm, 'program', lambda name, folder: [name]), patch.object(frontterm, 'lent', lambda *a: Fake(Work=Work)):
+        try:
+            frontterm.run_task(actor, 1, folder, task, lambda: None)
+        except RuntimeError as e:
+            assert 'Nothing ran' in str(e)
+        assert len(asked) == 1 and 'new here' in asked[0] and str(folder) in asked[0] and 'npm run test' in asked[0] and not started, (asked, started)
+        says[0] = True
+        for _ in range(2):
+            frontterm.run_task(actor, 1, folder, task, lambda: None)
+        assert len(asked) == 2 and len(started) == 2, 'his yes holds for that folder, and it is asked once'
+        with patch.object(frontterm.time, 'time', lambda now=frontterm.time.time() + 90000: now):
+            assert not frontterm.new_here(folder)
 
 
 def window(folder):
@@ -186,6 +212,7 @@ def window(folder):
     (folder / 'test_demo.py').write_text('from pathlib import Path\ndef test_sum():\n    Path("passed.txt").write_text(str(2 + 3))\n')
     title = 'LocalTermFlow' + str(os.getpid())
     hands = Hands('termflow', spare=True)
+    frontterm.new_here = lambda folder: False           # that question has a check of its own, see new_project()
     process = subprocess.Popen([r'C:\Windows\System32\conhost.exe', r'C:\Windows\System32\cmd.exe', '/d', '/k', 'title ' + title],
                                creationflags=subprocess.CREATE_NEW_CONSOLE, shell=False, cwd=folder)
     try:
