@@ -37,7 +37,7 @@ import pywintypes                           # noqa: E402
 import win32com.client.dynamic as late      # noqa: E402
 
 LIBRE = pywintypes.IID("{82154420-0FBF-11d4-8313-005004526AB4}")        # a running LibreOffice answers to this, also the portable one
-CELLS, DOC = {"put", "total", "sort", "look", "insert", "delete", "read", "sheet", "table", "draft"}, {"add", "change", "look", "read", "draft"}
+CELLS, DOC = {"put", "copy", "swap", "total", "sort", "look", "insert", "delete", "read", "sheet", "table", "draft"}, {"add", "change", "look", "read", "draft"}
 COLOURS = dict(red=0xC00000, green=0x2E7D32, blue=0x1F5FBF, yellow=0xFFF2A8, orange=0xE67700, purple=0x7048A8, pink=0xF4B6D2, grey=0xD9D9D9, gray=0xD9D9D9, black=0, white=0xFFFFFF, lime=0xB6FF3B)
 SUMS = dict(sum="SUM", total="SUM", average="AVERAGE", count="COUNT", max="MAX", min="MIN")
 ERRORS = {-2146826288: "#NULL!", -2146826281: "#DIV/0!", -2146826273: "#VALUE!", -2146826265: "#REF!", -2146826259: "#NAME?", -2146826252: "#NUM!", -2146826246: "#N/A", -2146826243: "#SPILL!", -2146826238: "#CALC!"}
@@ -490,6 +490,13 @@ class Calc(Libre):
 
     def filtered(self):
         return False
+
+    def plain_range(self, box):
+        r = self.cells(box)
+        visible = r.queryVisibleCells()
+        # Formulas, annotations and text with its own formatting cannot travel as plain values.
+        return (visible.getCount() == 1 and self.place(visible.getByIndex(0)) == box and
+                not r.getIsMerged() and not r.queryContentCells(8 | 16 | 256).getCount())
 
 
 class Writer(Libre):
@@ -989,6 +996,10 @@ class Excel:
     def filtered(self):
         return self.sheet.FilterMode is True
 
+    def plain_range(self, box):
+        r = self.cells(box)
+        return r.EntireRow.Hidden is False and r.EntireColumn.Hidden is False and r.MergeCells is False
+
 
 class Word:
     app = "Word"
@@ -1210,13 +1221,15 @@ class Office:
     DO, PROMPT = {"cells", "doc"}, ""           # the planner is told in around, and only while there is something to use it on
     CELLS = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
 {"do":"cells","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   values from this cell on, row by row, all in one step. Also a single value. null leaves a cell as it is, "" empties it. Numbers without quotes, dates as "2026-03-31", formulas in English with commas.
+{"do":"cells","swap":["A2:F2","A7:F7"]}   exchange just these two rows of values, in one step. Use every column of the records. Never sort or retype them to swap.
+{"do":"cells","copy":"A1:F7","at":"H1"}   copy a block of values into empty cells. Add "trim":"B" to clean up spaces in the copy of source column B. Use copy instead of put even for part of a list, to keep text codes and long notes intact. Copy and swap: visible plain data only, no formulas; formatting stays in place.
 {"do":"cells","total":"C"}      the right formula under the last row of that column. Also "as":"average", "count", "max" or "min".
 {"do":"cells","table":"month"}   selected table with headers. month: live monthly totals, owes: largest customer balance, due: overdue count and amount, late: highlight every overdue row, names: clean names alongside, chart: plot marked columns, combine: stack three open tables, explain or repair: selected formula. Use these instead of calculating from the preview. late knows no other limit: for "over 30 days late" read, then look on just those rows.
 {"do":"cells","sort":"B","down":true}    the whole table by a column; header and total row stay where they are. "all":true when the first row is no header.
 {"do":"cells","look":{"bold":true,"fill":"#ffe08a"},"at":"A1:F1"}   also rows "3:3", columns "C:C", or no "at" for what is marked. Looks: bold, italic, underline, wrap, color, fill, size, align, width "fit", as: number, currency, €, percent, date, text, general.
 {"do":"cells","insert":"3:5"}   empty rows or columns there. {"do":"cells","delete":"C:C"} takes them out.
 {"do":"cells","sheet":"Budget"}  shows that sheet, or makes it. "on":"Budget" in any step works there without showing it.
-{"do":"cells","read":"A61:F200"}    only for cells that are not listed here; then look.
+{"do":"cells","read":"A61:F200"}    for missing rows. For long text read one cell with "part":1, then 2, etc.; then look.
 {"do":"cells","draft":"slides"}   five new unsaved slides from the selected table. "summary" for a new one-page document.
 They are checked here, so end with done and no checks. Answer questions about the table from its rows."""
     DOC = """The text is not among the controls. Work in it with these steps only; never click, type or press keys for it:
@@ -1297,15 +1310,25 @@ They are checked here, so end with done and no checks. Answer questions about th
         """The rows that have something in them, each with its number. A formula stands before what it gives."""
         out, size = [], 0
         for n, (values, formulas) in enumerate(zip(app.values(box), app.formulas(box)), box[0] + 1):
-            values = [int(v) if isinstance(v, float) and v.is_integer() else v[:200] if isinstance(v, str) else v for v in values]
-            row = [f"{f} is {v}" if str(f)[:1] == "=" else v for v, f in zip(values, formulas)]
+            row = []
+            for x, (v, f) in enumerate(zip(values, formulas), box[1]):
+                if isinstance(v, float) and v.is_integer():
+                    v = int(v)
+                if str(f)[:1] == "=":
+                    v = f"{f} is {v}"
+                if isinstance(v, str) and len(v) > most:
+                    v = {"read": f"{letters(x)}{n}", "part": 1}
+                row.append(v)
             while row and row[-1] == "":
                 row.pop()
             if row:
-                out.append(f"{n} {json.dumps(row, ensure_ascii=False, separators=(',', ':'))}")
-                size += len(out[-1])
+                line = f"{n} {json.dumps(row, ensure_ascii=False, separators=(',', ':'))}"
+                size += len(line)
                 if size > most:
-                    return out + ["(more rows are not listed)"]
+                    if box[:2] == box[2:]:
+                        return [f'(read {called(box)} with "part":1 for long text)']
+                    return out + [f"(row {n} onwards not listed; read fewer rows or columns at a time)"]
+                out.append(line)
         return out
 
     def paper(self, app):
@@ -1535,6 +1558,8 @@ They are checked here, so end with done and no checks. Answer questions about th
         if last <= first:
             raise Trouble("there is nothing to sort there")
         area, sheet = (first, box[1], last, box[3]), app.title()
+        if step.get("at") and self.where(app, step["at"])[1] not in (box, area):
+            raise Trouble(f"sort would move all of {called(area)}, not just the requested cells. Use swap to exchange two rows")
         rows, shares = app.formulas(area), set()
         for r, row in enumerate(rows, first):
             for x, f in enumerate(row, box[1]):
@@ -1604,6 +1629,72 @@ They are checked here, so end with done and no checks. Answer questions about th
             app.look(name, how)
             return f"Changed how {name} looks."
         return None, go
+
+    def cells_copy(self, app, source, step):
+        a = workbook.bounded(boxed(source))
+        at = workbook.bounded(boxed(step.get("at")))
+        b = at[0], at[1], at[0] + a[2] - a[0], at[1] + a[3] - a[1]
+        if at[:2] != at[2:] and at != b:
+            raise Trouble("give one starting cell or a destination the same size as the source")
+        if a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]:
+            raise Trouble("the copy must not overlap its source")
+        trim = None
+        if "trim" in step:
+            col = boxed(step["trim"])
+            if not col or col[0] is not None or col[1] != col[3] or not a[1] <= col[1] <= a[3]:
+                raise Trouble("give one source column letter to trim")
+            trim = col[1] - a[1]
+        return self.transfer(app, a, b, False, trim)
+
+    def cells_swap(self, app, ranges, step):
+        if not isinstance(ranges, list) or len(ranges) != 2 or step.get("at"):
+            raise Trouble("give the two rows to swap, such as A2:F2 and A7:F7")
+        a, b = (workbook.bounded(boxed(r)) for r in ranges)
+        if a[0] != a[2] or b[0] != b[2] or a[0] == b[0] or a[1::2] != b[1::2]:
+            raise Trouble("give two different rows covering the same columns")
+        return self.transfer(app, a, b, True)
+
+    @staticmethod
+    def transfer(app, a, b, swap, trim=None):
+        """Move literal records without retyping a preview. Both writes share one checked undo step."""
+        if isinstance(app, Excel) and getattr(app.book, "AutoSaveOn", False) is True:
+            raise Trouble("Excel is saving this workbook automatically. Use a local copy for this change")
+        if max(a[2], b[2]) >= 1048576 or max(a[3], b[3]) >= 16384:
+            raise Trouble("the cells must fit on the sheet")
+        if not app.showing() or not app.plain_range(a) or not app.plain_range(b):
+            raise Trouble("use visible plain cells on this sheet without merges or formulas")
+        first, second = app.formulas(a), app.formulas(b)
+        if not swap and any(v != "" for row in second for v in row):
+            raise Trouble(f"choose an empty destination. {called(b)} has data in it")
+        if any(str(v).startswith("=") or effects.reaches(v) for block in (first, second) for row in block for v in row):
+            raise Trouble("copy or swap plain values only, not formulas")
+        before = app.values(a)
+        if not any(v != "" for row in before for v in row):
+            raise Trouble(f"{called(a)} is empty")
+        if trim is not None:
+            for row, raw in zip(before, first):
+                text = row[trim]
+                if isinstance(text, str) and (clean := workbook.clean(text)) != text:
+                    row[trim], raw[trim] = clean, only_text(clean)
+        question = None
+        if swap:
+            other = app.values(b)
+            if not any(v != "" for v in other[0]):
+                raise Trouble(f"{called(b)} is empty")
+            question = Ask(f"Swap the values in {called(a)} and {called(b)} on {app.title()}",
+                           f"{cut(str(before[0]), 220)} with {cut(str(other[0]), 220)}",
+                           (app.identity(), a, b, first, second))
+
+        def go():
+            app.write(b, first)
+            if swap:
+                app.write(a, second)
+            if (app.formulas(b) != first or app.values(b) != before or
+                    swap and (app.formulas(a) != second or app.values(a) != other)):
+                raise Trouble("the cells did not keep the same values and types")
+            app.show(b)
+            return f"Swapped the values in {called(a)} and {called(b)}." if swap else f"Copied {called(a)} to {called(b)}."
+        return question, go
 
     def cells_put(self, app, rows, step):
         at = boxed(step.get("at") or "")
@@ -1736,6 +1827,14 @@ They are checked here, so end with done and no checks. Answer questions about th
         box = self.where(app, at)[1]
         if (box[2] - box[0] + 1) * (box[3] - box[1] + 1) > MAX_CELLS:
             raise Trouble(f"read at most {MAX_CELLS:,} cells at once. Give a smaller range, such as A1:F100")
+        if "part" in step:
+            if box[:2] != box[2:]:
+                raise Trouble("read one cell at a time in parts")
+            value = str(app.values(box)[0][0])
+            part, count = step["part"], max(1, (len(value) + PIECE - 1) // PIECE)
+            if type(part) is not int or not 1 <= part <= count:
+                raise Trouble(f"{called(box)} has {count} parts")
+            return f"{called(box)} part {part} of {count}: " + json.dumps(value[(part - 1) * PIECE:part * PIECE], ensure_ascii=False)
         return "\n".join(self.rows(app, box, 5500)) or "Nothing is in there."
 
     # ---- documents --------------------------------------------------------

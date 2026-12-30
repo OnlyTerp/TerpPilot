@@ -49,6 +49,11 @@ class Range(stand.Cells):
         return stand.bag(Hidden=states.pop() if len(states) == 1 else None)
     @property
     def MergeArea(self): return next((Range(self.s, *m) for m in self.s.merged if m[0] <= self.box[0] <= m[2] and m[1] <= self.box[1] <= m[3]), self)
+    Hidden = False
+    @property
+    def MergeCells(self):
+        a, b, c, d = self.box
+        return any(top <= c and left <= d and bottom >= a and right >= b for top, left, bottom, right in self.s.merged)
     def Select(self):
         if self.s.stuck: raise Refused(-2147352567, "Select method of Range class failed")
         return super().Select()
@@ -202,6 +207,74 @@ def workbook():
     x.book.ActiveSheet = x.sheet
     check("an accessible workbook recovers", '1 ["Q1"]' in x.o.around())
     x.close()
+
+
+def handoff():
+    memo = "alpha " * 2020 + "door 54"
+    x = Excel([["ID", "Owner", "Notes"], ["230", "  Kai   Yu ", memo]])
+    try:
+        hint = x.o.around()
+        check("a long cell has a way to read the omitted end", '"read":"C2"' in hint and "door 54" in x.do(read="C2", part=3))
+        check("parts cannot silently skip another cell", x.do(read="B2:C2", part=1).startswith("NO:"))
+        got = x.do(copy="A1:C2", at="E1", trim="B")
+        check("trim just the named column while copying the full records", x.opened().values((1, 4, 1, 6)) == [["230", "Kai Yu", memo]]
+              and x.sheet.raw[2, 2] == "  Kai   Yu ", got)
+        got = x.do(copy="A1:C2", at="J1", trim="D")
+        check("an unknown trim column cannot give a dirty copy", got.startswith("NO:") and (1, 10) not in x.sheet.raw, got)
+    finally:
+        x.close()
+    x = Excel([["Name", "Notes"], ["Amy", "  =1+1 "], ["Bob", None]])
+    try:
+        got = x.do(copy="A1:B3", at="D1", trim="B")
+        check("trimming text never activates a formula", x.opened().values((1, 4, 1, 4)) == [["=1+1"]], got)
+        got = x.do(copy="A2:B3", at="B3")
+        check("a blank corner does not make an overlapping copy safe", got.startswith("NO:") and (3, 2) not in x.sheet.raw, got)
+    finally:
+        x.close()
+
+
+def records():
+    note = "On arrival, check with the porter. " * 9 + "Use the west gate."
+    rows = [["Contact", "Code", "Memo"], ["Lou", "007", note], ["Kai", "120", "Other"], ["Bea", "035", "South"]]
+    x = Excel(rows)
+    x.book.FullName, x.book.Hwnd = "Roster.xlsx", 77
+    pilot = x.host.terppilot
+    read = lambda: x.opened().values((0, 0, 3, 2))
+    swap = dict(swap=["A2:C2", "A4:C4"])
+    try:
+        check("the preview and requested cell both include the end of a note", note in x.o.around() and note in x.do(read="C2"))
+        x.host.yes = False
+        got = x.do(**swap)
+        check("declining the row exchange leaves both records alone", x.host.asked and "no" in got and read() == rows, got)
+        x.host.yes = True
+        pilot.past.begin()
+        got = x.do(**swap)
+        moved = read() == [rows[0], rows[3], rows[2], rows[1]]
+        check("the two records move intact and the middle stays put", moved, got)
+        if moved:
+            check("a single undo restores both records", undo.take(pilot, {})[0] and read() == rows)
+        got = x.do(copy="A1:C4", at="E1")
+        check("copy preserves text IDs and the end of every note", x.opened().values((0, 4, 3, 6)) == rows and read() == rows, got)
+        got = x.do(copy="A1:C2", at="A3")
+        check("a copy cannot replace an occupied destination", "empty" in got and read() == rows, got)
+        got = x.do(sort="Code", down=True, at="A3:C4")
+        check("a two-row range is not permission to sort the other records", got.startswith("NO:") and read() == rows, got)
+        for bad in (["A2:C2", "A3:B3"], ["A2:C2", "B2:D2"], ["A2:C3", "A3:C4"]):
+            check("mismatched or overlapping rows stay put", x.do(swap=bad).startswith("NO:") and read() == rows)
+        x.host.approve = lambda *a: x.sheet.raw.update({(4, 3): "East"}) or True
+        got = x.do(**swap)
+        check("no stale consent after one record changes", "changed" in got and read() == rows[:3] + [["Bea", "035", "East"]], got)
+    finally:
+        x.close()
+    for odd in (dict(hidden=[4]), dict(merged=[(2, 2, 2, 3)]), {}):
+        x = Excel(rows, **odd)
+        x.book.FullName, x.book.Hwnd, x.host.yes = "Roster.xlsx", 77, True
+        if not odd:
+            x.sheet.raw[4, 2] = "=B2"
+        old = x.sheet.raw.copy()
+        got = x.do(**swap)
+        check("hidden, merged or formula rows are not rewritten", got.startswith("NO:") and not x.host.asked and x.sheet.raw == old, got)
+        x.close()
 
 
 def picked():
@@ -602,7 +675,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))
