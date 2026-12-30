@@ -210,9 +210,14 @@ class Preview:
             self.server = None
         if self.running:
             if self.running.alive:
+                # npm can exit before its server releases the inherited log.
+                # Wait for every member of our job, not just the launcher.
+                members = []
+                for pid in self.running.pids():
+                    with suppress(psutil.NoSuchProcess):
+                        members.append(psutil.Process(pid))
                 self.running.stop(kindly=0)
-                with suppress(subprocess.TimeoutExpired):
-                    self.running.p.wait(timeout=2)
+                psutil.wait_procs(members, timeout=2)
             self.running = None
         if self.output:
             self.output.cleanup()
