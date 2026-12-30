@@ -337,7 +337,7 @@ def moved(text, start, end, now):
     return new, new + (got[1] - got[0] if both else long)
 
 
-def which(entries, step, now):
+def which(entries, step, now, *, ambiguous=None):
     """The entry he means, out of [(what, title, start, end)]: by its time, its name, or both. Never the nearest one."""
     clock, name = str(step.get("at") or "").strip(), set(words.clean(str(step.get("title") or ""))) - {"the", "my", "meeting", "appointment", "event", "call", "entry"}
     got = [e for e in entries if e[3] > now or e[2].date() == now.date()]
@@ -358,6 +358,8 @@ def which(entries, step, now):
         got = [e for e in got if e[2].time() == t[0].time() or not exact and e[2].minute == t[0].minute and e[2].hour % 12 == t[0].hour % 12]
     if not name and not clock and not day:
         raise Trouble("say which entry: title, at or day")
+    if len(got) > 1 and ambiguous:
+        raise ambiguous(got)
     if len(got) != 1:
         raise Trouble(("several entries fit: " + "; ".join(f'"{agenda.title(e[1], 50)}", {said_time(e[2], e[3], False, now)}' for e in got[:5]) + ". Ask him which one") if got else "there is no such entry in the calendar that shows")
     return got[0]
@@ -652,7 +654,7 @@ class Mailweb:
                     return self.save_open(step, window)
                 if step.get("act") == "day":
                     import dayplan
-                    order = dayplan.request(reflex.plain(self.terppilot.goal))
+                    order = dayplan.order(self.terppilot.goal, step)
                     if not order:
                         raise Trouble("I need the event and what you want to do with it.")
                     return dayplan.serve(self, window, sentproof.carry(step, order))
