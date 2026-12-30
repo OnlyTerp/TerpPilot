@@ -17,8 +17,8 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
    - *What should do the thinking?* `claude` (their Claude plan, best tested), `chatgpt` (their ChatGPT plan), `local` (a model on their PC), `api` (a key) or `none` (short commands only, no account; they connect something later).
    - *How do they want to talk to it?* `chatgpt` (live voice, sounds best, needs a ChatGPT plan), `local` (Whisper and Windows' own voice: their speech stays on the PC, and it was the quickest one measured) or `none` (typing). A better voice or other ears on a speech server of their own come later, on the settings page: [docs/LOCAL.md](docs/LOCAL.md#4-give-it-a-better-voice-or-other-ears).
 3. **For `local`, look first:** `nvidia-smi` for the card, and which server runs (Ollama 11434, LM Studio 1234, llama.cpp 8080, vLLM 8000). Read [docs/LOCAL.md](docs/LOCAL.md) for models by card size. Ask before you download a model: they are many gigabytes.
-4. **Say what will be installed and get a yes**, because `-Yes` accepts it all: Python packages in `.venv`, Electron, [Cua Driver](https://cua.ai/docs/cua-driver), speech models, and, if they are missing, Python, Microsoft's Visual C++ runtime, Claude Code or Codex. Node.js is not needed. It takes about 3 GB. With an NVIDIA card of 6 GB or more (14 GB if a local model shares it), another 2.8 GB for hearing with it, about 1.3 GB of it to download: `-Gpu off` leaves that out.
-5. **Run it** from the repository's folder. It asks nothing with `-Yes`. Give the command 30 minutes, or run it in the background: most of it is downloads. If it was cut off, run it again: it goes on where it was. If Windows asks for permission, for the Visual C++ runtime, the user answers.
+4. **Say what will be installed and get a yes**, because `-Yes` accepts it all: Python packages in `.venv`, Electron, [Cua Driver](https://cua.ai/docs/cua-driver), speech models, and, if they are missing, Python, Microsoft's Visual C++ runtime, Claude Code or Codex. Node.js is not needed. It takes about 3 GB. With an NVIDIA card of 6 GB or more (14 GB if a local model shares it), another 2.8 GB to download for hearing with it: `-Gpu off` leaves that out.
+5. **Run it** from the repository's folder. It asks nothing with `-Yes`. Give the command 30 minutes, or run it in the background: most of it is downloads. If it was cut off, run it again: it goes on where it was. If Windows asks for permission, for the Visual C++ runtime, the user answers. On a PC without winget setup cannot get that runtime: it shows the link, and the user installs it.
 
    ```powershell
    .\install.cmd -Brain claude -Voice chatgpt -Yes
@@ -49,7 +49,7 @@ TerpPilot is a voice assistant for Windows that works in the user's own apps. Py
 - Never ask for, print or store an API key or password. `-Key` and `key =` take the **name** of an environment variable.
 - Never turn on "Let other agents use this PC" for them, or edit `data/settings.json` to do it. That switch is theirs.
 - Never turn on "Use it from your phone" for them, and never pair a phone or press Allow for one. That is theirs too: [docs/PHONE.md](docs/PHONE.md).
-- Never turn on "Start with a phrase" or "Start with Windows" for them, and never write either into `data/settings.json`: the first keeps the microphone open between calls. Setup asks them, and with `-Yes` it leaves both off.
+- Never turn on "Start with a phrase" or "Start with Windows" for them, and never write either into `data/settings.json`: the first keeps the microphone open between calls. They choose that themselves, in setup or in the settings. With `-Yes` setup leaves both off.
 - Never answer an approval for them, and never weaken the approval rules to make something pass.
 - Never commit `data/`. It holds their calls and memory.
 
@@ -158,6 +158,20 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/rewrite.py`, `src/styles.py`, `src/digits.py`, `src/access.py`, `src/narrate.py` | changing marked text, saved texts, numbers on controls, screen readers, saying again what happened |
 | `src/media.py`, `src/tunes.py`, `src/listen.py`, `src/captions.py`, `src/hearsay.py`, `src/meetings.py`, `src/callnotes.py`, `src/minutes.py`, `src/voiceprint.py`, `src/obs.py`, `src/onair.py`, `src/gaming.py`, `src/gamefeed.py` | editing recordings, music, what the PC plays, live captions, listening for a name, calls, notes of a call (writing it down, who took on what, whose voice), OBS and streams, games |
 | `src/planes.py` | `doctor.py --offline`: what works without the internet |
+| `src/digits.py`, `src/pointer.py`, `src/dwell.py`, `src/keys.py`, `src/menuing.py`, `src/windowing.py`, `src/scrolls.py`, `src/formfill.py`, `src/headings.py`, `src/retouch.py`, `src/spelling.py`, `src/ease.py`, `src/unhurried.py` | working without hands or without the screen, all without a model: numbers, the mouse, keys, menus, windows, scrolling, forms, headings, changing text, spelling, Windows' own help, more time to speak |
+| `src/trail.py`, `src/sitesearch.py`, `src/results.py`, `src/gather.py`, `src/sift.py`, `src/checkout.py`, `src/webstate.py`, `src/tabkeeper.py`, `src/formcheck.py` | web pages without a model: next page, searching a site, the cheapest, several pages of results, filters, a cart, pages that do not load, tabs, forms that do not go through |
+| `src/manyeyes.py`, `src/manyhands.py`, `src/manyforms.py`, `src/manysearch.py` | several windows at once: reading, switches and fields, forms, searches |
+| `src/horizon.py`, `src/quick_turn.py`, `src/chess_rules.py`, `src/chess_history.py` | jobs that may take as many turns as they need, one quick turn in one window, and a chess board |
+| `src/engine.py`, `src/enginewords.py`, `src/godot/` | game engines by voice: what is done, what people say, and the helper inside Godot |
+| `src/roblox.py`, `src/studiobuild.py` and the `.luau` files | Roblox Studio, and the checked builds in a new Baseplate |
+| `src/projectstart.py`, `src/projectrun.py`, `src/pointfix.py`, `src/webspot.py` | a new project with its folder and preview, and "make this button bigger" in the preview of a site |
+| `src/termflow.py`, `src/frontterm.py`, `src/codewindow.py`, `src/codevalue.py`, `src/deskwork.py` | terminal lines that go without a question, writing into VS Code, a named number in a file, and short requests about the document in front |
+| `src/workbook.py`, `src/paperwork.py`, `src/register.py`, `src/briefing.py`, `src/assets.py` | the table in front, documents marked in File Explorer, rows for a list of invoices, a summary or slides, game files marked in File Explorer |
+| `src/teamchat.py`, `src/charts.py`, `src/markets.py`, `src/market.py` | Slack, Discord and Teams, price charts and pages of pairs, and a price read from a search |
+| `src/ramble.py`, `src/recall.py`, `src/addressed.py`, `src/agentdesk.py` | messages to agents: thinking aloud put in order, taking one back, "Hey Hermes", "what is everyone doing?" |
+| `src/unasked.py`, `src/settled.py`, `src/bars.py`, `src/stepfresh.py`, `src/physical.py` | what the user did not mention stays, what goes out waits for what came before, "don't save it", whether a control is still the one that was chosen, and the real mouse and keyboard as the last way |
+| `src/turnon.py`, `src/addon_words.toml` | the offer to switch on an add-on that fits what was asked |
+| `src/hello.py`, `src/welcome.py` | the first minute, and the page of the installer |
 | `src/configure.py`, `src/doctor.py`, `src/install.ps1`, `get.ps1` | setup, update and health check |
 | `src/renew.py`, `src/swap.py` | "update yourself": it fetches and checks a release, and puts it in place or back |
 | `src/signed.py` | whether the owner signed an update. No key is set yet: [docs/SIGNING.md](docs/SIGNING.md) |
@@ -168,7 +182,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 ## Change the code
 
 - `.venv\Scripts\python -m pip install -r lab\requirements.txt` once. Then `.venv\Scripts\python lab\check.py` before every commit: it reads all files and runs every test that needs no model and touches nothing on the screen. `lab\check.py quick` only reads, in seconds.
-- On Linux, `python lab/elsewhere.py lab/lists_test.py` runs one test with a stand-in for Windows, and `python lab/elsewhere.py all` the whole list (`all part 1/6` for a sixth of it). It says passed, failed, needs Windows or timed out, and only the first is a pass. To see what a change broke: `all --keep before.json` without it, then `all against before.json` with it. It is a first look; `lab/check.py` on Windows is what counts.
+- On Linux, `python lab/elsewhere.py lab/lists_test.py` runs one test with a stand-in for Windows, and `python lab/elsewhere.py all` the whole list (`all part 1/6` for a sixth of it). It says passed, failed, needs Windows or timed out, and only the first is a pass. `pip install numpy psutil` is enough for the commands and the guides; other tests name the package they miss. To see what a change broke: `all --keep before.json` without it, then `all against before.json` with it. It is a first look; `lab/check.py` on Windows is what counts.
 - No Windows at hand? `bash lab/wine/setup.sh`, as root in a Debian or Ubuntu container that you can throw away, installs Wine and a Windows Python. Then `wintest "$PWD" "digits_test.py"` runs a test. It has no Chrome, Electron, UI Automation or sound, so GitHub's Windows machines stay the real check.
 - Anything that opens windows runs through `lab/aside.py`, on an invisible desktop: `python lab/aside.py lab/quick.py`.
 - Never open the microphone in a test, and never test on the user's real windows or accounts.

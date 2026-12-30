@@ -202,6 +202,9 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
     $update = Join-Path $to '.update'
     if (Test-Recovery $update) { return Stop-Here $recover }
     if ($new -and (Test-Path -LiteralPath $to) -and (Get-ChildItem -LiteralPath $to -Force | Select-Object -First 1)) {
+        if (Test-Path -LiteralPath (Join-Path $to 'data\setup.toml')) {         # remove.cmd leaves them when he says so
+            return Stop-Here "$to holds settings of an earlier TerpPilot, but not the program. Nothing was changed. Rename that folder, then run this again. To have your old settings and calls back after that, quit TerpPilot and copy the folder data, and addons if there is one, from the renamed folder into the new one."
+        }
         return Stop-Here "$to is there already and is not a whole TerpPilot. Rename or delete that folder, or choose another place, for example: `$env:TERPPILOT_HOME = '$to-2'. Then run this again."
     }
     try { [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials } catch {}        # a company's proxy often wants the Windows sign-in

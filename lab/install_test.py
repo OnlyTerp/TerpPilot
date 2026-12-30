@@ -312,6 +312,11 @@ def the_runtime():
     for voice in "none", "local":
         said, _, called = setup(root, "-Brain", "claude", "-Voice", voice, "-Gpu", "off", "-Yes", more=away)
         check(f"without Microsoft's runtime, voice {voice}: setup gets it", "winget install -e --id Microsoft.VCRedist.2015+.x64" in called and "Not there yet" in said, called)
+    said, _, called = setup(root, *LOCAL, "-Yes", more=away, STAND_AWAY="winget")
+    check("  and without winget: says at once where it is, and does not wait for a window of Windows' that never comes", "this PC has none. Install it yourself now" in said and "vc_redist.x64.exe" in said and "Not there yet" not in said and "VCRedist" not in called, said + called)
+    fresh = tree("no winget", first)
+    said, _, _ = setup(fresh, *LOCAL, answers="n\nn\n", more=away, STAND_AWAY="winget,npm.cmd")
+    check("  what setup cannot get is not among the programs it offers to get", "Get all" not in said and "Install it yourself now" in said, said)
     check("  with it: not asked about", "VCRedist" not in setup(root, *LOCAL, "-Yes")[2])
 
 
@@ -493,7 +498,7 @@ def the_room():
     for gpu, free, good_, two, want in (("auto", 5, False, False, "needs about 5.8 GB"), ("auto", 6, False, False, ""), ("auto", 2.5, True, False, "needs about 2.8 GB"), ("auto", 3, True, False, ""), ("on", 5, False, False, "needs about 5.8 GB"), ("on", 6, False, False, ""),
                                         ("auto", 4.4, False, True, "needs about 4.5 GB"), ("auto", 4.6, False, True, "")):
         drives = "'C:\\'" + (", 'D:\\'" if two else "")
-        file.write_text(f"""$Root = 'C:\\TerpPilot'; $Venv = {quoted(root)}; $Gpu = '{gpu}'; $good = ${str(good_).lower()}; $drives = @({drives}); $uses = @('ears'); $Keep = $false; $Yes = $false; $env:SystemRoot = 'nowhere'; $runtime = 'nowhere\\msvcp140_1.dll'
+        file.write_text(f"""$Root = 'C:\\TerpPilot'; $Venv = {quoted(root)}; $Gpu = '{gpu}'; $good = ${str(good_).lower()}; $drives = @({drives}); $uses = @('ears'); $Keep = $false; $Yes = $false; $winget = $true; $env:SystemRoot = 'nowhere'; $runtime = 'nowhere\\msvcp140_1.dll'
 {body[:cut]}
 function nvidia-smi {{ '24576' }}
 function Ask-Card {{ ,@('8.9, 24576') }}
@@ -1060,6 +1065,10 @@ while not pathlib.Path(sys.argv[1]).exists():
     (other / "thesis.txt").write_text("x")
     said, code, called = get(me, TERPPILOT_HOME=str(other))
     check("somebody else's folder is not touched", code == 1 and [p.name for p in other.iterdir()] == ["thesis.txt"], said)
+    (other / "data").mkdir()
+    (other / "data/setup.toml").write_text("x")
+    said, code, called = get(me, TERPPILOT_HOME=str(other))
+    check("  settings that remove.cmd left there: how to keep them, and nobody is told to delete them", code == 1 and "settings of an earlier TerpPilot" in said and "delete that folder" not in said and (other / "data/setup.toml").is_file() and "web" not in called, said + called)
     # copies from before there were releases were made with git, and follow the releases from now on
     source = dict(GIT_CONFIG_GLOBAL=str(HOME / "gitconfig"), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.{here.as_posix()}.insteadOf",
                   GIT_CONFIG_VALUE_0="https://github.com/OnlyTerp/TerpPilot.git", PATH=f"{Path(git).parent};{SYSTEM};{WINDOWS}")
@@ -1122,6 +1131,7 @@ def removing():
     for path in personal:
         path.parent.mkdir(exist_ok=True)
         path.write_text("keep me")
+    (root / "data/setup.toml").write_text('[brain]\nuse = "api"\nkey = "TEMP"\n\n[voice]\nkey = "NOT_THERE_API_KEY"\n')          # every Windows account has a variable called TEMP
     keep = HOME / "elsewhere"
     keep.mkdir()
     (keep / "precious.txt").write_text("x")
@@ -1145,6 +1155,7 @@ def removing():
     check("  mobile signing files and Linux projects stay without separate consent",
           all(path.is_file() and path.read_text() == "keep me" for path in personal), said)
     check("  what is yours stays when you say no", (root / "data/calls").is_dir() and (root / "addons/dice").is_dir() and (root / "holiday.jpg").is_file(), said)
+    check("  a key that setup put into Windows: its name, and where to delete it. One that is not there is not named", "other programs may use it: TEMP. To delete it" in said and "NOT_THERE_API_KEY" not in said, said)
     check("  a link is taken away, not what is behind it", not (root / "lab").exists() and (keep / "precious.txt").is_file())
     check("  its speech models go, others stay", [p.name for p in hub.iterdir()] == ["models--someone--else"], [p.name for p in hub.iterdir()])
     check("  it says how many, those for other languages too", "Delete the 3 speech" in said, said)
