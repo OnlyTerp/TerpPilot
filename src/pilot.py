@@ -7268,7 +7268,7 @@ class TerpPilot:
                         if news := asking.after(self, step, self.pressed.name if self.pressed else "", self.coming()):
                             self.told.append(news)
                             ending = dict(do="look")
-                    elif desktop and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
+                    elif desktop and step.get("do") not in door.OURS and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
                         acted = True
                         if step["do"] == "undo":
                             for key in ("who", "last", "keep", "show"):

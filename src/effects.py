@@ -642,7 +642,7 @@ def repository_change(label, said, window):
     if not hasattr(window, "tap"):
         return ""
     name = " ".join(words.shown(label).casefold().split())
-    if not (verb := CHANGE.match(name)) or not (SHARED.search(name) or REPOSITORY.match(getattr(window, "url", "") or "")):
+    if name == "cancel" or not (verb := CHANGE.match(name)) or not (SHARED.search(name) or REPOSITORY.match(getattr(window, "url", "") or "")):
         return ""
     plain = " ".join(said.casefold().split()).rstrip(".!")
     order = re.sub(r"^(?:please )?(?:press |click )?", "", plain)
