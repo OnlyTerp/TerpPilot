@@ -26,6 +26,7 @@ from urllib.parse import unquote
 import psutil
 
 import addressed
+import agentboard
 import agentdesk
 import agentlog
 import agentqueue
@@ -168,7 +169,9 @@ STANDS = re.compile(rf"(?:(?:the|a|any|my|last|latest|newest|first|next|other) )
 state_of = lambda how: NEEDS_YOU if how.startswith(("wait", "block", "stuck", "need")) else DONE if how in ("done", "finished", "ready") else WORKING
 WHICH = re.compile(r"(?:(?:hey|so|okay|ok|and) )*(?:which|what)(?: of my|(?P<other> other))? (?:agents?|threads?|chats?|sessions?|conversations?)(?: in (?P<app>.+?))? (?:are|is|have|has)(?: all| just| still| already)* (?P<how>done|finished|ready|working|running|busy|waiting|blocked|stuck)"
                    r"(?: in (?P<app2>.+?))?(?: (?:right now|now|already|yet|so far))*")
-SHOW = re.compile(r"(?:(?:hey|okay|ok|can you|please) )?(?:show me|show|open|open up|pull up|bring up) (?:all )?(?:of )?my agents(?: panel| list)?(?: please)?")
+SHOW = re.compile(r"(?:(?:hey|okay|ok|can you|please) )?(?:show me|show|open|open up|pull up|bring up|put up) (?:(?:all )?(?:of )?my (?:coding )?agents(?P<panel> panel| list)?|(?:my |the )?agents? board)(?: please)?")
+# "Close my agents" could mean the agents themselves, so that is not among them
+HIDE = re.compile(r"(?:(?:hey|okay|ok|can you|please) )?(?:hide my agents|(?:hide|close|put away) (?:my |the )?agents? board|put my agents away)(?: please)?")
 
 # "Is the login thread done yet?"
 AT_PROJECT = r"(?: in .+)?"
@@ -1022,6 +1025,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         self.contacts = {c["app"]: c for c in (self.was or {}).pop("contacts", [])}
         self.projects = projectstart.Projects(self, (self.was or {}).pop("projects", []))
         self.queue = agentqueue.Queue(self, (self.was or {}).pop("queue", []))
+        self.board = agentboard.Board(self, APPS)
         self.can_resume = self.was is not None  # a later Forget can read the file, but must never activate its messages
         self.lock, self.number, self.keeper = threading.RLock(), 0, None
         self.destination_reads = collections.defaultdict(threading.Lock)
@@ -3718,6 +3722,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 step = dict(step, name=self.name(wait["conv"]), owed=bool(wait.get("owed")))
             m = int(time.time() - step["since"]) // 60
             return f"{step['name']} {'only said it is on it' if step.get('owed') else 'has not answered yet'}. I asked {f'{m} minute' + 's' * (m != 1) + ' ago' if m else 'just now'}, and you hear it as soon as it is there."
+        if act == "show" and step.get("panel") is not True:
+            return self.board.hide() if step.get("off") is True else self.board.show()
         if act == "show":
             self.host.shell("open-panel", page="agents")
             if self.known:                      # what is known at once, the newest right behind it
@@ -5337,7 +5343,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         self.about_these([] if warnings else need)
         return " ".join(x for x in out + [self.unheard(app=app, omit=omit), self.held(app=app, omit=omit, words=True)] if x)
 
-    def asks(self, conv):
+    def asks(self, conv, msgs=None):
         """What does one that waits for him want? Its last question, or that a step of its work waits for his OK."""
         if conv["app"] == "codex" and conv.get("_request"):
             # A status check needs no transcript, which may still show a previous turn.
@@ -5345,7 +5351,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             what = " and ".join(name for kind, name in (("waitingOnApproval", "approval"), ("waitingOnUserInput", "input")) if kind in kinds)
             return f"It needs your {what} in Codex." if what else ""
         try:
-            msgs = [m for m in self.said_in(conv, last=8, full=True) if m["text"].strip()]
+            msgs = msgs or [m for m in self.said_in(conv, last=8, full=True) if m["text"].strip()]
         except Exception:                       # then only its name is said
             return ""
         if not msgs or msgs[-1]["role"] != "agent":
@@ -7008,22 +7014,27 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             views[ident] = old if old and old[0] == fingerprint else (fingerprint, secrets.token_hex(12))
         return views
 
-    def show(self, got):
+    def listed(self, a):
+        """The chats of one app in the order they are shown, and which view of each a click has to be about."""
         order = {NEEDS_YOU: 0, WORKING: 1, DONE: 2, IDLE: 3}
+        rows = sorted((r for r in a["rows"] if not self.veiled(r) and (r["state"] != IDLE or time.time() - when(r.get("updated")) < 14 * 86400 or a["app"] == "grok")),
+                      key=lambda r: (order[r["state"]], -when(r.get("updated"))))
+        views = {}
+        if a["app"] == "hermes":
+            views = self.shown_hermes = self.panel_views("hermes", rows)
+        if a["app"] == "t3":
+            views = self.shown_t3 = self.panel_views("t3", rows)
+        if a["app"] in ("omp", "tern"):
+            views = self.shown_terminal[a["app"]] = self.panel_views(a["app"], rows)
+        return rows, views
+
+    def show(self, got):
         apps = []
         for a in got:
-            rows = sorted((r for r in a["rows"] if not self.veiled(r) and (r["state"] != IDLE or time.time() - when(r.get("updated")) < 14 * 86400 or a["app"] == "grok")),
-                          key=lambda r: (order[r["state"]], -when(r.get("updated"))))
+            rows, views = self.listed(a)
             about = lambda r: r["extra"] if r["app"] == "grok" else r.get("place") or re.split(r"[\\/]", r["extra"].rstrip("\\/"))[-1]
-            views = {}
-            if a["app"] == "hermes":
-                views = self.shown_hermes = self.panel_views("hermes", rows)
-                if not rows and a["ok"]:
-                    continue
-            if a["app"] == "t3":
-                views = self.shown_t3 = self.panel_views("t3", rows)
-            if a["app"] in ("omp", "tern"):
-                views = self.shown_terminal[a["app"]] = self.panel_views(a["app"], rows)
+            if a["app"] == "hermes" and not rows and a["ok"]:
+                continue
             apps.append(dict(app=APPS[a["app"]], ok=a["ok"], why="not found on this PC" if a["why"] == NO_CODEX else a["why"], agents=[
                 dict(id=r["id"], name=r["title"], state=r["state"], last=ago(r.get("updated")), about=about(r), closed=r["status"] == "closed",
                      **(dict(view=views[r["id"]][1]) if views else {}),
@@ -7078,6 +7089,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return self.list()
         if d.get("do") == "hook":
             return self.hook(d.get("on"))
+        if str(d.get("do")).startswith("board "):
+            return self.board.clicked(d)
         app, text = next((a for a, n in APPS.items() if n == d.get("app") or a == d.get("app")), None), str(d.get("text") or "").strip()
         display = {"view": d.get("view")} if app in ("hermes", "t3", "omp", "tern") else {}
         if d.get("do") == "cancel" and app == "hermes":
@@ -7113,7 +7126,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             self.host.push(t="agent", do="trouble", app=APPS[app], id=d.get("id"), why=why, **display)
         if d.get("do") != "send":
             return
-        # He typed this himself, for this one agent: that is his yes.
+        # He typed this himself, for this one agent: that is his yes. So does the board, see typed().
         conv = dict(app=app or "", id=str(d.get("id")), title="")
         try:
             if not app or not text:
@@ -7248,8 +7261,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return dict(do="agent", act="send", to=m["to"], text=f"Stop {m['work']}.")
         if step := self.leads(text, window):
             return dict(step, do="agent")
-        if SHOW.fullmatch(text):
-            return dict(do="agent", act="show")
+        if m := SHOW.fullmatch(text):
+            return dict(do="agent", act="show", **(dict(panel=True) if m["panel"] else {}))
+        if HIDE.fullmatch(text):
+            return dict(do="agent", act="show", off=True)
         m = HOOK.fullmatch(text)
         if m:
             return dict(do="agent", act="hook", on=bool(m["on"]))
@@ -7457,6 +7472,14 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         some = "; ".join(f"{p['n']} {json.dumps(clear(p['title'], 50), ensure_ascii=False)} {pulls.stands(dict(p, failed=[]), now)}, of the thread {json.dumps(clear(p['of'][0]['title'], 40), ensure_ascii=False)}" for p in ps[:8])
         return f"Pull requests of his threads in T3 Code: {some}.\n" + pulls.STEP
 
+    def typed(self, app, ident, view, text):
+        """An answer that he typed on the board, for just this chat as it stood there. Gives the receipt it is followed by."""
+        turn = self.turn
+        conv = self.clicked_thread(app, ident, turn, view, sending=True)
+        self.deliver(conv, text, True, said=text, keep_closed=False, dispatch_turn=turn)
+        with self.lock:
+            return next((x["receipt"] for k, x in sorted(self.open.items(), key=lambda i: -i[0][2]) if k[:2] == (app, ident) and x["what"] == "answer"), None)
+
     def told(self, step):
         if proper(step):
             return "Writing the message"
@@ -7559,6 +7582,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             self.contacts = {k: c for k, c in self.contacts.items() if c["at"] < since}
             if getattr(self, "queue", None):
                 self.queue.clear(since)
+            if getattr(self, "board", None):
+                self.board.facts.clear()
             if getattr(self, "projects", None) and self.projects.last and self.projects.last["at"] >= since:
                 self.projects.last = self.projects.pending = self.projects.failure = None
                 self.projects.close()
@@ -7600,6 +7625,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             if self.retry_eyes or self.answers:
                 self.save(prune=False)
             self.off.set()
+        self.board.close()
         self.stop()
         self.pool.shutdown(wait=False, cancel_futures=True)
         if getattr(self, "projects", None):
