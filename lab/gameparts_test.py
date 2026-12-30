@@ -117,6 +117,9 @@ class End(Case):
         saved = eng.do_save(None, {})
         self.assertIn("Vase: 0.5 m tall, solid.", eng.job().with_summary("It is beside the pot."))
         self.assertEqual(eng.job().with_summary(saved), saved)
+        steps = [dict(do="blender"), dict(do="engine", came=saved)]
+        self.assertEqual(eng.job().with_summary("I haven't put it there yet.", steps), saved)
+        self.assertIn("I also opened the reference.", eng.job().with_summary("I also opened the reference.", steps + [dict(do="open")]))
         eng.job().unsaved = "Garden.tscn"
         self.assertEqual(eng.job().with_summary("Changed again."), "Changed again.")
         made.begin(pilot, False)
@@ -191,6 +194,17 @@ class GameModel(Case):
                       "Put my email in the game", "Give me that for Roblox"):
             with self.subTest(order=order), self.assertRaises(RuntimeError):
                 spoken.selection_copy(order, "export selection for Godot")
+
+    def test_the_named_subject_is_not_the_landmark(self):
+        for order, name in (("Put the taxi in my Godot level", "taxi"),
+                            ("Put this model from Blender in Godot beside the chair", ""),
+                            ("Export the taxi for Roblox", "taxi"),
+                            ("Put the model called Coral Fan in the level", "coral fan"),
+                            ("Take Taxi.001 into my level", "taxi.001")):
+            target = "Roblox" if "Roblox" in order else "Godot"
+            with self.subTest(order=order):
+                cmd = spoken.selection_copy(order, "export selection for " + target)
+                self.assertEqual(cmd["expected"], name)
 
     def test_place_uses_the_checked_file_and_a_unique_neighbour(self):
         eng, _, look = self.export("Put the prop beside the tower")

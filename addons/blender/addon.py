@@ -25,7 +25,7 @@ class Addon:
     PROMPT = '''
     {"do":"blender","words":"move this up 2 meters"} In front, one edit: select Barrel; select this (under mouse); move this 2 meters on x; rotate this 90 degrees around z; scale this by 1.5; extrude the top face 0.5 meters; bevel this by 5 mm with 3 segments; mirror this on x; make this matte red (glossy, metallic); make this low poly; unwrap this; apply scale; put the origin at the bottom; fix the origin and scale for unity; rename this to Crate; check this mesh; point the camera at this; render a preview; export this as fbx for unity; undo everything.
     Named object: list the objects; export a dark slate copy of SeaRock 1.5 meters tall as glb (wide, deep, across; 0.5 times its size). Only his colour, size and new folder ("in Props"). Smaller/bigger: 0.8/1.25. No scripts, keys or expect.
-    Selected model, character or kit, even "park the taxi beside the house", "ten trees along the path", "mage walks on W": {"do":"blender","words":"export selection for game"}. This takes the destination, size, sheet, rig and clip from his order and selection. No select, scale or other Blender step. Roblox ends at the checked file. To put the result into his open Godot level use {"do":"engine","act":"place_model"} next, with no arguments. It places and saves.
+    Existing model or kit, even "park the taxi beside the house", "ten trees along the path", "mage walks on W": {"do":"blender","words":"export selection for game"}. It finds a named model even when something else is selected, or uses the selection for "this". No select or scale step. Roblox ends at the checked file. For his open Godot level follow with {"do":"engine","act":"place_model"}. It resolves the landmark, size, collision and W, places and saves. No need to ask side or distance.
     '''
 
     def __init__(self, host):
@@ -36,7 +36,7 @@ class Addon:
 
     def quick(self, text, window):
         if (not self.by_hand and window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe'
-                and (parse(text) or job(text) or not reserved(text) and not copy_request(text) and wish(text))):
+                and (parse(text) or job(text) or not reserved(text) and not copy_request(text) and not transfer(text) and wish(text))):
             return dict(do='blender', more=True)
 
     def around(self):
@@ -67,9 +67,9 @@ class Addon:
                 words = 'export selection for ' + target
             command = selection_copy(order, order) or selection_copy(order, words)
             if not command and not copy_request(order) and (
-                    transfer(order) and not (parse(order) or job(order) or wish(order))
+                    transfer(order) and not (parse(order) or job(order))
                     or re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:select|selected|selection|pick)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order)):
-                raise RuntimeError('Use export selection for Godot or Roblox. Do not edit the source.')
+                raise RuntimeError('Use {"do":"blender","words":"export selection for game"}. It checks his name even when something else is selected. Do not edit the source.')
             command = command or parse(order) or job(order)
             if not command and reserved(order) and not copy_request(order):
                 raise RuntimeError('I cannot verify that whole Blender request. I left the scene alone.')
@@ -90,6 +90,8 @@ class Addon:
         reply = self.exchange(window.at, command)
         if reply.get('error'):
             raise RuntimeError(reply['error'])
+        if reply.get('unavailable'):
+            return self.host.result("nothing", reply['unavailable'])
         if reply.get('mark'):
             self.back = dict(do='blender', mark=reply['mark'])
         elif command['action'] in ('export', 'render', 'gamecopy') or command.get('task') == 'versions':
