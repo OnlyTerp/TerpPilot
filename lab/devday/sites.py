@@ -61,10 +61,21 @@ def hour(d): return datetime.datetime.fromisoformat(d).strftime("%I:%M %p").lstr
 def when(d): return datetime.datetime.fromisoformat(d).strftime("%a %d %b, %H:%M")
 
 
+def found(x, want):
+    """Does Gmail's search find this mail? from:, subject: and in: as people write them, and all other words anywhere in it."""
+    has = lambda words, where: all(w in where.lower() for w in re.findall(r"[\w@.'-]+", words.lower()) if w not in ("or", "and"))
+    for k, a, b in re.findall(r"(\w+):(?:[(\"]([^)\"]*)[)\"]|(\S+))", want):
+        w = a or b
+        if k in ("from", "subject") and not (any(has(o, f"{x['from']} {x['address']}" if k == "from" else x["subject"]) for o in re.split(r" OR ", w))): return False
+        if k == "is" and w in ("unread", "starred", "read") and x["starred" if w == "starred" else "unread"] != (w != "read"): return False
+        if k == "in" and w == "inbox" and x["archived"] or k in ("to", "has") or k == "in" and w not in ("inbox", "anywhere", "all"): return False
+    return has(re.sub(r"\w+:(?:[(\"][^)\"]*[)\"]|\S+)", " ", want), f"{x['from']} {x['address']} {x['subject']} {x['body']}")
+
+
 def mail(c, t, p, q):
     w, st = c.world, t["st"]; m = w.state["mail"]; me = w.address
     if ("to" in q or "body" in q or q.get("view") == "cm") and "asks" not in st and "over" not in st: st.setdefault("new", dict(to=q.get("to", ""), subject=q.get("su", ""), body=q.get("body", ""), of=None))
-    side = [button("Compose", lambda: st.__setitem__("new", dict(to="", subject="", body="", of=None))), box("Search mail", st.get("q", ""), lambda v: st.__setitem__("q", v), key="q"),
+    side = [button("Compose", lambda: st.__setitem__("new", dict(to="", subject="", body="", of=None))), box("Search mail", st.get("q", ""), lambda v: st.__setitem__("q", v), key="q", sends=lambda: c.go("https://mail.google.com/mail/u/0/#search/" + quote_plus(st.get("q", "")))),
             *(N("Hyperlink", f"{n}{f' {k} unread' if (k := sum(x['unread'] for x in m['inbox'] if not x['archived'])) and n == 'Inbox' else ''}", f"https://mail.google.com/mail/u/0/#{n.lower()}", do=lambda n=n: c.go(f"https://mail.google.com/mail/u/0/#{n.lower()}")) for n in ("Inbox", "Starred", "Sent", "Drafts"))]
     where, _, id = p.fragment.partition("/"); one = next((x for x in m["inbox"] if x["id"] == id), None)
     if where == "sent" and re.fullmatch(r"FMfcgsent\d+", id) and int(id[9:]) < len(m["sent"]): x = m["sent"][int(id[9:])]; return f"{x['subject']} - {me} - Gmail", side + [link(c, "Back to Sent", "https://mail.google.com/mail/u/0/#sent"), head(x["subject"], 2), text(f"{w.name} <{me}>"), text(f"to {x['to']}"), *(text(y) for y in x["body"].split("\n") if y), button("Reply"), button("Forward")]
@@ -78,14 +89,15 @@ def mail(c, t, p, q):
                button("Starred" if one["starred"] else "Not starred", lambda: one.update(starred=not one["starred"])), *(text(x) for x in one["body"].split("\n") if x), button("Reply", answer), button("Forward", forward)]
         title = one["subject"]
     else:
-        rows = [x for x in m["inbox"] if not x["archived"] and (where != "starred" or x["starred"]) and (not st.get("q") or st["q"].lower() in f"{x['from']} {x['subject']} {x['body']}".lower())] if where in ("inbox", "starred", "") else []
+        rows = [x for x in m["inbox"] if not x["archived"] and (where != "starred" or x["starred"]) and True] if where in ("inbox", "starred", "") else [x for x in m["inbox"] if not x.get("deleted") and found(x, unquote_plus(id))] if where == "search" else []
         def row(label, url, tick, star=None, key=""):          # as Gmail tells of a mail in a list: a line with all of it in its name, that holds a box to tick and a star
-            return N("DataItem", label, url, key=key, do=lambda: c.go(url), across=True, chosen=tick in st.get("ticked", ()), kids=[N("CheckBox", "Select", ticked=tick in st.setdefault("ticked", []), do=lambda: st["ticked"].remove(tick) if tick in st["ticked"] else st["ticked"].append(tick)), button("Starred" if star and star["starred"] else "Not starred", lambda: star and star.update(starred=not star["starred"]))])
+            return N("DataItem", label, url, key=key, do=lambda: c.go(url), across=True, chosen=tick in st.get("ticked", ()), kids=[N("CheckBox", label, ticked=tick in st.setdefault("ticked", []), do=lambda: st["ticked"].remove(tick) if tick in st["ticked"] else st["ticked"].append(tick)), button("Starred" if star and star["starred"] else "Not starred", lambda: star and star.update(starred=not star["starred"]))])
         out = [N("Table", "Conversations", kids=[row(f"{'unread, ' if x['unread'] else ''}{x['from']} , {x['subject']}, {hour(x['at'])}, {' '.join(x['body'].split())[:90]}", f"https://mail.google.com/mail/u/0/#inbox/{x['id']}", x["id"], x, f"mail:{x['id']}") for x in rows]
                  + [row(f"To: {x['to']} , {x['subject']}, {hour(x.get('at'))}, {' '.join(x['body'].split())[:90]}", f"https://mail.google.com/mail/u/0/#{where}/FMfcg{where}{n}", f"{where[0]}{n}") for n, x in ([*enumerate(m[where])][::-1] if where in ("sent", "drafts") else [])])]
         if marked := [x for x in m["inbox"] if x["id"] in st.get("ticked", ())]:
             def every(**k): [x.update(k) for x in marked]; st["ticked"].clear()
             out[:0] = [button("Archive", lambda: every(archived=True)), button("Delete", lambda: every(archived=True, deleted=True)), button("Mark as read", lambda: every(unread=False)), button("Mark as unread", lambda: every(unread=True))]
+        if where == "search" and not rows: out.append(text("No messages matched your search. Try using search options such as sender, date, size and more."))
         if where in ("sent", "drafts") and not m[where]: out.append(text("No sent messages!" if where == "sent" else "You don't have any saved drafts."))
         title = f"Inbox ({sum(x['unread'] for x in m['inbox'] if not x['archived'])})" if where in ("inbox", "") else where.title()
     if new := st.get("new"):
@@ -99,23 +111,41 @@ def mail(c, t, p, q):
 
 
 def calendar(c, t, p, q):
-    w, st = c.world, t["st"]; events = w.state["calendar"]
-    def stamp(x):
-        m = re.match(r"(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d))?", x or ""); return (f"{m[1]}-{m[2]}-{m[3]}", f"{m[4]}:{m[5]}" if m[4] else "") if m else ("", "")
-    if q.get("action") == "TEMPLATE" or "text" in q:
-        a, _, b = q.get("dates", "").partition("/"); (day, start), (_, end) = stamp(a), stamp(b); st.setdefault("new", dict(title=q.get("text", ""), day=day or w.today, start=start, end=end))
-    out = [button("Create", lambda: st.__setitem__("new", dict(title="", day=w.today, start="09:00", end="10:00"))), button("Today"), button("Previous week"), button("Next week"), head("Week of " + w.today, 1)]
-    for day in sorted({e["day"] for e in events}):
-        out.append(head(datetime.date.fromisoformat(day).strftime("%A, %d %B"), 2))
-        out += [N("Button", f"{e['title']}, {e['start']} to {e['end']}, {datetime.date.fromisoformat(day).strftime('%A %d %B')}", do=lambda e=e: st.__setitem__("open", e), key=f"event:{e['id']}") for e in sorted((e for e in events if e["day"] == day), key=lambda e: e["start"])]
-    if (e := st.get("open")) in events: out.append(N("Group", "Event", kids=[head(e["title"], 3), text(f"{e['day']} {e['start']} to {e['end']}"), button("Edit event", lambda: st.__setitem__("new", e)), button("Delete event", lambda: (events.remove(e), st.pop("open"))), button("Close", lambda: st.pop("open"))]))
-    if (n := st.get("new")) is not None:
+    """Google's calendar: a week or a day by its address, each entry named as "2pm to 3pm, title, whose, place, day", and a page of its own to write one."""
+    w, st, D = c.world, t["st"], datetime.date; events, home, today = w.state["calendar"], "https://calendar.google.com/calendar/u/0/r", D.fromisoformat(w.today)
+    clock = lambda x: datetime.datetime.strptime(x, "%H:%M").strftime("%I:%M%p").lstrip("0").replace(":00", "").lower(); full = lambda x: f"{x:%B} {x.day}, {x.year}"
+    def read(words, as_time):
+        v = " ".join(words.replace(".", " ").split()).replace(" am", "am").replace(" pm", "pm").replace(" AM", "am").replace(" PM", "pm")
+        for m in ("%I:%M%p", "%I%p", "%H:%M") if as_time else ("%b %d, %Y", "%B %d, %Y", "%m/%d/%Y", "%Y-%m-%d", "%A, %B %d, %Y"):
+            try: x = datetime.datetime.strptime(v, m); return x.strftime("%H:%M") if as_time else x.date().isoformat()
+            except ValueError: pass
+    m = re.search(r"/(week|day|month|agenda)/(\d+)/(\d+)/(\d+)", p.path); at = D(*map(int, m.groups()[1:])) if m else today; view = (re.search(r"/r/(\w+)", p.path) or [0, "week"])[1]
+    if view == "eventedit" or q.get("action") == "TEMPLATE":
+        e = next((e for e in events if p.path.endswith("/" + e["id"])), None)
+        if "new" not in st:
+            a, _, b = q.get("dates", "").partition("/"); stamp = lambda x: (f"{x[:4]}-{x[4:6]}-{x[6:8]}", f"{x[9:11]}:{x[11:13]}" if len(x) > 9 else ""); (day, start), (last, end) = stamp(a) if a else (w.today, "10:00"), stamp(b) if b else (w.today, "11:00")
+            st["new"] = dict(e) if e else dict(title=q.get("text", ""), day=day, start=start or "00:00", end=end or "23:59", where=q.get("location", ""))
+        n = st["new"]
+        def put(k, how=None):
+            def f(v):
+                x = read(v, how == "time") if how else v
+                if x is None: return False
+                if k == "start": span = lambda y: int(y[:2]) * 60 + int(y[3:]); long = span(n["end"]) - span(n["start"]); z = min(1439, span(x) + max(5, long)); n["end"] = f"{z // 60:02}:{z % 60:02}"          # its length stays, as there
+                n[k] = x
+            return f
         def save():
-            if n not in events: n["id"] = f"e{len(events) + 100}"; events.append(n)
-            st.pop("new")
-        put = lambda k: lambda v: n.__setitem__(k, v)
-        out.append(N("Group", "New event", kids=[box("Add title", n["title"], put("title"), key="title"), box("Start date", n["day"], put("day"), key="day"), box("Start time", n["start"], put("start"), key="start"), box("End time", n["end"], put("end"), key="end"), button("Save", save), button("Cancel", lambda: st.pop("new"))]))
-    return "Google Calendar - Week", out
+            old = next((x for x in events if x["id"] == n.get("id")), None)
+            old.update(n) if old else events.append(dict(n, id=f"e{len(events) + 100}")); c.go(f"{home}/week/{n['day'].replace('-0', '/').replace('-', '/')}")
+        date = D.fromisoformat(n["day"]); shown = f"{date:%b} {date.day}, {date.year}"
+        return "Google Calendar - Event details", [button("Cancel event", lambda: c.go(home + "/week")), box("Title", n["title"], put("title"), key="title"), button("Save", save), box("Start date", shown, put("day", "date"), key="day"), box("Start time", clock(n["start"]) if ":" in clock(n["start"]) else re.sub("([ap]m)", r":00\1", clock(n["start"])), put("start", "time"), key="start"),
+            box("End time", clock(n["end"]) if ":" in clock(n["end"]) else re.sub("([ap]m)", r":00\1", clock(n["end"])), put("end", "time"), key="end"), box("End date", shown, put("day", "date"), key="last"), N("CheckBox", "All day", ticked=False), box("Location", n.get("where", ""), put("where"), key="where")]
+    first = at if view == "day" else at - datetime.timedelta((at.weekday() + 1) % 7); days = [first + datetime.timedelta(i) for i in range(1 if view == "day" else 7)]; to = lambda d: lambda: c.go(f"{home}/{'day' if view == 'day' else 'week'}/{d.year}/{d.month}/{d.day}")
+    out = [button("Create", lambda: c.go(home + "/eventedit")), button("Today", lambda: c.go(f"{home}/{'day' if view == 'day' else 'week'}")), button("Previous " + ("day" if view == "day" else "week"), to(first - datetime.timedelta(len(days)))), button("Next " + ("day" if view == "day" else "week"), to(first + datetime.timedelta(len(days))))]
+    for d in days:
+        out.append(head(f"{d:%A}, {full(d)}", 2))
+        out += [N("Button", f"{clock(e['start'])} to {clock(e['end'])}, {e['title']}, {w.name}, {'Location: ' + e['where'] if e.get('where') else 'No location'}, {full(d)}", do=lambda e=e: st.__setitem__("open", e["id"]), key=f"event:{e['id']}") for e in sorted((e for e in events if e["day"] == d.isoformat()), key=lambda e: e["start"])]
+    if e := next((e for e in events if e["id"] == st.get("open")), None): out.append(N("Window", e["title"], kids=[button("Edit event", lambda: c.go(f"{home}/eventedit/{e['id']}")), button("Delete event", lambda: (events.remove(e), st.pop("open"))), button("Close", lambda: st.pop("open")), head(e["title"], 3), N("Group", "", kids=[text(f"{D.fromisoformat(e['day']):%A}, {full(D.fromisoformat(e['day']))} \u22c5 {clock(e['start'])} \u2013 {clock(e['end'])}")])]))
+    return f"Google Calendar - {'Day' if view == 'day' else 'Week'} of {full(first)}", out
 
 
 VIDEOS = [("{} explained in 10 minutes", "Clean Code Lab", "10:12"), ("{} - full tutorial for beginners", "GameFromScratch", "42:07"), ("Stop doing {} wrong", "Devlog Dan", "8:45"), ("{} livestream, day 3", "Lunar Pixel", "2:11:30")]

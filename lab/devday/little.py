@@ -85,6 +85,12 @@ class App:
         x0, y0, x1, y1 = s.box; bars = [k for k in root.kids if k.key != "pane" and k is not inner]; y = y0
 
         def put(n, y, clip, wide=(x0 + 8, x1 - 8)):
+            if n.role in ("TabItem", "DataItem") and n.kids and all(k.role in ("Button", "CheckBox") and not k.kids for k in n.kids):          # small things at the edge of it: who clicks in its middle means itself
+                n.at = wide[0], y, wide[1], y + LINE - 2; tab = n.role == "TabItem"
+                for i, k in enumerate(n.kids): k.at = (wide[1] - 24 * (len(n.kids) - i), y + 3, wide[1] - 24 * (len(n.kids) - i - 1) - 2, y + 21) if tab else (wide[0] + 4 + 26 * i, y + 3, wide[0] + 28 + 26 * i, y + 21)
+                n.hidden = bool(n.get("hidden")) or clip is not None and (n.at[3] <= clip[0] or n.at[1] >= clip[1])
+                for k in n.kids: k.hidden = n.hidden
+                return y + LINE
             if n.kids and n.role in HOLDS | {"TreeItem", "ListItem", "DataItem", "TabItem", "Hyperlink", "Button", "ComboBox", "Edit"}:
                 begun, across = y, n.get("across") or n.role in ("Tab", "ToolBar", "MenuBar", "DataItem", "Header")
                 if n.role not in HOLDS: y0_ = y

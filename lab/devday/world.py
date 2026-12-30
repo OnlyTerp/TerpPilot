@@ -44,7 +44,7 @@ class World:
         for name, words in p.get("documents", {}).items(): (home / "Documents" / name).write_text(words, "utf-8")
         for name in p.get("downloads", []): (home / "Downloads" / name).write_bytes(hashlib.sha256(name.encode()).digest() * 40)
         now = datetime.datetime.now().replace(second=0, microsecond=0)
-        s.state["mail"]["inbox"] = [dict(id=f"m{i + 1}", **{"from": m["from"]}, address=m["address"], subject=m["subject"], body=m["body"], at=(now - datetime.timedelta(minutes=37 * (i + 1))).isoformat(), unread=i < 3, starred=False, archived=False) for i, m in enumerate(p["mails"])]
+        s.state["mail"]["inbox"] = [dict(id=f"m{i + 1}", **{"from": m["from"]}, address=m["address"], subject=m["subject"], body=m["body"], at=(now - datetime.timedelta(minutes=37 * (i + 1))).isoformat(), unread=i < 3, starred=False, archived=False, deleted=False) for i, m in enumerate(p["mails"])]
         s.state["calendar"] = [dict(id=f"e{i + 1}", title=e["title"], day=(now.date() + datetime.timedelta(days=int(e["in_days"]))).isoformat(), start=e["start"], end=e["end"]) for i, e in enumerate(p["events"])]
         lists = {n: [list(t) for t in ts] for n, ts in p["playlists"].items()}; first = next(iter(lists)); t, a = lists[first][0]
         s.state["music"] = dict(playing=False, track=t, artist=a, list=first, i=0, lists=lists, liked=[], shuffle=False, repeat=False, volume=60)
