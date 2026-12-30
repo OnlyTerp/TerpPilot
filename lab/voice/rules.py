@@ -3418,10 +3418,6 @@ TESTS += (godot_enter_is_only_for_the_verified_search_result,)
 TESTS += (dictated_terminal_reads_are_not_shell_permission,)
 TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
 TESTS += (reproducing_an_error_is_not_permission_to_edit, changing_code_does_not_also_approve_running_it)
-TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes)
-
-
-TESTS += (reproducing_an_error_is_not_permission_to_edit,)
 TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes, studio_map_changes_need_a_yes)
 
 def editor_helper_needs_a_yes():

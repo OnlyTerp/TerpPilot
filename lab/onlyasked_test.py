@@ -176,6 +176,8 @@ def main():
         check(f"{said!r} only asks", onlyasked.only(said))
     for said in says["orders"]:
         check(f"{said!r} wants something done", not onlyasked.only(said))
+    for said in ("What's the average of B, stick it in C1", "How many are there, note it down in B2", "What does the header say, uppercase it"):
+        check(f"{said!r}: the answer is to be put somewhere", not onlyasked.only(said))
     # Words typed into his own text, and into a box that is there to ask with
     text = lambda **k: dict(role="Edit", label="Text Editor", value="Monday 3 pm", focused=True, **k)
     for said, app, row, step, wrote in (("What time is the meeting?", "notepad.exe", text(), dict(do="set", id=1, value="Tuesday 3 pm"), False), ("What time is the meeting?", "notepad.exe", text(), dict(do="type", text="Tuesday"), False),

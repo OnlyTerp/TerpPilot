@@ -35,6 +35,9 @@ KEYS = re.compile(r"(?i)(?:shift\+)?(?:delete|del|backspace)|ctrl\+(?:v|x|s|d|h|
 TEXTS = re.compile(r"(?i)(?:notepad(?:\+\+)?|wordpad|winword|excel|powerpnt|soffice(?:\.bin)?|scalc|swriter|simpress|code(?: - insiders)?|cursor|windsurf|sublime_text|obsidian|onenote|typora|notion|devenv|idea64|pycharm64|webstorm64|rider64)(?:\.exe|\.bin)*")
 BOXES = re.compile(r"(?i)\b(?:search|find|address|filter|go to|command|name box|look up|query)\b")
 
+# "What's the average of B, stick it in C1": whatever is done with it, in words that nobody can list
+WITH_IT = re.compile(r"(?:(?:please|just|now|go|quickly) )*(?!(?:is|was|are|were|does|did|do|has|had|have|of|in|on|at|for|about|with|like|if|because|since|so|than|as|by|from|to|not|all|only|like)\b)[a-z]+(?: (?:up|down|out|in))? (?:it|that|this|them|those|these)\b")
+
 
 def asks(said):
     """Is this one sentence a question that wants an answer and nothing else?"""
@@ -48,7 +51,7 @@ def asks(said):
     if not told and not said.rstrip(" \"'\u201d)").endswith("?") and re.match(rf"(?:{WH}) (?:i|we|you|he|she|they|it|the|this|that|my|your)\b", text):
         return False                            # "when the build is done push it", "what I want is bold"
     rest = PARTS.split(text)[1:]
-    return not any(words.has_order(p) or words.has_change(p) for p in rest if p.strip())
+    return not any(words.has_order(p) or words.has_change(p) or WITH_IT.match(p.strip()) for p in rest if p.strip())
 
 
 def only(goal, talk=()):
