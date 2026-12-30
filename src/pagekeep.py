@@ -22,6 +22,7 @@ PAGE = r"(?:page|site|website|web page|article|tab)"
 BOOKMARK = re.compile(rf"(?:bookmark|favou?rite) (?:this|the(?: current)?) {PAGE}|(?:bookmark|favou?rite) this|(?:add|save|put) (?:this|the(?: current)?)(?: {PAGE})? (?:to|in|into|under|as) (?:my |the |a )?(?:bookmarks?|favou?rites?)(?: bar)?|(?:make|set) a bookmark (?:of|for) (?:this|the)(?: {PAGE})?")
 PDF = re.compile(rf"(?:save|print|export|download|turn|convert|keep) (?:this|the)(?: whole)?(?: {PAGE})? (?:as|to|into|in) (?:an? )?(?:pdf|p d f)(?: file)?(?: (?:called|named|as) (?P<name>.+))?|(?:make|create) (?:me )?a pdf (?:of|from|out of) (?:this|the)(?: whole)?(?: {PAGE})?(?: (?:called|named) (?P<other>.+))?")
 FETCH = re.compile(r"(?:download|save) (?:this|the|that)(?: (?P<what>(?!pages?\b|sites?\b|website\b|tabs?\b)[\w-]+(?: [\w-]+)?))??(?: file)?(?: (?:as|in)(?: an?)? (?P<kind>[\w ]+?))?(?: (?:file|format|version))?(?: (?:to|in|into) (?:my |the )?downloads(?: folder)?)?")
+FOLDER = re.compile(r"(?i)\b(?:and|then|,)\s+(?:then |please |just )*(?:put|save|move|file|add|name|call|rename|send|mail|email|share|open|attach) (?:it|this|that|the (?:file|bookmark|pdf|download))\b")
 STAR = re.compile(r"(?i)bookmark|favou?rit|lesezeichen|marcador|signet|marque-page|preferit|segnalibr|bladwijzer|zak\u0142ad|ulubion|bokm\u00e4rk|bogm\u00e6rk|bokmerk")
 # What each browser calls its own things, by class or by id: Chrome 1xx, Edge 159 and Firefox 162, as seen in the real ones
 STARS = re.compile(r"StarView|PageActionView|^star-button-box$")
@@ -40,8 +41,10 @@ def ending(url):
     return next((x for x in reversed(name.split(".")[1:]) if x in FILES), "")
 
 
-def asked(said, url=""):
-    """The step for these words, or nothing."""
+def asked(said, url="", whole=""):
+    """The step for these words, or nothing. whole: all he said, when this is only its beginning. "And put it in the travel folder" says how the bookmark is meant, and alone it would not say what to put there."""
+    if FOLDER.search(whole):
+        return None
     if BOOKMARK.fullmatch(said) and not (said in ("bookmark this", "favorite this", "favourite this") and re.search(r"(?:^|[/.])(?:x|twitter|reddit|tiktok|instagram)\.com", url)):       # there it is the post
         return dict(act="bookmark")
     if m := PDF.fullmatch(said):
@@ -91,6 +94,15 @@ class Keeper:
     def invoke(e):
         e.GetCurrentPattern(10000).QueryInterface(pages.U.IUIAutomationInvokePattern).Invoke()
 
+    @property
+    def edge(self):
+        """Edge writes no shortcuts into its menu on Windows, and its star cannot be pressed from here. There it is the shortcut itself, for this window only."""
+        return str(getattr(self.page, "app", "")).casefold() == "msedge.exe"
+
+    def order(self, key, *through):
+        """The browser's own print or save."""
+        self.page.chord("ctrl+" + key) if self.edge else self.invoke(self.menu(key, *through))
+
     def until(self, test, wait, step=.05):
         end = time.perf_counter() + wait
         while True:
@@ -118,13 +130,14 @@ class Keeper:
         if KEPT.search(was):
             return "It is in your bookmarks already."
         before, says = set(self.small()), lambda: (s := self.star()) and s.CurrentName != was and s.CurrentName
-        self.invoke(star)
+        press = (lambda: self.page.chord("ctrl+d")) if self.edge else lambda: self.invoke(self.star())
+        press()
         if self.fox:                            # its star changes when the little window behind it closes. Never with Escape: that takes the new mark away again
             if done := self.until(lambda: next((b for box in self.every(self.root(), AutomationId="editBookmarkPanelDoneButton") for b in self.every(box, 50000)), None), 1.5):
                 self.invoke(done)
             now = self.until(says, 8)           # after a few seconds it closes by itself
         else:
-            now = self.until(says, 3) or self.star() and self.star().CurrentName == was and not self.invoke(self.star()) and self.until(says, 3)          # Edge does not hear it in its first seconds
+            now = self.until(says, 3) or self.star() and self.star().CurrentName == was and not press() and self.until(says, 3)          # Edge does not hear it in its first seconds
         for h in set(self.small()) - before:         # the little window with its name: closing it keeps the mark, its other button takes it away again
             try:
                 if close := next(iter(self.every(self.root(h), 50000, ClassName="ImageButton")), None):
@@ -210,8 +223,8 @@ class Keeper:
         return path
 
     def pdf(self, name=""):
-        entry, had = self.menu("p"), {self.key(e) for kind in (50000, 50003) for e in self.every(self.root(), kind)}
-        self.invoke(entry)
+        had = {self.key(e) for kind in (50000, 50003) for e in self.every(self.root(), kind)}
+        self.order("p")
         new = lambda kind: [e for e in self.every(self.root(), kind) if self.key(e) not in had]          # a page can have a "Save" and a list of printers of its own
         called = lambda e, names: bool(names & {*(e.CurrentClassName or "").split(), e.CurrentAutomationId})
         def form():
@@ -350,5 +363,5 @@ class Keeper:
         name = unquote(urlsplit(url).path).rpartition("/")[2]
         if end and not name.casefold().endswith("." + end):
             name = name[:name.casefold().rindex("." + end)] + "." + end
-        self.invoke(self.menu("s", "further"))
+        self.order("s", "further")
         return f"Saved {self.saved(name).name} in Downloads."

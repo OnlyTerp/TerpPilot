@@ -207,7 +207,7 @@ class Surf:
             return go("no cookies")
         if POPUP.fullmatch(text):
             return go("close popup")
-        if keep := pagekeep.asked(text, str(getattr(window, "url", "") or "")):
+        if keep := pagekeep.asked(text, str(getattr(window, "url", "") or ""), str(getattr(self.host, "goal", "") or "")):
             return dict(do="web", **keep)
         m = ZOOM.fullmatch(text)
         if m and (m[0] != "zoom" and not (m["b"] and number(m["b"]) is None and not re.fullmatch(r"[1-5]\d\d", m["b"]))):

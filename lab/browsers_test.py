@@ -67,6 +67,10 @@ def trees():
     check("Vivaldi: its page is not there yet, so there is none", ask(ui(row), lambda r: page.showing(r, 5)) is None)
     check("Vivaldi: its tabs are the browser's", ask(ui(row, deck_), tabs_of) is row and ask(ui(deck_, row), tabs_of) is row)
     check("Vivaldi: tabs on the page he reads are not", ask(ui(deck_), tabs_of) is None)
+    # Edge opens its downloads beside the page by itself after each one, and a page with hardly anything on it looks through all of them for a fuller one
+    hub, file_ = doc("Downloads", "edge://downloads-hub/"), doc("", "http://a.test/notes.txt"); both = El(50032, "a.test/notes.txt - Microsoft Edge", [file_, hub])
+    check("Edge: its downloads panel is no page of his", ask(both, lambda r: page.pages_in(r, 5)) == [file_])
+    check("Edge: the page with all his downloads is one", ask(El(50032, "Downloads - Microsoft Edge", [all_ := doc("Downloads", "edge://downloads/all")]), lambda r: page.pages_in(r, 5)) == [all_])
     def slow(root):
         """The first look comes before the window has described its tabs."""
         page.rows_of = lambda found, *_: [dict(label=e.CurrentName, selected=False) for e in map(found.GetElement, range(found.Length))]

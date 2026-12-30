@@ -849,11 +849,15 @@ def in_front(root, window_id):
                 raise
 
 
+# The little panels Edge opens over a page by itself, such as its downloads after each one. They are never the page he means.
+HUB = re.compile(r"edge://[\w-]+-hub(?:/|$)")
+
+
 def pages_in(root, window_id):
     """The pages of a window, also those inside another one. In Firefox only of the tab in front: it keeps those of all others in the window as well."""
     top, wide = (in_front(root, window_id)[0], 7) if fox(window_id) else (root, 4)
     found = top.FindAll(wide, client().document) if top else None
-    return [found.GetElement(i) for i in range(min(found.Length, 12))] if found else []
+    return [d for d in map(found.GetElement, range(min(found.Length, 12))) if not HUB.match(address_of(d))] if found else []
 
 
 def wrapped_document(doc, outer, pile):

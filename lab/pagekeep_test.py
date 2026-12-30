@@ -2,6 +2,7 @@
 
     python lab/pagekeep_test.py
 """
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -43,6 +44,9 @@ check("save this is a download only where a file is showing", not quick("Save th
 check("on the page is found, not saved", quick("Find the word Pharos on this page").get("act") == "find")
 for said, url in (("Bookmark this", "https://x.com/home"), ("Download this video for me from the second tab", wiki.url), ("Save this post", wiki.url), ("Download Blender", wiki.url), ("Print this", wiki.url), ("Save it", wiki.url), ("Download this as a surprise", wiki.url), ("Bookmark this page and close it", wiki.url)):
     check(f"left to the brain: {said}", quick(said, url).get("act") not in ("bookmark", "pdf", "download"), quick(said, url))
+for whole, mine in (("Bookmark this and put it in the travel folder", False), ("Save this page as a PDF, then send it to Anna", False), ("Bookmark this page and play some music", True), ("Bookmark this page", True)):
+    first = re.split(" and |, then ", whole)[0]
+    check(f"what comes behind says what is meant with it: {whole}", bool(surf.Surf(Fake(goal=whole)).quick(first, Fake(**vars(wiki)))) == mine)
 check("what kind of file an address is", [K.ending(x) for x in ("https://g.org/ebooks/1342.txt.utf-8", "https://a.b/c.pdf?x=1", "https://a.b/wiki/Node.js", "https://a.b/c.html", "https://a.b/")] == ["txt", "pdf", "", "", ""])
 
 
@@ -86,6 +90,11 @@ with tempfile.TemporaryDirectory() as folder:
     check("the star, and not the list of favorites or a bookmark called so", pick(menu, mine, edge) is edge and pick(mine, fire) is fire and pick(menu, mine) is None and pick(menu) is menu); K.pages.drawn = was
     pressed = []; item = Button("Print\u2026 Ctrl+P", id="appMenu-print-button2"); top = Button("Firefox", lambda: pressed.append("menu"), id="PanelUI-menu-button")
     fx = keeper(folder, fox=True, every=lambda root, kind=None, **p: [top] if p.get("AutomationId") == "PanelUI-menu-button" else [item, top]); check("Firefox: its menu by its own names", fx.menu("p") is item and pressed == ["menu"], pressed)
+
+    # Edge 159 on Windows, as its real window showed: no shortcut stands in the menu, and the star only knows its default action
+    keys = []; ed = keeper(folder); ed.page.app = "msedge.exe"; ed.page.chord = keys.append; ed.menu = lambda *a: keys.append("menu"); ed.order("p"); ed.order("s", "further"); check("Edge: print and save by its own keys, for this window only", keys == ["ctrl+p", "ctrl+s"], keys)
+    mark = Button("Add this page to favorites (Ctrl+D)", lambda: keys.append("invoke")); ed.star = lambda: mark; keys.clear(); ed.page.chord = lambda k: (keys.append(k), setattr(mark, "CurrentName", "Edit favorite for this page (Ctrl+D)"))
+    said = ed.bookmark(); check("Edge: so is the star, which cannot be pressed there, and the star still has to say it", said == "Bookmarked Lighthouse." and keys == ["ctrl+d"], (said, keys))
 
     printed = []
     def shown(to, writes=b"%PDF-1.7", names=(dict(kind="action-button"), dict(kind="cancel-button"), dict(kind="md-select")), page=()):
