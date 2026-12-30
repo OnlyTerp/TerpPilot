@@ -449,14 +449,14 @@ twofold = ["felvétel", "használat"]
 purse = "egyenleg"
 shop = "kosár"
 [hu.ends]
-cancel_timer = ["Állítsd le a futó időzítőt, nem kell már.", "Töröld ki az aktuális timert, légy szíves.", "Szedd le a futó timert, nem kell tovább cancelelni semmit, csak a timer legyen kész."]
+cancel_timer = ["Állítsd le a futó időzítőt, nem kell már.", "Töröld ki az aktuális timert, légy szíves.", "A most futó timert cancel-eld le, mert félrenyomtam a start-ot."]
 cancel_timer_named = ["A \"jump test\" nevű időzítőt töröld.", "Szedd le a jump test timert, nem kell.", "Cancel-eld a \"jump test\" nevű timert, az már nem kell."]
 cancel_alarm = ["Holnapi ébresztőt töröld ki.", "Kapcsold ki a holnapi ébresztőt, nem kell.", "Holnapi alarm-ot cancel-eld, későn kelek úgyis holnap."]
 cancel_reminder = ["Ne emlékeztess többet a gyógyszerre.", "Töröld a gyógyszeres emlékeztetőt, köszi.", "A pills reminder-t töröld, nem akarok többet emlékeztetést kapni róla."]
 stop_agents = ["Állítsd le az összes háttérben futó AI ügynököt.", "Leállíthatod a háttérben dolgozó agenteket?", "Minden háttérben futó agent-emet állítsd le, most nem kell dolgozniuk."]
 stop_agent_named = ["A research nevű ügynök álljon le.", "Állítsd le a research agentet, most nincs rá szükség.", "A \"research\" agent-et állítsd le, elég volt az adatgyűjtésből."]
-routine_step = ["A stream mode rutinból vedd ki az OBS-t megnyitó lépést.", "Szedd ki az OBS nyitást a stream mode-ból.", "A \"stream mode\" routine-ból vedd ki az OBS-t megnyitó step-et."]
-unschedule = ["Az \"open my mail\" minden reggeli ütemezését vedd le.", "Ne fusson reggelente az open my mail, szedd le az ütemezésről.", "Az \"open my mail\" task-ot, ami minden reggel fut, vedd le a schedule-ről."]
+routine_step = ["A stream mode rutinból vedd ki az OBS-t megnyitó lépést.", "Töröld az OBS megnyitását a stream mode rutinból, légy szíves.", "A \"stream mode\" routine-ból vedd ki az OBS-t megnyitó step-et."]
+unschedule = ["Az \"open my mail\" minden reggeli ütemezését vedd le.", "Töröld az open my mail időzítését a napi listáról.", "Az \"open my mail\" task-ot, ami minden reggel fut, vedd le a schedule-ről."]
 unwatch = ["A renderre ne figyelj többet.", "Állítsd le a render figyelését, köszi.", "Unwatch-old a render-t, elég lesz, ha később nézem meg."]
 stop_claude = ["Claude, állj le, amit a terminálban csinálsz.", "A terminálos Claude-ot állítsd le most.", "Claude, a terminálban lévő coding agent, állítsd le, amit most csinál."]
 
@@ -569,7 +569,7 @@ unwatch = ["Hij hoeft de render niet meer te volgen.", "Stop maar met het bekijk
 stop_claude = ["Claude, stop wat je aan het doen bent in de terminal.", "Claude, zet die agent in de terminal even stil.", "Claude, stop wat je aan het doen bent in mijn terminal, ik wil even resetten."]
 
 [no]
-other = ["Lukk fanen med oppskriftene og stopp musikken, takk.", "Slett filen gammel_rapport og avslutt nedlastingen.", "Legg på samtalen med mamma og lukk Spotify-fanen.", "Fjern den tomme mappen på skrivebordet og skru av lyden.", "Hvor lenge er det igjen på timeren?", "Start en ny timer på ti minutter, takk.", "Hva gjør agenten som heter research nå?", "Behold rutinen stream mode, den er fin."]
+other = ["Lukk fanen med oppskriftene og stopp musikken, takk.", "Slett filen gammel_rapport og avslutt nedlastingen.", "Legg på samtalen med mamma og lukk Spotify-fanen.", "Fjern den tomme mappen på skrivebordet og skru av lyden.", "Hvor lenge er det igjen på timeren?", "Start en ny timer på ti minutter, takk.", "Hva gjør agenten som heter research nå?", "Behold rutinen stream mode, den er fin.", "hva fant research ut så langt"]
 mixed_other = ["Kan du close fanen med dokumentasjonen og også delete filen report.txt?", "Stopp musikken, og så download-filen kan du cancel'e også.", "Avslutt samtalen med Lisa og delete den gamle screenshot-filen, takk."]
 send_after = ["Eksporter rapporten og send den til Sam på mail.", "Lagre filen og mail den til Sam etterpå."]
 push_after = ["Kjør testene og push etterpå.", "Test koden, og så pusher du til remote."]
@@ -591,7 +591,7 @@ cancel_reminder = ["Jeg vil ikke ha påminnelsen om pillene lenger.", "Kan du sl
 stop_agents = ["Stopp alle agentene som jobber i bakgrunnen.", "Får du stoppet alle AI-agentene som kjører nå?", "Stopp alle AI-agentene mine som kjører i bakgrunnen."]
 stop_agent_named = ["Stopp agenten som heter \"research\".", "Kan du få \"research\"-agenten til å slutte?", "Agenten som heter \"research\" skal stoppe, kan du kill den?"]
 routine_step = ["Ta bort steget som åpner OBS fra \"stream mode\".", "Fjern OBS-steget i rutinen \"stream mode\".", "Ta ut steget som åpner OBS fra rutinen \"stream mode\", kan du remove det?"]
-unschedule = ["Ta \"open my mail\" av planen, den kjører hver morgen.", "Fjern \"open my mail\" fra timeplanen.", "Ta \"open my mail\" av schedule, den skal ikke kjøre hver morgen lenger."]
+unschedule = ["Fjern \"open my mail\" fra timeplanen.", "Kan du slutte å kjøre \"open my mail\" hver morgen?", "Ta \"open my mail\" av schedule, den skal ikke kjøre hver morgen lenger."]
 unwatch = ["Den skal slutte å følge med på renderen.", "Stopp overvåkingen av renderen.", "Den skal slutte å watch'e render-prosessen, kan du stoppe det?"]
 stop_claude = ["Claude, stopp det du holder på med i terminalen.", "Få Claude i terminalen til å slutte nå.", "Kan du stoppe Claude i terminalen, den skal cancel'e det den jobber med."]
 
@@ -704,7 +704,7 @@ unwatch = ["prestaň sledovať render.", "nemusíš už pozerať na ten render."
 stop_claude = ["Claude, zastav, čo práve robíš v termináli.", "hej Claude, prestaň s tým kódom.", "Claude, stop-ni to, čo práve robíš v termináli."]
 
 [sv]
-other = ["radera gamla-filen på skrivbordet och stäng Spotify", "stäng fliken med youtube och avbryt nedladdningen av filmen", "lägg ner musiken och avsluta samtalet med mamma", "ta bort temp-mappen och stäng de där fönstren", "hur lång tid är det kvar på timern?", "starta en timer på femton minuter", "vad gör agenten research just nu?", "låt rutinen stream mode vara kvar, jag använder den ikväll", "Kolla om renderingen är klar, annars låt den hålla på."]
+other = ["radera gamla-filen på skrivbordet och stäng Spotify", "stäng fliken med youtube och avbryt nedladdningen av filmen", "lägg ner musiken och avsluta samtalet med mamma", "ta bort temp-mappen och stäng de där fönstren", "hur lång tid är det kvar på timern?", "starta en timer på femton minuter", "vad gör agenten research just nu?", "låt rutinen stream mode vara kvar, jag använder den ikväll", "Kolla om renderingen är klar, annars låt den hålla på.", "ta bort det där"]
 mixed_other = ["Stäng alla flikar i webbläsaren och pausa musiken samtidigt.", "Radera filen gammal_export.csv och end:a samtalet med mamma.", "Stoppa nedladdningen av installern och close:a det här fönstret."]
 send_after = ["exportera rapporten och maila den till Sam sen", "spara filen och skicka den till Sam"]
 push_after = ["kör testerna och pusha sedan", "testa och pusha när det är klart"]
@@ -721,7 +721,7 @@ shop = "varukorg"
 [sv.ends]
 cancel_timer = ["släng timern som går nu", "ta bort timern, jag behöver den inte längre", "Kan du ta bort timern som går just nu, den behöver jag inte längre."]
 cancel_timer_named = ["ta bort timern \"jump test\"", "stoppa timern jump test, den behövs inte", "Cancel:a timern som heter \"jump test\", den är onödig nu."]
-cancel_alarm = ["ta bort larmet för imorgon", "kan du stänga av alarmet för imorgon bitti", "Cancel:a imorgonens alarm, jag ska inte vakna så tidigt."]
+cancel_alarm = ["ta bort larmet för imorgon", "imorgon behöver jag inte vakna av larmet, släck det", "Cancel:a imorgonens alarm, jag ska inte vakna så tidigt."]
 cancel_reminder = ["påminn mig inte om tabletterna mer", "sluta påminna mig om piller", "Stoppa remindern om pillren, jag har en ny rutin nu."]
 stop_agents = ["stoppa alla agenterna som jobbar i bakgrunden", "stäng ner alla mina AI-agenter", "Stoppa alla mina AI-agenter som kör i bakgrunden, de ska stop:as nu."]
 stop_agent_named = ["stoppa agenten \"research\"", "den där research-agenten ska sluta", "Agenten som heter \"research\" ska stop:as nu, please."]
@@ -731,7 +731,7 @@ unwatch = ["sluta bevaka renderingen", "den ska inte titta på renderingen läng
 stop_claude = ["Claude, sluta med det du gör nu", "Claude, stoppa kodagenten i terminalen", "Claude, stop:a det du gör i terminalen, please."]
 
 [th]
-other = ["ปิดแท็บยูทูบที่เปิดค้างไว้ แล้วโหลดไฟล์ที่ดาวน์โหลดเมื่อวานทิ้งด้วย", "หยุดเพลงก่อน แล้วก็วางสายที่ค้างอยู่เลย", "ลบไฟล์ report เก่าออก แล้วปิดหน้าต่างเบราว์เซอร์ให้หน่อย", "ยกเลิกดาวน์โหลดตัวนั้นเลย ส่วนแท็บอีเมลปิดไปด้วย", "ไทเมอร์ที่ตั้งไว้เหลือเวลาอีกกี่นาทีแล้ว", "เอเจนต์ research กำลังทำอะไรอยู่ตอนนี้", "ตั้งปลุกใหม่สำหรับพรุ่งนี้เจ็ดโมงหน่อย", "รูทีน stream mode เก็บไว้เหมือนเดิมนะ"]
+other = ["ปิดแท็บยูทูบที่เปิดค้างไว้ แล้วโหลดไฟล์ที่ดาวน์โหลดเมื่อวานทิ้งด้วย", "หยุดเพลงก่อน แล้วก็วางสายที่ค้างอยู่เลย", "ลบไฟล์ report เก่าออก แล้วปิดหน้าต่างเบราว์เซอร์ให้หน่อย", "ยกเลิกดาวน์โหลดตัวนั้นเลย ส่วนแท็บอีเมลปิดไปด้วย", "ไทเมอร์ที่ตั้งไว้เหลือเวลาอีกกี่นาทีแล้ว", "เอเจนต์ research กำลังทำอะไรอยู่ตอนนี้", "ตั้งปลุกใหม่สำหรับพรุ่งนี้เจ็ดโมงหน่อย", "รูทีน stream mode เก็บไว้เหมือนเดิมนะ", "ตั้งเตือนอีกสิบนาทีให้เอาข้าวออกจากเตา"]
 mixed_other = ["ลบไฟล์ log.txt ทิ้งไป แล้วปิด tab YouTube ที่เปิดค้างไว้ด้วย", "หยุดเพลงที่กำลังเล่นอยู่ แล้ว cancel download ไฟล์ video ด้วยนะ", "ตัดสาย call กับลูกค้าแล้วก็ close Spotify ให้หน่อย"]
 send_after = ["export ไฟล์เสร็จแล้วส่งเมลให้ Sam เลย", "เซฟงานนี้แล้วเมลหา Sam ด้วย"]
 push_after = ["รันเทสต์เสร็จแล้วก็ push ขึ้นไปเลย", "เทสต์ก่อนแล้วค่อย push นะ"]

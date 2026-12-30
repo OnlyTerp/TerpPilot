@@ -79,7 +79,7 @@ def named(kind, name, order, talk=()):
         gone = bool(GONE.search(part))
         new = CREATES.search(part) and not gone or kind not in ("agent", "session") and SAYS.match(part)
         is_kind = rule.search(part) or kind == "timer" and gone and RINGS.search(part)
-        if not new and not (ASKS.match(part) and not gone):
+        if not new and not (ASKS.match(part) and not GONE.search(re.sub(r"\b(?:done|finished|over)\b", " ", part))):
             ends = gone or kind != "session" and ALTERS.search(part) or ending and ALSO.match(part)
             if ends and (is_kind or calls(part) and not OTHER.search(part) or POINTS.search(part) and not OTHER.search(part) and (last or kind == "session")):
                 return True
@@ -174,7 +174,8 @@ def language(text):
     """In which language is this sentence, and is it certain that it is plain English? Only asked about a step that he may not have wanted."""
     odd, many = plainly(text)
     if not re.search(r"[^\W\d_a-zA-Z]", text) and len(odd) <= max(1, many * (.4 if tongue.code == "en" else .25)) and (many > 2 or not odd):
-        return "en", not any(w in small() for w in map(tongue.fold, odd))
+        # One strange word is a name in English, and in another language perhaps the verb: "stream mode routine verwijderen".
+        return "en", not odd or tongue.code == "en" and not any(w in small() or any(rule(c, k).fullmatch(w) for c in tongue.ALL for k in ("gone", "over")) for w in map(tongue.fold, odd))
     said = [w for w in tongue.plain(text).split() if w not in ENGLISH and not LOANED.fullmatch(w)]
     own = lambda c: sum(w in spoken(c) for w in said) + sum(bool(rule(c, k).search(" ".join(said))) for k in ("gone", "over"))
     if tongue.code != "en" and (own(tongue.code) or not re.search(r"[^\W\d_a-zA-Z]", text)):
@@ -239,8 +240,8 @@ def judge(step, order, talk=()):
     kind, name = what[0], str(what[1])
     of, sure = language(order.partition(" user: ")[0])
     if of == "en":
-        return named(kind, name, order, talk) or (False if sure else None)          # with the program in English, a sentence in no language it knows is not certain either
-    if (said := tongue.en(order)) != order and named(kind, name, said, talk):
+        return named(kind, name, order, talk) or (False if sure else tongue.code != "en" and taken(kind, name, order, talk, tongue.code) or None)          # with the program in English, a sentence in no language it knows is not certain either
+    if kind != "session" and (said := tongue.en(order)) != order and named(kind, name, said, talk):
         return True                             # one of the short commands of his language
     return taken(kind, name, order, talk, of) or None
 
