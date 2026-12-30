@@ -52,14 +52,13 @@ class Native(Editor):
             return self.verify(before, after)
 
     def save(self):
-        before = self.read_buffer()
         if self.me.risk(dict(do='key', keys='ctrl+s'), self.window):
             raise pc.Trouble('I left the file alone because saving needs confirmation.')
-        self.guard()
-        self.store()
-        if self.saved(before):
-            return 'done', 'Saved ' + os.path.basename(self.path) + '.'
-        return 'unproven', 'I could not verify the saved file on disk.'
+
+        def store():
+            self.guard()
+            self.store()
+        return self.stored(store)
 
 
 class Scintilla(Native):

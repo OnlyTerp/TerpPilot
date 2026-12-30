@@ -241,7 +241,10 @@ class Editor:
         if actual != before and self.buffer() == actual:
             self.guard()
             self.undo_change()
-            if self.buffer() == before:
+            now = self.buffer()
+            if now == after:                    # it formatted what was pasted, and that alone is taken back
+                return True
+            if now == before:
                 raise pc.Trouble('The editor changed the paste. I restored the previous text.')
         return False
 
@@ -496,14 +499,26 @@ class Editor:
     def save(self):
         if not self.path:
             return 'ask', 'Which file should I save?'
+        return self.stored(lambda: self.key('ctrl+s'))
+
+    def stored(self, store):
+        """Saved, and on disk is what the editor shows. One that formats the file on the way shows something else than before."""
+        try:
+            stamp = os.stat(self.path).st_mtime_ns
+        except OSError:
+            stamp = None
         with borrow.Clip(self.window) as self.clip:
             before = self.buffer()
-            self.key('ctrl+s')
-        if self.saved(before):
+            store()
+            done = self.saved(before, stamp)
+            if done is None:
+                done = self.saved(self.buffer())
+        if done:
             return 'done', f'Saved {os.path.basename(self.path)}.'
         return 'unproven', 'I asked the editor to save but could not verify the file on disk.'
 
-    def saved(self, before):
+    def saved(self, before, stamp=None):
+        """stamp: when the file was written before. None as an answer: it was written since, with something else in it."""
         until = time.monotonic() + 3
         while time.monotonic() < until:
             self.me.check()
@@ -511,6 +526,8 @@ class Editor:
                 with open(self.path, encoding='utf-8-sig') as saved:
                     if saved.read(len(before)+1) == before and self.file() == self.path:
                         return True
+                if stamp and os.stat(self.path).st_mtime_ns != stamp:
+                    return None
             except (OSError, UnicodeError):
                 break
             time.sleep(.08)

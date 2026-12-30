@@ -1,4 +1,5 @@
 """A tentative request about code must not swallow an unrelated order. No window or network."""
+import os
 import sys
 import tempfile
 from contextlib import nullcontext
@@ -52,6 +53,20 @@ class SplitEditor(unittest.TestCase):
                     ed.key = write
                     self.assertEqual(ed.save()[0], 'done')
                     self.assertEqual(path.read_text(), 'fresh')
+
+    def test_a_file_that_is_formatted_while_it_is_saved_counts_only_when_the_editor_shows_it(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(codewindow.borrow, 'Clip', return_value=nullcontext()):
+            for shown, status in (('a = 1\n', 'done'), ('a  =1', 'unproven')):
+                path = Path(folder, 'price.py')
+                path.write_text('old')
+                os.utime(path, (1, 1))
+                ed = self.editor(Path(folder, 'other.txt'), path, 'price.py')
+                texts = iter(['a  =1', shown])
+                ed.buffer = lambda: next(texts)
+                ed.key = lambda keys: path.write_text('a = 1\n')
+                clock = iter(range(99))
+                with patch.object(codewindow.time, 'monotonic', lambda: next(clock)), patch.object(codewindow.time, 'sleep'):
+                    self.assertEqual(ed.save()[0], status)
 
     def test_duplicate_basenames_or_disagreeing_focus_are_not_enough(self):
         one = Path.cwd() / 'a' / 'price.py'
@@ -157,6 +172,21 @@ class NativeProof(unittest.TestCase):
                     else:
                         self.assertFalse(editor.write_buffer('old', 'new'))
                 self.assertEqual(keys, ['ctrl+a', 'ctrl+v'] + ['ctrl+z'] * undo)
+
+    def test_only_the_formatting_of_the_paste_is_taken_back(self):
+        editor = object.__new__(codewindow.Editor)
+        editor.window, editor.guard = Box(), lambda: None
+        clip = Box(put=lambda text: None, ours=lambda: True, text=lambda: 'b=2')
+        keys = []
+        def key(name, stay=None):
+            if stay:
+                stay()
+            keys.append(name)
+        readbacks = iter(['b = 2', 'b = 2', 'b=2'])
+        editor.key, editor.selection, editor.buffer = key, lambda: 'b=1', lambda: next(readbacks)
+        with patch.object(codewindow.borrow, 'Clip', return_value=nullcontext(clip)):
+            self.assertTrue(editor.write_buffer('b=1', 'b=2'))
+        self.assertEqual(keys, ['ctrl+a', 'ctrl+v', 'ctrl+z'])
 
     def test_discard_to_empty_needs_a_real_empty_readback(self):
         editor = object.__new__(codewindow.Editor)
@@ -431,6 +461,19 @@ class Fallback(unittest.TestCase):
         reads.clear()
         self.run_order('Change the days in this function archive_entries to 45', disk=disk.replace('line_3 =', 'other_3 ='), shown=shown, reads=reads)
         self.assertNotIn('return days > 90', reads[1])
+
+    def test_a_long_script_goes_out_in_numbered_parts_and_is_changed_exactly(self):
+        text = ''.join(f'func spare_{n}(value):\n\treturn value + {n}\n\n' for n in range(1500)) + 'var fee = 2\n'
+        prompts = []
+        def ask(prompt, before):
+            before()
+            prompts.append(prompt)
+            return dict(final='{"old":"var fee = 2","new":"var fee = 3","say":"Set the fee to 3."}')
+        host = Box(brain=lambda *a, **kw: Box(ask=ask), forget=lambda *a, **kw: None)
+        got = codepatch.plan(host, 'Set the fee variable to 3 in this script', 'res://bill.gd', text, lambda: None, line=1, selection='')
+        self.assertEqual(text.replace(*got[:2]), text.replace('fee = 2', 'fee = 3'))
+        self.assertIn('4501: var fee = 2', prompts[0])
+        self.assertLess(len(prompts[0]), 60000)
 
     def test_script_card_shows_the_actual_hunk_and_stale_text_is_not_overwritten(self):
         doc = dict(file='bill.gd', document=1, text='var fee = 2\n', line=1, selection='')
