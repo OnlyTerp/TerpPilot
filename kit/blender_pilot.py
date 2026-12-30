@@ -1233,7 +1233,7 @@ def asset(ctx, cmd):
                 close, made, made_with = [], [], []
                 objects = assemble(ctx, design, source, close, made, made_with)
                 unit = ctx.scene.unit_settings.scale_length
-                made = facts(made, unit, made_with[0])
+                made = facts(made, unit, made_with[0]) if made_with else []
                 ground = [o for o in objects if o.name.startswith('Ground')]
                 low, high = measured(ground or objects, ctx.evaluated_depsgraph_get())
                 wide = max(high.x - low.x, high.y - low.y) * unit
