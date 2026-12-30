@@ -197,25 +197,23 @@ def give(hwnd, command, bring, check=lambda: None, wait=6):
     return quietly(hwnd, bring, lambda: hand_over(hwnd, command, check, wait))
 
 
-def put(window, row, text):
-    """Into a box that takes no value from outside, as those of its dialogs: the cursor into it, all of it marked, and typed. Then it is read again."""
-    import chords
-    hwnd = window.at["window_id"]
+def put(me, window, row, text):
+    """Into a box that takes no value from outside, as those of its dialogs. The cursor only goes into another box while the dialog is in front, so that is lent to it for a moment, see deaf.py.
+    Then it is read again."""
+    f = knobs.frame(row)
+    if not f or f[2] - f[0] < 8 or knobs.element(window, row) is None:
+        raise ValueError("that box is not there any more, so nothing was typed")
 
-    def go():
-        el = knobs.element(window, row)
-        inside = lambda: el is not None and bool(el.CurrentHasKeyboardFocus)
-        if el is not None and not inside():
-            el.SetFocus()
-        if not knobs.until(inside, .5):         # in a dialog with several boxes the letters would go into another one
-            raise ValueError("the cursor did not go into that box, so nothing was typed. Click into it, or use tab, then type")
-        with deaf.told(hwnd):                   # it only came to the front itself when he was not typing just then
-            chords.strike(hwnd, frozenset({"ctrl"}), 65)
-            raw = text.replace("\r\n", "\n").replace("\n", "\r").encode("utf-16-le")
-            for i in range(0, len(raw), 2):
-                chords.post(hwnd, 0x102, raw[i] | raw[i + 1] << 8, 1)
-            chords.settled(hwnd, 3000)
-    quietly(hwnd, bringer(window), go)
+    def act(hand):
+        hand.click(f[0] + min(18, (f[2] - f[0]) // 3), (f[1] + f[3]) // 2)
+        hand.pause(.05)
+        hand.chord([17, 65])
+        hand.pause(.03)
+        hand.plain(str(text))
+        hand.pause(.06)
+    r = deaf.lend(me, window, "keys", act)
+    if not r["ok"]:
+        raise ValueError(r["text"])
     end = time.perf_counter() + .8
     while True:
         now = window.read().rows.get(row["element_index"])

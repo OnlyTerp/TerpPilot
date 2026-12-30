@@ -405,7 +405,7 @@ def lend(me, window, what, act, keys=False):
                 raise ValueError("he was typing, and the window changed until he stopped, so nothing was sent. Look at it again")
         gaming.keys_free()
         if u.GetForegroundWindow() != hwnd and (first(hwnd) or native.untouched() < 5 and getattr(me, "lent", None) != (hwnd, getattr(me, "goal", ""))):       # he is at work elsewhere, so he hears of it in every request
-            who = re.sub(r"(?i)\.exe$|[_-]v?\d.*", "", window.app or "").strip().capitalize() or native.title(hwnd)
+            who = "LibreOffice" if native.kind(hwnd).startswith("SAL") else re.sub(r"(?i)\.exe$|[_-]v?\d.*", "", window.app or "").strip().capitalize() or native.title(hwnd)
             me.emit("front", text=f"{who} hears keys and clicks only while it is in front. I bring it up for a moment, and then you are back where you were.")
         me.lent = hwnd, getattr(me, "goal", "")
         own = itself(hwnd)

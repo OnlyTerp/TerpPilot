@@ -3769,7 +3769,7 @@ class TerpPilot:
                 r = self.put(step, window, text)
                 if not r["ok"] and "set_value_unavailable" in r["text"] and native.kind(window.at["window_id"]).startswith("SAL") and not row.get("is_password"):
                     import libre
-                    r = self.knob(libre.put, window, row, text)
+                    r = self.knob(libre.put, self, window, row, text)
         elif do == "menu" and (window.blind or getattr(window, "canvas", None)) and deaf.way(window.at["window_id"], "mouse") == "front":
             import popup
             r = self.knob(popup.choose, self, window, step["path"], step.get("id"), step.get("drops"))
