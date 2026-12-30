@@ -639,9 +639,20 @@ class Place:
         return len(rewrite.tidy(to.GetText(-1)))
 
     def part(self, a, b):
-        """These letters, for Windows. A new line is one step in some boxes and two in others, so it looks where it got to and goes on from there."""
+        """These letters, for Windows. An editor whose list marks are elements of their own does not let every step over them, so a second try comes from the end."""
+        try:
+            return self.steps(a, b, self.spot.Clone())
+        except Trouble:
+            if any(self.state.cut):
+                raise
+            last = self.doc.Clone()
+            last.MoveEndpointByRange(0, self.doc, 1)
+            return self.steps(a, b, last)
+
+    def steps(self, a, b, out):
+        """The same, counted from out. A new line is one step in some boxes and two in others, so it looks where it got to and goes on from there."""
         import rewrite
-        st, out = self.state, self.spot.Clone()
+        st = self.state
         for end, want in ((0, a), (1, b)):
             for _ in range(12):
                 off = want - self.index(out, end)
@@ -657,8 +668,6 @@ class Place:
                 to.MoveEndpointByRange(1, wide, end)
                 if to.GetText(-1).endswith("\r\n"):
                     out.MoveEndpointByRange(end, wide, end)
-        if a < b and rewrite.tidy(out.GetText(-1)) != st.text[a:b] and st.text.count(st.text[a:b]) == 1 and "\n" not in st.text[a:b]:
-            out = self.doc.FindText(st.text[a:b], False, False) or out          # an editor whose marks are elements of their own counts them in another way
         if rewrite.tidy(out.GetText(-1)) != st.text[a:b] or a == b and st.text[min(a, i := self.index(out, 0)):max(a, i)].strip():
             raise Trouble("I could not find that place in the box")
         return out
