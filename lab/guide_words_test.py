@@ -60,7 +60,8 @@ def team(text):
     theo, names = [i for i, _, x in rows(text) if x == "Edit"], [x for _, _, x in rows(text)]
     if "Save and close" not in names:
         return lines(dict(end="Theo is an editor now.")) if re.search(r"Theo Brandt\b.{0,45}\bEditor\b", text, re.S) else lines(dict(on=theo[1], act="click", say="Press Edit, next to Theo."), dict(seen=[dict(shows="Role")]), dict(then=dict(on="Role", role="combobox", act="choose", text="Editor", say="Set Role to Editor.")))
-    if "Priya Nair Role" in text: return lines(dict(on=one(text, "Cancel"), act="click", say="Press Cancel.", **(dict(tell="That is Priya's, not Theo's.") if "something else" in text else {})))
+    if re.search(r"Priya Nair(?:\s|\\n)+Role", text):          # its heading and its first box, in one line or in two
+        return lines(dict(on=one(text, "Cancel"), act="click", say="Press Cancel.", **(dict(tell="That is Priya's, not Theo's.") if "something else" in text else {})))
     if 'Goal: "remove' in text: return lines(dict(on=one(text, "Remove person"), act="click", say="Press Remove person."))
     if 'combobox "Role" = "Editor"' not in text: return lines(dict(on=one(text, "Role"), act="choose", text="Editor", say="Set Role to Editor."), {}, dict(then=dict(on=one(text, "Save and close"), act="click", say="Press Save and close.")))
     return lines(dict(on=one(text, "Save and close"), act="click", say="Press Save and close."))
