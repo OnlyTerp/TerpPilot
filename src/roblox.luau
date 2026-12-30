@@ -1,4 +1,4 @@
--- q is JSON decoded by the client prefix. Only watch runs in the Play server.
+-- q is JSON decoded by the client prefix. All of it runs in Edit.
 local act = q.act
 local function namedScript()
     local found
@@ -12,61 +12,33 @@ local function namedScript()
     return found
 end
 
-local function serverScript(object)
-    return object:IsA("Script") and object.Enabled
-        and (object.RunContext == Enum.RunContext.Server or object.RunContext == Enum.RunContext.Legacy)
-        and (object:IsDescendantOf(workspace) or object:IsDescendantOf(game:GetService("ServerScriptService")))
-end
-
-if act == "watch" then
-    local run = game:GetService("RunService")
-    if not run:IsServer() or not run:IsRunning() then return "TP:moved" end
-    local found, problem = namedScript()
-    if not found then return problem end
-    if not serverScript(found) or found.Source ~= q.source then return "TP:moved" end
-    task.wait(2.5)
-    if not run:IsRunning() or not serverScript(found) or found.Source ~= q.source then return "TP:moved" end
-    local records = game:GetService("LogService"):GetLogHistory()
-    if #records >= 512 then return "TP:full" end
-    print(q.mark)
-    for _, record in records do
-        if record.messageType == Enum.MessageType.MessageError then return "TP:red" end
-    end
-    return "TP:clear"
-end
 local selection = game:GetService("Selection")
 local history = game:GetService("ChangeHistoryService")
 local selected = selection:Get()
 
-if act == "source" or act == "repair" then
-    local found, problem = namedScript()
-    if not found then return problem end
-    if not serverScript(found) then return "TP:server" end
-    local editor = game:GetService("ScriptEditorService")
-    local source = editor:GetEditorSource(found)
-    if #source > 32000 then return "TP:long" end
-    local id = found:GetDebugId(32)
-    if act == "source" then
-        return "TP:" .. game:GetService("HttpService"):JSONEncode({id = id, source = source})
-    end
-    if id ~= q.id or source ~= q.source or game:GetService("RunService"):IsRunning() then return "TP:moved" end
-    if q.child then
-        local matches = 0
-        for _, object in workspace:GetChildren() do
-            if object.Name == q.child then matches += 1 end
+if act == "mend" then
+    if game:GetService("RunService"):IsRunning() then return "TP:moved" end
+    local editor, found = game:GetService("ScriptEditorService"), {}
+    for _, edit in q.edits do
+        for _, object in game:GetDescendants() do
+            if object:IsA("LuaSourceContainer") and object:GetDebugId(32) == edit.id then found[edit] = object end
         end
-        if matches ~= 1 then return "TP:invalid" end
+        local object = found[edit]
+        if not object or object:GetFullName() ~= edit.name or editor:GetEditorSource(object) ~= edit.source then return "TP:moved" end
     end
     local recording = history:TryBeginRecording(q.mark)
     if not recording then return "TP:busy" end
-    -- Catch editor failures only to close the recording. Never run the script here.
-    local changed = false
-    local ok = pcall(function()
-        editor:UpdateSourceAsync(found, function(current)
-            changed = current == source and found:GetFullName() == q.name and serverScript(found)
-            return if changed then q.replacement else nil
-        end)
-        changed = changed and editor:GetEditorSource(found) == q.replacement
+    -- Catch editor failures only to close the recording. Never run the scripts here.
+    local ok, changed = pcall(function()
+        for edit, object in found do
+            editor:UpdateSourceAsync(object, function(current)
+                return if current == edit.source then edit.replacement else nil
+            end)
+        end
+        for edit, object in found do
+            if editor:GetEditorSource(object) ~= edit.replacement then return false end
+        end
+        return true
     end)
     local commit = ok and changed
     history:FinishRecording(recording, if commit then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)

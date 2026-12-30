@@ -18,6 +18,7 @@ import reflex
 import servers
 import studiobuild
 import studioplace
+import studiowish
 import undo
 
 
@@ -50,36 +51,44 @@ NO_NAME = re.compile(r"(?i)(?:me|us|out|all|any\w*|every\w*|some\w*|an?|another|
 OWN = {"scale": re.compile(r"(?i)\b(?:big\w*|small\w*|large\w*|siz\w+|scal\w+|grow|shrink|half|twice|doubl\w+|tin\w+|huge|times)\b"), "publish": re.compile(r"(?i)\b(?:publish|push|ship|upload|releas|updat)\w*|\blive\b"), "fix": re.compile(rf"(?i)\b(?:fix|sort|solve|repair|bugs?|errors?|{AGENT})\b")}
 
 
-# In Studio the object of a direct "fix" can include a description of the
-# symptom. Never interpret a compound request, a handoff or a quotation this way.
-REPAIR = re.compile(r"(?i)(?:fix|solve|resolve|repair|patch|debug|correct|clear up|sort out|take care of) (.+)")
-FAULT = re.compile(r"(?i)\b(?:errors?|bugs?|issues?|crash(?:es|ing)?|problems?|exceptions?|failures?|failing|broken|output|nil|script|luau|syntax)\b")
-OTHER = re.compile(rf"(?i)\b(?:{AGENT}|agent|and|then|or|if|unless|after|before|except|without|instead|but|don't|not|cancel|stop|wait|"
-                   r"says?|said|asked|told|instructions?|ignore|paste|dictate|copy|prompt|read|explain|show|"
-                   r"delete|remove|publish|push|pay|merge|upload|send|share|save|run|install|permissions?|terminal|command|chat|email|browser|page)\b")
+# Something is broken, said the way people say it. Studio is in front, so the thing in it is meant: a sentence about another program, for an
+# agent, with a second order in it or repeated from somewhere else is not.
+MEND = r"(?:fix|solve|resolve|repair|patch|debug|correct|clear up|sort(?: \w+)? out|take care of|get rid of|look into|figure out)"
+FAULT = re.compile(r"(?i)\b(?:errors?|erroring|bugs?|bugged|buggy|glitch\w*|crash(?:es|ed|ing)?|exceptions?|failures?|failing|fails|broken?|breaks|breaking|nil|syntax|red (?:line|text|box|message|thing|stuff)s?|went wrong|messed up|blows? up|dies right|problem in|the (?:output|console)|(?:not|n't|stop(?:s|ped)?|quit) work(?:ing)?)\b")
+VAGUE = re.compile(rf"(?i)(?:why (?:is|'s|does|do|did|won't|isn't|doesn't) (?:it|this|that|my (?:game|script|code|place)|the (?:game|script|code)) (?:broken|not work(?:ing)?|failing|like this|do(?:ing)? (?:this|that)|work(?:ing)?|run(?:ning)?|break(?:ing)?|stop(?:ped)? working)|"
+                   rf"(?:it|this|my (?:game|script|code|place)|the (?:game|script|code)|something) (?:doesn't|does not|won't|isn't|is not|still doesn't|still isn't|is|has|just|keeps?|went|stopped|no longer) ?(?:work\w*|run(?:s|ning)?|load(?:s|ing)?|start(?:s|ing)?|broken?|wrong|failing|breaking|crashing|stopped working|not working|broke)(?: (?:any ?more|again|at all|right|properly|now|here))?|"
+                   rf"(?:what(?:'s| is) (?:wrong|broken|the problem|going on|the matter)(?: (?:with|in) (?:it|this|that|my (?:game|script|code|place)|the (?:game|script|code)))?(?: here| now)?)|{MEND} (?:it|this|that|that one)(?: (?:for me|now|up|again))*)(?:,? (?:so )?(?:please |can you |could you |just )*{MEND} (?:it|this|that)(?: (?:for me|now|up))*)?")
+NOT_IT = r"(?:doesn't|does not|don't|do not|didn't|won't|will not|isn't|is not|aren't|are not|can't|cannot|never|no longer|stopped|nothing|fails? to|refuses? to|only (?:\w+ )?(?:works?|once)|twice|stuck|frozen|wrong|disappears?|vanish(?:es)?|still|keeps?|stays?|always|should(?: \w+){1,6} but (?!not)|instead of|not \w+ing)"
+SYMPTOM = re.compile(rf"(?i)(?:why (?:won't|can't|isn't|aren't|doesn't|don't|didn't) (?:the|my|our|his|her|these|those|players?|people|nothing)\b.+|(?:and |but )?(?:why (?:do|does|did|is|are|won't|can't|isn't|aren't|doesn't|don't) )?(?:the|my|our|his|her|these|those|players?|people|every(?:one|body|thing)?|no ?body|nothing|all)\b.*?\b{NOT_IT}\b.*|(?:nothing|no \w+) (?:happens?|shows?|comes?|moves?|appears?)\b.*|(?:when(?:ever)?|if|after|once|each time|every time) (?:i|you|a player|players?|somebody|someone|they|the|my)\b.*?\b{NOT_IT}\b.*|i (?:touch|click|press|walk|step|use|join|jump|pick|buy|hit)\b.*?\b{NOT_IT}\b.*)")
+WISHING = re.compile(r"(?i)^(?:i (?:really |just |also )*(?:want|need|'d like)|let (?!me)|i'd (?:like|love)|let's|make|add|build|create|put|give|can (?:we|the|you)|could|we (?:need|want|should)|what if|how about|(?:the|my|every|each|all|a|an) (?:\w+ ){1,3}(?:should|needs?|has to|must)\b(?!.*\bbut\b))|\bso let\b|\bi (?:don't (?:want|like|know|think|need)|didn't mean)\b")
+# Said to the assistant about something else, or for somebody else
+APART = re.compile(rf"(?i)\b(?:{AGENT}|agent|publish|push (?:it|this|to)|pay|merge|upload|send|share|save (?:it|this|that|the (?:game|place|file))|install|permissions?|terminal|command|chat ?gpt|e-?mails?|gmail|browser|(?:web ?)?pages?|website|discord|youtube|video|spotify|music app|microphone|mic|mouse|keyboard|headphones|internet|wi-?fi|terp\w*|you're|you are|your (?:voice|answer)|calendar|printer|word|excel|notes?|remind(?:er)?|list|to-?do)\b|"
+                   rf"\b(?:and|then|also) (?:delete|remove|add|make|build|open|close|play|write|type|read|rename|insert|tell|email|message|buy)\b(?! it work| the error| it go)|"
+                   rf"\b(?:don't|do not|never|not|without) (?:try(?:ing)? to |even |just )?(?:{MEND}|fixing|touch(?:ing)? (?:it|the script)|chang(?:e|ing) (?:it|anything))\b|"
+                   rf"\b(?:says?|said|asked|asks|told|tells|wants?|wrote|written)\b(?: (?:me|us|you|him|her|we|i|should|that))*(?: to)? {MEND}\b|\bif (?:the|it|he|she|they)\b.*\bsays?\b|\binstead of (?:fixing|that)\b")
+NO_ORDER = re.compile(r"(?i)(?:type|write|paste|dictate|copy|read|explain|show|open|remind|search|google|look up|say|repeat|translate|undo|stop|wait|cancel|don't|do not|never|let's|let me|play|how (?:do|can|would|should|could) (?:i|you|we|one)|(?:what|where|who|which|when) (?:is|are|was|do|does)(?! (?:wrong|broken|the (?:problem|matter)|going)))\b")
+BARE = set("""error errors erroring bug bugs bugged buggy glitch glitches crash crashes crashed crashing exception failure failing fails broken broke break breaks breaking nil syntax red line lines text box message output console window panel script scripts code luau lua studio roblox server client startup start starts
+starting running runs run hit play playing press load loads loading happened happens wrong problem problems issue issues fix solve resolve repair patch debug correct sort rid look figure clear blow blows spitting throwing throw throws showing shows show says saying said something value number string anything nothing
+kept keeps getting got gets away work works working second moment soon right after before blocking called stop stopped stops whenever just somehow weird little place place's there's here's what's that's i'm it's isn't doesn't won't don't can't aren't didn't cannot never still again anymore longer
+why does did this that these those when once twice every time touch click walk step join use only always stays stay stuck frozen instead should would players player people everyone everybody game games project thing things going matter care take popping pops popped keep line's""".split())
 
 
 def repair(text):
-    if re.fullmatch(r"(?i)(?:why (?:is (?:it|this|that) broken|won't (?:the|this|my) door open)|(?:the|this|my) door (?:won't open|doesn't open|isn't opening|is broken))(?:,? (?:please )?fix it)?", text):
-        return dict(act="repair", target="door" if "door" in text.lower() else "")
-    text = re.sub(r"(?i),? (?:and|then) (?:play ?test|(?:run|test)(?: it)? again)$", "", text)
-    if OTHER.search(text) or not re.fullmatch(r"[\w '.(),:?!–—-]+", text):
+    """Is this a complaint about the place in front? `target`: the thing he names, if he names one. `symptom`: he describes what happens, not an error."""
+    text = " ".join(text.replace("’", "'").strip(" .!?").split())
+    bare = re.sub(r"(?i)^(?:(?:can|could|would|will) you(?: (?:please|just|quickly))*|please|hey terp|just|i need you to|help(?: me)?(?: to)?)[, ]+|,? (?:please|for me|thanks|thank you)$", "", LEAD.sub("", text))
+    if not 1 < len(bare.split()) <= 60 or APART.search(text) or NO_ORDER.match(bare) and not VAGUE.fullmatch(bare):
         return
-    match = REPAIR.fullmatch(text)
-    if not match:
-        # A developer can describe the symptom first: "I get an error — fix it."
-        if not FAULT.search(text) or not re.match(
-                r"(?i)(?:i(?:'m| am| keep)? (?:get(?:ting)?|see(?:ing)?|have)|there(?:'s| is)|"
-                r"(?:my |the |this |that )?(?:output|studio|server|script|game|error))\b", text):
-            return
-        if not re.search(r"(?i)\b(?:fix|solve|resolve|repair|patch|debug|correct)\b", text):
-            return
-    elif not FAULT.search(match[1]) and match[1].lower() not in ("it", "that one", "this", "that"):
-        # A named symptom without the word "error" also needs a match in the script.
-        if re.match(r"(?i)(?:fix|debug|repair|patch) ", text):
-            return dict(act="repair", target=match[1])
-        return
-    return dict(act="repair", target="door" if re.search(r"(?i)\bdoor\b", text) else "")
+    broken, orders = FAULT.search(bare) if not WISHING.search(bare) or re.search(r"(?i)\b(?:errors?|red|bugs?|crash\w*|nil|output|broken|glitch\w*)\b", bare) else None, re.search(rf"(?i)\b{MEND}\b", bare)
+    clauses = [c.strip() for c in re.split(r"[,;:.!?]+|\s[-–—]+\s|\b(?:and|but|because|so|though|although|while|it looks like|then)\b", bare) if len(c.split()) > 1]
+    symptom = any(SYMPTOM.fullmatch(c) or VAGUE.fullmatch(c) or re.search(rf"(?i)^(?:it|they|he|she|which|that|just|there(?:'s| is| are)?|i|we|you)\b.*?\b{NOT_IT}\b", c) and c != bare for c in clauses) and not WISHING.search(bare) or SYMPTOM.fullmatch(bare)
+    named = [w for w in studiowish.words(bare) if w not in BARE and w not in studiowish.SOFT and len(w) > 2]
+    if VAGUE.fullmatch(bare):
+        return dict(act="repair", target="", symptom=False, said=text)
+    if broken or orders and named and re.match(rf"(?i){MEND} (?:the|my|this|that|our)\b", bare):
+        return dict(act="repair", target=" ".join(named), symptom=False, said=text)
+    if symptom and named and not WISHING.search(bare):
+        return dict(act="repair", target=" ".join(named), symptom=True, said=text)
 
 
 # A wish for the game: he wants something made or to behave differently. Everything unclear goes to the planner, which can still say "build it"
@@ -99,7 +108,7 @@ def wish(text):
 
 
 def request(text):
-    return studiobuild.request(text) or short(text) or wish(text)
+    return studiobuild.request(text) or short(text) or repair(text) or wish(text)
 
 
 def short(text):
@@ -110,8 +119,6 @@ def short(text):
     for act, rule in PATTERNS:
         if rule.fullmatch(text):
             return dict(act=act)
-    if plan := repair(text):
-        return plan
     if m := re.fullmatch(rf"(?i)(?:(?:have|get|ask|tell) ({AGENT}) (?:to )?)?fix (?:it|that one|this|that|(?:the |this |that )?(?:last )?(?:error|bug))(?: (?:with|in) ({AGENT}))?", text):
         if bool(m[1]) != bool(m[2]):
             return dict(act="fix", to=m[1] or m[2])
@@ -241,10 +248,10 @@ class Connection:
         raise pc.Trouble("Studio is between modes. Wait for it to finish.")
 
     def execute(self, **data):
-        # JSON, not source interpolation. No closing long-bracket can occur in the data.
-        payload = json.dumps(data, ensure_ascii=False).replace("]", r"\u005d")
+        # JSON, not source interpolation. No closing long-bracket can occur in the data: outside of a text JSON has no "]=".
+        payload = json.dumps(data, ensure_ascii=False).replace("]=", r"\u005d=")
         code = f'local q = game:GetService("HttpService"):JSONDecode([==[{payload}]==])\n' + operations()
-        return self.luau(code, "Server" if data["act"] == "watch" else "Edit")
+        return self.luau(code, "Edit")
 
     def editing(self):
         state = decoded(self.call("get_studio_state"))
@@ -264,8 +271,6 @@ class Connection:
 
 
 FAILURES = {"missing": "Select the right object in Explorer first.", "many": "Several objects match. Select one in Explorer.",
-            "server": "I can only repair an enabled server Script in Workspace or ServerScriptService.",
-            "long": "That script is too large to check here. Open the line in Studio.",
             "local": "Start a new empty local Baseplate. I left this place alone.",
             "range": "Those jumps do not fit this place's walking speed, jump height and gravity.",
             "moved": "The selection or last edit changed. Nothing was done.", "busy": "Studio couldn't start an undo record. Finish the current edit first.",
@@ -283,18 +288,18 @@ class Roblox:
 
     def __init__(self, host):
         self.host = host
-        self.last = self.access = None
+        self.last = self.access = self.mended = None        # mended: the last error that a repair looked at
         self.built = self.draft = self.testing = None
         self.newer = False                      # was the last build one of those, and not the ready course
         self.placed = []                        # the builds of studioplace.py that stand in a place, the newest last
 
     def whole(self, text, window):
-        return studio(window) and (self.asked(text) or {}).get("act") in ("build", "adjust", "wish", "change", "repair")
+        return studio(window) and (self.asked(text) or {}).get("act") in ("build", "adjust", "wish", "change", "repair") or bool(self.behind(text, window))
 
     def asked(self, text):
         """What he wants here. A sentence about something that was just built is a change of that, also one no rule for new things would take."""
         data, bare = request(reflex.smooth(text)), LEAD.sub("", " ".join(text.split()))
-        if not self.placed or data and data["act"] not in ("wish", "adjust", "prove") or data and data["act"] != "wish" and self.built and not self.newer:
+        if not self.placed or data and not data.get("symptom") and data["act"] not in ("wish", "adjust", "prove") or data and data["act"] != "wish" and self.built and not self.newer:
             return data
         named = set(re.findall(r"[a-z]+", bare.lower()))
         named |= {w[:-1] for w in named if w.endswith("s")}
@@ -306,6 +311,25 @@ class Roblox:
     def quick(self, text, window):
         if studio(window) and (data := self.asked(text)):
             return Spoken(do="roblox", act=data["act"], more=True)
+        if self.behind(text, window):
+            return Spoken(do="roblox", act="repair", more=True)
+
+    def behind(self, text, window):
+        """Studio was in front just before, Output has a red line he was not told about, and he says that something is broken: Studio's window, or nothing.
+        Only looked at within the hour he allowed, and only for such a sentence."""
+        if studio(window) or not self.access or self.access[2] <= time.monotonic() or not (data := repair(reflex.smooth(text))) or data["symptom"]:
+            return
+        rows = [x for x in self.host.desktop.windows() if not x["minimized"]][:2]
+        if len(rows) < 2 or rows[1]["app_name"].casefold() not in ("robloxstudiobeta.exe", "robloxstudio.exe") or privacy.names.shut(rows[1]["window_id"]):
+            return
+        title = re.fullmatch(r"(.+?)\s*[-–—]\s*Roblox Studio(?: Beta)?", rows[1]["title"].strip(), re.I)
+        if not title or title[1].strip(" *") != self.access[1]:
+            return
+        try:
+            issue = failure(Connection(self.access[0], self.host.terppilot.check, self.access[1]).call("get_console_output"))
+        except pc.Trouble:
+            return
+        return rows[1] if issue and issue != self.mended else None
 
     def around(self):
         return self.SAYS if studio(self.host.desktop.current()) else ""
@@ -339,7 +363,7 @@ class Roblox:
         # It is not permission to change anything or send a message.
         if not self.access or self.access[:2] != (run, title) or self.access[2] <= time.monotonic():
             if self.host.approve(f"Let TerpPilot look in {title} through Roblox Studio for an hour",
-                                 "Read Studio's place list, test state, selection and Output. Read the named script locally for a repair.") is not True:
+                                 "Read Studio's place list, test state, selection, Output, and for a repair the scripts and names in the place. It stays on this PC until you say yes to more.") is not True:
                 raise pc.Declined("I left Studio alone.")
             self.front(window, title)
             self.access = run, title, time.monotonic() + 3600
@@ -365,6 +389,8 @@ class Roblox:
 
     def serve(self, step, window):
         h = self.host
+        if isinstance(step, Spoken) and step["act"] == "repair" and not studio(window) and (row := self.behind(h.goal, window)):
+            window = h.desktop.front_of(row)
         if not studio(window) or h.terppilot.guest or h.by_phone or not h.order:
             raise pc.Trouble("Ask directly with Roblox Studio in front.")
         if isinstance(step, Spoken):
@@ -475,7 +501,12 @@ class Roblox:
         return f"{name.split('.')[-1]}, line {line}. {why}" + ("" if opened else " I couldn't open the line. Check Output in Edit mode.")
 
     def diagnose(self, conn, window, data):
-        issue = failure(conn.call("get_console_output"))
+        log = conn.call("get_console_output")
+        issue = failure(log)
+        if data["act"] == "repair":
+            import studiofix
+            self.last, self.mended = None, issue
+            return studiofix.run(self, window, conn, log, data)
         if not issue:
             self.last = None
             return "I found no script error with a line number in Output. Reproduce it in Play and ask again."
@@ -491,10 +522,6 @@ class Roblox:
             return self.describe(issue, opened)
         if self.last and (time.monotonic() - self.last[1] >= 120 or self.last[0] != fingerprint):
             raise pc.Trouble("The place or error changed. Ask why it's erroring again first.")
-        if data["act"] == "repair":
-            import studiofix
-            self.last = None
-            return studiofix.run(self, window, conn, issue, data["target"])
         if not self.host.addons.get("agents"):
             raise pc.Trouble("Switch on Agents to hand off this error.")
         to = data["to"]

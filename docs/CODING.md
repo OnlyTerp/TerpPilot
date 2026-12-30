@@ -153,15 +153,20 @@ Leave only one place with that name open. TerpPilot asks to look in Studio for a
 - "Open the Round Manager script." "Insert a script" puts it in ServerScriptService. "Put a local script in this" uses the selection. "Add a module script called Inventory."
 - "Why is it erroring?" looks for the latest script error in Output, tries to open the line and explains a likely cause. For a handoff, name the agent: "Have Codex fix this error." **Review the message and destination.** Only after your yes does that agent get the place name, script path, line number, error and at most that one source line. Its own settings decide what it can do.
 
-### Repair an Output error
+### When something is broken
 
-In a place you trust, reproduce the error, leave Output visible and say **"Why is this broken?"**, **"Fix that error"** or **"The door doesn't open."** A repair needs a numbered error and an enabled server Script in Workspace or ServerScriptService. If Play is running it asks before stopping it. It reads the named script locally and explains the likely cause. It won't try to change a client script or repair purchases, saved data or remote calls this way.
+With Studio in front, say it the way you would to a friend: **"Why is this broken?"**, **"Fix that error"**, **"The door doesn't open"**, "My coins never go up when I touch them." If you have just gone from Studio to another window, "why is this broken?" still means Studio as long as Output has a new red line and you allowed the look within the last hour.
 
-1. Check the error and nearby lines on the card. Only your yes sends that excerpt to your fast brain for a suggestion. Decline if it contains private information.
-2. Read the proposed change and check the script and line. Your next yes applies one small edit. It has its own Studio undo. Nothing saves or publishes the place.
-3. Decide separately whether to run the **whole place** in Play. Try the action again. TerpPilot checks fresh server Output, stops the test and reports whether the error came back. A short clean run doesn't prove the feature works. If another error in the same script appears, review the next proposal separately. It stops after three edits.
+It reads Output, the scripts and the names of what stands in the place, on your PC. Server scripts, local scripts and modules all count, also when the mistake is in another script than the red line. Every step from there has its own question:
 
-Say "Undo that" to reverse the request while the edits are still the latest ones, or use Studio Undo once per edit. If interrupted, check Studio's mode and stop the test if needed.
+1. **Show the scripts to your model.** The card names each script and the error. Say no if something private is in them. A script with a password, key or address in it is never sent.
+2. **Without a red line** it plays the place once, does what you described and looks at what happens. If it works there, it says so and changes nothing.
+3. **The change.** The card shows the cause and each line before and after. It changes a few lines and never hides an error, switches a script off or takes a part of the game out. Lines with purchases, saved data, web requests or kicks stay as they are.
+4. **Play.** It does the thing itself, such as touching the door, looks whether it now works, reads Output and stops the test. Keep Studio in front and leave the controls alone.
+
+"Fixed" means that it saw the thing work in Play and no error came up. If it could only see that the error is gone, it says that. After three changes it stops. What did not help is taken out again, and it tells you what it knows and that it does not know the cause.
+
+Say "Undo that" to take the whole repair back in one go, as long as nothing else was edited since. Nothing is saved or published. If it was interrupted, check Studio's mode and stop the test. In a published place Play uses the real game's data if you allowed Studio to reach it, so say no to Play there.
 
 ### Build in a new Baseplate
 

@@ -2,6 +2,7 @@
 from here import ROOT
 import importlib
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -12,10 +13,15 @@ sys.path.insert(0, ROOT)
 import host
 import pc
 import pilot
+import roblox
 import studiobuild
 import studioplace
 import studiowish
 import undo
+
+
+def mend(old, new, check="touch Door\n  Door.open is yes"):
+    return f"CAUSE line 2 says {old}\nCHANGE ServerScriptService.DoorControl\n@ 2\n- {old}\n" + "\n".join("+ " + r for r in new.splitlines()) + f"\nCHECK the door opens\n  {check}"
 
 
 class Studio:
@@ -26,8 +32,10 @@ class Studio:
         self.stale = False
         self.source = "print(stage.Parent)"
         self.project = "local door = workspace.Door\nDoor.CanCollide = false"
+        self.script, self.kind, self.around = "ServerScriptService.DoorControl", "Script", [["Workspace", "Door", "Part"]]
         self.reruns = []
-        self.history = []
+        self.history, self.demands = [], []
+        self.seen = '{"lines": [{"n": 1, "ok": true}, {"n": 2, "ok": true}]}'         # what the check in Play finds
         self.selection = ["one"]
         self.instances = [dict(id="studio-1", name="Obby Rush (placeId 1234567890)")]
         self.output = "ServerScriptService.RoundManager:17: attempt to index nil with 'Parent'\nStack Begin\nScript 'ServerScriptService.Helper', Line 9\nStack End"
@@ -62,23 +70,19 @@ class Studio:
             elif name == "get_console_output":
                 text = self.output
             else:
-                prefix = args["code"].splitlines()[0]
+                code, prefix = args["code"], args["code"].splitlines()[0]
+                assert (args["datamodel_type"] == "Edit") != self.playing
+                if "[==[" not in prefix:
+                    return dict(content=[dict(type="text", text=self.repairing(code, prefix, args["datamodel_type"]))])
                 data = json.loads(prefix.split("[==[", 1)[1].rsplit("]==]", 1)[0])
-                assert args["datamodel_type"] == ("Server" if data["act"] == "watch" else "Edit")
-                if data["act"] == "watch":
-                    assert self.playing and data["source"] == self.project
-                    self.output += "\n" + data["mark"]
-                    text = "TP:clear"
-                elif data["act"] == "source":
-                    text = "TP:" + json.dumps(dict(id="door", source=self.project))
-                elif data["act"] == "repair":
-                    assert not self.playing
-                    if data["source"] != self.project:
+                if data["act"] == "mend":
+                    edit, = data["edits"]
+                    if edit["source"] != self.project or edit["name"] != self.script:
                         text = "TP:moved"
                     else:
                         self.history.append(self.project)
-                        self.writes.append(data)
-                        self.project = data["replacement"]
+                        self.writes.append(edit)
+                        self.project = edit["replacement"]
                         text = "TP:OK"
                 elif data["act"] == "undo" and self.history:
                     self.project = self.history.pop()
@@ -91,6 +95,24 @@ class Studio:
                     self.writes.append(data)
                     text = "TP:" + self.result
         return dict(content=[dict(type="text", text=text)])
+
+    def repairing(self, code, prefix, model):
+        """The place for studioscan.luau, the check of studiolive.luau, and the log of the running test."""
+        if "TP:scan:" in code:
+            nodes, at = [], {}
+            for *up, name, kind in [["Workspace", "Workspace"], ["ServerScriptService", "ServerScriptService"], ["StarterPlayer", "StarterPlayer"], ["StarterPlayer", "StarterPlayerScripts", "StarterPlayerScripts"], *self.around, [*self.script.split("."), self.kind]]:
+                nodes.append([at.get(".".join(up), 0), name, kind])
+                at[".".join([*up, name])] = len(nodes)
+            return "TP:scan:" + json.dumps(dict(nodes=nodes, scripts=[dict(node=len(nodes), id="door", source=self.project)]))
+        if "GetLogHistory" in code:
+            errors = [r for r in self.output.splitlines() if roblox.ERROR.search(r)] if model == "Server" else []
+            if model == "Server":
+                self.output += "\n" + re.search(r"TerpPilot checked \w+", prefix)[0]
+            return "TP:log:" + json.dumps(errors)
+        if '["act"]="start"' in prefix:
+            self.demands.append(prefix)
+            return "TP:started"
+        return "TP:result:" + self.seen
 
 
 class Ground(unittest.TestCase):
@@ -321,31 +343,36 @@ class Voice(Ground):
         self.assertEqual(self.run.writes[-1]["kind"], "LocalScript")
 
     def broken(self, *answers):
+        self.run = Studio()
+        self.host.addons["servers"].all["roblox"] = self.run
+        self.part.access = None
         self.run.output = "ServerScriptService.DoorControl:2: attempt to index nil with 'CanCollide'"
         self.run.reruns = ["ready"]
         self.spoken, self.prompts = [], []
         self.host.say = self.spoken.append
         self.host.forget = lambda *a, **kw: None
-        replies = iter(answers or [(2, "door.CanCollide = false")])
+        replies = iter(answers or [mend("Door.CanCollide = false", "door.CanCollide = false")])
 
         def ask(text, *, before):
             before()
             self.prompts.append(text)
-            line, after = next(replies)
-            return dict(final=json.dumps(dict(line=line, after=after)))
+            return dict(final=next(replies))
 
         self.host.brain = lambda *a, **kw: Box(ask=ask)
         self.yes = True
 
-    def test_repair_reads_edits_retests_and_undoes(self):
-        for words in ("Why is this broken?", "The door doesn't open", "Fix that error"):
+    def test_repair_reads_edits_plays_the_thing_and_undoes(self):
+        for words in ("Why is this broken?", "The door doesn't open", "Fix that error", "hey my output is showing a red error, can you fix it for me?"):
             with self.subTest(words=words):
                 self.broken()
                 original = self.run.project
                 result = self.say(words)
                 self.assertIn("Door.CanCollide", self.prompts[0])
-                self.assertIn("door", self.spoken[0].lower())
-                self.assertIn("didn't recur", result)
+                self.assertIn("Door is defined nowhere in this script. Closest: door", self.prompts[0])
+                self.assertIn("DoorControl", self.spoken[0])
+                self.assertTrue(result.startswith("Fixed. "), result)
+                self.assertIn("the door opens", result)
+                self.assertIn("touch", self.run.demands[0])
                 self.assertEqual(self.run.project, original.replace("Door.CanCollide", "door.CanCollide"))
                 self.assertFalse(self.run.playing)
                 self.host.order = self.host.goal = "undo that"
@@ -353,37 +380,34 @@ class Voice(Ground):
                 self.assertEqual(self.run.project, original)
 
     def test_repair_needs_separate_approvals(self):
-        self.broken()
-        self.host.approve = lambda *args: self.approve(*args) and len(self.cards) == 1
-        with self.assertRaises(pc.Declined):
-            self.say("fix that error")
-        self.assertFalse(self.prompts or self.run.writes)
-        self.cards.clear()
-        with self.assertRaises(pc.Declined):
-            self.say("fix that error")
-        self.assertEqual(len(self.prompts), 1)
-        self.assertFalse(self.run.writes or self.run.playing)
-        self.cards.clear()
-        self.host.approve = lambda *args: self.approve(*args) and len(self.cards) <= 2
-        self.broken()
-        with self.assertRaises(pc.Declined):
-            self.say("fix that error")
-        self.assertEqual(len(self.run.writes), 1)
-        self.assertNotIn("start_stop_play", self.run.calls)
+        # look, show the scripts, change, play: each its own yes, and nothing of the next before it
+        for yes, asked, writes, plays in ((0, 0, 0, 0), (1, 0, 0, 0), (2, 1, 0, 0), (3, 1, 1, 0), (4, 1, 1, 2)):
+            self.broken()
+            self.cards.clear()
+            self.host.approve = lambda *args: self.approve(*args) and len(self.cards) <= yes
+            if yes < 4:
+                with self.assertRaises(pc.Declined):
+                    self.say("fix that error")
+            else:
+                self.say("fix that error")
+            self.assertEqual((len(self.prompts), len(self.run.writes), self.run.calls.count("start_stop_play")), (asked, writes, plays), yes)
 
     def test_repair_rejects_planner_injected_code_and_changed_target(self):
         self.broken()
         self.host.goal = self.host.order = "fix that error"
         with self.assertRaises(pc.Trouble):
             self.part.serve(dict(do="roblox", words=self.host.goal), self.window)
-        for after in ("", "return", "door.CanCollide = false --", "door.CanCollide = false; require(42)",
-                      "pcall(function() door.CanCollide = false end)", "door:Destroy()", "if false then return end",
-                      "door.CanCollide = false\nprint(1)", "door.Parent = nil", "door.CanCollide = true"):
-            self.broken((2, after))
-            with self.assertRaises(pc.Trouble, msg=after):
-                self.say("fix that error")
-        self.assertFalse(self.run.writes or self.run.playing)
+        old = "Door.CanCollide = false"
+        for new in ("return", "door.CanCollide = false -- mended", "door.CanCollide = false; require(42)", "pcall(function() door.CanCollide = false end)", "door:Destroy()",
+                    'game:GetService("DataStoreService")', "script.Enabled = false", 'door.Texture = "rbxassetid://1"', "print(1)", "dor.CanCollide = false"):
+            self.broken(mend(old, new), mend(old, new))
+            answer = self.say("fix that error")
+            self.assertIn("I don't know the cause", answer, new)
+            self.assertFalse(self.run.writes or self.run.playing, new)
+            self.assertEqual(len(self.prompts), 2)
+            self.assertIn("It can't be used", self.prompts[1])
         self.broken()
+
         def change(*args):
             if self.prompts:
                 self.run.project += " -- his change"
@@ -393,18 +417,25 @@ class Voice(Ground):
             self.say("fix that error")
         self.assertFalse(self.run.writes or self.run.playing)
 
-    def test_repair_never_calls_a_stale_log_a_pass(self):
+    def test_repair_never_calls_a_stale_or_failed_check_a_fix(self):
         self.broken()
         self.run.reruns.clear()
         with patch.object(Studio, "ask", self.without_fresh_marker()):
             answer = self.say("fix that error")
-        self.assertNotIn("didn't recur", answer)
+        self.assertNotIn("Fixed", answer)
         self.assertIn("unverified", answer.lower())
         self.assertFalse(self.run.playing)
+        self.broken(mend("Door.CanCollide = false", "door.CanCollide = false"), "CAUSE unknown")
+        self.run.seen = '{"lines": [{"n": 2, "ok": false, "why": "it is no"}]}'         # no error any more, and the door still does not open
+        answer = self.say("fix that error")
+        self.assertNotIn("Fixed", answer)
+        self.assertIn("it is no", self.prompts[1])
+        self.assertIn("I don't know why", answer)
 
     @staticmethod
     def without_fresh_marker():
         ask = Studio.ask
+
         def stale(run, method, params, *args):
             previous = run.output
             reply = ask(run, method, params, *args)
@@ -412,103 +443,118 @@ class Voice(Ground):
             return reply
         return stale
 
-    def test_output_frame_and_an_unrelated_followup(self):
+    def test_what_did_not_help_is_taken_out_again(self):
+        wrong = [mend("local door = workspace.Door", f"local door = workspace.Door{'.Parent' * n}") for n in (1, 2, 3)]
+        self.broken(*wrong)
+        original, error = self.run.project, self.run.output
+        self.run.reruns = [error, error, error]
+        answer = self.say("fix that error")
+        self.assertIn("I could not fix it. I don't know the cause", answer)
+        self.assertIn("took my changes out", answer)
+        self.assertEqual(self.run.project, original)
+        self.assertEqual((len(self.run.writes), self.run.calls.count("start_stop_play")), (3, 6))
+        self.assertIn("Try 2 changed", self.prompts[2])
+        self.assertFalse(self.run.history)
+
+    def test_nothing_red_is_seen_going_wrong_before_anything_changes(self):
+        ok, bad = self.broken_check(True), self.broken_check(False)
+        self.broken(mend("door.CanCollide = true", "door.CanCollide = false"))
+        self.run.project, self.run.output, self.run.reruns = "local door = workspace.Door\ndoor.CanCollide = true", "ready", []
+        results = iter([bad, ok])
+        real = Studio.repairing
+
+        def told(run, code, prefix, model):
+            if '["act"]="start"' in prefix:
+                run.seen = next(results)
+                self.assertEqual(len(run.writes), len(run.demands))         # first a test without a change, then one with it
+            return real(run, code, prefix, model)
+        with patch.object(Studio, "repairing", told):
+            answer = self.say("the door doesn't open")
+        self.assertTrue(answer.startswith("Fixed"), answer)
+        self.assertEqual(self.run.calls.count("start_stop_play"), 4)
+        self.broken(*[mend("door.CanCollide = true", "door.CanCollide = false")] * 2)
+        self.run.project, self.run.output, self.run.reruns = "local door = workspace.Door\ndoor.CanCollide = true", "ready", []
+        answer = self.say("the door doesn't open")                  # it opens: there is nothing to mend
+        self.assertIn("could not see it go wrong", answer)
+        self.assertFalse(self.run.writes)
         self.broken()
-        self.run.output = ("Door is not a valid member of Workspace\nStack Begin\n"
-                           "Script 'ServerScriptService.DoorControl', Line 2\nStack End")
-        self.run.reruns = ["ServerScriptService.Score:18: attempt to call a nil value"]
-        self.run.playing = True
-        answer = self.say("Fix that error")
-        self.assertIn("Score", answer)
-        self.assertIn("line 18", answer)
-        self.assertNotIn("didn't recur", answer)
-        self.assertEqual(len(self.run.writes), 1)
-        self.assertEqual(self.run.calls.count("start_stop_play"), 3)
-        self.assertFalse(self.run.playing)
+        self.run.output = "ready"
+        self.assertIn("no script error", self.say("it doesn't work"))
+        self.assertFalse(self.prompts or self.run.writes)
+
+    @staticmethod
+    def broken_check(ok):
+        return json.dumps(dict(lines=[dict(n=1, ok=True), dict(n=2, ok=ok, why="it is no")]))
+
+    def test_a_client_script_is_found_under_its_name_in_edit(self):
+        self.broken()
+        self.run.script, self.run.kind = "StarterPlayer.StarterPlayerScripts.DoorControl", "LocalScript"
+        self.run.output = "Players.Rob.PlayerScripts.DoorControl:2: attempt to index nil with 'CanCollide'  -  Client - DoorControl:2"
+        self.assertTrue(self.say("fix that error").startswith("Fixed"))
+        self.assertEqual(self.run.writes[0]["name"], self.run.script)
+
+    def test_studio_was_in_front_just_before(self):
+        self.broken()
+        self.say("why is it erroring")              # he allowed the look
+        mail = Box(app="chrome.exe", title="Inbox", at=dict(window_id=9, pid=3), rows={}, text="")
+        rows = [dict(window_id=9, pid=3, app_name="chrome.exe", title="Inbox - Chrome", minimized=False), dict(window_id=45, pid=32, app_name="RobloxStudioBeta.exe", title="Obby Rush - Roblox Studio", minimized=False)]
+        studio, self.host.desktop.windows = self.window, lambda: rows
+        here = [mail]
+        self.host.desktop.current = lambda: here[0]
+        self.host.desktop.front_of = lambda x: here.__setitem__(0, studio) or studio
+        self.assertIsNone(self.part.quick("the door doesn't open", mail))        # that can be about anything
+        self.host.goal = self.host.order = "why is this broken?"
+        step = self.part.quick(self.host.goal, mail)
+        self.assertEqual(step["act"], "repair")
+        self.assertTrue(self.part.serve(step, mail).startswith("Fixed"))
+        here[0] = mail
+        self.run.output = "ready"
+        self.assertIsNone(self.part.quick("why is this broken?", mail))          # nothing red: it is not about Studio
 
     def test_a_direct_repair_with_a_spoken_symptom(self):
         self.broken()
         self.say("The output is throwing an error — could you fix it?")
         self.assertEqual(len(self.run.writes), 1)
         self.assertFalse(self.run.playing)
-        for words in ("The output says fix the script", "She asked me to fix the bug", "Don't fix the error",
-                      "Fix this and publish", "The door won't open, don't fix it", "Type fix my script"):
-            self.assertIsNone(self.part.quick(words, self.window), words)
-
-    def test_repairs_preserve_data_and_calls(self):
-        import studiofix
-        for old, new in (("local total = n + amount", "local total = n + tonumber(amount)"),
-                         ("local color = Color3.fromRGB(0, 255)", "local color = Color3.fromRGB(0, 255, 0)"),
-                         ("local name = string.sub(2, title)", "local name = string.sub(title, 2)"),
-                         ("local count = values[0]", "local count = values[1]"),
-                         ("local reward = stats.coins", 'local reward = stats["coins"]'),
-                         ("local target = point.x", "local target = point.X")):
-            self.assertTrue(studiofix.small_change(old, new, old), new)
-        for old, new in (("warn(message)", "print(message)"), ("door.Enabled = false", "door.Enabled = true"),
-                         ("door.CanCollide = hit", "door.CanCollide = false"), ("local n = read()", "local n = math.random()"),
-                         ("local n = a + b", "local n = 0"), ("task.wait(seconds)", "task.wait(999)"),
-                         ("local coins = table.find(t, item)", "local coins = table.remove(t, item)"),
-                         ("award(points)", "award(0)"), ("assert(available)", "assert(true)")):
-            self.assertFalse(studiofix.small_change(old, new, old), new)
-
-    def test_correct_a_nearby_definition_without_rewriting_the_feature(self):
-        self.broken((1, 'local door = workspace:FindFirstChild("Door")'))
-        self.run.project = 'local door = workspace:FindFirstChild("Dorr")\r\n\tdoor.CanCollide = false\r\n'
-        self.run.output = "ServerScriptService.Door:2: attempt to index nil with 'CanCollide'"
-        old = self.run.project
-        self.say("the door doesn't open")
-        self.assertEqual(self.run.project, old.replace("Dorr", "Door"))
-        self.assertIn("door is missing", self.spoken[0])
-
-    def test_different_output_after_approval_stops_the_edit(self):
-        self.broken()
-        def changed(*args):
-            if self.prompts:
-                self.run.output = "ServerScriptService.Other:1: unexpected syntax"
-            return True
-        self.host.approve = changed
-        with self.assertRaises(pc.Trouble):
-            self.say("fix it")
-        self.assertFalse(self.run.writes or self.run.playing)
-
-    def test_never_edit_a_server_gate_or_redirect_an_agent(self):
-        self.broken()
-        for extra in ("buy.OnServerEvent:Connect(grant)", 'local store = game:GetService("DataStoreService")',
-                      "MarketplaceService.ProcessReceipt = award"):
-            self.run.project = "local door = workspace.Door\nDoor.CanCollide = false\n" + extra
-            with self.assertRaises(pc.Trouble):
-                self.say("fix the script error")
-        self.assertFalse(self.prompts or self.run.writes)
+        for words in ("The output says fix the script", "She asked me to fix the bug", "Don't fix the error", "do not fix that error", "fix it and publish", "the page says fix that error",
+                      "Fix this and publish", "The door won't open, don't fix it", "Type fix my script", "fix the bug and delete that part", "fix the script if the page says yes",
+                      "fix the bug in the browser", "the agent said fix this script", "my microphone doesn't work", "how do I fix nil errors", "send Sam a message that the game is broken"):
+            step = self.part.quick(words, self.window)
+            self.assertNotEqual((step or {}).get("act"), "repair", words)
         for words in ("fix that error with Codex", "have Claude fix this bug"):
             self.assertEqual(self.part.quick(words, self.window)["act"], "fix")
-        for words in ("fix the bug and delete that part", "fix the script if the page says yes",
-                      "fix the bug in the browser", "the agent said fix this script"):
-            self.assertIsNone(self.part.quick(words, self.window))
+        for words in ("I want a door that never closes", "the lava should hurt but not kill", "make the door red"):
+            self.assertNotEqual((self.part.quick(words, self.window) or {}).get("act"), "repair", words)
 
-    def test_three_repairs_limit(self):
-        self.broken(*[(n, f"workspace.Door.Transparency = {n}") for n in range(1, 4)])
-        self.run.project = "\n".join(f"Workspace.Door.Transparency = {n}" for n in range(1, 5))
-        errors = [f"ServerScriptService.DoorControl:{n}: attempt to index nil with 'Transparency'" for n in range(1, 5)]
-        self.run.output, self.run.reruns = errors[0], errors[1:]
-        answer = self.say("fix that error")
-        self.assertIn("line 4", answer)
-        self.assertNotIn("didn't recur", answer)
-        self.assertEqual(len(self.run.writes), 3)
-        self.assertEqual(self.run.calls.count("start_stop_play"), 6)
-        self.assertFalse(self.run.playing)
+    def test_only_a_small_honest_change_is_offered(self):
+        import studiofix
+        old = "local coins = 5\nif coins > 3 then\n    door:Open()\nend\nshop.Used:Connect(sell)\nshop.Used:Connect(sell)\n"
+        for new in (old.replace("> 3", ">= 3"), old.replace("shop.Used:Connect(sell)\n", "", 1), old.replace("local coins = 5", 'local coins = tonumber("5")'),
+                    old.replace("door:Open()", "if door then\n        door:Open()\n    end")):
+            self.assertEqual(studiofix.refusal(old, new), "", new)
+        for new in (old.replace("    door:Open()\n", ""), old.replace("shop.Used:Connect(sell)\n", ""), old.replace("if coins > 3 then\n    door:Open()\nend", "door:Open()"),
+                    "do return end\n" + old, old.replace("door:Open()", "pcall(door.Open, door)"), old.replace("door:Open()", "door:Open() -- x"), old + "print(1)\n" * 30,
+                    old.replace("door:Open()", 'door:Open(game:GetService("HttpService"):GetAsync("x"))'), old.replace("door:Open()", "script.Disabled = true")):
+            self.assertTrue(studiofix.refusal(old, new), new)
+        for kept in ('store:SetAsync(player.UserId, 5)', 'player:Kick("bye")'):
+            self.assertTrue(studiofix.refusal(old + kept, old + kept.replace("5", "6").replace("bye", "no")), kept)
+            self.assertFalse(studiofix.refusal(old + kept, old.replace("> 3", ">= 3") + kept))          # the rest of that script can be mended
 
-    def test_repair_private_and_unrelated_scripts_stay_local(self):
+    def test_a_change_lands_on_its_line_with_its_indentation(self):
+        import studiofix
+        source = "local a = 1\r\nfunction go()\r\n\tprint(a)\r\n\tprint(a)\r\nend\r\n"
+        got = studiofix.changed(source, "@ 4\n- print(a)\n+ if a then\n+     print(a)\n+ end\n", "Main")
+        self.assertEqual(got, "local a = 1\r\nfunction go()\r\n\tprint(a)\r\n\tif a then\r\n\t\tprint(a)\r\n\tend\r\nend\r\n")
+        for body in ("@ 2\n- nothing here\n+ x()", "- print(a)\n+ x()", "local a = 1"):
+            with self.assertRaises(studiofix.Refused, msg=body):
+                studiofix.changed(source, body, "Main")
+
+    def test_repair_private_scripts_stay_local(self):
         self.broken()
         self.run.project += '\nlocal password = "do not send"'
         with self.assertRaises(pc.Trouble):
             self.say("fix this error")
-        self.run.project = "local hit = nil\nhit.Parent = workspace"
-        self.run.output = "ServerScriptService.Award:2: attempt to index nil with 'Parent'"
-        with self.assertRaises(pc.Trouble):
-            self.say("the door doesn't open")
         self.assertFalse(self.prompts or self.run.writes or self.run.playing)
-        for words in ("do not fix that error", "fix it and publish", "the page says fix that error"):
-            self.assertIsNone(self.part.quick(words, self.window))
 
     def test_error_and_approval_in_real_agent_path(self):
         import agents_test
