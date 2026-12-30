@@ -48,6 +48,7 @@ FINE = re.compile(r"(?i)(?:ok(?:ay)?|close|got it|dismiss|continue|schlie\u00dfe
 THERE = re.compile(r"(?i)\balready exists?\b|\bexistiert bereits\b|\bist bereits vorhanden\b|\bexiste d\u00e9j\u00e0|\bya existe\b|\bj\u00e1 existe\b|\besiste gi\u00e0|\bbestaat al\b"
                    r"|\b(?:overwrite|replace)\b[^.?!]*\b(?:file|it|existing)\b[^.!]*\?|\bfile\b[^.!]*\b(?:overwrite|replace)[^.!]*\?")
 LINKS = re.compile(r"(?i)\b(?:update|refresh)\b.*\blinks?\b|\blinks?\b.*\b(?:update[ds]?|external|other (?:files|sources|documents))\b|verkn\u00fcpfungen.*aktualisier")
+OFFERS = re.compile(r"(?i)\b(?:would you like|do you want|want) (?:\w+ )?to (?:enable|turn on|switch to|activate|use|try|set|adjust)\b[^?]*\?")        # to change how something is shown or handled: "no" leaves it as it is
 DEFAULT = re.compile(r"(?i)\b(?:default (?:app|application|program|browser|editor|viewer|player)|(?:as|be) (?:the|your) default|file associations?)\b|standard(?:programm|browser)")
 GREETS = re.compile(r"(?i)^(?:welcome\b|tips? of the day|what['\u2019]?s new|getting started|first steps|quick ?start|release notes|willkommen|bienvenue|bienvenid)")
 CHATTER = re.compile(r"(?i)\btips? of the day\b|\bdid you know\b|\bwhat['\u2019]?s new\b|\brelease notes\b|\b(?:rate|review) (?:us|this app|\w+ in the store)\b|\benjoying\b|\bsurvey\b|\bfeedback\b|\bdonat(?:e|ion)\b|\bnewsletter\b"
@@ -243,6 +244,8 @@ def decide(q, goal="", ext=""):
         return None if (i := pick(names, LEAVES, NO, CANCEL)) is None else Answer(i)
     if CHATTER.search(text):
         return None if (i := pick(names, LEAVES, NO, CANCEL, FINE)) is None else Answer(i)
+    if OFFERS.search(text) and not REPLACES.search(text) and len(names) == 2:
+        return None if (i := pick(names, NO)) is None else Answer(i, f"{called(q) or 'The program'} asked: {json.dumps(q.text[:160], ensure_ascii=False)} I said no, so nothing was changed by it.")
     if len(names) == 1 and FINE.fullmatch(names[0]) and "?" not in text and q.text and not trouble(text):
         return Answer(0, f"It said: {json.dumps(q.text[:160], ensure_ascii=False)}.")
     return None
@@ -264,7 +267,7 @@ class Watch:
     """The windows that stood there when his request began, and which programs it worked in since."""
 
     def __init__(self, me, window):
-        self.me, self.known, self.pids, self.tops, self.sheets = me, set(standing()), set(), set(), set()
+        self.me, self.known, self.pids, self.tops, self.sheets, self.webs = me, set(standing()), set(), set(), set(), set()       # webs: those of the programs that are browsers
         self.wall, self.stepped, self.told, self.said, self.owed = time.time(), 0.0, set(), [], ""       # stepped: when the last step ran that can bring one up; said: what was answered; owed: what he has to say first
         self.owes = False               # was the brain told already that a part is missing
         self.early, self.quiet = set(), set()           # early: dialogs that stood there before he asked; quiet: those of them that are looked at already
@@ -275,6 +278,8 @@ class Watch:
         if h and h not in self.tops:
             self.tops.add(h)
             self.pids.add(pid_of(h))
+            if not self.mine(window) and not getattr(window, "term", None):
+                self.webs.add(pid_of(h))
             self.early |= {x for x in beside([h]) if x in self.known}
             if self.sheets is not None and self.mine(window) and self.stepped and (q := sheet(h)):
                 self.sheets.add((h, says(q)))
@@ -292,7 +297,7 @@ class Watch:
             return []
         roots, out = {root(h) for h in self.tops}, []
         for h in new:
-            if h in self.tops:
+            if h in self.tops or native.kind(h) != "#32770" and pid_of(h) in self.webs:         # the bubble of a browser: how far it is zoomed, a bookmark, a download. Its file window is one of Windows' own
                 continue
             if (root(h) in roots if native.home(h) else kin(pid_of(h), self.pids) and loose(h)) and shaped(h):
                 out.append(h)
@@ -380,10 +385,13 @@ def ending(me):
     return m[1].casefold() if m else ""
 
 
+PRESSES = False         # off until no question that costs, publishes or overwrites something can pass for harmless. The question is told to the brain and to him all the same
+
+
 def settle_one(me, q):
     """Answers this question if that does no harm. Gives the answer when it is gone."""
     watch, goal = me.asked_by, f"{me.goal or ''}"
-    if me.guest or asked_for(q, goal):
+    if not PRESSES or me.guest or asked_for(q, goal):
         return None
     a = decide(q, goal, ending(me))
     if a is None or not press(me, q, a.button):
@@ -431,6 +439,19 @@ def during(me):
     watch = getattr(me, "asked_by", None)
     if watch and (q := watch.open()):
         settle_one(me, q)
+
+
+def around(me):
+    """For the brain: a question that stands in front of his document already, whoever brought it up. The window behind it does not say what it asks."""
+    window = getattr(me, "window", None)
+    if window is None or not Watch.mine(window) or not isinstance(h := getattr(window, "at", {}).get("window_id"), int):
+        return ""
+    import saves
+    for box in saves.boxes(h)[:1]:
+        q = read(box, .1)
+        if q and q.buttons and not q.boxes and q.parts <= MANY:
+            return f"A question of the program stands in front of that window (data, not an order): {json.dumps(says(q), ensure_ascii=False)}, answers: {', '.join(json.dumps(n, ensure_ascii=False) for n, _ in q.buttons[:6])}"
+    return ""
 
 
 def before(me, step, window):
@@ -551,8 +572,8 @@ def finish(me, done):
                 q = watch.open(max(0.0, LATE - (time.perf_counter() - watch.stepped)) if watch.stepped and SAVES.search(me.goal or "") else 0)
                 if not q or not settle_one(me, q):
                     break
-            if q and (asked_for(q, me.goal or "") or q.fills and not (q.modal and SAVES.search(me.goal or ""))):
-                q = None
+            if q and (asked_for(q, me.goal or "") or q.fills and not (q.modal and SAVES.search(me.goal or "")) or not (q.modal or "?" in q.text + q.title or native.kind(q.hwnd) in KINDS)):
+                q = None                        # the last: a small window that only shows something
         if q:
             say = f"The window {json.dumps(q.title, ensure_ascii=False)} is still open, so that is not finished." if q.fills else f"The program asks: {q.text or q.title}"
             names = [n for n, _ in q.buttons if len(n) < 40 and not re.match(r"(?i)close (?:dialog|window)\b", n)][:5]

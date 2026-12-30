@@ -134,6 +134,15 @@ class Goes(ledger_test.Lab):
         self.assertIn("It is still the same job: his last word wins", told)
         self.assertIn(json.dumps(BUILD + " Actually, make the size large"), told)
 
+    def test_an_order_that_needs_no_model_is_no_change_of_the_job(self):
+        """"Leave the call" and "Forget the last hour" begin like a change of mind. Right after a job they went to the brain, as a part of it."""
+        for said in ("Leave the call.", "Forget the last hour.", "Don't look at this site.", "No cookies."):
+            p, w, _ = self.job(ends=dict(do="done", say="It runs."))
+            known = lambda goal, *a, **k: dict(status="done", say="Done at once.", steps=[], calls=0, quick=True) if goal == said else None
+            with self.subTest(said), patch.object(p, "reflex", side_effect=known):
+                self.assertEqual("Done at once.", self.say(p, said, w)["say"])
+                self.assertFalse(p.new())
+
     def test_another_request_is_another_request(self):
         p, w, _ = self.job()
         self.say(p, "open the garden shed list", w)

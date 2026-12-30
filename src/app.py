@@ -5477,12 +5477,13 @@ class Session:
         to, press = f" for {card['to']}" if card.get("to") else "", re.fullmatch(r'(?s)Press ([^"]+?): ([^"].*)', what)
         ready = re.fullmatch(r'(?s)(.+?): "(.*)"', what)
         place = words.shown(words.site(getattr(getattr(self.terppilot, "window", None), "title", "")))[:60]
-        if card.get("unsure"):              # money for a customer, and which sum on the page is his nobody can tell
-            return f"{card['unsure']} " + tongue.say(f"Should I press {ready[1].removeprefix('Press ') if ready else press[1] if press else what}?")
-        if "back" in card:                  # money for a customer: how much comes first. What was typed last may have gone into another order
-            return f"It says: {card['back']}. " * bool(card["back"]) + f"Should I press {ready[1].removeprefix('Press ') if ready else press[1] if press else what}?"
-        if ready and effects.settles(ready[1].removeprefix("Press ")) == "pay" and not any(ready[2] in x for x in card.get("lines", ())):          # nobody knows whether what was typed last belongs to this money button
-            return tongue.say(effects.UNSURE) + " " + tongue.say(f"Should I press {ready[1].removeprefix('Press ')}?")
+        name = (ready[1] if ready else press[1] if press else what).removeprefix("Press ")
+        if effects.refunds(name):           # money for a customer: neither what stands in the boxes nor what was typed last is surely his sum
+            return tongue.say(f"Should I press {name}?") + " " + tongue.say(effects.LOOK)
+        if card.get("sums"):                # his own payment, with more than one sum: the fee is not to be taken for the amount
+            return tongue.say(effects.SUMS) + " " + tongue.say(Session.question(self, effects.unsaid(what, card), item, dict(card, sums=False), full))
+        if ready and (not card or card.get("broken")) and effects.settles(name) == "pay":          # nobody has looked which form the typed text belongs to
+            return f"Should I press {name}?"
         if ready:
             return f"It's all typed in and ready{to}{' on ' + place if place else ''}. It says: \"{ready[2]}\" Should I press {ready[1].removeprefix('Press ')}?"
         says = press[2] if press else card.get("says", "")[:6000 if full else 200] or card.get("cost") and f"the total is {card['cost']}"
@@ -5608,7 +5609,7 @@ class Session:
             by = "\n".join(filter(None, (tongue.say(f"Asked from the phone {phone}."), by)))
         if tongue.code != "en" and "head" not in card and not who:
             names = names | {k: tongue.say(x) for k, x in dict(yes="Yes, do it", no="No, leave it").items()}
-        p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or what, of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
+        p["card"] = dict({k: v for k, v in (card | names).items() if v and k != "again"}, t="hold", item=tongue.about(item) if told and not (literal_lines or paste) else item, who=who, what=told or effects.unsaid(what, card), of=secrets.token_hex(8), **(dict(many=True) if many else {}), **(dict(told=True) if told else {}), **(dict(by=by) if by else {}))        # "again" is said aloud. To the bar it means that he pressed Answer, and it would take the keyboard
         if paste:
             p["card"].update(paste=True, code=True)
         if p["switch"] and lent and lent["press"]:

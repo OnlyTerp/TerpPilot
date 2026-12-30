@@ -3238,6 +3238,17 @@ def repository_changes_need_his_request():
             return False
     if decision(*sample("Reopen", "Reopen", multiple=True))[0] != "ask":
         return False
+    # What he typed stays in the question, and "not clearly requested" is not said when he did ask for it
+    import effects
+    from pilot import TerpPilot
+    for label, goal, typed, want in (("Merge pull request", "write that we drop it", ("Comment", "we drop it on Friday"), f'Merge pull request: "we drop it on Friday". {effects.NOT_ASKED}'),
+                                     ("Merge pull request", "merge it", None, f"Merge pull request. {effects.OTHERS}"),
+                                     ("Close issue", "read it", None, f"Close issue. {effects.NOT_ASKED}")):
+        p = TerpPilot(None, None, lambda *_: False)
+        p.goal = p.spoken = p.order = goal
+        p.typed = typed
+        if p.risk(dict(do="click", id=1), sample(label, goal)[1]) != want:
+            return False
     case, page = sample("Close pull request", "Close this pull request")
     return (act_decision(case, page)[0] == "free" and page.pressed == 1
             and decision(*sample("Merge", "Merge"))[0] == "ask"  # stronger rules still apply

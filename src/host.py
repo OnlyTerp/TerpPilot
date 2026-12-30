@@ -10,6 +10,7 @@ import time
 from ctypes import wintypes as w
 from pathlib import Path
 
+import asking
 import daywords
 import door
 import extras
@@ -602,7 +603,7 @@ class Host:
         return self.seen[text][1]
 
     def around(self):
-        return "\n".join(x for _, x in door.each(self, "around", right=lambda x: not x or isinstance(x, str)) if x)          # not every one has something to say about now
+        return "\n".join(x for x in [asking.around(getattr(self, "terppilot", None)), *(x for _, x in door.each(self, "around", right=lambda x: not x or isinstance(x, str)))] if x)          # not every one has something to say about now
 
     def heard(self, text):
         """How far the voice has got, for whoever draws along with it."""
