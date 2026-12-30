@@ -16,6 +16,15 @@ interface Ears {
     fun finish()
 }
 
+/** Optional, on-device recognition for an answer to a review. Never use a network fallback.
+ * The phone checks the user's opt-in, foreground, lock, microphone and visible Stop control.
+ * Stop capture on cancellation or loss of access. Only the final utterance can answer. */
+interface ReviewEars : Ears {
+    /** Quick local check. A missing permission or an unavailable recognizer means false. */
+    fun reviewAllowed(): Boolean
+    suspend fun localReply(onLevel: (Float) -> Unit): String
+}
+
 /** Says something out loud. */
 interface Voice {
     val automaticQuestions: Boolean get() = true
@@ -23,8 +32,8 @@ interface Voice {
     suspend fun speak(text: String)
     /** Private answers stay silent unless this implementation has an offline voice. */
     suspend fun speakHere(text: String) {}
-    /** A question before a yes. It can hold a name and a draft, so this phone says it by itself and no server gets it. Silent unless this implementation has an offline voice. */
-    suspend fun ask(text: String) {}
+    /** A question before a yes. It can hold a name and a draft, so this phone says it by itself and no server gets it. Return true only after the offline voice has read the full question. */
+    suspend fun ask(text: String): Boolean = false
     fun hush()
 }
 
@@ -107,7 +116,11 @@ class Session(
     private val recent = mutableListOf<Talk>()
     private var privateList: List<Closed.Shut> = emptyList()
 
+    private var spokenAt: Long? = null
     private class Question(val hold: Event.Hold, val at: Long) {
+        var spoken: Long? = null
+        var offered = false
+        var listening: Job? = null
         // The button keeps this exact instance, even if the next prompt is worded identically.
         val shown = String(hold.question.toCharArray())
         val reply = CompletableDeferred<Boolean>()
@@ -163,6 +176,7 @@ class Session(
         val fresh = work == null
         val asked = pending?.takeIf { it.shown === question }
         val ready = asked?.read == true && asked.seen
+        pending?.offered = true
         hush()
         if (fresh) {
             listening++
@@ -217,11 +231,15 @@ class Session(
         when {
             containsSecret(words) -> halt(false, refusal())
             stopping(words) -> stop()
-            fresh -> if (words.isBlank()) state = View() else begin(words)
+            fresh -> if (words.isBlank()) state = View() else begin(words, spoken = true)
             asked != null && pending === asked -> {
                 val verdict = Trust.answer(words, preferences.language.ifBlank(phoneLanguage))
                 // The pilot tells "no" from "no, the other one". It never takes a yes.
                 if (ready && verdict == true && asked.seen) answer(asked.shown, true)
+                else if (asked.listening === me) {
+                    if (verdict == false) answer(asked.shown, false)
+                    else state = state.copy(answer = says(Line(Line.Key.NEED_YES_NO)))
+                }
                 else if (verdict != true && add(words)) return
                 else if (verdict == false) answer(asked.shown, false)
                 else if (verdict == true && asked.read) state = state.copy(answer = says(Line(Line.Key.SAY_YES_LAST_PAGE)))
@@ -262,7 +280,15 @@ class Session(
         else if (words.isNotBlank()) begin(words)
     }
 
-    private fun begin(words: String) {
+    private fun begin(words: String, spoken: Boolean = false) {
+        spokenAt = if (spoken && ears is ReviewEars) {
+            try {
+                if (ears.reviewAllowed()) passed() else null
+            } catch (_: Exception) {
+                // An unavailable optional recognizer must not strand the original request.
+                null
+            }
+        } else null
         cancelHearing()
         hush()
         state = View(Mode.WORKING, heard = words, run = ++runs)
@@ -417,6 +443,8 @@ class Session(
                 halt(false, refusal())
                 return false
             }
+            q.spoken = spokenAt
+            spokenAt = null
             pending = q
             state = state.copy(mode = Mode.ASKING, question = q.shown, asked = hold.asked, again = hold.again, action = hold.action)
             if (pending === q && voice.automaticQuestions) speak(q.shown, q)
@@ -434,7 +462,59 @@ class Session(
 
     /** The card shows this question on several pages. Tell it at once and after every turn: yes counts on the last page only. */
     @Synchronized fun pages(question: String, shown: Shown) {
-        pending?.takeIf { it.shown === question }?.pages = shown
+        val q = pending?.takeIf { it.shown === question } ?: return
+        q.pages = shown
+        if (!shown.all && q.listening != null && q.listening === hearing) cancelHearing()
+        else offerReply(q)
+    }
+
+    // Called under the session lock. Reading or laying out the last page may finish first.
+    private fun offerReply(q: Question) {
+        val local = ears as? ReviewEars ?: return
+        val start = q.spoken ?: return
+        if (pending !== q || q.offered || !q.read || q.pages?.all != true || q.hold.asked?.yes == false ||
+            !preferences.welcomed || !preferences.speaks || speaking != null || hearing != null) return
+        q.offered = true
+        val choice = preferences
+        val shut = privateList
+        val turn = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            val me = coroutineContext.job
+            fun permitted() = passed() - start in 0L until TALK && voice.automaticQuestions &&
+                settings.all == choice && closed?.all.orEmpty() == shut && local.reviewAllowed()
+            try {
+                val words = audio.withLock {
+                    delay(350 - (System.nanoTime() - quietSince) / 1_000_000)
+                    ensureActive()
+                    if (!permitted()) return@launch
+                    withTimeoutOrNull(12_000L) { local.localReply { level(me, it) } }?.trim()
+                } ?: return@launch
+                if (words.isBlank() || !permitted() || containsSecret(words)) return@launch
+                // A fragment of the reading is not a reply. Never forward room noise to the planner.
+                if (Echo(q.shown).matches(words)) return@launch
+                synchronized(this@Session) {
+                    if (hearing !== me || pending !== q || q.pages?.all != true || q.remaining(passed()) == 0L ||
+                        settings.all != choice || closed?.all.orEmpty() != shut) return@launch
+                    heard(me, words, fresh = false, asked = q, ready = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val why = speechProblem(e, Line.Key.HEAR_FAILED)
+                synchronized(this@Session) {
+                    if (pending === q && hearing === me) state = state.copy(answer = why.shown)
+                }
+            } finally {
+                synchronized(this@Session) {
+                    if (hearing === me) {
+                        hearing = null
+                        state = state.copy(level = 0f)
+                    }
+                }
+            }
+        }
+        hearing = turn
+        q.listening = turn
+        turn.start()
     }
 
     /** Only actual page turns extend reading time. Neither a redraw nor uncovering the window does. */
@@ -478,11 +558,12 @@ class Session(
                     ensureActive()
                     when {
                         here -> voice.speakHere(text)
-                        question != null -> voice.ask(text)
+                        question != null -> if (!voice.ask(text)) return@launch
                         else -> voice.speak(text)
                     }
                     synchronized(this@Session) {
-                        if (turn == generation && question != null && pending === question) question.read = true
+                        if (turn == generation && question != null && pending === question && settings.all == preferences)
+                            question.read = true
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -500,6 +581,9 @@ class Session(
                     quietSince = System.nanoTime()
                     synchronized(this@Session) { speaking = null }
                 }
+            }
+            if (question != null) synchronized(this@Session) {
+                if (turn == generation) offerReply(question)
             }
         }
     }

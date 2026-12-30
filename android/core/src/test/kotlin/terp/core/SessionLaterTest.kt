@@ -16,7 +16,7 @@ class SessionLaterTest {
             CompletableDeferred<String>().also { listening.send(it) }.await()
         override fun finish() {}
         override suspend fun speak(text: String) = spoken.send(text)
-        override suspend fun ask(text: String) = spoken.send(text)
+        override suspend fun ask(text: String): Boolean { spoken.send(text); return true }
         override fun hush() {}
     }
 

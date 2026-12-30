@@ -16,11 +16,24 @@ class SessionTest {
         }
     }
 
-    private class Pretend : Ears, Voice {
+    private class Pretend : ReviewEars, Voice {
+        var checkFails = false
+        override fun reviewAllowed(): Boolean {
+            if (checkFails) throw SecurityException()
+            return allowReview
+        }
+        override suspend fun localReply(onLevel: (Float) -> Unit): String {
+            check(!playing)
+            val turn = Listening({}, onLevel, currentCoroutineContext().job)
+            local.send(turn)
+            return turn.words.await()
+        }
         val listening = Channel<Listening>(Channel.UNLIMITED)
         val spoken = Channel<Pair<String, Job>>(Channel.UNLIMITED)
         val offline = Channel<String>(Channel.UNLIMITED)
         override suspend fun speakHere(text: String) { offline.send(text) }
+        @Volatile var allowReview = false
+        val local = Channel<Listening>(Channel.UNLIMITED)
         var finishes = 0
         var hushes = 0
         @Volatile var playing = false
@@ -41,7 +54,11 @@ class SessionTest {
                 if (pause) awaitCancellation()
             } finally { playing = false }
         }
-        override suspend fun ask(text: String) = speak(text)
+        var readCompletely = true
+        override suspend fun ask(text: String): Boolean {
+            speak(text)
+            return readCompletely
+        }
         override fun hush() { hushes++ }
         suspend fun said(): String {
             val (text, job) = spoken.receive()
@@ -553,13 +570,126 @@ class SessionTest {
         assertTrue(history.all.isEmpty())
     }
 
+    @Test fun oneLocalReplyAfterTheLastPageAndCompletedReading() = checkSession(true) {
+        settings.all = settings.all.copy(welcomed = true, nearEars = false, earsAddress = "https://voice.test")
+        sound.allowReview = true
+        listen().finish("press send")
+        val card = question()
+        pages(card, Shown(2))
+        assertEquals(card, sound.said())
+        pages(String(card.toCharArray()), Shown(1))
+        assertTrue(sound.local.tryReceive().isFailure)
+        pages(card, Shown(2).next())
+        val turn = withTimeoutOrNull(1600) { sound.local.receive() }
+        assertNotNull("Expected one on-device reply", turn)
+        turn!!.partial("yes")
+        assertTrue(phone.did.isEmpty())
+        assertTrue(sound.listening.tryReceive().isFailure)
+        turn.finish("yes")
+        assertEquals(Status.DONE, done().status)
+        assertEquals(listOf("press Send"), phone.did)
+    }
+
+    @Test fun aCoveredReviewCancelsItsOnlyAutomaticReply() = checkSession(true) {
+        settings.all = settings.all.copy(welcomed = true)
+        sound.allowReview = true
+        listen().finish("press send")
+        val card = question()
+        pages(card, Shown(1))
+        sound.said()
+        val turn = sound.local.receive()
+        pages(card, Shown(2))
+        turn.finish("yes")
+        assertTrue(turn.job.isCancelled)
+        pages(card, Shown(1))
+        assertSame(card, view.value.question)
+        assertTrue(phone.did.isEmpty())
+        listen(card).finish("no")
+        assertEquals(Status.DECLINED, done().status)
+        assertTrue(sound.local.tryReceive().isFailure)
+    }
+
+    @Test fun changesDuringTheReplyCannotApproveOrStartANewRequest() = checkSession(true) {
+        settings.all = settings.all.copy(welcomed = true)
+        sound.allowReview = true
+        listen().finish("press send")
+        val card = question()
+        pages(card, Shown(1))
+        sound.said()
+        val turn = sound.local.receive()
+        sound.allowReview = false
+        turn.finish("yes")
+        delay(100)
+        assertSame(card, view.value.question)
+        assertTrue(phone.did.isEmpty() && brain.requests.isEmpty())
+        answer(card, false)
+    }
+
+    @Test fun silenceFromTheReaderDoesNotAuthorizeByVoice() = checkSession(true) {
+        settings.all = settings.all.copy(welcomed = true)
+        sound.allowReview = true
+        sound.readCompletely = false
+        listen().finish("press send")
+        val card = question()
+        pages(card, Shown(1))
+        sound.said()
+        listen(card).finish("yes")
+        assertSame(card, view.value.question)
+        assertTrue(phone.did.isEmpty() && sound.local.tryReceive().isFailure)
+        answer(card, false)
+    }
+
+    @Test fun anUnavailableReviewCheckStillShowsTheCard() = checkSession(true) {
+        settings.all = settings.all.copy(welcomed = true)
+        sound.checkFails = true
+        listen().finish("press send")
+        val card = question()
+        pages(card, Shown(1))
+        sound.said()
+        assertTrue(sound.local.tryReceive().isFailure && phone.did.isEmpty())
+        answer(card, false)
+        assertEquals(Status.DECLINED, done().status)
+    }
+
+    @Test fun anEchoCannotAnswerItsOwnReview() = ignoredReply { it }
+    @Test fun overheardWordsCannotReachThePlanner() = ignoredReply { "open Calendar instead" }
+
+    private fun ignoredReply(words: (String) -> String) = checkSession(true) {
+        settings.all = settings.all.copy(welcomed = true)
+        sound.allowReview = true
+        listen().finish("press send")
+        val card = question()
+        pages(card, Shown(1))
+        sound.said()
+        val turn = sound.local.receive()
+        turn.finish(words(card))
+        delay(100)
+        assertSame(card, view.value.question)
+        assertTrue(phone.did.isEmpty() && brain.requests.isEmpty())
+        answer(card, false)
+        assertEquals(Status.DECLINED, done().status)
+    }
+
+    @Test fun aTypedRequestCannotOpenTheReviewMic() = checkSession(true) {
+        settings.all = settings.all.copy(welcomed = true)
+        sound.allowReview = true
+        say("press send")
+        val card = question()
+        pages(card, Shown(1))
+        sound.said()
+        delay(450)
+        assertTrue(sound.local.tryReceive().isFailure)
+        assertTrue(phone.did.isEmpty())
+        answer(card, false)
+    }
+
     @Test fun `a voice without offline support must stay silent`() = runBlocking {
         val ordinary = object : Voice {
             override suspend fun speak(text: String) = fail("“$text” reached the normal voice")
             override fun hush() {}
         }
         ordinary.speakHere("Private answer")
-        ordinary.ask("Send “Late” to Priya?")
+        assertFalse(ordinary.ask("Send “Late” to Priya?"))
     }
 
     @Test fun `the private list stays on the phone and out of later conversations`() = checkSession(true) {
