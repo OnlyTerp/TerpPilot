@@ -6,6 +6,7 @@ with their own parsers. A match is a proposal, never a permission or a result.
 import re
 
 import deskwork
+import jobs
 import quickchoices
 import workwords
 from wordsense import Meaning, match, phrase
@@ -234,6 +235,8 @@ def quick(host, text, window):
         owner, example, expected = OWNERS[key]
         if owner not in host.addons:
             return None
+        if key == 'jobs' and jobs.theirs(text, window):
+            return None                         # "the open pull requests assigned to me": those of the page
         if key == 'agents' and 'workers' in host.addons and door.ask(host, 'workers', 'quick', phrase(text), window):
             return None                         # "how are the agents doing" is about those that work for him here
         step = door.ask(host, owner, 'quick', example, window)

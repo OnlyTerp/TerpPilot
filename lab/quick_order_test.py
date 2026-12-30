@@ -11,6 +11,7 @@ from types import SimpleNamespace as Fake
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import daywords
 import host
+import jobs
 import pointing
 
 BOTH = "Switch over to OBS Studio, please."          # a name on the list, and the order for the program
@@ -88,6 +89,20 @@ class Order(unittest.TestCase):
             step = self.ask(text)
             self.assertIsInstance(step, pointing.Pick, text)
             self.assertEqual(step["n"], n, text)
+
+    def test_the_job_list_is_only_about_what_he_gave_us(self):
+        """Both ways to it: a whole order in other words, and jobs.py itself."""
+        own = jobs.Jobs.__new__(jobs.Jobs)
+        own.host, own.stores, self.host.steps, self.host.habits = self.host, {}, None, None
+        self.host.addons["jobs"] = own
+        self.page = Fake(at={"window_id": 45, "pid": 99}, app="chrome.exe", tap=1, tabs=[1], url="https://github.com/acme/app/pulls", title="Pull requests - acme/app - GitHub",
+                         body=[dict(role="Text", label=x) for x in ("Pull requests", "Actions", "Running jobs", "Tasks")])
+        for text in ("Show me the open pull requests assigned to me", "List the open merge requests", "What requests are open", "Show all running jobs", "Show me the unfinished tasks on this board"):
+            self.assertNotEqual("jobs", (self.ask(text) or {}).get("do"), text)
+        for text in ("What was I doing?", "Which tasks are you running", "What are you working on"):
+            self.assertEqual(("jobs", "list"), tuple((self.ask(text) or {}).get(k) for k in ("do", "act")), text)
+        self.page = Fake(at={"window_id": 45, "pid": 99}, app="notepad.exe", url="", title="Untitled", body=[])
+        self.assertEqual("jobs", (self.ask("Show my open tasks") or self.ask("List my open jobs") or {}).get("do"))
 
     def test_a_question_of_the_list_keeps_its_answer(self):
         self.files("C:/Users/you/obs old.txt", "C:/Users/you/obs new.txt")

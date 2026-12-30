@@ -239,14 +239,14 @@ def available(hwnd):
     return not gaming.closed(hwnd) and not sent.BOOK.shut(hwnd) and u.IsWindowEnabled(hwnd)
 
 
-def press(me, window, row, behind, check, painted=None):
-    """One stable, named control. A native menu is usable only with one exact command."""
+def press(me, window, row, behind, check, painted=None, usual=None):
+    """One stable, named control. A native menu is usable only with one exact command. usual: how it is pressed where the other ways are not tried."""
     hwnd, role = window.at["window_id"], row["role"]
     label = knobs.bare(knobs.flat(row.get("label")))
     if (not label or role not in ("Button", "TabItem", "MenuItem", "Text", "Word") or row.get("is_password")
             or not painted and not knobs.frame(row) or native.kind(hwnd).startswith(("SAL", tk.KIND))
             or not available(hwnd)):
-        return behind()
+        return (usual or behind)()
     identity = native.keep_focus.identity(hwnd)
     if not identity[1] or identity[1] != window.at.get("pid", identity[1]):
         return dict(ok=False, text="The window changed.", ms=0)

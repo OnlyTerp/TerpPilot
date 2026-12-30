@@ -329,7 +329,7 @@ def one(t, first=True):
             back = -1 if m["way"] in ("counterclockwise", "left", "to the left") else 1
             return dict(act="set", of="rotation", on=m["what"] or "it", **(dict(to=n) if " to " in t[:m.end("n")] else dict(plus=math.radians(n * back))))
     if m := full(MOVE_TO):
-        if (x := number(m["x"])) is not None and (y := number(m["y"])) is not None:
+        if (x := number(m["x"])) is not None and (y := number(m["y"])) is not None and not re.search(r"\b(?:size|scale|resolution|viewport|window|screen)$", m["what"] or ""):        # those two numbers are no place
             return dict(act="set", of="position", on=m["what"] or "it", to=[x, y])
     if (m := full(MOVE)) and not re.search(r"'s |\b(?:his|her|its|their|speed|health|damage|volume|velocity)\b", m["what"] or ""):
         far = how_far(m["far"] or m["far1"] or "")

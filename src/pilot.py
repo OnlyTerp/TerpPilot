@@ -3731,7 +3731,7 @@ class TerpPilot:
                         return self.send(w, tool, **args)
                     def behind():
                         return self.knob(deaf.send, tool, args, self.check) if how else deaf.quiet_call(self, w, tool, args)
-                    return deaf.press(self, w, row, behind, lambda: check(final=True), args)
+                    return deaf.press(self, w, row, behind, lambda: check(final=True), args, lambda: self.send(w, tool, **args))
                 r = watch.press(window, row, step.get("value") if do == "set" else None, painted_press if repeat and do == "click" else self.send)
             finally:
                 self.into = False
