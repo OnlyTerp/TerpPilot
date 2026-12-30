@@ -903,15 +903,6 @@ public enum Reflexes {
         if let k = Knacks.asked(text) { return .step(k) }
         if aloud.full(said) != nil { return screen?.selection == nil ? nil : .aloud }
         if screen != nil, let e = toEdge(text) { return .scroll(e) }
-        if tail.isEmpty, screen != nil {
-            switch WordSense.match(text, [.undo, .back, .up, .down]) {
-            case "undo": return .step(["do": "undo"])
-            case "back" where screen?.isBrowser == true: return .page("back")
-            case "up": return .scroll("up")
-            case "down": return .scroll("down")
-            default: break
-            }
-        }
         if screen != nil, let (what, up) = seek(text) { return .seek(what, up) }
         if screen != nil, let w = waits(said) { return .watch(w) }
         if let a = arrange(said), a.allSatisfy({ itself.contains($0.name) ? screen != nil : desktop?.has($0.name) == true || desktop?.isRunning($0.name) == true }) { return .arrange(a) }
@@ -928,14 +919,28 @@ public enum Reflexes {
         if let m = hunt.full(said) { return hunting(m, text, screen, look) }
         if let (seconds, what) = clock(said) { return .step(["do": "timer", "seconds": String(seconds), "for": what]) }
         if screen != nil, rolls(said) { return .roll(Rule(#"\bup\b"#).has(said) ? "up" : "down", said.contains("slow")) }
-        if w.count > 9 || joinedUp.has(said) { return nil }
-        if paces.full(said) != nil { return rolling ? .pace(!said.contains("slow")) : nil }
-        for (rule, what) in fixed where rule.full(said) != nil {
-            if what == pc("play"), songQuotes.has(text) { return nil }
-            if case .page = what, screen?.isBrowser != true { return screen.flatMap { menuMatch(said, $0) } }
-            if case .scroll(let way) = what { return screen == nil ? nil : rolling && ["up", "down"].contains(way) ? .roll(way, false) : what }
-            return what
+        let short = w.count <= 9 && !joinedUp.has(said)
+        if short {
+            if paces.full(said) != nil { return rolling ? .pace(!said.contains("slow")) : nil }
+            for (rule, what) in fixed where rule.full(said) != nil {
+                if what == pc("play"), songQuotes.has(text) { return nil }
+                if case .page = what, screen?.isBrowser != true { return screen.flatMap { menuMatch(said, $0) } }
+                if case .scroll(let way) = what { return screen == nil ? nil : rolling && ["up", "down"].contains(way) ? .roll(way, false) : what }
+                return what
+            }
         }
+        // Exact commands such as “take that back” own their meaning even
+        // in a browser, before the more flexible page navigation vocabulary.
+        if tail.isEmpty, screen != nil {
+            switch WordSense.match(text, [.undo, .back, .up, .down]) {
+            case "undo": return .step(["do": "undo"])
+            case "back" where screen?.isBrowser == true: return .page("back")
+            case "up": return .scroll("up")
+            case "down": return .scroll("down")
+            default: break
+            }
+        }
+        guard short else { return nil }
         if let l = level.full(said)?.first, let n = number(l) { return .step(["do": "pc", "act": "volume", "to": String(n)]) }
         if !said.utf8.allSatisfy({ $0 < 128 }) { said = shortened(text, matchingName: true).0 }
         if let want = point.full(said)?[1] {

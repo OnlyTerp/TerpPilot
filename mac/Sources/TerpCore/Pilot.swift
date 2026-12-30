@@ -1920,6 +1920,7 @@ public final class Pilot: @unchecked Sendable {
     private func act(_ step: Step, numbered: Row? = nil, typing: TypingPlace? = nil, checkingTab: String? = nil,
                      stillValid: () -> Bool = { true }, afterHighlight: (Row) async throws -> Row = { $0 },
                      stillHere: () throws -> Void = {}, beforeDispatch: () throws -> Void = {},
+                     reviewRadio: (Screen, Row) -> Bool = { _, _ in false },
                      willPress: (Screen, Row) -> Void = { _, _ in }) async throws {
         try check()
         guard let s = screen else { throw Trouble("there is no window in front; open an app first") }
@@ -2009,7 +2010,22 @@ public final class Pilot: @unchecked Sendable {
             try stillHere()
             try ensureShowing(s, requireFocus: true)
             try s.readAll()
-            guard try signature(step, s) == seen else { throw Trouble("the window changed while waiting for the yes, so the yes was dropped") }
+            let current = try signature(step, s)
+            if current != seen {
+                // No dispatch yet. Only an unchanged radio option on the same
+                // page can be reviewed again; never renew a submission or
+                // give the planner another action on the strength of this yes.
+                let stale = Trouble("the window changed while waiting for the yes, so the yes was dropped")
+                guard !playing, step.act == "click", submission == nil, Gate.webCreation(step, s) == nil,
+                      let old = row, old.web, old.kind == .radio, s.row(old.id) == old, !s.partial,
+                      s.currentPage == s.url, risk() == what, reviewRadio(s, old) else { throw stale }
+                try stillHere()
+                try await ask("The window changed. " + what, at: old.frame, source: source)
+                try stillHere()
+                try ensureShowing(s, requireFocus: true)
+                try s.readAll()
+                guard !s.partial, s.row(old.id) == old, try signature(step, s) == current else { throw stale }
+            }
             if let old = row { guard let now = s.row(old.id) else { throw Trouble("that control is gone") }; row = now }
             if let why = Gate.ruledOut(step, s, goal: ruling) { throw Trouble(why) }
         }
@@ -3537,6 +3553,9 @@ public final class Pilot: @unchecked Sendable {
                 if failedCommand && !["fail", "ask"].contains(step.act) || (failedAction || failed) && !["ask", "fail", "answer", "look", "see", "think", "done"].contains(step.act) &&
                     (Self.hosted.contains(step.act) || ["point", "drag", "hold", "key", "menu"].contains(step.act) || screen.map { Gate.risk(step, $0, typed: written($0), spoken: spoken) != nil } == true) {
                     brain.stop()
+                    if !failedAction && !failedCommand {
+                        return finish(.unproven, "I couldn't verify the previous step. I stopped before continuing. Please check it.")
+                    }
                     return finish(.fail, "A previous step failed. I stopped before continuing. Please check it and ask again.")
                 }
                 if personalSearch, Reflexes.wouldPublishSearch(step.act, inBrowser: screen?.isBrowser == true) {
@@ -3739,6 +3758,13 @@ public final class Pilot: @unchecked Sendable {
                                 // A project, account or region can change while
                                 // the target is highlighted, even on the same tab.
                                 guard validEdit(refresh: true) else { throw ChangedForm() }
+                            }, reviewRadio: { s, row in
+                                guard live == nil, choice == nil, let previous = edit,
+                                      previous.isRadio, previous.samePage(s) else { return false }
+                                var fresh = PlanProgress.Edit(step, on: s)
+                                guard fresh?.isRadio == true, progress.prepareRadio(&fresh, id: row.id, on: s) else { return false }
+                                edit = fresh
+                                return true
                             }, willPress: { s, row in
                                 if row.kind == .radio && row.web { progress.pressingRadio(row.id, on: s) }
                             })

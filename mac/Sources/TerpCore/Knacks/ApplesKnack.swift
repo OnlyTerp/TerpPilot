@@ -121,7 +121,14 @@ struct ApplesKnack: Knack {
     private static let destination = Rule(#"\b(?:(?:in|into|under|to) (?:the |my |a )?(?:folder|[\w']+(?: [\w']+)? folder)|(?:pin|unpin) (?:it|this|that|the (?:note|reminder|event))|(?:make|keep) it pinned)\b"#)
     private static let entryRequest = Rule(#"(?:(?:in|on|using|open) (?:the |my )?(?:apple )?(?:notes|reminders|calendar)(?: app)? (?:and )?)?(?:make|create|write|start|add|take|save|give|open|put|schedule|enter|book|new|append) .+"#)
     static func unsupportedDestination(_ said: String) -> Bool {
-        (said.contains("note") || said.contains("reminder") || said.contains("calendar")) && destination.has(said) && entryRequest.full(said) != nil
+        guard said.contains("note") || said.contains("reminder") || said.contains("calendar"),
+              destination.has(said), entryRequest.full(said) != nil else { return false }
+        // In “open Notes and count … in my desktop folder” the folder
+        // belongs to a separate local count, not to an entry being created.
+        let parts = Reflexes.parts(said)
+        if parts.count == 2, ["open notes", "open reminders", "open calendar"].contains(parts[0]),
+           FilesKnack.isCount(Knacks.asked(parts[1])) { return false }
+        return true
     }
 
     private static let nameMarker = Rule(#"^(?:(?:an? |the |my )?(?:new )?(?:reminder|event|appointment|meeting|entry) )?\#(named) "#)

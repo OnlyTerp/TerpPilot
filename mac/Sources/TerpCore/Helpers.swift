@@ -345,11 +345,12 @@ public final class Helpers: @unchecked Sendable {
     private static let freshResearch = Rule(#"(?:get|ask|have|use) (\#(one)) (?:to )?(?:help me )?(research .+?) as \#(helper)"#)
     // Match the role and provider before the task. Do not send the surrounding
     // chat setup to the helper or interpret the topic as a desktop command.
-    private static let delegate = Rule(#"^(?:ask|start|launch|get|use|spawn|spin up|have|let|bring in|fire up|create|run|set up|open|enlist|tell|in|with|using) "#)
+    private static let delegate = Rule(#"^(?:ask|start|launch|get|use|spawn|spin up|kick off|have|let|bring in|fire up|create|run|set up|open|enlist|tell|in|with|using|send|i'd like|i would like) "#)
     private static let newRole = Rule(#"\b(?:new|fresh)\b"#)
     private static let roleWord = Rule(#"\b(?:agent|helper)\b"#)
     private static let provider = Rule(#"\b(?:\#(one))\b"#)
-    private static let topic = Rule(#"\b(?:explain|describe|teach|outline|define|summari[sz]e|compare|give|write|tell|show|answer) .+$"#)
+    private static let topic = Rule(#"\b(?:explains?|walk (?:me )?through|describe|teach|outline|define|summari[sz]e|compare|give|write|tell|show|answer) .+$"#)
+    private static let setupPhrases = Rule(#"\b(?:brand (?=new\b)|asked (?:directly )?to |started (?:up )?to |a request to )"#)
     private static let setupWords = Set("a an the to and me my as for with in by from on that can you please explicitly only just new fresh separate background coding research text agent helper chat session conversation using use ask have start launch open create act acting role it codex claude code chatgpt gemini antigravity".split(separator: " "))
     private static let textOnly = Rule(#"\b(?:no|without) (?:screen(?: context| access)?|attachments?|files?)\b"#)
     private static func newHelper(_ civil: String, original text: String) -> Order? {
@@ -363,7 +364,7 @@ public final class Helpers: @unchecked Sendable {
         // A named helper is a requirement, not a cue for the default planner
         // to give its own answer under someone else's name.
         guard names.count == 1, let name = names.first,
-              textOnly.replace(setup, "").split(separator: " ").allSatisfy(setupWords.contains),
+              setupPhrases.replace(textOnly.replace(setup, ""), "").split(separator: " ").allSatisfy(setupWords.contains),
               !text.contains(where: { "\"“‘`".contains($0) }),
               !touches(task), !pointing.has(task) else { return .cannot }
         return .start(original(task, in: text), who: who(String(setup[name.range])), compares: false)

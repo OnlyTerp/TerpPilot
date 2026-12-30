@@ -123,7 +123,10 @@ struct LayoutsKnack: Knack {
     }
     static func placing(_ said: String) -> [String: String]? {
         if let side = frontHalf.full(said)?[1] { return ["do": "place", "at": side + " half"] }
-        if said.contains("window"), let side = WordSense.match(said, sides) { return ["do": "place", "at": side + " half"] }
+        if said.contains("window"), let side = WordSense.match(said, sides) {
+            if let spots = Reflexes.arrange(said), spots.count == 1, Reflexes.itself.contains(spots[0].name) { return nil }
+            return ["do": "place", "at": side + " half"]
+        }
         var step = ["do": "place"], rest = said, screen = false, mentioned = false
         func done(_ who: String, _ strong: Bool) -> [String: String]? {
             guard let w = whose(who, screen: screen || mentioned, strong: strong) else { return nil }

@@ -50,6 +50,8 @@ enum WindowsOnly {
     static func notice(_ text: String) -> String? {
         if let why = Words.silentNotice(text) { return why }
         let said = Reflexes.civil(text)
+        // A visible “it says …” is a text watch, not an audio transcript.
+        if Reflexes.waits(said) != nil { return nil }
         return groups.first { $0.0.full(said) != nil }?.1
     }
 }
