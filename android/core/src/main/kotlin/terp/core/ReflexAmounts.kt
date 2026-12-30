@@ -8,7 +8,8 @@ internal object ReflexAmounts {
     private val grouped = Regex("""-?[1-9]\d{0,2}[.,]\d{3}""")
     private val leadingPoint = Regex("""(?<![\p{L}\d.,])\.(?=\d)""")
     private val groupedDecimal = Regex("""-?[1-9]\d{0,2}(?:(?:\.\d{3}){1,4},|(?:,\d{3}){1,4}\.)\d{1,10}""")
-    private val relative = Regex("^(?:sube|suba|baja|baje|monte|baisse|aumenta|abaixa|diminui|alza|abbassa) ")
+    private const val portugueseRelative = "aumenta|aumente|abaixa|abaixe|diminui|diminua"
+    private val relative = Regex("^(?:sube|suba|baja|baje|monte|baisse|$portugueseRelative|alza|abbassa) ")
     // After a relative verb, "en" and "em" can specify the size of the
     // change. Absolute settings like "coloque o volume em 20%" still work.
     private val destination = Regex(" (?:al|a|à|sur|no|para|pra) $")
@@ -169,7 +170,7 @@ internal object ReflexAmounts {
             decimalWord = "v[íi]rgula",
             question = "quanto (?:é|são|dá)|calcula|calcule",
             signs = "mais|menos|vezes|dividido por",
-            volume = "(?:(?:coloca|coloque|põe|bota|deixa|aumenta|abaixa|diminui|ajuste) )?(?:o )?volume (?:em |no |para |pra |a )?(.+?)(?: ?%| por cento)?",
+            volume = "(?:(?:coloca|coloque|põe|bota|deixa|$portugueseRelative|ajuste) )?(?:o )?volume (?:em |no |para |pra |a )?(.+?)(?: ?%| por cento)?",
             timer = "(?:(?:coloca|coloque|põe|bota|cria|inicia|inicie) )?(?:um )?(?:temporizador|timer)(?: de| para)?",
             units = "(segundos?)|(minutos?|min)|horas?", half = "meia hora",
             alarm = "(?:(?:coloca|coloque|põe|bota|cria|programa) )?(?:um |o )?(?:alarme|despertador)(?: para| pra)?(?: às?| as?)?|(?:me acorda|me acorde|acorda-me) às?",
