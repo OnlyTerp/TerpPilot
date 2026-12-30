@@ -113,6 +113,67 @@ class Hey(agent_wake_test.Proof):
                 self.w.waits(np.full(wake.FRAME, level, np.float32))
         self.assertEqual(self.w.mode, "said")
 
+    def over_video(self, theirs=False):
+        """No pause between the video and him, nor the threefold rise of a close voice over a distant television."""
+        w = self.w
+        w.talks = lambda frame: 1.
+        self.s.speakers = SimpleNamespace(path=(2, None), sounding=wake.time.perf_counter(), theirs=lambda *a: theirs)
+        def hear(sound):
+            first = int(np.argmax(sound > .06)) // wake.FRAME
+            self.looks.append(first)
+            return first <= 5 and (sound > .06).sum() >= 16 * wake.FRAME
+        w.hears = hear
+        for value, frames in ((.04, 43), (.08, 55)):
+            for _ in range(frames):
+                if not w.mode:
+                    w.at = wake.time.perf_counter()
+                    w.waits(np.full(wake.FRAME, value, np.float32))
+        return w.mode
+
+    def test_voice_begins_in_the_middle_of_the_game(self):
+        self.assertEqual(self.over_video(), "said", self.looks)
+        self.assertGreater(self.looks[0], 5)
+        self.assertLessEqual(np.argmax(np.concatenate(self.w.kept) > .06), 5 * wake.FRAME)
+
+    def test_even_the_second_window_must_not_be_the_video(self):
+        self.assertFalse(self.over_video(True))
+        self.assertEqual(self.looks, [])
+
+    def test_one_extra_look_goes_to_the_new_voice_not_the_leading_game(self):
+        # His first syllable is in the *second* window. The processor has time for only one extra look.
+        w = self.w
+        self.s.speakers = SimpleNamespace(path=(1, None), sounding=w.at, theirs=lambda *a: False)
+        w.talks = lambda frame: 1.
+        w.hears = wake.Wake.hears.__get__(w)
+        def hear(sound):
+            self.looks.append(len(sound))
+            return (sound > .06).sum() >= 16 * wake.FRAME and np.any(sound[:6 * wake.FRAME] > .06)
+        w.judge = SimpleNamespace(model=self.s.ears.model, phrase=w.told, code=wake.tongue.code, hears=hear, address="")
+        with unittest.mock.patch.object(wake.ears, "own", return_value=self.s.ears.model), \
+                unittest.mock.patch.object(wake.time, "process_time", side_effect=[0., .3, .4, .7]):
+            for value, frames in ((.04, 64), (.08, 60)):
+                for _ in range(frames):
+                    if not w.mode:
+                        w.waits(np.full(wake.FRAME, value, np.float32))
+        self.assertEqual(w.mode, "said")
+        self.assertEqual(len(self.looks), 2)
+
+    def test_continuous_playback_cannot_spend_a_core_rechecking(self):
+        w = self.w
+        self.s.speakers = SimpleNamespace(path=(1, None), sounding=w.at, theirs=lambda *a: False)
+        w.hears = wake.Wake.hears.__get__(w)
+        w.judge = SimpleNamespace(model=self.s.ears.model, phrase=w.told, code=wake.tongue.code,
+                                  hears=lambda sound: self.looks.append(len(sound)) or False)
+        with unittest.mock.patch.object(wake.ears, "own", return_value=self.s.ears.model), \
+                unittest.mock.patch.object(wake.time, "process_time", side_effect=[0., .3, .4, .7, .8, 1.1]):
+            frame = np.full(wake.FRAME, .04, np.float32)
+            for breath in range(2):
+                w.fresh()
+                w.talks = lambda frame: 1.
+                for _ in range(300):
+                    w.waits(frame)
+        self.assertEqual(len(self.looks), 3)  # two first looks and one overlap, even across a reset
+
     def test_ordinary_talk_is_looked_at_once(self):
         self.assertFalse(self.speak(20, 15, 200))
         self.assertLessEqual(len(self.looks), 2)
@@ -136,6 +197,14 @@ class Written(unittest.TestCase):
         p.weigh = lambda taken, t: fits if bare(t) == "Hey Terp" else beside if bare(t) == bare(heard) else -40
         p.silent = lambda t: silent if bare(t) == "Hey Terp" else silent_heard
         return p.hears(np.zeros(16000, np.float32))
+
+    def test_hermes_needs_a_greeting_or_words_like_the_address(self):
+        p = wake.Phrase.__new__(wake.Phrase)
+        p.slow, p.wide = True, 1000
+        p.fits = lambda *a: ("hermes", "Hey Hermes", -6.)
+        for said, want in (("integrate the changes", ""), ("Hey, homies", "hermes"), ("Pay Hermes", "hermes")):
+            with self.subTest(said):
+                self.assertEqual(p.named(None, None, said), want)
 
     def test_his_phrase_written_as_another_word(self):
         for row in self.WAS:

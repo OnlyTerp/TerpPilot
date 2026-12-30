@@ -36,6 +36,8 @@ LATE = .35              # seconds after he lets go of the key in which a word fr
 LONG = 28 * RATE // FRAME       # frames the speech model can read in one go
 PATIENCE = 8            # seconds he has to go on after the phrase, if no call comes up
 SHARE = .015            # of the whole processor, at most, for looking at what is said while a television is on
+OVERLAP = 32            # frames revisited when the PC's own voice may have hidden the start of his
+EXTRA_CPU = .012        # of one core, averaged across calls, for looking again over the PC's voice
 FITS = -6.8             # how much less likely than the first words the phrase may be, as a logarithm. "Hey the user" came out at -6.1 or better, but for one voice that swallows it, and "Hey Trip" at -7.6
 
 # "Hater, compare this price" and "Hey, Kurt, send the invoice" were his phrase as well: the model would rather write a word that it knows. So what each of them would weigh without
@@ -232,6 +234,10 @@ class Phrase:
             app, self.head, more = self.fits(*self.writes(sound, 3000), 3000)
             self.lead = (self.lead + more) / 2
         if app and self.lead > SURE[app]:
+            # A long, unlikely transcription can lose to "Hey Hermes" in the comparison without sounding anything like it.
+            # Keep "Hey, homies" and a run-together address, but require some trace of the greeting or the name.
+            if app == "hermes" and not HEYISH.match(said) and not begins(said, self.head):
+                return ""
             return app
         self.again = self.lead > (MAYBE - 5 if HEYISH.match(said) else MAYBE)
         return ""
@@ -343,6 +349,7 @@ class Wake:
         self.reading = self.handing = False     # is it at work on a piece of sound just now; or on what came of it
         self.mode = ""                          # "said": the phrase was heard, "held": the key is down. Until that is over, no other ears get the sound
         self.judge, self.spare, self.looked, self.renewed = None, 1.0, time.monotonic(), -999
+        self.next_overlap = 0.0
         self.at = self.began = self.pressed = 0.0          # when the newest sound came in, the first of what was read last, and when the key went down
         self.fresh()
         threading.Thread(target=self.run, daemon=True).start()
@@ -433,6 +440,7 @@ class Wake:
         self.still, self.parts, self.onset, self.address = [], [], None, ""       # which frames of what is kept are quiet; what is read already of a very long request, and when that began; the app it is for
         self.talks, self.top, self.lately = None, 0.0, collections.deque(maxlen=4)       # the loudest moment of this breath, as in ears.py
         self.hushed = 0
+        self.slid = False
 
     def catch(self, mode, sub=""):
         self.mode = mode
@@ -560,7 +568,7 @@ class Wake:
         return on, level
 
     def waits(self, frame):
-        """Only the first moment of every breath is looked at, once. So a television costs a look at each sentence, and a quiet room nothing."""
+        """One look per breath, except when the PC itself is audible in the microphone and may have been talking first."""
         on, level = self.talking(frame)
         if not self.kept:
             self.before.append(frame)
@@ -573,6 +581,7 @@ class Wake:
             self.loud = self.loud + 1 if on else 0
             if self.loud >= 2:
                 self.kept, self.quiet, self.levels, self.close_by = self.onset_of(list(self.before)), 0, [], 0
+                self.slid = False
                 self.still = [False] * len(self.kept)
                 self.room = float(np.median([np.sqrt(np.mean(x * x)) for x in list(self.before)[:-3]] or [0.0]))
                 self.extra_name = self.opened = self.lead = 0      # opened: loud frames of a first word that is held; lead: frames up to where he goes on, which take nothing from the look at the rest
@@ -583,7 +592,9 @@ class Wake:
         self.loud, self.quiet = self.loud + on, 0 if on or self.opened == self.loud and not calm else self.quiet + 1
         # The detector can stay on through a quiet syllable and bring the median far down. Before throwing away the start, the new voice must
         # stand out from the earlier sustained loudness too. Only at the start of the rise: on the fourth frame top already includes the new voice.
-        nearer = on and len(self.levels) > 8 and (self.close_by or level > 3.5 * self.top) and level > 3.5 * ears.usual(self.levels)
+        # A retry begins with the remnant of a known loudspeaker, not his own first word. There a smaller rise can mark his start.
+        rise = 1.7 if self.slid and not self.opened else 3.5
+        nearer = on and len(self.levels) > 8 and (self.close_by or level > rise * self.top) and level > rise * ears.usual(self.levels)
         self.close_by = self.close_by + 1 if nearer else 0
         if self.close_by == 4:                  # somebody much closer talks over what was going on behind: the breath is his, from here. In one voice, too, a word is louder than the last, but not so much
             self.kept, self.still, self.levels, self.loud, self.close_by, self.opened, self.lead = self.kept[-9:], self.still[-9:], [], 4, 0, 0, 0
@@ -601,21 +612,40 @@ class Wake:
             if not full and not self.opened and self.loud <= 7:
                 self.opened, self.lead = self.loud, len(self.kept)      # too short to look at, but a quick "Hey" is no longer than that. Only what follows gets it looked at
                 return
-            heard = self.loud > 7 and clear_source(self.s.speakers, self.since_first(), self.at) and self.affords() and self.finds()
+            checked = self.loud > 7 and clear_source(self.s.speakers, self.since_first(), self.at) and self.affords()
+            heard = checked and self.finds()
             if self.at <= self.hung_up or self.s.state == "live" or self.mode:
                 return                          # Talk, Stop or hang-up while the model was looking
             if heard and monitor_ready(self.s.speakers, self.since_first()):
                 return self.woke()
-            again = getattr(self.judge, "again", False)
+            again = checked and getattr(self.judge, "again", False)
             if full and again and self.extra_name < 3 * FURTHER:
                 self.extra_name += FURTHER
                 return
             if (heard is None or again or self.loud <= WORD) and not full and len(self.kept) < 4 * HELD:
                 self.opened, self.lead = self.loud, len(self.kept)
                 return
+            if full and self.quiet < REST and self.overlap():
+                return
             self.usual, self.deaf, self.close_by = max(.7 * self.usual, ears.usual(self.levels) if self.levels else 0.0), True, 0       # the loudest of the last few
             self.kept = []
             self.before.clear()
+
+    def overlap(self):
+        """The video may still be speaking. Keep a second of the rejected window and judge it with the next part, with its own source check."""
+        pc = self.s.speakers
+        if getattr(pc, "path", None) is None or self.at - pc.sounding > 1 or time.monotonic() < self.next_overlap:
+            return False
+        # Start just before a second voice rises out of the remnant of the first. With no clear rise, slide by a fixed step.
+        levels = [float(np.sqrt(np.mean(f * f))) for f in self.kept[-OVERLAP:]]
+        at = next((i - 3 for i in range(6, len(levels) - 2) if min(levels[i:i + 3]) > 1.7 * max(.002, ears.usual(levels[i - 6:i]))), 0)
+        keep = len(levels) - at
+        self.kept, self.still = self.kept[-keep:], self.still[-keep:]
+        self.levels = [x for x, still in zip(levels[at:], self.still) if not still]
+        self.loud, self.top = len(self.levels), max(self.levels, default=0.)
+        self.opened = self.lead = self.close_by = self.extra_name = 0
+        self.slid = True
+        return True
 
     @staticmethod
     def onset_of(before):
@@ -658,7 +688,10 @@ class Wake:
         if not judge or judge.model is not model or (judge.phrase, judge.code) != (self.told, tongue.code):
             judge = self.judge = Phrase(model, self.told)
         yes = judge.hears(sound)
-        self.spare = max(-.5, self.spare - (time.process_time() - start) / (os.cpu_count() or 4))      # one slow look on a busy PC does not make it deaf for minutes
+        cost = time.process_time() - start
+        self.spare = max(-.5, self.spare - cost / (os.cpu_count() or 4))      # one slow look on a busy PC does not make it deaf for minutes
+        if self.slid:
+            self.next_overlap = max(time.monotonic(), self.next_overlap) + cost / EXTRA_CPU
         return yes
 
     def woke(self):

@@ -322,8 +322,13 @@ class Speakers:
         for k, f, power in steps:
             theirs = share * ringing(self.loud.last(k - late - 9, k - late + 2))[-3:].max(0)
             self.his = 9 if np.maximum(0, power - MORE * theirs).sum() > .12 * power.sum() else max(0, self.his - 1)
-            # Nothing is left where only the loudspeaker is heard. While he talks, and for a moment after, it is only made softer: words with holes in them are misheard
-            left = np.sqrt(np.clip(1 - 2 * theirs / (power + 1e-9), .05, 1)) @ SPREAD if self.his else 0
+            # Subtract the predicted power in his bands. Where the PC accounts for most of it,
+            # suppress the residual more strongly, leaving only 6% amplitude for the video alone.
+            if self.his:
+                ratio = np.minimum(1, theirs / (power + 1e-9))
+                left = np.sqrt(np.maximum(.0036, 1 - ratio * (1 + 1.35 * ratio))) @ SPREAD
+            else:
+                left = 0
             y = np.fft.irfft(f * left).astype(np.float32) * WINDOW
             got.append(self.tail + y[:HOP])
             self.tail = y[HOP:]

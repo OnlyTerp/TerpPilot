@@ -67,6 +67,20 @@ def follow(loud, mic, guard=None, start=100.0, late=lambda i: .04, still=(0, 0))
     return s, np.concatenate(out)
 
 
+def two_voices():
+    """A steady vowel from a video, and a higher one from him. Measure each voice separately while they overlap."""
+    t = np.arange(4 * RATE) / RATE
+    video = (.07 * np.sin(2 * np.pi * 500 * t) * (1 + .5 * np.sin(11 * t))).astype(np.float32)
+    echo = np.roll(video, 5 * HOP)
+    his = (.08 * np.sin(2 * np.pi * 2000 * t) * (t >= 2)).astype(np.float32)
+    _, out = follow(video, echo + his)
+    # Compare equal spans inside the mixture, allowing for a window held back.
+    def volume(x, hz):
+        return abs(np.fft.rfft(x[-RATE:])[hz])
+    check("the video stays at least 20 dB down while he speaks", volume(out, 500) < .1 * volume(echo, 500))
+    check("his vowel over the video is still there", volume(out, 2000) > .8 * volume(his, 2000))
+
+
 def sound():
     # A voice at the very end must count even between two steps of the sliding window.
     from unittest.mock import patch
@@ -324,6 +338,6 @@ def scenes():
 
 
 if __name__ == "__main__":
-    sound(); rules(); mixer(); tapping()
+    two_voices(); sound(); rules(); mixer(); tapping()
     if sys.argv[1:] != ["plain"]: scenes()
     print("all good" if not bad else f"{bad} wrong"); sys.stdout.flush(); os._exit(bool(bad))
