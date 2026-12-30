@@ -38,6 +38,8 @@ def open_project(me, desktop, path, same):
     if len(apps) != 1:
         return 'ask', 'Which installation of Visual Studio Code should I use?'
     exe = apps[0]['launch_path'].strip('"')
+    if not os.path.isabs(exe) or os.path.basename(exe).casefold() != 'code.exe' or not os.path.isfile(exe):
+        return 'fail', 'I could not find the VS Code program.'
     if apps[0].get('ambiguous'):
         # Cua also lists a running program as an app beside its Start entry.
         import psutil
@@ -46,9 +48,14 @@ def open_project(me, desktop, path, same):
         except psutil.Error:
             paths = set()
         if paths != {os.path.normcase(exe)}:
-            return 'ask', 'Which installation of Visual Studio Code should I use?'
-    if not os.path.isabs(exe) or os.path.basename(exe).casefold() != 'code.exe' or not os.path.isfile(exe):
-        return 'fail', 'I could not find the VS Code program.'
+            # A Store alias and a Start shortcut can share the same name.
+            # Don't guess they're the same executable or use an answer as a path.
+            before = os.stat(exe)
+            if not me.approve('Several shortcuts say VS Code; open this folder with this specific program?', exe + '\n' + path):
+                return 'declined', 'I did not open that project.'
+            me.check()
+            if os.stat(exe) != before:
+                return 'fail', 'The VS Code program changed before I could open the project.'
     me.check()
     if not same():
         return 'ask', 'The folder changed. Which one should I open?'

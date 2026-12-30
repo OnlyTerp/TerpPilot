@@ -715,6 +715,22 @@ class Repair(unittest.TestCase):
         self.assertFalse(run.called)
         self.assertEqual(self.old, self.path.read_bytes())
 
+    def test_duplicate_code_shortcuts_need_approval_for_the_exact_program(self):
+        import codewindow
+        exe = self.root / 'Code.exe'
+        exe.write_bytes(b'not a program')
+        desk = Fake(installed=lambda: {'code': dict(launch_path=str(exe), ambiguous=True)},
+                    windows=lambda *a: [], start=lambda cmd: self.fail('launched without current consent'))
+        result = codewindow.open_project(self.actor, desk, str(self.root), lambda: True)
+        self.assertEqual('declined', result[0])
+        self.assertIn(str(exe), self.cards[-1][1])
+        def swap(*args):
+            exe.write_bytes(b'changed')
+            return True
+        self.actor.approve = swap
+        result = codewindow.open_project(self.actor, desk, str(self.root), lambda: True)
+        self.assertEqual('fail', result[0])
+
     def test_local_build_rejects_indirect_commands(self):
         script = 'import subprocess, sys\nsubprocess.run([sys.executable, "order.py"], check=True)\n'
         self.assertTrue(bugrun.local_build(script, self.root))

@@ -4978,6 +4978,8 @@ class TerpPilot:
                 return True
             if not local_reply and (joined or onejob.several(text)):
                 return False                    # one of its parts may be to find something of his. The others are none, see at_home
+            if choosing and re.fullmatch(r"(?i)(?:it(?:'s| is) )?(?:in|on|under) (?:my |the )?(?:documents|desktop|downloads|pictures|videos|music)(?: folder)?[.?!]?", text.strip()):
+                return True                     # a folder answer isn't a new destination for an agent or search provider
             if any(reflex.local_search(part) and not reflex.searches_here(part, self.window) for part in tongue.parts(text)):
                 return True
             return bool(local_reply) and (not words.has_order(text) or
