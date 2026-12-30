@@ -523,6 +523,23 @@ def rules():
         check(f"scaling {big:.0%}: and one that goes down, or slanting", seen(big, (slice(30, 240), 101)) and seen(big, (np.arange(50, 110), np.arange(201, 261))))
         check(f"scaling {big:.0%}: the cursor that blinks, a digit of a clock and dots here and there are no line", not any(seen(big, *s) for s in ([(slice(50, 50 + int(40 * big)), slice(70, 72))], [(slice(50, 62), 71), (50, slice(71, 78)), (61, slice(71, 78))], [(y, 7 * y) for y in range(3, 80, 9)])))
 
+    # two looks compared the quick way: the same pixels as the plain sum says, however the pictures lie in memory
+    from PIL import Image, ImageFilter
+    dice, wrong = np.random.default_rng(3), []
+    plain = lambda a, b, least: np.abs(a.astype(np.int16) - b).max(2) > least
+    for n in range(400):
+        high, wide = dice.integers(1, 40, 2); first = np.frombuffer((dice.integers(0, 256, (high * wide, 4), np.uint8) & ((255, 255, 255, 0) if n % 2 else (255,) * 4)).astype(np.uint8).tobytes(), np.uint8).reshape(high, wide, 4)
+        near = np.clip(first.astype(int) + dice.integers(-70, 71, first.shape) * (dice.random(first.shape) < .3), 0, 255).astype(np.uint8); near[..., 3] = 255 - first[..., 3] if n % 3 else dice.integers(0, 256, near.shape[:2])
+        cut = (slice(int(dice.integers(0, high)), None), slice(int(dice.integers(0, wide)), None), slice(1, 4) if n % 5 == 4 else slice(3))
+        a, b = first[cut], near[cut]; a = a.copy() if n % 7 == 6 else a; least = int(dice.choice([0, 3, 24, 60, 254, 255]))
+        if not np.array_equal(strokes.changed(a, b, least), plain(a, b, least)): wrong.append((n, a.shape, least))
+    check("two looks: the same pixels differ as in the plain sum", not wrong, wrong[:3])
+    page = strokes.Page((0, 0, 30, 20)); page.over = []; ink = np.zeros((20, 30, 4), np.uint8); ink[9, 14, 3] = ink[0, 0, 3] = 200
+    old, now = np.zeros((20, 30, 4), np.uint8)[..., :3], np.full((20, 30, 4), 90, np.uint8)[..., :3]
+    left = int((np.asarray(Image.fromarray(ink[..., 3].copy()).filter(ImageFilter.MaxFilter(9))) == 0).sum())
+    check("what my ink covers, and four pixels round it, does not count", strokes.Strokes.other(now, old, page, but=ink[..., 3]) == left == 600 - 81 - 25, left)
+    check("ink without a side, and looks of two sizes", strokes.Strokes.other(now, old, page, but=ink[:0, :, 3]) == 600 and strokes.Strokes.other(now[1:], old, page) == 1e9)
+
     class Fake:
         def __init__(self, grab=None): self.at, self.did, self.n, self.grab = (50, 60), [], 0, grab
         def where(self): return self.at
