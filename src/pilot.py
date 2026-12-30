@@ -7735,7 +7735,9 @@ class TerpPilot:
                 stays = bool(press and press.old and not right and not no and press.window == self.window.at["window_id"] and press.stays(self.window))
                 if stays:
                     fresh = []                  # "Rome" stands in the box where it was typed, and Create is still waiting. That something else moved meanwhile makes no proof of it
-                if expect and not missing and (fresh or right or len(self.steps) == len(self.ahead)) and not no and (right or not idle):
+                # What stood there before is enough only where nothing had to be done for it. A press that did not go says that something had to, and then only the state of a control itself shows that it is so
+                fell = bool(self.stuck and self.stuck[0].get("do") not in GOING | READING and not any(isinstance(x, dict) and {"selected", "value"} & set(x) for x in expect))
+                if expect and not missing and (fresh or right or len(self.steps) == len(self.ahead) and not fell) and not no and (right or not idle):
                     return finish("done", ending.get("say", ""), proof=expect)
                 if progress and (progress.batch_target or batch) and (gap := batch_gap()):
                     return finish("unproven", gap[1])
@@ -7745,7 +7747,7 @@ class TerpPilot:
                     return finish("unproven", progress.shown_total + " I couldn't confirm the other checks.")
                 if self.steps and not (missing and self.window) and not no and not press and self.served == len(self.steps) and self.steps[-1]["do"] != "scroll" and not self.honest():
                     return finish("done", ending.get("say", ""), proof=["read back"])       # a file in the Recycle Bin, a window brought up: this program saw to each step itself, and the window in front need not change for it
-                if self.steps and not missing and unproven and not no:      # asked once already; do not pretend
+                if (self.steps or fell) and not missing and unproven and not no:      # asked once already; do not pretend
                     if (self.arrived() and (self.only_goes(goal) or self.reads(goal, ending.get("say", ""))) or self.there(goal)) and not self.honest():
                         return finish("done", ending.get("say", ""), proof=["read back"])
                     return finish("unproven", self.honest() or (settled.ends(self, "done", True) or ("", ""))[1] or self.unsure(""))
