@@ -10,6 +10,7 @@ from types import SimpleNamespace as Fake
 from here import LAB, ROOT
 sys.path[:0] = [ROOT, LAB]
 import injection_test as I
+import media
 import pc
 import pilot
 from horizon_script import Script
@@ -123,6 +124,12 @@ check("a part of it is done: nobody begins again", not w.did and not b.prompts, 
 r, w, b = quick(pc.Declined("I left the project as it is"))
 check("his no to an add-on is the end", not w.did and not b.prompts, (w.did, r.reply))
 
+
+# ---- "the pictures" of the folder in front need no question -----------------------------
+m = media.Media.__new__(media.Media); m.jobs, m.planned, m.marked = [], None, lambda w: ([], None)
+folder = Fake(app="explorer.exe")
+check("zip the pictures", m.quick("zip the pictures into one file called pictures", folder) == dict(do="media", act="zip", kind="pictures", name="pictures"), m.quick("zip the pictures into one file called pictures", folder))
+check("not in another program, and not when some are marked", not m.quick("zip the pictures", Fake(app="chrome.exe")) and (setattr(m, "marked", lambda w: (["a"], None)) or not m.quick("zip the pictures", folder)))
 
 def stopped():
     w = Shop(dict(label="Archive"), title="Practice", url="https://practice.invalid/app")

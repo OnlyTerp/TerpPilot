@@ -684,6 +684,7 @@ THOSE = re.compile(r"(?:(?:yes|yeah|okay|ok|go ahead and) )*(?:make|cut|render) 
 HOW = ("vertical", "whole", "subtitles", "silence", "small")      # what a clip of the best parts can have done to it
 LENGTH = re.compile(r"(?<!\bmy )(?<!\bthe )(?<!\bthis )(?<!\bthat )\b(\d+) (sec|min)\w*(?: (?:long|short|vertical|tall))* (?:clips?|shorts?|videos?|long|each)\b")
 OPEN = ("working", "queued", "needs_you")   # a job that has not ended
+ZIPS = re.compile(r"(?:zip|compress)(?: up)?(?: all)?(?: of)? (?:the|these|those|my) (?P<kind>pictures|photos|images|screenshots|videos|pdfs|documents|spreadsheets|files)(?: (?:in )?here| in this folder)?(?: (?:into|in|to) (?:one|a|a single)(?: zip)?(?: file| zip| archive))?(?: (?:called|named) (?P<name>[\w -]{1,60}))?")
 ENDS = re.compile(r"(?:stop|cancel|abort) (?:(?:the|that|this|my) )?(?:video|edit|editing|export|exporting|render|rendering|clips?|subtitles|gif|conversion|zip|zipping|copying)")
 LONG = re.compile(r"how long is (?:that|the|my)(?: (?:last|latest|new|newest))? (?:recording|clip)|how long is my (?:last |latest )?video")
 
@@ -701,7 +702,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
     {"do":"media","act":"clips","count":3,"vertical":true,"subtitles":true}  the best parts of a recording as clips. It finds them and asks him itself. "go":true makes a plan that is there, "only":[1,3] some of it
     {"do":"media","act":"frame"}  the best picture for a thumbnail, or "at":"0:42"
     {"do":"media","act":"info"}  how long, how big; then look
-    {"do":"media","act":"zip"}  "this folder" needs nothing more; else "in":"folder", or "file"
+    {"do":"media","act":"zip"}  "this folder" needs nothing more; else "in":"folder", or "file", or "kind":"pictures" for those in this folder
     {"do":"media","act":"rename","to":"clip"}  many at once: clip 1, clip 2 ... "these" needs nothing more; else "in":"folder"
     {"do":"media","act":"copy","to":"edited","name":"demo raw"}
     {"do":"media","act":"stop"}  ends a running one.
@@ -1547,7 +1548,13 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
 
     def do_zip(self, e, window):
         files, folder = self.those(e, window)
-        if folder and re.search(r"\bfolder\b", getattr(self.host, "order", "") or self.host.said or "", re.I) and not (len(files) == 1 and files[0].is_dir()):
+        if e.get("kind"):                   # "zip the pictures": those that lie in this folder, not in the ones inside it
+            import system
+            kind = system.CALLED.get(k := str(e["kind"]).casefold().removesuffix("s"), k)
+            files = sorted(p for p in folder.iterdir() if p.is_file() and (kind == "file" or p.suffix.casefold().lstrip(".") in system.KINDS.get(kind, ()))) if folder else []
+            if not files:
+                raise trouble(f"there are no {kind}s in this folder")
+        elif folder and re.search(r"\bfolder\b", getattr(self.host, "order", "") or self.host.said or "", re.I) and not (len(files) == 1 and files[0].is_dir()):
             files = []                      # "this folder", though a file in it happens to be marked
         files = files or ([folder] if folder else [])
         if not files or files[0].parent == files[0]:
@@ -1710,6 +1717,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             return dict(do="media", act="stop")
         if self.planned and THOSE.fullmatch(text) and self.waiting()[1] and ("clips" in text or time.time() - self.planned["at"] < 300):      # later on "make them" can be about anything
             return dict(do="media", act="clips", go=True)
+        if (m := ZIPS.fullmatch(text)) and window is not None and str(getattr(window, "app", "")).casefold() == "explorer.exe" and not self.marked(window)[0]:
+            return dict(do="media", act="zip", kind=m["kind"], **(dict(name=m["name"]) if m["name"] else {}))
         if len(text) > 100 or not re.match(r"(?:make|turn|cut|take|edit|remove|get|put|add|burn|trim|chop|how) ", text):
             return None
         import words
