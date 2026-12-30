@@ -129,7 +129,9 @@ with tempfile.TemporaryDirectory() as folder:
     k, taps = pressing("x.txt", "x", asks="Press Download")
     check("nor what he would be asked about", fails(Unsure, k.download) and not taps)
     K.pickers.written_to = written
-    k = keeper(folder, link=lambda kind: None, unfold=lambda kind: None)
+    k = keeper(folder, link=lambda kind: None, unfold=lambda kind: None, keep=lambda url: "Saved " + url); k.page.url = ""; k.page.read = lambda: setattr(k.page, "url", "https://a.example/notes.txt") or k.page
+    check("the address is read anew before it says that there is no file", (fails(Unsure, k.download) or k.download()) == "Saved https://a.example/notes.txt")
+    k = keeper(folder, link=lambda kind: None, unfold=lambda kind: None); k.page.read = lambda: k.page
     check("nothing that fits: the brain takes it", fails(Unsure, lambda: k.download("epub")))
 
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
