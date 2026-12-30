@@ -353,13 +353,15 @@ def checks():
     top = folders()
     run = lambda i, c, sha=SHA, flow=1, status="completed": dict(databaseId=i, workflowName=f"Flow {flow}", workflowDatabaseId=flow, status=status, conclusion=c, headSha=sha, event="push", url="")
     tip = lambda sha=SHA: ("/branches/", dict(sha=sha))
-    fresh(); rules(tip(), ("run list", [run(5, "success"), run(4, "failure", flow=2), run(3, "failure"), run(2, "failure", SHB, 3)]))
+    fresh(); rules(tip(), ("repo view", repo()), ("run list", [run(5, "success"), run(4, "failure", flow=2), run(3, "failure"), run(2, "failure", SHB, 3)]))
     got = do("checks", prompt(top), mine=True)
     assert got == "No. 1 check failed: Flow 2, on the branch feature/fast." and "--branch=feature/fast" in lines()[0], got
-    rules(tip(SHB), ("run list", [run(5, "success", SHB)])); assert "another commit than the one on this PC" in do("checks", prompt(top), mine=True)
+    rules(tip(SHB), ("repo view", repo()), ("run list", [run(5, "success", SHB)])); assert "another commit than the one on this PC" in do("checks", prompt(top), mine=True)
     fresh(); rules(tip(), ("repo view", repo()), ("run list", [run(5, "success")])); assert do("checks", repo=R) == "Yes. The check is green, on the branch main."
     # a stranger's copy has a branch "main" too, and its runs stand in the same list
     fresh(); rules(tip(), ("repo view", repo()), ("run list", [run(9, "success", SHB), run(5, "failure")])); got = do("checks", repo=R); assert got.startswith("No. 1 check failed"), got
+    # what another service said about the commit before is not about this one
+    fresh(); rules(tip(), ("/check-runs", [dict(name="deploy", status="completed", conclusion="failure", app="x", detailsUrl="", startedAt="", sha=SHB)]), ("repo view", repo()), ("run list", [run(5, "success")])); got = do("checks", repo=R); assert got == "Yes. The check is green, on the branch main.", got
     # just pushed: what is green is the commit before
     fresh(); rules(tip(SHB), ("repo view", repo()), ("run list", [run(5, "success")])); got = do("checks", repo=R); assert "No checks have shown up" in got, got
     # checks of other services on a branch are not among the runs, and one of them is red
