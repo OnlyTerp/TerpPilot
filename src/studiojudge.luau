@@ -742,8 +742,11 @@ acts = {
         task.wait(.1)
         host.key('Space', false)
         since = host.clock()
+        local was = body() and body().Position
         while host.clock() - since < 2 do
             if human() ~= actor or actor.Health <= 0 or not body() then return 'the player died' end
+            if (body().Position - was).Magnitude > 12 and (body().Position - at).Magnitude > 12 then return end      -- a portal on it took him away; the check after this one says if it was that
+            was = body().Position
             at = box(x)
             actor:MoveTo(at)
             local delta = body().Position - at
@@ -757,8 +760,8 @@ acts = {
     end,
     stand = function(line, x) local bad = touch(x, true) if line.n then task.wait(line.n) end return bad end,
     leave = function()
-        local far = home + Vector3.new(0, .3, 45)
-        put(if body() and (body().Position - far).Magnitude < 20 then home + Vector3.new(45, .3, 0) else far)
+        local far = home + Vector3.new(0, .3, 75)
+        put(if body() and (body().Position - far).Magnitude < 20 then home + Vector3.new(75, .3, 0) else far)
     end,
     stroll = function(line) alive() walk(body().Position + Vector3.new(0, 0, (line.n or 15) + 3), 10, 1) end,
     walk = function(line, x)

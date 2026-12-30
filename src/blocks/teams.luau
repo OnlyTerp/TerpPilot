@@ -31,6 +31,7 @@ local function start(player)
     player.CharacterAdded:Connect(function(body)     -- he comes back on the pad of his team
         body:WaitForChild("HumanoidRootPart")
         task.wait(.1)
+        if (player:GetAttribute("Checkpoint") or 0) > 0 then return end        -- a checkpoint he reached goes first
         if player.Team and block:FindFirstChild(player.Team.Name .. "Pad") then body:PivotTo(block[player.Team.Name .. "Pad"].CFrame + Vector3.new(0, 4, 0)) end
     end)
     --if choose=auto

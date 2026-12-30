@@ -1,6 +1,6 @@
 -- prop | scenery, a thing that stands there: to sit on, climb, cross, walk through or only to look at
 -- has | look in
--- what | bench lamp campfire tree bush flower rock crystal fence bridge ladder house cave tower waterfall pond fountain statue flag windmill scarecrow barrel arch cloud butterfly ring sofa table wall path mushroom pillar | bench | what it is. house and cave have a room to walk into, tower has stairs, waterfall can be walked through
+-- what | bench lamp campfire tree bush flower rock crystal fence bridge ladder house cave tower waterfall pond fountain statue flag windmill scarecrow barrel arch cloud butterfly ring sofa table wall path mushroom pillar ramp | bench | what it is. house and cave have a room to walk into, ramp is a slippery slide with a ladder at its high end, tower has stairs, waterfall can be walked through
 -- begins | once signal | once | signal = it is not there until a linked block sets it off: something that is built, crafted or unlocked
 -- count | 1..20 | 1 | how many beside each other
 -- width | 0..60 | 0 | studs across, for fence (a square around that much room), bridge, wall, path, pond; 0 = usual
@@ -157,6 +157,12 @@ local function one(x, z, n)
         local w = if W > 0 then W else 16
         p("Cap", v3(w + .6, .7, 2.2), v3(0, 9.3, 0), dark, "Slate")
         return p("Wall", v3(w, 9, 1.6), v3(0, 4.5, 0), COLOR, "Brick")
+    elseif WHAT == "ramp" then
+        make("TrussPart", block, {Name = "Ladder", Size = v3(2, 12, 2), Position = at + v3(0, 6, 13.1), Color = dark, Material = "Metal"})
+        p("Landing", v3(9, 1, 4), v3(0, 9.6, 10), dark, "WoodPlanks")
+        local slope = make("WedgePart", block, {Name = "Slope", Size = v3(9, 10, 18), CFrame = cf(at.X, at.Y + 5, at.Z - 1), Color = COLOR, Material = "SmoothPlastic"})
+        slope.CustomPhysicalProperties = PhysicalProperties.new(.9, 0, 0, 100, 1)
+        return slope
     elseif WHAT == "path" then
         local w = if W > 0 then W else 24
         for i = 0, math.floor(w / 4) - 1 do soft("Slab", v3(5, .2, 3.4), v3((i % 2) * .8 - .4, .1, w / 2 - 2 - i * 4), if i % 2 == 0 then COLOR else dark, "Slate") end

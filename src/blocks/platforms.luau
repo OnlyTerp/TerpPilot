@@ -7,6 +7,7 @@
 -- width | 3..16 | 7 | studs
 -- delay | 0..10 | 0.6 | falls: seconds between the step and the fall
 -- back | 1..60 | 4 | falls: seconds until it is back. blinks: seconds it is there, and seconds it is gone
+-- turns | yes no | no | each one turns around itself all the time
 -- made | metal wood stone glass grass ice | metal | what it is made of
 -- warns | yes no | yes | it shakes or flashes before it goes
 === build
@@ -17,6 +18,7 @@ for i = 1, COUNT do
     local p = part(NAME .. i, v3(WIDTH, 1, WIDTH), v3(at[1], at[2], at[3]), COLOR, if KIND == "slippery" then "Ice" elseif KIND == "blinks" then "Neon" else materials[MADE])
     if KIND == "slippery" then p.CustomPhysicalProperties = PhysicalProperties.new(.9, 0, 0, 100, 1) end
     if KIND == "plain" then part("Edge", v3(WIDTH + .4, .4, WIDTH + .4), v3(at[1], at[2] - .4, at[3]), INK, "Slate", {CanCollide = false}) end
+    if TURNS then p:SetAttribute("Motion", "spin") end
     heart = heart or p
 end
 finish(heart)

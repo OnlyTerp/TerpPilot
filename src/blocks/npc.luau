@@ -14,7 +14,7 @@ make("Humanoid", body, {DisplayName = if LABEL ~= "" then LABEL else NAME, Requi
 local bubble = caption(head, "", 3.2 * SIZE, "Speech")
 bubble.Parent.Enabled = false
 if MARK then
-    local sign = caption(head, "!", 4.6 * SIZE, "Mark")
+    local sign = caption(head, "!", 4.6 * SIZE, NAME .. "Mark")
     sign.TextColor3, sign.BackgroundTransparency = rgb(255, 210, 60), 1
     sign.Parent.Size = UDim2.fromOffset(60, 60)
 end
@@ -67,7 +67,7 @@ local function talk(player)
     at[player] = i
     speak((SAYS[i]:gsub("{name}", player.DisplayName)))
     --if mark
-    body.Head.Mark.Enabled = false
+    body.Head[NAME .. "Mark"].Enabled = false
     --end
     --if !needs
     if i == #SAYS then                              -- he has said it all
@@ -111,7 +111,7 @@ task.spawn(function()
     end
 end)
 --end
---if talks=near|waves
+--if talks=near or waves
 local close = {}
 while task.wait(.2) do
     for _, player in Players:GetPlayers() do
