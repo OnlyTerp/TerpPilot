@@ -1874,6 +1874,7 @@ class TerpPilot:
         self.order = ""                     # of these, what counts as an order now, see words.order
         self.goal, self.card = "", {}       # what the job is about; what the card tells him beside the question
         self.approval_count = 0
+        self.location_sites, self.nearby = set(), None
         self.naming_as = None               # the folder window, and the real name that a file is given there
         self.named = None                   # the folder window where a file just got another name, and after how many steps
         self.ledger = ledger.Ledger(self)   # how far a long job got, see ledger.py
@@ -2043,7 +2044,7 @@ class TerpPilot:
         # control into something the assistant can press after a yes.
         row = window.rows.get(step.get("id"))
         if do == "click" or do == "set" and row and row["role"] in ("CheckBox", "RadioButton", "Slider"):
-            if row and (what := self.sensitive(row, window)):
+            if row and (what := self.sensitive(row, window, click=do == "click")):
                 return what
         if do == "key" and key_name(step["keys"], page) in ("enter", "space"):
             focused = window.read().cursor() if page else None
@@ -2097,7 +2098,7 @@ class TerpPilot:
             if do == "set" and page and at and at["role"] == "TreeItem":        # one that has nothing to open is pressed by it
                 if what := self.pressing(step["id"], window):
                     return what
-            if do == "set" and page and at and at["role"] == "ComboBox" and ((STRONG.search if len(typed.split()) <= 4 else STRONG.match)(typed) or FIRST.search(typed) or len(typed.split()) <= 4 and (effects.effect(typed) or effects.deed(typed) == "end" or self.unasked(typed))):
+            if do == "set" and page and at and at["role"] == "ComboBox" and (effects.LOCATE.match(typed) or (STRONG.search if len(typed.split()) <= 4 else STRONG.match)(typed) or FIRST.search(typed) or len(typed.split()) <= 4 and (effects.effect(typed) or effects.deed(typed) == "end" or self.unasked(typed))):
                 return f"{step['value']}: {box}"    # some pages make their menus of actions this way
             if do == "set" and at and (at["role"] in ("Slider", "CheckBox") and any(map(effects.effect, words.readings(at.get("label")))) or effects.WORDS["post"].search(typed) and step["id"] in window.options):
                 return f"Set {box or 'this'} to {whole(typed, 80)}"
@@ -2306,8 +2307,22 @@ class TerpPilot:
         """Text it typed that may go out with the next press. What was typed into a search box is not that."""
         return self.typed[1] if self.typed and self.typed[1] and not effects.searchy(self.typed[0]) else ""
 
-    def sensitive(self, row, window, id=None):
+    def near_site(self, row, window):
+        """A fresh local 'near me' request on the same HTTPS page, not
+        permission to click Allow or to send the location anywhere else."""
+        if (not self.nearby or self.guest or row.get("role") != "Button" or not row.get("web")
+                or row.get("win") or getattr(window, "asks", "") or not effects.LOCATE.fullmatch(row.get("label") or "")
+                or self.nearby != (self.goal, horizon.target(window))):
+            return ""
+        url = disguise.split(window.url)
+        return url.netloc.lower() if url.scheme == "https" and not url.username and url.hostname else ""
+
+    def sensitive(self, row, window, id=None, *, click=False):
         """A sensitive commitment or an unsolicited public signal, before any input."""
+        if row["role"] not in ("Edit", "ComboBox") and effects.LOCATE.match(called(row)):
+            site = self.near_site(row, window) if click else ""
+            if not site or site not in self.location_sites:
+                return f"{whole(called(row), 100)}: this can share your location" + (f" with {site}" if site else "")
         if row["role"] not in ("Button", "SplitButton", "Hyperlink", "MenuItem", "CheckBox", "RadioButton", "Slider", "Text", "Image"):
             return None
         label = called(row)
@@ -2364,7 +2379,7 @@ class TerpPilot:
             names |= {read_as(row)}
         if role in ("Edit", "ComboBox"):
             return None
-        if what := self.sensitive(dict(row, label=called(row)), window, id):
+        if what := self.sensitive(row, window, id, click=True):
             return what
         if effects.signal(dict(row, label=called(row)), window) in ("repost", "subscribe") and not getattr(window, "asks", ""):
             return None                         # he asked for exactly this one, see signals.py
@@ -3063,6 +3078,11 @@ class TerpPilot:
             self.check()
             return step, row
 
+        nearby = self.near_site(row, window) if do == "click" and page and not painted else ""
+        if nearby:
+            bound = bound or horizon.target(window)
+            if gate:
+                gate.full = True
         what = None if flow else self.risk(step, window) or self.struck(step, window) or step.get("careful")     # careful: an add-on knows that this one needs a yes
         doing = bars.kinds(step, window, keeps, what)
         self.bars.heed(doing)
@@ -3320,6 +3340,8 @@ class TerpPilot:
         except BaseException:
             done(None, attempted=False)
             raise
+        if nearby:
+            self.nearby = None                  # one request, one press, even if delivery fails
         self.sent_off = True                    # whatever goes wrong from here on, it can have arrived
         if menu_offer or discover:
             # No foreground fallback for a Tk menu. This also covers stale
@@ -3462,6 +3484,8 @@ class TerpPilot:
         if not r["ok"]:
             closing = do == "menu" and step["path"] and small.CLOSE.fullmatch(str(step["path"][-1])) and not page and small.SHUT.match(self.goal)
             raise Stop(r["text"][:240] + (f". The whole window is closed with {json.dumps(dict(do='pc', act='close'))}" if closing else ""))
+        if nearby and what:
+            self.location_sites.add(nearby)
         self.draft = None
         same = do == "set" and row and not step.get("add") and not painted and row["role"] in ("Edit", "ComboBox") and proof.flat(row.get("value")) == proof.flat(step["value"])        # what stood there already
         self.pressed = press or (self.pressed if do in ("scroll", "click") or same else None)        # something new was filled in: then the same button is a new press
@@ -4348,6 +4372,7 @@ class TerpPilot:
                     total_ms=round(1000 * (time.perf_counter() - self.began)), focus_ms=0, **(dict(report=True) if self.report else {}))
                 return done
             finally:
+                self.nearby = None
                 self.ledger.end(done)
                 self.activity, self.input_hooks = existing, previous_hooks
 
@@ -4408,6 +4433,10 @@ class TerpPilot:
         self.form, self.heed = proof.Form(), heed.Heed(talk)
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
+        self.nearby = None
+        if (turns is LOCAL_TURNS and not (self.guest or led or went or begun or returning or head or self.shy)
+                and effects.NEAR_ME.fullmatch(goal.strip())):
+            self.nearby = goal, horizon.target(window)
         reply = None if self.guest or returning or went or begun else getattr(talk, "reply", None)
         goal = led["goal"] if led else goal
         self.goal_split = 0                 # where a continuation after a step begins, even if order includes it
