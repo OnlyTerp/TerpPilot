@@ -97,6 +97,9 @@ def clear_source(monitor, began, ended):
     return monitor_ready(monitor, began) and monitor.theirs(began, ended) is False and monitor_ready(monitor, began)
 
 
+ALONE = re.compile(r"(?i)\W*(?:please )?(?:open|launch|open up|show me)\W*")
+
+
 def behind(text, phrase):
     """What he said after the phrase, however the model wrote the phrase down."""
     one, said = likely.Sounds([phrase]), text.split()
@@ -668,8 +671,11 @@ class Wake:
         """Is there more to come: only the address yet, or a sentence that breaks off? Then he gets the time that he gets everywhere else."""
         head, body = addressed.parts(text)
         calm = self.quiet * FRAME / RATE - words.extra()
+        if not self.address:                    # his own phrase: only what he wants counts, and "Open." is no more than a beginning
+            body = behind(text, self.called)
+            return calm < (words.HALF if ALONE.fullmatch(body) else words.promises(body)) and bool(words.clean(body))
         one = len(words.clean(body)) == 1 and not self.loud and not words.is_stop(body)        # "Check." may be all that has come of it so far
-        return calm < addressed.OPENING_WAIT if not body or one else calm < words.patience(body) and (words.trails(body) or words.unfinished(body))
+        return calm < (addressed.OPENING_WAIT if not body or one else words.promises(body))
 
     def goes_on(self, frame):
         """After the phrase: what he wants, in the same breath or the next one, until the call is up and he is quiet."""
@@ -697,10 +703,10 @@ class Wake:
             kind = self.answer(self.former)
             if halt := kind == "stop" or kind is not None and not self.more():
                 self.guess = self.former
-        if self.first and self.address and not self.parts and len(self.kept) < LONG and self.quiet >= DONE + self.more():
+        if self.first and not halt and not self.parts and len(self.kept) < LONG and self.quiet >= DONE + self.more():
             if self.guess is None:
                 self.guess = self.heard()
-            if self.half(self.guess):
+            if self.half(self.surest(self.guess)):      # what would go out, and that can be the earlier reading
                 return
         if self.first and self.address and (len(self.kept) >= LONG or self.ahead and self.quiet == EARLY and len(self.kept) > .7 * LONG):       # a long one is read in pieces and goes on its way as one
             self.onset = self.since_first() if self.onset is None else self.onset
