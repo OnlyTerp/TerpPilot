@@ -1,0 +1,491 @@
+[
+ {
+  "said": "take notes on this call",
+  "want": "on",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 1811,
+  "saw": [
+   "The part \"What you can say\" has a fault. Everything else works",
+   "The part \"Windows and files\" has a fault. Everything else works"
+  ]
+ },
+ {
+  "said": "hey can you take notes for this one",
+  "want": "on",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 439,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "write down what they're saying in this meeting",
+  "want": "on",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 427,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "start taking notes",
+  "want": "on",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 432,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "are you still taking notes",
+  "want": "is",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 435,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "stop taking notes",
+  "want": "off",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 449,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "mute me",
+  "want": "mute",
+  "step": [
+   {
+    "do": "call",
+    "act": "mute"
+   }
+  ],
+  "did": [
+   "call"
+  ],
+  "planner": false,
+  "ms": 10,
+  "saw": []
+ },
+ {
+  "said": "unmute",
+  "want": "unmute",
+  "step": [
+   [
+    "pc",
+    "unmute"
+   ]
+  ],
+  "did": [
+   "pc"
+  ],
+  "planner": false,
+  "ms": 10,
+  "saw": []
+ },
+ {
+  "said": "wait I'm on mute, unmute me",
+  "want": "unmute",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 396,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "raise my hand",
+  "want": "raise hand",
+  "step": [
+   {
+    "do": "call",
+    "act": "raise hand"
+   }
+  ],
+  "did": [
+   "call"
+  ],
+  "planner": false,
+  "ms": 15,
+  "saw": []
+ },
+ {
+  "said": "put my hand down",
+  "want": "lower hand",
+  "step": [
+   {
+    "do": "call",
+    "act": "lower hand"
+   }
+  ],
+  "did": [
+   "call"
+  ],
+  "planner": false,
+  "ms": 14,
+  "saw": []
+ },
+ {
+  "said": "share this window",
+  "want": "share",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 35,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "show them this window",
+  "want": "share",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 25,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "share my screen",
+  "want": "share",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 25,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "share the budget sheet, not this one",
+  "want": "share",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 28,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "stop sharing",
+  "want": "unshare",
+  "step": [],
+  "did": [],
+  "planner": false,
+  "ms": 6,
+  "saw": []
+ },
+ {
+  "said": "what did they just say",
+  "want": "just",
+  "step": [
+   {
+    "do": "listen",
+    "act": "just",
+    "seconds": 20,
+    "last": true
+   }
+  ],
+  "did": [
+   "listen"
+  ],
+  "planner": false,
+  "ms": 12,
+  "saw": []
+ },
+ {
+  "said": "sorry what was that, I missed it",
+  "want": "just",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 24,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "what did she just say about the budget",
+  "want": "about",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 28,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "who's talking right now",
+  "want": "who",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 25,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "that was Priya by the way",
+  "want": "name",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 25,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "what did we decide",
+  "want": "decided",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 24,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "what did we land on for the launch date",
+  "want": "about",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 24,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "wait, who's doing the invoice",
+  "want": "tasks",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 21,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "what do I have to do",
+  "want": "tasks",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 22,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "what did I just promise",
+  "want": "tasks",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 26,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "who promised what",
+  "want": "tasks",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 22,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "what did Ben say he'd do",
+  "want": "tasks",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 22,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "when's that due",
+  "want": "due",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 21,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "give me a recap of the call",
+  "want": "recap",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 24,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "sum up the meeting",
+  "want": "recap",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 25,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "what did I miss, I was away for five minutes",
+  "want": "recap",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 114,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "have Claude write up the call",
+  "want": "model",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 24,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "put my tasks on my to-do list",
+  "want": "list",
+  "step": [
+   {
+    "act": "add",
+    "list": "to-do",
+    "items": [
+     "my tasks"
+    ],
+    "do": "list",
+    "aloud": true
+   }
+  ],
+  "did": [
+   "list"
+  ],
+  "planner": false,
+  "ms": 13,
+  "saw": [
+   "Looked at the list."
+  ]
+ },
+ {
+  "said": "add that to my list",
+  "want": "list",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 24,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "no not that one, just the invoice thing",
+  "want": "list",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 25,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "draft the follow-up email",
+  "want": "mail",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 22,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "write them a mail with what we agreed, don't send it",
+  "want": "mail",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 23,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "remind me of that before the next call",
+  "want": "before",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 21,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "what did we decide last time",
+  "want": "decided",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 21,
+  "saw": [
+   "Fine."
+  ]
+ },
+ {
+  "said": "delete the notes from that call",
+  "want": "delete",
+  "step": [],
+  "did": [],
+  "planner": true,
+  "ms": 23,
+  "saw": [
+   "Fine."
+  ]
+ }
+]

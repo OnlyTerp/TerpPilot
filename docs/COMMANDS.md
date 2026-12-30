@@ -314,6 +314,8 @@ More: [Windows, files and clips](PC.md).
 - With [OBS connected](GAMES.md#on-a-stream): "Switch to the BRB scene." "Mute my mic in OBS." "Clip that." "Am I live?" While it records: "Mark that: great fight."
 - "Read this page to me."
 - "Tell me when they say my name." It follows what your PC plays, a meeting for example, and shows on the bar that it does. "Play that again" repeats the last seconds.
+- "Take notes on this call." Then "What did they just say?", "What did we decide?", "Who promised what?" and "Recap the call." [How it works and what stays on your PC](APPS.md#calls-and-meetings)
+- "Share this window." "Stop sharing." In Zoom, Teams, Meet or Discord. It asks first, with the name of the window. "Mute me" and "Raise my hand" work from any window.
 - "Put captions on this video." "Translate this Spanish stream into English." Small white lines at the bottom of the screen, made on your PC. "Make the captions bigger", "Save these captions" and "Stop the captions" work too. Switch on "Hear what the PC plays" in Settings first. This was tried with computer-made speech only. Name the language, because it often guesses wrong. It translates into English only.
 - "Follow this video with me." It plays one step, points at the place in your own window, and goes on when you did it.
 - "Hold down the space bar for five seconds." "Double-click the first row." "Hold space until I say stop."

@@ -599,7 +599,7 @@ class Privacy:
                 line.remove(one["id"], halt=not own)
             except Exception:
                 pass                            # it is out already, and a file that stays is told below
-        for name in ("skills", "meetings"):
+        for name in ("skills", "meetings", "callnotes"):
             if a := self.host.addons.get(name):
                 a.forget()
         left = [name for name, _, goes in FILES if goes and not self.gone(data / name)]
@@ -810,7 +810,7 @@ class Privacy:
                 held += a.lately(since)
             elif name == "narrate":
                 a.forget(since)
-            elif name in ("lists", "pins", "quiz"):
+            elif name in ("lists", "pins", "quiz", "callnotes"):
                 held += a.lately(since)
             elif name == "rest":
                 a.plan = a.kept = a.open = None
