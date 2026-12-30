@@ -471,7 +471,8 @@ def hear(o):
     import numpy as np
     keep, rate = [tuple(k) for k in o["keep"]], 16000
     a = keep[0][0]
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(a), "-t", str(keep[-1][1] - a), "-i", o["src"], "-map", "0:a:0", "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"], capture_output=True, creationflags=NOWINDOW | LOW).stdout
+    clean = ["-af", "highpass=f=120,highpass=f=120"] if o.get("project") else []
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(a), "-t", str(keep[-1][1] - a), "-protocol_whitelist", "file", "-i", o["src"], "-map", "0:a:0", *clean, "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"], capture_output=True, creationflags=NOWINDOW | LOW).stdout
     sound = np.frombuffer(raw, np.int16).astype(np.float32) / 32768
     piece = lambda k: sound[int((k[0] - a) * rate):int((k[1] - a) * rate)]
     if o.get("silence"):
@@ -487,6 +488,9 @@ def hear(o):
             left += [(at, y)] if y - at > .1 else []
         keep = left
     out = dict(keep=keep)
+    if o.get("project"):
+        from cutroom import takes
+        out["takes"] = takes(sound, rate)
     if (o.get("subtitles") or o.get("words")) and keep:
         tell(.1)
         import ears                         # the same model as the live ears, but one of its own: it is gone from the graphics card when this ends
@@ -691,14 +695,18 @@ LONG = re.compile(r"how long is (?:that|the|my)(?: (?:last|latest|new|newest))? 
 class Media:
     DO, PAGE = {"media"}, ("work",)
     SHORT = '''media: {"do":"media","act":"edit","first":10} off the start of his newest recording; "last":5 off the end, "vertical":true, "subtitles":true, "silence":true (taken out), "as":"gif" or "mp3". All he asks for in ONE step, no find before it. Say only that you are on it.
-More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip, rename many, copy, stop.'''
-    WHEN = re.compile(r"(?i)\b(?:clips?|for (?:shorts|tiktok|reels)|highlights|best (?:parts?|moments?|bits?)|thumbnail|zip|megabytes?|\d+ ?mb|subtitles?|gif|(?:stop|cancel)\b.*\b(?:video|clip|gif)|the first and (?:the )?\w+ one|(?:cut|chop|take|trim|keep|turn|remove)\b.*\b(?:part|bit|between|last|original|\d+:\d\d)|(?:recording|video)\b.*\b(?:smaller|together|joined)|put\b.*\btogether|join|so i can post|how long is (?:it|that|the (?:video|recording|clip))|rename (?:all|these|them|every\w*)|copy it)\b")          # his words that need all of PROMPT at once
+More: local Shotcut project, repeats, password cuts, level voice, logo, shorts, drafts, swap clips, resume, join, size, thumbnail, length, zip, rename many, copy, stop.'''
+    WHEN = re.compile(r"(?i)\b(?:shotcut|retakes?|repeated takes?|takes i repeated|password|mains hum|logo|shorts|chapters|resume the edit|clips?|for (?:shorts|tiktok|reels)|highlights|best (?:parts?|moments?|bits?)|thumbnail|zip|megabytes?|\d+ ?mb|subtitles?|gif|(?:stop|cancel)\b.*\b(?:video|clip|gif)|the first and (?:the )?\w+ one|(?:cut|chop|take|trim|keep|turn|remove)\b.*\b(?:part|bit|between|last|original|\d+:\d\d)|(?:recording|video)\b.*\b(?:smaller|together|joined)|put\b.*\btogether|join|so i can post|how long is (?:it|that|the (?:video|recording|clip))|rename (?:all|these|them|every\w*)|copy it)\b")          # his words that need all of PROMPT at once
     PROMPT = '''
+    {"do":"media","act":"project","file":"recording","pauses":true,"repeats":true}  Local editable Shotcut project AND video. Use project instead of edit or clips for a maker's recording, Shotcut, or these options, all requested changes in ONE project step:
+       pauses removes gaps, repeats drops earlier repeated takes, private cuts the password passage (picture AND sound), clean levels voice and removes hum, logo opens on adjacent logo.png, subtitles small plain white, drafts writes local title, description and chapters. Each is true only if requested; omit cancelled changes. "shorts":3 makes three upright best parts locally and asks first.
+       "swap":[2,3] ALONE swaps clips in last project and exports again; together with project options exports BOTH versions. "act":"resume" continues a stopped project. "act":"upload" only on a separate explicit request to upload the finished project as YouTube Studio drafts; asks first. Never publish.
     {"do":"media","act":"edit",...}  makes a new video or sound file beside the old one. ALL he asks for in one sentence goes into ONE step, and only that:
        "first":10, "last":5  cut that many seconds off the start or end.  "from":"1:20","to":"2:05"  keep only this ("from":"-30": the last 30 seconds).  "cut":["0:30-0:45"]  takes parts out ("chop out the bit between ...") and keeps the rest
        "silence":true  silent parts out.  "vertical":true  for shorts, with his face ("whole":true: the whole screen).  "subtitles":true
        "speed":1.5.  "small":true  to post it, or "mb":10.  "as":"gif", "mp3" or "wav" (just the sound).  "file":["a","b"]  joins them, in the order they play
-    {"do":"media","act":"clips","count":3,"vertical":true,"subtitles":true}  the best parts of a recording as clips. It finds them and asks him itself. "go":true makes a plan that is there, "only":[1,3] some of it
+    {"do":"media","act":"project","shorts":3,"clean":true,"drafts":true}  three upright highlights with even voice, no hum and local drafts. Never split a project into clips + project. No added music by default.
+    {"do":"media","act":"clips","count":3,"vertical":true,"subtitles":true}  other clip plans, NOT a project or shorts. It finds them and asks him itself. "go":true makes a plan that is there, "only":[1,3] some of it
     {"do":"media","act":"frame"}  the best picture for a thumbnail, or "at":"0:42"
     {"do":"media","act":"info"}  how long, how big; then look
     {"do":"media","act":"zip"}  "this folder" needs nothing more; else "in":"folder", or "file"
@@ -711,6 +719,7 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
     def __init__(self, host, recordings=None):
         self.host, self.jobs, self.last, self.pace, self.rec, self.lock = host, [], None, 5.0, recordings and Path(recordings), threading.RLock()
         self.planned, self.clipped = None, {}       # the clips he was shown last, with the words in them, and what every clip was taken from: in memory only
+        self.project = None
         self.book = Path(host.data) / "media.json"
         try:
             self.kept = json.loads(self.book.read_text("utf-8"))
@@ -880,6 +889,12 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         act = str(step.get("act") or "edit").casefold()
         if act in SAME:
             step, act = {**SAME[act], **step}, "edit"
+        if act in ("project", "clips", "edit", "frame") and re.search(r"(?i)\bpass\s*(?:word|code)s?\b", str(getattr(self.host, "said", ""))):
+            revision = step.get("swap") and not step.keys() - {"do", "act", "file", "say", "swap"}
+            if act != "project" or not (step.get("private") is True or revision and self.project and self.project.options.get("private")):
+                raise trouble("For a password cut, use a local project and remove the entire passage first")
+        if act in ("clips", "edit") and re.search(r"(?i)\b(?:shotcut|editable (?:video |film )?project)\b", str(getattr(self.host, "said", ""))):
+            raise trouble("Ask for all those changes together as one local video project")
         do = getattr(self, "do_" + act, None)
         if not do:
             raise trouble(f"there is no {act!r} for media")
@@ -914,6 +929,18 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             j.stop()
         for j in going:
             j.state in ("working", "queued") and j.over.wait(3)
+
+    def do_project(self, step, window):
+        import cutroom
+        return cutroom.start(self, step)
+
+    def do_resume(self, step, window):
+        import cutroom
+        return cutroom.start(self, step, resume=True)
+
+    def do_upload(self, step, window):
+        import cutroom
+        return cutroom.upload(self, step)
 
     def do_info(self, step, window):
         out = []
@@ -1320,6 +1347,11 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         """Finds the best parts of a recording and shows which they are; they are made after his yes, or when he says which ones."""
         if e.get("go") or e.get("only"):
             return self.these(e)
+        if re.search(r"(?i)\b(?:shorts|offline|locally|on this pc)\b", str(self.host.said or "")):
+            if e.keys() - {"do", "act", "file", "count", "vertical", "subtitles", "silence", "say", "go"}:
+                raise trouble("Ask for the changes together as a local video project")
+            return self.do_project(dict(file=e.get("file"), shorts=e.get("count", 3), subtitles=e.get("subtitles", False),
+                                        pauses=e.get("silence", False)), window)
         src = self.pick(e)[0]
         if not e.get("file"):
             src = self.clipped.get(src, src)            # "two more of that recording" is the recording, not the clip made last
@@ -1708,6 +1740,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         going = [j for j in self.jobs if j.state in OPEN]
         if going and ENDS.fullmatch(text):
             return dict(do="media", act="stop")
+        if self.project and re.fullmatch(r"(?:resume|continue|finish) (?:the |my )?(?:video (?:edit|export)|shotcut project)", text):
+            return dict(do="media", act="resume")
         if self.planned and THOSE.fullmatch(text) and self.waiting()[1] and ("clips" in text or time.time() - self.planned["at"] < 300):      # later on "make them" can be about anything
             return dict(do="media", act="clips", go=True)
         if len(text) > 100 or not re.match(r"(?:make|turn|cut|take|edit|remove|get|put|add|burn|trim|chop|how) ", text):
@@ -1741,6 +1775,10 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
         return f"His newest recording: {new[0].name}" if new and time.time() - new[0].stat().st_mtime < 7200 else ""
 
     def told(self, s):
+        if s.get("act") in ("project", "resume"):
+            return "Working on the video project"
+        if s.get("act") == "upload":
+            return "Checked the draft upload"
         act = SAME.get(s.get("act"), None)
         if act is not None or s.get("act") in (None, "edit"):
             e = {**(act or {}), **s}
