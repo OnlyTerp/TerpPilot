@@ -1158,6 +1158,7 @@ class Pilot(
             var problem = ""
             var previous = ""
             var see = false
+            var resolvingRecipient = false
             var gone: Pair<Map<String, JsonElement>, Int>? = null
             repeat(12) { turn ->
                 if (turns++ >= later.turns) return unproven()
@@ -1202,6 +1203,17 @@ class Pilot(
                                 else finish(Status.DONE, end.say)
                         }
                         in going -> {
+                            if (end.act == "message") {
+                                if (resolvingRecipient) throw NeedField(Line(Line.Key.CLARIFY_WHICH_ONE))
+                                if (!services.canDraftTo(end.need("to"))) {
+                                    resolvingRecipient = true
+                                    // A repair before any side effect. Keep the original goal, not a blank draft.
+                                    problem = "\nThis phone needs a number for a direct draft. Open Messages and look. " +
+                                        "Find the named conversation, ask if ambiguous, then verify the recipient before typing. " +
+                                        "Do not substitute a number or use the message action again."
+                                    return@repeat
+                                }
+                            }
                             val place = end.raw - "say"
                             // It is there already, and nothing was done since.
                             if (gone == place to englishLines.size) throw Trouble(Line(Line.Key.FINISH_ONE_ENDING))
