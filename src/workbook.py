@@ -201,6 +201,35 @@ class Table:
         due, today = self.col("due"), dt.date.today()
         return [(y, left) for y, row, left in self.balances() if left > 0 and self.date(y, row, due) < today]
 
+    def indicators(self, act):
+        """Live in-cell bars and flags where the browser exposes cells but not native chart objects."""
+        if act == "chart":
+            if len(self.head) != 2:
+                raise Trouble("select one label column and one numeric column to chart")
+            numbers = {y: self.number(y, row, 1) for y, row in self.rows()}
+            peak = max(numbers.values())
+            if peak <= 0 or min(numbers.values()) < 0:
+                raise Trouble("select non-negative numbers with at least one positive value")
+            rows, expected = [["Chart"]], [["Chart"]]
+            for y, _ in enumerate(self.data, self.first):
+                cell = self.addr(y, 1)
+                rows.append([f'=IF({cell}="","",REPT("|",ROUND(30*{cell}/MAX({self.span(1)}),0)))'])
+                expected.append(["|" * int(numbers.get(y, 0) * 30 / peak + Decimal(".5"))])
+            return rows, expected
+        late = dict(self.overdue())
+        due, balance = self.col("due"), self.col("balance", True)
+        if balance is None:
+            amount, paid = self.col("amount"), self.col("paid")
+            for y, row in self.rows():
+                self.number(y, row, paid)
+        rows, expected = [["Due status"]], [["Due status"]]
+        for y, _ in enumerate(self.data, self.first):
+            cell = self.addr(y, due)
+            left = self.addr(y, balance) if balance is not None else f"{self.addr(y, amount)}-{self.addr(y, paid)}"
+            rows.append([f'=IF(AND({left}>0,IFERROR(IF(ISNUMBER({cell}),{cell},DATEVALUE({cell})),TODAY())<TODAY()),"OVERDUE","")'])
+            expected.append(["OVERDUE" if y in late else ""])
+        return rows, expected
+
 
 FUNCTIONS = {"SUM": "adds the numbers in", "AVERAGE": "takes the mean of", "COUNT": "counts numeric cells in", "MIN": "finds the lowest number in", "MAX": "finds the highest number in"}
 SIMPLE = re.compile(r"=\s*([A-Z]+)\s*\(\s*(\$?[A-Z]{1,3}\$?[1-9]\d*(?::\$?[A-Z]{1,3}\$?[1-9]\d*)?)\s*(\)?)", re.I)
