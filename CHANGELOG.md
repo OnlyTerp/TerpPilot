@@ -34,6 +34,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- **Long texts in a browser.** TerpPilot types them faster, and still only into the box where it began. If you go to another program meanwhile, no letter is lost, also when many lines are alike. Try this: "Write a long bug report about the jump in this box", and then go on in your editor.
+- Your shortcuts work while TerpPilot types a text with many lines. Try this while it writes in Chrome: press Ctrl+F. The search opens, and the text stops there instead of getting an "f".
+- The bar goes on taking clicks after you clicked on it several times the moment the mouse got there. Before, it could stay dead until TerpPilot was started anew.
+- **Show it once.** TerpPilot remembers how the window looked at each of your clicks, also when they come quickly. Try this: "Watch how I do this."
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - Writing in one browser window goes on undisturbed while TerpPilot presses something in another.
 - **Forms.** It waits for suggestions that load late, closes a cookie banner that is in the way, does several fields, ticks and drop-downs in one go, and says which step it could not finish. Try this: "Set the city to Boston and check Free delivery."
