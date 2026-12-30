@@ -317,6 +317,41 @@ def named_records():
         x.close()
 
 
+def saved_content():
+    import io, os, tempfile, zipfile
+    from pathlib import Path
+    from unittest.mock import patch
+    import libre, parts
+    def letter(text):
+        raw = io.BytesIO()
+        with zipfile.ZipFile(raw, "w") as f:
+            f.writestr("word/document.xml", f"<document><body><p><t>{text}</t></p></body></document>")
+        return raw.getvalue()
+    with tempfile.TemporaryDirectory() as folder, patch.object(parts, "FILE", Path(folder) / "private" / "setup.toml"):
+        path = Path(folder) / "Letter to Jo.docx"
+        before, after = letter("Dear XX"), letter("Dear Jo")
+        path.write_bytes(before)
+        stamp = path.stat().st_mtime_ns
+        doc = types.SimpleNamespace(RuntimeUID="one", getURL=path.as_uri, isModified=lambda: True,
+                                    getArgs=lambda: [types.SimpleNamespace(Name="FilterName", Value="Office Open XML Text")])
+        def export(url, args):
+            from urllib.request import url2pathname
+            from urllib.parse import urlsplit
+            Path(url2pathname(urlsplit(url).path)).write_bytes(after)
+        doc.storeToURL = export
+        proof = libre.Save(doc)
+        doc.isModified = lambda: False
+        for data, delta, accepted in [(after, 0, False), (before, 2, False), (letter("Dear Al"), 2, False),
+                                      (b"", 2, False), (b"broken", 2, False), (after, 2, True)]:
+            path.write_bytes(data)
+            ns = stamp + delta * 10**9
+            os.utime(path, ns=(ns, ns))
+            check(f"only a newer, intact letter containing the edits counts ({len(data)} bytes, {delta}s)", proof.saved(doc) is accepted)
+        doc.RuntimeUID = "two"
+        check("a different document cannot confirm the save", not proof.saved(doc))
+        check("the original survives outside the delivery folder", [p.read_bytes() for p in parts.FILE.parent.rglob("*.docx")] == [before])
+
+
 def displayed_amounts():
     x = Excel([["Item", "Charge"], ["Fee", 41.3], ["Rent", 200]], printed={(2, 2): "41.30", (3, 2): "200"})
     x.book.FullName, x.book.Hwnd = "Bills.xlsx", 5
@@ -858,7 +893,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))
