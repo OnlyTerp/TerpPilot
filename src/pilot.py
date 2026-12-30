@@ -4349,6 +4349,11 @@ class TerpPilot:
         self.more_to_come = more_to_come
         local = turns is LOCAL_TURNS and not self.guest
         live = getattr(self, "live_task", None) if local else None
+        origin = getattr(getattr(self, "live_task", None), "origin", None)
+        lost_message = "That window was closed. I left the other windows alone."
+
+        def lost_origin():
+            return origin and not reminder and not self.steps and (not window or owner(origin[0]) != origin[1])
         self.first_sessions = self.session_reads = self.session_report = self.session_live = None
         self.session_action = False
         self.session_incomplete = getattr(returning, "incomplete", frozenset())
@@ -4480,6 +4485,11 @@ class TerpPilot:
 
         def quickly(goal):
             """What needs no model. Gives how it ended, or nothing if there is something left for the brain."""
+            if lost_origin():
+                # With no target, only a self-contained shortcut may still run.
+                self.window = None
+                done = self.reflex(goal, start, desktop, independent=True)
+                return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
             # Pressing a square can complete a move without ever reaching
             # the planner. Honor a queued "ask me first" at that boundary too.
             if not self.guest and (second or late) and (horizon.chess_window(self.window) or horizon.CHESS.search(goal)):
@@ -4719,6 +4729,8 @@ class TerpPilot:
             import manyeyes
             choices = manyeyes.select(goal, desktop, self.window.at, initial_windows)
             if choices is manyeyes.CLOSED:
+                if origin:
+                    return dict(status="fail", say=lost_message, steps=[], calls=0)
                 self.window = desktop.current()
             elif choices:
                 if not choices[0]:
@@ -5082,9 +5094,11 @@ class TerpPilot:
             self.shown = self.telling = self.pictured = self.sheet = None
             self.read_up = None, 0, set()
             self.ledger.job = None
-            current = desktop.current()
+            current = desktop.known(origin[0]) if origin else desktop.current()
             if self.halted or self.gone():
                 return finish("stopped", "")
+            if origin and (not current or lost_origin()):
+                return finish("fail", lost_message)
             elapsed = round(1000 * (time.perf_counter() - start))
             result = self._work(goal, current, LOCAL_TURNS, desktop, talk, second=second, late=late, voice_app=voice_app, was_open=was_open)
             result["calls"] += calls
@@ -5289,6 +5303,9 @@ class TerpPilot:
                         if not cut and (len(behind) >= BEHIND or any(isinstance(v, Flow) for v in item.values())):
                             cut, kept = True, self.drop()       # a long text, or a plan in which some small models go round for minutes, and none of it would run
                     continue
+                if lost_origin():
+                    self.drop()
+                    return finish("fail", lost_message)
                 if reading and not (acted or self.steps) and reading.closed():
                     # Drain even a multi-step answer without dispatching its first step.
                     stale, kept = True, self.drop()
@@ -6035,7 +6052,12 @@ class TerpPilot:
                 if not (fresh and kept) or already or self.ahead or mode == "sessions":     # he talked for a while, or "open the shop and ..." led to another window
                     if not already:
                         first_look.clear()
-                        self.window = None if reminder or mode == "sessions" else desktop.current() or self.window
+                        if lost_origin():
+                            return finish("fail", lost_message)
+                        if reminder or mode == "sessions":
+                            self.window = None
+                        elif not origin:
+                            self.window = desktop.current() or self.window
                     try:
                         view = look()
                     except Stop as e:
@@ -6807,12 +6829,12 @@ class TerpPilot:
         self.emit("repair", why=f"it gave up on {goal!r} without trying: {say[:120]!r}"[:300])
         return self.reflex(goal, start, desktop, sure=step or reflex.Reflex("click", row, row["label"]))
 
-    def reflex(self, goal, start, desktop=None, sure=None):
+    def reflex(self, goal, start, desktop=None, sure=None, *, independent=False):
         """Short commands about what is on the screen need no model. Gives nothing when it is not sure, and then the brain does it. sure: what it comes to is known already."""
         if self.open and not self.guest and not self.chess_question and reflex.search_name(goal, bool(self.name_question or self.search_question)):
             return None                     # a clarification, not a new public query
         points = self.host and getattr(self.host, "addons", {}).get("pointat")
-        if points:
+        if points and not independent:
             self.window = points.home(goal, self.window)        # "close this", said with the mouse on a window behind
         page, pressed, moved, there = self.window, False, True, False
         self.saves, self.kept, self.glanced = {}, None, None
@@ -6848,6 +6870,8 @@ class TerpPilot:
                 return None
             hit = extra if isinstance(extra, reflex.Reflex) else None       # what his mouse was on, to be pressed like any other name
             if extra and not hit:               # an add-on knows exactly what this is
+                if independent and extra["do"] not in ("weather", "sums", "timer") and (extra["do"], extra.get("act")) != ("narrate", "clock"):
+                    return None
                 pressed = True
                 self.told, had = [], len(self.steps)
                 self.serve(extra, page)
@@ -6861,7 +6885,7 @@ class TerpPilot:
                 page.glance()
                 if not page.tabs and page.app.casefold() in reflex.BROWSERS and not reflex.anywhere(goal) and not self.shy and pc.covers(page.at["window_id"]):
                     page.leave_full()           # a full screen video hides the tabs and everything else he may mean
-            if not hit and self.recollect("knows", goal):
+            if not independent and not hit and self.recollect("knows", goal):
                 done = self.retrace(goal, page, end, desktop)
                 if done or self.ahead:
                     return done
@@ -6869,6 +6893,8 @@ class TerpPilot:
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
+            if independent and hit and hit.kind not in ("app", "app on", "go", "search", "timer"):
+                return None
             if hit and hit.kind == "list":      # further up or down in one of the app's lists
                 row = page.find(hit.value, self.check, 2.5, True)
                 hit = row and reflex.Reflex("click", row, row["label"])
