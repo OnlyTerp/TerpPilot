@@ -416,7 +416,7 @@ def blank(png):
         return all(low == high for low, high in image.convert('RGB').getextrema())
 
 
-def tour(preview, checks, stopped, crawl=True, seconds=75):
+def tour(preview, checks, stopped, crawl=True, seconds=75, once=False):
     """checks: [(name, steps)]. None when there is no browser here to look with."""
     got, begun = Tour(), time.monotonic()
 
@@ -428,6 +428,8 @@ def tour(preview, checks, stopped, crawl=True, seconds=75):
         return got
     done = projectcheck.browse(preview, stopped, work, seconds)
     got.seconds = time.monotonic() - begun
+    if done is None and not once and got.seconds > 20 and not stopped():        # the first start of a browser on a cold PC can take that long
+        return tour(preview, checks, stopped, crawl, seconds, once=True)
     if done is None and got.pictures and not stopped():     # it came up and then took too long
         got.broken.append('the page stopped answering while it was used')
         return got
