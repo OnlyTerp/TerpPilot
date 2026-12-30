@@ -13,6 +13,8 @@ import ast, ctypes, heapq, importlib.util, json, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import testpc
+
 LAB = Path(__file__).resolve().parent
 TOP = LAB.parent
 SRC = TOP / "src" if (TOP / "src").is_dir() else TOP
@@ -809,6 +811,7 @@ def compiled():
 
 def run(test, tmp, limit=170, cost=None):
     """One test in a temp folder of its own: (exit code, seconds, what it printed). cost: gets its seconds and the processors it kept busy."""
+    testpc.only()
     own = Path(tempfile.mkdtemp(prefix=name(test) + "-", dir=tmp)); env = {k: v for k, v in os.environ.items() if not k.startswith(("TERPPILOT_", "TERPPILOT_"))}
     env.update(TEMP=str(own), TMP=str(own), TERPPILOT_SETUP=str(own / "none.toml"), TERPPILOT_DATA=str(own / "data"), PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
                TERPPILOT_LAB=f"check-{name(test)}-{own.name[-6:]}")        # what somebody plays on this PC meanwhile is not the test's business: with a voice in it, a spoken yes would not count

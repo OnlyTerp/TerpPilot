@@ -3,6 +3,7 @@
     python lab/handover_test.py                              the words and the rules, no window
     TERPPILOT_LAB=handover python lab/aside.py lab/handover_test.py page [names]      the whole session with a real Chrome and a scripted brain; "claude" asks the real one
 """
+import testpc          # also when run as a file
 import json, os, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake

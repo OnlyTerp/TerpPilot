@@ -4,6 +4,7 @@
 
 Everything happens in a temporary folder. No model, no network, no window, and nothing on the PC changes.
 """
+import testpc          # also when run as a file
 import contextlib, os, sys, tempfile, time, types, winreg, zipfile
 from pathlib import Path
 

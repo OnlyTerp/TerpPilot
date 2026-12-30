@@ -42,10 +42,37 @@ class Unmarked(unittest.TestCase):
                 self.assertNotIn("STARTED", said)
                 self.assertNotEqual(0, code)
 
-    def test_the_same_goes_on_where_the_owner_said_so(self):
-        code, said = run("deaf_test.py", "down", TERPPILOT_LAB_DESKTOP="1")
+    def test_a_shell_flag_does_not_turn_a_work_pc_into_a_guest(self):
+        for script in ("deaf_test.py", "commands_test.py", "calendar_proof_test.py", "project_start_test.py", "check.py"):
+            with self.subTest(script):
+                code, said = run(script, TERPPILOT_LAB_DESKTOP="1")
+                self.assertNotEqual(0, code)
+                self.assertIn("test machine", said)
+                self.assertNotIn("STARTED", said)
+
+    def test_the_same_goes_on_on_a_hosted_runner(self):
+        code, said = run("deaf_test.py", "down", GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted")
         self.assertEqual((99, True), (code, "STARTED" in said), said[-600:])
         self.assertNotIn(testpc.WHY, said)
+
+    def test_a_normal_program_does_not_load_the_test_guard(self):
+        # Neither the name of an argument nor an inherited lab flag makes an app a test.
+        script = """import os, sys
+from pathlib import Path
+sys.argv[0] = sys.argv.pop()
+import parts, tongue
+from agent_connect import hub
+made = []
+hub.get_adapter = lambda name: made.append(name)
+hub.Hub()
+assert made == list(hub.app_names())
+assert parts.FILE == Path(os.environ['TERPPILOT_SETUP'])
+assert not {'testpc', 'testfence'} & sys.modules.keys()
+"""
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, TERPPILOT_SETUP=str(Path(home) / "choice.toml"), TERPPILOT_LAB="example")
+            p = subprocess.run([sys.executable, "-c", script, str(LAB / "commands_test.py")], cwd=LAB.parent / "src", env=env, capture_output=True, timeout=30, creationflags=0x08000000)
+            self.assertEqual(0, p.returncode, p.stderr)
 
     def test_the_shared_starts(self):
         for argv in (("aside.py", str(LAB / "testpc.py")), ("hidden.py", "carry"), ("front_test.py",), ("jobs_real_test.py",)):

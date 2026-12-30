@@ -2,6 +2,7 @@
 
     python lab/exists_test.py
 """
+import testpc          # also when run as a file
 import ast, sys
 from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
