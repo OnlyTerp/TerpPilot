@@ -80,6 +80,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/small.py`, `src/line.py` | help for small local models, and noticing that the internet or a model server went away |
 | `src/effects.py`, `src/envelope.py`, `src/disguise.py`, `src/toolrisk.py` | what the approval rules ask: what a press does, what the user never named, hidden tricks, tools of MCP servers |
 | `src/proof.py`, `src/saves.py`, `src/truth.py`, `src/heed.py` | whether a press worked, whether something is really saved, whether all that was asked is done and no more, and whether what was filled in is what the user said |
+| `src/asking.py`, `src/files_kept.py` | what a program asks in the middle of a job: which questions are answered here, which go to the user. And whether the file he wanted is really on the disk |
+| `src/exactfile.py` | a new table, document or slides under a name, written as a file, and the document in front as another kind of file |
 | `src/plain.py`, `src/undo.py` | what the user is told when something did not work, and taking things back |
 | `src/handover.py`, `src/overlay.py` | waiting for what only the user can do, such as a password, and recognising cookie notices and popups |
 | `src/privacy.py`, `src/sent.py`, `src/meter.py`, `src/memory.py` | what is kept and forgotten, what the models were sent, what it cost, what it knows about the user |
@@ -99,6 +101,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/onhand.py` | an ordinary press on something that shows, when the brain gave up on it without a try |
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/ledger.py` | how far one long request got: what the brain is told of it in every question, going on with it after a stop or a restart, and nothing sent twice. Kept like the run of a routine, see `src/course.py` |
+| `src/onejob.py`, `src/filework.py` | a job of several parts: his answer to a question about it and his change of mind go on with it; and its steps for text files, folders and commands |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
@@ -142,7 +145,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/fence.py`, `src/sites.py`, `src/options.py` | what an add-on's Python can reach, the sites it named, and what the user can set in it |
 | `src/door.py` | calls to the abilities go through here, so that one that breaks or hangs costs only its own answer |
 | `src/reader.py`, `src/papers.py`, `src/quiz.py`, `src/redpen.py`, `src/slips.py` | questions about a window or the user's documents, a test on the text in front, and mistakes in a text before it goes out |
-| `src/office.py`, `src/gdocs.py`, `src/pdfform.py`, `src/pdfpage.py`, `src/mailweb.py`, `src/agenda.py`, `src/ics.py` | Excel, Word and LibreOffice, Google Sheets and Docs, PDF forms, web mail, the calendar |
+| `src/office.py`, `src/gdocs.py`, `src/pdfform.py`, `src/pdfpage.py`, `src/mailweb.py`, `src/mailapp.py`, `src/mailstore.py`, `src/agenda.py`, `src/ics.py` | Excel, Word and LibreOffice, Google Sheets and Docs, PDF forms, web mail, the mail programs on this PC and what lies in them, the calendar |
+| `src/bugmate.py`, `src/bugcause.py`, `src/bugrun.py`, `src/bugpreview.py` | the error in front of him: what it means, one small correction, and running the same thing before and after |
 | `src/across.py`, `src/bulk.py`, `src/rest.py`, `src/count.py`, `src/surf.py`, `src/pickers.py` | work across windows, whole lists, repeating a row the user did, counting aloud, finding things on pages, file windows |
 | `src/system.py`, `src/tidy.py`, `src/space.py`, `src/chores.py`, `src/fixit.py`, `src/pulse.py`, `src/programs.py`, `src/tweaks.py` | files, clipboard and power, disk space, small jobs, repairs, what the PC is doing, installing programs, Windows settings |
 | `src/pc.py`, `src/when.py`, `src/bell.py`, `src/lists.py`, `src/weather.py`, `src/inbox.py` | sound and timers, clock times, ringing while closed, lists and notes, weather, notifications |
@@ -172,7 +176,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 - `.venv\Scripts\python -m pip install -r lab\requirements.txt` once. Then `.venv\Scripts\python lab\check.py` before every commit: it reads all files and runs every test that needs no model and touches nothing on the screen. `lab\check.py quick` only reads, in seconds.
 - On Linux, `python lab/elsewhere.py lab/lists_test.py` runs one test with a stand-in for Windows, and `python lab/elsewhere.py all` the whole list (`all part 1/6` for a sixth of it). It says passed, failed, needs Windows or timed out, and only the first is a pass. To see what a change broke: `all --keep before.json` without it, then `all against before.json` with it. It is a first look; `lab/check.py` on Windows is what counts.
 - No Windows at hand? `bash lab/wine/setup.sh`, as root in a Debian or Ubuntu container that you can throw away, installs Wine and a Windows Python. Then `wintest "$PWD" "digits_test.py"` runs a test. It has no Chrome, Electron, UI Automation or sound, so GitHub's Windows machines stay the real check.
-- Anything that opens windows runs through `lab/aside.py`, on an invisible desktop: `python lab/aside.py lab/quick.py`.
+- Anything that opens windows runs through `lab/aside.py`, on an invisible desktop: `python lab/aside.py lab/quick.py`. It starts only on a test machine, see `lab/testpc.py`. Never set `TERPPILOT_LAB_DESKTOP` on a PC that somebody uses, and never put its mark there.
 - Never open the microphone in a test, and never test on the user's real windows or accounts.
 - A change to what needs a yes needs a test in `lab/voice/rules.py`.
 - `mac/` is a program of its own, in Swift, and shares no code with the rest. Everything here is about the Windows version.

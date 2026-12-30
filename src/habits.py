@@ -49,10 +49,10 @@ from pilot import No, Stop
 from native import u
 from tutor import key
 from words import one
-from pc import Alarm, Declined, Trouble, Unmatched, bytes_of, check_reminders, clock, held, keep, lasting, news
+from pc import Alarm, Declined, Trouble, Unmatched, WakeEvent, bytes_of, check_reminders, clock, held, keep, lasting, news
 
 k = c.WinDLL("kernel32", use_last_error=True)
-for f, args, out in ((k.CreateEventW, [c.c_void_p, w.BOOL, w.BOOL, w.LPCWSTR], w.HANDLE), (k.SetEvent, [w.HANDLE], w.BOOL), (k.CloseHandle, [w.HANDLE], w.BOOL),
+for f, args, out in ((k.SetEvent, [w.HANDLE], w.BOOL), (k.CloseHandle, [w.HANDLE], w.BOOL),
                      (k.OpenProcess, [w.DWORD, w.BOOL, w.DWORD], w.HANDLE), (k.GetExitCodeProcess, [w.HANDLE, c.POINTER(w.DWORD)], w.BOOL),
                      (k.FindFirstChangeNotificationW, [w.LPCWSTR, w.BOOL, w.DWORD], w.HANDLE), (k.FindNextChangeNotification, [w.HANDLE], w.BOOL),
                      (k.FindCloseChangeNotification, [w.HANDLE], w.BOOL), (k.WaitForSingleObject, [w.HANDLE, w.DWORD], w.DWORD),
@@ -432,6 +432,7 @@ class Habits(runs.Runs):
     WHOLE = True                # a long request, and names, need his capitals and commas
     timers = None
     DO = {"habit"}
+    PROOF = "the routine is running, or its list is kept"     # a silent end: a routine that runs tells him itself how each step went
     PAGE = ("habit",)
     SHORT = '''habit: {"do":"habit","act":"run","name":"stream mode"} a saved routine. {"do":"habit","act":"watch","what":"the render is done","shows":"Finished"} "tell me when", "as soon as": this text appears; "then":"open Twitch" what follows. {"do":"habit","act":"course","how":"resume"} "carry on with that": the routine that you are told stopped midway goes on; "how":"skip" without that step.
 More: when something goes away, changes, passes a number, a program or download ends, somebody writes; save or change a routine ("when I say X", "have it wait until", "remember what I just did"), schedules ("every day at nine", "in 20 minutes").'''
@@ -470,7 +471,7 @@ After these, end with done and no expect.'''
         if any(self.left.values()):
             self.save()                         # good for one start only: after a crash an older list would have him hear old messages
         self.returned = {x["id"]: "While I was closed:" for x in self.state["watchers"]}       # set before the app was last closed, or put back by "undo that", and not looked at yet
-        self.wake, self.call = k.CreateEventW(None, False, False, None), EVENT(self.changed)
+        self.wake, self.call = WakeEvent(), EVENT(self.changed)
         self.since, self.seen, self.dark, self.zone = time.time(), time.time(), (0, 0), None        # when this began; when the waiting thread last came by; the last time that it did not, because the PC slept
         self.checking = False
         self.late = late.Late(host, lambda: not any(x["id"] in self.returned for x in self.state["watchers"]) and not self.checking, self.dealt)
@@ -790,6 +791,8 @@ After these, end with done and no expect.'''
                     else:
                         out.append(course.tell(run, run is s["course"] and self.on_way()))
             older.pop(same(self.host.said), None)       # asked for anew: what was done then is not done now
+            now = same(getattr(getattr(self.host, "terppilot", None), "goal", ""))
+            older = {k: v for k, v in older.items() if not (k and now.startswith(k))}       # the one that goes on now with his answer, see onejob.py
             if older:
                 out.append("Other requests of his that stopped earlier. They are no part of this goal, leave them alone unless he asks for them: " +
                            " ".join(course.led(course.look(run), False) for run in list(older.values())[:3]))
@@ -831,7 +834,8 @@ After these, end with done and no expect.'''
     def close(self):
         self.closed = True
         self.late.close()
-        k.SetEvent(self.wake)
+        if wake := self.wake:
+            k.SetEvent(wake)
         self.thread.join(3)
         with self.lock:
             chats = [x for x in self.state["watchers"] if x["kind"] == "writes" and self.live.get(x["id"], {}).get("lines")]
@@ -1839,6 +1843,7 @@ After these, end with done and no expect.'''
             wait_any(len(all_), (w.HANDLE * len(all_))(*all_), max(0, min(30_000, int(1000 * wait) + 1)), 0x4FF, 4)
             while peek(c.byref(message), None, 0, 0, 1):        # the notices are handed out in here
                 u.DispatchMessageW(c.byref(message))
+        self.wake = None
         self.alarm.close()
         [self.disarm(e) for e in self.eyes.values()]
         [k.FindCloseChangeNotification(h) for h in self.folders.values()]

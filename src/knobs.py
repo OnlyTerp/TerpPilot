@@ -63,7 +63,7 @@ def flat(text):
 # "Pin (Ctrl+Shift+P)", "Pin Ctrl+Shift+P": many programs that are made of a web page write the shortcut into the name. One key alone counts only if nobody would name a thing like that
 MOD = r"(?:ctrl|control|strg|alt|altgr|option|shift|umschalt|skift|vaihto|maj|cmd|command|win|windows|super|meta)"
 KEY = r"(?:\S|f\d{1,2}|enter|return|esc|escape|tab|space|spacebar|backspace|del|delete|ins|insert|home|end|pgup|pgdn|page ?(?:up|down)|(?:arrow ?)?(?:up|down|left|right)|plus|minus|entf|einfg|eingabe|leertaste|pos1|ende|suppr|entr\u00e9e)"
-SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+{KEY}|f\d{{1,2}}|del|entf|suppr)[)\]]|\s(?:{MOD}\+)+{KEY})$")
+SHORTCUT = re.compile(rf"\s*(?:[(\[](?:(?:{MOD}\s?\+\s?)+{KEY}|f\d{{1,2}}|del|entf|suppr)[)\]]|(?:\s(?:{MOD}\+)+{KEY}){{1,8}})$")
 # "\u4fdd\u5b58(S)": where the words have no letters, the one to press with Alt stands behind them
 ALT = re.compile(r"(?<=\S)\s?[(\uff08][a-z][)\uff09]$")
 unlettered = lambda name: ALT.sub("", name) if re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", name) else name
@@ -75,7 +75,8 @@ def one(want, names, what="here", loose=False):
     where he is asked about the words that were given and not about the entry they happen to fit."""
     want, have = flat(want), [flat(n) for n in names]
     letter = lambda n: re.sub(r"(?<=[^\x00-\u052f])\s?\([a-z\d]\)$", "", n)       # in Japan, China and Korea the underlined letter stands behind the name: "\u524a\u9664(D)"
-    for fits in (lambda n: n == want, lambda n: letter(bare(n)) == want, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:5 if loose else 2]:
+    caption = want if loose else letter(bare(want))
+    for fits in (lambda n: n == want, lambda n: caption and letter(bare(n)) == caption, lambda n: n.startswith(want), lambda n: want in n, lambda n: words.stem(n) == words.stem(want) != [])[:5 if loose else 2]:
         hits = [i for i, n in enumerate(have) if want and n and fits(n)]
         if len(hits) == 1:
             return hits[0]
@@ -226,9 +227,31 @@ def rich(window, row):
 
 
 # ---- reading ------------------------------------------------------------------
+def written(window):
+    """What stands in the boxes of LibreOffice and its dialogs. Their other names for Windows tell it, and the driver does not ask those."""
+    boxes = [e for e in window.rows.values() if e["role"] in ("Edit", "ComboBox", "Spinner") and not e.get("value") and not e.get("is_password") and e.get("frame")]
+    if not boxes:
+        return
+    try:
+        a, U = uia()
+        want = a.CreateCacheRequest()
+        for p in (30001, 30005, 30045):
+            want.AddProperty(p)
+        kinds = a.CreateOrConditionFromArray([a.CreatePropertyCondition(30003, k) for k in (50004, 50003, 50016)])
+        found = a.ElementFromHandle(window.at["window_id"]).FindAllBuildCache(4, kinds, want)
+        there = {((x := found.GetElement(i)).CachedName, x.CachedBoundingRectangle.left, x.CachedBoundingRectangle.top): x for i in range(found.Length)}
+        for e in boxes:
+            if x := there.get((e.get("label") or "", e["frame"]["x"], e["frame"]["y"])):
+                e["value"] = str(x.GetCachedPropertyValue(30045) or "")
+    except (ValueError, COMError):                  # only an extra
+        pass
+
+
 def fix(window):
     """What the driver does not tell about a window: what a slider really stands at, and which parts of a tree are open."""
     sliders, trees = [], []
+    if native.kind(window.at["window_id"]).startswith("SAL"):
+        written(window)
     for i, e in window.rows.items():
         (sliders if e["role"] == "Slider" else trees if e["role"] == "TreeItem" else []).append(e)
     drops = [e for e in window.rows.values() if e["role"] == "ComboBox" and not e.get("value")]
@@ -817,6 +840,10 @@ def menu(window, path, row=None, check=lambda: None):
         return j.menu(top, path)
     if row is None and (done := bar(top, path, window, check)) is not None:
         return done
+    if native.kind(top) == "SALFRAME" and (row is None or row["role"] == "MenuItem" and not row.get("parent_index")):
+        import libre
+        if (done := libre.menu(window, path, check)) is not None:
+            return done
     before, shown = tops(window.at["pid"]), []
     opened = qt_thread = None
 
@@ -955,7 +982,9 @@ def menu(window, path, row=None, check=lambda: None):
         while True:
             h, m, got = popped(.8 if row is None and len(said) == 1 else 3)        # the first from a bar: there is another way for those
             if not got:
-                if row is None and len(said) == 1 and not qt_thread:
+                # Only the opener was invoked. Never try another route if
+                # a Qt popup appeared but its contents couldn't be read.
+                if row is None and len(said) == 1 and (not qt_thread or not any(h not in before for h in tops(window.at["pid"]))):
                     return None
                 raise ValueError(f"no menu came up for {(row or {}).get('label') or said[-1]!r}")
             if not left:
@@ -1507,10 +1536,27 @@ def page_menu(page, path, r, check=lambda: None):
     had, before = {x["id"] for x in page.steady().body}, tops(page.at["pid"])
     x, y = page.point(r)
 
-    def popped(wait):
+    def named_menu(parent):
+        menus = [m for m in elements(parent, MENU) if not m.CurrentIsOffscreen and flat(m.CurrentName) == flat(parent.CurrentName)]
+        if len(menus) > 1:
+            raise ValueError(f"more than one menu says {parent.CurrentName!r}")
+        return menus[0] if menus else None
+
+    def popped(wait, parent=None):
         last, end = None, time.perf_counter() + wait
         while time.perf_counter() < end:
             check()
+            if parent is not None and (root := named_menu(parent)):
+                # VS Code marks every entry but the focused one offscreen. Use only
+                # the visible named submenu of this button, not the whole document.
+                menu = [(e.CurrentName or "", bool(e.CurrentIsEnabled), e) for e in elements(root, MENUITEM)]
+                if menu:
+                    labels = [(label, enabled) for label, enabled, _ in menu]
+                    if labels == last:
+                        return menu
+                    last = labels
+                    time.sleep(.12)             # during the opening animation Invoke succeeds but nothing happens
+                    continue
             rows = [x for x in page.steady().body if x["id"] not in had and x["role"] in PICK and x["label"]]
             rows = [x for x in rows if x["role"] == "MenuItem"] or rows
             if rows and [x["id"] for x in rows] == last:
@@ -1528,6 +1574,9 @@ def page_menu(page, path, r, check=lambda: None):
             time.sleep(.025)
         return []
     button = opener(r["el"]) if r["role"] in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
+    parent = r["el"] if button and r["role"] == "MenuItem" else None
+    if parent is not None and named_menu(parent):
+        raise ValueError(f"the menu {r['label']!r} is already open; choose from its entries")
     if button:
         page.tap(x, y)
     else:
@@ -1539,10 +1588,10 @@ def page_menu(page, path, r, check=lambda: None):
             native.FED.pop(page.at["window_id"], None)
             letgo.pause(.012)
     try:
-        got = popped(1.2)
+        got = popped(1.2, parent)
         if not got and button and not button.CurrentExpandCollapseState:
             page.tap(x, y)                          # a page that is busy can miss the first press; this one says it is still closed
-            got = popped(1.2)
+            got = popped(1.2, parent)
         for n, name in enumerate(path):
             if not got:
                 raise ValueError(f"no menu came up for {(path[n - 1] if n else r['label'])!r}")
@@ -1560,7 +1609,7 @@ def page_menu(page, path, r, check=lambda: None):
                     got = popped(1)
             else:
                 opener(hit).Expand()
-                got = popped(1)
+                got = popped(1, hit)
         return [] if path else [[g[0]] for g in got]
     except BaseException:                           # a stop, too
         with letgo.through(), contextlib.suppress(Exception):

@@ -19,11 +19,13 @@ import subprocess
 import threading
 import time
 from collections import Counter, deque
+from contextlib import nullcontext
 
 import gaming
 import pilot
 import parts
 import privacy
+import sentproof
 import toolrisk
 import undo
 import words
@@ -375,8 +377,68 @@ class Server:
         run and run.close()
 
 
+def delivery(name, args):
+    """Identify commits by operation, not by what a server calls the answer."""
+    action = set(toolrisk.parts(name))
+    for field in ("action", "operation", "method"):
+        if isinstance(args.get(field), str):
+            action.update(toolrisk.parts(args[field]))
+    if action & {"calendar", "event", "events", "meeting", "appointment"} and action & {"insert", "add", "create", "update", "move", "patch", "book", "schedule", "save", "reschedule"}:
+        return "calendar"
+    if action & {"send", "deliver", "respond", "replyall", "sendmail", "sendmessage"}:
+        return "message"
+    if action & {"reply", "forward"} and not action & {"get", "fetch", "list", "read", "find", "search"}:
+        return "message"
+    if action & {"post", "publish", "create", "write"} and (action & {"chat", "message", "messages", "dm", "email", "mail"} or "channel" in args):
+        return "message"
+    return ""
+
+
+def connection(s, kind):
+    # Configured names can contain private information. Do not retain them in a receipt.
+    return "connector:" + hashlib.sha256(s.name.encode()).hexdigest() + ":" + kind
+
+
+def receipt(reply, kind, args):
+    """A tool's prose (even 'sent'), a task id or an accepted request is not a delivery."""
+    item = reply.get("structuredContent")
+    if not isinstance(item, dict):
+        try:
+            item = json.loads(answer(reply))
+        except ValueError:
+            return "", False
+    if not isinstance(item, dict):
+        return "", False
+    inner = item.get("event" if kind == "calendar" else "message")
+    message = inner if isinstance(inner, dict) else item
+    ident = sentproof.identifier(message.get("id") or message.get("ts") or item.get("message_id") or item.get("event_id"))
+    if not ident or any(ident == v for _, v in toolrisk.boxes_in(args)):
+        return "", False
+    status = set()
+    for data in (item, message) if item is not message else (item,):
+        if data.get("error") or data.get("errors") or data.get("ok") is False or data.get("success") is False:
+            return "", False
+        for key in ("to", "channel", "channel_id", "chat_id", "recipient", "subject", "title", "start", "end", "text", "body", "summary"):
+            if key in args and key in data and data[key] != args[key]:
+                return "", False
+        if data.get("status"):
+            status.add(str(data["status"]).casefold())
+        if data.get("sent") is False or any(data.get(k) for k in ("queued", "pending", "scheduled", "held", "isDraft", "failed")):
+            return ident, False
+        labels = data.get("labelIds")
+        if isinstance(labels, list) and any(label in labels for label in ("DRAFT", "SCHEDULED", "OUTBOX")):
+            return ident, False
+    if kind == "calendar":
+        return ident, bool(status and status <= {"confirmed", "saved"} and message.get("start") and message.get("end"))
+    slack = item.get("ok") is True and item.get("ts") == ident and message.get("ts") == ident and bool(message.get("user")) and item.get("channel") == args.get("channel") and message.get("text") == args.get("text") and bool(args.get("text"))
+    labels = message.get("labelIds")
+    gmail = isinstance(labels, list) and "SENT" in labels
+    return ident, status <= {"sent", "delivered", "read"} if status else slack or gmail
+
+
 class Servers:
     DO = {"tool", "tools"}
+    PROOF = "the server answered"
     PROMPT = ""                             # nothing, for whoever has not connected any
     HOW = '''Programs he connected (MCP servers) work inside their own service, better than pressing through its website. Lines that fit his words are given to you; else search first, then look:
 {"do":"tools","find":"create issue","in":"github"}   "in" only if he named one
@@ -492,12 +554,18 @@ class Servers:
         run, tool = s.run, s.run.tools[name]
         if no := wrong(tool, args):
             raise Trouble(no)
-        return self.call(s, run, tool, args, window, check, local=step.get("_local_lookup", False))
+        return self.call(s, run, tool, args, window, check, local=step.get("_local_lookup", False), step=step)
 
-    def call(self, s, run, tool, args, window, check, local=False):
+    def call(self, s, run, tool, args, window, check, local=False, step=None):
         name, mark = tool["name"], known(s, tool)
         why = toolrisk.why(tool, args, s.own)
-        key = (s.name, name, json.dumps(args, sort_keys=True))
+        encoded = json.dumps(args, sort_keys=True)
+        key = (s.name, name, hashlib.sha256(encoded.encode()).digest())
+        kind = delivery(name, args)
+        ticket = None
+        if kind:
+            why = why or "this can send or save something"
+            ticket = sentproof.Ticket(self.host, step, connection(s, kind), name, encoded)
         looks = f'Let "{name}" in {s.name} look things up for an hour'
         if why:
             what, does = f'Use "{name}" in {s.name}', toolrisk.does(tool, args)
@@ -510,9 +578,12 @@ class Servers:
         if what:
             before = self.done.get(key) if why else None
             item = "\n".join(x for x in (before and time.monotonic() - before[1] < HOUR and before[0], content(args)) if x)
+            if ticket:
+                what += ticket.warning
             self.host.terppilot.card = dict(what=what, does=does)
-            if self.host.approve(what, item) is not True:
-                raise pilot.No(what)
+            with ticket.approval() if ticket else nullcontext():
+                if self.host.approve(what, item) is not True:
+                    raise pilot.No(what)
             check()
             if s.run is not run or known(s, (run.list(check) if run.stale else run).tools.get(name)) != mark:       # it changed what this tool is while he was reading
                 raise Trouble(f"{s.name} changed in the meantime, so nothing was done. Try it again")
@@ -524,8 +595,13 @@ class Servers:
         if why:                             # until it is known how it ended, a second time could be one too many
             self.done[key] = "This was tried already, and it may have worked. Look first.", start
         try:
-            r = run.ask("tools/call", dict(name=name, arguments=args), CALL, check)
-            text = answer(r)
+            with ticket.pressing() if ticket else nullcontext():
+                r = run.ask("tools/call", dict(name=name, arguments=args), CALL, check)
+                text = answer(r)
+                if ticket and r.get("resultType", "complete") == "complete" and not r.get("isError") and not complains(text, args):
+                    ident, seen = receipt(r, kind, args)
+                    if ident:
+                        ticket.observed(ident, pending=not seen)
             if r.get("resultType", "complete") != "complete":
                 end = "wants more"
                 raise Trouble(f"{s.name} wants to know more before it does that, and that cannot be answered from here")
@@ -547,8 +623,34 @@ class Servers:
             elif why:
                 undo.note(self.host, "other", f"I used {name} in {s.name}")       # "undo that" says that this stays
             self.host.log("server", name=s.name, tool=name, asked=bool(what), end=end, ms=round(1000 * (time.monotonic() - start)))
+        if ticket:
+            return "I verified the saved calendar entry." if kind == "calendar" else "I verified that it went out."
         self.came[s.name] = (self.came.get(s.name, "") + "\n" + text)[-60000:]
         return f"{s.name}, {name}: " + (text if len(text) <= 5000 else f"{text[:5000]} ... and {len(text) - 5000} more characters. Ask for less") if text else f"{s.name}, {name}: it answered without a word"
+
+    def received(self, window, result, key, content):
+        """Only an already authorized read on the same running connection. Never replay tools/call for the send."""
+        kind = result.place.rsplit(":", 1)[-1]
+        if not result.id:
+            return False
+        getters = ("get_event", "get_calendar_event") if kind == "calendar" else ("get_message", "get_email", "get_mail")
+        for s in self.all.values():
+            if connection(s, kind) != result.place or not s.up:
+                continue
+            run = s.run
+            for name in getters:
+                tool = run.tools.get(name)
+                if not tool or run.stale or self.yes.get(known(s, tool), 0) <= time.monotonic():
+                    continue
+                args = dict(id=result.id)
+                if wrong(tool, args) or toolrisk.why(tool, args, s.own) or toolrisk.presses(tool, args, s.own):
+                    continue
+                check = self.host.terppilot.check
+                check()
+                reply = run.ask("tools/call", dict(name=name, arguments=args), CALL, check)
+                return (not reply.get("isError") and reply.get("resultType", "complete") == "complete"
+                        and receipt(reply, kind, {}) == (result.id, True))
+        return False
 
     def strange(self, s, args, window):
         """Looking something up tells the server what is looked for. Which words in it come from the screen, a document or another server, and not from him?"""

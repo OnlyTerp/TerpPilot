@@ -56,12 +56,69 @@ def stopped_delivery():
         check("the window woke up with Close under the target: no background click", "close button" in why and not sent, (why, sent))
 
 
+def degraded():
+    """Cua can return timed-out elements without the snapshot needed to press them."""
+    import pilot
+    from unittest.mock import patch
+    calls = []
+    row = dict(role="Button", label="Details", element_index=8, id=8)
+    def ask(tool, **kwargs):
+        calls.append(tool)
+        return dict(ok=True, data=dict(degraded=True, elements=[row], **token,
+                                      window_title="Design", app_name="designer.exe"))
+    with patch.object(native, "table", return_value=0), patch.object(pilot, "PATIENCE", {}), \
+            patch.object(pilot.time, "sleep", return_value=None):
+        window = pilot.Window(types.SimpleNamespace(call=ask), 42, 99, eyes=object())
+        for token in (dict(snapshot_id=None), {}):
+            calls.clear()
+            window.rows, window.snapshot = {8: row}, "old"
+            window.read()
+            check("partial reading without a token: picture only, no stale or unnumbered rows",
+                  window.blind and not window.rows and window.snapshot != "old" and calls == ["get_window_state"], calls)
+        try:
+            window.eyes = None
+            window.read()
+        except pilot.Stop:
+            check("without eyes the same partial reading stops", True)
+        else:
+            check("without eyes the same partial reading stops", False)
+
+
 def plain():
     stopped_delivery()
     from unittest.mock import patch
     with patch.object(native, "kind", return_value="GHOST_WindowClass"), patch.object(deaf, "points", return_value={"told": 6}):
         check("Blender reads raw keys even with a stale background preference",
               all(deaf.way(7, kind) == "front" for kind in ("shortcut", "keys", "mouse")))
+    degraded()
+    with tempfile.TemporaryDirectory() as d, patch.multiple(deaf, path=Path(d) / "deaf.json", name=lambda h: f"app{h}|Main"):
+        sent = []
+        def act(route, changed=False):
+            def do():
+                sent.append(route)
+                return dict(ok=True, text="", ms=0, changed=changed)
+            return do
+        def try_it(hwnd=1, control="press:Button", works="front", saw=False):
+            sent.clear()
+            with patch.object(deaf, "Watch", return_value=types.SimpleNamespace(before=1, moves=1, saw=lambda wait: saw or sent[-1] == works)):
+                return deaf.ladder(hwnd, control, lambda: None, act("behind"), act("menu"), act("front"))
+        check("one ignored press, then menu, then foreground", try_it()["ok"] and sent == ["behind", "menu", "front"], sent)
+        check("go straight to the proven route", try_it()["ok"] and sent == ["front"], sent)
+        check("another program starts behind", try_it(2, works="menu")["ok"] and sent == ["behind", "menu"], sent)
+        check("when the menu worked, skip only the first press", try_it(2, works="menu")["ok"] and sent == ["menu"], sent)
+        check("another control starts behind", try_it(control="press:TabItem", works="behind")["ok"] and sent == ["behind"], sent)
+        check("ambiguous motion is not a licence to press again", not try_it(3, saw="moving")["ok"] and sent == ["behind"], sent)
+        check("no result in front is not success", not try_it(4, works=None)["ok"] and sent == ["behind", "menu", "front"], sent)
+        sent.clear()
+        with patch.object(deaf, "Watch", return_value=types.SimpleNamespace(before=1, moves=1)):
+            partial = dict(ok=False, text="Background delivery is not available", data=dict(effect="unverifiable"))
+            r = deaf.ladder(5, "press:Button", lambda: None, lambda: partial, act("menu"), act("front"))
+            check("partial delivery is not a refusal", r is partial and not sent, sent)
+        with patch.object(deaf.Watch, "looks", return_value=()), patch.object(deaf.Watch, "shot", side_effect=[None, None, None]), \
+                patch.object(deaf.u, "IsWindow", return_value=True):
+            w = deaf.Watch(1)
+            w.before = object()
+            check("a lost picture isn't proof of success", w.saw(0) == "hidden")
     with tempfile.TemporaryDirectory() as d:
         was = deaf.path, deaf.name, deaf.suspect, deaf.itself; deaf.path, deaf.name, deaf.suspect, deaf.itself = Path(d) / "deaf.json", lambda h: f"prog{h}|Class", lambda h: True, lambda h: h == 2
         try:
@@ -88,25 +145,29 @@ def plain():
     try:
         down[:] = [4]; deaf.quiet(lambda: None); check("it waits until he has not typed for half a second", 4.4 < clock[0] < 4.7, clock)
         clock[0], down[:] = 0, [99]; check("he goes on typing: it gives up and says why", "he is typing" in error(deaf.quiet, lambda: None) and clock[0] < 17, clock)
-        clock[0], down[:] = 0, []; deaf.quiet(lambda: None); check("only the mouse moved: half a second", clock[0] < .6, clock)
+        clock[0], down[:] = 0, []
+        with patch.object(deaf.native, "untouched", return_value=.02):
+            check("he is moving the mouse: stop after a short pause", "mouse" in error(deaf.quiet, lambda: None, 1, True) and 1 <= clock[0] < 1.2, clock)
         def stop(): raise PermissionError
         clock[0], down[:] = 0, [99]
         try: deaf.quiet(stop); check("stop ends the waiting", False)
         except PermissionError: check("stop ends the waiting", clock[0] < .1)
     finally: deaf.u, deaf.time = was
     # to the front, with a pretend window and driver
-    names = "u name native gaming Watch quiet watched path physical"; was, sent, said, sees, asks = {n: getattr(deaf, n) for n in names.split()}, [], [], [False], []
+    names = "u name native gaming Watch quiet watched path physical itself"; was, sent, said, sees, asks = {n: getattr(deaf, n) for n in names.split()}, [], [], [False], []
     class Foreground:
-        def __init__(self, hwnd, check): self.check = check
+        backend = types.SimpleNamespace(interrupted="", text_state=lambda: types.SimpleNamespace(text="", caret=()))
+        downs, progress = 0, None
+        def __init__(self, hwnd, check, own=False): self.check, self.at = check, (0, 0)
+        def where(self): return self.at
         def __enter__(self): self.check(); return self
         def __exit__(self, *args): pass
         def chord(self, codes): self.check(); sent.append("press_key")
-        def click(self, x, y): self.check(); sent.append(("click", x, y))
-        def move(self, x, y): self.check(); sent.append(("move", x, y))
-    deaf.physical = types.SimpleNamespace(Session=Foreground)
-    up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, __enter__=lambda s: s, __exit__=lambda s, *a: False))
-    deaf.path = None; deaf.name = lambda h: "x"; deaf.Watch = lambda h: types.SimpleNamespace(saw=lambda wait: sees[0]); deaf.quiet = lambda check: None; deaf.watched = lambda h, what, how, go: go() or True; there = [0]
-    deaf.u = types.SimpleNamespace(GetCursorPos=lambda p: 1, SetCursorPos=lambda *a: 1, GetForegroundWindow=lambda: there[0]); deaf.gaming = types.SimpleNamespace(keys_free=lambda: None)
+        def click(self, x, y): self.check(); self.at = x, y; sent.append(("click", x, y))
+    deaf.physical, deaf.itself = types.SimpleNamespace(Session=Foreground, DeliveryError=RuntimeError), lambda h: False
+    up = [True]; Focus = type("Focus", (), dict(__init__=lambda s, *a: None, ms=0, back=True, before=5, __enter__=lambda s: s, __exit__=lambda s, *a: False))
+    deaf.path = None; deaf.name = lambda h: "x"; deaf.Watch = lambda h: types.SimpleNamespace(saw=lambda wait: sees[0]); deaf.quiet = lambda *a: None; deaf.watched = lambda h, what, how, go: go() or True; there = [0]
+    deaf.u = types.SimpleNamespace(GetCursorPos=lambda p: 1, SetCursorPos=lambda *a: sent.append(("move", *a)), GetForegroundWindow=lambda: there[0]); deaf.gaming = types.SimpleNamespace(keys_free=lambda: None)
     deaf.native = types.SimpleNamespace(untouched=lambda: 0, keep_focus=Focus, title=lambda h: "It", kind=lambda h: "Own")
     def call(tool, **a): sent.append(tool); return dict(ok=up[0] or tool != "bring_to_front", text="", ms=0)
     me = types.SimpleNamespace(check=lambda: asks and asks[0](), hands=types.SimpleNamespace(call=call), emit=lambda k, **f: said.append(k), focus_ms=0)
@@ -127,6 +188,25 @@ def plain():
             r = go()
             check("never press in Blender while his pointer is moving", not r["ok"] and not sent, (r, sent))
             there[0] = 0
+        with patch.object(Foreground, "where", return_value=(12, 20)):
+            r = go()
+            check("he moved during activation: no input or cursor restoration", not r["ok"] and sent == ["bring_to_front"], (r, sent))
+        # His game is in front: nothing comes up, no key and no press goes out, whichever way leads to the front.
+        def game(): raise deaf.Trouble("a game is in front, and I press nothing there")
+        with patch.object(deaf.gaming, "keys_free", game):
+            for tool, args in (("press_key", dict(key="up")), ("click", dict(x=80, y=50)), ("type_text", dict(text="hello")), ("fill", dict(x=80, y=50, text="hello")), ("scroll", dict(direction="up"))):
+                sent.clear(); said.clear()
+                try: r = deaf.front(me, it, tool, dict(it.at, **args))
+                except deaf.Trouble as e: r = dict(ok=False, text=str(e))
+                check(f"a game of his is in front: no {tool}, and nothing comes up", not r["ok"] and "game" in r["text"] and not sent and not said, (r, sent, said))
+            try: deaf.idle(lambda: None); check("  nor by the ways beside it", False)
+            except deaf.Trouble as e: check("  nor by the ways beside it", "game" in str(e))
+            import libre
+            pressed = []
+            with patch.object(libre, "deaf", types.SimpleNamespace(owner=lambda h: h)), patch.object(libre, "u", types.SimpleNamespace(GetForegroundWindow=lambda: 5)), patch.object(libre.gaming, "keys_free", game), \
+                    patch.object(libre, "native", types.SimpleNamespace(keep_focus=Focus)), patch.object(libre, "knobs", types.SimpleNamespace(tops=lambda pid: [])):
+                try: libre.quietly(7, None, lambda: pressed.append(1)); check("  nor does LibreOffice bring itself up", False, pressed)
+                except deaf.Trouble as e: check("  nor does LibreOffice bring itself up", "game" in str(e) and not pressed, pressed)
         # A foreground fallback can move the window. Check the new screen point after bringing it up.
         with patch.object(deaf, "corner", return_value=(-500, 30)), patch.object(deaf.tk, "on_top", return_value=True), \
                 patch.object(deaf.native, "unsafe_point", create=True, return_value="close button") as refused:
@@ -250,7 +330,10 @@ def stage(h, log):
         return dict(ok=True, text="", data={}, ms=0, image=None)
     h.call = call
     class StageInput:
-        def __init__(self, hwnd, check): self.hwnd, self.check, self.progress = hwnd, check, None
+        backend = types.SimpleNamespace(interrupted="", text_state=lambda: types.SimpleNamespace(text="", caret=()))
+        def __init__(self, hwnd, check, own=False): self.hwnd, self.check, self.progress = hwnd, check, None
+        at = 0, 0
+        def where(self): return 0, 0
         def __enter__(self): self.check(); return self
         def __exit__(self, *args): pass
         def chord(self, codes):
@@ -271,7 +354,7 @@ def stage(h, log):
             return self.progress
     # This test already emulates hardware on a hidden desktop (see its header).
     # Real hooks and readback are tested only by physical_live.py on a guest.
-    deaf.physical = types.SimpleNamespace(Session=StageInput)
+    deaf.physical = types.SimpleNamespace(Session=StageInput, DeliveryError=RuntimeError)
 
 
 class Brain:

@@ -268,6 +268,7 @@ def word_count(text):
 class Gdocs:
     WHOLE = True                                # quick gets his words as they are: without its marks, -5 would be 5
     DO, PROMPT = {"gsheet", "gdoc"}, ""         # the planner is told in seen, and only while such a page is in front
+    PROOF = "the sheet or the document was read again"
     SHEET = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
 {"do":"gsheet","read":"all"}   every row of this sheet, or "A1:D40"; then look.
 {"do":"gsheet","table":"month"}   selected table with headings. month: monthly totals, owes: biggest balance by customer, due: overdue count and amount, late: overdue flags, names: cleaned names, chart: bar column, explain or repair: selected formula.

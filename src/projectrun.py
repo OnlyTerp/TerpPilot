@@ -1,4 +1,5 @@
 """Find and check a local preview. No command or address comes from an agent's reply."""
+import hashlib
 import http.client
 import json
 import os
@@ -31,6 +32,14 @@ def tool(name):
     return ''
 
 
+class BadStart(pc.Trouble):
+    """A fault in the delivered project, not a refusal or missing tool."""
+
+    def __init__(self, message, observation=''):
+        super().__init__(message)
+        self.observation = observation or message.split('. ')[0].rstrip('.')
+
+
 def missing(name):
     return pc.Trouble(f'I couldn’t find {name} on this PC. Say “install {name}” and I’ll show you the installer first.')
 
@@ -59,8 +68,9 @@ def entry(folder, private):
         if found := find(child):
             hits.append(found)
     if len(hits) != 1:
-        raise pc.Trouble('There are several projects in this folder. Put the one to start at the top.' if hits else
-                         'I found no start file here. Check the folder for index.html, package.json, server.js, app.py, main.py or project.godot.')
+        if hits:
+            raise pc.Trouble('There are several projects in this folder. Put the one to start at the top.')
+        raise BadStart('I found no start file here. Check the folder for index.html, package.json, server.js, app.py, main.py or project.godot.')
     return hits[0]
 
 
@@ -70,18 +80,134 @@ class Plan:
     kind: str
     command: tuple
     stamp: tuple
+    scripts: tuple = ()
 
     def question(self):
         line = subprocess.list2cmdline(self.command).replace('{port}', '<free port>') if self.command else 'Open index.html in a local web preview'
         return f'{self.file.parent}\n{line}\nThis runs the project’s own code.'
 
 
+@dataclass(frozen=True)
+class Start:
+    """What the start card authorized, never a command from the agent's reply."""
+    plan: Plan
+    directory: tuple
+    files: tuple
+    definitions: tuple
+    port: str
+    repeat: bool
+
+    def line(self, short=False):
+        command = self.plan.command
+        if short:
+            command = ('npm', *command[2:]) if self.plan.scripts else (Path(command[0]).stem, *command[1:])
+        return subprocess.list2cmdline([self.port if arg == '{port}' else arg for arg in command])
+
+    def description(self):
+        lines = [str(self.plan.file.parent)]
+        if self.plan.scripts:
+            lines.append(self.line(short=True))
+            lines.extend(f'{name}: {body}' for name, body in self.plan.scripts)
+            lines.extend(self.definitions)
+        lines.append(self.line())
+        lines.extend(f'{path.name}: {digest[:12]}' for path, _, _, digest in self.files)
+        return '\n'.join(lines)
+
+    def question(self, previous):
+        scope = ('If it stays the same, use this start for the remaining checks in this session.'
+                 if self.repeat else 'Run this time only.')
+        text = self.description()
+        if previous and previous != self:
+            text = f'Before:\n{previous.description()}\nNow:\n{text}'
+        text = f'{scope}\n{text}\nThis runs the project’s own code.'
+        if len(text) > 6000:
+            raise pc.Trouble('The start details won’t fit on the card. I didn’t run it.')
+        return text
+
+
+def pin(plan, port=''):
+    try:
+        return resolve_start(plan, port)
+    except UnicodeError:
+        raise pc.Trouble('I couldn’t read the start definition. I didn’t run it.') from None
+
+
+def resolve_start(plan, port):
+    """Only ordinary, directly resolved local starts can carry over to another round."""
+    import termflow
+    folder = plan.file.parent
+    info = folder.stat()
+    program = Path(plan.command[0])
+    files = [program, plan.file]
+    repeat = program.is_absolute() and program.is_file()
+    if not repeat:
+        files.remove(program)
+    if '{port}' in plan.command:
+        import playtest
+        port = port or str(playtest.free_port())
+    else:
+        port = ''
+    for name in ('Makefile', 'pyproject.toml', '.npmrc'):
+        path = folder / name
+        if os.path.lexists(path):
+            files.append(path)
+            if name == '.npmrc':
+                repeat = False
+    definitions = []
+    if plan.scripts:
+        files.append(Path(plan.command[1]))
+        for _, body in plan.scripts:
+            if not isinstance(body, str) or not body.isprintable() or termflow.private(body):
+                raise pc.Trouble('I can’t show the complete start script safely. I didn’t run it.')
+            # These wrappers already run through npm. Show their local definitions
+            # as quoted data, never interpret them or grant a repeat.
+            indirect = 'Makefile' if body.startswith('make ') else 'pyproject.toml' if body.startswith(('poetry run ', 'uv run ')) else ''
+            if indirect and folder / indirect in files:
+                source = termflow.contents(folder / indirect, limit=2000)
+                if not source or termflow.private(source):
+                    raise pc.Trouble('I can’t show the complete start definition safely. I didn’t run it.')
+                definitions.append(f'{indirect}: {json.dumps(source)}')
+            targets = []
+            if body == 'vite':
+                for file in (folder / 'node_modules/.bin/vite.cmd', folder / 'node_modules/vite/bin/vite.js'):
+                    if file.is_file():
+                        files.append(file)
+                    else:
+                        repeat = False
+            elif body.startswith('node ') and termflow.ordinary(body, folder, targets) and targets:
+                files.extend(target[0] for target in targets)
+            else:
+                repeat = False
+        # npm prepends package bin folders when it resolves a bare program.
+        # Don't extend a grant to a local replacement for the runtime.
+        if any((root / (name + ext)).exists()
+               for root in (folder, *(p / 'node_modules/.bin' for p in (folder, *folder.parents)))
+               for name in ('node', 'vite') for ext in ('.exe', '.bat', '.com', '.cmd')
+               if not (root == folder / 'node_modules/.bin' and name + ext == 'vite.cmd')):
+            repeat = False
+    elif plan.file.suffix in ('.py', '.js'):
+        body = termflow.contents(plan.file)
+        repeat = bool(repeat and body and not termflow.private(body) and not termflow.DANGER.search(body)
+                      and not termflow.TASK_RISK.search(body) and '-m' not in plan.command)
+    else:
+        repeat = False
+    pinned = []
+    for path in dict.fromkeys(files):
+        if not local(path) or path.resolve() != path or not path.is_file():
+            raise pc.Trouble('I couldn’t verify the start files. I didn’t run it.')
+        with path.open('rb') as source:
+            stamp = os.fstat(source.fileno())
+            digest = hashlib.file_digest(source, 'sha256').hexdigest()
+        pinned.append((path, stamp.st_dev, stamp.st_ino, digest))
+    return Start(plan, (info.st_dev, info.st_ino), tuple(pinned), tuple(definitions), port, repeat)
+
+
 def plan(folder, private=lambda folder: False):
     file = entry(folder, private)
     root = file.parent
     info = file.stat()
-    def run(kind, *command):
-        return Plan(file, kind, command, (info.st_ino, info.st_size, info.st_mtime_ns))
+    def run(kind, *command, scripts=()):
+        return Plan(file, kind, command, (info.st_ino, info.st_size, info.st_mtime_ns), scripts)
     if file.name == 'project.godot':
         godot = tool('godot') or tool('godot4')
         if not godot:
@@ -114,14 +240,14 @@ def plan(folder, private=lambda folder: False):
         if not isinstance(scripts, dict):
             raise ValueError
     except (ValueError, TypeError, AttributeError, RecursionError):
-        raise pc.Trouble('I couldn’t read package.json. Check its size and JSON syntax.') from None
+        raise BadStart('I couldn’t read package.json. Check its size and JSON syntax.') from None
     if any(isinstance(d, str) and d.startswith(('git+', 'git://', 'github:')) for d in deps.values()) and not tool('git'):
         raise missing('Git')
     script = next((s for s in ('dev', 'start') if isinstance(scripts.get(s), str) and scripts[s].strip()), '')
     if not script:
         file = find(root, ('server.js', 'index.html'))
         if not file:
-            raise pc.Trouble('There’s no dev or start script in package.json. Ask your agent to add one.')
+            raise BadStart('There’s no dev or start script in package.json. Ask your agent to add one.')
         info = file.stat()
         if file.suffix == '.html':
             return run('web page')
@@ -136,7 +262,8 @@ def plan(folder, private=lambda folder: False):
     if not npm.is_file():
         raise missing('npm')
     flags = ('--', '--host', HOST, '--port', '{port}', '--strictPort') if vite else ()
-    return run('Vite app' if vite else 'Node app', node, str(npm), 'run', script, *flags)
+    definitions = tuple((key, scripts[key]) for key in ('pre' + script, script, 'post' + script) if key in scripts)
+    return run('Vite app' if vite else 'Node app', node, str(npm), 'run', script, *flags, scripts=definitions)
 
 
 def problem(log):
@@ -149,14 +276,17 @@ def problem(log):
     return 'The project stopped before I could verify a preview. Check its start file and dependencies.'
 
 
-def answers(port):
+def home_page(port):
+    """None while unavailable, an empty string on success, otherwise a specific fault."""
     connection = http.client.HTTPConnection(HOST, port, timeout=.6)
     try:
         connection.request('GET', '/')
         response = connection.getresponse()
-        return 200 <= response.status < 300 and bool(response.read(1))
+        if not 200 <= response.status < 300:
+            return f'the local server returned HTTP {response.status} at /'
+        return '' if response.read(1) else 'the local server returned an empty page at /'
     except (OSError, http.client.HTTPException):
-        return False
+        return None
     finally:
         connection.close()
 
@@ -196,6 +326,7 @@ class Preview:
         self.window = self.server = self.running = self.output = None
         self.loop = self.place = None
         self.port = 0
+        self.issue = None
 
     def close(self):
         if self.loop:
@@ -231,7 +362,7 @@ class Preview:
         import playtest
         import win32job
         import workers
-        port = str(playtest.free_port())
+        port = str(self.port or playtest.free_port())
         cmd = [port if arg == '{port}' else arg for arg in self.plan.command]
         env = workers.plain_env()
         for key in ('PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV', 'NODE_OPTIONS'):
@@ -276,12 +407,19 @@ class Preview:
         if self.plan.kind == 'Godot game':
             self.window = next(iter(sockets), None)
             return bool(self.window)
-        if len(sockets) == 1 and answers(sockets[0]) and self.listeners() == sockets:
-            self.port = sockets[0]
-            return True
+        self.issue = None
+        if len(sockets) == 1:
+            issue = home_page(sockets[0])
+            if issue is not None and self.listeners() == sockets:
+                self.issue = issue
+                if not issue:
+                    self.port = sockets[0]
+                    return True
         return False
 
     def start(self, stopped):
+        if stopped():
+            raise pc.Declined('Stopped before starting the preview.')
         try:
             self.launch()
             end = time.monotonic() + 20
@@ -294,8 +432,10 @@ class Preview:
                     if not stopped() and self.ready():
                         return
                 if self.running and not self.running.alive:
-                    raise pc.Trouble(problem(self.running.text(8192)))
+                    raise BadStart(problem(self.running.text(8192)), 'the project exited before its local preview was ready')
                 if time.monotonic() >= end:
+                    if self.issue:
+                        raise BadStart(self.issue.capitalize() + '.', self.issue)
                     raise pc.Trouble('No game window opened.' if self.plan.kind == 'Godot game' else
                                      'I couldn’t verify one local web server answering at / within 20 seconds.')
                 time.sleep(.2)

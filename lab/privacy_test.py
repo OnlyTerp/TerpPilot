@@ -84,9 +84,19 @@ def rules():
     check("the log, the bar and the feedback hold none of it", not re.search(r"tiger|diary", text() + str(s.pushed)), text())
     # No actual clipboard. A private answer can be echoed, shortened or
     # repeated in the next step even when the final answer is already hidden.
-    import host, sent, system
+    import host, pointing, sent, system
     from unittest.mock import patch
     marker = "FernLedgerPrivate492"
+    def remember():
+        name = "ListOnlyPrivate783"
+        pointing.show(s.host, "jobs", [("run/7", name)])
+        check("pointing names stay in memory only", pointing.current(s.host) and name not in text() + str(s.pushed))
+    remember()
+    p.hide({"name": "PrivatePracticeApp"}, None)
+    check("making an app private clears the list", not pointing.current(s.host))
+    p.show({"name": "PrivatePracticeApp"}, None)
+    s.asked.clear()
+    remember()
     clipboard = object.__new__(system.System)
     clipboard.host = Fake(private=lambda: host.Host.private(s.host))
     clipboard.clip = Fake(look=lambda: ("text", marker + " and a second line"))
@@ -94,6 +104,7 @@ def rules():
     journal.begin("Use the clipboard")
     with patch.object(sent, "BOOK", journal):
         answer = clipboard.do_clipboard({}, None)
+        check("private reading forgets the previous list", not pointing.current(s.host))
         check("the private answer is still available in this turn", marker in answer and s.hush)
         s.terppilot.window = None
         s.on_step("step", step=dict(do="type", text=marker), name="", ok=True, ms=7)
@@ -149,6 +160,11 @@ def rules():
     check("forget also withdraws the in-flight summary", not a.summing() and a.veiled(dict(digest=1)))
     half = [s.data / name for name in ("agents_open.new", "hermes_chats.json.new", "habits.new", "agents_open.json.new", "weather.json.new", "feedback.cut", "memory/pins.json.new", "calls/old.cut", "lists/Notes.txt.new", "backups/3.result.new", "addons-data/skills.json.new")]
     for path in half: path.parent.mkdir(exist_ok=True); path.write_text("just now")
+    recent_source, old_source = [s.data / "playtest" / ("job-source-" + n * 32) for n in ("a", "b")]
+    for folder in (recent_source, old_source):
+        (folder / "was").mkdir(parents=True)
+        (folder / "was" / "copy").write_text("original source")
+    os.utime(old_source, (now - 3600,) * 2)
     other = s.data / "other.new"; other.write_text("his")
     old = s.data / "tests.json.new"; old.write_text("old"); os.utime(old, (now - 3600,) * 2)
     if "agents" not in s.host.addons:
@@ -184,7 +200,10 @@ def rules():
     check("an older requested game result survives the cutoff", s.chess_report == "Older game")
     s.chess_report, s.chess_saved = "Last game", now - 20
     revision = s.chess_revision
+    remember()
     told = ask("Forget the last ten minutes.")
+    check("forget recent activity forgets the list too", not pointing.current(s.host))
+    check("only recent source backups go, even with Playtest off", not recent_source.exists() and (old_source / "was" / "copy").read_text() == "original source")
     check("the recent game report and permission for a late reply are gone",
           not s.chess_report and s.chess_revision > revision)
     check("unfinished saves go even with the parts switched off, his own file and older ones stay", not any(x.exists() for x in half) and other.exists() and old.exists())
@@ -235,7 +254,9 @@ def rules():
     check("the question says what there is", all(x in s.asked[0][1] for x in ("call logs", "1 thing to remember", "1 timer")), s.asked)
     outside_ = HOME / "his"; outside_.mkdir(); (outside_ / "keep.txt").write_text("his")
     subprocess.run(["cmd", "/c", "mklink", "/J", str(s.data / "addons-data/link").replace("/", "\\"), str(outside_).replace("/", "\\")], capture_output=True)
+    remember()
     s.answer_ = True; told = ask("Delete everything you have on me")
+    check("forget everything leaves no pointing target", not pointing.current(s.host))
     rest = sorted(str(f.relative_to(s.data)) for f in s.data.rglob("*") if f.is_file() and f.stat().st_size)
     check("a yes deletes it, the switches stay", rest == ["settings.json"] and not s.timers.list and not s.notes.all(), (rest, told))
     check("and nothing outside its own folder", (outside_ / "keep.txt").exists())

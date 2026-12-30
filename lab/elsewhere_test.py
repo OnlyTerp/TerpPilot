@@ -2,6 +2,7 @@
 
     python lab/elsewhere_test.py          a few seconds, and not on Windows: there is nothing to stand in for
 """
+import testpc          # also when run as a file
 import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")

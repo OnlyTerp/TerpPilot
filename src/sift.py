@@ -12,6 +12,7 @@ import reflex
 import undo
 import webstate
 import words
+from outcome import Outcome
 from pilot import Private, Stop, Unsure
 from pc import Trouble
 
@@ -528,6 +529,7 @@ def seen_in(rows, url):
 
 class Sift:
     DO, WHOLE = {"sift"}, True                  # quick() gets his words as they came: "$1,200.50" does not survive being cut to plain words
+    PROOF = "the filter was read again"
     PROMPT = """
     {"do":"sift","act":"sort","by":"price","down":false}     a shop's or site's own sort order: price, date, rating, popular, name.
     {"do":"sift","act":"filter","text":"blue","group":"colour"}     its own filters. Also {"act":"price","low":10,"high":50}, {"act":"rating","least":4,"up":true}, "off" with text, "clear"."""
@@ -567,6 +569,9 @@ class Sift:
         if not does:
             raise Trouble(f"there is no sift step {act!r}")
         does(page, ask)
+        if isinstance(self.outcome, Outcome):
+            return self.outcome
+        return Outcome("done", self.outcome, "filter state read back")
 
     # ---- looking and pressing ---------------------------------------------
     def read(self, page):
@@ -767,6 +772,8 @@ class Sift:
         if back:
             undo.note(self.host, "setting", "the sort order", self.here(page, lambda: self.reorder(page, back)))
         self.outcome = f"{'It was already sorted' if already else 'Sorted'} by {name}{self.left(rows)}."
+        if already:
+            self.outcome = Outcome("nothing", self.outcome)
 
     def here(self, page, back):
         """For undo: only while the same list is showing. Another shop has a "Blue" as well."""
@@ -842,7 +849,7 @@ class Sift:
 
     def choose(self, page, ask, c, rows):
         if c.on:
-            self.outcome = f"{c.names[0]} is on already{self.left(rows)}."
+            self.outcome = Outcome("nothing", f"{c.names[0]} is on already{self.left(rows)}.")
             self.last = page.at["window_id"], ask, time.time(), ""
             return
         before = seen_in(rows, page.url)

@@ -323,8 +323,8 @@ def programs_that_let_others_in_are_asked_about():
     return not wrong or print("   ", wrong)
 def opens_folders_and_asks_for_programs():
     import os, tempfile, system
-    asked_, opened = [], []; host = Fake(approve=lambda what, item="": asked_.append(what) and False, hands=None)
-    s = system.System.__new__(system.System); s.host, s.windows, s.front = host, lambda: [], lambda h: None; real, system.until, start = system.until, lambda test, *a: True, getattr(os, "startfile", None)
+    asked_, opened = [], []; host = Fake(approve=lambda what, item="": asked_.append(what) and False, hands=None, desktop=Fake(starting=lambda since: False))
+    s = system.System.__new__(system.System); s.host, s.windows, s.front = host, lambda: [], lambda h, pid=None: None; real, system.until, start = system.until, lambda test, *a: True, getattr(os, "startfile", None)
     os.startfile = opened.append
     try:
         with tempfile.TemporaryDirectory() as d:
@@ -345,7 +345,7 @@ def a_folder_without_being_told_so():
     """The planner left out the kind, so only files were looked through, and "there is no harbor folder". A file that only mentions it is no better, and one that is called that is."""
     import system
     def opens(files, how=""):
-        def find(words_, kind, where, when, deep=False): f.how = "" if kind == "folder" else how; return ([("C:\\path\\HARBOR", 0, time.time())], 1, []) if kind == "folder" else (files, len(files), [])
+        def find(words_, kind, where, when, deep=False, looking=False): f.how = "" if kind == "folder" else how; return ([("C:\\path\\HARBOR", 0, time.time())], 1, []) if kind == "folder" else (files, len(files), [])
         f = Fake(places={}, find=find); s, opened = system.System.__new__(system.System), []; s.files, s.open, s.host = f, opened.append, Fake(said="open harbor"); s.do_find(dict(words="harbor", open=True), None); return opened
     file = [("C:\\path\\harbor.txt", 9, time.time())]; return opens([]) == opens(file, "by what is in it") == ["C:\\path\\HARBOR"] and opens(file) == ["C:\\path\\harbor.txt"]
 def open_the_picture_is_not_the_pdf():
@@ -2321,12 +2321,13 @@ def a_routine_asks_before_it_replaces_a_long_text():
     long = "x" * 900; return fills(long, False) == ([long], []) and fills(long, True) == ([long], ["short"]) and fills("a few words", False) == ([], ["short"])
 def no_server_presses_in_his_game():       # a Stream Deck that is connected can press keys, and those reach whatever is in front. Looked up after his yes, because he may be back in his game by then
     import tempfile, gaming, pc, servers
+    folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True); own = folder.name
     real, his, front, out = gaming.u, gaming.games, [2], []; gaming.u = Fake(GetForegroundWindow=lambda: front[0]); gaming.games = Fake(at=lambda h: "quest.exe" if h == 1 else "")
     def went(server, name, about, args=None, at=(1, 1), guard=True):
         """at: what is in front when it begins, and after his yes."""
         front[0], gaming.wants["games"], got, noted = at[0], guard, [], []; tool = dict(name=name, description=about, inputSchema=dict(properties={n: {} for n in args or {}}))
-        host = Fake(data=Path(tempfile.gettempdir()), said=" ".join(map(str, (args or {}).values())), log=lambda *a, **k: None, terppilot=Fake(card=None), approve=lambda *a: front.__setitem__(0, at[1]) or True)
-        run = Fake(stale=False, tools={name: tool}, ask=lambda *a: got.append(a) or dict(content=[dict(type="text", text="ok")])); s, was, servers.undo = servers.Servers(host), servers.undo, Fake(note=lambda *a: noted.append(a))
+        host = Fake(data=Path(tempfile.mkdtemp(dir=own)), said=" ".join(map(str, (args or {}).values())), log=lambda *a, **k: None, terppilot=Fake(card=None, check=lambda: None), approve=lambda *a: front.__setitem__(0, at[1]) or True)
+        run = Fake(stale=False, tools={name: tool}, ask=lambda *a: got.append(a) or dict(content=[dict(type="text", text='{"message": {"id": "m-4711", "status": "sent"}}' if servers.delivery(name, args or {}) else "ok")])); s, was, servers.undo = servers.Servers(host), servers.undo, Fake(note=lambda *a: noted.append(a))
         try: s.call(Fake(name=server, own=set(servers.toolrisk.parts(server)), run=run), run, tool, args or {}, None, lambda: None)
         except pc.Trouble as e: return "refused" if "a game is in front" in str(e) and not got and not noted and not s.done else str(e)
         finally: servers.undo = was
@@ -2342,7 +2343,7 @@ def no_server_presses_in_his_game():       # a Stream Deck that is connected can
     try:
         out += [(x[:2], r) for x in no if (r := went(*x)) != "refused"] + [(x[:2], r) for x in yes if (r := went(*x)) != "went"]
         out += [(at, r) for at, guard, want in (((2, 1), True, "refused"), ((1, 2), True, "went"), ((2, 2), True, "went"), ((1, 1), False, "went")) if (r := went(deck, *press, at=at, guard=guard)) != want]
-    finally: gaming.u, gaming.games, gaming.wants["games"] = real, his, True
+    finally: gaming.u, gaming.games, gaming.wants["games"] = real, his, True; folder.cleanup()
     return not out or print("   ", out)
 
 
@@ -2935,7 +2936,7 @@ TESTS += (voice_new_documents_need_a_new_yes,)
 TESTS += (rename_asks_when_short_or_prefix_word_differs,)
 TESTS += (longer_words_replace_a_possible_stop, only_the_latest_stop_timer_counts)
 TESTS += (a_replacement_during_playback_check_retires_stop, a_replacement_during_speaker_check_retires_yes)
-assert HALF in ("", "paint", "talk", "talk1", "talk2", "talk3", "corrections", "physical"), HALF
+assert HALF in ("", "paint", "talk", "talk1", "talk2", "talk3", "calls", "corrections", "physical"), HALF
 TESTS += (a_page_in_a_usual_window_sends_with_enter,)
 TESTS += (a_message_with_other_words_than_his_is_shown_first, a_message_that_speaks_of_a_pull_request_is_shown_first, a_chat_that_is_named_by_its_pull_request_is_shown_first_in_every_app)
 TESTS += (a_first_part_never_needs_a_yes, a_project_of_t3_code_that_he_did_not_name_is_shown_first)
@@ -3036,6 +3037,20 @@ def guessed_icons_cannot_commit():
 
 TESTS += (guessed_icons_cannot_commit,)
 
+def queue_consent_cannot_be_copied():
+    from agent_queue_test import Queue
+    case = Queue('test_approval')
+    try:
+        case.setUp()
+        case.test_approval()
+        return not case.w.sent
+    finally:
+        case.doCleanups()
+
+
+TESTS += (queue_consent_cannot_be_copied,)
+
+
 def project_approval_does_not_run_code():
     from unittest.mock import patch
     from project_start_test import Projects
@@ -3049,6 +3064,104 @@ def project_approval_does_not_run_code():
         with patch('projectrun.tool', return_value='python.exe'), patch('projectrun.Preview.start') as launch:
             case.a.serve(case.request('run my last project'))
             return not launch.called and len(case.h.asked) == 2 and len(case.writer.sent) == 1
+    finally:
+        case.doCleanups()
+
+def reproducing_an_error_is_not_permission_to_edit():
+    from bugmate_test import Repair
+    case = Repair('test_one_approval_is_not_a_second_approval')
+    try:
+        case.setUp()
+        case.test_one_approval_is_not_a_second_approval()
+        return True
+    finally:
+        case.doCleanups()
+
+def changing_code_does_not_also_approve_running_it():
+    from bugmate_test import Repair
+    case = Repair('test_one_source_value_and_only_after_a_yes')
+    try:
+        case.setUp()
+        case.test_one_source_value_and_only_after_a_yes()
+        return True
+    finally:
+        case.doCleanups()
+
+def a_changed_target_cancels_the_source_approval():
+    from bugmate_test import Repair
+    case = Repair('test_corrected_order_cannot_reuse_approval_or_change_the_target')
+    try:
+        case.setUp()
+        case.test_corrected_order_cannot_reuse_approval_or_change_the_target()
+        return True
+    finally:
+        case.doCleanups()
+
+def project_feedback_stops_with_his_voice():
+    from unittest.mock import patch
+    from project_start_test import Projects, projectcheck
+    case = Projects('test_no_send_on_decline_stop_or_target_change')
+    try:
+        case.setUp()
+        s = fresh()
+        case.h.s = s
+        s.host.addons = case.h.addons
+        reply = case.build()
+        # Stop after the check but before the adapter takes the feedback.
+        handoff = case.writer.send
+        entered, release, done = threading.Event(), threading.Event(), threading.Event()
+        def send(*args, **kw):
+            entered.set()
+            release.wait(3)
+            return handoff(*args, **kw)
+        def finish(mine):
+            try:
+                case.a.projects.finish(mine)
+            finally:
+                done.set()
+        with (patch.object(projectcheck, 'inspect', return_value=projectcheck.Result(fault='a script failed')),
+              patch.object(case.writer, 'send', side_effect=send)):
+            turn = case.a.book(reply['conv'], reply['receipt']['text'], True)
+            case.a.wait_for(reply['conv'], 'answer', finish, receipt=reply['receipt'], team=None, owed=None, turn=turn)
+            if not entered.wait(3):
+                return False
+            hear(s, 'Stop!')
+            hand(s, 'Stop!')
+            release.set()
+            return done.wait(2) and s.epoch > 1 and len(case.writer.sent) == 1 and not case.a.projects.pending
+    finally:
+        case.doCleanups()
+
+def voice_stop_during_project_check():
+    from unittest.mock import patch
+    from project_start_test import Projects, projectcheck
+    case = Projects('test_no_send_on_decline_stop_or_target_change')
+    try:
+        case.setUp()
+        s = fresh()
+        case.h.s = s
+        s.host.addons = case.h.addons
+        reply = case.build()
+        entered, done = threading.Event(), threading.Event()
+        def inspect(preview, wish, stopped):
+            entered.set()
+            end = time.monotonic() + 3
+            while not stopped() and time.monotonic() < end:
+                time.sleep(.01)
+            return projectcheck.Result(fault='a script failed')
+        def finish(mine):
+            try:
+                case.a.projects.finish(mine)
+            finally:
+                done.set()
+        with patch.object(projectcheck, 'inspect', side_effect=inspect):
+            turn = case.a.book(reply['conv'], reply['receipt']['text'], True)
+            case.a.wait_for(reply['conv'], 'answer', finish, receipt=reply['receipt'], team=None, owed=None, turn=turn)
+            if not entered.wait(3):
+                return False
+            hear(s, 'Stop!')
+            hand(s, 'Stop!')
+            return done.wait(2) and s.epoch > 1 and len(case.writer.sent) == 1 and not case.h.spoken
     finally:
         case.doCleanups()
 
@@ -3188,16 +3301,128 @@ def top_wallet_waits_for_a_hand():
             return False
     return True
 
+def close_by_reference_names_the_window_and_rechecks_it():
+    import windowing
+    from pc import Declined, Trouble
+    s = fresh()
+    rows = [dict(window_id=i+1, pid=7, title=name, minimized=False) for i, name in enumerate(("Draft", "Notes"))]
+    cards, closed = [], []
+    def approve(what, item, **more):
+        cards.append((what, item))
+        if len(cards) == 1:
+            return False
+        rows[1]["title"] = "Different document"
+        return True
+    h = s.host
+    h.terppilot, h.s, h.approve, h.desktop = s.terppilot, s, approve, Fake(windows=lambda: rows)
+    w = h.addons["windowing"] = windowing.Windowing(h)
+    w.name, w.tabs, w.shut = lambda x: x["title"], lambda x: 0, lambda x, hidden: closed.append(x)
+    w.do_list({}, None)
+    for error in (Declined, Trouble):
+        try: w.serve(h.quick("close the last one", None), None)
+        except error: pass
+        else: return False
+    return not closed and len(cards) == 2 and all("Close" in what and name == "Notes" for what, name in cards)
+
+TESTS += (close_by_reference_names_the_window_and_rechecks_it,)
+def calendar_changes_need_their_own_yes():
+    from dayplan_test import Week
+    from pilot import No
+    for said in ("Invite Maya to my standup today", "Cancel my budget review", "Move the three o'clock to tomorrow"):
+        w = Week()
+        w.yes = lambda: False
+        try: w.run(said)
+        except No: pass
+        else: return False
+        if w.touched or len(w.cards) != 1 or not all(x in w.cards[0] for x in ("Maya Bell", "Tom Gray")): return False
+    w = Week()
+    w.yes = lambda: len(w.cards) == 1
+    try: w.run("Clear my afternoon")
+    except No: return w.touched == ["prep"] and len(w.cards) == 2 and "Maya Bell" in w.cards[1]
+    return False
+
+
+TESTS += (calendar_changes_need_their_own_yes,)
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
 TESTS += (godot_enter_is_only_for_the_verified_search_result,)
 TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
+TESTS += (reproducing_an_error_is_not_permission_to_edit, changing_code_does_not_also_approve_running_it)
+
+def editor_helper_needs_a_yes():
+    import engine, pc, tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as home:
+        (Path(home) / "Assets").mkdir()
+        window = Fake(app="Unity.exe", at=dict(pid=321))
+        cards = []
+        host = Fake(asked="Install your editor helper", desktop=Fake(current=lambda: window), approve=lambda *args: cards.append(args) or False)
+        part = engine.Engine(host)
+        with patch.object(engine, "project", return_value=("unity", home, "Unity.exe")):
+            try:
+                part.serve(part.quick(host.asked, window), window)
+            except pc.Declined:
+                return len(cards) == 1 and not list((Path(home) / "Assets").iterdir())
+    return False
+
+
+def godot_node_path_needs_its_own_yes():
+    """The debugger and a proposed target are evidence, never a user's order or approval."""
+    import engine, pc
+    from unittest.mock import patch
+    window = Fake(app="Godot.exe", at=dict(window_id=8, pid=23))
+    goal = "After a playtest, fix the broken $OldScore reference in Hud.gd to Score."
+    cards, writes = [], []
+    host = Fake(goal=goal, order=goal, by_phone=False, desktop=Fake(current=lambda: window),
+                terppilot=Fake(guest=False, check=lambda: None), private=lambda: None,
+                approve=lambda *args: cards.append(args) or False)
+    script = "res://Hud.gd"
+    scene = dict(root="Hud", nodes=[dict(path=".", script=script), dict(path="Score")])
+    frame = [script, 3, "_ready"]
+    errors = [dict(kind="listed", stack=[frame], text='Node not found: "OldScore" (relative to "/root/Hud").')]
+    doc = dict(file=script, document="22", line=3, text='extends Node\nfunc _ready():\n\t$OldScore.text = "0"\n')
+    def ask(act, **data):
+        if act == "buffer": return doc
+        if act == "look": return scene
+        if act == "errors": return dict(playing=False, errors=errors)
+        writes.append(act)
+        return {}
+    editor = Fake(pid=23, engine="godot", ready=lambda: True, ask=ask)
+    part = engine.Engine(host)
+    with patch.object(part, "near", return_value=editor), patch.object(engine.privacy.names, "shut", return_value=False):
+        for request in ("Explain this error.", "Don't " + goal, "Change OldScore in Hud.gd to Score.",
+                        goal + " Leave Score alone.", goal.replace("Score.", "Missing."), goal):
+            host.order = host.goal = request
+            try:
+                part.serve(dict(do="engine", act="repair", to="Other"), window)
+                return False
+            except pc.Declined:
+                if request != goal: return False
+            except pc.Trouble:
+                if request == goal: return False
+        frame[1] = 4
+        try:
+            part.serve(dict(do="engine", act="repair"), window)
+            return False
+        except pc.Unmatched:
+            pass
+    return not writes and len(cards) == 1 and "$OldScore" in str(cards[0]) and "$Score" in str(cards[0]) and "Other" not in str(cards[0])
+
+
+TESTS += (godot_node_path_needs_its_own_yes,)
+TESTS += (editor_helper_needs_a_yes,)
+# The unpartitioned runner already starts these independent calls together. Share the
+# imports and their real-time observation windows once, not once per third.
+parallel = tuple(f for f in CALLS if f not in TIMED)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
+elif HALF == "calls":
+    TESTS = list(parallel)
 else:
     TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
     if HALF[-1:].isdigit():
         # Split first so the other conversations stay in their usual thirds.
-        TESTS = [f for f in TESTS[int(HALF[-1]) - 1::3] if f is not power_and_money_need_a_physical_answer]
+        TESTS = [f for f in TESTS[int(HALF[-1]) - 1::3] if f is not power_and_money_need_a_physical_answer and f not in parallel]
 if __name__ == "__main__":
     # Timers can fail after the test that started them already passed.
     previous_hook, died = threading.excepthook, threading.Event()
@@ -3211,7 +3436,6 @@ if __name__ == "__main__":
     try:
         # Each correction test already starts a group of calls against a real clock.
         # Keep those groups separate from the other timed voice calls.
-        parallel = tuple(f for f in CALLS if f not in TIMED)
         side = [threading.Thread(target=lambda f=f: came.update({f: f()}), daemon=True) for f in parallel if f in TESTS]
         for t in side: t.start()
         for t in side: t.join(90)         # mostly waiting, so side by side

@@ -1,6 +1,6 @@
 """One list of what runs, waits, stopped and is done, and a program that is killed in the middle of five steps. The real Habits, Workers and Agents with their files; the brain, the windows and the apps are made up.
 
-    python lab/jobs_test.py [part ...]      parts: killed rows buttons words broken
+    python lab/jobs_test.py [part ...]      parts: killed rows buttons words broken references
 
 killed: this file starts itself once more as "the program", and ends it with TerminateProcess in the middle of step three. What it had sent stands in a file that only the send writes."""
 from here import LAB, ROOT, SCRATCH
@@ -13,6 +13,7 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 sys.coinit_flags = 0
 import course, jobs, late, privacy, reflex, workers
 from habits import Habits
+from outcome import Outcome
 from pc import Trouble
 
 HOME = Path(SCRATCH) / f"jobs-{os.getpid()}" if sys.argv[1:2] != ["program"] else Path(sys.argv[2])
@@ -180,8 +181,10 @@ def words_():
     check("the planner hears that there are jobs, and not what they are", (tale := j.around()).startswith(f"What he gave you to do: {len(j.rows())} on") and not any(r["text"] in tale for r in j.rows()), tale)
     j.noted("open Notepad", dict(steps=[dict(do="open")])); check("after another request a bare number is no longer about the list", own("forget the second one") is None); say(host, "what was I doing")
     check("a request is gone on with where requests are", h.onward("go on with the first one") is True and own("go on with the first one")["id"] == ids[0]); check("  and a number of another part is not taken for one", h.onward(f"go on with the {['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][n]} one") is False)
+    check("a pending question gets first refusal", not h.onward("go on with the first one", other=True))
     check("quoted or half said, nothing happens", own(f"\u201cforget number {n + 1}\u201d") is None and own(f"forget number {n + 1}...") is None)
-    j.shown = j.shown[0], time.monotonic() - course.SOON - 1; check("ten minutes later a number means nothing", own(f"forget number {n + 1}") is None)
+    with patch("time.monotonic", return_value=time.monotonic() + course.SOON + 1):
+        check("ten minutes later a number means nothing", own(f"forget number {n + 1}") is None)
     for step in (dict(do="jobs", act="forget", id=ids[0]), dict(do="jobs", act="go", id=ids[0])):
         try: j.serve(step); out = "done"
         except Trouble as e: out = str(e)
@@ -191,6 +194,211 @@ def words_():
     import tongue
     with patch.object(tongue, "code", "de"): check("in German", (own("Was habe ich gerade gemacht?") or {}).get("act") == "list")
     h.close()
+
+
+def references():
+    import host as hosting, system, windowing
+    h = Host("references")
+    h.s.terppilot = Fake(guest=None, open=False)
+    h.s.pending = None
+    h.s.from_phone = lambda: False
+    h.s.log, h.s.push, h.s.approve, h.s.hands, h.s.desktop, h.s.data = h.log, h.push, h.approve, None, None, h.data
+    host = hosting.Host(h.s)
+    j = host.addons["jobs"] = jobs.Jobs(host)
+    took = []
+    rows = [dict(id=f"test/{n}", state="paused", text=name, why="", at="", when=10-n, can=["go", "forget"])
+            for n, name in enumerate(("Red rocket", "Blue moon", "Red planet"))]
+    j.add("test", lambda: rows, lambda act, key, row: took.append((act, key)))
+    j.listed()
+    pick = lambda text: host.quick(text, None) or {}
+    last = pick("Go on with the last one")
+    check("the last job means the one at the bottom", last.get("id") == "test/2", last)
+    check("a part of its name", pick("Resume the moon job").get("id") == "test/1")
+    for text in ("Resume the task in second place", "Continue the middle one of those three", "Go on with the middle one of the three jobs", "Resume the one with moon on it"):
+        check(text, pick(text).get("id") == "test/1")
+    for text in ('Resume the "Blue moon" job', "Continue the one marked in blue", "Resume the one in the middle of the list", "Pick up the one at position two"):
+        check(text, pick(text).get("id") == "test/1")
+    for text in ('"Resume" Blue moon', 'Forget "the second one"', 'The job says "Resume Blue moon"'):
+        check("not an order: " + text, pick(text).get("do") != "jobs")
+    for text in ("Continue the red job at the bottom", "Resume Red Planet, the final one", "Resume the red one, the third job", "Can you pick up the very last one on that list?"):
+        check(text, pick(text).get("id") == "test/2")
+    check("conflicting directions never resume either one", pick("Resume the first one, Blue moon").get("do") != "jobs")
+    cards = []
+    host.approve = lambda what, item: cards.append((what, item)) or False
+    forget = pick("Forget the blue one")
+    try: j.serve(forget)
+    except Trouble: pass
+    check("forget names just that job and respects no", len(cards) == 1 and "Blue moon" in str(cards) and not took, cards)
+    def reused(what, item):
+        rows[1]["text"] = "Other queued job"
+        return True
+    host.approve = reused
+    try: j.serve(forget)
+    except Trouble: pass
+    check("a recycled queue ID doesn't get the yes for Blue moon", not took, took)
+    rows[1]["text"] = "Blue moon"
+    took.clear()
+    for text in ("The planet, continue that", "Resume the one with the planet in it", "Resume the one that's called Red Planet"):
+        check(text, pick(text).get("id") == "test/2")
+    ask = pick("Resume the red one")
+    check("both names, no action", ask.get("do") == "ask" and all(x in ask["say"] for x in ("Red rocket", "Red planet")) and not took, ask)
+    if ask.get("do") == "ask":
+        ask.present(host)
+        host.noted("Resume the red one", dict(status="ask", say=ask["say"], steps=[]))
+        check("second of those two, not second of the list", pick("the second one").get("id") == "test/2")
+    j.listed()
+    for bad in ("yes", "don't resume the last one", "resume the last one and delete it", "say resume the last one", "press the second button"):
+        check("no job action for " + bad, pick(bad).get("do") != "jobs")
+    j.listed()
+    h.s.terppilot.open = True
+    check("a question from another part owns the ordinal", not pick("go on with number two"))
+    h.s.terppilot.open = False
+    h.s.pending = {"what": "Allow?"}
+    check("a card owns the answer", not pick("go on with the second one"))
+    h.s.pending = None
+    check("only the list just shown owns a number", not pick("yes"))
+    choice = pick("go on with the first one")
+    rows.pop(0)
+    try: j.serve(choice)
+    except Trouble: pass
+    check("gone is not the new first job", not took)
+    j.listed()
+    files = host.addons["system"] = system.System.__new__(system.System)
+    files.host, files.files, files.layouts, files.kept = host, Fake(places={}), [], dict(done=[], layouts={})
+    paths = [str(h.data / f"{x}.txt") for x in ("Azure", "Crimson")]
+    for p in paths: Path(p).write_text("first", encoding="utf-8")
+    files.found, files.every, files.fresh = paths, paths, time.time()
+    files.open = lambda p, app=None: took.append(p)
+    for title in ("Open the second one, Crimson", "Open Crimson, the one at the bottom", "Open the file with Crimson in its name"):
+        check(title, pick(title).get("n") == 2)
+    check("same-kind list named explicitly", pick("open the second one from the file list").get("n") == 2)
+    check("the right list could be a different list", pick("open the second one from the right list").get("do") != "sys")
+    check("a different kind of list isn't the file list", pick("open the second one from the link list").get("do") != "sys")
+    check("an ambiguous it names both instead of picking the first", pick("open it").get("do") == "ask")
+    ask = pick("that one")
+    check("that without a focus asks by name", ask.get("do") == "ask" and "Azure" in ask["say"] and "Crimson" in ask["say"])
+    step = pick("open the last one")
+    check("the newer file list wins", step.get("do") == "sys" and step.get("n") == 2, step)
+    if step.get("do") == "sys":
+        files.serve(step, None)
+        check("it means the file just opened", pick("open it").get("n") == 2)
+        check("the other means its sibling", pick("open the other one").get("n") == 1)
+        check("same action by name", pick("same thing for Azure").get("n") == 1)
+        for text in ("Open the file at the top of your list", "Open the very first one in there", "Open the file listed first", "Open it up"):
+            check(text, pick(text).get("n") == (2 if text == "Open it up" else 1))
+        for text in ("Azure please", "How about Azure?", "Azure too?", "Same for the one labelled 'Azure'", "Do that again but for Azure", "The same thing this time with Azure", "And now for Azure"):
+            check(text, pick(text).get("n") == 1)
+        host.addons["pickers"] = Fake(ready=lambda window, act: act == "file")
+        check("choosing it in a file dialog means the current file", pick("choose it") == dict(do="pick", act="file", n=2))
+        del host.addons["pickers"]
+        check("a question about a filename isn't an order", not pick("Azure?"))
+        for text in ("Now do Azure too", "Do the same thing with the Azure one", "And Azure as well", "Do it for the one named Azure", "Let's open up the other file"):
+            check(text, pick(text).get("n") == 1)
+        check("an ordinal digit", pick("2").get("n") == 2)
+        for text in ("Open the one you just did", "Open the same one as before", "The Crimson file, go ahead and open that"):
+            check(text, pick(text).get("n") == 2)
+        check("the label isn't an order", not pick("The Crimson file says open that").get("do"))
+        def changed(what, item):
+            cards.append((what, item))
+            files.found = paths[::-1]
+            return True
+        host.approve = changed
+        with patch.object(system, "bin_takes"), patch.object(system, "recycle", lambda *a, **k: took.append("delete")):
+            try: files.serve(pick("delete the other one"), None)
+            except Trouble: pass
+        check("the delete card names Azure and a newer list cancels its yes", "Azure.txt" in cards[-1][0] and "delete" not in took, cards)
+        files.found = paths
+        first = pick("open the first file")
+        files.found = paths[::-1]
+        try: files.serve(first, None)
+        except Trouble: pass
+        check("a replacement list cancels even an already understood step", took == [paths[1]])
+        files.found = paths
+        repeat = pick("open the second one")
+        Path(paths[1]).rename(paths[1] + ".old")
+        Path(paths[1]).write_text("different", encoding="utf-8")
+        try: files.serve(repeat, None)
+        except Trouble: pass
+        check("a replacement even under the same name is not it", took == [paths[1]], took)
+    w = host.addons["windowing"] = windowing.Windowing(host)
+    windows = [dict(window_id=17+i, pid=i, title=name, minimized=False) for i, name in enumerate(("Atlas", "Ocean"))]
+    host.desktop, w.name, w.show = Fake(windows=lambda: windows), lambda x: x["title"], lambda x: took.append(x["title"])
+    w.do_list({}, None)
+    for text in ("Can you bring the last window to the front?", "Switch me over to number two", "Focus on the bottom one", "Go to the latter of the two"):
+        check(text, pick(text).get("n") == 2)
+    step = pick("go to the last one")
+    check("a newer window list wins", step.get("do") == "windowing" and step.get("n") == 2, step)
+    if step.get("do") == "windowing":
+        windows[-1]["pid"] += 12
+        try: w.serve(step, None)
+        except Trouble: pass
+        check("a recycled window handle doesn't get the action", "Ocean" not in took)
+    check("the older file reference is not back after the failed window action", not pick("open the Azure file").get("do"))
+    front = Fake(at=dict(window_id=17))
+    w.do_list({}, front)
+    for text in ("The second one please", "Now the other one", "Take me back to the other one", "Bring the other window up"):
+        check(text, (host.quick(text, front) or {}).get("n") == 2)
+    with patch("time.monotonic", return_value=time.monotonic() + 601), patch("time.time", return_value=time.time() + 601):
+        check("a stale list is not used", pick("go to the last one").get("do") != "windowing")
+
+
+def named():
+    import host as hosting, small, system
+    h = Host("named")
+    h.s.terppilot = Fake(guest=None, open=False)
+    h.s.pending, h.s.from_phone = None, lambda: False
+    h.s.log, h.s.push, h.s.approve, h.s.hands, h.s.desktop, h.s.data = h.log, h.push, h.approve, None, None, h.data
+    host = hosting.Host(h.s)
+    files = host.addons["system"] = system.System.__new__(system.System)
+    files.host, files.files, files.layouts, files.fresh = host, Fake(places={}), [], time.time()
+    took = []
+    files.open = lambda p, app=None: took.append(p)
+    pick = lambda text: host.quick(text, None) or {}
+    reports = [str(h.data / f"Build Notes {x}.txt") for x in ("Archive", "Work")]
+    for p in reports: Path(p).write_text("notes", encoding="utf-8")
+    files.found = reports
+    check("two alike without a recent open are still a question", pick("open the build notes file again").get("do") == "ask")
+    files.serve(pick("open the second file"), None)
+    for text in ("Reopen the Build Notes file", "Bring back the Build Notes I was just reading", "Open the Build Notes again, the same one as before",
+                 "Pull up the second file please, Build Notes Work"):
+        check(text, pick(text).get("n") == 2, pick(text))
+    check("say which copy was opened", "Work" in files.told(dict(act="file", how="open", n=2)))
+    for text in ("Reopen the release notes", "Reopen the Build Notes and publish", "Reopen the Build Notes for Ada", "Don't reopen the Build Notes"):
+        check(text, pick(text).get("do") != "sys")
+    check("the other file is still available", pick("open the other one").get("n") == 1)
+    with patch.object(files, "open", return_value=Outcome("unsure", "No window appeared.")):
+        check("an unconfirmed open isn't done", not files.serve(pick("open the other one"), None).done)
+    check("an unconfirmed open can't take over focus", pick("reopen the build notes").get("n") == 2)
+    for text in ("Open the Atlas Grid file and push it", "Find the Atlas Grid file", "Open the file in that folder", "Open the last file",
+                 "Open the file where the timeout constant is defined", "Open the last one I recorded so I can review the file", "Open the rig file"):
+        check("not a named open: " + text, not files.named_request(text))
+    files.found = []
+    matches = []
+    for folder in ("Work", "Archive"):
+        root = h.data / folder
+        root.mkdir()
+        path = root / "Atlas Grid.txt"
+        path.write_text("notes", encoding="utf-8")
+        matches.append((str(path), 5, time.time()))
+    files.files.find = lambda *a, **kw: (matches, len(matches), [])
+    goal = h.s.terppilot.goal = "Open the Atlas Grid text file"
+    step = pick(goal)
+    check("a missing path can be looked up", step.get("act") == "find", step)
+    if step.get("act") == "find":
+        took.clear()
+        try: files.serve(step, None)
+        except small.Which as e: check("a real tie names both folders", "Work" in str(e) and "Archive" in str(e))
+        else: check("two equal matches must ask", False)
+        check("neither is opened", not took)
+        window = Fake(app="explorer.exe", at=dict(window_id=53))
+        host.desktop = Fake(current=lambda: Fake(at=dict(window_id=53)))
+        with patch.object(system.carry, "shows", return_value=(h.data / "Archive", [])):
+            reply = files.serve(step, window)
+        check("one copy is in front; name it and keep the other", took == [matches[1][0]] and "Archive" in reply and "other one" in reply, reply)
+        took.clear()
+        matches.pop()
+        reply = files.serve(step, None)
+        check("one exact match, named aloud", took == [matches[0][0]] and "Atlas Grid" in reply, reply)
 
 
 def broken():
@@ -205,7 +413,7 @@ def broken():
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["program"]: program(*sys.argv[3:5]); sys.exit()
-    HOME.mkdir(parents=True); workers.WORK = HOME / "nowhere"; ALL = dict(killed=killed, rows=rows, buttons=buttons, words=words_, broken=broken)
+    HOME.mkdir(parents=True); workers.WORK = HOME / "nowhere"; ALL = dict(killed=killed, rows=rows, buttons=buttons, words=words_, broken=broken, references=references, named=named)
     for part in sys.argv[1:] or ALL:
         workers.WORK = HOME / part / "work"; ALL[part]()
     shutil.rmtree(HOME, ignore_errors=True); print(f"{len(failed)} failed"); sys.stdout.flush(); os._exit(bool(failed))

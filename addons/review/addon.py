@@ -9,7 +9,7 @@ import os
 import re
 import time
 
-from . import aloud, patch, risks
+from . import aloud, jump, patch, risks
 from .aloud import clean, listed, many, upper
 from .repo import AWAY, DIFF, EDITOR, HEADS, Finder, Git, local, names, paths, squash
 
@@ -21,10 +21,28 @@ WORDS = {w: n for n, w in enumerate("zero one two three four five six seven eigh
 NEXT = re.compile(r"(?:(?:go (?:on )?to|show me|read(?: me)?|take me to|on to) )?(?:the )?next (?:change|hunk)")
 BACK = re.compile(r"(?:(?:go(?: back)? to|show me|read(?: me)?|take me(?: back)? to|back to) )?(?:the )?previous (?:change|hunk)|(?:go )?back (?:a|one) (?:change|hunk)")
 SKIP = re.compile(r"skip (?:this|the rest of this|the whole) file")
+PATCH = r"(?:this|that|the|my|our|these|those) (?:code|patch|diff|changes?|edits?|work|branch|update|commit|last commit|local changes?|uncommitted changes?)"
+SUBJECT = rf"(?:{PATCH}|it|this|that|these|those|they|the agent|this one|that one)"
+DANGER = r"(?:risk(?:y|ier|iest|s)?|dangerous|sketchy|suspicious|concerning|critical|unsafe|problematic|worrisome|scary)"
+SHOW = re.compile(rf"(?:show(?: me)?|open|jump(?: me)? to|take me to|go to|point me (?:to|at)|highlight|find|bring (?:me )?up) "
+                  rf"(?:the |any |a |that |those |most |potentially )*{DANGER}(?: (?:part|bit|spot|section|area|line|change|edit|code|hunk|stuff|place|block|file|thing)s?)?"
+                  rf"(?: (?:of|in|from) {SUBJECT})?(?: in (?:my |the )?(?:editor|code|vs code))?")
+ASK = re.compile(rf"(?:what (?:did|does|has|have|will|would) (?:{SUBJECT}|i|we) (?:just |actually |really )?(?:do|change[ds]?|modify|touch|affect|update|edit|break)"
+                 rf"|what(?:'s| is|s| has)? (?:been )?(?:changed|different|modified|edited|in the diff)"
+                 rf"|(?:explain|review|summari[sz]e|give me (?:a|the) (?:rundown|summary|overview) of|show me|tell me about) {PATCH}"
+                 rf"|(?:is|are|does|do|would) {SUBJECT} (?:look |seem |be )?(?:safe|okay|ok|ready|fine|good|{DANGER})(?: (?:to|for) (?:merge|merging|ship|a merge))?"
+                 rf"|(?:can|should|could|would) (?:i|we|you) (?:safely )?merge {SUBJECT}(?: safely)?|is it (?:safe|okay|ok|risky) to merge(?: {SUBJECT})?"
+                 rf"|(?:is there |do you see |are there )?(?:any(?:thing)?|what(?:'s| is| are|s)(?: the)?) (?:potential )?{DANGER}(?: (?:here|(?:in|with|about|to|of|before) (?:merging )?{SUBJECT}))?"
+                 rf"|how risky (?:is|are) {SUBJECT})(?: (?:here|so far|for (?:the )?users?|for me|exactly|locally|(?:in|with|on|to) {SUBJECT}))?")
+
+# "What does this do?" in an editor is about the code in front, and about a change only right after one was looked at. The first of these name a change; the others are the add-on git's.
+NAMED = re.compile(r"chang|diff|patch|edit|commit|branch|merg|modif|risk|dangerous|sketchy|suspicious|unsafe")
+GITS = re.compile(r"what (?:did i change|have i changed|has changed|changed)(?: here| so far)?|show me my changes")
 
 
 class Addon:
     DO = {"review"}
+    PROOF = "Git was asked"
     PROMPT = """
     Walk through code changes of a Git repository by ear, one at a time; it only looks. Only which files changed: git. The front editor or terminal says which repository, or "folder":"name".
     {"do":"review","act":"start","what":"changes"}  not committed yet. Or "staged", "unstaged", "branch" with "base":"main", "commit" for the last one or with "ref", "n":3 for the last three, "range" with "from" and "to"
@@ -32,6 +50,7 @@ class Addon:
     {"do":"review","act":"exact"}  reads the changed lines themselves; "more":true goes on
     {"do":"review","act":"file","name":"app.py"}  goes to that file
     {"do":"review","act":"risks"}  what is worth a look, with file and line; "more":true goes on
+    {"do":"review","act":"brief"}  what changed, is it safe to merge: local diff, risks, tests, never a merge. "jump":true only to show the risky part. Pull requests: hub.
     It is told to the user as it is. End with done.
     """
 
@@ -57,6 +76,9 @@ class Addon:
     # ---- what the user says -----------------------------------------------------------
     def serve(self, step, window):
         act = str(step.get("act") or "start").casefold()
+        if act == "brief":
+            self.git.halt = False
+            return self.brief(step, window)
         go = dict(start=self.start, next=self.next, previous=self.previous, back=self.previous, skip=self.skip, again=self.again, exact=self.exact, file=self.go, left=self.left, risks=self.risks, stop=self.finish).get(act)
         if not go:
             raise RuntimeError(f"a review can not {clean(act, 20)}")
@@ -72,6 +94,20 @@ class Addon:
             app = str(window.app or "").casefold().removesuffix(".exe")
             if EDITOR.fullmatch(app) or window.term or app in ("windowsterminal", "cmd", "pwsh", "powershell"):
                 return dict(do="review", act="start", what="changes", agent=True)
+        if len(text) <= 120:
+            app = str(getattr(window, "app", "") or "").casefold().removesuffix(".exe")
+            code = EDITOR.fullmatch(app) or getattr(window, "term", None) or app in ("windowsterminal", "cmd", "pwsh", "powershell")
+            if code:
+                words = re.sub(r"^(?:(?:please|hey|so|now|can you|could you|would you|tell me|show me) )+(?=what|is |are |how |any|show|open|jump|take|go |explain|summari)", "", text).removesuffix(" please")
+                show = bool(SHOW.fullmatch(words))
+                last = getattr(self, "comparison", None)
+                if (show or ASK.fullmatch(words)) and not GITS.fullmatch(words) and (NAMED.search(words) or last and time.monotonic() - last[2] < 120):
+                    step = dict(do="review", act="brief", jump=show)
+                    if "branch" in words or re.search(r"\bcommit\b", words):
+                        step["what"] = "branch" if "branch" in words else "commit"
+                    elif show or "merge" in words:
+                        step["follow"] = True
+                    return step
         if not self.fresh() or not (NEXT.fullmatch(text) or BACK.fullmatch(text) or SKIP.fullmatch(text)):
             return None
         if re.search(r"(?i)\bword\b|winword|powerpnt|powerpoint|soffice|libreoffice|google docs|\bexplorer\b", f"{window.app} {window.title}" if window else ""):
@@ -203,10 +239,13 @@ class Addon:
         raise RuntimeError(why)
 
     # ---- the difference ------------------------------------------------------------------
-    def look(self, top, spec):
+    def look(self, top, spec, *, brief=False):
         """Asks Git, and works it out anew only when something is different. True when it is."""
         extra, new = self.git.quiet(top), []
-        if spec["what"] in WHAT:
+        if brief and spec["what"] == "since":
+            which = [spec["base"]]
+            new = [row for row in self.unknown(top) if row[0] in spec["only"]]
+        elif spec["what"] in WHAT:
             head = self.git.version(top, "HEAD")
             which = ["--cached", *([head] if head else [])] if spec["what"] == "staged" else ["--ours"] if spec["what"] == "unstaged" else [head or self.git.empty(top)]
             if spec["what"] != "staged":
@@ -218,9 +257,19 @@ class Addon:
         else:
             which = [spec["old"], spec["new"]]
         fixed = repr((top, which)) if spec["what"] not in WHAT else ""         # between two commits nothing can change
-        if fixed and fixed == self.print:
+        if not brief and fixed and fixed == self.print:
             return False
         line = ["diff", *DIFF, *extra, *which, "--"]
+        if brief:
+            # The normal walk also indexes and masks every line. A short answer needs neither.
+            only = spec.get("only")
+            if only:
+                line.extend(":(literal)" + path for path in only)
+            data, cut = self.git.ask(top, *line, most=512_000)
+            files = patch.parse(data)
+            self.left_over = 512_000 - len(data)
+            files += [self.fresh_file(top, x, size, mode) for x, size, _, mode in new[:128]]
+            return files, cut or len(new) > 128 or spec.get("partial", False)
         data, cut = self.git.ask(top, *line)
         now = fixed or hashlib.sha1(repr((top, which, data, cut, [x[:3] for x in new])).encode("utf-8", "replace")).hexdigest()
         if now == self.print:
@@ -310,6 +359,56 @@ class Addon:
                 f.size = os.lstat(os.path.join(top, f.path)).st_size if open_ else int(self.git.line(top, "cat-file", "-s", f.blobs[1], bad="0") or 0)
             except (OSError, ValueError):
                 pass
+
+
+    def brief(self, step, window):
+        """Read the current patch, including new files. Never speak a line, a commit subject or a model's verdict."""
+        if step.get("agent_base"):
+            base = str(step["agent_base"])
+            names = step.get("only")
+            # The core sends a fixed tuple; a planner's JSON list is not an agent selection.
+            if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", base) or not isinstance(names, tuple) or not names:
+                raise RuntimeError("I cannot identify the start of those changes")
+            top = self.git.top(str(step.get("folder") or ""))
+            if os.path.normcase(top) != os.path.normcase(os.path.normpath(step["folder"])):
+                raise RuntimeError("the project folder changed")
+            spec = dict(what="since", base=base, only=set(names[:128]), partial=step.get("partial", False) or len(names) > 128)
+        else:
+            top = self.where(step, window)
+            last = getattr(self, "comparison", None)
+            if step.get("follow") and last and last[0] == top and time.monotonic() - last[2] < 120:
+                step = dict(step, what=last[1])
+            spec = self.spec(step, top)
+            self.comparison = top, spec["what"], time.monotonic()
+        files, partial = self.look(top, spec, brief=True)
+        if not files and not partial:
+            return "I found no saved changes in that comparison. I have no risky line to show. I cannot verify a test run."
+        changes = []
+        for f in files[:129]:
+            chunks = []
+            for h in f.hunks:
+                chunks.append(f"@@ -0 +{h.new},{sum(x.sign != '-' for x in h.lines)} @@")
+                chunks.extend(x.sign + x.text for x in h.lines)
+            changes.append((f.path, f.kind, "\n".join(chunks)))
+            partial |= f.part or f.binary or f.module or f.clash
+        report = self.host.diffread(changes)
+        scope = dict(changes="Saved edits", staged="Staged edits", unstaged="Unstaged edits", branch="Branch commits",
+                     commit="Commit changes", since="Since the chat began, author unknown").get(spec["what"], "Git comparison")
+        detail = report["risk"]
+        if partial or report["partial"]:
+            detail += "; diff not read in full"
+        if step.get("jump") and report["spot"]:
+            i, n = report["spot"]
+            f = files[i]
+            path = n and f.kind != "deleted" and jump.target(top, f.path)
+            if path and spec["what"] not in ("since", "changes", "unstaged"):
+                # Never point at a line from another revision when local edits shifted it.
+                ref = [] if spec["what"] == "staged" else [spec.get("new", "HEAD")]
+                if any(self.git.ask(top, "diff", *DIFF, *self.git.quiet(top), *ref, "--", ":(literal)" + f.path, most=1000)):
+                    path = ""
+            if not path or self.git.halt or not jump.launch(getattr(window, "app", "") or "", path, n):
+                detail += "; I couldn't open that line"
+        return f"{scope}: {report['impact']}. {detail}. I cannot verify a test run for these changes."
 
     # ---- the walk ----------------------------------------------------------------------------
     def begin(self, step, window):

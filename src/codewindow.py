@@ -26,15 +26,21 @@ def perform(me, window, desktop, action):
 
 def folder(me, window, desktop):
     import carry
-    from desktop import program_of
     hwnd = window.at['window_id']
     path = carry.shows(hwnd, '')[0]
     if not path or not os.path.isabs(path) or path.startswith('\\\\') or not os.path.isdir(path):
         return 'ask', 'Which local folder should I open in VS Code?'
+    return open_project(me, desktop, path, lambda: carry.shows(hwnd, '')[0] == path)
+
+
+def open_project(me, desktop, path, same):
+    from desktop import program_of
     apps = [a for a in desktop.installed().values() if program_of(a) == 'code.exe']
     if len(apps) != 1:
         return 'ask', 'Which installation of Visual Studio Code should I use?'
     exe = apps[0]['launch_path'].strip('"')
+    if not os.path.isabs(exe) or os.path.basename(exe).casefold() != 'code.exe' or not os.path.isfile(exe):
+        return 'fail', 'I could not find the VS Code program.'
     if apps[0].get('ambiguous'):
         # Cua also lists a running program as an app beside its Start entry.
         import psutil
@@ -43,11 +49,16 @@ def folder(me, window, desktop):
         except psutil.Error:
             paths = set()
         if paths != {os.path.normcase(exe)}:
-            return 'ask', 'Which installation of Visual Studio Code should I use?'
-    if not os.path.isabs(exe) or os.path.basename(exe).casefold() != 'code.exe' or not os.path.isfile(exe):
-        return 'fail', 'I could not find the VS Code program.'
+            # A Store alias and a Start shortcut can share the same name.
+            # Don't guess they're the same executable or use an answer as a path.
+            before = os.stat(exe)
+            if not me.approve('Several shortcuts say VS Code. Open this folder with this program', exe + '\n' + path):
+                return 'declined', 'I did not open that project.'
+            me.check()
+            if os.stat(exe) != before:
+                return 'fail', 'The VS Code program changed before I could open the project.'
     me.check()
-    if carry.shows(hwnd, '')[0] != path:
+    if not same():
         return 'ask', 'The folder changed. Which one should I open?'
     before = {x['window_id'] for x in desktop.windows(0)}
     desktop.start(subprocess.list2cmdline([exe, '--new-window', path]))
@@ -107,6 +118,7 @@ class Editor:
         self.root = a.ElementFromHandle(self.hwnd)
         self.focus = a.CreatePropertyCondition(page.FOCUS, True)
         self.tab = a.CreatePropertyCondition(page.KIND, 50019)
+        self.dirty = False
         self.path = self.file()
 
     def file(self):
@@ -122,13 +134,14 @@ class Editor:
                 if active:
                     return ''
                 active = path
+                self.dirty = 'dirty' in (tab.CurrentClassName or '').split() or bool(re.match(r'^[●•*]', self.window.title))
         return active
 
     def guard(self):
         self.me.check()
         self.me.person_working(self.window)
         el = self.root.FindFirst(4, self.focus)
-        if not el or el.CurrentClassName not in ('native-edit-context', 'inputarea monaco-mouse-cursor-text') or el.CurrentIsPassword or self.path != self.file():
+        if not hasattr(self.window, 'chord') or not el or el.CurrentClassName not in ('native-edit-context', 'inputarea monaco-mouse-cursor-text') or el.CurrentIsPassword or self.path != self.file():
             raise pc.Trouble('The same file must still have the cursor in the VS Code editor.')
         self.me.check()
 
@@ -150,6 +163,27 @@ class Editor:
             return self.selection()
         finally:
             self.key('left')
+
+    def read_buffer(self):
+        self.guard()
+        with borrow.Clip(self.window) as self.clip:
+            return self.buffer()
+
+    def write_buffer(self, before, after):
+        """Keep unsaved changes in Monaco. Never type into the terminal or save over disk."""
+        self.guard()
+        with borrow.Clip(self.window) as self.clip:
+            self.key('ctrl+a')
+            if self.selection() != before:
+                raise pc.Trouble('The editor changed. I did not paste.')
+            self.clip.put(after)
+            def selected():
+                self.guard()
+                if self.clip.text() != after:
+                    raise pc.Trouble('The clipboard changed. I did not paste.')
+            self.key('ctrl+v', selected)
+            time.sleep(.08)
+            return self.buffer() == after
 
     def replace(self, text, start, end, value):
         import page

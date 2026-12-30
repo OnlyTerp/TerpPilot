@@ -7,6 +7,7 @@ one picture and prompt per surface for optional vision evaluation. No network.
 ANSWERS is a list per surface of four numbered IDs, [x,y] pairs or nulls, in order.
 Score a point by the canvas event handler, not by TerpPilot's own idea of success.
 """
+if __name__ == "__main__": import testpc; testpc.only()          # it opens windows
 from here import ROOT, LAB
 import json, statistics, sys, time, tkinter as tk
 from pathlib import Path

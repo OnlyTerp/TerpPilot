@@ -3,6 +3,7 @@ No window, no model, nothing of his: main.js runs in plain node, and shell_stand
 
     python lab/shell_test.py
 """
+import testpc          # also when run as a file
 import asyncio, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 LAB = Path(__file__).resolve().parent

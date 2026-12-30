@@ -6,7 +6,7 @@ With Godot in front, say what you would otherwise click through docks for. Tried
 
 You don't need a helper to open a script or scene, run or stop the game, read a logged error or work with saved files. Try "Read me the player script" or "Set speed in player.gd to 300". A change like that goes straight into the file if there's one matching value. "Undo that" puts the old value back unless the file has changed since.
 
-For work on live nodes and Inspector values, TerpPilot may offer its helper once per project. If you say no, it tries the ordinary editor instead. If you say yes, Godot closes (it asks you about unsaved work itself), a folder `terppilot` goes into the `addons` of your project, and Godot opens again to continue your request.
+For work on live nodes and Inspector values, TerpPilot may offer its helper once per project. If you say no, it puts nothing in, tells you so, and works in Godot's own window instead, with its menus, clicks and keys. That is slower, and Godot comes to the front for a moment each time. If you say yes, Godot closes (it asks you about unsaved work itself), a folder `terppilot` goes into the `addons` of your project, and Godot opens again to continue your request.
 
 The helper is one readable script. It opens no port, runs nothing that is sent to it, and only answers TerpPilot on this PC, through files in the project's `.godot` folder. If you share the project with others, leave that folder and its line in `project.godot` out of what you commit. "Take your helper out of this project" removes both.
 
@@ -18,7 +18,11 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 | **What went wrong** | "Why did it crash?" "Read me the error." "Take me to that line." |
 | **Nodes** | "Add a camera to this." "Give it a timer and call it attack timer." "Put a collision shape on that, a circle." "Add three more coins." "Rename this to boss." "Dupe this one." "Get rid of that one." |
 | **Scripts** | "Stick the coin script on this." "Make a new script for this, call it door." |
+| **Missing node** | "Run the game, then fix the $Points path in Start.gd to Tally." With the helper, it checks the debugger line against the open scene and asks before changing the script. This is for a single `$Name.` reference in the root script pointing at a direct child. Save and run again to check it. |
 | **Values** | "Set the speed to 300." "Make it twice as big." "Move it up a bit." "Hide this for now." "Make this guy green." "Set the spawn timer to two and a half seconds and make it autostart." |
+| **Several changes** | "Make the leftmost sprite a bit bigger and move it up 5 pixels." "Double Player's speed and halve Enemy's speed." |
+| **Match** | "Make Gate the same size as the other sprite." "Copy the material from Wall to Gate." "Apply the Copper material to Door." |
+| **Scenes, UI and particles** | "Instantiate the Coin scene." "Create a button called Retry and make it say Try Again." "Make Sparks play twice as fast." "Set the particle count of Sparks to 40." |
 | **Find** | "Open the pause menu." "Go to line 20 in the enemy script." "Where's that jump sound?" "Which scenes use the coin?" |
 | **Keys** | "Add a dash button, put it on shift." "Let me jump with W too." "What key is jump on?" |
 | **Collisions** | "What does this collide with?" "Why does he walk right through the enemies?" "Make it hit the enemies too." |
@@ -27,16 +31,22 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 
 "This" and "it" are what you selected in the scene. Say it wrong and mend it in the same breath: "make the jump velocity minus 450, no wait, minus 500."
 
-For changes to nodes in the editor, "Undo that" takes back what TerpPilot did, as long as you changed nothing in Godot since. You can also use Ctrl+Z there.
+For changes to nodes in the editor, "Undo that" takes back what TerpPilot did, as long as you changed nothing in Godot since. Several Inspector changes in one sentence, including moves, share one Ctrl+Z. So do several node additions, or a new node or scene instance with its initial settings: "Instantiate the Coin scene as Bonus at 50, 80." Input Map changes use Godot's project history. File operations are separate.
+
+"It" in the next part means the last node you named. Left and right use the scene's horizontal axis, not the view. Red, green and blue use tint, not pixels in a texture. Use unique names for materials and saved scenes. If a description matches more than one node, select the one you mean.
+
+When you change a child of a scene instance, such as a pickup's sound player, the helper turns on **Editable Children** for that instance. Saving the level keeps the change there, not in the original scene. Undo takes back the setting too if the helper turned it on. If several sound files have the same name, give the path from the project folder.
+
+For an older helper, ask to take it out, then approve installation of the new one when prompted. Save the project before restarting.
 
 ## Good to know
 
-- **It asks** before it removes a node, before it hands work to an agent, and before the helper goes in or out.
+- **It asks** before it removes a node, before it hands work to an agent, and before the helper goes in or out. Scene edits remain unsaved. Input changes write project settings immediately; undoing them writes the old settings back.
 - **Importing** copies. Programs in a folder or zip are left out, and nothing in the project is replaced.
 - **Exporting** needs Godot's export templates, about 1.3 GB. If they are missing, it opens Godot's own window for them. The build goes to the folder in your export preset, or else to `build`. It makes a preset when there is none.
 - **A new key** in the input map does nothing by itself. A script has to ask for it, and you are told the line.
-- **Not tried:** Godot in another language, 3D scenes and C# projects. In Godot 4.2, 4.3 and 4.7 the helper was only seen to load.
+- **Tested on a small 2D project:** the Godot 4.5.1 Linux editor, including grouped Inspector edits, node creation and undo. **Not tried:** Godot in another language, 3D scenes and C# projects. In Godot 4.2, 4.3 and 4.7 the helper was only seen to load.
 
 ## Unity and Unreal
 
-There it reads the last errors out of the editor's own log, says in which file and line they are, finds files of the project, and presses [the shortcuts it knows](KNOWN.md). For the rest it reads the picture of the window. This was built from the documentation and tried with made-up logs, not in the real programs.
+**Not tried in the real editors.** [Unity and Unreal preview: setup, limits and a five-minute check](EDITORS.md). Without the new helpers it can still read errors from the editor logs, find project files and press [known shortcuts](KNOWN.md).

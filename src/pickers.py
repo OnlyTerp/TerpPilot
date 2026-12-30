@@ -16,12 +16,14 @@ import effects
 import knobs
 import native
 import page
+import pointing
 import privacy
 import reflex
 import system
 import undo
 import words
 from habits import PARTIAL, wanted, written_to
+from outcome import Outcome
 from pc import Declined, Trouble, Unmatched
 from system import CALLED, KINDS, listed, until
 
@@ -168,6 +170,7 @@ def commands(menu, path=()):
 
 class Pickers:
     DO, SLOW = {"pick"}, 15                     # SLOW: so many seconds a site gets to send the file after a press
+    PROOF = "the file window was read again"
     SHORT = '''pick: "save it as", "attach my", "upload": opens the file window itself, so no menu or find first. {"do":"pick","act":"file","kind":"picture","words":"passport","with":5} his file; "with" opens the window: id, menu path or keys. {"do":"pick","act":"save","name":"budget","in":"desktop","with":["File","Save As..."]} {"do":"pick","act":"download","then":"open"}
 More: a folder, several or found files, move a download.'''
     WHEN = re.compile(r"(?i)\b(?:(?:attach|upload|add)\b.*\b(?:last|these|those|both|all|two|three|four)|download\w*\b.*\b(?:move|put)\b.*)\b")          # his words that need all of PROMPT at once
@@ -186,11 +189,11 @@ More: a folder, several or found files, move a download.'''
         do = dict(file=self.file, save=self.save, folder=self.folder, download=self.download).get(str(step.get("act") or "file"))
         if do is None:
             raise Trouble(f"there is no {step.get('act')!r} for pick")
-        self.halt, self.did = False, ""
+        self.halt, self.did, self.undoable = False, "", False      # undoable: the part that did it has its own way back
         back = do(step, window)
-        if step.get("act") != "download" and self.did:
+        if step.get("act") != "download" and self.did and not self.undoable:
             undo.note(self.host, "other", f"I {self.did[0].lower()}{self.did[1:]}")
-        return back
+        return back if back is not None or not self.did else Outcome("done", "", self.did)
 
     def told(self, step):
         return self.did or dict(save="Saving it", folder="Choosing the folder", download="Waiting for the download").get(step.get("act"), "Choosing the file")
@@ -444,12 +447,14 @@ More: a folder, several or found files, move a download.'''
         return count == int(step.get("count") or 1) and path in self.newest(latest[2].casefold(), "")[:count]
 
     def file(self, step, window):
+        pointing.check(self.host, step, window)
         paths = self.which(step)                # before anything is opened
         b = self.open(step, window, "file")
         names = listed(os.path.basename(p) for p in paths)
         if not all(self.his(step, p) for p in paths) and not self.host.approve(f"Choose {names[:200]} for {self.place(b)}", "; ".join(paths)[:500]):
             press(b.at, CANCEL)
             raise Declined("the user said no, so no file was chosen")
+        pointing.check(self.host, step, window)
         self.confirm(b, paths[0] if len(paths) == 1 else " ".join(f'"{p}"' for p in paths))
         self.did = f"Chose {names[:200]}"
 
@@ -500,6 +505,15 @@ More: a folder, several or found files, move a download.'''
 
     def save(self, step, window):
         to = self.where(step["in"]) if step.get("in") else None
+        writer = getattr(self.host, "exactfile", None)
+        if writer and step.get("name") and writer.fits(window) and not self.find(window):       # its menus are hard to reach from outside, and it asks for the file type behind the file window
+            name = str(step["name"]).strip()
+            if not ENDING.search(name):
+                import files_kept
+                name += ENDING.search(files_kept.of_title(native.title(window.at["window_id"])) or "x.odt")[0]
+            writer.serve(dict(do="write", file=name, **({"in": str(to)} if to else {})), window)
+            self.did, self.undoable = writer.line.rstrip("."), True
+            return None
         b = self.open(step, window, "save")
         was, name = os.path.basename(text(b.box)), " ".join(str(step.get("name") or "").split()).strip(" .")
         if re.search(r"\\|^\w:", name):
@@ -554,15 +568,17 @@ More: a folder, several or found files, move a download.'''
             raise Declined("the user said no, so it was not saved")
         self.confirm(b, str(at / name) if at else name, old, unchanged if at else None)
         if not at:
-            return f"The window took the name {name}, but I could not verify where it was saved."
+            return Outcome("unsure", f"The window took the name {name}, but I could not verify where it was saved.")
+        import asking
         saved = None
+
         def new():
             nonlocal saved
             changed = [n for n, stamp in versions().items() if before.get(n) != stamp and (end or not n.casefold().endswith(PARTIAL + (".tmp",)))]
             saved = changed[0] if len(changed) == 1 else None
             return saved
-        if not until(new, 3, .02):
-            return f"The window took the name {name}, but I could not verify a save in {at.name}."
+        if not until(lambda: new() or asking.during(self.host.terppilot), 4, .03):       # LibreOffice asks for the file type only now
+            return Outcome("unsure", f"The window took the name {name}, but I could not verify a save in {at.name}.")
         self.did = f"Saved {saved} in {at.name}"
 
     # ---- downloads --------------------------------------------------------------
@@ -660,19 +676,21 @@ More: a folder, several or found files, move a download.'''
         return self.did + "."
 
     # ---- certain words ----------------------------------------------------------
+    def ready(self, window, act):
+        return b.kind == act if (b := self.find(window)) else self.way(window, act)
+
     def quick(self, said, window):
         t = " ".join(said.split())
         if not t or len(t) > 140:
             return None
-        ready = lambda act: b.kind == act if (b := self.find(window)) else self.way(window, act)
         if m := NEWEST.fullmatch(t):
-            if ready("file"):
+            if self.ready(window, "file"):
                 return dict(dict(do="pick", act="file", kind=m[2]), **(dict(count=reflex.number(m[1])) if m[1] else {}))
-        elif m := FOUND.fullmatch(t):
+        elif pointing.active(self.host, "files") and (m := FOUND.fullmatch(t)):
             s, n = getattr(self.host, "system", None), reflex.FIRSTS.get(m[1], 0)
-            if s and n < len(s.found) and time.time() - s.fresh < 120 and (m[1] or not s.newer()) and ready("file"):
+            if s and n < len(s.found) and time.time() - s.fresh < 120 and (m[1] or not s.newer()) and self.ready(window, "file"):
                 return dict(do="pick", act="file", n=n + 1)
-        elif (m := KEEP.fullmatch(t)) and any(m.groups()) and not re.search(r" (?:in|on|to|into) (?:my|the) ", m[1] or "") and ready("save"):
+        elif (m := KEEP.fullmatch(t)) and any(m.groups()) and not re.search(r" (?:in|on|to|into) (?:my|the) ", m[1] or "") and self.ready(window, "save"):
             try:
                 to = m[2] or m[3] and str(self.where(m[3]))
             except Trouble:

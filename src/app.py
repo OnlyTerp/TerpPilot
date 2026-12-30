@@ -96,6 +96,7 @@ import offline
 import fallback
 import offer
 import once
+import onejob
 import fault
 import outside
 import parts
@@ -533,6 +534,7 @@ class Session:
     onset = 0.0                             # when his latest words began
     spoken_at = None                        # the window he was in when they began
     asides = "", -99.0                      # the question that was answered beside a job last, and when
+    typed_job = None                        # a typed job that the brain works on: what he types to change it belongs to it, see onejob.py
     told_late = "", -99.0                   # when he was told last that it was too late for what he said, see just_done
     speech_cut = 0                          # Stop or a call ending, also when the work itself goes on
     last_heard = "", 0.0                    # the same from this PC's ears, until something has come of it
@@ -3519,8 +3521,11 @@ class Session:
     def unfinished(self, head):
         """May he be in the middle of that request again?"""
         now = time.perf_counter()
-        if head.drag_change and not head.added and (now < head.drag_change or self.delivering):
-            return True
+        if head.drag_change:
+            # Let go immediately, but don't dispatch the revised move between
+            # fragments of one correction. Each accepted fragment resets ended.
+            if self.delivering or now < (head.ended + .55 if head.added else head.drag_change):
+                return True
         if head.added and now < head.hold and self.think_ahead() is False:
             return True
         if self.alone and not head.begun:
@@ -5977,8 +5982,8 @@ class Session:
         with self.lane:
             if not self.active or self.terppilot.halted:
                 return False
-            if self.going:
-                self.append_words(self.going, text)
+            if on := self.going or self.typed_job:
+                self.append_words(on, text)
             self.recent = (self.recent + [("user", text)])[-8:]
             return True
 
@@ -6072,6 +6077,8 @@ class Session:
         self.after_the_last(turn)
         if self.takes_back(text, self.overtaken(self.pending, text)):
             return
+        if not spoken and self.changes_it(text):
+            return
         request = Errand()
         request.here = True
         request.entered = entered
@@ -6080,6 +6087,28 @@ class Session:
         request.submitted = submitted
         request.asks = text, still
         return request
+
+    def changes_it(self, text):
+        """"Actually, make it 380", typed while the job runs: it belongs to that job, and is no request that waits until the wrong thing is done."""
+        with self.lane:
+            on = self.typed_job
+            if not on or not self.active or self.mode or self.terppilot.halted or not onejob.belongs(text, on.text, "", 0):
+                return False
+            self.append_words(on, text)
+            self.recent = (self.recent + [("user", text)])[-8:]
+        self.log("heard", text=text)
+        self.push(t="saying", text="I'll take that into account.", quiet=True)
+        return True
+
+    def typed_on(self, on):
+        """For the planner, before each step: all of his words if he has typed more of them, else ""."""
+        with self.lane:
+            more, on.added, on.whole = on.added, "", ""
+        if not more:
+            return ""
+        on.text = self.active = f"{on.text} {more}"
+        self.push(t="working", text=on.text)
+        return on.text
 
     def offers(self, before, theirs=False):
         """What the message with a result says about taking it back: the number of its request if there is something, else nothing. Whatever was offered before is over with it.
@@ -6427,7 +6456,7 @@ class Session:
             before = ours.earlier if ours else getattr(undo.past(self.host), "last", 0)      # and its number, see offers()
             if not head and not returning:      # a watch doesn't need to announce each check
                 slow.start()
-            pickup, revision = "", self.chess_revision
+            pickup, revision, typed = "", self.chess_revision, None
             try:
                 about, went = getattr(errand, "window", None), getattr(errand, "turn", None)
                 # Only the owner at this PC can ask for open-ended work.
@@ -6435,6 +6464,7 @@ class Session:
 
                 local_command = turns is LOCAL_TURNS and not (returning or ours or went or about) and (not errand or getattr(errand, "here", False))
                 steerable = local_command and not (getattr(self.terppilot, "guest", None) or self.from_phone())
+                typed = self.typed_job = Head(goal) if steerable and errand and not more and onejob.several(goal) else None
                 if steerable or early:
                     reply_rules = privacy.names.all()
                     live.origin = getattr(errand or talk, "origin", None)
@@ -6606,7 +6636,7 @@ class Session:
                     done = self.terppilot.run(goal, page, turns, self.desktop, context, early, **(dict(went=went) if went else {}), **(dict(begun=ours) if ours else {}),
                                            **(dict(voice_app=previous) if previous and not (errand or returning or ours or early) else {}),
                                            **(dict(returning=returning) if returning else {}),
-                                           **(dict(head=all_said) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else {}),
+                                           **(dict(head=all_said) if ahead else {}), **(dict(late=lambda: self.went_on(more)) if more else dict(late=lambda: self.typed_on(typed)) if typed else {}),
                                            **(dict(second=lambda: self.right_words(more)) if check_words else {}))
                     return go(address) if address and not (self.terppilot.halted or self.terppilot.gone()) else done
                 if not ours:
@@ -6624,14 +6654,15 @@ class Session:
                     deck.alone(lambda: self.terppilot.halted)
                     with self.lane:             # what he added is a request of its own if the brain did not take it along
                         self.terppilot.live_task = None
-                        rest = more and more.added
+                        self.typed_job = None
+                        rest = (more or typed) and (more or typed).added
                         if rest and words.forbids(rest)[2]:
                             rest = ""           # what was not to be done was not done, or he has heard that it was too late
                         if self.going is more:
                             self.going = None
                         if rest and not live.switched and not self.terppilot.halted:
-                            self.latest = more.text, more.ended
-                            self.jobs.put((epoch, rest, self.recent[-8:] + self.onto(rest, more.ended), None))
+                            self.latest = (more or typed).text, (more or typed).ended
+                            self.jobs.put((epoch, rest, self.recent[-8:] + ([] if typed else self.onto(rest, more.ended)), None))
                 if live.switched:
                     # A new request silences the old one. It cannot retract a handoff.
                     r = dict(status="stopped", say="", steps=(r or {}).get("steps", []), calls=(r or {}).get("calls", 0),
@@ -6647,8 +6678,8 @@ class Session:
                     # Only refund a plan that survived to the confirmed job.
                     with self.lane:
                         self.preview_credit = 10
-                if more:
-                    self.active = goal = more.text or goal
+                if more or typed:
+                    self.active = goal = (more or typed).text or goal
                 if r and errand and errand.waits and r.get("untouched") and (short := self.limited) and short.keeps(self.job, LATE):
                     slow.cancel()
                     self.active = None
@@ -8114,12 +8145,37 @@ class Server:
     async def other(self, ws, role):
         """The drawing windows, the panel and the Electron program itself."""
         self.others[ws] = role
+        tasks = {}
+        room = getattr(self.session, "room", None) if role == "practice" else None
+        try:
+            if role == "practice":
+                return await self.practice(ws, room)
+            await self.window_messages(ws, role, tasks)
+        finally:                                # also a reset during the opening messages or cancellation while waiting for the next
+            self.others.pop(ws, None)
+            for task in tasks.values():
+                task.cancel()
+            if room and "practice" not in self.others.values():
+                asyncio.get_running_loop().run_in_executor(None, room.there, False)
+        if role == "shell":
+            p = self.program                    # main() starts another one only when this one is off the list
+            if isinstance(ws.exception(), asyncio.TimeoutError):       # it did not answer: the PC was waking up, or had no memory left. It comes back by itself, and if it is gone for good, main() sees that. Counted, as above
+                for _ in range(240):
+                    await asyncio.sleep(.25)
+                    if "shell" in self.others.values() or self.closed.is_set():
+                        return ws
+            for _ in range(12):                 # its end code comes a moment after its connection went
+                if not p or self.left or self.closed.is_set() or p.poll() is not None:
+                    break
+                await asyncio.sleep(.25)
+            if self.left or not p or not fell(p):           # one that crashed is brought back by main()
+                self.closed.set()
+        return ws
+
+    async def window_messages(self, ws, role, tasks):
         if role == "shell":
             await ws.send_json(dict(t="shell", do="capture", on=self.captured(), bar=self.broadcast))
-        if role == "practice":
-            return await self.practice(ws)
-        beats = asyncio.create_task(self.beat(ws)) if role == "shell" else None         # kept in a name, or it might be cleared away while it runs
-        hears = checking = None
+            tasks["beat"] = asyncio.create_task(self.beat(ws))
         links = None
         if role == "panel":
             try:
@@ -8127,7 +8183,7 @@ class Server:
             except (OSError, ValueError):
                 version = "unknown"        # a damaged version file must not keep anyone out of Settings
             await ws.send_json(dict(t="settings", **self.current_settings(), version=version, tongues=tongue.choices(), wrong=tongue.WRONG, connect=terppilot.connect()))
-            hears = asyncio.create_task(self.tell_ears(ws))
+            tasks["ears"] = asyncio.create_task(self.tell_ears(ws))
             for m in [*self.latest.values(), self.phone_state()]:
                 await ws.send_json(m)
         async for m in ws:
@@ -8146,8 +8202,8 @@ class Server:
                     self.session.stream_bar(d["on"])
                 continue
             if d["t"] == "check updates":
-                if role == "panel" and (checking is None or checking.done()):
-                    checking = asyncio.create_task(self.check_updates(ws))
+                if role == "panel" and ("check" not in tasks or tasks["check"].done()):
+                    tasks["check"] = asyncio.create_task(self.check_updates(ws))
                 continue
             if d["t"] == "agent link":
                 # Only this authenticated local panel sees the project list or a review token.
@@ -8212,30 +8268,12 @@ class Server:
                 self.push(t="shell", do="hide-overlay", screen=d.get("screen"))
             else:
                 self.asks(d)
-        p = self.program                        # by now, because main() starts another one only when this one is off the list
-        self.others.pop(ws, None)
-        beats and beats.cancel()
-        hears and hears.cancel()
-        checking and checking.cancel()
-        if role == "shell":
-            if isinstance(ws.exception(), asyncio.TimeoutError):       # it did not answer: the PC was waking up, or had no memory left. It comes back by itself, and if it is gone for good, main() sees that. Counted, as above
-                for _ in range(240):
-                    await asyncio.sleep(.25)
-                    if "shell" in self.others.values() or self.closed.is_set():
-                        return ws
-            for _ in range(12):                 # its end code comes a moment after its connection went
-                if not p or self.left or self.closed.is_set() or p.poll() is not None:
-                    break
-                await asyncio.sleep(.25)
-            if self.left or not p or not fell(p):           # one that crashed is brought back by main()
-                self.closed.set()
-        return ws
 
-    async def practice(self, ws):
+    async def practice(self, ws, room):
         """The practice window asks for its own things and for nothing else. Without it practice is over: his words may not go on vanishing in there."""
-        run, room = asyncio.get_running_loop().run_in_executor, getattr(self.session, "room", None)
+        run = asyncio.get_running_loop().run_in_executor
         if room:
-            run(None, room.there, True, self.keys.get("name", ""))
+            await run(None, room.there, True, self.keys.get("name", ""))
         async for m in ws:
             if m.type != WSMsgType.TEXT:
                 break
@@ -8243,9 +8281,6 @@ class Server:
                 d = json.loads(m.data)
                 if room and isinstance(d, dict):
                     run(None, room.clicked, d)
-        self.others.pop(ws, None)
-        if room and "practice" not in self.others.values():
-            run(None, room.there, False)
         return ws
 
     def trouble(self, d):

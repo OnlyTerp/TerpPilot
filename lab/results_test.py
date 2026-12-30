@@ -297,6 +297,37 @@ def opening():
     old = R.every, R.surf.seen, page.box_of, R.pagelist.every; R.every, R.surf.seen = lambda p: (all_, False), lambda p, r: (0, 0, 9, 9); R.pagelist.every = lambda p: all_
     try:
         r, g = R.Results(host), Fake(); step = r.quick("open the cheapest one", g)
+        import host as hosting
+        lists = R.pagelist.Pagelist(host)
+        host.addons, host.s = {"results": r, "pagelist": lists}, types.SimpleNamespace(pending=None)
+        r.serve(dict(do="results", act="list", by="price", n=3), g)
+        follow = hosting.Host.quick(host, "Go to the first one", g)
+        side = hosting.Host.quick(host, "Open the second one in the right list", g)
+        check("a different list on the page overrides the spoken price order", side and side.get("side") == "right", side)
+        page.box_of = lambda el: (0, 0, 1280, 900)
+        def press_now(step, w, before_press):
+            pressed.append(before_press(step))
+        me.act = press_now
+        if follow:
+            lists.serve(follow, g)
+        check("the first one of the spoken price order, not the first on the page", len(pressed) == 1 and "/dp/B01011" in pressed[0]["value"], follow)
+        pressed.clear()
+        if follow:
+            old_rows = all_[:]
+            all_[:] = [dict(x, value="https://shop.example/new") if "B01011" in str(x.get("value")) else x for x in all_]
+            check("a changed address at the same position is no longer the target", raised(Trouble, lambda: lists.serve(follow, g)) and not pressed)
+            changed, all_[:] = all_[:], old_rows
+            def replace_before_press(step, w, before_press):
+                all_[:] = changed
+                press_now(step, w, before_press)
+            me.act = replace_before_press
+            check("the same applies between highlighting and pressing", raised(Trouble, lambda: lists.serve(follow, g)) and not pressed)
+            all_[:] = old_rows
+            g.url = "https://shop.example/new"
+            check("a new page cannot inherit a spoken number", raised(Trouble, lambda: lists.serve(follow, g)) and not pressed)
+            g.url = Fake.url
+            me.act = press_now
+        page.box_of = old[2]
         check("it opens the cheapest one", r.serve(step, g) is None and "/dp/B01011" in g.url and len(pressed) == 1 and not asked, pressed); check("and says which", r.told(step).startswith("Opened Pennant Kettle Descaler"), r.told(step))
         g = Fake(); r.serve(r.quick("open the best rated under 100", g), g); check("the best rated under 100", "/dp/B01007" in g.url, g.url)
         g = Fake(); r.serve(dict(do="results", act="open", by="price", ad=True), g); check("an advert is called one", "sponsored" in r.told({}), r.told({}))

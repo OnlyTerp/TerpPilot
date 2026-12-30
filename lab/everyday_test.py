@@ -13,6 +13,7 @@ No model is asked and nothing is done: the real session runs with stand-ins for 
 
 What the model then makes of a request is not measured here; lab/bench.py and lab/sentences_test.py do that. The labels are opinions of careful readers, so a rule that is made only
 to please one row makes the number worth less. See docs/BENCHMARK.md."""
+import testpc          # also when run as a file
 import collections, json, re, sys, zlib
 from pathlib import Path
 HERE = Path(__file__).resolve().parent / "everyday"; SCORE = HERE / "score.json"

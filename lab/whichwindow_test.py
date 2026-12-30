@@ -58,13 +58,14 @@ class ItsOwnWindow(unittest.TestCase):
         def busy(since):
             left[0] -= 1
             return left[0] >= 0
-        s.windows, s.front = windows, front.append
+        s.windows, s.front = windows, lambda h, pid=None: front.append(h) or True
         s.host = Fake(desktop=Fake(starting=busy), terppilot=Fake(halted=False))
         s.starts = None
         quick = lambda test, wait, every=.04, was=system.until: was(test, max(wait / 10, 1.2) if system.choosers(0) else max(wait / 10, .1), .005)
         path = str(Path(SCRATCH) / "notes.txt")
         with patch.object(system.os, "startfile", lambda p: began.__setitem__(0, time.perf_counter())), patch.object(system, "starts", lambda p: False), patch.object(system, "until", quick), \
-                patch.object(system, "SETTLES", .12, create=True), patch.object(native, "passing", lambda h, t="": "looks so" if t == "" or "start" in t else ""):
+                patch.object(system, "SETTLES", .12, create=True), patch.object(native, "passing", lambda h, t="": "looks so" if t == "" or "start" in t else ""), \
+                patch.object(native, "kind", lambda h: ""), patch.object(system.Opening, "launched", lambda self, pid: False):
             return s.open(path), front
 
     def test_not_what_comes_up_meanwhile(self):

@@ -17,6 +17,7 @@ from pathlib import Path
 import pc
 import reflex
 import undo
+from outcome import Outcome
 from pc import Declined, Trouble
 
 BRANCH = ""                                 # the tests put a branch of their own in front of every path, so that nothing of his is touched
@@ -205,6 +206,7 @@ def names(ids):
 
 class Tweaks:
     DO, WHOLE = {"tweak"}, True             # his words as they are: "no more tips" must not lose its "no"
+    PROOF = "Windows' settings were read again"
     PROMPT = '''{"do":"tweak","what":"ads in Start","to":"off"}  or tips, file endings, right-click menu, Start on the left; on, back'''
 
     def __init__(self, host):
@@ -306,7 +308,7 @@ class Tweaks:
             if not ids and what:
                 raise Trouble("I have not changed that, so it is on or off here")
             if not ids:
-                return "I have not changed anything there that I could put back."
+                return Outcome("nothing", "I have not changed anything there that I could put back.")
         elif not ids or to not in ("on", "off"):
             raise Trouble("tweak has only: " + ", ".join(SHORT))
         ids, on = [i for i in ids if self.build() >= SET[i]["since"]], (to == "on") != other
@@ -328,7 +330,7 @@ class Tweaks:
         if not plan:
             if odd:
                 raise Trouble(left)
-            return "They are as they were before me already." if to == "back" else f"Nothing to change. {self.are(ids)} already." if len(ids) < 4 else "Nothing to change: all of that is like that already."
+            return Outcome("nothing", "They are as they were before me already." if to == "back" else f"Nothing to change. {self.are(ids)} already." if len(ids) < 4 else "Nothing to change: all of that is like that already.")
         show = [f"{undo.big(SET[i]['title'])}: {word(i, a)} now, then {word(i, b)}" + (" (after signing out and in)" if SET[i]["when"] == LATER else "") for i, (_, _, a, b) in plan.items()]
         what = "Change this Windows setting" if len(show) == 1 else f"Change {len(show)} Windows settings"
         if not self.his(step, ids, on, plan, window) and not (self.host.approve(what, many=show) if len(show) > 3 else self.host.approve(what, "\n".join(show))):

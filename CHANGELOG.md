@@ -2,6 +2,64 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.5
+
+### New
+
+- **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
+- **Whole jobs.** Say all of it at once: "mend the total in cart.js, run the tests and commit it". It finds the files itself, does one part after the other, tries another way when one does not work, and waits for a program that is slow to open. You can change your mind on the way, also by typing, and your answer to a question goes on with the job. It changes text files in the folder you name, with undo, and shows every command before it runs. Try this: "Open the shop page folder, make the total a number and run the tests." Then "Actually, keep it a string."
+- **Fix a small project by name.** Ask for a test, a repair and a local commit together, even without a coding agent. You see the change before saving and decide separately about running code and committing. Nothing is pushed. Try this: "Fix the failing test in hours.py in the clock tool, run the tests and commit with message 'Correct the hours'."
+- **Fewer questions about files and views.** Ask for a document by name without spelling out its path. If you just opened one of two copies, you can ask for it again. Try this: "Reopen the build notes." It names the copy it opened. To switch, say "Open the other one."
+- **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
+- **Several coding agents from one list.** With Codex or OMP connected to the project in your editor, each task gets a local branch and folder of its own, after your yes. "What's left?" and "Who is waiting for me?" tell you more, and finished work is tested before it is joined on a new local branch. Nothing is pushed. Try this: "Fix the login bug, add dark mode and write tests for the shop, three agents."
+- **A sheet from your invoices.** Select PDFs or receipt pictures in File Explorer. Each row links to its file, and what is missing, there twice or does not add up is marked. Windows reads the pictures on your PC. Try this: "Put these invoices into a sheet." [What it checks](docs/APPS.md)
+- **Your week.** With your calendar open in the browser: what is next, when you are free, move or cancel one event, invite somebody. Every change asks first, with everybody who is invited. Try this: "When am I free tomorrow?" or "Move my 3 o'clock to Friday."
+- **Did it go out?** For mail and chat on the web and for calendar entries it looks for the sent message or the saved entry. If it cannot tell, it says so and does not send again by itself. Try this: "Did that go out?"
+- **It builds, you hear whether it works.** Ask Codex or OMP for a small website or app. One yes covers this chat: when the agent is done, the page is started on your PC and the thing you asked for is tried once in a browser of its own. What is broken goes back to the agent, for up to three rounds. A project that needs a command to start asks before each run. Try this: "Build me a small tip calculator." Say "just build" if you want no check.
+- **Fix a small error.** With an error from your own project in the terminal, hear which line it is and why. For a mistyped name or a missing sign it can change that one place, and run the same thing before and after. Each step asks first. Try this: "What does this error mean?" Then "Fix it."
+- **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
+- **Blender and Godot as they are.** Without any add-on it now presses their menus, tabs and keys. Such programs hear nothing in the background, so it brings them up for a moment. Move the mouse or type, and it leaves both to you. While a game of yours is in front, nothing comes up. Try this: "Add a cylinder in Blender." or "Switch Godot to the 3D view."
+- **LibreOffice's menus and shortcuts.** Any entry of its menus, its toolbars and its dialogs, also while you work in another window. Try this: "Hide the rulers in LibreOffice Writer." or "Insert a table with 3 columns and 4 rows."
+- **Menus in more programs.** When Windows can't press a menu entry by name, TerpPilot can use the menu's own keys and check which entry is highlighted. Try this: "Choose Export as PDF from the File menu." with a LibreOffice document in front.
+- **It sees what a program asks.** After saving, closing or exporting it reads a question that comes up, even in a window without a title. It keeps your file type, never replaces a file by itself and says so. Anything that could cost you something it asks you. "Saved" now means that the file on the disk is new and has your change in it. Try this: "Put 45 in B4 and save it."
+- **A new file under your name for it.** A table, document or slides with exactly what you say are written as a file, read back and opened. The document in front can become a PDF or another kind the same way. Try this: "Make a spreadsheet called Trip costs with Item and Price, and a row Train, 48." or "Save this as a PDF called Trip on the desktop."
+- **Pictures and sounds on this PC.** Select a file in Explorer, open it in a viewer or say its name. Try this: "How big is this sprite?", "Is the background transparent?", "Crop to the content", "Is it stereo?" or "Cut the silence at the start." Edits make checked copies. For a whole folder you see the list first. Select frames and say "Turn these into a sprite sheet."
+- **A whole set of game files.** Select the originals in Explorer. For icons or thumbnails you can also select a saved Krita drawing or OpenRaster file from GIMP. Try this: "Make 32, 64 and 128 pixel PNG icons, prefix gem, in a new folder called Icons." Or "Split this voice recording into five WAV clips at the long pauses, trim silence and normalize each one." Check the list before it saves.
+- **Build a game asset in Blender.** It chooses from a library of finished low-poly models, from an oak to a whole village square, in your colors and sizes, with a lid that opens or a sword that swings. You get a picture from four sides. Install the new [file for Blender](docs/APPS.md#game-props-in-blender) first. Try this: "Blender, build a treasure chest that opens for Godot."
+- **More for your Blender mesh.** With the same file for Blender: add a shape at the 3D cursor, look from the front or from above, or save a colored copy in the size you need, without changing the original. Try this: "Blender, add a UV sphere." Then "Switch to front view." Or "Export a blue copy 1.5 meters tall as GLB."
+- **Godot collisions and sounds.** A disabled collision shape can explain why the player falls through a platform. A sound set on a pickup's child now stays there when you save the level, without changing the original pickup. Try this: "Why does the player fall through the floor?"
+- **After a Godot playtest.** For a missing child in the scene's main script, name the correction and it checks the debugger and asks before editing. An unchanged old build or a script error no longer counts as a successful export. Try this: "Run the game, then fix the $Points path in Start.gd to Tally."
+- **Split it and time it.** Splitting a bill and frame times are worked out at once, without your AI. Try this: "Split $86 by 4." or "Convert 20 milliseconds per frame to frames per second."
+- **Find it by name.** It also looks in the File Explorer windows you have open, in recent files, in the project of your editor, in your home folder and in OneDrive. In Thunderbird it finds a message that is on the screen. If two fit, it names both and asks. Try this: "Find the email from Anna yesterday" or "Find my note about the roof repair."
+- **A folder into another one.** In File Explorer, name both and it moves there. "Undo that" brings it back. Try this: "Move the folder Drafts into Archive."
+- **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
+- **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
+- **It says what really happened.** Done means it looked again. What was so already, what failed and what nobody could see is said as that, once and in plain words. If one step fails or cannot be seen, nothing is sent, published or deleted after it. Try this: "Run the tests and push it." (with a test that fails)
+
+### Fixed
+
+- Boxes in web mail: new messages that arrive meanwhile no longer stop it from ticking the one you meant.
+- What a coding agent answered while no call was open is told once, not twice.
+- After opening a file, it goes on in that file's window, not a start screen or the window behind it. Try this: "Open my deposits sheet and read me the first row."
+- In VS Code it can follow File → Open Folder or press a shortcut in two parts, like Ctrl+K Ctrl+O. It stops if you change windows in between.
+- A name still finds the file when you guessed the wrong kind. It tells you what it found instead of opening it. Try this: "Find the parents list document" when the list is a CSV spreadsheet.
+- A name or folder you give as an answer to a question stays out of web searches, and the job goes on with it.
+
+### Known gaps
+
+- Blender, Godot and LibreOffice were tried on a test PC that nobody was using. How it feels while you work there at the same moment is not known yet.
+- Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
+- Pointing at a list and the many new ways to say an order are English only.
+- The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
+- The list for several coding agents was tried with stand-ins, not yet with real accounts.
+- The check of a new project presses one button or key, on pages only. It was tried with a stand-in for the coding agent, not yet with a real one. If it cannot tell, it says so.
+- Fixing a small error was tried with small practice projects, not yet in a real terminal on Windows. It understands the plain words above, and few others yet.
+- Mail, chats and calendars were tried with copies of the pages, not yet with real accounts.
+- Reading invoices was tried with invented ones and simple layouts. Check scans before you use the numbers.
+- The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
+- Questions of programs and saving as another file were tried in LibreOffice, Notepad++ and VS Code. In Microsoft Office they are not tried yet.
+- Scale and motion of the Blender models were not looked at in Unity and Roblox. Look at them there yourself.
+
 ## 0.5.4
 
 ### New
@@ -14,7 +72,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Roblox Studio.** Play, stop, find the line that broke, edit selected parts. Publishing asks first. Try this: "Play." Then "Stop the test." [Connect Studio](docs/CODING.md#roblox-studio)
 - **Build in a new Baseplate.** In Roblox Studio, with its [checker installed](docs/CODING.md#build-in-a-new-baseplate): an obby, a door with a button, a coin, a shop pad, a round clock or a patrol. Try this: "Build a five-jump obby and prove it can be finished." Then "The third jump is too far, fix it."
 - **Godot.** Open scripts and scenes, run the game and hear why it crashed, with nothing to install. To add nodes and change values it offers a small helper once per project, and you can say no. Try this: "Open the player script." [More](docs/GODOT.md)
-- **Blender game props.** Add a mesh at the 3D cursor, change the view, edit a mesh and export FBX or GLB, once [the add-on is on in both programs](docs/APPS.md#game-props-in-blender). Try this: "Blender, add a UV sphere." Then "Switch to front view."
+- **Blender game props.** Edit the open mesh, check it and export FBX or GLB, once [the add-on is on in both programs](docs/APPS.md#game-props-in-blender). Try this: "Blender, make it low-poly."
 - **Game files in Explorer.** Sprite sheets, texture sizes, cut-outs and sound loops from the files you select. You see the list first, and the originals stay. Try this: "Turn these into a sprite sheet." (with animation frames selected)
 - **Working in code.** With the coding add-ons on, it works in VS Code, Cursor, Windsurf and Antigravity, and finds names in Luau, Lua and Godot files too. Try this: "Where is this used?" or "Show me what the agent changed."
 - **Fewer questions in the terminal.** Safe reads, the tests of the project in front and your words to the coding agent in front just go. Only ask for tests in a project you trust. Try this: "Which branch am I on?" Then "Run the tests." [What still asks](docs/CODING.md#what-asks-first)

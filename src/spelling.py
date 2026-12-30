@@ -15,6 +15,7 @@ import unicodedata
 from types import SimpleNamespace
 
 import words
+from outcome import Outcome
 
 NATO = {w: w[0] for w in ("alpha alfa bravo charlie charley delta echo foxtrot golf hotel india juliet juliett juliette kilo lima mike november oscar papa quebec romeo sierra tango uniform "
                           "victor whiskey whisky xray yankee zulu").split()} | {"x ray": "x", "fox trot": "f"}
@@ -392,6 +393,7 @@ SAY = re.compile(rf"(?:spell|read)(?: me)? (?:(?P<word>{WORD})|that|this|it|(?:t
 
 class Spelling:
     DO, PROMPT = {"spell"}, ""      # said in a few fixed ways, and none of them needs a model
+    PROOF = "the box was read again"
     WHOLE = True                    # large and small letters say what is what
 
     def __init__(self, host):
@@ -447,7 +449,7 @@ class Spelling:
                 raise undo.Left("The cursor is not behind those letters any more, so I left them.")
         undo.note(self.host, "text", "the letters you spelled", undone)
         if not (box.reads and box.owns(len(text))):
-            return f"I typed {text}, but I cannot read that box to make sure it is there."
+            return Outcome("unsure", f"I typed {text}, but I cannot read that box to make sure it is there.")
 
     # ---- saying --------------------------------------------------------------
     def say(self, step, window):

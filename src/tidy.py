@@ -32,6 +32,7 @@ SMALL = set("the a an my that this file files called named about i of for with w
 FOLDERS = {"picture": ("Pictures", "images", "photos"), "video": ("Videos", "movies", "clips"), "audio": ("Music", "audio", "sounds"), "document": ("Documents", "docs"), "pdf": ("Documents", "docs"),
            "spreadsheet": ("Documents", "docs"), "presentation": ("Documents", "docs"), "archive": ("Zips", "archives", "zip files"), "app": ("Programs", "installers", "apps", "software"), "": ("Other", "misc")}
 LEAVE = {"desktop.ini", "thumbs.db"}
+SKIP = {"node_modules", ".git", "__pycache__", ".venv", "venv", "site-packages", "$recycle.bin", "appdata"}
 HALF = {"crdownload", "part", "partial", "download", "opdownload", "tmp", "!ut", "lnk", "url"}       # still on its way, or a shortcut that has its place
 PROJECT = {".git", ".svn", "package.json", "pyproject.toml", "node_modules", "cargo.toml", "cmakelists.txt"}
 SETUP = re.compile(r"set-?up|install", re.I)
@@ -160,12 +161,14 @@ def running(name):
     return ok
 
 
-def query(want, ends, roots, span=None, most=200):
+def query(want, ends, roots, span=None, most=200, *, names=False):
     """The question to the Windows index. Only letters, digits and his own folders ever get into it."""
     utc = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     parts = ["(" + " OR ".join(f"SCOPE='file:{r}'" for r in (str(r).replace(chr(92), "/").replace("'", "''") for r in roots)) + ")"]
-    parts += [f"(CONTAINS(System.FileName, '\"{x}*\"') OR CONTAINS(*, '\"{x}*\"'))" for x in want]
-    if ends:
+    parts += [f"CONTAINS(System.FileName, '\"{x}*\"')" if names else f"(CONTAINS(System.FileName, '\"{x}*\"') OR CONTAINS(*, '\"{x}*\"'))" for x in want]
+    if ends == {"folder"}:
+        parts.append("System.Kind = 'folder'")
+    elif ends:
         parts.append("(" + " OR ".join(f"System.FileExtension = '.{e}'" for e in sorted(ends) if re.fullmatch(r"\w+", e)) + ")")
     if span:
         parts.append("(" + " OR ".join(f"({x} >= '{utc(span[0])}' AND {x} <= '{utc(span[1])}')" for x in ("System.DateModified", "System.DateCreated")) + ")")
@@ -188,21 +191,26 @@ def ask_windows(sql):
         link.Close()
 
 
-def index(want, ends, roots, span=None, ask=None):
+def index(want, ends, roots, span=None, ask=None, *, names=False):
     """What Windows' own search index has: [(path, bytes, time)], from names and contents, on a disk of any size at once. Empty when it is off, or does not cover these folders."""
-    if not want or not ask and not running("WSearch"):
+    if not want or not roots or not ask and not running("WSearch"):
         return []
     try:
-        paths = (ask or ask_windows)(query(want, ends, roots, span))
+        paths = (ask or ask_windows)(query(want, ends, roots, span, names=names or ends == {"folder"}))
     except Exception:                           # it is only a faster way; the slower one is still there
         return []
     out = []
     for p in paths:
         try:
-            s = os.stat(p)
-            if os.path.isfile(p):
-                out.append((os.path.normpath(p), s.st_size, max(s.st_mtime, s.st_ctime)))
-        except (OSError, TypeError):
+            path = Path(os.path.normpath(p))
+            if not any(path.is_relative_to(r) for r in roots):
+                continue
+            if names and any(x.startswith(".") or x.casefold() in SKIP for x in path.parts[1:]):
+                continue
+            s = path.stat(follow_symlinks=False)
+            if not s.st_file_attributes & 2 and s.st_reparse_tag not in (0xA0000003, 0xA000000C) and (stat.S_ISDIR(s.st_mode) if ends == {"folder"} else stat.S_ISREG(s.st_mode)):
+                out.append((str(path), s.st_size, max(s.st_mtime, s.st_ctime)))
+        except (OSError, TypeError, ValueError):
             pass
     return out
 

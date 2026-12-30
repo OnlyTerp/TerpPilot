@@ -22,6 +22,7 @@ import handover
 import horizon
 import page
 import plain
+import pointing
 import privacy
 import reflex
 import small
@@ -29,6 +30,7 @@ import speech
 import tongue
 import undo
 import words
+from outcome import Outcome
 from pc import Trouble
 from pilot import Halt, His, No, Private, Stop, Unheard, Unsure, called, secret
 
@@ -515,6 +517,7 @@ def spoken(text, f):
 # ---- one request at a time ----------------------------------------------------------
 class Fields:
     DO, PROMPT = {"field"}, ""          # said in a few ways, and none of them needs a model. The planner is told of the way through a form in around
+    PROOF = "the field was read again"
     outcome = ""
 
     def __init__(self, host):
@@ -552,7 +555,7 @@ class Fields:
         if m := GO.fullmatch(text):
             return act("go", name=m[1] or m[2])
         when, hwnd, _, names = self.offered
-        if names and time.time() - when < FRESH and window is not None and window.at["window_id"] == hwnd:
+        if names and pointing.active(self.host, "choices") and time.time() - when < FRESH and window is not None and window.at["window_id"] == hwnd:
             if (one := nth(text, names)) is not None:
                 if one:
                     return act("choose", name=one)
@@ -573,13 +576,13 @@ class Fields:
         if window is None:
             raise Trouble("no window is open in front")
         self.mine = True
-        self.host.private()                     # what stands in a form is his address and his number: it is said and shown, and stays out of the logs
+        pointing.private(self.host, step)       # his address and number stay out of the logs
         try:
             form = Form(window)
             if not form.all:
-                if act in ("go", "tick", "untick", "clear", "choices", "what", "empty", "wrong"):
-                    raise Unsure("no form here")        # then the words were about something else
-                raise Trouble("I see no form here that can be filled in")
+                if act == "choose":                    # an answer belongs only to the choices he heard
+                    raise Trouble("I see no form here that can be filled in")
+                raise Unsure("no form here")
             if act == "walk":
                 return self.walk.begin(form)
             return getattr(self, "do_" + act, self.do_next)(form, step)
@@ -632,6 +635,7 @@ class Fields:
         """Remembers which choices he heard: "the third one" is about those."""
         names = form.choices(f) if f.kind == "choice" or said and f.kind == "list" else []
         self.offered = (time.time(), form.window.at["window_id"], f.key, names) if names and not f.his else (0.0, 0, None, [])
+        pointing.show(self.host, "choices", ((f.key, name) for name in self.offered[3]), window=form.window, seconds=FRESH)
 
     def do_next(self, form, step, by=1):
         now = self.current(form)
@@ -679,6 +683,8 @@ class Fields:
         f = form.find(self.offered[2])
         if not f:
             raise Trouble("that field is not there any more")
+        if isinstance(step, pointing.Pick) and (pointing.check(self.host, step, form.window) != f.key or f.his or form.choices(f).count(step["name"]) != 1):
+            raise Trouble("That choice changed. Ask me for the options again.")
         f = put(self.host, form, f, step["name"])
         return f"{f.name + ': ' if f.name else ''}{stop(short(form.value(f)))}"
 
@@ -700,7 +706,7 @@ class Fields:
         if f.kind == "tick":
             return self.do_untick(form, step)
         if not form.value(f):
-            return f"{f.name or 'That field'} is empty already."
+            return Outcome("nothing", f"{f.name or 'That field'} is empty already.")
         f = put(self.host, form, f, "")
         self.outcome = f"{f.name or 'That field'} is empty now."
         return self.outcome
@@ -717,17 +723,17 @@ class Fields:
             if not f or f.kind != "tick":
                 raise Unsure("no tick box has the keyboard")
         if form.ticked(f) is on:
-            return f"{f.name or 'That box'} was {form.value(f)} already."
+            return Outcome("nothing", f"{f.name or 'That box'} was {form.value(f)} already.")
         f = put(self.host, form, f, on)
         self.outcome = f"{f.name or 'That box'} is {form.value(f)} now."
-        return self.outcome
+        return Outcome("done", self.outcome, "checkbox read back")
 
     def do_untick(self, form, step):
         return self.do_tick(form, step, False)
 
     def noted(self, goal, r):
         """Something else was asked in between, and "the third one" can be of that. Hearing it again is nothing else."""
-        if not self.mine and not any(s.get("do") == "narrate" for s in r.get("steps") or []):
+        if not self.mine and not pointing.answering(self.host, "choices") and not any(s.get("do") == "narrate" for s in r.get("steps") or []):
             self.offered = (0.0, 0, None, [])
         self.mine = False
 

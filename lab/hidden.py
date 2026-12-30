@@ -10,11 +10,24 @@ On your own PC nothing of it shows up, but it takes the better part of an hour a
 """
 import json, os, re, subprocess, sys, time
 
-import check
+import check, testpc
 
 SITES = {"diagram", "board", "strokes"}                 # these open excalidraw.com: a site that others may change at any time
 THERE = {k for k, needs in check.ELSEWHERE.items() if ("hidden desktop" in needs or "Cua Driver" in needs) and not any(x in needs for x in ("speech", "voices", "Electron", "ffmpeg", "Claude", "clips")) and (check.LAB / f"{k}_test.py").is_file()} | SITES
-LONG = {"chat": 8, "flow": 3, "drops": 3, "ordinary": 3, "teach": 3, "screenreader": 3, "bar": 3, "undo": 3, "day": 3, "digits": 3, "carry": 2, "card": 2, "sight": 2, "reader": 2, "guide": 2, "controls": 2, "deck": 2, "strokes": 2}          # minutes, about. The others take one
+# Median seconds of successful runs on the Windows farm. A new test still gets a minute.
+SECONDS = {
+    "right": 474, "chat": 458, "mailweb": 317, "gdocs": 275, "board": 242, "bullets": 230, "round": 186, "strokes": 181,
+    "bulk": 181, "proof": 168, "follow": 166, "bar": 164, "onepiece": 139, "card": 132, "screenreader": 121, "heldkeys": 121,
+    "fresh": 120, "blocks": 120, "firefox": 108, "sendkey": 105, "flow": 105, "teach": 95, "digits": 93, "drops": 91,
+    "pill": 89, "yes": 83, "ordinary": 83, "tk": 80, "across": 73, "sight": 70, "dictate": 70, "undo": 66, "tour": 66,
+    "diagram": 62, "panel_look": 58, "sift": 56, "tricks_real": 54, "carry": 49, "seeks": 48, "long": 48, "horizon_page": 46,
+    "firstlook": 45, "day": 43, "dwell_real": 42, "type": 37, "gather": 35, "deck": 35, "sitesearch": 32, "alarm_bar": 28,
+    "appbook_real": 25, "enter": 23, "asks_real": 23, "settings": 22, "envelope_real": 22, "retouch": 20, "pickers": 20,
+    "reader": 20, "attacker_real": 19, "teamchat": 18, "first_target": 17, "tabkeeper": 16, "trail": 16, "office": 15,
+    "results": 14, "draw": 14, "webstate": 13, "session_stop": 13, "scrolls": 13, "headings_real": 13, "paper": 12,
+    "formcheck": 12, "cards": 12, "app": 12, "boxes": 11, "latecare_bar": 7, "horizon_schedule": 7, "front": 5,
+    "surf": 4, "longtext": 4, "yourown": 3, "windowing": 3, "film": 1,
+}
 THERE.add("session_stop")          # the windowed session in sent_test.py, in addition to its ordinary checks
 REAL = {"retouch": "boxes", "scrolls": "window", "windowing": "window", "digits": "window"}          # these try the words alone unless they are told to open windows
 MACHINES, LIMIT = 12, 600
@@ -33,8 +46,8 @@ THERE -= {n for n, (_, seen) in GUEST.items() if seen}          # Windows opens 
 def jobs(names):
     """[names, names, ...]: about the same time for each machine."""
     share = [[0, []] for _ in range(min(MACHINES, len(names)))]
-    for n in sorted(names, key=lambda n: (-LONG.get(n, 1), n)):
-        least = min(share, key=lambda s: s[0]); least[0] += LONG.get(n, 1); least[1].append(n)
+    for n in sorted(names, key=lambda n: (-SECONDS.get(n, 60), n)):
+        least = min(share, key=lambda s: s[0]); least[0] += SECONDS.get(n, 60); least[1].append(n)
     return [" ".join(s[1]) for s in share]
 
 
@@ -82,6 +95,7 @@ def main(words):
     if not words:
         for n in sorted(THERE): print(f"{n:16}{'Chrome, Electron and a hidden desktop' if n == 'session_stop' else check.ELSEWHERE[n]}")
         return 0
+    testpc.only()
     if words == ["guest"]: words = sorted(GUEST)
     if odd := [n for n in words if n not in THERE and n not in LOOKS and n not in GUEST]:
         print(f"There is no {', '.join(odd)} here. These there are: {', '.join(sorted(THERE))}"); return 2

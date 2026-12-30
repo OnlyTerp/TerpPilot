@@ -140,7 +140,19 @@ func _node(path: String) -> Node:
 func _walk(n: Node, root: Node, out: Array) -> void:
 	if out.size() >= MOST:
 		return
-	var d := {path = str(root.get_path_to(n)), kind = n.get_class()}
+	var d := {path = str(root.get_path_to(n)), kind = n.get_class(), uid = str(n.get_instance_id())}
+	if n is Node2D or n is Control or n is Node3D:
+		d.where = _told(n.global_position)
+	if n is Light2D:
+		d.tint = _told(n.color)
+	elif n is Light3D:
+		d.tint = _told(n.light_color)
+	elif n is CanvasItem:
+		d.tint = _told(n.modulate * n.self_modulate)
+	elif n is MeshInstance3D and n.mesh and n.mesh.get_surface_count() == 1:
+		var material = n.get_active_material(0)
+		if material is BaseMaterial3D:
+			d.tint = _told(material.albedo_color)
 	var s = n.get_script()
 	if s:
 		d.script = s.resource_path
@@ -183,7 +195,7 @@ func do_look(_a: Dictionary) -> Dictionary:
 				actions[p.name.substr(6)] = set_to.get("events", []).map(func(e): return e.as_text())
 	return {scene = root.scene_file_path if root else "", root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
 		script = ed.get_current_script().resource_path if ed and ed.get_current_script() else "", main = str(ProjectSettings.get_setting("application/run/main_scene", "")),
-		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, version = Engine.get_version_info()}
+		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, truncated = nodes.size() >= MOST, version = Engine.get_version_info()}
 
 
 func do_kinds(_a: Dictionary) -> Dictionary:
@@ -204,16 +216,35 @@ func _told(v) -> Variant:
 	return v if v is bool or v is int or v is float or v is String else str(v)
 
 
+func _properties(n: Node) -> Array:
+	var list := []
+	for p in n.get_property_list():
+		if p.usage & PROPERTY_USAGE_EDITOR and not p.usage & PROPERTY_USAGE_READ_ONLY:
+			list.append({name = p.name, type = p.type, hint = p.hint, about = str(p.hint_string).left(400), own = bool(p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE), now = _told(n.get(p.name))})
+	return list
+
+
+func do_defaults(a: Dictionary) -> Dictionary:
+	var n: Node
+	if a.get("scene", ""):
+		var pack := load(a.scene) as PackedScene
+		if pack:
+			n = pack.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	elif ClassDB.is_parent_class(a.kind, "Node") and ClassDB.can_instantiate(a.kind) and not a.kind.begins_with("Editor"):
+		n = ClassDB.instantiate(a.kind)
+	if not n:
+		return {wrong = "I need a built-in node class or a scene"}
+	var out := {kind = n.get_class(), properties = _properties(n)}
+	n.free()
+	return out
+
+
 func do_properties(a: Dictionary) -> Dictionary:
 	var out := {}
 	for path in a.nodes:
 		var n := _node(path)
 		if n:
-			var list := []
-			for p in n.get_property_list():
-				if p.usage & PROPERTY_USAGE_EDITOR and not p.usage & PROPERTY_USAGE_READ_ONLY:
-					list.append({name = p.name, type = p.type, hint = p.hint, about = str(p.hint_string).left(400), own = bool(p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE), now = _told(n.get(p.name))})
-			out[path] = list
+			out[path] = _properties(n)
 	return {of = out}
 
 
@@ -243,10 +274,16 @@ func do_choose(a: Dictionary) -> Dictionary:
 
 
 func do_undo(a: Dictionary) -> Dictionary:
-	var u := get_undo_redo().get_history_undo_redo(int(a.history))
-	if u == null or u.get_version() != int(a.step):
+	var root := EditorInterface.get_edited_scene_root()
+	var h := int(a.history)
+	if h != 0 and (not root or get_undo_redo().get_object_history_id(root) != h):
 		return {left = true}
-	u.undo()
+	var u := get_undo_redo().get_history_undo_redo(h)
+	if u == null or u.get_version() != int(a.step) or not u.undo():
+		return {left = true}
+	# Going through the scene history directly bypasses the manager's dirty flag.
+	if h != 0:
+		EditorInterface.mark_scene_as_unsaved()
 	return {left = false}
 
 
@@ -257,10 +294,13 @@ func do_back(a: Dictionary) -> Dictionary:
 		if u and (u.has_redo() if a.get("redo", false) else u.has_undo()):
 			var what := u.get_current_action_name()
 			if a.get("redo", false):
-				u.redo()
+				if not u.redo():
+					return {what = ""}
 				what = u.get_current_action_name()
-			else:
-				u.undo()
+			elif not u.undo():
+				return {what = ""}
+			if h != 0:
+				EditorInterface.mark_scene_as_unsaved()
 			return {what = what}
 	return {what = ""}
 
@@ -313,19 +353,17 @@ func _shape_for(n: Node, wanted: String, flat: bool) -> Resource:
 	return shape
 
 
-func do_add(a: Dictionary) -> Dictionary:
-	var root := EditorInterface.get_edited_scene_root()
+func _prepare_add(root: Node, a: Dictionary) -> Dictionary:
 	var made := []
 	var under := _node(a.under)
-	if root == null or under == null:
-		return {wrong = "there is no scene open to put it in"}
+	if root == null or under == null or (a.get("uid", "") and str(under.get_instance_id()) != a.uid):
+		return {wrong = "the parent is not there any more"}
 	var pack: PackedScene = load(a.scene) if a.get("scene", "") else null
 	if a.get("scene", "") and pack == null:
 		return {wrong = "that scene could not be loaded"}
 	if pack and a.scene == root.scene_file_path:
 		return {wrong = "a scene cannot go into itself"}
-	var u := get_undo_redo()
-	u.create_action("Add %s (TerpPilot)" % a.name, UndoRedo.MERGE_DISABLE, root)
+	var expected := {}
 	for i in int(a.get("count", 1)):
 		var n: Node = pack.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) if pack else ClassDB.instantiate(a.kind)
 		if n == null:
@@ -343,14 +381,73 @@ func do_add(a: Dictionary) -> Dictionary:
 				n.position = by.position + Vector2(48, 0) * (i + 1)
 			elif by is Node3D and n is Node3D:
 				n.position = by.position + Vector3(1.5, 0, 0) * (i + 1)
-		u.add_do_method(under, "add_child", n, true)
-		u.add_do_method(n, "set_owner", root)
-		u.add_do_reference(n)
-		u.add_undo_method(under, "remove_child", n)
 		made.append(n)
+		for edit in a.get("initial", []):
+			var value = _as(_editable(n, edit.property), edit.to, n.get(edit.property))
+			if value == null:
+				for item in made:
+					item.free()
+				return {wrong = "That node cannot take %s" % edit.property}
+			n.set(edit.property, value)
+			expected[edit.property] = _told(value)
+	if made.size() != int(a.get("count", 1)) or made.is_empty():
+		for item in made:
+			item.free()
+		return {wrong = "Godot could not make those nodes"}
+	if a.get("text", ""):
+		expected.text = a.text
+	return {under = under, made = made, expected = expected, scene = a.get("scene", "")}
+
+
+func do_add(a: Dictionary) -> Dictionary:
+	var result := do_add_many({groups = [a]})
+	if result.has("wrong"):
+		return result
+	var group: Dictionary = result.groups[0]
+	result.erase("groups")
+	return _with(result, group)
+
+
+func do_add_many(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var pending := []
+	var made := []
+	var count := 0
+	for group in a.groups:
+		count += int(group.get("count", 1))
+	if count < 1 or count > 128:
+		return {wrong = "ask for between one and 128 nodes"}
+	for group in a.groups:
+		var plan := _prepare_add(root, group)
+		if plan.has("wrong"):
+			for item in made:
+				item.free()
+			return plan
+		pending.append(plan)
+		made.append_array(plan.made)
+	var u := get_undo_redo()
+	u.create_action("Add %s (TerpPilot)" % a.groups[0].name, UndoRedo.MERGE_DISABLE, root)
+	for plan in pending:
+		for n in plan.made:
+			u.add_do_method(plan.under, "add_child", n, true)
+			u.add_do_method(n, "set_owner", root)
+			u.add_do_reference(n)
+			u.add_undo_method(plan.under, "remove_child", n)
 	u.commit_action()
+	var groups := []
+	for plan in pending:
+		var actual := {}
+		for n in plan.made:
+			var ok: bool = n.get_parent() == plan.under and n.owner == root and (not plan.scene or n.scene_file_path == plan.scene)
+			for key in plan.expected:
+				actual[key] = _told(n.get(key))
+				ok = ok and _same(plan.expected[key], actual[key])
+			if not ok:
+				u.get_history_undo_redo(u.get_object_history_id(root)).undo()
+				return {wrong = "Godot did not keep the requested nodes or settings"}
+		groups.append({made = plan.made.map(func(n): return _name(n)), values = actual})
 	_choose(made)
-	return _with(_after(root), {made = made.map(func(n): return _name(n))})
+	return _with(_after(root), {groups = groups})
 
 
 func do_rename(a: Dictionary) -> Dictionary:
@@ -394,11 +491,15 @@ func do_copy(a: Dictionary) -> Dictionary:
 	if n == null or n == root:
 		return {wrong = "the root of a scene cannot be copied inside it"}
 	var up := n.get_parent()
+	if a.get("name", "") and up.has_node(NodePath(a.name)):
+		return {wrong = "that name is taken"}
 	var made := []
 	var u := get_undo_redo()
 	u.create_action("Copy %s (TerpPilot)" % n.name, UndoRedo.MERGE_DISABLE, root)
 	for i in int(a.get("count", 1)):
 		var c := n.duplicate(Node.DUPLICATE_GROUPS | Node.DUPLICATE_SIGNALS | Node.DUPLICATE_SCRIPTS | Node.DUPLICATE_USE_INSTANTIATION)
+		if a.get("name", ""):
+			c.name = a.name
 		u.add_do_method(up, "add_child", c, true)
 		u.add_do_method(c, "set_owner", root)
 		var from := n.find_children("*", "", true, false)
@@ -410,6 +511,10 @@ func do_copy(a: Dictionary) -> Dictionary:
 		u.add_undo_method(up, "remove_child", c)
 		made.append(c)
 	u.commit_action()
+	for c in made:
+		if c.get_parent() != up or c.owner != root or (a.get("name", "") and str(c.name) != a.name):
+			u.get_history_undo_redo(u.get_object_history_id(root)).undo()
+			return {wrong = "Godot did not keep the copy"}
 	_choose(made)
 	return _with(_after(root), {made = made.map(func(x): return _name(x))})
 
@@ -441,27 +546,82 @@ func _as(type: int, v: Variant, now: Variant) -> Variant:
 	return null
 
 
-func do_set(a: Dictionary) -> Dictionary:
-	var n := _node(a.node)
-	if n == null:
-		return {wrong = "it is not there any more"}
-	var kind := -1
+func _same(x: Variant, y: Variant) -> bool:
+	if (x is float or x is int) and (y is float or y is int):
+		return is_equal_approx(float(x), float(y))
+	if x is Array and y is Array:
+		if x.size() != y.size():
+			return false
+		for i in x.size():
+			if not _same(x[i], y[i]):
+				return false
+		return true
+	return typeof(x) == typeof(y) and x == y
+
+
+func _editable(n: Node, key: String) -> int:
 	for p in n.get_property_list():
-		if p.name == a.property and p.usage & PROPERTY_USAGE_EDITOR:
-			kind = p.type
-	if kind < 0:
-		return {wrong = "%s has no %s" % [n.name, a.property]}
-	var was = n.get(a.property)
-	var to = _as(kind, a.to, was)
-	if to == null:
-		return {wrong = "%s takes something else than that" % a.property}
+		if p.name == key and p.usage & PROPERTY_USAGE_EDITOR and not p.usage & PROPERTY_USAGE_READ_ONLY:
+			return p.type
+	return -1
+
+
+func do_change(a: Dictionary) -> Dictionary:
+	var root := EditorInterface.get_edited_scene_root()
+	var pending := []
+	var instances := {}
+	if not root or a.changes.is_empty() or a.changes.size() > 128:
+		return {wrong = "no scene or too many properties"}
+	for edit in a.changes:
+		var n := _node(edit.node)
+		if not n or (n != root and not root.is_ancestor_of(n)) or (edit.get("uid", "") and str(n.get_instance_id()) != edit.uid):
+			return {wrong = "the selected node has changed"}
+		# An override on a child of an instanced scene vanishes on save unless
+		# the edited root marks that instance's children editable.
+		var owner_scene := n.owner
+		while n != root and owner_scene != root:
+			if not owner_scene or owner_scene.scene_file_path.is_empty():
+				return {wrong = "That child does not belong to a saved scene"}
+			if not root.is_editable_instance(owner_scene):
+				instances[owner_scene] = true
+			owner_scene = owner_scene.owner
+		var kind := _editable(n, edit.property)
+		if kind < 0:
+			return {wrong = "%s has no editable %s" % [n.name, edit.property]}
+		var was = n.get(edit.property)
+		if edit.has("expect") and not _same(_told(was), edit.expect):
+			return {wrong = "%s changed since I read it" % edit.property}
+		var to = _as(kind, edit.to, was)
+		if to == null or (edit.property in ["material", "material_override"] and not to is Material):
+			return {wrong = "%s takes something else than that" % edit.property}
+		pending.append({node = n, property = edit.property, was = was, to = to})
 	var u := get_undo_redo()
-	u.create_action("Set %s (TerpPilot)" % a.property, UndoRedo.MERGE_DISABLE, n)
-	u.add_do_property(n, a.property, to)
-	u.add_undo_property(n, a.property, was)
+	u.create_action("Set %s (TerpPilot)" % (pending[0].property if pending.size() == 1 else "Inspector values"), UndoRedo.MERGE_DISABLE, root)
+	for instance in instances:
+		u.add_do_method(root, "set_editable_instance", instance, true)
+		u.add_undo_method(root, "set_editable_instance", instance, false)
+	for edit in pending:
+		u.add_do_property(edit.node, edit.property, edit.to)
+		u.add_undo_property(edit.node, edit.property, edit.was)
 	u.commit_action()
-	n.notify_property_list_changed()
-	return _with(_after(n), {was = _told(was), now = _told(n.get(a.property))})
+	var results := []
+	for edit in pending:
+		var now = edit.node.get(edit.property)
+		if not _same(_told(now), _told(edit.to)):
+			u.get_history_undo_redo(u.get_object_history_id(root)).undo()
+			return {wrong = "Godot did not keep %s; I took the edit back" % edit.property}
+		edit.node.notify_property_list_changed()
+		results.append({was = _told(edit.was), now = _told(now)})
+	return _with(_after(root), {changes = results})
+
+
+func do_set(a: Dictionary) -> Dictionary:
+	var result := do_change({changes = [a]})
+	if result.has("wrong"):
+		return result
+	var values: Dictionary = result.changes[0]
+	result.erase("changes")
+	return _with(result, values)
 
 
 func do_script(a: Dictionary) -> Dictionary:
@@ -578,6 +738,14 @@ func do_scan(_a: Dictionary) -> Dictionary:
 	return {over = not fs.is_scanning()}
 
 
+var _saved_settings := false
+
+
+func _store_input(place: String, value: Variant) -> void:
+	ProjectSettings.set_setting(place, value)
+	_saved_settings = ProjectSettings.save() == OK
+
+
 func do_action(a: Dictionary) -> Dictionary:
 	var place: String = "input/" + a.name
 	var was = ProjectSettings.get_setting(place) if ProjectSettings.has_setting(place) else null
@@ -587,12 +755,24 @@ func do_action(a: Dictionary) -> Dictionary:
 	var now: Array = was.events.duplicate() if was and not a.get("only", false) else []
 	for e in _events(a.get("off", [])):
 		now = now.filter(func(x): return not x.is_match(e))
-	for e in _events(a.events):
+	var events := _events(a.events)
+	if events.size() != a.events.size():
+		return {wrong = "Godot did not recognize that key"}
+	for e in events:
 		if not now.any(func(x): return x.is_match(e)):
 			now.append(e)
-	ProjectSettings.set_setting(place, {deadzone = was.deadzone if was else 0.2, events = now})
-	var ok := ProjectSettings.save() == OK
-	return {had = was != null, before = _plain(was.events) if was else [], now = now.map(func(e): return e.as_text()), saved = ok}
+	var u := get_undo_redo()
+	var change: Dictionary = was.duplicate() if was else {deadzone = 0.2}
+	change.events = now
+	u.create_action("Bind %s (TerpPilot)" % a.name, UndoRedo.MERGE_DISABLE, ProjectSettings)
+	u.add_do_method(self, "_store_input", place, change)
+	u.add_undo_method(self, "_store_input", place, was)
+	u.commit_action()
+	var actual: Array = ProjectSettings.get_setting(place, {}).get("events", [])
+	if not _saved_settings or _plain(actual) != _plain(now):
+		u.get_history_undo_redo(u.get_object_history_id(ProjectSettings)).undo()
+		return {wrong = "Godot could not save that input mapping"}
+	return _with(_after(ProjectSettings), {had = was != null, before = _plain(was.events) if was else [], now = actual.map(func(e): return e.as_text()), saved = true})
 
 
 func _plain(events: Array) -> Array:

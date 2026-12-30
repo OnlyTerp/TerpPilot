@@ -17,6 +17,9 @@ import tomllib
 import unicodedata
 from pathlib import Path
 
+if (getattr(sys.modules.get("__main__"), "__file__", "") or "").endswith("_test.py") and Path(sys.modules["__main__"].__file__).resolve().parent == Path(__file__).resolve().parents[1] / "lab":
+    import testpc          # word tests run as files, without lab/check.py
+
 OWN = {"gmail", "whatsapp", "telegram", "discord"}          # what stands there is his own: to look for something in it is no search on a web page
 LISTS = "please yes no stop go risky first link and the orders asks tells points more nothing line paragraph".split()
 WRONG = []              # what is the matter with the file, for the settings page and the test
@@ -1409,8 +1412,19 @@ def say(text):
     return text
 
 
+# Behind a question about something that went out before, see sentproof.py, and behind the title of an entry that repeats, see dayplan.py
+MAY_COME, IS_THERE = "The earlier one may still arrive. This could make two copies", "I verified this once already. This makes another copy"
+ONE_ONLY = "only this occurrence"
+
+
 def card(text, kind="cards"):
     """What it asks a yes for, in his language, if these are words of this program. A name in it stays as it is, and so does what stands on a page."""
+    if kind == "cards" and code != "en":
+        for more in (MAY_COME, IS_THERE):
+            if text.endswith(". " + more):
+                return f"{card(text.removesuffix('. ' + more))}. {card(more, 'about')}"
+        if m := re.fullmatch(rf'(.*?)("[^"]*") \({ONE_ONLY}\)(.*)', text, re.S):
+            return card(m[1] + m[2] + m[3]).replace(m[2], f"{m[2]} ({card(ONE_ONLY, 'about')})", 1)
     for rule, line in getattr(known(code), kind) if code != "en" else ():
         if m := rule.fullmatch(text):
             return line.format(*(next((x.format(*n.groups()) for gap, x in known(code).gaps if (n := gap.fullmatch(got))), got) for got in m.groups()))

@@ -171,7 +171,7 @@ Most of these need no AI model. Where a page is not clear, the brain looks at it
 - "Find refund policy on this page." "Zoom in." "Close the popup." "Go to the tab with the invoice." "Which tab is making noise?"
 - "Close the duplicate tabs." "Close all the YouTube tabs." One card lists them, 30 at most, one yes closes them, "undo that" opens them again. It works in the browser window in front. The tab you are in stays open, and so does one that is pinned, plays sound or has text typed in it, as far as the browser shows that. To compare addresses it shows tabs with the same name for a moment. So far tried only with a stand-in for the browser.
 - "Sum this page up." "Explain the part I marked." "What changed since I last looked?"
-- "What is this error and how do I fix it?"
+- "What is this error and how do I fix it?" Then "Fix it": with a small mistake in a file of your project it runs the same command first, changes one place and runs it again. Each of the three asks first, and "undo that" puts the file back.
 - "Where did I see that article about heat pumps?" "Which page did I read on Tuesday about sourdough?" With the add-on **seen**, off until you switch it on in the settings. It looks only when you ask for a page you were on, in the history that Chrome, Edge, Brave and Firefox keep anyway, by title and address and not by what stood on the page, and offers to open the best match. [What it reads](PRIVACY.md#apps-and-sites-it-leaves-alone).
 - "Press Claim the moment it appears." It waits up to five minutes for the button, then presses once. "Play this 2048." It watches the page and presses by itself until you say stop, for five minutes at most.
 - "Press the Generate button when it becomes active, even in 20 minutes." "Press Start within the next hour, as soon as it's no longer greyed out." It waits that long, two hours at most, and five minutes if you give no time. "Press the Generate button in 20 minutes" presses nothing before that. What needs your yes still asks at that moment. Leave the page open in front in its browser window; other windows may lie over it. The PC and its screen stay on meanwhile. "Stop", locking the PC, closing the window, going to another page or asking for something else ends the wait. "What are you waiting for?" does not, and tells you.
@@ -321,6 +321,7 @@ More: [Windows, files and clips](PC.md).
 - "Cut the first ten seconds off my last recording and add subtitles." Needs [ffmpeg](https://ffmpeg.org).
 - "Make three short vertical clips of the best parts with small white subtitles."
 - With [Godot](GODOT.md) in front: "Run it." "Why did it crash?" "Add a camera to this." "Set the speed to 300." "Let me jump with W too." "Export it for Windows."
+- [Unity and Unreal](EDITORS.md) preview, not tried in real editors: "Install your editor helper." In Unity: "Create a cube named Crate." In Unreal: "Spawn a point light named Lamp."
 - With [OBS connected](GAMES.md#on-a-stream): "Switch to the BRB scene." "Mute my mic in OBS." "Clip that." "Am I live?" While it records: "Mark that: great fight."
 - "Read this page to me."
 - "Tell me when they say my name." It follows what your PC plays, a meeting for example, and shows on the bar that it does. "Play that again" repeats the last seconds.

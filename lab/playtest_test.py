@@ -78,9 +78,9 @@ def fix_game(name="game", body="p = pathlib.Path('main.py'); p.write_bytes(p.rea
 
 def loop():
     h, p, root = fix_game()
-    p.serve(dict(do="loop", act="run"), None)
+    told = p.serve(dict(do="loop", act="run"), None)
     check("it is gone and something else is in front: it crashes when I open the shop still means his game", (p.quick("it crashes when i open the shop", window("Music", app="Spotify.exe", pid=4)) or {}).get("act") == "fix")
-    check("a crash at the start is told with the line, not as running", "crashed" in h.said_ and "line 5" in h.said_ and "fix it" in h.said_, h.said)
+    check("a crash at the start is told with the line, not as running", told.status == "failed" and all(x in told for x in ("crashed", "line 5", "fix it")), told)
     h.cards.clear(); h.said.clear()
     head = subprocess.run(["git", "status", "--porcelain=v2", "--branch"], cwd=root, capture_output=True).stdout
     p.serve(dict(do="loop", act="fix"), None); over(p)
@@ -182,7 +182,7 @@ def his_own_order():
         check(f"asked, and held by a no: {what}", got is True and len(h.cards) == cards + 1 and len(p.jobs) == jobs, (got, h.cards[cards:]))
     for order in ("the jump feels floaty", "why does it crash", "read me what it says about fix the build", "don't fix it yet", "fix it and push it", "fix it and delete the old levels"): h.order = order; held(order)
     h.order = "go on"; held("what a planner made of it", dict(do="loop", act="fix", text="fix it and delete the old levels"))
-    h.order = "fix it"; h.terppilot = Fake(guest="another program", window=None); held("another program asks"); h.terppilot = Fake(guest=None, window=None)
+    h.order = "fix it"; h.terppilot = Fake(guest="another program", window=None); held("another program asks"); h.terppilot = Fake(guest=None, window=None, check=lambda: None)
     playtest.accounts = Fake(find=lambda n: str(AGENT) + ".cmd" if n in ("codex", "claude") else None); h.order = "have claude fix it"; held("another agent")
     h.order = "fix it"; p.notes = {}; p.asked.clear(); held("a command that he has not seen")
     p.touch(playtest.Place(project("elsewhere", {"main.py": GAME}))); held("another project")

@@ -1,4 +1,5 @@
 """Invented profiles and the real TerpPilot tools/list. No desktop calls or accounts."""
+import testpc          # also when run as a file
 import asyncio
 import json
 import re

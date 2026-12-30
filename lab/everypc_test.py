@@ -822,7 +822,7 @@ check("Documents on a server that cannot be reached: the other folders are there
 
 def shown(path, title, calls):
     """Which window it takes for the folder, when File Explorer opens one with this title."""
-    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, "explorer.exe", title)], front.append
+    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, "explorer.exe", title)], lambda h, pid=None: front.append(h) or True
     def info(p, a, out, n, flags): calls.append(p); system.c.cast(out, system.c.POINTER(system.Shown))[0].name = "Dokumente"; return 1
     lib = Fake(ILCreateFromPathW=lambda p: 5, SHOpenFolderAndSelectItems=lambda *a: 0, ILFree=lambda p: None, SHGetFileInfoW=info)
     class Slot: pass
@@ -1418,7 +1418,7 @@ check("search my computer stays local and bounded with the planner offline", loc
 
 def again(title, name="Taxes", program="explorer.exe", app=None):
     """He opens what is open already. Windows brings its window up again, and there is no new one."""
-    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, program, title), (8, 1, "notes.exe", "Notes")], front.append; "." in name or (HOME / name).mkdir(exist_ok=True)
+    s, front = mine(), []; s.windows, s.front = lambda: [(7, 1, program, title), (8, 1, "notes.exe", "Notes")], lambda h, pid=None: front.append(h) or True; "." in name or (HOME / name).mkdir(exist_ok=True)
     with instead((os, "startfile", lambda p: None), (system, "starts", lambda p: False), (system, "until", lambda f, *a: f()), (system.u, "IsWindow", lambda h: 1), (tidy, "openers", lambda p: [("Word", lambda: None)])): return s.open(str(HOME / name), app), front
 check("opening what is open already: its window counts, and he does not hear that nothing came up", lambda: again("Taxes \u2013 File Explorer") == (None, [7]))
 check("  no window with its name: he hears that, as before", lambda: "no window" in again("Music")[0])
@@ -1514,7 +1514,7 @@ def whole_drive():
     f = object.__new__(system.Files); at, row = time.time(), lambda name, ext: (name, ext, 5, time.time(), time.time())
     f.__dict__.update(places=dict(documents=[Fake(__str__=0)]), roots=[D], dirs={D: [row("Taxes", "folder"), row("a.pdf", "pdf")], D + "Taxes": [row("lease.pdf", "pdf")]}, ready={D: Fake(wait=lambda s: True)}, lock=contextlib.nullcontext(),
                       hurry=Fake(set=lambda: None), rest={}, used=Fake(all=dict, leads=lambda p: None), days={}, dirty=set(), blind={}, ask=lambda q: [], stopped=False)
-    f.where = lambda name: [D]
+    f.where = lambda name, **k: [D]
     return [os.path.basename(p.replace("\\", "/")) for p, *_ in f.find("lease", "pdf")[0] + f.find("lease", "pdf", "documents")[0]]
 check("Documents are a whole drive: what lies in its folders is found", lambda: whole_drive() == ["lease.pdf"] * 2)
 def kept_out(path):

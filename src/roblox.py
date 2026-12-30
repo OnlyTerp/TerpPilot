@@ -19,6 +19,9 @@ import reflex
 import servers
 import studiobuild
 import undo
+from outcome import Outcome
+import workwords
+from wordsense import match, phrase
 
 
 class Spoken(dict):
@@ -33,8 +36,7 @@ THIS = r"(?:this|that|these|those|them|it|that one|this one|these ones|those one
 NAME = r"[\w][\w -]{0,63}"
 AGENT = r"codex|claude(?: code)?|omp|hermes|t3 code|antigravity|grok bot"
 SIMPLE = {
-    "play": r"(?:start |run |begin )(?:(?:the |a )?(?:play ?test|test|game|play mode)|playing)(?: again)?|(?:play ?test|play)(?: this| it| again)?",
-    "stop": r"(?:end|stop|exit|quit) (?:the )?(?:play ?test(?:ing)?|test(?:ing)?|play mode|playing|game|play)",
+    "play": r"(?:play ?test|play)(?: this| it| again)?|(?:start|run|begin) playing(?: again)?",
     "error": r"why (?:is it|is this|is that|are we|is the game) (?:erroring|throwing (?:an |that )?error|crashing|breaking)|what(?:'s| is) (?:that|the|this) (?:red |last |latest )?error(?: in output)?|what (?:broke|went wrong)(?: in output)?|(?:show|read|explain|open|go to|take me to) (?:me )?(?:the |that |this )?(?:last |latest |red )?(?:error(?: in output)?|line that (?:crashed|broke|failed)|error line)",
     "spawn": r"(?:put|drop|add|insert|place|create) (?:a |the )?spawn(?: ?point| ?location)? (?:right )?(?:here|there|on this|on it)",
     "focus": rf"(?:move (?:the |my )?camera to|focus(?: (?:the )?camera)? on|zoom (?:in )?to|frame|camera to) {THIS}",
@@ -59,6 +61,8 @@ def request(text):
         return dict(act="edit")
     if len(text) > 160:
         return
+    if key := match(phrase(text), workwords.STUDIO):
+        return dict(act=workwords.STUDIO_KEYS[key])
     text = re.sub(r"(?i)^(?:(?:in roblox studio|in studio|hey terp|please|can you|could you|would you)[, ]+)+|(?: in (?:roblox )?studio|,? please)$", "", text)
     for act, rule in PATTERNS:
         if rule.fullmatch(text):
@@ -228,6 +232,7 @@ PRIVATE = re.compile(r"(?i)password|passwd|secret|bearer |token|api.?key|cookie|
 
 class Roblox:
     DO = {"roblox"}
+    PROOF = "Studio answered how it is now"
     WHOLE = True
     PROMPT = '''{"do":"roblox","words":"play"}'''
     SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
@@ -299,8 +304,8 @@ class Roblox:
         window.read()
         self.host.terppilot.act(step, window, check_direction=lambda: self.front(window, title))
         if act == "publish":
-            return "I pressed Publish in Studio. Check its confirmation or finish the dialog there."
-        return f"I pressed {key} in Studio. Check that it took."
+            return Outcome("unsure", "I pressed Publish in Studio. Check its confirmation or finish the dialog there.")
+        return Outcome("unsure", f"I pressed {key} in Studio. Check that it took.")
 
     def serve(self, step, window):
         h = self.host
@@ -336,13 +341,13 @@ class Roblox:
         if act in ("play", "stop"):
             start = act == "play"
             if conn.playing() == start:
-                return "The test is already running." if start else "The test is already stopped."
+                return Outcome("nothing", "The test is already running." if start else "The test is already stopped.")
             self.front(window, title)
             self.last = None
             self.testing = None
             conn.call("start_stop_play", is_start=start)
             if conn.playing() != start:
-                return "I asked Studio to switch modes. Check the test in Studio."
+                return Outcome("unsure", "I asked Studio to switch modes. Check the test in Studio.")
             return "The test started." if start else "The test stopped."
         if act in ("error", "fix"):
             return self.diagnose(conn, window, data)
