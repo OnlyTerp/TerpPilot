@@ -7541,7 +7541,9 @@ class TerpPilot:
                             and self.pressed.busy(self.window)
                             and not (not self.guest and hasattr(self.window, "tap") and self.pressed.arrived(self.window)))
 
-            if self.awaited and desktop and not game and (kind == "look" or trouble and STARTING.search(trouble)):
+            opening = self.awaited and self.awaited.get("opening")
+            if (self.awaited and desktop and not game and (not opening or local and not (reminder or mode or scope.omitted))
+                    and (kind == "look" or trouble and STARTING.search(trouble) or kind is None and opening)):
                 try:
                     if came_up := self.arrives(desktop, cancelled_wait, wait_notice):
                         self.told.append(came_up)
@@ -8714,12 +8716,26 @@ class TerpPilot:
             if stopped():
                 raise Halt()
             for x in desktop.windows(0):
-                new = x["window_id"] not in a["before"] or a["before"][x["window_id"]] != x["title"]
-                if not new or native.LATE.search(x["title"]) or not (a["stem"] in x["title"].casefold() if a["stem"] else not native.passing(x["window_id"], x["title"])):
+                h, title = x["window_id"], x["title"]
+                new = a["before"].get(h) != title
+                opening = a.get("opening")
+                if opening:
+                    raised = opening.target == (h, x["pid"])
+                    if not (new or raised) or not opening.fits(h, x["pid"], x["app_name"], title):
+                        continue
+                    if not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
+                        continue
+                    window = desktop.known(h) if raised else desktop.front_of(x)
+                    if not window or not native.u.IsWindow(h) or terminal.owner(h) != x["pid"]:
+                        if desktop.front == h:
+                            desktop.front = None
+                        continue
+                elif new and not native.LATE.search(title) and (a["stem"] in title.casefold() if a["stem"] else not native.passing(h, title)):
+                    window = desktop.front_of(x)
+                else:
                     continue
-                self.awaited = None
-                self.window = desktop.front_of(x)
-                return f"{a['name']} is open now: {json.dumps(x['title'][:100], ensure_ascii=False)}"
+                self.awaited, self.window = None, window
+                return f"{a['name']} is open now." if opening else f"{a['name']} is open now: {json.dumps(title[:100], ensure_ascii=False)}"
             if not spoke and time.monotonic() > a["at"] + 8:
                 spoke = True
                 notice(f"Waiting for {a['name'][:60]}")
