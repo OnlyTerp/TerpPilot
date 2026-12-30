@@ -43,6 +43,8 @@ def here(m):
 
 def mind(m, models, command):
     """The planner or the thinker: (works, seen, fix)."""
+    if m["use"] == "none":
+        return "no", "nothing is connected that thinks. Short commands work", command
     called = parts.called(m["model"])
     if not here(m):
         far = m["use"] == "local" and not parts.cloud(m)
