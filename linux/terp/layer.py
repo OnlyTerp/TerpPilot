@@ -201,7 +201,27 @@ def why_not() -> str:
                 _by_bwrap = False       # what is said is why it does not go the plain way
             else:
                 _why = ""
+        if _why and held_back():
+            _why = "this Ubuntu keeps programs from making a copy of your files, to protect your PC"
     return _why or _hangs()
+
+
+def known() -> str | None:
+    """Why there is no copy, as far as it was asked before. This asks nobody, so the settings can show it at once."""
+    return _why
+
+
+def held_back() -> bool:
+    """Ubuntu since 23.10: only programs that it knows may have namespaces of their own."""
+    try:
+        return Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1"
+    except OSError:
+        return False
+
+
+def shut_in() -> bool:
+    """Can no program in a copy make a sandbox of its own? Where Ubuntu holds them back, that is so for all that bubblewrap starts."""
+    return _by_bwrap and held_back()
 
 
 def bubblewrap() -> bool:

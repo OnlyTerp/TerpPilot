@@ -197,9 +197,37 @@ def test_the_kernel_says_no(home, monkeypatch, tmp_path):
     bad = tmp_path / "inside.py"
     bad.write_text("import os, sys\nos.write(int(sys.argv[1]), b'{\"why\": \"unshare: EPERM\"}\\n')")
     monkeypatch.setattr(layer, "INSIDE", bad)
+    monkeypatch.setattr(layer, "held_back", lambda: False)
     monkeypatch.setattr(layer, "_why", None)
     assert layer.why_not() == "this system does not allow a copy (unshare: EPERM)"
     assert not [n for n in os.listdir(home / ".cache/terppilot") if "terppilot" in n]
+
+
+@pytest.mark.parametrize("itself,there,helps,says,by", [("", True, True, "", False), ("no", True, True, "", True), ("no", True, False, "no", False), ("no", False, True, "no", False)])
+def test_which_way_is_taken(itself, there, helps, says, by, monkeypatch):
+    """TerpPilot itself if it may, then bubblewrap. If neither can, what is said is why it cannot itself."""
+    monkeypatch.setattr(layer, "_why", None)
+    monkeypatch.setattr(layer, "_by_bwrap", False)
+    monkeypatch.setattr(layer, "_hangs", lambda: "")
+    monkeypatch.setattr(layer, "held_back", lambda: False)
+    monkeypatch.setattr(layer, "bubblewrap", lambda: there)
+    monkeypatch.setattr(layer, "_try", lambda: ("" if helps else "bubblewrap cannot") if layer._by_bwrap else itself)
+    assert layer.why_not() == says and layer._by_bwrap is by
+    monkeypatch.setattr(layer, "held_back", lambda: True)
+    assert layer.shut_in() is by
+    monkeypatch.setattr(layer, "_why", None)
+    assert ("this Ubuntu" in layer.why_not() and "EACCES" not in layer.why_not()) if says else layer.why_not() == ""       # in words for people
+
+
+@pytest.mark.parametrize("text,mode,fine", [("--overlay-src SRC", 0o755, True), ("--overlay-src SRC", 0o4755, False), ("--ro-bind SRC DEST", 0o755, False)])
+def test_a_bubblewrap_that_can_do_it(text, mode, fine, tmp_path, monkeypatch):
+    at = tmp_path / "bwrap"
+    at.write_text(f"#!/bin/sh\necho '{text}'\n")
+    at.chmod(mode)
+    monkeypatch.setattr(layer, "BWRAP", str(at))
+    assert layer.bubblewrap() is fine
+    monkeypatch.setattr(layer, "BWRAP", str(tmp_path / "none"))
+    assert not layer.bubblewrap()
 
 
 def test_leftovers_of_a_crash(home):

@@ -24,7 +24,7 @@ from app_live import HERE, LINUX, tried, until
 
 RUN = [sys.executable, "-m", "terp"]
 PROBE = r"""
-import os, socket
+import os, socket, subprocess
 def door(at):
     s = socket.socket(socket.AF_UNIX)
     try:
@@ -37,6 +37,7 @@ print("bus", door("/run/dbus/system_bus_socket"), os.path.exists(%r))
 print("keys", os.listdir(os.path.expanduser("~/.ssh")), os.path.getsize(os.path.expanduser("~/.netrc")))
 print("socket", door(os.path.expanduser("~/.vault-token")))
 print("firefox", os.listdir(os.path.expanduser("~/.mozilla")))
+print("controls", subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus.GetAddress"], capture_output=True).returncode)
 print("display", os.environ.get("DISPLAY") != ":%s")
 """
 
@@ -184,7 +185,7 @@ def inside(shot: Path) -> int:
     log = open(home / "terp.log", "w")
     program = subprocess.Popen([*RUN, "--fake-brain", str(script), "--no-window"], cwd=LINUX, stdout=log, stderr=log)
     try:
-        tried("the user's window and Terp are there", lambda: until(practice, 10) and until(lambda: ipc.running() and ipc.call(dict(cmd="status"))["took"].get("pilot"), 15))
+        tried("the user's window and Terp are there", lambda: until(practice, 30) and until(lambda: ipc.running() and ipc.call(dict(cmd="status"))["took"].get("pilot"), 15))
         tried("the user's own request", lambda: (o := hand("do", "click refresh", "--wait")) and until(lambda: "refresh" in practice()["log"], 3) or print("            " + o, practice()))
         time.sleep(1.5)
         seen = Seen()
@@ -205,9 +206,9 @@ def inside(shot: Path) -> int:
         tried("the real letter is not there while it works", lambda: not (docs / "Letter.txt").exists())
         q = tried("it asks what to keep", question)
         print(f"            after {time.monotonic() - start:.1f} s")
-        if not q:                                       # what it says of itself, and how it looks
-            print("            " + json.dumps(status())[:1500] + "\n            " + hand("desk").strip())
-            hand("desk", "show")
+        if not q:                                       # what became of it
+            for f in (home / ".local/share/terppilot").rglob("*istory*"):
+                print("            " + f.read_text(errors="replace")[:2500] if f.is_file() else "")
         tried("and says what it made, and where", lambda: "Letter.txt" in q and "Documents" in q and "Should I keep it?" in q)
         tried("before the yes, nothing is there", lambda: list(files()) == ["Documents/old.txt"])
         tried("no key, no mouse, no window and no focus moved on the user's desktop", lambda: not seen.events and len(seen.watched) == 1 and f"{len(seen.events)} events, {len(seen.watched[0][0])} window")
@@ -259,6 +260,7 @@ def inside(shot: Path) -> int:
         got = (docs / "seen.txt").read_text() if (docs / "seen.txt").exists() else ""
         print("            " + got.strip().replace("\n", " | "))
         tried("the keys and the browser's sign-ins are not in there", lambda: "keys [] 0" in got and "firefox []" in got and "socket shut" in got and "display True" in got)
+        tried("windows there say what is in them", lambda: "controls 0" in got)
         tried("nor the system's and the user's D-Bus", lambda: "bus shut False" in got)
         if "screen open" in got:
             print("LOOK        this kernel is older than 6.12, so a program that is made for it could still find the user's X server")

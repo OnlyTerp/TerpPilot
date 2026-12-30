@@ -111,6 +111,8 @@ def packages() -> list[dict]:
     wants = {"all"} | ({"wayland"} if wayland() else {"x11"}) | ({"speech"} if settings().get("ears") not in ("none", "off") else set())
     if wayland() and not re.search(r"(?i)gnome|kde", desktop()):
         wants.add("wlroots")
+    if held_back() and knows_bubblewrap():
+        wants.add("ubuntu")
     must, nice, have = [], [], manager()
     for when, need, probe, what, *names in listed():
         if when in wants and not there(probe):
@@ -467,11 +469,22 @@ def files() -> list[dict]:
 
 
 def held_back() -> bool:
-    """Ubuntu since 23.10: only programs that it knows may have namespaces of their own."""
-    try:
-        return Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").read_text().strip() == "1"
-    except OSError:
-        return False
+    from . import layer
+    return layer.held_back()
+
+
+def knows_bubblewrap() -> bool:
+    """Newer ones know bubblewrap, and have rules for what runs in it. layer.py goes that way."""
+    return os.path.exists("/etc/apparmor.d/bwrap-userns-restrict")
+
+
+def _copies(what: str) -> str:
+    """What helps where no copy can be made."""
+    if not held_back():
+        return "It needs Linux 5.12 or newer, user namespaces, and a home folder on a usual file system, with no other disk mounted inside of it"
+    if knows_bubblewrap():
+        return "Ubuntu lets bubblewrap make such a copy, version 0.11 or newer. " + AGAIN if not os.path.exists("/usr/bin/bwrap") else "Ubuntu lets bubblewrap make such a copy, but here it does not work, or another disk is mounted inside of your home folder"
+    return f"This Ubuntu keeps ordinary programs from making such a copy, which protects your PC: leave that as it is. {what} works on Ubuntu 26.04, with the same protection"
 
 
 def trials() -> list[dict]:
@@ -480,16 +493,14 @@ def trials() -> list[dict]:
     if os.geteuid() == 0 or not settings().get("try_first", True):
         return []
     why = within(12, layer.why_not)
-    return [row("Terminal commands are tried on a copy first", not why, why, "Terp then asks about a command without saying what it would do, so read it before you say yes. " + (
-                "Ubuntu keeps ordinary programs from making such a copy, which protects your PC: leave that as it is" if held_back() else "It needs Linux 5.12 or newer, user namespaces, and a home folder on a usual file system, with no other disk mounted inside of it"), needed=False)]
+    return [row("Terminal commands are tried on a copy first", not why, why, "Terp then asks about a command without saying what it would do, so read it before you say yes. " + _copies("This"), needed=False)]
 
 
 def second_desk() -> list[dict]:
     """It makes a copy of an empty folder, to see whether the kernel lets it."""
     from . import desk
     why = within(12, desk.why_not)
-    fix = AGAIN + ", or do without" if desk.missing() else \
-        ("Ubuntu keeps ordinary programs from making a copy of your files, which protects your PC: leave that as it is" if held_back() else "It needs Linux 5.12 or newer, user namespaces, and no other disk mounted inside of your home folder") + ". Everything else works without it"
+    fix = AGAIN + ", or do without" if desk.missing() else _copies("The second desk") + ". Everything else works without it"
     return [row("A second desk for jobs in the background", not why, why, fix, needed=False)]
 
 
