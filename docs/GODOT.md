@@ -42,6 +42,17 @@ For an older helper, ask to take it out, then approve installation of the new on
 - **A new key** in the input map does nothing by itself. A script has to ask for it, and you are told the line.
 - **Tested on a small 2D project:** the Godot 4.5.1 Linux editor, including grouped Inspector edits, node creation and undo. **Not tried:** Godot in another language, 3D scenes and C# projects. In Godot 4.2, 4.3 and 4.7 the helper was only seen to load.
 
+## Pictures and sounds for the game
+
+This works in File Explorer, for any engine and with none open. Select the files, keep that window in front and say it. The files you selected stay as they are: the new ones go beside them. When there are several, you see the list first.
+
+- **Pictures:** "Turn these into a sprite sheet." "Make all of these 1024 and power of two." "Cut the background out." The last one needs a plain background.
+- **Sounds:** "Cut the silence off these sounds." "Make this sound loop." "Convert these to OGG." All three need FFmpeg. If it is missing, say "install ffmpeg" and start TerpPilot again.
+- **Looking:** "Which textures are too big for Roblox?" lists those with more than 4096 pixels on a side. "Where is this sound used?" looks through the scripts and scenes in that folder and below it.
+- **Names:** "Rename them like the others." makes copies with names that go on from Rock_01, Rock_02.
+
+It was tested with made-up files, not yet by somebody with a real game.
+
 ## Unity and Unreal
 
 **Not tried in the real editors.** [Unity and Unreal preview: setup, limits and a five-minute check](EDITORS.md). Without the new helpers it can still read errors from the editor logs, find project files and press [known shortcuts](KNOWN.md).

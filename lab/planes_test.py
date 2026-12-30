@@ -97,6 +97,7 @@ r = look(LOCAL + '[voice]\nuse="local"\nengine="kokoro"', tell=["Windows' own vo
 check("Kokoro's files are missing: it talks, and says how to get them", r["Voice"].works == "yes" and r["Voice"].fix.endswith("--speaker kokoro"), r["Voice"])
 r = look(LOCAL + '[voice]\nuse="local"', voice="")
 check("no voice at all", r["Voice"].works == "if" and "Speech" in r["Voice"].fix, r["Voice"])
+r = look('[brain]\nuse="none"\n[voice]\nuse="local"'); check("with nothing connected it says that, and names no model that is not there", r["Planner"].works == "no" and r["Planner"].seen.startswith("nothing is connected"), r["Planner"])
 r = look(LOCAL + '[voice]\nuse="none"\n[ears]\nuse="off"\n[addons]\nleave_out=["weather", "papers"]')
 check("typing only, without weather and documents: nothing is missing", {r[n].works for n in (*planes.NEEDED, "Weather", "Documents")} == {"yes"}, r)
 r = {x["name"]: x for x in planes.look(setup(LOCAL + '[voice]\nuse="local"'), {}, kept=lambda n: 1 / 0, sample=lambda *a: "Zira")}

@@ -20,7 +20,7 @@ It starts a Claude Code agent in the background, and you go on talking about som
 
 A plain "stop" does not end them, because they work beside what you are doing. Say "stop the agents", or press Stop next to one on the Agents page of the panel. One also ends by itself after 60 minutes or 300 steps. Under Limits in the settings you can make the time shorter, and the steps fewer or more.
 
-What they make is in the folder `TerpPilot` in your user folder, in one folder for each job, with the date and the name of the job. If you named a folder for the work, they can change and save files there too.
+What they make is in the folder `TerpPilot` in your user folder, in one folder for each job, with the date and the name of the job. After the one-line install the program itself lies there too. If you named a folder for the work, they can change and save files there too.
 
 They can search the web, write documents, web pages and code, and run commands. What they may do is decided by code, not by what they were told:
 
@@ -91,7 +91,7 @@ With TerpPilot listening on your PC, name one app and say exactly what to send. 
 | “Hey, use T3 Code and review the tests.” | Looks for a chat or project. If asked, say a listed name or “the second one”. |
 | “Hey OMP, check the build.” | Looks for an active session. If one needs to start, it can open a window. |
 
-With voice wake enabled, start with “Hey” and the app name to wake TerpPilot. For a status question from idle, try “Hey Hermes, what are you doing?” A disabled microphone stays off.
+Outside a call this needs [**Start with a phrase**](HANDSFREE.md), which is off until you switch it on in Settings. Then “Hey” and the app name wake TerpPilot. For a status question from idle, try “Hey Hermes, what are you doing?” A disabled microphone stays off.
 
 “Hey Hermes, what’s the status?” checks activity locally. “Hey Hermes, what’s the status of the build?” asks Hermes about the build. During a local call, a short pause after “Hey Hermes” also works before “Stop” or a status check. Say “Cancel” to drop a project question. A later “second one” cannot select from that canceled question.
 

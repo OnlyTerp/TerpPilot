@@ -382,6 +382,7 @@ def thinking(found, now=""):
             "and how quick TerpPilot is on it, nobody has measured" if size is None or size >= BEST[-1][0] else f"and that {SMALL}" if size >= 8 else "and that is too small")))
     how = {"in": 0, "unknown": 2, "out": 3, "key": 4, "missing": 6}
     return ordered([
+        (9, "none", "Nothing for now. Short commands only, without an account"),
         (how.get(claude, 6), "claude", "Your Claude plan. Best tested, fastest" + (". But Windows has a key in ANTHROPIC_API_KEY, and Claude Code bills that one, not your plan" if claude == "key" else f". {SIGNED[claude].format('Claude Code')}" if claude in SIGNED else "")),
         (how.get(codex, 6) + .5, "chatgpt", "Your ChatGPT plan" + (". Codex uses an API key now, so you sign in once" if codex == "key" else f". {SIGNED[codex].format('Codex')}" if codex in SIGNED else "")),
         (1 if full and gb >= 12 else 7, "local", f"A model on your own PC or network. {runs}. {fits}"),            # 12 GB: below that nobody has measured one that is good enough, see docs/LOCAL.md
@@ -393,7 +394,7 @@ def talking(found, brain, now=""):
     """The choices for the voice. The live one runs on a ChatGPT plan, so without Codex on this PC it comes first only for somebody who has just chosen that plan."""
     codex = found.get("chatgpt")
     needs = f". {SIGNED[codex].format('Codex')}" if codex in SIGNED and (codex == "in" or brain != "chatgpt") else ". Codex uses an API key now, so you sign in once" if codex == "key" and brain != "chatgpt" else ""
-    alone = brain == "local" or brain != "chatgpt" and codex in ("missing", "key")
+    alone = brain in ("local", "none") or brain != "chatgpt" and codex in ("missing", "key")
     return ordered([(1, "chatgpt", "Live voice, on your ChatGPT plan. Sounds best" + needs), (0 if alone else 2, "local", "On this PC only: Whisper hears you, Windows' own voice answers. Nothing to sign in to"), (3, "none", "Typing only")], now)
 
 
@@ -1621,9 +1622,10 @@ def setup(a):
     chosen = picked = replies = verify = listens = None
     if first:
         import welcome
+        print("    A window opens now, called Set up TerpPilot: choose there. If you do not see it, look in the taskbar", flush=True)
         choice = welcome.choose(found)
         if choice is None:
-            stop("Setup cancelled. Nothing was saved.")
+            stop("You closed the window without choosing, so nothing was saved. Run install.cmd again, and choose what TerpPilot starts with.")
         if choice != "manual":
             a = argparse.Namespace(**vars(a))
             a.brain, a.model, hard, a.voice, checks, listens = choice[:6]
@@ -1653,8 +1655,8 @@ def setup(a):
             carried(a, now, was.get("model", ""))
         elif now and brain == "local" and more and not a.brain:
             a.address = a.address or was.get("address", "")
-        stays = had and (brain != "local" or source == "local")                 # a model of his own is new: then the voice at home is the likelier one
-        voice = a.voice or (spoke if not talk else ("local" if brain == "local" else spoke) if a.yes else choose("How do you want to talk to it?", talking(found, brain, spoke if stays else ""), False))
+        stays = had and (brain not in ("local", "none") or source == brain)     # a model of his own, or no account at all, is new: then the voice at home is the likelier one
+        voice = a.voice or (spoke if not talk else ("local" if brain == "local" or brain == "none" and spoke == "chatgpt" else spoke) if a.yes else choose("How do you want to talk to it?", talking(found, brain, spoke if stays else ""), False))
         same = had and not a.brain and not more and not asked                  # only the voice is new
         try:
             explicit = "effort" in was and not isinstance(was["effort"], Probed)
