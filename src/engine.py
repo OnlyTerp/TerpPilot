@@ -1356,7 +1356,8 @@ class Engine:
                 if got and (name or folder or end == ".zip"):
                     hits.append((got, folder, x.stat().st_mtime, x.path))
         if not hits:
-            raise Trouble(f"I find no {name + ' ' if name else ''}{kind or 'folder'} in your {where or 'downloads, desktop or documents'}")
+            sort = kind or "folder"
+            raise Trouble(f"I find no {name if name.endswith(sort) else f'{name} {sort}'.strip()} in your {where or 'downloads, desktop or documents'}")
         return Path(max(hits)[3])
 
     def do_import(self, e, s):
