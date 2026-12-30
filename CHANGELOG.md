@@ -8,6 +8,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Whole jobs.** Say all of it at once: "mend the total in cart.js, run the tests and commit it". It finds the files itself, does one part after the other, tries another way when one does not work, and waits for a program that is slow to open. You can change your mind on the way, also by typing, and your answer to a question goes on with the job. It changes text files in the folder you name, with undo, and shows every command before it runs. Try this: "Open the shop page folder, make the total a number and run the tests." Then "Actually, keep it a string."
+- **From Blender, a sheet or a recording into your Godot game.** Say it in one go. It exports the model at your size, cuts the sheet by its own gaps, plays the sound when something happens, puts all of it into the open scene and saves that. It keeps to what you named: other nodes, your Blender file and the originals stay as they are. Try this: "Put the crate from Blender under Props, one meter tall, on the ground next to the barrel." or "Play the boing sound from my downloads each time the player jumps." [How](docs/GODOT.md#from-other-programs-into-the-game)
 - **Fewer questions about files and views.** Ask for a document by name without spelling out its path. If you just opened one of two copies, you can ask for it again. Try this: "Reopen the build notes." It names the copy it opened. To switch, say "Open the other one."
 - **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
 - **Godot collisions and sounds.** A disabled collision shape can explain why the player falls through a platform. A sound set on a pickup's child now stays there when you save the level, without changing the original pickup. Try this: "Why does the player fall through the floor?"
@@ -40,6 +41,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Known gaps
 
 - Blender, Godot and LibreOffice were tried on a test PC that nobody was using. How it feels while you work there at the same moment is not known yet.
+- Jobs from Blender into Godot were tried in practice projects on Linux, without your windows in front.
 - Whole jobs were tried typed, in practice projects, with small models. A long one can still end before everything is done, and then it says what is open.
 - Questions of programs and saving as another file were tried in LibreOffice, Notepad++ and VS Code. In Microsoft Office they are not tried yet.
 - Pointing at a list and the many new ways to say an order are English only.
