@@ -213,7 +213,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 <script>
 const $=i=>document.getElementById(i),B=document.body,K=new URLSearchParams(location.search),key=K.get('k'),test=K.has('test');
 const none=()=>{},host=Object.assign({grow:none,typing:none,muted:none,on:none,front:none},window.shell||{}),now=()=>performance.now(),still=matchMedia('(prefers-reduced-motion:reduce)');
-let ringer=null,ws,pc,mic,ctx,ear,mouth,till='done',near=null,feed,tries=0,opening=false,ready=false,keyName='',writeKey='',mood='warming',since=0,busy='',holding=false,typing=false,over=false,last=0,muted=false,flash='',way='',fix='',cure='',full=false,own=false,facts='',big=false,deaf=false,quiet=false,afar='',knew=false;      // deaf: this PC has no microphone. afar: he sits at another PC, so what to do about it is something else (doctor.py says what); knew: he has read that there is none. quiet: silent.py. No microphone, no sound, and what is typed instead is said that way
+let ringer=null,ws,pc,mic,ctx,ear,mouth,till='done',near=null,feed,tries=0,opening=false,ready=false,keyName='',writeKey='',mood='warming',since=0,busy='',holding=false,typing=false,over=false,last=0,muted=false,flash='',way='',fix='',cure='',full=false,own=false,facts='',big=false,deaf=false,quiet=false,afar='',knew=false,wished=false;      // wished: he wanted to talk. Who only opens the box to type need not hear of a microphone. deaf: this PC has no microphone. afar: he sits at another PC, so what to do about it is something else (doctor.py says what); knew: he has read that there is none. quiet: silent.py. No microphone, no sound, and what is typed instead is said that way
 const send=m=>ws&&ws.readyState===1&&ws.send(JSON.stringify(m));
 const cut=(s,n)=>s.length>n?s.slice(0,n-1).trimEnd()+'\u2026':s,cap=s=>s.charAt(0).toUpperCase()+s.slice(1).replace(/\.$/,'');
 /* His language, for what stands on the bar itself: whole lines, from languages.toml. What he says and what waits for his yes never goes through here. */
@@ -231,8 +231,9 @@ const LESSONS=3;let learned=LESSONS,trying='open YouTube',done=false;      // wh
 const tip=()=>learned<LESSONS?'Try \u201c'+trying+'\u201d':'';
 let yours='';       // what only he can do; it stays until it is done
 /* What stands there while nothing goes on. With the microphone open for his start phrase it says so, all the time. */
-const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?muted?'Muted':'Say \u201c'+phrase+'\u201d':lacks?'Short commands only':'Terp',resting=()=>text[0]==='Terp'||!!calmed&&text[0]===calmed;let calmed='',lacks=false;      // lacks: it started without its model, see offline.py
-function rest(){if(!busy)trail=blank();if(team?.over)clearTeam();calmed=calm();if(fix&&ready&&full)fix='';if(fix)return;if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=lacks?'':tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
+const byHand=()=>quiet||deaf||how==='none',calm=()=>quiet?'Silent':waiting&&!pc?muted?'Muted':'Say \u201c'+phrase+'\u201d':lacks?'Short commands only':'Terp',resting=()=>text[0]==='Terp'||!!calmed&&text[0]===calmed;let calmed='',lacks=false,owed=null,shown=0;      // lacks: it started without its model, see offline.py. owed: what only he can put right for that, a sign-in, a key or a choice; shown: since when the bar says so. Somebody new first sees something work, and is asked for that afterwards
+function rest(){if(!busy)trail=blank();if(team?.over)clearTeam();calmed=calm();if(fix&&ready&&full)fix='';if(owed&&fix==='connect'&&fix===owed.fix&&now()-shown>30000)fix='';if(fix){if(owed&&fix===owed.fix&&text[0]!==owed.text)owes();return}if(owed&&learned>0&&!shown&&!full)return owes();if(yours)return say(yours,'','it');if(done){done=false;return say('That\u2019s it. Ask \u201cwhat can you do?\u201d anywhere.','','it')}const t=lacks&&!owed?'':tip();if(!t)say(live()?'':calmed,'','quiet');else say(t,live()?'':waiting&&!muted?'Say \u201c'+phrase+'\u201d, then that':byHand()?learned<1?'Click Type, then press Enter':writeKey?'Press '+writeKey+' and write it':'Click Type and write it':keyName?'Press '+keyName+', then say it':'Click Talk, then say it','tip')}
+function owes(){shown=now();fix=owed.fix;say(owed.text,owed.sub||'','quiet')}
 let text=['Waking up',''],kind='quiet',time='',width=0,next=null,poked=null,unpoke=0;     // kind: you = his words, it = its own, quiet = in passing
 function say(line,sub='',as='',took='',partly){if(!sub&&!live()&&ails(line)){sub='Or '+(writeKey?'press '+writeKey:'click the keyboard here')+' and type';as='it'}
  if(holding){next=[line,sub,as,took];return paint()}         // the question stays word for word until it is answered; what happened meanwhile comes after it
@@ -312,7 +313,7 @@ function paint(){
  B.className=[state,end&&'ended '+end,awaits&&'waits',tools&&'near',(kind==='quiet'||idle)&&'quiet',muted&&'muted',A.shut&&mic&&(awaits||state==='on')&&'shut',tiny&&'tiny',main&&'acts',typing&&!busy&&'typed',rings&&'rings',inline&&'inline',keys&&'keys',mood==='broken'&&'why',holding&&big&&'big',rings&&quiet&&'seen'].filter(Boolean).join(' ');
  steps(tools);teamRows();
  $('tools').hidden=!tools;$('mute').hidden=$('end').hidden=!live();$('ask').hidden=!holding;$('rang').hidden=!rings;$('by').textContent=stuck?LAIN:!byHand()?'':typing?'Alt + O or Alt + S':writeKey?writeKey+', then Alt + O or Alt + S':'';$('type').hidden=!typing||holding;$('words').hidden=typing&&!holding||swap;$('write').setAttribute('aria-pressed',typing);
- const m=$('main'),canType=typing&&(ready||mood==='warming');m.hidden=!main;put(m,T(busy||earlyType?'Stop':canType?'Send':yours?'Stop':own?'Done':fix?{key:'Set key',anyway:'Try anyway',again:'Try again'}[fix]||'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk'));m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&!canType&&(!ready||mood==='calling')||stopping();m.title=live()||busy||typing||yours||own||fix||cure||byHand()?'':keyName;stopGoes(main&&m.textContent===T('Stop'));
+ const m=$('main'),canType=typing&&(ready||mood==='warming');m.hidden=!main;put(m,T(busy||earlyType?'Stop':canType?'Send':yours?'Stop':own?'Done':fix?{key:'Set key',connect:'Connect',anyway:'Try anyway',again:'Try again'}[fix]||'Sign in':retry?'Try again':helps()?helper(helps()):cure?'Settings':byHand()?'Type':'Talk'));m.disabled=!fix&&!cure&&!own&&!live()&&!busy&&!yours&&!retry&&!canType&&(!ready||mood==='calling')||stopping();m.title=live()||busy||typing||yours||own||fix||cure||byHand()?'':keyName;stopGoes(main&&m.textContent===T('Stop'));
  put($('time'),typing||holding||team?.over?'':many?span_(Date.now()-team.began):time);put($('sub'),under+(detail&&over&&mood==='broken'?'\n'+detail:''));if(holding)weigh();else if(mood==='broken')folders();
  if(ill())B.classList.add('why');
  const settings=$('micSettings');settings.hidden=!canType||!page();
@@ -418,7 +419,7 @@ function steps(near){const box=$('trail'),rows=trailed(near);if(rows.length&&!bo
  box.replaceChildren(...rows.map(([as,t,tag,bad])=>{const li=document.createElement('li'),a=document.createElement('span');li.className=as;a.textContent=t;li.append(a);if(tag){const e=document.createElement('em');e.textContent=tag;if(bad)e.className='bad';li.append(e)}return li}))}
 /* While he types: the work that is going on, or else the last answer, until it is old */
 function above(){const fresh=answer&&now()-answer.at<120000,note=quiet&&late&&now()-late.at<120000&&!(answer&&answer.at>late.at),       // nobody says a note or some news aloud, so with Silent on it shows over the box as well
-  [a,b]=!typing||holding?[]:earlyType?[T(text[0]),typeHint()]:!ready?text[1]?text.map(T):['',T(text[0])]:busy?[wanted===text[0]?'':wanted,text[0]]:way==='practice'?['',T('Practice')]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&!knew&&!quiet&&how!=='none'?[afar?'No microphone here':'',T(unheard())]:[],box=$('told');
+  [a,b]=!typing||holding?[]:earlyType?[T(text[0]),typeHint()]:!ready?text[1]?text.map(T):['',T(text[0])]:busy?[wanted===text[0]?'':wanted,text[0]]:way==='practice'?['',T('Practice')]:note?['',late.text]:fresh?[answer.ask,answer.text]:deaf&&!knew&&wished&&!quiet&&how!=='none'?[afar?'No microphone here':'',T(unheard())]:[],box=$('told');
  box.hidden=!b;[a,b].forEach((t,i)=>{if(box.children[i].textContent!==(t||''))box.children[i].textContent=t||''})}
 /* A long path goes on in the next line after a slash. What he copies stays the same */
 function folders(){const s=$('sub'),all=s.textContent.split(/(?<=[\\/])(?=[^\\/\s])/);if(all.length>1)s.replaceChildren(...all.flatMap((t,i)=>i?[document.createElement('wbr'),t]:[t]))}
@@ -489,7 +490,7 @@ function on(m){counted(m);
  case'warming':ready=false;mood='warming';fix=cure='';retry=false;say(m.local?'Loading your model':'Waking up',m.local?'The first time takes longest':'','quiet');break;
  case'ready':ready=true;if(m.shut)soonOff();unsent=null;how=m.voice||'';learned=m.learned??LESSONS;fix=cure='';retry=false;mood='idle';finishType(m.shut);rest();arm();break;
  case'silent':silence(m);break;
- case'limited':lacks=m.on;fix=m.fix||'';if(!live()&&!holding&&!busy)say(m.text,m.sub||'','quiet');else paint();break;
+ case'limited':lacks=m.on;owed=m.on&&m.owed?m:null;if(!m.on)shown=0;if(owed&&learned<1&&!m.doing){fix='';if(!live()&&!holding&&!busy)rest();else paint();break}fix=m.fix||'';shown=now();if(!live()&&!holding&&!busy)say(m.text,m.sub||'','quiet');else paint();break;
  case'key':keyName=m.name||'';writeKey=m.write||'';if(afar!==(m.far||'')){afar=m.far||'';knew=false}paint();$('write').title='Type instead'+(writeKey?' ('+writeKey+')':'');if(kind==='tip'&&!live())rest();break;
  case'tongue':speaks(m);break;
  case'tip':trying=m.text;if(kind==='tip')rest();break;
@@ -523,7 +524,7 @@ function on(m){counted(m);
   if(m.text&&!holding)say(m.text,'','it',busy&&time,!m.final);else if(m.text&&m.final&&A.mode==='text')tellReader(m.text);break;
  case'saying':if((!live()||way||m.quiet)&&!holding){late={text:m.text,at:now()};say(m.text,'','it')}break;
  case'mode':way=m.to;if(apart!==(way==='hold'&&!!m.here)){apart=!apart;voiced()}if(!take(way==='dictate'||(way==='count'||way==='practice'&&!!m.here)&&!!(pc&&pc.getSenders),m))break;hear();B.dataset.way=way;if(way==='hold')say('On hold','Say \u201cI\u2019m back\u201d','quiet');else if(m.text)say(m.text,m.sub??'','','',way==='count'&&A.mode==='text');else if(!holding)rest();break;      // the count comes as a sentence of its own, and the reader need not have both
- case'job':if(!m.waits)blip();flash='';if(ready&&!(lacks&&fix==='claude'))fix='';      // Limited only repeats a sign-in prompt when the account state changes
+ case'job':if(!m.waits)blip();flash='';if(ready&&!(lacks&&(fix==='claude'||owed&&fix==='chatgpt')))fix='';      // Limited only repeats a sign-in prompt when the account state changes
  if(busy==='watching')busy='';if(!busy)wanted=m.text;mine=m.text===wrote;if(live())keepIt(m.text);      // waits: it began by itself, at night perhaps. Kept is also what he said: a misheard one is quicker to mend than to say again
   if(!busy){begun(m.text);busy='working';since=now()}from=turn;asked={text:plain(m.text),at:now()};say(m.text);break;
  case'working':begun(m.text);wanted=m.text;busy='working';since=now();say(m.text);break;
@@ -554,7 +555,7 @@ function on(m){counted(m);
  case'dwell':if(holding&&m.of===of_){dwell=m.dwell;rested()}break;
  case'press':if(holding){hand=m.how||true;aim(keys)}break;
  case'held':if(!holding)break;holding=false;mark();if(ringer)asking=now(),comes();{const k=keys;keys=false;if(way==='hold')on({t:'mode',to:way,here:apart});else if(next)say(...next);else if(m.yes)say(text[0].replace(/\?$/,''),'',busy?'':'quiet',busy&&time),A.mode&&clearTimeout(reading);else say(m.gone?'Answered over there':'Left it','','quiet');if(k)typing?$('box').focus():back()}break;
- case'result':if(m.status==='stopped'){clearGlance();clearTeam()}trail.over=true;busy='';from=turn;{const choice=m.status==='ask'&&direct?.ask,unspoken=m.unsaid&&(m.status==='ask'||m.status==='answer');
+ case'result':if(owed&&(m.status==='error'||m.status==='fail')){fix=owed.fix;shown=now()}if(m.status==='stopped'){clearGlance();clearTeam()}trail.over=true;busy='';from=turn;{const choice=m.status==='ask'&&direct?.ask,unspoken=m.unsaid&&(m.status==='ask'||m.status==='answer');
   if(!m.practice)answer={ask:wanted,choice,unspoken,text:m.text.replace(/^Done: /,''),at:now()};
   const s=(m.ms/1000).toFixed(1)+' s';flash=m.status==='stopped'?'stopped':'';if(flash)setTimeout(()=>{flash='';paint()},1800);
   if(m.status==='done'&&/^Done: /.test(m.text))say(cap(m.text.slice(6)),'','quiet',s);else if(m.status==='turn')rest();else if(!live()||choice||unspoken||m.status==='stopped')say(m.text,m.status==='ask'&&!live()&&writeKey?writeKey+' to answer':m.by||'','it');else if(m.status==='done'&&m.unsaid)say(m.text,m.by||'','quiet',s);else if(doubts(m))say(m.ms&&wanted||m.text,doubts(m),'quiet',s),clearTimeout(reading);else{time=s;last=now();paint()}}if(team?.over&&now()-team.at<4000)closing(m.text.replace(/^Done: /,''));outcome(m);endCue(m);offers(m);if(eyes)watch();break;
@@ -702,7 +703,7 @@ let clicked='';$('main').onclick=e=>{const is=$('main').textContent;if(e.detail>
 let stopWas=false,stopGone=-1e9;function stopGoes(is){if(stopWas&&!is)stopGone=now();stopWas=is}
 $('main').addEventListener('click',e=>{if(e.detail&&!stopWas&&now()-stopGone<700)e.stopImmediatePropagation()},true);
 /* Before there was a call or a model nobody watches whether he is signed in by now, so after that click he can try again himself */
-function signs(){send({t:'signin',who:fix});if(retry){fix='';paint()}}
+function signs(){if(fix==='connect')return send({t:'panel',page:'settings/brain'});send({t:'signin',who:fix});if(retry){fix='';paint()}}
 function again(){send({t:'retry'});retry=false;cure='';paint()}
 /* The card opens under a mouse that may be on its way to something else, Stop for one: a click that comes sooner than anybody can read is not a yes. */
 $('yes').onclick=e=>!tooSoon()&&!lying(e)&&send({t:'answer',yes:true,of:of_});$('no').onclick=()=>send({t:'answer',yes:false,of:of_});
@@ -723,7 +724,8 @@ function muteLooks(){$('mute').setAttribute('aria-pressed',String(muted));$('mut
 function hush(on){if(!mic)return;muted=on;ended='';hear();muteLooks();host.muted(muted);paint()}
 $('book').onclick=()=>send({t:'panel',page:'history'});
 $('write').onclick=()=>write(!typing);
-function write(on){if(!on)withdrawType();if(typing&&!on&&deaf&&$('told').lastElementChild.textContent===T(unheard()))knew=true;typing=on;if(on)soonOff();if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;grab($('box'))}
+let ready_='';      // the first thing to try stands in the box already, so Enter is enough. It is his as soon as he writes
+function write(on){const offers_=on&&!typing&&learned<1&&kind==='tip';if(!on)withdrawType();if(ready_&&(!on||!typing)){if($('box').value===ready_)$('box').value=draft='';ready_=''}if(typing&&!on&&deaf&&$('told').lastElementChild.textContent===T(unheard()))knew=true;typing=on;if(on)soonOff();if(on)close();paint();if(!on)return back();if(!seeded)send({t:'history'});$('told').scrollTop=0;if(offers_&&!$('box').value)$('box').value=ready_=trying;grab($('box'));if(ready_)$('box').select()}
 /* An edit makes these words a draft again. Ready must never send a half-written replacement. */
 let earlyType=null;
 function typeHint(){return T('I start as soon as I am ready')+' · Esc: '+T('Stop')}
@@ -779,7 +781,7 @@ addEventListener('keydown',e=>{down.add(e.code);if(leaving){e.preventDefault();r
 addEventListener('focus',()=>{gone=false});
 addEventListener('keyup',e=>{down.delete(e.code);if(leaving&&!down.size)back()});
 /* a click anywhere else puts the card away, and an empty text box too */
-addEventListener('pointerdown',e=>{if(cur&&!e.target.closest('#card'))close()});addEventListener('blur',()=>{down.clear();if(holding&&keys)aim(false);close();if(typing&&!$('box').value.trim())write(false)});
+addEventListener('pointerdown',e=>{if(cur&&!e.target.closest('#card'))close()});addEventListener('blur',()=>{down.clear();if(holding&&keys)aim(false);close();if(typing&&(!$('box').value.trim()||$('box').value===ready_))write(false)});
 /* ---- a yes without aiming --------------------------------------------------------------------------------------------
    One key: No is marked first, then Yes, then No again, each for as long as he chose, and the key gives the marked one. Yes counts only once it has been
    marked for a third of a second: a press that was meant for No comes a little late. Nobody answers for him: without a press it goes on and on. */
@@ -805,7 +807,7 @@ addEventListener('mousemove',e=>e.target===wipe||e.target===undo?clearTimeout(le
 /* ---- the call ------------------------------------------------------------------------------------------------------ */
 let dialed=0;        // Hangup also invalidates a pending microphone request or negotiation.
 async function call(still=false){if(pc||opening||own||!ready)return;const attempt=++dialed;
- if(deaf&&!quiet){opening=true;await plugged().catch(none);if(attempt!==dialed)return;opening=false;knew=false}if(byHand())return byKey();opening=true;mood='calling';if(!catching)pass('Connecting');
+ if(deaf&&!quiet){opening=true;await plugged().catch(none);if(attempt!==dialed)return;opening=false;knew=false}wished=deaf;if(byHand())return byKey();opening=true;mood='calling';if(!catching)pass('Connecting');
  try{sound().catch(none);        // not waited for: it takes 20 ms after a rest, and without speakers it may never answer
   if(waiting){waiting=false;hush(false)}else{const s=await mike();if(attempt!==dialed)return s.getTracks().forEach(t=>t.stop());mic=s;near=tap(mic);known()}ear=meter(mic);if((keyed||still)&&!talking)hush(true);
   if(how==='local'){stays();send({t:'offer',of:dialed,sdp:'here'});return}
