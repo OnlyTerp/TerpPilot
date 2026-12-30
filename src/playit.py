@@ -754,9 +754,9 @@ class Playit:
         row = next((r for r in page.body if r["role"] in ("Button", "CheckBox") and SUBTITLED.fullmatch(r["label"] or "")), None)
         if not SHOWN_AT.search(page.url or "") or not row or not row.get("el"):
             raise Unsure("the player shows no button for subtitles")
-        if re.search(r"(?i)unavailable", row["label"]):
-            self.outcome = "This video has no subtitles."
-            return
+        none = lambda name: re.search(r"(?i)unavailable", name or "")
+        if none(row["label"]) and not self.until(lambda: not none(row["el"].CurrentName), 4):       # it says so too until they are loaded, and as long as an advert runs
+            raise Unsure("the player says it has no subtitles right now")
         was = self.ticked(row["el"])
         if was is None:
             raise Unsure("the player does not say whether they are on")
