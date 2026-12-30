@@ -2,6 +2,12 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## 0.5.4
+
+### New
+
+- **Set switches in separate windows at once.** Try this: "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader." Use the exact switch and window names on different sites in Chrome or Edge. Each pointer works without taking your mouse or keyboard. If one needs your answer, the others carry on. Say "Stop" to stop them all, or "Undo that" to put the switches back.
+
 ## 0.5.3
 
 ### New

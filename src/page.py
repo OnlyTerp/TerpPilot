@@ -2277,15 +2277,37 @@ class Page(Window):
             press()
         return True
 
-    def default(self, r, x, y):
+    def soft_switch(self, row, check, dispatch):
+        """A background change must never scroll, hover, clear a popup or fall back to the mouse."""
+        self.stir()
+        left, top, right, bottom = row["at"]
+        x, y = (left + right) // 2, (top + bottom) // 2
+        press = self.default(row, x, y, switch=True)
+        check()                                 # includes the slower checks for a dialog or a private window
+        # A UIA toggle can take the caret within a page without changing the foreground HWND.
+        focused = self.has_it()
+        if focused and (focused.CurrentControlType in (50003, 50004) or focused.CurrentControlType != 50030 and editor(focused)):
+            raise Stop("You are writing here")
+        el = row["el"]
+        if (not press or not self.still_there() or address_of(self.doc) != self.url
+                or el.CurrentIsOffscreen or el.CurrentIsPassword or box_of(el) != row["at"]
+                or not self.as_read(row) or not self.takes_it(row, x, y) or not el.CurrentIsEnabled
+                or el.GetCurrentPropertyValue(TOGGLE) != int(row["selected"])):
+            raise Stop("Switch changed")
+        dispatch()
+        press()
+
+    def default(self, r, x, y, *, switch=False):
         """What presses this control without the mouse, or nothing if it has no such thing. If it is not at this spot any more, something else can be, so then the mouse may not go there either."""
-        if self.takes_it(r, x, y) or self.reach(r, False) == (x, y):       # the second: of a tick box often only the drawn part shows
+        if self.takes_it(r, x, y) or not switch and self.reach(r, False) == (x, y):       # the second: of a tick box often only the drawn part shows
             with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
                 el, way = r["el"], lambda n, kind: (p := r["el"].GetCurrentPattern(n)) and p.QueryInterface(kind)
                 lists = el.GetCurrentPropertyValue(30028)
                 # "Press" does nothing at all on a button that stays down, and "Check" nothing on many a round one, and neither says so. Each has a way of its own that works
                 if flips := way(10015, U.IUIAutomationTogglePattern):
                     press = flips.Toggle
+                elif switch:
+                    return None
                 elif picks := r["role"] == "RadioButton" and way(10000, U.IUIAutomationInvokePattern):
                     press = picks.Invoke
                 else:
