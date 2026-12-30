@@ -123,6 +123,18 @@ def check(root, which, app, path):
         host.approve = lambda *args: True
         serve()
         assert not target.exists()
+        # A project switch during the card cancels even an accepted install.
+        host.asked = 'Install your editor helper'
+        step = game.quick(host.asked, window)
+        other = root / 'other' / which
+        (other / path).parent.parent.mkdir(parents=True)
+        with patch.object(engine, 'project', return_value=project) as current:
+            def switch(*args):
+                current.return_value = (which, str(other), app)
+                return True
+            host.approve = switch
+            refuse(serve)
+            assert current.return_value[1] == str(other) and not target.exists() and not (other / path).exists()
         print('PASS', which, 'install once, refusal, change of mind, wrong project, changed file and removal')
 
 

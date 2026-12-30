@@ -185,6 +185,15 @@ class Repair(unittest.TestCase):
         self.assertNotEqual('done', self.ask('fix it')['status'])
         self.assertFalse(self.cards)
 
+    def test_private_content_in_an_ordinary_source_file(self):
+        before = self.old + b"password = 'practice-only'\r\n"
+        self.path.write_bytes(before)
+        result = self.ask('fix this error')
+        self.assertFalse(self.cards)
+        self.assertEqual('fail', result['status'])
+        self.assertNotIn('practice-only', result['say'])
+        self.assertEqual(before, self.path.read_bytes())
+
     def test_ambiguous_declaration_and_quoted_or_commented_name(self):
         fault = bugcause.diagnose(self.error)
         for text in ['total = 1; ttool = 2\nprint(ttoal)', 'total = 7\nprint("ttoal")', 'total = 7\n# ttoal',
