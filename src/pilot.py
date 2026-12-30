@@ -1838,6 +1838,7 @@ def _explorer_search(window, step):
 
 
 class TerpPilot:
+    waited = 0.0                        # seconds in which he was asked something, since this request began
     _halted = False
     _report = ""
     offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
