@@ -739,6 +739,23 @@ never = ["อย่า", "อย่าเพิ่ง", "ไม่", "ไม่�
 spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "ปลด[การ](บล็อก|บล็อค)", "(บัญชี|ผู้ใช้|ผู้ติดต่อ|รายชื่อ|รายการ|หมายเลข|เบอร์|คน|ผู้ส่ง|เว็บไซต์)ที่[ถูก|คุณ]บล็อก[ไว้|แล้ว]", "รายการบล็อก", "ตัวบล็อกโฆษณา", "บล็อกโฆษณา", "บล็อก(ป๊อปอัป|ป๊อปอัพ)", "บล็อกโค้ด", "เพิ่มบล็อก", "ส่งแล้ว", "รายการที่ส่ง", "ส่งออก", "(รายการ|ข้อความ|ไฟล์|รูปภาพ|อีเมล)ที่ลบ[แล้ว|ล่าสุด]", "ที่ลบล่าสุด", "ยกเลิกการลบ", "แชร์แล้ว", "แชร์กับ(ฉัน|คุณ)", "จ่ายแล้ว", "ชำระ[เงิน]แล้ว", "ยืนยัน[ตัวตน]แล้ว"]
 
 [th.cards]
+"Ask {} to write a new project" = "ขอให้ {} เขียนโปรเจกต์ใหม่"
+"Fetch what tells voices apart" = "ดาวน์โหลดไฟล์ที่ใช้แยกเสียงแต่ละคน"
+"Delete the notes of the call on {}" = "ลบบันทึกการโทรเมื่อ {}"
+"Put my small helper into the project {} and start Godot again" = "ใส่ผู้ช่วยตัวเล็กของฉันลงในโปรเจกต์ {} แล้วเริ่ม Godot ใหม่"
+"Take my helper out of this project" = "นำผู้ช่วยของฉันออกจากโปรเจกต์นี้"
+"Remove {} from this scene" = "ลบ {} ออกจากฉากนี้"
+"Remove {} from this scene, with the {} nodes inside" = "ลบ {} ออกจากฉากนี้ พร้อมโหนดข้างใน {} โหนด"
+"Remove {} from this scene, with the {} node inside" = "ลบ {} ออกจากฉากนี้ พร้อมโหนดข้างใน {} โหนด"
+"Send your email to {}" = "ส่งอีเมลของคุณถึง {}"
+"Archive {} emails" = "เก็บอีเมล {} ฉบับเข้าคลัง"
+"Archive 1 email" = "เก็บอีเมล 1 ฉบับเข้าคลัง"
+"Move \"{}\"" = "ย้าย \"{}\""
+"Move \"{}\" and tell {}" = "ย้าย \"{}\" และแจ้ง {}"
+"Show {} to everybody in the {} call" = "แสดง {} ให้ทุกคนเห็นในสาย {}"
+"When the first one is done, let {} change {}" = "เมื่องานแรกเสร็จ ให้ {} แก้ไข {}"
+"Let {} change {}" = "ให้ {} แก้ไข {}"
+"Remove the new files and restore the preview" = "ลบไฟล์ใหม่และคืนค่าตัวอย่าง"
 "Write {} in Google Sheets and let Google save it" = "เขียนใน {} ใน Google ชีตและให้ Google บันทึก"
 "Remove the Excel chart I added" = "ลบแผนภูมิ Excel ที่ฉันเพิ่ม"
 "Append {} rows to {}" = "เพิ่ม {} แถวใน {}"
@@ -985,6 +1002,12 @@ spares = ["[ยก]เลิก[การ](บล็อก|บล็อค)", "�
 "Copy a table with the formula \"{}\" in it" = "คัดลอกตารางที่มีสูตร \"{}\""
 
 [th.about]
+"The words, the tasks and the decisions. It cannot be undone" = "คำพูด งาน และข้อตกลง ย้อนกลับไม่ได้"
+"28 MB from huggingface.co, once" = "28 MB จาก huggingface.co ครั้งเดียว"
+"Without it my notes do not say who of the others said what" = "ถ้าไม่มี บันทึกของฉันจะไม่บอกว่าใครในคนอื่นๆ พูดอะไร"
+"It adds the folder addons/terppilot and switches it on" = "เพิ่มโฟลเดอร์ addons/terppilot และเปิดใช้งาน"
+"Without it I can only run, stop and look for files there" = "ถ้าไม่มี ฉันทำได้แค่รัน หยุด และค้นหาไฟล์ที่นั่น"
+"It removes the folder addons/terppilot" = "โฟลเดอร์ addons/terppilot จะถูกลบ"
 "Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "อ่านรายชื่อสถานที่ สถานะการทดสอบ รายการที่เลือก และผลลัพธ์ใน Studio อ่านบรรทัดที่เกิดข้อผิดพลาดเพื่อแก้ไข"
 "Repair formula in {}: {} → {}" = "แก้ไขสูตรใน {}: {} → {}"
 "Clean up names in {}" = "จัดระเบียบชื่อใน {}"

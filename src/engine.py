@@ -541,7 +541,7 @@ class Engine:
         had = (e.folder / "addons/terppilot/plugin.gd").is_file() and PLUGIN in read(e.folder / "project.godot")
         if had and self.waited(lambda: e.ready(), 6):          # it is only starting
             return e
-        if not self.host.approve(f"Put my small helper into the project {name} and start Godot again? It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
+        if not self.host.approve(f"Put my small helper into the project {name} and start Godot again", "It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
             raise Declined("I left the project as it is")
         for h, pid, title in native.titles():
             if pid == e.pid and TITLE.search(title):
@@ -572,7 +572,7 @@ class Engine:
     def do_leave(self, e, s):
         if not (e.folder / "addons/terppilot").is_dir():
             raise Trouble("my helper is not in this project")
-        if not self.host.approve("Take my helper out of this project? It removes the folder addons/terppilot"):
+        if not self.host.approve("Take my helper out of this project", "It removes the folder addons/terppilot"):
             raise Declined("I left it there")
         if e.ready():
             e.ask("leave")
@@ -979,7 +979,7 @@ class Engine:
         if any(n["path"] == "." for n in some):
             raise Trouble("that is the root of the scene, and I leave it")
         inside = sum(any(x["path"].startswith(n["path"] + "/") for n in some) for x in look["nodes"])
-        if not self.host.approve(f"Remove {listed(names)} from this scene" + (f", with the {inside} node{'s' * (inside != 1)} inside" if inside else "") + "?"):
+        if not self.host.approve(f"Remove {listed(names)} from this scene" + (f", with the {inside} node{'s' * (inside != 1)} inside" if inside else "")):
             raise Declined("I removed nothing")
         d = e.ask("remove", nodes=[n["path"] for n in some])
         self.keep(e, d, listed(d["gone"]))

@@ -677,6 +677,23 @@ never = ["älä", "älkää", "ei", "en", "et", "eikä", "ilman", "miten", "kuin
 spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista (valinta|valinnat)", "poista kaikki valinnat", "(poista|tyhjennä) suodattimet", "tyhjennä (haku|hakukenttä|hakuehdot)", "estä mainokset", "estä mainos", "estä (ponnahdusikkunat|seuranta)", "poistu sivulta", "poistu koko näytöstä", "poistu koko näytön tilasta", "jätä kommentti", "lähetetyt viestit", "poistetut kohteet"]
 
 [fi.cards]
+"Ask {} to write a new project" = "Pyytäisin kirjoittamaan uuden projektin, tekijänä {}"
+"Fetch what tells voices apart" = "Hakisin tiedoston, joka erottaa äänet toisistaan"
+"Delete the notes of the call on {}" = "Poistaisin puhelun muistiinpanot: {}"
+"Put my small helper into the project {} and start Godot again" = "Lisäisin pienen apurini projektiin {} ja käynnistäisin Godotin uudelleen"
+"Take my helper out of this project" = "Poistaisin apurini tästä projektista"
+"Remove {} from this scene" = "Poistaisin tästä kohtauksesta: {}"
+"Remove {} from this scene, with the {} nodes inside" = "Poistaisin tästä kohtauksesta: {}, ja sen sisältä {} solmua"
+"Remove {} from this scene, with the {} node inside" = "Poistaisin tästä kohtauksesta: {}, ja sen sisältä {} solmun"
+"Send your email to {}" = "Lähettäisin sähköpostisi, vastaanottajana {}"
+"Archive {} emails" = "Arkistoisin {} sähköpostia"
+"Archive 1 email" = "Arkistoisin 1 sähköpostin"
+"Move \"{}\"" = "Siirtäisin tämän: \"{}\""
+"Move \"{}\" and tell {}" = "Siirtäisin tämän: \"{}\", ja ilmoittaisin: {}"
+"Show {} to everybody in the {} call" = "Näyttäisin kaikille tämän: {}, puhelussa ohjelmana {}"
+"When the first one is done, let {} change {}" = "Kun ensimmäinen on valmis, antaisin luvan: {} saa muuttaa projektia {}"
+"Let {} change {}" = "Antaisin luvan: {} saa muuttaa projektia {}"
+"Remove the new files and restore the preview" = "Poistaisin uudet tiedostot ja palauttaisin esikatselun"
 "Write {} in Google Sheets and let Google save it" = "Kirjoita alueelle {} Google Sheetsissä ja anna Googlen tallentaa muutos"
 "Remove the Excel chart I added" = "Poista lisäämäni Excel-kaavio"
 "Append {} rows to {}" = "Lisää {} riviä tiedoston {} loppuun"
@@ -923,6 +940,12 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "Copy a table with the formula \"{}\" in it" = "Kopioi taulukko, jossa on kaava \"{}\""
 
 [fi.about]
+"The words, the tasks and the decisions. It cannot be undone" = "Sanat, tehtävät ja päätökset. Sitä ei voi kumota"
+"28 MB from huggingface.co, once" = "28 Mt osoitteesta huggingface.co, kerran"
+"Without it my notes do not say who of the others said what" = "Ilman sitä muistiinpanoni eivät kerro, kuka muista sanoi mitäkin"
+"It adds the folder addons/terppilot and switches it on" = "Se lisää kansion addons/terppilot ja ottaa sen käyttöön"
+"Without it I can only run, stop and look for files there" = "Ilman sitä voin siellä vain ajaa, pysäyttää ja etsiä tiedostoja"
+"It removes the folder addons/terppilot" = "Kansio addons/terppilot poistetaan"
 "Read Studio's place list, test state, selection and Output. Read the error line for a fix." = "Lue Studion paikkaluettelo, testin tila, valinta ja tuloste. Lue virherivi korjausta varten."
 "Repair formula in {}: {} → {}" = "Korjaa kaava kohdassa {}: {} → {}"
 "Clean up names in {}" = "Siisti nimet alueella {}"

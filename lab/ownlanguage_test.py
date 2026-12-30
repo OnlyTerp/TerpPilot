@@ -139,7 +139,7 @@ def forms(n):
 
 GAP = "Zebra"
 ASKED = {("backup", "yes"), ("meetings", "yes"), ("mailweb", "ask"), ("workers", "allow")}          # these hand it on to approve()
-OPEN = {f"{GAP} {GAP} to {GAP}", f"{GAP} {GAP} things to {GAP}", f"{GAP} {GAP} in OBS", f"{GAP}, do this", f"Turn {GAP} {GAP}", f"Do that with all {GAP} pictures {GAP}", f"Rename {GAP} file",      # the verb or the day comes from the code around it: written out below
+OPEN = {f"{GAP} {GAP}", f"{GAP} {GAP} to {GAP}", f"{GAP} {GAP} things to {GAP}", f"{GAP} {GAP} in OBS", f"{GAP}, do this", f"Turn {GAP} {GAP}", f"Do that with all {GAP} pictures {GAP}", f"Rename {GAP} file",      # the verb or the day comes from the code around it: written out below
         f"The add-on {GAP}",                    # whose words are its own
         f"{GAP}, and {GAP} more cells", f"{GAP}, {GAP} and so on", f"{GAP}{GAP}. {GAP}", f"{GAP}, in {GAP}", f"Delete {GAP}", f"Unsubscribe from these {GAP}", f"Turn your {GAP} on in {GAP}", f"Change your {GAP} {GAP}", f"Change the {GAP} {GAP} of {GAP}", f"Start the {GAP} card again"}       # only names
 MORE = ["Move Zebra to Kiwi", "Copy 7 things to Kiwi", "Show Zebra in OBS", "Hide Zebra in OBS", "Every day at 9:00, do this", "Tomorrow at 9:00, do this", "Turn Wi-Fi off", "Turn Bluetooth on", "Do that with all 60 pictures in Kiwi", "Rename 1 file",
@@ -150,7 +150,7 @@ MORE = ["Move Zebra to Kiwi", "Copy 7 things to Kiwi", "Show Zebra in OBS", "Hid
         "It takes a minute or two. Your call ends, and I start again by myself. Your settings, history and add-ons stay. If 0.4.1 does not come up, 0.4.0 comes back"]
 
 
-MORE += ["Repair formula in Zebra: =A1 → =A2", "Clean up names in Zebra", "Monthly totals for Zebra",
+MORE += ["Archive 5 emails", "Archive 1 email", "Delete 5 emails", "Delete 1 email", "Repair formula in Zebra: =A1 → =A2", "Clean up names in Zebra", "Monthly totals for Zebra",
          "Flag overdue rows in Zebra", "Chart for Zebra", "Change Zebra with 51 objects selected in Roblox Studio",
          "Undo the last edit in Zebra in Studio"]
 
