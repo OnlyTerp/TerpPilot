@@ -15,7 +15,7 @@ Open a terminal in the TerpPilot folder, the one with `start.cmd` in it: go ther
 
 The first line makes a small working add-on in `data/addons/coins`. The second shows what it does: `told  Heads.`, or Tails.
 
-Now switch it on: click TerpPilot's icon next to the clock, then **Open**, go to the settings, and find `coins` under **Add-ons**. Then say *flip a coin*.
+Now switch it on: click TerpPilot's icon next to the clock, then **Open**, go to the settings, press **Change** beside **Add-ons**, find `coins`, flip its switch and click **Switch on**. Then say *flip a coin*.
 
 To turn it into something of your own, tell your coding agent:
 
@@ -34,7 +34,7 @@ author = "your name"
 version = "0.1"
 may = ["windows"]
 
-say = ["write my standup", "help me with my daily update"]
+say = ["write my standup", "help me with my daily update", "time for the standup note"]
 
 steps = [
     "Ask in one question what is finished, what is next, and what is in the way.",

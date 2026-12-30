@@ -13,7 +13,7 @@ You can ask for the job first. Try *why is the build red?* in VS Code or *bevel 
 You can always choose an add-on yourself:
 
 1. Click TerpPilot's icon next to the clock, then **Open**, and go to the settings. Or say *open your settings*.
-2. Under **Add-ons**, find `convert` and flip its switch. It says what the add-on may do. This one needs access to nothing. Like every add-on, it can look at what you say to TerpPilot, to see whether it is meant.
+2. Beside **Add-ons**, press **Change**, find `convert` in the list and flip its switch. It says what the add-on may do. This one needs access to nothing. Like every add-on, it can look at what you say to TerpPilot, to see whether it is meant.
 3. Click **Switch on**.
 4. Say *Convert 30 psi to bar.* You hear 2.07 bar. Everyday ones, such as ounces and grams, TerpPilot answers without it.
 

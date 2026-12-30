@@ -54,7 +54,7 @@ After the answer, a separate yes lets the project's code run on your PC. Only ru
 
 ## Switch them on
 
-Say "open your settings", go to **Add-ons**, and switch on the ones you will use. Each says what it does and what it may do, and asks once more before it goes on. Leave the rest off: every one of them adds about a hundred words to what your brain reads, and a small local model feels that. When an update changes the files of one, it stays off until you switch it on again.
+Say "open your settings", press **Change** beside **Add-ons**, and switch on the ones you will use. Each says what it does and what it may do, and asks once more before it goes on. Leave the rest off: every one of them adds about a hundred words to what your brain reads, and a small local model feels that. When an update changes the files of one, it stays off until you switch it on again.
 
 ## A first ten minutes
 

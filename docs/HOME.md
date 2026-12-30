@@ -12,7 +12,7 @@ If [Home Assistant](https://www.home-assistant.io/) runs your home, TerpPilot ca
 {"address": "http://homeassistant.local:8123", "key": "HOME_ASSISTANT_TOKEN"}
 ```
 
-4. Switch **home** on in the settings, under Add-ons, and start TerpPilot again, so that it sees the new variable.
+4. Switch **home** on in [the settings](ADDONS.md#try-one-now) and start TerpPilot again, so that it sees the new variable.
 
 An address outside your own network has to start with `https`. At home `http` works too, but then the token crosses your network without encryption.
 

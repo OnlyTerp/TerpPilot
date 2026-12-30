@@ -68,7 +68,7 @@ For certain apps and sites it knows the way already, so it goes there at once, w
 - **If nothing happens.** A shortcut you changed in the app does not work here. If nothing in the window changes, it says so. A request with more in it goes to your brain, as before.
 - **Hints for the brain.** While one of these apps is in front, your brain also gets a few lines about it, such as what Enter does there.
 
-To switch all of this off: Settings, **Add-ons**, "Knowing your apps".
+To switch all of this off: Settings, **Change** beside **Add-ons**, then "Knowing your apps".
 
 The addresses and shortcuts come from help pages and from the code of other programs; each file in `src/book` names its sources. Only those of Obsidian have been tried in the real app yet. If one is wrong or your app is missing, [you can add it](../CONTRIBUTING.md#add-an-app) without programming.
 
