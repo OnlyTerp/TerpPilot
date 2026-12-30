@@ -133,8 +133,8 @@ def rules():
     write(START); tick(); running[0] = False; tick(); check("OBS crashes: back on", Bell.now == Bell.OFF and not G.old); running[0] = True; write(STOP); tick()
     write(START); tick(); G2 = begin(quiet=Bell, obs=gaming.Obs(logs)); time.sleep(.2); check("restarted while live: still quiet, and it knows what was before", Bell.now == Bell.ON and G2.old.get("quiet") == Bell.OFF, G2.old)
     write(STOP); G2.next = 0; G2.wake.set(); check("and back on at the end", until(lambda: Bell.now == Bell.OFF)); G2.close(); G.old = {}; tick()
-    O.dead = None; asked = []; real_file, privacy.file = privacy.file, lambda pid: r"C:\x\obs64.exe" if pid == 7 else ""; import system; procs, system.procs = system.procs, lambda: asked.append(1) or listed; listed = [(4, "x.exe", 0, 0, 0)]
-    crashed = [real_runs(O) for _ in range(5)]; O.log, listed = "a new log", [(7, "obs64.exe", 0, 0, 0)]; check("a stream that ended with a crash is asked about once, a new start of OBS again", crashed == [False] * 5 and len(asked) == 1 and real_runs(O) and real_runs(O) and len(asked) == 2, (crashed, asked))
+    O.dead = None; asked = []; real_file, privacy.file = privacy.file, lambda pid: r"C:\x\obs64.exe" if pid == 7 else ""; import system; procs, system.procs = system.procs, lambda: asked.append(1) or listed; listed = [(4, "x.exe", 0, 0, 0)]; import psutil; real_pids, psutil.pids = psutil.pids, lambda: [x[0] for x in listed]
+    crashed = [real_runs(O) for _ in range(5)]; O.log, listed = "a new log", [(7, "obs64.exe", 0, 0, 0)]; check("a stream that ended with a crash is asked about once, a new start of OBS again", crashed == [False] * 5 and len(asked) == 1 and real_runs(O) and real_runs(O) and len(asked) == 2, (crashed, asked)); psutil.pids = real_pids
     system.procs, privacy.file, O.log, O.dead, O.pid = procs, real_file, None, None, 0; O.live(); tick()
     Bell.broken = True; write(START); tick(); check("Windows does not take it: it says so", "could not" in notes[-1], notes[-1]); Bell.broken = False; write(STOP); tick()
     gaming.wants["quiet"] = False; n = len(notes); write(START); tick(); check("switched off: nothing", Bell.now == Bell.OFF and len(notes) == n); gaming.wants["quiet"] = True; write(STOP); tick(); gaming.Obs.runs = real_runs
@@ -150,6 +150,17 @@ def rules():
         check("portable OBS went live", seeing.live())
         path.write_text(START + STOP)
         check("portable OBS went off air", not seeing.live())
+    import psutil
+    asked, pids = [], {4, 8}
+    with patch.dict(os.environ, APPDATA=str(HOME)), patch.object(psutil, "pids", lambda: list(pids)), patch.object(system, "procs", lambda: asked.append(1) or [(p, "obs64.exe" if p == 12 else "quiet.exe", 0, 0, 0) for p in pids]), \
+            patch.object(privacy, "file", lambda pid: str(portable / "bin/64bit/obs64.exe") if pid == 12 and 12 in pids else ""):
+        path.write_text(START)
+        seeing = gaming.Obs()
+        check("no OBS: every program is looked through once, and not every few seconds", not any(seeing.live() for _ in range(5)) and len(asked) == 1, len(asked))
+        pids.add(12)
+        check("  and one that starts is seen at once", seeing.live() and len(asked) == 2, len(asked))
+        pids.remove(12)
+        check("  and so is that it is gone", not seeing.live())
 
     # ---- what he says
     import reflex

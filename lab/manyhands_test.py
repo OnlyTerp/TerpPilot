@@ -315,13 +315,13 @@ class Forms(unittest.TestCase):
             self.lines.append(json.dumps(dict(form=[n, 3, 4, 1, 2])) + '\n')
         self.a, self.b, self.c = self.forms
 
-    def job(self, after_first=None, answer=lambda _: False, review='{"do":"review","held":[1,2,3]}', sees=False):
+    def job(self, after_first=None, answer=lambda _: False, review='{"do":"review","held":[1,2,3]}', sees=False, goal=None, **run):
         self.brain = eyes.Script(None)
         self.brain.sees, self.pictures = sees, []
         def ask(text, on_text, **kw):
             self.brain.prompts.append(text)
             self.pictures.append(kw.get('picture'))
-            if len(self.brain.prompts) == 1:
+            if len(self.brain.prompts) == 1 or 'Proposed plans' in text:
                 on_text(self.lines[0])
                 if after_first:
                     after_first()
@@ -336,7 +336,33 @@ class Forms(unittest.TestCase):
             self.cards.append(what)
             return answer(what)
         self.p = pilot.TerpPilot(eyes.rig.Driver(self.a), self.brain, approve)
-        return self.p.run(self.goal, self.a, pilot.LOCAL_TURNS, self.desktop)
+        return self.p.run(self.goal if goal is None else goal, self.a, pilot.LOCAL_TURNS, self.desktop, **run)
+
+    def test_one_form_with_a_semicolon_is_an_ordinary_job(self):
+        for goal in ('Fill the form: City is Oslo; Topic is Rail', 'Fill out this form: City = Oslo; Topic = Rail',
+                     'Fill in the city, it is Oslo, and fill in the topic, it is Rail', 'Fill City = Oslo and fill Topic = Rail'):
+            self.lines = ['{"do":"ask","say":"Which one?"}\n']
+            with self.subTest(goal=goal):
+                result = self.job(goal=goal)
+                self.assertEqual((result['status'], len(self.brain.prompts)), ('ask', 1), result)
+
+    def test_spoken_request_is_heard_to_its_end_and_then_bound(self):
+        half = self.goal.split('; ')[0]
+        for early in ('', half, half + '; ' + self.goal.split('; ')[1], self.goal):
+            for w in self.forms:
+                w.did.clear()
+                for i in (1, 2):
+                    w.rows[i] = dict(w.rows[i], selected=False)
+                for i in (3, 4):
+                    w.rows[i] = dict(w.rows[i], value='')
+            heard = []
+            def head(known):
+                heard.append(known)
+                return self.goal, True
+            with self.subTest(early=early):
+                result = self.job(goal=early, head=head)
+                self.assertTrue(heard)
+                self.assertEqual([w.did for w in self.forms], [['Oslo', 'Rail', 'Maps'], ['Lyon', 'Rail', 'Maps'], ['Bern', 'Rail', 'Maps']], result)
 
     def test_starts_in_stream_and_one_yes_only_covers_that_forms_last_choice(self):
         started = []

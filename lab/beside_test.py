@@ -232,5 +232,59 @@ e.instead(np.full(512, .5, np.float32), 7.0, True)
 at, sound, *anew = e.sound.get_nowait()
 check("the ears get it with its time, and begin anew", at == 7.0 and anew == [True] and len(sound), (at, anew))
 
+
+
+class Two:
+    """Writes down which of two loudnesses is in the sound: what he said before its voice began, and what he said over it."""
+    many, model = False, types.SimpleNamespace(device="cpu")
+
+    def __init__(self):
+        ears.keeping(self)
+
+    def encode(self, sound):
+        return np.zeros((1, 1000, 4), np.float32)
+
+    def transcribe(self, sound, **k):
+        got = " ".join(w for w, a in (("before", .08), ("over", .04)) if (abs(np.abs(sound) - a) < .004).sum() > 3 * ears.FRAME)
+        return [types.SimpleNamespace(text=" " + got, no_speech_prob=.02, avg_logprob=-.1, tokens=[1] * 5, end=1.0)], None
+
+
+def switched(pre, new, own, tail=30):
+    """The usual track, then the better one from 6 frames before its end. own: how many frames before that end its own voice had begun."""
+    said, tone = [], lambda a: (a * np.where(np.arange(ears.FRAME) % 2, 1, -1)).astype(np.float32)
+    was, ears.voices = ears.voices, lambda: lambda frame: float(np.abs(frame).max() > .01)
+    held, ears.threading.Thread = ears.threading.Thread, lambda **k: types.SimpleNamespace(start=lambda: None)
+    try:
+        e = ears.Ears(lambda text, began, ended: said.append(text), whole=True, want=dict(use="on", device="cpu"))
+        e.model, at, step = Two(), app.time.perf_counter() - 9, ears.FRAME / RATE
+        for a in pre:
+            at += step
+            e.sound.put((at, tone(a)))
+        own_at, end = at - own * step, at + (len(new) - 6) * step
+        e.instead(np.concatenate([tone(a) for a in new]), end, own_at)
+        for i in range(tail):
+            e.sound.put((end + (i + 1) * step, tone(0)))
+        e.sound.put(None)
+        take, e.waits = e.sound.get, None
+        def get():
+            got = take()
+            e.waits = e.talking if got is None else None      # just before the end, which lets go of everybody
+            return got
+        e.sound.get = get
+        e.listen()
+    finally:
+        ears.voices, ears.threading.Thread = was, held
+    return " ".join(said).split(), e
+
+
+got, _ = switched([0] * 14 + [.08] * 20, [.04] * 20, 3)
+check("he was in the middle of a sentence when its voice began: the first half of it stays", got == ["before", "over"], got)
+got, _ = switched([0] * 14 + [.08] * 12 + [0] * 6, [0] * 6 + [.04] * 14, 6)
+check("  and so does what he had just said, and nobody has sent off yet", got == ["before", "over"], got)
+got, _ = switched([0] * 14 + [.08] * 20, [.04] * 20, 22)
+check("  but not what came in while its voice was on: that is a rest of its own", got == ["over"], got)
+_, e = switched([0] * 14 + [.08] * 20, [0] * 20, 22)
+check("no words in it after all: nobody waits for him to finish", e.waits is False, e.waits)
+
 print(f"{good} of {all_}")
 sys.exit(good != all_)
