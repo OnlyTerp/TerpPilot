@@ -61,7 +61,7 @@ class Lab:
         for real, own in (("https://mail.google.com", "/g"), ("https://calendar.google.com", "/g"), ("https://outlook.live.com", "/o"), ("https://outlook.office.com", "/o")):
             url = url.replace(real, s.base + own, 1) if url.startswith(real) else url
         return url
-    def approve(s, what, item="", who="", many=()):
+    def approve(s, what, item="", who="", many=(), **_):
         s.asked.append((what, list(many) or (item if isinstance(item, list) else [item]))); return s.yes(len(s.asked), what, many) if callable(s.yes) else s.yes
     def js(s, code, part=""):
         t = s.lc.Tab(next(x for x in s.lc.pages() if part in x["url"] and x["url"].startswith(s.base))["webSocketDebuggerUrl"])
@@ -291,9 +291,10 @@ def mail_page(T, box, o):
     check("a draft is no question, also when the mail talks of money", T.asked == [], T.asked)
     n = len(T.asked); T.run("send it", lambda: '{"do":"click","id":%d}\n{"do":"done"}' % next(r["id"] for r in T.d.current().read().body if r["label"].startswith("Send") and r["role"] == "Button")); check("Send is asked about as ever, by the usual way", len(T.asked) == n + 1 and "Send" in T.asked[-1][0] and len(T.S("sent")) == 1, (T.asked, T.r))
     T.open(box); T.run("reply to Theo", step(act="reply", words="", text="Yes, gladly", all=True, **{"from": "Theo"})); check("to everybody when that is asked", "Maya" in str(T.S("drafts")[0]["to"]), T.S("drafts"))
+    import parts; parts.NOW = parts.read(said=dict(mail=dict(copies=False)))          # the way without copies, which are in more()
     T.open(box); T.run("find the dinner email", step(act="find", words="dinner")); T.run("reply to him and Maya both, I'm in", step(act="reply", text="I'm in.", send=True)); got = T.S("sent"); check("both that he names get it, though the planner answers one, and both stand on the card", len(got) == 1 and "theo@" in got[0]["to"] and "Maya" in got[0]["to"] and "Maya" in T.asked[-1][0] and "theo@" in T.asked[-1][0], (got, T.asked, T.r))
     T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply to her and Omar Haddad, Thursday works", '{"do":"mail","act":"reply","text":"Thursday works.","send":true}\n{"do":"done"}', '{"do":"ask","say":"Omar is not in this mail. Shall I write a new one to both?"}'); check("one of them is not in that mail: nothing goes out", not T.S("sent") and T.asked == [] and T.r["status"] == "ask", (T.S("sent"), T.asked, T.r))
-    T.open(box); T.run("reply to Theo", step(act="reply", words="", text="Yes, gladly", all=True, **{"from": "Theo"}))
+    parts.NOW = None; T.open(box); T.run("reply to Theo", step(act="reply", words="", text="Yes, gladly", all=True, **{"from": "Theo"}))
     T.run("reply again", '{"do":"mail","act":"reply","text":"Something else"}\n{"do":"done"}', '{"do":"fail","say":"There is one."}'); check("a reply that is begun is not written over", T.S("drafts")[0]["body"].strip() == "Yes, gladly" and "begun there already" in T.brain.asked[-1], T.S("drafts"))
 
 
