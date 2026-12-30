@@ -30,7 +30,7 @@ import numpy as np
 from . import blender_props as props
 
 bl_info = {
-    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 3, 0), 'blender': (4, 2, 0),
+    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 4, 0), 'blender': (4, 2, 0),
     'description': 'Voice edits to a game mesh from TerpPilot for Windows', 'category': 'Object',
 }
 
@@ -1302,20 +1302,24 @@ def tick():
 
 def alone():
     """Switches off the single file of an older TerpPilot: two would answer the same requests."""
-    if __package__ and 'blender_pilot' in bpy.context.preferences.addons:
-        with contextlib.suppress(RuntimeError):      # its operator is ours by now
-            bpy.ops.preferences.addon_disable(module='blender_pilot')
-        old = sys.modules.get('blender_pilot')
+    for module in ('blender_pilot', 'terppilot_blender'):
+        if module == __package__ or module not in bpy.context.preferences.addons:
+            continue
+        old = sys.modules.get(module)
+        bpy.ops.preferences.addon_disable(module=module)
         if old and bpy.app.timers.is_registered(old.tick):
             bpy.app.timers.unregister(old.tick)
         if not hasattr(bpy.types, 'WM_OT_terppilot_edit'):
             bpy.utils.register_class(VoiceEdit)
+    # Blender strips bl_info when it loads an extension from a manifest.
+    (slot / 'version').write_text('0.4.0', encoding='ascii')
 
 
 def register():
     global slot
     slot = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender' / str(os.getpid())
     slot.mkdir(parents=True, exist_ok=True)
+    (slot / 'version').unlink(missing_ok=True)
     clear_file()
     bpy.utils.register_class(VoiceEdit)
     bpy.app.handlers.depsgraph_update_post.append(changed)
@@ -1328,6 +1332,7 @@ def register():
 
 
 def unregister():
+    (slot / 'version').unlink(missing_ok=True)
     for job in (tick, alone):
         if bpy.app.timers.is_registered(job):
             bpy.app.timers.unregister(job)

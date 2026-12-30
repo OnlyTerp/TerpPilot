@@ -1,4 +1,5 @@
 """The local user's words name an operation, or the planner's sentence for them, from the same small set. Blender owns the scene and its undo stack."""
+import hashlib
 import json
 import os
 import re
@@ -6,6 +7,7 @@ from pathlib import Path
 import secrets
 import threading
 import time
+import tomllib
 import zipfile
 
 from .spoken import check_copy, copy_request, parse
@@ -28,16 +30,23 @@ class Addon:
 
     def __init__(self, host):
         self.host = host
+        self.by_hand = False
         self.halt = threading.Event()
         self.back = {}
 
     def quick(self, text, window):
-        if window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe' and (parse(text) or not copy_request(text) and wish(text)):
+        if not self.by_hand and window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe' and (parse(text) or not copy_request(text) and wish(text)):
             return dict(do='blender', more=True)
+
+    def around(self):
+        if self.by_hand:
+            return 'No Blender helper this session. Use visible controls one step at a time, checking each result. Never run scripts.'
 
     def serve(self, step, window):
         self.back = {}
         self.halt.clear()
+        if self.by_hand:
+            raise RuntimeError('No Blender helper this session. Use visible controls and check the result.')
         if not window or (window.app or '').casefold() != 'blender.exe':
             raise RuntimeError('Bring the Blender scene to the front first.')
         # Pilot strips mark from all but its own undo records. The planner may only put his words into one of
@@ -77,14 +86,24 @@ class Addon:
         self.halt.set()
 
     def setup(self):
-        """Packs the Blender half, so that he has one file to choose. Blender takes a zip with a folder in it."""
-        kit = Path(self.host.here).parents[1] / 'kit'
+        """Manual install uses the same extension and the same pinned files as the local offer."""
+        here = Path(self.host.here)
+        bundle = tomllib.loads((here / 'bundle.toml').read_text('utf-8'))
+        files = {'blender_manifest.toml': bundle['manifest'].encode('utf-8')}
+        for name, digest in bundle['files'].items():
+            data = (here.parents[1] / 'kit' / name).read_bytes().replace(b'\r\n', b'\n')
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise RuntimeError('The Blender helper has changed. I did not package it.')
+            files['__init__.py' if name == 'blender_pilot.py' else name] = data
         folder = Path.home() / 'TerpPilot Exports'
         folder.mkdir(exist_ok=True)
-        with zipfile.ZipFile(folder / PACK, 'w', zipfile.ZIP_DEFLATED) as pack:
-            pack.write(kit / 'blender_pilot.py', 'terppilot_blender/__init__.py')
-            pack.write(kit / 'blender_props.py', 'terppilot_blender/blender_props.py')
-        return SETUP
+        path = folder / PACK
+        if path.exists():
+            path = folder / f'TerpPilot for Blender-{secrets.token_hex(4)}.zip'
+        with zipfile.ZipFile(path, 'x', zipfile.ZIP_DEFLATED) as pack:
+            for name, data in files.items():
+                pack.writestr(name, data)
+        return SETUP.replace(PACK, path.name)
 
     def exchange(self, at, command):
         folder = Path(os.environ['LOCALAPPDATA']) / 'TerpPilot' / 'Blender'
