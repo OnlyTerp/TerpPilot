@@ -496,6 +496,39 @@ def invoices():
     try:
         got = ask("who owes us the most")
         check("groups unpaid balances across gaps, inside the marked table only", "Ada Lee" in got and "170" in got, got)
+        from unittest.mock import patch
+        paper = stand.Paper()
+        paper.ActiveWindow = paper
+        new = types.SimpleNamespace(Documents=types.SimpleNamespace(Add=lambda: paper))
+        with patch.object(office.late, "Dispatch", return_value=new):
+            got = ask("summarize this in word")
+        text = paper.Content.Text
+        check("Word draft uses the marked rows, not the next table", "Ada Lee" in text and "170" in text and "1,245" in text and "Wrong" not in text, (text, got))
+        back = undo.take(x.host.terppilot, {})
+        check("undo clears just that draft", back and back[0] and paper.Content.Text == "\r" and x.sheet.raw[2, 3] == 120, back)
+        class Slides(list):
+            Count = property(len)
+            def Item(self, n):
+                return self[n - 1]
+            def Add(self, n, layout):
+                assert layout == 2
+                def shape():
+                    return stand.bag(TextFrame=stand.bag(TextRange=stand.bag(Text="")))
+                fields = [shape(), shape()]
+                shapes = stand.bag(Title=fields[0], Placeholders=stand.bag(Item=lambda i: fields[i - 1]))
+                self.insert(n - 1, stand.bag(Shapes=shapes))
+                return self.Item(n)
+        slides = Slides()
+        deck = stand.bag(Slides=slides, Windows=stand.bag(Item=lambda i: stand.bag(HWND=91)))
+        ppt = stand.bag(Presentations=stand.bag(Add=lambda: deck), ActiveWindow=stand.bag(HWND=91), StartNewUndoEntry=lambda: None,
+                        CommandBars=stand.bag(ExecuteMso=lambda action: slides.clear() if action == "Undo" else None))
+        with patch.object(office.late, "Dispatch", return_value=ppt):
+            got = ask("make five powerpoint slides from this")
+        bodies = [slide.Shapes.Placeholders.Item(2).TextFrame.TextRange.Text for slide in slides]
+        check("five slides carry the actual total, customer and outstanding amount", len(bodies) == 5 and "1,245" in bodies[1] and "Ada Lee" in bodies[3] and "170" in bodies[4], (got, bodies))
+        slides[-1].Shapes.Title.TextFrame.TextRange.Text = "His own heading"
+        back = undo.take(x.host.terppilot, {})
+        check("undo refuses a deck after he changed the title", back and not back[0] and len(slides) == 5, back)
         got = ask("highlight everything overdue")
         check("only outstanding, past due rows highlighted", "2 rows" in got and x.sheet.Range("A2").Interior.Color == x.sheet.Range("E5").Interior.Color != x.sheet.Range("A6").Interior.Color, got)
         back = undo.take(x.host.terppilot, {})

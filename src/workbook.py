@@ -24,6 +24,8 @@ RULES = [(act, re.compile(pattern)) for act, pattern in {
     "repair": r"(?:fix|repair|mend) (?:this|the|that) formula",
     "chart": rf"(?:make|create|draw|give me) (?:a )?(?:chart|graph) (?:of|from|for) {THIS}|(?:chart|plot|graph) {THIS}",
     "combine": r"(?:put|combine|merge|stack|join) (?:the|these|those|my) (?:three|3) (?:open )?(?:files|sheets|spreadsheets|workbooks)(?: together)?",
+    "summary": rf"(?:turn {THIS} into (?:a )?(?:one page |1 page )?summary|(?:make|write|give me) (?:a )?(?:one page |1 page )?summary of {THIS}|summarize {THIS}) in (?:word|writer)",
+    "slides": rf"(?:(?:make|create|give me) )?(?:five|5) (?:power ?point )?slides (?:of|from|for) {THIS}|turn {THIS} into (?:a )?(?:five|5) slide (?:deck|presentation)",
 }.items()]
 
 

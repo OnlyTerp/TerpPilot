@@ -37,7 +37,7 @@ import pywintypes                           # noqa: E402
 import win32com.client.dynamic as late      # noqa: E402
 
 LIBRE = pywintypes.IID("{82154420-0FBF-11d4-8313-005004526AB4}")        # a running LibreOffice answers to this, also the portable one
-CELLS, DOC = {"put", "total", "sort", "look", "insert", "delete", "read", "sheet", "table"}, {"add", "change", "look", "read"}
+CELLS, DOC = {"put", "total", "sort", "look", "insert", "delete", "read", "sheet", "table", "draft"}, {"add", "change", "look", "read", "draft"}
 COLOURS = dict(red=0xC00000, green=0x2E7D32, blue=0x1F5FBF, yellow=0xFFF2A8, orange=0xE67700, purple=0x7048A8, pink=0xF4B6D2, grey=0xD9D9D9, gray=0xD9D9D9, black=0, white=0xFFFFFF, lime=0xB6FF3B)
 SUMS = dict(sum="SUM", total="SUM", average="AVERAGE", count="COUNT", max="MAX", min="MIN")
 ERRORS = {-2146826288: "#NULL!", -2146826281: "#DIV/0!", -2146826273: "#VALUE!", -2146826265: "#REF!", -2146826259: "#NAME?", -2146826252: "#NUM!", -2146826246: "#N/A", -2146826243: "#SPILL!", -2146826238: "#CALC!"}
@@ -1217,12 +1217,14 @@ class Office:
 {"do":"cells","insert":"3:5"}   empty rows or columns there. {"do":"cells","delete":"C:C"} takes them out.
 {"do":"cells","sheet":"Budget"}  shows that sheet, or makes it. "on":"Budget" in any step works there without showing it.
 {"do":"cells","read":"A61:F200"}    only for cells that are not listed here; then look.
+{"do":"cells","draft":"slides"}   five new unsaved slides from the selected table. "summary" for a new one-page document.
 They are checked here, so end with done and no checks. Answer questions about the table from its rows."""
     DOC = """The text is not among the controls. Work in it with these steps only; never click, type or press keys for it:
 {"do":"doc","add":"The text.","as":"text"}   one new paragraph after the cursor. The next one comes after it, so write one step per paragraph. as: title, subtitle, heading 1, heading 2, heading 3, text, bullet, number. "at":"end" or "start" for another place.
 {"do":"doc","change":"exact words from one paragraph","to":"new words"}   "all":true for every place.
 {"do":"doc","look":{"bold":true},"on":"exact words"}   without "on": what is marked, or else the paragraph with the cursor. "on":"all": everything. Looks: bold, italic, underline, color, fill, size, align, as.
 {"do":"doc","read":2}     the second part of a long text; then look.
+{"do":"doc","draft":"summary"}   new unsaved summary from marked text or this document. "slides" for five slides.
 They are checked here, so end with done and no checks. Answer questions about the text from it."""
 
     def __init__(self, host):
@@ -1350,6 +1352,19 @@ They are checked here, so end with done and no checks. Answer questions about th
                 raise Trouble(Excel.UNAVAILABLE)
             if app is None or hasattr(app, "sheet") != sheet:
                 raise Trouble(f"there is no {kind} in front")
+            if act == "draft":
+                import briefing
+                if step[act] not in ("summary", "slides") or step.get("on") or step.get("at"):
+                    raise Trouble("choose slides or a summary from the file in front")
+                if late or stopped(asked):
+                    raise Trouble("nobody waits for this any more")
+                work.begun = True
+                message, back = briefing.create(app, step[act], title)
+                def undraft():
+                    if not self.ask(window, lambda _: back()):
+                        raise undo.Left("I cannot take that draft back. It may have changed since.")
+                undo.note(self.host, "text", "the new draft", undraft, job=job)
+                return message
             if sheet and step.get("on"):
                 if not (name := self.sheet(app, step["on"])):
                     raise Trouble(f"there is no sheet called {step['on']}")
@@ -1811,6 +1826,8 @@ They are checked here, so end with done and no checks. Answer questions about th
         def find(app):
             if app is None:
                 return None
+            if action in ("summary", "slides"):
+                return dict(do="cells" if hasattr(app, "sheet") else "doc", draft=action, quiet=True, more=True)
             if not hasattr(app, "sheet"):
                 step = self.quick_doc(app, make, title)
                 return step and dict(step, do="doc", quiet=True)
