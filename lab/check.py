@@ -31,6 +31,7 @@ STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "p
 TESTS.append("wake_test.py")
 TESTS.append("phrase_pause_test.py")
 TESTS.append("seenself_test.py")
+TESTS.append("dayvoice_test.py")
 TESTS.append("parakeet_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
 TESTS.append("voice/rules.py physical")          # all languages can take most of a test on a slow PC

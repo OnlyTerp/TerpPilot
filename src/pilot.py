@@ -1974,6 +1974,7 @@ class TerpPilot:
         self.more_to_come = lambda step: False      # the same question for what needs no model, see _work()
         self.lines = None                   # what the brain is writing right now, step by step
         self.meant = None                   # what a yes was asked for that no longer counts, and what was selected then
+        self.replied = ""                   # what he was told last: "go to that one" is about that
         self.read_up = None, 0, set()       # the abilities this brain was told in full: which brain, how much it had forgotten, and their names
         self.shown = self.telling = None    # the window as the brain knows it: which brain, how much it had forgotten, how much it had been told by then, the text, how often only changes since, and in which question all of it stood; the same for the question that is being written
         self.near = {}                      # when the goal reaches into other windows: those that were read along with this one, by number
@@ -4390,7 +4391,7 @@ class TerpPilot:
                     was = before and before.rows.get(x["changed"])
                     return bool(was and was.get("label")) and looks(was) not in [looks(r) for r in window.rows.values() if (r["role"], r.get("label")) == (was["role"], was["label"])]
                 return any(r != now for r in old)
-            return window.holds(x)
+            return window.holds(x) or self.wrote(window, x)
         while True:
             lost, times = False, times + 1
             try:
@@ -4442,6 +4443,16 @@ class TerpPilot:
             elif now - start > 1.5 and times > 1:          # on a slow PC one look can take that long, and it shows how the window was before
                 return missing
             wait_for_change(window, self.check)
+
+    def wrote(self, window, check):
+        """"Message says I'll pick it up tomorrow", and that is one sentence of what this job wrote into Message a moment ago. The box holds it, only not alone. Whole sentences of three words or more:
+        "2" is no part of "12", and "come tomorrow" none of "I can't come tomorrow"."""
+        row = window.rows.get(check.get("id")) if isinstance(check, dict) and isinstance(check.get("value"), str) and set(check) <= {"id", "value"} else None
+        if not row or row["role"] != "Edit" or row.get("is_password") or len(check["value"].split()) < 3:
+            return False
+        want, has = proof.flat(check["value"]).rstrip(" .!?"), proof.flat(row.get("value"))
+        return any(at[0] == window.at["window_id"] and proof.flat(text) in has and re.search(rf"(?:^|[.!?:,]\s|\n)\s*{re.escape(want)}(?=\s*(?:$|[.!?\n]))", "\n".join(map(proof.flat, text.splitlines())))
+                   for at, (_, text, _) in self.filled.items())
 
     def onward(self, desktop, wait=0):
         """The window it worked in is closed, as a dialog is once it was answered. Then it goes on in the one that dialog belonged to. If it belonged to none, the brain has to say where:
@@ -4559,6 +4570,7 @@ class TerpPilot:
         begun: what of this request was done while he was still talking. See begun.py."""
         self.halted = False
         self.wait_status, self.talk = "", tuple(talk or ())
+        self.replied = getattr(getattr(talk, "reply", None), "text", "") or next((x.removeprefix("assistant: ") for x in reversed(self.talk) if isinstance(x, str) and x.startswith("assistant: ")), "")     # what he was told last
         after = None
         if desktop and not (went or returning or begun) and (led := self.ledger.meant(goal, talk)):
             if quick:
@@ -7669,6 +7681,9 @@ class TerpPilot:
                 when_seen, hwnd, doc, url, way = self.more_page
                 if time.monotonic() - when_seen < 90 and page.at["window_id"] == hwnd and page.read().url == url and page.which() == doc:
                     hit = reflex.Reflex("scroll", way, f"scrolled {way}")
+            import manyeyes
+            if desktop and not (hit or self.guest or self.shy or self.open) and (one := manyeyes.that_one(goal, self.replied, desktop)):
+                hit = reflex.Reflex("window", *one)
             hit = hit or reflex.find(goal, page, look if page is not None and not game else lambda: [], desktop)
             if game and (hit.kind in gaming.INSIDE if hit else gaming.PRESS.fullmatch(reflex.plain(goal))):
                 return end("declined", gaming.NO)
@@ -7719,7 +7734,7 @@ class TerpPilot:
             if hit.kind in LATER:
                 return self.later(hit, page, desktop, end, spent, preference)
             step = (dict(do="point", id=hit.value["id"], target=hit.name) if hit.kind == "click" and hit.value["role"] == "Icon" else dict(do="click", id=hit.value["id"]) if hit.kind in ("click", "tab") else dict(do="scroll", way=hit.value) if hit.kind == "scroll" else
-                    dict(do="open", name=hit.value) if hit.kind == "app" else dict(do="go", url=hit.value) if hit.kind == "go" else
+                    dict(do="open", name=hit.value) if hit.kind == "app" else dict(do="go", url=hit.value) if hit.kind == "go" else dict(do="window", window=hit.value) if hit.kind == "window" else
                     dict(do="tab", window=hit.value[0], id=hit.value[1]) if hit.kind == "far tab" else dict(hit.value, do="timer") if hit.kind == "timer" else
                     dict(dict(do="pc"), **(hit.value if isinstance(hit.value, dict) else dict(act=hit.value))))
             if hit.kind == "click":
@@ -7738,7 +7753,7 @@ class TerpPilot:
             pressed, was_at, self.glanced = True, undo.spot(page), None
             if hit.kind == "app":
                 launch = self.prepare_open(desktop, hit.value, preference)
-            if hit.kind in ("app", "go", "far tab"):
+            if hit.kind in ("app", "go", "far tab", "window"):
                 self.emit("doing", step=step, name=hit.name)
             reported = None                    # act already told the bar and the voice; only the timing and name are replaced below
             if hit.kind == "click" and seen:
@@ -7794,6 +7809,8 @@ class TerpPilot:
                     self.check()
             elif hit.kind == "app":
                 self.window = launch()
+            elif hit.kind == "window":
+                self.window = desktop.view(hit.value, True)
             elif hit.kind == "go":
                 self.window = desktop.go(hit.value, False, page)
             elif hit.kind == "far tab":
@@ -7815,7 +7832,7 @@ class TerpPilot:
                 known = undo.before(self, step, page)
                 self.services["pc"](step, page)
                 undo.after(self, step, page, known)
-            if hit.kind in ("app", "go", "tab", "far tab"):
+            if hit.kind in ("app", "go", "tab", "far tab", "window"):
                 undo.went(self, desktop, was_at)
             if refused := self.once_more(goal):
                 return end(*refused, quick=False)
@@ -7867,7 +7884,7 @@ class TerpPilot:
             return end(*market, quick=False)
         if hit.kind == "go" and (wrong := webstate.wrong(self.window)):
             return end("fail", wrong, quick=False)
-        return end("done", f"Done: {hit.name[:60]}.", quick=True, proof=["seen"])
+        return end("done", f"{'Here is' if hit.kind == 'window' else 'Done:'} {hit.name[:60]}.", quick=True, proof=["seen"])
 
     def retrace(self, goal, page, end, desktop=None):
         """The way that worked for these words last time, tried first. Every control has to be there, on its own and as it was, is weighed like any other,

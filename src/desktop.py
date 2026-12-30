@@ -153,6 +153,7 @@ class Desktop:
         self.spoke, self.ahead, self.next = 0.0, threading.Lock(), 0.0      # when he last did; one reader ahead at a time, and not before then
         self.went, self.gone, self.looks = went.Went(), None, threading.Lock()      # did he go there himself; and the last window he went to, for the dictation
         self.up, self.since, self.ours = None, 0.0, False       # what is in front right now, since when, and did a step for him bring it up
+        self.used, self.uses = {}, 0            # in which order he went to the windows. Windows forgets that for those that are made small
         self.taken, self.prior, self.sent = None, None, (None, 0.0)     # what look() made of self.front; the window he worked in before that one; and the last one that was brought up for him, and when
         self.begun, self.said = 0.0, -9.0       # when he began to say something, and when he was last heard
         self.more = None            # anything else worth knowing, added by the call
@@ -204,12 +205,20 @@ class Desktop:
                 self.up, self.since, self.ours = hwnd, now, bool(self.front) and not self.idle() and owner(hwnd) == owner(self.front)
             if self.front != self.taken:
                 self.sent = self.front, now
+                self.use(self.front)
             if by_hand:
                 self.gone = hwnd
             if hwnd not in (self.front, self.behind) and not (went.bare(hwnd) and self.shows_up(self.front)) and (by_hand or self.meant(hwnd, now)):
                 self.prior, self.front = None if hwnd == self.prior else self.front, hwnd
+                self.use(hwnd)
             self.taken = self.front
             return hwnd
+
+    def use(self, hwnd):
+        self.used.pop(hwnd, None)
+        self.used[hwnd] = self.uses = self.uses + 1
+        while len(self.used) > 200:
+            self.used.pop(next(iter(self.used)))
 
     def meant(self, hwnd, now):
         """May what he says now be about this window, although he did not go there with his own hand? He has to have had the time to see it, and may not have begun to speak before it came."""
@@ -330,7 +339,7 @@ class Desktop:
         found = [x for x in listed
                  if x["title"] != "Program Manager" and x["app_name"].casefold() not in HIDDEN
                  and (x["is_on_screen"] or x["minimized"]) and x["bounds"]["width"] > 60 and self.allowed(x["pid"])]
-        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
+        found.sort(key=lambda x: (x["window_id"] != self.front, x["minimized"], native.elsewhere(x["window_id"]), -self.used.get(x["window_id"], 0) if x["minimized"] else 0, -(x["z_index"] or 0)))         # of two windows of a program the one on this desktop
         with self.counting:             # a layout opens several apps at once, and no two windows may get the same number
             for x in found:
                 self.numbers.setdefault(x["window_id"], len(self.numbers) + 1)
@@ -718,6 +727,12 @@ class Desktop:
                 (want in (plain(x["app_name"]), plain(x["title"])) or plain(x["title"]).endswith(" " + want))]
         return hits[0] if len(hits) == 1 else None
 
+    def showing(self, name):
+        """The open windows of that app, the one he used last first."""
+        want = plain(name)
+        return [x for x in self.windows() if (want in (plain(x["app_name"]), plain(x["title"])) or plain(x["title"]).endswith(" " + want))
+                and (not native.LATE.search(x["title"]) or native.LATE.search(want))] if want else []         # Discord Updater is not Discord yet
+
     def titled(self, name):
         """The one open window called just that, in any alphabet, unless he is in it. A browser's title is only the page in front, so those do not count."""
         full = lambda x: " ".join(words.clean(x)).replace("'", "")
@@ -822,10 +837,9 @@ class Desktop:
             return self.folder(want.removeprefix("my ").removesuffix(" folder"), go_on)
         if own:
             return self.front_of(own)
-        running = [x for x in self.windows() if want in (plain(x["app_name"]), plain(x["title"])) or
-                   plain(x["title"]).endswith(" " + want)]
+        running = self.showing(name)
         go_on()
-        if running := [x for x in running if not native.LATE.search(x["title"]) or native.LATE.search(want)]:          # Discord Updater is not Discord yet
+        if running:
             return self.front_of(running[0])
         apps = self.installed()
         if want in EXPLORER and want not in apps:

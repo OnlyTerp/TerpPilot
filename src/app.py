@@ -376,6 +376,7 @@ FREE = {"look", "scroll", "roll", "pace", "window", "peek", "tab", "next tab", "
 SOUNDS = re.compile(r"\b(?:play(?:s|ing|list)?|resume|unpause|music|songs?|tracks?|sounds?|volume|(?:un)?mute|loud(?:er)?|quiet(?:er)?|turn (?:it|this|that) (?:up|down)|videos?|listen|streams?|spotify|youtube)\b")
 
 STOP_SOUND = likely.Sounds(["stop"])
+FORGETS_NOTE = re.compile(r"(?:(?:no|oh|actually|please|okay) )*forget (?:it|that|that note|that one|that again|what i (?:just )?(?:said|told you))(?: (?:again|please))?")
 ANSWERS = .4            # seconds after "Stop it?" was asked until a "No" can be the answer to it. An earlier one is about the job
 NO_MORE = 1.2           # seconds of quiet behind that "No"
 SAYS_AGAIN = 4          # seconds for "Say that again?" and until he has begun to
@@ -3489,9 +3490,11 @@ class Session:
                     self.delivering = None
 
     def speech_window(self):
-        """Desktop may track the shell itself when there is no work window."""
+        """Desktop may track the shell itself when there is no work window, or the driver's pointer, and one he made small is not what he looks at."""
         hwnd = getattr(getattr(self, "desktop", None), "front", None)
-        return (hwnd, window_owner(hwnd)) if hwnd and not went.bare(hwnd) else None
+        if not hwnd or went.bare(hwnd) or native.u.IsIconic(native.w.HWND(hwnd)) or native.u.GetWindowLongW(native.w.HWND(hwnd), -20) & 0x08000000:
+            return None
+        return hwnd, window_owner(hwnd)
 
     class _VoiceHistory(list):
         """The utterance's own window and end time travel with it through the queue."""
@@ -4014,6 +4017,18 @@ class Session:
         threading.Thread(target=self.unwanted, args=(deed.job,), daemon=True).start()
         return True
 
+    def forgets_note(self, text):
+        """"Forget that", soon after "remember that my page goes live on March 3": the note, with nothing at work that it could be about. Only what he had noted last, and only if nothing was changed since."""
+        if self.mode or self.pending or not FORGETS_NOTE.fullmatch(" ".join(words.clean(text))):
+            return False
+        past = undo.past(self)
+        newest = lambda: next(iter(past.jobs()), [None])[0] if past else None
+        deed = newest()
+        if not deed or not getattr(deed, "noted", False) or deed.job in past.names or time.time() - deed.at > 180:
+            return False
+        threading.Thread(target=self.written, args=("undo that", lambda: newest() is deed), daemon=True).start()
+        return True
+
     def called_off(self, text, began):
         """"Cancel that and go home": what is running ends now, and this gives his new words. "" if there are none, None if he takes nothing back.
         Once for each time he says it: two listeners write it down, and by the time the slower one has it the new request may be running."""
@@ -4043,7 +4058,7 @@ class Session:
             rest = ""
         done = self.off[0] > began              # the voice service's words were faster
         if rest is None or not (done or self.running(text)):
-            if self.countdown and not done and not self.at_work() and not self.quoting(began) and self.cancel_countdown(text):
+            if not done and not self.at_work() and not self.quoting(began) and (self.cancel_countdown(text) or self.forgets_note(text)):
                 return ""
             return None
         if self.piece[0] and self.waiting() and not self.alone:
@@ -5863,7 +5878,7 @@ class Session:
                     self.discard_piece()
                 if door.ask(self.host, "captions", "on"):
                     return door.ask(self.host, "captions", "off")
-                if self.cancel_countdown(text):
+                if self.cancel_countdown(text) or self.forgets_note(text):
                     return
                 return self.push(t="note", text="No task is running. Your timers are still set." if self.timers and self.timers.list else "Nothing is running")
             self.stop(said=text)
@@ -7276,7 +7291,8 @@ class Server:
         front = native.u.GetForegroundWindow()
         if front != bar:
             self.came = front
-            self.origin = (front, window_owner(front)) if front and not went.bare(front) else None
+            here = front if not front or went.bare(front) or fits(front) else getattr(desk, "front", None)        # the driver's pointer is no window he works in, and none that "was closed"
+            self.origin = (here, window_owner(here)) if here and not went.bare(here) and fits(here) else None
         for hwnd in (self.came, getattr(desk, "front", None), getattr(desk, "prior", None)):
             if fits(hwnd):
                 return hwnd
@@ -8160,7 +8176,7 @@ class Server:
             text = str(d["text"]).strip()[:4000]
             submitted = dict(submitted=s.epoch, entered=time.perf_counter_ns()) if hasattr(s, "epoch") else {}
             origin = getattr(self, "origin", None)
-            if origin and getattr(getattr(s, "desktop", None), "allowed", None) and s.desktop.allowed(origin[1]):
+            if origin and not native.u.IsIconic(native.w.HWND(origin[0])) and getattr(getattr(s, "desktop", None), "allowed", None) and s.desktop.allowed(origin[1]):
                 submitted["origin"] = origin
 
             def submit():
