@@ -1142,7 +1142,7 @@ def choose(page, r, value):
         kids = elements(r["el"], 50007) or ([] if typed or not opened() else page.dropped())
         return [(e.CurrentName or "", e) for e in kids] if kids else offered()
     got, start = [], time.perf_counter()
-    end, extend = start + (.7 if typed else 1.2), typed
+    end, extended = start + (.7 if typed else 1.2), False
     while True:                                    # a long list comes in pieces: it is there when two looks agree
         try:
             last, got = got, options()
@@ -1155,16 +1155,19 @@ def choose(page, r, value):
                     or all(flat(value) in flat(g[0]) for g in got) or time.perf_counter() >= start + .7):
                 break
         if time.perf_counter() >= end:
-            if got:
-                raise ValueError(f"the choices for {r['label']!r} were still changing")
-            # A plain editable box can accept free text. Wait longer only
-            # if the control itself advertises a popup list.
-            if not extend:
+            if extended:
+                if got:
+                    raise ValueError(f"the choices for {r['label']!r} were still changing")
                 break
-            aria = getattr(r["el"], "CurrentAriaProperties", "") or ""
-            if not opened() and not re.search(r"(?i)\b(?:autocomplete=(?:list|both)|haspopup=(?:true|listbox|menu|tree|grid)|expanded=true)\b", aria):
-                break
-            end, extend = start + 2, False
+            # A newly arrived list still needs a confirming read. Without
+            # any choices, wait longer only for an advertised popup list.
+            if not got:
+                if not typed:
+                    break
+                aria = getattr(r["el"], "CurrentAriaProperties", "") or ""
+                if not opened() and not re.search(r"(?i)\b(?:autocomplete=(?:list|both)|haspopup=(?:true|listbox|menu|tree|grid)|expanded=true)\b", aria):
+                    break
+            end, extended = start + 2, True
         time.sleep(.025 if got else .06)
     names = {flat(g[0]) for g in got}
     if typed:
