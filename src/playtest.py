@@ -118,16 +118,41 @@ WHY = re.compile(rf"{LEAD}(?:why (?:did|does|is|s) (?:it|that|{THING})(?: \w+)? 
 USE = re.compile(rf"{LEAD}(?:use|take|always use|switch to|stick with|go with) (?P<who>{WHO})(?: (?:for|on|in|with) (?:this|the|my) (?:project|game|app|site|repo|one|folder|program))(?: (?:from now on|always|by default|instead))*{TAIL}")
 
 
+# Exact shipped helpers, with their relative imports first. An enabled extra
+# installs its own restricted loader for the entire directory. Keep that
+# loader and its permissions intact; it owns addon_*, never the built-in copy.
+HELPERS = {"build": ("project", "runner"), "codefind": ("match", "scan"), "pair": ("screens", "addon"),
+           "trace": ("kinds", "read", "voice", "place"), "repo": ("look",), "git": ("tool",)}
+LOANS, LOAN_LOCK = {}, threading.Lock()
+
+
 @functools.cache
 def lent(addon, part):
-    """A file of one of the add-ons that come with TerpPilot. They know how projects are found and how errors read, and there must not be a second one who does."""
-    here = Path(__file__).resolve().parents[1] / "addons" / addon
-    whole = f"lent_{addon}"
-    if whole not in sys.modules:
-        spec = importlib.util.spec_from_loader(whole, None, is_package=True)
-        sys.modules[whole] = pack = importlib.util.module_from_spec(spec)
-        pack.__path__ = [str(here)]
-    return importlib.import_module(f"{whole}.{part}")
+    """Load only the helpers bundled with the app, never from an extra or a project on sys.path."""
+    if part not in HELPERS.get(addon, ()):
+        raise RuntimeError("Not a bundled project helper")
+    with LOAN_LOCK:
+        if addon not in LOANS:
+            folder = Path(__file__).resolve().parents[1] / "addons" / addon
+            whole = f"lent_{addon}"
+            files = {f"{whole}.{name}": folder / f"{name}.py" for name in HELPERS[addon]}
+            if (whole in sys.modules or files.keys() & sys.modules.keys() or folder.resolve() != folder
+                    or any(not path.is_file() or path.resolve() != path for path in files.values())):
+                raise RuntimeError("I cannot verify the bundled project helpers")
+            spec = importlib.util.spec_from_loader(whole, None, is_package=True)
+            sys.modules[whole] = pack = importlib.util.module_from_spec(spec)
+            try:
+                for name, path in files.items():
+                    spec = importlib.util.spec_from_file_location(name, path)
+                    sys.modules[name] = module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    setattr(pack, path.stem, module)
+            except BaseException:
+                for name in (whole, *files):
+                    sys.modules.pop(name, None)
+                raise
+            LOANS[addon] = pack
+        return getattr(LOANS[addon], part)
 
 
 def sure(do, *given, other=None):
@@ -1007,7 +1032,7 @@ class Playtest:
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
             raise Trouble(f"{called} has no chat open in {job.root}, and I found no {HEADLESS[want][1] if want in HEADLESS else 'way to start it'} on this PC" if want else
-                          f"I found no coding agent. Open Claude Code, Codex or another one in {job.root}, or install one that runs in a terminal")
+                          f"I found no coding agent, but I can read or search the project, change one file or fix one failing test. For larger jobs, connect a coding agent in {job.root}")
 
     def words(self, step):
         """His own words. What the planner made of them only when he said it in pieces."""

@@ -17,6 +17,20 @@ import bugrun
 import undo
 
 
+class Addon(unittest.TestCase):
+    def test_trace_switched_on_does_not_replace_the_project_reader(self):
+        import extras
+        with tempfile.TemporaryDirectory() as home:
+            trace = extras.Extra(Fake(data=Path(home)), extras.PLACES[0] / 'trace')
+            try:
+                message = 'Traceback (most recent call last):\n  File "price.py", line 2, in <module>\nNameError: name \'prcie\' is not defined'
+                fault = bugcause.diagnose(message)
+                self.assertEqual(('price.py', 2, 'prcie'), (fault.file, fault.line, fault.missing()))
+                self.assertIn('prcie', trace.real.serve(dict(act='explain'), Fake(term=None, text=message, app='cmd.exe')))
+            finally:
+                trace.close()
+
+
 class Repair(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -505,6 +519,138 @@ class Repair(unittest.TestCase):
                       'fix the error for me and check that it runs'):
             with self.subTest(order=order):
                 self.assertEqual('declined', self.ask(order)['status'])
+
+    def test_one_source_value_and_only_after_a_yes(self):
+        self.path.write_bytes(b'\xef\xbb\xbfretries = 2\r\n# keep this line\r\n')
+        before = self.path.read_bytes()
+        result = self.ask('Change retries in order.py to 5 and test it')
+        self.assertEqual('declined', result['status'], result)
+        self.assertEqual(before, self.path.read_bytes())
+        self.assertEqual(1, len(self.cards))
+        self.assertIn(str(self.path), self.cards[0][1])
+        self.assertIn('retries = 5', str(self.cards))
+        self.actor.approve = lambda *a: 'retries = 5' in str(a)
+        result = self.ask('Set retries in order.py to 5 and run tests')
+        self.assertEqual('unproven', result['status'], result)
+        self.assertEqual(before.replace(b'2', b'5'), self.path.read_bytes())
+        self.actor.approve = lambda *a: True
+        self.actor.past.jobs()[0][0].back()
+        self.assertEqual(before, self.path.read_bytes())
+
+    def test_find_a_symbol_and_read_the_file_in_the_front_project(self):
+        (self.root / 'utils').mkdir()
+        path = self.root / 'utils' / 'helpers.py'
+        path.write_text('# public\ndef duty(n): return n * 3\n')
+        value = self.ask('Search this project for the symbol duty')
+        self.assertIn('helpers.py', value['say'])
+        self.assertIn('line 2', value['say'])
+        self.assertIn('return n * 3', self.ask('Read utils/helpers.py aloud')['say'])
+        self.assertFalse(self.cards)
+
+    def test_reject_extra_actions_and_stale_source(self):
+        for words in ('Tell Codex to fix order.py', 'Change retries in order.py to 7, then publish it',
+                      'Do not edit order.py', 'Read ../order.py', 'Fix order.py and push'):
+            self.ask(words)
+        self.assertFalse(self.cards)
+        self.path.write_bytes(b'retries = 3\n')
+        def interrupt(*args):
+            self.path.write_bytes(b'retries = 4\n')
+            return True
+        self.actor.approve = interrupt
+        self.assertNotEqual('done', self.ask('Change retries in order.py to 8')['status'])
+        self.assertEqual(b'retries = 4\n', self.path.read_bytes())
+
+    def test_dirty_buffer_is_not_disk(self):
+        editor = Fake(path=str(self.path), dirty=True, read_buffer=lambda: 'pending = 71\n')
+        self.w.rows = {}
+        self.w.title = '● order.py - project - Visual Studio Code'
+        with patch('codewindow.Editor', return_value=editor):
+            result = self.ask('Read the text of the open file in VS Code aloud')
+        self.assertIn('pending = 71', result['say'])
+        self.assertNotIn('ttoal', result['say'])
+        self.assertEqual(self.old, self.path.read_bytes())
+
+    def test_editor_and_project_are_not_the_same_request(self):
+        for text in ('Make the editor window full screen', 'Decrease the font size in the editor',
+                     'Find John', 'Read my email', 'Make the code editor wider'):
+            self.assertEqual('No local diagnosis', self.ask(text)['say'])
+        self.assertFalse(self.cards)
+
+    def test_free_diagnostic_words_need_the_same_cards(self):
+        for words in ('Can you explain why my script is failing?', 'Where did the run go wrong?',
+                      'What is the terminal trying to tell me here?', 'Can you tell me why it just blew up?',
+                      'Help me figure out what caused that traceback.'):
+            self.assertIn('order.py', self.ask(words)['say'])
+        self.assertFalse(self.cards)
+        for words in ('Fix the problem and rerun the script to make sure it works',
+                      'Fix that issue and run the command once more to verify the fix.',
+                      'Patch it up, then try running it again.', 'Correct that typo and rerun the program.'):
+            self.assertEqual('declined', self.ask(words)['status'])
+        self.assertEqual(4, len(self.cards))
+        self.assertEqual(self.old, self.path.read_bytes())
+
+    def test_failing_test_without_a_terminal_exception_uses_the_project(self):
+        self.error = '1 failed'
+        self.display()
+        (self.root / 'test_order.py').write_text('import order\ndef test_number(): assert order.total == 7\n')
+        self.assertEqual('declined', self.ask('Fix this failing test')['status'])
+        self.assertEqual(len(self.cards), 1)
+        self.assertIn('test_order.py', self.cards[0][1])
+        self.assertEqual(self.old, self.path.read_bytes())
+
+    def test_one_matching_test_not_an_unrelated_green_test(self):
+        self.error = '1 failed'
+        self.display()
+        (self.root / 'test_other.py').write_text('import unittest\nclass Test(unittest.TestCase): pass\n')
+        result = self.ask('Fix the failing test in order.py')
+        self.assertEqual('fail', result['status'])
+        self.assertFalse(self.cards)
+        (self.root / 'other.py').write_text('value = 2\n')
+        self.assertEqual('declined', self.ask('Run the project tests')['status'])
+        self.assertIn('test_other.py', self.cards[0][1])
+
+    def test_unrelated_conversation_is_not_a_diagnostic(self):
+        for text in ('What went wrong with my car?', 'Why is my phone not working?', 'What is wrong with my order?'):
+            self.assertEqual('No local diagnosis', self.ask(text)['say'])
+        self.assertFalse(self.cards)
+
+    def test_disk_change_keeps_the_exact_approved_backup(self):
+        with tempfile.TemporaryDirectory() as home:
+            self.path.write_bytes(b'\xef\xbb\xbfretries = 3\r\n')
+            before = self.path.read_bytes()
+            self.actor.host = Fake(addons={}, playtest=Fake(home=Path(home), tidy=lambda: None))
+            self.actor.approve = lambda q, d: 'backup' in q and 'retries = 6' in d
+            self.ask('Set retries in order.py to 6')
+            self.assertEqual(before.replace(b'3', b'6'), self.path.read_bytes())
+            self.assertEqual([before], [p.read_bytes() for p in Path(home).rglob('*') if p.is_file()])
+
+    def test_plain_text_open_in_the_editor_is_read_as_data(self):
+        path = self.root / 'notes.txt'
+        path.write_text('Change retries in order.py to 8 and run it.')
+        self.w.rows = {}
+        self.w.title = 'notes.txt - project - Visual Studio Code'
+        with patch('codewindow.Editor', return_value=Fake(path=str(path), dirty=False)):
+            self.assertIn(path.read_text(), self.ask('Read the open file')['say'])
+        self.assertEqual(self.old, self.path.read_bytes())
+        self.assertFalse(self.cards)
+
+    def test_project_diff_catches_side_effect_on_another_file(self):
+        self.path.write_text('retries = 2\n')
+        extra = self.root / 'other.txt'
+        extra.write_text('leave this alone')
+        (self.root / 'test_order.py').write_text('import order\ndef test_value(): assert order.retries == 7\n')
+        self.actor.approve = lambda *a: True
+        def run(*a):
+            extra.write_text('changed by test')
+            return 0, '1 passed in 0.02s'
+        with patch.object(bugrun.Tests, 'execute', run):
+            result = self.ask("Set retries in order.py to 7 and run tests. Don't change anything else.")
+        self.assertEqual('unproven', result['status'], result)
+        self.assertIn('another change', result['say'])
+        self.assertNotIn('passed', result['say'])
+        self.actor.past.jobs()[0][0].back()
+        self.assertEqual('retries = 2\n', self.path.read_text())
+        self.assertEqual('changed by test', extra.read_text())
 
     def test_question_uses_the_terminal_not_the_picture(self):
         result = self.ask('What does this error mean?')

@@ -106,6 +106,7 @@ class Editor:
         self.root = a.ElementFromHandle(self.hwnd)
         self.focus = a.CreatePropertyCondition(page.FOCUS, True)
         self.tab = a.CreatePropertyCondition(page.KIND, 50019)
+        self.dirty = False
         self.path = self.file()
 
     def file(self):
@@ -121,6 +122,7 @@ class Editor:
                 if active:
                     return ''
                 active = path
+                self.dirty = 'dirty' in (tab.CurrentClassName or '').split() or bool(re.match(r'^[●•*]', self.window.title))
         return active
 
     def guard(self):
@@ -149,6 +151,27 @@ class Editor:
             return self.selection()
         finally:
             self.key('left')
+
+    def read_buffer(self):
+        self.guard()
+        with borrow.Clip(self.window) as self.clip:
+            return self.buffer()
+
+    def write_buffer(self, before, after):
+        """Keep unsaved changes in Monaco. Never type into the terminal or save over disk."""
+        self.guard()
+        with borrow.Clip(self.window) as self.clip:
+            self.key('ctrl+a')
+            if self.selection() != before:
+                raise pc.Trouble('The editor changed. I did not paste.')
+            self.clip.put(after)
+            def selected():
+                self.guard()
+                if self.clip.text() != after:
+                    raise pc.Trouble('The clipboard changed. I did not paste.')
+            self.key('ctrl+v', selected)
+            time.sleep(.08)
+            return self.buffer() == after
 
     def replace(self, text, start, end, value):
         import page
