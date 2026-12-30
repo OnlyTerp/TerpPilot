@@ -971,13 +971,21 @@ def live_figures(s):
     with patch.object(s, "think", side_effect=lambda *args: s.mind_for("web")), patch.object(app.spare, "setup", return_value={"brain": {"use": "local"}}):
         for question, expected in (("What is the current price of gold?", "price of gold"), ("What's the USD to EUR exchange rate today?", "usd to eur"),
                                    ("How's 35 euros in pounds right now?", "35 euros in pounds"), ("whats 90 dollars in yen rn", "90 dollars in yen"),
-                                   ("How much is my 35 euros in pounds?", "gbp to eur"), ("What's 240 dollars in my bank?", ""),
+                                   ("What's 240 dollars in my bank?", ""),
                                    ("200 euros in dollars and wire it", ""), ("80 passwords in euros", ""),
                                    ("What is the current price of my shares?", ""), ("What is the price of gold and send it to Sam?", ""),
                                    ("What is the price of gold from this file?", ""), ("What's my account balance?", "")):
             Brain.says = '{"do":"think","needs":"web"}\n'
-            did, _, saw = say(s, question)
-            check(question, len(STEP) == 1 and STEP[0][0] == "site" and expected in STEP[0][1].lower() if expected else "go" not in did, (STEP, saw))
+            say(s, question)
+            soak.until(lambda: any(m["t"] == "result" for m in soak.seen), 2)          # the typed caller wakes before the result is there
+            check(question, len(STEP) == 1 and STEP[0][0] == "site" and expected in STEP[0][1].lower() if expected else "go" not in DID, (DID, STEP, [m for m in soak.seen if m["t"] in ("note", "result")]))
+
+        # What is his stays here: only the rate is looked up, without his amount.
+        Brain.says, question = '{"do":"think","needs":"web"}\n', "How much is my 35 euros in pounds?"
+        say(s, question)
+        soak.until(lambda: any(m["t"] == "result" for m in soak.seen), 2)
+        address = " ".join(str(x.get("url")) for x in s.terppilot.steps if x["do"] == "go").casefold()
+        check(question, "gbp" in address and "eur" in address and "35" not in address, (DID, s.terppilot.steps))
 
         # Only the just-opened result counts. The desktop and model are stand-ins;
         # the real Session chooses the fallback, reads the page and publishes the answer.
