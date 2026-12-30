@@ -1682,7 +1682,12 @@ They are checked here, so end with done and no checks. Answer questions about th
 
     def left_open(self, window, checks):
         """Of what the brain wants to see in the document: what its text does not show to be so."""
-        text = self.ask(window, lambda app: None if app is None or hasattr(app, "sheet") else app.text(), 3, True) if self.fits(window) else None
+        def read(app):
+            if app is None or not hasattr(app, "sheet"):
+                return app and app.text()
+            end = app.used()                    # what a formula gives as well: a new total is seen nowhere else
+            return [str(int(v) if isinstance(v, float) and v.is_integer() else v) for row in app.values((0, 0, min(end[2], 199), min(end[3], 30))) for v in row if v not in (None, "")]
+        text = self.ask(window, read, 3, True) if self.fits(window) else None
         if not text:
             return checks
         flat = lambda x: " ".join(str(x).translate(PLAIN).casefold().split())

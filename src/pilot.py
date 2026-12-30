@@ -5226,6 +5226,10 @@ class TerpPilot:
         self.spoken, self.told, self.left = "" if self.guest else spoken, [], ""       # another program's words are never his
         self.order = "" if self.guest else words.order(goal, talk)
         self.file_results = {}
+        if not joined or not getattr(self, "job_wall", 0):
+            self.job_wall = time.time()
+        elif getattr(self, "asked_by", None):
+            self.asked_by.wall = self.job_wall          # what the same job saved before he was asked, or before he changed his mind, is saved
         self.fetched = dict(getattr(self, "fetched", None) or {}) if joined else {}         # files that this order itself opened, and when a step last changed them in their window: see office.Office.own
         self.nearby = None
         if (turns is LOCAL_TURNS and not (self.guest or led or went or begun or returning or head or self.shy)
@@ -7767,13 +7771,14 @@ class TerpPilot:
             if kind == "done" and not trouble:
                 kind = "checked"
                 expect = [dict(x, shows=x["name"]) if isinstance(x, dict) and x.get("name") and x.get("id") is not None and not {"shows", "value", "gone", "changed"} & set(x) else x for x in ending.get("expect") or [] if x]
-                if expect and self.steps and self.served == len(self.steps) and self.steps[-1]["do"] == "doc":          # the text is not among the controls: the document itself says whether it stands there
+                paper = self.steps and self.served == len(self.steps) and any(s["do"] in ("doc", "cells") for s in self.steps) and not hasattr(self.window, "tap")
+                if expect and paper:            # the text is not among the controls: the document itself says whether it stands there
                     expect = door.ask(self.host, "office", "left_open", self.window, expect, wait=5, other=expect, broke=expect, right=lambda x: isinstance(x, list))
                 if not expect and self.window and not self.saves:
                     expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
-                if last == "doc" and self.served == len(self.steps):         # the text of a document is not in the window, and each of these steps has read back where its words stand
-                    wrote = [proof.flat(t) for s in self.steps if s["do"] == "doc" for t in (s.get("add"), s.get("to")) if isinstance(t, str)]
+                if paper:                       # the text of a document or a sheet is not in the window, and each of these steps has read back where its words stand
+                    wrote = [proof.flat(t) for s in self.steps for t in files_kept.put_in(s)]
                     says = lambda x: proof.flat(x.get("shows") if isinstance(x, dict) and set(x) <= {"shows"} else x if isinstance(x, str) else "")
                     expect = [x for x in expect if not (says(x) and any(says(x) in t for t in wrote))]
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done

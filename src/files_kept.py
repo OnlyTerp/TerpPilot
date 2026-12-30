@@ -206,17 +206,25 @@ flat = lambda t: re.sub(r"\s+", " ", str(t)).strip().casefold()
 BOXES = re.compile(r"(?i)file name|dateiname|nom du fichier|nombre|name box|\b(?:search|find|replace|folder|address|location|path|zoom|size)\b")
 
 
+def put_in(s):
+    """The words that a step put into a sheet or a document. Each such step has read them back where they stand."""
+    if s.get("do") == "cells" and s.get("put") is not None:
+        put = s["put"] if isinstance(s["put"], list) else [s["put"]]
+        return [str(v) for row in put for v in (row if isinstance(row, list) else [row]) if isinstance(v, (str, int, float)) and not isinstance(v, bool)]
+    if s.get("do") == "cells" and isinstance(s.get("set"), dict):
+        return [str(v) for v in s["set"].values() if isinstance(v, (str, int, float)) and not isinstance(v, bool)]
+    if s.get("do") in ("cells", "doc"):
+        return [t for t in (s.get("add"), s.get("to")) if isinstance(t, str)]
+    return []
+
+
 def written(me):
     """What was written for him in this request, as far as it can be read in a file: the last text of each box, what went into cells and paragraphs."""
     out = [text for (_, text, label) in getattr(me, "filled", {}).values() if not BOXES.search(str(label or ""))]
     for s in me.steps:
         if s.get("do") == "type":
             out.append(s.get("text"))
-        if s.get("do") == "cells" and s.get("put") is not None:
-            put = s["put"] if isinstance(s["put"], list) else [s["put"]]
-            out += [v for row in put for v in (row if isinstance(row, list) else [row])]
-        if s.get("do") == "doc":
-            out.append(s.get("add") or s.get("change") and s.get("to"))
+        out += put_in(s)
     lines = [x for t in out if isinstance(t, (str, int, float)) and not isinstance(t, bool) for x in str(t).splitlines()]
     # a formula stands in the file in the words of that program, a date in its numbers
     return [x for x in dict.fromkeys(map(flat, lines)) if len(x) > 2 and not x.startswith("=") and not re.fullmatch(r"\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}|\d\d?:\d\d", x)]
