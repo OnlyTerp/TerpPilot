@@ -4158,7 +4158,10 @@ class TerpPilot:
             return dict(card, **self.news(card, window, row))
         except Exception as e:                      # it only explains; the question itself never waits for it
             self.emit("note", text=f"card: {e!r}"[:200])
-            return dict(what=what)
+            label = re.sub(r'(?s)^Press |: .*$', "", what)
+            if effects.settles(label) != "pay":
+                return dict(what=what)
+            return dict(what=what, head=f"{label}?", yes="", no="", lines=[], back="", unsure=tongue.say(effects.UNSURE), body=tongue.say(effects.UNSURE))          # what he typed last may be the sum of another order
 
     def news(self, card, window, row):
         """What on the card is not in his request: said first, and in its own words."""
