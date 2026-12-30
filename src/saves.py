@@ -58,7 +58,7 @@ OTHERWISE = dict(readonly="Should I save it under another name?", exists="Which 
 FORM = {"Button", "Edit", "ComboBox", "Document", "CheckBox", "RadioButton", "Spinner", "ListItem", "DataItem", "TreeItem", "TabItem"}
 TWICE = "The file was busy at first, so I pressed Save twice."
 FREE = 2.0              # how long somebody else may take to let go of a file: a virus scanner, or a program that copies it into the cloud
-WAIT, SLOW, SURE = 2.3, 12.0, 1.5       # for a sign when nothing moves; while it says that it is saving; how long a page has to stand by a "Saved" that came sooner than any server answers
+WAIT, SLOW, SURE = 2.3, 12.0, 1.5       # when nothing moves; no answer from the app; how long a page has to stand by "Saved"
 
 
 def names(label):
@@ -351,6 +351,7 @@ class Save:
         if self.state in ("yes", "no"):
             return self.state
         self.state, still, first, read, shut, busy, disk = "open", time.perf_counter(), None, 0.0, None, False, None
+        limit = SLOW
         while True:
             check()
             now = time.perf_counter()
@@ -394,6 +395,8 @@ class Save:
                     if no := next((t for t in new if len(t) < 240 and (NO.search(t) or OPEN.search(ALL.sub("", t)) and proof.bad(t) or not self.page and refusal(t) and not KEPT.search(t))), None):
                         return self.set("no", no)
                     busy = any(BUSY.fullmatch(t) for t in proof.said(self.window)) or any(proof.BUSY.fullmatch(t) for t in new) or self.page and self.coming()
+                    if busy:
+                        limit = proof.RECEIPT       # keep that same deadline while checking the eventual receipt
                     how = "" if busy else self.signs(self.window)
                     if how and disk is None:    # the file knows better than any words
                         first = first or now
@@ -402,10 +405,12 @@ class Save:
                     elif not how:
                         first = None
                 read = time.perf_counter() + (.02 if self.page else .15)
+            if self.working:
+                limit = proof.RECEIPT
             busy = busy or self.working
             still = time.perf_counter() if busy else still
             now = time.perf_counter()
-            if now - self.began > SLOW or not busy and now - still > wait and not (first and now - first < SURE):
+            if now - self.began > limit or not busy and now - still > wait and not (first and now - first < SURE):
                 return self.unknown(disk)
             time.sleep(.015)
 
