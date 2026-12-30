@@ -14,8 +14,9 @@ PAGE = """<!doctype html><meta charset=utf-8><title>New points</title><style>div
 <div id=b contenteditable role=textbox aria-multiline=true aria-label="Trip"><ul><li>Check the passports</li></ul><p>The train goes at 8.</p></div>
 <div id=n contenteditable role=textbox aria-multiline=true aria-label="Steps"><ol><li>Count the till</li><li>Switch off the lights</li></ol></div>
 <div id=c contenteditable role=textbox aria-multiline=true aria-label="Outline"><ul><li>One</li></ul></div>
+<div id=e contenteditable role=textbox aria-multiline=true aria-label="Message Ada"><ul><li>Plan</li></ul></div><div id=f contenteditable role=textbox aria-multiline=true aria-label="Message Ben">- Plan</div>
 <textarea id=d rows=5 aria-label="Markdown">- fix the box&#10;- check the links</textarea>
-<script>c.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();document.execCommand('insertParagraph')}}</script>"""
+<script>window.sent=0;window.breaks=0;for(const x of [e,f])x.onkeydown=k=>{if(k.key=='Enter'){if(k.shiftKey)breaks++;else{k.preventDefault();sent++;x.innerHTML=''}}};c.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();document.execCommand('insertParagraph')}}</script>"""
 
 
 def check(name, ok, seen=""):
@@ -25,7 +26,7 @@ def check(name, ok, seen=""):
 file = Path(tempfile.mkdtemp()) / "points.html"; file.write_text(PAGE, "utf-8"); h = Hands("newpointlab")
 try:
     pid, hwnd = lc.reuse(h, file.as_uri()); time.sleep(1); tab = lc.Tab(next(p for p in lc.pages() if "points.html" in p["url"])["webSocketDebuggerUrl"]); P = page.Page(h, pid, hwnd)
-    me = types.SimpleNamespace(goal=GOAL, check=lambda **k: None, told=[], began=0, waited=0, first=0)
+    me = types.SimpleNamespace(goal=GOAL, in_code=pilot.TerpPilot.in_code, listy=lambda *a: pilot.TerpPilot.listy(me, *a), check=lambda **k: None, told=[], began=0, waited=0, first=0)
     row = lambda name: next(r for r in P.read().body if r["role"] == "Edit" and r["label"] == name)
     def does(name, goal=GOAL, **step):
         me.goal, r = goal, row(name)
@@ -42,6 +43,9 @@ try:
     does("Steps", do="set", value="Lock the door", add=True); P.chord("end"); P.key("enter"); time.sleep(.2); why = does("Steps", do="type", text="3. Lock the door")
     check("a numbered list: the empty point says its number, and the new one is one more", not why and points("n") == '["Count the till","Switch off the lights","Lock the door"]', (why, points("n")))
     had = points("a"); why = does("Paper", do="type", text="- tea\n- cups"); check("two points at once would become one: not done", "one point after the other" in why and points("a") == had, (why, points("a")))
+    why = does("Message Ada", do="set", value="call Ben", add=True); check("a chat where enter sends: a list in it is left as it is, he hears it, and nothing is sent", "enter would send it" in why and tab.js("sent") == 0 and points("e") == '["Plan"]', (why, tab.js("sent"), points("e")))
+    does("Message Ada", do="type", text="call Ben"); does("Message Ada", do="set", value="- Plan\n- call Ben"); tab.js("breaks=0")
+    why = does("Message Ben", "add a joke", do="set", value="call Ben", add=True); check("  a chat without a drawn list: no line break is tried, and in all of it no enter was pressed", tab.js("sent") == 0 and tab.js("breaks") <= 1, (why, tab.js("sent"), tab.js("breaks")))
     was = tab.js("b.innerText"); why = does("Trip", do="set", value="water the plants", add=True); check("the list is not at the end: nothing is written behind it", "in no list" in why and tab.js("b.innerText") == was, (why, tab.js("b.innerText")))
     why = does("Outline", do="set", value="Two", add=True); check("an editor that begins a new point with shift+enter gets it at once", not why and points("c") == '["One","Two"]', (why, points("c")))
     why = does("Markdown", do="set", value="ask Ben", add=True); check("Markdown in a plain box: a line of its own with the mark", not why and tab.js("d.value") == "- fix the box\n- check the links\n- ask Ben", (why, tab.js("d.value")))

@@ -30,10 +30,15 @@ for had, now, why in (("- a\n- b\n\nBye", "- a\n- b\n- c\n\nBye", ""), ("- a\n- 
     got = points.amiss(had, now, GOAL); check(f"{now!r} after {had!r}: {why or 'a new point'}", why in got if why else not got, got)
 
 
-def step(had, goal=GOAL, **k):
+class Me:
+    """As much of the planner as these parts need."""
+    listy, in_code, as_point, still_typed = pilot.TerpPilot.listy, staticmethod(pilot.TerpPilot.in_code), pilot.TerpPilot.as_point, pilot.TerpPilot.still_typed
+    def __init__(self, goal): self.goal = goal
+
+
+def step(had, goal=GOAL, app="notepad.exe", title="notes.txt - Notepad", label="", **k):
     """The step as pilot.py sends it to a box in a usual window."""
-    me = types.SimpleNamespace(goal=goal)
-    try: return pilot.TerpPilot.as_point(me, dict(do="set", id=1, **k), types.SimpleNamespace(), dict(role="Edit", value=had))["value"]
+    try: return Me(goal).as_point(dict(do="set", id=1, **k), types.SimpleNamespace(app=app, title=title), dict(role="Edit", label=label, value=had))["value"]
     except pilot.Stop as e: return f"NO: {e}"
 
 
@@ -41,11 +46,51 @@ check("a box: the words get the mark of the list, and are not put behind the las
 check("a box: the whole text anew, with the words in the last line: not done", "NO" in step("- a\n- b", value="- a\n- b c"))
 check("a box: the whole text anew, with a new point", step("- a\n- b\n\nBye", value="- a\n- b\n- c\n\nBye") == "- a\n- b\n- c\n\nBye")
 check("a box: something else is asked for", step("- a\n- b", goal="fix the typo", value="- a\n- bc") == "- a\n- bc")
+ENUM = "/**\n * The colours.\n * Keep them short.\n */\nenum Colour {\n  Red,\n  Green,\n}\n"; FLOW = "on: push\njobs:\n  test:\n    steps:\n      - uses: checkout\n      - run: pytest\n"; CONF = "# 1. port\n# 2. host\nport = 1\nhosts:\n- a\n- b\n"
+for said, was, now in (("add an item to the enum: blue", ENUM, ENUM.replace("Green,\n", "Green,\n  Blue,\n")), ("add a step to the workflow that runs the linter", FLOW, FLOW + "        name: tests\n      # lint\n"), ("add an entry to the config: timeout 5", CONF, CONF + "timeout = 5\n")):
+    for app, title, label in (("Code.exe", "● colour.ts - shop - Visual Studio Code", ""), ("Cursor.exe", "Untitled-1 - Cursor", ""), ("windsurf.exe", "shop - Windsurf", "ci.yml, Editor Group 1"), ("notepad++.exe", "C:\\shop\\app.ini - Notepad++", ""), ("Notepad.exe", "ci.yaml - Notepad", ""), ("chrome.exe", "Editing shop/.github/workflows/ci.yml at main", "")):
+        check(f"{said!r} in {title!r}: left alone", step(was, goal=said, app=app, title=title, label=label, value=now) == now and step(was, goal=said, app=app, title=title, label=label, value="blue", add=True) == "blue")
+check("  a Markdown file in VS Code is a list all the same", step("- a\n- b", app="Code.exe", title="todo.md - shop - Visual Studio Code", value="c", add=True) == "\n- c" and "NO" in step("- a\n- b", app="notepad++.exe", title="todo.txt - Notepad++", value="- a\n- b c"))
+for said, was, now in (("add an item to the enum: blue", ENUM, 1),): check("  and without a file name in Notepad it is a list as before", "NO" in step("- a\n- b", goal=said, title="Untitled - Notepad", value="- a\n- b c"))
 for said, want in (("Add a row for Berger, one rake", "row"), ("Add a column called Notes", "column"), ("Put 5 in row 7", ""), ("Make the first row bold", ""), ("Add 5 to column C", "")): check(f"{said!r}: {want or 'no new row'}", points.row(said) == want, points.row(said))
 box = lambda v, many=False: dict(role="Edit", label="New task", value=v, many=many)
-page = lambda *rows: types.SimpleNamespace(body=list(rows), lines=lambda r: r.get("many"))
-typed = pilot.TerpPilot.still_typed; task = dict(role="ListItem", label="Call Ben", value="")
+page = lambda *rows: types.SimpleNamespace(body=list(rows), lines=lambda r: r.get("many"), tap=None)
+typed = Me("add a task: call Ben").still_typed; task = dict(role="ListItem", label="Call Ben", value="")
 check("a task that is only typed in the box is not on the list yet", typed(page(box("Call Ben")), "Call Ben") and typed(page(box("Call Ben")), dict(id=1, value="Call Ben")) and typed(page(box("Call Ben")), dict(shows="Call Ben")))
 check("  and one that stands in the list is", not typed(page(box("Call Ben"), task), "Call Ben") and not typed(page(box(""), task), "Call Ben"))
 check("  and a text of several lines is the list itself", not typed(page(box("- a\n- Call Ben")), "Call Ben") and not typed(page(box("Call Ben", True)), "Call Ben"))
+import injection_test as I
+
+
+def ends(step, expect, goal):
+    """How a request ends whose one step the add-on has read back, when the model wants to see its words in the window as well, where they never are."""
+    office = types.SimpleNamespace(DO={"doc", "cells"}, serve=lambda s, w: "Wrote it", quick=lambda *a: None, close=lambda: None, stop=lambda: None)
+    done = dict(do="done", say="I did it.", expect=[expect])
+    return I.Rig(I.Page(), [step, done, done, done], goal, parts=dict(office=office)).reply["status"]
+
+
+for step_, expect, goal in ((dict(do="doc", add="Trim the trees", after="x"), "Trim the trees", "add a point to the list: trim the trees"), (dict(do="cells", put=[["Berger", 18]], at="A7"), dict(shows="Berger"), "add a row for Berger"), (dict(do="cells", put=26, at="E2"), "26", "change the price to 26")):
+    got = ends(step_, expect, goal); check(f"{step_['do']}: what the step has read back is not looked for in the window again", got == "done", got)
+got = ends(dict(do="doc", add="Trim the trees"), "Order sent", "add a point to the list: trim the trees"); check("  and anything else still is", got != "done", got)
+
+
+class Turns(I.Brain):
+    """One answer after the other, as a real one gives them."""
+    def __init__(self, *turns): self.turns = list(turns)
+    def ask(self, text, on_text=None, picture=None): self.steps = self.turns.pop(0) if self.turns else []; super().ask(text, on_text, picture)
+
+
+class Board(I.Page):
+    """A page of tasks: what was typed goes on the list when its button is pressed."""
+    def click(self, r):
+        super().click(r); b = next(x for x in self.body if x["role"] == "Edit")
+        if r["role"] == "Button" and b["value"]: n = len(self.rows) + 9; self.rows[n] = dict(b, id=n, role="ListItem", label=b["value"], value="", focused=False); b["value"] = ""
+
+
+for box_, button, goal, words_ in (("New task", "Add", "add a task to call Mom", "Call Mom"), ("Card title", "Add card", "add a card: fix the login", "Fix the login"), ("Step name", "Add step", "add a step: check the oil", "Check the oil"), ("What needs to be done?", "Create", "add an item to the list: bread", "Bread"), ("Add a to-do", "OK", "add water the plants to my to-do list", "Water the plants")):
+    set_, press, done = dict(do="set", id=1, value=words_), dict(do="click", id=2), dict(do="done", say="It is on the list.", expect=[words_])
+    def run(*turns): p = Board(dict(role="Edit", label=box_), dict(role="Button", label=button)); r = I.Rig(p, None, goal, brain=Turns(*turns)); return p.did, r.asked, r.reply["status"], [x["label"] for x in p.body if x["role"] == "ListItem"]
+    got = run([set_, press, done]); check(f"{box_!r} and {button!r}: typed and pressed as before, without a question, and done", got == (["click " + button], [], "done", [words_]), got)
+    got = run([set_, done], [press, done]); check("  said to be done too early: the button is pressed then, once", got == (["click " + button], [], "done", [words_]), got)
+    got = run([set_, done], [done], [done]); check("  never pressed: not called done", got[2] != "done" and not got[3], got)
 print(f"{sum(good)}/{len(good)}"); sys.exit(0 if all(good) else 1)

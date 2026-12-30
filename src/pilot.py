@@ -3668,8 +3668,8 @@ class TerpPilot:
         elif do == "type":
             line = term.before if (term := getattr(window, "term", None)) else ""
             term = term or native.kind(window.at["window_id"]) == terminal.MINTTY
-            box = next((r for r in window.rows.values() if r.get("focused") and r["role"] in ("Edit", "Document")), None) if points.wanted(self.goal) and not term else None
-            if box and any(map(points.sign, points.lines(box.get("value")))) and not any(map(points.sign, points.lines(step["text"]))):
+            box = next((r for r in window.rows.values() if r.get("focused") and r["role"] in ("Edit", "Document")), None) if not term else None
+            if box and self.listy(window, box) and any(map(points.sign, points.lines(box.get("value")))) and not any(map(points.sign, points.lines(step["text"]))):
                 raise Stop('nothing was typed: those words would be no point of the list in that box. Use set on it with "add":true, or type a new line that begins with the mark of the list')
             if terminal_check:
                 terminal_check()
@@ -4176,26 +4176,41 @@ class TerpPilot:
             step = dict(step, expect=[dict(x, value=inorder.put_right(x["value"], goal)) if isinstance(x, dict) and isinstance(x.get("value"), str) else x for x in step["expect"]])
         return step
 
+    def listy(self, window, row):
+        """Does he want a new point, and is this a text that can hold the list? Not a box of one line, and nothing in code."""
+        if not points.wanted(self.goal) or not row or row["role"] not in ("Edit", "Document") or row.get("is_password") or not (value := str(row.get("value") or "")).strip():
+            return False
+        page = hasattr(window, "tap")
+        return ("\n" in value or bool(points.sign(value)) or page and window.lines(row)) and not self.in_code(window, row)
+
     @staticmethod
-    def still_typed(window, x):
-        """Do these words stand only in a box of one line, where they were typed? Then they are not on the list yet: that takes the button beside it, or enter."""
+    def in_code(window, row):
+        return points.code(getattr(window, "app", ""), getattr(window, "title", ""), row.get("label"), hasattr(window, "monaco") and window.monaco(row))
+
+    def still_typed(self, window, x):
+        """Do these words stand only in a box of one line for new things, where they were typed? Then they are not on the list yet: that takes the button beside it, or enter. It speaks only against "done"."""
         x = x if isinstance(x, dict) else dict(shows=x)
         text = x.get("shows", x.get("value"))
         if not isinstance(text, str) or not text.strip():
             return False
         boxes = [r for r in window.body if r["role"] in ("Edit", "ComboBox") and proof.stands_in(text, r.get("value") or "")]
-        return bool(boxes) and not any("\n" in str(r.get("value")) or window.lines(r) for r in boxes) and not any(
+        new = re.compile(r"(?i)\b(?:add|new|create|what needs)\b")
+
+        def for_new(r):
+            at = next(n for n, x in enumerate(window.body) if x is r)
+            return new.search(r["label"] or "") or any(x["role"] == "Button" and new.search(x["label"] or "") for x in window.body[at + 1:at + 3])
+        return bool(boxes) and all(for_new(r) and "\n" not in str(r.get("value")) and not window.lines(r) and not self.in_code(window, r) for r in boxes) and not any(
             r["role"] not in ("Edit", "ComboBox") and proof.stands_in(text, f"{r.get('label') or ''} {r.get('value') or ''}") for r in window.body)
 
     def as_point(self, step, window, row):
         """He wants a new point of a list, and this box holds one made of letters: the step with the list's own mark. One that would only make the last line longer is not done."""
-        if not points.wanted(self.goal) or row["role"] not in ("Edit", "Document") or not str(row.get("value") or "").strip():         # in an empty box there is no list
+        if not self.listy(window, row):
             return step
         page = hasattr(window, "tap")
         had, value = str((window.all_of(row) if page else row.get("value")) or ""), str(step["value"])
         if page and window.drawn(row):
             if not step.get("add"):
-                raise Stop('nothing was changed: that text has a list which its editor draws, and the whole text set anew would lose it. Use set with only the new words and "add":true')
+                raise Stop("nothing was changed: that text has a list which its editor draws, and the whole text set anew would lose it. Click on the last point of the list, press end, press enter, and then type only the new words")
             return step                             # what that editor makes of it is seen in on_page
         try:
             value = points.added(had, value, self.goal) if step.get("add") else value
@@ -4211,7 +4226,7 @@ class TerpPilot:
         box = window.rows.get(step.get("id")) if step["do"] == "set" else window.read().cursor() if page and not window.blind else None
         if secret(box, window):
             raise His()
-        if points.wanted(self.goal) and str((box or {}).get("value") or "").strip():         # whether it becomes a point of the list is seen before it is written
+        if self.listy(window, box):                 # whether it becomes a point of the list is seen before it is written
             return False
         if self.guest or getattr(window, "painted", None) and (not box or box.get("seen")) or step["do"] == "set" and (not box or box["role"] not in ("Edit", "Document") or box.get("is_password") or box.get("enabled") is False):
             return False
@@ -4278,7 +4293,7 @@ class TerpPilot:
         flow = step.get(dict(set="value", type="text").get(do))
         if (watcher := getattr(self, "activity", None)) and watcher.ready:
             window.touched = lambda: watcher.mark(window.at["window_id"])[0]
-        point = do in ("set", "type") and points.wanted(self.goal) and (row or {}).get("role") in ("Edit", "Document") and not row.get("is_password") and str(row.get("value") or "").strip()
+        point = do in ("set", "type") and self.listy(window, row)
         drawn, stood = (window.drawn(row), str(window.all_of(row) or "")) if point else ([], "")
         try:
             if drawn and (do == "type" or step.get("add")):
@@ -7252,8 +7267,8 @@ class TerpPilot:
                 if not expect and self.window and not self.saves:
                     expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
-                if last == "doc" and self.served == len(self.steps):         # the text of a document is not in the window, and each of these steps has read back where its words stand
-                    wrote = [proof.flat(t) for s in self.steps if s["do"] == "doc" for t in (s.get("add"), s.get("to")) if isinstance(t, str)]
+                if last in ("doc", "cells") and self.served == len(self.steps):         # what a document or a sheet holds is not in the window, and each of these steps has read back where its words stand
+                    wrote = [proof.flat(t) for s in self.steps if s["do"] in ("doc", "cells") for r in (s.get("put") if isinstance(s.get("put"), list) else [s.get("put")]) for t in (s.get("add"), s.get("to"), *(r if isinstance(r, list) else [r])) if isinstance(t, (str, int, float))]
                     says = lambda x: proof.flat(x.get("shows") if isinstance(x, dict) and set(x) <= {"shows"} else x if isinstance(x, str) else "")
                     expect = [x for x in expect if not (says(x) and any(says(x) in t for t in wrote))]
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done

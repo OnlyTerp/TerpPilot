@@ -30,9 +30,12 @@ def wanted(goal):
     return "there" if ELSEWHERE.search(goal) and not END.search(goal) else "end"
 
 
+CARD = re.compile(r"(?i)\b(?:add|put|create|make)\b[^.?!:]{0,30}?\b(?:card|ticket|to-?do)\b")
+
+
 def entry(goal):
     """Does he want something put on a list, on whichever, also one on a page of tasks?"""
-    return bool(ADDS.search(goal or "") and (WANTED.search(goal) or HIS.search(goal)) and not INSIDE.search(goal))
+    return bool(ADDS.search(goal or "") and (WANTED.search(goal) or HIS.search(goal) or CARD.search(goal)) and not INSIDE.search(goal))
 
 
 ROW = re.compile(r"(?i)\b(?:add|put|append|insert|write|needs?)\b[^.?!]{0,30}?\b(row|column)\b(?! (?:\d|[a-z]\b))")
@@ -42,6 +45,24 @@ def row(goal):
     """Does he want a new row or column in a table? "row", "column" or nothing. "Put a total in row 7" is none."""
     m = ROW.search(goal or "")
     return m[1].lower() if m else ""
+
+
+PROSE = {"md", "markdown", "txt", "text"}
+CODE = set("""py pyw pyi ipynb js jsx ts tsx mjs cjs vue svelte astro html htm css scss sass less json jsonc json5 toml yaml yml ini cfg conf env properties xml svg csv tsv sql graphql proto rs go java kt kts scala groovy gradle dart swift
+    c h cc cpp cxx hpp hh m mm cs fs vb fsx csproj sln lua luau gd gdshader tscn tres shader hlsl glsl wgsl rb php pl r jl ex exs erl hs clj ml nim zig sol sh bash zsh fish ps1 psm1 bat cmd tf hcl nix cmake mk lock diff patch""".split())
+FILE = re.compile(r"(?i)(?:(?<=[\w)\]-])|(?<![\w.])(?=\.\w))\.([a-z][a-z0-9]{0,9})\b(?![\w./\\-])|\b(dockerfile|makefile|cmakelists\.txt)\b")
+EDITOR = re.compile(r"(?i)^(?:code(?: ?- ?insiders)?|cursor|windsurf|vscodium|codium|antigravity|kiro|trae|zed|sublime_text|devenv|rider64|idea64|pycharm64|webstorm64|clion64|goland64|rustrover64|studio64|robloxstudiobeta)(?:\.exe)?$")
+
+
+def code(app, title, label="", monaco=False):
+    """Is this a file of code? There "- x", "1." and " * x" are no list for him, and an item can be one of an enum. The name of the file decides, and without one the program."""
+    for name in (label or "", title or ""):
+        for m in FILE.finditer(name):
+            if m[2] or m[1].lower() in CODE:
+                return True
+            if m[1].lower() in PROSE:
+                return False
+    return monaco or bool(EDITOR.match(app or ""))
 
 
 def sign(line):
