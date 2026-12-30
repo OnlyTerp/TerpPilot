@@ -2183,6 +2183,8 @@ class TerpPilot:
                 raise His("other", effects.SENSITIVE_WHY["password_change"])
         if do == "key" and not page and self.shields(key_name(step["keys"], False), window):
             raise His("other", effects.SENSITIVE_WHY["shield"])
+        if do in ("point", "drag", "draw") and not page and knobs.windows_security(window):       # in a picture nobody can tell whether a switch goes on or off
+            raise His("other", effects.SENSITIVE_WHY["shield"])
         if do == "point":
             seen = (getattr(window, "painted", None) or {}).get(step.get("id")) or {}
             if what := self.sensitive(dict(role="Button", label=read_as(seen) or str(step["target"]), id=step.get("id")), window):
@@ -2674,12 +2676,8 @@ class TerpPilot:
 
     @staticmethod
     def shields(keys, window):
-        """Could this key take protection away in Windows Security? Windows does not say what has the cursor there, so every switch in the window counts, and the arrows where they move a choice."""
-        rows = list(window.rows.values())
-        old = any(effects.SHIELD_OFF.match(str(r.get("label") or "")) for r in rows)
-        if keys not in ("space", "enter", "up", "down", "left", "right") or not (old or knobs.windows_security(window)):
-            return False
-        return any(r["role"] in ("RadioButton", "ComboBox") for r in rows) if keys not in ("space", "enter") else old or any(map(effects.loosens, rows))
+        """Could this key take protection away in Windows Security? Windows does not say what has the cursor there, and often not even which switches there are. So these keys are his there."""
+        return keys in ("space", "enter", "up", "down", "left", "right") and (knobs.windows_security(window) or any(effects.SHIELD_OFF.match(str(r.get("label") or "")) for r in window.rows.values()))
 
     def by_key(self, keys, window):
         """The space bar presses what has the cursor, and in a normal window a letter can press the button it is underlined in."""

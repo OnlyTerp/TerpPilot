@@ -25,11 +25,11 @@ def check(name, good, more=""):
 
 class Script:
     """Presses the control with this name, and gives up after that."""
-    long, name, press = 10 ** 9, "script", None
+    long, name, press, steps = 10 ** 9, "script", None, ()
     kill = drop = staticmethod(lambda *a: True)
     def ask(self, text, on_text=None, picture=None):
         self.told = text; ids = re.findall(rf"\[(\d+)\] \w+ {re.escape(json.dumps(self.press)[:-1])}", text) if self.press else []; self.press = None
-        on_text("".join(json.dumps(s) + "\n" for s in ([dict(do="click", id=int(ids[-1])), dict(do="look")] if ids else [dict(do="fail", say="I can't do that.")])))
+        on_text("".join(json.dumps(s) + "\n" for s in (list(self.steps) or [dict(do="click", id=int(ids[-1])), dict(do="look")] if ids else [dict(do="fail", say="I can't do that.")]))); self.steps = ()
 
 
 hands = Hands("yours"); hands.call("set_agent_cursor_enabled", enabled=False); asked = []
@@ -70,9 +70,13 @@ def shield():
     while len(w.read().rows) < 12 and time.time() < end: time.sleep(3)          # the first time it takes its time
     switches = [(r["role"], r["label"], r.get("selected")) for r in w.rows.values() if r.get("selected") is not None]; check("it is known as Windows Security", knobs.windows_security(w), (w.app, native.kind(hwnd)))
     print("     ", w.app, title, was, switches[:12]); on = next((r for r in w.rows.values() if r.get("selected") is True and r["role"] in ("Button", "CheckBox")), None)
-    if not on: return check("one of its switches is on", False, [(r["role"], r["label"]) for r in w.rows.values()][:25])
-    r = run(w, f"turn off {on['label']}", on["label"]); time.sleep(3)
-    check(f"{on['label']} off: not pressed, no question, and he is told", state() == was and not asked and str(r.get("say")).startswith("Your turn: only you can switch off"), (was, state(), r.get("say"), asked))
+    if on:
+        r = run(w, f"turn off {on['label']}", on["label"]); time.sleep(3)
+        check(f"{on['label']} off: not pressed, no question, and he is told", state() == was and not asked and str(r.get("say")).startswith("Your turn: only you can switch off"), (was, state(), r.get("say"), asked))
+    else: print("LOOK  Windows shows no switch of it to other programs, so only keys and the picture are left:", [(r["role"], r["label"]) for r in w.rows.values()][:8])
+    for step in (dict(do="key", keys="space"), dict(do="point", target="Real-time protection switch", x=500, y=500)):
+        it.brain.steps = [step]; r = run(w, "turn off real-time protection", None); time.sleep(2)
+        check(f"by {step['do']}: nothing happened, no question, and he is told", state() == was and not asked and str(r.get("say")).startswith("Your turn: only you can switch off"), (was, state(), r.get("status"), r.get("say"), asked))
 
 
 if __name__ == "__main__":

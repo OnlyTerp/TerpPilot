@@ -16,16 +16,35 @@ import time
 import course
 import door
 import privacy
+import tongue
 import words
 from pc import Trouble
 from when import clock
 
 STATES = "cut", "failed", "stopped", "paused", "yours", "queued", "working", "done"         # in this order
 TOLD, LISTED = 5, 30            # rows that are said aloud, and shown
-ASKS = re.compile(r"(?:what (?:was i|were we|have i been|was i just) (?:doing|in the middle of|up to)(?: (?:just now|before|earlier|here|last))*|what did (?:i|we) have (?:going|running|open)(?: on)?|"
+ASKS = re.compile(r"(?:what (?:was i|were we|have i been|was i just) (?:doing|in the middle of|up to)(?: (?:just now|before|earlier|here|last|again))*|what did (?:i|we) have (?:going|running|open)(?: on)?|"
                   r"(?:show|list|tell|give) (?:me )?(?:all )?(?:of )?(?:my|the|your) (?:open |running |current )?(?:jobs|tasks in progress)|what (?:jobs|tasks) (?:are there|do i have(?: open| running)?|are (?:still )?(?:open|running))|"
                   r"(?:where|how) (?:do|are) (?:all )?(?:my|the) (?:jobs|open tasks) (?:stand|doing))")
-MORE = re.compile(rf"(?:(?P<go>{course.GO}(?: with)?)|forget|drop|cancel) (?:the )?(?:number )?(?P<n>[a-z]+|[0-9]+)(?: one| job)?")
+# People put it in many ways, but all of them use the same few words. A sentence counts when it has no other word: "what was I doing in the spreadsheet" is about the spreadsheet.
+FILL = set("""a about actually after again all alright alright am an and any anything are assistant at back be been before but by can check completely could currently did didn't do does everything exactly for from get give going got had hang hanging has have haven't
+hello hey hi hmm how i i'd i'm i've in is it it's just kind kinda know last left like list little lost me mind moment my now of off ok okay on one ones only or our over overview please question quick quickly read real really remember remind rundown see should show
+half-done open since so some sort status still stuff summary sure tell terp terppilot thanks that that's the them then there these they thing things this those time to today track uh um up us wait want was we well were what what's whatever when where where's which while who with would yeah yes
+yo you you've your yet earlier around away here out sitting else forgot forget lying update might it'd what've what're there's right hold""".split())
+JOBS, WORK = {"job", "jobs"}, {"task", "tasks", "stuff", "things", "everything", "anything", "thing", "work", "requests"}
+STATE = set("running paused waiting queued queue interrupted killed stopped unfinished half halfway done finished finish pending active hold background cut died dead incomplete progress started start stuck stand".split())
+EVENT = set("crash crashed crashing froze freeze restart restarted reboot rebooted died quit closed close shut dropped drop power cut outage break lunch left stepped went stopped sleep asleep opened interruption logged".split())
+THINGS = set("pc computer laptop machine windows app program internet connection system screen desk".split())
+DOING = re.compile(r"\b(?:was i|were we|i was|we were|have i been)\b(?: \w+)? (?:doing|up to|working on|in the middle of|busy with)\b|\bmiddle of\b")
+ASKING = re.compile(r"\b(?:what|what's|which|where|show|list|give|tell|remind|status|overview|rundown|summary|how|any|anything)\b")
+NOUN = r"(?:one|ones|job|jobs|task|tasks|item|items|thing|request)"
+# One of the rows that were just read out: the words that may stand around its number
+ROW = re.compile(rf"\b(?:the )?(?P<nth>{'|'.join(course.ORDINALS)}|[0-9]+(?:st|nd|rd|th))(?: {NOUN})?\b|\b(?:number|{NOUN}) (?P<n>[a-z]+|[0-9]+)\b")
+DROPS = re.compile(r"\b(?:forget(?: about)?|drop|scratch|remove|cancel|skip|ditch|delete|lose|kill|dismiss|get rid of|take off|cross off|throw out)\b")
+GOES = re.compile(r"\b(?:go|do|start|continue|resume|pick up|tackle|begin|finish|carry on|keep going|let's|proceed)\b")
+ROUND = set("""a actually ahead alright and back begin can carry continue could do eh finish for from get go going hey hmm i i'd i'll i'm it item just keep left let let's like list me my no now of off ok okay on one out pick please proceed read resume right
+said so start sure take tackle task thanks that that's the then there thing think this to uh um up wait want we well went where with would yeah yep yes you your mentioned told okay started cool again terp terppilot actually maybe job request guess rather""".split())
+MORE_ORDERS = re.compile(r"\b(?:then|but|instead|and (?:also |then )?(?:open|do|start|send|write|go|forget|drop|cancel|delete|close|call|tell|make|put|show))\b")
 SAID = dict(cut="cut off", failed="did not work", stopped="stopped", paused="paused", yours="waits for you", queued="waiting", working="running", done="done")
 
 
@@ -47,6 +66,35 @@ def hidden(run):
     where = run.get("where") if isinstance(run.get("where"), dict) else {}
     return bool(run.get("private")) or privacy.names.all() is privacy.Names.UNREAD or bool(where) and bool(
         privacy.names.hides(str(where.get("app") or ""), str(where.get("title") or ""), f"https://{where['site']}/" if where.get("site") else ""))
+
+
+def overall(said):
+    """Does this ask for all of it, in words of his own?"""
+    some = set(said.split())
+    if not ASKING.search(said) or some - FILL - JOBS - WORK - STATE - EVENT - THINGS - {"doing", "working", "middle", "busy"} or re.search(r"\b(?:don't|do not|never)\b", said):
+        return False
+    if DOING.search(said):
+        return bool(some & EVENT) or bool(re.search(r"\b(?:middle|again)\b", said))
+    if some & JOBS:
+        return bool(some & STATE)
+    his = re.search(r"\b(?:did i|do i|have i|had i|i have|i had|i've|i left|did we|i started|my)\b", said)
+    return bool(his and some & (WORK | {"what", "what's"}) and some & (STATE - {"running", "start", "started", "done", "finished", "background"} | EVENT - {"left", "opened", "close", "closed", "drop"}) and (some & STATE))
+
+
+def chosen(text):
+    """("go" or "forget", which row) for words like "forget the second one, I did that yesterday". None if anything in them can mean more."""
+    parts = [" ".join(words.clean(x)) for x in re.split(r"[,.;!]|\s[-\u2013\u2014]\s", text) if words.clean(x)]
+    rows = {n for x in parts for m in ROW.finditer(x) if (n := number(re.sub(r"(?<=\d)(?:st|nd|rd|th)$", "", m["nth"] or m["n"])))}
+    if len(rows) != 1 or text.rstrip().endswith("?") and not re.match(r"(?i)\W*(?:(?:um|uh|hey|okay|ok|yeah|so)\W+)*(?:can|could|would) you\b", text):
+        return None
+    main = next(i for i, x in enumerate(parts) if any(number(re.sub(r"(?<=\d)(?:st|nd|rd|th)$", "", m["nth"] or m["n"])) for m in ROW.finditer(x)))
+    head, tail = " ".join(parts[:main + 1]), " ".join(parts[main + 1:])
+    drop, go = DROPS.search(head), GOES.search(head) or GOES.match(tail)
+    if not drop and not go or re.search(r"\b(?:don't|do not|not|never)\b", head):
+        return None
+    if set(ROW.sub(" ", DROPS.sub(" ", head)).split()) - ROUND or MORE_ORDERS.search(tail) or DROPS.search(tail) and not drop:
+        return None
+    return "forget" if drop else "go", rows.pop()
 
 
 class Jobs:
@@ -196,7 +244,12 @@ class Jobs:
     def asked(self, text):
         h = self.part("habits")
         said = " ".join(words.clean(h.heard(text) if h and getattr(h, "sign", "") else text))
-        return bool(ASKS.fullmatch(course.TAIL.sub("", course.HEAD.sub("", said, count=1))))
+        return bool(ASKS.fullmatch(course.TAIL.sub("", course.HEAD.sub("", said, count=1)))) or not tongue.QUOTATION.search(text) and overall(said)
+
+    def noted(self, goal, r):
+        """After any other request a bare number is about that one, and no longer about this list."""
+        if self.shown[0] and not self.asked(goal) and not any(isinstance(x, dict) and x.get("do") == "jobs" for x in r.get("steps") or ()):
+            self.shown = [], -99.0
 
     def aside(self, text):
         """The list as one line, while something else is being done. Nothing is started or ended for it."""
@@ -211,10 +264,9 @@ class Jobs:
             return Own(do="jobs", act="list", aloud=True)
         ids, at = self.shown
         said = " ".join(words.clean(text))
-        m = time.monotonic() - at < course.SOON and MORE.fullmatch(course.TAIL.sub("", course.HEAD.sub("", said, count=1)))
-        if not m or not (n := number(m["n"])) or not n <= len(ids) or course.tentative(text) or ids[n - 1].startswith("run/") and course.unfinished(said):
+        if time.monotonic() - at >= course.SOON or course.tentative(text.replace("?", ".")) or not (got := chosen(text)) or got[1] > len(ids) or ids[got[1] - 1].startswith("run/") and course.unfinished(said):
             return None
-        return Own(do="jobs", act="go" if m["go"] else "forget", id=ids[n - 1], aloud=True)
+        return Own(do="jobs", act=got[0], id=ids[got[1] - 1], aloud=True)
 
     def serve(self, step, window=None):
         act = step.get("act") or "list"
