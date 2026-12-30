@@ -78,9 +78,9 @@ def pretend():
         for wanted in (True, False):
             for row in (dict(label="Newsletter"), dict(label="Newsletter", selected=None)):
                 got = plain.lacks(dict(id=3, selected=wanted), row)
-                check("an unknown selection stays unknown", got == "I cannot see that it changed anything", got)
+                check("an unknown selection stays unknown", got == "I couldn't confirm the result", got)
         check("a known unticked box is still described", plain.lacks(dict(id=3, selected=True), dict(label="Newsletter", selected=False)) == "Newsletter is still off")
-        check("a missing label with the right selection", plain.lacks(dict(id=3, shows="Updates", selected=True), w.rows[3]) == 'I do not see "Updates" anywhere')
+        check("a missing label with the right selection", plain.lacks(dict(id=3, shows="Updates", selected=True), w.rows[3]) == 'I can\'t find "Updates"')
     r, w, b = run("Put two lines into the notes", ['set 8 "uno\\ndos"\ndone 8 = "uno\\ndos" "Written."'], None); w.real[8]["value"] = "uno\rdos\r"; w.read()
     check("a line ends in each program's own way", w.holds(dict(id=8, value="uno\ndos")) and not w.holds(dict(id=8, value="uno tres")), w.rows[8])
 
@@ -97,9 +97,16 @@ def pretend():
     r, w, b = run("Save it", ['click 2\ndone shows "Saved" "Saved."'], lambda w, id: w.labels.__setitem__(0, "Two guests, one table"))
     check("else he hears what is missing and what is there", r["status"] == "unverified" and '"Saved"' in r["say"] and "Two guests, one table" in r["say"], r["say"])
     r, w, b = run("Fill in the name and save", ['set 1 "Ada"\nclick 2\ndone shows "Saved" "Saved."'], fails=(2,))
-    check("a step that did not go is named, and what went before it", r["status"] == "unverified" and "I could not press Save" in r["say"] and "step before it went through" in r["say"], r["say"])
+    check("a step that did not go is named, and what went before it", r["status"] == "unverified" and "I couldn't press Save" in r["say"] and "One step done" in r["say"], r["say"])
     r, w, b = run("Press the blue one", ['click 77\ndone shows "Blue" "Pressed."'])
     check("nothing was done, and he hears that", r["status"] in ("unverified", "ask") and not w.pressed and not r["steps"], r)
+    check("a missing control is not a claim that nothing changed", "changed nothing" not in r["say"] and "no way" not in r["say"], r["say"])
+    check("uncertainty is not an instruction to repeat a possible send", "again" not in plain.UNKNOWN and "once more" not in plain.UNKNOWN, plain.UNKNOWN)
+    check("a disabled button and the reason only once", plain.stuck(dict(do="click"), "Save", "'Save' is disabled", 0).count("Save") == 1)
+    check("a missing control is named once", plain.stuck(dict(do="click"), "Share", "control now says Stop", 0) == "I can't find Share.")
+    check("an automation error does not prove a page change", plain.failed("unable to invoke any of the subscribers") == "I couldn't confirm the result.")
+    check("denied access is not an unexplained rejection", plain.failed("0x80070005") == "Windows denied access.")
+    check("the attempt and the observed state, without repeating the control", plain.unseen("pressed Newsletter", "Newsletter is still off") == "I pressed Newsletter, but it's still off.")
     r, w, b = run("Archive it", ['click 6\ndone shows "Archived" "Archived."'], lambda w, id: w.labels.append("Archived: 1") if id == 6 else None)
     check("what goes well is told as before", r["status"] == "done" and r["say"] == "Archived.", r)
 
@@ -120,14 +127,14 @@ def pretend():
 
     if plain:
         missing = pilot.door.Lacks("file_id")
-        check("a missing part of the step is for the brain", "file_id" in str(missing) and plain.failed(missing) == "That did not work: I did not get that step right.", plain.failed(missing))
-        for e, said in {"the user said no, so nothing was deleted": "Okay, nothing was deleted.", "he said no": "Okay, I left it as it was.", "there is no control with id 5": "That did not work: it is not there any more.",
-                        "5 files fit: a.txt, b.txt. Ask him which one, then use its n": "That did not work: 5 files fit: a.txt, b.txt.", "I do not know his calendar. Its private address goes in the settings": "That did not work: I do not know your calendar. Its private address goes in the settings.",
-                        "'He said, use the door' is not on this page": "That did not work: 'He said, use the door' is not on this page.", "'Ask his mother' is disabled": "That did not work: 'Ask his mother' cannot be pressed right now.",
-                        pilot.gaming.GAME: "That did not work: that is a game, and I never press or type in one.",
-                        "OBS does not let me in yet. Tick Enable, then ask again": "That did not work: OBS does not let me in yet. Tick Enable, then ask again.", "UIA pixel click failed for pid 4711": "That did not work: the program did not take it.", "UIA pixel click timeout for pid 4711": plain.UNKNOWN, "the window did not react": plain.UNKNOWN,
-                        "'Timeout' is disabled": "That did not work: 'Timeout' cannot be pressed right now.", "Click into the box first": "That did not work: Click into the box first.", "that is the user's yes": "That did not work: that is your yes.",
-                        "": "That did not work: the program did not take it."}.items(): check(f"for him: {e}", plain.failed(e) == said, plain.failed(e))
+        check("a missing part of the step is for the brain", "file_id" in str(missing) and plain.failed(missing) == "I got that step wrong.", plain.failed(missing))
+        for e, said in {"the user said no, so nothing was deleted": "Okay, nothing was deleted.", "he said no": "Okay, I left it as it was.", "there is no control with id 5": "I can't find that control now.",
+                        "5 files fit: a.txt, b.txt. Ask him which one, then use its n": "5 files fit: a.txt, b.txt.", "I do not know his calendar. Its private address goes in the settings": "I do not know your calendar. Its private address goes in the settings.",
+                        "'He said, use the door' is not on this page": "'He said, use the door' is not on this page.", "'Ask his mother' is disabled": "'Ask his mother' is disabled.",
+                        pilot.gaming.GAME: "I don't click or type in games.",
+                        "OBS does not let me in yet. Tick Enable, then ask again": "OBS does not let me in yet. Tick Enable, then ask again.", "UIA pixel click failed for pid 4711": "I couldn't confirm the result.", "UIA pixel click timeout for pid 4711": plain.UNKNOWN, "the window did not react": plain.UNKNOWN,
+                        "'Timeout' is disabled": "'Timeout' is disabled.", "Click into the box first": "Click into the box first.", "that is the user's yes": "That is your yes.",
+                        "": "I couldn't confirm the result."}.items(): check(f"for him: {e}", plain.failed(e) == said, plain.failed(e))
         check("a password is not read out", "secret" not in plain.lacks(dict(id=1, value="secret"), dict(label="Password", value="***", is_password=True)))
         for key in ("value", "shows"):
             lack = plain.lacks(dict(id=1, **{key: "1234"}), dict(label="Account number", value="5678"))
@@ -138,8 +145,8 @@ def pretend():
         check("an ordinary expected result is still explained", "Saved" in plain.lacks("Saved"))
         long = plain.why("the page says " + "word " * 60); check("cut between two words", long.endswith("word ...") and len(long) < 170, long)
         for code in tongue.ALL:
-            tongue.code = code; texts = [plain.failed("he said no"), plain.stuck(dict(do="click", id=1), "Save", "'Save' is disabled", 2), plain.stuck(dict(do="menu", path=["File", "Save"]), "", "UIA failed", 0), plain.stuck(dict(do="click", id=1), "Save", "UIA timeout", 1), plain.stuck(dict(do="click", id=1), "Save", "I did not get that step right", 0), plain.why("the window did not react"), "I found no way to do the rest. Say it in other words, or tell me what to press.", plain.broke(0), plain.broke(1), plain.broke(3),
-                                          plain.unseen("pressed Save", plain.lacks("Saved"), ["Ready"]), plain.unseen("", plain.lacks(dict(id=1, selected=True), dict(label="Wi-Fi"))), plain.unshown(""), plain.declined("Press Save", 1), plain.declined("Press Save")]
+            tongue.code = code; texts = [plain.failed("he said no"), plain.stuck(dict(do="click", id=1), "Save", "'Save' is disabled", 2), plain.stuck(dict(do="menu", path=["File", "Save"]), "", "UIA failed", 0), plain.stuck(dict(do="click", id=1), "Save", "UIA timeout", 1), plain.stuck(dict(do="click", id=1), "Save", "I got that step wrong", 0), plain.why("the window did not react"), "What should I do next?", plain.broke(0), plain.broke(1), plain.broke(3),
+                                          plain.unseen("pressed Save", plain.lacks("Saved"), ["Ready"]), plain.unseen("", plain.lacks(dict(id=1, selected=True), dict(label="Wi-Fi"))), plain.unseen("", ""), plain.declined("Press Save", 1), plain.declined("Press Save")]
             left = [t for t in map(tongue.say, texts) if re.search(r"\b(?:the|I|did|step|steps|went|you)\b", t.replace("I passi", "").replace("I 2 passi", ""))]; check(f"all of it in {code}", not left, left)
         tongue.code = "en"
     # nothing in the program says it the old way any more
@@ -153,10 +160,10 @@ def app():
     soak.how(steps=[dict(do="click", id=5), dict(do="done", say="Saved.", expect=["Saved"])]); soak.parts.NOW = n = soak.parts.read("none"); n["voice"]["use"], n["ears"]["use"], n["addons"]["use"] = "none", "off", []
     s = soak.app.Session(soak.push, set(), soak.OUT / "data/calls"); s.desktop.current = lambda: None; go = lambda text: soak.later(s, text)(40)
     try:
-        r = go("file it under the blue ones"); check("the app: no window, and he hears that in plain words", r[0] == "unverified" and "no window is open in front" in r[1] and not PLAIN.search(r[1]), r)
+        r = go("file it under the blue ones"); check("the app: no window, and he hears that in plain words", r[0] == "unverified" and "Open an app first" in r[1] and not PLAIN.search(r[1]), r)
         def breaks(self, *a, **k): self.steps = [dict(do="click", id=1)]; raise RuntimeError("list index out of range")
         run, pilot.TerpPilot.run = pilot.TerpPilot.run, breaks
-        try: r = go("file it under the green ones"); check("the app: an accident after a step, and he is not told to ask for all of it again", r[0] == "error" and "after 1 step," in r[1] and "once more" not in r[1], r)
+        try: r = go("file it under the green ones"); check("the app: an accident after a step, and he is not told to ask for all of it again", r[0] == "error" and "after 1 step " in r[1] and "once more" not in r[1], r)
         finally: pilot.TerpPilot.run = run
         r = go("file it under the red ones"); check("the app: and it goes on after that", r[0] == "unverified", r)
     finally: s.close(); soak.clear_up(); shutil.rmtree(soak.OUT, True)

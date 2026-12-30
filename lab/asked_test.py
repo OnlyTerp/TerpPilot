@@ -394,7 +394,7 @@ keys = '{"do":"key","keys":"ctrl+s"}\n'
 f, r, m = job("Write new into the note and save it.", put(5, "new") + keys + done("It is saved.", id=5, value="new"), click(6) + done("It is saved.", shows="Saved: new"))
 check("a shortcut that did nothing is not called saved: the button is pressed", f.v["said"] == "Saved: new" and r["status"] == "done" and "nobody knows whether this program saves" in m.asked[1], (f.v, r))
 f, r, m = job("Write new into the note and save it.", put(5, "new") + keys + done("It is saved.", id=5, value="new"), done("It is saved.", id=5, value="new"))
-check("and he does not hear that it is saved", r["status"] == "unproven" and r["say"] == "I set Note to new. I pressed ctrl+s, but nothing in the window changed, so I cannot tell whether it worked.", r)
+check("and he does not hear that it is saved", r["status"] == "unproven" and r["say"] == "I set Note to new. I pressed ctrl+s, and nothing shows whether it worked.", r)
 
 class Editor(Form):
     def rows(s):

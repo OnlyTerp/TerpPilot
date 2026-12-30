@@ -109,7 +109,7 @@ def in_dialogs():
                             ("Yes, too", Desk([("Button", "Yes"), ("Button", "No")]), 'click "Yes"'), ("and No", Desk([("Button", "Yes"), ("Button", "No")]), 'click "No"')):
         t = time.perf_counter(); r, asked, b, said = job(w, w, f'click 0\n{answer}\nclick 1\ndone shows "Trip"'); t = time.perf_counter() - t
         check(f"{name}: nothing is pressed, and nothing after it runs", w.did == [("click", "Open", False)] and len(b.asked) == 2 and "Problem: " in b.asked[1] and not asked and r["repairs"] == 0 and t < 4, (w.did, said, r["repairs"], round(t, 1)))
-    w = Desk([]); L = pilot.TerpPilot(w, Brain('click 0\nclick "Create"\nlook'), None); L.run("make a board", w, 5); heard = plain.stuck(*L.stuck, 1); check("if it stays at that, he hears which one was not there", heard.startswith("I could not press Create: nothing called 'Create' came up."), heard)
+    w = Desk([]); L = pilot.TerpPilot(w, Brain('click 0\nclick "Create"\nlook'), None); L.run("make a board", w, 5); heard = plain.stuck(*L.stuck, 1); check("if it stays at that, he hears which one was not there", heard.startswith("Nothing called 'Create' came up."), heard)
     w = Desk([("Text", "New name for Trip"), ("Edit", "New name"), ("Button", "OK")], title="Rename"); r, _, b, said = job(w, w, 'click 0\nset "New name" "Rome"\nclick "OK"\ndone shows "Rome"')
     check("OK is pressed in a dialog where a box had the right name already", r["status"] == "done" and done(w)[-1] == ("click", "OK"), (w.did, said))
     w = Desk(NEW); w.next = [("Text", "There is a Rome already. Replace it?"), ("Button", "OK"), ("Button", "Cancel")]; r, _, b, said = job(w, w, 'click 0\nset "Name" "Rome"\nclick "Create"\nclick "OK"\nlook')
