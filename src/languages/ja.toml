@@ -361,7 +361,6 @@ snooze = ["スヌーズ[して]", "(あとで|後で)(もう一度|もう一回|
 "On it." = "取りかかります。"
 "Working on it." = "作業中です。"
 "Bear with me." = "もう少しお待ちください。"
-"Nearly there." = "もうすぐ終わります。"
 "Let me check." = "確認します。"
 "Looking it up." = "調べています。"
 "One sec, checking." = "少々お待ちください。確認しています。"
@@ -770,6 +769,7 @@ blank = "空欄"
 "Rename 1 file" = "1 個のファイルの名前を変更します"
 "Rename {} to {}" = "「{}」の名前を「{}」に変更します"
 "Move {} to {}" = "「{}」を「{}」に移動します"
+"Copy the token address" = "トークンのアドレスをコピーします"
 "Copy {} to {}" = "「{}」を「{}」にコピーします"
 "Transfer to {} ({} to move, {} to copy)" = "{} に転送（移動 {} 件、コピー {} 件）"
 "Move" = "移動"
@@ -1061,6 +1061,7 @@ over = ["(テスト|クイズ)は終わり", "問題はもういい", "もう質
 
 # what the bar says in the first minutes
 [ja.bar]
+"Practice" = "練習"
 "Searching {}" = "検索中：{}"
 "Writing" = "入力中"
 "Saving" = "保存中"

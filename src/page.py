@@ -307,6 +307,7 @@ class Known(Kept):
         super().__init__()
         self.ids, self.next, self.strip, self.looked, self.woken, self.layers = {}, 1, None, False, False, False
         self.reload = None                      # its reload button, which says when a page is loading
+        self.toolbar = None                     # Chrome's HTML toolbar, when it has one
         self.frame = None                       # how big the window was when its tabs were looked for: a full screen video hides them
         self.again = 0                          # when to look for its tabs once more
         self.deck = None                        # where Firefox keeps the pages of all its tabs
@@ -411,6 +412,12 @@ def rows_of(found, known, web):
                         wrong=web and role in ("Edit", "ComboBox", "Spinner", "CheckBox", "RadioButton") and get(VALID) is False and refused(e, door),
                         at=(r.left, r.top, r.right, r.bottom), web=web, head=web and get(LEVEL) in HEADINGS, el=e))
     return out
+
+
+def main_part(doc):
+    """A single main landmark, not the first of several competing regions."""
+    found = doc.FindAll(4, client().CreatePropertyCondition(30157, 80002))
+    return found.GetElement(0) if found.Length == 1 else None
 
 
 def ask_ahead(doc):
@@ -790,7 +797,20 @@ def behind(el):
 def address(window_id):
     """Only the address of the page that is showing, or nothing."""
     try:
-        doc = showing(client().ElementFromHandle(window_id), window_id)
+        a = client()
+        root = a.ElementFromHandle(window_id)
+        doc = showing(root, window_id)
+        if not doc and native.kind(window_id) == MODERN + "1":
+            # With Ctrl+F the browser may expose only Find. The page's own window still tells its
+            # address. Use it for identification only; Find, not the page, has the keyboard.
+            find = root.FindFirst(4, a.CreatePropertyCondition(CLASS, "FindBarView"))
+            if find and not drawn(find, root, vivaldi=False):
+                for pane in panes(window_id):
+                    visible = a.ElementFromHandle(pane).FindFirst(7, a.document)
+                    if visible and fits(visible, root.CurrentName or ""):
+                        if doc:
+                            return ""
+                        doc = visible
         return doc and doc.GetCurrentPropertyValue(VALUE) or ""
     except comtypes.COMError:
         return ""
@@ -818,15 +838,15 @@ def makes_sound(tab):
     return bool(b) and not (b.CurrentName or "").casefold().startswith("unmute")
 
 
-def drawn(el, root):
-    """Is this a part of a page, and not of the browser around it?"""
+def drawn(el, root, *, vivaldi=True):
+    """Only a chain all the way to this window, outside any page, proves a browser control."""
     a, up = client(), el
-    while up := a.ControlViewWalker.GetParentElement(up):
-        if up.CurrentControlType == 50030:
-            return not address_of(up).startswith(VIVALDI)       # that one is the browser around it
+    while up := a.RawViewWalker.GetParentElement(up):
+        if up.CurrentControlType == 50030 and not (vivaldi and address_of(up).startswith(VIVALDI)):
+            return True
         if a.CompareElements(up, root):
-            break
-    return False
+            return False
+    return True
 
 
 def row_of(tab, root):
@@ -914,6 +934,28 @@ def turned(window_id, known=None, doc=None):
     return is_it
 
 
+def web_toolbar(root):
+    """Chrome may draw its toolbar as HTML. A site can copy every name in it, including those of the toolbar and its host."""
+    a = client()
+    views = root.FindAll(4, a.CreatePropertyCondition(CLASS, "WebUIToolbarWebView"))
+    for view in map(views.GetElement, range(views.Length)):
+        parent = a.RawViewWalker.GetParentElement(view)
+        if parent and parent.CurrentControlType == 50021 and not drawn(view, root, vivaldi=False):
+            return view
+
+
+def toolbar_button(view, name):
+    """The name belongs to the group around the button. Only the raw tree shows these groups."""
+    a = client()
+    buttons = view.FindAll(4, a.CreatePropertyCondition(KIND, 50000))
+    for button in map(buttons.GetElement, range(buttons.Length)):
+        group = a.RawViewWalker.GetParentElement(button)
+        if group and group.CurrentAutomationId == "buttonWrapper":
+            group = a.RawViewWalker.GetParentElement(group)
+        if group and group.CurrentAutomationId == name and not drawn(button, view, vivaldi=False):
+            return button
+
+
 def field(window_id):
     """The address field of a browser, or nothing. Each one calls it something else: Chrome, Edge and Brave, Opera, Vivaldi, Firefox."""
     a = client()
@@ -921,6 +963,13 @@ def field(window_id):
     if fox(window_id):
         e = part(root, "urlbar-input")
         return e if e and not drawn(e, root) else None
+    if view := web_toolbar(root):
+        found = view.FindAll(4, a.edit)
+        if found.Length == 1:
+            e = found.GetElement(0)
+            if not drawn(e, view, vivaldi=False):
+                return e
+        return None
     found = root.FindAll(4, a.edit)
     return next((e for e in map(found.GetElement, range(found.Length)) if BARS.search(e.CurrentClassName or "") and not drawn(e, root)), None)
 
@@ -1767,6 +1816,14 @@ class Page(Window):
         except comtypes.COMError:
             return ""
 
+    def painted_on(self, r):
+        """What stands on a control for his eyes, where its name for a screen reader is something else."""
+        try:
+            text = self.doc.GetCurrentPattern(10014).QueryInterface(U.IUIAutomationTextPattern)
+            return " ".join((text.RangeFromChild(r["el"]).GetText(300) or "").split())
+        except (comtypes.COMError, ValueError, AttributeError):
+            return ""
+
     def around(self, id):
         """The words that belong to a control: those of the dialog it is in, or else of the smallest part of the page that has any."""
         a, el, near, own = client(), self.rows[id].get("el"), "", self.rows[id].get("label") or ""
@@ -2142,7 +2199,13 @@ class Page(Window):
                 known.reload = known.reload or part(client().ElementFromHandle(self.at["window_id"]), "nav-bar")
                 return bool(known.reload) and bool(part(known.reload, "stop-button"))
             if known.reload is None:
-                known.reload = client().ElementFromHandle(self.at["window_id"]).FindFirst(4, client().reload) or False
+                root = client().ElementFromHandle(self.at["window_id"])
+                known.toolbar = web_toolbar(root)
+                if known.toolbar:
+                    known.reload = toolbar_button(known.toolbar, "reload")
+                else:
+                    button = root.FindFirst(4, client().reload)
+                    known.reload = button if button and not drawn(button, root) else False
             return bool(known.reload) and bool(STOPS.search(known.reload.GetCurrentPropertyValue(ABOUT) or ""))
         except comtypes.COMError:
             known.reload = None
@@ -3488,27 +3551,38 @@ class Page(Window):
             self.tap(*spot, stay=hit)
 
     def seeks(self, box=None):
-        """Does the page itself say that the box with the cursor only looks something up: a search field (type=search or that role), or a box in the part of the page that is marked as its search?
-        Not when that form holds a password or another box with something in it, for then more goes out than a search. What the box is called says nothing here."""
-        a = client()
+        """True: marked as a search. False: no such marking. None: do not trust even a search label, as another value, post or command could go out with Enter."""
+        a, focused = client(), box is None
         try:
             box = up = box if box is not None else self.has_it()
             if not box or box.CurrentIsPassword:
-                return False
+                return None
             sure = (box.CurrentAriaRole or "").casefold() == "searchbox"
             for _ in range(14):
                 up = a.ControlViewWalker.GetParentElement(up)
                 if not up or a.CompareElements(up, self.doc):
                     break
                 role, land = (up.CurrentAriaRole or "").casefold(), up.GetCurrentPropertyValue(30157) or 0
-                if role in ("form", "search") or land in (80001, 80004):          # Windows' numbers for a form and a search
-                    sure = sure or role == "search" or land == 80004
-                    others = up.FindAll(4, a.CreatePropertyCondition(30003, 50004))
-                    others = [e for e in map(others.GetElement, range(others.Length)) if not a.CompareElements(e, box)]
-                    return sure and not any(e.CurrentIsPassword or e.GetCurrentPropertyValue(VALUE) for e in others)
-            return sure
+                if role in ("form", "search", "dialog", "alertdialog") or land in (80001, 80004):
+                    name = (up.CurrentName or "").strip()
+                    palette = role == "dialog" and name.casefold() == "command palette"
+                    if role == "alertdialog" or effects.talks(name) and not effects.searchy(name):
+                        return None
+                    sure = sure or role == "search" or land == 80004 or focused and (effects.searchy(name) or palette)
+                    # A palette can execute its current suggestion. Only the empty finder is a search.
+                    if palette and ((box.CurrentAriaRole or "").casefold() == "combobox" or up.FindFirst(4, a.CreatePropertyCondition(KIND, 50007))):
+                        return None
+                    controls = up.FindAll(4, a.CreateOrCondition(a.CreatePropertyCondition(KIND, 50004), a.CreatePropertyCondition(KIND, 50000)))
+                    for e in map(controls.GetElement, range(controls.Length)):
+                        if e.CurrentControlType == 50000:
+                            label = e.CurrentName or ""
+                            if not effects.searchy(label) and (effects.talks(label) or effects.deed(label)):
+                                return None
+                        elif not a.CompareElements(e, box) and (e.CurrentIsPassword or e.GetCurrentPropertyValue(VALUE)):
+                            return None
+            return bool(sure)
         except comtypes.COMError:               # it changed just now
-            return False
+            return None
 
     def has_it(self):
         """What says that it has the cursor: the address field, the page itself, or something on it. Nothing: none of them does."""
@@ -3882,9 +3956,12 @@ class Page(Window):
 
     def dead_end(self, way):
         """Does the browser say that there is no page before this one, or after it? Its own button cannot be pressed then. They stand beside the one that loads again, back first; one alone may be either."""
-        bar = Known.of(self.at["window_id"]).reload             # loading() has looked for it
+        known = Known.of(self.at["window_id"])                  # loading() has looked for it
         with contextlib.suppress(comtypes.COMError, ValueError, AttributeError):
-            up = bar and way != "reload" and client().ControlViewWalker.GetParentElement(bar)
+            if way != "reload" and known.toolbar:
+                button = toolbar_button(known.toolbar, way)
+                return bool(button) and not button.CurrentIsEnabled
+            up = known.reload and way != "reload" and client().ControlViewWalker.GetParentElement(known.reload)
             two = up and up.FindAll(2, client().CreatePropertyCondition(CLASS, "BackForwardButton"))
             return bool(two) and two.Length == 2 and not two.GetElement(int(way == "forward")).CurrentIsEnabled
         return False
@@ -3989,7 +4066,7 @@ class Page(Window):
         def stays():
             """Before each thing that is typed: all tabs share this field, and he can have gone to another one meanwhile, or into the page. There enter could send what he writes."""
             still()
-            on = not self.fox or self.has_cursor(bars[0], 0)
+            on = self.has_cursor(bars[0], 0)
             if self.quit() and not over:
                 on and self.key("escape")
                 raise Moved("he said stop before the address was opened")            # so nobody tries it in another way
@@ -4002,7 +4079,7 @@ class Page(Window):
             stays()
             self.tap((b.left + b.right) // 2, (b.top + b.bottom) // 2, top=True)
             time.sleep(.08)
-            if self.fox and not self.has_cursor(bars[0]):       # all of it would go into what he was writing on the page
+            if not self.has_cursor(bars[0]):       # all of it would go into what he was writing on the page
                 stays()                         # gone to another tab: then it is not opened in a new one either, nor tried again
                 if again:
                     continue
@@ -4011,12 +4088,14 @@ class Page(Window):
                 if again:
                     continue
                 raise NoBar("the cursor did not stay in the address bar")
-            self.chord("ctrl+a")
+            self.chord("ctrl+a", stay=surely)
             for part in url if self.fox else [url]:
                 if not stays():
                     break
                 try:
-                    self.chars(part)
+                    self.chars(part, stay=surely)
+                except Moved:
+                    raise                       # stays() already dealt with the stop, including escape
                 except Stop:
                     stays()                     # if that was his stop, it is said as such
                     raise
@@ -4202,12 +4281,22 @@ class Page(Window):
         still = self.read().canvas and self.glimpse() == self.glimpse()        # on a page that paints itself the picture tells, unless it moves anyway
         mark = lambda: ([(r["id"], r["at"][1]) for r in self.read().body], still and self.glimpse())
         before = mark()
+        bottom = where == "bottom" and row is None and self.doc and depth(self.doc) is not None
         for last in (False, True):
             self.wheel(where, row, gone)
             end = time.perf_counter() + .6
             while time.perf_counter() < end:
                 time.sleep(.06)
                 if mark() != before:
+                    if bottom:
+                        # A feed can append another screenful when its last row
+                        # comes into view. Movement alone does not prove the end.
+                        letgo.pause(.8)
+                        if gone():
+                            raise Moved(ELSEWHERE)
+                        at = depth(self.doc)
+                        if at is not None and at < 99.9:
+                            raise Stop("I scrolled down, but there is more below. This may be a feed that keeps loading")
                     return
             if not last and row is None and self.at_end(where):
                 break
@@ -4256,9 +4345,10 @@ class Page(Window):
         p = scrolling(part, self.doc)
         return p if p and p.CurrentVerticallyScrollable and p.CurrentVerticalViewSize < 95 else None
 
-    def find(self, what, check=lambda: None, wait=15, exact=False, test=None):
+    def find(self, what, check=lambda: None, wait=None, exact=False, test=None):
         """Bring into view what is further up or down in a list. Apps with long lists keep only the rows near those that can be seen, so it goes through them:
         small lists first, because they hold the names, and the big one last. Gives the row, or nothing, and then every list is where it was.
+        A web page tells of all its parts at once: what is not among them can only be loaded further down, and a page without an end is not gone through for long.
         If the time was not enough, self.far says how far it got; the next search goes on from there. test: which of the names that have it in them can be meant."""
         want = " ".join(words.clean(what))
 
@@ -4275,6 +4365,7 @@ class Page(Window):
         here = {r["label"] for r in self.body}
         if hit:
             return hit
+        wait = wait or (5 if not self.fox and self.doc and scrolling(self.doc) and not exact else 15)
         end = time.perf_counter() + wait
         try:
             parts = self.parts(True)

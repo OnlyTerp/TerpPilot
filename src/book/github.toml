@@ -1,5 +1,5 @@
 name = "GitHub"
-says = ["github"]
+says = ["github", "git hub", "get hub"]
 site = ["github.com"]
 tried = false
 sources = [

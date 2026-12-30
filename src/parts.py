@@ -7,6 +7,7 @@ import http.client
 import ipaddress
 import math
 import os
+import platform
 import re
 import tomllib
 from pathlib import Path
@@ -583,6 +584,18 @@ def about(setup=None, short=False):
             "Its brain can be a Claude plan, a ChatGPT plan, any model with an API key, or a local model through Ollama, LM Studio, llama.cpp or vLLM. Its voice can be ChatGPT's, one on the PC itself, or a speech server of their own, which can hear as well. With all of it on the PC, nothing leaves the PC. "
             "It works in apps and browsers in the background, draws on the screen, messages other AI agents and runs its own, and other agents can use it through MCP. It asks before it sends, posts, buys or deletes. "
             f"This copy runs on: planning {t['brain']}; hard thinking {t['thinker']};{small} voice {t['voice']}; speech recognition {t['ears']}." + takes_over(t))
+
+
+def installer(goal, text):
+    """For the planner, where a download is in question."""
+    if not re.search(r"(?i)download|install|herunterlad|descarg|t\u00e9l\u00e9charg|scarica|baixar", f"{goal} {text}"):
+        return ""
+    return f"\nThis PC has Windows on {chip()}. When he wants a program, download its finished installer for exactly that, without asking which one. Only he can ask for another system, a portable copy or the source code."
+
+
+def chip():
+    """As download pages call it. A Python for Intel on an ARM PC sees the PC all the same: Windows notes it beside."""
+    return "ARM64" if "ARM64" in (os.environ.get("PROCESSOR_ARCHITEW6432"), os.environ.get("PROCESSOR_ARCHITECTURE"), platform.machine()) or "ARM" in os.environ.get("PROCESSOR_IDENTIFIER", "").upper() else "Intel or AMD, 64-bit (x64)"
 
 
 def takes_over(t):

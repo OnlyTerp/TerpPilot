@@ -5,8 +5,9 @@
 The brain here is one that refuses everything: whatever is played or pressed was played or pressed by code."""
 import contextlib, io, sys, time
 import injection_test as I
-import deck, pilot, playit, reflex, tongue, undo
+import deck, pilot, playit, reflex, tongue, tunes, undo
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 good = []
 
 
@@ -18,18 +19,42 @@ def check(what, ok, more=""):
 IT = """Yeah, play that shit.|Play it.|Play that.|play this|Play this one.|play that one|Play that song.|Put it on.|Start it.|Yeah, play that|yo play that sh*t bro|Play the s**t|okay cool play that one|Hell yeah, play it.|Yes please play it|Can you play that for me?|play that fucking song|Play the goddamn video|let's hear it|hit play
 press play on that|play the one you said|play the one you just found|yeah, put that on|Turn that shit on|throw it on|um, play it, please|Alright, go ahead and play it now|play that bitch|play that banger|watch it|play the damn thing|bump that shit|nah man just play it|sure, play it|play the song right there|give it a listen""".replace("\n", "|").split("|")
 NTH = {"Play the first one.": 0, "play the second one": 1, "play the third video please": 2, "play number two": 1, "Play the fucking second one": 1, "watch the 2nd one": 1, "play that first video": 0, "put on the first song": 0, "play the top one": 0, "play video three": 2, "yeah play the first result": 0}
-NAMES = {"Play the Harbour one.": "harbour", "play the one by Mira Vale": "mira vale", "Play Paper Lanterns.": "paper lanterns", "put on Paper Lanterns by Mira Vale": "paper lanterns by mira vale", "Put on some Mira Vale": "mira vale", "play that Mira Vale song": "mira vale", "play a good Mira Vale song": "mira vale song",
+NAMES = {"Play the Harbour one.": "harbour", "play the one by Mira Vale": "mira vale", "Play Paper Lanterns.": "paper lanterns", "put on Paper Lanterns by Mira Vale": "paper lanterns by mira vale", "Put on some Mira Vale": "mira vale", "play that Mira Vale song": "mira vale", "play that Lullaby song the kids like": "lullaby song the kids like", "play that Mira Vale one, the one about the harbour": "mira vale one the one about the harbour", "play a good Mira Vale song": "mira vale song",
          "find me a fire-ass Mira Vale song and play it": "mira vale song", "search for paper lanterns and play the first one": "paper lanterns", "play the video about tide pools": "tide pools", "play me something good by Mira Vale": "mira vale", "Play Damn by Mira Vale": "damn by mira vale", "play the video called Me and the sea": "me and the sea"}
 TITLES = ("Play Not Like Us", "Never Gonna Give You Up", "Don't Stop Me Now", "Blinding Lights by The Weeknd", "Blinding Lights", "Back in Black", "Around the World by Daft Punk", "When I Come Around", "My Way by Frank Sinatra", "Hold On", "The Sound of Silence", "Stop by the Spice Girls", "Before I Forget by Slipknot")         # real songs, whose names have words in them that mean something else elsewhere
-NONE = """don't play that|play|stop playing|no wait, don't play it|play it when I say go|what's playing|I like to play the piano|the kids play outside|how do I play this?|play it and email it to Sam tomorrow|never play that again|open the door|close it|start the timer""".split("|")
+NONE = """play the next song please|play the previous song|don't play that|play|stop playing|no wait, don't play it|play it when I say go|what's playing|I like to play the piano|the kids play outside|how do I play this?|play it and email it to Sam tomorrow|never play that again|open the door|close it|start the timer""".split("|")
+
+# Later, somewhere else, or not to play at all: nothing starts now
+LATER = """play the video later|play the second video later|play that song later|play that later on|play the second one tomorrow|play that tonight|play it after dinner|play the first one in five minutes|play that when I say so|play the one by Mira Vale later|play some jazz after dinner|play some jazz tomorrow|play something else later|put it on after this|play the second video on my phone|play that on the TV|play this on my iPad|play that is what he said|play it from the beginning|play it again from the start|play that video from the very beginning""".split("|")
+OTHERWISE = """watch my Codex sessions for project Atlas|watch my Codex sessions for project Atlas until I say stop, actually never mind|watch my sessions until five o'clock|watch my agents|watch the build|watch the render|watch my portfolio|watch out|watch my back|watch the download|watch how I send the weekly report to Sam|watch me send the weekly report to Sam|watch me later when I send the report|put on some coffee|bump the volume up ten|bump the pasta timer by five minutes|bump the brightness up ten|bump the font size""".split("|")
+WHICH = {"play the second one, not the first": 1, "play the second YouTube video": 1, "play number 2 video": 1, "play the second one from the top": 1, "play the second video down the list": 1, "play the third one down": 2}
+
+
+def not_now():
+    for t in LATER: check(f"not now: {t!r}", not playit.meant(t), playit.meant(t))
+    P = playit.Playit(None); note = Fake(tap=1, url="https://news.example/", title="News", app="chrome.exe", at=dict(window_id=1)); tube = Fake(**{**vars(note), "url": TUBE, "title": "paper lanterns - YouTube"})
+    for t in OTHERWISE: check(f"nothing to play: {t!r}", not P.quick(t, note), P.quick(t, note)); check(f"nor on YouTube, unless it is there: {t!r}", not (got := P.quick(t, tube)) or got.get("seen"), P.quick(t, tube))
+    for t, n in WHICH.items(): check(f"{t!r}", (playit.meant(t) or {}).get("n") == n, playit.meant(t))
+    for t in ("play the video that's second", "play the second one from the bottom", "play the last video on the list"): check(f"where it is, is no title: {t!r}", not playit.meant(t), playit.meant(t))
+    for t in ("play something else", "put on something different", "play the following video", "play another song"): check(f"the next: {t!r}", playit.meant(t) == dict(next=True), playit.meant(t))
+    for t in ("play the one that's by Mira Vale", "play me the one by Mira Vale", "play the one by Mira Vale now", "play the one which is by Mira Vale"): check(f"the one by them: {t!r}", (playit.meant(t) or {}).get("name") == "mira vale" and playit.meant(t).get("shown"), playit.meant(t))
+    for t in ("play Mira Vale Spotify", "play Mira Vale on Spotify, honey", "play Mira Vale on Spotify babe"): check(f"there, and not in the name: {t!r}", playit.meant(t) == dict(name="mira vale", on="spotify"), playit.meant(t))
+    for t, what in {"play some fucking jazz": "jazz", "play some damn good jazz": "jazz", "put on some goddamn jazz": "jazz", "play some Damn Yankees": "damn yankees"}.items(): got = tunes.wish(reflex.plain(t)); check(f"the swearing is not what to play: {t!r}", got and got.get("what") == what, got)
+    for t in ("play something else", "play another song"): check(f"music behind his work goes on by itself: {t!r}", not P.quick(t, note), P.quick(t, note))
+    check("hit play on that, in a list", P.quick("hit play on that", tube) == dict(do="playit", it=True), P.quick("hit play on that", tube)); check("and on the video that is open it goes on", not P.quick("hit play on that", Fake(**{**vars(tube), "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa"})))
+    for t, name in {"play See You Later": "see you later", "play Tomorrow by Mira Vale": "tomorrow by mira vale", "play Watch Out": "watch out", "play This Is What You Came For": "this is what you came for", "play The Second Harbour": "the second harbour", "watch The Office": "the office"}.items(): check(f"a title all the same: {t!r}", (playit.meant(t) or {}).get("name") == name, playit.meant(t))
+    r = rig(Page(*RESULTS, url=AT), "play Paper Lanterns by Mira Vale later"); check("most of the words are not enough when one of them says later", not [x for x in r.window.did if "watch" in x], r.window.did)
 
 
 def words_alone():
     for t in IT: check(f"it: {t!r}", (playit.meant(t) or {}).get("it"), playit.meant(t))
     for t, n in NTH.items(): check(f"{t!r}", (playit.meant(t) or {}).get("n") == n, playit.meant(t))
     for t, n in NAMES.items(): check(f"{t!r}", (playit.meant(t) or {}).get("name") == n, playit.meant(t))
+    for t in ("play that Lullaby song the kids like", "play that Mira Vale one, the one about the harbour"): check(f"he describes it, so it is searched for: {t!r}", not playit.meant(t).get("seen"), playit.meant(t))
     for t in TITLES: t = "Play " + t.removeprefix("Play "); got = playit.meant(t) or {}; check(f"a title: {t!r}", got.get("name") == " ".join(I.words.clean(t))[5:].removeprefix("the ") or got.get("name") == " ".join(I.words.clean(t))[5:], got); check(f"to be searched for: {t!r}", not got.get("seen"), got)
     for t in ("play my playlist", "play the recording from yesterday", "play some jazz when I say go", "play some jazz in ten minutes", "play around with the colors", "play dead", "play that again", "put on the kettle", "put my coat on", "turn on the lights", "put it on my calendar", "play Mira Vale tomorrow", "play a game", "play the piano"): got = playit.meant(t); check(f"only if it is there: {t!r}", not got or got.get("seen") or got.get("weak"), got)
+    for t in ("Show me the lyrics.", "Turn on subtitles.", "turn on the captions", "Open my list.", "show me the comments", "play the lyrics", "open the description", "show me his channel", "open settings", "see the comments", "Show me Paper Lanterns", "start Paper Lanterns", "put the subtitles on"): check(f"no thing to play: {t!r}", not playit.meant(t), playit.meant(t))
+    check("open the one by its name", playit.meant("open the Mira Vale one") == dict(name="mira vale", shown=True, seen=True, ends=True, weak=True), playit.meant("open the Mira Vale one"))
     for t in NONE: got = playit.meant(t); check(f"left alone: {t!r}", not got or got.get("seen"), got)
     for t, on in {"play Paper Lanterns on YouTube": "youtube", "play it on Spotify": "spotify", "play on SoundCloud Paper Lanterns": "soundcloud", "play Paper Lanterns on YouTube Music": "youtube music", "play Paper Lanterns on yt": "youtube"}.items():
         check(f"{t!r}", (playit.meant(t) or {}).get("on") == on, playit.meant(t))
@@ -93,7 +118,7 @@ def rig(page, said="play it", steps=(), named=()):
     quick = {}
     real = I.TerpPilot.run
     def run(L, goal, window, turns, desk, talk=(), *a, **k):
-        P = playit.Playit(L.host); L.host.addons["playit"] = P; quick["P"] = P; P.said = [(time.time(), x) for x in named]
+        P = playit.Playit(L.host); L.host.addons["playit"] = P; quick["P"] = P; P.said = [(time.time(), *(x if isinstance(x, tuple) else (x, None))) for x in named]
         if not blind: type(L.host).quick = lambda s, text, w: P.quick(reflex.smooth(text), w)
         L.services["pc"] = lambda s, w: page.did.append(s["act"])
         L.host.desktop = desk; desk.go = lambda url, stay, w: went(page, url); desk.numbers = {}
@@ -118,6 +143,8 @@ def pages():
         return check(what + f": {said!r}", played(r) == want and r.asked_brain == brain, (r.did, r.reply)) and r
     on("the first that is no advert, channel or short", "Yeah, play that shit.", "aaaaaaaaaaa"); on("its place", "play the second one", "bbbbbbbbbbb"); on("its place", "Play the third one", "ccccccccccc")
     on("what TerpPilot named", "play it", "ccccccccccc", named=["Try \u2018Cold Morn\u00eby\u2019 by Mira Vale if you want something that hits hard."]); on("in passing, without quotes", "play it", "ccccccccccc", named=["Cold Mornëy by Mira Vale hits hard."])
+    r = on("named here, and not to be seen: it is looked for", "play it", "aaaaaaaaaaa", named=["Try \u201cGlass Harbour\u201d by Mira Vale."]); check("by its name", r and any("glass%20harbour" in x.casefold() for x in r.did), r and r.did)
+    r = on("named on another page, long left: what stands here", "play the damn thing", "aaaaaaaaaaa", named=[("Try \u201cGlass Harbour\u201d by Mira Vale.", ("www.youtube.com", "/results", "glass harbour"))]); check("without a search", r and len(r.did) == 1, r and r.did)
     on("a name on the page", "Play Cold Morney", "ccccccccccc"); on("the maker's name", "play the Harbour Lights one", "aaaaaaaaaaa"); on("heard a little wrong", "play cold mornay", "ccccccccccc"); on("a short, asked for", "play the short", "sssssssssss")
     on("the hour of it, asked for", "play the 1 hour one", "ddddddddddd")
     r = on("the next one", "play the next one", "bbbbbbbbbbb")
@@ -125,6 +152,7 @@ def pages():
     r = rig(home(), "play the Mira Vale one"); check("two that fit equally are asked about, and nothing plays", r.reply["status"] == "ask" and "live at the pier" in r.reply["say"] and "talks tides" in r.reply["say"] and not played(r), r.reply)
     check("and the answer is understood", r.P.quick("the second one", r.window) == dict(do="playit", key="fffffffffff") and (setattr(r.P, "choice", (time.time(), playit.things(home().body, TUBE)[:2])) or r.P.quick("the pier one", r.window) == dict(do="playit", key="eeeeeeeeeee")))
     r = on("nowhere to be seen, so it is searched for", "play Glass Harbour by Mira Vale", "aaaaaaaaaaa", page=home()); check("on the site he is on", r and any(x.startswith("went " + TUBE + "results?search_query=glass%20harbour") for x in r.did), r and r.did)
+    r = rig(Page(*RESULTS, url=AT), "play the one by Joe Otter"); check("nobody by that name among these: looked for among them, and nothing else plays instead", not played(r) and any("mira%20vale%20paper%20lanterns%20joe%20otter" in x for x in r.did) and r.reply["status"] == "fail", (r.did, r.reply))
     r = on("a search and its play, in one sentence", "find me a good Mira Vale song and play it", "aaaaaaaaaaa", page=Page(url="https://news.example/", title="News"))
     watch = lambda **k: Page(dict(role="Text", label="Comments"), *film("fffffffffff", "Mira Vale talks tides 9 minutes", "Tides"), url=TUBE + "watch?v=eeeeeeeeeee", title="Mira Vale live at the pier - YouTube")
     r = rig(watch(), "play it"); check("a video is open: it goes on", r.did == ["play"] and not r.asked_brain, r.did); r = rig(watch(), "play the next one"); check("and the next one is the player's next", r.did == ["next"], r.did)
@@ -138,6 +166,11 @@ def pages():
     p = Page(*RESULTS, url=AT); p.plays = False; r = rig(p, "play it"); check("one that stands still is started", "play" in r.did and r.reply["status"] == "done", (r.did, r.reply))
     p = Page(*RESULTS, url=AT); p.plays, p.wall = False, "Sign in to confirm you\u2019re not a bot"; r = rig(p, "play it"); check("the page refuses, and that is what he hears", r.reply["status"] == "fail" and "not a bot" in r.reply["say"], r.reply)
     walled = Page(dict(role="Text", label="Sign in to confirm you\u2019re not a bot"), url=TUBE + "live/eeeeeeeeeee", title="Mira Vale live at the pier - YouTube"); r = rig(walled, "play it"); check("what is open does not play, and he hears why", r.reply["status"] == "fail" and "not a bot" in r.reply["say"], r.reply)
+    silent = Page(dict(role="Text", label="Comments"), url=TUBE + "live/eeeeeeeeeee", title="Harbour - YouTube")
+    clock = iter(range(60))                     # skip the six-second playback timeout
+    with patch.object(playit, "time", Fake(time=time.time, perf_counter=lambda: next(clock), sleep=lambda _: None)):
+        r = rig(silent, "play it")
+    check("an open stream with no playback evidence is not reported as playing", "cannot tell" in r.reply["say"] and not r.did, (r.did, r.reply))
     p = Page(dict(role="Text", label="Quarterly report"), dict(role="Button", label="Send"), url="https://docs.example/", title="Report"); r = rig(p, "play it"); check("nothing to play: nothing is pressed", not r.did, r.did)
     news = Page(dict(role="Text", label="Storm at the coast"), dict(role="Button", label="Play video", web=True), url="https://news.example/a", title="Storm"); r = rig(news, "play the video"); check("the one video of a news page", r.did[:1] == ["Play video"], r.did)
     song = lambda n: dict(role="Button", label=f"Play {n}", web=True, at=(300, 300, 340, 340))
@@ -159,9 +192,40 @@ def pages():
 def deeds():
     P = playit.Playit
     for t in ("Loop this shit", "loop it", "loop this song", "put it on loop", "Put this on repeat", "play that on repeat", "repeat this song", "keep playing this over and over", "Loop the video", "loop that sh*t please"): check(f"loop: {t!r}", P.other(t) == dict(do="playit", loop=True), P.other(t))
-    for t in ("stop looping", "turn off the loop", "stop repeating it"): check(f"no loop: {t!r}", P.other(t) == dict(do="playit", loop=False), P.other(t))
+    for t in ("make this loop", "set this to loop", "enable loop", "play that on loop forever"): check(f"loop: {t!r}", P.other(t) == dict(do="playit", loop=True), P.other(t))
+    for t in ("I want to see the lyrics", "I wanna see the lyrics", "show me the song lyrics"): check(f"{t!r}", P.other(t) == dict(do="playit", lyrics=True), P.other(t))
+    for t in ("make the video loop in Premiere", "no more looping Sam in", "stop the loop when I say so", "enable loop in Ableton", "I want to see the lyrics of Hello"): check(f"left alone: {t!r}", not P.other(t), P.other(t))
+    for t in ("stop the loop", "cancel the loop", "turn loop mode off", "stop looping", "turn off the loop", "stop repeating it"): check(f"no loop: {t!r}", P.other(t) == dict(do="playit", loop=False), P.other(t))
+    for t in ("Show me the lyrics.", "pull up the lyrics to this song", "I need the lyrics"): check(f"{t!r}", P.other(t) == dict(do="playit", lyrics=True), P.other(t))
+    for t, on in (("Turn on subtitles.", True), ("put subtitles on this video", True), ("display subtitles", True), ("gimme subtitles", True), ("kill the subtitles", False), ("subtitles off", False), ("take the subtitles off this video", False), ("turn the subtitles off", False), ("put some subs on", True), ("Can I get subtitles for this video", None), ("give me subtitles for this video", True), ("hide the cc", False)):
+        check(f"{t!r}", P.other(t) == (dict(do="playit", subs=on) if on is not None else P.other(t)), P.other(t))
+    def shown(was, takes):
+        """The player's button, that calls them unavailable whatever is true."""
+        now = [was]; me = Fake(check=lambda: None, past=Fake(count=0, done=[], drop=lambda d: None), act=lambda *_: takes and now.__setitem__(0, not now[0])); p = playit.Playit(Fake(terppilot=me)); p.ticked = lambda el: now[0]
+        page_ = Fake(url="https://www.youtube.com/watch?v=abcdefghijk", body=[dict(id=1, role="Button", label="Subtitles/closed captions unavailable", el=object())])
+        with patch.object(undo, "note"):
+            try: p.subs(page_, True); return p.outcome
+            except playit.Trouble as e: return str(e)
+    check("subtitles that show, though the player calls them unavailable", shown(True, True) == "The subtitles are on already.")
+    check("and that it switches on all the same", shown(False, True) == "The subtitles are on.", shown(False, True))
+    check("only one that does not take it has none", "no subtitles" in shown(False, False))
+    check('"find me a good song on YouTube" is no search for "me a good song"', not reflex.HUNT.fullmatch("find me a good song on youtube") and reflex.HUNT.fullmatch("find cats on youtube"))
+    for t in ("Turn off the lyrics", "write me some lyrics", "show me the lyrics of Hello"): check(f"{t!r} is for the brain", not (P.other(t) or {}).get("lyrics"), P.other(t))
     for t in ("Download this video", "download that song", "download this shit"): check(f"{t!r}", P.other(t) == dict(do="playit", fetch=True), P.other(t))
     for t in ("repeat after me", "loop in Sam", "download the report", "repeat that", "save this"): check(f"left alone: {t!r}", not P.other(t), P.other(t))
+
+
+def takes_back():
+    """What "undo that" finds after each of them, and what it then does."""
+    last = lambda r: (r.L.past.done or [None])[-1]
+    r = rig(Page(dict(role="Text", label="Storm at the coast"), dict(role="Button", label="Play video", web=True), url="https://news.example/a", title="Storm"), "play the video"); d = last(r); check("a Play button was pressed: undo has a way back", d and d.back and d.kind == "sound", d)
+    d and d.back and d.back(); check("and that pauses it", r.did[-1:] == ["pause"], r.did)
+    r = rig(Page(dict(role="Text", label="Quarterly report"), url="https://docs.example/", title="Report"), "play it"); check("nothing was pressed: undo is about what came before", not last(r), last(r))
+    P, page = r.P, Page(dict(role="CheckBox", label="Repeat"), url="https://soundcloud.com/miravale/paper-lanterns", title="x"); on = [False]; page.click = lambda row: on.__setitem__(0, not on[0]); P.ticked = lambda el: on[0]
+    P.loop(page, True); d = last(r); check("a loop was switched on: noted, with a way back", on[0] and d and d.back, (on, d)); n = len(r.L.past.done)
+    P.loop(page, True); check("it looped already: nothing to note", len(r.L.past.done) == n and on[0], r.L.past.done)
+    d and d.back(); check("undo switches it off", not on[0], on)
+    r = rig(Page(url=TUBE + "watch?v=eeeeeeeeeee", title="Mira Vale - YouTube"), "download this video"); check("no button for it: nothing to take back", not last(r) and "no download button" in r.reply["say"], (r.reply, last(r)))
 
 
 def lists():
@@ -172,6 +236,8 @@ def lists():
     check("one that writes the length behind it", T("https://www.bing.com/videos/search?q=x", link("Paper Lanterns from YouTube \u00b7 Duration: 2 minutes 4 seconds \u00b7 1.4M views", "https://www.bing.com/videos/riverview/relatedvideo?q=x&&mid=89BE")) == [("Paper Lanterns", "", 124)])
     check("links without a name", T("https://duckduckgo.com/?q=x", link("", TUBE + "watch?v=aaaaaaaaaaa"), text("2:09"), text("Paper Lanterns (Official)"), dict(role="Button", label="Menu"), link("", TUBE + "watch?v=bbbbbbbbbbb"), text("Cold Morn live")) == [("Paper Lanterns (Official)", "", 0), ("Cold Morn live", "", 0)])
     check("the channels at the edge of the page are no results", T("https://www.twitch.tv/search?term=x", side("harbour", 200), side("tides", 260), link("miravale painting lanterns Art Live 300 viewers", "https://www.twitch.tv/miravale", at=(300, 200, 900, 400))) == [("miravale painting lanterns Art Live 300 viewers", "", 0)])
+    check("pages about the site are no tracks", T("https://soundcloud.com/for-artists", link("Artist Resources", "https://soundcloud.com/for-artists/resources"), link("READ MORE", "https://soundcloud.com/for-artists/report")) == [])
+    tab = playit.named_tab; check("the name of a page without the browser's", tab("Paper Lanterns and 2 more pages - Profile 1 - Microsoft\u200b Edge") == "Paper Lanterns" == tab("Paper Lanterns - YouTube - Google Chrome") == tab("Paper Lanterns - YouTube - Personal - Microsoft\u200b Edge"), tab("Paper Lanterns - YouTube - Personal - Microsoft\u200b Edge"))
     check("a player's own links", T("https://music.youtube.com/search?q=x", link("Play Paper Lanterns - Mira Vale", "https://music.youtube.com/watch?v=aaaaaaaaaaa")) == [("Paper Lanterns - Mira Vale", "", 0)])
     check("a mix or a playlist is not one of the videos", T(AT, link("Mix", TUBE + "watch?v=mmmmmmmmmmm&list=RDEMabc&start_radio=1"), link("Mix - Mira Vale", TUBE + "watch?v=mmmmmmmmmmm&list=RDEMabc&start_radio=1"), link("Tides, all parts", TUBE + "watch?v=nnnnnnnnnnn&list=PLabc"), link("Paper Lanterns 2 minutes", TUBE + "watch?v=aaaaaaaaaaa&list=RDaaaaaaaaaaa&start_radio=1")) == [("Paper Lanterns", "", 120)])
     check("tracks, not their makers", T("https://soundcloud.com/search/sounds?q=x", link("Mira Vale", "https://soundcloud.com/miravale"), link("Paper Lanterns", "https://soundcloud.com/miravale/paper-lanterns"), link("Mira Vale", "https://soundcloud.com/miravale"), link("Library", "https://soundcloud.com/you/library")) == [("Paper Lanterns", "Mira Vale", 0)])
@@ -180,6 +246,7 @@ def lists():
 def names():
     q = playit.quoted
     check("what a sentence names", q("Try \u2018Cold Mornëy\u2019 by Mira Vale if you want.")[0] == ["Cold Mornëy"] and q("Try \u2018Cold Mornëy\u2019 by Mira Vale if you want.")[1] == "Cold Mornëy by Mira Vale", q("Try \u2018Cold Mornëy\u2019 by Mira Vale if you want."))
+    check("what it teaches him to say is no song", q("That did not work. An easy one to begin with: \u201cset a timer for ten minutes\u201d.") == ([], "") and q("Try \u201cOpen Your Eyes\u201d by Mira Vale.")[0] == ["Open Your Eyes"], q("An easy one to begin with: \u201cset a timer for ten minutes\u201d."))
     check("an apostrophe is no quote", q("It's Mira's best one, isn't it?") == ([], ""), q("It's Mira's best one, isn't it?"))
     few = [playit.Thing("a", "Rook Takes All", "", None), playit.Thing("b", "Give It To Me Now", "", None)]; check("a name of small words is all of them", playit.told(few, "You could go with \u201cTake On Me\u201d by A-Tide.") is None and playit.told([*few, playit.Thing("c", "A-Tide - Take On Me", "", None)], "Try \u201cTake On Me\u201d.").key == "c")
     T = lambda title, long=180, **k: playit.Thing(title, title, "", None, long, **k)
@@ -187,6 +254,24 @@ def names():
     check("a cover, if he says so", "cover" in playit.best(pile, "paper lanterns cover").title)
 
 
+def subtitles():
+    """The player's own button, pressed as every other step is: through pilot.act, where a stop, a "don't" and what needs a yes are looked at."""
+    for on in (True, False):
+        page = I.Page(dict(label="Subtitles/closed captions (c)"), title="Harbour - YouTube", url="https://www.youtube.com/watch?v=aB3dE5gH7jK"); now = [not on]
+        page.click = lambda r, now=now, page=page: (page.did.append(r["label"]), now.__setitem__(0, not now[0]))
+        L = pilot.TerpPilot(I.Driver(page), None, lambda *a: True); L.window = page; L.past.begin()
+        part = playit.Playit(Fake(terppilot=L)); part.ticked = lambda el, now=now: now[0]; asked = []; act = L.act; L.act = lambda step, w, *a, **k: (asked.append(step["do"]), act(step, w, *a, **k))[1]
+        L.host = part.host; part.host.addons, part.host.owner = {}, lambda do: None
+        part.subs(page, on); check(f"subtitles {'on' if on else 'off'}: one press, and it goes through pilot.act", now == [on] and len(page.did) == 1 and asked == ["click"], (now, page.did, asked))
+        done = L.past.done; check("  one thing to take back, and it says what", len(done) == 1 and done[0].kind == "sound" and done[0].back, [(d.kind, d.said) for d in done])
+        part.subs(page, on); check("  so already: nothing is pressed", len(page.did) == 1, page.did)
+        L.past.busy = True; done[0].back(); L.past.busy = False; check("  undo: as it was", now == [not on] and len(L.past.done) == 1, (now, page.did))
+        L.halted = True
+        try: part.subs(page, on); got = "pressed"
+        except pilot.Halt: got = "stopped"
+        check("  after a stop it presses nothing", got == "stopped" and now == [not on], (got, now))
+
+
 if __name__ == "__main__":
-    words_alone(); abroad(); names(); lists(); deeds(); pages()
+    words_alone(); not_now(); abroad(); names(); lists(); deeds(); takes_back(); subtitles(); pages()
     print(f"{sum(good)} of {len(good)}"); sys.exit(not all(good))

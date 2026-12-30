@@ -210,6 +210,8 @@ class Warm:
     hurry = ""                                  # said behind a request for steps, to one that likes to think first
     patience = None                             # seconds a question may stay open after it was dropped, before the program behind it is ended, see lease.py. None: it finishes in its own time
     late = False                                # its last answer was complete, but the program behind it has not said so yet
+    wanted = False                              # somebody waits to ask, so what tidy() still has to do comes behind that
+    again = staticmethod(lambda: None)          # for a brain that sees by itself that there is more for tidy() to do. meter.py listens there
     home = False                                # does it run on his own hardware? Then it was told what it can do in short, and hears the rest when that is needed, see host.py
     knows = ""                                  # what the program behind it tells the model about him, though nobody here did
     spent = staticmethod(lambda read, cached, wrote, more=True: None)       # how many tokens an answer took. meter.py listens there
@@ -465,6 +467,7 @@ class Side:
     def __init__(self, id):
         self.id, self.owed = id, []                 # owed: what was said in the others since, and this one has not been told yet
         self.used, self.news, self.busy, self.read = None, None, False, False        # news: what comes in for a question that somebody waits for; read: its last answer was read to its end
+        self.new = False                            # made ahead of time, and his hooks for its beginning have not run yet
 
     ready = property(lambda self: not (self.busy or self.owed))
 
@@ -557,6 +560,8 @@ class CodexBrain(Numbered):
                             side.read = False           # a hook of his sent it on writing behind its answer
                             side.owed.insert(0, item("user", self.PAST % "its first part"))
                     self.news.notify_all()
+                if side and what == "turn/completed":
+                    self.again()
         except (OSError, ValueError):
             pass
         finally:
@@ -599,19 +604,28 @@ class CodexBrain(Numbered):
             raise RuntimeError(str(m["error"])[:600])
         return m["result"] or {}
 
-    late = property(lambda self: self.several and not all(s.ready for s in self.sides))
+    late = property(lambda self: self.several and (len(self.sides) < self.MOST or not all(s.ready and not s.new for s in self.sides)))
 
-    def tidy(self):
-        """Behind an answer: every thread that is not at work is told what it missed, and if all are at work there is a new one, so that one is always ready."""
+    def prime(self, side):
+        """His hooks for the beginning of a conversation run when a thread gets its first question, and take up to four seconds. So a new one gets a word nobody waits for."""
+        side.busy, side.new = True, False
         try:
-            for s in self.sides:
-                if s.owed and not s.busy:
-                    self.rpc("thread/inject_items", dict(threadId=s.id, items=s.owed))
-                    s.owed = []
-            if self.several and len(self.sides) < self.MOST and not any(s.ready for s in self.sides):
+            self.rpc("turn/start", dict(threadId=side.id, effort=self.effort, input=[dict(type="text", text="Warm up. Reply with the word ok only.")]))
+        except line.NoReplay:
+            raise
+        except RuntimeError:                    # the plan is used up, or the line is down. The next question will say so itself
+            side.busy = False
+
+    def tidy(self, ahead=True):
+        """Behind an answer: every thread that is not at work is told what it missed, and if all are at work there is a new one, so that one is always ready. ahead: nobody waits for it now, so there are as many as there may be.
+        They are made one at a time and only while another one is free, or his first question after the start waits for all of them. One that comes meanwhile goes first. What is left is done when a thread is through, see again()."""
+        try:
+            self.catch_up(ahead)
+            while self.several and len(self.sides) < self.MOST and (self.spare() if ahead else not any(s.ready for s in self.sides)):       # he corrects himself twice in two seconds, and each time another one is needed
                 s = self.new_side()
-                self.past and self.rpc("thread/inject_items", dict(threadId=s.id, items=self.past))
+                s.owed, s.new = list(self.past), True
                 self.sides = [*self.sides, s]
+                self.catch_up(ahead)
         except line.NoReplay:
             self.kill()
             raise
@@ -620,6 +634,20 @@ class CodexBrain(Numbered):
                 raise
             self.several, self.sides = False, self.sides[:1]
             self.sides[0].owed = []
+
+    def spare(self):
+        """Is one free for him, nobody waiting for it, and none at work? Two beginnings at once make each other slow."""
+        return not self.wanted and not any(s.busy for s in self.sides) and any(s.ready and not s.new for s in self.sides)
+
+    def catch_up(self, ahead):
+        for s in self.sides:
+            if ahead and self.wanted:
+                return
+            if s.owed and not s.busy:
+                self.rpc("thread/inject_items", dict(threadId=s.id, items=s.owed))
+                s.owed = []
+            if ahead and s.new and not s.busy and self.spare():
+                self.prime(s)
 
     def tell(self, asked, *said, but=None, note=None):
         """A question and what came of it. The thread it was put to knows that, and may need a note instead."""
@@ -657,14 +685,14 @@ class CodexBrain(Numbered):
         search = Lookup() if "webSearch" in self.fine else None
         picture = "data:image/png;base64," + picture if picture and self.sees else None
         asked = [*([dict(type="input_image", image_url=picture, detail="high")] if picture else []), dict(type="input_text", text=text)]
-        while not (side := next((s for s in self.sides if s.ready), None)):
-            self.tidy()
+        while not (side := min((s for s in self.sides if s.ready), key=lambda s: s.new, default=None)):
+            self.tidy(False)
             self.until(lambda: given_up() or not all(s.busy for s in self.sides))
             if given_up():                      # never put, but whoever gave it up counts on it being known
                 self.tell(asked, item("user", self.CUT))
                 return t.done(search="none" if search else None)
         self.sides = [side, *(s for s in self.sides if s is not side)]
-        side.news, side.busy, side.read = collections.deque(), True, False
+        side.news, side.busy, side.read, side.new = collections.deque(), True, False, False
         try:
             try:
                 turn = self.rpc("turn/start", dict(threadId=side.id, effort=self.effort, input=[*([dict(type="image", url=picture)] if picture else []), dict(type="text", text=text)])).get("turn") or {}

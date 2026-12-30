@@ -325,7 +325,6 @@ snooze = ["snooze [alarmen]", "(udsæt|udsætte) (alarmen|vækningen|påmindelse
 "On it." = "Det klarer jeg."
 "Working on it." = "Jeg er i gang."
 "Bear with me." = "Lige et øjeblik endnu."
-"Nearly there." = "Næsten færdig."
 "Let me check." = "Jeg kigger lige."
 "Looking it up." = "Jeg slår det op."
 "One sec, checking." = "To sekunder, jeg tjekker."
@@ -734,6 +733,7 @@ blank = "tomt felt"
 "Rename 1 file" = "Omdøbe 1 fil"
 "Rename {} to {}" = "Omdøbe {} til {}"
 "Move {} to {}" = "Flytte {} til {}"
+"Copy the token address" = "Kopiere tokenets adresse"
 "Copy {} to {}" = "Kopiere {} til {}"
 "Transfer to {} ({} to move, {} to copy)" = "Overføre til {} (flytte {}, kopiere {})"
 "Move" = "Flyt"
@@ -1030,6 +1030,7 @@ over = ["(afslut|stop) (prøven|testen|quizzen)", "ikke flere spørgsmål"]
 
 # what the bar says in the first minutes
 [da.bar]
+"Practice" = "Øvelse"
 "Searching {}" = "Søger {}"
 "Writing" = "Skriver"
 "Saving" = "Gemmer"

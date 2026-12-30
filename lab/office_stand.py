@@ -159,6 +159,9 @@ class Cells(Thing):
     def EntireColumn(self): return self
     @property
     def EntireRow(self): return bag(Hidden=False)
+    def width(self): r, x, r2, x2 = self.box; v = {vars(self.s).setdefault("widths", {}).get(b, 8.43) for b in range(x, x2 + 1)}; return v.pop() if len(v) == 1 else None
+    def widen(self, v): r, x, r2, x2 = self.box; vars(self.s).setdefault("widths", {}).update(dict.fromkeys(range(x, x2 + 1), v))
+    ColumnWidth = property(width, widen)        # of whole columns, whichever of their cells is asked
     def AutoFit(self): return True
     def Select(self): self.s.book.RangeSelection = self; return True
     def Insert(self): r, x, r2, x2 = self.box; rows = x2 == 16384; self.s.shift(r if rows else x, (r2 - r if rows else x2 - x) + 1, rows)

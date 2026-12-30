@@ -298,7 +298,6 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "On it." = "Hoidan."
 "Working on it." = "Työn alla."
 "Bear with me." = "Pieni hetki vielä."
-"Nearly there." = "Melkein valmista."
 "Let me check." = "Katsotaan."
 "Looking it up." = "Etsin sen."
 "One sec, checking." = "Hetki, tarkistan."
@@ -751,6 +750,7 @@ spares = ["poista esto", "(poista|irrota) kiinnitys", "poista mykistys", "poista
 "Rename 1 file" = "Nimeäisin uudelleen 1 tiedoston"
 "Rename {} to {}" = "Nimeäisin tämän uudelleen: {}, uusi nimi {}"
 "Move {} to {}" = "Siirtäisin tämän: {}, kohteena {}"
+"Copy the token address" = "Kopioisin tokenin osoitteen"
 "Copy {} to {}" = "Kopioisin tämän: {}, kohteena {}"
 "Transfer to {} ({} to move, {} to copy)" = "Siirto kohteeseen {} (siirretään {}, kopioidaan {})"
 "Move" = "Siirrä"
@@ -1049,6 +1049,7 @@ over = ["(lopeta|päätä) (koe|testi|visa)", "ei enää kysymyksiä"]
 
 # what the bar says in the first minutes
 [fi.bar]
+"Practice" = "Harjoittelu"
 "Searching {}" = "Haen {}"
 "Writing" = "Kirjoitan"
 "Saving" = "Tallennan"

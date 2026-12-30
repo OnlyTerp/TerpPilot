@@ -287,6 +287,7 @@ class Room:
                 if self.lesson.card:
                     self.bar(t="held", yes=False, gone=False)
                 self.lesson = Lesson()
+                self.piece = ("", 0.0)
                 self.quiet(False)
                 self.over()
             self.shown = False
@@ -343,7 +344,7 @@ class Room:
             self.bar(t="working", text=text)
             self.bar(t="step", text=line)
         elif line:
-            self.bar(t="result", status="stopped" if act == "stopped" else "done", text=line if act == "stopped" else "Done: " + line, ms=ms)
+            self.bar(t="result", practice=True, status="stopped" if act == "stopped" else "done", text=line if act == "stopped" else "Done: " + line, ms=ms)
         if act == "sent":                       # looking at the window in front can take a moment, and nobody waits for it
             threading.Thread(target=self.ahead, daemon=True).start()
         self.show(text.rstrip("."), bool(act) and act not in ("left", "more"))
@@ -423,7 +424,7 @@ class Room:
                 self.did(self.lesson.stop()) if self.busy else self.close()
             elif kind == "top" and self.on and self.lesson.rolling:
                 self.lesson.rolling, self.lesson.note = False, TEXT["top"]
-                self.bar(t="result", status="done", text="Done: " + TEXT["scrolls"], ms=round(1000 * (time.perf_counter() - self.last)))
+                self.bar(t="result", practice=True, status="done", text="Done: " + TEXT["scrolls"], ms=round(1000 * (time.perf_counter() - self.last)))
                 self.show()
             elif kind == "bye":
                 self.close(False)

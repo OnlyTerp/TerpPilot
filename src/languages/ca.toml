@@ -326,7 +326,6 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "On it." = "Hi vaig."
 "Working on it." = "Hi estic treballant."
 "Bear with me." = "Dona'm un moment."
-"Nearly there." = "Ja gairebé està."
 "Let me check." = "Deixa'm mirar."
 "Looking it up." = "Ho busco."
 "One sec, checking." = "Un segon, ho miro."
@@ -735,6 +734,7 @@ blank = "buit"
 "Rename 1 file" = "Canviar el nom d'1 fitxer"
 "Rename {} to {}" = "Canviar el nom de {} a {}"
 "Move {} to {}" = "Moure {} a {}"
+"Copy the token address" = "Copiar l’adreça del token"
 "Copy {} to {}" = "Copiar {} a {}"
 "Transfer to {} ({} to move, {} to copy)" = "Transferir a {} ({} per moure, {} per copiar)"
 "Move" = "Moure"
@@ -1034,6 +1034,7 @@ over = ["(acaba|atura) (el test|la prova)", "prou preguntes", "no més preguntes
 
 # what the bar says in the first minutes
 [ca.bar]
+"Practice" = "Pràctica"
 "Searching {}" = "Cercant {}"
 "Writing" = "Escrivint"
 "Saving" = "Desant"

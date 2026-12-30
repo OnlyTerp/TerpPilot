@@ -515,7 +515,6 @@ snooze = ["(відклади|відкласти|перенеси) (будиль�
 "On it." = "Роблю."
 "Working on it." = "Працюю над цим."
 "Bear with me." = "Ще хвилинку."
-"Nearly there." = "Майже готово."
 "Let me check." = "Зараз гляну."
 "Looking it up." = "Шукаю."
 "One sec, checking." = "Секунду, перевіряю."
@@ -924,6 +923,7 @@ blank = "пропуск"
 "Rename 1 file" = "Перейменувати 1 файл"
 "Rename {} to {}" = "Перейменувати {} на {}"
 "Move {} to {}" = "Перемістити {} до {}"
+"Copy the token address" = "Скопіювати адресу токена"
 "Copy {} to {}" = "Скопіювати {} до {}"
 "Transfer to {} ({} to move, {} to copy)" = "Перенести до {} (перемістити: {}, скопіювати: {})"
 "Move" = "Перемістити"
@@ -1222,6 +1222,7 @@ over = ["(закінчи|заверши) (тест|вікторину)", "дос
 
 # what the bar says in the first minutes
 [uk.bar]
+"Practice" = "Тренування"
 "Searching {}" = "Шукаю {}"
 "Writing" = "Пишу"
 "Saving" = "Зберігаю"

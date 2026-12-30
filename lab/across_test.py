@@ -183,10 +183,12 @@ def note_sources():
           a.beside(use, at(second), source=source)[0] and source["question"] == "" and reads == [3], (source, reads))
     reads.clear()
     for text in ("Compare the prices in these three tabs and put them all in the table in Notepad", "Compare the two flights and write the cheaper one into Notepad", "Copy the total to OneNote",
-                 "Write all of it into my list in Notepad, sorted by article", "Add the date to my OneNote notes"):
+                 "Write all of it into my list in Notepad, sorted by article", "Add the date to my OneNote notes",
+                 "Make a shopping list from this in Notepad", "Create a table of these prices in Notepad"):
         check("where a text goes is no source of notes: " + text, note_apps(text) == (), note_apps(text))
     for text, want in (("Compare the offer with what stands in Notepad", "notepad"), ("Put what is in Notepad into the sheet", "notepad"), ("Add up the numbers in Notepad", "notepad"), ("Put the totals from OneNote into Notepad", "onenote"),
-                       ("Use my notes in Notepad and put the result into OneNote", "notepad"), ("Write a summary of the ideas in my OneNote notes", "onenote")):
+                       ("Use my notes in Notepad and put the result into OneNote", "notepad"), ("Write a summary of the ideas in my OneNote notes", "onenote"),
+                       ("Make a list from my notes in Notepad", "notepad"), ("Make a shopping list from this page and the one in Notepad", "notepad"), ("Make a table of this and compare it with what is in Notepad", "notepad")):
         check("but what is read is: " + text, note_apps(text) == (want + ".exe",), note_apps(text))
     rows.remove(second)
     private.add(3)

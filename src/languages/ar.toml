@@ -445,7 +445,6 @@ snooze = ["غفوة", "تأجيل المنبه", "(أجل|أجلي) المنبه
 "On it." = "حالًا."
 "Working on it." = "أعمل على ذلك."
 "Bear with me." = "لحظة من فضلك."
-"Nearly there." = "اقتربت من النهاية."
 "Let me check." = "سألقي نظرة."
 "Looking it up." = "أبحث عن ذلك."
 "One sec, checking." = "ثانية واحدة، أتحقق."
@@ -854,6 +853,7 @@ blank = "فراغ"
 "Rename 1 file" = "إعادة تسمية ملف واحد"
 "Rename {} to {}" = "إعادة تسمية {} إلى {}"
 "Move {} to {}" = "نقل {} إلى {}"
+"Copy the token address" = "نسخ عنوان التوكن"
 "Copy {} to {}" = "نسخ {} إلى {}"
 "Transfer to {} ({} to move, {} to copy)" = "النقل إلى {} (نقل {} ونسخ {})"
 "Move" = "نقل"
@@ -1149,6 +1149,7 @@ over = ["(أنه|أوقف) الاختبار", "لا مزيد من الأسئلة
 
 # what the bar says in the first minutes
 [ar.bar]
+"Practice" = "تدريب"
 "Searching {}" = "أبحث عن {}"
 "Writing" = "أكتب"
 "Saving" = "أحفظ"

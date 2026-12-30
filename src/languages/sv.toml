@@ -318,7 +318,6 @@ snooze = ["(snooza|snooze) [larmet|alarmet]", "(väck|väcka|påminn|påminna) m
 "On it." = "Jag fixar det."
 "Working on it." = "Jag håller på."
 "Bear with me." = "Ett litet ögonblick till."
-"Nearly there." = "Snart klart."
 "Let me check." = "Jag ska kolla."
 "Looking it up." = "Jag letar upp det."
 "One sec, checking." = "En sekund, jag kollar."
@@ -727,6 +726,7 @@ blank = "lucka"
 "Rename 1 file" = "Byta namn på 1 fil"
 "Rename {} to {}" = "Byta namn på {} till {}"
 "Move {} to {}" = "Flytta {} till {}"
+"Copy the token address" = "Kopiera tokenadressen"
 "Copy {} to {}" = "Kopiera {} till {}"
 "Transfer to {} ({} to move, {} to copy)" = "Överföra till {} (flytta {}, kopiera {})"
 "Move" = "Flytta"
@@ -1021,6 +1021,7 @@ over = ["(avsluta|stoppa) (provet|testet|quizet)", "inga fler frågor"]
 
 # what the bar says in the first minutes
 [sv.bar]
+"Practice" = "Övning"
 "Searching {}" = "Söker {}"
 "Writing" = "Skriver"
 "Saving" = "Sparar"

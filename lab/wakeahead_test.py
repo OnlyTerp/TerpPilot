@@ -40,6 +40,19 @@ check("what he does go on to say counts", [t for _, t in said(*SOFTLY, words=["H
 check("the next breath", said((VOICE, 20), (QUIET, 30), (VOICE, 20), (QUIET, 30))[1], [(42, "Words 1."), (92, "Hey Terp, words 2.")])
 
 
+# The words say that more is coming, as in a call: he gets the time for it, and all of it is one request. A whole one, and a stop, are over as soon as ever
+def pause(first, both, quiet): return said((VOICE, 20), (QUIET, quiet), (VOICE, 20), (QUIET, 130), words=[f"Hey Terp, {first}", f"Hey Terp, {both}"])[1]
+for first, both, quiet in (("send the invoice to...", "send the invoice to Karen.", 69), ("set a timer.", "set a timer for ten minutes.", 44), ("write it down and", "write it down and read it back.", 60), ("send the invoice too.", "send the invoice to Karen.", 69), ("change the colour of the button too.", "change the colour of the button to green.", 69), ("remember that my locker.", "remember that my locker is number 42.", 50), ("open the", "open the calculator.", 60), ("play something with", "play something with drums.", 60), ("open.", "open Notepad.", 38)):
+    check(f"{first} {quiet * 32} ms {both}", [t for _, t in pause(first, both, quiet)], [both[0].upper() + both[1:]])
+for first, both in (("what time is it in", "what time is it in Chicago?"), ("what's the weather like in?", "what's the weather like in Miami?"), ("set a timer for s-", "set a timer for six minutes."), ("open the ca-", "open the calendar.")):
+    check(f"he pauses after {first}", [t for _, t in pause(first, both, 55)], [both[0].upper() + both[1:]])
+for whole in ("What are you waiting for", "Who is she talking to", "Turn it on", "Log me in", "What is this for", "What city is it in?", "What time is the meeting at?", "Zoom in."):
+    check(f"{whole} is complete", said((VOICE, 20), (QUIET, 130), words=["Hey Terp, " + whole])[1], [(20 + wake.DONE, whole)])
+for whole in ("Open Notepad.", "What time is it?", "Play some music.", "Stop.", "Pause.", "Next.", "Set a timer for ten minutes.", "Open that too.", "Send it to Karen too.", "Close the other tab too.", "Remember that my car broke."):
+    check(f"{whole} is not held up", said((VOICE, 20), (QUIET, 130), words=["Hey Terp, " + whole])[1], [(20 + wake.DONE, whole)])
+at = said((VOICE, 20), (QUIET, 130), words=["Hey Terp, send the invoice to..."])[1]; check("nothing more comes: it goes on its way after some three seconds", (len(at), 95 < at[0][0] - 20 < 110), (1, True))
+
+
 # ---- the held key ---------------------------------------------------------
 def held(*parts):
     """[how much was read each time], and the words that were handed over when the key came up."""

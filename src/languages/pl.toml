@@ -553,7 +553,6 @@ snooze = ["drzemka", "(włącz|włączyć|ustaw|daj) drzemkę", "(przypomnij mi|
 "On it." = "Już się robi."
 "Working on it." = "Pracuję nad tym."
 "Bear with me." = "Jeszcze chwilka."
-"Nearly there." = "Prawie gotowe."
 "Let me check." = "Już sprawdzam."
 "Looking it up." = "Już szukam."
 "One sec, checking." = "Sekunda, sprawdzam."
@@ -962,6 +961,7 @@ blank = "luka"
 "Rename 1 file" = "Zmienić nazwę 1 pliku"
 "Rename {} to {}" = "Zmienić nazwę {} na {}"
 "Move {} to {}" = "Przenieść {} do {}"
+"Copy the token address" = "Skopiować adres tokena"
 "Copy {} to {}" = "Skopiować {} do {}"
 "Transfer to {} ({} to move, {} to copy)" = "Przesłać do {} (do przeniesienia: {}, do skopiowania: {})"
 "Move" = "Przenieś"
@@ -1261,6 +1261,7 @@ over = ["(zakończ|skończ) (test|quiz)", "koniec pytań", "wystarczy pytań"]
 
 # what the bar says in the first minutes
 [pl.bar]
+"Practice" = "Ćwiczenie"
 "Searching {}" = "Szukam {}"
 "Writing" = "Piszę"
 "Saving" = "Zapisuję"

@@ -478,7 +478,6 @@ snooze = ["נודניק", "(הזכר|הזכירי|תזכיר|תזכירי|להז
 "On it." = "על זה."
 "Working on it." = "בטיפול."
 "Bear with me." = "עוד רגע."
-"Nearly there." = "כמעט סיימתי."
 "Let me check." = "רגע, אבדוק."
 "Looking it up." = "אחפש את זה."
 "One sec, checking." = "שנייה, אבדוק."
@@ -887,6 +886,7 @@ blank = "חסר"
 "Rename 1 file" = "לשנות שם לקובץ אחד"
 "Rename {} to {}" = "לשנות את השם של {} ל-{}"
 "Move {} to {}" = "להעביר את {} אל {}"
+"Copy the token address" = "להעתיק את כתובת הטוקן"
 "Copy {} to {}" = "להעתיק את {} אל {}"
 "Transfer to {} ({} to move, {} to copy)" = "העברה אל {} (להעברה: {}, להעתקה: {})"
 "Move" = "להעביר"
@@ -1189,6 +1189,7 @@ over = ["(סיים|תסיים) את המבחן", "אין יותר שאלות", "
 
 # what the bar says in the first minutes
 [he.bar]
+"Practice" = "תרגול"
 "Searching {}" = "מחפש {}"
 "Writing" = "כותב"
 "Saving" = "שומר"

@@ -37,9 +37,12 @@ SEARCHES = re.compile(r"(?:^|\.)(?:google|bing|duckduckgo|ecosia|startpage|brave
 WEB = re.compile(r"\b(?:search|google|look (?:it |this |that )?up|web|online|internet|suche?|such|im netz|busca|recherche|cerca|pesquisa)\b", re.I)
 
 
-def unclear(step):
-    """A way that is not known can be looked up. What he wants cannot."""
+def unclear(step, window=None):
+    """A way that is not known can be looked up. What he wants cannot. On a web page everything there is stands in front of the planner: when it gives up there without a word of a way, there is no menu to look through,
+    and asked once more it only said the same again."""
     say = str(step.get("say") or "")
+    if step.get("do") == "fail" and hasattr(window, "tap") and not BY.search(say):
+        return False
     return step.get("do") == "fail" and not (NONE.match(say) and not BY.search(say)) or step.get("do") == "ask" and bool(WAY.search(say))
 
 

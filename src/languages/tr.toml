@@ -383,7 +383,6 @@ snooze = ["[alarmı ](ertele|erteler misin)", "[beni ](biraz sonra|az sonra|bira
 "On it." = "Hemen yapıyorum."
 "Working on it." = "Üzerinde çalışıyorum."
 "Bear with me." = "Biraz daha sabır."
-"Nearly there." = "Bitmek üzere."
 "Let me check." = "Bir bakayım."
 "Looking it up." = "Araştırıyorum."
 "One sec, checking." = "Bir saniye, bakıyorum."
@@ -792,6 +791,7 @@ blank = "boşluk"
 "Rename 1 file" = "1 dosyayı yeniden adlandırmak"
 "Rename {} to {}" = "Yeniden adlandırmak: {}, yeni adı: {}"
 "Move {} to {}" = "Taşımak: {}, gideceği yer: {}"
+"Copy the token address" = "Token adresini kopyalamak"
 "Copy {} to {}" = "Kopyalamak: {}, gideceği yer: {}"
 "Transfer to {} ({} to move, {} to copy)" = "{} konumuna aktar (taşınacak: {}, kopyalanacak: {})"
 "Move" = "Taşı"
@@ -1224,6 +1224,7 @@ over = ["(testi|sınavı) bitir", "başka soru yok", "yeter bu kadar soru"]
 
 # what the bar says in the first minutes
 [tr.bar]
+"Practice" = "Alıştırma"
 "Searching {}" = "Aranıyor: {}"
 "Writing" = "Yazılıyor"
 "Saving" = "Kaydediliyor"

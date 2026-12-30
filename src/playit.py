@@ -7,37 +7,42 @@ import difflib
 import re
 import time
 from collections import namedtuple
-from urllib.parse import parse_qsl, quote, urlsplit
+from urllib.parse import parse_qsl, quote
 
 import deck
+import disguise
+import onhand
 import page as pages
+import phrasing
 import reflex
+import sent
 import tongue
 import tunes
 import undo
 import words
 from page import comtypes                   # through there, because it first says how this program uses threads
 from pc import Trouble
-from pilot import Halt, No, Stop, Unsure
+from pilot import KNOWN, Halt, No, Stop, Unsure, wording
 
 # ---- his words ----------------------------------------------------------------
-MASKED = [(re.compile(p, re.I), w) for p, w in ((r"\bs(?:h?\*+t?|h\*+)(?!\w)", "shit"), (r"\bf\*+(?:k|c?king|ing|in'?)?(?!\w)", "fucking"), (r"\bb\*+h?(?!\w)", "bitch"))]         # as the voice services write them
 FRONT = re.compile(r"^(?:(?:yeah|yea|yes|yep|yup|ya|sure|okay|ok|k|bet|alright|all right|cool|nice|great|perfect|dope|sick|word|fine|no|nah|well|so|and|then|now|just|please|also|oh|ooh|uh|um|uhm|hmm|hey|yo|hell yeah|fuck yeah|hell yes|fuck it|screw it|man|bro|bruh|dude|"
                    r"terp ?pilot|terp|can you|could you|would you|will you|can we|could we|i want you to|i need you to|i want to|i wanna|let's|lets|go ahead and|go on and|go on|do me a favor and|for me|actually|maybe|like|sounds good|that works|that one's good|good one|for the love of god) )+")
 BACK = re.compile(r"(?: (?:please|thanks|thank you|right now|already|then|man|bro|bruh|dude|buddy|mate|my guy|yo|for me|for us|real quick|quickly|terp ?pilot|terp|will you|would you|can you|okay|ok|yeah|instead|there|right there|over there|up there|down there|on (?:the|this|that) (?:page|screen|list|site|website|tab)|from the list|in the list|"
                   r"on there|on here|lol|haha))+$")
-SWEARS = re.compile(r"\b(?:(?:mother ?)?fuck(?:ing|in|in')|fucken|god ?damn(?:ed)?|goddam|damned|damn|freaking|freakin|frickin|friggin|fricking|bloody|(?<=\w )ass)\b (?=(?!by\b)\w)")
 CURSE = r"(?:shit|crap|bitch|mother ?fucker|fucker|sucker|joint|banger|jawn|mf|bad boy|bastard|thing|stuff)"
 KIND = r"(?:one|ones|song|track|tune|music video|video|vid|clip|music|record|cut|jam|episode|movie|film|show|stream|live ?stream|trailer|result|mix|performance)"
 PLAY = r"(?:play|put on|throw on|watch|bump|blast|spin|listen to|(?:hit|press|click|smash|tap|push) play(?: on)?|hear|see|start playing|begin playing)"
 WEAK = r"(?:start(?: up)?|run|turn on|fire up|go with|do|open|show me)"          # as much about other things: they count where something to play is all there is
+PRESSED = re.compile(r"(?:hit|press|click|smash|tap|push) play on (?:it|this|that)(?: .+)?")
 SAID = r"(?: (?:that |which )?(?:you|u) (?:(?:just|already) )?(?:said|found|mentioned|suggested|picked|named|recommended|showed me|pulled up|told me(?: about)?|were talking about|like|have there))?"
 IT = re.compile(rf"(?:it|this|that|dat|these|those|them|that there|(?:(?:the|this|that|dat|dis) )?(?:same )?(?:{KIND}|{CURSE})|(?:this|that) (?:here )?(?:one|{CURSE})){SAID}|what you (?:just )?(?:said|found|suggested|mentioned|picked|named)|(?:this|that) (?:{KIND}|{CURSE}) (?:here|there)")
 PLACE = {**reflex.FIRSTS, "top": 0, "4th": 3, "5th": 4, "sixth": 5, "seventh": 6, "eighth": 7}
-PLACED = re.compile(rf"(?:the |that |this )?(?:very )?(?P<n>{'|'.join(sorted(PLACE, key=len, reverse=True))})(?: (?P<of>shorts?|{KIND}|{CURSE}))?|(?:the )?(?:{KIND} )?(?:number|no) (?P<figure>\d|one|two|three|four|five|six|seven|eight)|(?:the )?{KIND} (?P<behind>one|two|three|four|five)")
-NEXT = re.compile(r"(?:the )?(?:next|following|other) one|the one (?:after(?: (?:that|this|it))?|below(?: (?:that|this|it))?|under (?:that|this|it))|another one")
-NAMED = re.compile(rf"(?:the|that|this) one (?:by|from|with|about|of|called|named|where it says|that says) (?P<a>.+)|(?:the|that|this) (?P<b>.+?) (?:{KIND}|{CURSE})(?: (?:from|by) (?P<by>.+))?|(?:the )?(?:official )?(?:{KIND}) (?:called|named|by|from|about|with|of|for) (?P<c>.+)")
-AT = r" (?:on|in|from|over on|using|with|en|auf|sur|em|no|su) (?:the |my )?(?P<on>youtube music|yt music|you ?tube|yt|spotify|twitch|sound ?cloud|vimeo)(?: app| com)?"
+PLACED = re.compile(rf"(?:the |that |this )?(?:very )?(?P<n>{'|'.join(sorted(PLACE, key=len, reverse=True))})(?: (?:(?:youtube|yt) )?(?P<of>shorts?|{KIND}|{CURSE}))?(?: (?:from the top|down)| (?:down|in|on) the (?:list|page))?|(?:the )?(?:{KIND} )?(?:number|no) (?P<figure>\d|one|two|three|four|five|six|seven|eight)(?: {KIND})?|(?:the )?{KIND} (?P<behind>one|two|three|four|five)")
+# Where it is on the page, and no title: "the second one from the bottom". Nobody looks for these words
+WHERE = re.compile(rf"(?=.*\b(?:{KIND}|{CURSE})\b)(?=.*\b(?:{'|'.join(PLACE)}|last|bottom|left|right|middle)\b)(?:(?:the|that|this|that's|is|very|number|no|in|on|at|from|of|to|down|up|side|list|page|row|youtube|yt|bottom|left|right|middle|last|\d|{'|'.join(PLACE)}|{KIND}|{CURSE})(?: |$))+")
+NEXT = re.compile(rf"(?:the )?(?:next|following|other) one|(?:the )?following {KIND}|(?:some|any)thing (?:else|different)|(?:another|a different|some other) {KIND}|the one (?:after(?: (?:that|this|it))?|below(?: (?:that|this|it))?|under (?:that|this|it))|another one")
+NAMED = re.compile(rf"(?:the|that|this) one (?:(?:that's|that is|which is) )?(?:by|from|with|about|of|called|named|where it says|that says) (?P<a>.+)|(?:the|that|this) (?P<b>.+?) (?:{KIND}|{CURSE})(?: (?:from|by) (?P<by>.+))?|(?:the )?(?:official )?(?:{KIND}) (?:called|named|by|from|about|with|of|for) (?P<c>.+)")
+AT = r" (?:on|in|from|over on|using|with|en|auf|sur|em|no|su) (?:the |my )?(?P<on>youtube music|yt music|you ?tube|yt|spotify|twitch|sound ?cloud|vimeo)(?: app| com)?(?: (?:honey|babe|baby|sweetie|dear))?"
 SITE = {"yt": "youtube", "you tube": "youtube", "yt music": "youtube music", "sound cloud": "soundcloud"}
 SOME = re.compile(r"^(?:(?:me|us) (?=(?:some|something|a|an|any|another)\b))?(?:(?:some|something|a|an|any|another|a little|a bit of) )?(?:(?:really |very |super )?(?:good|nice|fire|dope|sick|cool|great|hard|random|decent|solid|banging|catchy|lit|badass|hot)(?: ass)? )*(?=\w)")
 SONG_BY = re.compile(rf"^(?:{KIND}|songs|tracks|tunes|videos|clips|something|anything|stuff) (?:by|from|of) ")
@@ -46,22 +51,37 @@ HUNT = re.compile(rf"(?:find|search(?: up)?(?: for)?|look(?: up| for)|look for|p
 NOT = re.compile(r"\b(?:with me|against|role|louder|quieter|softly|shuffle|speed|files?|folders?|downloads?|usb|slides?|slideshow|presentation|voice ?mails?|messages?|recordings?|latest|newest|chess|by ear|tv|kitchen|speakers?|headphones|full ?screen|on (?:repeat|loop)|"
                  r"(?:my|your|our|his|her|their) (?:\w+ )?(?:playlists?|music|songs?|videos?|clips?|last|mix(?:es)?|library|favou?rites?|likes?|liked|queue|podcasts?|shows?|games?)|(?<=\w )(?:when|while|if|until|till|before|after|because|so) (?:i|i'm|i've|you|he|she|we|they|it|the)|in (?:a|an|one|two|three|five|ten|\d+) (?:\w+ )?(?:seconds?|minutes?|hours?)|"
                  r"every (?:day|night|morning|evening|hour|time)|the (?:games?|playlist|podcast|audiobook|radio|last|piano|guitar|drums|lottery))\b|\b(?:back|along|again|dead|dumb|tonight|tomorrow|last|playlist|outside)$|^(?:around with|it|that|this|them) ")
+# Not now, or not here: "play the second video later", "play that on my phone". A title may end like that as well: "See You Later"
+_WHO = r"(?:i|i'm|i've|you|he|she|we|they|it|the|my|this|that)"
+AWAY = re.compile(r"(?P<rest>.+?) (?:later(?: on| today)?|tonight|tomorrow(?: \w+)?|this (?:evening|afternoon|weekend)|(?:next|on) (?:week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|(?:before|after) (?:this|that|lunch|dinner|breakfast|work|school|bed|the \w+)|(?:in|after) (?:a|an|half an|a few|one|two|three|five|ten|\w+teen|\w+ty|\d+)(?: \w+)? (?:seconds?|minutes?|mins?|hours?|while|bit)|"
+                  rf"at (?:\d[\d:]*(?: ?[ap] ?m)?|noon|midnight|\w+ (?:o'?clock|thirty|fifteen))|(?:when|once|if|whenever|as soon as|while|until|till|every ?time) {_WHO}\b.*|every (?:day|night|morning|evening|hour)|"
+                  r"on (?:my|the|his|her|our|their) (?:\w+ )?(?:phone|iphone|ipad|tablet|laptop|tv|telly|television|chromecast|xbox|playstation|fire ?stick|watch))")
+QUOTED = re.compile(r"(?:it|this|that) (?:is|was) (?:what|how|why|where) (?:i|he|she|you|they|we)\b.*(?:said|say|says|told|asked|meant|wrote)")
+# A reported command, a question or an explicit deferral is not a title to search for.
+ASIDE = re.compile(r" (?:(?:he|she|they|i|we) (?:said|asked|wrote|told (?:me|us|him|her|them))$|or (?:should|could|would|can|do) (?:i|we|you)\b|(?:but )?not(?:$| (?:now|yet|before|right now)\b)|(?:after|once|when|if|until|as soon as) (?:i|i'm|i've|we|we're|you|he|she|they)\b)")
+NEAR_IT = re.compile(r" not the (?:\w+)(?: \w+)?$")          # "the second one, not the first"
+# What one keeps an eye on, or minds: "watch my sessions", "watch out". And what one bumps up
+MINDS = re.compile(r"\b(?:sessions?|agents?|builds?|render(?:ing|s)?|downloads?|uploads?|install\w*|prices?|charts?|portfolio|inbox|logs?|terminal|tests?|deploy\w*|pipeline|progress|timers?|clock|screen|windows?|tabs?|pages?|folders?|kids|until|out|back|step|mouth|language|tone|head)\b")
+RAISES = re.compile(r"\b(?:up|down|by|to|volume|brightness|contrast|font|size|text|zoom|price|priority|version|timer|alarm|budget)\b")
 HOUSE = re.compile(r"\b(?:lights?|kettle|coffee|tea|shoes|shirt|coat|jacket|hat|glasses|makeup|weight|calendar|hold|list|table|heating|heater|fan|oven|half|volume|sound|alarm|timer|notifications?|dark mode|night mode|wi ?fi|bluetooth|camera|microphone|mic|captions|subtitles|computer|pc|not|don't)\b")          # what else is put on or turned on
+PARTS = re.compile(r"(?:the |a |an |its |his |her |their |some |any |all )*(?:live )?(?:lyrics?|words|captions?|cc|subtitles?|subs|comments?|replies|description|details|transcript|chat|channel|menu|settings|quality|speed|queue|history|homepage|home ?page|page|tab|window|shorts|playlists?|library|credits|chapters?)(?: (?:section|settings|menu|on|off|page|tab))?")          # what belongs to a video or its site and is none
 STOPPED = re.compile(r"\b(?:don't|dont|do not|never|not|stop|no wait|wait no|never ?mind|cancel|if|when|until|tomorrow|later|tonight)\b")
 
 # ---- what can be played -----------------------------------------------------------
 Thing = namedtuple("Thing", "key title by row long short", defaults=(0, False))
 VIDEOS = [re.compile(x) for x in (              # a link with one of these behind it plays something, on whatever page it stands
     r"youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|live/)([\w-]{6,})", r"youtu\.be/([\w-]{6,})", r"vimeo\.com/(?:channels/[\w-]+/|ondemand/[\w-]+/)?(\d{5,})\b", r"dailymotion\.com/video/(\w+)", r"twitch\.tv/videos/(\d+)", r"twitch\.tv/\w+/clip/([\w-]+)", r"clips\.twitch\.tv/([\w-]+)",
-    r"netflix\.com/(?:\w\w(?:-\w\w)?/)?(?:watch|title)/(\d+)", r"tiktok\.com/@[\w.]+/video/(\d+)", r"disneyplus\.com/(?:[\w-]+/)?(?:play|video|browse/entity-)/?([\w-]+)", r"(?:primevideo|amazon)\.[\w.]+/(?:.*/)?(?:detail|gp/video/detail)/(\w+)",
+    r"netflix\.com/(?:\w\w(?:-\w\w)?/)?(?:watch|title)/(\d+)", r"tiktok\.com/@[\w.]+/video/(\d+)", r"disneyplus\.com/(?:[\w-]+/)?(?:play|video|browse/entity-)/?([\w-]+)", r"(?:primevideo\.com|amazon\.(?:com?\.)?[a-z]{2,3})/(?:.*/)?(?:detail|gp/video/detail)/(\w+)",
     r"open\.spotify\.com/(?:intl-\w+/)?(?:track|episode)/(\w+)", r"bing\.com/videos/riverview/relatedvideo\?(?:.*&)?mid=(\w+)")]
 SPELLED = [re.compile(x) for x in (r"(?P<title>.+?) from [\w .]+? \u00b7 Duration: .+", r"(?P<title>.+?)(?: by (?P<by>.+?))? on [\w .]+?\. Play on .+", r"(?P<title>.+?) YouTube \u00b7 (?P<by>.+?) [\d.,]+[KMB]?\+? views.*")]
 COUNTS = re.compile(r"(?i)\d|^\W*$|\bago\b|\bviews?\b|\b(?:new|live|verified|playlist|mix)\b")
-SOUNDCLOUD = re.compile(r"soundcloud\.com/((?!(?:search|popular|you|discover|stream|upload|charts|pages|tags|people|settings|messages|notifications|terms-of-use|mobile|pro|go|stations|imprint|jobs)\b)[\w-]+/(?!(?:sets|tracks|albums|popular-tracks|reposts|likes|followers|following|comments|recommended)(?:[/?]|$))[\w-]+)/?(?:\?.*)?$")
+SOUNDCLOUD = re.compile(r"^(?:https?://)?(?:www\.|m\.)?soundcloud\.com/((?!(?:search|popular|you|discover|stream|upload|charts|pages|tags|people|settings|messages|notifications|terms-of-use|mobile|pro|go|stations|imprint|jobs)\b)[\w-]+/(?!(?:sets|tracks|albums|popular-tracks|reposts|likes|followers|following|comments|recommended)(?:[/?]|$))[\w-]+)/?(?:\?.*)?$")
 CHANNEL = re.compile(r"(?:youtube\.com)?/(?:@|channel/|c/|user/)|soundcloud\.com/[\w-]+/?$|vimeo\.com/(?!\d)[\w-]+/?$|/artist/")
 TWITCH = re.compile(r"twitch\.tv/((?!(?:directory|videos|search|downloads|jobs|turbo|settings|subscriptions|p|products|prime|wallet|drops|store|legal|privacy)\b)\w{3,25})/?(?:\?.*)?$")
 SHOWN_AT = re.compile(r"youtube\.com/(?:watch|live/|shorts/)|vimeo\.com/\d|dailymotion\.com/video/|twitch\.tv/videos/|netflix\.com/(?:\w\w(?:-\w\w)?/)?watch/")
 MEDIA = re.compile(r"(?:^|\.)(?:youtube\.com|spotify\.com|twitch\.tv|netflix\.com|primevideo\.com|disneyplus\.com|soundcloud\.com|vimeo\.com|dailymotion\.com)$")
+FILMS = re.compile(r"(?:^|\.)(?:youtu\.be|tiktok\.com|amazon\.(?:com?\.)?[a-z]{2,3})$")        # they have films as well, and are not only there for them
+FINDER = re.compile(r"(?:^|\.)(?:(?:google|bing)\.(?:com?\.)?[a-z]{2,3}|duckduckgo\.com)$")            # the address of what it found can stand inside its own
 TITLED = re.compile(r"(?i)\b(?:youtube(?: music)?|spotify|twitch|netflix|prime video|disney\+|soundcloud|vimeo|dailymotion)\b")
 SEARCH = {**{k: v.search for k, v in tunes.PLACES.items()}, "twitch": "https://www.twitch.tv/search?term=", "soundcloud": "https://soundcloud.com/search/sounds?q=", "vimeo": "https://vimeo.com/search?q="}
 HOSTS = {"youtube music": "music.youtube.com", "youtube": "youtube.com", "spotify": "open.spotify.com", "twitch": "twitch.tv", "soundcloud": "soundcloud.com", "vimeo": "vimeo.com"}
@@ -77,16 +97,33 @@ RECENT = 600                                # seconds in which what was named la
 
 
 def clean(text):
-    for rule, word in MASKED:
+    for rule, word in phrasing.MASKED:
         text = rule.sub(word, text)
     text = re.sub(r"\byou tube\b", "youtube", " ".join(words.clean(text)))
     while (bare := BACK.sub("", FRONT.sub("", text + " ").strip())) != text:
         text = bare
-    return SWEARS.sub("", text).strip()
+    return phrasing.SWEARS.sub("", text).strip()
 
 
 def tokens(text):
     return re.sub(r"[^\w]+|_", " ", reflex.plain_letters(str(text or "").casefold().replace("\u2019", "'").replace("'", "")) if str(text or "").isascii() else "".join(map(reflex.bald, str(text or "").casefold().replace("\u2019", "").replace("'", "")))).split()
+
+
+def song(window):
+    """What the player in front of him shows: the title, and who it is by. Nothing on any other page, on a list of results, or in a private window."""
+    if window is None or sent.BOOK.shut(window.at["window_id"]):
+        return ""
+    title = str(getattr(window, "title", "") or "")
+    if str(getattr(window, "app", "") or "").casefold() == tunes.APP:
+        return title
+    title = named_tab(title)
+    url = str(getattr(window, "url", "") or "")
+    if not MEDIA.search(host_of(url)) or not film(url):
+        return ""
+    rows = getattr(window, "body", None) or []
+    head = next((r["at"] for r in rows if len(r["label"]) > 2 and r["label"] in title and len(r.get("at") or ()) == 4 and any(r["at"])), None)
+    by = head and next((r["label"] for r in rows if r["role"] == "Hyperlink" and CHANNEL.search(str(r["value"])) and 0 <= r["at"][1] - head[3] < 160 and abs(r["at"][0] - head[0]) < 160), "")      # right below the title. Further down are those who wrote a comment
+    return f"{title} {by or ''}"
 
 
 def core(text):
@@ -109,13 +146,19 @@ def meant(text):
         return None
     how, what = m["how"], m.groupdict().get("what") or ""
     weak = bool(re.fullmatch(WEAK, how)) or how in ("turn", "see", "hear", "put", "throw")
+    if ASIDE.search(what) or how == "watch" and MINDS.search(what) and AWAY.fullmatch(what):
+        return None
+    if what.endswith(" again"):                 # from its start, or on from here? That is not for here
+        return None
     if not what:
         return dict(it=True) if how.endswith("play") and how != "play" else None        # "play" alone goes on with what is there, see reflex.py
     got = wanted(what)
     if got and "name" in got and not how.startswith(("play", "watch", "listen", "start playing")) and HOUSE.search(got["name"]) and " by " not in got["name"]:
         got = dict(got, seen=True)
-    if weak and got and "name" in got:
-        got = dict(got, seen=True) if how not in ("see", "hear") else None      # "open the Miles Davis one", "start Blue in Green": only if it is there
+    if got and "name" in got and (how == "watch" and (MINDS.search(got["name"]) or re.match(r"(?:me|us|him|her|them|how|what|while|closely|carefully)\b", what)) or how in ("put on", "throw on") and HOUSE.search(got["name"]) and " by " not in got["name"] or how == "bump" and RAISES.search(got["name"])):
+        got, weak = dict(got, seen=True), True
+    elif weak and got and "name" in got and how not in ("put", "throw"):      # "open the Miles Davis one", if it is there. "Show me the lyrics" and "turn on subtitles" are about something else
+        got = dict(got, seen=True) if got.get("shown") else None
     return dict(got, weak=True) if weak and got else got
 
 
@@ -123,9 +166,21 @@ def wanted(what, hunt=False):
     on = ""
     if m := re.fullmatch(rf"(?P<what>.+?){AT}", what) or re.fullmatch(rf"{AT.lstrip()} (?P<what>.+)", what):
         what, on = m["what"], SITE.get(m["on"], m["on"])
-    what = BACK.sub("", what)
+    elif m := re.fullmatch(r"(?P<what>.+) (?P<on>spotify|youtube music)", what):         # "play Miles Davis Spotify"
+        what, on = m["what"], m["on"]
+    what = re.sub(r"^(?:me|us) (?=(?:the|that|this) )", "", BACK.sub("", what))
     more = dict(on=on) if on else {}
+    if (one := what.removesuffix(" now")) != what and NAMED.fullmatch(one) and " one " in one:
+        what = one
+    if QUOTED.fullmatch(what):
+        return None
     if not hunt:
+        if re.fullmatch(rf"(?:{IT.pattern})(?: again)? from the (?:very )?(?:start|beginning|top)", what):
+            return None                         # the one that is open, over again: the player's, see reflex.moves()
+        if PLACED.fullmatch(one := NEAR_IT.sub("", what)):
+            what = one
+        if (m := AWAY.fullmatch(what)) and (not (now := wanted(m["rest"])) or "name" not in now or now.get("shown") or now.get("some")):
+            return None                         # nothing of it is for now, and the words are no title
         what = what.removesuffix(" now") if IT.fullmatch(what.removesuffix(" now")) or PLACED.fullmatch(what.removesuffix(" now")) else what
         if IT.fullmatch(what):
             return dict(it=True, **more)
@@ -136,14 +191,20 @@ def wanted(what, hunt=False):
         if m := PLACED.fullmatch(what):
             n = PLACE[m["n"]] if m["n"] else int(reflex.NUMBERS.get(m["figure"] or m["behind"], m["figure"])) - 1
             return dict(n=n, **(dict(short=True) if (m["of"] or "").startswith("short") else {}))
+        if WHERE.fullmatch(what):
+            return None
     m = None if hunt else NAMED.fullmatch(what)
     name = m and (m["a"] or m["c"] or " ".join(filter(None, (m["b"], m["by"])))) or what
+    if name in reflex.PLACED | {"same", "current", "whole", "next few"}:         # "the next song" is the player's, see reflex.py
+        return None
     some = SOME.match(name)
     name, some = name[some.end():], bool(some and some[0].strip())
     name = SONG_BY.sub("", name)
     name = name[3:] if some and name.startswith("by ") else name             # "something good by Miles Davis"
-    if not name or not core(name) or name.split()[-1] in OPEN:
+    if not name or not core(name) or name.split()[-1] in OPEN or PARTS.fullmatch(name):
         return None
+    if re.match(rf"(?:that|this) .*\b{KIND}\b", name) and not re.search(r"\b(?:again|back)\b", name):
+        name = name[5:]                         # "that lullaby song the kids like": he describes it, and a search finds it
     title, by, maker = name.rpartition(" by ")
     seen = bool(NOT.search(maker if by else name) or tunes.GAME.search(name) or tunes.CARDS.fullmatch(what) or tunes.LATER.search(name) or tunes.BACK.search(name))
     return dict(name=name, **more, **(dict(some=True) if some else {}), **(dict(seen=True) if seen else {}), **(dict(shown=True) if m else {}), **(dict(hunt=True) if hunt else {}), **(dict(ends=True) if m and m["b"] and not m["by"] else {}))
@@ -190,11 +251,36 @@ def bare(label):
 
 def named_tab(title):
     """The name of the page, without the site's and the browser's behind it."""
-    return bare(re.sub(r"(?: [-\u2013\u2014|:] (?:YouTube|Google Chrome|Chromium|Brave|Vivaldi|Opera|Mozilla Firefox|(?:\w+ \w* ?- )?Microsoft\W* Edge|Internet Archive))+$", "", title or ""))
+    title = re.sub(r"(?: and \d+ more pages?)?(?: - [^-]{1,30})? - Microsoft\W* Edge$", "", title or "")
+    return bare(re.sub(r"(?: [-\u2013\u2014|:] (?:YouTube|Google Chrome|Chromium|Brave|Vivaldi|Opera|Mozilla Firefox|Internet Archive))+$", "", title))
+
+
+def host_of(url):
+    """The site that this address really leads to, whatever else is written in it. Nothing for a script, a file or another program."""
+    url = str(url or "").strip()
+    parts = disguise.split(url if "//" in url.partition("?")[0] else "//" + url)
+    return (parts.hostname or "") if parts.scheme in ("", "http", "https") and not parts.username else ""
+
+
+def film(url):
+    """The rule by which this address plays something, matched, or nothing. "evil.example/?next=youtube.com/watch?v=..." only talks of a video, and "notyoutube.com" is somebody else."""
+    host = host_of(url)
+    if FINDER.search(host) and (inner := re.search(r"[=/](https?://.+)", str(url).partition("//")[2])):
+        return film(inner[1])
+    if not (MEDIA.search(host) or FILMS.search(host) or FINDER.search(host)):
+        return None
+    at = re.sub(r"^\s*(?:https?:)?//", "", str(url))
+    at = at[:len(host)].casefold() + at[len(host):]
+    return next((m for rule in VIDEOS for m in [re.match(rf"(?:[\w-]+\.)*(?:{rule.pattern})", at)] if m), None) or SOUNDCLOUD.search(url)
+
+
+def plays_at(url):
+    """Is this the page of one video, on a site that is there for them?"""
+    return bool(MEDIA.search(host_of(url)) and SHOWN_AT.search(url))
 
 
 def key_of(url):
-    return next((m[1] for rule in (*VIDEOS, SOUNDCLOUD) for m in [rule.search(url or "")] if m), "")
+    return m[1] if (m := film(url)) else ""
 
 
 def told_by(label):
@@ -210,8 +296,8 @@ MIXED = re.compile(r"(?:My )?Mix(?:$|\s*[-\u2013\u2014]\s)")
 def things(rows, url):
     """What can be played there, in its order: no advert, no channel, and not the one that is open already."""
     here, advert, found, last, bare_link = key_of(url), reflex.paid(rows), {}, None, None
-    site = (urlsplit(url or "").hostname or "").removeprefix("www.")
-    google = re.match(r"(?:\w+\.)?google\.", site)
+    site = (disguise.split(url or "").hostname or "").removeprefix("www.")
+    google = FINDER.search(site) and "google" in site
     for r in rows:
         label = r.get("label") or ""
         if not r.get("web", True) or advert(r) or r["role"] == "Group":
@@ -222,9 +308,9 @@ def things(rows, url):
             continue
         link = r.get("value") or "" if r["role"] == "Hyperlink" else ""
         key = key_of(link)
-        if site == "twitch.tv" and not key and (m := TWITCH.search(link)) and not url.rstrip("/").endswith("/" + m[1]) and " " in label.strip():
+        if site == "twitch.tv" and not key and host_of(link).endswith("twitch.tv") and (m := TWITCH.search(link)) and not url.rstrip("/").endswith("/" + m[1]) and " " in label.strip():
             key = m[1]                          # a channel that is live, by the card with its title
-        if spelled := link and (google or "bing.com/videos/" in link) and told_by(label):
+        if spelled := link and (google or FINDER.search(host_of(link)) and "bing.com/videos/" in link) and told_by(label):
             key = key or "?" + spelled[0]       # its address says nothing about where it leads
             found.setdefault(key, Thing(key, *spelled[:2], r, spelled[2]))
             continue
@@ -247,6 +333,8 @@ def things(rows, url):
             name = re.sub(r"(?i)^go to channel ", "", label)
             if name and name not in found[last].by:
                 found[last] = found[last]._replace(by=f"{found[last].by} {name}".strip())
+    if site.endswith("soundcloud.com"):         # a track says whose it is. Its own pages about the site have addresses of the same form
+        found = {k: x for k, x in found.items() if x.by or not SOUNDCLOUD.search(x.row.get("value") or "")}
     if site == "twitch.tv":                     # the channels at its left edge are on every page
         aside = [k for k, x in found.items() if x.row["at"][0] < 60 and x.row["at"][2] - x.row["at"][0] < 300]
         if len(aside) < len(found):
@@ -273,6 +361,7 @@ def quoted(text):
     """The names in a sentence of TerpPilot's: what stands in quotes, and "Blue in Green by Miles Davis"."""
     out = [m for m in re.findall(r"[\u201c\u201d\"]([^\u201c\u201d\"]{2,80})[\u201c\u201d\"]|(?<!\w)[\u2018'\u201a]((?:[^\u2018\u2019']|(?<=\w)['\u2019](?=\w)){2,80})[\u2019'](?!\w)", text)]
     out = [a or b for a, b in out]
+    out = [x for x in out if not words.has_order(x) or re.search(re.escape(x) + r"\W? by [^\W\da-z_]", text)]          # "An easy one to begin with: \u201cset a timer for ten minutes\u201d" names no song
     flat = re.sub(r"[\u201c\u201d\u2018\"]|\u2019(?!\w)|(?<!\w)'|'(?!\w)", "", text)
     for name in map(re.escape, reversed(out)):  # what stands in quotes begins where the quotes do
         if m := re.search(rf"({name}) by ({NAME})", flat):
@@ -302,10 +391,15 @@ def told(things, text):
 
 
 LOOP = rf"(?:{IT.pattern}|(?:the|this|that) (?:whole )?(?:{KIND}|thing))"
-LOOPS = re.compile(rf"(?P<on>(?:loop {LOOP}|repeat (?:the|this|that) (?:whole )?{KIND})(?: (?:forever|over and over|for me|non ?stop|again and again|on repeat))?|(?:put|play|keep|set|have|leave) {LOOP} (?:on (?:a )?(?:loop|repeat)|over and over(?: again)?|again and again|looping|looped|repeating|playing over and over)|keep (?:playing|looping|repeating) {LOOP} (?:over and over(?: again)?|again and again|on (?:loop|repeat)|forever)|keep (?:looping|repeating) {LOOP}|turn (?:on )?(?:the )?(?:loop|repeat)(?: on)?|loop)"
-                   rf"|(?P<off>(?:stop|quit) (?:looping|repeating)(?: {LOOP})?|(?:turn|switch) (?:off (?:the )?(?:loop|loop mode|repeat|looping)|(?:the )?(?:loop|repeat|looping) off)|(?:loop|repeat) off|(?:don't|do not) (?:loop|repeat) {LOOP}(?: any ?more)?|un ?loop {LOOP}|take {LOOP} off (?:loop|repeat))")
+LOOPS = re.compile(rf"(?P<on>(?:loop {LOOP}|repeat (?:the|this|that) (?:whole )?{KIND})(?: (?:forever|over and over|for me|non ?stop|again and again|on repeat))?|(?:put|play|keep|set|have|leave) {LOOP} (?:on (?:a )?(?:loop|repeat)|over and over(?: again)?|again and again|looping|looped|repeating|playing over and over)|keep (?:playing|looping|repeating) {LOOP} (?:over and over(?: again)?|again and again|on (?:loop|repeat)|forever)|keep (?:looping|repeating) {LOOP}|turn (?:on )?(?:the )?(?:loop|repeat)(?: on)?|(?:make|set) {LOOP} (?:to )?loop|enable (?:the )?loop|play {LOOP} on (?:loop|repeat) forever|loop)"
+                   rf"|(?P<off>(?:stop|quit) (?:looping|repeating)(?: {LOOP})?|(?:turn|switch) (?:off (?:the )?(?:loop|loop mode|repeat|looping)|(?:the )?(?:loop|repeat|looping) off)|(?:loop|repeat) off|(?:stop|cancel|end|kill) the loop|turn (?:loop mode|the loop mode) off|(?:don't|do not) (?:loop|repeat) {LOOP}(?: any ?more)?|un ?loop {LOOP}|take {LOOP} off (?:loop|repeat))")
 FETCH = re.compile(rf"(?:download (?:me )?{LOOP}|save (?:the|this|that) {KIND})(?: (?:to|on) (?:my|the|this) (?:pc|computer|laptop|disk|drive|desktop|downloads(?: folder)?))?(?: as (?:an? )?(?:mp3|mp4|video|file))?")
-REPEATS = re.compile(r"(?i)(?:(?:enable|disable|turn (?:on|off)) )?(?:repeat|loop|wiederholen|r\u00e9p\u00e9ter|repetir|ripeti)\b.*")
+LYRICS = re.compile(rf"(?:show|get|give|find|open|bring up|pull up|look up|search(?: up)?(?: for)?|google)(?: me| us)? (?:the |its |his |her |their )?lyrics(?: (?:to|of|for|from) {LOOP})?|(?:i )?(?:want|need|wanna see|want to see|see) the (?:song )?lyrics|(?:show|give) me the song lyrics(?: (?:to|of|for) {LOOP})?")
+SUBS = r"(?:the |some |any )?(?:subtitles?|subs|closed captions?|cc)"
+WRITTEN = re.compile(rf"(?P<on>(?:turn|switch|put) (?:on {SUBS}|{SUBS} on)|(?:enable|show|add|give|display|gimme|put) (?:me |us )?{SUBS}|(?:i )?(?:want|need) {SUBS})(?: (?:for|on|to|in) {LOOP})?|(?P<off>(?:turn|switch|take) (?:off {SUBS}|{SUBS} off)|(?:disable|hide|remove|get rid of|kill) {SUBS}|{SUBS} off)(?: (?:(?:for|on|to|in|from) )?{LOOP})?")
+SUBTITLED = re.compile(r"(?i)(?:subtitles/)?closed captions\b.*|subtitles\b.*|untertitel\b.*|sous-titres\b.*|subt[i\u00ed]tulos\b.*|sottotitoli\b.*|legendas\b.*")
+TRIMMED = re.compile(r"(?i)^\(\d+\) |\s*[\[(][^\])]*\b(?:official|video|audio|visuali[sz]er|remaster(?:ed)?|lyrics?|hd|4k)\b[^\])]*[\])]|\s*[|\u2013-] (?:youtube(?: music)?|vimeo|dailymotion|twitch|spotify)$")
+REPEATS = re.compile(r"(?i)(?:(?:enable|disable|turn (?:on|off)) )?(?:repeat|loop|wiederholen|r\u00e9p\u00e9ter|repetir|ripeti)\b(?!.*\b(?:orders?|purchases?|payments?|bookings?|donations?|bestellung|kauf|zahlung|pedido|compra|pago|commande|achat|paiement|ordine|acquisto|pagamento|encomenda)\b).*")          # "Repeat last order" is no loop
 
 
 class Playit:
@@ -320,25 +414,39 @@ class Playit:
     def media(window):
         """Is a site or an app in front that is there for playing? By its address or its name, without reading it."""
         url = str(getattr(window, "url", "") or "")
-        return bool(url and MEDIA.search(urlsplit(url).hostname or "") or TITLED.search(str(getattr(window, "title", "") or "") or pages.native.title(window.at["window_id"])) or str(getattr(window, "app", "")).casefold() == tunes.APP)
+        return bool(url and MEDIA.search(disguise.split(url).hostname or "") or TITLED.search(str(getattr(window, "title", "") or "") or pages.native.title(window.at["window_id"])) or str(getattr(window, "app", "")).casefold() == tunes.APP)
 
     def quick(self, said, window):
         if self.choice and time.time() - self.choice[0] < 90 and (step := self.chosen(said)):
             return step
         web = window is not None and hasattr(window, "tap")
-        if web and self.media(window) and (deed := self.other(tongue.en(said))):
+        text, front = tongue.en(said), web and self.media(window)
+        if front and (deed := self.other(text)):
             return deed
-        got = self.abroad(said) or meant(tongue.en(said))
+        plain = reflex.plain(text)
+        if tunes.ELSE.fullmatch(plain) and not front:
+            return None                         # the next of the music behind what he does: tunes.py
+        if any(rule.fullmatch(plain) for rule, *_ in reflex.FIXED) and not (front and PRESSED.fullmatch(clean(text)) and not SHOWN_AT.search(str(window.url or ""))):
+            return None                         # "play the next song", "resume": the player's own keys, see reflex.py
+        got = self.abroad(said) or meant(text)
         if not got:
             return None
         name = "name" in got
-        front = web and self.media(window)
         if got.pop("weak", False) and not front:
+            return None
+        if not front and got.get("it") and re.fullmatch(r"(?:hit|press|click|smash|tap|push) play", clean(text)):
+            return None                         # a button or a media key, not a search
+        if name and plain.startswith("play "):
+            # Leave a game or a replay of the PC's last seconds to the part that knows it.
+            parts = getattr(self.host, "addons", {})
+            if "hearsay" in parts and parts["hearsay"].replay(plain) or "2048" in plain and "react" in parts and parts["react"].quick(said, window):
+                return None
+        if name and not front and got.get("seen"):
             return None
         if name and not front:
             if got.get("on") not in (None, *tunes.PLACES) or got.get("shown"):
                 return dict(got, do="playit", more=True)
-            if tunes.wish(reflex.plain(said)) or not web and got.get("seen"):
+            if tunes.wish(reflex.plain(said)):
                 return None                     # music behind what he does: tunes.py
         if not web and not name and not (got.get("it") and self.named()):
             return None
@@ -351,7 +459,7 @@ class Playit:
         text = clean(said)
         if m := LOOPS.fullmatch(text):
             return dict(do="playit", loop=not m["off"])
-        return dict(do="playit", fetch=True) if FETCH.fullmatch(text) else None
+        return dict(do="playit", fetch=True) if FETCH.fullmatch(text) else dict(do="playit", lyrics=True) if LYRICS.fullmatch(text) else dict(do="playit", subs=not m["off"]) if (m := WRITTEN.fullmatch(text)) else None
 
     @staticmethod
     def whole(said):
@@ -392,12 +500,24 @@ class Playit:
     # ---- what was named last ------------------------------------------------------
     def noted(self, goal, r):
         if (say := str((r or {}).get("say") or "").strip()) and r.get("status") in ("done", "answer", "ask"):
-            self.said = [*self.said[-3:], (time.time(), say)]
+            self.said = [*self.said[-3:], (time.time(), say, self.place(getattr(self.host.terppilot, "window", None)))]
+
+    def place(self, window):
+        """Which page that is: its site, its path and what was searched for there."""
+        url = str(getattr(window, "url", "") or "")
+        return url and (*disguise.split(url)[1:3], self.sought(window).casefold())
 
     def sentences(self):
         """What TerpPilot said last, the newest first: what came of requests, and what its voice said by itself."""
         talk = [t.partition(":")[2].strip() for t in getattr(self.host.terppilot, "talk", ()) if not re.match(r"(?i)(?:user|him|you):", str(t))][-3:]
-        return [s for at, s in reversed(self.said) if time.time() - at < RECENT] + [t for t in reversed(talk) if t]
+        return [x[1] for x in reversed(self.said) if time.time() - x[0] < RECENT] + [t for t in reversed(talk) if t]
+
+    def here(self, page):
+        """The name it gave him last, if that was on this very page. He went on to another one since? Then "it" is what stands there."""
+        at, say, place = (*self.said[-1], None)[:3] if self.said else (0, "", None)
+        if not self.said:
+            say, at = next(iter(self.sentences()), ""), time.time()
+        return quoted(say)[0] if time.time() - at < RECENT and place in (None, "", self.place(page)) else []
 
     def named(self):
         """The last name TerpPilot gave him, as something to search for."""
@@ -421,22 +541,28 @@ class Playit:
                     page.read()
                 self.check()
             if page is not None and page.doc:
+                if ("loop" in step or step.get("fetch") or "subs" in step) and page.url and not MEDIA.search(host_of(page.url)):
+                    raise Unsure("this page is not a player")         # only its title says YouTube
                 if "loop" in step:
                     return self.loop(page, step["loop"] is not False)
                 if step.get("fetch"):
                     return self.fetch(page)
-                here = not step.get("hunt") and (not on or HOSTS.get(on, "") == (urlsplit(page.url).hostname or "").removeprefix("www."))
+                if step.get("lyrics"):
+                    return self.lyrics(page)
+                if "subs" in step:
+                    return self.subs(page, step["subs"] is not False)
+                here = not step.get("hunt") and (not on or HOSTS.get(on, "") == (disguise.split(page.url).hostname or "").removeprefix("www."))
                 if here and (hit := self.which(step, name, page, choice)):
                     if isinstance(hit, str):
                         self.outcome = hit
                         return None if hit != "ask" else self.ask()
                     return self.start(page, hit)
-            if step.get("seen") or step.get("key") or "loop" in step or step.get("fetch"):
+            if step.get("seen") or step.get("key") or "loop" in step or step.get("fetch") or step.get("lyrics") or "subs" in step:
                 raise Unsure("nothing here is called that")
-            name = name or step.get("it") and self.named()
-            if not name:
+            ours = not name and step.get("it") and self.named()
+            if not name and not ours:
                 raise Unsure("there is nothing to play here")
-            return self.find(page if page is not None and page.doc else None, name, on, bool(step.get("some")))
+            return self.find(page if page is not None and page.doc else None, name or ours, on, bool(step.get("some")), bool(step.get("shown")), bool(ours))
         except (comtypes.COMError, ValueError):     # nobody knows how far it got
             raise Trouble("the page went away in the middle") from None
 
@@ -450,7 +576,7 @@ class Playit:
             time.sleep(.1)
             self.check()
             found = things(page.steady().body, page.url)
-        shorts, watching = bool(step.get("short")), SHOWN_AT.search(page.url or "") or SOUNDCLOUD.search(page.url or "")
+        shorts, watching = bool(step.get("short")), plays_at(page.url) or SOUNDCLOUD.search(page.url or "")
         if not found and not name:              # they begin further down, below the head of a channel
             found = things(self.all(page), page.url)
         full = [x for x in found if x.short == shorts] or ([] if shorts else found)
@@ -458,12 +584,14 @@ class Playit:
             return next((x for x in found if x.key == step["key"]), None) or next((x for x in choice[1] if x.key == step["key"]), None) if choice else None
         if name:
             fits = self.fits(name, full) or self.fits(name, found)
+            if step.get("seen") and not step.get("shown"):          # "... later": only if that is a word of its title
+                fits = [x for x in fits if share(core(name), x) == 1]
             if not fits and watching and share(core(name), Thing("", page.title, "", None)) == 1:
                 return self.go_on(page)         # it is the one that is open
             if not fits and not watching:
                 every = things(self.all(page), page.url)         # further down
                 fits = self.fits(name, every)
-            if len(fits) > 1 and not self.searched(name, page) and not self.alike(fits, name):
+            if len(fits) > 1 and not self.searched(name, page) and not self.alike(fits, name) and any(share(core(name), x._replace(by="")) == 1 for x in fits):        # "the one by them", and several are: the first
                 self.choice = time.time(), sorted(fits[:2], key=lambda x: x.row["id"])
                 return "ask"
             return fits[0] if fits else None
@@ -483,11 +611,11 @@ class Playit:
             return other or self.go_on(page)
         if hit := next((x for s in spoken for x in [told(full, s)] if x), None):
             return hit
-        if spoken and full and (names := quoted(spoken[0])[0]) and not any(self.searched(x, page) for x in names):
+        if full and (names := self.here(page)) and not any(self.searched(x, page) for x in names):
             return None                         # it named something, and that is not here: it is looked for
         if full:
             return full[0]
-        plays = [r for r in page.body if r["role"] == "Button" and re.match(r"(?i)(?:play|abspielen|wiedergeben|lire|reproducir|reproduzir|riproduci)\b", r["label"] or "") and r.get("enabled", True)]
+        plays = [r for r in page.body if r["role"] == "Button" and re.match(r"(?i)(?:play|abspielen|wiedergeben|lire|reproducir|reproduzir|riproduci)\b", r["label"] or "") and r.get("enabled", True) and not onhand.advert(page, r)]
         return Thing("", named_tab(page.title), "", plays[0]) if len(plays) == 1 else None
 
     def fits(self, name, pile):
@@ -504,7 +632,7 @@ class Playit:
     @staticmethod
     def sought(page):
         """What this page is a search for, if it is one."""
-        return next((v for k, v in parse_qsl(urlsplit(page.url or "").query) if k in ASKED_AS), "")
+        return next((v for k, v in parse_qsl(disguise.split(page.url or "").query) if k in ASKED_AS), "")
 
     def searched(self, name, page):
         """Is this page a search for that?"""
@@ -524,7 +652,10 @@ class Playit:
         return f"Which one: \u201c{a}\u201d or \u201c{b}\u201d?"
 
     def media_key(self, act, page):
-        self.host.terppilot.services["pc"](dict(do="pc", act=act), page)
+        me, step = self.host.terppilot, dict(do="pc", act=act)
+        known = undo.before(me, step, page)
+        me.services["pc"](step, page)
+        undo.after(me, step, page, known)
         return "Next one." if act == "next" else "It plays."
 
     def go_on(self, page):
@@ -532,13 +663,26 @@ class Playit:
         if deck.Deck(page).look():
             return self.media_key("play", page)
         self.where = named_tab(page.title)[:90]
-        self.runs(page, Thing(key_of(page.url), self.where, "", None))
-        return f"Playing {self.where}."
+        if self.runs(page, Thing(key_of(page.url), self.where, "", None)):
+            self.stoppable(page)
+        return self.outcome or f"Playing {self.where}."
+
+    def stoppable(self, page):
+        """It was started where it stands, so "undo that" stops it."""
+        undo.note(self.host, "sound", "Stopped it.", lambda: self.host.terppilot.services["pc"](dict(do="pc", act="pause"), page))
+
+    def free(self, page, row):
+        """May this be pressed without a question? Asked about one further down as well, which the page has not listed, and never yes for a button in an advert or one that says something else by now."""
+        if row["id"] not in page.rows:
+            page.rows = {**page.rows, row["id"]: row}
+        if row["role"] != "Hyperlink" and (hasattr(page, "named") and wording(dict(row, label=page.named(row))) != wording(row) or onhand.advert(page, row)):
+            return False
+        return not self.host.terppilot.risk(dict(do="click", id=row["id"]), page)
 
     def start(self, page, thing):
         """Presses it, and sees that it plays."""
         me, row, was = self.host.terppilot, thing.row, undo.spot(page)
-        if me.risk(dict(do="click", id=row["id"]), page) if row["id"] in getattr(page, "rows", {}) else None:
+        if not self.free(page, row):
             raise Unsure("that has to be asked about first")
         self.check()
         before, link = page.url, row.get("value") if row["role"] == "Hyperlink" else ""
@@ -551,20 +695,22 @@ class Playit:
                 page.visit(link)                # the press went astray, and the link says where it leads
                 if not self.until(there, 5):
                     raise Trouble(f"{thing.title[:60]!r} did not open")
-        undo.went(me, self.host.desktop, was)
-        return self.runs(page, thing)
+            undo.went(me, self.host.desktop, was)
+        else:
+            self.stoppable(page)
+        self.runs(page, thing)
 
     def loop(self, page, on):
         """Over and over, by what the player itself has for it: a Repeat button, or on YouTube the Loop in the menu that a right click on the video opens."""
         for r in page.body:
             if r["role"] in ("Button", "CheckBox") and REPEATS.fullmatch(r["label"] or "") and "ytp-" not in str(r.get("hint")):
                 return self.repeat(page, r, on)
-        if not re.search(r"(?:^|\.)youtube\.com$", urlsplit(page.url).hostname or "") or not SHOWN_AT.search(page.url):
+        if not re.search(r"(?:^|\.)youtube\.com$", disguise.split(page.url).hostname or "") or not plays_at(page.url):
             raise Unsure("nothing here repeats what plays")
         item = self.menu(page)
         if not item:
             raise Trouble("the player does not show its Loop just now")
-        if self.ticked(item) != on:
+        if changed := self.ticked(item) != on:
             item.GetCurrentPattern(10015).QueryInterface(pages.U.IUIAutomationTogglePattern).Toggle()
             self.until(lambda: self.ticked(item) == on or not self.shown_now(item), 1)
             item = self.menu(page) if not self.shown_now(item) else item       # the menu closes with the press, so it is asked once more
@@ -572,7 +718,12 @@ class Playit:
                 raise Trouble("the player did not take that")
         if self.shown_now(item):
             page.key("escape")
+        if changed:
+            self.looped(page, on)
         self.outcome = "It loops now." if on else "It no longer loops."
+
+    def looped(self, page, on):
+        undo.note(self.host, "sound", "It no longer loops." if on else "It loops again.", lambda: self.loop(page.steady(), not on))
 
     def repeat(self, page, row, on):
         """A button that goes through off, all and one. How it is set, it says itself."""
@@ -580,14 +731,18 @@ class Playit:
             label = (r["label"] or "").casefold()
             word = "all" if "repeat one" in label and label.startswith("enable") else "off" if re.search(r"^enable|\boff\b|^turn on", label) else "one" if re.search(r"\bone\b|^disable|^turn off", label) else "all" if re.search(r"\ball\b", label) else ""
             return word or {True: "one", False: "off"}.get(self.ticked(r["el"]), "")
-        for _ in range(4):
+        for n in range(4):
             now = next((r for r in page.steady().body if r["role"] == row["role"] and REPEATS.fullmatch(r["label"] or "")), None)
             if not now:
                 break
             if state(now) == ("one" if on else "off"):
+                if n:
+                    self.looped(page, on)
                 self.outcome = "It loops now." if on else "It no longer loops."
                 return
             was = now["label"], self.ticked(now["el"])
+            if not self.free(page, now):
+                raise Unsure("that has to be asked about first")
             page.click(now)
             self.until(lambda: any(r["role"] == row["role"] and REPEATS.fullmatch(r["label"] or "") and (r["label"], self.ticked(r["el"])) != was for r in page.steady().body), 1)
         raise Trouble("I pressed Repeat, and it does not say what it is set to")
@@ -626,19 +781,58 @@ class Playit:
 
     def fetch(self, page):
         """The page's own Download, where it has one."""
-        row = next((r for r in page.body if r["role"] in ("Button", "Hyperlink") and re.fullmatch(r"(?i)download(?: video| track| file)?", r["label"] or "")), None)
-        site = next((k.title().replace("tube", "Tube").replace("cloud", "Cloud") for k, h in HOSTS.items() if (urlsplit(page.url).hostname or "").removeprefix("www.") == h), "This page")
+        row = next((r for r in page.body if r["role"] in ("Button", "Hyperlink") and re.fullmatch(r"(?i)download(?: video| track| file)?", r["label"] or "") and not onhand.advert(page, r)), None)
+        site = next((k.title().replace("tube", "Tube").replace("cloud", "Cloud") for k, h in HOSTS.items() if (disguise.split(page.url).hostname or "").removeprefix("www.") == h), "This page")
         if not row:
             self.outcome = f"{site} has no download button here."
+            return
+        if row["role"] == "Hyperlink" and onhand.leads(row.get("value"), "download"):
+            self.outcome = "What this page offers as a download is a program, or no video at all, so I left it alone."
             return
         me = self.host.terppilot
         if (what := me.risk(dict(do="click", id=row["id"]), page)) and not self.host.approve(what):
             raise No(what)
         page.click(row)
+        undo.note(self.host, "other", "That download was started. Delete the file if you do not want it.")
         self.outcome = f"I pressed {row['label']}."
 
+    def subs(self, page, on):
+        """The player's own button for them. One that is not there, or does not say how it is set, is for the brain."""
+        row = next((r for r in page.body if r["role"] in ("Button", "CheckBox") and SUBTITLED.fullmatch(r["label"] or "")), None)
+        if not plays_at(page.url) or not row or not row.get("el"):
+            raise Unsure("the player shows no button for subtitles")
+        was = self.ticked(row["el"])
+        if was is None:
+            raise Unsure("the player does not say whether they are on")
+        if was == on:
+            self.outcome = f"The subtitles are {'on' if on else 'off'} already."
+            return
+        me = self.host.terppilot
+        count = me.past.count
+        me.act(dict(do="click", id=row["id"]), page)
+        for d in [d for d in me.past.done if d.n > count]:      # noted below, with a way back that looks how it is set by then
+            me.past.drop(d)
+        if not self.until(lambda: self.ticked(row["el"]) == on, 1.5):
+            raise Trouble("the player offers no subtitles for this right now" if re.search(r"(?i)unavailable", row["label"]) else "the player did not take that")        # only then: YouTube can call them unavailable while they show
+        self.outcome = f"The subtitles are {'on' if on else 'off'}."
+        undo.note(self.host, "sound", f"The subtitles are {'off' if on else 'on'} again.", lambda: self.subs(page.steady(), not on))
+
+    def lyrics(self, page):
+        """A search for the words of the song that plays. Only what the player shows goes into it: its title, and who it is by."""
+        if not song(page):
+            raise Unsure("no song is open here")
+        shown = title = named_tab(page.title)
+        while (bare := TRIMMED.sub("", shown).strip()) != shown:
+            shown = bare
+        by = song(page).removeprefix(title).strip()
+        name = f"{by} {shown}" if by and not set(core(by)) <= set(core(shown)) else shown
+        self.where = f"the lyrics of {name[:80]}"
+        self.check()
+        self.host.terppilot.window = self.host.desktop.go(reflex.ENGINES["google"] + quote(f"{name} lyrics", safe=""), False, page)
+        self.outcome = f"Here are the lyrics of {name[:80]}."
+
     def runs(self, page, thing):
-        """Does it run? An advert in front of it counts. One that stands still is started, and what the page says instead he hears."""
+        """Does it run? An advert in front of it counts. One that stands still is started, and what the page says instead he hears. Gives whether a Play button had to be pressed."""
         begun, pressed = time.perf_counter(), False
         rows = lambda pattern: [r for r in page.body if r["role"] == "Button" and re.match(pattern, r["label"] or "")]
         while (spent := time.perf_counter() - begun) < 6:
@@ -651,9 +845,9 @@ class Playit:
                 d = deck.Deck(page).look() if page.doc else None
                 if d and d.playing or not d and (page.sounding() or rows(tunes.STOPS.pattern) or pressed and spent > pressed + 1 and not rows(BUTTON + "$")):       # the button that was pressed is gone, or says Pause now
                     deck.begun(page)
-                    return None
+                    return bool(pressed)
                 if not pressed and spent > (1.5 if d else 2):
-                    play = rows(BUTTON + "$")
+                    play = [r for r in rows(BUTTON + "$") if self.free(page, r)]
                     if d and d.press(True) or play and (len(play) == 1 or thing.key in page.url) and not page.click(play[0]):
                         pressed = spent
             except Halt:
@@ -662,18 +856,33 @@ class Playit:
                 pass
             time.sleep(.08)
         self.outcome = f"{thing.title[:70]} is open. I cannot tell from here whether it plays."
-        return None
+        return bool(pressed)
 
-    def find(self, page, name, on, some):
-        """Looks for it on the site he uses, and plays the best of what comes."""
+    def read_out(self, name, page):
+        """Is this name one that TerpPilot read out to him from a mail, a document or another page that is no player? A code or an address is never a song."""
+        if re.search(r"@|\d{4,}", re.sub(r"\b(?:19|20)\d\d\b", "", name)):
+            return True
+        public = lambda site: bool(site) and bool(MEDIA.search(site) or KNOWN.search(site))
+        texts = [t for _, site, t in self.host.terppilot.lately if not public(site)]
+        if page is not None and not public(host_of(page.url)):
+            texts.append(page.text)
+        want = " ".join(tokens(name.rpartition(" by ")[0] or name))
+        if any(f" {want} " in f" {' '.join(tokens(t))} " for t in texts):
+            return True
+        at = self.said[-1][2] if self.said else None
+        return " by " not in name and len(core(name)) > 3 and bool(at) and not public(at[0])
+
+    def find(self, page, name, on, some, shown=False, ours=False):
+        """Looks for it on the site he uses, and plays the best of what comes. ours: he only said "it", and this is what TerpPilot had named."""
         me, desk = self.host.terppilot, self.host.desktop
-        site = (urlsplit(page.url).hostname or "").removeprefix("www.") if page is not None else ""
+        site = (disguise.split(page.url).hostname or "").removeprefix("www.") if page is not None else ""
         app = str(getattr(self.window, "app", "")).casefold() == tunes.APP
         on = on or ("spotify" if app else next((k for k, h in HOSTS.items() if site == h), "youtube"))
         if on == "spotify" and (music := getattr(self.host, "addons", {}).get("tunes")):        # in the app there is no address to go to, only its search box
             return music.serve(dict(do="play", what=name, on=on, **(dict(some=True) if some else {})), self.window)
-        address = SEARCH[on] + quote(name, safe="")
-        if me.lifted(name, me.spoken + " " + " ".join(self.sentences()), getattr(page, "text", "") or "", 6) and not self.host.approve(f'Look for "{words.shown(name)}" on {on.title()}'):
+        among = self.sought(page) if shown and page is not None else ""           # "the one by them", among what he has just searched for
+        address = SEARCH[on] + quote(f"{among} {name}".strip(), safe="")
+        if (me.lifted(name, me.spoken + " " + " ".join(self.sentences()), getattr(page, "text", "") or "", 6) or ours and self.read_out(name, page)) and not self.host.approve(f'Look for "{words.shown(name)}" on {on.title()}'):
             raise No(f"look for it on {on.title()}")
         was, near = undo.spot(page) if page is not None else None, core(self.sought(page)) if page is not None and self.sought(page) and " by " not in name else ()
         there = desk.go(address, False, page)
@@ -683,10 +892,14 @@ class Playit:
 
         def look():
             found[:] = [x for x in things(there.steady().body, there.url) if not x.short]
-            return (self.searched(name, there) or not SHOWN_AT.search(there.url)) and any(share(core(name), x) >= .5 for x in found)
+            return (self.searched(name, there) or not plays_at(there.url)) and any(share(core(name), x) >= .5 for x in found)
         self.until(look, 5)
+        if shown:                               # not just the next best: he saw one, or thinks so
+            found[:] = [x for x in found if share(core(name), x) == 1 and (not among or share(core(among), x))]
         hit = best(found, name, some, near)
         if not hit or not share(core(name), hit) and not self.searched(name, there):
+            if shown and among:
+                raise Trouble(f"I see none like that for {among[:60]!r}")
             raise Trouble(f"{on.title()} shows nothing for {name!r}")
         undo.went(me, desk, was)
         return self.start(there, hit)
@@ -711,7 +924,7 @@ class Playit:
         return ""
 
     def told(self, step):
-        return f"Playing {self.where}" if self.where else "Looking for something to play"
+        return ("" if self.where.startswith("the lyrics of ") else "Playing ") + self.where if self.where else "Looking for something to play"
 
     def stop(self):
         pass                                    # it asks before every move whether he said stop

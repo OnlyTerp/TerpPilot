@@ -778,6 +778,10 @@ site = page((1, "Button", "Buy"), (2, "Text", "Rubber tree"), (3, "Button", "Buy
 check("on a page a line of text can be what he goes by", spots.hint("Click the buy button under Clay pot", site, site.describe()).endswith('"under clay pot" can be: 5.'), spots.hint("Click the buy button under Clay pot", site, site.describe()))
 
 
+import parts
+check("which installer fits this PC is told where a download is in question, and nowhere else", "Windows on" in parts.installer("get me that player", "Download VLC") and "Windows on" in parts.installer("download it", "") and not parts.installer("open the first one", "Red panda") and "Windows on" not in parts.about())
+
+
 def refused(says, *typed):
     """What a form with these words in its boxes is taken to say against them once Save was pressed."""
     had = [(n, "Edit", f"Box {n}") for n in range(2, 2 + len(typed))] + [(1, "Button", "Save")]
@@ -807,6 +811,10 @@ news = page((1, "Hyperlink", "Notifications", None, "https://example.com/i/notif
 check("an address written another way", meant(news, there, dict(address="/home" "/notifications")) and meant(news, there, dict(address="example.com/notifications/")))
 check("not another place, another site or a sign-in", not any((meant(news, there, dict(address="/settings/notifications/all")), meant(news, there, dict(address="other.com/notifications")), meant(news, there, dict(address="ample.com/notifications")), meant(news, page(url="https://example.com/login?next=/notifications"), dict(address="/x/notifications")),
       meant(news, page(url="https://example.com/home", title="Home"), dict(address="/home" "/notifications")))))
+ada = page((1, "Hyperlink", "Ada Moss", None, "https://example.com/channel/UC93x"), title="Ada Moss - Tides"); hers = lambda url="https://example.com/channel/UC93x", title="Ada Moss": page(url=url, title=title)
+check("the link led to its address, and the guess was made of its name", meant(ada, hers(), dict(address="example.com/@AdaMoss")) and meant(ada, hers(), dict(address="/@adamoss")))
+check("but not somebody else's name, another page, another site or a sign-in", not any((meant(ada, hers(), dict(address="/@boreed")), meant(ada, hers("https://example.com/channel/UC11z"), dict(address="/@adamoss")),
+      meant(ada, hers(), dict(address="other.com/@adamoss")), meant(ada, hers("https://example.com/login"), dict(address="/@adamoss")))))
 check("a tab that was open already, for a check on it that holds", meant(page((1, "TabItem", "Drafts", True), text=["No drafts"]), page((1, "TabItem", "Drafts", True), text=["No drafts"]), dict(shows="No drafts")))
 row = page((1, "ListItem", "Invoice", True)); check("a row that was marked already is not opened by that", not meant(row, row, dict(shows="Invoice")) and meant(row, row, on))
 dead = page((1, "Hyperlink", "Drafts", None, "https://example.com/drafts#"), url="https://example.com/drafts#"); check("a link that leads nowhere is not where he is", not meant(dead, dead, dict(address="/drafts")))

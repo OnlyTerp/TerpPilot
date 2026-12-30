@@ -1,5 +1,5 @@
 """Started on a train: no internet, or a model server that is not up yet. Short commands work at once, the rest is answered honestly, and the brain joins by itself. No model, no window, no sound, no internet.
-    python lab/offline_test.py [part ...]        parts: words train hotel starting signin choose other stands comes race thinks"""
+    python lab/offline_test.py [part ...]        parts: words train hotel busy starting signin choose other stands comes race thinks"""
 import copy, json, os, socket, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -25,9 +25,9 @@ def setup(voice="none", **more):
     how(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"], parts.NOW["ears"]["use"], parts.NOW["addons"]["use"] = voice, "off", ["none"]
     for table, new in more.items(): parts.NOW[table].update(new)
     seen.clear()
-def server(voice="none", **more):
+def server(voice="none", like={}, **more):
     """The program's own way to start, up to the point where the bar is ready."""
-    setup(voice, **more); sv = app.Server(port=soak.free(), logs=OUT / "data/calls"); push = sv.push; sv.push = lambda **m: (seen.append(m), push(**m)); sv.ahead(); t = time.time(); sv.prepare(); sv.took = time.time() - t; return sv
+    setup(voice, **more); how(**like); sv = app.Server(port=soak.free(), logs=OUT / "data/calls"); push = sv.push; sv.push = lambda **m: (seen.append(m), push(**m)); sv.ahead(); t = time.time(); sv.prepare(); sv.took = time.time() - t; return sv
 def session(): return app.Session(soak.push, set(), OUT / "data/calls", None, app.missing())
 def quick(s, text="set a timer for ten minutes"): return ask(s, text)
 
@@ -69,6 +69,19 @@ def hotel():
     setup(); how(claude="drops"); s = session(); check("the first question fails: it starts limited", s.limited and until(lambda: s.limited and s.limited.failed, 10)); r = ask(s, "write a poem"); check("he hears it at once, not after ten minutes", r[0] == "error" and "cannot reach Claude" in r[1] and r[2] < 5 * SLOW, r)
     check("a short command works", quick(s)[0] == "done"); check("he is not told again and again", len(cards()) <= 1, cards()); how(claude="limit"); ask(s, "write a poem"); until(lambda: s.limited.why, 40); r = ask(s, "write a poem"); check("the plan is used up: then that is what he hears", "resets 3pm" in r[1] and "only short commands" in r[1], r)
     how(); ask(s, "write a poem"); check("it works again: it joins", until(lambda: not s.limited, 10) is True and ask(s)[1] == "Fine."); until(lambda: s.thinker, 10); return s
+
+
+def busy():
+    """The plan is busy in the very second it starts: everybody had that who asked it a lot a minute before."""
+    s = server().session; until(lambda: s.thinker and not s.warming.is_alive(), 10); usual = len(soak.kids("claude"))
+    for mode, word in (("much", "Claude is busy right now"), ("busy", "Claude is busy right now")):
+        s and s.close(); n = len(warm()); sv = server(like=dict(claude=mode)); s = sv.session; kinds = [m["t"] for m in seen]
+        check(f"the plan is busy at the start ({mode}): it is up all the same, and nothing is broken", s and s.limited and "ready" in kinds and "broken" not in kinds, kinds)
+        card = cards()[-1]; check("  the bar says it in a few words", card["text"] == word and card["sub"] == "Short commands work. I keep trying" and not card["fix"], card)
+        check("  a short command works", quick(s)[0] == "done"); r = ask(s, "write a poem"); check("  what needs the model: the truth, and no advice that he need not follow", r[0] == "error" and word in r[1] and "I keep trying" in r[1] and "ask me again" not in r[1].lower(), r)
+        time.sleep(3); asked = len(warm()) - n; check("  it is not asked again and again", asked <= 3, [m["what"][:40] for m in warm()[n:]]); how(); check("  it joins by itself", until(lambda: not s.limited, 20) is True and ask(s, "write a poem")[1] == "Fine."); check("  the bar says that too", cards()[-1]["on"] is False, cards()[-1])
+        check("  no planner is left over", until(lambda: len(soak.kids("claude")) <= usual, 8) is True, (len(soak.kids("claude")), usual)); until(lambda: s.thinker, 10)
+    return s
 
 
 def starting():
@@ -222,7 +235,7 @@ def thinks():
     later(s, "why is the sky blue on earth and red on mars", 60); until(lambda: s.away, 10); s.stop(); check("Stop ends the wait", until(lambda: not s.away and not s.active, 5) is True); how(); return s
 
 
-ALL = dict(words=words, train=train, hotel=hotel, starting=starting, signin=signin, choose=choose, other=other, stands=stands, comes=comes, race=race, thinks=thinks)
+ALL = dict(words=words, train=train, hotel=hotel, busy=busy, starting=starting, signin=signin, choose=choose, other=other, stands=stands, comes=comes, race=race, thinks=thinks)
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
         print("==", name, flush=True); how(); s = None

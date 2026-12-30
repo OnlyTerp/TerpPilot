@@ -31,7 +31,9 @@ def codex(how):
         with door, open(os.environ["SEEN"], "a", encoding="utf-8") as f: f.write(json.dumps(m) + "\n")
     def turn(id, at, text):
         t, n = threads[at], f"turn{id}"; say = lambda method, **p: out(method=method, params=dict(threadId=at, turnId=n, **p))
-        t.update(on=n, stop=False); out(id=id, result=dict(turn=dict(id=n))); note(put=text, thread=at, knows=t["knows"]); t["knows"] = [*t["knows"], ["user", text]]; said = ""
+        t.update(on=n, stop=False); out(id=id, result=dict(turn=dict(id=n))); note(put=text, thread=at, knows=t["knows"], at=time.time()); t["knows"] = [*t["knows"], ["user", text]]; said = ""
+        if "slow" in how and not t.get("begun"): time.sleep(1.5)         # his hooks for the beginning of a conversation
+        t["begun"] = True
         for pause, piece in answer(text):
             time.sleep(pause)
             if t["stop"]: break
@@ -49,6 +51,7 @@ def codex(how):
         if do == "turn/start":
             if t["on"]: note(wrong="a question into a conversation that is at work"); continue
             t["on"] = "soon"; threading.Thread(target=turn, args=(id, p["threadId"], p["input"][-1]["text"]), daemon=True).start(); continue
+        if do == "thread/start" and "slow" in how: time.sleep(.4)
         if do == "thread/start": threads[f"t{id}"] = dict(knows=[], on=None, stop=False)
         if do == "thread/inject_items":
             if "old" in how: out(id=id, error=dict(code=-32600, message="unknown method")); continue
@@ -101,7 +104,10 @@ def until(test, wait=8):
     end = time.time() + wait
     while not (r := test()) and time.time() < end: time.sleep(.01)
     return r
-def seen(what=None): return [m for m in map(json.loads, SEEN.read_text("utf-8").splitlines()) if what is None or what in m]
+PRIME = "Warm up. Reply with the word ok only."        # what a new conversation is asked ahead of time
+def seen(what=None, primes=False):
+    out = [m for m in map(json.loads, SEEN.read_text("utf-8").splitlines()) if (what is None or what in m) and (primes or PRIME not in (m.get("put"), m.get("hook")))]
+    return out if primes else [dict(m, knows=[x for n, x in enumerate(m["knows"]) if x != ["user", PRIME] and (not n or m["knows"][n - 1] != ["user", PRIME])]) if "knows" in m else m for m in out]
 def made(*how, use="chatgpt"):
     HOW[:] = how; SEEN.write_text(""); b = (brain.CodexBrain if use == "chatgpt" else brain.ClaudeBrain)("m", "RULES"); HOW.clear(); return meter.watch(b, dict(use=use, model="m"))
 def asked(b, text):
@@ -112,6 +118,31 @@ def asked(b, text):
         try: box.end = b.ask(text, on)["text"]
         except Exception as e: box.end = repr(e)
     threading.Thread(target=go, daemon=True).start(); return box
+
+
+def primed():
+    """With hooks of his own, a new conversation runs those for its beginning first. That took his next question up to eight seconds."""
+    b = made("hooks"); b.ask("hello x1"); until(lambda: len(b.sides) == 3 and not b.late and all(s.ready for s in b.sides)); first = {}
+    for m in seen("put", True): first.setdefault(m["thread"], m["put"])
+    check("each further conversation has had its beginning before he needs it", len(first) == 3 and sorted(first.values()) == sorted(["hello x1", PRIME, PRIME]), first)
+    b = made(); b.ask("hello x1"); time.sleep(.5); check("and without hooks nothing is asked for that", [m["put"] for m in seen("put", True)] == ["hello x1"], seen("put", True))
+
+
+def settled(b): return until(lambda: len(b.sides) == 3 and not any(s.busy or getattr(s, "new", False) for s in b.sides), 12)
+def crowd(b):
+    """Did two conversations have their beginning at the same time?"""
+    at = [m["at"] for m in seen("put", True) if m["put"] == PRIME]; return any(y - x < 1.5 for x, y in zip(at, at[1:]))
+def right_after():
+    """His first question right after the start. The further conversations are still being got ready then, and that stood in its way: 7.8 s with the real Codex and his hooks."""
+    took = []
+    for gap in (0, .3, .8):
+        b = made("hooks", "slow"); b.warm(); time.sleep(gap); t = time.perf_counter(); box = asked(b, "first x2"); until(lambda: box.end is not None); took.append(round((box.first or t + 99) - t, 2))
+        settled(b); put = [m["put"] for m in seen("put", True)]
+        check(f"asked {gap} s after the start: all three are ready behind it, each begun once, and nobody was asked twice", len(b.sides) == 3 and len({m["thread"] for m in seen("put", True)}) == 3 and put.count("first x2") == 1 and len(put) == 4 and not crowd(b) and not seen("wrong"), (put, crowd(b), len(b.sides), seen("wrong"))); b.kill()
+    check("and it does not wait for them", max(took) < .6, took)
+    b = made("hooks", "slow"); b.ask("hello x1"); time.sleep(.1); t = time.perf_counter(); box = asked(b, "next x2"); until(lambda: box.end is not None); began = seen("put")[-1]; settled(b)
+    check("one that comes while they are being made goes first, and knows what was said", box.end.split() == ["next"] * 2 and ["user", "hello x1"] in began["knows"] and box.first - t < 2.6, (box.end, began, round(box.first - t, 2)))
+    b.ask("last x1"); check("  and what was left undone for it is done behind it", len(b.sides) == 3 and [t for who, t in seen("put")[-1]["knows"] if who == "user"] == ["hello x1", "next x2"] and not seen("wrong"), seen("put")[-1]); b.kill()
 
 
 def corrections():
@@ -296,5 +327,5 @@ if __name__ == "__main__":
     elif "real" in sys.argv: real_one()
     elif "window" in sys.argv: in_chrome()
     else:
-        for part in (corrections, random_order, others, last_moment, dictated, app): part()
+        for part in (primed, right_after, corrections, random_order, others, last_moment, dictated, app): part()
     print(f"{len(failed)} failed: {failed}" if failed else "all good"); sys.stdout.flush(); shutil.rmtree(OUT, ignore_errors=True); os._exit(bool(failed))

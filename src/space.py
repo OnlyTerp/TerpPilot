@@ -456,7 +456,8 @@ FULL = [re.compile(p) for p in (
     rf"what(?:'s| is) (?:taking|using|eating)(?: up)? (?:so much |all the |the most |all that )?(?:disk |storage )?(?:space|storage){IN}{HERE}",
     rf"what (?:takes|uses|needs)(?: up)? (?:the most|so much|most of my|all my) (?:disk |storage )?(?:space|storage){IN}{HERE}", rf"where (?:did|has|is) all (?:of )?my (?:disk |free )?(?:space|storage)(?: (?:go|gone|going))?(){HERE}",
     rf"(?:what are |show me |find )?(?:the |my )?(?:biggest|largest) (?:files|folders)(?: and (?:files|folders))?(?: (?:do i have|i have))?{IN}{HERE}")]
-FREE = re.compile(rf"(?:free|clear)(?: me)? up (?:some |more |some more |a bit of )?(?:disk |hard drive |storage )?(?:space|storage){HERE}|(?:clean|clear) (?:up )?(?:my |the ){DISK}(?: up)?|make (?:some )?(?:more )?(?:disk )?(?:space|room) on (?:my |the )(?:{PC}|{DISK})")
+AMOUNT = r"(?:some |more |some more |a bit of )?(?:disk |hard drive |storage )?"
+FREE = re.compile(rf"(?:free|clear)(?: me)? up {AMOUNT}(?:space|room|storage){HERE}|(?:clear {AMOUNT}space|free {AMOUNT}space up){HERE}|free up (?:the|my) (?:storage|{DISK})|(?:clean|clear) (?:up )?(?:my |the ){DISK}(?: up)?|make (?:some )?(?:more )?(?:disk )?(?:space|room) on (?:my |the )(?:{PC}|{DISK})")
 THING = r"(picture|photo|image|screenshot|video|file|document|pdf|download)s?"
 TWICE = [re.compile(p) for p in (
     rf"(?:(?:find|show me|look for|search for|check for|list|delete|remove|get rid of|throw (?:out|away)|clean(?: up| out)?|clear(?: out)?)(?: all)?(?: of)?(?: (?:the|my|any))?|do i have(?: any)?|are there(?: any)?) duplicated? {THING}{IN}{HERE}",

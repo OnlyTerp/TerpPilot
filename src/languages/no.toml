@@ -280,7 +280,6 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "On it." = "Skal bli."
 "Working on it." = "Jeg er i gang."
 "Bear with me." = "Et lite øyeblikk."
-"Nearly there." = "Snart ferdig."
 "Let me check." = "La meg sjekke."
 "Looking it up." = "Jeg slår det opp."
 "One sec, checking." = "Et øyeblikk, jeg sjekker."
@@ -734,6 +733,7 @@ never = ["ikke", "ikkje", "aldri", "uten", "hvordan", "hvorfor", "hva", "hvem", 
 "Rename 1 file" = "Gi nytt navn til 1 fil"
 "Rename {} to {}" = "Endre navnet på {} til {}"
 "Move {} to {}" = "Flytte {} til {}"
+"Copy the token address" = "Kopiere tokenadressen"
 "Copy {} to {}" = "Kopiere {} til {}"
 "Transfer to {} ({} to move, {} to copy)" = "Overføre til {} (flytte {}, kopiere {})"
 "Move" = "Flytt"
@@ -1030,6 +1030,7 @@ over = ["(avslutt|stopp) (prøven|testen|quizen)", "ingen flere spørsmål"]
 
 # what the bar says in the first minutes
 [no.bar]
+"Practice" = "Øvelse"
 "Searching {}" = "Søker {}"
 "Writing" = "Skriver"
 "Saving" = "Lagrer"

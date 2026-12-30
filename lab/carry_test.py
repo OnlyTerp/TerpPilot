@@ -54,7 +54,10 @@ def page():
         for n in range(4):              # there and back, twice
             a, b = ("todo", "doing")[::1 if n % 2 == 0 else -1]
             drag(f"a card to the other column, {n + 1}", {"from": "Film the intro", "to": "Cut the video" if n % 2 == 0 else "Write the script"}, lambda: "Film the intro" in inside(b) and "Film the intro" not in inside(a))
-        end = js("log"); check("the page saw a real one, start to end, with its own data", [x[0] for x in end][0] == "start" and [x[0] for x in end][-2:] == ["drop", "end"] and all(x[1] for x in end) and end[-1][2] == "move" and "application/x-card" in js("got"), str(js("got")))
+        for _ in range(20):             # a busy PC: the page hears of the end later than Windows
+            if [x[0] for x in (end := js("log"))][-1:] == ["end"]: break
+            time.sleep(.1)
+        check("the page saw a real one, start to end, with its own data", [x[0] for x in end][0] == "start" and [x[0] for x in end][-2:] == ["drop", "end"] and all(x[1] for x in end) and end[-1][2] == "move" and "application/x-card" in js("got"), str((js("got"), end)))
         drag("with ctrl held", {"from": "Write the script", "to": "Doing", "hold": "ctrl"}, lambda: "Write the script" in inside("doing")); drag("and back", {"from": "Write the script", "to": "Film the intro"}, lambda: "Write the script" in inside("todo"))
         drag("a card that is nothing but words to Windows", {"from": "Only words", "to": "Cut the video"}, lambda: "Only words" in inside("doing"))
         drag("a sortable list, downwards", {"from": "Alpha", "to": "Charlie", "edge": "after"}, lambda: inside("sort") == ["Bravo", "Charlie", "Alpha", "Delta"])
@@ -109,7 +112,7 @@ def host():
     import pilot
     H = type("Own", (Host,), dict(terppilot=None))(); H.asked, H.said, H.yes = [], "", False; H.terppilot = pilot.TerpPilot(None, None, lambda what, item="": H.approve(what))       # one planner that stays, because a guest is set on it
     H.approve = lambda what, item="": (H.asked.append(what), H.yes)[1]
-    S = system.System.__new__(system.System); S.host, S.found, S.halt = H, [], False
+    S = system.System.__new__(system.System); S.host, S.found, S.halt, S.store_lock = H, [], False, threading.RLock()
     S.kept, S.home = dict(done=[]), None
     S.files = Fake(dirty=set(), where=lambda name: (_ for _ in ()).throw(system.Trouble(f"I do not know a folder {name!r}")))
     H.system = S
@@ -128,7 +131,7 @@ def mixed():
         result = SimpleNamespace(cards=[], calls=[], copies=[], step={}, error=None)
         files = system.System.__new__(system.System)
         hand = strokes.Strokes.__new__(strokes.Strokes)
-        hand.halt, files.kept, files.home = False, dict(done=[]), None
+        hand.halt, files.store_lock, files.kept, files.home = False, threading.RLock(), dict(done=[]), None
         def approve(what, *, many, literal_lines):
             assert literal_lines
             result.cards.append((what, many))

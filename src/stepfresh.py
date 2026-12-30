@@ -15,6 +15,7 @@ import effects
 import native
 
 PLACES = ("ListItem", "DataItem", "TreeItem")        # a line of a list
+BOXES = ("Edit", "ComboBox", "Document")
 TICKS = ("CheckBox", "RadioButton")                 # a press on one of these does the opposite when it was ticked meanwhile
 
 
@@ -35,6 +36,7 @@ def flat(text):
 
 SOON = .006                                         # as long as that takes
 COUNTS = re.compile(r"(?i)\W*\d[\d.,]* (?:items?|objects?|files?|folders?|results?|messages?|rows?)\W*|\W*\d{0,2}(?::\d\d)+(?:\.\d+)?\W*")       # a line that says no more than how many there are, or how far a video is
+STATUS = re.compile(r"(?i)\W*(?:auto-?sav(?:ed|ing)|likes?\s*\(\d[\d.,]*[kmb]?\+?\))\W*")
 QUOTE = re.compile(r"[+\-\u2212]\d[\d,]*\.\d+")
 MANY = 12                                           # so many pieces of text are no line of a list any more, but half a page, and somewhere on that something always changes
 
@@ -59,7 +61,7 @@ MARK = re.compile(r"\s*(?:[(\[][^()\[\]]{1,20}[)\]]|[\u2022\u25cf\u25cb\u2709*])
 def same_chosen(was, now, there):
     """Are the same rows selected? A mail that was opened loses its "(unread)" a moment later, and Reply was not pressed because of that. there: all that the rows say now. If the old name still stands in
     the list, it is another row."""
-    return len(was) == len(now) and all(a == b or b and a.endswith(b) and a not in there and MARK.fullmatch(a[:-len(b)]) for a, b in zip(was, now))
+    return len(was) == len(now) and all(a == b or a and b and a.endswith(b) and a not in there and MARK.fullmatch(a[:-len(b)]) for a, b in zip(was, now))
 
 
 TEXT = re.compile(r'^\s*- Text "(.*?)" \[id=(\d+)\b', re.M)
@@ -89,8 +91,9 @@ def beside(row, body, most=3):
 
 
 class Step:
-    def __init__(self, window, step, activity=None, *, full=False):
-        self.window, self.activity, self.full = window, activity, full
+    def __init__(self, window, step, activity=None, *, full=False, filled=None):
+        """filled: the box that the step before this one wrote into or clicked, if it was one. The cursor stands there since, also when the window was not read again after it."""
+        self.window, self.activity, self.full, self.filled = window, activity, full, filled
         self.begin(window, step)
 
     def begin(self, window, step):
@@ -145,10 +148,20 @@ class Step:
         """He is asked a second time, because the window changed. In a normal window: do the same words stand beside the control as at first?"""
         return self.page or self.painted or self.window is not first.window or self.near(self.then, self.step.get("id")) == self.near(first.then, first.step.get("id"))
 
+    def arrived(self, now):
+        """"Set the message, press Enter" in one reply: when it was read the cursor stood nowhere yet, and it came to this box with the first of the two.
+        A page may call the same box "Message, draft" once there is something in it. What he said yes to is measured anew, see begin()."""
+        was = self.then.rows.get(self.filled)
+        if now and self.row is None and self.mine and was and self.window.rows.get(self.filled) is now and was["role"] in BOXES:
+            self.row = dict(was, label=now.get("label")) if self.page else dict(was)
+
     def early(self, id):
         """The window was just read again to ask him about this step. Is it still about the same thing?"""
         now = self.at(self.window, id)
-        if not self.painted and self.row and now and not (self.agrees(now) and self.meant(now, id)):
+        self.arrived(now)
+        if self.painted or getattr(self.window, "term", None) or not now:
+            return
+        if not self.row or not (self.agrees(now) and self.meant(now, id)):       # no row: a cursor stands somewhere now, and nobody knows why
             self.refuse()
 
     def verify(self, id=None):
@@ -176,6 +189,7 @@ class Step:
         if id is not None and id in before:
             id = self.found(id, before, tree, url, body)
         now = self.at(window, id)
+        self.arrived(now)
         if not self.page and now and now["role"] in PLACES and not self.titled():      # "report.txt" is in another folder, too
             self.refuse()
         if (now is None) != (self.row is None) or now and not self.agrees(now) or now is None and not self.titled():
@@ -229,6 +243,8 @@ class Step:
             return False
         if not same_words(was.get("label"), now.get("label"), self.full or was["role"] in PLACES):
             return False
+        if was["role"] == "Hyperlink" and was.get("value") != now.get("value"):
+            return False
         if self.mine:
             return True
         return (was["role"] not in TICKS or was.get("selected") == now.get("selected")) and (self.step["do"] != "set" or flat(was.get("value")) == flat(now.get("value")))
@@ -251,10 +267,14 @@ class Step:
                         return False
                     if lines(r["el"].CachedName) != lines(now.CachedName):
                         return None
-                get = now.GetCachedPropertyValue
-                if own and (r.get("enabled") and not now.CachedIsEnabled or r["role"] in TICKS and not self.mine and get(page.TOGGLE) != r["el"].GetCachedPropertyValue(page.TOGGLE)
-                            or bool(get(page.PASSWORD)) != bool(r.get("is_password"))):
-                    return False
+                if own:
+                    get, had = now.GetCachedPropertyValue, r["el"].GetCachedPropertyValue
+                    if r.get("enabled") and not now.CachedIsEnabled or bool(get(page.PASSWORD)) != bool(r.get("is_password")):
+                        return False
+                    if r["role"] in TICKS and not self.mine and (get(page.TOGGLE) != had(page.TOGGLE) or get(page.PICKED) != had(page.PICKED)):
+                        return False
+                    if (r["role"] == "Hyperlink" or self.step["do"] == "set" and not self.mine) and get(page.VALUE) != had(page.VALUE):
+                        return False
             return True
         except KeyError:                            # one that was found in the picture
             return None
@@ -336,6 +356,12 @@ class Step:
         if not now:
             return True
         here = self.group(window, now)
+        if not here and not self.words:
+            # No small group to identify the target. Compare its line instead:
+            # the same Submit button may now stand beside another recipient.
+            def nearby(row, body):
+                return Counter(word for r in beside(row, body) for word in lines(r["label"]) if not STATUS.fullmatch(word))
+            return nearby(self.row, self.then.body) == nearby(now, window.body)
         known, still = ({r["id"]: lines(r["label"]) for r in body if r["role"] == "Text"} for body in (self.then.body, window.body))
         near = beside(self.row, self.then.body)
         lost = any(still.get(r["id"], ()) != lines(r["label"]) for r in near)

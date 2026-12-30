@@ -128,7 +128,7 @@ def look():
 me.__dict__.update(window=shop, check=look, risk=lambda *a, **k: None, touch=lambda *a, **k: None, host=h, report=""); h.approve = lambda what, chosen=(): asked.append(what)
 now = [100.0]; walker = h.addons["gather"]; walker.clock, walker.sleep = lambda: now[0], lambda s: now.__setitem__(0, now[0] + s)
 kept = surf.seen, results.every, trail.Trail.whole, sift.Sift.whole, sent.veiled, checkout.Checkout.whole, trail.undo.went
-surf.seen, results.every, trail.Trail.whole, sift.Sift.whole, sent.veiled, checkout.Checkout.whole, trail.undo.went = (lambda page, row: row["at"]), (lambda page: page.here()), (lambda self, page: page.here()), (lambda self, page: sift.tidied(page.here())), (lambda hwnd: False), (lambda self, page: page.here()), (lambda *a: None)
+surf.seen, results.every, trail.Trail.whole, sift.Sift.whole, sent.veiled, checkout.Checkout.whole, trail.undo.went = (lambda page, row: row["at"]), (lambda page: (page.here(), False)), (lambda self, page: page.here()), (lambda self, page: sift.tidied(page.here())), (lambda hwnd: False), (lambda self, page: page.here()), (lambda *a: None)
 
 
 def say(text):

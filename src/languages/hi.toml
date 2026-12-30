@@ -407,7 +407,6 @@ snooze = ["(स्नूज़|स्नूज) [करो|कर दो|की�
 "On it." = "अभी करते हैं."
 "Working on it." = "काम चल रहा है."
 "Bear with me." = "थोड़ा सा समय दें."
-"Nearly there." = "बस होने ही वाला है."
 "Let me check." = "अभी देखते हैं."
 "Looking it up." = "खोज जारी है."
 "One sec, checking." = "एक सेकंड, अभी देखते हैं."
@@ -816,6 +815,7 @@ blank = "खाली जगह"
 "Rename 1 file" = "1 फ़ाइल का नाम बदलना"
 "Rename {} to {}" = "{} का नाम बदलकर {} करना"
 "Move {} to {}" = "{} को {} में ले जाना"
+"Copy the token address" = "टोकन का पता कॉपी करना"
 "Copy {} to {}" = "{} को {} में कॉपी करना"
 "Transfer to {} ({} to move, {} to copy)" = "{} में भेजना ({} को ले जाना, {} को कॉपी करना)"
 "Move" = "ले जाना"
@@ -1110,6 +1110,7 @@ over = ["टेस्ट खत्म करो", "और सवाल नही
 
 # what the bar says in the first minutes
 [hi.bar]
+"Practice" = "अभ्यास"
 "Searching {}" = "खोज: {}"
 "Writing" = "लिख रहा हूँ"
 "Saving" = "सहेज रहा हूँ"

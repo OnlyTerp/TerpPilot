@@ -63,6 +63,11 @@ def money():
               len(got) == 1 and got[0][:2] == (45000, "$"), got)
     monitor = dict(label, label="Monitor 4K USD 299")
     item, clear = R.read_card([monitor], monitor)
+    place = dict(role="Hyperlink", label="Dennis B&K", value="https://maps.example/place/Dennis", at=(80, 617, 482, 737))
+    inside = [dict(role=r, label=l, value=v, at=a) for r, l, v, a in (("Image", "4.8 stars 83 Reviews", "", (104, 655, 228, 675)), ("Text", "Pizza restaurant", "", (104, 676, 208, 694)), ("Text", "3806 W 26th St", "", (218, 676, 317, 694)),
+                                                                     ("Text", "Open", "", (104, 696, 140, 714)), ("Hyperlink", "Reserve a table", "https://maps.example/reserve", (104, 700, 277, 730)))]
+    found = R.read_card([place, *inside], place)[0]
+    check("a place on a map is called what its link says, not what kind of place it is", (found.name, found.rating) == ("Dennis B&K", 4.8), found)
     check("a resolution stays in the name when the link wraps the price",
           clear and (item.name, item.price, item.money) == ("Monitor 4K", 299, "$"), item)
     for text, want in {"$1,299.99": (1299.99, "$"), "1.299,99 €": (1299.99, "€"), "£20.50": (20.5, "£"), "1 299 €": (1299, "€"), "€ 1.299": (1299, "€"), "199,- €": (199, "€"), "US $12.00": (12, "$"), "CHF 1’250.50": (1250.5, "CHF"), "249 kr": (249, "kr"), "₹1,499": (1499, "₹"), "$60K": (60000, "$"), "C$15": (15, "C$"),
@@ -289,7 +294,7 @@ def opening():
             if self.goes: self.url = r["value"]
     risk, yes = [None], [True]
     me = types.SimpleNamespace(check=lambda: None, risk=lambda step, w: risk[0]); host = types.SimpleNamespace(terppilot=me, approve=lambda what: asked.append(what) or yes[0])
-    old = R.every, R.surf.seen, page.box_of; R.every, R.surf.seen = lambda p: all_, lambda p, r: (0, 0, 9, 9)
+    old = R.every, R.surf.seen, page.box_of; R.every, R.surf.seen = lambda p: (all_, False), lambda p, r: (0, 0, 9, 9)
     try:
         r, g = R.Results(host), Fake(); step = r.quick("open the cheapest one", g)
         check("it opens the cheapest one", r.serve(step, g) is None and "/dp/B01011" in g.url and len(pressed) == 1 and not asked, pressed); check("and says which", r.told(step).startswith("Opened Pennant Kettle Descaler"), r.told(step))
@@ -329,6 +334,15 @@ def pages_too():
         for name, said, want in (("shop", "what's the cheapest one", "Descaler"), ("list", "cheapest one with free shipping", "Damenrad"), ("stays", "best rated under 150", "Loft"), ("flights", "cheapest one that is nonstop", "$198"), ("jobs", "read me the first four", "Garden designer")):
             g = s.show(f"results-{name}.html"); t = clock(); got = r.serve(r.quick(said, g), g); check(f"{name}: {said}", want in got, got); print(f"     {1000 * (clock() - t):.0f} ms")
         g = s.show("results-shop.html"); step = r.quick("open the cheapest one", g); r.serve(step, g); check("one below the edge is scrolled to and opened", s.did == ["open 11"] and not asked, s.did)
+        g = s.show("results-shop.html?second")
+        got = r.serve(dict(do="results", act="best", by="dear"), g)
+        check("the larger list beside the main one does not compete", "Trivet" in got and "Kettle" not in got, got)
+        import reader
+        text = reader.Read(text="Kettle", near="Kettle")
+        reader.Reader.ranked(text, g, "Which has the most reviews in the sidebar?")
+        check("a question about the sidebar can still see it", text.text == "Kettle")
+        reader.Reader.ranked(text, g, "Which has the most reviews on this page?")
+        check("the reader uses the same list, even for what is nearby", "Trivet" in text.text and "Kettle" not in text.text + text.near, text.text[:120])
     finally: s.tab.close(); lab.lc.stop(); h.close()
 
 

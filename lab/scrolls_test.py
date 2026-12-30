@@ -141,6 +141,27 @@ def moves():
     check("each scroll ends the one that goes by itself", "roll" in run([page()], dict(way="down"))[2].touched)
 
 
+def growing_page():
+    """The end of the loaded results is not the end of a feed."""
+    import page
+    from unittest.mock import patch
+    for loads in (0, 1):
+        position = Ask(loads=loads)
+        win = Fake(doc=position, canvas=False, leaving=lambda: lambda: False,
+                   wheel=lambda *args: position.SetScrollPercent(-1, 100))
+        def read():
+            win.body = [dict(id=1, at=(0, int(position.v), 20, 30))]
+            return win
+        win.read = read
+        with patch.object(page, "scrolling", return_value=position):
+            result = ""
+            try:
+                page.Page.scroll(win, "bottom")
+            except pilot.Stop as e:
+                result = str(e)
+            check("feed grew after jumping" if loads else "fixed page ends", "more" in result if loads else not result and position.v == 100, result)
+
+
 def whole_way():
     """Through the program itself: no model, a plain answer, and nothing asked."""
     p, asked = part((0, 0, 1000, 800), Ask(high=2), 50030, doc=True), []; pane = Pane([p]); real, scrolls.Pane = scrolls.Pane, lambda *a: pane
@@ -193,5 +214,5 @@ def window():
 
 
 if __name__ == "__main__":
-    window() if sys.argv[1:2] == ["window"] else (words_alone(), moves(), whole_way(), wheel())
+    window() if sys.argv[1:2] == ["window"] else (words_alone(), moves(), whole_way(), wheel(), growing_page())
     print("all good" if not bad else f"{len(bad)} failed: {bad}"); os._exit(bool(bad))

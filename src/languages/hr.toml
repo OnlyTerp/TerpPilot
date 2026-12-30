@@ -396,7 +396,6 @@ snooze = ["(odgodi|odgodite|odgoditi) [alarm|budilicu|podsjetnik]", "(probudi|po
 "On it." = "Evo, odmah."
 "Working on it." = "Radim na tome."
 "Bear with me." = "Samo malo strpljenja."
-"Nearly there." = "Još malo pa gotovo."
 "Let me check." = "Idem provjeriti."
 "Looking it up." = "Tražim."
 "One sec, checking." = "Sekundu, provjeravam."
@@ -805,6 +804,7 @@ blank = "praznina"
 "Rename 1 file" = "Preimenovati 1 datoteku"
 "Rename {} to {}" = "Preimenovati {} u {}"
 "Move {} to {}" = "Premjestiti {} u {}"
+"Copy the token address" = "Kopirati adresu tokena"
 "Copy {} to {}" = "Kopirati {} u {}"
 "Transfer to {} ({} to move, {} to copy)" = "Prijenos u {} (za premještanje: {}, za kopiranje: {})"
 "Move" = "Premjesti"
@@ -1104,6 +1104,7 @@ over = ["(završi|prekini) (test|kviz)", "nema više pitanja", "dosta pitanja"]
 
 # what the bar says in the first minutes
 [hr.bar]
+"Practice" = "Vježba"
 "Searching {}" = "Tražim {}"
 "Writing" = "Pišem"
 "Saving" = "Spremam"

@@ -343,7 +343,6 @@ snooze = ["(odlož|odložte|odložit) (budík|buzení|připomínku)", "(vzbuď|v
 "On it." = "Jdu na to."
 "Working on it." = "Pracuju na tom."
 "Bear with me." = "Chvilku strpení."
-"Nearly there." = "Už to skoro je."
 "Let me check." = "Podívám se."
 "Looking it up." = "Hledám to."
 "One sec, checking." = "Vteřinku, dívám se."
@@ -752,6 +751,7 @@ blank = "mezera"
 "Rename 1 file" = "Přejmenovat 1 soubor"
 "Rename {} to {}" = "Přejmenovat {} na {}"
 "Move {} to {}" = "Přesunout {} do {}"
+"Copy the token address" = "Kopírovat adresu tokenu"
 "Copy {} to {}" = "Kopírovat {} do {}"
 "Transfer to {} ({} to move, {} to copy)" = "Přenést do {} (přesunout: {}, zkopírovat: {})"
 "Move" = "Přesunout"
@@ -1065,6 +1065,7 @@ over = ["skonči (test|kvíz)", "konec (testu|kvízu)", "už žádné otázky", 
 
 # what the bar says in the first minutes
 [cs.bar]
+"Practice" = "Procvičování"
 "Searching {}" = "Hledám {}"
 "Writing" = "Píšu"
 "Saving" = "Ukládám"
