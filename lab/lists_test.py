@@ -150,7 +150,7 @@ def files():
     check("said twice is on it once", r.says("add milk to my shopping list") == "Already on your shopping list: milk." and f.read_bytes() == b"milk\r\n2 eggs\r\nbread\r\n", r.r)
     check("a new amount takes the place of the old one", r.says("Add six eggs and tea to the list") == "Added tea to your shopping list. Six eggs now, it was 2 eggs.", r.r); check("and with 'more' it adds up", r.says("add two more eggs to my shopping list") == "8 eggs now, it was six eggs.", r.r)
     check("'add bread' right after it", r.says("Add rice too") == "Added rice to your shopping list.", r.r)
-    for text in ("Add a footnote", "Add a citation", "Add a bibliography", "Add an endnote"):
+    for text in ("Add a footnote", "Add a citation", "Add a bibliography", "Add an endnote", "Add gate under Garden, after the fence", "Add printing below hardware", "Add thanks at the end"):
         got = r.step(text); check(f"about the document, even right after the shopping list: {text}", not got, got)
     check("'take milk off'", r.says("Take milk off.") == "Took milk off your shopping list." and b"milk" not in f.read_bytes(), r.r); check("what is not on it is said", r.says("take butter off my shopping list") == "Not on your shopping list: butter.", r.r)
     check("'make it 12 eggs'", r.says("Make it 12 eggs") == "12 eggs now, it was 8 eggs.", r.r); check("'change the eggs to a dozen'", r.says("change the eggs to a dozen") == "A dozen eggs now, it was 12 eggs.", r.r)
