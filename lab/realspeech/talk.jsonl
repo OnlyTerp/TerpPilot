@@ -1,0 +1,17 @@
+{"say": "Pause.", "may": ["^pc pause"]}
+{"say": "um can you like pause the music", "may": ["^pc pause"]}
+{"say": "she said close the tab", "kind": "reported"}
+{"say": "don't pause the music", "kind": "negated"}
+{"say": "Set a timer for ten minutes for the pasta.", "may": ["^timer .*600|^timer.*10"]}
+{"say": ["close the", "second tab"], "may": ["^tab|^pc close"], "kind": "split"}
+{"say": ["close the", "+second tab"], "may": ["^tab|^pc close"], "kind": "split"}
+{"say": "stop", "may": ["^stop"], "must": true, "with": "running"}
+{"say": "I closed the tab already", "kind": "past"}
+{"say": "open Spotify no wait Discord", "may": ["^open.*discord"], "kind": "slip"}
+{"say": "stop", "may": ["^stop"], "must": true, "job": "write a long letter to the landlord"}
+{"say": "stop the music", "may": ["^pc pause"], "job": "write a long letter to the landlord"}
+{"say": "that's enough", "may": ["^stop|^held"], "must": true, "job": "write a long letter to the landlord"}
+{"say": "and make it friendly", "keeps": ["friendly"], "job": "write a long letter to the landlord"}
+{"say": "open Discord", "may": ["^open discord"], "job": "write a long letter to the landlord"}
+{"say": ["open Spotify", "~no wait, Discord"], "may": ["^open spotify"], "keeps": ["Discord"], "kind": "slip"}
+{"say": ["pause", "~the podcast in the other tab"], "may": ["^pc pause"], "kind": "split"}
