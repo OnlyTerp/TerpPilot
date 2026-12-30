@@ -47,6 +47,7 @@ ADDONS["meter"] = "Meter"          # not in the list above: every lane writes th
 ADDONS = dict(pointat="Pointat", **ADDONS)      # first: "delete this" with his mouse on something is about that
 KEEPS = {"workers", "agents", "programs", "captions", "meetings"}      # "stop" ends what is going on in front of him, not what works on in the background, or the call he is in
 ADDONS["mailweb"] = "Mailweb"
+ADDONS["playit"] = "Playit"                     # before the music: what he sees comes first
 ADDONS["tunes"] = "Tunes"                       # late, so that the parts above have had their look at his words first
 ADDONS["react"] = "React"
 ADDONS["barsize"] = "Barsize"           # TerpPilot's own size and contrast

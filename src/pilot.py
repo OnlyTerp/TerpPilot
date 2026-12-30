@@ -52,6 +52,7 @@ import letgo
 from letgo import clock as time
 import line
 import native
+import onhand
 import effects
 import envelope
 import extras
@@ -4130,7 +4131,7 @@ class TerpPilot:
         went: this request stopped for something only he could do, and he has done it. See handover.py.
         begun: what of this request was done while he was still talking. See begun.py."""
         self.halted = False
-        self.wait_status = ""
+        self.wait_status, self.talk = "", tuple(talk or ())
         after = None
         if desktop and not (went or returning or begun) and (led := self.ledger.meant(goal, talk)):
             if quick:
@@ -4492,6 +4493,8 @@ class TerpPilot:
                 if quick and step.get("more") or self.shy:
                     return None                 # one long request: he may not be done with it
                 return self.reflex(goal, start, desktop)
+            if not (quick or self.guest or armed) and self.host and door.ask(self.host, "playit", "whole", goal):
+                return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it"
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             if len(pieces) > 1 and any(when.asked(x) or reflex.clock(x) for x in (reflex.plain(tongue.en(p)) for p in pieces[:-1])):
                 return None                     # "wake me at seven and play music": the music is for seven, too. "Ein Timer auf 1 Stunde und 30 Minuten" is one timer
@@ -6142,6 +6145,8 @@ class TerpPilot:
                         return finish("unproven", "I couldn't confirm a fresh start in the requested app.")
                 if not opening_job and (gap := batch_gap()):
                     return finish("unproven", gap[1])
+            if kind in ("fail", "ask", "answer") and not trouble and local and calls == 1 and not re.search(r"\balready\b", str(ending.get("say"))) and not (self.steps or acted or self.told or game or mode or went or begun or source or self.drafts) and (done := self.after_all(goal, str(ending.get("say") or ""), start, desktop)):
+                return dict(done, calls=calls)
             if unclear and not trouble and not recovery.settled(ending):
                 was = recovery.active
                 if looking := recovery.advance(self, ending, bool(desktop)):
@@ -6767,8 +6772,23 @@ class TerpPilot:
             return desktop.open(name, target=target) if target is not None else desktop.open(name)
         return launch
 
-    def reflex(self, goal, start, desktop=None):
-        """Short commands about what is on the screen need no model. Gives nothing when it is not sure, and then the brain does it."""
+    def after_all(self, goal, say, start, desktop):
+        """The brain ended without a single step. What he asked for may be an ordinary press on something that shows, and that is done all the same. Nothing if it is not."""
+        if self.window is None or not (hasattr(self.window, "tap") or onhand.order(goal)):
+            return None
+        try:
+            self.window.read()
+            step = door.ask(self.host, "playit", "rescue", goal, say, self.window) if self.host else None
+            row = None if step else onhand.hit(goal, self.window)
+        except (Stop, OSError, knobs.COMError):
+            return None
+        if not step and not row:
+            return None
+        self.emit("repair", why=f"it gave up on {goal!r} without trying: {say[:120]!r}"[:300])
+        return self.reflex(goal, start, desktop, sure=step or reflex.Reflex("click", row, row["label"]))
+
+    def reflex(self, goal, start, desktop=None, sure=None):
+        """Short commands about what is on the screen need no model. Gives nothing when it is not sure, and then the brain does it. sure: what it comes to is known already."""
         if self.open and not self.guest and not self.chess_question and reflex.search_name(goal, bool(self.name_question or self.search_question)):
             return None                     # a clarification, not a new public query
         points = self.host and getattr(self.host, "addons", {}).get("pointat")
@@ -6801,7 +6821,7 @@ class TerpPilot:
                 return end("done" if self.past.report[0] else "ask" if self.open else "answer", self.past.report[1] + self.past.hint, quick=self.past.report[0], proof=["read back"])
             if back and "n" in back:
                 return end("answer", "There is nothing of mine left to take back.", quick=False)
-            extra = self.host.quick(goal, page) if self.host else None
+            extra = sure or (self.host.quick(goal, page) if self.host else None)
             if self.shy and (extra or self.recollect("knows", goal)):
                 return None
             if extra and self.more_to_come(extra if isinstance(extra, dict) else dict(do=extra.kind)):
@@ -6813,7 +6833,7 @@ class TerpPilot:
                 self.serve(extra, page)
                 self.first = self.first or spent()
                 text = "; ".join(self.told) or self.plainly()
-                if extra["do"] == "pointed" and text.endswith("?"):         # two things were as near
+                if extra["do"] in ("pointed", "playit") and text.endswith("?"):         # two things were as near
                     self.open = True
                     return end("ask", text, quick=False)
                 return end("done", text if text[-1:] in ".!?" else text + ".", quick=not self.told, proof=["read back"])
