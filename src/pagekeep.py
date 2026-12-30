@@ -89,7 +89,15 @@ class Keeper:
 
     @staticmethod
     def invoke(e):
-        e.GetCurrentPattern(10000).QueryInterface(pages.U.IUIAutomationInvokePattern).Invoke()
+        if pattern := e.GetCurrentPattern(10000):
+            return pattern.QueryInterface(pages.U.IUIAutomationInvokePattern).Invoke()
+        e.GetCurrentPattern(10018).QueryInterface(pages.U.IUIAutomationLegacyIAccessiblePattern).DoDefaultAction()          # Edge's star on Windows says only this way what a press does
+
+    def order(self, key, *through):
+        """The browser's own print or save. Edge writes no shortcuts into its menu on Windows, so there it is the shortcut itself, for this window only."""
+        if str(getattr(self.page, "app", "")).casefold() == "msedge.exe":
+            return self.page.chord("ctrl+" + key)
+        self.invoke(self.menu(key, *through))
 
     def until(self, test, wait, step=.05):
         end = time.perf_counter() + wait
@@ -210,8 +218,8 @@ class Keeper:
         return path
 
     def pdf(self, name=""):
-        entry, had = self.menu("p"), {self.key(e) for kind in (50000, 50003) for e in self.every(self.root(), kind)}
-        self.invoke(entry)
+        had = {self.key(e) for kind in (50000, 50003) for e in self.every(self.root(), kind)}
+        self.order("p")
         new = lambda kind: [e for e in self.every(self.root(), kind) if self.key(e) not in had]          # a page can have a "Save" and a list of printers of its own
         called = lambda e, names: bool(names & {*(e.CurrentClassName or "").split(), e.CurrentAutomationId})
         def form():
@@ -350,5 +358,5 @@ class Keeper:
         name = unquote(urlsplit(url).path).rpartition("/")[2]
         if end and not name.casefold().endswith("." + end):
             name = name[:name.casefold().rindex("." + end)] + "." + end
-        self.invoke(self.menu("s", "further"))
+        self.order("s", "further")
         return f"Saved {self.saved(name).name} in Downloads."

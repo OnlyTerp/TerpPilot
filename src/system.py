@@ -848,7 +848,7 @@ class ExplorerFiles(dict):
         source = r'(?:the files? )?([^/\\:?!*<>|]{1,400}?)'
         if m := re.fullmatch(prefix + r'(?:make|create) (?:a )?(?:new )?folder (?:(?:in here|here|in this folder) )?'
                              r'(?:called|named) ("?)([^"/\\:?!*<>|\x00-\x1f]{1,240}?)\1\.?', raw.strip()):
-            name = m[2]
+            name = m[2] if m[1] else re.sub(r"(?i) (?:in )?here$| in this folder$", "", m[2])          # "called Reports here": where, and no part of the name
             if (name == name.strip().rstrip(".") and not tidy.reserved(name) and words.shown(name) == name
                     and (m[1] or not re.search(r"(?i)[,;]|\b(?:and|or|then|if|unless)\b", name))):
                 return cls(h, name, create=True)

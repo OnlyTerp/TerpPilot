@@ -14,6 +14,7 @@ import effects
 import horizon
 import native
 import pc
+import terminal
 import truth
 import undo
 import unstick
@@ -171,6 +172,14 @@ class Again:
         self.problems = list(dict.fromkeys(pilot.problems))[-6:]
         self.had = len(pilot.steps)
         self.words, self.new, self.end = None, new, time.perf_counter() + SECONDS
+
+    @staticmethod
+    def held(step, window):
+        """Letters typed into a code editor go in wherever its cursor is, and nothing reads them back: one file ended with its old text and the new one in it."""
+        if step.get("do") != "type" or str(getattr(window, "app", "") or "").casefold() not in terminal.EDITORS:
+            return ""
+        row = getattr(window, "rows", {}).get(step.get("id")) or getattr(window, "cursor", lambda: None)() or {}
+        return "" if "terminal" in str(row.get("label") or "").casefold() else "typing into this editor cannot be checked. Use set with the whole new text of the file, it is read back"
 
     def late(self):
         return time.perf_counter() > self.end

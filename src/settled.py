@@ -142,6 +142,7 @@ def consequences(step, window, what):
     else:
         return kinds
     line = str(line or "").casefold()
+    line = re.sub(r"\b(git(?:\.exe)?) checkout (?=-b )", r"\1 ", line)          # makes a new branch, and buys nothing
     if re.search(r"\bgit(?:\.exe)?[: ]+commit\b", line):
         kinds.add("commit")
     kinds |= {k for k, rule in OUT.items() if rule.search(line)}

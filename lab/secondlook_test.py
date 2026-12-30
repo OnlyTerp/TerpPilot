@@ -167,6 +167,15 @@ once = secondlook.wanted(p, end := dict(status="fail", say="No.", calls=1, steps
 check("once for one request", once and not secondlook.wanted(p, end, 0))
 
 
+code = Fake(app="Code.exe", rows={1: dict(label="config.json, preview"), 2: dict(label="Terminal 1, cmd")}, cursor=lambda: dict(label="config.json, preview"))
+held = getattr(secondlook.Again, "held", lambda *a: "")
+check("a second look does not type blindly into a code editor", held(dict(do="type", text="{}"), code) and held(dict(do="type", id=1, text="{}"), code))
+check("but it sets a text there, and types in its terminal and elsewhere", not held(dict(do="set", id=1, value="{}"), code) and not held(dict(do="type", id=2, text="ls"), code) and not held(dict(do="type", text="x"), Fake(app="notepad.exe", rows={}, cursor=lambda: None)))
+shell = Fake(app="WindowsTerminal.exe", at=dict(window_id=0), rows={}, term=Fake(before="C:\\w>"))
+kinds = lambda line: settled.consequences(dict(do="type", text=line), shell, "Run this")
+check("a new branch buys nothing, and what does is still held", kinds("git checkout -b fix-totals") == set() and kinds("npm run checkout") == {"pay"} and kinds("git checkout -b x && git push") == {"push"} and kinds("git checkout -- .") == {"pay"}, [kinds(x) for x in ("git checkout -b fix-totals", "npm run checkout", "git checkout -b x && git push", "git checkout -- .")])
+
+
 def stopped():
     w = Shop(dict(label="Archive"), title="Practice", url="https://practice.invalid/app")
     def plan(prompt):

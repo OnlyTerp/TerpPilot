@@ -6176,7 +6176,7 @@ class TerpPilot:
                         if recovery.again(step, self):
                             self.drop()
                             return last_look()
-                        if why := recovery.held(step, self):
+                        if why := recovery.held(step, self) or looks and looks.held(step, self.window):
                             raise Aside(why)
                     if reminder and step.get("do") not in ("ask", "answer", "timer", "done", "fail", "look"):
                         raise Stop("This is a reminder label. Use timer or ask for a time without reading the screen.")
