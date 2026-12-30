@@ -59,15 +59,18 @@ check("long after it is done nothing is joined to it", done[:1], ["Look up the p
 # what it says about a request that has left for an app waits while the end of that may still come: "Hey Hermes, look at the login page and ... find out why it is slow"
 import queue
 import addressed, app
+worth = []
 def told_after(talks=lambda t: False, then=lambda s, t: None):
     """Seconds after his last word until it would be told that the request has left. talks: is he talking so long after it; then: what happens meanwhile."""
-    now = time.perf_counter(); last = addressed.Sent("Hey Hermes", "look at the login page", now); s = Fake(alone=True, address_sent=last, jobs=queue.Queue())
+    now = time.perf_counter(); last = addressed.Sent("Hey Hermes", "look at the login page", now); s = Fake(alone=True, address_sent=last, jobs=queue.Queue(), lastly="")
     s.hears_now = lambda: (then(s, time.perf_counter() - now), (talks(time.perf_counter() - now), 0.0))[1]
     s.jobs.empty = lambda: (then(s, time.perf_counter() - now), not s.jobs.qsize())[1]
-    app.Session.lets_him_finish(s); return round(time.perf_counter() - now, 1)
+    worth.append(app.Session.lets_him_finish(s)); return round(time.perf_counter() - now, 1)
 check("he says nothing more: told when the end can no longer come", told_after(), addressed.RIGHT_BEHIND)
 check("he is still saying it: not into that", 3.8 <= told_after(lambda t: 2 < t < 3.9) <= 4.1)
 check("the end of it is there, as a request of its own", told_after(then=lambda s, t: t > .5 and s.jobs.qsize() < 1 and s.jobs.put(1)) <= .7)
 check("a stop in between holds nothing up", told_after(then=lambda s, t: t > .5 and setattr(s, "address_sent", None)) <= .7)
+check("all of that is still worth telling", worth, [True] * 4); told_after(then=lambda s, t: t > .5 and setattr(s, "lastly", "Hermes already has it. Should OMP get it as well?"))
+check("he was told about it meanwhile: not once more behind the question", worth[-1], False)
 check("nothing broke off in a thread", S.died, [])
 print("\nall good" if not bad else f"\n{len(bad)} bad"); os._exit(bool(bad))
