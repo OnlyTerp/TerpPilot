@@ -618,6 +618,9 @@ public final class Pilot: @unchecked Sendable {
         if direct, !guest, !more, fix == nil, marked == nil, Self.followTarget == nil, let s = screen,
            s.bundle == "com.apple.Terminal" || s.bundle == "com.apple.finder", let command = Project.job(goal) {
             if quick { return nil }
+            if s.bundle == "com.apple.finder", Project.namesTerminal.has(goal) {
+                return finish(.ask, "Bring the Terminal window with that directory to the front and ask again.")
+            }
             return await project(command, s)
         }
         if marked == nil, let why = WindowsOnly.notice(goal) {

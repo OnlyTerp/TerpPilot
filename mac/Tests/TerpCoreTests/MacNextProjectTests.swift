@@ -24,6 +24,43 @@ import Testing
             #expect(Project.job(text) == nil)
         }
     }
+    @Test(arguments: [
+        ("Show git status in the current Terminal window, local only please", "git status --short --branch"),
+        ("What's the status of the repo my Terminal tab is pointed at?", "git status --short --branch"),
+        ("Please run the test suite where Terminal is currently sitting", "npm test"),
+        ("I'd appreciate it if you ran the tests in this Terminal directory", "npm test")
+    ])
+    func spokenDirectoryStillNeedsApproval(_ goal: String, _ command: String) async throws {
+        let dir = try project(); defer { try? FileManager.default.removeItem(at: dir) }
+        let services = MacServices(store: temporary())
+        defer { withExtendedLifetime(services) {} }
+        let s = terminal(dir), (p, brain) = pilot(Desk(s), [], services)
+        var prompts = [String]()
+        p.approve = { prompts.append($0); return false }
+        let result = await p.run(goal, direct: true)
+        #expect(result?.status == .declined && s.did.isEmpty && brain.asked.isEmpty)
+        #expect(prompts.count == 1 && prompts.first?.contains(command) == true && prompts.first?.contains(dir.lastPathComponent) == true)
+    }
+    @Test func namedTerminalIsNotTheFinderFolder() async throws {
+        let dir = try project(); defer { try? FileManager.default.removeItem(at: dir) }
+        let s = terminal(dir); s.bundle = "com.apple.finder"; s.app = "Finder"
+        let (p, brain) = pilot(Desk(s), [])
+        var prompts = [String]()
+        p.approve = { prompts.append($0); return false }
+        let result = await p.run("Show git status in the folder Terminal is pointed at", direct: true)
+        #expect(result?.status == .ask && result?.say.contains("Terminal") == true)
+        #expect(prompts.isEmpty && brain.asked.isEmpty && s.did.isEmpty)
+    }
+    @Test(arguments: [
+        "Show git status for the other folder Terminal is pointed at",
+        "Don't run tests where Terminal is currently sitting",
+        "I'd appreciate it if you ran tests if I'm on main",
+        "I'd appreciate it if you ran tests and push",
+        "Run tests here local only and push",
+        "Show git status here local only and email the result"
+    ]) func noDirectoryGuessOrExtraAction(_ request: String) {
+        #expect(Project.job(request) == nil)
+    }
     @Test func gitReadsTheApprovedFolderNotHome() async throws {
         let dir = try project(); defer { try? FileManager.default.removeItem(at: dir) }
         let git = try HealthHere.start("/usr/bin/git", ["init", "-q", dir.path], seconds: 10, stopped: { false })

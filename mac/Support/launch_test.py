@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import plistlib
 import subprocess
 import tempfile
 
@@ -28,7 +29,12 @@ exit(1)
 
 
 def launch(cwd):
-    app = '/Applications/TerpPilot.app/Contents/MacOS/TerpPilot'
+    contents = Path('/Applications/TerpPilot.app/Contents')
+    with (contents / 'Info.plist').open('rb') as info:
+        revision = plistlib.load(info)['TerpPilotRevision']
+    if revision != os.environ['GITHUB_SHA'][:12]:
+        raise RuntimeError('Installed app does not match the checked-out revision: ' + revision)
+    app = contents / 'MacOS' / 'TerpPilot'
     env = {k: os.environ[k] for k in ('HOME', 'TMPDIR', 'USER', 'LOGNAME', 'PATH', 'LANG') if k in os.environ}
     options = dict(cwd=cwd, env=env, shell=False, stdin=subprocess.DEVNULL)
     script = Path(cwd) / 'window.swift'
@@ -37,7 +43,7 @@ def launch(cwd):
     try:
         def visible():
             result = subprocess.run(['swift', script, str(process.pid)], timeout=60, check=True,
-                                    capture_output=False, stdout=subprocess.PIPE, **options)
+                                    stdout=subprocess.PIPE, **options)
             return int(result.stdout)
 
         number = visible()
@@ -65,7 +71,7 @@ def launch(cwd):
             print('This runner did not provide a window picture')
         if process.poll() is not None:
             raise RuntimeError('TerpPilot exited during capture')
-        print('Installed app still running:', process.pid, 'window:', number)
+        print('Installed app still running:', process.pid, 'window:', number, 'revision:', revision)
     finally:
         if process.poll() is None:
             process.terminate()
