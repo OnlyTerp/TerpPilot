@@ -28,6 +28,21 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 
 **Windows or a browser in another language.** Players, tabs, zoom, search boxes, menus and popups are also known by their German, French, Spanish, Portuguese and Italian names, whatever language you speak to it. This was only tested with stand-ins, not on such a PC.
 
+### Game props in Blender
+
+On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose [kit/blender_pilot.py](../kit/blender_pilot.py) from the same TerpPilot folder and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too. Tested with Blender 4.5 LTS.
+
+Keep one Blender window in front, a 3D viewport open, playback paused and Global Undo on. Start in Object Mode. Say one request at a time. The add-on uses fixed Blender actions, not Python written by a model.
+
+- Point at the mesh and say "Blender, select that", or use the Outliner name: "Blender, select the barrel." The next edits use **one selected mesh**, not whatever the mouse passes over.
+- "Move this up two meters." "Scale it on Z by three." "Rotate it ninety degrees around Y." Moves and rotations use world axes (up is +Z, right +X, forward +Y); scale uses the object's axes. Without a unit, distances are in Blender units.
+- "Extrude the top face up half a meter." For a different face, select it in Edit Mode and say "Extrude this face by point two." In Edit Mode, "Bevel those edges by two centimeters" changes the selected edges. In Object Mode, "Bevel this with three segments" and "Mirror it across X" add modifiers.
+- "Give it a blue metal material" assigns a new material to every face. "Make it low-poly" flat shades the mesh and adds an adjustable Decimate modifier targeting half the triangles.
+- "Fix the origin and scale for Unity" moves the pivot to the bottom and applies scale without moving the geometry. Use a static, single-user prop without parents, children, shape keys or modifiers. "Rename this to Supply Crate." "UV unwrap this" makes a new map with Smart UV Project.
+- "What's wrong with this mesh?" checks the evaluated triangle count against the [general Roblox mesh limit](https://create.roblox.com/docs/art/modeling/specifications), scale and signs of bad normals. It's a warning, not a guarantee that an engine will accept it.
+- "Point the camera at this." "Render a preview" saves a small PNG of the scene. "Export this for Roblox" or "Export the selection for Unity" saves an FBX; "Export this for Godot" saves a GLB. You can name either format. Exports are static, with modifiers. Look in **TerpPilot Exports** in your Windows home folder. Nothing is uploaded or overwritten.
+- "Blender, undo all of it in one go" undoes the last group of consecutive voice edits, not the exported files. After a hand edit, mode change or file switch, use Blender's **Edit → Undo History** instead.
+
 ### Pages, searches and shortcuts by name
 
 For certain apps and sites it knows the way already, so it goes there at once, without an AI model: [the whole list](KNOWN.md).
