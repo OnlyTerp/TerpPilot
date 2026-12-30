@@ -266,12 +266,28 @@ DEEDS = dict(
                  rf"(?:collega|connetti|associa) (?:(?:il|un|la|una|il tuo) )?(?:portafoglio|wallet|conto(?: bancario| corrente)?|banca|carta)|(?:continua|accedi|iscriviti|registrati|entra|prosegui|collegati|login) (?:con|tramite) (?:(?:il tuo account|account) )?{LOGIN}|(?:continua|accedi|prosegui) come (?!ospite)\S+|(?:fai|lascia|fallo|falli|fateli) (?:entrare|passare)|ammetti(?!\w)|(?:attiva|condividi) (?:la |la mia )?posizione"))
 # "Continuar como" is Spanish and Portuguese, and a guest gives nothing away in either.
 DEEDS["sign"]["es"] += r"|continuar como (?!(?:um |un )?(?:invitad|convidad|visitant))\S+"
+# Money that goes back to somebody, or out to him: a shop's own buttons. A page about it ("Refund policy", "Refunds", "Refund status") is none, and asking for a refund is another matter.
+BACK = r"(?! ?(?:s\b|\W*(?:polic|status|detail|histor|report|request|rule|term|info|guide|help|faq|form\b|option|reason|type|list|overview|setting|id\b|number|date|center|centre|protection|eligib|calculator|queue|tab\b)))"
+REFUNDS = dict(en=rf"(?:(?:full|partial|instant|manual) )?refund(?!\w){BACK}|refund(?:{END}| (?:now|(?:the |this |a )?(?:customer|buyer|guest|client|order|payment|item|charge)))|(?:issue|give|grant|process|send|make|approve|confirm|submit|complete|create) (?:an? |the |this |my |full |partial )*(?:refund|payout|reimbursement|store credit)(?!s?\w){BACK}|(?:reimburse|pay (?:back|out)|disburse|release (?:the )?(?:funds|payment|payout|deposit|escrow))(?!\w)|(?:request|start|trigger|send) (?:an? |the |my )?payout(?!\w)",
+    de=rf"(?:\S+ ){{0,3}}?(?:(?:ruck)?erstatten|zuruckzahlen|zuruckerstatten|auszahlen){END}|(?:(?:die |eine |volle |teil)?-?(?:ruck)?erstattung|auszahlung|ruckzahlung) (?:veranlassen|ausfuhren|durchfuhren|bestatigen|freigeben|genehmigen|senden|auslosen){END}",
+    es=r"(?:reembolsar|reembolse|devolver (?:el )?(?:dinero|importe|pago))(?!\w)|(?:emitir|procesar|aprobar|confirmar|realizar|hacer) (?:el |un )?(?:reembolso|pago)(?!\w)",
+    fr=r"(?:rembourser|remboursez)(?!\w)|(?:emettre|effectuer|valider|approuver|confirmer|proceder au) (?:le |un )?(?:remboursement|versement)(?!\w)",
+    pt=r"(?:reembolsar|reembolse|estornar|devolver (?:o )?(?:dinheiro|valor|pagamento))(?!\w)|(?:emitir|processar|aprovar|confirmar|fazer) (?:o |um )?(?:reembolso|estorno)(?!\w)",
+    it=r"(?:rimborsa|rimborsare)(?!\w)|(?:emetti|effettua|approva|conferma|esegui) (?:il |un )?(?:rimborso|accredito)(?!\w)")
+for k, v in REFUNDS.items(): DEEDS["pay"][k] += "|" + v
 bare = lambda x: "".join(c for c in unicodedata.normalize("NFD", x) if not unicodedata.combining(c))
 LEAD = r"\W*+(?:(?:yes|ok|okay|ja|si|oui|sim|hier|here|now|jetzt|ahora|maintenant|agora|ora|(?:click|tap|swipe|slide|press)(?: here)? to|please|bitte)\W++)*?"
 DEEDS = {k: re.compile(rf"{LEAD}(?:{'|'.join(map(bare, v.values()))})(?!\w)", re.I) for k, v in DEEDS.items()}
+REFUNDS = re.compile(rf"{LEAD}(?:{'|'.join(map(bare, REFUNDS.values()))})(?!\w)", re.I)
 # The other way round: words of a deed at the beginning of what is only the name of a page. A second thing after it ("How it works. Buy now") takes that away again, see titled().
 TITLES = re.compile(r"(?:how (?:to|do i|can i|do you|does)|what (?:is|are|does)|why (?:do|does|is|are|did)|where (?:is|are|can i|do i)|when (?:is|are|does|will)|wie (?:kann|kaufe|losche|kundige|storniere|bestelle|bezahle|funktioniert|lasst|viel|lange)|was (?:ist|sind|kostet|bedeutet)|warum|wo (?:kann|finde)|como|comment (?:\w+er|\w+ir|\w+re|puis-je|ca|fonctionne)(?= \w+ \w)|pourquoi|"
                     r"(?:share|stock) prices?(?= (?:today|history|chart|index)|$)|send-offs?|check-?out faqs?|post-(?:war|cold war|punk|rock)|pay gaps?|sell-by dates?|vote results|rent (?:vs\.?|or) buy(?= (?:calculator|guide|comparison)$)|reviews? of|fragen (?:und|&) antworten|post office(?= (?:opening|hours|near|box|finder|locator|branch)|s?$)|(?:bid|purchase) history|transfer (?:news|rumou?rs|market|deadline)|trade (?:fairs?|shows?|unions?|wars?)|post in der nahe|guias? de compras?|buying guides?)(?!\w)", re.I)
+
+
+def refunds(label):
+    """Does this button give money back, or pay it out? Unlike the rest of DEEDS this also counts in a normal window and in one that is only a picture: a till or a shop's own program has it as well."""
+    label = bare(" ".join(str(label or "").split()))
+    return "pay" if len(label) <= 80 and REFUNDS.match(label) else None
 
 
 def deed(label):
