@@ -6812,14 +6812,20 @@ class TerpPilot:
         self.emit("repair", why=f"it gave up on {goal!r} without trying: {say[:120]!r}"[:300])
         return self.reflex(goal, start, desktop, sure=step or reflex.Reflex("click", row, row["label"]))
 
-    def windowless(self, step, goal):
+    def windowless(self, step, goal, *, shortcut=False):
         """No implicit target, including attempts to switch to a replacement window."""
         do, act = step["do"], step.get("act")
         if do == "pc":
             return act in pc.SOUND | pc.MEDIA and not re.search(r"\b(?:video|stream|movie|clip|tab|player)\b", goal, re.I)
         if do == "sys":
             if act == "shot":
-                return step.get("of") in ("screen", "area") and not step.get("app") and "id" not in step
+                target = step.get("of")
+                # System.quick also resolves monitor names, never a window number.
+                return (target in ("screen", "area") or shortcut and target and target != "window") and not step.get("app") and "id" not in step
+            if act in ("snap", "arrange"):
+                # With no window, System.quick only returns these after matching
+                # every app by name. A planner cannot invent such a binding.
+                return shortcut
             return act in ("desktop", "power", "app", "pc", "clipboard", "find", "filenames", "file", "tidy", "put back", "layout",
                            "settings", "output", "mic", "theme", "brightness", "display") and step.get("in") != "this"
         if do == "habit":
@@ -6888,7 +6894,7 @@ class TerpPilot:
                 return None
             hit = extra if isinstance(extra, reflex.Reflex) else None       # what his mouse was on, to be pressed like any other name
             if extra and not hit:               # an add-on knows exactly what this is
-                if independent and not self.windowless(extra, goal):
+                if independent and not self.windowless(extra, goal, shortcut=True):
                     return end("fail", CLOSED_ORIGIN)
                 pressed = True
                 self.told, had = [], len(self.steps)
