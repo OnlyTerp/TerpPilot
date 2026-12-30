@@ -249,7 +249,8 @@ AMEND = re.compile(r"(?i)\b(?:too|more|less|slower|faster|bigger|smaller|higher|
 
 def wish(text):
     bare = LEAD.sub("", " ".join(text.split()))
-    if 3 <= len(bare.split()) <= 120 and WANT.search(bare) and not ASKS.match(bare) and not ELSEWHERE.search(bare) and not re.match(rf"(?i)(?:make|turn|paint|color|colour|move|put) {THIS}(?: |$)", bare):
+    game = re.match(r"(?i)(?:a |an )?(?:tycoon|obby|obstacle course|simulator|mini ?game|game) (?:with|where)\b", bare)
+    if 3 <= len(bare.split()) <= 120 and (game or WANT.search(bare)) and not ASKS.match(bare) and not ELSEWHERE.search(bare) and not re.match(rf"(?i)(?:make|turn|paint|color|colour|move|put) {THIS}(?: |$)", bare):
         return dict(act="wish")
 
 
@@ -712,6 +713,8 @@ class Roblox:
             if not (h.order == h.goal or h.order.startswith(h.goal + " user: ")) or len(h.goal.split()) < 3:
                 raise pc.Trouble("Say in one sentence what to build.")
             data = self.asked(h.goal) or {}
+            if data.get("act") in ("repair", "fix", "error"):
+                raise pc.Trouble("Ask directly for the repair with Studio in front.")
             data = data if data.get("act") in ("build", "adjust", "change") else dict(act="wish")
         else:
             data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS

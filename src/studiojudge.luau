@@ -153,9 +153,9 @@ local function paints(x)
         if p:IsA('BasePart') and p.Transparency < .95 then table.insert(list, p.Color)
         elseif p:IsA('TextLabel') or p:IsA('TextButton') or p:IsA('TextBox') then table.insert(list, p.TextColor3) if p.BackgroundTransparency < .9 then table.insert(list, p.BackgroundColor3) end
         elseif p:IsA('GuiObject') and p.BackgroundTransparency < .9 then table.insert(list, p.BackgroundColor3)
-        elseif p:IsA('Light') or p:IsA('Fire') or p:IsA('Smoke') or p:IsA('UIStroke') then table.insert(list, p.Color)
+        elseif p:IsA('Light') or p:IsA('Fire') or p:IsA('Smoke') or p:IsA('UIStroke') then if p.Enabled then table.insert(list, p.Color) end
         elseif p:IsA('Highlight') then table.insert(list, p.FillColor) table.insert(list, p.OutlineColor)
-        elseif p:IsA('ParticleEmitter') or p:IsA('Trail') or p:IsA('Beam') or p:IsA('UIGradient') then for _, k in p.Color.Keypoints do table.insert(list, k.Value) end end
+        elseif (p:IsA('ParticleEmitter') or p:IsA('Trail') or p:IsA('Beam') or p:IsA('UIGradient')) and p.Enabled then for _, k in p.Color.Keypoints do table.insert(list, k.Value) end end
     end
     add(x)
     for _, p in x:GetDescendants() do add(p) end
@@ -217,6 +217,15 @@ end
 
 local function stat(name)
     local want = plain(name)
+    if want:sub(1,5) == 'board' then
+        local stats = me:FindFirstChild('leaderstats')
+        if stats then
+            for _, v in stats:GetChildren() do
+                if v:IsA('ValueBase') and plain(v.Name) == want:sub(6) then return v.Value end
+            end
+        end
+        return nil
+    end
     local function search(top)
         for _, v in top:GetDescendants() do if v:IsA('ValueBase') and plain(v.Name) == want then return v.Value end end
         for k, v in top:GetAttributes() do if plain(k) == want then return v end end
@@ -245,6 +254,11 @@ local mine = {
     dead = function() return not human() or human().Health <= 0 end,
     deaths = function() return DEATHS end,
     sitting = function() return human() ~= nil and human().SeatPart ~= nil end,
+    weight = function()                         -- how much of the usual gravity he feels, in percent
+        local r = body()
+        local lift = r and r:FindFirstChildOfClass('VectorForce')
+        return if lift and lift.Enabled then 100 - lift.Force.Y / (r.AssemblyMass * workspace.Gravity) * 100 else 100
+    end,
     team = function() return if me.Team then me.Team.Name else 'none' end,
     sparks = function()                         -- on him, or at his feet
         if not me.Character then return false end
@@ -280,6 +294,16 @@ local other = {
     end},
 }
 local function short(n) return math.floor(n * 100 + .5) / 100 end
+local function component(x, class)
+    return if x:IsA(class) then x else x:FindFirstChildWhichIsA(class, true)
+end
+local function setting(class, key)
+    return function(x)
+        local item = component(x, class)
+        if item then return item[key] end
+        return nil
+    end
+end
 local fact = {
     there = there, gone = function(x) return not there(x) end, open = open,
     x = function(x) local p = box(x) return p and p.X end, y = function(x) local p = box(x) return p and p.Y end, z = function(x) local p = box(x) return p and p.Z end,
@@ -314,13 +338,33 @@ local fact = {
         if h then return h.Health end
         return x:GetAttribute('Health')
     end,
-    speed = function(x) local h = x:FindFirstChildWhichIsA('Humanoid', true) return if h then h.WalkSpeed else x:GetAttribute('Speed') end,
+    rate = setting('ParticleEmitter', 'Rate'), pitch = setting('Sound', 'PlaybackSpeed'), volume = setting('Sound', 'Volume'),
+    brightness = setting('Light', 'Brightness'), range = setting('PointLight', 'Range'), fontsize = setting('TextLabel', 'TextSize'),
+    friction = function(x)
+        local p = component(x, 'BasePart')
+        local custom = p and p.CustomPhysicalProperties
+        return custom and custom.Friction
+    end,
+    velocity = function(x)
+        local p = component(x, 'BasePart')
+        return p and p.AssemblyLinearVelocity.Magnitude
+    end,
+    speed = function(x)
+        local h, e = component(x, 'Humanoid'), component(x, 'ParticleEmitter')
+        if h then return h.WalkSpeed end
+        if e then return (e.Speed.Min + e.Speed.Max) / 2 end
+        return nil
+    end,
+    tint = function(x) return if x:IsA('ColorCorrectionEffect') then {x.TintColor} else nil end,
+    moon = function(x) return if x:IsA('Sky') then x.MoonAngularSize else nil end,
+    dimmed = function(x) return if x:IsA('ParticleEmitter') then x.LocalTransparencyModifier else nil end,
+    sees = function(x) local head = x:FindFirstChild('Head', true) return head and head.Transparency end,
     parts = function(x) return #partsOf(x) end, class = function(x) return x.ClassName end,
     value = function(x) if x:IsA('ValueBase') then return x.Value end return nil end,
 }
 
 -- One reading: a list of values, one for each thing of that name
-local function read(who, what, picked)
+local function read(who, what, picked, otherName)
     if who == 'me' then
         local f = mine[string.lower(what)]
         local v
@@ -329,7 +373,28 @@ local function read(who, what, picked)
     elseif other[who] then
         return {other[who][string.lower(what)]()}
     end
+    if what == 'times' then                     -- the block itself, not the coins in it
+        for _, x in workspace:GetDescendants() do if x:GetAttribute('Times') and plain(x.Name) == plain(who) then return {x:GetAttribute('Times')} end end
+        return {if #all(who) > 0 then 0 else 'nothing'}
+    end
     local list = all(who)
+    if otherName then
+        local targets = all(otherName)
+        -- A flock's distance to a group means each member's distance to its nearest target.
+        if #targets == 0 or #list == 0 then return {'nothing'} end
+        local distances = {}
+        for _, x in list do
+            local a, closest = box(x), math.huge
+            if not a then return {'nothing'} end
+            for _, y in targets do
+                local b = box(y)
+                if b and x ~= y then closest = math.min(closest, (a - b).Magnitude) end
+            end
+            if closest == math.huge then return {'nothing'} end
+            table.insert(distances, closest)
+        end
+        return distances
+    end
     if what == 'count' then
         local n = 0
         for _, x in list do if there(x) then n += 1 end end
@@ -421,13 +486,13 @@ local met = {}                                  -- the parts he ran into, for th
 local watch, sampling = {}, true
 local function sample()
     for _, w in watch do
-        local now = read(w.line.who, w.line.what, chosen[w.line.who])
+        local now = read(w.line.who, w.line.what, chosen[w.line.who], w.line.other)
         w.last = now
         if w.line.with then w.line.want = read(w.line.with[1], w.line.with[2], chosen[w.line.with[1]])[1] end
         local differs = #now ~= #w.base
         for i, v in now do
             if w.base[i] == nil or not same(v, w.base[i]) then differs = true end
-            if fits(v, w.line) then w.hit = true end
+            if fits(v, w.line) and (w.base[i] == nil or not fits(w.base[i], w.line)) then w.hit = true end
             if type(v) == 'number' and type(w.base[i]) == 'number' then
                 -- the way up and the way down since the step, so a jump rises and then falls
                 w.top, w.low = math.max(w.top or w.base[i], v), math.min(w.low or w.base[i], v)
@@ -528,8 +593,8 @@ local function put(at)
     me.Character:PivotTo(CFrame.new(at) * (r.CFrame - r.Position))
     if human() then human():MoveTo(at) end      -- or he goes on to where he was walking
     for _, w in watch do                        -- being set down there is no jump and no fall
-        if PLACED[string.lower(w.line.what)] then
-            w.base = read(w.line.who, w.line.what, chosen[w.line.who])
+        if PLACED[string.lower(w.line.what)] and (w.line.who == 'me' or w.line.what == 'distance') then
+            w.base = read(w.line.who, w.line.what, chosen[w.line.who], w.line.other)
             w.top, w.low, w.most, w.least, w.hit, w.differs = nil, nil, nil, nil, nil, nil
         end
     end
@@ -609,6 +674,10 @@ local function touch(x, hold)
     elseif zone and solid then
         put(Vector3.new(zone.Position.X, (ground(zone.Position, {zone}) or zone.Position.Y - 3) + 3.05, zone.Position.Z))
     elseif not solid then
+        for _, o in {{0, 0}, {.4, 0}, {-.4, 0}, {0, .4}, {0, -.4}, {.44, .44}, {-.44, .44}, {.44, -.44}, {-.44, -.44}} do
+            local spot = at + Vector3.new(size.X * o[1], 0, size.Z * o[2])      -- a pool with something built over its middle
+            if math.min(size.X, size.Z) < 8 or (ground(spot) or at.Y) <= top + .1 then at = spot break end
+        end
         put(Vector3.new(at.X, math.max(at.Y, (ground(at) or at.Y - 3) + 2.95), at.Z))
     elseif not wall and not cast(Vector3.new(at.X, top + .3, at.Z), Vector3.new(0, 4, 0), {x}) then
         put(Vector3.new(at.X, top + 3.4, at.Z))
@@ -636,7 +705,7 @@ local function touch(x, hold)
         if not hit() and (body() and (Vector3.new(at.X, body().Position.Y, at.Z) - body().Position).Magnitude > 1.5) then
             for n, o in met do if o.Parent and o.CanCollide and o.Position.Y + o.Size.Y / 2 > spot.Y - 1.5 and not o:IsDescendantOf(x) then blocked = `{n} is in the way, so he can't reach {x.Name}` end end
         end
-        if way and hit() and not hold then put(spot + way * 1.5) end      -- one step back, or he stands in the doorway when it shuts
+        if way and hit() and not hold and body() and (body().Position - spot).Magnitude < 7 then put(spot + way * 1.5) end      -- one step back, or he stands in the doorway when it shuts
     end
     return nil
 end
@@ -650,6 +719,42 @@ end
 local acts
 acts = {
     touch = function(line, x) return touch(x) end,
+    cross = function(line, x)
+        -- Jump and land on the next platform. Unlike touch/walk, no placement fallback is allowed.
+        local at, size = box(x)
+        if not at or not alive() then return 'there is no platform or player' end
+        local actor = human()
+        local since = host.clock()
+        while host.clock() - since < 25 and human() == actor and actor.Health > 0 and body() do
+            at = box(x)                         -- up to the edge first; a moving one is awaited there, one that is gone too
+            local far = at - body().Position
+            local reach = Vector3.new(math.max(0, math.abs(far.X) - size.X / 2), 0, math.max(0, math.abs(far.Z) - size.Z / 2)).Magnitude
+            local way = Vector3.new(far.X, 0, far.Z).Unit
+            local feet, ahead = body().Position.Y - 3, ground(body().Position + way * 1.1 - Vector3.new(0, 5, 0))
+            local edge = not ahead or ahead < feet - .6
+            if reach < (if edge then 8.5 else 3) and there(x) and fact.solid(x) then break end
+            actor:MoveTo(if edge then body().Position else at)
+            task.wait(.04)
+        end
+        if human() ~= actor or actor.Health <= 0 or not body() then return 'the player died' end
+        actor:MoveTo(at)
+        host.key('Space', true)
+        task.wait(.1)
+        host.key('Space', false)
+        since = host.clock()
+        while host.clock() - since < 2 do
+            if human() ~= actor or actor.Health <= 0 or not body() then return 'the player died' end
+            at = box(x)
+            actor:MoveTo(at)
+            local delta = body().Position - at
+            if math.abs(delta.X) < 2 and math.abs(delta.Z) < 2 and actor.FloorMaterial ~= Enum.Material.Air and delta.Y > size.Y/2+2 then
+                task.wait(.25)
+                return
+            end
+            task.wait(.05)
+        end
+        return `could not jump to {x.Name}`
+    end,
     stand = function(line, x) local bad = touch(x, true) if line.n then task.wait(line.n) end return bad end,
     leave = function()
         local far = home + Vector3.new(0, .3, 45)
@@ -674,6 +779,7 @@ acts = {
         if button and (button:IsDescendantOf(gui) or x:IsA('GuiObject')) then
             if not onScreen(button) then return `{x.Name} is not on the screen, so it can't be pressed` end
             host.press(button)
+            task.wait(.1)
         elseif prompt then
             if not prompt.Enabled then return `the prompt of {x.Name} is off` end
             local holder = prompt.Parent
@@ -705,6 +811,7 @@ acts = {
     type = function(line, x) local b = find(x, 'TextBox')
         if not b then for _, y in gui:GetDescendants() do if y:IsA('TextBox') and onScreen(y) then b = y break end end end      -- the box that is open now
         if not b then return `{x.Name} is no box to type in` end host.write(b, line.text) return nil end,
+    unequip = function() alive() human():UnequipTools() end,
     equip = function(line, x)
         alive()
         local tool = if x:IsA('Tool') then x else x:FindFirstAncestorWhichIsA('Tool')
@@ -732,6 +839,29 @@ acts = {
         end
         put((beside(x, line.n or 2.5))) face(x) task.wait(.1)
         return acts.swing(line, x)
+    end,
+    beat = function(line, x)                    -- until it is gone, coming back after he died himself
+        local since = host.clock()
+        while there(x) and host.clock() - since < 90 do
+            local bad = acts.attack({n = 1.5}, x)
+            if bad then return bad end
+            task.wait(.55)
+        end
+        return if there(x) then `{x.Name} was not beaten in 90 seconds` else nil
+    end,
+    under = function(line, x)
+        local at = box(x)
+        put(Vector3.new(at.X, 3.05, at.Z))
+    end,
+    friends = function(line, x) 
+        local at = x and box(x)
+        return host.friends(line.n, line.stat, at and Vector3.new(at.X, (ground(at, {me.Character}) or 0) + 3.1, at.Z))
+    end,
+    climb = function(line, x)                   -- walks against it, from the front or from behind
+        local at, size = box(x)
+        local side = if line.back then -1 else 1
+        put(Vector3.new(at.X, 3.05, at.Z + side * (size.Z / 2 + 1.6)))
+        for _ = 1, 25 do if human() then human():MoveTo(Vector3.new(at.X, 3, at.Z)) end task.wait(.1) end
     end,
     fall = function(line, x)
         alive()
@@ -777,7 +907,7 @@ while i <= #demand do
     for k = i, last do
         if demand[k].see then
             local s = demand[k]
-            watch[k] = {line = s, base = read(s.who, s.what, chosen[s.who])}
+            watch[k] = {line = s, base = read(s.who, s.what, chosen[s.who], s.other)}
         end
     end
     sampling = true

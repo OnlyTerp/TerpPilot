@@ -177,16 +177,27 @@ Say "Undo that" to reverse the request while the edits are still the latest ones
 
 Say any small part of a game in one sentence. Connect Studio as above, choose a brain, and download the Windows tools from [Luau's releases](https://github.com/luau-lang/luau/releases). Unzip all of them into one folder, set the Windows user environment variable `TERPPILOT_LUAU` to the full path of `luau-analyze.exe` in it, and restart TerpPilot. Without them it builds nothing. A new, empty, unpublished Baseplate is the best place to try. In a place with other things it looks for a free spot, and adds without touching what is there.
 
-- Try "I want a blue door that only opens for people with 10 coins, and it should shut again after five seconds." You hear in one line what you will get, and see what is not possible. After your yes it takes half a minute to a few minutes, depending on your model.
-- Your sentence becomes a list of things to check. Your model writes the parts and scripts. A program on your PC then plays the list in a rehearsal, with a made-up player: it touches, waits, presses, dies and collects. What fails goes back to the model with the exact failure, at most three times. Then it goes into the place: parts in one folder in Workspace, server scripts in ServerScriptService, what only the player sees in StarterPlayerScripts and StarterGui.
-- In a new Baseplate without other scripts it also presses Play, does the same there and stops. Keep Studio in front and leave the controls alone. In a place with scripts of your own it does not press Play, and says so.
-- At the end you hear what works and what does not. The rehearsal is no copy of Roblox: bodies are simple boxes, and it can't judge how something looks or feels. Look at it yourself.
-- "Make the door red." "It should stay open longer." "The third step is too high." Only what you name changes, and everything else is tried again. If you moved or repainted that part yourself, it leaves it alone and says so.
+- Try "I want a blue door that only opens for people with 10 coins, and it should shut again after five seconds." You hear what you will get, and see what is not possible. After your yes it usually takes seconds.
+- There are more than thirty finished blocks: doors, buttons, zones, coins and keys, chests, moving and falling platforms, trampolines, lava, teleporters, checkpoints, spawners, tools, power-ups, talking figures, enemies, pets, shops, a tycoon machine, leaderboards, goals, the screen, menus, teams, day and night, weather, sounds, signs, scenery, cars, sprint and double jump, respawning and saving. Your model chooses them, sets them and links them. It writes no script for that. Each was tried alone and with the others.
+- What no block can do is written as new code by your model. You hear which part that is, on the card and at the end. It fails more often, so try that part yourself.
+- A program on your PC plays all of it in a rehearsal, with a made-up player: it touches, waits, presses, dies and collects. Then it goes into the place: parts in one folder in Workspace, server scripts in ServerScriptService, what only the player sees in StarterPlayerScripts and StarterGui.
+- The scripts are yours, plain Roblox code without a link to TerpPilot. Each says at the top what it does and has its settings there with their limits. `Connections` lists what sets off what: copy a line to link two things yourself. What a player owns is an attribute on him, such as Coins, and stays equal to a leaderstats value of the same name.
+- In a new Baseplate without other scripts it also presses Play, does part of the same there and stops. Keep Studio in front and leave the controls alone. In a place with scripts of your own it does not press Play, and says so.
+- A passing rehearsal also has to fail with the build missing and with the build damaged. A check that passes without the feature proves nothing. The rehearsal isn't Roblox: a friction setting doesn't prove how far you slide on ice, and nobody has driven the car. Listen for "not tried" and check those things yourself in Studio.
+- "Make the door red." "It should stay open longer." Only what you name changes, everything else keeps its place and is tried again. If you moved or repainted that part yourself, it leaves it alone and says so.
 - "Undo that" takes out the whole build, or the last change, in one step. Nothing is saved or published.
-- Not possible: anything with Robux, saving between visits, music, pictures, meshes and animations from the store.
-- What leaves your PC: your sentence, the list, the code of this build and the names of earlier builds from here go to the brain you chose. Your own scripts and parts do not. What it writes may not use the internet, purchases, saved data, other places or code by number, and is refused if it tries.
+- Not possible: anything with Robux, music, pictures, meshes and animations from the store, and things that happen on certain days. A place for your music is possible, you paste its sound id into it.
+- What leaves your PC: your sentence, the plan, the code of new parts and the names of earlier builds from here go to the brain you chose. Your own scripts and parts do not. What it writes may not use the internet, purchases, saved data, other places or code by number, and is refused if it tries.
 
 One course is ready at once and needs no model: "Build an obby with five jumps that get harder, a checkpoint in the middle and a red kill brick under it, then play it and prove it can be finished." TerpPilot finishes it in Play with real W and Space. "No, make the last two moving platforms and the kill brick lava." "The third jump is too far, fix it." "Prove the obby again."
+
+### Make a small game
+
+In a fresh local Baseplate, try “A tycoon with three upgrades and a shop” or “An obby with checkpoints, coins and a leaderboard.” It is made of the same blocks. A shop is pretend: only play coins, no purchase or product ID.
+
+TerpPilot tries each block and then plays the game through from the beginning, with nothing given to the player: every coin is collected, every jump jumped. Only then it goes into Studio, as one undo step. Press Play yourself. Walk into pickups, jump with the usual controls and tap the prompt or use X on a gamepad at a stand. To replace a whole game, say “Undo that” or start in another empty Baseplate.
+
+Say “and it saves their coins” if progress should last. In Studio it lasts only for that test. If you publish the game yourself, the numbers are kept between visits. If a load fails, players can still play and see a warning, and their saved progress is not overwritten. If the place already has scripts, TerpPilot asks about your save system instead of adding another.
 
 ## What leaves your PC
 

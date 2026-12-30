@@ -16,8 +16,10 @@ import pc
 COLORS = "red orange yellow gold brown green lime teal cyan turquoise blue purple violet pink magenta white black grey gray silver beige tan".split()
 YES = dict(yes=True, true=True, no=False, false=False)
 FLAGS = set("there gone open solid glows light sparks playing on dead sitting shaking dark locked".split())
-FACTS = FLAGS | set("count x y z top bottom height width depth size turn moving distance color material transparency text number health speed parts gap value".split())
-COUNTED = set("count x y z top bottom height width depth size distance transparency number health speed parts gap maxhealth jump deaths velocity facing".split())
+FACTS = FLAGS | set("count x y z top bottom height width depth size turn moving distance color material transparency text number health speed parts gap value times weight tint moon dimmed sees".split())
+MEASURED = set("rate pitch volume brightness range fontsize friction velocity".split())
+FACTS.update(MEASURED)
+COUNTED = MEASURED | set("count x y z top bottom height width depth size distance transparency number health speed parts gap maxhealth jump deaths facing times weight moon dimmed".split())
 OWN = dict(sky={"time", "dark", "fog", "brightness"}, camera={"shaking", "fov", "locked"}, screen={"text", "number"}, sound={"playing"})
 KEYS = {"space": "Space", "shift": "LeftShift", "leftshift": "LeftShift", "ctrl": "LeftControl", "control": "LeftControl", "leftcontrol": "LeftControl", "enter": "Return", "return": "Return", "tab": "Tab", "click": "MouseButton1", "mouse": "MouseButton1",
         "leftclick": "MouseButton1", "mousebutton1": "MouseButton1", "rightclick": "MouseButton2", "up": "Up", "down": "Down", "left": "Left", "right": "Right", "escape": "Escape", "backspace": "Backspace"} | {str(i): n for i, n in enumerate("Zero One Two Three Four Five Six Seven Eight Nine".split())}
@@ -25,13 +27,15 @@ SMALL = dict(zero=0, one=1, two=2, three=3, four=4, five=5, six=6, seven=7, eigh
 
 GRAMMAR = '''STEPS, what the player does:
   touch X (goes there and runs into it or lands on it) · stand on X 3 (three seconds) · walk to X · walk 20 (just walks on for 20 studs, towards nothing) · leave (far away from everything) · go near X 10 (stands 10 studs from it) · look at X
-  use X (its prompt, click, screen button or seat, whichever it has) · type "Rex" in X · equip X · swing (uses the tool he holds) · attack X (with his tool)
+  use X (its prompt, click, screen button or seat, whichever it has) · type "Rex" in X · equip X · unequip (puts the tool away) · swing (uses the tool he holds) · attack X (with his tool)
   press E · hold LeftShift · release LeftShift · hold W · jump · jump twice (the second time in the air) · drop on X 15 (falls on it from 15 studs up) · fall 30 (from 30 studs up) · die · respawn (die and come back) · wait 5
   attack Boss 6 times (any step can be repeated like this)
-  set Coins to 50 (only for a number that the game keeps for the player and that matters here)
+  set Coins to 50 (only for a number that the game keeps for the player and that matters here) · set sky.time to 23.5 · set health to 20
 CHECKS, what is seen. X is the name you give to a thing, one word like Coin or ShopSign. Several of a kind are Coin1, Coin2, and Coin means all of them (after "touch Coin" the one he touched). count counts things, not lines on a board.
   X.there is yes · X.gone is yes · X.count >= 2 · X.color is red · X.material is lava · X.text contains "Shop" · X.number is 30 (the first number written on it) · X.solid is no · X.glows is yes · X.sparks becomes yes (particles, fire, smoke)
   X.open is yes (he can get through) · X.moving is yes · X.turning is yes · X.size, X.height, X.width, X.transparency, X.health · X.distance falls (it comes closer to the player) · X.playing becomes yes (a sound in it)
+  X.rate (particle count per second) · X.speed (Humanoid WalkSpeed or particle Speed) · X.velocity (physical speed) · X.pitch (sound PlaybackSpeed) · X.volume · X.brightness (Light) · X.range (Light) · X.fontsize (TextSize) · X.friction (CustomPhysicalProperties)
+  X.distance from Y < 8 (centre to centre in studs, not from player) · me.velocity (actual speed, not WalkSpeed)
   X.y > Y.y (higher than) · X.gap grows (each gap to the next one wider) · X.height grows (each one taller than the one before) · Compare only like this, never write sums
   me.health · me.dead · me.speed · me.jump (how many studs high he can jump) · me.y (how high his feet are) · me.Coins (a number the game keeps for him, any name) · me.held (his tool) · me.tools contains "Sword" · me.sparks · me.sitting · me.team
   screen.text contains "You win" · sound.playing becomes yes · camera.shaking becomes yes · camera.fov · sky.time (0 to 24) · sky.dark
@@ -50,7 +54,8 @@ DEMAND "his own words, copied" | what has to be true, exact enough to build it f
 
 Impossible here: real money, saving between visits, music or pictures or meshes or animations from the store (built-in sound effects, and moving parts by script, are possible), a published game's data.
 
-Two to four demands are right, never more than six. One for each behaviour, and one for the look only if he said something about looks. Every word of his that names a thing, a property, a number, a place, an event or a condition belongs into a quote.
+Usually ONE demand: a short playable example with the requested end result. Add a second only for another independent behaviour or the other side of a condition. Never more than six. Every word of his that names a thing, a property, a number, a place, an event or a condition belongs into a quote.
+Do NOT invent extra gameplay. A sign saying press a key needs a text check, NOT pressing it. A coloured light needs colour AND brightness, not a new trigger. Keep actions and their outcome in one demand. Check a visible change on its own named part, not a new number invented to represent it. Do not check a diagnostic message instead of what happens.
 Each demand is a new play test: the player stands on the spawn pad in the middle, 100 health (heals 1 a second), walk speed 16, jump height 7.2, everything as built.
 
 {grammar}
@@ -62,10 +67,15 @@ A good check is one that every correct build passes and a build without this fea
   - Both sides of a condition: with enough coins it opens, with fewer it stays shut.
   - "For 4 seconds": it is so, wait 3, still so, wait 3, over. A time he left open: choose a short one and write it into the demand's text.
   - Where he is: X.distance < 8 (after a teleport, or where he comes back after respawn).
-  - Short events (a flash, a shake, a sound, a puff) need "becomes" or "changes". A flying player is checked with rises: me.y rises by at least 15.
+  - Short events (a flash, a shake, a sound, a puff) need "becomes" or "changes" immediately after the trigger, without waiting. "becomes" requires a transition from a different value. Only use "stays" for NO change. A flying player is checked with rises: me.y rises by at least 15.
+  - Test movement with X.moving is yes or X.turning is yes; not distance from a player who just moved. For proximity go near X 4 first. For a respawn, touch Checkpoint then respawn then Checkpoint.distance < 8.
+  - No built-in map, no other players. Use local geometry and effects; never invent scores or friends. For exact physics, appearance and sound quality, test the relevant setting, never claim to have tested how it feels.
   - Something that always goes on (spinning, walking, day and night) needs no step before it.
   - What is on the screen has no place: never touch it or walk to it.
   - He says hours: wait 7200 is fine.
+  - For just a placement or a design, use ONLY static checks. Show a relationship using A.distance from B < 10 or A.y > B.y. Test location BEFORE picking something up. Never add a click, a score or an extra rule he didn't ask for.
+  - Test one clear cause and the observable result. Avoid redundant checks. Do not add a second colour, countdown, damage or refund to make it interesting. Test an animation on the PART that animates, e.g. Arm.turning is yes. A sound or particle setting needs the named Sound or ParticleEmitter, not sound.volume or me.speed.
+  - Use numeric values after < > or is. No "is set", no arithmetic, no commentary after the check. For player movement: me.velocity measures actual motion, me.speed is only a setting. Ordinary walking, jumping and gravity don't prove custom movement.
 
 Example 1. He says: I want a blue door that only opens for people with 10 coins and it should shut again after five seconds
 NAME Coin Door
@@ -148,6 +158,7 @@ Rules for scripts:
   - Particles: ParticleEmitter with Texture "rbxasset://textures/particles/sparkles_main.dds", smoke_main.dds or fire_main.dds; :Emit(n) for one burst.
 It should look like somebody cared: no plain grey bricks. Three to five colours that go together, fitting materials (Wood, Brick, Slate, Metal, Glass, Neon for what matters, CrackedLava), a frame or base or trim around the main thing, a PointLight or Neon where he should look, a sign where it helps (on a post or on the thing, never floating). Readable proportions beside a 5 stud player. On screen: rounded corners (UICorner), a dark see-through panel, FontFace or Font GothamBold, big enough text, sizes in scale or centred with AnchorPoint so that it fits a phone too.
 {hints}Keep it compact: loops for repeated things, short names, hardly any comments.
+Prefer ONLY === build when possible. Do not copy the example's objects, sounds, GUI or remote. No extra interactions, messages, scores or conditions. Never make a check pass by changing the player's controls, inventing a stat, or displaying words instead of the actual effect. No purchases or product IDs. Real purchases cannot be made; if demonstrating a shop, visibly label it "Pretend shop - play coins only".
 
 The form and the style, shown with another wish (a bell that rings and lights up for 3 seconds when somebody uses it, and counts on the screen):
 === build
@@ -254,6 +265,7 @@ class Demand:
     want: str
     steps: tuple                                # his lines, as the model wrote them
     lines: tuple                                # the same, read
+    still: bool = False                         # a finished block without a script: what it is made of has to matter, not a script
 
 
 @dataclass(frozen=True)
@@ -264,7 +276,37 @@ class Wish:
     cannot: tuple = ()
     demands: tuple = ()
     left: tuple = ()                            # words of his that no demand covers
-    fair: tuple = ()                            # demands that hold without a script and are right all the same: a bridge, a staircase
+    unchecked: tuple = ()
+    limits: tuple = None                        # for finished blocks: studioblocks.py knows what of them can't be tried here
+
+    @property
+    def untried(self):
+        """A setting is not a physics, rendering or audio measurement."""
+        if self.limits is not None:
+            return self.limits
+        limits = list(self.unchecked)
+        if re.search(r"(?i)\b(?:slipp\w*|skid\w*|friction|traction|sliding|slide[sd]?)\b", self.text) and re.search(r"(?i)\b(?:ice|icy|floor|ground|player\w*|feet|friction|traction|slipp\w*)\b", self.text):
+            limits.append("sliding distance and grip on the surface in Studio")
+        if re.search(r"(?i)\b(?:audibility|hearable|occlusion|frame rate|fps|latency|shadows? (?:fall|cast)|blocks? (?:the )?sun)\b", self.text):
+            limits.append("the actual engine effect in Studio")
+        if re.search(r"(?i)\b(?:friends? list|offline|online status|across servers|global leaderboard)\b", self.text):
+            limits.append("real players and other servers")
+        if re.search(r"(?i)\b(?:music|songs?|soundtracks?)\b", self.text):
+            limits.append("music; only built-in sound effects can be rehearsed")
+        if re.search(r"(?i)\b(?:rejoin\w*|saved? (?:across|between)|next (?:visit|session)|after (?:leaving|reconnecting)|first time .{0,24}joins?|every (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))\b", self.text):
+            limits.append("saving across sessions")
+        if any(x.get("what") == "playing" for d in self.demands for x in d.lines):
+            limits.append("what the sound actually sounds like in Studio")
+        if re.search(r"(?i)\b(?:fall|rise|fly|move) (?:faster|slower)\b", self.text) and any(
+                x.get('what') == 'speed' and x['who'] != 'me' for d in self.demands for x in d.lines):
+            limits.append("actual direction and motion, not just the speed setting")
+        if m := re.search(rf"(?i)\btop (\d+|{'|'.join(SMALL)}) (?:stats|scores|statistics)\b", self.text):
+            requested = int(m[1]) if m[1].isdigit() else SMALL[m[1].lower()]
+            tested = {x["stat"].lower() for d in self.demands for x in d.lines if x.get("act") == "set"
+                      and any(y.get("what") == "text" and x["stat"].lower() in str(y.get("want")).lower() for y in d.lines)}
+            if len(tested) < requested:
+                limits.append(f"ranking {requested} distinct real values")
+        return tuple(dict.fromkeys(limits))
 
     @property
     def invented(self):
@@ -287,10 +329,13 @@ class Made:
     asked: int = 0
     bent: int = 0                               # checks written anew on the way
     origin: tuple = (0, 0, 0)
+    plan: object = None                         # the blocks it was made of, see studioblocks.py
+    code: object = None                         # beside blocks: what is new code, as a build of its own
+    reach: int = 40                             # studs of free ground it needs on each side of its middle
 
     @property
     def done(self):
-        return bool(self.verdicts) and not any(self.verdicts) and not self.faults and not self.wish.missing and not self.wish.left and not self.wish.invented
+        return bool(self.verdicts) and len(self.verdicts) == len(self.wish.demands) and not any(self.verdicts) and not self.faults and not self.wish.missing and not self.wish.left and not self.wish.invented and not self.wish.untried
 
 
 # ---- his sentence -------------------------------------------------------------------
@@ -307,11 +352,12 @@ def value(text):
 
 NAME = r"[A-Za-z][\w]*"
 DO = [
+    ("cross", rf"cross ({NAME})"), ("beat", rf"beat ({NAME})"), ("under", rf"go under ({NAME})"), ("unequip", rf"(?:unequip|put away)(?: {NAME})?"),
     ("stand", rf"stand (?:on|in|at) ({NAME})(?: (?:for )?([\d.]+)(?: seconds?| s)?)?"), ("touch", rf"(?:touch|step on|walk into) ({NAME})(?: again)?"), ("walk", rf"walk to ({NAME})"), ("stroll", r"walk()(?: (?:on |away )?(?:for )?([\d.]+)(?: studs)?)?"), ("near", rf"(?:go|stand|be) near (?:to )?({NAME})(?: ([\d.]+)(?: studs)?)?"),
     ("look", rf"look at ({NAME})"), ("use", rf"(?:use|click|sit on|open) ({NAME})(?: again)?"), ("equip", rf"(?:equip|hold up) ({NAME})"), ("attack", rf"(?:attack|hit) ({NAME})(?: with {NAME})?"), ("leave", r"leave(?: .*)?"), ("swing", r"swing(?: .*)?"), ("twice", r"(?:jump twice|double jump).*"), ("jump", r"jump()(?: ([\d.]+))?"),
     ("fall", rf"(?:drop|fall|land) (?:down )?(?:on|onto) ({NAME})(?: (?:from )?([\d.]+)(?: studs)?.*)?"), ("die", r"die"), ("respawn", r"respawn"), ("fall", r"fall()(?: (?:from )?([\d.]+)(?: studs)?)?"), ("wait", r"wait()(?: (?:for )?([\d.]+)(?: ?s| seconds?)?)"),
 ]
-CHECK = re.compile(rf"({NAME})\.(\w+)\s*(is not|isn't|is|contains|becomes|changes|stays|rises|falls|grows|shrinks|>=|<=|>|<|==|=)(?:\s+(.+?))?(?:\s+within ([\d.]+)(?: ?s| seconds)?)?")
+CHECK = re.compile(rf"({NAME})\.(\w+)\s*(is not|isn't|is|contains|becomes|changes|stays|rises|falls|grows|shrinks|>=|<=|>|<|==|=)(?:\s+(?!within )(.+?))?(?:\s+within ([\d.]+)(?: ?s| seconds)?)?")
 
 
 def read(line):
@@ -319,6 +365,20 @@ def read(line):
     text = " ".join(re.sub(r"\s+(?:#|//|--|\().*$", "", line.strip(" \t-·•`")).split()).rstrip(".,;")
     text = re.sub(r"^(\S+) (?:contains|is) (.+?) (?:is )?(?:not? yes|no|not|not true|false)(?: yet| longer| any ?more)?$", r"\1 is not \2", text)
     text = re.sub(r"^(\S+) stays ([<>]=?) ", r"\1 \2 ", text)
+    if m := re.fullmatch(r"(\w+\.\w+) (?:is )?(under|over|less than|more than|at least|at most) (-?[\d.]+)(?: \w+)?", text):
+        sign = {"under": "<", "over": ">", "less than": "<", "more than": ">", "at least": ">=", "at most": "<="}
+        text = f"{m[1]} {sign[m[2]]} {m[3]}"
+    if m := re.fullmatch(rf"({NAME})\.distance (?:from|to) ({NAME}) (.+)", text):
+        if m[1].casefold() == m[2].casefold():
+            raise ValueError("measure between different things")
+        result = read(f"{m[1]}.distance {m[3]}")
+        if m[2].casefold() in ("me", "player"):
+            return result
+        if isinstance(result, list):
+            return [row | dict(other=m[2]) for row in result]
+        return result | dict(other=m[2])
+    if m := re.fullmatch(r"set sky.time to (\d+(?:\.\d+)?)", text, re.I):
+        return dict(act="set", stat="sky.time", n=float(m[1]) % 24)
     if m := CHECK.fullmatch(re.sub(r"\s+(?:any ?more|yet|now|again|still|for good)$", "", text)):
         who, what, op, want, wait = m.groups()
         low, fact = who.casefold(), what if who.casefold() == "me" else what.casefold()
@@ -395,6 +455,10 @@ def read(line):
         return dict(act="set", stat=m[1], n=float(m[2]))
     if m := re.fullmatch(rf"(?:drop|fall) ([\d.]+)(?: studs)? (?:on|onto) ({NAME})", text, re.I):
         return dict(act="fall", name=m[2], n=float(m[1]))
+    if m := re.fullmatch(rf"friends (\d+)(?: on ({NAME})| with ({NAME}))?", text):
+        return dict(act="friends", n=float(m[1]), stat=m[3], **(dict(name=m[2]) if m[2] else {}))
+    if m := re.fullmatch(rf"climb ({NAME})( behind)?", text):
+        return dict(act="climb", name=m[1], back=bool(m[2]))
     if m := re.fullmatch(rf'type ["“](.+)["”] (?:in|into) ({NAME})', text, re.I):
         return dict(act="type", text=m[1], name=m[2])
     if m := re.fullmatch(r"(press|hold|release)(?: (?:the )?(?:key )?)([\w ]+?)(?: key)?(?: (?:for )?([\d.]+)(?: ?s| seconds?)?)?", text, re.I):
@@ -464,6 +528,7 @@ def uncovered(text, demands, cannot=(), given=()):
     """Words of his that name something and stand in no demand. Said aloud at the end, so that nothing drops out silently."""
     has = set(words(" ".join(d.quote + " " + d.want for d in demands) + " " + " ".join(q for q, _ in cannot)))
     near = lambda w: any(h[:5] == w[:5] or len(w) > 3 and h.startswith(w) or len(h) > 3 and w.startswith(h) for h in has)
+    text = re.split(r"(?i)[,;]\s*(?:that|it)(?:'ll| will| would) (?:feel|look|sound)\b", text, maxsplit=1)[0]
     for m in re.finditer(r"(?i)\b(?:so|because|since)\b", text):          # why he wants it is no demand
         if m.start() and PURPOSE.match(text[m.start():]):
             text = text[:m.start()]
@@ -472,6 +537,13 @@ def uncovered(text, demands, cannot=(), given=()):
 
 
 HINTS = [
+    (r"\.rate|\.speed", "ParticleEmitter Rate is a number, Speed is a NumberRange. A character's speed is Humanoid.WalkSpeed, not how far it slides. Do not invent a Speed attribute."),
+    (r"\.friction|(?i:slippery|slide less)", "Use a floor's CustomPhysicalProperties = PhysicalProperties.new(0.9, 0.4, 0, 100, 1) to increase grip. Never set WalkSpeed to stop a player."),
+    (r"\.brightness|\.range", "Use a PointLight of the exact name inside the part. Check its Range, Color and Brightness."),
+    (r"\.volume|\.pitch", "Sound.Volume and Sound.PlaybackSpeed are numbers. For a fade use TweenService on Volume."),
+    (r"(?m)^go near", "The number after go near is studs beyond the EDGE of the part, not its centre. Compare distance in a Heartbeat loop, allowing for the radius and the player's height."),
+    (r"(?m)^set health", "The checker lowers the real Humanoid.Health. Observe HealthChanged in CharacterAdded on the current and future characters."),
+    (r"(?i:wave|dance|swing|squish|rotate|turning)", "Animate the exact named part. For a figure made from anchored coloured parts, change the named limb's CFrame from its starting CFrame in RunService.Heartbeat with math.sin(time()*4); no welds. For a squish animate Size then restore it."),
     (r"(?m)^(?:attack|swing|equip)", "The checker uses a Tool: make it in game.StarterPack with a Handle part (Anchored = false, CanCollide = false), so that the player has it from the start. That one is only the template, each player gets a copy: the code goes into the tool itself, === server Hit in Sword, with local tool = script.Parent. Hit in tool.Activated: look with workspace:GetPartBoundsInRadius(root.Position + root.CFrame.LookVector * 3, 5) for a Humanoid that is not his, once per swing, TakeDamage."),
     (r"(?m)^(?:use|click)", "What is used needs a ProximityPrompt (RequiresLineOfSight = false) or a ClickDetector on that thing itself, or it is a TextButton of that name on the screen."),
     (r"camera\.shaking", "Shake the camera in a LocalScript with humanoid.CameraOffset = Vector3.new(random small numbers) every few hundredths of a second, then back to Vector3.zero. Setting camera.CFrame after task.wait is overwritten and never seen."),
@@ -498,6 +570,7 @@ def join(rows):
 def called(wish):
     """The names that the checks look for."""
     return sorted({x["name"] for d in wish.demands for x in d.lines if x.get("name")} | {x["who"] for d in wish.demands for x in d.lines if x.get("see") and x["who"] != "me" and x["who"] not in OWN}
+                  | {x["other"] for d in wish.demands for x in d.lines if x.get("other")}
                   | {x["with"][0] for d in wish.demands for x in d.lines if x.get("with") and x["with"][0] != "me"})
 
 
@@ -505,7 +578,10 @@ def hints(wish):
     """How the things that these checks look at are done in Roblox. Only what this list needs."""
     text = "\n".join("\n".join(d.steps) + "\n" + d.want for d in wish.demands)
     found = [h for rule, h in HINTS if re.search(rule, text)]
-    kept = {x["stat"] for d in wish.demands for x in d.lines if x.get("act") == "set"} | {x["what"] for d in wish.demands for x in d.lines if x.get("who") == "me" and x["what"].casefold() not in MINE}
+    if not any(x.get("act") or x.get("op") in ("changes", "rises", "falls", "becomes") or x.get("who") == "me"
+               for d in wish.demands for x in d.lines):
+        found.append("A static appearance or layout needs ONLY === build. No gameplay or script unless the maker asked for one.")
+    kept = {x["stat"] for d in wish.demands for x in d.lines if x.get("act") == "set" and x["stat"].lower() not in ("health", "sky.time")} | {x["what"] for d in wish.demands for x in d.lines if x.get("who") == "me" and x["what"].casefold() not in MINE | {"moving", "turn"}}
     if kept:
         found.append(f'{join(sorted(kept))}: an IntValue or NumberValue of that name in player.leaderstats, made by the server at the start for players that are there already and for those who join. If leaderstats exists already, use it. Read it when it is needed, the checker sets it.')
     if names := called(wish):
@@ -527,6 +603,15 @@ def lint(wish):
             wrong.append(f"he said {c}, and no check looks at that colour")
     if re.search(r"(?i)\b(?:only|unless|if you have|if they have|enough|until)\b", wish.text) and not re.search(r"(?m)(?:\bstays|\bis no\b|\bis not\b|\bfalls\b|<)", checks):
         wrong.append("he named a condition, so check too that it does not happen without it")
+    text = wish.text.lower()
+    if re.search(r"\b(?:add|make|build|create|need|want|put)\s+(?:(?:a|the|some|another|new|little|extra|more)\s+)*checkpoints?\b", text) and not re.search(r"\brespawn\b.*\.distance\s*<", checks):
+        wrong.append("a checkpoint needs a real return: touch Checkpoint, respawn, Checkpoint.distance < 8 on separate lines")
+    if re.search(r"\b(?:next to|beside|right after the|by the|behind the|in front of the)\b", text) and not re.search(r"\.distance (?:from|to)|\.[xyz] [<>]", checks):
+        wrong.append("check the requested placement of the two things: A.distance from B < 10, or compare their x, y or z coordinates")
+    if re.search(r"\bhealth (?:bar|meter|display|counter)\b", text) and not re.search(r"\bset health\b|\b(?:touch|attack|drop|fall|use)\b", checks):
+        wrong.append("check a health display on damage: set health to 20 then check the displayed value, colour or size")
+    if re.search(r"\b(?:pick up|collect|grab)\w*\b", text) and not re.search(r"\b(?:touch|stand|walk|use|press|equip|attack)\b", checks):
+        wrong.append("actually take the pickup, then check its effect on the player")
     for d in wish.demands:
         now = {}
         for x in d.lines:
@@ -545,7 +630,7 @@ IMPOSSIBLE = re.compile(r"(?i)\b(?:robux|real money|purchas\w*|game ?pass\w*|dev
 
 
 INVENTED = re.compile(r"(?i)\b(?:sample|made[- ]up|fake|placeholder|invented|imaginary)\s+(?:\w+\s+){0,2}?(?:players?|names?|people|users?|scores?|data|entries|rows)\b")
-PURPOSE = re.compile(r"(?i)(?:and )?(?:so|because|since)\b(?: that)?(?: (?:it|they|people|players?|(?:new|other|the|my|some|all) \w+|kids|everyone|everybody|nobody|anyone|you|i|we|there))?(?:(?:'s| is| isn't| are| aren't| was)(?! (?:only|gone|open|closed|solid))| (?:actually |really |always |don't |doesn't |can |can't |will |won't )*(?:feels?|looks?|knows?|sees?|have to|has to|finds?|notices?|understands?|tell|spot|get lost|have a (?:shot|chance|reason))\b).*")
+PURPOSE = re.compile(r"(?i)(?:and )?(?:so|because|since)\b(?: that)?(?: (?:it|they|people|players?|(?:new|other|the|my|some|all) \w+|kids|everyone|everybody|nobody|anyone|you|i|we|there))?(?:(?:'s| is| isn't| are| aren't| was)(?! (?:only|gone|open|closed|solid))| (?:actually |really |always |don't |doesn't |can |can't |will |won't )*(?:feels?|looks?|knows?|sees?|stops? (?:rage-?)?(?:quitting|complaining|leaving|getting|falling|dying|asking|losing)|rage|quits?|enjoys?|remembers?|learns?|have to|has to|finds?|notices?|understands?|tell|spot|get lost|have a (?:shot|chance|reason))\b).*")
 
 
 def understood(text, reply):
@@ -578,7 +663,7 @@ def understood(text, reply):
     demands = [d for d in demands if not PURPOSE.match(d.quote)] if any(not PURPOSE.match(d.quote) and any(x.get("see") for x in d.lines) for d in demands) else demands
     if not demands:
         wrong.append("there is no DEMAND")
-    wish = Wish(text, name or "New Part", say or text, tuple(cannot), tuple(demands))
+    wish = Wish(text, name or "New Part", say or text, tuple(cannot), tuple(demands), unchecked=tuple(wrong))
     wish = replace(wish, left=uncovered(text, wish.demands, wish.cannot))
     return wish, wrong
 
@@ -819,7 +904,25 @@ def looks(tree):
     return wrong
 
 
-EMPTY = "all of it also passes when the build has no scripts at all, so it does not show that what he asked for works"
+EMPTY = "this also passes on the damaged build with no scripts at all; test the actual effect, not just the scenery or default controls"
+
+
+def damaged(tree):
+    """A prop with the right name and none of the design. Keep references and hierarchy intact."""
+    for op in tree:
+        if op["op"] != "new":
+            continue
+        props = {}
+        cls = op["class"]
+        if cls in ("Part", "WedgePart", "CornerWedgePart", "Seat", "VehicleSeat", "TrussPart", "SpawnLocation"):
+            props = dict(Anchored=op["props"].get("Anchored", True), Transparency=1, CanCollide=False, Size=["V3", 1, 1, 1])
+        elif cls in ("TextLabel", "TextButton", "TextBox"):
+            props = dict(Visible=False, Text="")
+        elif cls in ("Frame", "ImageLabel", "ImageButton"):
+            props = dict(Visible=False)
+        elif cls in ("PointLight", "SpotLight", "SurfaceLight", "Beam", "Trail", "Sparkles", "Fire", "Smoke", "Highlight", "ParticleEmitter", "BillboardGui", "ScreenGui", "SurfaceGui"):
+            props = dict(Enabled=False)
+        yield op | dict(props=props, attrs={}, tags=[])
 
 
 def acts(d):
@@ -839,15 +942,15 @@ def proves(line):
 class Rehearsal:
     """Builds and plays one version. `others`: what stands in the place from earlier builds, so that they work together."""
 
-    def __init__(self, wish, parts, others=(), origin=(0, 0, 0)):
-        self.wish, self.parts, self.others, self.origin = wish, parts, others, origin
+    def __init__(self, wish, parts, others=(), origin=(0, 0, 0), ours=False):
+        self.wish, self.parts, self.others, self.origin, self.ours = wish, parts, others, origin, ours        # ours: hand-written blocks, read by Luau's checker in lab/roblox_test.py
 
     def tree(self):
         """The instances as data, or what is wrong with the code."""
         wrong = []
         if not any(k[0] == "build" for k, _ in self.parts):
             wrong.append("there is no === build section")
-        for (kind, name, _), code in self.parts:
+        for (kind, name, _), code in () if self.ours else self.parts:
             wrong += allowed(kind, name if kind != "build" else "build", code) or analyzed(kind, name if kind != "build" else "build", code)
         if wrong:
             return (), wrong[:12]
@@ -859,16 +962,17 @@ class Rehearsal:
         wrong = [f"{x} was put into workspace itself. Everything belongs into root" for x in got["stray"] if x != self.wish.name]
         if len(tree) > 1500:
             wrong.append(f"{len(tree)} instances are too many. Stay under 1500")
-        return tuple(tree), wrong + looks(tree)
+        return tuple(tree), wrong + ([] if self.ours else looks(tree))
 
-    def played(self, tree):
+    def played(self, tree, *, together=False):
         """Every demand in a world of its own, all at the same time. Gives why each is not met, and what else is wrong."""
         ops = [x | dict(source=guarded(x["source"])) if x.get("source") else x for x in tree]
         others = [[x | dict(source=guarded(x["source"])) if x.get("source") else x for x in t] for t in self.others]
         common = dict(mode="play", name=self.wish.name, trees=[*others, ops], writer=source("studioput"), judge=source("studiojudge"))
-        jobs = [common | dict(mode="idle")] + [common | dict(demand=d.lines, limit=60 + sum(x.get("n") or 0 for x in d.lines if x.get("act") == "wait") + 14 * len(d.lines)) for d in self.wish.demands]
-        with ThreadPoolExecutor(min(len(jobs), max(2, (os.cpu_count() or 4) // 2))) as pool:
-            idle, *plays = pool.map(rehearse, jobs)
+        jobs = [common | dict(demand=d.lines, limit=60 + sum(x.get("n") or 0 for x in d.lines if x.get("act") == "wait") + 14 * len(d.lines) + sum(x.get("wait") or 0 for x in d.lines) + 95 * sum(x.get("act") == "beat" for x in d.lines)) for d in self.wish.demands]
+        with ThreadPoolExecutor(min(4, len(jobs) + 1)) as pool:
+            idle, *plays = pool.map(rehearse, [common | dict(mode="idle"), *jobs])
+            verdicts = self.proving([self.why(d, r) for d, r in zip(self.wish.demands, plays)], jobs, others, ops, pool, together)
         faults = [idle["bad"]] if idle.get("bad") else []
         faults += [f"script error: {e}" for e in dict.fromkeys(e for r in (idle, *plays) for e in r.get("errors") or ())]
         if not faults:
@@ -876,25 +980,46 @@ class Rehearsal:
             faults += [f"{x} is partly outside the screen" for x in idle.get("off") or ()] + [f"{x} has no size on the screen" for x in idle.get("blank") or ()]
             if not idle.get("alive"):
                 faults.append("the player dies without doing anything")
-        return self.proving(tuple(self.why(d, r) for d, r in zip(self.wish.demands, plays)), common, ops), tuple(faults[:8])
+        return verdicts, tuple(faults[:8])
 
-    def proving(self, verdicts, common, ops):
-        """The other half of a test: without its scripts the build has to fail it. A demand that passes all the same proves nothing."""
+    def proving(self, verdicts, jobs, others, ops, pool, together):
+        """A check is one complete play-through, including its setup. It must distinguish both controls.
+        Preserve the scenery when testing behaviour; a missing button would otherwise mask a dead handler.
+        For static demands keep names and classes, not the look. Never take a broken rehearsal as proof.
+        """
         here = [i for i, v in enumerate(verdicts) if not v]
-        if not here or not any(tokens(x.get("source") or "") for x in ops):
-            return verdicts
-        bare = common | dict(trees=[*common["trees"][:-1], [x | dict(source="") if x.get("source") else x for x in ops]])
-        with ThreadPoolExecutor(min(len(here), 4)) as pool:
-            plays = pool.map(rehearse, [bare | dict(demand=self.wish.demands[i].lines, limit=60 + sum(x.get("n") or 0 for x in self.wish.demands[i].lines if x.get("act") == "wait")) for i in here])
-        idle = {i for i, r in zip(here, plays) if not self.why(self.wish.demands[i], r)}
-        shown_ = len(idle) < len(verdicts)      # at least one demand needs the scripts, met or not
-        out = list(verdicts)
-        for i in idle:
+        if not here:
+            return tuple(verdicts)
+        bare = [x | dict(source="") if x.get("source") else x for x in ops]
+        dull = list(damaged(bare))
+        scripted = any(x.get("source") for x in ops)
+        trials = []
+        for i in here:
             d = self.wish.demands[i]
-            # That nothing happens is worth something only beside a check that something does. And if no demand at all needs the scripts, then what they do was never looked at
-            if d not in self.wish.fair and (acts(d) and any(proves(x) for x in d.lines) or not shown_):
-                out[i] = EMPTY
-        return tuple(out)
+            dynamic = any(x.get("op") in ("becomes", "changes", "rises", "falls") for x in d.lines)
+            response = acts(d) and any(proves(x) and x["what"] not in ("there", "color", "material", "count") for x in d.lines)
+            script = dynamic or response or scripted and not self.ours and len(jobs) == 1 and not any(x.get("what") in MEASURED for x in d.lines)
+            script = script and not d.still
+            trials.append((i, "empty build", jobs[i] | dict(trees=[] if together else others, control=True)))
+            if together:
+                # Leave the shared contract running; remove one server behaviour at a time.
+                full = jobs[i]["trees"]
+                for index in range(1, len(full)):
+                    trees = full.copy()
+                    trees[index] = [op | dict(source="") if op.get("source") else op for op in full[index]]
+                    trials.append((i, f"damaged part {index}", jobs[i] | dict(trees=trees, control=True)))
+            else:
+                trials.append((i, "damaged build", jobs[i] | dict(trees=[*others, bare if script else dull], control=True)))
+        for (i, label, _), result in zip(trials, pool.map(rehearse, [q for _, _, q in trials])):
+            lines = result.get("lines")
+            if result.get("bad") or result.get("errors") or result.get("stopped") or not lines:
+                verdicts[i] = f"not tried: the {label} comparison broke off: {result.get('bad') or result.get('errors') or result.get('stopped')}"
+            elif lines[-1].get("ok"):
+                if label == "empty build":
+                    verdicts[i] = "this also passes on an empty build with no scripts at all"
+                elif not verdicts[i]:
+                    verdicts[i] = f"the play-through still passes with {label}" if together else EMPTY if scripted else "this also passes on a damaged build; check what is special about the part"
+        return tuple(verdicts)
 
     def loose(self, name):
         bare = re.sub(r"\d+$", "", name).casefold()
@@ -958,7 +1083,7 @@ def place(outline):
 
 
 def listen(ask, text, outline=""):
-    """His sentence as a list. One question, and a second one only if the list has holes."""
+    """His sentence as a list. Only revisit a list with holes. Never discard a check that would not parse."""
     prompt = DEMANDS.replace("{grammar}", GRAMMAR).replace("{place}", place(outline)).replace("{wish}", text)
     wish, wrong = understood(text, ask(prompt))
     asked = 1
@@ -966,15 +1091,33 @@ def listen(ask, text, outline=""):
         wrong = wrong or holes
         again, still = understood(text, ask(prompt + "\n\nYour list was:\n" + as_text(wish) + "\n\nWrong with it:\n" + "\n".join("- " + w for w in wrong[:10]) + "\nWrite the whole list again, in the same form."))
         asked = 2
-        if len(still) <= len(wrong) and again.demands:
+        if len(still) + len(lint(again)) <= len(wish.unchecked) + len(lint(wish)) and again.demands:
             wish = again
+        if wish.unchecked:
+            faults = "\n".join(wish.unchecked)
+            repair = ("Fix only the invalid lines in this Roblox play test. The maker requested: " + text +
+                      "\nReturn NAME, SAY and every DEMAND, quote and check, with no extra lines. Do not drop any requested feature. "
+                      "Express the invalid lines with the steps below or use NOT \"his words\" | why.\n" +
+                      GRAMMAR + "\n\n" + as_text(wish) + "\nInvalid:\n" + faults)
+            fixed, errors = understood(text, ask(repair))
+            asked += 1
+            if fixed.demands and not errors and len(lint(fixed)) <= len(lint(wish)):
+                wish = fixed
     good = tuple(d for d in wish.demands if any(x.get("see") for x in d.lines))
     lost = tuple(w for d in wish.demands if d not in good for w in words(d.quote) if w not in SOFT)
-    return replace(wish, demands=good, left=tuple(dict.fromkeys(wish.left + lost))), asked
+    unresolved = tuple(w for w in lint(wish) if not w.startswith("no demand covers"))
+    return replace(wish, demands=good, left=tuple(dict.fromkeys(wish.left + lost)), unchecked=wish.unchecked + unresolved), asked
 
 
 def as_text(wish):
     return "\n".join([f"NAME {wish.name}", f"SAY {wish.say}", *(f'NOT "{q}" | {why}' for q, why in wish.cannot), *(f'DEMAND "{d.quote}" | {d.want}\n' + "\n".join("  " + s for s in d.steps) for d in wish.demands)])
+
+
+def effects(demand):
+    """Repair may rename or retime an assertion, not reverse an outcome or discard the measured effect."""
+    facts = {"open", "playing", "sparks", "color", "material", "text", "dead", "solid", "glows", *MEASURED}
+    return {(x["what"], x.get("want") if isinstance(x.get("want"), bool) or x["what"] == "color" else None)
+            for x in demand.lines if x.get("what") in facts and x["op"] not in ("stays", "still")}
 
 
 def bent(wish, reply, failed=()):
@@ -990,7 +1133,12 @@ def bent(wish, reply, failed=()):
             i = max(failed, key=lambda n: len(said & set(words(demands[n].quote))))
         if not h or not 0 <= i < len(demands) or not rows:
             continue
-        old, new = demands[i], demand(demands[i].quote, h[3] or demands[i].want, rows)[0]
+        old = demands[i]
+        new, errors = demand(old.quote, h[3] or old.want, rows)
+        if errors:
+            continue
+        if not effects(old) <= effects(new):
+            continue
         did = [{x["act"] for x in d.lines if x.get("act") and x["act"] not in ("wait", "look")} for d in (old, new)]
         hard = [sum(1 for x in d.lines if x.get("see") and x["what"] not in ("there", "count")) for d in (old, new)]
         if did[0] and not did[1] or hard[0] and not hard[1] or new.lines == old.lines:
@@ -1009,9 +1157,6 @@ def examined(ask, made, others, origin):
     names = ", ".join(dict.fromkeys(x["name"] for x in made.tree if x["op"] == "new" and x["class"] not in ("Motor6D", "SpecialMesh", "Decal", "UICorner", "WeldConstraint")))[:900]
     reply = ask(DOCTOR.format(wish=made.wish.text, failed="\n".join(failed), names=names, how=HOW, language=GRAMMAR))
     wish, count = bent(made.wish, reply, [i for i, v in enumerate(made.verdicts) if v])
-    fair = {int(n) for n in re.findall(r"(?m)^\s*FAIR\s+(\d+)", reply)}
-    if passed := tuple(d for i, (d, v) in enumerate(zip(made.wish.demands, made.verdicts), 1) if v == EMPTY and i in fair):
-        wish, count = replace(wish, fair=passed), count or 1
     return replace(checked(wish, made.parts, others, origin), bent=made.bent + count) if count else made
 
 
