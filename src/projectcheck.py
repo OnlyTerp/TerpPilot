@@ -61,10 +61,10 @@ def outcome(wish, action, before, after, fault):
     """An HTTP 200, a screenshot difference, and an agent's answer are not a postcondition."""
     if not action or not after:
         return Result(fault=fault)
-    old, words = flat(' '.join(before['visible'])), flat(wish)
+    old, words = {flat(line) for line in before['visible']}, flat(wish)
     lines = [flat(line) for line in after['visible']]
     expected = [flat(s) for s in re.findall(r'''(?<!\w)["“‘']([^"”’'\n]{1,80})["”’'](?!\w)''', wish)
-                if flat(s) and not contains(old, flat(s))]
+                if flat(s) and flat(s) not in old]
     changed = before['pixels'] != after['pixels'] and not after['blank']
     if len(expected) == 1:
         if changed and expected[0] in lines:
@@ -74,7 +74,9 @@ def outcome(wish, action, before, after, fault):
     else:
         # A newly visible status line from his request, not just any movement or changed text.
         for value in lines:
-            if changed and contains(words, value) and not contains(old, value) and len(value) >= 3:
+            if not changed or value in old or not contains(words, value):
+                continue
+            if len(value) >= 3 or re.search(rf'\b(?:show|spell|say|read|display)s? {re.escape(value)}\b', words):
                 return Result(True, fault)
         if re.search(r'\b(?:increment|increase|add one|count up|decrement|decrease|subtract one|count down)\b', words):
             a, b = (re.findall(r'(?<!\w)-?\d+\b', ' '.join(frame['visible'])) for frame in (before, after))
@@ -82,8 +84,10 @@ def outcome(wish, action, before, after, fault):
                 delta = -1 if re.search(r'\b(?:decrement|decrease|subtract one|count down)\b', words) else 1
                 if changed and int(b[0]) == int(a[0]) + delta:
                     return Result(True, fault)
-        if not changed and not fault and re.search(r'\b(?:show|say|read|display|print|appear|see|increment|decrement)\w*\b', words):
-            fault = 'there was no visible response to the requested input'
+    if (not changed and not fault and set(lines) == old
+            and not re.search(r'\b(?:audio|playback|music|sound|speak|read aloud|silent|copy|clipboard|background|wait|delay|timer|seconds?|does nothing|no effect)\b', words)
+            and re.search(r'\b(?:press|click|tap|hit|select|choose|show|say|read|display|print|appear|see|increment|decrement|change|score|status|message|text|visible|become|turn|count|move|jump|reveal)\w*\b', words)):
+        fault = 'there was no visible response to the requested input within 1.5 seconds'
     return Result(fault=fault)
 
 
@@ -218,6 +222,14 @@ class Tab:
         if not action:
             return Result(fault=self.fault)
         at_load = self.fault
+        if not isinstance(action, str):
+            # A hover highlight isn't a response to pressing the button.
+            await self.call('Input.dispatchMouseEvent', type='mouseMoved', x=action['x'], y=action['y'])
+            await self.settle(.25)
+            hovered = await self.view()
+            if hovered['text'] != before['text']:
+                return Result()
+            before = hovered
         current = await self.controls()
         if choose(wish, current['buttons']) != action or current['text'] != before['text'] or self.blocked:
             return Result()
@@ -281,6 +293,9 @@ def inspect(preview, wish, stopped):
             profile = Path(temp) / 'profile'
             args = [exe, '--headless=new', '--disable-gpu', '--mute-audio', '--disable-sync', '--disable-extensions',
                     '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--window-size=1100,800',
+                    '--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+                    '--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1', '--proxy-server=http://127.0.0.1:0',
+                    f'--proxy-bypass-list=<-loopback>;127.0.0.1:{preview.port}',
                     '--remote-debugging-port=0', f'--user-data-dir={profile}', 'about:blank']
             browser = playtest.Running(args, temp, Path(temp) / 'browser.log', env=workers.plain_env())
             try:

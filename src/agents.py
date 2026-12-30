@@ -2434,6 +2434,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             if not pending or pending is not step.choice or time.monotonic() >= pending[0] or rules != pending[1]:
                 raise ChangedThread()
             _, _, kind, body, previous = pending
+        if kind == "project" and name == "check":
+            return self.projects.opt_in(stopped)
         if kind == "project" and name != "build":
             return self.projects.handle(name, stopped)
         if kind in ("tell", "nudge", "stop", "start", "project"):
@@ -4956,7 +4958,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 if app == "omp":
                     options["require_ready"] = True
             elif fresh:
-                self.allow(text, target, app, True, new=True, workspace=folder)
+                card = projectstart.LOOP + "\n" + text if step["automatic"] else text
+                self.allow(card, target, app, True, new=True, workspace=folder)
             elif app == "hermes":
                 self.allow(text, "a new Hermes chat", app, True, new=True, workspace=folder)
             elif uses_hermes:
@@ -5029,7 +5032,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return "The request was handed over. I stopped following that private chat."
         self.push("sent", conv, ok=True, why="", waiting=True, text="" if getattr(turn, "shut", True) else text)
         if fresh:
-            fresh.remember(created, conv, stopped, step["wish"])
+            fresh.remember(created, conv, stopped, step["wish"], step["automatic"])
         self.follow(conv, conv["receipt"], True, got, turn=turn)
         if isinstance(direct, _Direct) and app == "omp" and got == "queued":
             return "OMP accepted the request."

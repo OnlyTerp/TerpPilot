@@ -3037,19 +3037,28 @@ def project_feedback_stops_with_his_voice():
         case.h.s = s
         s.host.addons = case.h.addons
         reply = case.build()
-        case.h.wanted = lambda what, *a, **kw: s.wanted(what, *a, **kw) if what.startswith('Send') else True
-        with patch.object(projectcheck, 'inspect', return_value=projectcheck.Result(fault='a script failed')):
-            t = threading.Thread(target=case.a.projects.finish, args=(reply,), daemon=True)
-            t.start()
-            end = time.monotonic() + 3
-            while not s.pending and t.is_alive() and time.monotonic() < end:
-                time.sleep(.01)
-            if not s.pending or 'a script failed' not in s.pending['item']:
+        # Stop after the check but before the adapter takes the feedback.
+        handoff = case.writer.send
+        entered, release, done = threading.Event(), threading.Event(), threading.Event()
+        def send(*args, **kw):
+            entered.set()
+            release.wait(3)
+            return handoff(*args, **kw)
+        def finish(mine):
+            try:
+                case.a.projects.finish(mine)
+            finally:
+                done.set()
+        with (patch.object(projectcheck, 'inspect', return_value=projectcheck.Result(fault='a script failed')),
+              patch.object(case.writer, 'send', side_effect=send)):
+            turn = case.a.book(reply['conv'], reply['receipt']['text'], True)
+            case.a.wait_for(reply['conv'], 'answer', finish, receipt=reply['receipt'], team=None, owed=None, turn=turn)
+            if not entered.wait(3):
                 return False
             hear(s, 'Stop!')
             hand(s, 'Stop!')
-            t.join(2)
-        return not t.is_alive() and not s.pending and len(case.writer.sent) == 1 and not case.a.projects.pending
+            release.set()
+            return done.wait(2) and s.epoch > 1 and len(case.writer.sent) == 1 and not case.a.projects.pending
     finally:
         case.doCleanups()
 
