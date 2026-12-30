@@ -800,14 +800,21 @@ class FilenameSearch(dict):
 
 class ExplorerFiles(dict):
     """Only a direct request can supply names. Never trust paths from a planner."""
-    def __init__(self, h, what, to=""):
+    def __init__(self, h, what, to="", *, create=False):
         super().__init__(do="sys", act="explorer")
         self.h, self.what, self.to = h, what, to
+        self.create, self.here = create, ""
 
     @classmethod
     def request(cls, h, raw):
         prefix = r"(?i)(?:please |can you |could you )?"
         source = r'(?:the files? )?([^/\\:?!*<>|]{1,400}?)'
+        if m := re.fullmatch(prefix + r'(?:make|create) (?:a )?(?:new )?folder (?:(?:in here|here|in this folder) )?'
+                             r'(?:called|named) ("?)([^"/\\:?!*<>|\x00-\x1f]{1,240}?)\1\.?', raw.strip()):
+            name = m[2]
+            if (name == name.strip().rstrip(".") and not tidy.reserved(name) and words.shown(name) == name
+                    and (m[1] or not re.search(r"(?i)[,;]|\b(?:and|or|then|if|unless)\b", name))):
+                return cls(h, name, create=True)
         if m := re.fullmatch(prefix + r"(?:delete|recycle) " + source + r"\.?", raw.strip()):
             return cls(h, m[1])
         if m := re.fullmatch(prefix + r"move " + source + r' (?:in)?to (?:the )?([^?!*<>|]{1,240}?)\.?', raw.strip()):
@@ -1415,12 +1422,14 @@ def copy_handle(path, removing=False, stable=False):
 
 def undo_partial(created):
     """Discard only entries we actually created, children first. Never traverse the destination."""
+    removed = 0
     for path, stamp in reversed(created.items()):
         if stamp:
             with copy_handle(path, removing=True) as h:
                 if h and copy_stamp(h) == stamp:
                     flags = w.DWORD(0x11)     # FileDispositionInfoEx: delete, including read-only copies.
-                    k.SetFileInformationByHandle(h, 21, c.byref(flags), c.sizeof(flags))
+                    removed += bool(k.SetFileInformationByHandle(h, 21, c.byref(flags), c.sizeof(flags)))
+    return removed
 
 
 def copy_folder(source, dest, bring, stopped, created, evidence):
@@ -3001,6 +3010,34 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if (not isinstance(step, ExplorerFiles) or not window or window.at["window_id"] != step.h
                 or native.kind(step.h) != "CabinetWClass" or getattr(getattr(self.host, "terppilot", None), "guest", False)):
             raise Trouble("I need a direct request in the open folder.")
+        if step.create:
+            request = ExplorerFiles.request(step.h, getattr(self.host, "order", "") or "")
+            if not request or not request.create or request.what != step.what:
+                raise Trouble("Please name the new folder directly.")
+            parent = Path(step.here)
+            if (not parent.is_absolute() or parent.drive.startswith("\\\\") or "$recycle.bin" in step.here.casefold()
+                    or tidy.windows_own(parent) or envelope.away(parent, self.host.order)
+                    or not u.IsWindowEnabled(H(step.h)) or carry.renaming(step.h)):
+                raise Trouble("Open a local folder first and finish any rename.")
+            path = parent / step.what
+            with copy_handle(parent) as handle:
+                if (not handle or not copy_stamp(handle) or carry.shows(step.h, "")[0] != step.here or door.left()):
+                    raise Trouble("I couldn't verify the open folder, so I left it alone.")
+                try:
+                    path.mkdir()
+                except FileExistsError:
+                    raise Trouble(f"{step.what} already exists. I left it alone.")
+                except OSError as e:
+                    raise Trouble(f"I couldn't make {step.what}: {e.strerror}.")
+                stamp = copy_identity(path)
+                if not stamp:
+                    raise Trouble(f"I made {step.what}, but I can't verify it for undo.")
+                undo.folder(self.host, path, stamp=stamp)
+            shell.SHChangeNotify(8, 5, str(path), None)       # MKDIR / PATHW: the view may still show the old list
+            selected = carry.shows(step.h, "", select=str(path))[1]
+            if [Path(p) for p in selected] != [path]:
+                return f"I made {step.what}, but I couldn't select it."
+            return f"Created {step.what} and selected it."
         if step.to:
             # A model, a filename or a previous turn cannot authorize a move.
             request = ExplorerFiles.request(step.h, getattr(self.host, "order", "") or "")
@@ -4093,9 +4130,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
-        if t.startswith(("delete ", "recycle ", "move ")) and getattr(window, "app", "").casefold() == "explorer.exe":
+        if t.startswith(("delete ", "recycle ", "move ", "make ", "create ")) and getattr(window, "app", "").casefold() == "explorer.exe":
             raw = getattr(self.host, "hummed", "") or text
             if (step := ExplorerFiles.request(window.at["window_id"], raw)) and native.kind(step.h) == "CabinetWClass":
+                if step.create:
+                    step.here = carry.shows(step.h, "")[0]
                 return step
         if not t or len(t) > 110:
             return None

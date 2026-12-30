@@ -431,6 +431,13 @@ def market_query(goal):
     asset = r"(?:(?-i:[A-Z]{1,5})|gold|silver|platinum|crude oil|bitcoin|ethereum|[a-z]{1,20} (?:stock|share))"
     if privacy.secret(goal) or re.search(r"(?i)\b(?:my|our|his|her|their|your|it|this|that|these|those|here|private|pin|code|name|and|then)\b", goal):
         return
+    # A conversion is a quote too. Only send the amount and the two
+    # currencies he actually named, not a model's reformulation.
+    currency = r"(?:dollars?|euros?|pounds?|yen|francs?|rupees?|usd|eur|gbp|jpy|chf|inr)"
+    conversion = re.fullmatch(rf"(?i)(?:(?:how|what)(?: is| are|['’]?s)|how much (?:is|are)|convert)?\s*"
+                              rf"([0-9]{{1,7}}(?:\.[0-9]{{1,2}})? {currency} (?:to|in) {currency})(?: (?:today|right now|now|rn))?[.?!]?", goal.strip())
+    if conversion:
+        return "search the web for " + conversion[1]
     m = re.fullmatch(rf"(?i)(?:what(?: is|'s) |how much is |show me |look up )?(?:the )?((?:(?:current|live|latest) )?"
                      rf"(?:(?:price|value) of {asset}|{asset} price|[a-z]{{3}} (?:to|in) [a-z]{{3}}(?: exchange rate)?)(?: (?:today|right now|now))?)[.?!]?", goal.strip())
     return m and "search the web for " + m[1]

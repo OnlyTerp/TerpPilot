@@ -788,11 +788,20 @@ def menu(window, path, row=None, check=lambda: None):
         return None, None, []
 
     def leave():
+        # Explorer's ribbon popup takes Escape in its focused child. It
+        # sometimes exposes no menu items, so popped() couldn't identify it.
+        from chords import focus
+        def ribbon(h):
+            return native.kind(h) == "Net UI Tool Window" and u.GetParent(h) == top and focus(h)
+        if row and native.kind(top) == "CabinetWClass":
+            extra = [h for h in tops(window.at["pid"]) if h not in before and ribbon(h)]
+            if len(extra) == 1:
+                shown.append(extra[0])
         # One Escape per menu. On a slow menu a queue of them can reach its owner.
         while shown:
             h = shown.pop()
             if u.IsWindowVisible(h):
-                u.PostMessageW(h, 0x100, ESCAPE, 1)
+                u.PostMessageW(ribbon(h) or h, 0x100, ESCAPE, 1)
                 if not until(lambda: not u.IsWindowVisible(h), .4):
                     shown.clear()
                     return False
