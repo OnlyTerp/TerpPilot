@@ -446,6 +446,7 @@ class Known(Kept):
         self.again = 0                          # when to look for its tabs once more
         self.deck = None                        # where Firefox keeps the pages of all its tabs
         self.told = None                        # the list that enter was held back for
+        self.barred = set()                     # the entries of its menu bar, see hanging()
         self.trails = {}                        # what was seen of its long lists, see Trail
         self.placed = False                     # Firefox has told where things on its pages are
         self.page, self.since = None, 0         # its page, and when that was seen for the first time
@@ -557,6 +558,34 @@ def rows_of(found, known, web):
                         open=get(UNFOLDED) if role == "TreeItem" else None, hint=e.CachedAutomationId or "",
                         wrong=web and role in ("Edit", "ComboBox", "Spinner", "CheckBox", "RadioButton") and get(VALID) is False and refused(e, door),
                         at=(r.left, r.top, r.right, r.bottom), web=web, head=web and get(LEVEL) in HEADINGS, el=e))
+    return out
+
+
+def hanging(rows, known, hwnd):
+    """The rest of a menu that is open in an app like VS Code. It hangs out of the thin bar it belongs to, so Chrome's kind says that all but its first entry is out of view.
+    They stand in the same column as one that is in view, inside the window. rows: what is in view."""
+    walk, menus, out, f = None, set(), [], w.RECT()
+    for r in rows:
+        out.append(r)
+        if r["role"] != "MenuItem" or r["id"] in known.barred:
+            continue
+        walk, up = walk or client().ControlViewWalker, r["el"]
+        for _ in range(4):
+            up = walk.GetParentElement(up)
+            if not up or up.CurrentControlType in (50009, 50010):
+                break
+        if not up or up.CurrentControlType != 50009:
+            known.barred.add(r["id"])           # one of the bar itself: File, Edit. That stays so
+            continue
+        if (menu := tuple(up.GetRuntimeId() or ())) in menus:
+            continue
+        menus.add(menu)
+        u.GetWindowRect(w.HWND(hwnd), c.byref(f))
+        a = client()
+        entry = functools.reduce(a.CreateOrCondition, (a.CreatePropertyCondition(KIND, k) for k in (50011, 50002, 50013)))
+        for x in rows_of(up.FindAllBuildCache(4, a.CreateAndCondition(a.CreatePropertyCondition(OFF, True), entry), a.wanted), known, True):
+            if x["at"][::2] == r["at"][::2] and x["at"][3] > x["at"][1] >= r["at"][1] and x["at"][3] <= f.bottom:
+                out.append(dict(x, hangs=r["el"]))
     return out
 
 
@@ -1819,6 +1848,8 @@ class Page(Window):
                     if frame is not self.doc:
                         self.allow(hwnd, address_of(frame))
                         self.doc, body = frame, look(frame)
+            if body and not self.tabs and not fox(hwnd):
+                body = hanging(body, known, hwnd)
             self.url = (self.doc.GetCurrentPropertyValue(VALUE) or "") if self.doc else ""
             if known.layers:
                 self.allow(hwnd, self.url)
@@ -2350,6 +2381,11 @@ class Page(Window):
         try:
             b = r["el"].CurrentBoundingRectangle
             box = b.left, b.top, b.right, b.bottom
+            if r.get("hangs"):                  # what lies there cannot be asked for: Chrome's kind names what the menu covers. So the menu has to stand open as it was read
+                n = r["hangs"].CurrentBoundingRectangle
+                if box == tuple(r["at"]) and (n.left, n.right) == (b.left, b.right) and not r["hangs"].CurrentIsOffscreen:
+                    return x, y
+                raise Stop(f"the menu with {r['label']!r} has closed")
             got, near = self.lands(box, x, y), None
             if got is True:
                 if self.owns(r, box):

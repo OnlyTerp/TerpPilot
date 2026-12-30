@@ -189,6 +189,26 @@ def same_number():
     check("each control has a number of its own, and keeps it", len(set(first)) == 4 and again[1:] == first, (first, again))
 
 
+def menus():
+    """VS Code: of an open menu only the first entry is told as in view."""
+    import page
+    class El:
+        def __init__(self, name, kind, at, up=None, off=False): self.name, self.CurrentControlType, self.at, self.up, self.off = name, kind, at, up, off
+        CachedControlType = property(lambda s: s.CurrentControlType); CachedIsEnabled, CachedAutomationId = True, ""; CachedName = property(lambda s: s.name)
+        CachedBoundingRectangle = property(lambda s: Bag(left=s.at[0], top=s.at[1], right=s.at[2], bottom=s.at[3])); GetRuntimeId = lambda s: (id(s),)
+        def GetCachedPropertyValue(s, p): return (id(s),) if p == page.RUNTIME else None
+        def FindAllBuildCache(s, *a): return Found([e for e in every if e.up is s and e.off])
+    class Found(list):
+        Length = property(len); GetElement = list.__getitem__
+    bar = El("", 50010, (0, 0, 400, 35)); view = El("View", 50011, (170, 0, 220, 35), bar); menu = El("View", 50009, (180, 34, 467, 450), view)
+    every = [view, El("Command Palette", 50011, (180, 34, 467, 58), menu), El("Word Wrap", 50002, (180, 425, 467, 449), menu, True), El("Below the window", 50011, (180, 900, 467, 924), menu, True), El("Not in the column", 50011, (500, 60, 700, 84), menu, True)]
+    was, page.client, page.u = (page.client, page.u), lambda: Bag(ControlViewWalker=Bag(GetParentElement=lambda e: e.up), CreatePropertyCondition=lambda *a: 0, CreateOrCondition=lambda *a: 0, CreateAndCondition=lambda *a: 0, wanted=0), Bag(GetWindowRect=lambda h, r: setattr(r._obj, "bottom", 750))
+    try:
+        known = page.Known(); rows = page.hanging(page.rows_of(Found(every[:2]), known, True), known, 1)
+    finally: page.client, page.u = was
+    check("the entries below the first one are there, and nothing that cannot be seen", [r["label"] for r in rows] == ["View", "Command Palette", "Word Wrap"], [r["label"] for r in rows])
+
+
 def hands():
     """His click, told by where the mouse is."""
     def click(g, at, wait=1.0, slow=False):
@@ -234,6 +254,6 @@ def slowly():
 
 
 if __name__ == "__main__":
-    for part in (routes, places, asked_about, pictures, names, endings, seen_first, circles, same_number, hands, slowly):
+    for part in (routes, places, asked_about, pictures, names, endings, seen_first, circles, same_number, menus, hands, slowly):
         part()
     print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))
