@@ -38,6 +38,7 @@ TESTS.append("voice/rules.py physical")          # all languages can take most o
 TESTS.append("sidequestion_test.py"); STRICT.add("sidequestion")
 TESTS.append("listening_test.py")
 TESTS.append("roblox_test.py")
+TESTS.append("realproof_test.py"); STRICT.add("realproof")
 TESTS.append("shaped_test.py")
 TESTS.insert(17, "foreignpc_test.py")
 TESTS.append("wakeahead_test.py")
