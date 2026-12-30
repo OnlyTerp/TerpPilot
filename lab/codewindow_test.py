@@ -536,6 +536,12 @@ class Fallback(unittest.TestCase):
         editor.me = Box(host=host, goal='Update the copyright comment.')
         codeintent.resolve(editor, None)
         self.assertEqual(changes, [])
+        for goal, asked in (('Drop everything I typed in this file since I last saved.', True), ('Lose what I haven’t saved in this file.', True),
+                            ('Drop the last line in this file.', False), ('Don’t drop my unsaved work in this file.', False)):
+            changes.clear()
+            editor.me.goal = goal
+            codeintent.resolve(editor, None)
+            self.assertEqual(bool(changes), asked, goal)
 
     def test_planner_cannot_use_the_change_step_to_discard_unsaved_text(self):
         editor = object.__new__(codewindow.Editor)

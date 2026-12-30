@@ -175,7 +175,7 @@ def resolve(editor, action, *, edit_only=False):
     if kind in ('one', 'all', 'discard') and hisorder.looks(goal):
         return 'fail', 'I did not change the file for a question.', calls
     if kind == 'discard':
-        if (not re.search(r'(?i)\b(?:discard|revert|reload|restore|undo|throw away|go back|bring back|abandon)\b', goal)
+        if (not re.search(r"(?i)\b(?:discard|revert|reload|restore|undo|throw away|go back|bring back|abandon|unsaved|last saved?|haven['’]?t saved|saved (?:version|copy|contents|state|one|file)|on disk)\b", goal)
                 or re.search(r"(?i)\b(?:not|never|without|don['’]?t|unless|if)\b", goal)):
             return None
         status, say, _ = editor.change(discard=True, unsaved_only=True)
