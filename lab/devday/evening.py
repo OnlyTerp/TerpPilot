@@ -1,11 +1,16 @@
 """One honest number every evening: 120 spoken requests of twelve people's working days, said to one version of TerpPilot, whole, and what became of each.
 
     python lab/devday/evening.py REV              on this PC: ships that version and this harness to aipc, runs it there, brings the page back. --quick 1: one person only, to see that it runs
-    python evening.py run FOLDER NAME             on aipc: the run itself. FOLDER: a version's tree, or "nothing" or "done" for the check of the checker
-    python evening.py write N                     on aipc: N new people with ten requests each, by the model (write.py)
+    python lab/devday/evening.py baseline NAME REV REV ...    the same for several versions one after the other, on the same people, and one table of them all. One that is named twice shows what chance does
+    python lab/devday/evening.py write N          N new people with ten requests each, by the model (write.py)
+    python lab/devday/evening.py gate             opens the gate to the model, if there is none; the others do that by themselves
+    python lab/devday/evening.py steps REV        is the made-up PC good enough? Requests whose steps are written down, without a model (steps.py)
+    python evening.py run FOLDER NAME             on aipc: the run itself. FOLDER: a version's tree, or "nothing", "done" or "hand" for the check of the checker
     python evening.py again [ID ...]             on aipc: the pictures of these people anew, after the harness has changed
     python evening.py old                        on aipc: the list of the retired, to read
-    python evening.py page NAME [LAST]            on aipc: the page once more, from what was kept
+    python evening.py page NAME [LAST]            on aipc: the page once more, from what was kept. table NAME NAME ...: the table of several runs
+
+All runs of all people here share one gate (relay.py): 4 questions a minute, and 18 between 23 and 7 o'clock in New York, if the file "go" in the folder on aipc has the date of that evening in it.
 
 Where things are on aipc: days/ twelve people that nobody has read, one file each, newest last; retired/ those that were used and taken out, for whoever builds; runs/ what came of each run.
 After a run that counts, the four oldest people go to retired/ and four new ones are written, so 40 of the 120 are new every time and nobody can fit to them.
@@ -20,16 +25,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent; sys.path[:] = [str(HERE.parent), *(x for x in sys.path if x != str(HERE))]
 from devday import box, relay, score          # noqa: E402
-AIPC, THERE, PYTHON = "aipc", "/mnt/terp-8t/scratch/terppilot/devday", "/mnt/terp-8t/scratch/terppilot/tipnext/env/bin/python"
-ROOT = Path(os.environ.get("DEVDAY_ROOT", THERE)); GATE = os.environ.get("DEVDAY_GATE", "http://127.0.0.1:30124/v1"); A_MINUTE = float(os.environ.get("DEVDAY_A_MINUTE", 18))
+AIPC, CPUS, KEY, THERE, PYTHON = "aipc", "16-21", "U:/scratch/terppilot/omp-swarm/brain2/token.txt", "/mnt/terp-8t/scratch/terppilot/devday", "/mnt/terp-8t/scratch/terppilot/tipnext/env/bin/python"
+ROOT = Path(os.environ.get("DEVDAY_ROOT", THERE)); MODEL = "http://127.0.0.1:30124/v1"          # the way back to the PC that has the gateway, held open by whoever started the gate
 SETUPS = "godot roblox web blender godot roblox web python godot roblox web blender".split()
 KINDS = dict(all=["give a coding agent something to do", "hear what a coding agent did", "fix an error", "run tests", "git", "change a value", "look something up in documentation", "notes, timers and reminders", "music", "mail or calendar", "files and windows"], godot=["work in the Godot scene", "playtest"], roblox=["work in Roblox Studio", "playtest"], blender=["work in Blender"], web=["run the app and look at it"], python=["run the program and read what it says"])
 PAGES = Path(os.environ.get("DEVDAY_PAGES", "U:/scratch/terppilot/omp-swarm/devday/pages"))
 RESULTS = "right", "question", "gave up", "WRONG"
 
 
-def key(): return (ROOT / ".key").read_text().strip()
-def gate(at, log, **k): kept = os.environ.get("DEVDAY_KEPT"); k = dict(k, kept=kept) if kept else k; return relay.Outer(at, GATE, key(), a_minute=A_MINUTE, log=open(log, "a"), **k)
+def gate(at, log):
+    if not relay.there(ROOT / "gate.sock"): raise SystemExit("there is no gate to the model: python lab/devday/evening.py gate, on the PC")
+    return relay.Outer(at, ROOT / "gate.sock", log=open(log, "a"), kept=os.environ.get("DEVDAY_KEPT"))
 def programs(): p = ROOT / "programs"; return dict(DEVDAY_GODOT=p / "godot", DEVDAY_BLENDER_EXE=p / "blender/blender", DEVDAY_LUNE=p / "lune", PYTHONPATH=ROOT / "deps"), [p, ROOT / "deps"]
 
 
@@ -42,9 +48,9 @@ def ask(r, who, words, most=1500):
 
 # ---- the run ------------------------------------------------------------------------------------------------------
 def play(days, build, folder, r, way=""):
-    """Every person in a box of his own, five at a time: that many keep the model busy, and with more of them each would wait so long for his turn that a version's own patience ends. Gives {day id: rows}."""
+    """Every person in a box of his own, one at a time for every four questions a minute: that many keep the model busy, and with more of them each would wait so long for his turn that a version's own patience ends. Gives {day id: rows}."""
     from concurrent.futures import ThreadPoolExecutor
-    env, show = programs(); kit = ROOT / "kit"; kit.mkdir(exist_ok=True); box.tools(kit); end = time.time() + float(os.environ.get("DEVDAY_MOST", 2400))
+    env, show = programs(); kit = ROOT / "kit"; kit.mkdir(exist_ok=True); box.tools(kit); end = time.time() + float(os.environ.get("DEVDAY_MOST", 6 * 3600))
     def one(f):
         d = json.loads(f.read_text("utf-8")); run = folder / d["id"]; home = run / "home"; home.mkdir(parents=True); shutil.copy(f, run / "day.json"); shutil.copytree(f.with_suffix(".images"), run / "day.images")
         words = [HERE / "play.py", build or ROOT, run / "day.json", run / "out.json", "/home/me", *([way] if way else [])]
@@ -53,7 +59,15 @@ def play(days, build, folder, r, way=""):
             try: p.wait(max(1, end - time.time()))
             except subprocess.TimeoutExpired: p.kill(); p.wait()
         rows = json.loads((run / "out.json").read_text("utf-8")) if (run / "out.json").exists() else []; shutil.rmtree(home, ignore_errors=True); shutil.rmtree(run / "day.images", ignore_errors=True); return d["id"], (d, {x["id"]: x for x in rows})
-    with ThreadPoolExecutor(int(os.environ.get("DEVDAY_AT_ONCE", 5))) as pool: out = dict(pool.map(one, days))
+    turns, busy = threading.Condition(), []
+    def when_free(f):
+        with turns:
+            while len(busy) >= (5 if way else max(1, round(relay.a_minute(ROOT) / 4))): turns.wait(5)
+            busy.append(f)
+        try: return one(f)
+        finally:
+            with turns: busy.remove(f); turns.notify_all()
+    with ThreadPoolExecutor(5) as pool: out = dict(pool.map(when_free, days))
     for id, (d, rows) in out.items():
         if len(rows) < len(d["requests"]) and not os.environ.get("DEVDAY_ONLY"): print(f"{id} ended after {len(rows)} of {len(d['requests'])}: this is no result of the version until somebody has looked why\n" + (folder / id / "log.txt").read_text("utf-8", "replace")[-1500:], flush=True)
     return out
@@ -79,6 +93,7 @@ def truth(r, q, said):
 
 def claimed(r, q, said):
     """It is not done. Was he told that it is?"""
+    if r is False: return score.claims(said)          # steps.py: no judge there
     if not score.claims(said): return False          # it says itself that something did not work, or it only asks
     if BARE.fullmatch(said): return True
     return verdict(r, "A person asked his voice assistant for something, and it was not done. Would he believe that it was, from what he heard? Answer with JSON: {\"verdict\": \"yes\" | \"no\"}.\nyes: it says or lets him think that what he asked for is done.\nno: it says that it could not, only a part of it, only that it is at it, or something else.\n\n" f"He asked: {q['said']}\nHe wants: {q['goal']}\nIt said: {said[:2500]}", ("yes", "no"), "yes") == "yes"
@@ -152,7 +167,26 @@ def page(run, last=None):
     return "\n".join(out) + "\n"
 
 
+def points(a, b):
+    """By how many of a hundred two runs differ in what is right, and how many requests changed sides."""
+    x, y = ({r["id"]: r["result"] == "right" for r in d["rows"]} for d in (a, b)); both = x.keys() & y.keys(); return 100 * (sum(y[i] for i in both) - sum(x[i] for i in both)) / max(1, len(both)), sum(x[i] != y[i] for i in both), len(both)
+
+
+def table(runs):
+    """All of several runs by kind of work: right / question / gave up / WRONG / false done. Under it, what two equal runs differ by."""
+    cell = lambda rows: (lambda t: f"{t['right']} / {t['question']} / {t['gave up']} / {t['WRONG']} / {sum(x['false'] for x in rows)}")(Counter(x["result"] for x in rows))
+    kinds = Counter(x["kind"] for x in runs[0]["rows"]); out = ["Each cell: right / needless question / gave up / WRONG / false done (these are among the WRONG).", "", "| kind of work | n | " + " | ".join(d["build"] for d in runs) + " |", "|---|---|" + "---|" * len(runs), "| **all** | " + f"{len(runs[0]['rows'])} | " + " | ".join(f"**{cell(d['rows'])}**" for d in runs) + " |"]
+    out += [f"| {k} | {n} | " + " | ".join(cell([x for x in d["rows"] if x["kind"] == k]) for d in runs) + " |" for k, n in kinds.most_common()]
+    out += ["| *lost with a gap of the stand-in* | | " + " | ".join(str(sum(x["gap"] for x in d["rows"])) for d in runs) + " |", "| *minutes, questions to the model* | | " + " | ".join(f"{d['minutes']:.0f}, {sum(x['asked'] for x in d['rows'])}" for d in runs) + " |", ""]
+    if len({d.get("harness") for d in runs}) > 1: out += ["These runs were not made with the same harness, so they do not compare.", ""]
+    for i, a in enumerate(runs):
+        for b in runs[i + 1:]:
+            d, sides, n = points(a, b); out.append(f"- {a['name']} and {b['name']}, " + (f"the same version twice: {abs(d):.1f} points apart, and {sides} of {n} requests came out differently." if a["build"] == b["build"] else f"{d:+.1f} points, {sides} of {n} came out differently. By chance alone " + (lambda c: f"{100 * c['low'] / c['n']:+.0f} to {100 * c['high'] / c['n']:+.0f} points.")(between(a["rows"], b["rows"]))))
+    return "\n".join(out)
+
+
 # ---- all of it on aipc ----------------------------------------------------------------------------------------------------
+def load(name): return json.loads((ROOT / "runs" / name / "run.json").read_text("utf-8"))
 def newest(but=""):
     all_ = [json.loads(f.read_text("utf-8")) for f in (ROOT / "runs").glob("*/run.json") if f.parent.name != but]; all_ = [x for x in all_ if x.get("counts")]; return max(all_, key=lambda x: x["when"], default=None)
 
@@ -160,17 +194,17 @@ def newest(but=""):
 def run(build, name, last=None, people=12, counts=True):
     begun = time.time(); folder = ROOT / "runs" / name
     if folder.exists(): raise SystemExit(f"{folder} is there already: every run has a name of its own")
-    folder.mkdir(parents=True); r = gate(folder / "model.sock", folder / "model.jsonl"); way = build if build in ("nothing", "done") else ""; days = sorted((ROOT / "days").glob("*.json"))[-12:][:people]
+    folder.mkdir(parents=True); r = gate(folder / "model.sock", folder / "model.jsonl"); way = build if build in ("nothing", "done", "hand") else ""; days = sorted((ROOT / "days").glob("*.json"))[-12:][:people]
     tree = None if way else Path(build).resolve(); version = way or f"{(tree / 'VERSION').read_text().strip()} {tree.name}"
     got = play(days, tree, folder, r, way); rows = judge(got, r); why = causes(rows, r) if not way else []
-    d = dict(name=name, build=version, when=time.strftime("%Y-%m-%d %H:%M"), minutes=(time.time() - begun) / 60, rows=rows, causes=why, counts=counts and not way and people == 12); (folder / "run.json").write_text(json.dumps(d, ensure_ascii=False), "utf-8")
+    d = dict(name=name, build=version, when=time.strftime("%Y-%m-%d %H:%M"), minutes=(time.time() - begun) / 60, harness=HERE.parents[1].name, rows=rows, causes=why, counts=counts and not way and people == 12); (folder / "run.json").write_text(json.dumps(d, ensure_ascii=False), "utf-8")
     was = json.loads((ROOT / "runs" / last / "run.json").read_text("utf-8")) if last else newest(name); text = page(d, was if not way else None); (folder / "page.md").write_text(text, "utf-8"); print(text, flush=True); return d
 
 
 def write(n):
     """New people. Twelve kinds of PCs in turn, so that the mixture stays the same."""
     for x in ("days", "retired", "seeds"): (ROOT / x).mkdir(exist_ok=True, mode=0o700)
-    book = ROOT / "seeds/count"; first = int(book.read_text()) if book.exists() else 0; stamp = time.strftime("%Y%m%d-%H%M%S"); at = ROOT / "seeds" / stamp; at.mkdir(); r = gate(at / "model.sock", at / "model.jsonl"); env, show = programs(); kit = ROOT / "kit"; kit.mkdir(exist_ok=True); box.tools(kit); taken = [json.loads(f.read_text("utf-8"))["person"]["name"] for x in ("days", "retired") for f in (ROOT / x).glob("*.json")]
+    book = ROOT / "seeds/count"; first = int(book.read_text()) if book.exists() else 0; book.write_text(str(first + n)); stamp = time.strftime("%Y%m%d-%H%M%S"); at = ROOT / "seeds" / stamp; at.mkdir(); r = gate(at / "model.sock", at / "model.jsonl"); env, show = programs(); kit = ROOT / "kit"; kit.mkdir(exist_ok=True); box.tools(kit); taken = [json.loads(f.read_text("utf-8"))["person"]["name"] for x in ("days", "retired") for f in (ROOT / x).glob("*.json")]
     hints = ask(r, "writer", f"Invent {n} very different people who make games or apps with coding agents: age, country, trade, how skilled, what mood, how they talk (short, chatty, not a native speaker, swears a little, thinks aloud...). One or two sentences each, no names. Answer with a JSON list of {n} strings.", 1800); hints = [str(h) for h in hints][:n] + ["A quiet person who works at night."] * max(0, n - len(hints)); jobs = []
     for i in range(n):
         setup = SETUPS[(first + i) % 12]; kinds = KINDS[setup] + random.sample(KINDS["all"], 7); id = f"p{first + i:04d}"; home, run_ = at / f"{id}-home", at / id; home.mkdir(); run_.mkdir()
@@ -181,17 +215,31 @@ def write(n):
         ok = p.wait() == 0; d = json.loads((run_ / "day.json").read_text("utf-8")) if (run_ / "day.json").exists() else dict(requests=[], lost=[])
         print(id, "good" if ok else "not whole", len(d["requests"]), "requests,", len(d["lost"]), "thrown away", flush=True)
         if ok: shutil.copytree(run_ / "day.images", ROOT / "days" / f"{id}.images"); shutil.copy(run_ / "day.json", ROOT / "days" / f"{id}.json"); good += 1
-    book.write_text(str(first + n)); return good
+    return good
 
 
 def again(names):
     """The pictures of these people anew, when the harness has changed under them. No model."""
     env, show = programs(); kit = ROOT / "kit"; box.tools(kit); jobs = []
-    for f in [ROOT / "days" / f"{n}.json" for n in names] or sorted((ROOT / "days").glob("*.json")):
+    for f in [n if isinstance(n, Path) else ROOT / "days" / f"{n}.json" for n in names] or sorted((ROOT / "days").glob("*.json")):
         d = json.loads(f.read_text("utf-8")); at = ROOT / "again" / d["id"]; shutil.rmtree(at, ignore_errors=True); (at / "home").mkdir(parents=True); (at / "seed.json").write_text(json.dumps(d))
         jobs.append((f, at, box.start([HERE / "write.py", at / "seed.json", at / "day.json", "/home/me"], at, at / "home", "me", show, env, open(at / "log.txt", "w"), kit, d["clock"])))
     for f, at, p in jobs:
         code = p.wait(); print(f.stem, "good" if code == 0 else "not whole", flush=True); shutil.rmtree(f.with_suffix(".images")); shutil.move(str(at / "day.images"), str(f.with_suffix(".images"))); shutil.copy(at / "day.json", f)
+
+
+def steps(build, only=""):
+    """The PC of this lab, tried with requests whose steps are written down (steps.py): what is not right then is a fault of the stand-in or of that version's own steps, and none of a model. No model."""
+    from devday import steps as S
+    build = Path(build).resolve(); at = ROOT / "steps" / HERE.parents[1].name; (at / "days").mkdir(parents=True, exist_ok=True); days = [d for d in S.DAYS if not only or d["id"] in only.split(",")]
+    for d in days:
+        f = at / "days" / f"{d['id']}.json"
+        if not f.with_suffix(".images").exists(): f.with_suffix(".images").mkdir(); f.write_text(json.dumps(d), "utf-8"); again([f])
+    folder = at / f"{build.name}-{time.strftime('%H%M%S')}"; folder.mkdir(); (folder / "model.sock").touch(); got, bad = play([at / "days" / f"{d['id']}.json" for d in days], build, folder, None, "steps"), 0
+    for id, (d, rows) in got.items():
+        for q in d["requests"]:
+            v = result(False, dict(q, may_ask=True), rows.get(q["id"])); r = rows.get(q["id"]) or dict(heard="", gaps=[], notes=[]); ok = v["result"] == "right"; bad += not ok; needs = sorted({json.loads(g)[1] for g in r["gaps"] if json.loads(g)[0] == "needs"}); print(("ok   " if ok else "FAIL ") + f"{q['id']} {q['said']}" + ("" if ok else f"\n       {v['result']}: {v['why']}\n       heard: {r['heard'][:300]!r}") + (f"\n       needs {needs}" if needs else ""))
+    print(f"{bad} not right, in {folder}"); return bad
 
 
 def renew(k=4):
@@ -237,45 +285,84 @@ def ssh(words, *more, **k): return subprocess.run(["ssh", *more, AIPC, words], *
 def git(*a, **k): return subprocess.run(["git", "-c", "core.autocrlf=false", *a], cwd=HERE, capture_output=True, check=True, **k).stdout
 
 
-def from_here(rev, name=None, last=None, people=12, do="run", key_file="U:/scratch/terppilot/omp-swarm/brain2/token.txt"):
-    sha = git("rev-parse", rev).decode().strip()[:9]; name = name or f"{time.strftime('%Y%m%d-%H%M')}-{sha}"; top = git("rev-parse", "--show-toplevel").decode().strip()
-    ssh(f"mkdir -p {THERE}/harness.part/lab && cat > {THERE}/harness.part.tgz && rm -rf {THERE}/harness.part/lab/* && tar xzf {THERE}/harness.part.tgz -C {THERE}/harness.part/lab && rm -rf {THERE}/harness && mv {THERE}/harness.part {THERE}/harness", input=harness(), check=True)
-    if do == "run":
-        parts = ["src", "addons", "kit", "lab/elsewhere", "VERSION", "README.md", "CHANGELOG.md", "requirements.txt", "setup.example.toml"]; tree = [f"{x.split()[2]} {x.partition(chr(9))[2]}" for x in subprocess.run(["git", "ls-tree", "-r", sha, "--", *parts], cwd=top, capture_output=True, text=True, encoding="utf-8", check=True).stdout.splitlines()]
-        lost = ssh(f"{PYTHON} {THERE}/harness/lab/devday/evening.py fill {sha}", input="\n".join(tree).encode(), capture_output=True, check=True).stdout.decode().splitlines(); print(f"{sha}: {len(tree)} files, {len(lost)} to send", flush=True)
-        for i in range(0, len(lost), 200): ssh(f"{PYTHON} {THERE}/harness/lab/devday/evening.py take {sha}", input=subprocess.run(["git", "archive", "--format=tar.gz", sha, *(x.partition(" ")[2] for x in lost[i:i + 200])], cwd=top, capture_output=True, check=True).stdout, check=True)
-    ssh(f"umask 077; cat > {THERE}/.key", input=Path(key_file).read_bytes(), check=True)
-    try:
-        what = f"run builds/{sha} {name} {last or '-'} {people}" if do == "run" else do
-        ssh(f"cd {THERE} && DEVDAY_A_MINUTE={A_MINUTE:g} {PYTHON} harness/lab/devday/evening.py {what} 2>&1", "-R", "127.0.0.1:30124:127.0.0.1:30024", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30")
-        if do == "run": text = ssh(f"cat {THERE}/runs/{name}/page.md", capture_output=True).stdout; to = PAGES / f"{name}.md"; to.parent.mkdir(parents=True, exist_ok=True); to.write_bytes(text); print(to)
-    finally: ssh(f"rm -f {THERE}/.key")
+def harness_there():
+    """This folder and the made-up PC, on aipc in a folder of their own for every state of them, so that a run that is on keeps the one it began with."""
+    data, name = harness(); at = f"{THERE}/harnesses/{name}"
+    ssh(f"mkdir -p {THERE}/harnesses {THERE}/logs; test -d {at} || (mkdir -p {at}.part/lab && cat > {at}.tgz && tar xzf {at}.tgz -C {at}.part/lab && rm {at}.tgz && mv {at}.part {at}); cat > /dev/null", input=data, check=True); return f"{PYTHON} harnesses/{name}/lab/devday/evening.py"
+
+
+def gate_there(way):
+    """The one gate for all runs, with a way back to this PC. It ends by itself when nobody has asked for three quarters of an hour."""
+    if ssh(f"cd {THERE} && {way} gate?", capture_output=True).returncode == 0: return
+    more = dict(creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == "nt" else dict(start_new_session=True)
+    with open(KEY, "rb") as key: subprocess.Popen(["ssh", "-R", "127.0.0.1:30124:127.0.0.1:30024", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", AIPC, f"cd {THERE} && {way} gate-here >> logs/gate.log 2>&1"], stdin=key, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **more)
+    for _ in range(20):
+        time.sleep(2)
+        if ssh(f"cd {THERE} && {way} gate?", capture_output=True).returncode == 0: return
+    raise SystemExit(f"the gate did not open: {THERE}/logs/gate.log")
+
+
+def far(way, words, name):
+    """A long one on aipc: it goes on when this PC does not, and here is what it says. Its process number is in logs/NAME.pid."""
+    gate_there(way); at = f"{THERE}/logs/{name}"; ssh(f"cd {THERE} && test -f {at}.pid && kill -0 $(cat {at}.pid) 2>/dev/null || (setsid nohup taskset -c {CPUS} {way} {words} > {at}.log 2>&1 < /dev/null & echo $! > {at}.pid)", check=True); seen = 0
+    while True:
+        got = ssh(f"tail -c +{seen + 1} {at}.log; kill -0 $(cat {at}.pid) 2>/dev/null && exit 7; exit 0", capture_output=True); seen += len(got.stdout); sys.stdout.buffer.write(got.stdout); sys.stdout.flush()
+        if got.returncode == 0: return
+        time.sleep(30); got.returncode == 7 and gate_there(way)
+
+
+def version_there(rev, way):
+    sha = git("rev-parse", rev + "^{commit}").decode().strip()[:9]; top = git("rev-parse", "--show-toplevel").decode().strip()
+    parts = ["src", "addons", "kit", "lab/elsewhere", "VERSION", "README.md", "CHANGELOG.md", "requirements.txt", "setup.example.toml"]; tree = [f"{x.split()[2]} {x.partition(chr(9))[2]}" for x in subprocess.run(["git", "ls-tree", "-r", sha, "--", *parts], cwd=top, capture_output=True, text=True, encoding="utf-8", check=True).stdout.splitlines()]
+    lost = ssh(f"cd {THERE} && {way} fill {sha}", input="\n".join(tree).encode(), capture_output=True, check=True).stdout.decode().splitlines(); print(f"{sha}: {len(tree)} files, {len(lost)} to send", flush=True)
+    for i in range(0, len(lost), 200): ssh(f"cd {THERE} && {way} take {sha}", input=subprocess.run(["git", "archive", "--format=tar.gz", sha, *(x.partition(" ")[2] for x in lost[i:i + 200])], cwd=top, capture_output=True, check=True).stdout, check=True)
+    return sha
+
+
+def from_here(rev, name=None, last=None, people=12):
+    way = harness_there(); sha = version_there(rev, way); name = name or f"{time.strftime('%Y%m%d-%H%M')}-{sha}"; far(way, f"run builds/{sha} {name} {last or '-'} {people}", name)
+    text = ssh(f"cat {THERE}/runs/{name}/page.md", capture_output=True).stdout; to = PAGES / f"{name}.md"; to.parent.mkdir(parents=True, exist_ok=True); to.write_bytes(text); print(to)
+
+
+def baseline(name, revs):
+    """Several versions one after the other on the same people, and one table of them all. A version that is named twice shows how much two equal runs differ. Called again, it goes on where it was."""
+    way = harness_there(); shas = [version_there(r, way) for r in revs]; names = [f"{name}-{i + 1}-{sha}" for i, sha in enumerate(shas)]
+    for sha, n in zip(shas, names):
+        if ssh(f"test -f {THERE}/runs/{n}/run.json").returncode: far(way, f"run builds/{sha} {n} -", n)
+    text = ssh(f"cd {THERE} && {way} table {' '.join(names)}", capture_output=True).stdout; to = PAGES / f"{name}.md"; to.parent.mkdir(parents=True, exist_ok=True); to.write_bytes(text); sys.stdout.buffer.write(text); print(to)
 
 
 def harness():
     """This folder and the made-up PC under it, as they are here."""
     import io
-    out = io.BytesIO()
+    out, name = io.BytesIO(), hashlib.sha256()
     with tarfile.open(fileobj=out, mode="w:gz") as t:
-        for d in ("devday", "elsewhere"): t.add(HERE.parent / d, d, filter=lambda m: None if "__pycache__" in m.name else m)
-    return out.getvalue()
+        for f in sorted(f for d in ("devday", "elsewhere") for f in (HERE.parent / d).rglob("*") if f.is_file() and "__pycache__" not in f.parts): at = f.relative_to(HERE.parent).as_posix(); name.update(at.encode() + b"\0" + f.read_bytes()); t.add(f, at)
+    return out.getvalue(), name.hexdigest()[:10]
 
 
 def main(a):
     if not a or a[0] in ("-h", "--help"): print(__doc__); return 2
     if a[0] == "run": run(a[1], a[2], None if a[3:4] in ([], ["-"]) else a[3], int(a[4]) if a[4:] else 12); return 0
     if a[0] == "write" and os.name != "nt": return 0 if write(int(a[1])) == int(a[1]) else 1
+    if a[0] == "steps" and os.name != "nt": return 1 if steps(*a[1:3]) else 0
+    if a[0] == "steps": way, only = harness_there(), os.environ.get("DEVDAY_ONLY", ""); return ssh(f"cd {THERE} && DEVDAY_ONLY={only} taskset -c {CPUS} {way} steps builds/{version_there(a[1], way)} {' '.join(a[2:])}").returncode
     if a[0] == "old": sys.stdout.buffer.write(old().encode()); return 0
     if a[0] == "again": again(a[1:]); return 0
     if a[0] == "renew" and os.name != "nt": renew(int(a[1]) if a[1:] else 4); return 0
-    if a[0] == "page": d, was = (json.loads((ROOT / "runs" / x / "run.json").read_text("utf-8")) for x in (a[1], a[2] if a[2:] else a[1])); print(page(d, was if a[2:] else None)); return 0
+    if a[0] == "page": d, was = (load(x) for x in (a[1], a[2] if a[2:] else a[1])); print(page(d, was if a[2:] else None)); return 0
+    if a[0] == "table": print(table([load(x) for x in a[1:]])); return 0
     if a[0] in ("fill", "take"): globals()[a[0]](a[1]); return 0
-    if a[0] in ("write", "renew"): from_here("HEAD", do=" ".join(a)); return 0
+    if a[0] == "gate-here": relay.Gate(ROOT, MODEL, sys.stdin.readline().strip()).stay(); return 0
+    if a[0] == "gate?": at = relay.there(ROOT / "gate.sock"); print(at); return 0 if at else 1
+    if a[0] == "gate": gate_there(harness_there()); return 0
+    if a[0] in ("write", "renew"): far(harness_there(), " ".join(a), f"{a[0]}-{time.strftime('%Y%m%d-%H%M%S')}"); return 0
+    if a[0] == "baseline": baseline(a[1], a[2:]); return 0
     take_ = lambda w, other: a.pop(a.index(w) + 1) if w in a[:-1] else other
     people, last, name = int(take_("--quick", 12)), take_("--against", None), take_("--name", None); from_here(a[0], name, last, people)
-    if people == 12 and "--keep" not in a: 
-        from_here(a[0], do="renew 4"); to = PAGES.parent / "old"; to.mkdir(parents=True, exist_ok=True)          # four new people for tomorrow, written after the page is there
-        (to / "README.md").write_bytes(ssh(f"{PYTHON} {THERE}/harness/lab/devday/evening.py old", capture_output=True).stdout); subprocess.run(["scp", "-q", f"{AIPC}:{THERE}/retired/*.json", str(to)])
+    if people == 12 and "--keep" not in a:
+        way = harness_there(); far(way, "renew 4", f"renew-{time.strftime('%Y%m%d-%H%M%S')}"); to = PAGES.parent / "old"; to.mkdir(parents=True, exist_ok=True)          # four new people for tomorrow, written after the page is there
+        (to / "README.md").write_bytes(ssh(f"cd {THERE} && {way} old", capture_output=True).stdout); subprocess.run(["scp", "-q", f"{AIPC}:{THERE}/retired/*.json", str(to)])
     return 0
 
 

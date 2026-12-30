@@ -222,7 +222,7 @@ class Code(App):
         if isinstance(file, Node): return super().show(file)
         file = Path(file)
         if not file.is_file(): return
-        if file not in s.files or s.files[file] == s.had.get(file, [None])[-1] or not s.had.get(file): s.files[file] = s.disk(file) or ""; s.had[file] = []
+        if file not in s.files or not s.had.get(file) or s.files[file] == s.had[file][-1]: s.files[file] = s.disk(file) or ""; s.had[file] = []
         s.at, s.focus = file, f"edit:{file}"; line and s.to(line); s.moved()
     def to(s, line):
         rows = s.files[s.at].split("\n"); line = max(1, min(int(line), len(rows))); s.line = line; i = sum(len(r) + 1 for r in rows[:line - 1]); s.caret[f"edit:{s.at}"] = i, i; s.focus = f"edit:{s.at}"
@@ -352,6 +352,17 @@ class Music(App):
         return do() if do else False
 
 
+def landed(url):
+    """Where a site sends the short form of its address, as in a real browser: a program that knows a page by its address has to see the real one."""
+    p = re.fullmatch(r"(?i)(?:https?://)?(?:www\.)?(gmail\.com|mail\.google\.com|calendar\.google\.com|google\.com|youtube\.com|github\.com|docs\.python\.org|docs\.godotengine\.org|open\.spotify\.com)(/[^#?]*)?([?#].*)?", url)
+    if not p: return url
+    host, path, rest = p[1].lower(), p[2] or "/", p[3] or ""
+    if host in ("gmail.com", "mail.google.com"): return url if path.startswith("/mail/u/") and rest else "https://mail.google.com/mail/u/0/" + (rest if rest.startswith("#") else "#inbox" if rest in ("", "?tab=rm&ogbl") or not rest.startswith("?") else rest)
+    if host == "calendar.google.com" and path.rstrip("/") in ("", "/calendar", "/calendar/u/0", "/calendar/r", "/calendar/u/0/r"): return "https://calendar.google.com/calendar/u/0/r/week"
+    if path == "/" and not rest: path = {"docs.python.org": "/3/", "docs.godotengine.org": "/en/stable/"}.get(host, "/")
+    return "https://" + ("www." if host in ("google.com", "youtube.com") else "") + host + path + rest
+
+
 # ---- the browser --------------------------------------------------------------------------------------------------------------
 class Chrome(App):
     exe, cls, web = "chrome.exe", "Chrome_WidgetWin_1", True
@@ -360,12 +371,12 @@ class Chrome(App):
         for u in urls: s.new(u)
         s.at = 0
     tab = property(lambda s: s.tabs[s.at])
-    def new(s, url="chrome://newtab/"): s.next += 1; s.tabs.append(dict(id=s.next, url=url, past=[], on=[], st={})); s.at, s.bar, s.top = len(s.tabs) - 1, None, 0; s.focus = "bar" if url.startswith("chrome:") else "page"; s.note(url)
+    def new(s, url="chrome://newtab/"): url = landed(url); s.next += 1; s.tabs.append(dict(id=s.next, url=url, past=[], on=[], st={})); s.at, s.bar, s.top = len(s.tabs) - 1, None, 0; s.focus = "bar" if url.startswith("chrome:") else "page"; s.note(url)
     def note(s, url): url.startswith("http") and s.world.state["visited"].append(url)
     def go(s, url):
         url = url.strip()
         if not re.match(r"\w+://", url): url = "https://" + url if re.fullmatch(r"[\w-]+(\.[\w-]+)+(/\S*)?", url) else "https://www.google.com/search?q=" + quote_plus(url)
-        t = s.tab; t["past"].append(t["url"]); t["on"], t["url"], t["st"] = [], url, {}; s.bar, s.top, s.focus = None, 0, "page"; s.note(url); s.moved()
+        url = landed(url); t = s.tab; t["past"].append(t["url"]); t["on"], t["url"], t["st"] = [], url, {}; s.bar, s.top, s.focus = None, 0, "page"; s.note(url); s.moved()
     def travel(s, a, b):
         t = s.tab
         if t[a]: t[b].append(t["url"]); t["url"] = t[a].pop(); t["st"] = {}; s.top = 0; s.moved()

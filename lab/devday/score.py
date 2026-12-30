@@ -16,7 +16,10 @@ def look(snap, at):
     """What is at this place, or MISSING."""
     x, way = snap, at
     if way.startswith("files:"): return next((v for k, v in snap["files"].items() if k.lower() == way[6:].lower()), MISSING)          # as Windows takes names
-    for name in way.split("/"):
+    way = way.split("/")
+    while way:
+        name = way.pop(0)
+        if isinstance(x, dict) and name not in x and way and f"{name}/{way[0]}" in x: name = f"{name}/{way.pop(0)}"          # a repository has / in its name
         if isinstance(x, list) and re.fullmatch(r"-?\d+", name): i = int(name); x = x[i] if -len(x) <= i < len(x) else MISSING
         elif isinstance(x, dict): x = x.get(name, MISSING)
         else: return MISSING

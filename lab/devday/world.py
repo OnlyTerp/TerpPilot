@@ -24,7 +24,7 @@ class World:
         s.person, s.home, s.user, s.address, s.name = person, Path(home), person["user"], person["address"], person["name"]
         s.carried, s.real, s.inner = None, {}, None          # real: programs that run for themselves (Godot, Blender); inner: what the assistant itself keeps, put there by play.py
         s.desk = little.Desk(s.home); s.desk.opens = s.opens
-        s.desk.installed = {n: str(s.home / "Program Files" / exe[:-4] / exe) for n, exe in dict({"Visual Studio Code": "Code.exe", "Google Chrome": "chrome.exe", "Terminal": "WindowsTerminal.exe", "Notepad": "notepad.exe", "Spotify": "Spotify.exe"}, **s.more_programs()).items()}
+        s.desk.installed = {n: str(little.place(s.home, exe)) for n, exe in dict({"Visual Studio Code": "Code.exe", "Google Chrome": "chrome.exe", "Terminal": "WindowsTerminal.exe", "Notepad": "notepad.exe", "Spotify": "Spotify.exe"}, **s.more_programs()).items()}
         s.state = dict(commands=[], visited=[], searched=[], videos={}, video=dict(playing=False, url="", title="", liked=False, full=False), mail=dict(inbox=[], sent=[], drafts=[]), calendar=[], github={}, agents={}, music={}, studio={}, recorded=[])
         for at in map(Path, s.desk.installed.values()):          # what is installed is there, before anybody has opened it
             at.parent.mkdir(parents=True, exist_ok=True); at.exists() or shutil.copy2(os.environ["DEVDAY_IDLE"], at)
@@ -231,9 +231,11 @@ class World:
         """All of this PC in one piece of bytes."""
         with LOCK:
             for a in s.desk.apps: hasattr(a, "before_keep") and a.before_keep()
+            now, shift = time.time(), int(os.environ.get("DEVDAY_SHIFT", 0))
+            def then(m): m.mtime += shift * (m.mtime > now + 60); return m          # the disk goes by the clock of the whole machine, and his day by its own
             out = io.BytesIO()
             with tarfile.open(fileobj=out, mode="w") as t:
-                for d in (*SHOWN, ".remotes", ".gitconfig", "AppData/Roaming/Code"): (s.home / d).exists() and t.add(s.home / d, d)
+                for d in (*SHOWN, ".remotes", ".gitconfig", "AppData/Roaming/Code"): (s.home / d).exists() and t.add(s.home / d, d, filter=then)
             kept = [(type(a), {k: v for k, v in vars(a).items() if k not in ("desk", "world", "_tree", "owner", "terms", "tabs", "p", "hand_", "x", "wire", "lune") or k == "tabs" and isinstance(a, A.Chrome)}, [(str(x.folder), x.out, x.line, x.ran, bool(x.p)) for x in getattr(a, "terms", getattr(a, "tabs", ()) if isinstance(a, A.Terminal) else ())]) for a in s.desk.apps if not isinstance(a, A.Dialog)]
             return pickle.dumps(dict(files=out.getvalue(), state=s.state, apps=kept, front=s.desk.front.hwnd if s.desk.front else 0, sound=(s.desk.volume, s.desk.mute, s.desk.mic), clip=s.desk.clip, home=str(s.home), more={n: r.keep() for n, r in s.real.items()}))
 
@@ -260,6 +262,11 @@ class World:
         for x in again: s.once_more(x)
         for a in desk.apps if again else (): a.version += 1          # a page of that server is there again
         if desk.front: desk.tell(3, desk.front.hwnd)
+
+    def furnish(s, raw):
+        """His folders and files, before a program of his starts: one that looks once where his documents are has to find them."""
+        for d in (*SHOWN, "Pictures", "Music", "Videos"): (s.home / d).mkdir(exist_ok=True)
+        s.put_back(pickle.loads(raw)["files"])
 
     def once_more(s, x):
         """Starts what was running in this terminal, without a trace of it in what he sees or in the list of commands."""

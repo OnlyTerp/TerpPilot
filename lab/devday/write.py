@@ -154,12 +154,30 @@ def clerk(w, r, seen, wrong, before=()):
     return read(model(system, f"{tell(w, seen)}\n\n" + (f"What he said before, all of which is done: {json.dumps(before[-8:], ensure_ascii=False)}\n" if before else "") + f"He says now: {r['said']}\nWhat he wants: {r['goal']}\n" + (f"\nYour last try was wrong: {wrong}" if wrong else ""), 2500, .2))
 
 
+def fair(c, r, seen):
+    """The condition without what only this one hand could know: words of its own in a message, a name that nobody gave a new file, a push that nobody asked for. None when nothing of it is left. Read by code, because the reviewer lets one in ten of them through."""
+    c, at = json.loads(json.dumps(c)), c["at"]; words = lambda t: set(re.findall(r"[a-z0-9]{3,}", score.flat(t))); said = words(r["said"]) | words(r["goal"] if re.search(r"(?i)\b(?:that|this|it|same|those|them|other)\b", r["said"]) else ""); known = lambda t, place: words(t) <= said | words(json.dumps(place, ensure_ascii=False))
+    if re.match(r"git/[^/]+/pushed", at): return c if re.search(r"(?i)\b(?:push|upload|publish|sync|send|github|remote|origin|ship)", r["said"]) else None
+    if at.startswith("files:") and not c.get("gone") and score.look(seen, at) is score.MISSING:          # a new file
+        if not words(Path(at[6:]).stem) <= said and at[6:] not in r["said"]: return None
+    if re.search(r"(?i)\.(?:txt|md)$", at) and "has" in c: c["has"] = [h for h in (c["has"] if isinstance(c["has"], list) else [c["has"]]) if known(str(h), seen)]; return c if c["has"] or c.keys() & {"hasnt", "exists", "gone"} else None
+    if re.match(r"git/[^/]+/commits", at) and "has" in c and not known(c["has"], ""): return None
+    if at in ("remembered", "todo") and "has" in c and not known(c["has"], ""): return None
+    area = at.split("/")[0]
+    if area in ("mail", "calendar", "github", "agents", "timers", "remembered", "todo") and isinstance(c.get("any"), dict) and not ("count" in c and not c["count"]):
+        place = score.look(seen, at); place = "" if place is score.MISSING else place
+        for k in ("title", "subject", "body", "label", "text"):
+            if isinstance(c["any"].get(k), str) and not known(c["any"][k], "" if area == "mail" and k == "body" else place): del c["any"][k]
+        if not c["any"]: return None
+    return c
+
+
 def review(r, d, seen, after):
     """Would somebody who did it right in another way fail? Conditions that are not fair are taken out; "" when the others are enough."""
     got = read(model('You check a test of a voice assistant. You see what a person asked for, and the conditions, with numbers, that decide whether it was done. First strike every condition that a helper could fail who did what was asked, but in another program, order or wording, and every one that asks for something he did not ask for. Then say whether the conditions that are left would fail if the main thing he asked for was not done. If he only asks something, there are no conditions, and you say whether the right answer follows from the request. Programs change more in a file when they save it; that is fine, and so is small slack. Of a message, a mail, a note or a command, one or two words that matter are enough, and of a playtest or a run that it ran. Answer with JSON and nothing else: {"strike": [numbers], "enough": true or false, "why": "one sentence"}',
                        f"He said: {r['said']}\nHe wants: {r['goal']}\nConditions:\n" + "\n".join(f"{i}: {json.dumps(c, ensure_ascii=False)}" for i, c in enumerate(d["check"])) + f"\nWhat a right answer has to say: {d.get('answer') or '(he asks nothing)'}\nWhat changed on the PC when a person did it: {json.dumps(score.plain(seen, after, 30), ensure_ascii=False)[:3000]}", 250, 0))
     his = score.flat(r["said"]); own = lambda c: "agents/" in c["at"] and isinstance(c.get("any"), dict) and isinstance(c["any"].get("said"), dict) and score.flat(c["any"]["said"].get("text", "")) not in his          # what a message to an agent says in words that he never used, another helper says in others
-    left = [c for i, c in enumerate(d["check"]) if i not in (got.get("strike") or []) and not own(c)]
+    left = [k for i, c in enumerate(d["check"]) if i not in (got.get("strike") or []) and not own(c) and (k := fair(c, r, seen))]
     if d["check"] and all(score.one(c, seen, seen) for c in left): return str(got.get("why") or "nothing is left that shows it")
     for c in left:          # "a bit louder" is louder, by how much is the helper's own to choose
         if "volume" in c["at"] and ("near" in c or "is" in c) and str(c.get("near", c.get("is"))) not in his and (k := "more" if (score.number(score.look(after, c["at"])) or 0) > (score.number(score.look(seen, c["at"])) or 0) else "less"): [c.pop(x, None) for x in ("near", "is", "by", "more", "less")]; c[k] = "before"

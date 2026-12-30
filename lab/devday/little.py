@@ -24,6 +24,10 @@ NAMES = {v: k for k, v in VK.items() if k not in ("esc", "return", "page_up", "p
 WIDTH, HEIGHT, LINE = 1920, 1080, 26
 
 
+PLACES = {"code.exe": "Microsoft VS Code", "chrome.exe": "Google/Chrome/Application", "blender.exe": "Blender Foundation/Blender 4.5"}          # under Program Files: where their own installers put them, and where a program looks that wants to start one
+def place(home, exe): return home / "Program Files" / PLACES.get(exe.lower(), re.sub(r"(?i)\.exe$", "", exe)) / exe
+
+
 def gone(): return COMError(GONE, "An event was unable to invoke any of the subscribers", (None, None, None, 0, None))
 
 
@@ -270,14 +274,14 @@ class El:
         if what == "cantick": return "ticked" in m or n.role == "CheckBox"
         if what == "canfold": return "open" in m
         if what in ("hastext", ): return n.writes or n.role == "Document" or bool(m.get("term"))
-        if what == "hasvalue": return n.writes or n.role in ("Hyperlink", "Document", "Slider", "ComboBox")
+        if what == "hasvalue": return n.writes or n.role in ("Hyperlink", "Document", "Slider", "ComboBox") or n.role == "DataItem" and bool(n.value)
         if what == "value": return n.value
         if what == "readonly": return not n.writes
         if what == "fold": return int(bool(m["open"])) if "open" in m else 3
         if what == "picked": return bool(m.get("chosen"))
         if what == "ticked": return int(bool(m["ticked"])) if "ticked" in m else 2
         if what == "aria": return m.get("aria") or {"Hyperlink": "link", "Edit": "textbox", "Text": "heading" if m.get("level") else ""}.get(n.role, n.role.lower())
-        if what == "ariaprops": return m.get("ariaprops", "")
+        if what == "ariaprops": return ";".join(filter(None, (m.get("ariaprops", ""), "multiline=true" if m.get("lines") else "")))
         if what == "valid": return True
         if what == "cantype": return n.writes and n.role in ("Edit", "Document")
         if what == "landmark": return m.get("landmark", 0)
@@ -539,7 +543,7 @@ class Desk:
     def exe(s, name):
         """The file of a program that only has to be there."""
         import shutil
-        at = s.home / "Program Files" / re.sub(r"\.exe$", "", name, flags=re.I) / name; at.parent.mkdir(parents=True, exist_ok=True); at.exists() or shutil.copy2(os.environ["DEVDAY_IDLE"], at); return at
+        at = place(s.home, name); at.parent.mkdir(parents=True, exist_ok=True); at.exists() or shutil.copy2(os.environ["DEVDAY_IDLE"], at); return at
 
     def program(s, exe):
         """A real process with this name, so that whoever asks who a window belongs to is told. One for each program."""
@@ -646,7 +650,7 @@ def registry(desk):
     for name, shown, off in re.findall(r"([^|\n]+?)\|([^|]+)\|(-?\d+)\s*", ZONES): put(R.HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Time Zones\\" + name + " Standard Time", Display=shown, Std=name + " Standard Time", Dlt=name + " Daylight Time", TZI=struct.pack("<lll16x16x", int(off), 0, -60))
     put(R.HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", ProductName="Windows 11 Pro", DisplayVersion="24H2", CurrentBuild="26100", CurrentBuildNumber="26100", UBR=2)
     folder = lambda x: str(desk.home / x); put(R.HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", **{"{374DE290-123F-4565-9164-39C4925E467B}": folder("Downloads"), "Personal": folder("Documents"), "Desktop": folder("Desktop"), "My Pictures": folder("Pictures"), "My Video": folder("Videos"), "My Music": folder("Music")})
-    put(R.HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice", ProgId="ChromeHTML"); put(R.HKEY_CLASSES_ROOT, "ChromeHTML\\shell\\open\\command", it=f'"{desk.home / "Program Files/chrome/chrome.exe"}" --single-argument %1')
+    put(R.HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice", ProgId="ChromeHTML"); put(R.HKEY_CLASSES_ROOT, "ChromeHTML\\shell\\open\\command", it=f'"{place(desk.home, "chrome.exe")}" --single-argument %1')
     put(R.HKEY_CURRENT_USER, "Control Panel\\International", LocaleName="en-US", iMeasure="1", iTime="0", sShortDate="M/d/yyyy", iFirstDayOfWeek="6")
     for name, who in (("Visual Studio Code", "Microsoft Corporation"), ("Google Chrome", "Google LLC"), ("Spotify", "Spotify AB")): put(R.HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + name, DisplayName=name, Publisher=who)
 
@@ -780,6 +784,27 @@ def install(desk):
     def hook(low, high, module, call, pid_, thread, flags): n = hold("hook"); desk.hooks[n] = number(low), number(high), call, number(pid_); return n
     def unhook(h): return int(bool(desk.hooks.pop(number(h), None)))
 
+    # pictures: a sheet of memory that a window or the screen is painted on
+    def sheet_of(dc): x = windows.HANDLES.get(number(dc)); return x.get("sheet") if isinstance(x, dict) else None
+    def new_sheet(dc, head, use, out, section=None, offset=0):
+        import struct
+        wide, high = struct.unpack_from("<ii", bytes(head), 4); high = abs(high); b = c.create_string_buffer(max(4, wide * high * 4)); thing(out).value = c.addressof(b); return hold(dict(wide=wide, high=high, room=b))
+    def select(dc, x):
+        d, x = windows.HANDLES.get(number(dc)), windows.HANDLES.get(number(x)); was = d.get("id") or 1
+        if isinstance(x, dict) and "room" in x: d["sheet"], d["id"] = x, next(n for n, v in windows.HANDLES.items() if v is x)
+        return was
+    def paint(sheet, image, x=0, y=0):
+        from PIL import Image
+        whole = Image.new("RGBA", (sheet["wide"], sheet["high"]), (0, 0, 0, 0)); whole.paste(image.convert("RGB"), (x, y)); raw = whole.tobytes("raw", "BGRA"); c.memmove(sheet["room"], raw, len(raw)); return 1
+    def print_window(h, dc, how):
+        a, sheet = app(h), sheet_of(dc)
+        return paint(sheet, a.photo()) if a and sheet and not a.small else 0
+    def blit(dc, x, y, wide, high, src, sx, sy, rop):
+        from PIL import Image
+        sheet = sheet_of(dc); all_ = Image.new("RGB", (WIDTH, HEIGHT), (32, 64, 96)); [all_.paste(a.photo(), a.box[:2]) for a in desk.apps[::-1] if a.shown and not a.small]
+        return paint(sheet, all_.crop((number(sx), number(sy), number(sx) + number(wide), number(sy) + number(high))), number(x), number(y)) if sheet else 0
+    def drop(h): windows.HANDLES.pop(number(h), None); return 1
+
     # the clipboard and its memory
     def alloc(flags, size): b = c.create_string_buffer(max(1, number(size))); MEMORY[c.addressof(b)] = b; return c.addressof(b)
     def size(h): b = MEMORY.get(number(h)); return len(b) if b is not None else 0
@@ -804,9 +829,24 @@ def install(desk):
              OpenClipboard=lambda h: 1, CloseClipboard=lambda: 1, EmptyClipboard=empty, SetClipboardData=set_clip, GetClipboardData=get_clip, GetClipboardSequenceNumber=lambda: desk.turn, GetClipboardOwner=lambda: 0, IsClipboardFormatAvailable=lambda n: int(number(n) in desk.clip), EnumClipboardFormats=next_format, CountClipboardFormats=lambda: len(desk.clip),
              GetClipboardFormatNameW=lambda *a: 0, AddClipboardFormatListener=lambda h: 1, RemoveClipboardFormatListener=lambda h: 1, GetOpenClipboardWindow=lambda: 0, CreateWindowExW=lambda *a: 0x90010, DestroyWindow=lambda h: 1, RegisterClassW=lambda *a: 1, RegisterClassExW=lambda *a: 1, UnregisterClassW=lambda *a: 1,
              DefWindowProcW=lambda *a: 0, SetLayeredWindowAttributes=lambda *a: 1, RegisterHotKey=lambda *a: 1, UnregisterHotKey=lambda *a: 1, GetDoubleClickTime=lambda: 500, GetSysColor=lambda n: 0xFFFFFF, SystemParametersInfoW=lambda *a: 0, HungWindowFromGhostWindow=lambda h: 0, GhostWindowFromHungWindow=lambda h: 0, GetMenuItemCount=lambda h: -1,
-             GetWindowPlacement=lambda h, out: 1 if app(h) else 0, GetDlgCtrlID=lambda h: 0, GetDC=lambda h: 0, ReleaseDC=lambda *a: 1, GetIconInfo=lambda *a: 0, SetWindowsHookExW=lambda *a: hold("told of keys"), CallNextHookEx=lambda *a: 0, UnhookWindowsHookEx=lambda *a: 1, GetCaretBlinkTime=lambda: 530, FlashWindowEx=lambda *a: 0, CloseWindow=lambda h: 1, LockWorkStation=lambda: 1)
+             GetWindowPlacement=lambda h, out: 1 if app(h) else 0, GetDlgCtrlID=lambda h: 0, GetDC=lambda h: 0, GetWindowDC=lambda h: hold("the picture of a window") if app(h) else 0, PrintWindow=print_window, ReleaseDC=lambda *a: 1, GetIconInfo=lambda *a: 0, SetWindowsHookExW=lambda *a: hold("told of keys"), CallNextHookEx=lambda *a: 0, UnhookWindowsHookEx=lambda *a: 1, GetCaretBlinkTime=lambda: 530, FlashWindowEx=lambda *a: 0, CloseWindow=lambda h: 1, LockWorkStation=lambda: 1)
     k.update(GlobalAlloc=alloc, GlobalLock=lambda h: number(h), GlobalUnlock=lambda h: 1, GlobalSize=size, GlobalFree=lambda h: MEMORY.pop(number(h), None) and 0, GetACP=lambda: 1252, GetConsoleCP=lambda: 65001, CreateMutexW=lambda *a: hold("a lock"), ReleaseMutex=lambda h: 1, SetPriorityClass=lambda *a: 1, GetCurrentProcess=lambda: 0xFFFFFFFF, GetThreadPriority=lambda h: 0,
              ProcessIdToSessionId=lambda p, out: setattr(thing(out), "value", 1) or 1, GetUserDefaultLocaleName=lambda buf, n: (setattr(buf, "value", "en-US"), 6)[1], GetLogicalDrives=lambda: 4, SetThreadExecutionState=lambda n: 1, Beep=lambda *a: 1, GetModuleHandleW=lambda n: 0x400000, GetUserDefaultGeoName=lambda buf, n: (setattr(buf, "value", "US"), 3)[1])
+    windows.SYSTEM.add("gdi32"); KNOWN.setdefault("gdi32", {}).update(CreateCompatibleDC=lambda dc: hold(dict(sheet=None)), CreateDIBSection=new_sheet, SelectObject=select, BitBlt=blit, GdiFlush=lambda: 1, DeleteObject=drop, DeleteDC=drop)
+    KNOWN.setdefault("advapi32", {}).update(OpenSCManagerW=lambda *a: 0, OpenServiceW=lambda *a: 0, QueryServiceStatus=lambda *a: 0, CloseServiceHandle=lambda h: 1)          # no service answers: the search index of Windows is off here, and a program has to look for files itself
+    def programs(kind, room, size, need):
+        """The programs that run, as Windows lists them: 256 bytes each, and the names behind."""
+        import struct
+        if number(kind) != 5: return 0xC0000003
+        rows = [("System", 4), *((os.path.basename(x), p) for p, x in {a.pid: a.exe for a in desk.apps}.items()), ("python.exe", os.getpid())]; long = [(256 + 2 * len(n) + 2 + 7) & ~7 for n, _ in rows]; at = c.addressof(room); total = sum(long)
+        if need is not None: thing(need).value = total
+        if number(size) < total: return 0xC0000004
+        for i, ((name, pid_), n) in enumerate(zip(rows, long)):
+            raw = name.encode("utf-16le"); b = bytearray(n); struct.pack_into("<II", b, 0, n if i < len(rows) - 1 else 0, 1); struct.pack_into("<HH4xQ", b, 56, len(raw), len(raw) + 2, at + 256); struct.pack_into("<i4xQQII", b, 72, 8, pid_, 4, 1, 1); b[256:256 + len(raw)] = raw; c.memmove(at, bytes(b), n); at += n
+        return 0
+    KNOWN.setdefault("ntdll", {})["NtQuerySystemInformation"] = programs
+    import win32job
+    for name, does in dict(CreateJobObject=lambda *a: hold("some programs that end together"), QueryInformationJobObject=lambda *a: dict(BasicLimitInformation=dict(LimitFlags=0)), SetInformationJobObject=lambda *a: None, AssignProcessToJobObject=lambda *a: None, TerminateJobObject=lambda *a: None, JobObjectExtendedLimitInformation=9, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE=0x2000).items(): setattr(win32job, name, does)
     KNOWN["dwmapi"]["DwmGetWindowAttribute"] = attribute; KNOWN["dwmapi"]["DwmSetWindowAttribute"] = lambda *a: 0; KNOWN["dwmapi"]["DwmFlush"] = lambda: 0
     KNOWN["shcore"]["GetDpiForMonitor"] = lambda m, kind, x, y: (setattr(thing(x), "value", 96), setattr(thing(y), "value", 96), 0)[2]
     KNOWN["shell32"].update(ShellExecuteW=go, SHGetStockIconInfo=lambda *a: 1, SHQueryUserNotificationState=lambda out: setattr(thing(out), "value", 5) or 0)

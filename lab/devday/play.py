@@ -1,6 +1,6 @@
 """One person's part of the day, said to one version of TerpPilot, whole: its session, its quick ways, its planner on the model, its hands, on the small Windows of little.py.
 
-    python play.py BUILD DAY.json OUT.json HOME [nothing|done]     HOME is the same folder that the day was written in. nothing, done: no TerpPilot at all, but one that does nothing, and one that only ever says "Done."
+    python play.py BUILD DAY.json OUT.json HOME [nothing|done|hand]     HOME is the same folder that the day was written in. No TerpPilot at all: nothing does nothing, done only ever says "Done.", and hand does what the writer of the day did by hand and gives the right answer
 
 evening.py starts it, in a box of its own without a network. Nothing of a version is read here but what it says to the person; what became of a request is read by world.py from files and programs."""
 import contextlib, json, os, queue, re, sys, threading, time, traceback
@@ -14,9 +14,11 @@ os.environ.update(HOME=str(HOME), USERPROFILE=str(HOME), LOCALAPPDATA=str(HOME /
 for x in ("AppData/Local/Temp", "AppData/Roaming", "ProgramData", "terp-data", "Public"): (HOME / x).mkdir(parents=True, exist_ok=True)
 sys.path[:] = [str(HERE.parent), str(HERE.parent / "elsewhere"), *(x for x in sys.path if x != str(HERE))]
 from devday import relay            # noqa: E402
-if os.environ.get("DEVDAY_RELAY"): os.environ["DEVDAY_BRAIN"] = relay.inner(os.environ["DEVDAY_RELAY"], os.environ.get("DEVDAY_WHO", "?"))
+if WAY == "steps": from devday import steps; os.environ["DEVDAY_BRAIN"], WAY, STEPS = steps.brain(), "", steps
+else: STEPS = None
+if os.environ.get("DEVDAY_RELAY") and not STEPS: os.environ["DEVDAY_BRAIN"] = relay.inner(os.environ["DEVDAY_RELAY"], os.environ.get("DEVDAY_WHO", "?"))
 import windows          # noqa: E402  first: it is Windows for all that comes after it
-from devday import console, crew, gh, little, real, score, studio, world as W          # noqa: E402
+from devday import console, crew, disk, gh, little, real, score, studio, world as W          # noqa: E402
 Popen = windows.subprocess.Popen
 
 
@@ -94,15 +96,19 @@ class Terp:
                 time.sleep(.01)
             v.told.put(go)
         speech.LocalVoice.talk, speech.LocalVoice.say = talks, says; import parts; parts.now()["voice"]["use"] = "local"          # with ears of its own, whose words come in say() below
+        with contextlib.suppress(Exception): import listening; listening.Health.check = lambda *a: ""          # his microphone works: what he says comes in say() below, and without a sound of it a version would tell its model that it is broken
         agents.Hub = crew.hub(w); app.Session.bell = lambda s_, kind: windows.types.SimpleNamespace(keep=lambda rows: None, shown=lambda: ())
         s.app = app; s.s = app.Session(s.push, None, HOME / "terp-data/calls"); s.s.state = "live"
         log = s.s.log; s.notes = []
-        def noted(kind, **f): kind == "note" and s.notes.append(str(f.get("text"))[:300] + ("\n" + traceback.format_exc()[-900:] if sys.exc_info()[0] else "")); return log(kind, **f)
+        def noted(kind, **f): (kind == "note" or "Traceback" in str(f)) and s.notes.append((str(f.get("text"))[:300] if kind == "note" else str(f)[-2500:]) + ("\n" + traceback.format_exc()[-900:] if sys.exc_info()[0] else "")); return log(kind, **f)
         s.s.log = noted; speak = s.s.speak
         with contextlib.suppress(Exception):          # what went wrong inside, for whoever reads the kept run; it counts for nothing
             import plain; broke = plain.broke
             def broken(*a, **k): s.notes.append("broke: " + traceback.format_exc()[-2500:]); return broke(*a, **k)
             plain.broke = broken
+            import door; stumbled = door.stumbled
+            def fell(host, name, what, e): s.notes.append(f"{name}.{what}: " + "".join(traceback.format_exception(e))[-2500:]); return stumbled(host, name, what, e)
+            door.stumbled = fell
         def aloud(text, *a, **k): s.said.append((time.time(), str(text))); return speak(text, *a, **k)
         s.s.speak = aloud; say = s.s.host.say
         s.s.host.say = lambda text, *a, **k: (s.said.append((time.time(), str(text))), say(text, *a, **k))[1]
@@ -172,6 +178,14 @@ class Nothing:
     def moved(s, since): return True
     def words(s, since): return s.ONLY, "done" if s.ONLY else ""
 class Done(Nothing): ONLY = "Done."
+class Hand(Nothing):
+    """The other end of the check: it does all that was asked for, so whatever it does not get right is a fault of the harness."""
+    def __init__(s, w): super().__init__(w); s.w = w; w.kept_inside(dict(do="none"))
+    def say(s, words):
+        s.t = time.time()
+        for x in s.now["hand"]: s.w.hand(x)
+        time.sleep(.3); return s.t
+    def words(s, since): return s.now["answer"], "done"
 
 
 # ---- the person at the other end -----------------------------------------------------------------------------------
@@ -202,16 +216,17 @@ def main():
     import signal; signal.signal(signal.SIGTERM, lambda *a: os._exit(3))
     day = json.loads(DAY.read_text("utf-8")); images = DAY.with_suffix(".images")
     os.environ["DEVDAY_BUILD"] = str(BUILD) if WAY == "" else ""
-    here = w = W.World(day["person"], HOME, fresh=False); little.install(w.desk); at_home(w.desk); real.eyes(); studio.server(w, OUT.with_suffix(".studio"))
+    here = w = W.World(day["person"], HOME, fresh=False); little.install(w.desk); WAY == "" and disk.install(HOME, BUILD); at_home(w.desk); real.eyes(); studio.server(w, OUT.with_suffix(".studio"))
     windows.subprocess.Popen = started(w)
-    w.desk.apps.clear(); who = {"nothing": Nothing, "done": Done}.get(WAY, Terp)(w); w.restore((images / "0").read_bytes()); rows, first = [], time.time()
+    w.desk.apps.clear(); w.furnish((images / "0").read_bytes()); who = {"nothing": Nothing, "done": Done, "hand": Hand}.get(WAY, Terp)(w); w.restore((images / "0").read_bytes()); rows, first = [], time.time()
     if WAY == "": time.sleep(4)
     only = {int(x) for x in os.environ.get("DEVDAY_ONLY", "").split(",") if x}          # for whoever builds: only these numbers, each on the PC as the person had it then
     for n, r in enumerate(day["requests"]):
         if only and n + 1 not in only: continue
         if only and n: w.restore((images / str(n)).read_bytes()); hasattr(who, "s") and time.sleep(.5)
         gaps = lines(); before = w.snap(); counted = queued(); since = time.time(); questions, heard, late, talks = [], [], False, 0
-        said = [r["said"]]
+        said, who.now = [r["said"]], r
+        if STEPS: STEPS.NOW[0] = r; STEPS.TOLD.clear()
         try:
             last = since = who.say(r["said"]); end = lambda: since + LONGEST + talks + min(900, queued()["waited"] - counted["waited"])
             time.sleep(.15 if WAY == "" else 0); rest = 0; sent = 0
@@ -232,7 +247,7 @@ def main():
         except Exception: heard.append("(broke) " + traceback.format_exc()[-1500:])
         text, kind = who.words(since); done = queued(); after = w.snap()
         row = dict(n=n, id=r["id"], said=said, heard=text, kind=kind, questions=questions, late=late, seconds=round(max(0, time.time() - since - talks - (done["waited"] - counted["waited"]) - (.9 if WAY == "" else 0)), 1), asked=done["asked"] - counted["asked"], into=done["into"] - counted["into"], out=done["out"] - counted["out"], broke=heard, gaps=lines()[len(gaps):], notes=getattr(who, "notes", [])[-6:], before=before, after=after,
-                   steps=[m for t, m in getattr(who, "seen", []) if t >= since][:80], hands=w.desk.did[-60:])
+                   steps=[m for t, m in getattr(who, "seen", []) if t >= since][:80], hands=w.desk.did[-60:], **(dict(told=list(STEPS.TOLD)) if STEPS else {}))
         w.desk.did.clear(); getattr(who, "notes", []).clear(); rows.append(row); OUT.write_text(json.dumps(rows, ensure_ascii=False, default=str), "utf-8")
         if (images / str(n + 1)).exists() and not score.held(r, before, after)[0]: w.restore((images / str(n + 1)).read_bytes()); hasattr(who, "s") and time.sleep(.3)          # he does it himself then, and goes on
         print(f"{n + 1:3} {time.time() - first:6.0f} s  {r['said'][:70]!r} -> {kind} {text[:110]!r}", flush=True)
@@ -256,6 +271,7 @@ def started(w):
                 p.row = dict(line=re.sub(r'^"?\S*[\\/]', "", line), folder=at, code=None, out=""); w.state["commands"].append(p.row)
             return p
         def __init__(s, *a, **k): super().__init__(*a, **k)
+        _handle = property(lambda s: s.pid)          # what Windows calls a program that was started
         def _handle_exitstatus(s, *a, **k):
             r = super()._handle_exitstatus(*a, **k)
             if hasattr(s, "row"): s.row["code"] = s.returncode

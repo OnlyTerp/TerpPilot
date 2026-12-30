@@ -57,15 +57,17 @@ def google(c, t, p, q):
     return f"{want} - Google Search", [box("Search", t["st"].get("q", want), lambda v: t["st"].__setitem__("q", v), key="q", sends=lambda: c.go("https://www.google.com/search?q=" + quote_plus(t["st"].get("q", want)))), head("Search Results", 1), *rows]
 
 
+def hour(d): return datetime.datetime.fromisoformat(d).strftime("%I:%M %p").lstrip("0") if d else "9:00 AM"
 def when(d): return datetime.datetime.fromisoformat(d).strftime("%a %d %b, %H:%M")
 
 
 def mail(c, t, p, q):
     w, st = c.world, t["st"]; m = w.state["mail"]; me = w.address
-    if "to" in q or "body" in q or q.get("view") == "cm": st.setdefault("new", dict(to=q.get("to", ""), subject=q.get("su", ""), body=q.get("body", ""), of=None))
+    if ("to" in q or "body" in q or q.get("view") == "cm") and "asks" not in st and "over" not in st: st.setdefault("new", dict(to=q.get("to", ""), subject=q.get("su", ""), body=q.get("body", ""), of=None))
     side = [button("Compose", lambda: st.__setitem__("new", dict(to="", subject="", body="", of=None))), box("Search mail", st.get("q", ""), lambda v: st.__setitem__("q", v), key="q"),
             *(N("Hyperlink", f"{n}{f' {k} unread' if (k := sum(x['unread'] for x in m['inbox'] if not x['archived'])) and n == 'Inbox' else ''}", f"https://mail.google.com/mail/u/0/#{n.lower()}", do=lambda n=n: c.go(f"https://mail.google.com/mail/u/0/#{n.lower()}")) for n in ("Inbox", "Starred", "Sent", "Drafts"))]
     where, _, id = p.fragment.partition("/"); one = next((x for x in m["inbox"] if x["id"] == id), None)
+    if where == "sent" and re.fullmatch(r"FMfcgsent\d+", id) and int(id[9:]) < len(m["sent"]): x = m["sent"][int(id[9:])]; return f"{x['subject']} - {me} - Gmail", side + [link(c, "Back to Sent", "https://mail.google.com/mail/u/0/#sent"), head(x["subject"], 2), text(f"{w.name} <{me}>"), text(f"to {x['to']}"), *(text(y) for y in x["body"].split("\n") if y), button("Reply"), button("Forward")]
     if one:
         one["unread"] = False
         def answer(all_=False): st["new"] = dict(to=one["address"], subject="Re: " + one["subject"], body="", of=one["id"])
@@ -77,14 +79,21 @@ def mail(c, t, p, q):
         title = one["subject"]
     else:
         rows = [x for x in m["inbox"] if not x["archived"] and (where != "starred" or x["starred"]) and (not st.get("q") or st["q"].lower() in f"{x['from']} {x['subject']} {x['body']}".lower())] if where in ("inbox", "starred", "") else []
-        out = [N("Table", "Conversations", kids=[link(c, f"{'unread, ' if x['unread'] else ''}{x['from']}, {x['subject']}, {x['body'].splitlines()[0][:90]}, {when(x['at'])}", f"https://mail.google.com/mail/u/0/#inbox/{x['id']}", key=f"mail:{x['id']}") for x in rows] + [link(c, f"To: {x['to']}, {x['subject']}, {x['body'][:80]}", f"https://mail.google.com/mail/u/0/#{where}") for x in (m[where] if where in ("sent", "drafts") else [])])]
+        def row(label, url, tick, star=None, key=""):          # as Gmail tells of a mail in a list: a line with all of it in its name, that holds a box to tick and a star
+            return N("DataItem", label, url, key=key, do=lambda: c.go(url), across=True, chosen=tick in st.get("ticked", ()), kids=[N("CheckBox", "Select", ticked=tick in st.setdefault("ticked", []), do=lambda: st["ticked"].remove(tick) if tick in st["ticked"] else st["ticked"].append(tick)), button("Starred" if star and star["starred"] else "Not starred", lambda: star and star.update(starred=not star["starred"]))])
+        out = [N("Table", "Conversations", kids=[row(f"{'unread, ' if x['unread'] else ''}{x['from']} , {x['subject']}, {hour(x['at'])}, {' '.join(x['body'].split())[:90]}", f"https://mail.google.com/mail/u/0/#inbox/{x['id']}", x["id"], x, f"mail:{x['id']}") for x in rows]
+                 + [row(f"To: {x['to']} , {x['subject']}, {hour(x.get('at'))}, {' '.join(x['body'].split())[:90]}", f"https://mail.google.com/mail/u/0/#{where}/FMfcg{where}{n}", f"{where[0]}{n}") for n, x in ([*enumerate(m[where])][::-1] if where in ("sent", "drafts") else [])])]
+        if marked := [x for x in m["inbox"] if x["id"] in st.get("ticked", ())]:
+            def every(**k): [x.update(k) for x in marked]; st["ticked"].clear()
+            out[:0] = [button("Archive", lambda: every(archived=True)), button("Delete", lambda: every(archived=True, deleted=True)), button("Mark as read", lambda: every(unread=False)), button("Mark as unread", lambda: every(unread=True))]
+        if where in ("sent", "drafts") and not m[where]: out.append(text("No sent messages!" if where == "sent" else "You don't have any saved drafts."))
         title = f"Inbox ({sum(x['unread'] for x in m['inbox'] if not x['archived'])})" if where in ("inbox", "") else where.title()
     if new := st.get("new"):
         def send():
             if not new["to"].strip(): st["asks"] = "Please specify at least one recipient."; return
-            m["sent"].append(dict(to=new["to"].strip(), subject=new["subject"], body=new["body"], of=new["of"])); st.pop("new"); st["asks"] = "Message sent"; m["drafts"][:] = [d for d in m["drafts"] if d is not new]
+            m["sent"].append(dict(to=new["to"].strip(), subject=new["subject"], body=new["body"], of=new["of"], at=datetime.datetime.now().isoformat())); st.pop("new"); st["asks"] = "Message sent"; m["drafts"][:] = [d for d in m["drafts"] if d is not new]
         def keep(k, v): new[k] = v; new in m["drafts"] or m["drafts"].append(new)
-        out += [N("Group", "New Message" if not new["of"] else "Reply", kids=[box("To recipients", new["to"], lambda v: keep("to", v), key="to"), box("Subject", new["subject"], lambda v: keep("subject", v), key="subject"), box("Message Body", new["body"], lambda v: keep("body", v), key="body", lines=True, high=160), button("Send", send), button("Discard draft", lambda: (m["drafts"].remove(new) if new in m["drafts"] else None, st.pop("new")))])]
+        out += [N("Group", "New Message" if not new["of"] else "Reply", kids=[box("To recipients", new["to"], lambda v: keep("to", v), key="to"), box("Subject", new["subject"], lambda v: keep("subject", v), key="subject"), box("Message Body", new["body"], lambda v: keep("body", v), key="body", lines=True, high=160), button("Send", send), button("Discard draft", lambda: (m["drafts"].remove(new) if new in m["drafts"] else None, st.pop("new"), st.update(over=True)))])]
     if st.get("asks"): out.append(text(st["asks"]))
     return f"{title} - {me} - Gmail", side + out
 
