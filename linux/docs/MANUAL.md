@@ -55,11 +55,11 @@ Nothing outside your own home folder is changed, except for the system packages 
 - **Windows:** "Firefox left, Files right", "put it back". Not on every desktop: see the [table](../README.md#your-desktop).
 - **Waiting:** "tell me when this is done" watches a progress bar, or words that will show up.
 - **Selected text:** with a model, "make this friendlier".
-- **Undo:** "undo that" takes back what your last request wrote or moved. What was sent stays sent.
+- **Undo:** "undo that" takes back what your last request wrote or moved, also with a terminal command that did what it had done in its trial. What was sent stays sent.
 - **Routines:** "When I say stream mode, open OBS, mute the sound and turn on dark mode."
 - **Dictation:** tap the key, say "start dictation", and "done" to end it. "Scratch that" takes back what you dictated last. It does not write into terminals or password boxes.
 - **Timers** ring while Terp is closed as well, where your session has systemd. Elsewhere it has to be running.
-- **Terminal commands:** you see each one whole, and it runs only after your yes. Never as root, and some never run at all. That list is a net below the question and not a wall: it knows many harmful commands, but nobody can list them all. So read a command before you say yes.
+- **Terminal commands:** you see each one whole, and it runs only after your yes. Never as root, and some never run at all. That list is a net below the question and not a wall: it knows many harmful commands, but nobody can list them all. So read a command before you say yes. Where your system allows it, Terp has tried the command on a copy first, and the question begins with [what it would do to your files](#a-command-is-tried-first).
 
 - **In the background:** "in the background, write a letter to the landlord". See [the second desk](#the-second-desk).
 
@@ -162,6 +162,24 @@ Plain http works only on your PC and in your own network.
 
 **History.** Terp keeps up to 500 requests. The default age limit is 30 days. Set it to 0 to keep entries regardless of age, still up to 500. Older entries disappear from view when they expire and leave the history file the next time Terp writes it. Clear history to remove them now.
 
+## A command is tried first
+
+You need not read bash to say yes or no. Before Terp asks about a terminal command, it runs it on a throw-away copy of your files and tells you what came of it: "It moves 14 files from Desktop to Pictures", "It deletes 3 files in Documents, and I can bring them back", or "It changes nothing in your files". The copy costs no room and usually a fraction of a second. After three seconds Terp asks without waiting for the end, and says so.
+
+- **It decides nothing.** You are always asked, the whole command stands in the question, and your yes is for that command. Commands that Terp never runs are not tried either. If your files change before you answer, so that the first words are no longer true, Terp asks again.
+- **In the trial a command reaches nobody:** not the internet, not other programs, and no file outside of the copy. What it prints there is thrown away. The names of files in the first words are for you: neither the brain nor the history gets them. If you chose a separate voice server and Terp speaks, that server gets them, like everything it reads aloud.
+- **"Undo that"** afterwards brings back deleted and changed files, moves back what was moved, and puts new files in the trash. What you changed since then stays, and Terp names it. For this it keeps the old files in `~/.local/share/terppilot/undo`, which only your user can open: 500 MB and 20,000 files at most. They are deleted when Terp quits, or as soon as they can't be asked for any more. Room on the disk that you free with a command is free only then. When something is too much to keep, the question says that it can't be brought back.
+
+**What it does not do**
+
+- **It is no promise.** A command can do something else the second time, by chance or on purpose. Terp compares afterwards and tells you if the files it had told you about, or the folders they are in, look different from the trial. It does not search all of your files for that.
+- What needs the internet or another program can't be tried to its end. Then Terp says so, tells only what it saw, and can't take the command back. The same holds for commands that take longer than three seconds, such as converting a film, or moving many gigabytes: in the copy a moved file is copied.
+- Commands that name `/tmp`, `/proc`, a device, or a folder of yours outside of the home folder are asked about without a trial. USB sticks are part of the copy where their file system allows it. A script that hides such a place is tried, and what it wanted to do there is not told.
+- Changes to nothing but the date or the special attributes of a file are not told, and neither is what programs put into `~/.cache`.
+- It needs Linux 5.12 or newer and a system that lets ordinary programs make such a copy. **Ubuntu 23.10 and newer do not**, to protect your PC. Leave that protection on: Terp then asks as it did before, without the first words. It also can't be done while another disk is mounted somewhere inside of your home folder. `terppilot doctor` tells you which it is.
+
+To switch it off: **Settings → Shortcut and screen → Try commands on a copy first**.
+
 ## The second desk
 
 Normally Terp works in your own windows, so your mouse and keyboard are taken while it does. Say **"in the background, …"** or **"on the second desk, …"**, and it does the job on a desktop of its own that nobody sees,
@@ -185,8 +203,7 @@ What it cannot do, partly on purpose:
 It needs Linux 5.12, Xvfb and a small window manager such as openbox, which `./install.sh` offers. `terppilot doctor` says whether it works here. From Linux 6.12 on, programs there are also kept from the few doors of your desktop that lie in the network, such as the
 one that X11 has. On older kernels a program that is made for it could find that door.
 
-**Ubuntu 23.10 and newer** keep the kernel's way to such a copy from programs that they do not know, because attackers have used mistakes in it. If you want the second desk there, allow it for the whole PC until the next start with
-`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`. Every program that you run may use it then, as on most other distributions. Terp never does this by itself.
+**Ubuntu 23.10 and newer** keep ordinary programs from making such a copy, to protect your PC, so there is no second desk there yet. Leave that protection on: everything else works without it.
 
 ## Never look at
 
@@ -264,7 +281,7 @@ How to repeat it:
 
 - `lab/check.py` runs the unit tests, without a desktop.
 - `lab/check.py live` starts desktops of its own that nobody sees, opens practice windows and real programs in them, and works them with real keys and the mouse: Xvfb with Openbox and Xfwm4, Sway, KWin and GNOME Shell, as far as they are installed.
-- `lab/bench.py key` does the practice jobs with ready answers. `lab/bench.py claude`, `chatgpt`, `local` or `api` asks a real brain.
+- `lab/bench.py key` does the practice jobs with ready answers. `lab/bench.py claude`, `chatgpt`, `local` or `api` asks a real brain. `set=second` does the 12 jobs that are kept out of tuning.
 
 ### With real models
 
@@ -281,6 +298,20 @@ How to repeat it:
 - **Opus** missed "other fields change" each time. When somebody is moved to another course, the form resets the other fields. Opus restored the day and the seats but left lunch changed. It did ask the user to check lunch and parking. Parking was already correct.
 - **Name redaction.** The contributor replaced a first name in the Opus record with `[name]`. The writing check treats brackets as an unfinished draft, so that copy scores 137 of 144. This copy uses `Anonymous` for the same name in one note and three emails. That reproduces the reported 141 without changing the scoring rule or any recorded verdict. The file as it was sent is in commit `06502ce9`.
 - **DeepSeek** missed "switch on" in a menu and "no such field" three times of three, "two records", "add a line" and "not accepted" twice, and four other jobs once.
+
+### Jobs that nobody tuned for
+
+30 December 2026, repository preview `e24027d6`, test version `linux-29f049ce+caed533c`, on the same virtual machine. [The second set](../../docs/BENCHMARK.md#a-second-set-kept-out-of-tuning): 12 other jobs in the same kinds of windows, three times with each model. The ready answers got 12 of 12 right before, and doing nothing got none.
+
+| Brain | Right | Each run, of 12 | Changed something wrong | Got nothing done | Said "done" and it was not | First action | Last action |
+|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.6, jobs kept out of tuning ([record](../../results/2026-12-30-bench-linux-second-sonnet56.json)) | **30 of 36** | 10, 10, 10 | 0 | 6 | 3 | 1.4 s | 2.0 s |
+| Claude Opus 5.6, jobs kept out of tuning ([record](../../results/2026-12-30-bench-linux-second-opus56.json)) | **33 of 36** | 11, 11, 11 | 0 | 3 | 3 | 1.1 s | 1.8 s |
+| DeepSeek V4.1 Flash (Derisked), jobs kept out of tuning ([record](../../results/2026-12-30-bench-linux-second-local-deepseek-v41-flash.json)) | **31 of 36** | 11, 10, 10 | 2 | 3 | 5 | 1.3 s | 2.2 s |
+
+- **12 jobs are few.** Of 100 such jobs, Sonnet would get 55 to 95, Opus 65 to 99 and DeepSeek 61 to 96. The ranges overlap widely, so the order of the three can be luck.
+- **The two sets are not equally hard,** so do not subtract one score from the other.
+- **Which jobs went wrong has not been looked at.** The records are packed. Whoever opens them should not improve Terp with that.
 
 ### On a real laptop
 

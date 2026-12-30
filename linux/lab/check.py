@@ -28,7 +28,7 @@ from pathlib import Path
 LAB = Path(__file__).resolve().parent
 TOP = LAB.parent
 CI = bool(os.environ.get("GITHUB_ACTIONS"))
-STRICT = {"gate", "closed", "pilot", "ipc", "store", "hands", "commands", "gate_shell", "mcp", "guests", "install", "doctor"}      # who may do what, and what needs a yes: these get no second try
+STRICT = {"gate", "closed", "pilot", "ipc", "store", "hands", "commands", "gate_shell", "mcp", "guests", "install", "doctor", "tryout"}      # who may do what, and what needs a yes: these get no second try
 LIMIT = 240
 MISTAKES = "UndefinedName UndefinedLocal UndefinedExport ImportStarUsage DuplicateArgument IfTuple AssertTuple IsLiteral MultiValueRepeatedKeyLiteral RaiseNotImplemented ReturnOutsideFunction".split()
 SKIP = {"__pycache__", ".git", ".venv", "node_modules", "data", ".pytest_cache", ".ruff_cache"}

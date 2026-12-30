@@ -549,3 +549,14 @@ def test_reading_warns_when_a11y_disabled_in_env(monkeypatch):
     assert "GTK_A11Y=none" in env_rows[0]["detail"] and "uwsm/env.d" in env_rows[0]["fix"]
     monkeypatch.delenv("GTK_A11Y", raising=False)
     assert not [r for r in d.reading() if r["name"] == "Accessibility in the environment"]
+
+
+@pytest.mark.parametrize("why,ubuntu", [("", False), ("this system does not allow a copy (mount bind on /: EACCES)", True), ("this system does not allow a copy (unshare: EPERM)", False)])
+def test_commands_on_a_copy(why, ubuntu, monkeypatch):
+    from terp import layer
+    monkeypatch.setattr(d.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(layer, "why_not", lambda: why)
+    real = Path.read_text
+    monkeypatch.setattr(Path, "read_text", lambda p, *a, **k: "1\n" if ubuntu and p.name.startswith("apparmor_restrict") else "0" if p.name.startswith("apparmor_restrict") else real(p, *a, **k))
+    r, = d.trials()
+    assert r["ok"] is not bool(why) and not r["needed"] and r["detail"] == why and ("leave that as it is" in r["fix"]) is ubuntu and "sysctl" not in r["fix"]
