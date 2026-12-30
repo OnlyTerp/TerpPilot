@@ -1556,6 +1556,30 @@ def search_name(text, choosing):
 _NEXT_DEED = re.compile(r"\W*(?:(?:and|then|now|please|after that|afterwards) )*(?:put|write|enter|type|paste|copy|add|save|note|list|make|create|sort|compare|send|reply|answer|tell|give|show|open|sum|fill)\b", re.I)
 
 
+_THEN_WRITE = re.compile(r"\b(?:and|then)(?: (?:then|please|also))? (?:put|write|enter|paste|copy|add|fill) (?:them|it|these|those|this|that|all|each|every|the|in)\b", re.I)       # not "my notes about cut and paste"
+
+
+def writes_after(text):
+    """"Look up the totals on this page and add them in the spreadsheet": something is looked up, and he says that it is to be written somewhere."""
+    some = sentences(text)
+    return bool(_THEN_WRITE.search(plain(text))) or any(_NEXT_DEED.match(x) and re.search(r"\b(?:put|write|enter|paste|copy|add|fill)\b", plain(x)) for x in some[1:])
+
+
+_ON_WEB = re.compile(r"(?:(?:on|in|through|across) )?(?:the )?(?:whole |entire )?(?:web|internet|net) for ")
+_IN_HERE = re.compile(r"(?:search|look)(?: (?:in|on|through))? (?:the|this) ((?:[\w'-]+ ){0,3}?[\w'-]+) for .+")
+
+
+def searches_here(text, window):
+    """Is the place he wants searched the page in front? "Search the docs for proxies" means those docs, when that is what the page is called, and no folder of his."""
+    if not hasattr(window, "tap") or not (m := _IN_HERE.fullmatch(plain(text))):
+        return False
+    place = m[1].split()
+    if place[-1] in ("site", "website", "page", "shop", "store", "app"):
+        return True
+    here = re.findall(r"[^\W_]+", f"{getattr(window, 'title', '')} {urlsplit(getattr(window, 'url', '') or '').hostname}".casefold())
+    return all(any(w.rstrip("s") == x.rstrip("s") for x in here) for w in place)
+
+
 def local_search(text):
     """A local source stays local when the planner takes over from the shortcut."""
     some = sentences(text)
@@ -1586,7 +1610,7 @@ def local_search(text):
         return False
     # In "search yesterday's logs for X", logs are the source. In
     # "search for piano notes for beginners", notes are part of the topic.
-    return bool(_LOCAL_QUERY.search(topic) or PRIVATE.fullmatch(topic)
+    return bool(_LOCAL_QUERY.search(topic) or PRIVATE.fullmatch(topic) and not _ON_WEB.match(topic)
                 or m and m[4] and _SEARCH_WITHIN.match(topic))
 
 

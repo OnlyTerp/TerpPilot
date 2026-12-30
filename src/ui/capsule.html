@@ -125,7 +125,7 @@ input::placeholder,textarea::placeholder{color:var(--dim)}
 .tiny #dot{top:-13px;right:-11px}
 #queue{display:flex;flex-direction:column;align-items:center;gap:6px}#queue em{flex:none}#queue .chip:hover em{color:var(--ink)}#queue i{animation:none;background:var(--dim)}
 #tongue{height:auto;min-height:44px;max-width:100%;padding:5px 6px 5px 16px;gap:6px}#tongue span{display:block;margin-right:8px;padding:4px 0}#tongue em{display:block;white-space:normal}#tongue button{flex:none;height:32px;padding:0 13px;border-radius:16px;background:var(--soft)}#tongue button:hover{background:rgba(255,255,255,.16)}#tongue .yes{background:var(--lime);color:#11160a;font-weight:650}#tongue .yes:hover{background:#c8ff6e}
-#ears span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}#ears em{flex:none}#ears:hover em{color:var(--ink)}
+:is(#ears,#jots) span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}:is(#ears,#jots) em{flex:none}:is(#ears,#jots):hover em{color:var(--ink)}
 @media (forced-colors:active){#team svg{forced-color-adjust:none;color:CanvasText}.ask #line .who.mate{outline:1px solid CanvasText}}
 #wipe{padding:0 14px;white-space:nowrap}#wrap #wipe{position:absolute;bottom:11px;left:calc(100% + 8px)}#wrap #wipe.left{left:auto;right:calc(100% + 8px)}.tiny #wrap #wipe{bottom:4px}
 /* what was just done can be taken back: it stands where the other one does, and never both */
@@ -301,12 +301,13 @@ function paint(){
  const idle=live()&&!busy&&!holding&&way!=='hold'&&!text[0]&&!typing,awaits=waiting&&!pc&&!muted,tiny=(idle||full&&awaits&&(resting()||kind==='tip')&&!busy&&!holding&&!typing)&&!over&&!ringer,main=!holding&&!tiny&&(!!busy||!!yours||!live()&&(mood!=='broken'||!!fix||cure||retry)||typing||!!page()),own_=holding||kind==='you',many=teamLine(),line=many?teamWords()[0]:own_?text[0]:T(text[0]||(keyed&&muted&&keyName?'Hold '+keyName+' to talk':muted?'Muted':'Listening')),under=many?teamWords()[1]:own_?text[1]:T(text[1]);
  const spoken=!many&&(kind==='you'||kind==='it'),tools=over&&!holding,rings=!!ringer&&!holding,inline=tools&&!rings&&!typing&&!spoken&&!busy&&!(yours&&live())&&!text[1]&&!trailed(tools).length&&wide(line,15)<130&&!stacked;stacked=!!over&&(stacked||tools&&!inline);
  /* at rest and without a call it has no business over a film or a game: gone until the key, or until there is something to tell */
- const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&mood!=='calling'&&!poked&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
+ const away=full&&!awaits&&!yours&&!ringer&&!live()&&!own&&!busy&&!holding&&!typing&&!cur&&!inked&&!hears.text&&!written.text&&mood!=='calling'&&!poked&&(kind==='quiet'||kind==='tip'||mood==='broken');$('wrap').hidden=$('chips').hidden=away;
  if(inked&&!holding){wipe.isConnected||(window.shell?$('wrap').append(wipe):$('chips').prepend(wipe))}else wipe.remove();
  undoes();sideButton();
  if(!queue.children.length)queue.remove();else if(!queue.isConnected)$('chips').append(queue);
  if(!greets)tongue.remove();else if(!tongue.isConnected)$('chips').append(tongue);
  if(!hears.text)ears.remove();else if(!ears.isConnected)$('chips').prepend(ears);
+ if(!written.text)jots.remove();else if(!jots.isConnected)$('chips').prepend(jots);
  const swap=inline&&!live()&&resting();        // resting: the two buttons take the place of the name, so Talk stays under the mouse that is on its way to it
  $('cap').ariaLabel='TerpPilot, '+(end&&!(end==='halted'&&state==='stopped')?SAYS[end]+', ':'')+(muted?'muted':{ask:'needs your yes or no',yours:'waits for you',working:'working',stopped:way==='hold'?'on hold':'stopped',broken:'not running',heals:'waiting for the internet',on:own?'dictating':'listening',off:awaits?'waiting for '+phrase:'no call'}[state]);
  B.className=[state,end&&'ended '+end,awaits&&'waits',tools&&'near',(kind==='quiet'||idle)&&'quiet',muted&&'muted',A.shut&&mic&&(awaits||state==='on')&&'shut',tiny&&'tiny',main&&'acts',typing&&!busy&&'typed',rings&&'rings',inline&&'inline',keys&&'keys',mood==='broken'&&'why',holding&&big&&'big',rings&&quiet&&'seen'].filter(Boolean).join(' ');
@@ -367,6 +368,9 @@ undo.onclick=()=>{if(!offer||now()-undoAt<700)return;const n=offer.n;offers();un
 const hears={text:''},ears=document.createElement('button');ears.id='ears';ears.className='chip';ears.dataset.solid='';ears.append(Object.assign(document.createElement('i'),{className:'state replied'}),document.createElement('span'),document.createElement('em'));ears.lastChild.textContent='Stop';
 ears.onclick=()=>send({t:'hears',do:'stop'});
 function listens(t){hears.text=t;ears.children[1].textContent=t;ears.title=ears.ariaLabel=t+'. Click to stop';paint()}
+/* It writes down his call, because he asked for that: the same sign, and as long as it does. */
+const written={text:''},jots=ears.cloneNode(true);jots.id='jots';jots.onclick=()=>send({t:'callnotes',do:'stop'});
+function writes(t){written.text=t;jots.children[1].textContent=t;jots.title=jots.ariaLabel=t+'. Click to stop';paint()}
 /* What waits behind the work or the question of this moment: the next two, each with a way to leave it out. A click right after they moved up was meant for the one before. */
 const queue=document.createElement('div');queue.id='queue';queue.setAttribute('role','list');queue.ariaLabel='Waiting';
 function lined(rows){const at=now(),n=rows.length;queue.replaceChildren(...rows.slice(0,2).map((r,i)=>{const b=document.createElement('button'),s=document.createElement('span'),w=document.createElement('b'),e=document.createElement('em');
@@ -477,7 +481,7 @@ function heard(m){const t=m.text||'';if(t.length<turn-12)from=0;else if(now()-sp
 /* ---- messages from the program ------------------------------------------------------------------------------------- */
 /* When the PC goes to sleep the browser cuts every connection, so that alone says nothing: it connects again, and only when that fails for four seconds the program is gone. */
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}`);ws.onopen=()=>{n=0;told='';fit();send({t:'draw bar'})};ws.onmessage=e=>on(JSON.parse(e.data));
- ws.onclose=()=>{if(!n){withdrawType();clearTeam();phrase='';unwait(true);ringer=null;replay({stop:1});hears.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){withdrawType();mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
+ ws.onclose=()=>{if(!n){withdrawType();clearTeam();phrase='';unwait(true);ringer=null;replay({stop:1});hears.text=written.text='';queue.replaceChildren();hang();ready=inked=retry=false;fix=cure=yours='';mood='warming';paint()}else if(n===4){withdrawType();mood='broken';say('TerpPilot stopped','Open it again from its shortcut')}setTimeout(connect,Math.min(4000,250*2**n),n+1)}}
 let latestReply=0,coveredReply=0;
 function on(m){counted(m);
  if(m.t==='job')coveredReply=latestReply;
@@ -503,7 +507,7 @@ function on(m){counted(m);
  case'learned':done=learned===LESSONS-1&&m.n===LESSONS;learned=m.n;tipped=-1;if(kind==='tip')rest();break;        // what was just done is shown first; whoever skips the tips gets no more of them
  case'broken':withdrawType();ready=false;mood='broken';heals=!!m.waiting&&!m.head;retry=!!m.again;detail=m.more||'';fix=m.fix||'';cure=fix?'':m.page||'settings/brain';{const s=[m.head||(m.waiting?'Waiting for the internet':'Could not start'),cut(m.why,300)];s.join()===(poked||text).join()?paint():say(...s)}break;       // it comes again every few seconds; a screen reader reads it out once
  case'drawn':if(m.on)ink(true);else{clearTimeout(wiping);wiping=setTimeout(ink,150,false)}break;      // one mark that takes the place of another is no reason to go and come back
- case'hears':listens(m.text);break;
+ case'hears':listens(m.text);break;case'callnotes':writes(m.text);break;
  case'line':lined(m.rows);break;
  case'crew':teamed(m);break;
  case'replay':replay(m);break;

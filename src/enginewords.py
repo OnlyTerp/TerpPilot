@@ -67,6 +67,8 @@ def number(text):
             now += SMALL[x]
         elif x in TENS and now % 100 == 0:
             now += TENS[x]
+        elif x in TENS and 0 < now < 10 and i == 1:     # "three fifty"
+            now = now * 100 + TENS[x]
         elif x == "hundred":
             now = (now or 1) * 100
         elif x == "thousand":

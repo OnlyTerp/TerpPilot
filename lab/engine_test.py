@@ -115,12 +115,13 @@ for text in ["Open YouTube.", "Open my email.", "Play some music.", "Set a timer
     host.asked = text; got = E.quick(text, front); check(f"left alone: {text}", got is None, got)
 check("another program in front: only what names the game", ask("Rename this to boss.", mail)[0] is None and E.quick("Run the game.", mail)["act"] == "run")
 n = len(god.asked); hasty = Fake(app=front.app, at=front.at, hasty=True); check("his ears get an answer without a question to Godot", E.quick("Hide this for now.", hasty) and len(god.asked) == n)
-for text, want in {"minus two and a half": -2.5, "a hundred and twenty": 120, "one point five": 1.5, "three hundred": 300, "forty five": 45, "one thousand two hundred": 1200, "the door": None, "two doors": None, "point five": .5}.items():
+for text, want in {"minus two and a half": -2.5, "a hundred and twenty": 120, "one point five": 1.5, "three hundred": 300, "forty five": 45, "one thousand two hundred": 1200, "three fifty": 350, "two twenty five": 225, "the door": None, "two doors": None, "ten fifty": None, "point five": .5}.items():
     check(f"number: {text}", enginewords.number(text) == want, enginewords.number(text))
 check("decimals and signs survive", [enginewords.steps(x)[0]["to"] for x in ("Set the zoom to 1.5", "Set x to -20", "Set the volume to minus 6.5")] == [1.5, -20, -6.5], [enginewords.steps(x) for x in ("Set the zoom to 1.5", "Set x to -20")])
 # ---- values
 check("a value of what is selected", ask("Set the speed to 300.")[1] == "Player: speed is 300, it was 220." and val("Player", "speed") == 300 and val("Enemy", "speed") == 60)
 check("undo that", (back(), val("Player", "speed"))[1] == 220, val("Player", "speed"))
+check("three fifty is a number", ask("Make his speed three fifty.", chosen=["Enemy"])[1] and val("Enemy", "speed") == 350 and (back(), val("Enemy", "speed"))[1] == 60, val("Enemy", "speed")); god.chosen = ["Player"]
 check("he takes it back in the same breath", ask("Jump's too weak, make the jump velocity minus 450. No wait, minus 500.")[1] and val("Player", "jump_velocity") == -500, val("Player", "jump_velocity"))
 check("two things in one sentence, one of them somewhere else", ask("Set the spawn timer to two and a half seconds and make it autostart.", chosen=["Door"])[1] and (val("SpawnTimer", "wait_time"), val("SpawnTimer", "autostart")) == (2.5, True), ask("Set the spawn timer to two and a half seconds and make it autostart.", chosen=["Door"]))
 check("twice as big", ask("Make it twice as big.", chosen=["Door"])[1] and val("Door", "scale") == [2, 2])

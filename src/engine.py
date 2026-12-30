@@ -359,7 +359,7 @@ class Engine:
 {"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class or one of his scenes; "shape":"circle" for a collision shape; "text" for a label
 {"do":"engine","act":"rename","of":"Enemy","to":"Boss"}  "act":"copy", "remove" (it asks him itself), "select"
 {"do":"engine","act":"script","name":"coin","to":"Door"}  attaches one; "new":true makes it
-{"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look
+{"do":"engine","act":"set","of":"speed","on":"Player","to":300}  any Inspector value by its name; to: number, true, text, [x, y], {"color":[r,g,b]} from 0 to 1, a file; or "times":2, "plus":-10.  "act":"get" reads one, then look. {"do":"engine","act":"move","of":"it","way":"left","by":50}  without by: a little
 {"do":"engine","act":"key","name":"dash","keys":[{"key":"Shift"}]}  input map; without keys: which key it is.  "mouse":1, "pad":0
 {"do":"engine","act":"layers","of":"Player"}  what it collides with and why not ("why":"Enemy"); "hits":"enemies" lets it, with "off":true no longer
 {"do":"engine","act":"import","name":"pixel kit","place":"downloads"}  {"do":"engine","act":"export","to":"windows"}  {"do":"engine","act":"save"}
@@ -1386,7 +1386,8 @@ class Engine:
                 if got and (name or folder or end == ".zip"):
                     hits.append((got, folder, x.stat().st_mtime, x.path))
         if not hits:
-            raise Trouble(f"I find no {name + ' ' if name else ''}{kind or 'folder'} in your {where or 'downloads, desktop or documents'}")
+            sort = kind or "folder"
+            raise Trouble(f"I find no {name if name.endswith(sort) else f'{name} {sort}'.strip()} in your {where or 'downloads, desktop or documents'}")
         return Path(max(hits)[3])
 
     def do_import(self, e, s):

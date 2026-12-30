@@ -32,7 +32,9 @@ import accounts
 import agentlog
 import deeds
 import pc
+import pointfix
 import privacy
+import reflex
 import undo
 from pc import Trouble
 
@@ -60,16 +62,20 @@ def cursor(env):
     env["NO_OPEN_BROWSER"] = "1"
 
 
+def gemini(env):
+    env["GEMINI_CLI_TRUST_WORKSPACE"] = "true"          # he said yes to this folder on the card. Without it Gemini quietly goes back to asking, and nobody is there to answer
+
+
 # name: how it is called, its program, what stands behind it, what goes into its surroundings. x: the job: ask (the file with the request), pic, own (the folder of the job), root, near (files that matter).
 # ask goes in through standard input where the program takes it. Each has only what its own help calls the way to change files and run no commands.
 HEADLESS = dict(
     claude=("Claude Code", "claude", lambda x: ["-p", "--output-format", "text", "--permission-mode", "acceptEdits", "--tools", FILES_ONLY, "--strict-mcp-config", "--add-dir", str(x.own)], None),
     codex=("Codex", "codex", lambda x: ["exec", "--sandbox", "workspace-write", "--skip-git-repo-check", "--color", "never", "-C", x.root, "-o", str(x.own / "last.txt"), *(["-i", str(x.pic)] if x.pic else []), "-"], None),
     cursor=("Cursor", "cursor-agent", lambda x: ["-p", "--output-format", "text", "--force", "--sandbox", "enabled", "--trust", "--workspace", x.root, "--add-dir", str(x.own), f"Read {x.ask} and do what it asks for in this workspace."], cursor),
-    gemini=("Gemini", "gemini", lambda x: ["--approval-mode", "auto_edit", "--include-directories", str(x.own), "-p", "Do what is asked for above."], None),
+    gemini=("Gemini", "gemini", lambda x: ["--approval-mode", "auto_edit", "--include-directories", str(x.own), "-p", "Do what is asked for above."], gemini),
     opencode=("OpenCode", "opencode", lambda x: ["run", "--dir", x.root, "-f", str(x.ask), *(["-f", str(x.pic)] if x.pic else []), "--", "Do what the attached request asks for."], opencode),
     omp=("OMP", "omp", lambda x: ["-p", "--no-session", f"--tools=read,edit,write,grep,glob", f"@{x.ask}", *([f"@{x.pic}"] if x.pic else [])], None),
-    aider=("Aider", "aider", lambda x: ["--message-file", str(x.ask), "--yes-always", "--no-auto-commits", "--no-dirty-commits", "--no-suggest-shell-commands", "--no-check-update", "--no-gitignore", "--no-pretty", "--no-stream",
+    aider=("Aider", "aider", lambda x: ["--message-file", str(x.ask), "--yes-always", "--no-auto-commits", "--no-dirty-commits", "--no-suggest-shell-commands", "--no-check-update", "--no-detect-urls", "--no-gitignore", "--no-pretty", "--no-stream",
                                         "--chat-history-file", str(x.own / "aider.md"), "--input-history-file", str(x.own / "aider.txt"), *x.near], None))
 STDIN = {"claude", "codex", "gemini"}           # these read the request itself there
 HOW_IN = dict(claude="claude", codex="codex login", cursor="cursor-agent login", gemini="gemini", opencode="opencode auth login", omp="omp", aider="aider")
@@ -88,19 +94,14 @@ STOP = re.compile(rf"{LEAD}(?:stop|close|quit|kill|end|shut(?: down)?|exit) {THI
 OFF = re.compile(rf"{LEAD}(?:(?:leave it|forget it|never ?mind)(?: then)? )?(?:stop|cancel|abort|kill|call off) (?:{WHO}|the fix|fixing(?: it| that| this)?|working on (?:it|that|this))|{LEAD}call (?:him|it) off{TAIL}")
 FIXES = r"(?:fix|sort|solve|repair|debug|patch|mend)"
 FIX = re.compile(rf"\b(?:{FIXES} (?:it|this|that|them|those|these)(?: (?:out|up|error|bug|issue|problem|crash))?|{FIXES} (?:the|this|that) (?:\w+ )?(?:error|bug|issue|problem|crash|glitch)|get (?:it|this|that|them) (?:fixed|sorted)(?: out)?|look into (?:it|this|that))\b")
-FIX_THE = re.compile(rf"{LEAD}{FIXES} (?:the|this|that|my) .+")
 HAND = re.compile(rf"\b(?:tell|ask|have|get|let|make|show) {WHO}\b|\b(?:send|give|hand|pass|show|forward)(?: \w+){{0,4}} (?:over )?to {WHO}\b")
-MORE = re.compile(rf"{LEAD}(?:also )?(?:tell|ask|have|let) (?:it|him|her|them) (?:to )?(?!me\b|what\b)\w+.*")
+MORE = re.compile(rf"{LEAD}(?:also )?(?:tell|ask|have) it (?:to )?(?!me\b|what\b)\w+.*")
 STILL = re.compile(rf"{LEAD}(?:(?:it|that|the \w+(?: \w+)?)(?: is| s|'s)? )?(?:still |keeps? )(?:\w+ ){{0,3}}?(?:crash\w*|broken|bugged|the same|there|happen\w*|wrong|doing (?:it|that)|do(?:es)?n'?t \w+|not \w+|isn'?t \w+|there|fail\w*|floaty|error\w*|slow|laggy|stuck)\b.*|"
-                   rf"{LEAD}same (?:bug|problem|error|thing|issue|crash)\b.*|{LEAD}(?:that|it|this) (?:did ?n'?t|did not) (?:do (?:anything|it|shit|a thing)|work|help|fix (?:it|anything|that)|change (?:anything|a thing))\b.*|{LEAD}(?:it s|it's|that s|that's|its|thats)? ?(?:still )?not (?:fixed|working)\b.*|{LEAD}no change\b.*|{LEAD}try again(?: please)?")
-# What people say of a thing that is wrong. Only while their own program is in front of them, or just ended
+                   rf"{LEAD}same (?:bug|problem|error|thing|issue|crash)\b.*|{LEAD}(?:that|it|this) (?:did ?n'?t|did not) (?:do (?:anything|it|shit|a thing)|work|help|fix (?:it|anything|that)|change (?:anything|a thing))\b.*|{LEAD}(?:it s|it's|that s|that's|its|thats)? ?(?:still )?not (?:fixed|working)\b.*|{LEAD}no change\b.*|{LEAD}try (?:it |that )?again(?: with {WHO})?(?: please)?")
+# What people say of a thing that is wrong. With "tell Claude" in front it is certain; alone it is not: "my phone keeps dying", "mom is too tired to come". Then the planner decides, see around()
 WRONG = re.compile(r"\b(?:crash(?:es|ed|ing)?|bug(?:gy|ged)?|broken?|breaks|glitch\w*|lag(?:gy|s|ging)?|stutter\w*|freez\w*|frozen|hangs|stuck|floaty|sluggish|jitter\w*|janky|clunky|flicker\w*|(?:white|blank|black|empty) (?:screen|page)|errors?|went wrong|(?:is|are|looks?|feels?|goes?|s|re)\b(?: \w+){0,3} (?:wrong|off|weird|broken|flipped|backwards?|upside down|invisible|missing|misaligned|ugly|cut off|gone)|"
                    r"(?:is|are|s|re|feels?|moves?|goes|runs?|falls?)(?: \w+){0,2} too \w+|(?:does|do|did|is|are|wo|ca|can)n ?'?t\b|(?:does|do|did|is|are|can|will) not\b|cannot|won'?t|never|nothing happens|does nothing|do nothing|falls? (?:through|off|out)|clips? through|goes through|overlap\w*|doubles?|twice|throws|throwing|fails?|keeps \w+ing)\b")
 ASKS = re.compile(rf"{LEAD}(?:what|whats|why|how|hows|who|where|wheres|when(?! (?:i|you|we|the|it|there|he|she|they|a|an|my)\b)|which|is|are|does|do|did|has|have you|should|remind|remember|search|google|play|pause|skip|mute|open|close|scroll|type|write|read|take a|turn (?:it|the volume|the sound) )\b")
-# What he wants to look or be different. On a page he may also be trying it out: "add two shirts to the cart" is no change of the program
-ELSE = re.compile(r"\b(?:volume|sounds?|louder|quieter|brightness|windows?|tabs?|full ?screen|zoom|timer|reminder|alarm|notes?|list|calendar|bookmark|screenshot|recording|microphone|mic|captions?|cart|basket|terp ?pilot|you|your|me)\b")
-LOOKS_LIKE = re.compile(rf"{LEAD}make (?:this|that|the|these|those|my) (?!page\b|site\b|website\b)\w+(?: \w+){{0,6}}? (?:a (?:bit|little|lot|tad) )?(?:much |way )?(?:bigger|smaller|larger|wider|narrower|taller|shorter|bolder|bold|thicker|thinner|darker|lighter|brighter|rounder|rounded|centered|red|green|blue|orange|purple|yellow|white|black|gr[ae]y|pink)\b.*")
-CHANGES = re.compile(rf"{LEAD}(?:(?:make|change|move|remove|add|give|speed|slow|raise|lower|increase|decrease|double|halve|swap|replace|rename|get rid of) (?:up |down )?(?:the|a|an|this|that|these|those|my|it|them|some|more|less|another|him|her) ?.*)")
 WORSE = re.compile(rf"\b(?:worse|broke (?:it|everything|the \w+|more)|broken everything|messed (?:it|everything) up|ruined (?:it|everything))\b")
 BACK = re.compile(r"\b(?:go back|revert|undo|roll (?:it |that |this )?back|(?:put|take|bring|change) (?:it|that|this|everything|all of (?:it|that))(?: all)? back|get (?:it|that) back|restore)\b")
 BACK_TO = re.compile(rf"\b(?:(?:how|what|where|the way) (?:it|that|everything) was|(?:to )?(?:the (?:version|way|state) )?(?:from )?before (?:the|that|this) (?:fix|change|edit)|what (?:the agent|it|he|{WHO}) (?:did|changed|broke|wrote)|(?:the|that|this|last|its|his) (?:last )?(?:fix|change|changes|edits?|version))\b")
@@ -220,6 +221,9 @@ def of_program(pid):
                 return None                                 # the editor, not the game
             at = next((argv[i + 1] for i, x in enumerate(argv[:-1]) if x == "--path"), cwd)
             return (at, argv) if os.path.isfile(os.path.join(at, "project.godot")) else None
+        if name.casefold() in ("node", "node.exe", "bun", "bun.exe") and any("node_modules" in Path(x).parts for x in argv[1:3]):
+            if root := rooted(cwd):
+                return root, argv
         for x in argv[1:]:                                  # the script, a jar, a folder
             if not x.startswith("-") and (at := os.path.join(cwd, x)) and os.path.exists(at):
                 if root := rooted(at, True):
@@ -228,6 +232,12 @@ def of_program(pid):
         return (root, argv) if root else None
     except (psutil.Error, OSError):
         return None
+
+
+def address(hwnd):
+    """The address of the page that shows, or nothing."""
+    import page                                             # here, because it needs terppilot, which needs the parts
+    return page.address(hwnd) or ""
 
 
 def listens(port):
@@ -255,12 +265,20 @@ def windows_of(pids):
     return [h for _, h in sorted(out, reverse=True)]
 
 
-def family(pid):
-    try:
-        p = psutil.Process(pid)
-        return {pid, *(x.pid for x in p.children(recursive=True))}
-    except psutil.Error:
-        return {pid}
+def gone(pid, wait=5):
+    """Has it closed? Without a window it is as good as over: some take seconds to end behind that."""
+    limit = time.time() + wait
+    while psutil.pid_exists(pid) and windows_of({pid}):
+        if time.time() > limit:
+            return False
+        time.sleep(.05)
+    return True
+
+
+def shut(h):
+    """The same as pressing its X: it can still save, ask or say no. A menu that is open there would hold that up, so it goes first."""
+    for message in (0x1F, 0x10):
+        c.WinDLL("user32").PostMessageW(w.HWND(h), message, 0, 0)
 
 
 # ---- how it is run ------------------------------------------------------------------
@@ -422,7 +440,7 @@ class Running:
         from workers import end
         self.stopped = True
         for h in windows_of(self.pids()):
-            c.WinDLL("user32").PostMessageW(w.HWND(h), 0x10, 0, 0)
+            shut(h)
             limit = time.time() + kindly
             while time.time() < limit and self.alive:
                 time.sleep(.05)
@@ -448,6 +466,8 @@ def fault_in(text, folder="", term=False):
         m = re.search(r"res://([^\s:()]+):(\d+)", " ".join(got))
         said = re.sub(r"^[A-Z ]+: ", "", got[0])
         return [clean(x) for x in got], clean(said)[:200] + (f", in {os.path.basename(m[1])} line {m[2]}" if m else ""), [m[1]] if m else []
+    if any(x.startswith("Godot Engine v") for x in lines):
+        return None
     read, voice = lent("trace", "read"), lent("trace", "voice")
     f = read.newest(lines, term)
     if not f:
@@ -536,9 +556,8 @@ class Before:
     def every(self):
         """What is of the project itself: what Git would keep, or all but the folders that tools fill."""
         got = deeds.git(self.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-        names = [n for n in got.split("\0") if n] if got is not None and "\ufffd" not in got else None
-        if names is None:
-            names = []
+        names = [n for n in got.split("\0") if n] if got is not None and "\ufffd" not in got else []
+        if not names:                           # no Git here, or his project lies in a folder that the Git around it leaves out
             for at, folders, files in os.walk(self.root):
                 folders[:] = [d for d in folders if d not in SKIP and not linked(os.path.join(at, d))]
                 names += [os.path.relpath(os.path.join(at, f), self.root).replace("\\", "/") for f in files]
@@ -619,6 +638,7 @@ class Job:
     def __init__(self, own, place, words):
         self.own, self.root, self.place, self.words = Path(own), place.folder, place, words
         self.ask, self.pic, self.after, self.near, self.facts = self.own / "request.md", None, None, [], []
+        self.point, self.point_back = None, True
         self.who, self.conv, self.way, self.before, self.state, self.answer, self.began, self.ended = "", None, None, None, "asked", "", time.time(), 0
         self.gone, self.run, self.error = threading.Event(), None, None
 
@@ -631,9 +651,9 @@ class Playtest:
     DO = {"loop"}
     PROMPT = """
     His own game, site or program, in a folder on this PC. Something in it is wrong, or should look, play or work differently: his coding agent gets that with a picture and the errors, then it is run again. Never open or edit the code yourself for it. Not for anybody else's site or app.
-    {"do":"loop","act":"fix","text":"his words"}  "who":"Codex" only if he names one
+    {"do":"loop","act":"fix","text":"his words"}  "who":"Codex" only if he names one (Claude, Cursor, Gemini, OpenCode, OMP and Aider as well)
     {"do":"loop","act":"run"}  also again. "run":"npm run dev" only if he tells the command, "folder" only if he names one
-    act "back" undoes the last fix; "why" it crashed; "status" of the agent; "show" before and after; "changed"; "stop" closes the program; "cancel" the agent; "use" with "who". End with done and no expect.
+    act "back" undoes the last fix, also for "that made it worse"; "why" it crashed; "status" of the agent; "show" before and after; "changed"; "stop" closes the program; "cancel" the agent; "use" with "who". End with done and no expect.
     """
     SHORT = 'loop: his own game, site or program: {"do":"loop","act":"fix","text":"the jump feels floaty"} gives it to his coding agent, then runs it again. act run, back, why, status, show, stop.'
     WHEN = re.compile(r"(?i)\b(?:my (?:game|app|site|project)|the (?:game|jump|player|enem\w+|level|sprite)|crash\w*|coding agent)\b")
@@ -642,6 +662,8 @@ class Playtest:
         self.host, self.home = host, Path(host.data) / "playtest"
         self.lock, self.off = threading.RLock(), threading.Event()
         self.at, self.last, self.jobs, self.job, self.waits, self.now = None, 0, [], None, None, None        # at: the project of a moment ago; now: the program that runs from here
+        self.out = set()                        # agents that turned out not to be signed in, or to have nothing left. They are only taken when he names them
+        self.pages = {}                         # (window, title): the page of his that it showed
         self.seen, self.asked, self.show, self.ports = {}, set(), os.startfile, {}          # ports: which project answered at which port, for when its server has died
         self.notes = self.load()
 
@@ -679,6 +701,15 @@ class Playtest:
         if window is None or not getattr(window, "at", None):
             return None
         hwnd, title, url = window.at.get("window_id"), str(getattr(window, "title", "") or ""), str(getattr(window, "url", "") or "")
+        if not url and str(getattr(window, "app", "") or "").casefold() in reflex.BROWSERS:          # not read yet
+            if getattr(window, "hasty", False):             # his ears ask, and must not wait for a browser
+                url = self.pages.get((hwnd, title), "")
+                if not url:
+                    return None
+            else:
+                url = address(hwnd)
+                if LOCAL.match(url):
+                    self.pages = {**dict(list(self.pages.items())[-9:]), (hwnd, title): url}
         key = hwnd, title, url
         got = self.seen.get(key)
         if not got or time.monotonic() - got[0] > 4:
@@ -696,7 +727,8 @@ class Playtest:
                 return Place(got[0], "web", hwnd, pid, got[1], url)
             return Place(self.ports[port], "web", hwnd, 0, (), url) if port in self.ports and not pid else None
         if url:
-            return None
+            folder = pointfix.preview(url)
+            return Place(folder, "web", hwnd, url=url) if folder else None
         if EDITORS.match(app) or TERMINALS.match(app):
             project = lent("build", "project")
             root, names = sure(project.shows, title[:500], getattr(window, "term", None), other=("", []))
@@ -759,6 +791,8 @@ class Playtest:
     def run(self, step, window):
         place = self.where(step, window)
         line = str(step.get("run") or "").strip()
+        if self.job and self.job.state == "working" and os.path.normcase(self.job.root) == os.path.normcase(place.folder):
+            return f"{self.job.called} is still changing {place.name}. I run it as soon as it is done."
         way = self.way(place, line)
         self.may_run(place, way)
         if line:
@@ -768,6 +802,8 @@ class Playtest:
 
     def again(self, place, way, quiet=False):
         """Ends what runs of it, starts it, and waits until it shows or breaks. Gives the line for him."""
+        if way.web and not way.argv:
+            return self.reload(place, preview=True)
         own = self.now if self.now and self.now[0] == os.path.normcase(place.folder) else None
         if way.web:
             port = LOCAL.match(place.url or "")
@@ -779,11 +815,8 @@ class Playtest:
             own[1].stop()
         elif place.kind == "app" and place.pid and psutil.pid_exists(place.pid):          # he started it himself
             for h in windows_of({place.pid}):
-                c.WinDLL("user32").PostMessageW(w.HWND(h), 0x10, 0, 0)
-            limit = time.time() + 4
-            while psutil.pid_exists(place.pid) and time.time() < limit:
-                time.sleep(.05)
-            if psutil.pid_exists(place.pid):
+                shut(h)
+            if not gone(place.pid):
                 raise Trouble(f"{place.name} did not close, so I have not started it a second time. Close it and say run it again")
         self.home.mkdir(parents=True, exist_ok=True)
         log = self.home / f"run-{uuid.uuid4().hex[:8]}.log"
@@ -840,9 +873,11 @@ class Playtest:
         if not (self.job and self.job.state == "working"):
             pc.news(self.host, f"{self.crash(place, it)} Say fix it, and I hand that to your agent.")
 
-    def reload(self, place, url=""):
+    def reload(self, place, url="", preview=False):
         window = self.host.desktop.known(place.hwnd) if place.hwnd else None
-        if window is not None and LOCAL.match(str(getattr(window.read(), "url", "") or "")) and window.tabs:
+        if preview:
+            pointfix.current(self, window, place)
+        if preview or window is not None and LOCAL.match(str(getattr(window.read(), "url", "") or "")) and window.tabs:
             window.travel("reload")
             return f"I loaded {place.name} again."
         if url and LOCAL.match(url):
@@ -860,11 +895,8 @@ class Playtest:
         if place.kind == "app":
             hs = windows_of({place.pid})
             for h in hs:
-                c.WinDLL("user32").PostMessageW(w.HWND(h), 0x10, 0, 0)
-            limit = time.time() + 3
-            while psutil.pid_exists(place.pid) and time.time() < limit:
-                time.sleep(.05)
-            if not psutil.pid_exists(place.pid):
+                shut(h)
+            if gone(place.pid):
                 self.touch(Place(place.folder))
                 return f"{place.name} is closed."
             raise Trouble(f"{place.name} did not close. It may be asking you something")
@@ -954,7 +986,7 @@ class Playtest:
             job.conv = rows[0]
             job.who = self.host.agents.name(rows[0])
             return
-        order = [want] if want else list(HEADLESS)
+        order = [want] if want else [k for k in HEADLESS if k not in self.out]
         job.who = next((k for k in order if k in HEADLESS and accounts.find(HEADLESS[k][1])), "")
         if not job.who:
             called = HEADLESS[want][0] if want in HEADLESS else "Antigravity" if want == "agy" else ""
@@ -1007,11 +1039,15 @@ class Playtest:
 
     def prepare(self, job, step, window, facts, files):
         place, last = job.place, self.jobs[-1] if self.jobs and self.jobs[-1].root == job.root else None
+        if last and last.state in ("failed", "stopped") and not last.answer and re.fullmatch(rf"{LEAD}try (?:it |that )?again(?: with {WHO})?(?: please)?", plain(job.words)):
+            job.words = last.words                          # nobody has worked on it yet
         lines, said, near = self.evidence(place, window)
         job.facts = [clean(x) for x in facts if str(x).strip()]
         if lines:
             job.facts.append("The newest error it printed:\n" + "\n".join(lines))
-        if place.kind == "web":
+        if place.kind == "web" and pointfix.prepare(self, job, window):
+            near.insert(0, job.point["rel"])
+        elif place.kind == "web":
             shot, console = looks(place.url, job.own) if not (self.now and self.now[3] == "none") else (None, [])
             if console:
                 job.facts.append("The browser console says, when the page is loaded fresh:\n" + "\n".join(console))
@@ -1035,7 +1071,7 @@ class Playtest:
         near += [n for f in files if at_home(str(f), job.root) for n in [os.path.relpath(os.path.join(job.root, str(f)), job.root)]]
         job.near = [n for n in dict.fromkeys(near) if os.path.isfile(os.path.join(job.root, n)) and not SECRET.search(n)][:6]
         try:
-            job.way = self.way(place)
+            job.way = Way((), "reload preview", web=True) if job.point else self.way(place)
         except Trouble as e:
             job.why = str(e)
         self.choose(job, step)
@@ -1053,7 +1089,7 @@ class Playtest:
         out = [f"It gets your words{', ' + ' and '.join(has) if has else ''}", (f"After that I {'load the page' if job.place.kind == 'web' and job.way and job.way.web else 'run ' + clean(job.way.shown)} again" if job.way else "After that I tell you, because I do not know how it is started"), f'"{clean(job.words)}"']
         out += [x for f in job.facts for x in f.split("\n") if x.strip()]
         out += [f"Files it should look at: {', '.join(job.near)}"] * bool(job.near)
-        out.append(f"It can change files in {job.root}. I keep a copy, so that you can go back")
+        out.append(f"It can change files in {job.root}, and uses the settings that the project has for it. I keep a copy, so that you can go back")
         return out
 
     def begin(self, job):
@@ -1130,6 +1166,8 @@ class Playtest:
         except Exception as e:                              # what the agent did is done all the same
             self.host.log("note", text=f"playtest.see: {e!r}"[:300])
             return "I could not run it again by myself. Say run it again."
+        if job.point:
+            return f"{told} {pointfix.changed(self, job)}"
         time.sleep(1.2)
         at = self.at if self.at and self.at.hwnd else place
         job.after = self.picture(at, job.own / "after.png") if at.hwnd else None
@@ -1198,15 +1236,24 @@ class Playtest:
             out = last
         if it.p.returncode or not out:
             both = f"{out}\n{err}"
+            if OUT_OF.search(both) or USED_UP.search(both):
+                self.out.add(job.who)
+                other = next((HEADLESS[k][0] for k in HEADLESS if k not in self.out and accounts.find(HEADLESS[k][1])), "")
+                other = f". Or say try again with {other}" if other else ""
             if OUT_OF.search(both):
-                raise Trouble(f"{name} is not signed in on this PC. Open a terminal, run {HOW_IN[job.who]} once and sign in there")
+                raise Trouble(f"{name} is not signed in on this PC. Open a terminal, run {HOW_IN[job.who]} once and sign in there{other}")
             if USED_UP.search(both):
-                raise Trouble(f"{name} says its limit is used up. Say use another agent for this project")
+                raise Trouble(f"{name} says its limit is used up{other}")
             row = next((x for x in reversed([*err.splitlines(), *out.splitlines()]) if x.strip()), "")
             raise Trouble(f"{name} broke off" + (": " + clean(bare(row)).strip()[:160] if row else ""))
         job.answer = out
 
     # ---- and back -------------------------------------------------------------------------
+    def noted(self, goal, result):
+        """Only the very next order can mean 'undo the preview change' by Back alone."""
+        if getattr(self.job, "point", None) and self.job.state == "done" and goal != self.job.words:
+            self.job.point_back = False
+
     def undoable(self):
         return next((j for j in reversed(self.jobs) if j.state != "working" and j.before and j.before.left and not j.before.undone), None)
 
@@ -1234,6 +1281,13 @@ class Playtest:
         job = self.undoable()
         if not job:
             raise Trouble("there is no fix from here to go back from")
+        if step.get("preview"):
+            if step["preview"] != job.own.name or not pointfix.quick(self, "back", window):
+                raise Trouble("The preview or the last change is different now")
+            pointfix.check_back(self, window, job)
+            added = [name for name, state in job.before.how.items() if state == "new"]
+            if added and not self.host.approve("Remove the new files and restore the preview", job.place.name, many=added):
+                raise pc.Declined("The files are still as they were.")
         did, kept = self.put_back(job)
         if not did:
             raise Trouble(f"I put nothing back, because {names(kept)} changed since, or I have no copy of it")
@@ -1286,11 +1340,11 @@ class Playtest:
         return said if said.endswith((".", "?", "!")) else said + "."
 
     def pictures(self, *_):
-        job = next((j for j in reversed(self.jobs) if j.pic and j.after), None)
-        if not job:
+        job = self.job if getattr(self.job, "point", None) else next((j for j in reversed(self.jobs) if j.pic and j.after), None)
+        if not job or not job.pic or not job.after:
             raise Trouble("I have no two pictures of it yet. They come with the next fix, when its window is open")
         file = job.own / "before and after.png"
-        side_by_side(job.pic, job.after, file)
+        side_by_side(job.pic, job.after, file, same_scale=bool(job.point))
         self.show(str(file))
         return "Before is on the left, after on the right."
 
@@ -1330,6 +1384,8 @@ class Playtest:
     def serve(self, step, window=None):
         act = str(step.get("act") or "fix")
         do = dict(fix=self.mend, run=self.run, back=self.back, stop=self.stop_it, status=self.status, show=self.pictures, changed=self.changed, why=self.why, cancel=self.cancel, use=self.use, keep=self.keep).get(act)
+        if act == "inspect":
+            do = lambda s, w: pointfix.inspect(self, s, w)
         if not do:
             raise Trouble(f"I cannot {act[:30]} a project")
         self.host.private()                                 # his code and his errors stay out of the logs
@@ -1345,6 +1401,8 @@ class Playtest:
         t = plain(text)
         if not t or len(t) > 600:
             return None
+        if hit := pointfix.quick(self, t, window):
+            return hit
         busy = bool(self.job and self.job.state == "working")
         near = self.recent()
         ended = bool(self.job and not busy and time.time() - self.job.ended < FRESH)
@@ -1376,24 +1434,19 @@ class Playtest:
         return self.quick_fix(t, window, busy, ended, say)
 
     def quick_fix(self, t, window, busy, ended, say):
+        """Only what names a repair, his agent, or the fix of a moment ago. What merely sounds like a complaint or a wish can be about anything in his life."""
         talks = bool(MORE.fullmatch(t)) and (busy or ended)
         still = bool(STILL.fullmatch(t)) and ended
-        fix, hand = bool(FIX.search(t)), bool(HAND.search(t))
-        other = bool(LOOKS_LIKE.fullmatch(t) or CHANGES.fullmatch(t)) and not ELSE.search(t)
-        if not (talks or still or fix or hand or other or FIX_THE.fullmatch(t) or WRONG.search(t)):
-            return None
-        if ASKS.match(t) and not (fix or hand):
+        fix = bool(FIX.search(t))
+        hand = bool(HAND.search(t)) and (fix or bool(WRONG.search(t) or re.search(rf"\b{FIXES}\b", t)))
+        fell = fell_here(t)
+        if not (talks or still or fix or hand or fell) or ASKS.match(t) and not (fix or hand):
             return None
         place = self.front(window)
         if place is None:                                   # its window is gone: it crashed a moment ago
-            fell = self.now and self.now[1].p.poll() and not self.now[1].stopped and time.time() - self.last < 300
-            wants = fell and (fix or re.search(r"\b(?:crash\w*|errors?|closed|died|quit|shut down)\b", t) and len(t.split()) < 16) or self.near(window) and (talks or still)
-            return say("fix") if wants else None
-        if place.kind == "web" and other and not (talks or still or fix or hand or WRONG.search(t) or LOOKS_LIKE.fullmatch(t)):
-            return None                                     # "change the quantity to three" may be meant for the page
-        if place.shows:
-            return say("fix")
-        return say("fix") if talks or still or fix or hand and WRONG.search(t) or fell_here(t) else None
+            gone = self.now and self.now[1].p.poll() and not self.now[1].stopped and time.time() - self.last < 300
+            return say("fix") if gone and (fix or fell) or self.near(window) and (talks or still) else None
+        return say("fix")
 
     def near(self, window, shows=False):
         """Is his project in front? Or nothing that could be meant instead, while it is still fresh."""
@@ -1447,7 +1500,7 @@ class Broke(Trouble):
 
 def fell_here(t):
     """Said over an editor or a terminal, where "it" is what runs there: "it won't start, fix that error", "this keeps throwing an error"."""
-    return bool(re.match(rf"{LEAD}(?:it|this|that|the (?:game|app|site|server|page))(?:'s| s)? (?:\w+ ){{0,3}}?(?:crash\w*|wo n'?t (?:start|run|open|load)|won'?t (?:start|run|open|load)|does ?n'?t (?:start|run|open|load)|throw\w*|fail\w*|broken|keeps)\b", t))
+    return bool(re.match(rf"{LEAD}(?:it|this|the (?:game|app|site|server|page))(?:'s| s)? (?:\w+ ){{0,3}}?(?:crash\w*|wo n'?t (?:start|run|open|load)|won'?t (?:start|run|open|load)|does ?n'?t (?:start|run|open|load)|throw\w*|fail\w*|broken|keeps)\b", t))
 
 
 def shim(path):
@@ -1479,11 +1532,16 @@ def deeds_said(how):
     return " and ".join(x for x in (names(kinds["changed"]), f"{names(kinds['new'])}, which {'is' if len(kinds['new']) == 1 else 'are'} new" * bool(kinds["new"]), f"{names(kinds['gone'])}, which {'is' if len(kinds['gone']) == 1 else 'are'} gone" * bool(kinds["gone"])) if x)
 
 
-def side_by_side(a, b, file):
+def side_by_side(a, b, file, same_scale=False):
     from PIL import Image, ImageDraw
     one, two = (Image.open(x).convert("RGB") for x in (a, b))
     high = min(900, max(one.height, two.height))
-    one, two = (x.resize((max(1, round(x.width * high / x.height)), high)) for x in (one, two))
+    if same_scale:
+        if max(one.height, two.height) > high:
+            scale = high / max(one.height, two.height)
+            one, two = (x.resize((max(1, round(x.width * scale)), max(1, round(x.height * scale)))) for x in (one, two))
+    else:
+        one, two = (x.resize((max(1, round(x.width * high / x.height)), high)) for x in (one, two))
     out = Image.new("RGB", (one.width + two.width + 12, high + 34), "#1b1b1f")
     pen = ImageDraw.Draw(out)
     for x, im, word in ((0, one, "Before"), (one.width + 12, two, "After")):

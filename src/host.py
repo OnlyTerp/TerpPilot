@@ -47,7 +47,7 @@ ADDONS = {"captions": "Captions", **ADDONS}      # before media: "put captions o
 ADDONS["meter"] = "Meter"          # not in the list above: every lane writes there
 ADDONS = dict(roblox="Roblox", **ADDONS)       # in Studio, play is a test, not a song
 ADDONS = dict(pointat="Pointat", **ADDONS)      # first: "delete this" with his mouse on something is about that
-KEEPS = {"workers", "agents", "programs", "captions", "meetings"}      # "stop" ends what is going on in front of him, not what works on in the background, or the call he is in
+KEEPS = {"workers", "agents", "programs", "captions", "meetings", "callnotes"}      # "stop" ends what is going on in front of him, not what works on in the background, or the call he is in
 ADDONS["mailweb"] = "Mailweb"
 ADDONS["playit"] = "Playit"                     # before the music: what he sees comes first
 ADDONS["tunes"] = "Tunes"                       # late, so that the parts above have had their look at his words first
@@ -62,6 +62,7 @@ ADDONS["before"] = "Before"         # after system and habits: a layout or a rou
 ADDONS["pdfform"] = "Pdfform"
 ADDONS["inbox"] = "Inbox"           # after the others: what they understand comes first
 ADDONS["hearsay"] = "Hearsay"
+ADDONS = dict(callnotes="Callnotes", **ADDONS)         # before the lists and the reading: "put my tasks on my list" and "what did they just say" are about the call while its notes run
 ADDONS["dwell"] = "Dwell"
 ADDONS["spelling"] = "Spelling"
 

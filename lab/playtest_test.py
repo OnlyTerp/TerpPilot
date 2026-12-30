@@ -41,7 +41,7 @@ def project(name, files, git=True):
     for n, body in files.items():
         (root / n).parent.mkdir(parents=True, exist_ok=True); (root / n).write_bytes(body if isinstance(body, bytes) else body.encode())
     if git:
-        for a in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "-qm", "one"]): subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
+        for a in (["init", "-q", "-b", "main"], ["add", "-A", "-f"], ["-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "-qm", "one"]): subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
     return str(root)
 
 
@@ -65,7 +65,7 @@ def until(what, wait=20):
     return bool(what())
 
 
-def over(p): p.hand.join(20); return not p.hand.is_alive()
+def over(p): until(lambda: p.hand.ident); p.hand.join(20); return not p.hand.is_alive()
 
 
 GAME = "import time, sys\nGRAVITY = 0.2\nprint('KEY is', 'sk-' + 'live1234567890abcdefgh')\nplayer = object()\nplayer.jump()\n"
@@ -99,8 +99,9 @@ def loop():
 
 def going_back():
     body = "pathlib.Path('main.py').write_text('print(1)'); pathlib.Path('new.py').write_text('x'); os.remove('old.txt'); pathlib.Path('notes.txt').write_bytes(b'agent'); print('Done.')"
-    for git in (True, False):
-        h, p, root = fix_game(f"back{git}", body, git=git); r = Path(root)
+    project("around", {".gitignore": "*"})
+    for git in (True, False, "ignored"):                    # ignored: it lies in a folder that the Git around it leaves out
+        h, p, root = fix_game("around/back" if git == "ignored" else f"back{git}", body, git=git is True); r = Path(root)
         p.serve(dict(do="loop", act="fix"), None); over(p)
         check(f"git={git}: it knows what the agent changed", p.job.before.how == {"main.py": "changed", "new.py": "new", "old.txt": "gone", "notes.txt": "changed"}, p.job.before.how)
         (r / "notes.txt").write_bytes(b"his own since")
@@ -132,7 +133,11 @@ def goes_wrong():
     p.close()
     h, p, root = fix_game("out", "print('Not logged in. Please run codex login', file=sys.stderr); sys.exit(1)")
     p.serve(dict(do="loop", act="fix"), None); over(p)
-    check("signed out: what he has to do", "not signed in" in h.said_ and "codex login" in h.said_, h.said)
+    check("signed out: what he has to do, and who else could", "not signed in" in h.said_ and "codex login" in h.said_, h.said)
+    playtest.accounts = Fake(find=lambda n: str(AGENT) + ".cmd" if n in ("codex", "aider") else None); h.order = "try again"
+    playtest.HEADLESS["aider"], was = ("Aider", "aider", lambda x: ["-o", str(x.own / "last.txt")], None), playtest.HEADLESS["aider"]
+    p.serve(dict(do="loop", act="fix"), None); over(p); playtest.HEADLESS["aider"] = was
+    check("try again: the same words, for another one that is there", p.job.who == "aider" and p.job.words == "it crashes when I jump, fix it", (p.job.who, p.job.words))
     p.close()
     h, p, root = fix_game("slow", "pathlib.Path('main.py').write_text('half'); time.sleep(60)")
     p.serve(dict(do="loop", act="fix"), None); until(lambda: p.job.run and (Path(root) / "main.py").read_text() == "half")
@@ -144,6 +149,22 @@ def goes_wrong():
     p.close()
     h, p, root = fix_game("none"); playtest.accounts = Fake(find=lambda n: None)
     check("no agent on this PC: a sentence, no question", refuses(lambda: p.serve(dict(do="loop", act="fix"), None), "no coding agent") is True and not h.cards)
+
+
+def once_more():
+    """"Still crashes" goes back to the same agent with what was tried, and what he adds meanwhile waits for its turn with a yes of its own."""
+    h, p, root = fix_game("more", "n = len(ask); time.sleep(1); pathlib.Path('main.py').write_text(pathlib.Path('main.py').read_text() + '# touched\\n'); print('Moved the call to the end.')")
+    p.serve(dict(do="loop", act="fix"), None); over(p); h.order = "it still crashes"
+    p.serve(dict(do="loop", act="fix"), None); first = p.job
+    heard = first.ask.read_text("utf-8")
+    check("still crashes: the agent hears what was tried, and the error of now", all(x in heard for x in ("Before this he asked: it crashes when I jump, fix it", "Moved the call to the end.", "Files changed then: main.py", "main.py line 5")), heard)
+    h.order = "tell it to also add a pause key"; h.said.clear(); p.serve(dict(do="loop", act="fix"), None)
+    p.serve(dict(do="loop", act="run"), None)
+    check("run it, while the agent has half of the files open: when it is done", "as soon as it is done" in h.said[-1] and len(h.cards) == 3, h.said)
+    check("one more meanwhile is asked and waits", p.job is first and p.waits and "gets that next" in h.said_ and "When the first one is done" in h.cards[-1], (h.said, h.cards[-1]))
+    until(lambda: p.job is not first); over(p)
+    check("then it is done as well, and the game is run once, at the end", p.job.words == h.order and p.job.state == "done" and len(h.cards) == 3 and "The next one is under way." in h.said_ and len(list((h.data / "playtest").glob("run-*.log"))) == 2, (h.said, h.cards))
+    p.close()
 
 
 def in_a_chat():
@@ -161,6 +182,14 @@ def in_a_chat():
     p.close()
 
 
+def godot():
+    """What the engine says of the sound card is no error of his game; what stands in a script is."""
+    head = "Godot Engine v4.8.stable.official - https://godotengine.org\nERROR: WASAPI: init_output_device error.\n   at: init (drivers/wasapi/audio_driver_wasapi.cpp:600)\n"
+    check("Godot: a fault of the sound card is left out", playtest.fault_in(head) is None, playtest.fault_in(head))
+    got = playtest.fault_in(head + "SCRIPT ERROR: Invalid assignment of property or key 'position' with value of type 'Vector2' on a base object of type 'Nil'.\n   at: _process (res://main.gd:22)\n" + head.split("\n", 1)[1])
+    check("  and one of a script is told with its line", got and "main.gd line 22" in got[1] and got[2] == ["main.gd"] and "WASAPI" not in " ".join(got[0]), got)
+
+
 def a_page():
     """A site on this PC: the page is loaded again, its server is left alone, and what the console says goes along. When the server has died, it is still that project."""
     h, p, root = fix_game("site", "pathlib.Path('index.html').write_text('<h1>new'); print('Changed the heading.')", files={"index.html": "<h1>old", "app.js": "x"})
@@ -172,8 +201,11 @@ def a_page():
     heard = (p.job.own / "heard.txt").read_text("utf-8")
     check("a page: the project behind localhost, its address and its console", p.job.root == root and "x is null" in heard and url in heard, heard)
     check("the page is loaded again, and no second server is started", did == ["reload"] and p.now is None and playtest.listens(port) and "Changed the heading." in h.said_ and "loaded site again" in h.said_, (did, h.said))
-    srv.stop(0); until(lambda: not playtest.listens(port)); p.seen.clear()
-    check("its server has died: still his site", (p.quick("it s just a white screen now", page) or {}).get("act") == "fix")
+    late, was_at, playtest.address = window("Shop - Google Chrome", "", "chrome.exe"), playtest.address, lambda hwnd: url
+    late.hasty = True; first = p.quick("the heading is wrong fix it", late); late.hasty = False; second = p.quick("the heading is wrong fix it", late); late.hasty = True
+    check("a page that was not read yet is looked up, but never while his ears wait", first is None and (second or {}).get("act") == "fix" and (p.quick("the heading is wrong fix it", late) or {}).get("act") == "fix", (first, second))
+    playtest.address = was_at; srv.stop(0); until(lambda: not playtest.listens(port)); p.seen.clear()
+    check("its server has died: still his site", (p.quick("this page keeps crashing, fix it", page) or {}).get("act") == "fix")
     playtest.looks = was; p.close()
 
 
@@ -192,13 +224,15 @@ def what_he_says():
     for where, said, want in CASES:
         p.last = time.time(); began = time.perf_counter(); got = (p.quick(reflex.plain(reflex.smooth(said.lower())), front[where]) or {}).get("act", ""); slow = max(slow, time.perf_counter() - began)
         if want != "model": check(f"{where}: {said}", got == want, f"wanted {want or 'nothing'}, got {got or 'nothing'}")
+    print(f"      the slowest answer took {1000 * slow:.0f} ms")
     p.jobs, p.job, p.at = [], None, None
     for said in ("still crashes", "nah that's worse, go back", "run it again", "is he done yet", "the jump feels floaty, fix it"): check(f"no project anywhere: {said}", p.quick(said, front["mail"]) is None)
     p.close(); run.stop(0); s.close(); playtest.of_program = was
 
 
 try:
-    for part in (what_he_says, loop, going_back, no_means_no, goes_wrong, in_a_chat, a_page): part()
+    only = sys.argv[1:]
+    for part in (x for x in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, in_a_chat, godot, a_page) if not only or x.__name__ in only): part()
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))

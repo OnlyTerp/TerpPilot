@@ -503,7 +503,7 @@ class Save:
         if self.page:
             # Neither a Save label nor an HTTP failure establishes idempotency:
             # the first request may have committed before its answer was lost.
-            asks = "" if guest else known(f"Should I press {self.name} once more? It could submit the same thing twice.")
+            asks = "" if guest or not self.why else known(f"Should I press {self.name} once more? It could submit the same thing twice.")
             return "ask" if asks else "unproven", " ".join(filter(None, (self.say(), asks)))
         asks = OTHERWISE.get("readonly" if self.renames else kind, "") if self.file or self.other or self.text is not None else ""        # a form has no other name to be saved under
         if self.state == "asks":

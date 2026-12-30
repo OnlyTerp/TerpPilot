@@ -134,6 +134,30 @@ class Lines:
         return [out[parts.index(p)][-near:] for p in want] if near else None
 
 
+def around(tree, rows, id):
+    """The words of the nearest part of a normal window around this control that has any besides its own name. Nothing where the tree does not tell, or the first such part is the whole window."""
+    lines = Lines(tree or "", rows)
+    n = lines.at.get(id)
+    for up in list(lines.path(n))[1:] if n is not None else ():
+        box = lines.all[up]
+        some = [x["name"] for x in lines.all[up:box["end"]] if x["id"] != id and x["role"] not in PRESSED and re.search(r"\w", x["name"])]
+        if box["role"] == "Window":
+            return ""
+        if some:
+            return "\n".join(some)[:2000]
+    return ""
+
+
+def equal(rows, ids):
+    """Do all of these do one and the same, so that nobody has to be asked which? Links to one address, as at the top and at the foot of a list, or a control that is told twice in the same place."""
+    some = [rows[i] for i in ids]
+    to = {str(r.get("value") or "").strip() for r in some}
+    if len(to) == 1 and all(r["role"] == "Hyperlink" for r in some):
+        return bool(re.match(r"(?i)https?://[^#]+$", to.pop()))
+    at = {tuple(r.get("at") or ()) for r in some}
+    return len(at) == 1 and len(at.pop()) == 4 and len({r.get("enabled") for r in some}) == 1
+
+
 def left_of(rows, ids):
     """The field on the same line, to the left of each: "Browse..." belongs to the box beside it. Only if all of them have one."""
     fields, out = [(f, "" if r.get("is_password") else (r.get("label") or "").strip()) for r in rows.values() if r["role"] in ("Edit", "ComboBox") and (f := r.get("frame"))], []
