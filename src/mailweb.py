@@ -757,17 +757,34 @@ class Mailweb:
         got = self.search(window, f"from:({self.of({'from': name})[0]})")
         want, some = set(words.clean(name)), {}
         for m in got:
-            if want <= set(words.clean(who := sender(m["label"]))):
+            who = sender(m["label"])
+            if site(window.url)[0] != "google":         # Outlook puts no sign behind the name: it is as many words as he said, and two at least
+                first = next((x for x in re.finditer(r"[^\W\d_][\w'.-]*", who) if words.clean(x[0])[:1] and words.clean(x[0])[0] in want), None)
+                who = first and " ".join(who[first.start():].split()[:max(2, len(want))]) or who
+            if want <= set(words.clean(who)):
                 some.setdefault(flat(who), (who, m))
         if len(some) != 1:
             raise Trouble(f"there are {len(some)} people called {name}: {agenda.listed([x for x, _ in some.values()][:5])}. Ask him which one" if some else f"there is no mail from {name}, so I do not know the address. Ask him for it")
         who, mail = next(iter(some.values()))
         self.open(window, mail)
-        for r in reversed(window.steady().body):
-            for m in ADDRESS.finditer(words.shown(r["label"])):
+        for text in self.heads(window.steady()):
+            for m in ADDRESS.finditer(text):
                 if want <= set(words.clean(m[1])):
                     return m[1].strip(), m[2]
         raise Trouble(f"I found {who}, and the address does not show. Ask him for it")
+
+    @staticmethod
+    def heads(window):
+        """What stands in the open mail, the last first. Outlook calls the line with the sender "From: Tom Reed", and the address is only in what lies inside it."""
+        walk = page.client().RawViewWalker
+        for r in reversed(window.body):
+            yield words.shown(r["label"])
+            if re.match(r"(?i)(?:from|von|de|da|van|od|från): ", r["label"] or "") and r.get("el") is not None:
+                todo = [walk.GetFirstChildElement(r["el"])]
+                while todo:
+                    if e := todo.pop():
+                        yield words.shown(e.CurrentName)
+                        todo += [walk.GetNextSiblingElement(e), walk.GetFirstChildElement(e)]
 
     def write(self, step, window):
         """A new mail in the mail's own page for that, with everything filled in by its address."""
@@ -805,6 +822,8 @@ class Mailweb:
             now, here = window.steady(), window.url
         if not buttons(REPLY, now) or self.editor(now):
             raise Trouble("no mail is open, or one is being written there already")
+        if site(here)[0] != "google" and not all(envelope.MAIL.fullmatch(str(n).strip()) for n in names):
+            raise Trouble("on Outlook's page I cannot look up an address and come back to this mail. Ask him for the address")
         about, who = self.subject(now), [self.person(str(n), window) for n in names]
         still = pilot.staying(window)
         if window.url != here and not undo.until(lambda: self.visited(window, here, still), 2) or not self.wait(window, lambda w: buttons(FORWARD, w) and flat(self.subject(w)) == flat(about)):
@@ -955,7 +974,7 @@ class Mailweb:
         if not button:
             raise Trouble("there is no Archive button here")
         window.click(button)
-        if not self.wait(window, lambda w: self.marked(w) != labels and (not mails(w) or not set(labels) & {m["label"] for m in mails(w)})):
+        if not self.wait(window, lambda w: self.marked(w) != labels):          # not whether it still shows: a search finds what is archived as well
             raise Trouble("I pressed Archive, and the mail is still there. Look at it before trying again")
         undo.note(self.host, "mail", f"I archived {many(len(labels))}. {'It is' if len(labels) == 1 else 'They are'} still in all mail.")
         return self.says("Archived." if len(labels) == 1 else f"Archived {many(len(labels))}.")
