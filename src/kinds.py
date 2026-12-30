@@ -21,6 +21,7 @@ import points
 
 Line = collections.namedtuple("Line", "kind words at", defaults=(None,))        # kind: ("point", how deep, numbered), ("heading", level), ("more",) for a second line within a point, ("text",)
 MARK = re.compile(r"^\s*(?:[-*+\u2022\u25e6\u25aa\u25cf\u25cb\u25a0]|\d{1,3}[.)]|[a-z][.)])(?:\s+|$)")
+RESTED = [0]                                    # when the last change of ours was made
 MOST = 400                                      # more lines than this take too long to look at one by one
 LEVEL, ROLE = 30173, 30101                      # UI Automation: the level of a heading, and what the page calls a thing
 flat = lambda t: " ".join(re.sub("[\u200b\ufeff\ufffc]", "", str(t or "")).split())
@@ -207,13 +208,21 @@ def next_points(page, box, words, ends):
     return mend(page, box, shown(lines))
 
 
-RESTED = [0]                                    # when the last change of ours was made
-
-
 def mend(page, box, value):
-    """The new text, line by line. False: this box has no points and no headings."""
+    """The new text, line by line. False: this box has no points and no headings, or none of them stays and it takes the text only as a whole."""
     if not value.strip() or not drawn(page, box):
         return False
+    try:
+        return each(page, box, value)
+    except Anew:
+        return False
+
+
+class Anew(Exception):
+    """All of it is another text, and that editor did not take it line by line."""
+
+
+def each(page, box, value):
     try:
         old = read(page, box)
     except (COMError, ValueError, AttributeError):
@@ -316,6 +325,8 @@ def mend(page, box, value):
             whole = back(old)
         except page_.Stop:                      # he went to another box
             whole = False
+        if whole and not any(x.words == y.words for x in old for y in want):
+            return Anew()
         return stop(CHANGE + why if whole else f"{why}, and not all of the text could be put back. Look at it")
     with borrow.Clip(page) as clip:
         for step, at, to in sorted(steps, key=lambda s: -s[1]):          # from the end, so the places before it stay right
