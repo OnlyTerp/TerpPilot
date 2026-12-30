@@ -11,6 +11,7 @@ On your own PC nothing of it shows up, but it takes the better part of an hour a
 import json, os, re, subprocess, sys, time
 
 import check
+from window_parts import PARTS
 
 SITES = {"diagram", "board", "strokes"}                 # these open excalidraw.com: a site that others may change at any time
 THERE = {k for k, needs in check.ELSEWHERE.items() if ("hidden desktop" in needs or "Cua Driver" in needs) and not any(x in needs for x in ("speech", "voices", "Electron", "ffmpeg", "Claude", "clips")) and (check.LAB / f"{k}_test.py").is_file()} | SITES
@@ -28,6 +29,9 @@ SECONDS = {
     "formcheck": 12, "cards": 12, "app": 12, "boxes": 11, "latecare_bar": 7, "horizon_schedule": 7, "front": 5,
     "surf": 4, "longtext": 4, "yourown": 3, "windowing": 3, "film": 1,
 }
+# Desktop-only jobs do not run on GitHub. Include time spent even on a failed
+# attempt: practice_window took 228–229 s each time, not the unknown-job 60 s.
+SECONDS.update(practice_window=229, stopnow_live=224, guide_words=72)
 THERE.add("session_stop")          # the windowed session in sent_test.py, in addition to its ordinary checks
 REAL = {"retouch": "boxes", "scrolls": "window", "windowing": "window", "digits": "window"}          # these try the words alone unless they are told to open windows
 MACHINES, LIMIT = 12, 600
@@ -64,9 +68,19 @@ def about():
     return f"Cua Driver {driver}, screen {u.GetSystemMetrics(0)} x {u.GetSystemMetrics(1)}, {os.cpu_count()} processors, Python {sys.version.split()[0]}"
 
 
-def once(name):
+def keep_desktop():
+    """The disposable farm agent owns this handle until exit. Each hidden test
+    still starts separately with aside.py's before/after browser cleanup."""
+    import aside
+    return aside.desktop("TerpPilotLabhidden")
+
+
+def once(name, part=None):
     """(is it good, the lines that say what is not, seconds, all that it said)"""
     start, (does, seen) = time.time(), GUEST.get(name) or (LOOKS.get(name, [f"{name}_test.py"]), False)
+    if part is not None:
+        if not 0 <= part < PARTS[name]: raise ValueError(f"bad part for {name}: {part}")
+        does = [*does, f"--part={part}"]
     env = dict(os.environ, TERPPILOT_LAB="hidden", TEMP=TEMP, TMP=TEMP, PYTHONUNBUFFERED="1", LAB_STUCK="420")
     if name == "firefox":
         env["TERPPILOT_BROWSER"] = "firefox"        # also for aside.py, so it tracks the right test profile

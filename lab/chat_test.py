@@ -9,6 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "src"), str(HERE)]; sys.stdout.reconfigure(encoding="utf-8")
 import lab_chrome as lc
+from window_parts import cases
 CODE = next((a[5:] for a in sys.argv if a.startswith("code=")), None); sys.path[:0] = [CODE or str(HERE.parent / "src")]; CODE and sys.modules.pop("native", None)
 from hands import Hands; from desktop import Desktop; from pilot import TerpPilot
 PORT, TALK = lc.PORT + 1000, "-v" in sys.argv
@@ -104,7 +105,7 @@ CASES = [
 
 def main():
     wanted = next((a.split(",") for a in sys.argv[1:] if "=" not in a and a != "-v"), None)
-    picked = [c for c in CASES if not wanted or c[0] in wanted or c[0].split("-")[0] in wanted]
+    picked = cases("chat", [c for c in CASES if not wanted or c[0] in wanted or c[0].split("-")[0] in wanted])
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Serve); server.handle_error = lambda *a: None
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{PORT}"
@@ -122,7 +123,7 @@ def main():
         pid, hwnd = lc.reuse(h, base + "/chat/new?a")
         d = Desktop(h, only={pid}); d.front = hwnd; d.front_of = lambda x: (setattr(d, "front", x["window_id"]), d.at(x))[1]
         for name, path, msg, send_step, expect, want_done, max_s, want_heard in picked:
-            lc.reuse(h, base + path)
+            lc.reuse(h, base + path, practice=True)
             t = lc.Tab(next(p for p in lc.pages() if "/chat/" in p["url"])["webSocketDebuggerUrl"])
             try:
                 asked.clear(); pressed[0] = 0.0

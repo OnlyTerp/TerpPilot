@@ -49,6 +49,7 @@ class Brain:
 
 
 def main():
+    from window_parts import ready
     times = next((int(a) for a in sys.argv[1:] if a.isdigit()), 3); hasty = "hasty" in sys.argv
     if hasty: page.Page.outdated = lambda *a: False
     server = Server(("127.0.0.1", 0), functools.partial(Site, directory=str(ROOT / "lab"))); threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -58,7 +59,9 @@ def main():
         pid, hwnd = lc.reuse(h, at); d = Desktop(h, only={pid}); d.front_of = lambda x: d.at(x); d.front = hwnd
         tab = lc.Tab(lc.pages()[0]["webSocketDebuggerUrl"])
         def run(query, thinks, gives_up=False, brain=Brain):
-            tab.call("Page.navigate", url=at + "?" + query); time.sleep(1.6)
+            url = at + "?" + query + "&run=" + str(time.monotonic_ns())
+            tab.call("Page.navigate", url=url)
+            ready(lambda: tab.js(f"location.href==={url!r} && document.readyState==='complete' && !!document.querySelector('#list li') && window.log?.length===0 && (!location.search.includes('live=') || !!document.querySelector('#clock').textContent)"))
             L = TerpPilot(h, brain(thinks), lambda *a: True); L.brain.gives_up = gives_up; pressed = []; act = L.act
             L.act = lambda *a: (act(*a), pressed.append(time.perf_counter()))[0]
             r = L.run("Take the first order on the second page", d.current(), 6, d)

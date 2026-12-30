@@ -9,6 +9,7 @@ from here import LAB, ROOT, SCRATCH
 import datetime as dt, http.server, json, os, re, sys, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake
+from window_parts import cases, ready
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 good = bad = 0
 HERE = Path(__file__).parent
@@ -71,8 +72,13 @@ class Lab:
         old = s.lc.pages()
         for t in old[1:]: urllib.request.urlopen(f"http://127.0.0.1:{s.lc.PORT}/json/close/{t['id']}", timeout=5).read()
         s.n += 1; a, _, b = path.partition("#"); url = s.base + a + ("&" if "?" in a else "?") + f"n={s.n}" + ("#" + b if b else "")
-        s.js(f"localStorage.clear();localStorage.how={json.dumps(json.dumps(how or {}))};location.href={url!r};1"); time.sleep(.5); end = time.time() + 8
-        while time.time() < end and not (f"n={s.n}" in (w := s.d.current().read()).url and len(w.body) > 8): time.sleep(.1)
+        s.js(f"localStorage.clear();localStorage.how={json.dumps(json.dumps(how or {}))};location.href={url!r};1")
+        def loaded():
+            w = s.d.current().read()
+            if f"n={s.n}" not in w.url: return False
+            if path == "/plain": return any(r["label"] == "One" for r in w.body)
+            return len(w.body) > 8
+        ready(loaded)
         s.asked.clear(); s.brain.asked.clear(); s.yes = True; s.L.halted = False
     def run(s, goal, *plan):
         s.brain.plan = list(plan); t = time.perf_counter(); s.r = s.L.run(goal, s.d.current(), 8, s.d); s.ms = round(1000 * (time.perf_counter() - t))
@@ -462,14 +468,17 @@ def main():
     parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "asks", "calendar", "moves", "odd", "planner", "app"]
     if parts == ["words"]:
         words(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
+    parts = cases("mailweb", parts)
     T = Lab()
+    passed = False
     try:
         for part in parts: print("--", part, flush=True); globals()[part](T)
         print(f"{good}/{good + bad}", flush=True)
+        passed = good > 0 and not bad
     except Exception:
-        import traceback; traceback.print_exc()
+        import traceback; traceback.print_exc(); sys.stderr.flush()
     finally: T.d.watching = False; T.lc.stop(); T.h.close()
-    os._exit(bool(bad) or not good)
+    os._exit(int(not passed))
 
 
 if __name__ == "__main__":

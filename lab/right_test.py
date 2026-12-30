@@ -11,6 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "src"), str(HERE)]; sys.stdout.reconfigure(encoding="utf-8")
 import lab_chrome as lc
+from window_parts import cases
 CODE = next((a[5:] for a in sys.argv if a.startswith("code=")), None); sys.path[:0] = [CODE or str(HERE.parent / "src")]; CODE and sys.modules.pop("native", None)     # lab_chrome has loaded ours
 from hands import Hands; from desktop import Desktop; from pilot import TerpPilot
 import desk
@@ -70,6 +71,7 @@ class Serve(http.server.BaseHTTPRequestHandler):
 
 def main():
     names = next((a.split(",") for a in sys.argv[1:] if "=" not in a and a != "-v"), list(WEB) + TWINS + list(BOX))
+    names = cases("right", names)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Serve); server.handle_error = lambda *a: None; threading.Thread(target=server.serve_forever, daemon=True).start()
     h, brain, pressed = Hands("rightlab"), Sure(), [0]; waits, calls, lies = [], [], []
     def emit(kind, **f):
@@ -94,15 +96,15 @@ def main():
             for n in web:
                 goal, at, press, checks = PRESS.get(n) or WEB[n.split(".")[0]]
                 for expect in checks:
-                    lc.reuse(h, f"{base}{at}?{n}"); t = lc.Tab(next(p for p in lc.pages() if "/r/" in p["url"])["webSocketDebuggerUrl"])
+                    lc.reuse(h, f"{base}{at}?{n}", practice=True); t = lc.Tab(next(p for p in lc.pages() if "/r/" in p["url"])["webSocketDebuggerUrl"])
                     try: one(n, goal, press, expect, lambda: t.js("S"), d, "." in n)
                     except Exception as e: check(n, False, repr(e))
                     finally: t.close()
                 if n in ("tab", "here"):       # the same without any model: "go to X" is pressed at once
-                    lc.reuse(h, f"{base}{at}?{n}"); name = press[7:-1]; brain.answers, brain.asked = [], []; r = L.run(f"Go to {name}.", d.current(), 8, d, [])
+                    lc.reuse(h, f"{base}{at}?{n}", practice=True); name = press[7:-1]; brain.answers, brain.asked = [], []; r = L.run(f"Go to {name}.", d.current(), 8, d, [])
                     check(f"{n}: asked for by its name it says that it is open already", r["say"] == f"{name} is open already." and not brain.asked and r["total_ms"] < 1500, (r["status"], r["say"], r["total_ms"]))
                 if n in ("tab.sent", "here.invoice"):
-                    lc.reuse(h, f"{base}{at}?{n}"); name = press[7:-1]; brain.answers, brain.asked = [], []; r = L.run(f"Go to {name}.", d.current(), 8, d, [])
+                    lc.reuse(h, f"{base}{at}?{n}", practice=True); name = press[7:-1]; brain.answers, brain.asked = [], []; r = L.run(f"Go to {name}.", d.current(), 8, d, [])
                     check(f"{n}: and one that does not open is not said to be open", "is open already" not in r["say"] and "nothing on the page changed" in r["say"], r["say"])
             d.watching = False
         for n in [n for n in names if n in BOX]:

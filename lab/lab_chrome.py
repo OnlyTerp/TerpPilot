@@ -75,13 +75,25 @@ def stop():
     m=mine()
     if m:
         p=psutil.Process(m[0]); all_=p.children(recursive=True)+[p]; [c.kill() for c in all_ if c.is_running()]; psutil.wait_procs(all_,10)        # one that starts while this one is still on its way out shows no window
-def reuse(hands,url):
+def reuse(hands,url,practice=False):
     """The test Chrome with one tab on this address. Opens it only if it is not there, so the keyboard is left alone most of the time."""
     m=mine()
     if not m: p,h=start(hands,url); return p.pid,h
-    old=pages(); tab(url)
+    old=pages(); target=tab(url)
     for t in old: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/close/{t['id']}",timeout=5).read()
-    time.sleep(2); return m
+    if practice:
+        from window_parts import ready
+        # Two cases may use the same address. Wait for the new tab, including
+        # its own script, before starting the clock for the first press.
+        def opened():
+            tabs=pages()
+            return len(tabs)==1 and tabs[0]['id']==target and tabs[0]['url']==url
+        ready(opened)
+        t=Tab(pages()[0]['webSocketDebuggerUrl'])
+        try: ready(lambda: t.js("document.readyState==='complete' && !!window.S && S.presses===0"))
+        finally: t.close()
+    else: time.sleep(2)
+    return m
 def owner():
     """The window that should have the keyboard: the topmost one that is not the test Chrome."""
     m=mine(); f=u.GetForegroundWindow()

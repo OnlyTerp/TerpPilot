@@ -66,13 +66,19 @@ def alone(minutes=15):
         sys.exit(75)                            # neither good nor bad: lab/check.py and kit/kit.py know it
 
 
-def main():
-    sweep()
+def desktop(name=NAME):
+    """A second handle to a named desktop opens it without starting a new one."""
     u.CreateDesktopW.restype = w.HANDLE
     u.CreateDesktopW.argtypes = [w.LPCWSTR, c.c_void_p, c.c_void_p, w.DWORD, w.DWORD, c.c_void_p]
-    desk = u.CreateDesktopW(NAME, None, None, 0, 0x10000000, like_his())
+    desk = u.CreateDesktopW(name, None, None, 0, 0x10000000, like_his())
     if not desk:
         sys.exit(f"no separate desktop: error {c.get_last_error()}")
+    return desk
+
+
+def main():
+    sweep()
+    desk = desktop()
     s, p = Startup(), Made()
     s.cb, s.desktop, s.flags = c.sizeof(s), "WinSta0\\" + NAME, 0x100
     handles = [msvcrt.get_osfhandle(f.fileno()) for f in (sys.stdin, sys.stdout, sys.stderr)]
