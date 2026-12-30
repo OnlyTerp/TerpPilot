@@ -13,6 +13,7 @@ import ctypes as c
 import functools
 import itertools
 import json
+import os
 import re
 import sys
 import threading
@@ -88,6 +89,8 @@ u.FindWindowExW.argtypes, u.FindWindowExW.restype = [w.HWND, w.HWND, w.LPCWSTR, 
 u.GetWindowThreadProcessId.argtypes, u.GetWindowThreadProcessId.restype = [w.HWND, c.POINTER(w.DWORD)], w.DWORD
 u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
 
+ONE_QUESTION = os.environ.get("TERPPILOT_ONE_QUESTION", "1") != "0"     # 0: everything is asked the old way, see asked()
+TIMED_OUT = 0x80131505              # UI Automation: the program did not answer in time
 here = threading.local()
 _client, _lock = None, threading.Lock()
 
@@ -103,6 +106,7 @@ def client():
             _client.ConnectionTimeout, _client.TransactionTimeout = 1500, 4000
             _client.AutoSetFocus = False            # on by default: every action would pull its window to the front
             a = _client
+            _client.whole = {}                      # the requests of asked()
             _client.wanted = a.CreateCacheRequest()
             for p in WANTED:
                 _client.wanted.AddProperty(p)
@@ -132,6 +136,61 @@ def client():
             _client.edit = a.CreatePropertyCondition(KIND, 50004)
             _client.reload = a.CreatePropertyCondition(CLASS, "ReloadButton")
     return _client
+
+
+class Found:
+    """What came back in one piece, to be read like a list that Windows found."""
+    def __init__(self, things):
+        self.things, self.Length = things, len(things)
+
+    def GetElement(self, i):
+        return self.things[i]
+
+
+def flat(top):
+    """Everything under this element that came with it, in the order of the page."""
+    out, todo = [], [top]
+    while todo:
+        e = todo.pop()
+        if e is not top:
+            out.append(e)
+        if kids := e.GetCachedChildren():
+            todo += [kids.GetElement(i) for i in range(kids.Length - 1, -1, -1)]
+    return Found(out)
+
+
+def chromium(window_id):
+    """Is this a window of Chrome, Edge or another program with their engine? Only there was asked()'s question seen to give the same answers.
+    Looked at once for each window, by its class name, without asking the program anything. A window that cannot be told is none."""
+    known = Known.of(window_id)
+    if known.chromium is None:
+        try:
+            known.chromium = native.kind(window_id).startswith(MODERN)
+        except (TypeError, ValueError, OverflowError, c.ArgumentError):
+            return False
+    return known.chromium
+
+
+def asked(window_id, el, rule, view="wanted"):
+    """What FindAllBuildCache(4, rule, view) finds under el, which is in that window; rule and view are given by their names in client(). FindAll fetches each control by itself, and one that goes away
+    meanwhile spoils it all. Asked for the whole tree with only these in it, a browser of Chrome's kind answers at once: the same controls in the same order, mostly two to
+    three times as fast. Firefox and every other program are asked the old way."""
+    a = client()
+    if ONE_QUESTION and chromium(window_id):
+        try:
+            if (rule, view) not in a.whole:
+                ask = getattr(a, view).Clone()
+                ask.TreeFilter, ask.TreeScope = a.CreateAndCondition(ask.TreeFilter, getattr(a, rule)), 7
+                a.whole[rule, view] = ask
+            found = flat(el.BuildUpdatedCache(a.whole[rule, view]))
+            if found.Length:
+                return found
+        except comtypes.COMError as e:
+            if e.hresult & 0xFFFFFFFF == TIMED_OUT:        # it does not answer: the old way would only wait for it a second time
+                raise
+        except (ValueError, AttributeError):
+            pass                                            # then the old way, which also says what is wrong
+    return el.FindAllBuildCache(4, getattr(a, rule), getattr(a, view))
 
 
 def modern(window_id):
@@ -345,6 +404,7 @@ class Known(Kept):
     def __init__(self):
         super().__init__()
         self.ids, self.next, self.strip, self.looked, self.woken, self.layers = {}, 1, None, False, False, False
+        self.chromium = None                    # is it of Chrome's kind, see chromium()
         self.reload = None                      # its reload button, which says when a page is loading
         self.toolbar = None                     # Chrome's HTML toolbar, when it has one
         self.frame = None                       # how big the window was when its tabs were looked for: a full screen video hides them
@@ -562,7 +622,7 @@ def labels(window_id, most=700, inside=False):
         root = showing(root, window_id) or (root if not tabs(window_id) else None)
         if not root:
             return []
-    found = root.FindAllBuildCache(4, a.visible, a.wanted)
+    found = asked(window_id, root, "visible")
     out = []
     for i in range(min(found.Length, most)):
         e = found.GetElement(i)
@@ -1140,7 +1200,7 @@ class Lift:
         a, begun = client(), time.perf_counter()
         for left in (3, 2, 1, 0):
             try:
-                found = self.part.FindAllBuildCache(4, a.kinds if self.wide else a.visible, a.glimpse)      # also what is there already a little above and below what can be seen
+                found = asked(self.page.at["window_id"], self.part, "kinds" if self.wide else "visible", "glimpse")      # also what is there already a little above and below what can be seen
                 rows = []
                 for i in range(found.Length):
                     if i % 200 == 199:          # he may say stop while a very long page is read
@@ -1680,7 +1740,7 @@ class Page(Window):
             told = dated if fox(hwnd) else list
             def look(doc):
                 for _ in range(8):
-                    rows = told(rows_of(doc.FindAllBuildCache(4, a.showing, a.wanted), known, True))
+                    rows = told(rows_of(asked(hwnd, doc, "showing"), known, True))
                     if known.placed or told is list or not any(r["at"] == (0, 0, 0, 0) for r in rows):
                         break
                     time.sleep(.03)         # Firefox starts to note where things are when somebody asks for the first time, and until then all of it is nowhere
@@ -1711,13 +1771,13 @@ class Page(Window):
                 self.allow(hwnd, self.url)
             self.outer_page = (outer, address) if self.doc is not outer and not a.CompareElements(self.doc, outer) else None
             if not self.doc:
-                body = rows_of(root.FindAllBuildCache(4, a.showing, a.wanted), known, False)
+                body = rows_of(asked(hwnd, root, "showing"), known, False)
             question = lambda rows: " ".join(r["label"] for r in rows if r["role"] == "Text")[:400] if any(r["focused"] and r["role"] == "Button" for r in rows) else ""
             his = lambda rows: tidy([dict(r, role="Text") if r["role"] == "Group" else r for r in rows]) if fox(hwnd) else rows      # Firefox puts its words into boxes
             self.asks = question(body) if self.tabs and not self.doc else ""
             for x, el in bubbles(hwnd) if self.tabs else ():
                 try:
-                    seen, end = lambda: his(rows_of(el.FindAllBuildCache(4, a.visible, a.wanted), known, False)), time.perf_counter() + .4
+                    seen, end = lambda: his(rows_of(asked(x, el, "visible"), known, False)), time.perf_counter() + .4
                     while not (more := [dict(r, win=x) for r in seen()]) and x == hwnd and time.perf_counter() < end:
                         time.sleep(.01)         # a message box of the page is there about 40 ms before its words are
                 except comtypes.COMError:

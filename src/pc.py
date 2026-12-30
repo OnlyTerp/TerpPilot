@@ -223,6 +223,8 @@ class Player:
         """What is playing, for somebody who has better things to do than wait for it: nothing, if it is not there at once. The look goes on, and the next one is quick."""
         if self.quiet():
             return {}
+        if self.silent is not None:             # it gave no answer the last time: ask again, but let nobody wait for it until it does
+            wait = 0
         with self.door:
             if self.look is None or self.look.done():
                 self.look = look = concurrent.futures.Future()
