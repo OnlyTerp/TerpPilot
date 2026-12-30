@@ -396,6 +396,16 @@ class Pattern:
         a = s.el.app; a.tree(); a.scroll(-1e6); a.scroll(down / 100 * max(0, a.long - (a.area[1] - a.area[0])) / max(1, a.area[1] - a.area[0]))
     DocumentRange = property(lambda s: Range(s.el, 0, 1 << 30))
     SupportedTextSelection = 1
+    def RangeFromChild(s, el):
+        """The text of a control inside of this one."""
+        said = Range.all_(el); before = 0
+        def upto(n):
+            nonlocal before
+            if n.id == el.now.id: return True
+            if not n.kids: before += len(n.words()); return False
+            return any(upto(k) for k in n.kids)
+        whole = Range.all_(s.el); upto(s.el.now); i = whole.find(said, max(0, before - len(said))) if said else -1; i = whole.find(said) if i < 0 else i
+        return Range(s.el, i, i + len(said)) if i >= 0 and said else Range(el, 0, 1 << 30)
     def GetSelection(s): a, b = s.el.app.span(s.el.now) if s.el.now.writes or s.el.now.get("term") else (0, 0); return Many([Range(s.el, a, b)])
     def GetVisibleRanges(s): return Many([Range(s.el, 0, 1 << 30)])
     def Close(s): s.el.app.close()

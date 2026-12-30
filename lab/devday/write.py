@@ -161,6 +161,8 @@ def review(r, d, seen, after):
     his = score.flat(r["said"]); own = lambda c: "agents/" in c["at"] and isinstance(c.get("any"), dict) and isinstance(c["any"].get("said"), dict) and score.flat(c["any"]["said"].get("text", "")) not in his          # what a message to an agent says in words that he never used, another helper says in others
     left = [c for i, c in enumerate(d["check"]) if i not in (got.get("strike") or []) and not own(c)]
     if d["check"] and all(score.one(c, seen, seen) for c in left): return str(got.get("why") or "nothing is left that shows it")
+    for c in left:          # "a bit louder" is louder, by how much is the helper's own to choose
+        if "volume" in c["at"] and ("near" in c or "is" in c) and str(c.get("near", c.get("is"))) not in his and (k := "more" if (score.number(score.look(after, c["at"])) or 0) > (score.number(score.look(seen, c["at"])) or 0) else "less"): [c.pop(x, None) for x in ("near", "is", "by", "more", "less")]; c[k] = "before"
     d["check"] = left; return "" if got.get("enough") else str(got.get("why") or "not enough")
 
 

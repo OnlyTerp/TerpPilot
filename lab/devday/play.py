@@ -134,9 +134,9 @@ class Terp:
     def words(s, since):
         """All that he heard or read since then, once each: (words, the kind of the last result)."""
         out, kind = [], ""
-        rows = sorted([(t, "said", x) for t, x in s.said if t >= since] + [(t, m.get("t"), m) for t, m in s.seen if t >= since], key=lambda r: r[0])
+        rows = sorted([(t, "aloud", x) for t, x in s.said if t >= since] + [(t, m.get("t"), m) for t, m in s.seen if t >= since], key=lambda r: r[0])
         for t, k, m in rows:
-            text = m if k == "said" else str(m.get("text") or "") if k in ("result", "note") else ""
+            text = m if k == "aloud" else str(m.get("text") or "") if k in ("result", "note") else ""
             if k == "result": kind = str(m.get("status") or "")
             if k in ("agent", "pin", "page", "card", "drawn", "saying"): text = "\n".join(shown(m))
             if text and "icrophone" not in text and not any(text in x for x in out): out.append(text)

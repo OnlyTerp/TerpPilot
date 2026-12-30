@@ -42,9 +42,19 @@ def like(want, has):
     return flat(want) in flat(has)
 
 
+def ran(line):
+    """A command by its main words: npm run test is npm test, and how much it prints makes no other command of it."""
+    t = re.sub(r"\bnpm run (test|start)\b", r"npm \1", re.sub(r"\b(?:python3?(?:\.exe)?|py) -m pytest\b|\bpytest\b", "python -m unittest", re.sub(r"\b(?:python3|py)\b(?=\s)", "python", flat(line))))
+    return [w for w in re.split(r"[\s;&|]+", t) if w and (w == "-m" or not w.startswith("-")) and w != "discover"]
+
+
 def one(c, before, after):
     """Does this condition hold?"""
+    if c["at"] == "commands" and isinstance(c.get("any"), dict) and c["any"].get("line"):
+        want = ran(c["any"]["line"]); new = after["commands"][len(before["commands"]):] if len(after["commands"]) > len(before["commands"]) else []; n = sum(set(want) <= set(ran(x["line"])) and all(like(v, x.get(k)) for k, v in c["any"].items() if k != "line") for x in new); return n == c["count"] if "count" in c else n > 0
     x, was = look(after, c["at"]), look(before, c["at"])
+    if c["at"].startswith("agents/") and isinstance(x, list) and "said" in (c.get("any") or {}):          # a message is one that was sent now, not one that was there with the same words in it
+        had = {r["id"]: len(r["said"]) for r in was if isinstance(r, dict)} if isinstance(was, list) else {}; x = [dict(r, said=r["said"][had.get(r["id"], 0):]) for r in x]
     if c.get("gone"): return x is MISSING or x in ("", [], None)
     if x is MISSING: return False
     if c.get("exists") and x in ("", [], None): return False
