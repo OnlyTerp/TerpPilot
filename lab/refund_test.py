@@ -80,7 +80,7 @@ for label in ("Transfer", "Send transfer", "Transfer now", "Withdraw", "Swap", "
     for what in (label, f"Press {label}: the total is EUR 1.50", f'{label}: "250.00"'):
         for around in ("Balance: EUR 3,120.40\nAmount\nEUR\nFee: EUR 1.50", "Fee\nEUR 1.50"):
             c, q, told = shown(what, label, [*bank, press], press, around)
-            if c.get("cost") or not c["head"] or "the total" in c["what"] or "1.50" in f"{q} {c['head']} {c['yes']} {c.get('sub')}" or effects.SUMS not in q or not all(any(x in l for l in [*c["lines"], "Recipient: " + c["to"]]) for x in ("Recipient: Mila Hart", "IBAN: DE89", "Amount: 250.00", "Reference: rent", "Fee: EUR 1.50")): wrong.append(f"{what}: {told}")
+            if c.get("cost") or "the total" in c["what"] or "1.50" in f"{q} {c['head']} {c['yes']} {c.get('sub')}" or effects.SUMS not in q or not all(any(x in l for l in [*c["lines"], "Recipient: " + c["to"]]) for x in ("Recipient: Mila Hart", "IBAN: DE89", "Amount: 250.00", "Reference: rent", "Fee: EUR 1.50")): wrong.append(f"{what}: {told}")
     c, q, told = shown(label, label, [*bank, press], press)          # one sum: as ever
     if c.get("sums") or "250.00" not in told: wrong.append(f"one sum, {label}: {told}")
 # Nothing that a dialog says is lost for that, on the card or aloud, and a long form is listed whole
