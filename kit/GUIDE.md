@@ -158,7 +158,7 @@ If all you want is a page, a search or a shortcut of an app by name, that is no 
 |---|---|
 | `DO` | the names of your steps, such as `{"weather"}`. They must be new |
 | `PROMPT` | what the planner reads: each step as JSON on a line of its own, then the few rules it needs. 250 words at most; 40 is usual |
-| `serve(step, window)` | does it. `step` is the planner's JSON as a dict, `do` included. Gives back a short text to tell the user, or nothing. Raises an error with a plain sentence when it did not work |
+| `serve(step, window)` | does it. `step` is the planner's JSON as a dict, `do` included. Gives back a short text to tell the user, or nothing, or `host.result(...)`, see below. Raises an error with a plain sentence when it did not work |
 | `quick(text, window)` | the user's words, also without `words` in `may`. A step when you are certain, else `None`. See [below](#quick) |
 | `WHOLE = True` | `quick` gets the words as they were said |
 | `told(step)` | what the bar shows, 120 letters at most: "Rolled the dice" |
@@ -181,6 +181,20 @@ A step is written by a model, so anything can stand in it: check numbers and nam
 **Packages.** Only those that TerpPilot already has.
 
 **Never write into your own folder.** What the add-on keeps goes to `self.host.data`. When any file in its own folder changes, it does nothing more until the user switches it on again.
+
+### What came of it
+
+Say it with `return self.host.result(status, words, proof)`, and nobody has to guess it from your sentence. What the user wanted done after your step depends on it.
+
+| `status` | when | what follows |
+|---|---|---|
+| `"done"` | you looked again and it is so. `proof` says what you looked at, in a few words: `"the file is there"` | the rest goes on |
+| `"nothing"` | it was so already, or there is no such thing | the rest goes on |
+| `"declined"` | the user said no | the request ends there |
+| `"failed"` | it did not work, and there is more to say than an error: "2 tests failed: parser, login" | nothing is sent, published, bought or deleted on top of it |
+| `"unsure"` | it went out, and you could not see whether it worked. Say so once: "I pressed Save, but couldn't see whether it saved." | the same |
+
+What only looks something up has nothing to prove: give back the sentence, without any doubt in it. Take `"unsure"` only when you looked and saw nothing, never to be on the safe side.
 
 ### quick
 

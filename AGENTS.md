@@ -80,6 +80,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/small.py`, `src/line.py` | help for small local models, and noticing that the internet or a model server went away |
 | `src/effects.py`, `src/envelope.py`, `src/disguise.py`, `src/toolrisk.py` | what the approval rules ask: what a press does, what the user never named, hidden tricks, tools of MCP servers |
 | `src/proof.py`, `src/saves.py`, `src/truth.py`, `src/heed.py` | whether a press worked, whether something is really saved, whether all that was asked is done and no more, and whether what was filled in is what the user said |
+| `src/asking.py`, `src/files_kept.py` | what a program asks in the middle of a job: which questions are answered here, which go to the user. And whether the file he wanted is really on the disk |
+| `src/exactfile.py` | a new table, document or slides under a name, written as a file, and the document in front as another kind of file |
 | `src/plain.py`, `src/undo.py` | what the user is told when something did not work, and taking things back |
 | `src/handover.py`, `src/overlay.py` | waiting for what only the user can do, such as a password, and recognising cookie notices and popups |
 | `src/privacy.py`, `src/sent.py`, `src/meter.py`, `src/memory.py` | what is kept and forgotten, what the models were sent, what it cost, what it knows about the user |
@@ -99,9 +101,13 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/onhand.py` | an ordinary press on something that shows, when the brain gave up on it without a try |
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/ledger.py` | how far one long request got: what the brain is told of it in every question, going on with it after a stop or a restart, and nothing sent twice. Kept like the run of a routine, see `src/course.py` |
+| `src/lastlook.py` | a job with several parts: his words as a list of points, how the folders and programs looked before, and whether each point is so at the end, before he hears "done" |
+| `src/onejob.py`, `src/filework.py` | a job of several parts: his answer to a question about it and his change of mind go on with it; and its steps for text files, folders and commands |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
+| `src/tradinghours.py` | when the American stock exchanges are open, worked out from their calendar |
+| `src/nowfacts.py` | what changes with time (prices, rates, scores, versions): an answer has to rest on something that was read, or it is looked up, or it says that it does not know |
 | `src/begun.py` | which first parts of a longer request are done while the user still says the rest, and what becomes of them |
 | `src/tastes.py` | the user's own names for things, their pages, the apps and the browser they prefer, and who is in which app, read out of their notes |
 | `src/before.py` | "the coin from yesterday", "like last time", "the usual", "message Sam": what they did before, read out of the logs and the notes, and asked once where nobody knows |
@@ -123,6 +129,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/lastsaid.py` | what was dictated last, for "paste what I said" |
 | `src/asks.py` | rewriting marked text (`src/rewrite.py`): the orders that people say |
 | `src/plainly.py` | orders about marked text that need no model |
+| `src/whichpara.py` | which one "the second paragraph" is: the title, headings and empty lines do not count |
 | `src/facts.py` | does the new text still have the numbers, names and dates of the old one |
 | `src/placed.py` | what kind of place the marked text stands in, for the model |
 | `src/onward.py` | "even shorter", "the first version": going on without marking again |
@@ -131,6 +138,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/native.py`, `src/fresh.py`, `src/byname.py` | small Windows calls, whether a window changed since it was read, and controls that are not there yet |
 | `src/pointat.py`, `src/went.py` | what the mouse was on when the user said "this", and whether they went to a window themselves or it just came up |
 | `src/borrow.py` | using the clipboard for a moment and giving it back as it was |
+| `src/points.py`, `src/kinds.py`, `src/remarks.py` | a new point of a list in a text of letters; changing a text on a page line by line so that its lists and headings stay; whether a comment in code stands where he said and the code is as it was |
 | `src/sight.py`, `src/eyes.py` | windows that paint themselves: text recognition, and boxes and icons in the picture |
 | `src/knobs.py`, `src/chords.py`, `src/strokes.py`, `src/carry.py`, `src/held.py` | menus, dates and sliders, shortcuts, dragging and drawing, real drag and drop, keys held down |
 | `src/terminal.py`, `src/java.py`, `src/jab.py`, `src/tk.py`, `src/gecko.py`, `src/deaf.py` | what needs a way of its own: terminals, Java programs, Tk programs, Firefox and its relatives, and programs that ignore keys or clicks in the background |
@@ -151,6 +159,8 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/problems.py` | the problems the bar can name, and the one button that helps with each |
 | `src/late.py` | requests whose time went by, and what waits behind the one that is running |
 | `src/backup.py`, `src/copies.py`, `src/scheduler.py` | backups that go on while TerpPilot is closed: arranging them, the small program that copies, and Windows' own scheduler |
+| `src/roblox.py`, `src/studiobuild.py` | Roblox Studio: short orders, and the small builds that are ready |
+| `src/studiojob.py`, `src/studiolive.py`, `src/studiofix.py`, `src/studiolint.py` | changes, traces and repairs in a Roblox place that is already large |
 | `src/draw.py`, `src/diagram.py`, `src/script.py`, `src/scene.py`, `src/guide.py`, `src/follow.py` | marks and diagrams on the screen, pointing the way step by step, following a video |
 | `src/easel.py`, `src/things.py`, `src/craft/lessons.json` | the picture of an explanation: where everything stands in each form, what things look like, and one good answer for each form that the model gets to see |
 | `src/playtest.py` | the loop of somebody who makes a game, a site or a program: run it, hand what is wrong to the coding agent, run it again, go back |
@@ -185,7 +195,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 - `.venv\Scripts\python -m pip install -r lab\requirements.txt` once. Then `.venv\Scripts\python lab\check.py` before every commit: it reads all files and runs every test that needs no model and touches nothing on the screen. `lab\check.py quick` only reads, in seconds.
 - On Linux, `python lab/elsewhere.py lab/lists_test.py` runs one test with a stand-in for Windows, and `python lab/elsewhere.py all` the whole list (`all part 1/6` for a sixth of it). It says passed, failed, needs Windows or timed out, and only the first is a pass. `pip install numpy psutil` is enough for the commands and the guides; other tests name the package they miss. To see what a change broke: `all --keep before.json` without it, then `all against before.json` with it. It is a first look; `lab/check.py` on Windows is what counts.
 - No Windows at hand? `bash lab/wine/setup.sh`, as root in a Debian or Ubuntu container that you can throw away, installs Wine and a Windows Python. Then `wintest "$PWD" "digits_test.py"` runs a test. It has no Chrome, Electron, UI Automation or sound, so GitHub's Windows machines stay the real check.
-- Anything that opens windows runs through `lab/aside.py`, on an invisible desktop: `python lab/aside.py lab/quick.py`.
+- Anything that opens windows runs through `lab/aside.py`, on an invisible desktop: `python lab/aside.py lab/quick.py`. It starts only on a test machine, see `lab/testpc.py`. Never set `TERPPILOT_LAB_DESKTOP` on a PC that somebody uses, and never put its mark there.
 - Never open the microphone in a test, and never test on the user's real windows or accounts.
 - A change to what needs a yes needs a test in `lab/voice/rules.py`.
 - `mac/` is a program of its own, in Swift, and shares no code with the rest. Everything here is about the Windows version.

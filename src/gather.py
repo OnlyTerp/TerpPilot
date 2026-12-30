@@ -178,6 +178,7 @@ def nearest(p, to):
 
 class Gather:
     DO = {"gather"}
+    PROOF = "the pages were read"
     PROMPT = """
     {"do":"gather","by":"price","scope":"all"}     goes through several pages of results and says the best one with its page. "scope": all, others, "first" or "next" with "pages":3. "by" and limits as in results. "than":true when he wants a cheaper or better one than here."""
     SHORT = '''gather: {"do":"gather","by":"price","scope":"all"} the same on all pages.'''

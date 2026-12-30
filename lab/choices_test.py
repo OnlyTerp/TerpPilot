@@ -4,6 +4,7 @@ Pretend model servers on this PC, so it costs nothing, and no real sign-in, key 
     python lab/choices_test.py
     python lab/choices_test.py window     the page itself, clicked through in a Chrome without a window
 """
+import testpc; testpc.only()
 import json, os, psutil, socket, subprocess, sys, tempfile, threading, time, tomllib, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path

@@ -2,6 +2,7 @@
 
     python lab/tern_test.py
 """
+import testpc          # also when run as a file
 import json, os, shutil, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace

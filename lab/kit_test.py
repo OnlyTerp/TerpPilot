@@ -224,7 +224,7 @@ check("held by another program: the old one stays, nothing is left beside it, an
 # the kit itself: from nothing to a checked add-on, and the examples
 import contextlib, importlib.util, io, shutil
 TOP = Path(__file__).resolve().parent.parent; import kit
-(TOP / "data").mkdir(exist_ok=True); NEW = Path(tempfile.mkdtemp(prefix="kit-", dir=TOP / "data")); kit.OWN = (NEW,); extras.PLACES = (NEW, kit.EXAMPLES)       # beside kit, where the real ones are
+NEW = Path(tempfile.mkdtemp(prefix="kit-")); kit.OWN = (NEW,); extras.PLACES = (NEW, kit.EXAMPLES)
 def run(f, *a):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):

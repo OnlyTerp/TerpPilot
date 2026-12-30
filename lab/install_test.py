@@ -4,6 +4,7 @@ nothing is downloaded or installed and no window opens. Files stay in a temporar
     python lab/install_test.py            everything; requires Windows, Python 3.11+ and Git, no package downloads
     python lab/install_test.py getting    only the parts with that word in their name
 """
+import testpc          # also when run as a file
 import builtins
 import contextlib
 import functools

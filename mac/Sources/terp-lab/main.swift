@@ -51,7 +51,10 @@ final class Desk: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     @objc func refill(_ b: NSButton) { refills[b.tag] += 1; status.stringValue = "Refilled shelf \(b.tag + 1)" }
     @objc func send() { sent.append(note.stringValue); note.stringValue = ""; status.stringValue = "Note sent" }
     func numberOfRows(in t: NSTableView) -> Int { orders.count }
-    func tableView(_ t: NSTableView, viewFor c: NSTableColumn?, row: Int) -> NSView? { NSTextField(labelWithString: orders[row][t.tableColumns.firstIndex(of: c!)!]) }
+    func tableView(_ t: NSTableView, viewFor c: NSTableColumn?, row: Int) -> NSView? {
+        guard let c, let column = t.tableColumns.firstIndex(of: c), orders.indices.contains(row), orders[row].indices.contains(column) else { return nil }
+        return NSTextField(labelWithString: orders[row][column])
+    }
 }
 
 /// The same window without macOS accessibility, which shows no windows while the screen is locked. Good for the brain, the gate and the proof; it says nothing about the eyes and hands.
@@ -115,7 +118,10 @@ final class Elsewhere: Desktop {
 final class Paper: NSView {
     final class Part: NSAccessibilityElement {
         weak var paper: Paper?; var top = 0.0, tall = 0.0
-        override func accessibilityFrame() -> NSRect { paper.map { p in p.window!.convertToScreen(p.convert(NSRect(x: 20, y: top - p.at, width: 600, height: tall), to: nil)) } ?? .zero }
+        override func accessibilityFrame() -> NSRect {
+            guard let p = paper, let window = p.window else { return .zero }
+            return window.convertToScreen(p.convert(NSRect(x: 20, y: top - p.at, width: 600, height: tall), to: nil))
+        }
         override func accessibilityActionNames() -> [NSAccessibility.Action] { [.init(rawValue: "AXScrollToVisible")] }
         override func accessibilityPerformAction(_ a: NSAccessibility.Action) { guard let p = paper, top < p.at || top + tall > p.at + p.bounds.height else { return }; p.at = max(0, min(p.long - p.bounds.height, top + tall / 2 - p.bounds.height / 2)) }
     }
@@ -138,17 +144,26 @@ final class Paper: NSView {
 setvbuf(stdout, nil, _IOLBF, 0)
 // `terp-lab grip`: is everything let go of when the program is killed while it holds keys? Nothing is really pressed here.
 let me = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL, how = Array(CommandLine.arguments.dropFirst())
-if how.first == "--let-go" { Grip.serve { try? $0.keys.joined(separator: " ").write(toFile: how[1], atomically: true, encoding: .utf8) }; exit(0) }
+if how.first == "--let-go" {
+    guard how.count == 2 else { print("terp-lab --let-go FILE"); exit(2) }
+    Grip.serve { try? $0.keys.joined(separator: " ").write(toFile: how[1], atomically: true, encoding: .utf8) }; exit(0)
+}
 if how.first == "--hold" {
+    let action: Touch
+    guard how.count == 3 else { print("terp-lab --hold FILE SECONDS|drag"); exit(2) }
+    if how[2] == "drag" { action = .drag([.zero, CGPoint(x: 50, y: 50)], seconds: 9, right: false) }
+    else if let seconds = Double(how[2]), seconds.isFinite, seconds >= 0 { action = .hold(["w", "shift"], seconds: seconds) }
+    else { print("Expected seconds or drag"); exit(2) }
     Grip.helper = (me, ["--let-go", how[1]]); Fingers.post = { _ in }
-    try? Fingers.do(how[2] == "drag" ? .drag([.zero, CGPoint(x: 50, y: 50)], seconds: 9, right: false) : .hold(["w", "shift"], seconds: Double(how[2])!)) {}
+    do { try Fingers.do(action) {} } catch { print(error); exit(1) }
     exit(0)
 }
 if how.first == "grip" {
     var bad = 0
     for (what, arg, killed, want) in [("killed while it holds shift and W", "9", true, "k56 k13"), ("killed while it drags", "drag", true, "b0"), ("ends by itself", "0.2", false, "")] {
         let file = NSTemporaryDirectory() + "terp-grip-\(UUID().uuidString)", p = Process()
-        p.executableURL = me; p.arguments = ["--hold", file, arg]; try! p.run()
+        p.executableURL = me; p.arguments = ["--hold", file, arg]
+        do { try p.run() } catch { print(error); exit(1) }
         if killed { Thread.sleep(forTimeInterval: 0.8); kill(p.processIdentifier, SIGKILL) }
         p.waitUntilExit()
         let from = Date(); var got = ""
@@ -199,7 +214,11 @@ Task.detached {
     try? await Task.sleep(for: .milliseconds(500))
     let desktop: Desktop = real.current().map { (try? $0.read()) != nil && !$0.rows.isEmpty } == true ? real : Plain()
     if desktop is Plain { print("The screen is locked, so this goes without macOS accessibility: the real eyes and hands are NOT tested.\n") }
-    if args.first == "show" { let s = desktop.current()!; try! s.read(); print(s.title); s.rows.forEach { print($0) }; print(s.menuCommands()); exit(0) }
+    if args.first == "show" {
+        guard let s = desktop.current() else { print("No current window"); exit(1) }
+        do { try s.read() } catch { print(error); exit(1) }
+        print(s.title); s.rows.forEach { print($0) }; print(s.menuCommands()); exit(0)
+    }
 
     if args.first == "speed" {
         // How long until the first step is there, in a window of 200 rows? Each round has a window the server has never seen.
@@ -320,16 +339,20 @@ Task.detached {
         if !(desktop is Plain) {
             // The user keeps this window private: nothing of it is read, and nothing in it is pressed, by the short way or by a step from a brain.
             func fits(_ what: String, _ ok: Bool, _ more: String = "") { if ok { good += 1 } else { bad += 1 }; print(ok ? "  ok  " : " WRONG", what, more) }
-            let before = desktop.current()!; try? before.read(); let button = before.rows.first { $0.label == "Add order" }
+            guard let before = desktop.current() else { print("No practice window"); exit(1) }
+            do { try before.read() } catch { print(error); exit(1) }
+            guard let button = before.rows.first(where: { $0.label == "Add order" }) else { print("Missing Add order button"); exit(1) }
             await main { desk.reset() }; services.closed.all = [Shut(name: "Order Desk")]; try? await Task.sleep(for: .milliseconds(300))
             _ = await pilot.run("click add order", quick: true)
-            var why = ""; do { try before.press(button!) } catch { why = "\(error)" }
+            var why = ""; do { try before.press(button) } catch { why = "\(error)" }
             var hand = ""; let post = Fingers.post; Fingers.post = { _ in }; defer { Fingers.post = post }          // even if this goes wrong, the real mouse stays still
-            do { try desktop.current()!.touch(.click(CGPoint(x: before.frame.midX, y: before.frame.midY), right: false, times: 1, seconds: 0)) } catch { hand = "\(error)" }
+            guard let closed = desktop.current() else { print("Practice window disappeared"); exit(1) }
+            do { try closed.touch(.click(CGPoint(x: before.frame.midX, y: before.frame.midY), right: false, times: 1, seconds: 0)) } catch { hand = "\(error)" }
             try? await Task.sleep(for: .milliseconds(150))
-            fits("a private window is not pressed", await main { desk.pressed == 0 } && button != nil && why == "\(Closed.no)", why)
+            fits("a private window is not pressed", await main { desk.pressed == 0 } && why == "\(Closed.no)", why)
             fits("and not by its place", hand == "\(Closed.no)", hand)
-            let now = desktop.current()!; var read = ""; do { try now.read() } catch { read = "\(error)" }
+            guard let now = desktop.current() else { print("Practice window disappeared"); exit(1) }
+            var read = ""; do { try now.read() } catch { read = "\(error)" }
             fits("and not read", now.rows.isEmpty && now.title == Closed.title && read == "\(Closed.no)" && now.focused() == nil && now.menuCommands().isEmpty && desktop.windows().allSatisfy { $0.title == Closed.title }, "\(now.rows.count) rows, called \(now.title)")
             services.closed.all = []; try? await Task.sleep(for: .milliseconds(300))
             await check("click add order") { _ in desk.pressed == 1 }              // allowed again

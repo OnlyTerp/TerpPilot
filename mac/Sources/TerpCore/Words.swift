@@ -149,6 +149,12 @@ public enum Words {
     private static let dictate = Rule("^" + lead + #"(?:type (?:everything|what|whatever) i say|(?:start|take|begin) (?:a )?dictat\w+|dictation(?: mode)?\b(?! (?:mode )?off)|write down everything i say|let me dictate|i'm (?:gonna|going to) dictate)\b"#)
     private static let done = Rule(#"(?:(?:okay|ok|alright|and|now|yeah|terp|terp ?pilot) )*(?:(?:i'm |we're |that's it |all )?done(?: (?:dictating|typing|with that))?|(?:stop|end|finish) (?:dictating|dictation|typing)|dictation off|that's (?:it|all))"#)
 
+    private static let persistentSilence = Rule(lead + #"(?:be|stay|keep) silent (?:from now on|permanently|forever)|"# + lead + #"(?:enable |turn on )?silent mode(?: from now on)?"#)
+    public static func silentNotice(_ text: String) -> String? {
+        persistentSilence.full(Reflexes.withoutTrailingCourtesy(joined(text))) == nil ? nil :
+            "Persistent Silent mode is Windows only. Quiet mode on Mac silences replies but doesn't disable the microphone."
+    }
+
     public static func mode(_ text: String, live: Bool = false) -> Mode? {
         let said = joined(text)
         if dictate.has(said) { return live ? .dictationShortcut : .dictate }

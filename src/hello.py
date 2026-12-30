@@ -165,6 +165,7 @@ def his(some):
 
 class Hello:
     DO, PROMPT, PAGE = {"hello"}, "", {"open"}      # no words for the planner: what is not understood here, it answers itself as before
+    PROOF = "it only told him"
 
     def __init__(self, host):
         self.host, self.file, self.closed = host, host.data / "hints.json", threading.Event()

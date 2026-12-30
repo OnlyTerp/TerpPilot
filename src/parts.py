@@ -9,9 +9,13 @@ import math
 import os
 import platform
 import re
+import sys
 import tomllib
 from pathlib import Path
 from urllib.parse import urlsplit
+
+if (getattr(sys.modules.get("__main__"), "__file__", "") or "").endswith("_test.py") and Path(sys.modules["__main__"].__file__).resolve().parent == Path(__file__).resolve().parents[1] / "lab":
+    import testpc          # the test was run as a file, without lab/check.py
 
 import silent
 
@@ -29,6 +33,7 @@ HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # th
 FIELDS["helper"] = MIND
 FIELDS["brain"] = dict(MIND, fast=bool)
 FIELDS["privacy"] = dict(think_ahead=bool)
+FIELDS["mail"] = dict(copies=bool, pass_on=bool, invites=bool, waits=bool)          # see mailmore.py, which says what holds without a line here
 CHOICES |= {("helper", k): v for (table, k), v in CHOICES.items() if table == "thinker"}
 LENT = "tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about"      # what a helper does, see helper.py
 

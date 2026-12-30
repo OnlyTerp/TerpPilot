@@ -104,9 +104,8 @@ r = {x["name"]: x for x in planes.look(setup(LOCAL + '[voice]\nuse="local"'), {}
 check("a part that cannot be looked at is not said to work, and the others are", r["Ears"]["works"] == "if" and r["Planner"]["works"] == "yes", r)
 check("NOBODY OUTSIDE THIS PC WAS ASKED", not OUT, OUT)
 import socket
-try: socket.getaddrinfo("nowhere.invalid", 443)
-except OSError: pass
-check("  control: one that goes out is caught", bool(OUT), OUT)
+socket.getaddrinfo("192.0.2.1", 443, flags=socket.AI_NUMERICHOST)  # a nonlocal address, without even a DNS packet
+check("  control: one that goes out is caught", ("socket.getaddrinfo", "192.0.2.1") in OUT, OUT)
 
 text = (ROOT / "docs/COMMANDS.md").read_text("utf-8"); easy = text.split("## At once")[1].split("## It plans")[0]
 check("the short commands it names stand in the guide among those without a model", all(x in easy for x in planes.SHORT), [x for x in planes.SHORT if x not in easy])

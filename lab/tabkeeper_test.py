@@ -249,7 +249,29 @@ def fresh():
         check("the planner cannot change the browser he asked for", got == (tk.Unsure, []), got)
 
 
+def named():
+    import pointing
+    b = Browser(("Inbox", "one", "on"), ("Green budget", "a"), ("Green plan", "b"), ("Green secret", "c"))
+    s = Session(b); s.s = Fake(hush=False, pending=None); s.addons = {}
+    s.desktop.seen = {"Green plan": 12}
+    last = s.K.quick("switch to the green tab", b)
+    check("the one he used last when known", isinstance(last, reflex.Reflex) and last.value["id"] == 12, last)
+    s.desktop.seen.clear()
+    q = s.K.quick("switch to the green tab", b)
+    check("two fitting tabs, ask by name", isinstance(q, pointing.Question) and "Green budget" in q["say"] and "Green plan" in q["say"] and "secret" not in q["say"], q)
+    if isinstance(q, pointing.Question):
+        check("partial speech doesn't bind an answer", not pointing.current(s))
+        q.present(s)
+        hit = pointing.quick(s, "the second one", b)
+        check("second points to the second green tab, not the second open tab", isinstance(hit, reflex.Reflex) and hit.value["id"] == 12, hit)
+        b.tabs_[2]["name"] = "Changed"
+        check("an answer does not choose a replacement tab", isinstance(pointing.quick(s, "the second one", b), pointing.Question))
+
+
 def way():
+    from unittest.mock import patch
+    with patch.object(tk.sent.BOOK, "shut", return_value=False):
+        named()
     row = lambda: Browser(("lofi - YouTube - Audio playing", "https://yt.test/1"), ("Inbox - Gmail - Pinned", "https://mail.test/"), ("Kettle - Shop", "https://shop.test/k"), ("Descale - YouTube", "https://yt.test/2", "on"), ("Draft - Forum", "https://forum.test/new", "guards"), ("my secret bank", "https://bank.test/"), ("Black hole - Wikipedia", "https://w.test/"))
     s = Session(row()); r = s.say("how many tabs do I have open"); check("how many", r == "7 tabs are open in this window, 1 of them private.", r)
     r = s.say("what tabs are open"); check("which", r.startswith("7 tabs are open in this window: lofi - YouTube; Inbox - Gmail;") and "secret" not in r and r.endswith("1 private.") and s.b.did == [] and s.L.past.done == [], r)

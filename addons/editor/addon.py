@@ -39,6 +39,7 @@ class Task(str):
 
 class Addon:
     DO = {"editor"}
+    PROOF = "the editor took the key or the command"         # where it saw no more than that, it says what it pressed and claims nothing
     WHOLE = True        # keep the spelling in userCount and lib/cart.js
     PROMPT = """
     The code editor in front (VS Code, Cursor, JetBrains, Visual Studio, Sublime Text, Notepad++). Not for browsers or other apps.
@@ -162,9 +163,9 @@ class Addon:
         if doubt and ed.kind != "page" and "ctrl+d" in way["keys"].split():       # TerpPilot asks about that key itself, outside of a page. One question is enough
             way = dict(way, careful=True)
         elif doubt and LOUD.search(way["keys"]) and not self.ask(window, f"Press {spoken(way['keys'])} in {ed.name} to {FOR[act]}. I cannot see where the cursor is, and in a terminal that key can end or freeze a program"):
-            return "Nothing was pressed."
+            return self.host.result("declined", "Nothing was pressed.")
         if act == "terminal" and at == "terminal":
-            return "The terminal is open already."
+            return self.host.result("nothing", "The terminal is open already.")
         if act == "close" and ed.kind == "page" and at != "code":
             way = dict(way, keys="")            # ctrl+w closes the whole window when no file has the keyboard
         if act == "references":
@@ -175,7 +176,7 @@ class Addon:
                 now = REFERENCES.findall(str(window.text or ""))
                 return next((x for x in now if now.count(x) > old.count(x)), None)
             count = self.until(found, 1.5)
-            return f"{ed.name} shows {count}." if count else f"{done}, but I cannot see a new count."
+            return self.host.result("done", f"{ed.name} shows {count}.", str(count)) if count else self.host.result("unsure", f"{done}, but I cannot see a new count.")
         return self.after(ed, window, act, self.press(ed, window, act, way))
 
     def change(self, window, act):
@@ -197,8 +198,8 @@ class Addon:
         hit = choices[0]
         self.host.step(dict(do="click", id=hit["id"], careful=True), window)
         if before and self.until(lambda: counts() == [before[0] - 1], .7):
-            return f"Clicked {hit['label']}. {before[0] - 1} changes left."
-        return f"Clicked {hit['label']}, but I cannot verify the change."
+            return self.host.result("done", f"Clicked {hit['label']}. {before[0] - 1} changes left.", "change count decreased")
+        return self.host.result("unsure", f"Clicked {hit['label']}, but I cannot verify the change.")
 
     def ask(self, window, what):
         """His yes, for this window as it is now."""
@@ -254,21 +255,21 @@ class Addon:
         if act in MOVES:
             now = self.until(lambda: (p := self.place(ed, window)) != self.was and p, 1.2)
             if now:
-                return f"You are in {now[0] or 'another place'}{f', line {now[1]}' if now[1] else ''}."
+                return self.host.result("done", f"You are in {now[0] or 'another place'}{f', line {now[1]}' if now[1] else ''}.", "editor location changed")
             if self.was[1] is None:
-                return f"{done} in {ed.name}, which does not show me the line you are in."
-            return f"{done} in {ed.name}, but as far as I can see you are still in the same place."
+                return self.host.result("unsure", f"{done} in {ed.name}, which does not show me the line you are in.")
+            return self.host.result("unsure", f"{done} in {ed.name}, but as far as I can see you are still in the same place.")
         if act == "save_all" and "\u25cf" in self.title:
             if not self.until(lambda: window.read() is not None and "\u25cf" not in window.title, 1.5):
                 raise RuntimeError(f"{ed.name} still marks this file as not saved")
             if self.file(ed, window) != self.was[0]:         # the mark is gone because another file shows now
-                return f"{done} in {ed.name}, but another file shows now, so I cannot see whether {self.was[0] or 'it'} is saved."
-            return f"{self.was[0] or 'This file'} is saved. {ed.name} was told to save the others as well, but those I cannot see."
+                return self.host.result("unsure", f"{done} in {ed.name}, but another file shows now, so I cannot see whether {self.was[0] or 'it'} is saved.")
+            return self.host.result("unsure", f"{self.was[0] or 'This file'} is saved. {ed.name} was told to save the others as well, but those I cannot see.")
         if act == "close":
             gone = self.until(lambda: window.read() is not None and (self.file(ed, window) != self.was[0]), 1)       # only a mark for "not saved" is no other file
-            return f"{self.was[0]} is closed." if gone and self.was[0] else f"{done} in {ed.name}. If something in it was not saved, {ed.name} asks you about that itself."
+            return self.host.result("done", f"{self.was[0]} is closed.", "active file changed") if gone and self.was[0] else f"{done} in {ed.name}. If something in it was not saved, {ed.name} asks you about that itself."
         if act in ("terminal", "new_terminal") and ed.kind == "page":
-            return "The terminal is open." if self.until(lambda: window.read() is not None and self.where(ed, window)[0] == "terminal", 1.5) else f"{done}, but I do not see the cursor in it."
+            return self.host.result("done", "The terminal is open.", "terminal focused") if self.until(lambda: window.read() is not None and self.where(ed, window)[0] == "terminal", 1.5) else self.host.result("unsure", f"{done}, but I do not see the cursor in it.")
         return f"{done} in {ed.name}."
 
     # ---- running the program ------------------------------------------------
@@ -284,7 +285,7 @@ class Addon:
             if on:
                 raise RuntimeError(f"{ed.name} is debugging already. Say continue debugging, or stop debugging")
             if not self.ask(window, f"Start debugging in {ed.name}. That runs the program that is open: {' '.join(str(window.title).split())[:90]}"):
-                return "Nothing was started."
+                return self.host.result("declined", "Nothing was started.")
             if self.runs(ed, window):
                 raise RuntimeError("it was started meanwhile, so I did nothing")
         elif on is False:                       # in Visual Studio these keys would start the program, and F11 is full screen in VS Code
@@ -292,13 +293,13 @@ class Addon:
         elif act == "go_on" and ed.kind == "page" and self.button(window, "Pause"):
             raise RuntimeError("the program is running already")
         elif act == "stop" and not self.ask(window, f"Stop debugging in {ed.name}. The program that runs there ends, and that cannot be undone"):
-            return "It goes on."
+            return self.host.result("declined", "It goes on.")
         done = self.press(ed, window, act, way)
         if act not in ("debug", "stop") or on is None:
             return f"{done} in {ed.name}."
         if self.until(lambda: window.read() is not None and self.runs(ed, window) == (act == "debug"), 6):
-            return "It is debugging." if act == "debug" else "Debugging has stopped."
-        return f"{done} in {ed.name}, but I do not see yet that it {'started' if act == 'debug' else 'stopped'}. It may be building, or asking you something."
+            return self.host.result("done", "It is debugging." if act == "debug" else "Debugging has stopped.", "debug state changed")
+        return self.host.result("unsure", f"{done} in {ed.name}, but I do not see yet that it {'started' if act == 'debug' else 'stopped'}. It may be building, or asking you something.")
 
     # ---- its boxes ----------------------------------------------------------
     def text(self, step, key="what"):
@@ -431,7 +432,7 @@ class Addon:
         now = None if clock else self.until(lambda: window.read() is not None and self.line(ed, window, n) == n and n, 1.5) or self.line(ed, window)
         if now and now != n:
             raise RuntimeError(f"{ed.name} shows line {now}, not {n}. The file may be shorter")
-        return f"You are at line {n}." if now else f"I told {ed.name} to go to line {n}, but it does not show me where it is."
+        return self.host.result("done", f"You are at line {n}.", str(n)) if now else self.host.result("unsure", f"I told {ed.name} to go to line {n}, but it does not show me where it is.")
 
     def to_file(self, ed, window, way, step, act="file"):
         said = self.text(step)
@@ -476,7 +477,7 @@ class Addon:
         self.host.step({"do": "click", "id": hit["id"]}, window)
         if act == "symbol":
             place = self.until(lambda: (p := self.place(ed, window)) != self.was and p, 1.2)
-            return f"You are at {name(hit)[:60]}" + (f", line {place[1]}." if place[1] else ".") if place else f"I chose {name(hit)[:60]}, but as far as I can see you are still in the same place."
+            return f"You are at {name(hit)[:60]}" + (f", line {place[1]}." if place[1] else ".") if place else self.host.result("unsure", f"I chose {name(hit)[:60]}, but as far as I can see you are still in the same place.")
         if not self.until(lambda: window.read() is not None and flat(name(hit)) in flat(window.title), 2.5):
             raise RuntimeError(f"I chose {name(hit)[:60]}, but {ed.name} does not show it")
         return f"{name(hit)[:60]} is open."
@@ -498,8 +499,12 @@ class Addon:
         self.host.step({"do": "set", "id": box["id"], "value": what}, window)
         hit = self.until(lambda: window.read() is not None and (m := found()) and m[0] != before and m, 5)
         if not hit and (hit := found()):
-            return f"{ed.name} shows {hit[0]}, but that may still be from the search before {what[:60]}."
-        return (f"Nothing found for {what[:60]}." if hit[0].casefold().startswith("no") else f"{hit[0]} for {what[:60]}.") if hit else f"{what[:60]} is in the search box, but {ed.name} shows no results yet."
+            return self.host.result("unsure", f"{ed.name} shows {hit[0]}, but that may still be from the search before {what[:60]}.")
+        if not hit:
+            return self.host.result("unsure", f"{what[:60]} is in the search box, but {ed.name} shows no results yet.")
+        if hit[0].casefold().startswith("no"):
+            return self.host.result("nothing", f"Nothing found for {what[:60]}.")
+        return self.host.result("done", f"{hit[0]} for {what[:60]}.", hit[0])
 
     def to_rename(self, ed, window, way, step):
         to = self.text(step, "to") if step.get("to") else ""
@@ -531,7 +536,7 @@ class Addon:
         self.until(lambda: window.read() is not None and said() != (yes, no), 1.5)         # the box goes away first, and it also does when nothing comes of it
         if said()[1] > no:
             raise RuntimeError(f"{ed.name} says that it could not rename that")
-        return f"Renamed to {to}. Control Z takes it back." if said()[0] > yes else f"I gave {ed.name} the new name {to}, but I cannot see whether it changed the code. Have a look. Control Z takes it back."
+        return self.host.result("done", f"Renamed to {to}. Control Z takes it back.", "new name appeared") if said()[0] > yes else self.host.result("unsure", f"I gave {ed.name} the new name {to}, but I cannot see whether it changed the code. Have a look. Control Z takes it back.")
 
     def to_command(self, ed, window, way, step):
         name = self.text(step)

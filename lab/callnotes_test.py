@@ -3,6 +3,7 @@
     python lab/callnotes_test.py                 all of it, in seconds
     python lab/callnotes_test.py score FILE...   how right kept notes (data/addons-data/callnotes/*.json) of these calls are; the name has to begin with the call, such as c3
 """
+import testpc          # also when run as a file
 import datetime as dt, json, os, re, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake

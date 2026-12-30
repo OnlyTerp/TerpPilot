@@ -1,4 +1,5 @@
 """Settings controller round trips with invented providers and a memory-only store."""
+import testpc          # also when run as a file
 import ast, json, re, hashlib, threading, sys, tomllib, types, os
 from pathlib import Path
 from types import SimpleNamespace as NS

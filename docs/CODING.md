@@ -20,6 +20,18 @@ Your own game, site or program is running, or its editor or terminal is in front
 
 **Going back.** Before the agent starts, TerpPilot copies the files of the project to `data/playtest`, and deletes the copies after a week. "Go back" puts back what the agent changed, removes what it added and returns what it deleted. What you changed yourself since then stays, and it says so. Your Git is only read: no commit, no stash, no reset. Files over 8 MB, files that look like they hold keys, and folders such as `node_modules` are not copied, so they cannot go back.
 
+### Test your own game
+
+Save a small offline game and bring its editor to the front. Try “Play my game and tell me what's broken”, “Can you beat level two?”, “Is it too hard?” or “Try to break the shop”. Check the folder and say yes only for **your own trusted single-player code**. Say “stop”, move the mouse or press a key to take over. TerpPilot stops sending inputs. A command already in Studio or Unity may finish; check Play mode there.
+
+For a Godot 4 GDScript project it starts a separate copy with the editor's engine. For a browser game open its project in your code editor: it needs a standalone `index.html` and local files. It plays in a private, offline Edge or Chrome, not in a signed-in tab. No servers, online games, anti-cheat, external purchases or other players. It checks the project first, but a copy isn't a security sandbox. Don't run downloaded code you don't trust.
+
+It reads controls, tries a route, a loss and a restart, menus, pretend purchases, corners, odd key combinations and standing still. It works best on side-scrollers with named objects and readable labels. It may not see a score drawn only on a canvas, infer unusual controls or reach a later level. A result is an observation, not proof that a jump is impossible or that a game is fun. You get tries, game time and where it died. It only reports faults it saw again on the same inputs.
+
+Say “Show the playtest” for the recording and pictures. In `data/playtest/trial-…/report.json`, each finding has a picture in `first` and `repeat`, the error if there was one, a likely line when available, and `through`: how many recorded steps to play from the start. A step holds the listed keys for that many 60ths of a second. “Replay the playtest” uses that recording on the unchanged project. Within 30 minutes, “Fix what you found” offers the evidence to your coding agent for approval. “Go back” works as above. Old recordings are cleared with old project copies.
+
+Unity's installed editor helper can check two starts and new errors, not control a character. In Roblox Studio, only the unchanged local solo obstacle course TerpPilot built here supports a timed jump test. These checks are narrower than a Godot or browser playthrough.
+
 ### Point at your preview
 
 Use a separate Chrome or Edge profile just for development, without sign-ins. For example, start Chrome with `chrome.exe --user-data-dir="%TEMP%\PilotPreview" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222` from Command Prompt. Other programs on your PC can control that profile while the port is open. Close it when done.
@@ -30,7 +42,7 @@ Keep one copy of the page open, in front. Name a button (“Make the Join now bu
 
 For a phone layout, put the preview at phone width first. The comparison uses the size you see. A visible change is not proof that the result is right.
 
-**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. For a site without a connected preview it loads the page once more in Edge or Chrome without a window, without your sign-ins, and sees only the console errors of that load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
+**What an ordinary run cannot do.** It checks that the program starts, that it stays up for a moment, and new errors it prints. For a playthrough, ask to test your game separately. The two pictures are not of the same moment. For a site without a connected preview it loads the page once more in Edge or Chrome without a window, without your sign-ins, and sees only the console errors of that load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
 
 **What was tried.** On 30 December 2026, on a Windows test machine, with four small made-up projects (a pygame game, a Godot game, a site with Node, a Tk program) and twelve planted mistakes: OpenCode with a free model mended all twelve, each after one sentence and one yes, in 22 to 153 seconds until the agent was done. Typed, not spoken. Claude Code, Codex, Cursor and Gemini CLI were only started there without an account, and TerpPilot said that a sign-in is missing. OMP, Aider and a chat in one of the apps were tried with stand-ins or not at all.
 
@@ -158,8 +170,29 @@ Leave only one place with that name open. TerpPilot asks to look in Studio for a
 
 - Select parts in Explorer. "Make this part bigger" scales each by 25%. "Anchor these." "Turn off CanCollide." "Set transparency to fifty percent." "Put a spawn here" puts it on top of one selected part.
 - "Rename this to Lobby Door." "Find Lobby Door." "Move the camera to it." "Group these as Arena." "Undo that." A recorded change only goes back if it's still the last Studio edit.
+- "Make these neon and anchor them, then turn collisions off." One undo covers all three changes. "Make it half as transparent" halves the current value; "make it half transparent" sets it to 0.5. "Read the properties of this part" reads one selected part.
+- "Insert a folder named Props in Workspace." "Move these into the Props folder." "Where is Lobby Door?" A second match stops the move or lookup. "Insert the Teams service." "Add a PointLight inside this." "Insert a RemoteEvent named Dash in ReplicatedStorage."
+- "Test with two players" asks before launching two simulated clients in an unpublished local copy, not a Team Test. It checks the server for both players and samples Output. If you also ask to check the round, it watches for the server's `Workspace` attribute `RoundState` to go from `Active` to `Ended` during that short sample. Other games and longer rounds need a manual check. Use **End Session** in Studio when finished.
+- "Find every script that uses Copper." "Trace the ReadyUp remote." "Why does the round never end when someone leaves?" Searches stay in the current place. Text matches can include comments and miss names built at runtime.
+- In a trusted, unpublished local copy isolated from live player data, try "Fix the Shop button on phones" or "Make the boss 20 percent harder and show his health above him." For a simple, matching script, review the path and exact change first. One Studio undo covers the change. A separate yes runs Play and checks startup and Output, not the gameplay itself. Declining Play leaves the edit in place. Nothing saves or publishes.
+- **Check which copy owns the code.** If Rojo builds the place, its mapped files are the source. Don't approve a Studio edit. TerpPilot checks for a nearby Rojo project when Studio was launched with a place path, but it can't see every sync tool or other place. For a module, review possible local users on the change card. Decline if anyone else depends on it unexpectedly.
+- "Make a new boss called Basalt from Golem with 750 HP" needs a server roster, a template and a controller. It adds a roster entry, not a second edit to the original. In Play it checks for a new model with the requested maximum health. "Set Festival event from Friday 18:00 to Sunday 21:00 UTC" needs a weekly server schedule measured in minutes from Monday midnight UTC, ending just before the final minute starts.
+- "Dry run a rename of Copper to Tokens on a copy of profile defaults." With a simple table of numeric defaults, review the keys first. After your yes it tries the change on a copy, reverses it and compares every field. It never opens a player record. A key that's already in use stops the preview.
+- "Show the Properties panel." "Toggle Output." In an already open Studio Settings dialog, try "Set Word Wrap on and Tab Width to 4, then press Close." Use the actual button name. These use the visible window, not the connection. Settings ask first, check each field and press the last button. They aren't place edits; reopen to check what persisted.
 - "Open the Round Manager script." "Insert a script" puts it in ServerScriptService. "Put a local script in this" uses the selection. "Add a module script called Inventory."
-- "Why is it erroring?" looks for the latest script error in Output, tries to open the line and explains a likely cause. "Fix it" asks your recent coding agent, or name one: "Have Codex fix this error." **Review the message and destination.** Only after your yes does that agent get the place name, script path, line number, error and at most that one source line. Its own settings decide what it can do.
+- "Why is it erroring?" looks for the latest script error in Output, tries to open the line and explains a likely cause. For a handoff, name the agent: "Have Codex fix this error." **Review the message and destination.** Only after your yes does that agent get the place name, script path, line number, error and at most that one source line. Its own settings decide what it can do.
+
+### Repair an Output error
+
+In a place you trust, reproduce the error, leave Output visible and say **"Why is this broken?"**, **"Fix that error"** or **"The door doesn't open."** If TerpPilot just started Play or read Output, **"It stopped working"** can also bring Studio back from immediately behind your current window when a new numbered error appears. If Play is running it asks before stopping it.
+
+A repair needs a numbered error and an enabled server Script in Workspace or ServerScriptService. TerpPilot reads the named script and checks Workspace child names locally. It can trace a missing value back to a misspelling, suggest a short wait for a child, or correct an old API spelling. It can point out a repeated event connection or a call on the wrong side without guessing which handler to remove or which player to use. It won't change client scripts, purchases, saved data or remote calls this way.
+
+1. If the local check finds the change, nothing goes to a model. Otherwise, check the error and selected lines on the card. Only your yes sends that excerpt to your fast brain for one suggestion. Decline if it contains private information.
+2. Read the proposed change and check the script and line. Only your yes applies that edit. It has its own Studio undo. Nothing saves or publishes the place.
+3. Decide separately whether to run the **whole place** in Play. Try the action again. TerpPilot checks fresh server Output, stops the test and reports whether the error came back. A short clean run doesn't prove the feature works. If another error in the same script appears, review the next proposal separately. It stops after three edits.
+
+Say "Undo that" to reverse the request while the edits are still the latest ones, or use Studio Undo once per edit. If interrupted, check Studio's mode and stop the test if needed.
 
 ### Build in a new Baseplate
 
