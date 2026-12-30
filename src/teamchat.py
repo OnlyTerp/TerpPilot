@@ -380,20 +380,32 @@ class Teamchat:
         return self.STEPS.format(what="Slack, Discord, Teams or WhatsApp Web, in the background too")
 
     def quick(self, text, window):
+        # Reading the address walks the browser's accessibility tree. Do it fresh
+        # for every possible chat command, never for unrelated orders.
+        got = self.candidate(text)
+        if not got:
+            return None
         front = app_of(page.address(window.at["window_id"]) or "") if window is not None and hasattr(window, "tap") else ""
-        got = self.sure(text, front)
-        return got and dict(got, do="chat", sure=True)
+        if front == "whatsapp" or not (front or "in" in got):
+            return None
+        if "text" in got:
+            said = got.pop("text")
+            if front != "slack" and said in PRESENCE[front]:
+                got["set"] = said
+            else:
+                got["text"] = said[:1].upper() + said[1:]
+        got.update(do="chat", sure=True)
+        return got
 
-    def sure(self, text, front):
-        """What needs no planner. front: the chat he has in front."""
-        if front == "whatsapp" or not (front or re.search(APP, text)) or len(text) > 160:
+    @staticmethod
+    def candidate(text):
+        """Grammatical matches only; quick must still check the current page."""
+        if len(text) > 160:
             return None
         for rule, act in NEWS:
             if m := rule.fullmatch(text):
                 has = m.groupdict()
                 app = has.get("app")
-                if not (front or app):
-                    return None
                 out = dict(act=act, more=True)
                 if app:
                     out["in"] = app.split()[-1]
@@ -402,8 +414,6 @@ class Teamchat:
                 if has.get("who"):
                     out["from"] = has["who"]
                 return out
-        if not front:
-            return None
         if (m := MUTES.fullmatch(text)) and (m["what"] or m["until"] or m["long"]):         # a bare "mute this" can be the sound
             return dict(act="mute", **(dict(off=True) if m["un"] else {}), **({"until": m["until"] or m["long"]} if m["until"] or m["long"] else {}))
         if UNREADS.fullmatch(text):
@@ -418,7 +428,7 @@ class Teamchat:
                     return dict(act="status", clear=True)
                 said = re.sub(r"^(?:a |an |on )", "", m["text"])
                 more = {"until": m["until"]} if m["until"] else {}
-                return dict(act="status", **({"set": said} if said in PRESENCE[front] and (front != "slack") else {"text": said[:1].upper() + said[1:]}), **more)
+                return dict(act="status", text=said, **more)
         return None
 
     def whole(self, goal, window):

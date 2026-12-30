@@ -31,6 +31,21 @@ class LongLife(unittest.TestCase):
     def setUp(self):
         self.data = Path(self.enterContext(tempfile.TemporaryDirectory(dir=SCRATCH)))
 
+    def test_only_possible_chat_orders_read_the_current_address(self):
+        import teamchat
+        chat = teamchat.Teamchat.__new__(teamchat.Teamchat)
+        browser = Fake(tap=True, at={"window_id": 7})
+        with patch.object(page, "address", side_effect=["https://app.slack.com/client/T/C", "https://web.whatsapp.com/", "https://discord.com/channels/1/2"]) as address:
+            for order in ("set a timer for ten minutes", "find receipt.pdf", "what is 23 times 7"):
+                self.assertFalse(chat.whole(order, browser))
+                self.assertIsNone(chat.quick(order, browser))
+            address.assert_not_called()
+            self.assertEqual(chat.quick("set my status to idle", browser)["text"], "Idle")
+            self.assertIsNone(chat.quick("anything urgent in discord", browser))
+            self.assertEqual(chat.quick("set my status to idle", browser)["set"], "idle")
+            self.assertEqual(address.call_count, 3)
+            self.assertEqual(chat.quick("anything urgent in discord", None)["in"], "discord")
+
     def test_picture_and_text_limit_even_inside_one_request(self):
         book = sent.Book()
         book.begin("compare views")
