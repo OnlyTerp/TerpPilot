@@ -2,7 +2,7 @@
 
     python lab/jobs_real_test.py [folder for pictures]
 """
-import asyncio, ctypes, json, os, shutil, subprocess, sys, tempfile, time
+import asyncio, json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 import aiohttp
 SRC, PORT = Path(__file__).resolve().parents[1] / "src", 47915

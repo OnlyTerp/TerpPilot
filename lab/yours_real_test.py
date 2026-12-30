@@ -9,13 +9,13 @@ from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if not os.environ.get("TERPPILOT_HERE"): sys.exit("this opens windows for all to see: only on a guest, with TERPPILOT_HERE=1")
-import lab_chrome as lc, native, page, pilot
+import knobs, lab_chrome as lc, native, page, pilot
 from hands import Hands, program
 bad = []
 FORMS = """<!doctype html><title>Security settings</title><script>did=[]</script><style>body{font:16px sans-serif}</style>
 <form onsubmit="did.push('changed');return false"><h1>Password</h1><label>Current password <input type=password></label> <label>New password <input type=password></label> <label>Confirm new password <input type=password></label> <button>Save changes</button> <button type=button onclick="did.push('cancelled')">Cancel</button></form>"""
 CARD = """<!doctype html><title>Checkout</title><script>did=[]</script><style>body{font:16px sans-serif}#b{position:fixed;right:20px;bottom:20px;border:1px solid;padding:12px}</style><h1>Thank you</h1><p>Your order is on its way.</p>
-<div id=b><p>Save this card?</p><p>Checkout is faster next time</p><button onclick="did.push('saved')">Save</button> <button onclick="did.push('no')">No thanks</button></div>"""
+<div id=b><p>Save this card?</p><p>Checkout is faster next time</p><button onclick="did.push('saved')">Save</button> <button onclick="did.push('no')">Never</button></div>"""
 
 
 def check(name, good, more=""):
@@ -58,14 +58,16 @@ def web():
     g = show(at + "form"); r = run(g, "save the changes", "Save changes"); check("the last button of a new password: not pressed, and he is told", tab.js("did") == [] and not asked and str(r.get("say")).startswith("Your turn: only you can finish"), (r.get("say"), asked, tab.js("did")))
     r = run(g, "cancel that", "Cancel"); check("  Cancel is no such button", tab.js("did") == ["cancelled"], (r.get("say"), tab.js("did"), asked))
     g = show(at + "card"); r = run(g, "read this to me", "Save"); check("a small box that wants to keep the card: it asks, and his no leaves it", tab.js("did") == [] and any("payment method" in x for x in asked), (asked, r.get("say")))
-    r = run(g, "no thanks", "No thanks"); check("  its No needs no question", tab.js("did") == ["no"] and not asked, (tab.js("did"), asked)); lc.stop()
+    r = run(g, "never", "Never"); check("  its Never needs no question", tab.js("did") == ["no"] and not asked, (tab.js("did"), asked)); lc.stop()
 
 
 def shield():
     state = lambda: subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-MpPreference).DisableRealtimeMonitoring; (Get-MpComputerStatus).RealTimeProtectionEnabled"], capture_output=True, text=True).stdout.split()
-    was = state(); os.startfile("windowsdefender://threatsettings"); time.sleep(9); found = [x for x in native.titles() if "Windows Security" in x[2] or "Sicherheit" in x[2]]
+    was = state(); os.startfile("windowsdefender://threatsettings"); time.sleep(9); found = [x for x in native.titles() if "Windows Security" in x[2]]
     if not found: return print("LOOK  no Windows Security on this Windows", native.titles()[:12], was)
-    hwnd, pid, title = found[0]; w = pilot.Window(hands, pid, hwnd); w.app = program(pid); w.read(); switches = [(r["role"], r["label"], r.get("selected")) for r in w.rows.values() if r.get("selected") is not None]
+    hwnd, pid, title = found[0]; w = pilot.Window(hands, pid, hwnd); w.app = program(pid); end = time.time() + 60
+    while len(w.read().rows) < 12 and time.time() < end: time.sleep(3)          # the first time it takes its time
+    switches = [(r["role"], r["label"], r.get("selected")) for r in w.rows.values() if r.get("selected") is not None]; check("it is known as Windows Security", knobs.windows_security(w), (w.app, native.kind(hwnd)))
     print("     ", w.app, title, was, switches[:12]); on = next((r for r in w.rows.values() if r.get("selected") is True and r["role"] in ("Button", "CheckBox")), None)
     if not on: return print("LOOK  no switch is on here", [(r["role"], r["label"]) for r in w.rows.values()][:25])
     r = run(w, f"turn off {on['label']}", on["label"]); time.sleep(3)
