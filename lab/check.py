@@ -29,6 +29,7 @@ TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handl
          "going_test.py", "picture_test.py", "marks_test.py", "docs_test.py", "exists_test.py", "everyday_real_test.py", "browsers_test.py", "chords_test.py words", "papers_test.py", "check_test.py", "release_test.py", "dictate_test.py", "styles_test.py", "rewrite_test.py", "planner_test.py", "likely_test.py", "bell_test.py", "programs_test.py", "redpen_test.py", "skills_test.py", "gaming_test.py", "handover_test.py", "panel_test.py"]
 STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "privacy", "outside", "servers", "workers", "tongue", "skills", "omp", "tern"}            # who may do what, and what needs a yes: these get no second try
 TESTS.append("wake_test.py")
+TESTS.append("phrase_pause_test.py")
 TESTS.append("seenself_test.py")
 TESTS.append("parakeet_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
