@@ -4,6 +4,7 @@ An original is never written to. Everything asked for in one breath is one run o
 Long work runs in processes of its own below normal priority. Those that look for his face or write down his words are this same file, started
 as `python media.py look|hear`, so the live part of the program never waits for them.
 """
+import bisect
 import contextlib
 import json
 import os
@@ -84,7 +85,7 @@ def free(path):
     return path
 
 
-WORKED = ("joined.mp4", "joined.mp3", "graph.txt", "s.ass", "list.txt")     # all that a job ever writes into its working folder, the big one first
+WORKED = ("joined.mp4", "joined.mp3", "start.mp4", "end.mp4", "graph.txt", "s.ass", "list.txt")     # all that a job ever writes into its working folder, the big one first
 RUNNING = set()                         # names of the working folders in use now
 
 
@@ -151,6 +152,88 @@ def probe(path):
         fps = v["avg_frame_rate"] if rate(v["avg_frame_rate"]) else v["r_frame_rate"]
         out.update(w=v["height"] if turned else v["width"], h=v["width"] if turned else v["height"], fps=fps, rate=rate(fps), even=abs(rate(fps) - rate(v["r_frame_rate"])) < .01)
     return out
+
+
+# ---- the start of a recording, cut off without making all of it again -----------------------------
+ALIKE = "codec_type codec_name codec_tag_string profile level width height pix_fmt field_order sample_aspect_ratio color_range color_space color_transfer color_primaries chroma_location r_frame_rate time_base sample_rate channels channel_layout".split()    # what the result has in common with the recording
+
+
+def sets(box):
+    """The parameter sets in the avcC box of an H.264 stream: [[sequence], [picture]], and what comes after them."""
+    found, at = [], 5
+    for few in (31, 255):
+        n, at = box[at] & few, at + 1
+        found.append([])
+        for _ in range(n):
+            size = int.from_bytes(box[at:at + 2], "big")
+            found[-1].append(box[at + 2:at + 2 + size])
+            at += 2 + size
+    return found, box[at:]
+
+
+def raw(stream):
+    """The settings of a stream out of the dump that ffprobe makes of them."""
+    return bytes.fromhex("".join(x[10:50] for x in stream.get("extradata", "").splitlines()))
+
+
+def usual(box):
+    """Do its settings say plain AAC (LC)? ffprobe names the kind only once it has heard something, and the recording of a quiet track, as OBS makes it, begins without a sound."""
+    return len(box) > 1 and box[0] >> 3 == 2 and (box[2:4] != b"\x56\xe5" or not box[4:5] >= b"\x80")
+
+
+def numbers(unit):
+    """The number a parameter set goes by, and for a sequence how many pictures a player has to keep at hand."""
+    bits, at = "".join(f"{x:08b}" for x in unit.replace(b"\0\0\3", b"\0\0")[1:]), 0
+
+    def number():
+        nonlocal at
+        zeros = bits.index("1", at) - at
+        at += 2 * zeros + 1
+        return int(bits[at - zeros - 1:at], 2) - 1
+    if unit[0] & 31 == 8:
+        return number(), 0
+    at = 24
+    name = number()
+    if unit[1] == 100:                      # High
+        number(), number(), number()
+        if bits[at + 1] == "1":
+            raise ValueError("scaling lists of its own")
+        at += 2
+    number()
+    if (order := number()) == 1:
+        raise ValueError("an order of its own")
+    order or number()
+    return name, number()
+
+
+def beside(path, box):
+    """Puts the parameter sets of the recording (its avcC box) beside those of the piece made here, in the order of their numbers, the way the standard wants them.
+    ffmpeg wrote the piece with its index at the very end, so nothing else has to move."""
+    data = bytearray(path.read_bytes())
+    at = data.rindex(b"avcC") - 4
+    end = at + int.from_bytes(data[at:at + 4], "big")
+    own = bytes(data[at + 8:end])
+    both = [sorted(a + b, key=numbers) for a, b in zip(sets(own)[0], sets(box)[0])]
+    s, p = (bytes([kind | len(units)]) + b"".join(len(u).to_bytes(2, "big") + u for u in units) for kind, units in zip((0xE0, 0), both))
+    more = 8 + len(new := own[:5] + s + p + sets(own)[1]) - (end - at)
+    for name in (b"moov", b"trak", b"mdia", b"minf", b"stbl", b"stsd", b"avc1", b"avcC"):
+        k = data.rindex(name, 0, at + 8) - 4
+        data[k:k + 4] = (int.from_bytes(data[k:k + 4], "big") + more).to_bytes(4, "big")
+    data[at + 8:end] = new
+    path.write_bytes(data)
+
+
+def units(f, at, size):
+    """What a picture in an mp4 is made of: the kind of each unit, and the unit itself when it is a parameter set."""
+    end = at + size
+    while at < end:
+        f.seek(at)
+        head = f.read(5)
+        size = int.from_bytes(head[:4], "big")
+        if not 0 < size <= end - at - 4:
+            raise ValueError("a damaged picture")
+        yield head[4] & 31, head[4:] + f.read(size - 1) if head[4] & 31 in (7, 8) else None
+        at += 4 + size
 
 
 # ---- his face, in a process of its own ------------------------------------------------------------
@@ -434,6 +517,20 @@ def tell(part):
     print(json.dumps(dict(part=round(min(1, part), 3))), flush=True)
 
 
+def archive(out, todo, pour):
+    """Write an already agreed list of (file, member name) pairs. The caller owns progress and cancellation."""
+    gone = 0
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+        for p, name in todo:
+            info = zipfile.ZipInfo.from_file(p, name, strict_timestamps=False)
+            info.compress_type = zipfile.ZIP_STORED if p.suffix.casefold() in PACKED else zipfile.ZIP_DEFLATED
+            with open(p, "rb") as x, z.open(info, "w", force_zip64=info.file_size > 1 << 31) as y:
+                gone = pour(x, y, gone)
+    with zipfile.ZipFile(out) as z:
+        if sum(x.file_size for x in z.infolist()) != gone or len(z.infolist()) != len(todo) or gone < 3e8 and z.testzip():
+            raise RuntimeError("the zip does not hold what it should")
+
+
 # ---- the add-on -----------------------------------------------------------------------------------
 class Job:
     def __init__(self, media, name, work, after=None, edits=False):
@@ -526,6 +623,15 @@ class Job:
                 err.seek(0)
                 raise RuntimeError(f"{what}: {err.read().decode(errors='replace')[-300:]}")
         return out
+
+    def read(self, line):
+        """What ffprobe or ffmpeg says."""
+        p = self.start(line, stderr=subprocess.DEVNULL)
+        out = p.stdout.read()
+        if p.wait():
+            self.check()
+            raise RuntimeError(f"{line[0]} could not read it")
+        return out.decode()
 
     def ffmpeg(self, args, seconds, step, folder=None):
         since = time.time()
@@ -1046,6 +1152,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
                 job.ffmpeg([*inputs, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", *([] if i["sound"] in ("aac", "mp3", None) else ["-c:a", "aac", "-b:a", "192k"]), "-movflags", "+faststart", str(path[0])], length, "Cutting", tmp)
                 out = self.right(path[0], length, .1, i["sound"], (i["w"], i["h"]))
                 return self.done(path, f"Your video is ready: {spoken(out['seconds'])}.")
+            if a and not (many or tall or subs or small or kind or known or e.get("silence")) and speed == 1 and (out := self.short(job, i, a, z, path[0], tmp)):
+                return self.done(path, f"Your video is ready: {spoken(out['seconds'])}.")
             g = "[0:v:0]" + (f"fps={fps}," if many or not i["even"] or i["rate"] > 60.5 else "")
             if many:
                 g += "select='" + add([f"between(n,{round((x - a) * rate)},{round((y - a) * rate) - 1})" for x, y in keep]) + "',"
@@ -1087,6 +1195,99 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             return self.done(path, f"Your video is ready: {', '.join([spoken(out['seconds'])] + how)}.")
         finally:
             path[0].unlink(missing_ok=True)
+
+    def short(self, job, i, a, z, out, tmp):
+        """splice(), and whatever goes wrong with it is no trouble of his: then all of it is made again."""
+        try:
+            return self.splice(job, i, a, z, out, tmp) and self.right(out, z - a, .1, i["sound"], (i["w"], i["h"]))
+        except Exception as err:
+            job.check()
+            self.log(f"cut the long way: {err!r}")
+
+    @staticmethod
+    def splice(job, i, a, z, out, tmp):
+        """Cuts the start off, and the end if he wants: only the pictures up to the next key frame, and those after the last one, are made again. The rest is taken over as it is.
+        None: it is not one of the recordings for which that is known to be as good. An error: it was tried, and what came out is not what it should be."""
+        def look(path):
+            d = json.loads(job.read(["ffprobe", "-v", "error", "-show_data", "-show_entries", f"format=format_name,start_time:format_tags=major_brand:stream={','.join(ALIKE)},index,extradata:stream_side_data=side_data_type", "-of", "json", str(path)]))
+            for s in d["streams"]:
+                if s["codec_name"] == "aac" and s.get("profile") in (None, "unknown") and usual(raw(s)):
+                    s["profile"] = "LC"
+            return d["format"], *([s for s in d["streams"] if s["codec_type"] == kind] for kind in ("video", "audio"))
+
+        def packets(path):
+            """[(when it is shown, when it is read, size, where in the file, marks)] of each stream, in the order they are read. An "N/A" is an error, and a good mp4 has none."""
+            rows = {}
+            for line in job.read(["ffprobe", "-v", "error", "-show_entries", "packet=stream_index,pts,dts,size,pos,flags:packet_side_data=side_data_type", "-of", "csv=p=0", str(path)]).splitlines():
+                n, *x = line.split(",")
+                rows.setdefault(int(n), []).append((*map(int, x[:4]), "".join(x[4:])))
+            return rows
+
+        def seen(*args):
+            return [line.split(",")[-1] for line in job.read(["ffmpeg", "-v", "error", *map(str, args), "-map", "0:v:0", "-fps_mode", "passthrough", "-f", "framemd5", "-"]).splitlines() if line[0] != "#"]
+        src, (form, videos, sounds) = i["path"], look(i["path"])
+        v, s = videos[0], sounds[0] if sounds else None
+        if len(videos) != 1 or v["index"] or (v["codec_tag_string"], v["pix_fmt"], v.get("field_order")) != ("avc1", "yuv420p", "progressive") or v["profile"] not in ("High", "Main", "Constrained Baseline"):       # avc1 is H.264 with its settings in the index
+            return None
+        if "mp4" not in form["format_name"] or form.get("tags", {}).get("major_brand") in (None, "qt  ") or float(form["start_time"]) or v.get("side_data_list") or v.get("color_transfer") in ("smpte2084", "arib-std-b67"):         # side data: turned, HDR, in 3D
+            return None
+        if s and s.get("profile") != "LC":          # the usual AAC
+            return None
+        rows, scale, rate = packets(src), int(v["time_base"].split("/")[1]), v["r_frame_rate"]
+        step = scale * int(rate.split("/")[1]) / int(rate.split("/")[0])
+        shown = rows[0]
+        read, times, keys = [x[0] for x in shown], sorted(x[0] for x in shown), [n for n, x in enumerate(shown) if "K" in x[4]]
+        if any(abs(t - times[0] - n * step) > .0011 * scale for n, t in enumerate(times)) or any(x[4].strip("K_") for x in shown):        # uneven; or hidden by an edit list, damaged, other settings from here on
+            return None
+        # n pictures are shown before the n-th that is read, where a real key frame is
+        start = bisect.bisect_left(times, round(round(a, 3) * scale))
+        if not start:                           # the picture begins only after the cut, so there is none from which to measure it
+            return None
+        base, length = times[start], round(z - a, 3)
+        stop = bisect.bisect_left(times, base + round(length * scale))
+        whole = max(read[:stop]) == times[stop - 1]             # nothing that is read before the end is shown after it, so the end needs no new pictures
+        last = stop if whole else max(n for n in keys if n <= stop - 3)          # x264 gives fewer than three pictures other reading times, and players then miss when he jumps to a place
+        first = next((n for n in keys if n >= start + 3), last)
+        if 8 * (first - start + stop - last) > stop - start:            # a graphics card makes all of it in about that time; or there is no key frame in between at all
+            return None
+        delay, box = round((read[first] - shown[first][1]) / step), raw(v)
+        old = sum(sets(box)[0], [])
+        if delay not in (0, 1, 2) or box[4] & 3 != 3:
+            return None
+        with open(src, "rb") as f:
+            for n in range(first, last + (not whole)):
+                inside = list(units(f, shown[n][3], shown[n][2]))
+                if any(u and u not in old for _, u in inside) or n in (first, last) and 5 not in dict(inside):          # settings that change on the way; a key frame that pictures after it look past
+                    return None
+        at, free = lambda t: f"{t / scale:.6f}", next(n for n in range(32) if n not in [numbers(u)[0] for u in old])
+        for name, x, y in [("start.mp4", start, first)] + [("end.mp4", last, stop)] * (not whole):           # as much like the recording as x264 can: the settings of both go into one file, under numbers of their own
+            job.ffmpeg(["-ss", at(times[x] - step / 4), "-i", src, "-map", "0:v:0", "-frames:v", str(y - x), "-r", rate, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-profile:v", v["profile"].split()[-1].lower(), "-level", f"{v['level'] / 10:g}", "-refs", str(max(numbers(u)[1] for u in old)),
+                        "-x264-params", f"sps-id={free}:" + ("bframes=0", "bframes=2:b-pyramid=none", "bframes=3:b-pyramid=normal")[delay], "-video_track_timescale", str(scale), str(tmp / name)], (y - x) * step / scale, "Cutting", tmp)
+            beside(tmp / name, box)
+        text = f"file start.mp4\nduration {at(read[first] - base)}\nfile '{{}}'\ninpoint {at(read[first])}\n".format(src.replace("\\", "/").replace("'", "'\\''"))
+        if last < len(shown):
+            text += f"outpoint {at(shown[last][1] - step / 4)}\nduration {at(times[last] - read[first])}\n"
+        (tmp / "list.txt").write_text(text + "file end.mp4\n" * (not whole), "utf-8")
+        job.ffmpeg(["-ss", at(base), "-t", f"{length:.3f}", "-i", src, "-f", "concat", "-safe", "0", "-auto_convert", "0", "-i", "list.txt", "-map", "1:v:0", *(["-map", "0:a:0"] if s else []),
+                    "-c", "copy", "-copypriorss", "0", "-video_track_timescale", str(scale), "-movflags", "+faststart", str(out)], length, "Cutting", tmp)
+        # is it what it should be? Every picture and every bit of sound in its place, what was taken over the same to the byte, and the pictures around the join the same as in the recording
+        made, (_, (w,), tones) = packets(out), look(out)
+        near = lambda got, want, unit: len(got) == len(want) and all(abs(g - x) <= .0011 * unit for g, x in zip(got, want))
+        if any(x.get(k) != y.get(k) for x, y in zip([v] + sounds[:1], [w] + tones) for k in ALIKE):
+            raise RuntimeError("the result is of another kind")
+        if not near(sorted(x[0] for x in made[0]), [t - base for t in times[start:stop]], scale) or not near([x[1] for x in made[0]], [(n - delay) * step for n in range(stop - start)], scale) or [x[2] for x in made[0][first - start:last - start]] != [x[2] for x in shown[first:last]]:
+            raise RuntimeError("the pictures are not in their places")
+        if s:
+            unit = int(s["time_base"].split("/")[1])
+            due = [x for x in rows[s["index"]] if 0 <= x[0] / unit - base / scale < length]
+            if not near([x[0] for x in made[1]], [x[0] - base * unit / scale for x in due], unit) or [x[2] for x in made[1]] != [x[2] for x in due]:
+                raise RuntimeError("the sound is not in its place")
+        more = min(30, last - first)
+        if seen("-i", out, "-frames:v", first - start + more) != seen("-i", tmp / "start.mp4") + seen("-ss", at(read[first] - step / 4), "-i", src, "-frames:v", more):
+            raise RuntimeError("the pictures around the start are other ones")
+        if not whole and seen("-ss", at(times[last] - base - step / 4), "-i", out) != seen("-i", tmp / "end.mp4"):
+            raise RuntimeError("the pictures at the end are other ones")
+        return True
 
     @staticmethod
     def tall(o, whole, late=0):
@@ -1365,17 +1566,9 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             raise trouble(f"drive {path[1].drive} is too full for that")
 
         def work(job):
-            gone, since = 0, time.time()
+            since = time.time()
             try:
-                with zipfile.ZipFile(path[0], "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
-                    for p, name in todo:
-                        info = zipfile.ZipInfo.from_file(p, name, strict_timestamps=False)
-                        info.compress_type = zipfile.ZIP_STORED if p.suffix.casefold() in PACKED else zipfile.ZIP_DEFLATED
-                        with open(p, "rb") as x, z.open(info, "w", force_zip64=info.file_size > 1 << 31) as y:
-                            gone = self.pour(job, x, y, gone, size, since, "Zipping")
-                with zipfile.ZipFile(path[0]) as z:
-                    if sum(x.file_size for x in z.infolist()) != gone or len(z.infolist()) != len(todo) or size < 3e8 and z.testzip():
-                        raise RuntimeError("the zip does not hold what it should")
+                archive(path[0], todo, lambda x, y, gone: self.pour(job, x, y, gone, size, since, "Zipping"))
                 small = path[0].stat().st_size
                 return self.done(path, f"The zip is ready: {len(todo)} file{'s' * (len(todo) != 1)}, {heavy(small)}.")
             finally:

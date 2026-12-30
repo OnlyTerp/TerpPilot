@@ -287,6 +287,133 @@ def final_arrows():
 final_arrows()
 
 
+def streaming():
+    """Hold the writer between lines. The pen gets neither the future nor a second answer."""
+    for end in ("stop", "dismiss", "finish"):
+        started, first, release, more = (threading.Event() for _ in range(4))
+        calls, result = [], []
+        def ask(prompt, feed):
+            calls.append(prompt)
+            started.set()
+            release.wait(3)
+            feed("steps\n  card: Seed | absorbs water\n  card: Roo")
+            more.wait(3)
+            feed("t | grows down\n  card: Shoot | grows up")
+        def push(**m):
+            if m.get("op") != "add": return
+            parts = [p for g in m["groups"] for p in g["parts"]]
+            if any("Seed" in p.get("v", "") for p in parts): first.set()
+            d.clicked(dict(t="draw done", seq=m["seq"], screen=0, n=len(parts)))
+        goal = "Draw a diagram of bean germination"
+        mind = N(ask=ask, drop=int)
+        host = N(goal=goal, brain=lambda kind: mind, push=push, screens=lambda: [screen], shell=lambda *a, **k: None, log=lambda *a, **k: None)
+        d = draw.Draw(host)
+        def work():
+            try: d.serve(d.quick(draw.reflex.plain(goal), None), None)
+            except draw.Stop: result.append("stopped")
+            else: result.append("done")
+        t = threading.Thread(target=work)
+        t.start()
+        started.wait(2)
+        words = lambda: " ".join(m["words"] for m in d.made)
+        if end == "stop":
+            until = time.monotonic() + 1
+            while not words().strip() and time.monotonic() < until: time.sleep(.01)
+            check("the subject and a real pen stroke before any tokens", "bean germination" in words().lower() and
+                  any(p["k"] == "shape" for m in d.made for p in m["parts"]))
+        release.set()
+        check("complete card before the answer ends, no torn text: " + end, first.wait(1) and "Roo" not in words(), words())
+        if end == "stop": d.stop()
+        if end == "dismiss": d.serve(d.quick("get rid of that", None), None)
+        more.set()
+        t.join(4)
+        if end == "finish":
+            check("last line without a newline, one answer", result == ["done"] and all(v in words() for v in ("Seed", "Root", "Shoot")) and len(calls) == 1, (result, words()))
+        else:
+            check("not even a late answer brings it back: " + end, result == ["stopped"] and not d.made and not d.script and len(calls) == 1, result)
+        d.close()
+streaming()
+
+
+def broken_line():
+    """One line that cannot be drawn costs that line, not the picture and not a second question."""
+    odd = "title Lungs\ncycle: Air\n  card: Breathe in | ribs rise\nart 60 60\n  path red: Z 411H 63V 6\n  path red: M\ncard: Breathe out | ribs fall\n"
+    first, more, calls, result = threading.Event(), threading.Event(), [], []
+    def ask(prompt, feed):
+        calls.append(prompt)
+        feed(odd)
+        more.wait(3)
+        feed("key Twelve times a minute")
+    def push(**m):
+        if m.get("op") != "add": return
+        parts = [p for g in m["groups"] for p in g["parts"]]
+        if any("Breathe" in p.get("v", "") for p in parts): first.set()
+        d.clicked(dict(t="draw done", seq=m["seq"], screen=0, n=len(parts)))
+    make = draw.diagram.make
+    def picky(script, *a):
+        if "411H" in script: raise AttributeError("'Node' object has no attribute 'cy'")          # what the garbled path of a real script came to
+        return make(script, *a)
+    host = N(goal="Do that drawing for me", brain=lambda kind: N(ask=ask, drop=int), push=push, screens=lambda: [screen], shell=lambda *a, **k: None, log=lambda *a, **k: None)
+    d = draw.Draw(host)
+    draw.diagram.make = picky
+    def work():
+        try: d.serve(dict(do="draw", diagram="how lungs work. He is a diver, 41 years old"), None)
+        except Exception as e: result.append(e)
+        else: result.append("done")
+    t = threading.Thread(target=work)
+    t.start()
+    try:
+        early, words = first.wait(1.5), " ".join(m["words"] for m in d.made)
+        check("what is good is drawn before the answer ends, broken line or not", early, words)
+        more.set()
+        t.join(5)
+        check("the broken line goes, the rest stays, one question", result == ["done"] and len(calls) == 1 and "411H" not in d.script["script"] and "Breathe out" in d.script["script"], (result, len(calls)))
+    finally:
+        more.set()
+        t.join(5)
+        draw.diagram.make = make
+        d.close()
+    seen, gate = [], threading.Event()
+    host.brain = lambda kind: N(ask=lambda prompt, feed: gate.wait(1), drop=gate.set)
+    host.push = lambda **m: seen.extend(p.get("v", "") for g in m.get("groups", []) for p in g["parts"])
+    d = draw.Draw(host)
+    t = threading.Thread(target=work)
+    t.start()
+    until = time.monotonic() + .8
+    while not any(seen) and time.monotonic() < until: time.sleep(.01)
+    d.stop()
+    t.join(5)
+    check("his request in other words: the subject comes at once, the notes with it stay out", "lungs" in " ".join(seen).lower() and "diver" not in " ".join(seen), seen)
+    d.close()
+broken_line()
+
+
+def quick_and_undone():
+    began, release, unblocked = threading.Event(), threading.Event(), threading.Event()
+    def pending(prompt, feed, picture):
+        began.set()
+        release.wait(2)
+        try: feed('{"say":"","shapes":[{"k":"path","d":"M0 0L50 50"}]}\n')
+        finally: unblocked.set()
+    h = N(screens=lambda: [screen], shell=lambda *a, **k: None, push=lambda **m: None, log=lambda *a, **k: None, brain=lambda kind: N(ask=pending), say=lambda *a: None)
+    d = draw.Draw(h)
+    h.asked = "Draw a diagram of CO2 at 0.04%."
+    check("keep case and units even on the quick route", d.quick(draw.reflex.plain(h.asked), None) == dict(do="draw", diagram="CO2 at 0.04%"))
+    h.asked = ""
+    check("a named destination is not research about the screen",
+          d.quick("draw a diagram on my screen of how a pump works", None) == dict(do="draw", diagram="how a pump works") and
+          d.quick("draw a diagram of air pressure on the left screen", None) == dict(do="draw", diagram="air pressure") and
+          not d.quick("draw a diagram of what is on my screen", None))
+    d.serve(dict(do="draw", picture="a sailing boat"), None)
+    began.wait(1)
+    undo = d.quick("get rid of that", None)
+    if undo: d.serve(undo, None)
+    release.set()
+    check("dismiss a picture before the first token", undo and unblocked.wait(1) and d.art.over.is_set() and not d.made)
+    d.close()
+quick_and_undone()
+
+
 def acknowledgements():
     # Replies on separate monitor sockets may arrive out of order.
     d = object.__new__(draw.Draw)

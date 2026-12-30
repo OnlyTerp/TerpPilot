@@ -199,7 +199,7 @@ PUSHED = 12, 30, 34, 37, 43, 44, 45, 56, 57, 62                         # the sa
 
 def held_keys():
     """Is a key or a mouse button down, or was one since this was last asked?"""
-    return any([u.GetAsyncKeyState(k) & 0x8001 for k in range(1, 255)])
+    return any([native.since(k, "typing") for k in range(1, 255)])
 
 
 HERS = set()            # windows in the background whose page got the cursor by a press from here. It has it until he brings that window to the front
@@ -4122,7 +4122,7 @@ class Page(Window):
         while not self.in_bar and (self.doc or self.into) and (why := self.elsewhere_now(front)):
             if self.foremost() != front:
                 return False
-            if time.perf_counter() > end:
+            if time.perf_counter() > end + (2 if not self.fed_in and self.into and self.lost(self.into) else 0):         # a page can fetch the new box first, as Wikipedia does: nothing is typed yet, so waiting costs nothing
                 raise self.went_off(why)
             letgo.pause(.02)
         return True

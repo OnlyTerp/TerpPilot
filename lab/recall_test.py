@@ -152,6 +152,13 @@ def meaning():
             No wait, ask Lord instead.|No wait, asked God instead.|No wait, ask Todd instead.|No wait, ask court instead.|Scratch that, muscle and pee instead.|Scratch that, asco and pea instead.|Scratch that, Oscar 1P instead.""".replace("\n", "|").split("|"):
         got = recall.within(text := f"Hey Hermes, check the bill. {rest.strip()}") or "   "
         check(got[2] in ("who", "t3") and got[0] == "Hey Hermes, check the bill.", f"{text!r}: held, and he is asked who", got)
+    # The same take-back, written down as "No need to": real readings of small.en and base.en. In no_need.txt are 200 sentences that really mean it
+    for rest in "to go and pee|to go MP|to ask OMP|ask OMP|to go in P|to go on P|to go empty|to go NP|to ask LMP|to ask your MP|ask or MP|ask Ol' Empy|to ask OMP'd|to go MP'd|asko MP|to ask O.M.P.|to ask Codex|to ask codecs|to ask T3 Code|to give it to Codex".split("|"):
+        got = recall.within(f"Hey Hermes, check the bill. No need {rest} instead.")
+        check(got and got[2] == "who" and got[1][2] == "check the bill.", f'"No need {rest} instead" goes to nobody unasked', got)
+    real = [x for x in (Path(__file__).with_name("no_need.txt")).read_text("utf-8").splitlines() if x]
+    held = [x for x in real if recall.within(f"Hey Hermes, {x}.")]
+    check(len(real) == 200 and not held, f"{len(real)} real \"no need to\" go along", held)
     for text in ("Hey Hermes, check the bill no wait as go and pee instead", "Hey Hermes, check the bill, no way, ST3 co-instead.", "Hey Hermes, check the build actually know as T3 code instead"):
         check((recall.within(text) or "   ")[2] in ("who", "t3"), f"{text!r}, without a full stop: held", recall.within(text))
     for no in ("No wait, ", "No, wait. ", "Actually no, ", "Scratch that, ", "Wait no, "):
@@ -190,6 +197,7 @@ def session():
               ("said in one breath: not at all", lambda t: not t.sink and "not sent" in " ".join(t.said), "Hey OMP, draft a test plan. No, wait.", {}),
               ("in one breath: ask OMP instead", lambda t: t.sink == [("omp", "new", "check the build.")], "Hey Hermes, check the build. No wait, ask OMP instead.", {}),
               ("in one breath, and called anew", lambda t: t.sink == [("omp", "new", "list the open bugs.")], "Hey Hermes, no wait, hey OMP, list the open bugs.", {}),
+              ("\"No wait\" was written as \"No need to\", and he says nothing more", lambda t: not t.sink and any("Who should get it" in x for x in t.said), "Hey Hermes, check the bill. No need to go and pee instead.", {}),
               ("the name was misheard: he is asked who, and says it", lambda t: t.sink == [("omp", "new", "check the build.")] and any("Who should get it" in x for x in t.said), "Hey Hermes, check the build. No wait, ask OMT instead.", "OMP.", dict(gap=4)),
               ("ruled out, and another named", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "No, not Hermes T3 Code.", dict(wait=3)),
               ("ruled out in two phrases", lambda t: t.sink == [("t3", "a", "draft a test plan.")], "Hey Hermes, draft a test plan.", "Not Hermes.", "T3 Code.", dict(wait=3)),
