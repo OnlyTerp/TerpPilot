@@ -539,6 +539,7 @@ class Engine:
             return e
         if not self.host.approve(f"Put my small helper into the project {name} and start Godot again? It adds the folder addons/terppilot and switches it on. Without it I can only run, stop and look for files there"):
             raise Declined("I left the project as it is")
+        was = [title for _, pid, title in native.titles() if pid == e.pid]
         for h, pid, title in native.titles():
             if pid == e.pid and TITLE.search(title):
                 native.u.PostMessageW(native.w.HWND(h), 0x10, 0, 0)      # as with the cross: Godot asks about what is not saved
@@ -556,6 +557,8 @@ class Engine:
         if not new:
             raise Trouble("Godot started, but my helper does not answer in it" if p.poll() is None else "Godot did not start again")
         self.now = new
+        if any(".tscn" in title for title in was):
+            self.waited(lambda: new.ask("look")["nodes"], 20)      # it opens his scenes again a moment later
         undo.note(self.host, "other", 'I put my helper into the project. Say "take your helper out of this project" to remove it.')
         return new
 
