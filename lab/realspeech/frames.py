@@ -45,7 +45,7 @@ def rows():
         for f in LATER: yield row(f.format(say), [SCHEDULED], at, moment, f"later: {f}")
         words = say.split()
         for n in range(1, len(words)):
-            if not any(c[0] == " ".join(words[:n]) for c in COMMANDS): yield row(" ".join(words[:n]), [], at, moment, "cut off", **{"or": [[deed], ["^page"], ["^pc (ahead|next|skipped|play)"], ["^keyboard copy"]]})
+            if not any(c[0] == " ".join(words[:n]) for c in COMMANDS): yield row(" ".join(words[:n]), [], at, moment, "cut off", **{"or": [[deed], ["^page"], ["^pc (ahead|next|skipped|play)"], ["^keyboard copy"], ["^pc mute"]]})
     pairs = [(x, y) for x, y in itertools.permutations(COMMANDS, 2) if x[2] == y[2] and x[3] == y[3] and x[1] != y[1]]
     for n, (x, y) in enumerate(pairs):
         a, b = x[0], y[0]

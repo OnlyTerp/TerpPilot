@@ -6,6 +6,8 @@
     python lab/realspeech_test.py part 1/4              a quarter of the rows, for whoever runs them side by side
     python lab/realspeech_test.py try "close the tab" ["no, the other one" ...]        what becomes of these words, one after the other
     python lab/realspeech_test.py keep                  writes known.json: the ones that are still wrong
+    python lab/realspeech_test.py file ROWS.jsonl       only the rows of this file, which may lie anywhere
+    python lab/realspeech_test.py out RESULTS.json      also writes down what became of every row, for lab/realspeech/versus.py
     python lab/elsewhere.py lab/realspeech_test.py ...  the same where there is no Windows
     REALSPEECH_TREE=/path/to/another/checkout           the same rows for the version that lies there
 
@@ -61,9 +63,9 @@ def folders():
             winreg.SetValueEx(key, name, 0, winreg.REG_SZ, str(home / folder))
 
 
-def rows(names=()):
-    """(set, row) for all that is written down."""
-    for path in sorted(SETS.glob("*.jsonl")):
+def rows(names=(), file=None):
+    """(set, row) for all that is written down, or only for what is in this file."""
+    for path in [Path(file)] if file else sorted(SETS.glob("*.jsonl")):
         if names and path.stem not in names:
             continue
         for n, line in enumerate(path.read_text("utf-8").splitlines(), 1):
@@ -72,7 +74,7 @@ def rows(names=()):
                     yield path.stem, json.loads(line)
                 except ValueError as e:
                     raise SystemExit(f"{path.name}:{n}: {e}")
-    if not names or "frames" in names:
+    if not file and (not names or "frames" in names):
         sys.path.insert(0, str(SETS))
         import frames
         for row in frames.rows():
@@ -159,7 +161,7 @@ class World:
                 more = str(x[1] or "") if x else ""
             if d == "timer" and self.timer:
                 more += " " + json.dumps(self.timer[0], default=str, ensure_ascii=False)
-            out.append(f"{d} {more}".strip())
+            out.append(re.sub(r"\b1\d{12}\b", "#", f"{d} {more}".strip()))         # a timer is called after the moment it was set
         return out
 
     def idle(self):
@@ -270,23 +272,25 @@ def itself():
 
 def main():
     show, keep = "show" in WORDS, "keep" in WORDS
-    part = WORDS[WORDS.index("part") + 1] if "part" in WORDS else None
+    part, file, out = (WORDS[WORDS.index(x) + 1] if x in WORDS else None for x in ("part", "file", "out"))
+    into = out and Path(out).resolve()              # World goes to the folder of the version it runs
     if "try" in WORDS:
         w = World()
-        out = w.say(dict(say=WORDS[WORDS.index("try") + 1:]))
-        print(*(f"{a:6}{b}" for a, b in zip(("did", "model", "saw"), out)), sep="\n")
+        came = w.say(dict(say=WORDS[WORDS.index("try") + 1:]))
+        print(*(f"{a:6}{b}" for a, b in zip(("did", "model", "saw"), came)), sep="\n")
         return 0
-    names = [x for x in WORDS if x not in ("show", "keep", "part", part)]
+    names = [x for x in WORDS if x not in ("show", "keep", "part", part, "file", file, "out", out)]
     print("PASS" if (fine := itself()) else "FAIL", "the judge knows right from wrong")
-    todo = list(rows(names))
+    todo = list(rows(names, file))
     if part:
         n, of = map(int, part.split("/"))
         todo = todo[n - 1::of]
-    w, table, bad, began = World(), collections.defaultdict(collections.Counter), [], time.time()
+    w, table, bad, every, began = World(), collections.defaultdict(collections.Counter), [], [], time.time()
     for name, row in todo:
         did, told, saw = w.say(row)
         how = verdict(row, did, told)
         table[name][how] += 1
+        every.append(dict(set=name, say=turns(row), kind=row.get("kind", ""), how=how, did=did, told=told))
         if how in (WRONG, LOST):
             bad.append((name, " / ".join(turns(row)), row.get("kind", ""), how, did, told, saw))
     print(f"\n{'':16}{'right':>8}{'model':>8}{'WRONG':>8}{'lost':>8}      of")
@@ -294,6 +298,8 @@ def main():
     for name, c in [*sorted(table.items()), ("all", total)]:
         print(f"{name:16}{c[RIGHT]:8}{c[MODEL]:8}{c[WRONG]:8}{c[LOST]:8}{sum(c.values()):8}")
     print(f"\n{time.time() - began:.0f} s")
+    if into:
+        into.write_text(json.dumps(every, ensure_ascii=False), "utf-8")
     if show:
         for name, text, kind, how, did, told, saw in sorted(bad, key=lambda x: (x[0], x[2], x[3])):
             print(f"{how:6}{name}/{kind}   {text}\n          did {did}  model {[t[:90] for t in told]}  saw {[x[:70] for x in saw][-2:]}")
