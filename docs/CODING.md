@@ -1,5 +1,7 @@
 # Coding by voice
 
+Making a game in Godot, Unity or Unreal? That needs no add-on: [Making games by voice](GODOT.md).
+
 Twelve add-ons for people who write code. All are off until you switch them on. An early version: they were tested against pretend windows and made-up output, and nobody has yet worked with them for a day in real editors and terminals. Speak English to them: other languages were not tried, and `code`, `terminal` and `trace` go by English words. When one does something odd, [open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
 
 ## Switch them on

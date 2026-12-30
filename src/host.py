@@ -90,6 +90,7 @@ ADDONS["formfill"] = "Fields"
 ADDONS["windowing"] = "Windowing"         # after system: "show desktop" and "bring them back" are answered there
 ADDONS = dict(formcheck="Formcheck", **ADDONS)         # before surf: "scroll to the first missing field" is about the form
 ADDONS["appbook"] = "Appbook"         # late: what an add-on does better than a shortcut comes first
+ADDONS = dict(engine="Engine", **ADDONS)         # early: in Godot "copy this" and "go to line 20" are about the game. It takes nothing while no engine is open
 
 
 def screens():

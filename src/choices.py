@@ -131,6 +131,7 @@ PARTS |= dict(gather=("All pages of results", "Turns the pages of a list, says t
               sift=("Filters and sorting", "Uses a shop's own sort order and filters by voice"), sitesearch=("Searching a site", "Finds the site's own search box and says when it found nothing"),
               checkout=("Before you buy", "Reads the items, fees and total of an order, and says what to look at twice"), formcheck=("Forms that do not go through", "Says what is still empty, not ticked or wrong"),
               webstate=("What is wrong with a page", "Says whether a page is missing, down, blocked or still loading"), tabkeeper=("Many tabs at once", "Closes the others, the doubles or those of one site after one yes, and lists them"))
+PARTS["engine"] = "Game engines", "Works in Godot by voice: run the game, read the error, add nodes, change values, keys and layers. Reads the errors of Unity and Unreal"
 PARTS["backup"] = "Backups", "Copies your folders to another drive on a schedule, also while it is closed. Never deletes a copy"
 
 
