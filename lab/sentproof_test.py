@@ -520,6 +520,17 @@ class Receipt(unittest.TestCase):
         self.assertEqual(mailweb.Mailweb.saved_rows(page, e), [('540092', label)])
         self.assertEqual([r['id'] for r, _ in dayplan.Week(page).entries], ['parent'])
 
+    def test_whatsapp_heading_spans_composer_and_send_button(self):
+        for label, expected in [('Ana Ruiz', True), ('Somebody else', False)]:
+            w = Chat('whatsapp')
+            heading = row('heading', 'Text', label, at=(116, 195, 628, 223))
+            body = [heading, row('author', 'Text', 'Ana Ruiz:', at=(116, 242, 186, 260)),
+                    row('message', 'Text', 'Ana Ruiz', at=(116, 276, 302, 294)),
+                    row('box', 'Edit', 'Type a message to Ana Ruiz', at=(116, 344, 570, 399)),
+                    row('send', 'Button', 'Send', at=(570, 344, 618, 366))]
+            page = Fake(title=w.title, url=w.url, body=body)
+            self.assertEqual(bool(teamchat.View('whatsapp', page).here), expected)
+
     def test_grouped_discord_posts_have_one_sender_heading(self):
         class Grouped(Chat):
             @property

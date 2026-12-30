@@ -15,7 +15,6 @@ import time
 from collections import namedtuple
 from pathlib import Path
 
-import undo
 import words
 from pc import Trouble
 
