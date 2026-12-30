@@ -3,18 +3,26 @@ import json
 import re
 
 NUMBER = r'-?(?:0|[1-9]\d*)(?:\.\d+)?'
-CHANGE = re.compile(rf"(?:change|set|make|update|adjust|raise|lower|increase|decrease|bump|switch|turn|put) (?:the )?([\w '’.-]{{1,80}}?) (?:from {NUMBER} )?(?:(?:up |down )?to |at |= |be )?({NUMBER})(?: instead)?", re.I)
-CORRECT = re.compile(rf"(?:(?:no|sorry|wait|actually|rather|i meant|i mean|instead) )*(?:(?:make|change|set|use|do|try) (?:that |it )?(?:to )?)?({NUMBER})(?: instead| not {NUMBER})?", re.I)
+CHANGE = re.compile(rf"(?:change|set|make|update|adjust|raise|lower|increase|decrease|bump|switch|turn|put|edit|modify|bring|move|give) "
+                    rf"(?:the )?(?:value of )?([\w '’.-]{{1,80}}?) (?:from {NUMBER} )?(?:(?:up |down )?to (?:be )?|at |= |be )?({NUMBER})(?: instead)?", re.I)
+CORRECT = re.compile(rf"(?:(?:no|nope|sorry|wait|actually|rather|i meant|i mean|instead|correction|on second thought|scratch that) )*"
+                     rf"(?:(?:make|change|set|use|do|try|go with|switch|bump|raise|lower|adjust|update) (?:that |it |the (?:number|value) )?(?:(?:up |down )?to )?)?"
+                     rf"({NUMBER})(?: instead(?: of {NUMBER})?| not {NUMBER}| rather than {NUMBER})?", re.I)
+HERE = r'(?:in|inside) (?:vs ?code|visual studio code|(?:this|the|my) (?:current |open )?(?:file|editor|document|code))'
 
 
 def request(goal):
     text = re.sub(r'[,! ]+', ' ', goal.strip().rstrip('.!')).strip()
-    text = re.sub(r'(?i)^(?:(?:please|can you|could you|would you|just|now) )+| please$', '', text)
+    if text.endswith('?') and re.search(r'(?i)\b(?:can|could|would|will) you\b', text):
+        text = text[:-1]
+    text = re.sub(rf'(?i)^(?:(?:please|(?:can|could|would|will) you|just|now|{HERE}) )+|(?: (?:please|for me|{HERE}))+$', '', text)
     if m := CORRECT.fullmatch(text):
         return ('', m[1]) if m[1] != text else None
     if m := CHANGE.fullmatch(text):
         name = re.sub(r"(?i)['’]s\b|\b(?:value|property|field|setting)\b", '', m[1]).strip()
-        if name and not re.search(r'(?i)\b(?:and|then|or|not|from|to|by|it|that|this)\b', name):
+        if pair := re.fullmatch(r'(?i)(.+?) (?:for|of|on) (?:the )?(.+)', name):
+            name = f'{pair[2]} {pair[1]}'
+        if plain(name) and not re.search(r'(?i)\b(?:and|then|or|not|from|to|by|it|that|this|timer|alarm|zoom|brightness|volume|font|line|tab|window|for)\b', name):
             return name, m[2]
 
 
