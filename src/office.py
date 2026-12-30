@@ -1495,6 +1495,9 @@ They are checked here, so end with done and no checks. Answer questions about th
     def cells_table(self, app, act, step):
         if step.get("on") or step.get("at"):
             raise Trouble("select the table in the sheet that is showing")
+        said = str(getattr(self.host.terppilot, "goal", "") or "")
+        if act == "late" and re.search(r"(?i)\b(?:\w+ (?:days?|weeks?|months?)|a (?:day|week|month|year)|years?)\b.*\b(?:late|overdue|past due|due|old|behind)\b|\b(?:over|more than|at least) (?:a |\w+ )?(?:days?|weeks?|months?|years?)\b", said):
+            raise Trouble("late marks every overdue row, and he named another limit. Read the rows, and mark just the ones he means with look")
         return workbook.work(self, app, act)
 
     def cells_total(self, app, text, step):
