@@ -306,9 +306,11 @@ class MindChanged(unittest.TestCase):
             write = lambda words: me.serve({"do": "write", "file": "todo.txt", "in": d, "text": [words], "open": False}, None)
             write("three things"); write("two things")
             self.assertEqual((path.read_text("utf-8").strip(), closed), ("two things", [path]))
-            pilot.job_wall = 6.0
+            pilot.job_wall, pilot.goal = 6.0, "Make a list called todo.txt with one thing"
             with self.assertRaisesRegex(pc.Trouble, "already a todo.txt"):
                 write("for another job")
+            pilot.goal = "Actually, make that four things"
+            write("four things")
             pilot.job_wall = 5.0
             path.write_text("his own words")
             with self.assertRaisesRegex(pc.Trouble, "already a todo.txt"):
@@ -400,12 +402,16 @@ class Fetched(unittest.TestCase):
     def test_which_file_may_be_saved_unasked(self):
         import office
         path = os.path.abspath("tasks.xlsx")
-        app = types.SimpleNamespace(on_disk=lambda: Path(path))
-        own = lambda me: office.Office.own(types.SimpleNamespace(host=types.SimpleNamespace(terppilot=me), goal=lambda: me.goal), app)
+        app = types.SimpleNamespace(on_disk=lambda: Path(path), doc=types.SimpleNamespace(Saved=True))
+        own = lambda me, writer=None: office.Office.own(types.SimpleNamespace(host=types.SimpleNamespace(terppilot=me, exactfile=writer), goal=lambda: me.goal, made=set()), app)
         self.assertEqual(own(self.me("Add the actions as rows and put the dates into the calendar, all in the Choir folder", **{path: None})), path)
         self.assertIsNone(own(self.me()), "he had it open himself")
         self.assertIsNone(own(self.me("Put 5 into B2", **{path: None})), "one change he sees in front of him")
         self.assertIsNone(own(self.me(barred="don't save", **{path: None})))
+        made = types.SimpleNamespace(still_mine=lambda at: at == path)
+        self.assertEqual(own(self.me("Actually, leave out the last one"), made), path, "it made that file for him")
+        app.doc.Saved = False
+        self.assertIsNone(own(self.me("Actually, leave out the last one"), made), "he has written into it")
 
 
 if __name__ == "__main__":

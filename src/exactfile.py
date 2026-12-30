@@ -723,15 +723,21 @@ file: his own name and ending; without an ending the one of the program he named
         return None
 
     def keep_mark(self, path):
-        self.mine[os.path.normcase(path)] = getattr(self.host.terppilot, "job_wall", 0), undo.mark(path)
+        self.mine[os.path.normcase(path)] = getattr(self.host.terppilot, "job_wall", 0), undo.mark(path), time.monotonic()
+
+    def still_mine(self, path):
+        """Did this part write that file for the job that is going on, or for the one he is just changing his mind about ("Actually, leave out ..."), and is it as it was written?"""
+        import onejob
+        job, mark, at = self.mine.get(os.path.normcase(path), (None, None, 0))
+        return bool(mark) and time.monotonic() - at < onejob.CHANGES and undo.mark(path) == mark and (
+            job == getattr(self.host.terppilot, "job_wall", 0) or bool(onejob.OPENS.search(str(getattr(self.host.terppilot, "goal", "") or ""))))
 
     def free(self, path):
         """Nothing of his is replaced unless he said so and says yes to it. What the same job wrote itself a moment ago, and nobody has touched since, is not his yet: he only
         changed his mind about it. Gives what stood there, for undo."""
         if not path.exists():
             return None
-        job, mark = self.mine.get(os.path.normcase(path), (None, None))
-        if mark and job == getattr(self.host.terppilot, "job_wall", 0) and undo.mark(path) == mark:
+        if self.still_mine(path):
             if part := getattr(self.host, "office", None):
                 part.let_go(path)               # its window came up for it, and a file that is open cannot be written
             return path.read_bytes()

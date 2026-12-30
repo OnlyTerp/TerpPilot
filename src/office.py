@@ -1611,6 +1611,7 @@ They are checked here, so end with done and no checks. Answer questions about th
         self.count = itertools.count(time.time_ns())
         self.host, self.line, self.last = host, None, ""
         self.transfer_job, self.transferred = None, {}
+        self.made = set()                       # files that exactfile.py wrote and that are worked on in their window since
         self.put_here, self.warned = {}, set()          # the first cell of each row that a job put in: (file, sheet) -> {cell: what it holds}
 
     def stop(self):
@@ -1908,7 +1909,10 @@ They are checked here, so end with done and no checks. Answer questions about th
                 work.begun, path = True, app.on_disk()
                 path = path if path and path.is_file() else None
                 old, before = (path.read_bytes(), undo.mark(path)) if path else (None, None)
+                mine, writer = self.own(app), getattr(self.host, "exactfile", None)
                 name = app.store()
+                if mine in self.made and writer:
+                    writer.keep_mark(Path(mine))
                 if path:
                     undo.written(self.host, path, old, f"{name} on the disk as it was", before=before)
                 else:
@@ -1935,9 +1939,10 @@ They are checked here, so end with done and no checks. Answer questions about th
             if late or stopped(asked):                  # he was told already that it did not work, so it must not happen later on
                 raise Trouble("nobody waits for this any more")
             work.begun = True                           # from here on it is never tried again, and he waits for as long as it takes
+            mine = self.own(app)
             with app.turn(title):
                 back = go()
-            if mine := self.own(app):
+            if mine:
                 self.host.terppilot.fetched[mine] = time.time()
                 if len(self.host.terppilot.fetched) > 1 and isinstance(back, str):          # with several files open it has to be plain which one this was
                     back = f"{os.path.basename(mine)}: {back}"
@@ -1970,11 +1975,19 @@ They are checked here, so end with done and no checks. Answer questions about th
         """The file in this window, if it was closed until a job of several parts had it opened to change it. Nobody else has written in there, so what the job put in belongs
         on the disk, asked for in so many words or not. What he had open himself is only saved when he says so."""
         import onejob
-        me = self.host.terppilot
-        if not getattr(me, "fetched", None) or me.bars.barred({"save"}) or not onejob.several(self.goal()):
+        me, at = self.host.terppilot, app.on_disk()
+        if not at or getattr(me, "fetched", None) is None or me.bars.barred({"save"}):
             return None
-        at = app.on_disk()
-        return next((p for p in me.fetched if at and os.path.normcase(p) == os.path.normcase(os.path.abspath(at))), None)
+        at = os.path.abspath(at)
+        key = next((p for p in me.fetched if os.path.normcase(p) == os.path.normcase(at)), None)
+        if key and (key in self.made or onejob.several(self.goal())):
+            return key
+        doc, writer = getattr(app, "book", None) or app.doc, getattr(self.host, "exactfile", None)
+        if writer and writer.still_mine(at) and not (doc.isModified() if hasattr(app, "ctl") else not doc.Saved):          # a file that this program made for him, with nothing of his in it
+            me.fetched.setdefault(at, None)
+            self.made.add(at)
+            return at
+        return None
 
     def undo(self, window, title, kept):
         """One step goes back, if it is still the last thing that happened to the file."""
