@@ -221,6 +221,8 @@ class Gives(ledger_test.Lab):
         ("which of the deposits in my sheet are late", "answer", "I can't see the deposits in this window. Open the sheet and I'll take a look.", "deposits.ods"),
         ("Tag the last commit of the pond world as v1.0", "fail", "This window is an email inbox, so I can't tag a commit here.", "pond_world"),
         ("What did I change in pond world since the last commit?", "think", "", "pond_world"),
+        ("Crop the lighthouse photo to a square and save it", "think", "", "lighthouse.png"),
+        ("The deposits have the wrong total, it should be 312, fix it", "fail", "I can't fix the deposits: the only thing I can see is an invoice from the water company in this window.", "deposits.ods"),
         ("How many of the singers sing alto?", "ask", "I can't see any singers in this window. Which message did you mean?", "singers.ods"),
         ("What does the fee letter say about late fees?", "think", "", "fee_letter.odt"),
         ("copy the lighthouse picture into the Flats folder", "fail", "This window is Audacity, so it cannot copy the picture. Open its folder first.", "lighthouse.png"),
