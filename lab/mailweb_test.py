@@ -312,6 +312,23 @@ def drafts(T):
         T.open(box); T.run("archive the ones from Uber and Nike", step(act="archive", **{"from": ["Uber", "Nike"]})); check("others' mails: with the list", sorted(T.S("archived")) == ["Our winter sale has begun", "Your Tuesday evening trip"] and T.asked[0][0] == "Archive 2 emails" and T.S("deleted") == [], (T.S("archived"), T.asked))
 
 
+def more(T):
+    """The added ones, on both pages: somebody in copy, and on Outlook's page a mail passed on by name. The planner forgets the copy every time, and his words count."""
+    import parts
+    parts.NOW = parts.read(said=dict(mail=dict(copies=True, pass_on=True)))
+    for box, name in (("/g/mail/u/0/#inbox", "Gmail"), ("/o/mail/0/inbox", "Outlook")):
+        T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply that Thursday works and cc Theo Park", step(act="reply", text="Thursday works.", send=True)); got = T.S("sent")
+        check(f"{name}: a reply with a copy goes to both, and the card names both", len(got) == 1 and "k.berger@" in got[0]["to"] and "theo" not in got[0]["to"] and got[0].get("cc") == "theo@park.example" and len(T.asked) == 1 and "Theo Park (theo@park.example)" in T.asked[0][0] and "k.berger@" in T.asked[0][0], (got, T.asked, T.r))
+        T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply that Thursday works", step(act="reply", text="Thursday works.")); T.run("cc Omar Haddad too", step(act="copy", cc=["Omar Haddad"])); d = T.S("drafts")
+        check(f"{name}: into the draft that is open, which stays as it is", len(d) == 1 and d[0]["cc"] == ["omar@haddad.example"] and "Thursday works." in d[0]["body"] and len(T.lc.pages()) == 1 and "not sent" in T.r["say"], (d, T.r))
+        T.run("send it", step(act="send")); got = T.S("sent"); check(f"{name}: and it goes to both", len(got) == 1 and got[0].get("cc") == "omar@haddad.example" and "Omar Haddad" in T.asked[-1][0], (got, T.asked, T.r))
+        T.open(box); T.run("open the bike", step(act="find", words="bike for sale")); T.yes = False; T.run("forward this to Tom Reed", step(act="forward", to="Tom Reed", text="Yours now.", send=True)); check(f"{name}: passed on by name, and he says no", not T.S("sent") and "Tom Reed (tom@reed.example)" in T.asked[-1][0], (T.S("sent"), T.asked, T.r))
+        T.open(box); T.run("open the bike", step(act="find", words="bike for sale")); T.run("forward this to Tom Reed and cc Maya Lind", step(act="forward", to="Tom Reed", text="Yours now.", send=True)); got = T.S("sent")
+        check(f"{name}: passed on by name, with a copy", len(got) == 1 and got[0]["to"] == "tom@reed.example" and got[0].get("cc") == "maya@lind.example" and got[0].get("fwd") == "Bike for sale" and "Maya Lind" in T.asked[-1][0], (got, T.asked, T.r))
+        T.open(box); T.run("find the deposit email", step(act="find", words="deposit")); T.run("reply that Thursday works and cc Zoe Quist", '{"do":"mail","act":"reply","text":"Thursday works.","send":true}\n{"do":"done"}', '{"do":"ask","say":"What is her address?"}'); check(f"{name}: somebody unknown: nothing is written", not T.S("drafts") and not T.S("sent") and T.asked == [], (T.S("drafts"), T.r))
+    parts.NOW = None
+
+
 def moves(T):
     """An entry of the calendar page goes to another time."""
     at = dt.datetime.combine(dt.date.today() + dt.timedelta(1), dt.time(15)); stamp = lambda t: int(t.timestamp() * 1000)
@@ -462,7 +479,7 @@ def claude(T):
 
 
 def main():
-    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "asks", "calendar", "moves", "odd", "planner", "app"]
+    parts = ["claude"] if sys.argv[1:2] == ["claude"] else [a for a in sys.argv[1:] if a in globals()] or ["gmail", "outlook", "drafts", "more", "asks", "calendar", "moves", "odd", "planner", "app"]
     if parts == ["words"]:
         words(); print(f"{good}/{good + bad}"); sys.exit(bool(bad))
     T = Lab()

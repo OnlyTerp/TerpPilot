@@ -33,6 +33,7 @@ import effects
 import envelope
 import mailstore
 import mailapp
+import mailmore
 import pilot
 import reflex
 import sentproof
@@ -495,6 +496,7 @@ class Mailweb:
         self.host, self.outcome, self.start = host, "", os.startfile
         self.app, self.ours = mailapp.Apps(self), None          # ours: the draft that was written here last, as (window, text)
         self.known = None                   # the last search, and what it found
+        self.more = mailmore.More(self)     # four things more, each with its switch
 
     terppilot = property(lambda self: self.host.terppilot)
 
@@ -511,7 +513,7 @@ class Mailweb:
         here = ENTERS.search(goal) and (hasattr(window, "tap") and self.is_calendar(getattr(window, "url", "") or "") or (p := self.app.of(window)) and p.calendar_shows())       # with the calendar before him he does not say "in my calendar"
         mine = hasattr(window, "tap") and base(getattr(window, "url", "") or "") or self.app.of(window) or self.app.running()
         here = here or mine and (ordered(goal, dt.datetime.now()) or ("",))[0] == "calendar"       # "put lunch with Maya on Friday", with his mail before him and no word of a calendar
-        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + self.app.hints(goal)
+        return (self.EVENT if here or self.ABOUT.search(goal) else "") + (self.MOVE if MOVES.search(goal) else "") + self.app.hints(goal) + self.more.hint(goal)
 
     def quick(self, text, window):
         if sentproof.QUESTION.fullmatch(text):
@@ -523,6 +525,8 @@ class Mailweb:
             import dayplan
             if dayplan.request(text) and dayplan.calendar(page.address(window.at["window_id"]) or ""):
                 return dict(do="event", act="day", more=True)
+        if step := self.more.quick(text, window):
+            return step
         step = self.sure(text)
         if step and window is not None and (self.app.of(window) or hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")):
             if step["act"] == "unread" and not self.app.of(window):
@@ -616,6 +620,8 @@ class Mailweb:
                 if step.get("act") == "send":
                     raise Trouble("he said not to send it, so it is still a draft")
                 step = dict(step, send=False)
+            if (got := self.more.take(step, window)) is not None:
+                return got
             if program := self.app.of(window) or not (window is not None and hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")) and self.app.running():
                 return program.serve(step, window)
             if window is None or not hasattr(window, "tap") or not base(window.read().url):
@@ -836,7 +842,7 @@ class Mailweb:
             elif own(r) and (REPLY.match(r["label"] or "") or REPLY_ALL.match(r["label"] or "")) or r["role"] in ("Header", "DataItem", "CheckBox"):
                 break
         about = about or (lambda x: x and (x if re.match(r"(?i)(?:re|aw|sv|rif|res|odp) ?:", x) else f"Re: {x}"))(self.subject(window))
-        return list(dict.fromkeys((n or m, m) for n, m in who)), about, str(window.value_of(box) or "").strip()
+        return list(dict.fromkeys((n or self.more.book.get(m.casefold()) or m, m) for n, m in who)), about, str(window.value_of(box) or "").strip()
 
     @staticmethod
     def value(window, r):

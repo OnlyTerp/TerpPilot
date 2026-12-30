@@ -29,6 +29,7 @@ HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # th
 FIELDS["helper"] = MIND
 FIELDS["brain"] = dict(MIND, fast=bool)
 FIELDS["privacy"] = dict(think_ahead=bool)
+FIELDS["mail"] = dict(copies=bool, pass_on=bool, invites=bool, waits=bool)          # see mailmore.py: each is off until it is true here
 CHOICES |= {("helper", k): v for (table, k), v in CHOICES.items() if table == "thinker"}
 LENT = "tidying up what you dictate, summing up a page, a document or a video, finding a place in one, the weather in your language, what your live chat is about"      # what a helper does, see helper.py
 
