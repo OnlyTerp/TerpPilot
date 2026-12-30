@@ -329,8 +329,8 @@ def test_page():
         ok("named afterwards", host.habits.steps("say good morning") == ['Type "good morning" in Write to the team', "Press Enter in Write to the team, after your yes"], host.habits.state["routines"].get("say good morning", {}).get("steps"))
         said = host.run("say good morning"); ok("enter in a chat, after a yes", js("S.said") == ["good morning"] * 2 and len(host.asked) == 1 and "good morning" in host.asked[0][0], (said, host.asked))
 
-        visit(); host.do("watch me do this: clear out Theo"); him.press("Delete", nth=1); host.do("done"); visit("?v=2"); said = host.run("clear out Theo")
-        ok("the step says whose", host.habits.steps("clear out Theo") == ['Press "Delete" next to "Theo Lindqvist", after your yes'], host.habits.steps("clear out Theo"))
+        visit(); host.do("watch me do this: clear out Theo"); him.press("Delete", nth=1); hit = js("S.gone"); host.do("done"); visit("?v=2"); said = host.run("clear out Theo")
+        ok("the step says whose", host.habits.steps("clear out Theo") == ['Press "Delete" next to "Theo Lindqvist", after your yes'], (host.habits.steps("clear out Theo"), "his own press took", hit))
         ok("the Delete next to Theo, wherever that is now", js("S.gone") == ["Theo Lindqvist"] and len(host.asked) == 1, (js("S.gone"), said))
         visit("?v=2&no=1"); said = host.run("clear out Theo"); ok("Theo is not there: nothing is pressed", js("S.gone") == [] and "stopped at step 1" in said, said)
 
