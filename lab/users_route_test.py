@@ -88,6 +88,10 @@ MODEL = [
     "Search receta de arroz, mejor no", "search for tickets, olvídalo", "search for train fares, déjalo", "close the calculator and open Discord, mejor no",
     "pause the video, never mind", "turn the volume to fifty. No. Stop.", "mute it, no, don't", "open Discord, actually no", "close the calculator... forget it",
     "open my downloads folder in Chrome", "open my downloads folder on OneDrive", "open the Documents folder on this page", "show me my pictures from Friday", "open my music", "click the Videos folder",
+    # behind a search or the name of a timer, and no part of it
+    "search for running shoes oops no", "search for running shoes no leave it", "search for running shoes please don't", "search for running shoes he said", "search for running shoes is not what I meant",
+    "search for running shoes was the first thing I tried", "search for running shoes and restart the PC", "search YouTube for cat videos and then go back", "search for running shoes oops maximize the window",
+    "set a ten minute timer for pasta just kidding", "set a ten minute timer for pasta forget it", "set a ten minute timer for pasta he said", "set a ten minute timer for pasta please don't",
     # another name, not another spelling
     "Click Christina", "Open Contacts"]
 AT_ONCE = {
@@ -119,7 +123,8 @@ AT_ONCE |= {
     'Search for "Later Today"': ["search results for Later Today"], 'Search for "See You Later Tonight"': ["search results for See You Later Tonight"],
     "Search for 28 Weeks Later": ["search results for 28 weeks later"], "Search for later life insurance": ["search results for later life insurance"],
     "search here for refund": ["search results for refund"], "google search cats": ["site google results for cats"], "google search for cats": ["site google results for cats"], "google for cats": ["site google results for cats"], "google search console": ["site google results for search console"], "No. Full screen.": ["full full screen"]}
-for x in ("hold on by wilson phillips", "leave the door open", "keep the faith", "just kidding rowling", "oops I did it again", "that's it I'm done", "Yeah Yeah Yeahs", "stop",
+AT_ONCE["remind me in ten minutes to call Sam if it rains"] = ["timer 10 minutes, to call Sam if it rains"]
+for x in ("never mind lyrics", "songs that never stop", "take it or leave it", "rock and roll", "flights to Rome in ten days", "weather tomorrow", "hold on by wilson phillips", "leave the door open", "keep the faith", "just kidding rowling", "oops I did it again", "that's it I'm done", "Yeah Yeah Yeahs", "stop",
           "mejor no", "olvídalo", "show and tell", "plug and play drivers", "pause and play icons", "pause and play buttons", "point and click games", "no country for old men", "No Doubt", "love actually trailer", "sorry by justin bieber", "never mind by nirvana", "wait wait don't tell me podcast", "Actually Romantic", "i mean it lyrics", "salt and pepper",
           "If Only", "Please Don't Go", "If I Say Go", "Don't Look Up", "28 Days Later", "copy and paste in vim", "the web summit", "cats or dogs", "new tab page extension", "this is america", "the error function", "mi gente", "receta de chilaquiles"):
     AT_ONCE["Search for " + x] = ["search results for " + x.lower()]
