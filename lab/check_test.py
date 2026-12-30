@@ -137,6 +137,7 @@ broken = "def name(t): return t\ndef two(): name = 1; return [name for name in '
 check("a function whose name is given away is found: by a loop, a value, with, import, a second one", all(taken(broken + x) == ["name"] for x in (
     "for name in 'ab': pass\n", "for x, name in (): pass\n", "name = 1\n", "with open('x') as name: pass\n", "import a.b as name\n", "if 1:\n    def name(): pass\n", "try: pass\nexcept OSError as name: pass\n")) and taken(broken) == [])
 check("nothing takes the place of a function in check.py", taken((Path(c.__file__)).read_text("utf-8")) == [], taken((Path(c.__file__)).read_text("utf-8")))
+check("a test that says itself how it runs is on the list, and all of them make sense", "news_test.py" in c.TESTS and "rsvp" in c.STRICT and not c.UNCLEAR, c.UNCLEAR)
 check("no test is on the list twice", len(set(c.TESTS)) == len(c.TESTS), sorted({t for t in c.TESTS if c.TESTS.count(t) > 1}))
 
 # ---- one list for several machines

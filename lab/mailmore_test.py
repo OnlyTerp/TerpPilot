@@ -3,6 +3,7 @@ On the stand-in for classic Outlook of mailapp_test.py, with invented people. No
 
     python lab/mailmore_test.py
 """
+# check.py: runs
 import datetime as dt, sys
 from types import SimpleNamespace as Fake
 import mailapp_test as base

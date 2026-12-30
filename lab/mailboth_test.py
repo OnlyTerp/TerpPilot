@@ -3,6 +3,7 @@ On the stand-in for classic Outlook of mailapp_test.py, and on a made-up page. N
 
     python lab/mailboth_test.py
 """
+# check.py: runs
 import datetime as dt, sys
 from types import SimpleNamespace as Fake
 from mailapp_test import ANNA, LENA, NOW, OTHER, ROBIN, Item, Many, says

@@ -187,7 +187,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/renew.py`, `src/swap.py` | "update yourself": it fetches and checks a release, and puts it in place or back |
 | `src/signed.py` | whether the owner signed an update. No key is set yet: [docs/SIGNING.md](docs/SIGNING.md) |
 | `src/ui/`, `src/shell/` | what is on the screen |
-| `VERSION`, `CHANGELOG.md` | which version this is, and what is new in it. Only the owner publishes one, with `lab/release.py` |
+| `VERSION`, `CHANGELOG.md`, `lab/news/` | which version this is, and what is new in it. Yours goes into a file of its own in `lab/news`, never straight into `CHANGELOG.md`. Only the owner publishes one, with `lab/release.py` |
 | `lab/`, `kit/`, `docs/`, `results/` | tests, add-on kit, guides, scores |
 
 ## Change the code

@@ -2,6 +2,7 @@
 
     python lab/rsvp_test.py [folder of another TerpPilot]
 """
+# check.py: strict
 import sys
 from pathlib import Path
 if len(sys.argv) > 1: sys.path[:0] = [str(Path(sys.argv[1]) / "lab")]

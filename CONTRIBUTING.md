@@ -50,7 +50,8 @@ For changes to how it works in windows, use GitHub Actions, "windows on a hidden
 - What needs the user's yes is decided by code. A change there needs a test in `lab/voice/rules.py`, and will be looked at slowly.
 - A part in `src/` that presses or types in a window by itself, and not through `pilot.act`, needs a line in `lab/handsgate_test.py` that says who asks the user first. That test finds the usual ways to do it, not every one.
 - A number in the guides is one that somebody measured, with how often. Scores stand in `README.md` and [docs/MODELS.md](docs/MODELS.md), and nowhere else. In the README each one stands beside the file in `results` it was counted from, and `lab/docs_test.py` counts again.
-- If a user would notice it, it gets a line at the top of [CHANGELOG.md](CHANGELOG.md), with something to say to try it. If the number at the top is out already, put the next one there and into `VERSION`. Releases are made by the owner, with `lab\release.py`.
+- If a user would notice it, it gets a note, with something to say to try it: a small file of its own in [lab/news](lab/news/README.md), and not a line in [CHANGELOG.md](CHANGELOG.md), where every two changes would meet. The release brings them in. If the number at the top there is out already, put the next one there and into `VERSION`. Releases are made by the owner, with `lab\release.py`.
+- A new test says in its own first lines how it runs, such as `# check.py: strict`, and not in the lists of `lab/check.py`. `lab/byitself.py` has the words.
 - No keys, no real names, no recordings, nothing from `data/`.
 - Written with an AI? Fine. Read it first, and say so.
 

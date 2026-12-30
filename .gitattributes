@@ -1,3 +1,5 @@
+# Notes for the changelog are files of their own in lab/news. Where two older changes still meet in it, both sides are kept: look whether one of them stands there twice
+CHANGELOG.md merge=union
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 *.png binary

@@ -13,7 +13,7 @@ import ast, ctypes, heapq, importlib.util, json, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import testfence, testpc
+import byitself, testfence, testpc
 
 LAB = Path(__file__).resolve().parent
 TOP = LAB.parent
@@ -59,7 +59,6 @@ TESTS.insert(11, "outcomes_test.py"); STRICT.add("outcomes")
 TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
 TESTS.insert(13, "onlyasked_test.py"); STRICT.add("onlyasked")
 TESTS.insert(13, "whichtimer_test.py"); STRICT.add("whichtimer")
-TESTS.insert(14, "onlyasked_test.py"); STRICT.add("onlyasked")
 TESTS += ["alltongues_test.py" + (codes or " en es de fr pt it") for codes in LANGUAGE_GROUPS]; STRICT.add("alltongues")          # the same rule and all the others about his say, in every language of the program
 TESTS.insert(13, "bugmate_test.py"); STRICT.add("bugmate")
 TESTS.insert(14, "brainsteps_test.py"); STRICT.add("brainsteps")          # what each part tells the brain, and that a new one does
@@ -909,6 +908,9 @@ ELSEWHERE |= dict.fromkeys(("addressed", "agent_direct", "agent_dispatch", "agen
                            "agent_status", "origin", "service_origin"), "run by agent_voice_test.py in a disposable profile")
 
 
+UNCLEAR = byitself.lists(LAB, TESTS, STRICT, ELSEWHERE)          # a new test is not written into the lists above, where every two changes would meet: it says in its own first lines how it runs, see byitself.py
+
+
 def failures(text):
     """The lines that say what went wrong, or the end of it when it broke off."""
     rows = [x for x in text.splitlines() if re.match(r"\s*(FAIL|BAD|WRONG)\b", x)]
@@ -976,11 +978,11 @@ def main(words):
     try:
         reads = quick or not words and (not part or part[0] == 1); paths = files() if reads else []          # before a test puts anything there
         def reading():
-            since = time.perf_counter(); bad.extend(read(paths, tmp) + whole() + loaded(SRC)); say(not bad, f"{len(paths)} files read", time.perf_counter() - since)
+            since = time.perf_counter(); bad.extend(UNCLEAR + read(paths, tmp) + whole() + loaded(SRC)); say(not bad, f"{len(paths)} files read", time.perf_counter() - since)
             for p, line, what in bad:
                 at = p.relative_to(TOP).as_posix(); print(f"      {at}:{line}  {what}")
                 if CI: print(f"::error file={at},line={max(line, 1)}::{what}")
-            for n in sorted({p.name[:-8] for p in LAB.glob("*_test.py")} - set(map(name, TESTS)) - set(ELSEWHERE)): print(f"LOOK  nothing runs lab/{n}_test.py. Put it on one of the two lists in lab/check.py")
+            for n in sorted({p.name[:-8] for p in LAB.glob("*_test.py")} - set(map(name, TESTS)) - set(ELSEWHERE)): print(f"LOOK  nothing runs lab/{n}_test.py. Say in one of its first lines how it runs, such as # check.py: runs")
         if quick: reading()
         else:
             compiled()

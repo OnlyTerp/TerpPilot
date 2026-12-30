@@ -8,7 +8,7 @@
     python lab/release.py scripts FOLDER TO, and then: signed FOLDER TO
                                           the scripts out of that ZIP for Microsoft's signature, and back into it. GitHub does this too, if it is switched on
 
-The next one: put its number into VERSION, write its part at the top of CHANGELOG.md, commit both on main, and run the first line instead of pushing.
+The next one: put its number into VERSION, write its part at the top of CHANGELOG.md (python lab/news.py join brings in what lies in lab/news), commit both on main, and run the first line instead of pushing.
 Stopped halfway, or no internet? Run it again: it goes on where it was, and nothing goes out twice.
 """
 import ast, base64, getpass, hashlib, http.client, io, os, re, subprocess, sys, time, urllib.request, zipfile, zlib
@@ -46,6 +46,9 @@ def problems(version, text):
         if not {"New", "Fixed"} & set(under): bad.append(f"{v}: neither 'New' nor 'Fixed'")
         for line in re.findall(r"(?m)^- .+", under.get("New", "")):
             if not re.match(r'- \*\*[^*]+\*\*.*\bTry this: "[^"]+"', line): bad.append(f"{v}: under New, each line has a **title** and ends with something to say or do, Try this: \"...\". This one does not: {line[:60]}")
+        rows = re.findall(r"(?m)^- .+", body); names = [m[1] for r in rows if (m := re.match(r"- \*\*([^*]+)\*\*", r))]
+        if v == parts[0][0]:          # what is out already stays as it went out
+            for x in sorted({r[:60] for r in rows if rows.count(r) > 1} | {n for n in names if names.count(n) > 1}): bad.append(f"{v}: this stands there twice, as after a merge that kept both sides: {x}")
         for line in body.splitlines():
             if m := re.search(HYPE, line): bad.append(f"{v}: {m[0]!r} says nothing. Say what it does")
             if m := re.search(r"@@|\bTODO\b|\bTBD\b", line): bad.append(f"{v}: {m[0]} is still to be filled in")
@@ -63,6 +66,7 @@ def ready(top):
     """The version and its notes, out of the commit itself: what lies in the folder and was not committed would not go out."""
     if changed := git("status", "--porcelain", "--untracked-files=no", top=top).decode().strip(): raise SystemExit(f"Commit first. These are changed:\n{changed}")
     version, text = git("show", "HEAD:VERSION", top=top).decode("utf-8").strip(), git("show", "HEAD:CHANGELOG.md", top=top).decode("utf-8")
+    if left := [x for x in git("ls-tree", "--name-only", "HEAD", "lab/news/", top=top).decode("utf-8").splitlines() if x.endswith(".md") and not x.endswith("/README.md")]: raise SystemExit(f"{len(left)} notes are not in CHANGELOG.md yet: {', '.join(left[:5])}. python lab/news.py join, look at it, and commit")
     if bad := problems(version, text): raise SystemExit("Not fit to go out:\n  " + "\n  ".join(bad))
     return version, notes_of(text)[0][1]
 
