@@ -184,6 +184,23 @@ class Job:
             self.tracked = set(repo.run('ls-files', '-z', '--cached').parts())
             self.original = repo.head, branch
 
+    def handoff(self, text):
+        """The next card hides the input box. Leave a typed job interruptible
+        while he reads this result and finishes any correction in progress."""
+        session = getattr(self.actor.host, 's', None)
+        if not getattr(session, 'typed_job', None) or self.revision:
+            return
+        session.push(t='saying', text=text, quiet=True)
+        until = time.perf_counter() + len(text.split()) / 4
+        while True:
+            self.current()
+            now = time.perf_counter()
+            if now >= until and not (session.drafting and now - session.drafted < 2):
+                break
+            if now > until + 30:
+                raise Uncertain('I paused without changing files because you were still typing.')
+            time.sleep(.08)
+
     def show_project(self):
         # A new editor takes the keyboard. Don't interrupt his correction
         # while we're still reproducing the problem or discussing a patch.
@@ -215,6 +232,8 @@ class Job:
         self.check()
         if not self.actor.approve('Save these changes and keep a local backup for undo?', detail):
             return False
+        if self.action == 'version':
+            self.handoff('I reviewed the version and notes; no files have been written yet.')
         self.show_project()
         for seen, src, new in edits:
             self.check()
@@ -282,6 +301,7 @@ class Job:
         self.check()
         if termflow.private(failure) or not code or not bugrun.FAILED.search(failure):
             raise Uncertain('I could not reproduce a clear failure, so I changed nothing.')
+        self.handoff('The check failed; I will ask before sharing the failure or saving changes.')
         self.start_commit()
         for attempt in range(2):
             expected = EXPECT.search(self.revision or self.order)
