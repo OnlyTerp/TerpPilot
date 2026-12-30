@@ -157,6 +157,8 @@ class Parts:
             return "res://" + here[0]
         if len(here) > 1:
             raise Trouble(f"there are several: {', '.join(here[:4])}. Give the whole path")
+        if name.startswith("res://"):
+            raise Trouble(f"There is no {sort} at {name} in the project")
         leaf = inside.rsplit("/", 1)[-1]
         exact = lambda paths: list(dict.fromkeys(p for p in paths if known(p.name) and p.name.casefold() == leaf and p.is_file()))
         rows = self.job().file(leaf)
@@ -259,9 +261,13 @@ class Parts:
         inside = "res://" + to.relative_to(e.folder).as_posix()
         if not e.ask("scan", 30, wait_for=inside, any=True).get("imported"):
             raise Trouble(f"{to.name} is in the project now, but Godot could not read it")
-        self.job().used(path)
+        # A selected model still needs to be placed. Only the confirmed add
+        # consumes it, not the import scan.
+        model = any(x.get("model") for x in self.job().file(path.name))
         self.job().note("file", inside, path=str(to), of=path.name)
-        self.job().used(inside)
+        if not model:
+            self.job().used(path)
+            self.job().used(inside)
         self.took = f" I put a copy of {path.name} into {folder or 'the project'}."
         return inside
 
@@ -427,20 +433,20 @@ class Parts:
         import engine
         return engine.pascal(engine.flat(str(text))) or "Sound"
 
-    def event_script(self, e):
+    def event_script(self, e, stem="plays_when", code=SCRIPT):
         """One script for all of them, written once."""
         import engine
         every = engine.files(e.folder)
         folder = next((os.path.dirname(f) for f in every if f.endswith(".gd") and not f.startswith("addons/")), "")
         for n in range(1, 20):
-            inside = (folder + "/" if folder else "") + f"plays_when{'' if n == 1 else n}.gd"
+            inside = (folder + "/" if folder else "") + f"{stem}{'' if n == 1 else n}.gd"
             to = e.folder / inside
             if not to.exists():
                 with open(to, "x", encoding="utf-8", newline="\n") as f:
-                    f.write(SCRIPT)
+                    f.write(code)
                 undo.made(self.host, to, f"{to.name} in the project")
                 return "res://" + inside
-            if engine.read(to) == SCRIPT:
+            if engine.read(to) == code:
                 return "res://" + inside
         raise Trouble("there are too many scripts of that name")
 
@@ -462,6 +468,54 @@ class Parts:
         return f" It takes the place of the {thing} that this job had put there before."
 
     # ---- a model in its place -----------------------------------------------------------
+    def model_options(self, e, s, look):
+        """Bind optional game behaviour to the actual export and to his request, before copying anything."""
+        solid, walk, kit = s.get("solid", False), s.get("walk", ""), s.get("kit", False)
+        kind = str(s.get("kind", ""))
+        files = [x for x in self.job().file(kind) if x.get("model")] if s.get("scene") else []
+        if not (files or solid or walk or kit):
+            return {}
+        if (len(files) != 1 or files[0]["name"] != kind or files[0]["used"] or files[0]["model"] != "Godot"
+                or any(type(x) is not bool for x in (solid, kit)) or not isinstance(walk, str)):
+            raise Trouble("Use the exact GLB just exported from Blender")
+        order = self.direct_order() or ""
+        if not re.search(r"(?i)\b(?:into|bring|add|place|drop|put|import|level|project|scene)\b", order):
+            raise Trouble("Exporting a file does not put it in a scene. Ask to place it in the level")
+        if s.get("size") or s.get("position") or s.get("to") not in (None, "", ".", look["root"]):
+            raise Trouble("Use the exported size, on the ground at the scene root")
+        collision = re.search(r"(?i)\b(?:solid|collisions?|colliders?|(?:walk|pass|go) through|block\w*)\b", order)
+        negative = re.search(r"(?i)\b(?:without|no|not|non|never|don['’]?t)[ -](?:(?:any|make it|add|enable) )?(?:solid|collisi\w*|collider)|\b(?:can|able to) walk through\b", order)
+        if solid != bool(collision and not negative):
+            raise Trouble("Use solid only for a model he wants to block the player")
+        if kit != bool(re.search(r"(?i)\bkit\b", order)):
+            raise Trouble("A kit needs the number of pieces to place")
+        if bool(walk) != bool(re.search(r"(?i)\bW\b", order)):
+            raise Trouble("Name one clip to play on W")
+        if kit:
+            counts = re.sub(r"(?i)\b(?:one|1) kit\b|\b\d+(?:\.\d+)?\s*(?:met(?:re|er)s?|cm|m|studs?)\b", "", order)
+            if (type(s.get("count")) is not int or not 1 <= s["count"] <= 128
+                    or said_numbers(counts) != {s["count"]} or solid or walk):
+                raise Trouble("Give the number of static kit pieces to place")
+        if not kit and s.get("count", 1) != 1:
+            raise Trouble("Place one model, or give a kit and a count")
+        beside = self.which(s["beside"], look)["path"] if s.get("beside") else ""
+        places = list(made.PLACE.finditer(order))
+        if bool(beside) != bool(places) or (beside and not set(made.cut(beside.rsplit("/", 1)[-1])) <= set(made.cut(places[-1][0]))):
+            raise Trouble("Give the neighbour he named for this model")
+        source = self.ask(e, "model_setup")["source"]   # also checks the open 3D scene before copying
+        if walk:
+            clips = files[0].get("plays", "").split(", ")
+            named = re.search(rf"(?i)(?<!\w){re.escape(walk)}(?!\w)", order)
+            unique_walk = len(clips) == 1 and walk.lower().startswith("walk") and re.search(r"(?i)\bwalk(?:ing)?\b", order)
+            if (walk not in clips or not re.fullmatch(r"[\w-]{1,64}", walk) or not (named or unique_walk)
+                    or re.search(r"(?i)\b(?:never|do not|don't|without|not) (?:play|bind|use|on|when|while)", order)):
+                raise Trouble("Name one clip to play on W")
+            if self.host.approve(f"Play {walk} on W in {look['scene']}", "Save this input script in the project and attach it only to the new model:\n" + source) is not True:
+                raise pc.Declined("I left the game alone")
+            if order != self.direct_order() or self.halt:
+                raise Trouble("The request changed before import")
+        return dict(model=dict(solid=solid, kit=kit, walk=walk, beside=beside, control=source if walk else ""))
+
     def settle(self, e, path, s):
         """Size, ground, neighbour. Gives what it measures afterwards."""
         size = s.get("size") if isinstance(s.get("size"), dict) else {}

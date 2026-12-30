@@ -10,7 +10,7 @@ import time
 import tomllib
 import zipfile
 
-from .spoken import check_copy, copy_request, hued, parse
+from .spoken import check_copy, copy_request, hued, parse, selection_copy
 from .jobs import job, reserved
 from .sculpt import build, wish
 
@@ -23,9 +23,9 @@ class Addon:
     DO = {"blender"}
     PROOF = "Blender answered"
     PROMPT = '''
-    {"do":"blender","words":"move this up 2 meters"}  One edit in the Blender window in front, as one of these sentences, word for word: select Barrel; select this (under the mouse); move this up 2 meters (down, left, right, forward, back; mm, cm, meters, units; or: move this 2 meters on x); rotate this 90 degrees around z; scale this by 1.5 (or: on z); extrude the top face 0.5 meters; extrude this face 0.5 meters; bevel this by 5 mm with 3 segments (or these edges); mirror this on x; make this matte red (glossy, metallic; also "dark slate"); make this low poly; unwrap this; apply scale; put the origin at the bottom (or center); fix the origin and scale for unity; rename this to Crate; check this mesh (counts triangles too); point the camera at this; render a preview; export this as fbx for roblox (glb; unity, godot); undo everything.
-    Into a game, nothing changes in Blender, ONE step per object: {"do":"blender","words":"export a dark slate copy of SeaRock 1.5 meters tall as glb"} (tall, wide, deep, across; or "0.5 times its size"). Any object by name; "list the objects" names them. Leave out a colour or size he did not say: it keeps its own. "in Props" only for a new folder he named.
-    A smaller or bigger one without a number is 1.25 or 0.8. Only what he asked for. It reports by itself: end with done, no expect. No scripts, no keys. None fits: say so.
+    {"do":"blender","words":"move this up 2 meters"} In front, one edit: select Barrel; select this (under mouse); move this 2 meters on x; rotate this 90 degrees around z; scale this by 1.5; extrude the top face 0.5 meters; bevel this by 5 mm with 3 segments; mirror this on x; make this matte red (glossy, metallic); make this low poly; unwrap this; apply scale; put the origin at the bottom; fix the origin and scale for unity; rename this to Crate; check this mesh; point the camera at this; render a preview; export this as fbx for unity; undo everything.
+    Named object: list the objects; export a dark slate copy of SeaRock 1.5 meters tall as glb (wide, deep, across; 0.5 times its size). Only his colour, size and new folder ("in Props"). Smaller/bigger: 0.8/1.25. No scripts, keys or expect.
+    Selected model, character or kit: ONLY {"do":"blender","words":"export selection for Godot"} or {"do":"blender","words":"export selection for Roblox"}. This takes his final size, sheet, rig and named clip. No select, scale or other Blender step. Roblox ends at the checked glTF file. For Godot use engine add with the returned file then engine save.
     '''
 
     def __init__(self, host):
@@ -59,7 +59,11 @@ class Addon:
         else:
             first, *earlier = self.host.order.split(' user: ')
             order, all_ = first, ' '.join([*earlier, first])           # what he said before counts where he points back to it or answers a question, and then his last word stands last
-            command = parse(order) or job(order)
+            words = str(step.get('words') or '')
+            command = selection_copy(order, order) or selection_copy(order, words)
+            if not command and re.search(r'(?i)\b(?:godot|roblox)\b', order) and re.search(r'(?i)\b(?:selected|selection)\b', order) and re.search(r'(?i)\b(?:export|into|level|project)\b', order) and not copy_request(order):
+                raise RuntimeError('Use export selection for Godot or Roblox. Do not edit the source.')
+            command = command or parse(order) or job(order)
             if not command and reserved(order) and not copy_request(order):
                 raise RuntimeError('I cannot verify that whole Blender request. I left the scene alone.')
             if not command and not copy_request(order) and (spec := wish(order)):
@@ -74,7 +78,7 @@ class Addon:
                     raise RuntimeError('Say the material color directly. I will not substitute a different color.')
         if not command:
             raise RuntimeError('Say one Blender edit at a time, including its amount and axis.')
-        if command['action'] == 'gamecopy':
+        if command['action'] == 'gamecopy' and not command.get('target'):
             check_copy(all_, command)
         reply = self.exchange(window.at, command)
         if reply.get('error'):

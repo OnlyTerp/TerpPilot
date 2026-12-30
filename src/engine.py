@@ -497,6 +497,7 @@ class Engine(gameparts.Parts):
 {"do":"engine","act":"add","kind":"Camera2D","to":"Player","name":"Cam","count":1}  a node class; "shape":"circle" for a collision shape; "text" for a label
 {"do":"engine","act":"add","kind":"Lantern","scene":true,"to":"World","name":"Light"}  instantiate Lantern.tscn without opening it. Then set position on Light and other properties by child path, e.g. {"do":"engine","act":"set","on":"Light/Audio","of":"stream","to":"click.wav"}
 {"do":"engine","act":"add","kind":"Post-123456.glb","scene":true,"to":"Props","name":"Post","ground":true,"beside":"Barrel","size":{"height":1.5}}  a model: the exact file name Blender gave, or one of his files. ground: its foot at the height of the ground. beside: next to that node without touching it. size (height, width, depth or longest, in metres) only if he said one and the file does not have it. It answers with the measured size
+For a selected Blender model use ONE {"do":"engine","act":"add","kind":"Post-123456.glb","scene":true,"name":"Post","ground":true,"beside":"Barrel"} with the filename returned by export selection. No size here: the export already sized it. In that SAME add include "solid":true for collision, "walk":"Walking_A" for an animation on W (use its exported name), "kit":true and "count":10 for a kit, only as requested. Automatic mesh LODs. Then {"do":"engine","act":"save"} to save the level.
 Files for animate, when, set stream or a model may still lie in his folders or be marked in File Explorer: give the exact file name, a copy goes into the project by itself. No import step before.
 {"do":"engine","act":"animate","file":"run.png","animation":"run","fps":10,"to":"Player","name":"Runner"}  (fps as he said it, else leave it out and tell him the speed) cuts a sprite sheet into frames that play in a NEW AnimatedSprite2D. The grid is read off the picture: give "columns","rows" only if he said them. "first":4 (from 1 on), "count":8, or "frames":[1,2,3,2] in the order he wants; pingpong:true forward and back; loop:false for once. "into":"Sprite" puts it into an AnimatedSprite2D that is there
 {"do":"engine","act":"when","on":"Oil","event":"pressed","play":"sizzle.ogg","volume_db":-6,"loop":false}  a sound each time something happens, all in this one step: event is pressed (a button), jump or land (a character), touched (an area; "by":"Player"), or a signal of that node such as timeout or one of its script; event start without on: when the scene starts. "action":"dash" instead of on and event for a key of the input map. play: a file, or a list for a random one each time. "of":"Pan" uses a sound player that is there, else one is made. "peak":-3 instead of volume_db sets the loudest point. An animation of a sprite on a signal: "of":"Door","animation":"open"
@@ -1219,7 +1220,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                     spoken = re.sub(r" (?:sound|sfx|music|track)$", "", say.named(name))
                     matches = [path for path in audio if flat(Path(path).stem) == spoken]
                 if not matches and len(paths) < MOST and Path(name).suffix:
-                    return self.bring(e, name, "sound")
+                    return self.bring(e, str(to), "sound")
                 if len(matches) != 1 or len(paths) >= MOST:
                     raise pc.Unmatched(f"I need one sound named {to} in this project")
                 return "res://" + matches[0]
@@ -1521,7 +1522,16 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 self.job().used(request["scene"])
                 if request["count"] == 1 and len(plans) == 1:
                     note += self.instead_of(e, request["scene"], group["made"][0])
-            if len(plans) == 1 and request["count"] == 1 and (request["scene"].casefold().endswith((".glb", ".gltf")) or s.get("ground") or s.get("beside") or s.get("size")):
+            if model := request.get("model"):
+                if not group.get("placed"):
+                    raise Trouble("The Godot helper did not confirm placing this model. Update it before trying again")
+                details = "static collision" if model["solid"] else "kit pieces" if model["kit"] else ""
+                if model["walk"]:
+                    details += (" and " if details else "") + model["walk"] + " on W"
+                note += " On the ground" + (f" with {details}" if details else "") + "."
+                for path, box in zip(group["made"], group["placed"], strict=True):
+                    self.job().note("node", path, size=f"{box[4]:.3g} m tall", does=details)
+            elif len(plans) == 1 and request["count"] == 1 and (request["scene"].casefold().endswith((".glb", ".gltf")) or s.get("ground") or s.get("beside") or s.get("size")):
                 try:
                     b = self.settle(e, group["made"][0], s)
                 except Trouble as why:
@@ -1541,9 +1551,11 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         return " ".join(told) + self.taken_in()
 
     def plan_add(self, e, s, look, initial):
+        more = self.model_options(e, s, look)
         what = self.kind(e, s, look)
+        if more and more["model"]["walk"]:
+            more["model"]["control"] = self.event_script(e, "walk_input", more["model"]["control"])
         by = {n["path"]: n for n in look["nodes"]}
-        more = {}
         if s.get("to"):
             under = self.which(s["to"], look)
         elif what.get("scene"):

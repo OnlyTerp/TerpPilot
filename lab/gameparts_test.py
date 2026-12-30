@@ -19,6 +19,7 @@ from PIL import Image, ImageDraw
 import engine
 import gameparts
 import made
+import pc
 from addons.blender import spoken
 from pc import Trouble
 
@@ -115,6 +116,55 @@ class End(Case):
         self.assertEqual(len(made.of(pilot)), 1)
         made.begin(pilot, False)
         self.assertEqual(len(made.of(pilot)), 0)
+
+
+class GameModel(Case):
+    def export(self, order, name="Prop-123.glb", details=""):
+        eng, pilot = self.parts(order)
+        made.heard(pilot, dict(do="blender"), f"Copy of Prop, 2 metres tall, 1 wide, 1 deep. Y up, -Z forward, bottom centre. {details}Saved and reopened {name} in TerpPilot Exports.")
+        return eng, dict(scene=True, kind=name), dict(root="World", scene="res://Level.tscn")
+
+    def test_an_incomplete_or_repeated_add_is_not_another_model(self):
+        eng, step, look = self.export("Put this Blender model into Godot, solid")
+        with self.assertRaises(Trouble):
+            eng.model_options(None, step, look)
+        eng.job().used(step["kind"])
+        with self.assertRaises(Trouble):
+            eng.model_options(None, dict(step, solid=True), look)
+
+    def test_permission_to_export_does_not_open_a_game(self):
+        eng, step, look = self.export("Export this for Roblox", "Prop.gltf", "Roblox Studio: not imported. ")
+        self.assertNotIn("in no scene yet", made.told(eng.host.terppilot))
+        with self.assertRaises(Trouble):
+            eng.model_options(None, step, look)
+
+    def test_walk_requires_review_before_the_copy(self):
+        eng, step, look = self.export("Bring this Blender model into Godot with Walk_A on W", details="Rig with Walk_A. ")
+        eng.ask = lambda e, act: {"source": "extends Node"}
+        reviews = []
+        eng.host.approve = lambda title, text: reviews.append(text) or False
+        with self.assertRaises(pc.Declined):
+            eng.model_options(None, dict(step, walk="Walk_A"), look)
+        self.assertIn("extends Node", reviews[0])
+        self.assertFalse(eng.job()[0]["used"])
+
+    def test_the_size_is_not_a_kit_count_and_a_protected_object_is_not_a_neighbour(self):
+        eng, step, look = self.export("Put one kit of 10 trees from Blender into Godot, 3 meters tall, beside Barn. Keep Lamp unchanged.")
+        eng.which = lambda name, state: {"path": name}
+        for count, beside in ((3, "Barn"), (1, "Barn"), (10, "Lamp")):
+            with self.subTest(count=count, beside=beside), self.assertRaises(Trouble):
+                eng.model_options(None, dict(step, kit=True, count=count, beside=beside), look)
+
+    def test_no_invented_destination_or_selection(self):
+        for order in ("Move the camera in Godot", "Don't export this from Blender for Godot", "How do I export this selection for Godot?"):
+            with self.subTest(order=order), self.assertRaises(RuntimeError):
+                spoken.selection_copy(order, "export selection for Godot")
+
+    def test_final_size_and_axis(self):
+        for words, value, axis in (("5 studs tall", 1.4, "height"), ("length of 220 cm", 2.2, "longest"), ("2 meters wide, no, 3 meters wide", 3, "width")):
+            cmd = spoken.selection_copy(f"Export this selection for Roblox at a {words}", "export selection for Roblox")
+            self.assertAlmostEqual(cmd["value"], value)
+            self.assertEqual(cmd["axis"], axis)
 
 
 class Copies(unittest.TestCase):

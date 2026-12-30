@@ -30,7 +30,7 @@ import numpy as np
 from . import blender_props as props
 
 bl_info = {
-    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 5, 1), 'blender': (4, 2, 0),
+    'name': 'TerpPilot', 'author': 'TerpPilot', 'version': (0, 5, 2), 'blender': (4, 2, 0),
     'description': 'Voice edits to a game mesh from TerpPilot for Windows', 'category': 'Object',
 }
 
@@ -820,7 +820,7 @@ def studio(ctx):
     # Do not render the user's scene, compositor, lights, materials or background.
     original = ctx.window.scene
     existing = {item for store in (bpy.data.objects, bpy.data.meshes, bpy.data.materials, bpy.data.collections,
-                                    bpy.data.actions, bpy.data.lights, bpy.data.cameras, bpy.data.worlds, bpy.data.images) for item in store}
+                                    bpy.data.actions, bpy.data.armatures, bpy.data.lights, bpy.data.cameras, bpy.data.worlds, bpy.data.images) for item in store}
     stage = bpy.data.scenes.new('Isolated asset')
     stage.unit_settings.scale_length = original.unit_settings.scale_length
     ctx.window.scene = stage
@@ -837,6 +837,8 @@ def studio(ctx):
                 ids.update(m for m in obj.data.materials if m)
             if obj.animation_data and obj.animation_data.action:
                 ids.add(obj.animation_data.action)
+            if obj.animation_data:
+                ids.update(strip.action for track in obj.animation_data.nla_tracks for strip in track.strips if strip.action)
         if stage.world:
             ids.add(stage.world)
         for mat in [m for m in ids if isinstance(m, bpy.types.Material) and m.node_tree]:
@@ -1041,6 +1043,9 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', col
 
 def gamecopy(ctx, cmd, out=None):
     """Bake the measured world-space shape into a fresh mesh. Leave the original and its undo stack alone."""
+    if 'target' in cmd:
+        from . import blender_models
+        return blender_models.export(ctx, cmd, sys.modules[__name__])
     more = dict(axis='height', times=0, name='', rgb=[])
     exact({**more, **cmd}, 'action folder value color axis times name rgb', 'Game copy')
     cmd = {**more, **cmd}
@@ -1353,7 +1358,7 @@ def alone():
         if not hasattr(bpy.types, 'WM_OT_terppilot_edit'):
             bpy.utils.register_class(VoiceEdit)
     # Blender strips bl_info when it loads an extension from a manifest.
-    (slot / 'version').write_text('0.5.1', encoding='ascii')
+    (slot / 'version').write_text('0.5.2', encoding='ascii')
 
 
 def register():

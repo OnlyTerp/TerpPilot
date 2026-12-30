@@ -44,7 +44,19 @@ assert ask("extrude the top face up half a meter")["value"] == .5
 assert ask("bevel these edges by 2 mm")["value"] == .002
 assert ask("bevel this edge")["edges"]
 assert ask("make it blue metal")["color"] == "blue"
-assert ask("export it for Godot")["format"] == "glb"
+assert ask("export it for Godot")["target"] == "godot"
+assert ask("export this for Roblox")["target"] == "roblox"
+host.order = "Take my selected model in Blender into Godot, 3 meters long, no, make it 4.2 meters long."
+assert addon.serve(dict(do="blender", words="export selection for Godot"), window)
+assert (seen[-1]["axis"], seen[-1]["value"]) == ("longest", 4.2)
+for sentence in ("scale this by 2", "export selection for Roblox"):
+    count = len(seen)
+    try:
+        addon.serve(dict(do="blender", words=sentence), window)
+    except RuntimeError:
+        assert len(seen) == count
+    else:
+        raise AssertionError("planned an edit to his source or another destination")
 assert ask("export this as an FBX for Unity")["format"] == "fbx"
 assert ask("Export a blue copy 1.5 meters tall as GLB in Props") == dict(action="gamecopy", color="blue", value=1.5, folder="Props")
 assert addon.way_back({"do": "blender"}) is None

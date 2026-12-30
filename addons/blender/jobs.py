@@ -62,7 +62,7 @@ def ceiling(text):
 
 def game_job(t):
     """Only the current selection. A compound request must not fall through to a partial job."""
-    if re.search(r'\b(?:export\w*|glbs?|render|animat\w*|duplicate|delete|rotate|rename|send|instead of|texture maps?)\b', t):
+    if re.search(r'\b(?:godot|roblox|export\w*|glbs?|render|animat\w*|duplicate|delete|rotate|rename|send|instead of|texture maps?)\b', t):
         return
     if not re.search(r'\b(?:selected|selection|picked|this|these)\b', t) or re.search(r'\b(?:not|avoid|instead|never|whether|consider|thinking|suggest|example|want to know)\b', t):
         return

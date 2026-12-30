@@ -129,7 +129,45 @@ def check_copy(order, command):
     if command['color'] and not hued(command['color'], text):
         raise RuntimeError('Use the colour he said last, in his own words, or leave it out to keep the one it has.')
     if command['folder'] and not re.search(rf'(?<!\w){re.escape(command["folder"])}(?!\w)', order):
-        command['folder'] = ''
+        raise RuntimeError('Use only the new folder he named.')
+
+
+def selection_copy(order, words):
+    """A model hand-off is one export, never a sequence of edits to his selection."""
+    m = re.fullmatch(r'(?i)export (?:the )?(?:selection|selected model|this|it) for (godot|roblox)(?: studio)?[.!]?', words.strip())
+    if not m:
+        return
+    target = m[1].lower()
+    t = numbers(order.casefold().replace('’', "'"))
+    if (set(re.findall(r'\b(?:roblox|godot)\b', t)) != {target}
+            or not re.search(r'\b(?:export|selected|selection|model|mesh|kit)\b', t)
+            or not re.search(r'\b(?:export|put|place|drop|bring|import|move|send|take|add|get|into|in my|in the)\b', t)
+            or re.search(r'\b(?:how do|how can|should i|what if|can i|would i|why|whether|explain)\b', t)):
+        raise RuntimeError('Say which game you want this selection exported for.')
+    if re.search(r"\b(?:don'?t|do not|never|without|not) (?:export|import|add|move|send|use|put|include)|\b(?:except|excluding|instead of (?!\d)|fbx|obj|overwrite|replace|delete|publish|upload|script|python|console|feet|foot|inches|yards)\b", t):
+        raise RuntimeError('Select only the model to export and name one destination.')
+    t = re.sub(rf'\b(?:not|instead of|rather than)\s+{N}\s*[- ]?(?:{UNIT}|studs?)\b', '', t)
+    sizes = list(re.finditer(rf'(?<![\w.-])({N})\s*[- ]?({UNIT}|studs?)\b(?:[- ]+(tall|high|wide|across|deep|long))?', t))
+    value, axis = 0, 'height'
+    if sizes:
+        if len({x[1] for x in sizes}) > 1 and not (MIND.search(t) or re.search(r'\b(?:chang\w*|switch\w*|correction|from)\b', t)):
+            raise RuntimeError('Give one final size for the selection.')
+        last = sizes[-1]
+        if last[2].startswith('unit') or re.search(r'\b(?:currently|already|right now|measures)\b', t):
+            raise RuntimeError('Give the target size, not the current one.')
+        value = float(last[1]) * .28 if last[2].startswith('stud') else distance(last[1], last[2])['value']
+        prefix = re.search(r'\b(length|width|height|depth)(?: of| to| at| is|:)?\s*$', t[:last.start()])
+        axis = WAYS.get(last[3], ('longest' if prefix[1] == 'length' else prefix[1]) if prefix else 'height')
+        if not .001 <= value <= 10000:
+            raise RuntimeError('Give a positive size in metres or studs.')
+    clips = re.findall(r'(?i)\b(?:walk(?:ing)?|run(?:ning)?|idle)[_-][\w-]+', order)
+    if not clips:
+        clips = re.findall(r'(?i)\b(?:clip|animation)(?: name| named| called)?\s+["\']?(?!on\b|when\b|while\b|to\b)([\w-]+)', order)
+    if not clips and re.search(r'\bwalk(?:ing)?\b', t) and re.search(r'\bw\b', t):
+        clips = ['Walk']
+    return dict(action='gamecopy', target=target, axis=axis, value=value,
+                kit=bool(re.search(r'\bkit\b', t)), atlas=bool(re.search(r'\b(?:atlas|texture sheet|material sheet)\b', t)),
+                clip=clips[-1] if clips else '', forward='+Y' if re.search(r'\+y\b', t) else '-Y')
 
 
 def game_copy(raw):

@@ -465,6 +465,127 @@ func do_animate(a: Dictionary) -> Dictionary:
 	return do_add({under = a.under, uid = a.uid, kind = "AnimatedSprite2D", name = a.name, frames = frames, animation = anim})
 
 
+# The caller shows this fixed script for approval. Neither a path nor text
+# supplied by the planner is evaluated. The clip name is data on a new node.
+const WALK := """extends Node
+@export var player: NodePath
+@export var clip: StringName
+var held := false
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_W and not event.echo:
+		held = event.pressed
+		if not held:
+			get_node(player).stop()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and held:
+		held = false
+		get_node(player).stop()
+
+func _physics_process(_delta: float) -> void:
+	if held and not get_node(player).is_playing():
+		get_node(player).play(clip)
+"""
+
+
+func do_model_setup(_a: Dictionary) -> Dictionary:
+	if not EditorInterface.get_edited_scene_root() is Node3D:
+		return {wrong = "Open the 3D level for this model first"}
+	return {source = WALK}
+
+
+func _model(plan: Dictionary, options: Dictionary) -> String:
+	# Work off-tree: a missing clip, bad neighbour or empty mesh must not
+	# leave a half-built body, animation or group in the user's scene.
+	var near := _node(options.beside) if options.beside else null
+	if not plan.under is Node3D or (options.beside and not near is Node3D):
+		return "Use a 3D parent and neighbour for a model"
+	var there = _box(near) if near else null
+	if near and there == null:
+		there = AABB(near.global_position, Vector3.ZERO)
+	var boxes := []
+	var stride := Vector3.ZERO
+	plan.owned = []
+	plan.placed = []
+	for i in plan.made.size():
+		var n: Node = plan.made[i]
+		if not n is Node3D:
+			return "The model is not 3D"
+		if options.kit:
+			var parts := n.find_children("*", "MeshInstance3D", true, false)
+			if parts.is_empty() or parts.any(func(m): return m.get_parent() != n or m.skin != null):
+				return "Use a kit of separate, static meshes"
+			var part: MeshInstance3D = parts[i % parts.size()]
+			var piece := MeshInstance3D.new()
+			piece.mesh = part.mesh
+			piece.transform = n.transform * part.transform
+			piece.name = "%s_%03d" % [n.name, i + 1]
+			n.free()
+			plan.made[i] = piece
+			n = piece
+			plan.scene = ""
+		var box = null
+		for m in [n] + n.find_children("*", "MeshInstance3D", true, false):
+			if m is MeshInstance3D and m.mesh:
+				var local := Transform3D.IDENTITY
+				var child: Node = m
+				while child != n:
+					if child is Node3D:
+						local = child.transform * local
+					child = child.get_parent()
+				# glTF skinned vertex positions already include the bind
+				# transform. Applying the skeleton scale again shrinks them.
+				var b: AABB = m.get_aabb() if m.skin else local * m.get_aabb()
+				box = b if box == null else box.merge(b)
+		if box == null:
+			return "The imported model has no visible geometry"
+		if options.solid:
+			if not box.has_volume():
+				return "The model has no volume for collision"
+			var body := StaticBody3D.new()
+			body.name = "Solid"
+			var shape := CollisionShape3D.new()
+			shape.name = "Bounds"
+			shape.shape = BoxShape3D.new()
+			shape.shape.size = box.size
+			shape.position = box.get_center()
+			body.add_child(shape)
+			n.add_child(body, true)
+			plan.owned.append_array([body, shape])
+		if options.walk:
+			var players := n.find_children("*", "AnimationPlayer", true, false).filter(func(p): return p.has_animation(options.walk))
+			if players.size() != 1:
+				return "I could not find exactly one player for " + str(options.walk)
+			if FileAccess.get_file_as_string(options.control) != WALK:
+				return "The walk control changed after review"
+			var code := ResourceLoader.load(options.control, "GDScript", ResourceLoader.CACHE_MODE_IGNORE) as GDScript
+			# A non-tool script is deliberately not runnable inside the editor.
+			if not code or code.get_instance_base_type() != "Node" or code.is_tool():
+				return "Godot could not load the walk control"
+			var control := Node.new()
+			control.name = "WalkInput"
+			n.add_child(control, true)
+			control.set_script(code)
+			control.set("player", control.get_path_to(players[0]))
+			control.set("clip", StringName(options.walk))
+			plan.owned.append(control)
+		var world: AABB = plan.under.global_transform * n.transform * box
+		boxes.append(world)
+		stride = stride.max(world.size)
+	var cols := ceili(sqrt(float(boxes.size())))
+	for i in boxes.size():
+		var b: AABB = boxes[i]
+		var floor_at := Vector3.ZERO
+		if there != null:
+			floor_at = Vector3(there.end.x + 0.25 + stride.x / 2, there.position.y, there.get_center().z)
+		floor_at += Vector3((i % cols) * (stride.x + 0.25), 0, floori(float(i) / cols) * (stride.z + 0.25))
+		var delta := floor_at - Vector3(b.get_center().x, b.position.y, b.get_center().z)
+		plan.made[i].position += plan.under.global_basis.inverse() * delta
+		plan.placed.append([floor_at.x, floor_at.y, floor_at.z, b.size.x, b.size.y, b.size.z])
+	return ""
+
+
 func _prepare_add(root: Node, a: Dictionary) -> Dictionary:
 	var made := []
 	var under := _node(a.under)
@@ -537,6 +658,12 @@ func do_add_many(a: Dictionary) -> Dictionary:
 		return {wrong = "ask for between one and 128 nodes"}
 	for group in a.groups:
 		var plan := _prepare_add(root, group)
+		if not plan.has("wrong") and group.has("model"):
+			var problem := _model(plan, group.model)
+			if problem:
+				for item in plan.made:
+					item.free()
+				plan = {wrong = problem}
 		if plan.has("wrong"):
 			for item in made:
 				item.free()
@@ -551,6 +678,8 @@ func do_add_many(a: Dictionary) -> Dictionary:
 			u.add_do_method(n, "set_owner", root)
 			u.add_do_reference(n)
 			u.add_undo_method(plan.under, "remove_child", n)
+		for extra in plan.get("owned", []):
+			u.add_do_method(extra, "set_owner", root)
 	u.commit_action()
 	var groups := []
 	for plan in pending:
@@ -563,7 +692,7 @@ func do_add_many(a: Dictionary) -> Dictionary:
 			if not ok:
 				u.get_history_undo_redo(u.get_object_history_id(root)).undo()
 				return {wrong = "Godot did not keep the requested nodes or settings"}
-		groups.append({made = plan.made.map(func(n): return _name(n)), values = actual})
+		groups.append({made = plan.made.map(func(n): return _name(n)), values = actual, placed = plan.get("placed", [])})
 	_choose(made)
 	return _with(_after(root), {groups = groups})
 

@@ -10,7 +10,7 @@ import time
 
 MOST = 24
 PROVEN = {"engine", "blender"}         # these say what the program itself answered, so nothing has to be looked up in a window and compared
-SAVED = re.compile(r"Saved (?:and reopened )?((?:[\w-]+/)?\w[\w -]*(?:\.\d+)?[\w -]*\.(?:glb|fbx|obj|png)) in TerpPilot Exports")       # how our own Blender half says it
+SAVED = re.compile(r"Saved (?:and reopened )?((?:[\w-]+/)?\w[\w -]*(?:\.\d+)?[\w -]*\.(?:glb|gltf|fbx|obj|png)) in TerpPilot Exports")       # how our own Blender half says it
 SIZE = re.compile(r"[\d.]+ metres? tall[^.]*(?:\.\d[^.]*)*")
 # "into the game", "in Godot", "the scene": the end of the job lies in the editor of a game
 GAME = re.compile(r"(?i)\b(?:godot|game|scene|level)\b")
@@ -89,7 +89,13 @@ def heard(pilot, step, back):
     from pathlib import Path
     for m in SAVED.finditer(str(back)):
         size = SIZE.search(str(back))
-        of(pilot).note("file", m[1], path=str(Path.home() / "TerpPilot Exports" / m[1]), of=(re.search(r"(?i)copy of ([\w. -]+?),", str(back)) or ["", ""])[1], size=size and size[0].split(", scale")[0])
+        row = of(pilot).note("file", m[1], path=str(Path.home() / "TerpPilot Exports" / m[1]), of=(re.search(r"(?i)copy of ([\w. -]+?),", str(back)) or ["", ""])[1], size=size and size[0].split(", scale")[0])
+        if "Y up, -Z forward, bottom centre." in back:
+            row["model"] = "Roblox" if m[1].endswith(".gltf") else "Godot"
+            if clips := re.search(r"Rig with ([^.]+)\. ", back):
+                row["plays"] = clips[1]
+        if row.get("model") == "Roblox":
+            of(pilot).used(m[1])      # a checked export is the end, not a request to open Studio
 
 
 def told(pilot):
