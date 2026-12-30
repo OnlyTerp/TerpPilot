@@ -17,6 +17,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A quiet end to your start phrase followed by a louder request is less likely to lose the phrase. It also waits if you pause before a place name or in the middle of a word. Try this: "Hey Terp, what time is it in ... Seattle?"
 - "What are people saying about it?" reads the comments under a video, also when you have not scrolled down to them yet. It used to know only the word "Comments". Your place on the page stays. Try this on any YouTube video.
 - When your AI is busy the moment TerpPilot starts, it starts all the same. Short commands work at once, a line says that your AI is busy, and the rest works by itself as soon as it answers. It used to say "Could not start".
 - When your AI says that it cannot do something on a web page, you hear that once. It used to ask again, wait, and say the same a second time.
