@@ -359,6 +359,8 @@ class OldName(unittest.TestCase):
         return r
 
     def test_back_it_goes(self):
+        for said in ("Call them back", "call it back later"):          # somebody on the phone
+            self.assertIsNone(undo.asked(reflex.plain(said)), said)
         for said in ("Give it its old name back", "rename it back", "change it back to its original name", "undo the rename", "okay give that file the old name back please"):
             self.assertEqual(undo.asked(reflex.plain(said)), dict(do="undo", what="files"), said)
         for said in ("give the dog its name", "rename it to its old street", "give it back"):
