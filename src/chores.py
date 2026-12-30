@@ -308,7 +308,7 @@ WORDS = dict(one=1, two=2, three=3, four=4, five=5, ten=10, **{"half a": .5})
 
 class Chores:
     DO = {"chore"}
-    SHORT = '''chore: {"do":"chore","act":"small"} marked pictures; "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")
+    SHORT = '''chore: {"do":"chore","act":"small"} pictures; "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")
 More: marked PDFs and invoices.'''
     WHEN = re.compile(r"(?i)\bp\.?d\.?fs?\b|\b(?:invoices?|bills?|receipts?)\b")
     PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")

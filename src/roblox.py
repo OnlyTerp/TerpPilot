@@ -207,7 +207,7 @@ PRIVATE = re.compile(r"(?i)password|passwd|secret|bearer |token|api.?key|cookie|
 class Roblox:
     DO = {"roblox"}
     WHOLE = True
-    PROMPT = '''{"do":"roblox","say":"play"}  in Studio'''
+    PROMPT = '''{"do":"roblox","say":"play"}'''
     SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","say":"..."}, one sentence each, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide; set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. It reports by itself: end with done and no expect.'''
 
     def __init__(self, host):
