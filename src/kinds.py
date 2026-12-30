@@ -276,9 +276,15 @@ def mend(page, box, value):
                 page.chord("right" if line else "shift+right")
                 time.sleep(.04)
             its = box["el"].GetCurrentPattern(10014).QueryInterface(page_.U.IUIAutomationTextPattern).GetSelection()
-            if its.Length == 1 and bare((it := its.GetElement(0)).GetText(-1)) == bare(said) and (said or it.CompareEndpoints(0, part, 0) == 0 or near(it, part)):
+            if its.Length == 1 and bare((it := its.GetElement(0)).GetText(-1)) == bare(said) and (said or (near(it, short) and last(it) if line and short else it.CompareEndpoints(0, part, 0) == 0 or near(it, part))):
                 return here()
         raise undone("the browser did not mark the line that has to change")
+
+    def last(it):
+        """Is there no letter behind the cursor in its line?"""
+        more = it.Clone()
+        more.MoveEndpointByUnit(1, 0, 1)
+        return not flat(more.GetText(-1))
 
     def near(it, part):
         """The end of one line and the beginning of the next can be told by two places that are one."""
