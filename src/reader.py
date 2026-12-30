@@ -92,6 +92,7 @@ PERIOD = re.compile(r"(?i)\b(\d+[mhd]) (?:txns?|transactions|trades)\b")
 INTERVAL = re.compile(r"(?i)(\d+[mhd])(?: [−+-]?[\d,.]+%)?")
 COUNT = r"(\d{1,12}(?:,\d{3}){0,3}(?:\.\d+)?[km]?)"
 TRADES = re.compile(rf"(?i)\bbuys?\s+{COUNT}\s+sells?\s+{COUNT}(?![\w.,%])")
+AUDIENCE = re.compile(r"(?:what|who)(?:'?s| is| are)? (?:everybody|everyone|people|folks) (watching|listening to) (?:the )?(?:most|least)(?: here| now| right now| rn)?")
 
 
 def hour_button(rows, heading):
@@ -807,6 +808,17 @@ class Reader:
         about = next((name for name, rule in (("error", ERROR), ("change", CHANGE), ("marked", MARKED), ("sum", SUM), ("", ABOUT), ("", ABROAD)) if rule.fullmatch(text)), None)
         if about is None and hasattr(window, "tap"):
             about = next((kind for kind, rule in MARKET.items() if rule.fullmatch(text)), None)
+            # An implicit comparison belongs to this page only if its main
+            # list actually shows comparable counts. Never look mid-utterance.
+            if not getattr(window, "hasty", False) and (audience := AUDIENCE.fullmatch(text)):
+                try:
+                    if (doc := window.steady().doc) and (main := page.main_part(doc)):
+                        unit = "viewer" if audience[1] == "watching" else "listener"
+                        counts = re.finditer(rf"(?i)\b{COUNT}\s+{unit}s?\b", whole(main, doc))
+                        if next(counts, None) and next(counts, None):
+                            about = ""
+                except (Stop, comtypes.COMError):
+                    return None
         if about is None and BRIEF.fullmatch(text) and hasattr(window, "tap") and not any(len(x) > 240 for x in self.host.talk()[-3:]):
             about = "sum"
         if about is None or ORDER.search(text) or about in ("sum", "") and "listen" in self.host.addons and self.host.listen.tube(window):       # a video: its words are not in the window
