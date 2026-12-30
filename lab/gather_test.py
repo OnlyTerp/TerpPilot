@@ -233,7 +233,7 @@ if __import__("os").environ.get("TERPPILOT_LAB") == "hidden" and "page" not in s
 if "page" in sys.argv: in_chrome()
 else:
     was = surf.seen, trail.undo.went, results.every, pages.box_of
-    surf.seen, trail.undo.went, results.every, pages.box_of = (lambda page, row: row["at"]), (lambda *a: None), (lambda page: page.here()), (lambda el: (0, 0, 1280, 3000))
+    surf.seen, trail.undo.went, results.every, pages.box_of = (lambda page, row: row["at"]), (lambda *a: None), (lambda page: (page.here(), False)), (lambda el: (0, 0, 1280, 3000))
     try:
         for part in (spoken, halves, walking): part()
     finally: surf.seen, trail.undo.went, results.every, pages.box_of = was
