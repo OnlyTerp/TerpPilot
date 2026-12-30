@@ -985,7 +985,9 @@ def field(window_id):
             e = found.GetElement(0)
             if not drawn(e, view, vivaldi=False):
                 return e
-        return None
+        if found.Length:
+            return None
+        # Chrome can draw just the buttons as HTML and keep the native Omnibox beside them.
     found = root.FindAll(4, a.edit)
     return next((e for e in map(found.GetElement, range(found.Length)) if BARS.search(e.CurrentClassName or "") and not drawn(e, root)), None)
 
