@@ -21,7 +21,7 @@ CHROME = any(Path(os.environ.get(v) or "none", "Google/Chrome/Application/chrome
 
 # The slowest first. Several run at once, so each has to keep to files of its own under the temp folder it is given.
 TESTS = ["envelope_test.py", "soak_test.py forgets net brain limit without handless barred disk files sleep", "soak_test.py call lock ears over", "voice/rules.py talk1", "voice/rules.py talk2", "voice/rules.py talk3", "voice/rules.py paint", "voice/rules.py corrections", "injection_test.py", "doors_test.py", "choices_test.py", "asks_test.py", "ends_test.py", "privacy_test.py", "tongue_test.py", "longtalk_test.py", "ownlanguage_test.py", "aloud_test.py", "bench_test.py", "listen_test.py plain", "rest_test.py words", "sheet_test.py startup", "habits_test.py words heard routines schedules files", "meetings_test.py", "agents_test.py sessions", "agents_test.py on_it", "t3_test.py", "omp_test.py", "tern_test.py", "tk_dialog_test.py", "catchup_test.py", "pulls_test.py", "deeds_test.py", "head_test.py", "pauses_test.py", "parts_test.py", "first_test.py",
-         "tunes_test.py plain", "playit_test.py", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
+         "tunes_test.py plain", "playit_test.py", "song_test.py", "diffs_test.py", "download_choice_test.py", "clocklabels_test.py",
          "instant_test.py", "planner_scope_test.py", "narrate_test.py", "prompt_test.py",
          "pulse_test.py plain",
          "interrupt_test.py", "warm_test.py", "told_test.py",
@@ -108,6 +108,9 @@ TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" ho
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
+TESTS.append("signals_test.py"); STRICT.add("signals")
+TESTS.append("request_window_test.py"); STRICT.add("request_window")
+TESTS.append("cancel_countdown_test.py"); STRICT.add("cancel_countdown")
 ELSEWHERE["doubt_corpus"] = "one-shot post-freeze qualification: --output must name a new receipt directory"
 TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"

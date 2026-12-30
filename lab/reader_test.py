@@ -5,6 +5,7 @@
     python lab/aside.py lab/reader_test.py claude               the same with the real planner and models: is the answer right, when is its first sentence there
 """
 from here import LAB, ROOT, SCRATCH
+from unittest.mock import patch
 import os, re, sys, threading, time, types, urllib.request
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 from reader_pages import BOOK, LOG, OUT, P, serve, show, shut
@@ -49,16 +50,44 @@ class Host:
     def words(s): return " | ".join(t for _, t in s.spoken)
 
 
+def comment_scroll():
+    """A page gets longer and rebuilds its text while the reader is below the fold."""
+    F = types.SimpleNamespace
+    roll = F(CurrentVerticallyScrollable=True, CurrentVerticalViewSize=25, CurrentVerticalScrollPercent=30)
+    def scroll(x, y):
+        roll.CurrentVerticalScrollPercent = y
+    roll.SetScrollPercent = scroll
+    def find(*_):
+        if roll.CurrentVerticalScrollPercent == 30:
+            return F(Length=0)
+        roll.CurrentVerticalViewSize = 10
+        raise reader.comtypes.COMError(-1, "document rebuilt", None)
+    doc = F(FindAll=find)
+    window = F(tap=None, doc=doc, steady=lambda: window)
+    s = reader.Reader(Host())
+    with patch.object(reader.page, "scrolling", return_value=roll), patch.object(reader.page, "client"):
+        try:
+            s.under(window, s.turn)
+        except reader.comtypes.COMError:
+            return roll.CurrentVerticalViewSize == 10 and roll.CurrentVerticalScrollPercent == 10
+    return False
+
+
 def plain():
     H = Host(); S = reader.Reader(H); win = types.SimpleNamespace(at=dict(window_id=0)); ask = lambda t: (S.quick(reflex.plain(t), win) or {}).get("about", "page" if S.quick(reflex.plain(t), win) else None)
     for text, want in (("What is this error and how do I fix it?", "error"), ("What's this error?", "error"), ("Hey Terp, what does this error mean", "error"), ("How do I fix this error", "error"), ("explain this error to me", "error"), ("why am I getting this error", "error"),
-                       ("Sum this up", "sum"), ("Can you sum this page up for me please", "sum"), ("Summarize this PDF", "sum"), ("tldr", "sum"), ("give me the short version of this page", "sum"), ("give me the short version", None), ("sum it up", None), ("Sum up this whole article for me", "sum"), ("summarize this email thread", "sum"),
+                       ("Sum this up", "sum"), ("Can you sum this page up for me please", "sum"), ("Summarize this PDF", "sum"), ("tldr", "sum"), ("give me the short version of this page", "sum"), ("sum it up", None), ("Sum up this whole article for me", "sum"), ("summarize this email thread", "sum"),
                        ("What changed since I last looked?", "change"), ("What's new since I was last here?", "change"), ("what's changed on this page since I last checked", "change"), ("Did anything change on this page?", "change"), ("What changed here", "change"), ("Has anything changed", "change"), ("What changed", None), ("What happened since I left?", None),
                        ("Explain the part I marked", "marked"), ("what does the text I highlighted mean", "marked"), ("sum up the part that I've selected", "marked"), ("explain the highlighted sentence", "marked"),
                        ("What does this contract say about pets?", "page"), ("How big is the deposit in this PDF?", "page"), ("when can I cancel according to this lease", "page"), ("Does the document mention a late fee", "page"),
                        ("What's wrong here", None), ("What should I eat", None), ("Explain how a rocket works", None), ("What's new on X", None), ("Open the summary tab", None), ("what is in the news", None), ("Circle this error", None), ("Delete this error", None), ("Send this summary to Ada", None),
                        ("What did he say in this video", None), ("Write a summary of this and post it", None), ("Click on this page", None), ("Sum up my day", None), ("Highlight this sentence", None), ("Is my name on this site", None), ("What does this email say?", "page"), ("How do I add a table in this document", None), ("Can you delete the second line in this document", None), ("Do a search in this page", None), ("What should I change in this contract", None), ("What did you change in this file", None), ("Why is the button red on this page", None), ("Does the site have a dark mode", None)):
         check(f"{text} -> {want}", lambda: ask(text) == want)
+    web = types.SimpleNamespace(at=dict(window_id=0), tap=None); H.talk = lambda: ["he: give me the short version"]
+    check("the short version, on a page: of the page", lambda: S.quick("give me the short version", web) == dict(do="page", ask="give me the short version", about="sum") and S.quick("give me the short version", win) is None)
+    H.talk = lambda: ["he: how do tides work", "you: " + "The moon pulls at the sea. " * 12, "he: give me the short version"]; check("the short version of a long answer is for the planner", lambda: S.quick("give me the short version", web) is None); del H.talk
+    check("what a page in another language says", lambda: ask("What does this say in English?") == "page" and ask("what does this page say in german") == "page")
+    check("a failed comment read returns to the same place even after the page grows", comment_scroll)
     check('"how do I fix it" as the very first words is a request, not the rest of one', lambda: not S.doing("how do i fix it") and not S.doing("how can i fix this"))
     for text in ("What does this page say and send it to Ada", "What does this email say, reply that I'm coming", "Can I buy it from this page", "What changed since I last looked and post it on X", "What does this email say and then make a reminder"):
         check(f"{text} -> the planner, there is more to do", lambda: ask(text) is None)

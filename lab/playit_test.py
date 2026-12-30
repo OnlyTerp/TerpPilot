@@ -7,6 +7,7 @@ import contextlib, io, sys, time
 import injection_test as I
 import deck, pilot, playit, reflex, tongue, undo
 from types import SimpleNamespace as Fake
+from unittest.mock import patch
 good = []
 
 
@@ -22,6 +23,24 @@ NAMES = {"Play the Harbour one.": "harbour", "play the one by Mira Vale": "mira 
          "find me a fire-ass Mira Vale song and play it": "mira vale song", "search for paper lanterns and play the first one": "paper lanterns", "play the video about tide pools": "tide pools", "play me something good by Mira Vale": "mira vale", "Play Damn by Mira Vale": "damn by mira vale", "play the video called Me and the sea": "me and the sea"}
 TITLES = ("Play Not Like Us", "Never Gonna Give You Up", "Don't Stop Me Now", "Blinding Lights by The Weeknd", "Blinding Lights", "Back in Black", "Around the World by Daft Punk", "When I Come Around", "My Way by Frank Sinatra", "Hold On", "The Sound of Silence", "Stop by the Spice Girls", "Before I Forget by Slipknot")         # real songs, whose names have words in them that mean something else elsewhere
 NONE = """play the next song please|play the previous song|don't play that|play|stop playing|no wait, don't play it|play it when I say go|what's playing|I like to play the piano|the kids play outside|how do I play this?|play it and email it to Sam tomorrow|never play that again|open the door|close it|start the timer""".split("|")
+
+# Later, somewhere else, or not to play at all: nothing starts now
+LATER = """play the video later|play the second video later|play that song later|play that later on|play the second one tomorrow|play that tonight|play it after dinner|play the first one in five minutes|play that when I say so|play the one by Mira Vale later|play some jazz after dinner|play some jazz tomorrow|play something else later|put it on after this|play the second video on my phone|play that on the TV|play this on my iPad|play that is what he said""".split("|")
+OTHERWISE = """watch my Codex sessions for project Atlas|watch my Codex sessions for project Atlas until I say stop, actually never mind|watch my sessions until five o'clock|watch my agents|watch the build|watch the render|watch my portfolio|watch out|watch my back|watch the download|bump the volume up ten|bump the pasta timer by five minutes|bump the brightness up ten|bump the font size""".split("|")
+WHICH = {"play the second one, not the first": 1, "play the second YouTube video": 1, "play number 2 video": 1, "play the second one from the top": 1, "play the second video down the list": 1, "play the third one down": 2}
+
+
+def not_now():
+    for t in LATER: check(f"not now: {t!r}", not playit.meant(t), playit.meant(t))
+    P = playit.Playit(None); note = Fake(tap=1, url="https://news.example/", title="News", app="chrome.exe", at=dict(window_id=1)); tube = Fake(**{**vars(note), "url": TUBE, "title": "paper lanterns - YouTube"})
+    for t in OTHERWISE: check(f"nothing to play: {t!r}", not P.quick(t, note), P.quick(t, note)); check(f"nor on YouTube, unless it is there: {t!r}", not (got := P.quick(t, tube)) or got.get("seen"), P.quick(t, tube))
+    for t, n in WHICH.items(): check(f"{t!r}", (playit.meant(t) or {}).get("n") == n, playit.meant(t))
+    for t in ("play the video that's second", "play the second one from the bottom", "play the last video on the list"): check(f"where it is, is no title: {t!r}", not playit.meant(t), playit.meant(t))
+    for t in ("play something else", "put on something different", "play the following video", "play another song"): check(f"the next: {t!r}", playit.meant(t) == dict(next=True), playit.meant(t))
+    for t in ("play something else", "play another song"): check(f"music behind his work goes on by itself: {t!r}", not P.quick(t, note), P.quick(t, note))
+    check("hit play on that, in a list", P.quick("hit play on that", tube) == dict(do="playit", it=True), P.quick("hit play on that", tube)); check("and on the video that is open it goes on", not P.quick("hit play on that", Fake(**{**vars(tube), "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa"})))
+    for t, name in {"play See You Later": "see you later", "play Tomorrow by Mira Vale": "tomorrow by mira vale", "play Watch Out": "watch out", "play This Is What You Came For": "this is what you came for", "play The Second Harbour": "the second harbour", "watch The Office": "the office"}.items(): check(f"a title all the same: {t!r}", (playit.meant(t) or {}).get("name") == name, playit.meant(t))
+    r = rig(Page(*RESULTS, url=AT), "play Paper Lanterns by Mira Vale later"); check("most of the words are not enough when one of them says later", not [x for x in r.window.did if "watch" in x], r.window.did)
 
 
 def words_alone():
@@ -144,6 +163,11 @@ def pages():
     p = Page(*RESULTS, url=AT); p.plays = False; r = rig(p, "play it"); check("one that stands still is started", "play" in r.did and r.reply["status"] == "done", (r.did, r.reply))
     p = Page(*RESULTS, url=AT); p.plays, p.wall = False, "Sign in to confirm you\u2019re not a bot"; r = rig(p, "play it"); check("the page refuses, and that is what he hears", r.reply["status"] == "fail" and "not a bot" in r.reply["say"], r.reply)
     walled = Page(dict(role="Text", label="Sign in to confirm you\u2019re not a bot"), url=TUBE + "live/eeeeeeeeeee", title="Mira Vale live at the pier - YouTube"); r = rig(walled, "play it"); check("what is open does not play, and he hears why", r.reply["status"] == "fail" and "not a bot" in r.reply["say"], r.reply)
+    silent = Page(dict(role="Text", label="Comments"), url=TUBE + "live/eeeeeeeeeee", title="Harbour - YouTube")
+    clock = iter(range(60))                     # skip the six-second playback timeout
+    with patch.object(playit, "time", Fake(time=time.time, perf_counter=lambda: next(clock), sleep=lambda _: None)):
+        r = rig(silent, "play it")
+    check("an open stream with no playback evidence is not reported as playing", "cannot tell" in r.reply["say"] and not r.did, (r.did, r.reply))
     p = Page(dict(role="Text", label="Quarterly report"), dict(role="Button", label="Send"), url="https://docs.example/", title="Report"); r = rig(p, "play it"); check("nothing to play: nothing is pressed", not r.did, r.did)
     news = Page(dict(role="Text", label="Storm at the coast"), dict(role="Button", label="Play video", web=True), url="https://news.example/a", title="Storm"); r = rig(news, "play the video"); check("the one video of a news page", r.did[:1] == ["Play video"], r.did)
     song = lambda n: dict(role="Button", label=f"Play {n}", web=True, at=(300, 300, 340, 340))
@@ -166,6 +190,10 @@ def deeds():
     P = playit.Playit
     for t in ("Loop this shit", "loop it", "loop this song", "put it on loop", "Put this on repeat", "play that on repeat", "repeat this song", "keep playing this over and over", "Loop the video", "loop that sh*t please"): check(f"loop: {t!r}", P.other(t) == dict(do="playit", loop=True), P.other(t))
     for t in ("stop looping", "turn off the loop", "stop repeating it"): check(f"no loop: {t!r}", P.other(t) == dict(do="playit", loop=False), P.other(t))
+    for t in ("Show me the lyrics.", "pull up the lyrics to this song", "I need the lyrics"): check(f"{t!r}", P.other(t) == dict(do="playit", lyrics=True), P.other(t))
+    for t, on in (("Turn on subtitles.", True), ("turn the subtitles off", False), ("put some subs on", True), ("Can I get subtitles for this video", None), ("give me subtitles for this video", True), ("hide the cc", False)):
+        check(f"{t!r}", P.other(t) == (dict(do="playit", subs=on) if on is not None else P.other(t)), P.other(t))
+    for t in ("Turn off the lyrics", "write me some lyrics", "show me the lyrics of Hello"): check(f"{t!r} is for the brain", not (P.other(t) or {}).get("lyrics"), P.other(t))
     for t in ("Download this video", "download that song", "download this shit"): check(f"{t!r}", P.other(t) == dict(do="playit", fetch=True), P.other(t))
     for t in ("repeat after me", "loop in Sam", "download the report", "repeat that", "save this"): check(f"left alone: {t!r}", not P.other(t), P.other(t))
 
@@ -209,6 +237,24 @@ def names():
     check("a cover, if he says so", "cover" in playit.best(pile, "paper lanterns cover").title)
 
 
+def subtitles():
+    """The player's own button, pressed as every other step is: through pilot.act, where a stop, a "don't" and what needs a yes are looked at."""
+    for on in (True, False):
+        page = I.Page(dict(label="Subtitles/closed captions (c)"), title="Harbour - YouTube", url="https://www.youtube.com/watch?v=aB3dE5gH7jK"); now = [not on]
+        page.click = lambda r, now=now, page=page: (page.did.append(r["label"]), now.__setitem__(0, not now[0]))
+        L = pilot.TerpPilot(I.Driver(page), None, lambda *a: True); L.window = page; L.past.begin()
+        part = playit.Playit(Fake(terppilot=L)); part.ticked = lambda el, now=now: now[0]; asked = []; act = L.act; L.act = lambda step, w, *a, **k: (asked.append(step["do"]), act(step, w, *a, **k))[1]
+        L.host = part.host; part.host.addons, part.host.owner = {}, lambda do: None
+        part.subs(page, on); check(f"subtitles {'on' if on else 'off'}: one press, and it goes through pilot.act", now == [on] and len(page.did) == 1 and asked == ["click"], (now, page.did, asked))
+        done = L.past.done; check("  one thing to take back, and it says what", len(done) == 1 and done[0].kind == "sound" and done[0].back, [(d.kind, d.said) for d in done])
+        part.subs(page, on); check("  so already: nothing is pressed", len(page.did) == 1, page.did)
+        L.past.busy = True; done[0].back(); L.past.busy = False; check("  undo: as it was", now == [not on] and len(L.past.done) == 1, (now, page.did))
+        L.halted = True
+        try: part.subs(page, on); got = "pressed"
+        except pilot.Halt: got = "stopped"
+        check("  after a stop it presses nothing", got == "stopped" and now == [not on], (got, now))
+
+
 if __name__ == "__main__":
-    words_alone(); abroad(); names(); lists(); deeds(); takes_back(); pages()
+    words_alone(); not_now(); abroad(); names(); lists(); deeds(); takes_back(); subtitles(); pages()
     print(f"{sum(good)} of {len(good)}"); sys.exit(not all(good))

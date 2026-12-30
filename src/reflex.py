@@ -14,6 +14,8 @@ from urllib.parse import quote_plus, urlsplit
 import disguise
 import effects
 import monitors
+import phrasing
+from phrasing import START, END
 import tongue
 import words
 
@@ -22,12 +24,6 @@ import words
 #       list (a name further up or down in a list of this app), close (a window), close tab (a tab), erase, item (a link among results), roll (which way, how fast: scrolls by itself until he says stop), pace (faster or slower)
 Reflex = namedtuple("Reflex", "kind value name")
 
-START = re.compile(r"^(?:(?:hey|hi|okay|ok|alright|all right|cool|perfect|nice|great|now|and|then|so|yo|please|terp ?pilot|terp|just|also|here|man|bro|dude|actually|uh|um|uhm|er|hmm|oh|well|"
-                   r"thanks|thank you|gotcha|got it|sorry|my bad|like(?= (?:can|could|just|uh|um|go|open|close|click|play|search|scroll|refresh|reload|pause|start|keep|turn|show)\b)|"
-                   r"no(?! (?:cookies?|alarms?|reminders?|timers?)\b)|yeah|yep|yes|can you|could you|would you|will you|i want you to|i need you to|i want to|let's|lets|go ahead and|try to|try and) )+")
-END = re.compile(r"(?: (?:it's a (?:web ?)?site|the (?:web ?)?site|please|(?<=please )(?:my )?dear|(?<=thank you )dear|too|as well|for me|for now|now|right now|real quick|quickly|thanks|thank you|bro|man|dude|terp ?pilot|terp|on (?:the|this|that) (?:page|screen|site|website)|"
-                 r"if you (?:can|could|don't mind|would)|if possible|(?:thank you|thanks) (?:so much|a lot)|(?:please|thank you|thanks) (?:love|honey)|thanks dear|(?:can|could|will|would) you|real fast|mate|buddy|"
-                 r"(?<!^click )(?<!^press )(?<!^tap )(?<!^hit )(?:in|on) (?:the|my|that) (?:\w+ )?tab|(?:it's|its|that's|thats) (?:already )?open|there(?:'s| is) already (?:(?:a|one) (?:tab )?open|a tab)|(?:in|on|from|using|with) (?:google )?chrome|(?:in|on|from|using) (?:the|my) browser|on here|right there|over there|there|up there))+$")
 NUMBERS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
                                       "seventeen eighteen nineteen".split())}
 TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
@@ -39,15 +35,15 @@ VERB = r"(?:open|go|close|click|play|search|scroll|switch|turn|pause|show|move|d
 AGAIN = re.compile(rf"({VERB})\b(?: (?!and\b|then\b|but\b)[\w']+){{0,3}}? (?=\1\b(?!(?<=search) (?:bar|box|field)\b))")        # "go to the, um, go to the YouTube tab": he started over. "Search Marlo in the search bar" is no new start
 ASKED = re.compile(r"^(?:(?!\b(?:and|then|but)\b).)*?\b(?:can|could|would|will) you\b(?P<first>.*?)(?<!\band )(?<!\bthen )\b(?=(?:can|could|would|will) you\b(?P<next>.*))")
 FIXED = [(re.compile(p), kind, value) for p, kind, value in (
-    (r"(?:go |take me |navigate )?back(?: (?:a|one) page| to the (?:last|previous) page)?", "page", "back"),
+    (r"(?:go |take me |navigate )?back(?:wards?| (?:a|one) (?:page|screen)| to the (?:last|previous) page)?|return to the (?:last|previous) page", "page", "back"),
     (r"(?:go |take me |navigate )?forward(?: (?:a|one) page)?", "page", "forward"),
-    (r"(?:refresh|reload)(?: (?:it|this|that|the page|this page|the tab|this tab))?", "page", "reload"),
+    (r"(?:refresh|reload)(?: (?:it|this|that|(?:the current|the|this) (?:page|tab)))?", "page", "reload"),
     (r"(?:scroll|keep scrolling|page|go)(?: down| further down)(?: (?:a (?:little|bit)(?: more)?|a little bit(?: more)?|some more|more|again|further))?|scroll", "scroll", "down"),
     (r"(?:scroll|page|go)(?: back)? up(?: (?:a (?:little|bit)(?: more)?|a little bit(?: more)?|some more|more|again|further))?", "scroll", "up"),
-    (r"(?:scroll |go )?(?:all the way |back )?(?:up )?to the (?:very )?top(?: of (?:the|this) page)?", "scroll", "top"),
-    (r"(?:scroll |go )?(?:all the way )?(?:down )?to the (?:very )?bottom(?: of (?:the|this) page)?", "scroll", "bottom"),
-    (r"(?:next|skip)(?: (?:to the )?(?:next )?(?:song|track))|skip(?: this| this one| that)?|skip (?:the|this|that) (?:song|track)|(?:play|go to) (?:the )?next (?:song|track)", "pc", "next"),
-    (r"(?:previous|last) (?:song|track)|go back a (?:song|track)|(?:play|go(?: back)? to) (?:the )?previous (?:song|track)", "pc", "previous"),
+    (r"(?:scroll |go )?(?:all the way |back )?(?:up )?to (?:the )?(?:very )?top(?: of (?:the|this) page)?", "scroll", "top"),
+    (r"(?:scroll |go )?(?:all the way )?(?:down )?to (?:the )?(?:very )?bottom(?: of (?:the|this) page)?", "scroll", "bottom"),
+    (r"(?:next|skip)(?: (?:to (?:the )?)?(?:next )?(?:song|track))|skip(?: this| this one| that)?|skip (?:the|this|that) (?:song|track)|(?:play|go to) (?:the )?next (?:song|track)", "pc", "next"),
+    (r"(?:previous|last) (?:song|track)|(?:(?:go|skip) )?back (?:a|one) (?:song|track)|(?:play|go(?: back)? to) (?:the )?previous (?:song|track)", "pc", "previous"),
     (r"pause" + SONG, "pc", "pause"), (r"(?:resume|un ?pause)" + SONG, "pc", "play"),
     (r"mute(?: (?:it|this|that|the (?:sound|volume|pc|computer|video|stream|music)))?|(?:(?:turn|switch) )?(?:the )?(?:sound|audio) off|(?:turn|switch) off the (?:sound|audio|volume)", "pc", "mute"), (r"(?:(?:turn|switch) )?(?:the )?(?:sound|audio) (?:back )?on|(?:turn|switch) (?:back )?on the (?:sound|audio)|un ?mute(?: (?:it|this|that|the (?:sound|volume|pc|computer|video|stream|music)))?", "pc", "unmute"),
     (rf"(?:turn {PITCH} (?:back )?up|turn up (?!(?:it|that|this)\b){PITCH}|volume up|(?:raise|increase) (?:the |my )?(?:volume|sound)|(?:make {PITCH} )?louder)(?: {LITTLE})?|(?:make {PITCH} )?{LITTLE} louder", "pc", "louder"),
@@ -55,32 +51,32 @@ FIXED = [(re.compile(p), kind, value) for p, kind, value in (
     (r"(?:minimize|minimise)(?: (?:it|this|that|the (?:active |current )?window|this window))?", "pc", "minimize"),
     (r"(?:maximize|maximise|full ?size)(?: (?:it|this|that|the (?:active |current )?window|this window))?", "pc", "maximize"),
     (r"(?:erase|clear|delete|remove|scratch|undo)(?: all)?(?: of)? (?:it|that|this|the text|that text|what (?:you|i)(?: just)? (?:wrote|typed|said)|everything)", "erase", None),
-    (r"(?:(?:make|put|get) (?:it|this|that|the video) (?:in |on |into |to )?|go )?full ?screen(?: (?:it|this|that|mode|the (?:video|window|stream)))?", "full", None),
+    (r"(?:(?:make|put|get) (?:it|this|that|the video) (?:in |on |into |to |go )?|go )?full ?screen(?: (?:it|this|that|mode|on this video|the (?:video|window|stream)))?", "full", None),
     (r"(?:exit|leave|get out of|end|close|stop|turn off)(?: the)? full ?screen(?: mode)?|full ?screen off|un ?full ?screen(?: (?:it|this|that))?", "unfull", None),
-    (r"close (?:this|that|the) tab", "pc", "close tab"),
-    (r"(?:go to (?:the )?|switch to (?:the )?|the )?next tab", "next tab", 1), (r"(?:go to (?:the )?|switch to (?:the )?|the )?(?:previous|last) tab", "next tab", -1))]
+    (r"(?:close(?: out)?|shut|kill|x out|get rid of) (?:(?:this|that|the) (?:(?:active|current|damn|shitty|fucking) )?(?:browser )?tab|the tab i'?m on)", "pc", "close tab"),
+    (r"(?:(?:(?:go|switch|move|take me) to )?(?:the )?next (?:browser )?tab(?: over)?|(?:go )?one tab to the right)", "next tab", 1),
+    (r"(?:(?:(?:go|switch|move|take me) to )?(?:the )?(?:previous|last) (?:browser )?tab|(?:go )?one tab to the left)", "next tab", -1))]
 WHOSE = r"(?:(?:whole |entire )?(?:pc|computer|system|windows|laptop|master)(?:'s|s)? )"
 ABOUT = r"(?:(?:like|about|around) )?"
-LEVEL = re.compile(rf"(?:(?:set|turn|put|change) )?(?:the |my )?{WHOSE}?(?:(?:volume|sound) (?:(?:up |down |back (?:up |down )?)?(?:to |but |too )|at |on )?|(?:audio|speakers?) (?:to |at |on )){ABOUT}([a-z0-9 ]+?)(?: percent)?|"
+LEVEL = re.compile(rf"(?:(?:set|turn|put|change|make) )?(?:the |my |that |this )?{WHOSE}?(?:(?:volume|sound) (?:(?:up |down |back (?:up |down )?)?(?:to |but |too )|at |on )?|(?:audio|speakers?) (?:to |at |on )){ABOUT}([a-z0-9 ]+?)(?: percent)?|"
                    rf"(?:turn|bring) (?:it|that|this|the (?:volume|sound|music|video|song|stream)) (?:(?:up |down |back (?:up |down )?)?to |at ){ABOUT}([a-z0-9 ]+?)(?: percent)?|"
                    rf"(?:raise|increase|lower|reduce|decrease|(?:turn|bring) (?:up|down)) (?:the |my )?{WHOSE}?(?:volume|sound|music) (?:to |at ){ABOUT}([a-z0-9 ]+?)(?: percent)?")
 # "Volume up ten" is ten more than now, and "volume up to ten" is ten. Without a word in between, the first is meant: at sixty, ten would be nearly silent.
-BY = re.compile(rf"(?:(?:set|turn|put|bring) )?(?:the |my )?{WHOSE}?(?:volume|sound) (up|down) (?:by )?{ABOUT}([a-z0-9 ]+?)(?: percent| points?)?|"
-                rf"(?:turn|bring) (?:it|that|this|the (?:music|video|song|stream)) (up|down) (?:by )?{ABOUT}([a-z0-9 ]+?)(?: percent| points?)?|"
+BY = re.compile(rf"(?:(?:set|turn|put|bring|push|bump|crank) )?(?:the |my )?{WHOSE}?(?:volume|sound) (up|down) (?:(?:by|another|just) )?{ABOUT}([a-z0-9 ]+?)(?: percent| points?)?|"
+                rf"(?:turn|bring|bump|crank) (?:it|that|this|the (?:music|video|song|stream)) (up|down) (?:(?:by|another|just) )?{ABOUT}([a-z0-9 ]+?)(?: percent| points?)?|"
                 rf"(raise|increase|lower|reduce|decrease|(?:turn|bring) up|(?:turn|bring) down) (?:the |my )?{WHOSE}?(?:volume|sound|music) by {ABOUT}([a-z0-9 ]+?)(?: percent| points?)?")
 ENDS = re.compile(rf"(?:turn |put )?(?:{PITCH} )(?:all the way|right|fully) (up|down)|(?:turn |put )?(?:{PITCH} )(?:up|down) all the way|(half|full|max|maximum) volume|(?:(?:turn|set|put) )?(?:the )?(?:volume|sound) (?:to|on|at) (?:the )?(max|maximum)|"
                   r"(?:(?:turn|set|put) )?(?:the )?(?:volume|sound) to (a third|a quarter|three quarters)")
 MUCH = r"(a few|a couple(?: of)?|(?:[a-z]+|\d+)(?:[ -](?!more\b|seconds?\b|secs?\b|minutes?\b|mins?\b)[a-z]+)?|a|half a)(?: more)? (seconds?|secs?|minutes?|mins?)"
 FILM = r"(?: (?:the|this|that) (?:video|song|clip|movie|one)| it| this| that)?"
-SEEK = re.compile(rf"(skip|go|jump|move|seek|fast forward|forward|rewind)(?: me)?{FILM}(?: (ahead|forwards?|back|backwards?))?{FILM}(?: (?:by|about|like|another|for))* {MUCH}(?: (ahead|forwards?|back|backwards?|in))?{FILM}")
+SEEK = re.compile(rf"(skip|go|jump|move|seek|fast forward|forward|advance|rewind)(?: me)?{FILM}(?: (ahead|forwards?|back|backwards?))?{FILM}(?: (?:by|about|like|another|for))* {MUCH}(?: (ahead|forwards?|back|backwards?|in))?{FILM}")
 BIT = re.compile(rf"(skip|jump|fast forward|rewind)(?: (ahead|forwards?|back|backwards?))?{FILM}(?: (?:a (?:little|bit)|a little bit))?|(go) (back|forward|ahead) (?:a (?:little|bit)|a little bit)")
 AGO = re.compile(rf"(?:(back|ahead|forwards?) {MUCH}|{MUCH} (back|ahead|forwards?))")          # "back ten seconds", "ten seconds back"
-SEEK_TO = re.compile(r"(?:skip|go|jump|take me|move|seek|fast forward|rewind)(?: (?:the video|it|this|that))?(?: (?:ahead|forward|back))? to (?:the )?(\d{1,2}(?:[: ][0-5]\d){1,2}|(?:\d{1,3}|[a-z]+(?: [a-z]+)?) (?:minutes?|mins?)(?: mark)?)")
-OVER_AGAIN = re.compile(r"(?:start|play|run)(?: (?:the|this|that) (?:video|song|clip)| it| this| that)? (?:over(?: again)?(?: from the (?:start|beginning|top))?|again from the (?:start|beginning|top)|from the (?:very )?(?:start|beginning|top))|restart (?:(?:the|this|that) (?:video|song|clip)|it|this|that)|"
+OVER_AGAIN = re.compile(r"(?:start|play|run)(?: (?:the|this|that) (?:video|song|clip)| it| this| that)? (?:over(?: again)?(?: from the (?:very )?(?:start|beginning|top))?|again from the (?:very )?(?:start|beginning|top)|from the (?:very )?(?:start|beginning|top))|restart (?:(?:(?:the|this|that) )?(?:video|song|clip)|it|this|that)|"
                         r"(?:go |take me |skip |rewind )?(?:it )?(?:back )?to the (?:start|beginning)(?: of (?:the|this) (?:video|song|clip))?")
 PLAY_IT = re.compile(r"(?:play|start|continue)(?: (?:it|this|that|the (?:video|song|clip)))?|(?:play|start) again|(?:press|hit) play")        # not "play it again": from here, or from its start? That is for the model
 NEXT_ONE = re.compile(r"(?:(?:play|go to|skip to|put on) )?(?:the )?next (?:video|one|song)|skip(?: (?:this|that|the))?(?: (?:video|one|song))?|skip it")
-SKIP_IT = re.compile(r"skip(?: (?:it|this|that|this one|that one))?|skip(?: (?:the|this|that|these|those))? (?P<ad>(?:ad|advert|advertisement|commercial)s?)")        # while an advert runs, "skip" means that and not the video
+SKIP_IT = re.compile(r"skip(?: (?:it|this|that|this one|that one))?|skip(?: (?:the|this|that|these|those))? (?:(?:youtube|pre roll) )?(?P<ad>(?:ad|advert|advertisement|commercial)s?)")        # while an advert runs, "skip" means that and not the video
 ALL_SOUND = re.compile(r"\b(?:pc|computer|system|windows|laptop|master)\b")       # the PC's own volume, not that of the video in front
 # "Can you continue scrolling, like continuously, until I say stop?"
 ROLL = re.compile(r"^(?=(?:scroll|keep|continue|resume|carry on|start|begin|auto ?scroll|slowly|automatically|continuously|go)\b)(?=.*\b(?:auto ?)?scroll(?:ing)?\b)"
@@ -95,15 +91,15 @@ ROLL_WORDS = set("in window while scroll scrolling autoscroll auto up down upwar
                  "slow slowly slower fast faster quickly smoothly gently nicely nice really very super nonstop forever by itself its your own please just like a an at bit little more again my for of all whole through kinda kind sort steady pace speed terp okay".split())
 ROLL_THROUGH = re.compile(r"(\bscroll(?:ing)?(?: (?:up|down|slowly|automatically|continuously|on))*) through(?: (?!without\b|until\b|till\b)[\w']+){1,4}")
 ROLL_TAIL = re.compile(r" (?:(?:all the way )?to the (?:end|bottom)$|(?:until|till) (?:you (?:reach|get to|hit|are at)|you're at) the (?:end|bottom)$|(?:until|till) (?:the|this|that|my) (?:video|song|movie|film|clip|episode|music) (?:is over|is done|ends|stops)$|(?:until|till|while|because|cause|so|so that) (?:i|i'm|i've|we|you hear)|i|i'm|i'll|i've|it's|we're|there's)\b.*$")
-PACE = re.compile(r"(?:(?:go|scroll|make it(?: go)?|keep going) )?(?:a (?:little|bit|little bit) |much |way |even )?(faster|slower|quicker)(?: (?:a (?:little|bit)|a little bit))?|(speed|slow)(?: (?:it|this|that))? (?:up|down)(?: (?:a (?:little|bit)|a little bit))?|slow it down")
-AIM = re.compile(r"(?:(click|press|tap|hit|push)(?: on)?|(?:go|take me|bring me|get me|get)(?: back)?(?: over)? (?:to|on)|(?:go)|open(?: up)?|launch|show(?: me)?|switch(?: back| over)? to|check|pull up|bring up|select) "
+PACE = re.compile(r"(?:(?:go|scroll|take it|make it(?: go)?|keep going) )?(?:a (?:little|bit|little bit|tiny bit) |much |way |even )?(faster|slower|quicker)(?: (?:a (?:little|bit)|a little bit))?|(speed|slow)(?: (?:it|this|that))? (?:up|down)(?: (?:a (?:little|bit)|a little bit))?|slow it down")
+AIM = re.compile(r"(?:(click|press|tap|hit|push)(?: on)?|(?:go|take me|bring me|get me|get)(?: back)?(?: over)? (?:to|on)|(?:(?:jump|back|go on over) to(?= .+ tab$))|(?:go)|open(?: up)?|launch|show(?: me)?|switch(?: back| over)? to|check|pull up|bring up|select) "
                  r"(?:(?:the|my|that|this|a) )?(.+)")
 FOLDER_NAME = r"(?:downloads|documents|desktop|pictures|videos|music) folder"
 FOLDER = re.compile(rf"(?:open(?: up)?|show me|go to|take me to|pull up|bring up) (?:(?P<whose>my|the) )?(?P<folder>{FOLDER_NAME})(?: (?:please|for me|thanks|thank you))*")
 STARTS = re.compile(r"(?:start(?: up)?|fire up|boot up) (?:the |my )?(.+?)(?: app)?")          # only what is installed under that name: "start the video" and "start recording" are something else
 SCREEN = rf"(?!(?:the |my |your )?(?!left|right|main|primary|first|other|second |next)\w+ one$)({monitors.NAME})"        # "drag this to the top one", "the third one": that can be a row or a column, so it takes the word screen
 OPEN_ON = re.compile(rf"(?:open(?: up)?|launch|start|show(?: me)?|pull up|bring up) (?:the |my )?(.+?) (?:up )?(?:on|to|onto|over on) {SCREEN}")
-MOVE = re.compile(rf"(?:move|drag|put|bring|throw|slide|send|pull|get) (?:the |my )?(.+?)(?: window)?(?: back)?(?: over)? (?:to|on|onto) {SCREEN}")
+MOVE = re.compile(rf"(?:move|shift|drag|put|bring|throw|slide|send|pull|get) (?:the |my )?(.+?)(?: window)?(?: back)?(?: over)? (?:to|on|onto) {SCREEN}")
 OVER = re.compile(r"(?:move|drag|bring|slide|pull) (?:the |my )?(.+?)(?: window)? over(?: here)?")
 IT = {"it", "this", "that", "this window", "that window", "window", "this one", "that one"}
 CLOSE = re.compile(r"(?:close|quit|exit)(?: out of)? (?:the |my |this |that )?(.+?)(?: (?:app|window|program))?")
@@ -122,11 +118,12 @@ TAKEN = re.compile(r"(?:[,;.!?\u2026\u2013\u2014]|\s-)[\s.\"\u201d]*(?:(?:uh|um|
                    r"(?<!\bthat )(?<!\bwhich )(?<!\bwho )(?<!\bfor )actually,?\s+(?:do not\b|stop(?:,? please)?\W*$)|no (?:in|on|for) \w+\W*$|(?<!for )(?<!search )never ?mind\W*$)", re.I)
 # "Open Netflix and turn the volume to 40 when I say movie night", "... every night at eleven": what stands at the end is about all of it, so none of it is for now
 LATER_SUFFIX = r"later(?:\s+(?:today|tonight|this\s+(?:morning|afternoon|evening)))?(?:,?\s+(?:please|thanks|thank\s+you))?\W*$"
+OTHER_DEVICE = re.compile(r"\b(?:on|using|from) (?:the |my |our |your |his |her |another )?(?:phone|mobile|iphone|ipad|tablet|tv|other (?:computer|pc|device))\b")
 ALL_LATER = re.compile(rf"\b(?:{LATER_SUFFIX}|(?:whenever|each time|every ?time) i\b|(?:when|if|once|as soon as) i(?:'m)? (?:say|get|come|leave|start|finish|wake|press|hit|type|call|go|sit|am|done|back|home|ready)\b|(?:every|each) (?:single )?(?:other )?(?:day|night|morning|evening|afternoon|week|weekday|weekend|hour|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?\b|(?:and )?call (?:that|this|it|all that) (?!off\b|in\b|back\b|up\b)\w+)", re.I)
 ENGINES = {"youtube": "https://www.youtube.com/results?search_query=", "twitter": "https://x.com/search?q=", "x": "https://x.com/search?q=", "google": "https://www.google.com/search?q=",
            "reddit": "https://www.reddit.com/search/?q=", "github": "https://github.com/search?q=", "twitch": "https://www.twitch.tv/search?term=", "amazon": "https://www.amazon.com/s?k="}
 WHERE = "|".join(ENGINES)
-HUNT = re.compile(rf"(?:search|look)(?: up)?(?: (?:on )?({WHERE}))? for (.+?)(?: on ({WHERE}))?|search(?: up)? (?!for\b)(.+?)(?: on ({WHERE}))?|look up (.+?) on ({WHERE})|(google)(?: search(?! (?:console|engine|bar|history|operators?|trends|ads|lens|api|results|quality|party)\b))?(?: for(?! (?:education|work|work ?space|startups|business)\b))? (.+)")
+HUNT = re.compile(rf"(?:search|look)(?: up)?(?: (?:on )?({WHERE}))? for (.+?)(?: on ({WHERE}))?|search(?: up)? (?!for\b)(.+?)(?: on ({WHERE}))?|(?:look up|find) (.+?) on ({WHERE})|(google)(?: search(?! (?:console|engine|bar|history|operators?|trends|ads|lens|api|results|quality|party)\b))?(?: for(?! (?:education|work|work ?space|startups|business)\b))? (.+)")
 ODD = re.compile(r"[+#@$%&/\\*=<>]")                # "C++" and "$SOL" do not survive being cut to plain words
 HOMEPAGE = re.compile(r"(?:(?:go|take me|bring me|get me)(?: back)?(?: over)? to |open |show me )?(?:the |my )?(?:(?:home ?page|home|main page|front page) (?:of|on|for) (?:the )?([a-z ]+)|([a-z ]+?)(?:'s)? (?:home ?page|main page|front page))")
 VERBS = re.compile(rf"^{VERB}\b")
@@ -247,6 +244,7 @@ def number(text):
 
 SPAN = r"(?:[\w.]+(?: [\w.]+)? and a half (?:hours?|minutes?|mins?|seconds?|secs?)|(?:a |three )?quarters? of an hour|(?:half an?|an?|\w+ point \w+|[\d.]+|(?:(?:a|one|two|three|four|five|six|seven|eight|nine) )?hundred(?: and)? \w+(?: \w+)?|\w+(?: \w+)?) (?:hours?|minutes?|mins?|seconds?|secs?)(?: and a (?:half|quarter))?)"
 SPANS = rf"({SPAN}(?:(?: and)? {SPAN}){{0,2}})"
+SEEK_TO = re.compile(rf"(?:skip|go|jump|take me|move|seek|fast forward|rewind)(?: (?:the video|it|this|that))?(?: (?:ahead|forward|back))? to (?:the )?(?:(\d{{1,2}}(?:[: ][0-5]\d){{1,2}})|{SPANS})(?: mark)?")
 SEEK_LONG = re.compile(rf"(skip|go|jump|move|seek|fast forward|forward|rewind)(?: me)?{FILM}(?: (ahead|forwards?|back|backwards?))?{FILM}(?: (?:by|about|like|another|for))* {SPANS}(?: (ahead|forwards?|back|backwards?|in))?{FILM}")        # "back a minute and a half", "ahead a hundred and five seconds"
 
 
@@ -481,6 +479,8 @@ HUSHES = re.compile(r"(?:(?:turn|make|set|put) (?:it|this|that|the (?:volume|sou
 def ended(said):
     """Without what is only said along with it. "Mute it in Chrome" is about Chrome and not about the whole PC, so there the place stays."""
     m = END.search(said)
+    if m and said[:m.start()].endswith(" just") and m[0].startswith(" now"):
+        return said[:m.start() + 4]
     if m and re.search(r"\b(?:chrome|browser|tab|page|site|website)\b", m[0]) and BRIGHT.fullmatch(said[:m.start()]):
         return said                         # a change inside the browser is not a change to every monitor
     return said if not m or HUSHES.match(EASY.sub("", said)) and re.search(r"\b(?:chrome|browser)\b", m[0]) else said[:m.start()]
@@ -512,14 +512,22 @@ def plain(text):
 
 
 @functools.lru_cache(64)                # a dozen parts ask this about the same words, many times a second while he talks
-def bared(text, _):
+def bared(text, language):
     if why := reasoned(text):
         return why
+    conversational = language == "en" and not LITERAL.search(text) and not phrasing.DECISION.search(text)
+    if conversational and "*" in text:
+        text = phrasing.masked(text)
     text = words.steadied(text)
     text = NONE_OF_IT.sub(r"\1i do not want any ", ADDED.sub("", text))
     text = re.sub(rf"\bvolume (?:but|too|two) (?=(?:(?:about|around|like) )?{FIGURE})", "volume to ", " ".join(words.clean(words.pluses(once(smooth(text))))))        # how "volume to 30" is often misheard. "Volume two please" is 2
     text = anew(re.sub(r"\byou tube\b", "youtube", text))
-    said = casual(ended(text).strip())
+    text = ended(text).strip()
+    if conversational:
+        text = phrasing.itself(phrasing.bare(text))
+        if text in ("open it up", "open up it"):
+            text = "open it"
+    said = casual(text)
     easy = casual(eased(said))
     return easy if easy != said and any(rule.fullmatch(easy) for rule, *_ in FIXED) else unaccented(said)
 
@@ -589,7 +597,7 @@ LOOSE = [(re.compile(p), says) for p, says in (
     (rf"(?:hit|press) pause(?: on {PLAYING})?|put {PLAYING} on pause|pause(?: {PLAYING})?(?: (?:for )?(?:just )?(?:a|one) (?:sec|second|minute|min|moment|bit))?|stop playing(?: {PLAYING})?|"
      rf"(?:stop|hold|halt|freeze) (?:(?:the|this|that) (?:{TUNE}|video|movie|film|episode)|my (?:{TUNE}|movie|film|episode))|"           # "stop my video" is his camera in a call, see meetings.py
      rf"(?:kill|cut|cut off|turn off|shut off|switch off) (?:the|this|that|my) (?:{TUNE})|(?:turn|switch|shut) (?:the|this|that|my) (?:{TUNE}) off|music off", "pause"),
-    (rf"(?:keep|continue|resume|carry on|go on) playing(?: {PLAYING})?|(?:continue|carry on with) (?:the|this|that|my) (?:{TUNE}|video|movie|episode)|(?:un ?pause|resume)(?: {PLAYING})?|(?:press|hit) play (?:again|on (?:it|this|that))|start playing again", "resume"),
+    (rf"(?:go on with {PLAYING}|keep {PLAYING} playing)|(?:keep|continue|resume|carry on|go on) playing(?: {PLAYING})?|(?:continue|carry on with) (?:the|this|that|my) (?:{TUNE}|video|movie|episode)|(?:un ?pause|resume)(?: {PLAYING})?|(?:press|hit) play (?:again|on (?:it|this|that))|start playing again", "resume"),
     (r"go (?:a|one) page back|(?:go )?back to the page before|go back (?:again|once more|one more time)", "go back"), (r"go forward (?:again|once more|one more time)", "go forward"),
     (r"(?:play|put on|(?:go|skip|move|move on|on|onto)(?: to)?) the next (?:song|track)|skip (?:the|this|that) current (?:song|track)", "next song"),        # "the last song" is the one before only behind "back": alone it can be the last of the list
     (r"(?:go back to|put on) the previous (?:song|track)|go back (?:to the last|one) (?:song|track)", "previous song"),
@@ -597,7 +605,7 @@ LOOSE = [(re.compile(p), says) for p, says in (
     (r"unmute (?:the|this|that|my) (?:music|song|audio|video|movie|film|show|episode|clip)|take (?:it|this|that|the (?:video|sound)) off mute", "unmute"),
     (r"mute (?:my (?:pc|computer|laptop)|the laptop)", "mute the pc"), (r"unmute (?:my (?:pc|computer|laptop)|the laptop)", "unmute the pc"),
     (rf"turn {PITCH} (?:back )?up{HOW}|(?:raise|increase|crank up|bump up) {VOLUME}{HOW}|(?:(?:put|bring|push|bump|crank) {VOLUME}|crank (?:it|that|this|the music)) (?:back )?up{HOW}", "louder"),
-    (rf"turn {PITCH} (?:back )?down{HOW}|(?:decrease|reduce|lower) {VOLUME}{HOW}|(?:put|bring|push) {VOLUME} (?:back )?down{HOW}", "quieter"),
+    (rf"lower (?:it|this|that){HOW}|(?:turn|bring|quiet) {PITCH} (?:back )?down{HOW}|(?:decrease|reduce|lower) {VOLUME}{HOW}|(?:put|bring|push) {VOLUME} (?:back )?down{HOW}", "quieter"),
     (r"(?:go to|go into|enter|switch to|turn on) full ?screen(?: mode)?|(?:make|put) (?:it|this|that|(?:the|this|that) video) (?:in |on |into |to )?full ?screen(?: mode)?(?: again)?", "full screen"),
     (r"(?:come out of|go out of|(?:get|take) (?:it|this|that|the video) (?:out of|off)|turn off) full ?screen(?: mode)?", "exit full screen"))]
 DOING = dict(scrolling="scroll", turning="turn", muting="mute", skipping="skip", pausing="pause", refreshing="refresh", reloading="reload", going="go", moving="move", stopping="stop", clearing="clear", closing="close", opening="open", taking="take", getting="get")
@@ -1156,7 +1164,7 @@ def loudness(said):
 
 LIGHT = r"(?:the |my )?(?:screen |monitor )?brightness(?: of (?:the|my) (?:screen|monitor))?"
 SOME = rf"(?: {LITTLE})?"
-BRIGHT = re.compile(rf"(?:(?:set|turn|put|bring) )?{LIGHT} (?:(up|down){SOME}|(?:(?:up |down )?(?:to |at ))?(.+?)(?: percent)?)|(dim|brighten(?: up)?) (?:the |my )?(?:screens?|monitors?|displays?|brightness){SOME}|"
+BRIGHT = re.compile(rf"(?:(?:set|turn|put|bring|change) )?{LIGHT} (?:(up|down){SOME}|(?:(?:up |down )?(?:to |at ))?(.+?)(?: percent)?)|(dim|brighten(?: up)?) (?:the |my )?(?:screens?|monitors?|displays?|brightness){SOME}|"
                     rf"make (?:the|my) (?:screen|monitor|display){SOME} (?P<look>brighter|dimmer|darker|less bright)|"
                     rf"(?:turn |bring )?(?P<way>up|down|raise|increase|lower|reduce|decrease) {LIGHT}(?:{SOME}| to (?P<at>.+?)(?: percent)?| by (?P<by>.+?)(?: percent)?)")
 BRIGHTER = re.compile(rf"(?:(?:set|turn|put|bring) )?{LIGHT} (?P<way>up|down) (?:by )?(?P<by>.+?)(?: percent)?")       # "brightness up ten" is ten more than now, and not ten
@@ -1165,6 +1173,8 @@ BRIGHTER = re.compile(rf"(?:(?:set|turn|put|bring) )?{LIGHT} (?P<way>up|down) (?
 def brightness(said):
     """Recognize a brightness control without loading Windows or looking at a monitor."""
     ways = dict(up="up", raise_="up", increase="up", brighten="up", down="down", lower="down", reduce="down", decrease="down", dim="down")
+    if m := re.fullmatch(r"(?:dim|brighten) (?:the|my) (?:screen|monitor|display) to (.+?)(?: percent)?|make (?:the|my) (?:screen|monitor|display) (.+?) percent bright", said):
+        said = "brightness to " + (m[1] or m[2])
     if m := BRIGHT.fullmatch(said):
         if m["look"]:
             return dict(act="brightness", to="up" if m["look"] == "brighter" else "down")
@@ -1181,8 +1191,8 @@ def moves(said):
     if OVER_AGAIN.fullmatch(said):
         return dict(to=0)
     if m := SEEK_TO.fullmatch(said):
-        if " m" in m[1]:                        # "the last minute" is none that can be counted
-            return dict(to=int(n)) if (n := seconds(m[1].removesuffix(" mark"))) is not None else None
+        if m[2]:
+            return dict(to=int(n)) if (n := seconds(m[2])) is not None else None
         return dict(to=sum(int(x) * 60 ** k for k, x in enumerate(reversed(re.findall(r"\d+", m[1])))))
     much = lambda x: {"a": 1, "half a": .5, "a few": 5, "a couple": 2, "a couple of": 2}.get(x) or (int(x) if x.isdigit() else number(x))
     if (m := AGO.fullmatch(said)) and (n := much(m[2] or m[4])):
@@ -1313,8 +1323,9 @@ LOCAL_FILES = re.compile(rf"search (?:(?:in|on|through|across) )?{_LOCAL} for\b"
 LOCAL_AFTER = re.compile(rf"(?:search|look) for (.+?) (?:in|on|across) {_LOCAL}")
 # Reserve even incomplete vault requests for Files. Stop at "for" so a web
 # query about a vault never supplies a local folder.
-VAULT_SEARCH = re.compile(r'(?:please\s+)?search\s+(?:(?:in|through)\s+)?(?:my|our|the)\s+'
+VAULT_SEARCH = re.compile(r'(?:please\s+)?(?:search|look)\s+(?:(?:in|through)\s+)?(?:my|our|the)\s+'
                           r'("[^"]+"\s+|(?:(?!for\b)\S+\s+)*?)vaults?\b', re.I)
+VAULT_TAIL = re.compile(r'(?:find|search for|look for) ("[^"]+"|.+?) in ((?:my|our|the) .+? vault)[?.!]?$', re.I)
 WEB_END = re.compile(rf" (?:on|in) (?:(?:{WHERE})(?: (?:dot )?(?:com|tv))?|the web|the internet)$")
 
 
@@ -1566,11 +1577,13 @@ def hunt(text, page, look, tabs, recent, desktop):
         look()                                  # the name of a tab is anybody's words. Which site it is, its address says
         if re.search(r"(?:^|\.)(?:youtube\.com|wikipedia\.org)$", urlsplit(getattr(page, "url", "") or "").hostname or ""):
             said = "search " + said[8:]         # on these two that is what it means. Elsewhere it can be a question to answer
-    said = re.sub(r"^(?:search|look)(?: (?:on|in|through))?(?: the)? (?:whole )?(?:web|internet|net) for ", "search google for ", said)
+    said = re.sub(r"^(?:search|look)(?: (?:on|in|through))?(?: the)? (?:whole )?(?:web|internet|net|online) for ", "search google for ", said)
     m = HUNT.fullmatch(said)
     if not m or ODD.search(text) or len(parts(text)) > 1 or m[8] and tongue.code != "en":
         return None                                 # "Google ist heute langsam" is a remark. "Google mal Wetter Wien" has come here as "search google for ..."
     what, site = next(g for g in (m[2], m[4], m[6], m[9]) if g), next((g for g in (m[1], m[3], m[5], m[7], m[8]) if g), None)
+    if OTHER_DEVICE.search(what) or re.search(r"\bbut (?:only|not|exclude|without)\b", what):
+        return None
     if not site and elsewhere_search(text, what, m[4], page, desktop):
         return None
     what = re.sub(r"^(?:(?:um|uh|uhm) )+(?=\w)", "", what)
@@ -1649,7 +1662,7 @@ def find(text, page, look=None, desktop=None):
         # plain() would turn 'Open Disc. "Open Discord."' into "open discord".
         return None
     said = plain(text)
-    if VAULT_SEARCH.match(said) or local_files(text) or re.match(r"look for (?:my |the |a )?(?:markdown|obsidian) note\b", said):
+    if VAULT_SEARCH.match(said) or VAULT_TAIL.fullmatch(said) or local_files(text) or re.match(r"look for (?:my |the |a )?(?:markdown|obsidian) note\b", said):
         return None                             # even a trailing "on Google" cannot turn a local request into a web search
     look, tabs, web = look or (lambda: getattr(page, "body", [])), getattr(page, "tabs", ()), hasattr(page, "tap")
     recent, raw = getattr(desktop, "seen", {}), " ".join(words.clean(text))
@@ -1666,6 +1679,8 @@ def find(text, page, look=None, desktop=None):
     if site:                                        # he did not say what for: the site comes up, and the rest may follow
         r = find("go to " + site, page, look, desktop)
         return r if r and not (r.kind == "tab" and r.value["selected"]) else None
+    if said in ("look for updates", "look for software updates", "look for app updates"):
+        return None                             # a request to check for updates, not a query to send to a website
     if HUNT.fullmatch(said):
         return hunt(text, page, look, tabs, recent, desktop)
     if said.startswith("look up ") and (r := hunt(text, page, look, tabs, recent, desktop)):
@@ -1690,7 +1705,7 @@ def find(text, page, look=None, desktop=None):
         if label and over(label):
             return None
         return Reflex("timer", {"seconds": timer[0], **({"for": label} if label else {})}, lasting(timer[0]) + (f", {'' if label.startswith('to ') else 'for '}{label}" if label else ""))
-    if not said or len(said.split()) > 9 or JOINED.search(said):
+    if not said or len(said.split()) > 9 or JOINED.search(said) and not SEEK_TO.fullmatch(said):
         return None
     m = PACE.fullmatch(said)
     if m:
@@ -1761,6 +1776,8 @@ def find(text, page, look=None, desktop=None):
             return Reflex("close tab", t, t["label"]) if t and len(tabs) > 1 else None
         x = desktop.running(m[1]) if desktop and m[1] not in IT else None
         return Reflex("close", x, m[1]) if x else None        # browsers, with all their tabs, are not among these
+    if said.startswith("go back to ") and not said.endswith((" tab", " app", " window")):
+        return None                             # browser history or a new visit? Never guess a homepage
     aim = AIM.fullmatch(said)
     titled = getattr(desktop, "titled", lambda name: None)
     if not aim:                                     # just "notifications", or "no, the home button"

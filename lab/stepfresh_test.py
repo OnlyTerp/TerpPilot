@@ -179,6 +179,33 @@ class Site(unittest.TestCase):
 
     ROWS = [(10, "Alpha"), (20, "Beta"), (30, "Gamma")]
 
+    def test_live_page_state_changes_without_an_input_notice(self):
+        from types import SimpleNamespace as Fake
+        import page
+        self.enterContext(patch.object(native, "button_scope", return_value=(1, 1)))
+        self.enterContext(patch.object(page, "client", return_value=Fake(wanted=None)))
+        for role, action, prop, old, new in (
+                ("Edit", "set", page.VALUE, "Draft", "Revised draft"),
+                ("Hyperlink", "click", page.VALUE, "https://example.org/a", "https://example.org/b"),
+                ("RadioButton", "click", page.PICKED, False, True)):
+            with self.subTest(role=role):
+                def row(state):
+                    el = Fake(CachedName="Choice", CachedControlType=role, CachedIsEnabled=True,
+                              GetCachedPropertyValue={prop: state}.get)
+                    return dict(id=1, role=role, label="Choice", enabled=True, el=el,
+                                **({"selected": state} if prop == page.PICKED else {"value": state}))
+                first, last = row(old), row(new)
+                for r in (first, last):
+                    r["el"].BuildUpdatedCache = lambda wanted: last["el"]
+                window = Fake(tap=True, blind=False, canvas=None, at={"window_id": 1}, rows={1: first}, body=[first],
+                              title="Form", url="x", keeps=Fake(of=lambda hwnd: Fake(stirred=0)))
+                def read():
+                    window.rows, window.body = {1: last}, [last]
+                window.read = read
+                gate = stepfresh.Step(window, dict(do=action, id=1))
+                with self.assertRaises(stepfresh.Stale):
+                    gate.verify()
+
     def test_the_same_line(self):
         self.assertTrue(self.meant(self.ROWS, self.ROWS))
         self.assertTrue(self.meant(self.ROWS, [(5, "New"), *self.ROWS]))

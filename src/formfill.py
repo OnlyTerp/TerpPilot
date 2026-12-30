@@ -72,11 +72,11 @@ FORMS = r"(?:the|this|that|my) (?:form|sign ?up|registration|application)"
 FAULTS = re.compile(rf"what(?:'s| is) (?:wrong|the (?:problem|matter|error)) with {FORMS}|what(?:'s| is) {FORMS} complaining about|why (?:won't|doesn't|can't|didn't|isn't|does|did)(?: i)? {FORMS} (?:go through|send|submit|not go through|work|accept it|take it)|"
                     rf"(?:what|which) (?:are the errors|errors are there)(?: (?:in|on|with) {FORMS})?|read (?:me )?the errors(?: (?:in|on) {FORMS})?|which (?:fields|boxes) are wrong(?: (?:in|on) {FORMS})?")
 GO = re.compile(r"(?:go(?: back)?|jump|move|take me|get me|bring me) to (?:the |my )?(.+?) (?:field|text box|box)(?: (?:in|on|of) (?:the|this) (?:form|page))?|put (?:the|my) cursor (?:in|into|on) (?:the |my )?(.+?) (?:field|text box|box)")
-THROUGH = re.compile(r"(?:go|walk|run|step) through (?:this|the|that|my) form (?:with me|together|field by field|one (?:field|by one|at a time)(?: at a time)?)|(?:walk|take|guide|lead|talk) me through (?:this|the|that|my) form|"
+THROUGH = re.compile(r"(?:go|walk|run|step) through (?:this|the|that|my) form (?:with me(?: step by step)?|together|field by field|one (?:field|by one|at a time)(?: at a time)?)|(?:walk|take|guide|lead|talk|step) me through (?:this|the|that|my) form|"
                      r"(?:let's|let us) (?:go through|do|fill in|fill out|fill) (?:this|the|that|my) form(?: in| out)?(?: together| field by field)?|(?:help|assist) me (?:to )?(?:fill|filling|with filling|do) (?:in |out )?(?:this|the|that|my) form(?: in| out)?|"
-                     r"fill (?:in |out )?(?:this|the|that|my) form (?:in |out )?(?:with me|together|field by field|one field at a time)")
+                     r"start (?:the |a )?form walkthrough|fill (?:in |out )?(?:this|the|that|my) form (?:in |out )?(?:with me|together|field by field|one field at a time)")
 LETS = re.compile(r"(?i)\blet(?:'|\u2019)?s\b|\blet us\b")           # these words are gone by the time the rest is looked at
-BARE = re.compile(r"(?:do|go through|fill|fill in|fill out) (?:this|the|that|my) form(?: in| out)?")
+BARE = re.compile(r"(?:do|go through|fill|fill in|fill out) (?:this|the|that|my) form(?: in| out)?(?: together| step by step)?")
 LOOSE = re.compile(r"(?i)\bforms?\b.*\b(?:with me|together|field by field|one by one|step by step)\b|\b(?:walk|take|talk) me through\b.*\bform\b")
 
 # On the way through the form
@@ -535,7 +535,19 @@ class Fields:
             return act(m["which"] or m["box"])
         if m := CLEAR.fullmatch(text):
             return act("clear", name=m["name"])
+        if text.startswith(("tick ", "check ", "untick ", "uncheck ")) and not TICK.fullmatch(text):
+            verb, _, name = text.partition(" ")
+            name = re.sub(r"^(?:the )?(?:(?:check ?)?box for )?", "", name)
+            rows = (getattr(window, "rows", None) or {}).values()
+            hits = [r for r in rows if r["role"] in FILLED and like(r.get("label") or "") == name]
+            if len(hits) == 1 and hits[0]["role"] == "CheckBox" and hits[0].get("enabled", True):
+                text = f"{verb} the {name} box"
         if (m := TICK.fullmatch(text)) and not re.fullmatch(r"(?:next|previous|first|last|search|text|this|that)", m["name"] or ""):
+            if m["name"]:
+                rows = [r for r in (getattr(window, "rows", None) or {}).values() if r["role"] in FILLED]
+                hits = fits(m["name"], [r.get("label") or "" for r in rows])
+                if hits and (len(hits) != 1 or rows[hits[0]]["role"] != "CheckBox"):
+                    return None
             return act("tick" if (m["how"] or m["how2"]) in ("tick", "check") else "untick", name=m["name"], more=text.endswith((" the box", " the checkbox", " the check box", " the tickbox", " the tick box")))         # "about marketing" may follow
         if m := GO.fullmatch(text):
             return act("go", name=m[1] or m[2])

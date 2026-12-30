@@ -112,6 +112,12 @@ with sync_playwright() as p:
     ok("and goes by itself", at(g) is None and g.evaluate("!marks.has('b')"))
 
     # stop
+    # The window can be held before the first point inside it.
+    early = dict(t="draw", k="hold", who="early", tone="#2fb5bd", rect=[50, 100, 300, 200], seen=[True] * 4)
+    g.evaluate("m => take(m)", early)
+    g.evaluate("m => take(m)", dict(t="draw", k="cursor", who="early", gone=True))
+    ok("stopping before the first point removes the window corners", g.evaluate("!held.childElementCount"))
+    g.evaluate("m => take(m)", early)
     for n in range(6):
         say(g, who=f"m{n}", name="Teal", x=200 + 200 * n, y=600)
         g.evaluate("m => take(m)", dict(t="draw", k="hold", who=f"m{n}", tone="#2fb5bd", rect=[200 * n, 500, 190, 200], seen=[True] * 4))

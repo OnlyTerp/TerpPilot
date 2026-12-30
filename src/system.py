@@ -735,9 +735,9 @@ def under(path, folder):
     return (path + "\\").startswith(folder.rstrip("\\") + "\\")
 
 
-NOTE_LOOKUP = re.compile(r"(?:please )?(?:find|locate|look for|where is) (?:the |my |a )?(?:obsidian|markdown) note\b", re.I)
+NOTE_LOOKUP = re.compile(r"(?:please )?(?:find|locate|look for|where(?:'s| is)) (?:the |my |a )?(?:obsidian|markdown) note\b", re.I)
 NOTE_LEAD = re.compile(
-    r"^(?:(?:hey|hi|okay|ok|alright|all right|thanks|thank you|terp ?pilot|terp|please|just|now|uh|um|uhm|er|"
+    r"^(?:(?:hey|hi|yo|so|okay|ok|alright|all right|thanks|thank you|terp ?pilot|terp|please|just|now|uh|um|uhm|er|"
     r"(?:can|could|would|will) you|i (?:want|need) you to)(?:[,.]?\s+))+", re.I)
 VAULT_WORDS = re.compile(r'[\w-]+(?:\.[\w-]+)*(?: [\w-]+(?:\.[\w-]+)*)*', re.I)
 VAULT_JOIN = re.compile(r'\b(?:and|or|then|on|in|using|via|with|from|to|for|across|through)\b', re.I)
@@ -747,7 +747,15 @@ def vault_clause(text):
     """Strip polite openings from a note lookup without accepting negations or other clauses."""
     if not isinstance(text, str) or len(text) > 600:
         return ""
-    return NOTE_LEAD.sub("", text.strip().replace("“", '"').replace("”", '"'))
+    text = NOTE_LEAD.sub("", text.strip().replace("“", '"').replace("”", '"'))
+    text = re.sub(r"(?:,? (?:for me|right now|real quick|please|thank you|thanks|bro))+[?.!]*$", "", text, flags=re.I)
+    if not NOTE_LOOKUP.match(text) and (m := reflex.VAULT_TAIL.fullmatch(text)):
+        return f"search {m[2]} for {m[1]}"
+    return text
+
+
+def note_elsewhere(text):
+    return re.search(r"\b(?:later|tomorrow|tonight|next (?:week|month))\W*$|\b(?:in|on|from) (?:my |the )?(?:one ?drive|dropbox|google drive|icloud)\b", reflex.LITERAL.sub("", text), re.I)
 
 
 def named_note(text):
@@ -756,6 +764,8 @@ def named_note(text):
     if not text:
         return None
     text = re.sub(r'(?<!\bfor)(?:,\s+|\s+)please([?.!]*)$', r'\1', text, flags=re.I)
+    if note_elsewhere(text):
+        return None
     if vault := reflex.VAULT_SEARCH.match(text):
         # Only one named folder and one filename. "My Obsidian vault" is
         # not permission to guess which folder, even if one is named Obsidian.
@@ -1986,12 +1996,12 @@ CERTAIN = [(re.compile(p), step) for p, step in (
     (r"(?:go to |switch to |move to )?(?:the |my )?(?:next|other|second) (?:virtual )?desktop|switch desktops?", dict(act="space", to="next")),
     (r"(?:go to |switch to |go back to )?(?:the |my )?(?:previous|last|first) (?:virtual )?desktop", dict(act="space", to="previous")),
     (r"(?:open |make |create |add )?(?:a )?new (?:virtual )?desktop", dict(act="space", to="new")),
-    (r"copy (?:it|this|the selection|(?:the |my )?selected text|what i(?: have|'ve)? (?:selected|highlighted)|the highlighted text)", dict(act="copy")),
-    (r"paste(?: (?:it|this|that|what i copied))?(?: (?:here|in here|in there))?", dict(act="paste", n=1)),
-    (r"paste (?:the )?(?:thing|one|text|bit|part) (?:before(?: that| this| it)?|i copied before(?: that| this)?)", dict(act="paste", n=2)),
-    (r"(?:what(?:'s| is)|read(?: me)?(?: out)?|show me)(?: (?:on|in))? (?:the |my )?clipboard|what did i (?:just )?copy|what(?:'s| is) copied", dict(act="clipboard")),
+    (r"copy (?:it|(?:this|that) text|this|the selection|(?:the |my )?(?:selected|highlighted) (?:text|part|words)|what's highlighted|everything i selected|what i(?: have|'ve)? (?:selected|highlighted)|the highlighted text)", dict(act="copy")),
+    (r"paste(?: (?:it|this|that|the text|what i copied))?(?: (?:here|in here|in there))?", dict(act="paste", n=1)),
+    (r"paste (?:(?:the )?previous (?:one|text)|what i copied before|(?:the )?(?:thing|one|text|bit|part) (?:before(?: that| this| it)?|i copied before(?: that| this)?))", dict(act="paste", n=2)),
+    (r"(?:(?:tell me |read )?what(?:'s| is)|read(?: me)?(?: out)?|show me)(?: (?:on|in))? (?:the |my )?clipboard|what did i (?:just )?copy(?: just now| to the clipboard)?|what do i have on (?:the|my) clipboard|(?:tell|show) me what i copied|what was copied|what(?:'s| is) copied", dict(act="clipboard")),
     (r"(?:take|grab|get|capture|make) (?:a |another )?(?:screen ?shot|screen ?grab)(?: of)?(?: (?:the|my|this) (?:whole |entire )?(?:screen|monitor))?|screen ?shot(?: (?:the|my|this) screen)?", dict(act="shot", of="screen")),
-    (r"(?:(?:take|grab|get|capture|make) (?:a )?)?screen ?shot(?: of)? (?:this|it|that|this window|the window|this app|the current window|just this window)", dict(act="shot", of="window")),
+    (r"(?:(?:take|grab|get|capture|make|do) (?:a )?)?screen ?(?:shot|grab)(?: of)? (?:this|it|that|(?:just )?(?:this|my|the) (?:current |active )?window|(?:current|active) window|the window in front|this app)|(?:capture|take a picture of) this window", dict(act="shot", of="window")),
     (r"(?:(?:take|grab|get|capture|make) (?:a )?)?screen ?shot(?: of)? (?:an area|a part of (?:the|my) screen|a region|part of the screen)|(?:open )?(?:the )?snipping tool", dict(act="shot", of="area")),
     (r"start (?:the |a |my |screen )?recording(?: (?:my|the) screen)?(?: (?:in|on|with) obs)?|record my screen", dict(act="record", to="start")),
     (r"(?:stop|end|finish) (?:the |my |screen )?recording(?: (?:in|on) obs)?", dict(act="record", to="stop")), (r"pause (?:the |my )?recording", dict(act="record", to="pause")),
@@ -1999,8 +2009,8 @@ CERTAIN = [(re.compile(p), step) for p, step in (
     (r"mute (?:my |the )?(?:mic|microphone)|turn (?:off my (?:mic|microphone)|my (?:mic|microphone) off)", dict(act="mic", to="mute")),
     (r"unmute (?:my |the )?(?:mic|microphone)|turn (?:on my (?:mic|microphone)|my (?:mic|microphone) (?:back )?on)", dict(act="mic", to="unmute")),
     (r"(?:is )?my (?:mic|microphone) (?:muted|on|off)", dict(act="mic")), (r"(?:what|which) (?:sound|audio|output|speaker)s?(?: output)?s?(?: devices?)?(?: do i have| are there| am i using| is on)", dict(act="output")),
-    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:my |the )?{SAY} in) )?dark mode(?: on)?|(?:turn|switch) (?:the )?dark mode (?:back )?on|(?:turn off|switch off|disable) light mode|(?:(?:turn|switch) )?light mode off", dict(act="theme", to="dark")),
-    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:my |the )?{SAY} in) )?light mode(?: on)?|(?:turn|switch) (?:the )?light mode (?:back )?on|(?:turn off|switch off|disable) dark mode|(?:(?:turn|switch) )?(?:the )?dark mode off", dict(act="theme", to="light")),
+    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:windows|(?:my |the )?{SAY}) in) (?:the )?)?dark mode(?: on)?|(?:turn|switch) (?:the )?dark mode (?:back )?on|(?:turn off|switch off|disable) light mode|(?:(?:turn|switch) )?light mode off", dict(act="theme", to="dark")),
+    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:windows|(?:my |the )?{SAY}) in) (?:the )?)?light mode(?: on)?|(?:turn|switch) (?:the )?light mode (?:back )?on|(?:turn off|switch off|disable) dark mode|(?:(?:turn|switch) )?(?:the )?dark mode off", dict(act="theme", to="light")),
     (rf"why is (?:my|the|this) {SAY} (?:so |being )?(?:loud|hot)(?: right)?|how(?:'s| is) (?:my|the|this) {SAY}(?: doing)?", dict(act="pc", about="all")),
     (rf"how long has (?:my|the|this) {SAY} been (?:on|up|running)", dict(act="pc", about="uptime")), (r"(?:am i|are we) (?:online|connected(?: to the internet)?)|is (?:the|my) (?:internet|wifi|network) (?:working|down|on|up)", dict(act="pc", about="network")),
     (r"how much battery (?:do i have|is|have i got)(?: left)?|what(?:'s| is) my battery(?: at)?", dict(act="pc", about="battery")), (r"how much (?:(?:disk |free )?space|storage|disk)(?: space)?(?: (?:do i have|is|have i got))?(?: (?:left|free))?", dict(act="pc", about="disk")),
@@ -2011,27 +2021,32 @@ SNAP = re.compile(rf"(?:snap|put|move|dock|stick|throw|tile) (.+?) ?(?:over )?(?
 SIDES = re.compile(r"(?:(?:put|place|have|show|i want|snap|open) )?(.+?) on (?:the )?(left|right)(?: (?:side|half))?(?: and)? (?:put )?(.+?) on (?:the )?(left|right)(?: (?:side|half))?")
 BESIDE = re.compile(r"(?:put|place|show|open|tile|snap|have) (.+?) (?:and|next to|beside|with) (.+?)(?: side by side| next to each other)?|split (?:the |my )?screen (?:between|with) (.+?) and (.+)")
 # "Bring Discord up" shows it, as "bring up Discord" does
-TURN = re.compile(r"(?:turn|bring(?! .*\bup(?! to\b))) (.+?) (up|down)(?: (?:a (?:little|bit)|a little bit|some))?|(mute|unmute) (.+)|(?:set|turn|put|bring) (.+?)(?:'s)?(?: volume)? (?:down |up )?(?:to|at) (.+?)(?: percent)?|turn (?P<way>up|down) (?P<app>.+?)(?:'s volume)?(?: (?:a (?:little|bit)|a little bit|some))?")
+TURN = re.compile(r"(?:turn|bring(?! .*\bup(?! to\b))) (.+?) (up|down)(?: (?:a (?:little|bit|tad)|a little bit|some))?|(mute|unmute) (.+)|(?:set|turn|put|bring) (.+?)(?:'s)?(?: volume)? (?:down |up )?(?:to|at) (.+?)(?: percent)?|turn (?P<way>up|down) (?P<app>.+?)(?:'s volume)?(?: (?:a (?:little|bit|tad)|a little bit|some))?")
 USES = re.compile(r"what(?:'s| is) (?:using|eating|hogging|taking(?: up)?)(?: up)?(?: all)?(?: of)?(?: (?:my|the|so much|that much))? (cpu|processor|memory|ram|gpu|graphics card|graphics|disk)(?: (?:usage|power|space))?|"
                   r"(?:what(?:'s| is)|how(?:'s| is|'s)) (?:my|the) (cpu|processor|memory|ram|gpu)(?: (?:usage|use|load|doing|at|temperature|temp))*|how much (memory|ram|cpu|gpu)(?: (?:am i|is|do i|are we))?(?: (?:using|used|in use|being used|have left|left|free))?")
-OUTPUT = re.compile(r"(?:switch|change|set|move|put|send) (?:the |my )?(?:sound|audio|output|speakers?)(?: output| device)? (?:over )?(?:to|through|on) (?:the |my )?(.+)|(?:use|switch to) (?:the |my )?((?:\w+ )?(?:headphones|headset|speakers|earbuds|airpods))")
+OUTPUT = re.compile(r"(?:route|switch|change|set|move|put|send) (?:the |my )?(?:sound|audio|output|speakers?)(?: output| device)? (?:over )?(?:to|through|on) (?:the |my )?(.+)|(?:use|switch to) (?:the |my )?((?:\w+ )?(?:headphones|headset|speakers|earbuds|earphones|air ?pods))")
 # "Set the sound to thirty" is how loud it is, and "to something nicer" no loudspeaker either
 NO_SPEAKER = re.compile(r"(?:mute|pause|hold|silent|silence|off|on|normal|(?:a )?(?:bit |little |lot )*(?:low|high|loud|soft|quiet|lower|higher|louder|softer|quieter|medium|minimum|maximum|max)(?: (?:level|volume))?|(?:some|any)thing.*|a (?:third|quarter)|three quarters)")
-SETTING = re.compile(r"(?:(?:open|go to|show me|show|take me to|bring up|pull up) )?(?:up )?(?:the |my )?(windows )?(.+?) settings?(?: (?:page|menu))?")
-SEEK = re.compile(rf"(find|open|show me|pull up|bring up|where(?:'s| is)|play|look for)(?: me)? (?:the |that |my |a |an )*?(?:(last|latest|newest|most recent|recent) )?({THINGS})s?(?: (?:that )?(?:i|we)(?: (?:just|have|had))? (recorded|downloaded|made|took|saved|got|edited|worked on|exported|had))?"
+SETTING = re.compile(r"(?:(?:open|go to|go into|where are|show me|show|take me to|bring up|pull up) )?(?:up )?(?:the |my )?(windows )?(.+?) settings?(?: (?:page|menu))?(?: on my pc)?")
+SEEK = re.compile(rf"(find|what(?:'s| is)|open|show me|pull up|bring up|where(?:'s| is)|play|look for)(?: me)? (?:the |that |my |a |an )*?(?:(last|latest|newest|most recent|recent) )?({THINGS})s?(?: (?:that )?(?:i|we)(?: (?:just|have|had))? (recorded|downloaded|made|took|saved|got|edited|worked on|exported|had))?"
                   rf"(?: (?:from|in|on) (?:the |my )?(downloads|documents|desktop|pictures|videos|recordings)(?: folder)?)?(?: (?:from |on )?({WHEN}))?")
-AGAIN = re.compile(r"(open|play|show|copy|unzip|unpack|extract) (?:it|that|that one|(?:the )?(first|second|third|fourth)(?: one)?|(?:that|this|the) (?P<kind>file|folder|picture|photo|image|screenshot|recording|video|document|pdf))|(show) (?:it|me|that|me where it is)(?: in (?:the|its) folder)|(show) me where (?:it|that) is")
+AGAIN = re.compile(r"(open|play|show|copy|unzip|unpack|extract) (?:it|that|that one|(?:the )?(first|second|third|fourth)(?: one| file)?|(?:that|this|the) (?P<kind>file|folder|picture|photo|image|screenshot|recording|video|document|doc|pdf|zip|zip file|archive))|(show) (?:it|me|that|me where it is)(?: in (?:the|its) folder)|(show) (?:me where (?:(?:it|that) (?:is|lives)|(?:it's|its) at|you found it)|the file location|me the folder it's in)")
 HOLDS = r"(?:setup|layout|windows|window layout|window setup|arrangement)"
 KEEP_AS = re.compile(rf"(?:save|remember|keep|store) (?:(?:this|my|the|these|current|how my) )*{HOLDS}(?: are)? (?:as|under|called|and call it) (?:my |the )?(.+?)(?: {HOLDS})?|(?:save this as|call this|make this) my (.+?) {HOLDS}")
 PUT_UP = re.compile(rf"(?:(?:open|load|use|put up|put|show me|show|start|set up|switch to|go to|bring up|restore|get) )?(?:up )?(?:the |my )?(.+?) {HOLDS}(?: (?:back|up))?")
-TIDY = re.compile(r"(?:clean(?: up| out)?|tidy(?: up)?|organi[sz]e|sort(?: out)?) (?:the |my )?(downloads?|desktop|documents|pictures|videos|screenshots)(?: folder)?(?: up| out)?(?: (?:by|into) (kind|type|month|date)s?)?")
-PHOTOS = re.compile(r"(?:put|sort|organi[sz]e|file|group|arrange|move|split|tidy(?: up)?)(?: out)? (?:all )?(?:of )?(?:(?:the|my|all) )*(?:(?P<of>these|those|this) )?(?:photos?|pictures?|pics|images?)(?: folder)?"
-                    r"(?: (?:in|on|from) (?:the |my )?(?P<in>downloads|desktop|documents|pictures|this folder|here)(?: folder)?)?(?: (?:up|out))?"
-                    r" (?:(?:in|into|to) (?:(?:separate|different|their own|new|sub) ?)*folders? (?:(?:by|per|for each|for every|for the|one per|one for each) )?(?:the )?(?:month|date)s?|(?:by|into) (?:the )?months?)(?: (?:they were|it was) taken| i took them)?")
-BACK = re.compile(r"(?:undo|reverse|revert) (?:the |that |my )?(?:clean ?(?:up|ing)|tidy(?:ing)?(?: up)?|sorting|renam(?:e|ing)|file moves?)|put (?:all )?(?:my |the )?(?:files|downloads|desktop files|documents|names) back(?: (?:how|where|the way) (?:it was|they were|i had them))?")
+TIDY = re.compile(r"(?:clean(?: up| out)?|tidy(?: up)?|organi[sz]e|sort(?: out)?) (?:all )?(?:the |my )?(downloads?|desktop|documents|pictures|videos|screenshots)(?: folder)?(?: up| out)?(?: (?:by|into) (kind|type|month|date)s?)?")
+PHOTOS = re.compile(r"(?:put|sort|organi[sz]e|file|group|arrange|move|split|tidy(?: up)?)(?: out)? (?:all )?(?:of )?(?:(?:the|my|all) )*(?:(?P<of>these|those|this) )?(?:loose )?(?:(?P<before>downloads|desktop) )?(?:photos?|pictures?|pics|images?)(?: folder)?"
+                    r"(?: (?:that are in|inside|in|on|from) (?:the |my )?(?P<in>downloads|desktop|documents|pictures|this folder|here)(?: folder)?)?(?: (?:up|out))?"
+                    r" (?:(?:in|into|to) (?:(?:separate|different|their own|new|sub) ?)*folders? (?:(?:by|per|for each|for every|for the|one per|one for each) )?(?:the )?(?:month|date)s?|(?:by|into) (?:the )?months?(?: folders?)?)(?: (?:(?:they were|it was) )?taken| i took them)?")
+BACK = re.compile(r"(?:undo|reverse|revert) (?:the |that |my )?(?:clean ?(?:up|ing(?: up (?:my |the )?downloads)?)|tidy(?:ing)?(?: up)?|sorting|renam(?:e|ing)|file moves?)|put (?:all )?(?:my |the )?(?:files|downloads|desktop files|documents|names)(?: back|(?= where they were))(?: (?:how|where|the way) (?:it was|they were|i had them))?")
 CLEAR = {"copy": r"\b(?:cop(?:y|ies)|duplicate|back ?up|put|save|send|export|transfer|throw|stick)\b", "power": r"\b(?:lock|sleep|(?<!on )(?<!on my )(?<!on the )(?<!on this )(?<!on that )(?:screens?|monitors?|displays?)|standby|off|cancel|stop|don't|abort|undo)\b",
          "mic": r"\b(?:mic|microphone|mute|unmute|(?<!you )(?<!you still )(?<!you even )hear)\b", "record": r"\b(?:record\w*|film|capture|stop|pause|resume|go on|continue)\b",
          "text": r"\b(?:cop(?:y|ied)|clipboard|cut|grab|put|save|paste)\b", "move": r"\b(?:move|put|drag|send|throw|stick|transfer|organi[sz]e|sort|clean|tidy)\b", "rename": r"\b(?:rename|call|name)\b"}
+
+
+# "Open the first one" is about a list in front of him. A single file from before is no list, and with it on the table he was asked which of the two he means
+PLACE = re.compile(r"(?i)\b(?:first|second|third|fourth|fifth|last|next|[2-9](?:nd|rd|th)|1st)\b")
+THE_FILE = re.compile(r"(?i)\b(?:it|that|files?|downloads?|downloaded|installers?|documents?|pictures?|folder)\b")
 
 
 class System:
@@ -2128,7 +2143,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     def around(self):
         kind, n = self.clip.now
         lines = [dict(text=f"Clipboard: {n} characters of text", files="Clipboard: files", picture="Clipboard: a picture", private="Clipboard: something private, not read").get(kind, "")]
-        if self.found and time.time() - self.fresh < 600:
+        if self.found and time.time() - self.fresh < 600 and not (len(self.found) == 1 and PLACE.search(said := tongue.en(self.host.said or "")) and not THE_FILE.search(said)):
             more = len(self.whole()) - len(self.found[:8])
             lines.append(f"The file from before, only for when he says it or the file (n 1): {json.dumps(os.path.basename(self.found[0]), ensure_ascii=False)}" if len(self.found) == 1 else "Found files: " + "; ".join(f"{i}. {json.dumps(os.path.basename(p), ensure_ascii=False)}" for i, p in enumerate(self.found[:8], 1)) + (f"; and {more} more" if more > 0 else ""))
         if self.kept["layouts"]:
@@ -3874,15 +3889,16 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         return fits[0] if fits and (fits[0] == 0 or len(fits) == 1) else None
 
     def quick(self, text, window):
-        if NOTE_LOOKUP.match(text):
-            return dict(do="sys", act="find", kind="markdown note")
         t = " ".join(text.split())
-        if t.startswith(("search ", "look ")):
+        if t.startswith(("search ", "look ")) or NOTE_LOOKUP.match(t) or reflex.VAULT_TAIL.fullmatch(t):
             raw = getattr(self.host, "hummed", "")
             clause = raw if raw and reflex.plain(raw) == t else t
             if reflex.local_files(clause):
                 return FilenameSearch(clause)
-            if reflex.VAULT_SEARCH.match(t):
+            vault = reflex.VAULT_SEARCH.match(t)
+            if vault or NOTE_LOOKUP.match(t) or reflex.VAULT_TAIL.fullmatch(t):
+                if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
+                    return None
                 return dict(do="sys", act="find", kind="markdown note")
         if not t or len(t) > 110:
             return None
@@ -3894,13 +3910,15 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return one and dict(do="sys", act="put back", **({} if one is done[-1] else dict(book=one["id"])))
             if re.fullmatch(r"put (?:everything|it all|them all) back", t) and time.time() - done[-1]["at"] < 600 and done[-1]["at"] > self.laid:
                 return dict(do="sys", act="put back")
-        if (m := TIDY.fullmatch(t)) and (name := m[1] if m[1] != "download" else "downloads") in self.files.places:
-            return dict(do="sys", act="tidy", **{"in": name}, **(dict(by="month") if m[2] in ("month", "date") else {}))
         if m := PHOTOS.fullmatch(t):
-            where = next((x for x in (m["in"], m["of"]) if x), None)
+            if m["before"] and (m["in"] or m["of"]):
+                return None
+            where = next((x for x in (m["in"], m["of"], m["before"]) if x), None)
             here = where and where not in self.files.places
             if not here or window is not None and window.app.casefold() == "explorer.exe":
                 return dict(do="sys", act="tidy", kind="photo", by="month", **{"in": "this" if here else where or "pictures"})
+        if (m := TIDY.fullmatch(t)) and (name := m[1] if m[1] != "download" else "downloads") in self.files.places:
+            return dict(do="sys", act="tidy", **{"in": name}, **(dict(by="month") if m[2] in ("month", "date") else {}))
         if (m := KEEP_AS.fullmatch(t)) and not any(words.has_order(x) for x in re.split(r" (?:and(?: then)?|then) ", m[1] or m[2])[1:]):         # "... as work and lock the PC" is two things
             return dict(do="sys", act="layout", name=m[1] or m[2], to="save")
         if self.kept["layouts"] and (m := PUT_UP.fullmatch(t)) and (name := self.called(m[1])) and not ((his := getattr(self.host, "habits", None)) and his.quick(t)):     # a routine of that very name comes first
@@ -3929,6 +3947,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return dict(do="sys", act="arrange", apps=[x or "this" for x in two], **there)
         if there and re.fullmatch(r"(?:(?:take|grab|get|capture|make) (?:a |another )?)?screen ?(?:shot|grab)", put_):
             return dict(do="sys", act="shot", of=there["screen"])
+        if m := re.fullmatch(r"(lower|raise) (.+?)(?: a (?:bit|little|tad))?|make (.+?) (quieter|louder)", t):
+            app = m[2] or m[3]
+            if app in LOUD:
+                return dict(do="sys", act="app", app=app.capitalize(), to=m[4] or ("quieter" if m[1] == "lower" else "louder"))
         if m := TURN.fullmatch(t):
             app = re.sub(r"^(?:the|my) |(?:'s)? volume$", "", m[1] or m[4] or m[5] or m["app"])
             to = dict(up="louder", down="quieter").get(m[2] or m["way"]) or m[3] or reflex.number(m[6] or "")
@@ -3940,22 +3962,39 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return dict(do="sys", act="output", to=to)
         if level := reflex.brightness(t):
             return dict(do="sys", **level)
+        if "settings" in t:
+            t = re.sub(r"^(open|show|go to) (?:the )?settings for (.+)$", r"\1 \2 settings", t.replace("blue tooth", "bluetooth"))
         if (m := SETTING.fullmatch(t)) and (name := next((x for x in (m[2], m[2].removesuffix("s")) if x in PAGES), None)) and (m[1] or name in PLAIN):
             return dict(do="sys", act="settings", to=m[2])
         if t in ("open windows settings", "windows settings"):
             return dict(do="sys", act="settings", to="windows")
+        if t.startswith("which ") and (question := re.fullmatch(rf"which ({THINGS}) is (?:the )?(latest|newest|most recent|last) in (.+)", t)):
+            t = f"find the {question[2]} {question[1]} in {question[3]}"
         if (m := SEEK.fullmatch(t)) and (m[2] and m[3] in ("recording", "screenshot", "download") or m[4] and (m[6] or m[2]) or m[5] and (m[6] or m[2]) or
                                          m[6] and m[3] in ("pdf", "document", "spreadsheet", "recording", "screenshot", "zip") and not re.match("play|show", m[1])):
             where = m[5] or ("downloads" if m[4] == "downloaded" or m[3] == "download" else "recordings" if m[4] == "recorded" and m[3] in ("video", "clip", "file") else None)
             step = dict(do="sys", act="find", kind=m[3], **({"in": where} if where and (where in self.files.places) else {}), **(dict(when=m[6]) if m[6] else {}))
             return dict(step, open=True) if m[1] in ("open", "play", "pull up", "bring up", "show me") and (m[2] or m[6]) else step
+        if self.found:
+            if m := re.fullmatch(r"show me where (?:the|that|this) (file|folder|pdf|document|picture|photo|video) is", t):
+                t = f"show the {m[1]}"
+            elif t in ("open its folder", "where is it"):
+                t = "show it in its folder"
+            elif t in ("open pdf", "open zip"):
+                t = "open the " + t[5:]
+            elif m := re.fullmatch(r"open the (.+) (pdf|zip|document|photo|picture|file)", t):
+                if len(self.found) != 1 or " ".join(words.clean(Path(self.found[0]).stem)) != m[1]:
+                    return None
+                t = "open the " + m[2]
+            elif t in ("unpack the files", "extract the files"):
+                t = "unzip the archive"
         if self.found and (m := AGAIN.fullmatch(t)):
             made = None if m[2] else self.newer()
             n = None if made and m["kind"] else self.which(m["kind"]) if m["kind"] else reflex.FIRSTS.get(m[2], 0)
-            if m[2] and len(self.found) < 2:        # nobody counts one file: "the first one" is on the page in front of him
+            if m[2] and len(self.found) < 2 and not t.endswith(" file"):        # nobody counts one file: "the first one" is on the page in front of him
                 return None
             if n is not None and n < len(self.found) and time.time() - (made or [self.fresh])[0] < 45:
-                how = "show" if m[4] or m[5] or t.startswith("show it in") else dict(play="open", show="open", unpack="unzip", extract="unzip").get(m[1], m[1])
+                how = "show" if m[4] or m[5] or t.startswith("show it in") or text.startswith("show me where ") else dict(play="open", show="open", unpack="unzip", extract="unzip").get(m[1], m[1])
                 return dict(do="sys", act="file", n="it" if made else n + 1, how=how)
         if re.fullmatch(r"(?:cancel|abort|stop) (?:the )?(?:shut ?down|restart|reboot)", t):
             return dict(do="sys", act="power", to="cancel")

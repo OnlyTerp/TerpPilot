@@ -613,6 +613,105 @@ def tries(s, every):
     return came, thought
 
 
+def destinations(s):
+    """The qualifier or object can change the entire command, not just the words to type."""
+    for text, url in (
+        ("search up github issues for memory leak", "https://github.com/search?type=issues&q=memory+leak"),
+        ("search github issues for memory leak on github", "https://github.com/search?type=issues&q=memory+leak"),
+        ("search my gdrive for budget", "https://drive.google.com/drive/u/0/search?q=budget"),
+    ):
+        did, asked, _ = say(s, text)
+        check(text, did == ["appbook"] and not asked and STEP[0].get("go") == url, STEP)
+    for text in (
+        "search github issues for memory leak on my phone", "search google drive for budget on my phone",
+        "google best pizza in miami on my phone", "search github issues for memory leak but only closed ones",
+        "search my work vault", "search my work vault for roadmap 42 tomorrow",
+        "where is the markdown note roadmap 42 in onedrive", "click delete", "check the priority box", "move it to Downloads",
+    ):
+        did, _, _ = say(s, text, key("move it to Documents") if text.startswith("move ") else None, page="orders" if text.startswith("check ") else "social")
+        check(text, not did, STEP)
+    say(s, "sort my pictures by month")
+    check("month sort touches photos only", STEP == [{"do": "sys", "act": "tidy", "kind": "photo", "in": "pictures", "by": "month"}], STEP)
+    did, _, _ = say(s, "spell the word terp")
+    check("a final word is not a wake name", not did or did == ["spell"] and STEP[0].get("text") == "terp", STEP)
+
+
+def conversational(s):
+    for text, scene, what in (
+        ("open that s**t", "open it", {"do": "sys", "act": "file", "how": "open"}),
+        ("yo unzip that shit thanks", "Unzip it.", {"do": "sys", "act": "file", "how": "unzip"}),
+        ("show me where the PDF is", "open it", {"do": "sys", "act": "file", "how": "show"}),
+        ("what's the latest file in Downloads", "", {"do": "sys", "act": "find", "in": "downloads"}),
+        ("find the PDF I downloaded just now", "", {"do": "sys", "act": "find", "when": "just now"}),
+        ("sort the photos inside downloads into month folders", "", {"do": "sys", "act": "tidy", "in": "downloads", "kind": "photo"}),
+        ("search for Budget in my Work vault", "", {"do": "sys", "act": "find", "kind": "markdown note"}),
+        ("Yo, search my Work vault for Budget for me", "", {"do": "sys", "act": "find", "kind": "markdown note"}),
+        ("open the invoice PDF", "open it", {"do": "sys", "act": "file", "how": "open"}),
+        ("I wanna see my e bay watchlist page", "", {"do": "appbook", "go": "https://www.ebay.com/mye/myebay/watchlist"}),
+        ("find race condition in GitHub issues", "", {"do": "appbook", "go": "https://github.com/search?type=issues&q=race+condition"}),
+        ("step me through this form", "", {"do": "field", "act": "walk"}),
+        ("tick gift wrap", "", {"do": "field", "act": "tick", "name": "gift wrap"}),
+        ("select the entire text", "", {"do": "keyboard", "act": "all"}),
+        ("press enter on the keyboard", "", {"do": "keyboard", "keys": "enter"}),
+        ("spell R O S E real quick", "", {"do": "spell", "text": "rose"}),
+        ("open the first three results in tabs", "", {"do": "trail", "n": 3}),
+    ):
+        did, asked, _ = say(s, text, key(scene), page="orders" if what["do"] == "field" else "social")
+        check(text, not asked and len(STEP) == 1 and isinstance(STEP[0], dict) and what.items() <= STEP[0].items(), STEP)
+    for text in ("type all that I say", "write everything that I say", "take down every word I say"):
+        did, asked, _ = say(s, text)
+        check(text, not asked and "type what he says" in did, did)
+    for text in ("don't open that shit", "I wanna click delete", "please buy that shit", "send that shit", "i wanna shut down", "open that shit later", "open the receipt PDF"):
+        did, _, _ = say(s, text, key("open it"))
+        check(text, not did, STEP)
+    for text in ("search for that shit", "play that damn song by anna", "type that shit", "write a message saying turn that shit up"):
+        check(text, reflex.plain(text) == text, reflex.plain(text))
+
+
+def guarded_controls(s):
+    # A destination is not permission to open a new homepage instead of going back.
+    for text in ("go back to Google", "go back to the YouTube page", "scroll to the topic", "look for updates"):
+        did, _, _ = say(s, text, key("Refresh the page."))
+        check(text, not did, STEP)
+
+
+def everyday_controls(s):
+    for documented, variants in (
+        ("Close this tab.", "kill this tab|close this shitty tab|x out this tab|close the active tab|close the tab I'm on"),
+        ("Next tab.", "move to the next tab|one tab to the right|next browser tab"),
+        ("Go to the Twitter tab.", "jump to the Twitter tab|back to the Twitter tab"),
+        ("Refresh the page.", "reload the current page"),
+        ("Volume up.", "turn that shit up|turn that s**t up"),
+        ("Volume up ten.", "bump the volume up ten|crank it up ten|turn it up another ten"),
+        ("Volume to thirty.", "make the volume thirty|set that volume to thirty"),
+        ("Turn it down a bit.", "bring it down a little bit|lower it a bit"),
+        ("Pause.", "pause that shit"), ("Resume.", "resume that shit|keep the video playing"),
+        ("Jump to 2:30.", "jump to the 2:30 mark|jump to two minutes and thirty seconds"),
+        ("Start it over.", "start that shit over"), ("Skip the ad.", "skip the damn ad"),
+        ("Set the brightness to 40.", "change brightness to forty|dim the screen to 40"),
+        ("Turn Spotify down.", "lower Spotify a bit|make Spotify quieter"),
+        ("Dark mode.", "put Windows in dark mode"),
+        ("Open the Bluetooth settings.", "open the settings for Bluetooth"),
+        ("Take a screenshot of this window.", "capture this window|take a screen grab of the active window"),
+        ("What did I copy?", "tell me what I copied|what's on my clipboard"),
+        ("Paste the one before that.", "paste the previous one"),
+        ("My printer is offline.", "my printer says offline"),
+        ("My Wi-Fi keeps dropping.", "my wifi keeps going out"),
+        ("Why is my PC so slow?", "my PC is slow as hell"),
+        ("What needs updating?", "what apps need updating"),
+        ("What makes that noise?", "what's causing that noise"),
+        ("Is that download done?", "is it done downloading"),
+    ):
+        say(s, documented, key(documented))
+        expected = STEP.copy()
+        for text in variants.split("|"):
+            _, asked, _ = say(s, text, key(documented))
+            check(text, expected and not asked and STEP == expected, (STEP, expected))
+    for text in ("kill this tab later", "don't kill this tab", "kill all the tabs", "kill the browser", "kill this tab without saving", "shut down my shit", "turn that shit up tomorrow", "turn that shit up on my phone", "send that shit", "delete that shit"):
+        did, _, _ = say(s, text)
+        check(text, not did, STEP)
+
+
 def main():
     every = {k: v for k, v in quotes(documents()).items() if k not in QUOTES}
     known = json.loads(KNOWN.read_text("utf-8")) if KNOWN.is_file() else {}
@@ -626,6 +725,10 @@ def main():
         lookup.assert_called_once_with(WEB_GOAL, [], "web")
         check("the web model declined and the desktop stayed private", not did and not asked and not front.called
               and any(m.get("status") == "fail" and m.get("text") == unavailable for m in saw), saw)
+    destinations(s)
+    conversational(s)
+    guarded_controls(s)
+    everyday_controls(s)
     came, thought = tries(s, every)
     web = sum(route == "web search" for route in came.values())
     print(f"      {len(every)} sentences in {time.time() - start:.1f} s: {len(came) - len(thought)} without the planner (including {web} direct to a web model), {len(thought)} for the planner")

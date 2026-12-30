@@ -63,6 +63,11 @@ def money():
               len(got) == 1 and got[0][:2] == (45000, "$"), got)
     monitor = dict(label, label="Monitor 4K USD 299")
     item, clear = R.read_card([monitor], monitor)
+    place = dict(role="Hyperlink", label="Dennis B&K", value="https://maps.example/place/Dennis", at=(80, 617, 482, 737))
+    inside = [dict(role=r, label=l, value=v, at=a) for r, l, v, a in (("Image", "4.8 stars 83 Reviews", "", (104, 655, 228, 675)), ("Text", "Pizza restaurant", "", (104, 676, 208, 694)), ("Text", "3806 W 26th St", "", (218, 676, 317, 694)),
+                                                                     ("Text", "Open", "", (104, 696, 140, 714)), ("Hyperlink", "Reserve a table", "https://maps.example/reserve", (104, 700, 277, 730)))]
+    found = R.read_card([place, *inside], place)[0]
+    check("a place on a map is called what its link says, not what kind of place it is", (found.name, found.rating) == ("Dennis B&K", 4.8), found)
     check("a resolution stays in the name when the link wraps the price",
           clear and (item.name, item.price, item.money) == ("Monitor 4K", 299, "$"), item)
     for text, want in {"$1,299.99": (1299.99, "$"), "1.299,99 €": (1299.99, "€"), "£20.50": (20.5, "£"), "1 299 €": (1299, "€"), "€ 1.299": (1299, "€"), "199,- €": (199, "€"), "US $12.00": (12, "$"), "CHF 1’250.50": (1250.5, "CHF"), "249 kr": (249, "kr"), "₹1,499": (1499, "₹"), "$60K": (60000, "$"), "C$15": (15, "C$"),

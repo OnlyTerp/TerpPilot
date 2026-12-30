@@ -19,7 +19,7 @@ import words
 NATO = {w: w[0] for w in ("alpha alfa bravo charlie charley delta echo foxtrot golf hotel india juliet juliett juliette kilo lima mike november oscar papa quebec romeo sierra tango uniform "
                           "victor whiskey whisky xray yankee zulu").split()} | {"x ray": "x", "fox trot": "f"}
 SOUNDS = {w: x for x, all_ in dict(a="ay eh", b="be bee", c="see sea cee si", d="dee", e="ee", f="eff ef", g="gee jee", h="aitch haitch", i="eye aye", j="jay", k="kay", l="el ell elle", m="em", n="en", o="oh owe", p="pee pea",
-                                   q="cue queue", r="are ar", s="ess es", t="tee tea", u="you yew", v="vee", x="ex", y="why wye", z="zee zed", **{"1": "won", "2": "to too", "4": "for fore", "8": "ate", "0": "nought naught"}).items() for w in all_.split()}
+                                   q="cue queue", r="are ar arr", s="ess es", t="tee tea", u="you yew", v="vee", x="ex", y="why wye", z="zee zed", **{"1": "won", "2": "to too", "4": "for fore", "8": "ate", "0": "nought naught"}).items() for w in all_.split()}
 PLAIN = {"to", "too", "for", "fore", "ate", "won"}          # "write the letter to B", "spell out A to Z": digits only for somebody who is spelling for certain
 W = {"double u": "w", "double you": "w", "double ewe": "w", "double yew": "w"}
 SIGNS = {name: sign for sign, names in {
@@ -201,7 +201,7 @@ def letters(text, loose=True):
     return None
 
 
-FRONT = r"\W*(?:(?:please|can you|could you|would you|will you|hey|ok|okay|now|just|then|and|so|also|terp|terppilot|um|uh|no|i said)\b\W*)*"
+FRONT = r"\W*(?:(?:please|yo|can you|could you|would you|will you|hey|ok|okay|now|just|then|and|so|also|terp|terppilot|um|uh|no|i said)\b\W*)*"
 SPELL = re.compile(rf"{FRONT}(?:spell|spell out|(?:type|write|enter) the letters?)\b(?!-)(?:\W+(?:the (?:word|name|letters?)|as|out))?[\s,.:;\u2026\u2014-]+(?=\S)", re.I)
 WORDY = re.compile(rf"{FRONT}(?:spell|type|write)\s+(?:the word\s+)?(?!that\b|this\b|it\b|them\b|those\b|these\b|the\b|a\b|an\b|my\b|your\b)(?P<w>[^\W\d_]{{2,}})\s+(?:for me|(?:out\s+)?letter by letter)(?: please)?\W*$", re.I)
 ALONE = re.compile(rf"{FRONT}spell(?: the letters)?\W*", re.I)
@@ -216,7 +216,10 @@ def spelled(text):
         return w["w"] if w else None
     if re.search("SPELL|LETTER", m[0]):         # a listener that writes everything large
         text = text.casefold()
-    got = letters(text[m.end():], False)
+    body = re.sub(r"\s+(?:for me|real quick|quickly|okay|ok)(?: please)?\W*$", "", text[m.end():], flags=re.I)
+    got = letters(body, False)
+    if not got and len(parts := body.lower().split()) >= 3 and all(x in SOUNDS for x in parts) and sum(x in ("bee", "cee", "dee", "ee", "eff", "aitch", "jay", "kay", "ell", "pee", "cue", "arr", "ess", "tee", "vee", "zee", "zed") for x in parts) >= 2:
+        got = letters(body)
     if got is None and (w := WORDY.fullmatch(text.strip())):
         return w["w"]
     return got
@@ -399,6 +402,8 @@ class Spelling:
         if (got := spelled(text)) is not None:
             return dict(do="spell", act="type", text=got, more=True)                 # there may be more letters to come
         m = SAY.fullmatch(reflex.plain(text))
+        if m and m["word"] and re.search(r"\bspell the word\s+\w+", text, re.I) and m[0] == "spell the word":
+            return None                         # the word itself may sound like a wake name
         if m and (m[0].startswith("spell") or "letter" in (m["by"] or "")):
             return dict(do="spell", act="say", **(dict(what="word") if m["word"] else dict(more=True)))         # "spell that" may go on: "word", or "out for me"
         return None

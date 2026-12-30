@@ -105,6 +105,37 @@ class Doubt(unittest.TestCase):
         self.assertFalse(s.terppilot.halted)
         self.assertTrue(s.jobs.empty())
 
+    def preview(self, s, text):
+        with patch.object(threading.Timer, "start"):
+            s.on_voice("heard", dict(text=text, final=False))
+            s.quiet.function(*s.quiet.args)
+
+    def test_unfinished_reply_cannot_release_the_stop_question(self):
+        for reply in ("no, go on", "don't send it"):
+            with self.subTest(reply=reply):
+                s = session("edit the document")
+                s.alone = False
+                s.on_voice("heard", dict(text="not that one", final=True))
+                self.assertFalse(s.terppilot.clear.is_set())
+                self.preview(s, reply)
+                self.assertFalse(s.terppilot.clear.is_set())
+                s.on_voice("heard", dict(text=reply, final=True))
+                self.assertTrue(s.terppilot.clear.is_set())
+                self.assertFalse(s.terppilot.halted)
+
+    def test_only_a_final_reversal_can_lift_dont_send(self):
+        s = session("edit the document")
+        s.alone = False
+        s.on_voice("heard", dict(text="don't send it", final=True))
+        self.assertTrue(s.terppilot.bars.barred({"send"}))
+        self.preview(s, "now send it")
+        self.assertTrue(s.terppilot.bars.barred({"send"}))
+        s.on_voice("heard", dict(text="now send it?", final=True))
+        self.assertTrue(s.terppilot.bars.barred({"send"}))
+        self.preview(s, "now send it")
+        s.on_voice("heard", dict(text="now send it", final=True))
+        self.assertFalse(s.terppilot.bars.barred({"send"}))
+
     def test_independent_scroll_is_held_without_a_planner_job(self):
         s = session()
         s.terppilot.halted = True
@@ -116,6 +147,30 @@ class Doubt(unittest.TestCase):
         self.say(s, "yes", 1)
         self.assertFalse(s.terppilot.roll.on)
         self.assertFalse(gate())
+
+    def test_repeated_followup_does_not_replay_an_earlier_request(self):
+        from app import Head
+        s = session()
+        for goal, age in (("highlight the title", .5), ("underline the date", 10)):
+            s.active = goal
+            s.going = head = Head(goal)
+            head.ended = time.perf_counter() - age
+            head.began = head.ended - 1
+            self.say(s, "in blue")
+            s.turn_over(*s.piece, s.epoch)
+            self.assertEqual(s.went_on(head, dict(do="look")), goal + " in blue")
+
+    def test_typed_withdrawal_after_voice_reread_reaches_planner(self):
+        from app import Head
+        s = session("write the reply")
+        s.ears.once_more = lambda began: "write a reply in blue"
+        s.going = head = Head(s.active)
+        head.ended = time.perf_counter() - .5
+        head.began = head.ended - 1
+        self.say(s, "in blue")
+        s.turn_over(*s.piece, s.epoch)
+        self.assertTrue(s.left_out("don't send it"))
+        self.assertEqual(s.went_on(head, dict(do="look")), "write a reply in blue don't send it")
 
     def test_late_doubt_callback_cannot_stop_replacement(self):
         s = session("edit the document")

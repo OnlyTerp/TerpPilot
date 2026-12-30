@@ -200,7 +200,7 @@ def light_in_button():
         def about(owner, step, window, approved, protected):
             assert protected and approved is page.rows[3] and step == dict(do="click", id=3, careful="Confirm")
             receipts.append("started")
-            return lambda done: receipts.append(done)
+            return lambda done, *, attempted=True: receipts.append(done)
         nothing = lambda *a, **kw: None
         pilot = Pilot(bars=bars.Bars(), check=checked, risk=lambda *a: "Confirm" if change.startswith("ask") else None, approve=approve,
                       keeps=nothing, behind=nothing, beside=lambda *a: {}, emit=nothing, touch=nothing, landed=nothing,

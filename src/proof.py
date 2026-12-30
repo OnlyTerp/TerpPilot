@@ -491,7 +491,7 @@ class Press:
         if (set(path) - set(parts(got.path, got.fragment)) - set(parts(had.get("label") or ""))) & set(said_so):       # he wanted cats, and this is dogs
             return False
         return bool(path) and (not want.netloc or ("." + got.netloc).endswith("." + want.netloc.removeprefix("www."))) and set(parts(want.query)) <= set(parts(got.query)) and \
-            (path[-1] in parts(got.path, got.fragment) or self.leads(had, url) and path[-1] in parts(had.get("label") or ""))
+            (path[-1] in parts(got.path, got.fragment) or self.leads(had, url) and path[-1] in (name := parts(had.get("label") or "")) + ["".join(name)])          # "Rick Astley" is at "/channel/UCuAX", and "/@RickAstley" was the guess
 
     @staticmethod
     def spot(window):
