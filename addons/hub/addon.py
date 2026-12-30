@@ -26,6 +26,7 @@ LOOKS = {"waiting", "mine", "assigned", "list", "show", "reviews", "checks", "wh
 
 class Addon(Ship):
     DO = {"hub"}
+    PROOF = "GitHub was asked"
     PROMPT = """
     GitHub and shipping, by the user's own sign-in, no matter what is in front. Not for commits, branches, pushing, or tests on this PC.
     {"do":"hub","act":"news"}      what is new in the repository. "since":"yesterday", "kind":"issue" or "pr"
@@ -430,7 +431,7 @@ class Addon(Ship):
         if self.foreign(text, len(head) + len(text) < ROOM):
             head += ", not all your own words"
         if not self.ask(head, text):
-            return "Nothing was sent."
+            return self.host.result("declined", "Nothing was sent.")
         (now, _), fact = self.gh.together(lambda: self.topic(repo, kind, n), lambda: self.facts(repo))
         if (now["title"], now["state"], now["repo"]) != (x["title"], x["state"], x["repo"]) or fact["visibility"] != seen:
             raise RuntimeError(f"{what} {n} changed while I asked, so I sent nothing")
@@ -439,8 +440,8 @@ class Addon(Ship):
         m = re.search(r"#issuecomment-(\d+)", said)
         there = self.back(lambda: self.gh.json("api", "--method", "GET", f"repos/{repo}/issues/comments/{m[1]}", "--jq", "{body}")["body"]) if m else None
         if there is None or sent(there, True) != text:
-            raise RuntimeError(f"it was sent, but I cannot see it there. {AGAIN}")
-        return f"Your comment is on {what} {n}."
+            return self.host.result("unsure", f"It was sent, but I cannot see it there. {AGAIN}.")
+        return self.host.result("done", f"Your comment is on {what} {n}.", str(n))
 
     def issue(self, step, window):
         title, text = self.out(step.get("title"), "title", False, 250), self.out(step.get("text"), "text")
@@ -450,16 +451,16 @@ class Addon(Ship):
         fact = self.facts(self.repo(step, at))
         repo = fact["nameWithOwner"]
         if not self.words(f"Open an issue in {repo}{self.me()}, {self.who(fact['visibility'])}", title, text):
-            return "No issue was opened."
+            return self.host.result("declined", "No issue was opened.")
         if self.facts(repo)["visibility"] != fact["visibility"]:
             raise RuntimeError("who can see that repository changed while I asked, so I opened nothing")
         said = self.gh.run("issue", "create", "--repo", repo, f"--title={title}", "--body-file", "-", send=text, writes=True)
         n = self.made(said, "issue", repo)
         x = self.back(lambda: self.topic(repo, "issue", n)[0]) if n else None
         if not x or sent(x["title"]) != title or sent(x.get("body"), True) != text:
-            raise RuntimeError(f"it was sent, but I cannot see the issue as you said it. {AGAIN}")
+            return self.host.result("unsure", f"It was sent, but I cannot see the issue as you said it. {AGAIN}.")
         self.keep(at, repo, "issue", n)
-        return f"Issue {n} is open in {repo}: \"{title}\"."
+        return self.host.result("done", f"Issue {n} is open in {repo}: \"{title}\".", str(n))
 
     def approve(self, step, window):
         at, repo, kind, n = self.aim(step, window)
@@ -472,14 +473,14 @@ class Addon(Ship):
         good, bad, going = tests(x["statusCheckRollup"], repo)
         notes = [f"{some(len(bad), 'check')} FAILED"] * bool(bad) + [f"{len(going)} still running"] * bool(going) + ["new commits since you looked"] * bool(before and before != x["headRefOid"])
         if not self.headed(f"Approve pull request {n} by {by(x)} in {repo}{self.me()}{''.join(', ' + y for y in notes)}", x["title"]):
-            return "Not approved."
+            return self.host.result("declined", "Not approved.")
         self.same(x, self.pull(repo, n), "approved")
         got = self.gh.json("api", "--method", "POST", f"repos/{repo}/pulls/{n}/reviews", "--input", "-", send=json.dumps(dict(commit_id=x["headRefOid"], event="APPROVE")), writes=True)       # for this commit and no later one
         there = self.back(lambda: self.gh.json("api", "--method", "GET", f"repos/{repo}/pulls/{n}/reviews/{int(got['id'])}", "--jq", "{state, commit_id}")) or {}
         if there.get("state") != "APPROVED" or there.get("commit_id") != x["headRefOid"]:
-            raise RuntimeError(f"it was sent, but I cannot see your approval there. {AGAIN}")
+            return self.host.result("unsure", f"It was sent, but I cannot see your approval there. {AGAIN}.")
         self.keep(at, repo, "pr", n, sha=x["headRefOid"])
-        return f"Pull request {n} is approved."
+        return self.host.result("done", f"Pull request {n} is approved.", str(n))
 
     def merge(self, step, window):
         at, repo, kind, n = self.aim(step, window)
@@ -500,7 +501,7 @@ class Addon(Ship):
             raise RuntimeError(f"GitHub says that not all checks of pull request {n} are green, and I cannot see which one is not. Look at its page. I do not merge it like that")
         notes = ["NEW commits since you looked"] * bool(before and before != x["headRefOid"]) + ["GitHub then deletes its branch"] * bool(fact.get("deleteBranchOnMerge"))
         if not self.headed(f"Merge pull request {n} into {clean(x['baseRefName'], 80)} of {repo}{self.whose} ({how}), for good. {state}{''.join(', ' + y for y in notes)}", x["title"]):
-            return "Not merged."
+            return self.host.result("declined", "Not merged.")
         now = self.settled(repo, n)
         found = self.ready(now)
         self.same(x, now, "merged")
@@ -519,10 +520,10 @@ class Addon(Ship):
         self.back(lambda: last.update(self.pull(repo, n)) or last, lambda x: x["state"] != "OPEN")
         state = last.get("state")
         if not state:
-            raise RuntimeError(f"GitHub took the order, but I cannot see whether pull request {n} is merged. {AGAIN}")
+            return self.host.result("unsure", f"GitHub took the order, but I cannot see whether pull request {n} is merged. {AGAIN}.")
         if state != "MERGED":
-            raise RuntimeError(f"GitHub took the order, but pull request {n} is not merged yet. It may wait in a queue")
-        return f"Pull request {n} is merged into {clean(x['baseRefName'], 60)}."
+            return self.host.result("unsure", f"GitHub took the order, but pull request {n} is not merged yet. It may wait in a queue.")
+        return self.host.result("done", f"Pull request {n} is merged into {clean(x['baseRefName'], 60)}.", str(n))
 
     def rerun(self, step, window):
         at, repo, kind, n = self.aim(step, window, True)
@@ -538,7 +539,7 @@ class Addon(Ship):
             raise RuntimeError("some of them are still running. They can be run again when they are through")
         flows = ", ".join(dict.fromkeys(clean(x["workflowName"], 40) or "one without a name" for x in runs.values()))
         if not self.headed(f"Run the failed jobs of {some(len(ids), 'workflow')} on {what} in {repo}{self.me()} again. GitHub then runs that code", flows):
-            return "Nothing was started."
+            return self.host.result("declined", "Nothing was started.")
         now = dict(zip(ids, self.gh.together(*(lambda i=i: look(i) for i in ids))))
         for k, i in enumerate(ids):
             try:
@@ -567,7 +568,7 @@ class Addon(Ship):
             raise RuntimeError(f"{branch[:60]} is the main branch itself. A pull request needs another one" if base else "I cannot work with the name of that branch")
         if there := self.of_branch(repo, branch):
             self.keep(at, repo, "pr", int(there["number"]))
-            return f"There is one already: pull request {int(there['number'])}, \"{clean(there['title'], 100)}\"."
+            return self.host.result("nothing", f"There is one already: pull request {int(there['number'])}, \"{clean(there['title'], 100)}\".")
         try:
             sha, (ahead, only) = self.tip(repo, branch), self.ahead(repo, base, branch)
         except Failed as e:
@@ -584,16 +585,16 @@ class Addon(Ship):
             title = re.sub(r"[-_/]+", " ", branch.split("/", 1)[-1]).strip().capitalize() or branch
         notes = [""] * given + [f", named after {'its commit' if only else 'the branch'}"] * (not given) + [", NOT all commits of this PC"] * bool(at["branch"] == branch and at["sha"] and at["sha"] != sha)
         if not self.words(f"Make a {'draft ' * (step.get('draft') is True)}pull request in {repo}{self.me()}, {self.who(fact['visibility'])}, {branch} into {base}, {some(ahead, 'commit')}{''.join(notes)}", title, text, given):
-            return "No pull request was made."
+            return self.host.result("declined", "No pull request was made.")
         if self.tip(repo, branch) != sha or self.facts(repo)["visibility"] != fact["visibility"]:
             raise RuntimeError("something there changed while I asked, so I made nothing")
         said = self.gh.run("pr", "create", "--repo", repo, f"--head={branch}", f"--base={base}", f"--title={title}", "--body-file", "-", *["--draft"] * (step.get("draft") is True), send=text, writes=True)
         n = self.made(said, "pr", repo)
         x = self.back(lambda: self.pull(repo, n)) if n else None
         if not x or sent(x["title"]) != title or x["baseRefName"] != base or x["headRefName"] != branch:
-            raise RuntimeError(f"it was sent, but I cannot see the pull request as I asked you. {AGAIN}")
+            return self.host.result("unsure", f"It was sent, but I cannot see the pull request as I asked you. {AGAIN}.")
         self.keep(at, repo, "pr", n, sha=x["headRefOid"])
-        return f"Pull request {n} is open: \"{title}\"."
+        return self.host.result("done", f"Pull request {n} is open: \"{title}\".", str(n))
 
     # ---- small helps ----------------------------------------------------------------------
     def words(self, head, title, text, given=True):

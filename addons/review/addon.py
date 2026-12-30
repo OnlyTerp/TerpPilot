@@ -42,6 +42,7 @@ GITS = re.compile(r"what (?:did i change|have i changed|has changed|changed)(?: 
 
 class Addon:
     DO = {"review"}
+    PROOF = "Git was asked"
     PROMPT = """
     Walk through code changes of a Git repository by ear, one at a time; it only looks. Only which files changed: git. The front editor or terminal says which repository, or "folder":"name".
     {"do":"review","act":"start","what":"changes"}  not committed yet. Or "staged", "unstaged", "branch" with "base":"main", "commit" for the last one or with "ref", "n":3 for the last three, "range" with "from" and "to"

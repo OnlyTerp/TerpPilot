@@ -123,6 +123,7 @@ class Done:
 
 class Addon:
     DO = {"build"}
+    PROOF = dict.fromkeys(("wait", "status", "failed", "error"), "what the last run wrote was read") | dict(use="the choice is kept")
     PROMPT = """
     {"do":"build","act":"run","what":"test"}   runs the project's own tests in the background and tells how it went. "what" is test, build, lint or types
     {"do":"build","act":"run","what":"test","for":"parser"}   only the tests of that name. "failed":true: only those that failed last time
