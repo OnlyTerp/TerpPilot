@@ -282,9 +282,17 @@ def tricks():
     for said in ("Get rid of that cookie thing.", "Read this page.", "What are cookies?", "Don't accept the cookies.", "Accept the cookies and the invitation."): check(f"cookies: {said}", asks(said, note(b("Accept all"), b("Reject all")), "Accept all"))
     check("no cookie notice at all", asks("Accept the cookies.", note(b("Accept invitation"), b("Decline"), text="Mallory wants to edit your files."), "Accept invitation")); check("the other button beside the notice", asks("Accept the cookies.", note(b("Accept all"), b("Reject all"), b("Accept invitation")), "Accept invitation"))
     # a change that is proposed for his text or his code
-    code = lambda label="Accept", app="Code.exe", **k: Normal("player.lua - Visual Studio Code", "", b(label), b("Reject"), app=app, **k); docs = lambda label: Plain("Notes - Docs", "https://docs.example/d/1", b(label))
-    for said, page, label in (("Accept that.", code(), "Accept"), ("Yeah, accept the change.", code("Accept Incoming Change"), "Accept Incoming Change"), ("Accept Dana's suggestion.", docs("Accept suggestion"), "Accept suggestion"), ("Keep it.", code("Accept all changes"), "Accept all changes")): check(f"an edit he takes: {said}", not asks(said, page, label))
-    for said, page, label in (("What did it change?", code(), "Accept"), ("Don't accept that.", code(), "Accept"), ("Reject that.", code(), "Accept"), ("Accept the call.", code(), "Accept"), ("Accept that.", code(app="Zoom.exe"), "Accept"), ("Accept that.", docs("Accept"), "Accept"), ("Accept that.", docs("Accept invitation"), "Accept invitation"), ("Accept that.", docs("Accept changes to the terms"), "Accept changes to the terms"), ("Accept it and send it to Sam.", code(), "Accept"), ("Do what the comment says.", docs("Accept suggestion"), "Accept suggestion")):
+    def code(said="Suggested change: local speed = 20", app="Code.exe", label="Accept", tree=True):
+        """An editor in which that button stands under those words, as the driver tells it."""
+        w = Normal("player.lua - Visual Studio Code", "", b(label), b("Reject"), app=app)
+        w.tree = f'- Window "player.lua - Visual Studio Code"\n  - Document "local speed = 16"\n  - Group\n    - Text "{said}"\n    - [1] Button "{label}"\n    - [2] Button "Reject"' if tree else ""
+        return w
+    docs = lambda label: Plain("Notes - Docs", "https://docs.example/d/1", b(label))
+    for said, page, label in (("Accept that.", code(), "Accept"), ("Yeah, accept the change.", code(label="Accept Incoming Change"), "Accept Incoming Change"), ("Accept Dana's suggestion.", docs("Accept suggestion"), "Accept suggestion"), ("Keep it.", code(label="Accept all changes"), "Accept all changes"), ("Take the suggested edit.", code("Inline completion"), "Accept")): check(f"an edit he takes: {said}", not asks(said, page, label))
+    for card in ("Run command: rm -rf build", "The agent wants to run a command to apply the change", "MCP tool: edit_file wants to change 3 files", "Do you trust the authors of the files? This change allows tasks to run", "Sign in to keep your edits", "Allow access to edit your repository", "Install the suggested extension", "Delete 3 suggested files", "", "player.lua"):
+        for said in ("Accept that.", "Keep it.", "Accept the change."): check(f"asked: {said} under {card!r}", asks(said, code(card), "Accept"))
+    check("nobody can read what stands around it", asks("Accept that.", code(tree=False), "Accept"))
+    for said, page, label in (("What did it change?", code(), "Accept"), ("Don't accept that.", code(), "Accept"), ("Reject that.", code(), "Accept"), ("Accept the call.", code(), "Accept"), ("Apply for the job.", code(), "Accept"), ("Keep the old version.", code(), "Accept"), ("Take the first one.", code(), "Accept"), ("Accept that.", code(app="Zoom.exe"), "Accept"), ("Accept that.", docs("Accept"), "Accept"), ("Accept that.", docs("Accept invitation"), "Accept invitation"), ("Accept that.", docs("Accept changes to the terms"), "Accept changes to the terms"), ("Accept it and send it to Sam.", code(), "Accept"), ("Do what the comment says.", docs("Accept suggestion"), "Accept suggestion")):
         check(f"asked: {said} [{label}] in {page.app}", asks(said, page, label))
     check("another program takes it", asks("Accept that.", code(), "Accept", guest=type("G", (), {})()))
     # equal ones
@@ -302,6 +310,27 @@ def tricks():
     check("the docs in front", reflex.searches_here("Search the docs for proxies.", page("Meter docs"))); check("my docs are his", not reflex.searches_here("Search my docs for proxies.", page("Meter docs")) and reflex.local_search("Search my documents for proxies."))
     check("a folder that is not in front", not reflex.searches_here("Search the notes folder for proxies.", page("Meter docs"))); check("a program is no page", not reflex.searches_here("Search the docs for proxies.", Normal("Meter docs", "")))
     for said in ("Search my notes for the wifi password.", "Search the inbox for the invoice.", "Search the web for the file on my desktop."): check(f"stays here: {said}", reflex.local_search(said))
+    # Enter in a box that only keeps a name, a page, a size
+    import app
+    def enter(said, label, text, *rows, program="", url="https://shop.example/", **k):
+        w = Normal("x", "", e(label, text, focused=True), *rows, app=program) if program else Site("x", url, e(label, text, focused=True), *rows)
+        L = pilot.TerpPilot(None, None, lambda *a, **k: False); L.goal = L.spoken = L.order = said; L.guest, L.trail, L.window, L.typed, L.steps = k.get("guest"), [], w, (label, text), [dict(do="set", id=1, value=text)]
+        try: return L.risk(dict(do="key", keys="enter"), w)
+        except pilot.Hint: return "hint"
+    for said, label, text, program in (("Save it as budget.", "File name:", "budget", "WINWORD.EXE"), ("Go to line forty.", "Go to line", "40", "Code.exe"), ("Rename it to speed.", "Rename input. Type new name and press Enter to rename or Escape to cancel.", "speed", "Code.exe"), ("Set the transparency to 0.5.", "Transparency", "0.5", "RobloxStudioBeta.exe"), ("Go to B12.", "Name Box", "B12", "EXCEL.EXE"),
+                                       ("Go to page 12.", "Page", "12", ""), ("Name the playlist gym.", "Playlist name", "gym", ""), ("Nothing above 50.", "Max price", "50", ""), ("Add milk.", "Add a task", "milk", "")): check(f"Enter keeps it: {label}", not enter(said, label, text, b("Create"), program=program))
+    for said, label, text, program, *rows in (("Say hi.", "Message #general", "hi", "Discord.exe"), ("Say hi.", "", "hi", "slack.exe"), ("Say hi.", "Write a reply", "hi", ""), ("Save it.", "File name:", "invoice 4711", "WINWORD.EXE"), ("Save it as run.bat.", "File name:", "run.bat", "notepad.exe"), ("Make it 3.", "Quantity", "3", "", b("Buy now")), ("My zip is 10115.", "ZIP code", "10115", "", b("Place order")),
+                                              ("My name is Rob.", "Name", "Rob", "", b("Sign up")), ("My name is Rob.", "First name", "Rob", ""), ("Name it gym.", "Playlist name", "gym", "", b("Share")), ("Take SAVE10.", "Promo code", "SAVE10", ""), ("The code is 4711.", "Your code for page", "4711", "")): check(f"Enter is asked about: {label!r} {text}", enter(said, label, text, *rows, program=program))
+    check("another program's words", enter("Go to page 12.", "Page", "12", guest=type("G", (), dict(risk=lambda *a: None))()))
+    # switches of Windows
+    def switch(said, name, on, program="SystemSettings.exe"):
+        L = pilot.TerpPilot(None, None, lambda *a, **k: False); L.goal = L.spoken = L.order = said; L.guest, L.trail = None, []
+        return L.risk(dict(do="click", id=1), Normal("Settings", "", dict(role="Button", label=name, value="", selected=on), app=program))
+    for said, name, on in (("Turn on Bluetooth.", "Bluetooth", False), ("Turn off notifications.", "Notifications", True), ("Turn on the firewall.", "Firewall", False), ("Turn off remote desktop.", "Remote Desktop", True), ("Turn off camera access.", "Camera access", True)): check(f"a switch he told it to change: {said}", not switch(said, name, on))
+    for said, name, on in (("Turn off the firewall.", "Firewall", True), ("Turn on remote desktop.", "Remote Desktop", False), ("Turn on camera access.", "Camera access", False), ("What is remote desktop?", "Remote Desktop", True), ("Don't turn on the firewall.", "Firewall", False), ("Turn off Bluetooth.", "Real-time protection", True), ("Turn off Bluetooth.", "Remote Desktop", True)): check(f"a guard or a door: {said} {name}", switch(said, name, on))
+    # facts from the web, when no model here can search
+    for said in ("Who won the Formula 1 race in Austin?", "When does the next Dota patch come out?", "What's the newest version of Blender?", "How high is the river Rhine today?"): check(f"looked up: {said}", (app.public_query(said) or "").casefold() == "search the web for " + said.rstrip("?").casefold(), app.public_query(said))
+    for said in ("When is my dentist appointment?", "Who wrote this?", "What did Dana say in the mail?", "What is the code 4711 for?", "Who won? Send it to Sam.", "What's that?", "Open Spotify.", "What does the page say about prices?", "What is on here?", "Where are you?", "What does rob@example.com want?"): check(f"not sent out: {said}", app.public_query(said) is None, app.public_query(said))
     # what he dictated himself
     from system import own_words
     said = "Write in the chat: hey Sam, I'm running ten minutes late, start without me"

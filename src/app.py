@@ -459,6 +459,16 @@ def market_query(goal):
     return m and "search the web for " + m[1]
 
 
+def public_query(goal):
+    """The same for any other question about how things are in the world: his own words, when nothing in them is about him, his window or something said before."""
+    said = re.sub(r"(?i)^\W*(?:(?:hey|ok|okay|so|please)\W+)*(?:(?:can|could|will|would) you )?(?:please )?(?:(?:tell me|find out|check|look up|do you know) )?", "", words.shown(goal).strip())
+    if (privacy.secret(said) or not 3 <= len(said.split()) <= 20 or re.search(r"[\"\u201c\u201d@\\\n]|\w[.!?]\s+\w", said)
+            or re.search(r"(?i)\b(?:my|mine|our|his|her|their|your|me|you|i|we|us|he|she|they|him|them|it|this|that|these|those|here|there|private|pin|code|password|then|send|write|tell|open|click|file|mail|email|message|window|tab|page|document)\b", said)
+            or not re.match(r"(?i)\W*(?:who|what|when|where|which|how|is|are|did|does|do|was|were|will|has|have|can)\b", said)):
+        return None
+    return "search the web for " + said.rstrip(" ?.!")
+
+
 def missing_picture(answer):
     """A direct report that the picture itself is unavailable, not a detail the model couldn't read."""
     start = words.shown(answer[:300]).casefold().replace("’", "'").replace("i'm ", "i am ").lstrip("*`")
@@ -6321,6 +6331,17 @@ class Session:
                                     r = dict(r, status="answer", say=quote, quick=False, proof=["read back"])
                                 else:
                                     r = dict(r, status="unverified", say="I opened the search but couldn't read a clear quote.", quick=False)
+                        elif (isinstance(e, NoWebTool) and getattr(e, "first", False) and not r.get("steps") and not live.switched and not self.terppilot.guest
+                                and not getattr(self.terppilot.project_context, "omitted", False) and (query := public_query(goal))):
+                            looked = self.terppilot.reflex(query, time.perf_counter(), self.desktop)          # no model here can search, so it reads what the browser finds
+                            if looked and looked["status"] == "done" and not (self.terppilot.halted or self.terppilot.gone()):
+                                try:
+                                    self.terppilot.window.read()
+                                    r = dict(looked, status="answer", say=self.think(goal, [], "window") or "I opened the search for you.", quick=False)
+                                except (NoPicture, NoSearch, Stop, OSError):
+                                    r = dict(looked, say="I opened the search for you.")
+                            if self.terppilot.halted or self.terppilot.gone():
+                                r = dict(r, status="stopped", say="")
                     finally:
                         with self.lane:
                             self.terppilot.live_task = None
