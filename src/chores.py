@@ -312,13 +312,18 @@ class Chores:
     PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")'''
     PAPERWORK = '''{"do":"chore","act":"paperwork","job":"merge"}  PDFs marked in Explorer into one, "skip":[2,-1] leaves out pages; "names" with "by":["customer","date"] (or "vendor"; the order he said last) renames invoices; "rows" makes a linked workbook from selected invoices or receipt photos (or appends to a marked register); "form" fills the marked PDF form from the other PDF. The step finds the marked files, reads them and shows him the plan: never ask which files, never open them'''
 
+    SETS = '''{"do":"chore","act":"set","job":"icons","folder":"Pack","prefix":"key_","sizes":[32,64,128]} one step for a complete export set from the Explorer selection. Never open, select or pass files. Use his final sizes after corrections. New folder beside originals, prefix and folder exactly as spoken (omit if unnamed). Shows all outputs and asks first.
+    job icons: square PNGs from one drawing. job thumbs: PNG thumbnails, sizes [[640,360],[320,180]], optional "second":2 to take that frame of an MP4. job sheet: one PNG sprite sheet from frames in natural filename order; prefix is sheet name alone, "columns":4 (horizontal = number of frames), "count":4 if specified. For icons/sheet add "cut":true only to remove a white background.
+    job clips: "count":5 WAV clips, split one recording on long pauses, trim silence and normalize each. No sizes on sheet, clips or sort.
+    {"do":"chore","act":"set","job":"sort","folder":"Pack","prefix":"key_"} copy selected media into a new folder, sort the copies into images, audio, video, models by type; prefix and number each type separately, keeping extensions and originals.'''
+
     def __init__(self, host, bin=None, radios=None):
         self.host, self.bin, self.radios, self.halt, self.left = host, bin or Bin(), radios or Radios(), False, 0        # left: how many of what he marked are no pictures
 
     def serve(self, step, window):
         act = re.sub(r"[\s_-]+", " ", str(step.get("act") or "").casefold()).replace("wi fi", "wifi")
         do = dict(small=self.small, smaller=self.small, jpg=self.kind, jpeg=self.kind, png=self.kind, pdf=self.pdf, paperwork=self.papers, bluetooth=self.radio, wifi=self.radio).get(act) or ("bin" in act and self.empty)
-        if act == "assets":
+        if act in ("assets", "set"):
             do = self.assets
         if not do:
             raise Trouble(f"there is no {step.get('act')!r} for chore; there is small, jpg, png, pdf, empty bin, bluetooth and wifi")
@@ -328,6 +333,9 @@ class Chores:
         return text
 
     def assets(self, step, window, act):
+        if act == "set":
+            import assetset
+            return assetset.run(self, step, window)
         import assets
         return assets.run(self, window)
 
@@ -338,11 +346,11 @@ class Chores:
 
     def around(self):
         """The whole of it only over a folder. Every request would have to carry it otherwise."""
-        return self.PAPERWORK if folders(getattr(getattr(self.host, "terppilot", None), "window", None)) else ""
+        return self.PAPERWORK + "\n" + self.SETS if folders(getattr(getattr(self.host, "terppilot", None), "window", None)) else ""
 
     def told(self, s):
         act = str(s.get("act") or "").casefold().replace("-", "").replace("wi fi", "wifi")
-        if act == "assets":
+        if act in ("assets", "set"):
             return "Checked the game files"
         if act in RADIO:
             return f"{RADIO[act][1]} {s['to']}" if s.get("to") else f"Looked at {RADIO[act][1]}"

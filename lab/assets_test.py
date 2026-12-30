@@ -428,9 +428,135 @@ def checked_files():
         print("ok counted sheet, single folder review, unreadable files and full scale at four bit depths")
 
 
+def export_sets():
+    """The planner names the result, never an input or a path. Check the files, not the reply."""
+    with tempfile.TemporaryDirectory() as base:
+        root = Path(base)
+        selected = folder(root, "sheet")
+        carry.shows = lambda *a, **kw: (str(root), list(map(str, selected)))
+        h = Host()
+
+        def make(order, job, **args):
+            h.words = order
+            step = dict(do="chore", act="set", job=job, **args)
+            return door.step(h, h.owner("chore"), step, win, lambda: False)
+
+        def sprites():
+            return make("Strip the white background from these four frames, make a two-column sprite sheet Walk in a new Art folder",
+                        "sheet", folder="Art", prefix="Walk", columns=2, count=4, cut=True)
+
+        original = snapshot(root)
+        sprites()
+        assert len(h.cards) == 1 and all(p.name in str(h.cards) for p in selected)
+        assert original.items() <= snapshot(root).items()
+        with Image.open(root / "Art" / "Walk.png") as im:
+            assert im.size == (96, 64) and im.getpixel((1, 2))[3] == 0
+            assert [im.getpixel((x, y)) for y in (10, 42) for x in (11, 59)] == [(n, 70, 150, 255) for n in (1, 2, 3, 10)]
+            assert im.getpixel((22, 13)) == (255, 255, 255, 255)
+        selected[:] = [root / "walk_1.png"]
+        order = "Make PNG icons at 32, 64 and 128 from the selected drawing, remove the white background, prefix key_, new folder Icons"
+        icons = dict(folder="Icons", prefix="key_", sizes=[32, 64, 128], cut=True)
+        was = snapshot(root)
+        for change in ("no", "stop", "selection", "number", "path", "other", "source"):
+            h = Host()
+            args = icons.copy()
+            if change == "no":
+                h.yes = False
+            elif change == "stop":
+                h.during = h.addons["chores"].stop
+            elif change == "selection":
+                h.during = lambda: selected.append(root / "walk_2.png")
+            elif change == "number":
+                args["sizes"] = [32, 64, 512]
+            elif change == "path":
+                args["folder"] = "../Icons"
+            elif change == "other":
+                args["folder"] = "Other"
+            else:
+                args["file"] = "walk_2.png"
+            try:
+                make(order, "icons", **args)
+            except (pc.Trouble, pilot.No, pilot.Unsure):
+                pass
+            else:
+                raise AssertionError(change)
+            selected[:] = selected[:1]
+            assert snapshot(root) == was and not (root / "Icons").exists() and not h.me.past.done
+        h = Host()
+        make(order, "icons", **icons)
+        for n in icons["sizes"]:
+            with Image.open(root / "Icons" / f"key_{n}.png") as im:
+                assert im.size == (n, n) and im.getpixel((0, 0))[3] == 0 and im.getpixel((n//2, n//2))[3] == 255
+        try:
+            make(order, "icons", **icons)
+        except pc.Trouble:
+            pass
+        else:
+            raise AssertionError("used an existing folder")
+        make("Three channel thumbnails 160x90, 80x45, 32x18, prefix take, in Small", "thumbs", folder="Small",
+             prefix="take", sizes=[[160, 90], [80, 45], [32, 18]])
+        for size in ((160, 90), (80, 45), (32, 18)):
+            with Image.open(root / "Small" / f"take_{size[0]}x{size[1]}.png") as im:
+                assert im.size == size and im.getpixel((size[0]//3, size[1]//2))[:3] == (1, 70, 150)
+        # Saved drawings: the merged PNG is the visible canvas. Never read a layer or thumbnail as the artwork.
+        import zipfile
+        for suffix in ("kra", "ora"):
+            project = root / f"Badge.{suffix}"
+            selected[:] = [project]
+            with zipfile.ZipFile(project, "w") as pack:
+                pack.write(root / "walk_2.png", "Thumbnails/thumbnail.png")
+            try:
+                make(order, "icons", prefix="key_", sizes=[32])
+            except (pc.Trouble, pilot.Unsure):
+                assert not (root / "Exports").exists()
+            else:
+                raise AssertionError("used a preview instead of the canvas")
+            with zipfile.ZipFile(project, "a") as pack:
+                pack.write(root / "walk_1.png", "mergedimage.png")
+            before = project.read_bytes()
+            make(f"Export {suffix} drawing to square 48 pixel icons in Set{suffix}", "icons", folder=f"Set{suffix}", sizes=[48])
+            with Image.open(root / f"Set{suffix}" / "Icon_48.png") as art:
+                assert art.getpixel((11, 18)) == (1, 70, 150, 255)
+            assert project.read_bytes() == before
+        # Five different takes, including above-threshold negative samples and short pauses inside a line.
+        wav = root / "Voice.wav"
+        selected[:] = [wav]
+        data = np.zeros((40000, 2), dtype="<i2")
+        for i in range(5):
+            data[8000*i+800:8000*i+4800] = [-1000*(i+1), 1000]
+            data[8000*i+1600:8000*i+1800] = 0
+        with wave.open(str(wav), "wb") as out:
+            out.setparams((2, 2, 8000, 0, "NONE", ""))
+            out.writeframes(data)
+        before = snapshot(root)
+        for count in (4, 5):
+            try:
+                make(f"Trim silence and normalize the selected voice WAV; split on pauses into {count} clips, prefix cue, in VO",
+                     "clips", count=count, prefix="cue", folder="VO")
+            except pc.Trouble:
+                if count != 4:
+                    raise
+                assert snapshot(root) == before and not (root / "VO").exists()
+            else:
+                assert count == 5
+        for n in range(1, 6):
+            with wave.open(str(root / "VO" / f"cue_{n:02}.wav")) as saved:
+                assert saved.getframerate() == 8000 and saved.getnchannels() == 2 and saved.getnframes() == 4000
+                pcm = np.frombuffer(saved.readframes(4000), "<i2").reshape(-1, 2)
+                assert -32767 < pcm[0, 0] < -28000 and abs(int(pcm[0, 0]) + int(pcm[0, 1])*n) <= 3
+                assert not pcm[800:1000].any() and pcm[-1].any()
+        selected.extend([root / "walk_2.png", root / "walk_1.png"])
+        make("Copy and sort these exports by type into Pack, numbered with prefix kit", "sort", folder="Pack", prefix="kit")
+        for sub, name, source in [("audio", "kit_01.wav", wav), ("images", "kit_01.png", selected[2]), ("images", "kit_02.png", selected[1])]:
+            assert (root / "Pack" / sub / name).read_bytes() == source.read_bytes()
+        assert before.items() <= snapshot(root).items()
+        print("ok export sets: contents and order, corrected sizes, denial, stop, changed selection, collision, no invented path, pause count")
+
+
 if __name__ == "__main__":
     properties()
     checked_files()
+    export_sets()
     system.bin_takes = lambda paths: None
     system.recycle = lambda *paths: [Path(p).unlink() for p in paths]
     failed = []

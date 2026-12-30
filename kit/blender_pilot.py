@@ -882,7 +882,7 @@ def textures(meshes):
     return list({n.image for o in meshes for m in o.data.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image})
 
 
-def roundtrip(ctx, objects, engine, fmt, publish, out=None):
+def roundtrip(ctx, objects, engine, fmt, publish, out=None, *, subfolder='', color=''):
     """Writes the file, opens it again in an empty scene and compares. Only then it gets its name."""
     require(fmt in ('fbx', 'glb', 'obj'), 'Choose FBX, GLB or OBJ.')
     meshes = [obj for obj in objects if obj.type == 'MESH']
@@ -926,6 +926,12 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None):
             a, b = measured(copies, ctx.evaluated_depsgraph_get())
             require(max(abs(x - y) for x, y in zip((b - a) * reopened.unit_settings.scale_length, (high - low) * unit)) <= .01 * (high - low).length * unit + .002,
                     f'The exported {fmt.upper()} has another size: {tuple(round(v, 3) for v in b - a)} for {tuple(round(v, 3) for v in high - low)}.')
+            if color:
+                copy, = copies
+                require(all(abs(v - 1) < .00001 for v in copy.scale), 'The reopened scale is not applied.')
+                require(len(copy.data.materials) == 1 and copy.active_material and
+                        all(abs(x-y) < .001 for x, y in zip(copy.active_material.diffuse_color, COLORS[color])),
+                        'The exported material did not reopen in the requested color.')
             got = textures(copies)
             require(bool(got) == bool(images) and all(max(img.size) and img.has_data | (len(img.pixels) > 0) for img in got), 'The colors did not reopen.')
             require(not animated or any(o.animation_data and o.animation_data.action for o in reopened.objects),
@@ -935,7 +941,15 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None):
                 shutil.copyfile(part, out if part == path else out.parent / part.name)
         if folder:
             final = folder / f'{title(objects)}-{secrets.token_hex(3)}{"" if fmt == "obj" else "." + fmt}'
-            if fmt == 'obj':                  # with its colors, so a folder
+            if subfolder:
+                final = folder / subfolder / final.name
+                require(not os.path.lexists(final.parent), 'That folder already exists. Choose a new one.')
+                # Publish the complete verified export, never write inside an existing directory.
+                ready = Path(temp) / 'ready'
+                ready.mkdir()
+                os.link(path, ready / final.name)
+                ready.rename(final.parent)
+            elif fmt == 'obj':                  # with its colors, so a folder
                 final.mkdir()
                 for part in Path(temp).iterdir():
                     os.link(part, final / part.name)
@@ -946,6 +960,41 @@ def roundtrip(ctx, objects, engine, fmt, publish, out=None):
             still = ' OBJ files carry no motion.' if fmt == 'obj' and any(o.animation_data for o in objects) else ''
             return f'Saved and reopened {shown} in TerpPilot Exports.{still}'
         return f'Test {fmt.upper()} reopened.'
+
+
+def gamecopy(ctx, cmd):
+    """Bake the measured world-space shape into a fresh mesh. Leave the original and its undo stack alone."""
+    exact(cmd, 'action folder value color', 'Game copy')
+    color, folder = cmd['color'], cmd['folder']
+    require(color in COLORS and ctx.mode == 'OBJECT', 'Choose a plain color in Object Mode.')
+    require(isinstance(folder, str) and (not folder or re.fullmatch(r'[\w-]{1,48}', folder) and
+            not re.fullmatch(r'(?i)con|prn|aux|nul|(?:com|lpt)[0-9¹²³]', folder)), 'Give a short new folder name, not a path.')
+    height = number(cmd, .001, 10000)
+    source = single(ctx)
+    require(not (source.modifiers or source.animation_data or source.parent or source.constraints or source.data.shape_keys)
+            and source.data.polygons, 'Select a static mesh without modifiers, parents or shape keys.')
+    low, high = measured([source], ctx.evaluated_depsgraph_get())
+    require(high.z - low.z > 1e-6, 'The selected mesh has no height.')
+    transform = Matrix.Scale(height / (high.z - low.z), 4) @ source.matrix_world.to_3x3().to_4x4()
+    require(abs(transform.determinant()) > 1e-15, 'The mesh has a zero scale.')
+    with studio(ctx) as stage:
+        stage.unit_settings.scale_length = 1
+        mesh = source.data.copy()
+        obj = bpy.data.objects.new(source.name, mesh)
+        stage.collection.objects.link(obj)
+        ctx.view_layer.objects.active = obj
+        obj.select_set(True)
+        mesh.transform(transform)
+        if transform.determinant() < 0:
+            mesh.flip_normals()
+        mesh.materials.clear()
+        finish(obj, dict(color=color, finish=''))
+        mesh.update()
+        ctx.view_layer.update()
+        low, high = measured([obj], ctx.evaluated_depsgraph_get())
+        require(abs(high.z-low.z-height) < height * .0001, 'Could not verify the height.')
+        report = roundtrip(ctx, [obj], 'godot', 'glb', True, subfolder=folder, color=color)
+    return dict(say=f'{color.title()} copy, {height:g} metres tall, scale applied. {report} Kept the original.')
 
 
 def export_asset(ctx, cmd):
@@ -1099,6 +1148,8 @@ def dispatch(ctx, job):
     act = cmd['action']
     if act in ('begin', 'draft', 'picture', 'install'):
         return asset(ctx, cmd)
+    if act == 'gamecopy':
+        return gamecopy(ctx, cmd)
     if act == 'export' and any(o.get('terppilot_set') for o in ctx.selected_objects):
         return export_asset(ctx, cmd)
     if act == 'inspect':
@@ -1160,7 +1211,7 @@ def work(job):
             result = dispatch(bpy.context, job)
             # Render settings are restored after the render finishes. Flush their delayed
             # scene/camera updates now, not between commands as if they were hand edits.
-            if job['command']['action'] in ('render', 'export'):
+            if job['command']['action'] in ('render', 'export', 'gamecopy'):
                 bpy.context.view_layer.update()
             return result
         finally:

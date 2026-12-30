@@ -46,6 +46,23 @@ assert ask("bevel this edge")["edges"]
 assert ask("make it blue metal")["color"] == "blue"
 assert ask("export it for Godot")["format"] == "glb"
 assert ask("export this as an FBX for Unity")["format"] == "fbx"
+assert ask("Export a blue copy 1.5 meters tall as GLB in Props") == dict(action="gamecopy", color="blue", value=1.5, folder="Props")
+assert addon.way_back({"do": "blender"}) is None
+host.order = "Make a red copy 50 cm tall and export the GLB for Godot in Loot."
+assert not addon.quick(host.order, window)
+assert addon.serve(dict(do="blender", words="export a red copy 0.5 meters tall as glb in Loot"), window)
+assert seen[-1] == dict(action="gamecopy", color="red", value=.5, folder="Loot")
+host.order = "Make a gold copy 90 cm tall, actually red and 50 cm tall, and export the GLB for Godot in Loot."
+for sentence in ("scale this by 0.5 on z", "export a red copy 90 cm tall as glb in Loot",
+                 "export a red copy 0.5 meters tall as glb in Other", "export a red copy 5 meters tall as glb in Loot",
+                 "export a gold copy 0.5 meters tall as glb in Loot", "export a red copy 50 cm tall as glb in ../Loot"):
+    count = len(seen)
+    try:
+        addon.serve(dict(do="blender", words=sentence), window)
+    except RuntimeError:
+        assert len(seen) == count
+    else:
+        raise AssertionError(sentence)
 assert ask("what's wrong with this mesh?")["action"] == "inspect"
 assert addon.way_back({"do": "blender"}) == {}
 assert ask("undo all of it in one go")["action"] == "undo"

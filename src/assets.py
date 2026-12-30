@@ -339,20 +339,22 @@ def picture(path):
         return ImageOps.exif_transpose(im).convert('RGBA')
 
 
-def cut(im):
+def cut(im, *, white=False):
     """Flood only from the edges, preserving interior colours. On a scene estimate a centred foreground instead."""
     import cv2
     import numpy as np
     from PIL import Image
     rgb = np.asarray(im.convert('RGB'))
     corners = rgb[::max(1, im.height-1), ::max(1, im.width-1)].reshape(-1, 3).astype(int)
-    key = np.median(corners, axis=0).astype(int)
+    key = np.full(3, 255) if white else np.median(corners, axis=0).astype(int)
     alpha = np.array(im.getchannel('A'))
     if (abs(corners-key).max(axis=1) <= 24).sum() >= 3:
         mask = np.pad(cv2.inRange(rgb, tuple((key-24).tolist()), tuple((key+24).tolist())), 1, constant_values=255)
         cv2.floodFill(mask, None, (0, 0), 128)
         alpha[mask[1:-1, 1:-1] == 128] = 0
         method = 'edge background removed'
+    elif white:
+        raise Trouble('I could not confirm a white background at the corners.')
     else:
         scale = min(1, 640 / max(im.size))
         w, h = round(im.width*scale), round(im.height*scale)
@@ -371,18 +373,21 @@ def cut(im):
     return im, method
 
 
-def sheet(paths, check):
+def sheet(paths, check, *, columns=None, white=False, stills=False):
     from PIL import Image, ImageOps
     count = width = height = 0
     for p in paths:
         check()
         with Image.open(p, formats=FORMATS) as im:
-            count += getattr(im, 'n_frames', 1)
+            frames = getattr(im, 'n_frames', 1)
+            if stills and frames != 1:
+                raise Trouble('Select one still image per frame.')
+            count += frames
             w, h = im.size
             if im.getexif().get(274, 1) >= 5:
                 w, h = h, w
             width, height = max(width, w), max(height, h)
-    columns = math.ceil(math.sqrt(count))
+    columns = columns or math.ceil(math.sqrt(count))
     size = width * columns, height * math.ceil(count / columns)
     if count < 2 or math.prod(size) > PIXELS:
         raise Trouble('Choose at least two frames that together fit in a 32 megapixel sheet.')
@@ -393,6 +398,8 @@ def sheet(paths, check):
                 check()
                 im.seek(frame)
                 one = ImageOps.exif_transpose(im).convert('RGBA')
+                if white:
+                    one, _ = cut(one, white=True)
                 result.paste(one, (width * (i % columns) + (width-one.width)//2, height * (i//columns) + (height-one.height)//2))
                 i += 1
     return result, f'{count} frames in {columns} columns, {width} by {height} per cell'
@@ -585,6 +592,11 @@ def audio(path, out, op):
         mix = np.linspace(0, 1, n)[:, None]
         seam = ((1-mix)*data[-n:] + mix*data[:n]).astype('<i2')
         data = np.concatenate((data[n:-n], seam))
+    return save_wave(out, data, rate)
+
+
+def save_wave(out, data, rate):
+    import numpy as np
     with wave.open(out, 'wb') as f:
         f.setparams((data.shape[1], 2, rate, 0, 'NONE', ''))
         f.writeframes(data)
@@ -595,8 +607,21 @@ def audio(path, out, op):
     return duration(len(read), actual)
 
 
-def run(owner, window):
+def save_png(out, im, title=''):
     from PIL import Image, ImageChops, PngImagePlugin
+    info = PngImagePlugin.PngInfo()
+    if title:
+        info.add_text('Title', title)
+    im.save(out, 'PNG', pnginfo=info)
+    out.seek(0)
+    with Image.open(out, formats=['PNG']) as saved:
+        saved.load()
+        if saved.size != im.size or saved.mode != im.mode or ImageChops.difference(saved, im).getbbox(alpha_only=False):
+            raise Trouble('The saved pixels did not match the picture.')
+
+
+def run(owner, window):
+    from PIL import Image
 
     def check():
         if owner.halt or door.left() or getattr(owner.host.terppilot, 'halted', False):
@@ -760,15 +785,7 @@ def run(owner, window):
                     im, details = cut(im)
                 else:
                     im = thumbnail(im, title)
-            info = PngImagePlugin.PngInfo()
-            if title:
-                info.add_text('Title', title)
-            im.save(out, 'PNG', pnginfo=info)
-            out.seek(0)
-            with Image.open(out, formats=['PNG']) as saved:
-                saved.load()
-                if saved.size != im.size or saved.mode != im.mode or ImageChops.difference(saved, im).getbbox(alpha_only=False):
-                    raise Trouble('The saved pixels did not match the picture.')
+            save_png(out, im, title)
         check()
         if any(identity(p) != before[p] for p in (paths if together else [source])):
             raise Trouble('An original changed while I worked.')
