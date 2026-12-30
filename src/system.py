@@ -20,6 +20,7 @@ import re
 import shutil
 import stat
 import struct
+import subprocess
 import threading
 import time
 import unicodedata
@@ -845,6 +846,18 @@ class ExplorerFiles(dict):
     @classmethod
     def request(cls, h, raw):
         prefix = r"(?i)(?:please |can you |could you )?"
+        # Bind the two spoken names, never a pair supplied by the planner. A
+        # folder is not a file with a hidden extension. Both must be siblings.
+        name = r'[^"/\\:?!*<>|,;\x00-\x1f]{1,240}?'
+        if m := re.fullmatch(prefix + r"(?:(?:in |using )(?:windows |file )?explorer,? )?(?:drag|move) "
+                             rf'(?:the )?folder (?:(?:called|named) )?"?({name})"? (?:into|onto|to) '
+                             rf'(?:the )?(?:folder (?:called |named )?)?"?({name})"?'
+                             r'(?: so (?:that )?\1 (?:ends up|is|goes) (?:in|inside) \2)?\.?', raw.strip()):
+            if all(x == x.strip().rstrip(".") and words.shown(x) == x and not tidy.reserved(x)
+                   and not re.search(r"(?i)\b(?:and|or|then|if|unless|except|instead|not|so)\b", x) for x in m.groups()):
+                step = cls(h, *m.groups())
+                step.folder = True
+                return step
         source = r'(?:the files? )?([^/\\:?!*<>|]{1,400}?)'
         if m := re.fullmatch(prefix + r'(?:make|create) (?:a )?(?:new )?folder (?:(?:in here|here|in this folder) )?'
                              r'(?:called|named) ("?)([^"/\\:?!*<>|\x00-\x1f]{1,240}?)\1\.?', raw.strip()):
@@ -877,12 +890,23 @@ class ExplorerFiles(dict):
         fits = [(p, has) for p in files if want <= (has := set(said_like(stem(p)[0]).split()))]
         return [fits[0][0]] if len(fits) == 1 and not fits[0][1] & self.OTHER.get((one[1] or "").casefold(), set()) else []
 
+    folder = False
+
     def resolve(self):
-        selected = re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
+        selected = not self.folder and re.fullmatch(r"(?i)(?:this|these|those|the selected|my selected|the highlighted|the selection)(?: (?:files?|items?|ones?))?", self.what)
         folder, paths = carry.shows(self.h, "", selection=bool(selected))
         if (not folder or folder.startswith("\\\\") or not os.path.isdir(folder) or "$recycle.bin" in folder.casefold()
                 or not u.IsWindowEnabled(H(self.h)) or carry.renaming(self.h)):
             raise Trouble("Open the folder with the files first, and finish any rename.")
+        if self.folder:
+            source, target = Path(folder) / self.what, Path(folder) / self.to
+            if (source == target or not source.is_dir() or not target.is_dir() or words.shown(str(source)) != str(source)
+                    or tidy.windows_own(source) or tidy.windows_own(target)):
+                raise Trouble("I need two different local folders by name in this window.")
+            if self.here and self.here != folder:
+                raise Trouble("The open folder changed, so I left it alone.")
+            self.here = folder
+            return [str(source)]
         if not selected:
             # A hidden extension is fine only if there is a single match.
             literal = self.what.strip('"').casefold()
@@ -3122,15 +3146,38 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.found, self.every, self.fresh = [], [], 0
         raise Trouble("that download is still being written" if writing else "that download changed, so check it again")
 
+    def by_app(self, path, name):
+        """Starts an installed app with this file or folder, where Windows has no "Open with" for the two: a project folder in VS Code or Godot. Never a program that runs what it is given."""
+        desktop = getattr(self.host, "desktop", None)
+        if not desktop or not hasattr(desktop, "installed"):
+            return None
+        apps = desktop.installed()
+        from desktop import plain as called
+        near = desktop.meant_app(called(name), apps)
+        if not near or envelope.SHELL.search(near) or envelope.REMOTE.search(near) or starts(path):
+            return None
+        launch, folder = apps[near]["launch_path"].strip('"'), os.path.isdir(path)
+        given = [path]
+        if near.startswith("godot"):
+            root = path if folder else os.path.dirname(path)
+            if not os.path.isfile(os.path.join(root, "project.godot")):
+                return None
+            given = ["--path", root, "-e"]
+        elif folder and not re.search(r"(?i)\b(?:code|cursor|windsurf|sublime|studio|idea|pycharm|webstorm|explorer)\b", near):
+            return None                         # any other would take the folder for a file
+        return lambda: os.startfile(launch, "open", subprocess.list2cmdline(given))
+
     def open(self, path, app=None):
         picked = getattr(self, "found", None)
         start = lambda: os.startfile(path)
         if app:
-            offered, want = tidy.openers(path), simple(app)
+            offered, want = [] if os.path.isdir(path) else tidy.openers(path), simple(app)        # what Windows names for a folder cannot take one
             called = meant(want, [simple(x[2]) for x in self.windows()]); called = simple(NICE.get(called, called)) if want.endswith("browser") else called
             fits = [x for x in offered if x[0].casefold() == str(app).casefold()] or want and [x for x in offered if simple(x[0]) == want] or want and [x for x in offered if want in simple(x[0]) or called in simple(x[0]).split()]
+            if not fits and (own := self.by_app(path, str(app))):
+                fits = [(app, own)]
             if not fits:
-                raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}")
+                raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}" if offered else f"I found no installed app called {app} that takes {os.path.basename(path)}")
             start = fits[0][1]
         program = starts(path)
         if program:
@@ -3143,12 +3190,20 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             self.check_download(picked)
         if program and (not identity or pointing.stamp(path) != identity):
             raise Trouble("That program changed or is gone. I left it alone.")
-        start()
+        try:
+            start()
+        except (OSError, page.comtypes.COMError) as e:
+            other = app and self.by_app(path, str(app))
+            if not other or not isinstance(e, page.comtypes.COMError):
+                raise Trouble(f"Windows could not open {os.path.basename(path)}" + (f" in {app}" if app else "")) from e
+            other()                             # its "Open with" is broken, the program itself is there
         new = lambda: next((x[0] for x in self.windows() if x[0] not in before or before[x[0]] != x[3] and stem in x[3].casefold()), None)
         open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
-        if not until(new, 2.5 if open_ else 6, .04):
+        if not until(new, 2.5 if open_ else 15 if app else 6, .04):          # an editor with a whole folder takes its time
             if open_ and u.IsWindow(open_):     # it was open already, and a folder or a document does not open twice
                 return self.front(open_)
+            if pilot := getattr(self.host, "terppilot", None):       # the next look waits for it
+                pilot.awaited = dict(before=before, stem=stem, name=os.path.basename(path), at=time.monotonic())
             return f"Windows took {os.path.basename(path)}, but no window has come up for it yet. Do not open it again: that would open it twice."
         self.front(new())
 
@@ -3267,11 +3322,11 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if step.to:
             # A model, a filename or a previous turn cannot authorize a move.
             request = ExplorerFiles.request(step.h, getattr(self.host, "order", "") or "")
-            if not request or (request.what, request.to) != (step.what, step.to):
+            if not request or (request.what, request.to, request.folder) != (step.what, step.to, step.folder):
                 raise Trouble("Please say which files to move and where in one request.")
             paths = step.resolve()
             source = Path(paths[0]).parent
-            to = step.to.removesuffix(" folder")
+            to = step.to if step.folder else step.to.removesuffix(" folder")
             if (not to or ".." in Path(to).parts or words.shown(to) != to or to.startswith(("\\", "/"))
                     or Path(to).drive and not Path(to).is_absolute()):
                 raise pc.Unmatched("Please name the destination folder directly.")
@@ -3291,7 +3346,12 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 for p in paths:
                     if door.left() or self.halt:
                         raise Trouble("Stopped moving files.")
-                    self.carry(p, str(folder / os.path.basename(p)), True, did)
+                    dest = str(folder / os.path.basename(p))
+                    self.carry(p, dest, True, did)
+                    if step.folder:
+                        with drag_entry(dest, p, lambda: self.halt or door.left()) as (_, _, receipt):
+                            if receipt != did.identities[dest] or os.path.exists(p):
+                                raise Trouble("I couldn't verify the folder and its contents at the destination.")
             return f"Moved {listed(os.path.basename(p) for p in paths)} to {folder.name}."
         paths = step.resolve()
         self.delete_files(step, paths)
@@ -4374,7 +4434,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 if note_elsewhere(clause) or vault and not re.search(r" for \S", t[vault.end():]):
                     return None
                 return dict(do="sys", act="find", kind="markdown note")
-        if t.startswith(("delete ", "recycle ", "move ", "make ", "create ")) and getattr(window, "app", "").casefold() == "explorer.exe":
+        if t.startswith(("delete ", "recycle ", "move ", "make ", "create ", "drag ", "in file explorer", "in windows explorer", "in explorer", "using ")) and getattr(window, "app", "").casefold() == "explorer.exe":
             raw = getattr(self.host, "hummed", "") or text
             if (step := ExplorerFiles.request(window.at["window_id"], raw)) and native.kind(step.h) == "CabinetWClass":
                 if step.create:
