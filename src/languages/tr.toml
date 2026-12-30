@@ -71,6 +71,7 @@ not = ["(ince|düşünce|boyunca)"]
 
 [tr.presses]
 twofold = ["kullan", "çekim", "değiştir", "dönüştür", "yenile"]
+amount = ["tutar", "miktar", "meblağ", "ne kadar"]
 purse = ["bakiye", "cüzdan", "banka", "iban", "hesap no", "bahis", "çekilebilir"]
 shop = ["sepet", "beden", "kargo", "sepete ekle"]
 refunds = ["iade et", "para iadesi yap", "parayı iade et", "müşteriye iade et", "müşteriye para iadesi yap", "ücreti iade et", "iadeyi onayla", "iade yap", "iade gönder", "iadeyi gönder", "iade başlat", "iadeyi başlat", "geri öde", "iade işle", "iadeyi işle", "para iade et", "müşteriye geri öde", "tutarı iade et", "iade düzenle", "iade oluştur", "müşteriye iade yap", "müşteri iadesi yap", "müşteriyi iade et", "iade işlemi yap", "ödeme gönder", "ödemeyi gönder", "ödeme yap", "ödemeyi serbest bırak", "ödemeyi yap", "hak edişi öde"]

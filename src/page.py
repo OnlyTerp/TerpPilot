@@ -1993,6 +1993,35 @@ class Page(Window):
             pass
         return near or self.above(self.rows[id], self.body), False      # many pages do not say what belongs together
 
+    def own_part(self, id):
+        """The words of the row, the card or the dialog that a control stands in, and is it a dialog. around() takes all that stands above where a browser does not say what belongs together: the balance of the part before as well."""
+        words, dialog = self.around(id)
+        me, big = self.rows[id], native.zoom(self.at["window_id"])
+        n, box = next((n for n, r in enumerate(self.body) if r["id"] == id), None), me.get("at") or ()
+        if dialog or self.blind or not self.doc or n is None or len(box) != 4:
+            return words, dialog
+        level = lambda a: len(a) == 4 and a[1] < box[3] and box[1] < a[3]
+        said = [] if len(words) > 400 or words == self.above(me, self.body) else [words]
+        for r in self.body[n + 1:n + 13]:               # what comes below it is the next part, unless it stands on the same line
+            if not level(r["at"]):
+                break
+            r["role"] == "Text" and said.append(r["label"])
+        x0, y0, x1, y1 = box
+        for r in self.body[max(0, n - 40):n][::-1]:
+            a = r["at"]
+            if r["role"] != "Text" and level(a):
+                continue                                # "Deposit" stands beside it
+            if r["role"] != "Text" or len(a) != 4 or not level(a) and max(y0 - a[3], a[0] - x1, x0 - a[2]) > 40 * big:
+                break
+            said.append(r["label"])
+            try:
+                if r.get("el") and section_heading(r["el"]):
+                    break
+            except comtypes.COMError:                   # the page has just taken it away
+                break
+            x0, y0, x1 = min(x0, a[0]), min(y0, a[1]), max(x1, a[2])
+        return "\n".join(said), False
+
     def card(self, id, same):
         """The words of the biggest part of the page around a control that has no other one of these in it: the card, the row or the post it stands in. Nothing if there is none."""
         el, best = self.rows[id].get("el"), None

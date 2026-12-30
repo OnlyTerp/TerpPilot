@@ -13,8 +13,9 @@ sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if sys.platform != "win32":
     import native
     native.k.GetUserDefaultUILanguage = lambda: 0x409
-import door, handover, outside, tongue, words
+import handover, outside, tongue, words
 from injection_test import Brain, Page, Rig
+from outcome import Outcome
 from pilot import TerpPilot, Window
 
 SAID = tomllib.loads(Path(LAB, "alltongues.toml").read_text("utf-8"))
@@ -93,7 +94,7 @@ def unasked(c, d):
 def failed(c, d):
     """After a step that did not work, and after a test that failed."""
     send, push, commit, done = dict(do="mail", act="send", to="Sam", text="hi"), dict(do="git", act="push"), dict(do="git", act="commit"), dict(do="done", say="Okay.")
-    red = door.Run("2 tests failed."); red.verdict, red.pending = ("test", "failed", 2), None
+    red = Outcome("failed", "2 tests failed.", run=("test", "failed", 2))
     english = lambda say: c != "en" and any(x in say for x in ("So I did", "Say it again", "tests failed", "didn't"))
     for said in d["send_after"]:
         reply, ran, asked = request(said, [dict(do="engine", act="export"), send, done], [send, done], parts=dict(engine=RuntimeError("the disk is full")))
@@ -110,18 +111,26 @@ def failed(c, d):
 
 
 class Shown(Window):
-    """One button, and what else stands on that page."""
+    """One button, what else stands on that page, and what stands with it in its own row, card or dialog."""
     url = "https://practice.test/"
-    def __init__(self, label, *more, title="Practice"):
+    def __init__(self, label, *more, title="Practice", own=None, box="", dialog=False):
         super().__init__(None, 1, 7)
         self.app, self.title, self.options, self.labels, self.blind = "practice.exe", title, {}, [], False
         self.rows = {1: dict(id=1, role="Button", label=label, value="", enabled=True), **{n: dict(id=n, role="Text", label=x, value="", enabled=True) for n, x in enumerate(more, 2)}}
+        if box:
+            self.rows = {99: dict(id=99, role="Edit", label=box, value="", enabled=True), **self.rows}
+        if dialog:
+            self.own_part = self.around           # only a page tells its dialogs from the rest
+        self.near = ("\n".join(more) if own is None else own)[:1200], dialog
+
+    def around(self, id):
+        return self.near
 
 
-def risk(label, guest=None, *more):
+def risk(label, guest=None, *more, **part):
     it = TerpPilot(None, None, None)
     it.goal, it.spoken, it.guest = "", "", guest
-    return it.risk(dict(do="click", id=1), Shown(label, *more))
+    return it.risk(dict(do="click", id=1), Shown(label, *more, **part))
 
 
 def buttons(c, d):
@@ -136,11 +145,17 @@ def buttons(c, d):
 
 
 def twofold(c, d):
-    """A word that moves money or chooses a size: what stands around it decides."""
+    """A word that moves money or chooses a size: what belongs to the button decides, never a sum elsewhere on the page."""
     for x in d["twofold"]:
         purse, shop = d["purse"], d["shop"]
-        check(c, "words with two meanings: beside a balance", x, risk(x, None, f"{purse}: 1 240,50 \u20ac"))
-        check(c, "words with two meanings: a sum and nothing else", x, risk(x, None, "9,99 \u20ac"))
+        balance, page = f"{purse}: 1 240,50 \u20ac", [f"12.0{n}. Shop {n}: 1{n},90 \u20ac" for n in range(1, 9)]
+        check(c, "words with two meanings: in one row with a balance", x, risk(x, None, balance, *page, own=balance))
+        check(c, "words with two meanings: in one row with a sum", x, risk(x, None, "9,99 \u20ac"))
+        check(c, "words with two meanings: in a dialog with a sum", x, risk(x, None, *page, own="\n".join([balance, *page, *page]), dialog=True))
+        check(c, "words with two meanings: a form with a box for the amount", f"{x}, {d['box']}", risk(x, None, *page, own="", box=d["box"]))
+        check(c, "words with two meanings: free when the sum is elsewhere on the page", x, not risk(x, None, balance, *page, own="Report.pdf\n12 May"))
+        check(c, "words with two meanings: free when nothing but the whole page is around it", x, not risk(x, None, balance, *page, *page))
+        check(c, "words with two meanings: free beside a search box", x, not risk(x, None, balance, *page, own="Report.pdf\n12 May", box="Report"))
         check(c, "words with two meanings: free in a shop", x, not risk(x, None, "19,90 \u20ac", shop))
         check(c, "words with two meanings: free without money", x, not risk(x))
 

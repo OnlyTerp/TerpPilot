@@ -79,6 +79,7 @@ more = { "en" = 1, "én" = 1, "ét" = 1, "enogtyve" = 21, "toogtyve" = 22, "treo
 # Words on buttons that end something, see README.md.
 [da.presses]
 twofold = ["hævning", "skift", "byt", "brug"]
+amount = ["beløb", "hvor meget"]
 purse = ["saldo", "tegnebog", "iban", "bank", "disponibelt", "indsats"]
 shop = ["kurv", "læg i kurv", "størrelse", "fragt", "levering"]
 refunds = ["refunder", "refunder (kunde|kunden|ordre|betaling|nu|beløb)", "refundér", "tilbagebetal", "tilbagebetal kunde", "giv pengene tilbage", "returner penge", "udsted refusion", "udsted refundering", "udfør refusion", "godkend refusion", "send refusion", "foretag refusion", "udsted tilbagebetaling", "foretag tilbagebetaling", "opret kreditnota", "tilbagebetal kunden", "gennemfør refusion", "behandl refusion", "udbetal", "send udbetaling", "godkend udbetaling", "foretag udbetaling", "udfør udbetaling", "udbetal nu", "tilbagebetal til [kunde|kunden]"]
@@ -1382,7 +1383,7 @@ pause = ["(sæt|sæt lige) alle på pause", "alle på pause", "pause til alle"]
 go = ["alle (fortsæt|videre)", "fortsæt alle sammen"]
 
 [da.running]
-timer = ["timer*", "alarm*", "vækkeur*", "påmind*", "stopur*", "nedtælling*", "væk", "vække*", "mind*", "minuttal", "remind*", "pillepåmindelse*"]
+timer = ["timer*", "alarm*", "vækkeur*", "påmind*", "stopur*", "nedtælling*", "væk", "vække*", "mind*", "minuttal", "remind*", "pillepåmindelse*", "*timer", "*alarm"]
 routine = ["rutine*", "tilstand*", "makro*", "genvej*", "trin*", "mode"]
 schedule = ["plan*", "skema*", "kalender*", "tidsplan*", "hver (dag|morgen|aften|uge|time|nat)", "dagligt*", "ugentlig*", "automatisk*"]
 watch = ["overvåg*", "hold* øje", "holde øje", "øje med", "kig*", "følg*", "besked*", "sig* til", "notifi*", "vent*", "monitor*", "renderovervågning*", "kigge"]

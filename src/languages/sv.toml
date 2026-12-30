@@ -75,6 +75,7 @@ mine = ["jag måste", "jag ska", "jag skulle", "jag borde", "jag bör", "jag vil
 
 [sv.presses]
 twofold = ["uttag", "byt", "använd"]
+amount = ["belopp", "summa", "hur mycket"]
 purse = ["saldo", "plånbok", "iban", "bank", "insats", "tillgängligt belopp"]
 shop = ["varukorg", "kundvagn", "storlek", "frakt"]
 refunds = ["återbetala till kund", "återbetala", "återbetala (kund|kunden|order|betalning|nu|belopp|pengar|kundens pengar)", "betala tillbaka", "betala tillbaka kund", "betala tillbaka kunden", "ge återbetalning", "utfärda återbetalning", "gör återbetalning", "genomför återbetalning", "godkänn återbetalning", "skicka återbetalning", "bekräfta återbetalning", "skapa kreditfaktura", "bearbeta återbetalning", "betala ut", "skicka utbetalning", "godkänn utbetalning", "genomför utbetalning", "gör utbetalning"]
@@ -1373,7 +1374,7 @@ pause = ["pausa alla", "alla paus", "paus för alla"]
 go = ["alla (fortsätt|vidare)", "fortsätt alla"]
 
 [sv.running]
-timer = ["timer*", "alarm*", "väckarklock*", "klocka*", "påminn*", "nedräkning*", "väck*", "tidtagar*", "larm*", "äggklock*", "tablettpåminn*", "pillerpåminn*", "remind*"]
+timer = ["timer*", "alarm*", "väckarklock*", "klocka*", "påminn*", "nedräkning*", "väck*", "tidtagar*", "larm*", "äggklock*", "tablettpåminn*", "pillerpåminn*", "remind*", "*timer", "*larm"]
 routine = ["rutin*", "läge*", "makro*", "genväg*", "steg*", "mode"]
 schedule = ["schema*", "schemalagd*", "plan*", "kalender*", "varje (dag|morgon|kväll|vecka|timme|natt)", "varenda (dag|morgon|kväll)", "daglig*", "veckovis", "automatisk*"]
 watch = ["bevak*", "övervak*", "håll* koll", "hålla koll", "koll på", "titta*", "kolla*", "meddela*", "säg* till", "följ*", "vänt*", "ögonen på", "monitor*", "avisering*", "renderbevakning*"]

@@ -2693,7 +2693,7 @@ class TerpPilot:
             return None
         asks = self.unclear(id, window, row.get("label")) if role in ("Button", "SplitButton", "MenuItem", "Hyperlink") else None
         if named or not asks:                       # one without a name is told by what is around it, if anything is
-            if some(lambda x: risky(x) or deed(x) or GUARDS.search(x) or role in ("Button", "SplitButton", "Hyperlink") and effects.twofold(x, window) or role not in ("CheckBox", "RadioButton") and self.unasked(x) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
+            if some(lambda x: risky(x) or deed(x) or GUARDS.search(x) or role in ("Button", "SplitButton", "Hyperlink") and effects.twofold(x, window, id) or role not in ("CheckBox", "RadioButton") and self.unasked(x) or switch and effects.SWITCH.search(x) and not re.match(r"(?i)\W*(?:show|hide|see)\b", x)):
                 return f'{name}: "{whole(self.typed[1])}"' if self.typed and self.typed[1] else name
             if switch and some(lambda x: disguise.SWITCH.search(x) and words.strange(x, self.wish())[0]):
                 return name

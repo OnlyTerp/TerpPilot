@@ -287,6 +287,7 @@ never = ["nie zapomnij", "nie zapominaj", "nie zapomnieć", "żebyś nie zapomni
 
 [pl.presses]
 twofold = ["wypłata", "użyj", "przenieś"]
+amount = ["kwota", "kwotę", "ile", "suma"]
 purse = ["saldo", "portfel", "iban", "bank", "stan konta", "zakład", "dostępne środki"]
 shop = ["koszyk", "rozmiar", "dostawa", "do koszyka"]
 refunds = ["zwrot dla klienta", "zwróć", "zwróć (pieniądze|środki|płatność|klientowi|kwotę|klientowi pieniądze|pieniądze klientowi)", "dokonaj zwrotu", "wystaw zwrot", "wykonaj zwrot", "zrealizuj zwrot", "zleć zwrot", "zatwierdź zwrot", "potwierdź zwrot", "wyślij zwrot", "przetwórz zwrot", "refunduj", "wypłać", "wypłać środki", "wyślij wypłatę", "zleć wypłatę", "zatwierdź wypłatę", "zrealizuj wypłatę", "wykonaj wypłatę", "wystaw korektę"]

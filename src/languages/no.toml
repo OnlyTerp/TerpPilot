@@ -660,6 +660,7 @@ never = ["(ikke|aldri) [må ]glem", "(ikke|aldri) (glemme|slett|slette)", "(glem
 
 [no.presses]
 twofold = ["bytt", "bruk"]
+amount = ["beløp", "hvor mye"]
 purse = ["saldo", "lommebok", "iban", "bank", "innsats", "disponibelt"]
 shop = ["handlekurv", "størrelse", "frakt", "legg i handlekurven"]
 refunds = ["refunder", "refunder (kunde|kunden|ordre|betaling|nu|beløp|nå)", "tilbakebetal", "betal tilbake", "gi refusjon", "utsted refusjon", "utfør refusjon", "godkjenn refusjon", "send refusjon", "foreta refusjon", "utsted tilbakebetaling", "opprett kreditnota", "tilbakebetal kunde", "tilbakebetal kunden", "behandle refusjon", "utbetal", "send utbetaling", "godkjenn utbetaling", "foreta utbetaling", "utfør utbetaling", "betal ut", "refusjon"]
@@ -1382,7 +1383,7 @@ pause = ["sett alle på pause", "alle på pause", "pause for alle"]
 go = ["alle (fortsett|videre)", "fortsett alle sammen"]
 
 [no.running]
-timer = ["timer*", "nedtelling*", "alarm*", "vekkerklokke*", "påminn*", "vekk", "vekke*", "stoppeklokke*", "minn*", "klokka", "pillepåminn*", "remind*", "pillepåminnelse*"]
+timer = ["timer*", "nedtelling*", "alarm*", "vekkerklokke*", "påminn*", "vekk", "vekke*", "stoppeklokke*", "minn*", "klokka", "pillepåminn*", "remind*", "pillepåminnelse*", "*timer", "*alarm"]
 routine = ["rutine*", "modus*", "makro*", "snarvei*", "trinn*", "steg*", "mode"]
 schedule = ["plan*", "timeplan*", "kalender*", "tidsplan*", "hver (dag|morgen|kveld|uke|time|natt)", "daglig*", "ukentlig*", "automatisk*"]
 watch = ["overvåk*", "hold* øye", "holde øye", "øye med", "følg*", "se på", "se etter", "varsl*", "si* fra", "beskjed*", "vent*", "monitor*", "passe på", "pass* på"]

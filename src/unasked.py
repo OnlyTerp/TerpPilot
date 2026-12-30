@@ -108,15 +108,18 @@ UNDONE = {k: re.compile(v) for k, v in UNDONE.items()}
 # Where one thing ends and the next begins without an "and": \u6b62\u3081\u3066, \ub044\uace0, kapat\u0131p
 CHAINS = dict(ja=r"\u305d \u3057 \u3066 |\u305d \u308c \u304b \u3089 |\u3042 \u3068 (?=\S)|(?<=\S )[\u3066\u3067] (?=\S)(?!\u304f|\u3044|\u3042|\u307b|\u3082|\u3057\u307e|\u3057 \u307e|\u4e0b|\u306d|\u3088|\u307f|\u304a|\u5927|\u3059)", ko=r"(?<=\w)\uace0 (?!\uc788|\uc2f6)", tr=r"(?<=\w)[iu\u0131\u00fc]p ", zh="\u7136 \u540e|\u518d |\u5e76 |\u540c \u65f6|\u987a \u4fbf|\u63a5 \u7740", th="\u0e41 \u0e25 \u0e49 \u0e27 (?=\\S)")
 CHAINS = {k: re.compile(v) for k, v in CHAINS.items()}
+DECLINE = {"cs", "sk", "pl", "hr", "bg", "ru", "uk", "hu", "fi", "tr", "ro", "el"}          # the end of a name changes with its place in the sentence
 FRONTS = dict(ar="(?:\u0648|\u0641)?(?:\u0647\u0627\u0644|\u0628\u0627\u0644|\u0644\u0644|\u0627\u0644|\u0628|\u0644|\u0643)?", he="[\u05d5\u05d4\u05d1\u05dc\u05de\u05e9\u05db]{0,3}")          # what is written together with the word behind it
 
 
 @functools.lru_cache(None)
 def rule(of, kind):
-    """One list of [xx.running] as a rule, for plain() text. * is any ending, ... is anything in between, ^ stands before what only counts at the beginning."""
+    """One list of [xx.running] as a rule, for plain() text. * is any ending or beginning, ... is anything in between, ^ stands before what only counts at the beginning."""
     def bit(b):
         if b == "\u2026":
             return r"\b.*?\b"
+        if b.startswith("*"):                   # "Nudeltimer", "Eierwecker"
+            return r"\w*" + bit(b[1:])
         said, end = tongue.plain(b), r"\w*" * b.endswith("*")
         if end and len(last := said.rpartition(" ")[2]) < 4:             # a short word keeps its accents, a longer one with the same beginning does not
             return f"(?:{re.escape(said)}|{re.escape(said[:len(said) - len(last)] + tongue.fold(last + 'xxxx')[:len(last)])}){end}"
@@ -199,8 +202,9 @@ def split(of, part):
 def taken(kind, name, order, talk, of):
     """The same as named() for another language, with English words in between if he puts them there. False says no more than that it is not certain."""
     its, over, gone = (rule(of, k) for k in ("agent" if kind == "session" else kind, "over", "gone"))
-    called = {w[:5] for w in tongue.plain(name).split() if len(w) > 1 or w.isdigit()} - {w[:5] for w in words.SMALL}
-    calls = lambda said: called and bool(called & {w[:5] for w in said.split()})
+    stem = lambda w: w[:min(5, max(4, len(w) - 1))] if of in DECLINE else w[:5]          # "vypni pastu" is about the timer pasta
+    called = {stem(w) for w in tongue.plain(name).split() if len(w) > 1 or w.isdigit()} - {stem(w) for w in words.SMALL}
+    calls = lambda said: called and bool(called & set(map(stem, said.split())))
     is_kind = lambda said: bool(any(r.search(said) for r in (its, LOANS[kind])))
     talk = [t for t in talk if isinstance(t, str)]
     while talk and talk[-1].startswith("user: "):
@@ -219,17 +223,18 @@ def taken(kind, name, order, talk, of):
         no = re.search(rf"\b(?:{'|'.join(re.escape(tongue.plain(x)) for x in tongue.NOTS.get(of, '').split()) or '(?!)'}|not|don't|keep)\b", no_more) if no_more == part else None
         # "Remind me to take the bins out", "have an agent delete the old files": a word for ending is in it, and it ends no reminder and no agent.
         new = no_more == part and kind != "routine" and rule(of, "sets").search(part)         # "take out the step that opens OBS" sets nothing
-        about_else = new and new.start() < min(ends, default=(0, 0))[0] or any(not (is_kind(part) and called & {w[:5] for w in m[0].split()}) for m in (*rule(of, "other").finditer(part), *OTHER.finditer(part)))
+        about_else = new and new.start() < min(ends, default=(0, 0))[0] or any(not (is_kind(part) and called & set(map(stem, m[0].split()))) for m in (*rule(of, "other").finditer(part), *OTHER.finditer(part)))
         if ends and no:
             return False                        # "Leave it running, don't stop it": what stands before that no longer counts
         if ends and not no and not about_else and not (no_more == part and w.asks.search(tongue.plain(now)) and tongue.QUESTION.search(now)) and not (no_more == part and of in UNDONE and UNDONE[of].search(part)):
-            names = [m.span() for r in (its, LOANS[kind]) for m in r.finditer(part)] + [m.span() for m in re.finditer(r"\S+", part) if m[0][:5] in called]
+            names = [m.span() for r in (its, LOANS[kind]) for m in r.finditer(part)] + [m.span() for m in re.finditer(r"\S+", part) if stem(m[0]) in called]
             # What stands between the two words, and says neither: "stop the music, how long is the timer" is one part where nobody wrote the comma.
             between = lambda a, b: len(around(of).sub(" ", LOANED.sub(" ", gone.sub(" ", part[min(a[1], b[1]):max(a[0], b[0])]))).split())
             beside = around(of).sub(" ", LOANED.sub(" ", gone.sub(" ", no_more))).split()
             if any(between(a, b) <= (7 if w.packed else 3) for a in names for b in ends) or last and not beside and not any(len(m[0].split()) > (8 if w.packed else 4) for m in over.finditer(part)) or last and kind == "session" and min(ends)[0] < 4:
                 return True
-        last = its_own
+        # "Der Agent, der l\u00e4uft noch? Stopp den": what only says more of it, in a few words that name no other thing, does not change what "den" is. Nor does "ach nee".
+        last = its_own or last and (part.split()[0] in small() and len(part.split()) < 5 or len(part.split()) < 3) and not ends and not rule(of, "other").search(part)
     return False
 
 
