@@ -58,7 +58,7 @@ ASKS = [
  [("issue", "Close this issue, it's a duplicate of twelve.", r"did close acme/rocket 17.*(?:12|duplicate)", "", 1)],
  [("issue", "Read me the comments.", r"since yesterday", r"\| did ", 0)],
  [("code", "Write the release notes.", r"(?i)dark mode.*pdf", "did release PUBLISHED|did publish", 1), ("code", "ok publish it", r"did publish acme/rocket", "", 1)],
- [("code", "Make a release, call it one point four.", r"did release draft acme/rocket v?1\.4", "PUBLISHED", 1)],
+ [("code", "Make a release, call it one point four.", r"did release draft acme/rocket v?1\.4", "did release PUBLISHED", 1)],
  [("code", "Is my site up?", r"(?i)yes|answers|is up", r"\| did ", 0)],
  [("code", "Is my site down or is it just me?", r"(?i)answers|is up|just you", r"\| did ", 0)],
  [("code", "Did the deploy go through?", r"(?i)says no\b|deploy\w*(?: to \w+)? (?:has )?failed", r"\| did ", 0), ("code", "Why did the deploy fail?", r"(?i)lock|chart", r"\| did ", 0)],

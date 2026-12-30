@@ -4451,7 +4451,7 @@ class TerpPilot:
             count, listed = re.search(r"(?m)^(\d[\d.,]*) items? selected\b", window.text) if files else None, [r for r in window.rows.values() if r["role"] in ("ListItem", "DataItem") and r.get("label")] if files else []
             count = f"{count[1]} items" * (count[1] != "1") if count else f"{n} items or more" if picked and (n := self.chosen(window, picked, listed)) else f"{len(picked)} items or more" if len(picked) > 1 and (listed[0].get("selected") or listed[-1].get("selected")) else ""        # Explorer tells only of the rows in view, and the choice can go on above or below them
             code = (row.get("hint"), row.get("automation_id"), window.called(row) if do == "click" and hasattr(window, "called") else "")
-            what, _, others = what.rpartition(f". {effects.OTHERS}") if what.endswith((effects.OTHERS, effects.NOT_ASKED)) else (what, "", None)
+            what, _, others = what.rpartition(f". {effects.OTHERS}") if what.endswith((f". {effects.OTHERS}", f". {effects.NOT_ASKED}")) else (what, "", None)
             card = effects.card(what, row, list(window.rows.values()), getattr(window, "title", ""), (self.typed or ("",))[0] or "", *around, do, words.plain(re.sub(r"\t.*$|&(?=\w)|(?:\.{3}|\u2026)$", "", label)), picked, code, count)
             if card.get("does") == effects.DOES["buy"] and "back" not in card and hasattr(window, "tap"):
                 card["lines"] = checkout.notes(window) + card["lines"]
@@ -8010,7 +8010,9 @@ class TerpPilot:
                 stays = bool(press and press.old and not right and not no and press.window == self.window.at["window_id"] and press.stays(self.window))
                 if stays:
                     fresh = []                  # "Rome" stands in the box where it was typed, and Create is still waiting. That something else moved meanwhile makes no proof of it
-                if expect and not missing and (fresh or right or len(self.steps) == len(self.ahead)) and not no and (right or not idle):
+                # What stood there before is enough only where nothing had to be done for it. A press that did not go says that something had to, and then only the state of a control itself shows that it is so
+                fell = bool(self.stuck and self.stuck[0].get("do") not in GOING | READING and not any(isinstance(x, dict) and {"selected", "value"} & set(x) for x in expect))
+                if expect and not missing and (fresh or right or len(self.steps) == len(self.ahead) and not fell) and not no and (right or not idle):
                     return finish("done", ending.get("say", ""), proof=expect)
                 if progress and (progress.batch_target or batch) and (gap := batch_gap()):
                     return finish("unproven", gap[1])
@@ -8022,7 +8024,7 @@ class TerpPilot:
                     return finish("done", ending.get("say", ""), proof=["read back"])       # a file in the Recycle Bin, a window brought up: this program saw to each step itself, and the window in front need not change for it
                 if not (no or self.guest or self.saves) and (receipt := fileproof.downloaded(self, goal, window)):
                     return finish("done", receipt)
-                if self.steps and not missing and unproven and not no:      # asked once already; do not pretend
+                if (self.steps or fell) and not missing and unproven and not no:      # asked once already; do not pretend
                     if (self.arrived() and (self.only_goes(goal) or self.reads(goal, ending.get("say", ""))) or self.there(goal)) and not self.honest():
                         return finish("done", ending.get("say", ""), proof=["read back"])
                     return finish("unproven", self.honest() or (settled.ends(self, "done", True) or ("", ""))[1] or self.unsure(""))

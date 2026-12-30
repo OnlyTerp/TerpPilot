@@ -497,7 +497,8 @@ file: his own name and ending; without an ending the one of the program he named
         out = effects.reaches(cells)
         said = str(self.host.terppilot.order or self.host.terppilot.goal or "")
         ordered = MAKES.search(tongue.en(said)) and not NOT.search(said)
-        if (out or not ordered) and not self.host.approve(f"{effects.reaching(out)}: {', '.join(out)[:300]}" if out else f"Make the file {base}", cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
+        what = f"{effects.reaching(out)}: {', '.join(out)[:300]}" if out else f"Make the file {base}"
+        if (out or not ordered) and not self.host.approve(what, cells[:2000] + f"\n... and {len(cells) - 2000} more letters" * (len(cells) > 2000)):
             raise Declined("he does not want that file")
 
     def serve(self, step, window):

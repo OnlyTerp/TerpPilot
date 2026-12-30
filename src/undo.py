@@ -90,7 +90,7 @@ CONTRACT = {kind: how for how, kinds in dict(
 
 
 QUIET["jobs"] = {"", "list"}
-CONTRACT |= dict(roblox="final", callnotes="final", jobs="final", write="notes")
+CONTRACT |= dict(roblox="final", callnotes="final", jobs="final", write="notes", fault="notes")
 
 
 class Left(Exception):

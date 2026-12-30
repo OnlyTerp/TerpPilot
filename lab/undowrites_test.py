@@ -143,6 +143,8 @@ class Writes(unittest.TestCase):
     def owner(self, root):
         def look(repo, *words):
             return Fake(text=subprocess.run(["git", "-C", str(root), *words], capture_output=True, text=True, encoding="utf-8").stdout.strip())
+        self.host.marked = undo.mark             # as extras.py lends them to the add-ons that come with it
+        self.host.made = lambda path, old, said, before=None, expected=None: undo.written(self.host, path, old, said, before=before, expected=expected)
         return Fake(host=self.host, git=Fake(halted=False), ask=lambda *a: True, alike=lambda repo: None, look=look,
                     ready=lambda repo: Fake(head="HEAD"), still=lambda repo, state: None)
 

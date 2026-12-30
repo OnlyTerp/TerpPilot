@@ -172,7 +172,7 @@ def ladder(hwnd, control, check, behind, menu, front):
         routes = routes[2:]
     elif start == "menu" and menu:
         routes = routes[1:]
-    last = None
+    last, went = None, False
     for route, send_one in routes:
         if not send_one:
             continue
@@ -190,7 +190,10 @@ def ladder(hwnd, control, check, behind, menu, front):
         if not result["ok"]:
             if unsent(result):
                 continue
+            if went:                            # this way was not open, but the one before it was, so "nothing was sent" is not true
+                break
             return result
+        went = True
         if result.get("opened") or result.get("menu") or isinstance(result.get("back"), list) and result["back"]:
             saw = True
         else:

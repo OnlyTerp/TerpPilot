@@ -32,7 +32,7 @@ PRIVATE = re.compile(r'(?i)secret|passw(?:or)?d|passphrase|credential|token|api[
                      r'\.env|\.ssh|\.aws|id_(?:rsa|dsa|ed25519|ecdsa)|\.netrc|\.npmrc|\.pypirc|\.git(?:/|\\|$)|'
                      r'\.(?:pem|key|pfx|p12|kdbx|jks|crt|cer|ovpn|der|keystore|gpg|ppk)\b')
 DANGER = re.compile(r'(?ai)\b(?:approv\w*|permission\w*|authorize|allow|overwrite|delete|remove|install|uninstall|push|publish|'
-                    r'reset|clean|kill|sudo|admin\w*|deploy|release|migrat\w*|rollback|download|upload|move|erase|format|rmdir|del|rm|curl|wget|shutdown)\b')
+                    r'reset|clean|drop|wipe|kill|sudo|admin\w*|deploy|release|migrat\w*|rollback|download|upload|move|erase|format|rmdir|del|rm|curl|wget|shutdown)\b')
 COMMITMENT = re.compile(r'(?ai)\b(?:spend|buy|purchase|pay|charge|reboot|setx|upgrade)\b')
 PROGRAMS = 'git node npm python python3 py pip pip3 yarn pnpm cargo rustc go dotnet java javac tsc code'.split()
 FLAGS = {
