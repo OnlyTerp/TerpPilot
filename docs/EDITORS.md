@@ -1,6 +1,6 @@
 # Unity and Unreal on Windows — preview
 
-**Not tested in either real editor.** No licensed play session, editor reload, import, undo, save, working game build or spoken microphone test has been verified. The Unity script compiled against the public editor assemblies for 2022.3.62f3, 6000.0.85f2, 6000.7.1f1 and 7000.0.0b2. The Unreal script follows Epic's experimental Python API. The behavior tests ran the scripts against small substitutes for those APIs. They are not the editors. Use disposable copies first.
+**Not tested in either real editor.** The behavior tests run the installed scripts against small substitutes for the Unity and Unreal APIs. They do not verify compilation in your editor, a licensed play session, reload, import, native undo, save, a working game build or speech recognition. Unreal uses Epic's experimental Python API. Use disposable copies first.
 
 ## Connect one project
 
@@ -8,12 +8,26 @@ Use a trusted project. Play, importing, opening assets and building can run **th
 
 Say **“Install your editor helper.”** Check the project and file on the card. One yes writes one editor script:
 
-- Unity: `Assets/Editor/TerpPilotBridge.cs`. Give Unity focus and wait for compilation. With auto-refresh off, use **Assets → Refresh**. Use a standard project with the 3D physics and audio modules and no custom assembly definition enclosing this Editor folder.
+- Unity: `Assets/Editor/TerpPilotBridge.cs`. Give Unity focus and wait for compilation. With auto-refresh off, use **Assets → Refresh**. Use a standard project with the 3D physics, particles, text and audio modules and no custom assembly definition enclosing this Editor folder.
 - Unreal: `Content/Python/init_unreal.py`. Under **Edit → Plugins**, enable **Python Editor Script Plugin** and **Editor Scripting Utilities** yourself. Restart Unreal after installing. If you already have an `init_unreal.py` there, TerpPilot refuses to replace it.
 
 If you ask for a change before installing, that first yes installs only. Repeat the request when the editor is ready. **“Take your helper out of this project”** asks before deleting only the unchanged script. Restart to unload it. Like other project files the script may be included in version control; check before sharing. Without it you can still ask about errors in the log and find project files.
 
 The scripts accept a fixed set of operations, not code, file paths to execute or arbitrary property names. No listening port. Each editor session uses a fresh folder under `%LOCALAPPDATA%\TerpPilot\Editors`. This is not a security boundary against other programs running as your Windows user. A stopped or timed-out request may already have been taken by the editor: check before repeating, especially for a build. Save work first; use the editor's Undo for object edits, not for files, imports or builds.
+
+**Upgrading?** Use the previous version to take its helper out before installing the new one. TerpPilot will not overwrite an older or edited file.
+
+## Try a scene edit
+
+- “Move the leftmost cube up 4 units and double its size.” “Make the red cube a bit bigger.” Bigger adds a quarter; smaller takes off a fifth. Say a percentage for finer control.
+- “Make Gate the same size as the other cube.” “Copy the material from Wall to Gate.” Say which property to copy. The other cube must be unique. Material assignment needs one renderer or mesh with one slot and a unique material in the project.
+- “Set Banner text to Game Over.” Use an existing Unity TextMesh, UI Text or TextMeshPro component, or Unreal Text Render, not a widget Blueprint.
+- **Unity:** “Spawn the Chest prefab as Prize at 1, 2, 3.” “Add a particle system to Jet and double its simulation speed.” Also supports maximum particles and constant start lifetime. “Bind Jump to J in the Input Manager” changes the positive button of an existing unique keyboard axis, not the new Input System.
+- **Unreal:** “Add the Pickup Blueprint as Prize at 1, 2, 3.” “Make Sparks play twice as fast” changes the time dilation of an existing Cascade particle component, not Niagara. “Bind Jump to J in the Controls mapping context” changes an existing unique Enhanced Input mapping. Save the asset in Unreal to keep it.
+
+Positions mean world axes, not the screen: right is positive X in Unity and positive Y in Unreal. Red, green and blue mean the dominant tint, not the final rendered colour. For Unreal meshes expose a single tint or base colour vector parameter. Use a name when a description is tied.
+
+A request can combine up to six scene edits. “It” follows the last target within the request. The helper checks values as it edits and groups the changes for one editor Undo. A failed step should roll back the group. Check this in the disposable project before relying on it. Ask separately about input, importing, saving prefab files, play and builds.
 
 ## Five-minute Unity check
 

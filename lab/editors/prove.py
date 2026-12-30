@@ -213,6 +213,48 @@ def run(which, rows, blind=None):
     return passed
 
 
+def grouped(which):
+    with patch.dict(os.environ, EDITOR_ROUNDS='1'), editor(which) as (ask, snapshot, root, game, e, cards):
+        ask('Select Player')
+        initial = snapshot()
+        def unchanged(state):
+            return {k:v for k,v in state.items() if k not in ('dirty', 'selected')}
+        def reverse():
+            marker = root / 'undo.request'
+            marker.touch()
+            assert game.waited(lambda: not marker.exists(), 1)
+            assert unchanged(snapshot()) == unchanged(initial)
+        # Moving the left cube past the right cube must not retarget the second clause.
+        ask('Move the leftmost cube right by 50 and double the size of the leftmost cube')
+        after = snapshot()
+        where = 'Alder.position' if which == 'unity' else 'Alder.location'
+        assert after[where] == ([30, 0, 0] if which == 'unity' else [0, 30, 0])
+        assert after['Alder.scale'] == [2]*3 and after['Birch.scale'] == [3]*3
+        assert after['undo'] == initial['undo'] + 1
+        reverse()
+        ask('Set the material on Alder to Copper and make it as big as the other cube')
+        after = snapshot()
+        assert after['Alder.material'] == 'Copper' and after['Alder.scale'] == [3]*3
+        assert after['Birch.material'] == 'Blue'
+        reverse()
+        ask('Make Sparks play three times faster and change Banner text to Victory')
+        after = snapshot()
+        speed = 'simulationSpeed' if which == 'unity' else 'custom_time_dilation'
+        assert after['Sparks.' + speed] == 3 and after['Banner.text'] == 'Victory'
+        reverse()
+        for text in ('Move the red cube up by 2 and double the brightness of Player',
+                     'Shift the top cube left by 4', 'Make Player as big as the other cube'):
+            try:
+                ask(text)
+            except pc.Trouble as why:
+                assert str(why) != 'unrecognized', text
+            else:
+                raise AssertionError('accepted ' + text)
+            assert unchanged(snapshot()) == unchanged(initial)
+        assert len(cards) == 1
+        print('PASS', which, 'spatial identity, material, one undo, rollback, tied or unrelated descriptions')
+
+
 if __name__ == '__main__':
     if len(sys.argv) == 2:
         blind = json.loads(Path(sys.argv[1]).read_text('utf-8'))
@@ -220,4 +262,7 @@ if __name__ == '__main__':
         run('unity', BLIND, blind)
     else:
         assert len(UNITY) == 40 and len(UNREAL) == 20
-        sys.exit(run('unity', UNITY) + run('unreal', UNREAL) != 60)
+        passed = run('unity', UNITY) + run('unreal', UNREAL)
+        for which in ('unity', 'unreal'):
+            grouped(which)
+        sys.exit(passed != 60)
