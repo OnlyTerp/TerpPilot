@@ -4268,7 +4268,7 @@ class TerpPilot:
         went: this request stopped for something only he could do, and he has done it. See handover.py.
         begun: what of this request was done while he was still talking. See begun.py."""
         self.halted = False
-        self.wait_status, self.talk = "", tuple(talk or ())
+        self.wait_status, self.talk = "", unasked.heard(talk, goal)
         after = None
         if desktop and not (went or returning or begun) and (led := self.ledger.meant(goal, talk)):
             if quick:
