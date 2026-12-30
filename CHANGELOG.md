@@ -19,7 +19,7 @@ A small release for your safety. If you work in a shop's pages, please take it. 
 - A button that moves money can still have a name TerpPilot does not know. Look at the page yourself when it is about money.
 - With the program in another language than English, your AI can still end a timer or an agent without asking, though you did not mention it.
 - A calendar entry made from a mail can be called done although it was not saved. Please check.
-- A name or folder you give as an answer can still end up in a web search. 0.5.4 mends that.
+- A name or folder you give as an answer can still end up in a web search. A later version mends that.
 
 ## 0.5.3
 
