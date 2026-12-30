@@ -12,7 +12,6 @@ import stat
 import tempfile
 import threading
 import time
-from types import SimpleNamespace
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 import zipfile
@@ -222,6 +221,35 @@ def quietly(hwnd, bring, do):
 UNSAVED = "I could not verify the save. Treat it as not saved. I left the document open."
 
 
+def questions(window):
+    """The dialogs of this document that stand there, also those that leave the window behind them usable."""
+    import asking
+    return asking.beside([window.at["window_id"]])
+
+
+def answer_format(check, window, h, ext):
+    """Keeps the format of the file, when that is the one question that stands there."""
+    import deskwork
+    a = page.client()
+    all_rows = a.ElementFromHandle(h).FindAll(4, a.CreateTrueCondition())
+    descriptions, buttons = [], []
+    for i in range(all_rows.Length):
+        e = all_rows.GetElement(i)
+        if e.CurrentControlType == 50020:
+            descriptions.append(e.CurrentName or '')
+        elif e.CurrentControlType == 50000 and e.CurrentIsEnabled:
+            buttons.append(e)
+        elif e.CurrentControlType in (50004, 50003):
+            return False
+    labels = [e.CurrentName or '' for e in buttons]
+    i = deskwork.keep(' '.join(descriptions), labels, ext)
+    if i is None or questions(window) != [h] or buttons[i].CurrentName != labels[i] or not buttons[i].CurrentIsEnabled:
+        return False
+    check()
+    knobs.invoke(buttons[i])
+    return True
+
+
 def file_stamp(path):
     s = path.lstat()
     if not stat.S_ISREG(s.st_mode) or getattr(s, "st_file_attributes", 0) & 0x401400:
@@ -319,9 +347,8 @@ def give(window, office, command, check, wait=6):
     def act():
         proof = None
         if command == ".uno:Save":
-            import deskwork
             check()
-            if deskwork.dialogs(window):
+            if questions(window):
                 raise ValueError(UNSAVED)
             try:
                 doc = office.frame.getController().getModel()
@@ -371,9 +398,8 @@ def hand_over(window, command, check, wait, proof):
     hwnd = window.at["window_id"]
     closed(hwnd)
     if proof:
-        import deskwork
         answered = None
-        if deskwork.dialogs(window):
+        if questions(window):
             raise ValueError(UNSAVED)
     before, watch, bad, done = set(knobs.tops(deaf.owner(hwnd))), deaf.Watch(hwnd), [], threading.Event()
 
@@ -395,9 +421,9 @@ def hand_over(window, command, check, wait, proof):
     while time.perf_counter() < end:
         check()
         if proof:
-            visible = deskwork.dialogs(window)
+            visible = questions(window)
             if visible:
-                if not answered and len(visible) == 1 and deskwork.answer_format(SimpleNamespace(check=check), window, visible[0], proof.path.suffix):
+                if not answered and len(visible) == 1 and answer_format(check, window, visible[0], proof.path.suffix):
                     answered = visible[0]
                 elif visible != [answered]:
                     raise ValueError(UNSAVED + " The dialog needs your choice.")
@@ -411,7 +437,7 @@ def hand_over(window, command, check, wait, proof):
             return "opened"
     if proof:
         try:
-            if done.is_set() and not bad and not deskwork.dialogs(window) and proof.saved(Office(hwnd).frame.getController().getModel()):
+            if done.is_set() and not bad and not questions(window) and proof.saved(Office(hwnd).frame.getController().getModel()):
                 return True
         except (pythoncom.com_error, LookupError, AttributeError) as e:
             raise ValueError(UNSAVED) from e
