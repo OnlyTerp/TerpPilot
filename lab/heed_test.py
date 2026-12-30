@@ -145,6 +145,46 @@ h.rows = ["Tom Smith, earlier"]
 check("a row already visited does not compete", "Tom Becker" in h.wrong_row(w))
 
 
+# ---- a list with fields in each line ---------
+class Lines(Form):
+    """No row to select: each line has its fields, and the name of the line stands in theirs."""
+    def __init__(self, *names, call="{f}, {n}", fields=(("Berth", "4"), ("Shift", "Dawn"), ("Fuelled", False))):
+        self.at, self.blind, self.old, self.text, self.options = dict(window_id=9), False, False, "", {}
+        rows = [dict(role="CheckBox", label=call.format(f=f, n=n), selected=v) if v is False else dict(role="ComboBox" if f == "Shift" else "Edit", label=call.format(f=f, n=n), value=v) for n in names for f, v in fields] + [dict(role="Button", label="Save")]
+        self.real = {i: r for i, r in enumerate(rows)}
+        self.options = {i: ["Dawn", "Noon", "Dusk"] for i, r in self.real.items() if r["role"] == "ComboBox"}
+        self.read()
+
+
+BOATS = "Wren", "Wrenna", "Old Tom", "Lantern", "Lantern, broken", "Runner bean", "Runner beans, dwarf"
+for call in ("{f}, {n}", "{n}: {f}", "{f} for {n}"):
+    n = lambda f, who: call.format(f=f, n=who)
+    for name, goal, steps in (("the line beside the right one", "Okay so can you make the berth six for Wrenna", [(n("Berth", "Wren"), "6")]), ("before it is saved", "For Wrenna pick noon as the shift", [(n("Shift", "Wren"), "Noon"), "Save"]),
+                              ("the right one, and another one as well", "Change the berth for Wrenna to six", [(n("Berth", "Wrenna"), "6"), (n("Berth", "Wren"), "6")]), ("a box", "Tick fuelled for old Tom", [n("Fuelled", "Wren")]),
+                              ("the short name for the long one", "Tick fuelled for Lantern, broken", [n("Fuelled", "Lantern")]), ("the long name for the short one", "Runner bean should have berth three", [(n("Berth", "Runner beans, dwarf"), "3")])):
+        why = job(goal, *steps, window=Lines(*BOATS, call=call)); check(f"{call}: {name} is told", "the goal is about" in why, why)
+    for name, goal, steps in (("the right line", "Make the berth six for Wrenna", [(n("Berth", "Wrenna"), "6")]), ("both", "Make the berth six for Wren and Wrenna", [(n("Berth", "Wren"), "6"), (n("Berth", "Wrenna"), "6")]), ("two values", "Berth six for Wrenna and seven for Wren", [(n("Berth", "Wrenna"), "6"), (n("Berth", "Wren"), "7")]),
+                              ("he says it in another order", "The dwarf runner beans should have berth three", [(n("Berth", "Runner beans, dwarf"), "3")]), ("the one after it", "Make the berth six for the one after Wrenna", [(n("Berth", "Old Tom"), "6")]),
+                              ("the same as another", "Give Old Tom the same berth as Wrenna", [(n("Berth", "Old Tom"), "5")]), ("all of them", "Tick fuelled for all of them, Wrenna first", [n("Fuelled", b) for b in BOATS]),
+                              ("no name at all", "Make the berth six", [(n("Berth", "Wren"), "6")]), ("a name that is not there", "Make the berth six for Marlow", [(n("Berth", "Wren"), "6")]), ("he takes it back", "Berth six for Wren, no, for Wrenna", [(n("Berth", "Wrenna"), "6")]),
+                              ("another thing on the way", "Wrenna leaves at dusk, so Old Tom gets berth nine", [(n("Berth", "Old Tom"), "9")])):
+        why = job(goal, *steps, window=Lines(*BOATS, call=call)); check(f"{call}: {name}: quiet", "the goal is about" not in why, why)
+def told_apart(goal, line, *more):
+    """Every line has a "Shift", and only what is around it says which line it is. before() asks alike.py for that."""
+    h = heed.Heed(); h.hear(goal)
+    for i, x in enumerate((line, *more)):
+        f = heed.Field("ComboBox", "Shift", "Dawn", "Noon"); f.line, f.lines = x, [b for b in BOATS if b != x]; h.put[i] = f
+    return h.wrong_line(Lines(*BOATS, call="{f}"))
+
+
+why = told_apart("For Wrenna pick noon as the shift", "Wren"); check("fields of one name: the wrong line is told", '"Shift in Wrenna", but "Shift in Wren" was changed' in why, why)
+why = told_apart("For Wrenna pick noon as the shift", "Wrenna", "Wren"); check("and another one as well", '"Shift in Wren" was changed' in why, why)
+why = told_apart("For Wrenna pick noon as the shift", "Wrenna"); check("and the right one: quiet", not why, why)
+why = job("Move the start time to nine tomorrow", ("Start date", "Dec 31"), ("Start time", "9"), window=Lines("Start date", "Start time", "End time", call="{n}", fields=(("", "8"),))); check("two fields that begin alike are no list", "the goal is about" not in why, why)
+many = Lines(*(f"Boat {i}" for i in range(1500)), "Wren", "Wrenna"); h = heed.Heed(); h.hear("Make the berth six for Wrenna"); h.put = {1: heed.Field("Edit", "Berth, Wren", "4", "6")}
+began = time.perf_counter(); why = h.wrong_line(many); check("fifteen hundred lines take no time", '"Berth, Wrenna"' in why and time.perf_counter() - began < .15, (why, time.perf_counter() - began))
+
+
 # ---- the whole planner in the practice windows, with a brain that writes given steps ------
 def windows():
     import bench, desk, tasks

@@ -5420,6 +5420,7 @@ class TerpPilot:
         mended, broke, came = 0, None, self.came        # how often the brain was replaced during this goal, why this time, and what its steps brought back so far
         tries, lack = [], ""                    # the checks that failed so far, each with how many steps had run by then and what he was to be told; what the last one missed
         reminded = False                    # that an order for his calendar or his mail is still open
+        hollow = False                          # was it asked already why it is done without a step
         unproven, halves, kept, asked = False, False, True, ""     # asked: what it was told already that he may miss. halves: was it asked already whether one step was all of it. kept: is what the brain was told last still in its conversation
         acted = False                           # has the brain done anything for it yet
         basis, lost, unheard, text = None, 0, "", ""        # the page the brain is asked about, see outdated() in page.py; how many answers came too late for theirs; what the last question said besides the window; the skill that went with it
@@ -7149,6 +7150,10 @@ class TerpPilot:
                 asked = trouble
             if kind == "done" and not trouble and (trouble := self.heed.ending(self.window, self.goal)):
                 fault, turns, asked = False, turns + 1, trouble
+            if (kind == "done" and not trouble and not hollow and not self.steps and calls < turns and self.window and heed.proves_nothing(goal, claims := ending.get("expect"))
+                    and (seen := first_look.get(self.window.at["window_id"])) and all(seen.holds(x) for x in claims) and (not self.only_goes(goal) or re.match(r"(?i)switch (?!to\b|over\b|back\b)", reflex.plain(goal))) and not words.wants_words(tongue.en(goal))):
+                hollow, fault = True, False
+                trouble = "you wrote no step, and your check only looks for words of his own request, which stood there before. If what he wants is not so yet, do it now. If it is so already, end the same way again"
             if kind == "done" and not trouble and progress and (progress.batch_target or batch) and self.window:
                 # A click and a completion claim may be in the same reply.
                 # Recheck the application before considering another action.
