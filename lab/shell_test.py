@@ -102,7 +102,7 @@ def works_in():
     now = Fake(front=21, pile=[1, 7, 8, 9, 22, 21]); num = lambda h: getattr(h, "value", h)
     u = Fake(GetForegroundWindow=lambda: now.front, IsWindowVisible=lambda h: num(h) in now.pile, IsIconic=lambda h: num(h) == 9, GetWindowLongW=lambda h, _: 0x080800A0 if num(h) == 7 else 0, EnumWindows=lambda f, _: [f(h, 0) for h in now.pile])
     me = Fake(came=None, windows=dict(capsule=1), session=Fake(desktop=Fake(front=21, prior=22))); ask = lambda: app.Server.works_in(me)
-    with patch.object(app.native, "u", u), patch.object(app.native, "shape", lambda h: (0, 0, 9, 9, False, 2 * (h == 8))), patch.object(app.native, "PROC", lambda f: f), patch.object(app.went, "bare", lambda h: False):
+    with patch.object(app.native, "u", u), patch.object(app.native, "shape", lambda h: (0, 0, 9, 9, False, 2 * (h == 8))), patch.object(app.native, "PROC", lambda f: f), patch.object(app.native, "title", lambda h: "one"), patch.object(app, "window_owner", lambda h: h), patch.object(app.went, "bare", lambda h: False):
         check("the window in front", ask() == 21)
         now.front = 1; check("while the bar has the keyboard: the one he worked in", ask() == 21)
         now.front = 7; check("never the driver's pointer", ask() == 21)

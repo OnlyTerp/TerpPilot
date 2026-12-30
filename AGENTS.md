@@ -123,6 +123,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/lastsaid.py` | what was dictated last, for "paste what I said" |
 | `src/asks.py` | rewriting marked text (`src/rewrite.py`): the orders that people say |
 | `src/plainly.py` | orders about marked text that need no model |
+| `src/whichpara.py` | which one "the second paragraph" is: the title, headings and empty lines do not count |
 | `src/facts.py` | does the new text still have the numbers, names and dates of the old one |
 | `src/placed.py` | what kind of place the marked text stands in, for the model |
 | `src/onward.py` | "even shorter", "the first version": going on without marking again |

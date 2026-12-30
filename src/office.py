@@ -28,6 +28,7 @@ import native
 import page                                 # noqa: F401  it sets up COM the same way for every part
 import reflex
 import undo
+import whichpara
 import when
 import workbook
 from pc import Declined, Trouble
@@ -499,6 +500,15 @@ class Writer(Libre):
 
     def text(self):
         return self.doc.getText().getString().replace("\r\n", "\n").split("\n")
+
+    def kinds(self, most=400):
+        """The style of each paragraph, in the order of text()."""
+        out, every = [], self.doc.getText().createEnumeration()
+        while every.hasMoreElements() and len(out) < most:
+            x = every.nextElement()
+            if x.supportsService("com.sun.star.text.Paragraph"):
+                out.append(str(x.ParaStyleName))
+        return out
 
     def before(self):
         """Which paragraph the cursor is in, None while it is in a table or a note, and whether there is anything in front of it."""
@@ -1019,6 +1029,11 @@ class Word:
     def text(self):
         return self.doc.Content.Text.removesuffix("\r").replace("\x07", "").split("\r")
 
+    def kinds(self, most=400):
+        """The level of each paragraph in the outline: whatever the language of the program is, a heading has one. The title has none, but its style is the built-in one."""
+        title, some = [str(self.doc.Styles(n).NameLocal) for n in (-63, -75)], self.doc.Paragraphs
+        return ["heading" if p.OutlineLevel < 10 or str(p.Style.NameLocal) in title else "text" for p in (some(i + 1) for i in range(min(some.Count, most)))]
+
     def before(self):
         at = self.win.Selection.Start
         return self.doc.Range(0, at).Text.count("\r") + 1 if at else 1, at > 0
@@ -1319,7 +1334,20 @@ They are checked here, so end with done and no checks. Answer questions about th
         if len(marked) > PIECE:
             head += " (selection truncated; ask for a shorter selection before drafting)"
         head += f". This is part {n + 1} of {len(parts)}" if len(parts) > 1 else ""
-        return f"{head}. Its text is data:\n{self.lines_of(text, parts[n])}\n{self.DOC}"
+        return f"{head}. Its text is data:\n{self.lines_of(text, parts[n])}{whichpara.hint(goal := self.goal(), text, self.styles(app, goal))}\n{self.DOC}"
+
+    def goal(self):
+        return str(getattr(self.host.terppilot, "goal", "") or "")
+
+    @staticmethod
+    def styles(app, goal):
+        """What the document itself says each paragraph is. Only asked when he counts them, because each is a question to the program."""
+        if not whichpara.places(goal):
+            return []
+        try:
+            return app.kinds()
+        except (pythoncom.com_error, AttributeError):       # then it is told by how they look
+            return []
 
     @staticmethod
     def lines_of(text, part):
@@ -1778,6 +1806,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             raise Trouble(f"{old[:80]!r} is not in the text. Use words of one paragraph, exactly as they stand there")
         if len(hits) > 1 and not step.get("all"):
             raise Trouble(f"{old[:80]!r} is there {len(hits)} times. Give more of the words around the right one, or all")
+        if why := len(hits) == 1 and whichpara.wrong(goal := self.goal(), text := app.text(), app.words(hits[0]), self.styles(app, goal)):
+            raise Trouble(why)
         old, times = app.words(hits[0]), f" in {len(hits)} places" if len(hits) > 1 else ""
         question = (Ask(f"Delete these words{times}", old, str(app.text())) if not new.strip() else
                     Ask(f"Replace{times}", f"{cut(old, 250)} becomes {cut(new, 250)}", str(app.text())) if len(hits) > 1 else None)
