@@ -20,6 +20,18 @@ Your own game, site or program is running, or its editor or terminal is in front
 
 **Going back.** Before the agent starts, TerpPilot copies the files of the project to `data/playtest`, and deletes the copies after a week. "Go back" puts back what the agent changed, removes what it added and returns what it deleted. What you changed yourself since then stays, and it says so. Your Git is only read: no commit, no stash, no reset. Files over 8 MB, files that look like they hold keys, and folders such as `node_modules` are not copied, so they cannot go back.
 
+### Test your own game
+
+Save a small offline game and bring its editor to the front. Try “Play my game and tell me what's broken”, “Can you beat level two?”, “Is it too hard?” or “Try to break the shop”. Check the folder and say yes only for **your own trusted single-player code**. Say “stop”, move the mouse or press a key to take over. TerpPilot stops sending inputs. A command already in Studio or Unity may finish; check Play mode there.
+
+For a Godot 4 GDScript project it starts a separate copy with the editor's engine. For a browser game open its project in your code editor: it needs a standalone `index.html` and local files. It plays in a private, offline Edge or Chrome, not in a signed-in tab. No servers, online games, anti-cheat, external purchases or other players. It checks the project first, but a copy isn't a security sandbox. Don't run downloaded code you don't trust.
+
+It reads controls, tries a route, a loss and a restart, menus, pretend purchases, corners, odd key combinations and standing still. It works best on side-scrollers with named objects and readable labels. It may not see a score drawn only on a canvas, infer unusual controls or reach a later level. A result is an observation, not proof that a jump is impossible or that a game is fun. You get tries, game time and where it died. It only reports faults it saw again on the same inputs.
+
+Say “Show the playtest” for the recording and pictures. In `data/playtest/trial-…/report.json`, each finding has a picture in `first` and `repeat`, the error if there was one, a likely line when available, and `through`: how many recorded steps to play from the start. A step holds the listed keys for that many 60ths of a second. “Replay the playtest” uses that recording on the unchanged project. Within 30 minutes, “Fix what you found” offers the evidence to your coding agent for approval. “Go back” works as above. Old recordings are cleared with old project copies.
+
+Unity's installed editor helper can check two starts and new errors, not control a character. In Roblox Studio, only the unchanged local solo obstacle course TerpPilot built here supports a timed jump test. These checks are narrower than a Godot or browser playthrough.
+
 ### Point at your preview
 
 Use a separate Chrome or Edge profile just for development, without sign-ins. For example, start Chrome with `chrome.exe --user-data-dir="%TEMP%\PilotPreview" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222` from Command Prompt. Other programs on your PC can control that profile while the port is open. Close it when done.
@@ -30,7 +42,7 @@ Keep one copy of the page open, in front. Name a button (“Make the Join now bu
 
 For a phone layout, put the preview at phone width first. The comparison uses the size you see. A visible change is not proof that the result is right.
 
-**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. For a site without a connected preview it loads the page once more in Edge or Chrome without a window, without your sign-ins, and sees only the console errors of that load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
+**What an ordinary run cannot do.** It checks that the program starts, that it stays up for a moment, and new errors it prints. For a playthrough, ask to test your game separately. The two pictures are not of the same moment. For a site without a connected preview it loads the page once more in Edge or Chrome without a window, without your sign-ins, and sees only the console errors of that load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
 
 **What was tried.** On 30 December 2026, on a Windows test machine, with four small made-up projects (a pygame game, a Godot game, a site with Node, a Tk program) and twelve planted mistakes: OpenCode with a free model mended all twelve, each after one sentence and one yes, in 22 to 153 seconds until the agent was done. Typed, not spoken. Claude Code, Codex, Cursor and Gemini CLI were only started there without an account, and TerpPilot said that a sign-in is missing. OMP, Aider and a chat in one of the apps were tried with stand-ins or not at all.
 

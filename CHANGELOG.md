@@ -6,6 +6,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Test your own game.** Open a small offline Godot or browser game in its editor. TerpPilot tries the controls, plays the recording again and shows what went wrong twice. Try this: “Play my game and tell me what's broken.” Then: “Show the playtest.” [What it can test](docs/CODING.md#test-your-own-game)
+
 - **See all your agents at a glance.** A small board beside the bar: first the one that waits for you, with a line to answer it, then what failed, who works and since when, and what is done. Every number says who counted it. It does not take the keyboard from your game or editor, stays on the screen you pull it to and goes when nobody works any more. Try this: "Show me my agents." Or press Ctrl+Alt+A
 - **Check your agents from Android.** See who finished, what failed and who needs you. Answer an ordinary question in your own words or ask an agent to stop. Permissions stay on the PC. Try this: "PC agents" in the Android preview. [Pair with your PC](docs/PHONE.md#pc-agents-in-the-android-preview)
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
