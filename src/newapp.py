@@ -35,7 +35,7 @@ import words
 from brain import Down
 from pc import Trouble
 
-OWN, ABOUT, CHECKS, TEMPLATE = '.terppilot', '.terppilot/app.json', '.terppilot/checks.txt', 'app.py'
+OWN, ABOUT, CHECKS, TEMPLATE, HELP = '.terppilot', '.terppilot/app.json', '.terppilot/checks.txt', 'app.py', 'pcfiles.py'
 FRESH, SOON = 1800, 150                 # seconds: how long "it" is still that app; after how many no further look is worth his wait
 KINDS = {'.html', '.css', '.js', '.svg', '.json', '.csv', '.md', '.txt', '.py'}
 MOST = 200_000                          # characters of one file
@@ -232,7 +232,7 @@ def listed(folder):
             path = Path(at, name)
             rel = path.relative_to(folder).as_posix()
             if (path.suffix.lower() in KINDS and not name.startswith('.') and not playtest.SECRET.search(rel) and projectrun.local(path)
-                    and path.stat().st_size <= 2 * MOST and rel not in ('data.js', TEMPLATE)):
+                    and path.stat().st_size <= 2 * MOST and rel not in ('data.js', TEMPLATE, HELP)):
                 try:
                     out[rel] = path.read_text('utf-8').replace('\r\n', '\n')
                 except (OSError, UnicodeDecodeError):
@@ -245,7 +245,7 @@ def listed(folder):
 def fits(name):
     parts = name.split('/')
     return (bool(re.fullmatch(r'[a-z0-9][a-z0-9_.-]{0,40}(?:/[a-z0-9][a-z0-9_.-]{0,40}){0,2}', name, re.I)) and Path(name).suffix.lower() in KINDS
-            and not projectrun_reserved(parts) and name not in (TEMPLATE, 'data.js', 'package.json') and not playtest.SECRET.search(name) and not set(parts[:-1]) & playtest.SKIP)
+            and not projectrun_reserved(parts) and name not in (TEMPLATE, HELP, 'data.js', 'package.json') and not playtest.SECRET.search(name) and not set(parts[:-1]) & playtest.SKIP)
 
 
 def projectrun_reserved(parts):
@@ -285,6 +285,11 @@ class Versions:
         if self.git and not (Path(self.folder) / '.git').exists() and self.run('init', '-q', '-b', 'main').code:
             self.git = None
         return bool(self.git)
+
+    def text(self, name):
+        """A file as it was in the last version."""
+        got = self.run('cat-file', 'blob', f'HEAD:{name}')
+        return None if got.code else got.raw.decode('utf-8', 'replace').replace('\r\n', '\n')
 
     def own(self):
         """Is this folder a repository by itself? One around it is his, and gets no commit from here."""
@@ -364,7 +369,56 @@ if __name__ == '__main__':
     print(f'http://127.0.0.1:{PORT}/', flush=True)
     ThreadingHTTPServer(('127.0.0.1', PORT), Page).serve_forever()
 '''
-MODULES = set('json re os pathlib datetime time math random string collections itertools functools statistics csv io base64 hashlib struct uuid typing dataclasses sqlite3 calendar textwrap shutil threading html unicodedata decimal fractions enum operator copy bisect heapq secrets zlib email'.split())
+HELPERS = '''"""Small helpers for files, made by TerpPilot. Nothing here deletes or overwrites."""
+import datetime
+import os
+import re
+import struct
+from pathlib import Path
+
+GREY = bytes.fromhex('ffd8ffdb004300' + '10' * 64 + 'ffc0000b080008000801011100ffc4001400010000000000000000000000000000000affc4001410010000000000000000000000000000000000ffda0008010100003f0000ffd9')
+
+
+def free(path):
+    """This path, or the same with -2, -3 when something is there already."""
+    path, n = Path(path), 1
+    first = path
+    while os.path.lexists(path):
+        n += 1
+        path = first.with_name(f'{first.stem}-{n}{first.suffix}')
+    return path
+
+
+def taken(path):
+    """When a photo was taken, from what the camera wrote into the JPEG (a datetime), or None when it says nothing."""
+    try:
+        with open(path, 'rb') as file:
+            head = file.read(262144)
+    except OSError:
+        return None
+    if head[:2] != b'\\xff\\xd8':
+        return None
+    found = re.findall(rb'((?:19|20)\\d\\d):(\\d\\d):(\\d\\d) (\\d\\d):(\\d\\d):(\\d\\d)', head[:head.find(b'\\xff\\xda') if b'\\xff\\xda' in head else None])
+    for row in reversed(found):                             # the last one is when it was taken, the first can be when it was edited
+        try:
+            return datetime.datetime(*map(int, row))
+        except ValueError:
+            continue
+    return None
+
+
+def photo(path, when):
+    """A tiny JPEG with the date in it, as a camera writes it. For samples."""
+    path = free(path)
+    said = when.strftime('%Y:%m:%d %H:%M:%S').encode() + b'\\0'
+    tiff = b'II*\\0' + struct.pack('<IHHHIII', 8, 1, 0x8769, 4, 1, 26, 0) + struct.pack('<HHHIII', 1, 0x9003, 2, 20, 44, 0) + said
+    exif = b'Exif\\0\\0' + tiff
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(GREY[:2] + b'\\xff\\xe1' + struct.pack('>H', len(exif) + 2) + exif + GREY[2:])
+    os.utime(path, (when.timestamp(), when.timestamp()))
+    return path
+'''
+MODULES = set('pcfiles json re os pathlib datetime time math random string collections itertools functools statistics csv io base64 hashlib struct uuid typing dataclasses sqlite3 calendar textwrap shutil threading html unicodedata decimal fractions enum operator copy bisect heapq secrets zlib email'.split())
 CALLS = {'eval', 'exec', 'compile', '__import__', 'input', 'breakpoint', 'globals', 'vars', 'setattr', 'delattr'}
 PARTS = {'system', 'popen', 'startfile', 'unlink', 'rmtree', 'rmdir', 'removedirs', 'kill', 'putenv', 'environ', 'getenv', 'symlink', 'symlink_to', 'hardlink_to', 'link', 'chmod', 'modules'}
 
@@ -394,15 +448,27 @@ PLAN = '''You plan ONE small app that is about to be built for him on his own PC
 {"name": "what he would call it, two or three words, no 'Pro' or 'Hub'",
  "kind": "page" or "local",
  "idea": "the one idea that makes this app itself and no template: what is biggest on the screen and what he does with it, concrete, one sentence",
- "layout": "how the page is laid out at 1280 and at 390 pixels, one sentence. Not a row of equal cards, not a hero with a slogan over three columns",
+ "layout": "how the page is laid out at 1280 and at 390 pixels, one sentence. Not a row of equal cards, not a hero with a slogan over three columns. When it presents a place, a person or a thing, its name stands very large and one simple drawing of the subject itself fills a real part of the first screen",
  "type": "one of plain, bookish, technical, soft, typewriter, poster",
- "paper": "#rrggbb of the background", "ink": "#rrggbb of the text", "accent": "#rrggbb of the one strong colour, taken from the subject itself; never violet, indigo or a neon",
+ "paper": "#rrggbb of the background", "ink": "#rrggbb of the text", "accent": "#rrggbb of the one strong colour, taken from the subject itself; never violet, indigo or a neon, and not the cream paper with a rust, terracotta or brown accent that everybody gets",
  "must": ["each single thing he asked for, short, so that it can be checked", "..."],
  "sample": "which real, specific content stands in it from the start",
  "ask": ""}
 kind is "local" only when the app has to read, rename or write files on his PC, or when he wants a bot or a server. Everything else, also what remembers things, is "page".
 ask stays "" nearly always. Put one short question there only when his words can mean two quite different apps and the wrong one would be useless to him. Never ask about colours, names, features or technology: decide those yourself.
 '''
+
+
+# For the plan that comes out in cream and rust all the same: paper, ink, accent
+OTHERS = (('#ffffff', '#14211b', '#0b6b45'), ('#eef3f8', '#12202e', '#0f5ea8'), ('#10201c', '#eaf2ee', '#f2b632'), ('#f3f6ee', '#1d2616', '#3f6b12'), ('#fbf3f5', '#2a1620', '#a51c4f'),
+          ('#16181d', '#f0f1f4', '#5cc8b2'), ('#f1f5f5', '#122424', '#0a6c74'), ('#fff7d6', '#221d05', '#1b4d8f'), ('#ffffff', '#1a1a1a', '#c4182b'))
+
+
+def common(got):
+    """Pale warm paper with something between rust and brown on it."""
+    ph, pl, _ = colorsys.rgb_to_hls(*got['paper'])
+    ah, _, _ = colorsys.rgb_to_hls(*got['accent'])
+    return got['paper'][0] - got['paper'][2] > .02 and pl > .8 and .02 < ph < .2 and (ah < .125 or ah > .97)
 
 
 def rgb(text):
@@ -418,10 +484,13 @@ def contrast(a, b):
     return (a + .05) / (b + .05)
 
 
-def colours(plan):
+def colours(plan, wish_=''):
     """His palette as it can be read: the text and the strong colour are moved away from the background until they are, and violet becomes a blue or a red."""
     hexed = lambda c: '#' + ''.join(f'{round(v * 255):02x}' for v in c)
     got = {k: rgb(v) if isinstance(v := plan.get(k), str) and re.fullmatch(r'#[0-9a-fA-F]{6}', v) else rgb(other) for k, other in (('paper', '#f6f7f4'), ('ink', '#1c2321'), ('accent', '#0f6b4f'))}
+    if common(got) and not re.search(r'(?i)\b(?:cream|beige|brown|warm|orange|rust|colou?rs?)\b', wish_):
+        got = dict(zip(got, map(rgb, OTHERS[zlib.crc32(wish_.encode()) % len(OTHERS)])))
+
     def away(c, need):
         h, l, s = colorsys.rgb_to_hls(*c)
         for step in range(60):
@@ -445,12 +514,14 @@ RULES = '''How it is built:
 - Real <button>, <input>, <select> and <label> elements. Every field has a visible label, every button says what it does. Enter in a field does what its button does. Everything can be done with the keyboard, with a visible :focus-visible.
 - What he types goes into the page with textContent, never innerHTML.
 - Never alert, confirm or prompt: errors stand next to the field, in words that say what to do. What he deletes can be brought back with an "Undo" for some seconds.
+- Short and clear code: all files together under 700 lines. No comments that tell the obvious.
 - Finished: every control you show works. No "coming soon", no dead links, no lorem ipsum, no TODO.
 How it looks. It must not look machine-made:
 - One clear idea, taken from what this app is about. One thing on the screen is the biggest; the rest is quiet. Sizes differ boldly, spacing has a rhythm, edges line up.
 - Only the colours of the plan as CSS variables, plus tints of them. No gradients at all, no violet, no glass, no glow, no shadows on everything.
 - No text in all capitals and no text-transform: uppercase, no wide letter-spacing. No emoji anywhere, also not as icons: use words, or a small inline SVG drawing with a purpose.
 - No row of three equal cards, no cards in cards, no badges, no slogan, no "Welcome to", no footer about how it was made. Prefer lists, tables, one large drawing or sheet, hairlines.
+- A drawing is one inline SVG of a few plain, flat shapes that anybody recognizes, in the colours of the plan, large enough to matter. Leave it out where it only decorates.
 - Real, specific content from the start: names, amounts and dates that could be true. Dates are worked out from today in the code. Never "Item 1" or "John Doe".
 - Empty states say what to do first and offer the control for it.
 - Text at 16px or more, small text never under 13px, contrast at least 4.5 to 1 also on buttons, in pale rows and for hints. Numbers in columns with font-variant-numeric: tabular-nums.
@@ -460,9 +531,10 @@ How it looks. It must not look machine-made:
 LOCAL = '''This app works with files of his PC or is a bot. For that a server is there already: app.py (not yours, do not write it) shows the page files and answers POST /api/NAME with the function api_NAME(data) of tool.py: it gets the JSON object
 that the page sent and returns something that json.dumps takes. ValueError("what is wrong, in words for him") arrives in the page as {"error": ...} with status 400.
 In the page: fetch('/api/NAME', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)}).
+- pcfiles.py is there as well (not yours): from pcfiles import free, taken, photo. free(path) gives a path at which nothing stands yet (-2, -3), taken(path) the datetime at which a JPEG was taken, or None, and photo(path, when) writes a small real JPEG with that date for samples. Never write bytes of pictures or sounds yourself.
 - tool.py uses only Python's own modules, no network, no other programs, and never deletes a file. HERE = Path(__file__).resolve().parent. What it has to remember lies in HERE / "data" (make the folder).
 - Files of his: he types or pastes the path of the folder. First show what would happen, row by row, change only after a press on a button that says so, never overwrite (add -2, -3), skip what is not readable and say so, and write down what was done so that an "Undo" button can take it back.
-- There is a button that makes a small sample folder in HERE / "sample" (made anew at each press, with real-looking files, byte strings written by the code) and fills in its path, so that he can try it without risk. The checks use that one.
+- There is a button that makes a small sample folder in HERE / "sample" (a new folder at each press, with five or six small files that have real names) and fills in its path, so that he can try it without risk. The checks use that one.
 - A bot: how it answers is one plain function reply(author, text) in tool.py. The page is a stand-in for the chat server, with a channel, people and a box to write as one of them, so that he can talk to the bot without an account. The real service is not connected: that needs his own token later.
 '''
 ANSWER = '''Answer ONLY with these tags, no other text:
@@ -624,7 +696,7 @@ class Job:
                 elif do in ('done', 'left', 'cause'):
                     text = ' '.join(re.sub(r'[`*#]+', '', body).split())
                     if do == 'done':
-                        self.said = text[:300]
+                        self.said = first(text)
                     elif do == 'cause':
                         self.cause = text[:300]
                     elif text and not re.fullmatch(r'(?i)(?:nothing|none|empty|n/?a)[.\w ]{0,20}', text):
@@ -804,7 +876,7 @@ def plan(job, answered):
         got = {}
     text = lambda k, most: ' '.join(str(got.get(k) or '').split())[:most]
     out = dict(name=text('name', 40), kind='local' if got.get('kind') == 'local' and not source else 'page', idea=text('idea', 400), layout=text('layout', 400), sample=text('sample', 300),
-               type=got.get('type') if got.get('type') in STACKS else 'plain', must=[' '.join(str(x).split())[:160] for x in got.get('must') or () if str(x).strip()][:8] if isinstance(got.get('must'), list) else [], source=source, table=told, **colours(got))
+               type=got.get('type') if got.get('type') in STACKS else 'plain', must=[' '.join(str(x).split())[:160] for x in got.get('must') or () if str(x).strip()][:8] if isinstance(got.get('must'), list) else [], source=source, table=told, **colours(got, job.wish))
     out['name'] = re.sub(r'[^\w &\'’.-]', '', out['name']).strip(' .-') or 'My App'
     if not answered and not source and (question := text('ask', 200)).endswith('?'):
         raise Asks(question)
@@ -964,7 +1036,8 @@ def mend(job, faults, rounds=3, change='', before=None):
             wrong = [*broken, *looks]
         if not wrong or n >= rounds or best and not best[0] and (job.late() or n >= 2):
             break
-        text = (f'What he wants, and what has to stay so: {title}\n' * bool(change) + 'This was seen when the app was used. Mend the cause of each point and change nothing else. A check is only wrong itself when it looks for a text that the page rightly does not have.\n- ' + '\n- '.join(wrong[:9]))
+        anew = ' You had two tries with small edits. Now write the files that this is about whole, with <file>, and see that every id and name that one file uses is there in the other.' if n >= 2 else ''
+        text = (f'What he wants, and what has to stay so: {title}\n' * bool(change) + 'This was seen when the app was used. Mend the cause of each point and change nothing else.' + anew + ' A check is only wrong itself when it looks for a text that the page rightly does not have.\n- ' + '\n- '.join(wrong[:9]))
         if job.agent:
             wrong = hand_over(job, agent_text(job, f'{job.wish}\n\n{text}'), title)
         if not job.agent:
@@ -1137,7 +1210,7 @@ def make(actor, goal, correction=None, answered=False):
         job.app = Made(folder, about)
         write(folder, {ABOUT: json.dumps(about, indent=1, ensure_ascii=False), '.gitignore': 'node_modules/\n__pycache__/\n.env\ndata/\nsample/\n'})
         if about['kind'] == 'local':
-            write(folder, {TEMPLATE: SERVER % about['port']})
+            write(folder, {TEMPLATE: SERVER % about['port'], HELP: HELPERS})
         if job.plan['table']:
             write(folder, {'data.js': f"window.TABLE_NAME = {json.dumps(job.plan['source'].name)};\nwindow.TABLE_TEXT = {json.dumps(job.plan['table'][0])};\n"})
         job.versions = Versions(folder)
@@ -1174,15 +1247,16 @@ def ended(job, works, rest, kept):
     if works is None:
         return 'unproven', f'{app.name} is written and starts, but I found no browser here to try it in, so I cannot say that it works.', job.calls
     left = f' Left out or made up: {sentence(job.left)}' if job.left else ''
-    where = f' It is in Projects, {app.folder.name}' + (', with every version in Git.' if kept else '. There is no Git on this PC, so only undo goes back.')
+    where = '' if kept else ' There is no Git on this PC, so only undo goes back.'
+    job.say(f'It lies in {app.folder}')
     if not works:
         return 'unproven', f"{app.name} opens, but it is not right yet: {sentence(rest[0][:220]) if rest else 'I could not try it to the end.'}{left}{where} Say fix it and I go on.", job.calls
     if hidden:
         return 'unproven', f'{app.name} works in my own browser, but {hidden}. Its address is {app.url}{left}', job.calls
-    tried = spoken_list(list(seen.checks)[:4])
+    tried = f'its {len(seen.checks)} checks pass' if len(seen.checks) > 1 else 'its check passes'
     flaw = f' Not mended yet: {sentence(rest[0][:200])}' if rest else ''
     blind = '' if job.sees else ' Your brain cannot see pictures, so I only measured how it looks.'
-    return 'done', f"{app.name} is ready and open. {sentence(job.said)} I tried it at desktop and phone size: {tried}.{flaw}{left}{blind}{where} Say what should be different.", job.calls
+    return 'done', f"{app.name} is ready and open. {sentence(job.said)} I tried it at desktop and phone size, and {tried}.{flaw}{left}{blind}{where} Say what should be different.", job.calls
 
 
 # ---- "bigger buttons", "no, the old colour", "why does it not work" --------------------------------------------------
@@ -1241,6 +1315,7 @@ def change(actor, app, goal, correction=None):
         before = listed(app.folder)
         his = job.versions.own() and job.versions.run('status', '--porcelain', '--', '.').text
         own = job.versions.run('diff', '--unified=1', 'HEAD', '--', '.').text if his else ''
+        lost = {n: t for n in (job.versions.run('ls-files', '--deleted', '-z').parts() if his else ()) if fits(n) and (t := job.versions.text(n))}
         if his:                                             # what he did there himself is kept as his, before anything is changed
             job.versions.save('Your own changes')
         job.files = dict(before)
@@ -1269,7 +1344,15 @@ def change(actor, app, goal, correction=None):
             state.append('He or another program changed the files since the last version:\n' + privacy.sure(own)[:6000])
         text = '\n\n'.join(filter(None, [TELL.format(what='He wants something different.', rules=RULES + (LOCAL if about['kind'] == 'local' else '')), WHY if wrong else '', f"His first wish: {about['wish']}", past_text(app), '\n'.join(state)]))
         question = wrong and bool(re.search(r"(?i)\?\s*$|^why\b", asked(goal))) and not re.search(r'(?i)\b(?:fix|mend|repair|sort it)\b', goal)
-        order = f'What he says now, and it counts most: {goal}'
+        if lost and wrong:                                  # no need to think: it is in the last version
+            job.cause = f"{spoken_list(sorted(lost))} {'was' if len(lost) == 1 else 'were'} gone from the folder, and {app.name} cannot work without {'it' if len(lost) == 1 else 'them'}"
+            if question and not host.approve(f"Put {spoken_list(sorted(lost))} back in {app.name}?", app.name, many=[job.cause + '.', 'As in the last version that worked']):
+                return 'answer', f'{job.cause}. I changed nothing.', 0
+            job.files.update(lost)
+            job.was = job.then = None
+            works, rest = mend(job, [], change=f'He asked why it does not work. {job.cause}. That was put back.\n')
+            return mended(job, app, before, old_checks, goal, wrong, works, rest)
+        order = f'What he says now, and it counts most: {goal}' + '\n(The picture shows the page twice on grey, at desktop and at phone size. The grey is not part of it.)' * bool(seen and seen.pictures)
         picture = apptour.sheet([seen.pictures[k] for k in ('desktop', 'phone') if k in seen.pictures]) if seen and seen.pictures else None
         job.agent = about.get('by') if about.get('by') in playtest.HEADLESS and job.loop and about['by'] not in job.loop.out and agent_there(about['by']) and not question else ''
         if job.agent:
@@ -1281,7 +1364,11 @@ def change(actor, app, goal, correction=None):
             if re.search(r'<use\s*/?>', reply) and not re.search(r'<(?:edit|file)\b', reply):
                 return None
             slips = job.take(reply)
-        if question and not slips and job.files != before:      # he asked why. What is different afterwards is his to say
+        for _ in range(2):
+            if not question or not slips:
+                break
+            slips = job.take(job.ask('This was wrong with your answer:\n- ' + '\n- '.join(slips[:6]) + f'\n\n{files_text(job)}\n\n{EDITS}'), mends=bool(job.cause))
+        if question and job.files != before:                # he asked why. What is different afterwards is his to say
             why = sentence(job.cause or job.said)
             if not host.approve(f'Mend that in {app.name}?', app.name, many=[why, *difference(before, job.files, 0).splitlines()[:200]]):
                 return 'answer', f'{why} I changed nothing.', job.calls
@@ -1293,37 +1380,42 @@ What was changed in the files:
 The first picture is the desktop BEFORE the change. Say only what is wrong because of this change: it cannot be seen, or something else is different or broken now that was right before. What was so before is not wrong.
 '''
         works, rest = mend(job, slips, change=looked, before=shot)
-        after = job.files = listed(app.folder)
-        diff = difference(before, after)
         if works is False and not broken and (job.seen and (job.seen.broken or any(v for k, v in job.seen.checks.items() if k in old_checks))):
+            now = listed(app.folder)
             write(app.folder, before)                       # it worked before, so he gets that back
-            for name in after.keys() - before.keys():
+            for name in now.keys() - before.keys():
                 (app.folder / name).unlink()
             write(app.folder, {CHECKS: ''.join(f'[{n}]\n{t}\n\n' for n, t in old_checks.items())})
             job.versions.save('Back to the version before: ' + goal)
             open_it(job, app)
             remember(host, app)
             return 'fail', f"I did not get that to work: {sentence((rest or ['it broke something else'])[0][:200])} {app.name} is as it was before.", job.calls
-        app.past.append((goal, diff))
-        if job.seen and job.seen.traits and (not app.states or painted(app.states[-1], job.seen.traits)):
-            app.states = [*app.states[-9:], job.seen.traits]
-        note_undo(job, app, before, after, old_checks, goal)
-        hidden = open_it(job, app)
-        remember(host, app)
-        done = sentence(job.said) or 'I changed that.'
-        if wrong and job.cause:
-            done = f'{sentence(job.cause)} That is mended.' if works else sentence(job.cause)
-        if works is None:
-            return 'unproven', f'{done} I found no browser here to try it in.', job.calls
-        if not works:
-            return 'unproven', f"{done} But it is not right yet: {sentence(rest[0][:200]) if rest else 'I could not try it to the end.'} Say fix it, or undo that.", job.calls
-        left = f' Not done: {sentence(job.left)}' if job.left else ''
-        flaw = f' One thing is still off: {sentence(rest[0][:200])}' if rest else ''
-        return ('unproven' if hidden else 'done'), f"{done} I tried {app.name} again at desktop and phone size, and {'its check passes' if len(job.checks) == 1 else f'all {len(job.checks)} checks pass'}.{flaw}{left}" + (f' But {hidden}.' if hidden else ''), job.calls
+        return mended(job, app, before, old_checks, goal, wrong, works, rest)
     finally:
         job.versions.close()
         for owner in (job, job.viewer):
             host.forget(owner, finished=True)
+
+
+def mended(job, app, before, old_checks, goal, wrong, works, rest):
+    """Notes the change, shows it and says how it is."""
+    after = job.files = listed(app.folder)
+    app.past.append((goal, difference(before, after)))
+    if job.seen and job.seen.traits and (not app.states or painted(app.states[-1], job.seen.traits)):
+        app.states = [*app.states[-9:], job.seen.traits]
+    note_undo(job, app, before, after, old_checks, goal)
+    hidden = open_it(job, app)
+    remember(job.host, app)
+    done = sentence(job.said) or 'I changed that.'
+    if wrong and job.cause:
+        done = f'{sentence(job.cause)} That is mended.' if works else sentence(job.cause)
+    if works is None:
+        return 'unproven', f'{done} I found no browser here to try it in.', job.calls
+    if not works:
+        return 'unproven', f"{done} But it is not right yet: {sentence(rest[0][:200]) if rest else 'I could not try it to the end.'} Say fix it, or undo that.", job.calls
+    left = f' Not done: {sentence(job.left)}' if job.left else ''
+    flaw = f' One thing is still off: {sentence(rest[0][:200])}' if rest else ''
+    return ('unproven' if hidden else 'done'), f"{done} I tried {app.name} again at desktop and phone size, and {'its check passes' if len(job.checks) == 1 else f'all {len(job.checks)} checks pass'}.{flaw}{left}" + (f' But {hidden}.' if hidden else ''), job.calls
 
 
 def agent_there(who):
