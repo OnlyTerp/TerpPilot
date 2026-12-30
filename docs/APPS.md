@@ -30,9 +30,27 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 
 ### Game props in Blender
 
-On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose [kit/blender_pilot.py](../kit/blender_pilot.py) from the same TerpPilot folder and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too. Tested with Blender 4.5 LTS.
+On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). Then say any of the sentences below with Blender in front. TerpPilot puts **TerpPilot for Blender.zip** into **TerpPilot Exports** in your home folder and tells you so. In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose that file and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too. Tested with Blender 4.5 LTS. After an update of TerpPilot install the file again if it asks for it.
 
 Keep one Blender window in front, a 3D viewport open, playback paused and Global Undo on. Start in Object Mode. Say one request at a time. The add-on uses fixed Blender actions, not Python written by a model.
+
+**Build something new.** "Blender, make a grove of five oak trees, bark in deep brown, about five meters tall." "Build a treasure chest that opens 110 degrees, copper bands, export as glTF for Godot." "A small village square with a well, four cottages and a market stall, thirty meters across." Your AI chooses from a library of finished low-poly models and sets kind, size in metres, colors, number, arrangement and motion:
+
+| | |
+|---|---|
+| Nature | trees (oak, pine, birch, palm, willow, cypress, bare), bushes, grass, flowers, rocks, mushrooms |
+| To hold | swords, daggers, katanas, axes, spears, hammers, shields, scythes, maces, crossbows, staffs, bows, torches |
+| To collect | chests, crates, barrels, potions, coins, gems, keys, orbs, crowns, books |
+| Places | cottages, town houses, chapels, towers, windmills, clock towers, wells, fountains, market stalls, bridges, arches, statues, rune stones |
+| Around them | lamp posts, lanterns, benches, tables, chairs, planters, fences with a gate, signs, carts, campfires, platforms, boats, cauldrons, bells, anchors, drones, spyglasses, hourglasses |
+
+Things can open, spin, swing, thrust, hover or sway. A color that you give to one part goes to that part only. A square gets paving, paths, trees, lamps and small things by itself. Ask for a forest, a desert, snow or night, and all colors go that way.
+
+What the library does not have, your AI puts together from simple solids. That is marked "new, look at it". One yes from you lets your AI look at pictures of it, and it is only added when that look is good. This needs a model that sees pictures. The library does not.
+
+Each request ends with a picture from four sides in **TerpPilot Exports**, or with a sentence on why there is none. It is one step: "undo that" takes all of it back. Say FBX, GLB (or glTF) or OBJ to get a file at once. Godot gets a GLB otherwise, Roblox and Unity an FBX. Every file is opened again and compared before you hear that it is saved. Lids turn at their hinge and weapons at their grip. OBJ files carry no motion, and Roblox does not import these motions either: there you turn the part yourself. A single mesh stays under 20,000 triangles for Roblox, 40,000 for Godot and 60,000 for Unity. GLB, FBX and OBJ files were opened in Godot 4.5; look at scale and motion in Unity and Roblox yourself.
+
+For "Make this sword look worn", select a static mesh named Sword first. It makes a copy, not a change to your original. Keep a new set selected and say "Export it for Roblox" to get a file later.
 
 - "Add a UV sphere." Adds one mesh at the 3D cursor. Other shapes: cube, cone, cylinder, plane, ico sphere and torus. "Switch to front view." With one 3D viewport, choose front, back, top, bottom, left or right without moving the camera. If you installed the earlier helper, install the new file from disk again.
 - Point at the mesh and say "Blender, select that", or use the Outliner name: "Blender, select the barrel." The next edits use **one selected mesh**, not whatever the mouse passes over.
