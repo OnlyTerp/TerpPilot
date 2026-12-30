@@ -168,14 +168,17 @@ def lines(path):
         return 0
 
 
-def up(windows, path, title, over, most=6.0):
-    """Does a window of that editor show the file? It is looked at until then, or for so long."""
-    end, name = time.monotonic() + most, os.path.basename(path).casefold()
+def up(desktop, path, title, line, column, over, most=6.0):
+    """A frame needs the selected file and its actual position, not a title containing its name."""
+    end = time.monotonic() + most
+    exe = next(e[2].casefold() for e in EDITORS if e[1] == title)
+    position = re.compile(rf"Ln\s*:?\s*{line},\s*Col\s+{column or '[0-9]+'}\b")
     while True:
-        try:
-            if any(name in str(x.get("title", "")).casefold() and title.split()[-1].casefold() in (str(x.get("title", "")) + str(x.get("app_name", ""))).casefold() for x in windows()):
-                return True
-        except Exception:               # no list of windows right now
-            pass
+        if (w := desktop.current()) and w.app.casefold() == exe:
+            w.read()
+            tabs = [r for r in w.rows.values() if r["role"] == "TabItem" and r.get("selected")]
+            if len(tabs) == 1 and any(Path(tabs[0].get(key) or "") == Path(path) for key in ("hint", "value", "label")):
+                if not line or any(r["role"] == "Button" and position.match(r["label"]) for r in w.rows.values()):
+                    return True
         if time.monotonic() > end or over.wait(.25):
             return False

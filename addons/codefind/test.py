@@ -290,11 +290,17 @@ write(ROOT, {"bin/code": "", "bin/code.cmd": "", "vs/bin/code.cmd": "", "vs/Code
 def start(run, **how):
     started.append((run, how))
     if shows:
-        OPEN[0]["title"] = Path(run[-1].rpartition(":")[0]).name + " - shop - Visual Studio Code"
+        path, _, line = run[-1].rpartition(":")
+        OPEN[0]["title"] = Path(path).name + " - shop - Visual Studio Code"
+        current.title = OPEN[0]["title"]
+        current.rows = {1: dict(role="TabItem", label=Path(path).name, hint=path, selected=True),
+                        2: dict(role="Button", label=f"Ln {line}, Col 1")}
     return SimpleNamespace(poll=lambda: ends)
 
 
 shows, ends, run_it = True, None, editor.start
+current = SimpleNamespace(app="Code.exe", at=dict(window_id=7))
+current.read = host.desktop.current = lambda: current
 editor.start, editor.which = start, lambda x: str(FAKE) if x == "code" else None
 OPEN[0]["title"] = "other.py - shop - Visual Studio Code"
 do("find", name="index", kind="file")
@@ -311,10 +317,21 @@ got = do("open", name="index", kind="file")
 ok("in doubt it asks and opens nothing", "Which one?" in got and len(started) == n, got)
 fails("a number that is not there", "no number 9", lambda: do("open", n=9))
 fails("a number that is none", "no number", lambda: do("open", n="x"))
-OPEN[0]["title"] = "index.ts - shop - Visual Studio Code"
+OPEN[0]["title"] = current.title = "index.ts - shop - Visual Studio Code"
+current.rows = {1: dict(role="TabItem", label="index.ts", hint=str(SHOP / "other/index.ts"), selected=True)}
+shows = False
+m.time = SimpleNamespace(monotonic=lambda c=iter(range(0, 10_000, 2)): next(c), sleep=time.sleep)
 got = do("open", name="index", kind="file", **{"in": "pages"})
 ok("a file of the same name was open before, so it does not say that it saw the right one", not got.startswith("Opened") and "was already open" in got and "pages" in started[-1][0][-1], got)
-OPEN[0]["title"], shows = "xlogin.py - shop - Visual Studio Code", False
+OPEN[0]["title"] = current.title = "login.py - shop - Visual Studio Code"
+for where, line in ((SHOP / "other" / "login.py", 3), (SHOP / "src/auth/login.py", 6)):
+    current.rows = {1: dict(role="TabItem", label="login.py", hint=str(where), selected=True),
+                    2: dict(role="Button", label=f"Ln {line}, Col 1")}
+    m.time = SimpleNamespace(monotonic=lambda c=iter(range(0, 10_000, 2)): next(c), sleep=time.sleep)
+    got = do("open", name="log in", kind="function")
+    ok(f"the same title but {where}, line {line} cannot prove the definition", not got.startswith("Opened") and real.unproven, got)
+m.time = time
+OPEN[0]["title"] = current.title = "xlogin.py - shop - Visual Studio Code"
 m.time = SimpleNamespace(monotonic=lambda c=iter(range(0, 10_000, 2)): next(c), sleep=time.sleep)
 got = do("open", name="log in", kind="function")
 ok("xlogin.py is not login.py", "have not seen it" in got, got)
@@ -345,7 +362,8 @@ ok("the line is the one of now, also when the project was read before", "line 5"
 fails("and what is gone is not told as there", "changed just now", lambda: do("find", name="session store", kind="class"))
 (SHOP / "src/auth/session.py").write_text(old_text, "utf-8")
 q.fresh = slow_look
-shows, OPEN[0]["title"] = False, "other.py - shop - Visual Studio Code"
+shows = False
+OPEN[0]["title"] = current.title = "other.py - shop - Visual Studio Code"
 real_wait, m.time = m.time, SimpleNamespace(monotonic=lambda c=iter(range(0, 10_000, 2)): next(c), sleep=time.sleep)
 got = do("open", name="log in", kind="function")
 ok("not seen, so not said to be open", got.startswith("I asked VS Code to open login.py") and "have not seen it" in got, got)

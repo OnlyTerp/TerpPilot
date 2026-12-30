@@ -138,7 +138,7 @@ class Addon:
         if self.over.is_set():
             return "I stopped, and opened nothing."
         p = place.goto(program, path, spot.line, spot.col)
-        seen = place.up(lambda: self.host.desktop.windows(), path, title, self.over)
+        seen = place.up(self.host.desktop, path, title, spot.line, spot.col, self.over)
         if p.poll():
             raise RuntimeError(f"{title} did not open the file")
         if seen:

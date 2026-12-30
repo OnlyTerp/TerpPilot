@@ -426,9 +426,23 @@ class Addon:
         if not got:
             return f"It is {says}. I found no VS Code or Cursor here to open it with."
         called, tool = got
-        shown = lambda: any(re.split(r" [-\u2013\u2014] ", x.title.replace("\u25cf", "").strip())[0].casefold() == base(rel).casefold() and places.program(x) in places.CODES for x in map(places.Seen, self.windows()[:12]))
-        p = self.projects.get(folder)
-        twin = p and p.now and sum(base(x) == base(rel) for x in p.now.files) > 1 and shown()       # a file of this name is open already, and it may be the other one
+        def named(w):
+            return places.CODES.get(places.program(w), (None,))[0] == called and re.split(r" [-–—] ", w.title.strip("●* "))[0].casefold() == base(rel).casefold()
+
+        def shown():
+            # The title can be identical for every index.ts in a project.
+            w = self.host.desktop.current()
+            if not w or not named(w):
+                return False
+            w.read()
+            tabs = [r for r in w.rows.values() if r["role"] == "TabItem" and r.get("selected")]
+            if not named(w) or len(tabs) != 1 or not any(Path(tabs[0].get(key) or "") == path for key in ("hint", "value", "label")):
+                return False
+            if kind == "file":
+                return True
+            return any(r["role"] == "Button" and re.match(rf"Ln\s*:?\s*{line},\s*Col\b", r["label"]) for r in w.rows.values())
+
+        twin = any(named(places.Seen(x)) for x in self.windows()[:12])
         try:
             p = editor.show(tool, path, line)
         except ValueError as e:
@@ -439,11 +453,11 @@ class Addon:
         while time.monotonic() < until and not self.halted.wait(.15):
             if p.poll():
                 raise RuntimeError(f"{called} did not open it. It is {says}")
-            if twin:
-                return f"I asked {called} for {says}. A file called {show(base(rel))} was already open there, so I cannot tell whether it is the right one now."
             if shown():
                 self.unproven = ""
                 return f"Opened {says}, in {called}."
+        if twin:
+            return f"I asked {called} for {says}. A file called {show(base(rel))} was already open there, so I cannot tell whether it is the right one now."
         return f"I asked {called} to open {says}, but I have not seen it there yet."
 
     def do_project(self, step, window):

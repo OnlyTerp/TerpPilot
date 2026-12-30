@@ -242,7 +242,7 @@ os.environ["PATH"], os.environ["APPDATA"] = str(bins), str(settings)
 prompt = (lambda d: f"PS {d}> ") if NT else (lambda d: f"you@pc:{d}$ ")
 shown = lambda file, line=2, d=app, name="load": term(f"{prompt(d)}python x.py\nTraceback (most recent call last):\n  File \"{file}\", line {line}, in {name}\n    x\nKeyError: 'a'\n{prompt(d)}")
 titles = []
-host.desktop = SimpleNamespace(windows=lambda: [dict(title=x, app_name="Code.exe") for x in titles])
+host.desktop = SimpleNamespace(current=lambda: active if titles else None)
 place_up, m.place.up = place.up, lambda *x: place_up(*x, most=.3)
 do("where", shown(app / "src/cart.py"))
 ok("no editor: it says where", "I found no VS Code or Cursor" in do("open", shown(app / "src/cart.py")) and not started)
@@ -252,6 +252,14 @@ shim.chmod(0o755)
 said = do("open", shown(app / "src/cart.py"))
 ok("handed over, not seen", said == "I asked VS Code to open cart.py, line 2, but I have not seen it come up yet." and started[-1][1:] == (str(app / "src" / "cart.py"), 2, 0), (said, started))
 titles.append("cart.py - app - Visual Studio Code")
+active = SimpleNamespace(app="Code.exe", title=titles[0])
+active.read = lambda: active
+for path, number in ((other / "cart.py", 2), (app / "src/cart.py", 3)):
+    active.rows = {1: dict(role="TabItem", label="cart.py", hint=str(path), selected=True),
+                   2: dict(role="Button", label=f"Ln {number}, Col 1")}
+    said = do("open", shown(app / "src/cart.py"))
+    ok(f"not this frame: {path} at {number}", "is open" not in said and real.unproven, said)
+active.rows[2]["label"] = "Ln 2, Col 1"
 ok("and seen", do("open", shown(app / "src/cart.py")) == "cart.py, line 2 is open in VS Code.")
 ok("a file that got shorter", "has only 4 lines now" in do("open", shown(app / "src/cart.py", 90)))
 ok("from its place in the folder", "is open" in do("open", shown("src/cart.py")) and started[-1][1] == str(app / "src" / "cart.py"), started[-1])
