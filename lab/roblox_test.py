@@ -2,6 +2,7 @@
 from here import ROOT
 import importlib
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -512,15 +513,20 @@ class Voice(Ground):
         def launched(**data):
             self.run.playing = True
             return "started"
-        with patch("roblox.Connection.execute", side_effect=launched), \
-                patch("roblox.Connection.luau", return_value="players:2") as read:
+        def read(code, model):
+            if model == "Edit":
+                return "OK"
+            if "LogService" in code:
+                self.run.output += "\n" + re.search(r'TerpPilot checked [0-9a-f]+', code)[0]
+                return "clear"
+            return "players:2"
+        with patch("roblox.Connection.execute", side_effect=launched), patch("roblox.Connection.luau", side_effect=read):
             self.assertIn("2 players", self.say("test with two players"))
-            self.assertEqual(read.call_args.args[-1], "Server")
         self.assertNotIn("start_stop_play", self.run.calls)
         self.run.playing = False
-        with patch("roblox.Connection.execute", return_value="OK"), self.assertRaises(pc.Trouble):
+        with patch("roblox.Connection.execute", return_value="OK"), patch("roblox.Connection.luau", return_value="OK"), self.assertRaises(pc.Trouble):
             self.say("test with 2 players")
-        with patch("roblox.Connection.execute", side_effect=launched), patch("roblox.Connection.luau", return_value="other"), self.assertRaises(pc.Trouble):
+        with patch("roblox.Connection.execute", side_effect=launched), patch("roblox.Connection.luau", side_effect=["OK", "other"]), self.assertRaises(pc.Trouble):
             self.say("test with 2 players")
         self.assertFalse(self.keys)
 
@@ -944,6 +950,27 @@ class Voice(Ground):
         self.assertEqual(len(self.cards), 3)
         self.assertFalse(self.run.writes)
 
+    def test_existing_place_work_needs_its_own_yes(self):
+        words = "Change intermission to five seconds, no, twelve seconds. That's the one."
+        self.host.order = self.host.goal = words
+        for step in (dict(do="roblox", words=words), dict(do="roblox", words="build it")):
+            with self.assertRaises(pc.Trouble):
+                self.part.serve(step, self.window)
+        self.assertFalse(self.run.calls or self.cards)
+        row = {"name": "ServerScriptService.MatchTiming", "id": "timing", "source": "return {\n    Intermission = 8,\n}", "class": "ModuleScript"}
+        with patch("studiojob.query", return_value=[row]) as operation:
+            self.host.approve = lambda *args: self.approve(*args) or len(self.cards) < 3
+            with self.assertRaises(pc.Declined):
+                self.say(words)
+            self.assertIn("Intermission = 12,", self.cards[-1][1])
+            self.assertEqual([c.args[1] for c in operation.call_args_list], ["locate"])
+            self.assertFalse(self.run.writes or self.run.playing)
+        self.cards.clear()
+        self.host.approve = self.approve
+        with self.assertRaises(pc.Declined):
+            self.say("Test it with two players")
+        self.assertNotIn("execute_luau", self.run.calls)
+
     def test_unconnected_studio_leaves_the_planner_a_turn(self):
         self.host.addons.pop("servers")
         for words in ("Add a timer to the lobby", "Open the Output panel", "Make these neon",
@@ -969,6 +996,70 @@ class Voice(Ground):
         self.run.ready = offline
         self.say("stop the test")
         self.assertEqual(self.keys, ["ctrl+g", "shift+f5"])
+
+
+@unittest.skipUnless(shutil.which("lune"), "requires Lune")
+class LiveOps(Ground):
+    def setUp(self):
+        super().setUp()
+        import studio_liveops
+        self.yes = True
+        self.run = studio_liveops.place(Studio)
+        self.host.addons["servers"].all["roblox"] = self.run
+
+    def test_touch_and_undo_in_a_populated_place(self):
+        before = self.run.execute()["run"]
+        self.assertFalse(before["ShopButton"])
+        reply = self.say("The shop button does nothing on phones, find out why and fix it")
+        self.assertIn("StarterGui.Storefront.ShopButton.Input", reply)
+        self.assertEqual(self.run.plays, [dict(before, ShopButton=True)])
+        self.assertEqual(self.run.reads, {"StarterGui.Storefront.ShopButton.Input"})
+        self.host.order = self.host.goal = "undo that"
+        self.owner.past.done[-1].back()
+        self.assertEqual(self.run.execute()["run"], before)
+        self.assertFalse(self.run.edits or self.run.history)
+
+    def test_boss_and_quest_changes_follow_existing_server_code(self):
+        self.say("Make the boss 20 percent harder and show his health above him")
+        self.assertEqual(self.run.plays[-1]["Golem"], [600, 600, "AlwaysOn", 30])
+        self.assertEqual(len(self.run.history), 1)
+        self.say("Add a daily quest for 8 assists, no, make that 4 assists")
+        self.assertEqual(self.run.plays[-1]["settings"]["Assists"], 4)
+        self.assertEqual(set(self.run.edits), {"ServerScriptService.Combat.GolemController", "ServerScriptService.DailyQuests"})
+
+    def test_read_only_uses_and_round_diagnosis(self):
+        self.assertIn("PlayerRemoving", self.say("Why does the round never end when one leaves?"))
+        self.assertIn("Profiles:1", self.say("Find everything that still uses the old coin name"))
+        answer = self.say("Trace the ReadyUp remote")
+        self.assertIn("ReadyUpHandler:1 (send)", answer)
+        self.assertIn("ReadyUpView:1 (receive)", answer)
+        self.assertFalse(self.run.edits or self.run.plays or self.run.history)
+
+    def test_real_changes_during_review_and_missing_output(self):
+        def stale(question, item=""):
+            if question.startswith("Change "):
+                self.run.options["stale"] = "ServerScriptService.Rounds.MatchTiming"
+            return True
+        self.host.approve = stale
+        with self.assertRaises(pc.Trouble):
+            self.say("Set intermission to 12 seconds")
+        self.assertFalse(self.run.edits or self.run.plays)
+        self.host.approve = self.approve
+        self.run.options = {"silent": True}
+        with self.assertRaisesRegex(pc.Trouble, "not verified"):
+            self.say("Set intermission to 12 seconds")
+        self.assertFalse(self.run.playing)
+        self.assertEqual(len(self.run.history), 1)
+
+    def test_local_multiplayer_requires_matching_output(self):
+        self.run.options["published"] = True
+        with self.assertRaises(pc.Trouble):
+            self.say("Test it with two players")
+        self.assertFalse(self.run.plays)
+        self.run.options.clear()
+        self.assertIn("2 players", self.say("Test it with two players"))
+        self.assertEqual(self.run.plays[0]["players"], 2)
+        self.assertIn("TerpPilot checked", self.run.output)
 
 
 class StudioSelection(unittest.TestCase):

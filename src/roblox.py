@@ -18,6 +18,7 @@ import privacy
 import reflex
 import servers
 import studiobuild
+import studiojob
 import studioplace
 import undo
 from outcome import Outcome
@@ -259,7 +260,7 @@ def wish(text):
 
 
 def request(text):
-    return studiobuild.request(text) or short(text) or wish(text)
+    return studiobuild.request(text) or studiojob.request(text) or short(text) or wish(text)
 
 
 def short(text):
@@ -486,7 +487,7 @@ class Roblox:
                     (r.get("label") or "").casefold() == data["name"].casefold()
                     for r in getattr(window, "rows", {}).values()):
                 return
-        if (data["act"] in ("wish", "change", "move", "where", "inspect", "service", "multiplayer", "property")
+        if (data["act"] in ("wish", "change", "move", "where", "inspect", "service", "multiplayer", "property", "job")
                 or "parent" in data):
             if not getattr(self.host.addons.get("servers"), "all", {}).get("roblox"):
                 return
@@ -494,7 +495,7 @@ class Roblox:
 
     def whole(self, text, window):
         if studio(window) and (data := self.available(text, window)):
-            return data["act"] in ("build", "adjust", "prove", "settings", "group", "wish", "change", "repair") or "properties" in data
+            return data["act"] in ("build", "adjust", "prove", "settings", "group", "wish", "change", "repair", "job", "multiplayer") or "properties" in data
         return False
 
     def asked(self, text):
@@ -697,6 +698,10 @@ class Roblox:
     def multiplayer(self, window, conn):
         # start_stop_play launches one client. StudioTestService yields until
         # EndTest, so start it separately and check the exact session on Server.
+        self.confirm_target(window, conn, f"Test {conn.title} with two players",
+                            "Runs the whole place. Only approve a trusted local copy isolated from live player data.")
+        studiojob.query(conn, "isolated")
+        before = conn.call("get_console_output")
         self.confirm_target(window, conn)
         token = uuid.uuid4().hex
         if conn.execute(act="multiplayer", token=token) != "started":
@@ -711,7 +716,9 @@ class Roblox:
             if isinstance(state, dict) and "Server" in state.get("availableDataModels", []):
                 result = conn.luau(check, "Server")
                 if result == "players:2":
-                    return "The Studio test has 2 players connected."
+                    studiojob.output(conn, before, token)
+                    return ("The Studio test has 2 players connected. No server warnings or errors in the Output sample. "
+                            "Round behavior is unverified. Use End Session when finished.")
                 if result not in ("players:0", "players:1"):
                     break
             time.sleep(.25)
@@ -738,12 +745,12 @@ class Roblox:
             if not (h.order == h.goal or h.order.startswith(h.goal + " user: ")) or len(h.goal.split()) < 3:
                 raise pc.Trouble("Say in one sentence what to build.")
             data = self.asked(h.goal) or {}
-            if data.get("act") in ("repair", "fix", "error"):
+            if data.get("act") in ("repair", "fix", "error", "job", "multiplayer", "edit"):
                 raise pc.Trouble("Ask directly for the repair with Studio in front.")
             data = data if data.get("act") in ("build", "adjust", "change") else dict(act="wish")
         else:
             data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS
-            if (not data or data["act"] in ("build", "adjust", "prove", "move", "service", "multiplayer", "panel", "settings", "inspect", "where", "wish", "repair", "edit")
+            if (not data or data["act"] in ("build", "adjust", "prove", "move", "service", "multiplayer", "panel", "settings", "inspect", "where", "wish", "repair", "edit", "job")
                     or "parent" in data or data["act"] == "property" and (data.get("key") not in ("CanCollide", "Transparency") or data["value"] == "half")):
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
             if data["act"] in OWN and not OWN[data["act"]].search(h.order):
@@ -794,8 +801,12 @@ class Roblox:
             return self.diagnose(conn, window, data, step.get("recent") if isinstance(step, Spoken) else None)
         if conn.playing():
             raise pc.Trouble("Stop the test first so the edit stays in the place.")
-        if act == "multiplayer":
-            return self.multiplayer(window, conn)
+        if act in ("job", "multiplayer"):
+            if h.order != h.goal:
+                raise pc.Trouble("Say the whole request directly with Studio in front.")
+            if act == "multiplayer":
+                return self.multiplayer(window, conn)
+            return studiojob.run(self, window, conn, **data)
         if act in ("where", "inspect"):
             self.front(window, title)
             answer = conn.execute(**data)

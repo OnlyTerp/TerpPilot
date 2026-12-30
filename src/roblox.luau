@@ -206,7 +206,7 @@ elseif act == "find" or act == "where" or act == "script" or act == "error" or a
     return search()
 elseif act == "multiplayer" then
     local tests = game:GetService("StudioTestService")
-    if not tests.EditModeActive then return "TP:busy" end
+    if not tests.EditModeActive or game.GameId ~= 0 or game.PlaceId ~= 0 then return "TP:busy" end
     task.spawn(function()
         tests:ExecuteMultiplayerTestAsync(2, q.token)
     end)
