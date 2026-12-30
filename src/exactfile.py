@@ -570,6 +570,7 @@ file: his own name and ending; without an ending the one of the program he named
 
     def __init__(self, host):
         self.host, self.line, self.named = host, "", ""
+        self.mine = {}                          # what this part wrote itself: path -> (for which job, how the file was right after it)
 
     def quick(self, text, window):
         return None                             # what goes into the file is for the planner to write down
@@ -636,6 +637,7 @@ file: his own name and ending; without an ending the one of the program he named
             raise Trouble(f"Windows did not let me write {base} ({e.strerror})") from e
         undo.written(self.host, path, was, base, before=before)
         much = f"{sum(len(rows) for _, rows in made)} rows" if KIND[end] == "rows" else f"{len(made)} slide{'s' * (len(made) != 1)}" if KIND[end] == "slides" else f"{len(made)} paragraph{'s' * (len(made) != 1)}"
+        self.keep_mark(path)
         fileproof.record(self.host, "save", [path])
         self.line = f"Wrote {base} in {path.parent.name}: {much}."
         if step.get("open") is not False:
@@ -708,6 +710,8 @@ file: his own name and ending; without an ending the one of the program he named
             if done:
                 for path, was, mark in done:
                     undo.written(self.host, path, was, path.name, before=mark, batch=len(done) > 1)
+        for p, *_ in done:
+            self.keep_mark(p)
         fileproof.record(self.host, "save", [p for p, *_ in done])
         names = ", ".join(p.name for p, *_ in done[:12]) + (f" and {len(done) - 12} more" if len(done) > 12 else "")
         self.line = f"Wrote {names} in {folder.name} from {source.name}." + (f" Still open in {'it' if len(done) == 1 else 'them'}: {', '.join(open_)[:300]}." if open_ else "")
@@ -718,10 +722,19 @@ file: his own name and ending; without an ending the one of the program he named
                 self.line += " It did not open by itself."
         return None
 
+    def keep_mark(self, path):
+        self.mine[os.path.normcase(path)] = getattr(self.host.terppilot, "job_wall", 0), undo.mark(path)
+
     def free(self, path):
-        """Nothing of his is replaced unless he said so and says yes to it. Gives what stood there, for undo."""
+        """Nothing of his is replaced unless he said so and says yes to it. What the same job wrote itself a moment ago, and nobody has touched since, is not his yet: he only
+        changed his mind about it. Gives what stood there, for undo."""
         if not path.exists():
             return None
+        job, mark = self.mine.get(os.path.normcase(path), (None, None))
+        if mark and job == getattr(self.host.terppilot, "job_wall", 0) and undo.mark(path) == mark:
+            if part := getattr(self.host, "office", None):
+                part.let_go(path)               # its window came up for it, and a file that is open cannot be written
+            return path.read_bytes()
         import asking
         if not asking.REPLACES.search(self.host.said or ""):
             raise Trouble(f"there is already a {path.name} in {path.parent.name}, and he did not say to replace it. Ask him: another name, or replace it")

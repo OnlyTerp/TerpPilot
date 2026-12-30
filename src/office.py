@@ -22,6 +22,7 @@ import queue
 import re
 import threading
 import time
+import types
 import urllib.parse
 import urllib.request
 from ctypes import wintypes as w
@@ -215,6 +216,24 @@ def cooked(v):
         n = m[1] + m[3].replace(",", "")
         return (repr(round(float(n) / 100, 12)) if m[4] else n), "percent" if m[4] else m[2] or None
     return only_text(v), None
+
+
+DAYS = [(re.compile(p), f) for p, f in ((r"\d{1,2} [A-Z][a-z]{3,} \d{4}", lambda d, m, old: f"{d.day} {m} {d.year}"), (r"\d{1,2} [A-Z][a-z]{2} \d{4}", lambda d, m, old: f"{d.day} {m if ' May ' in old else m[:3]} {d.year}"),
+                                       (r"[A-Z][a-z]{3,} \d{1,2}, \d{4}", lambda d, m, old: f"{m} {d.day}, {d.year}"), (r"\d\d\.\d\d\.\d{4}", lambda d, m, old: f"{d:%d.%m.%Y}"))]
+
+
+def written_like(v, old):
+    """A date as the one above it was typed, where that is only text. Between "7 April 2027" and "12 April 2027" a real date would stand there as 04/28/27."""
+    if not isinstance(v, str) or not isinstance(old, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", v):
+        return v
+    try:
+        day = dt.date.fromisoformat(v)
+    except ValueError:
+        return v
+    word = re.search(r"[A-Za-z]{3,}", old)
+    if word and not any(m.startswith(word[0].casefold()) for m in when.MONTHS):
+        return v
+    return next((f(day, when.MONTHS[day.month - 1].title(), old) for p, f in DAYS if p.fullmatch(old.strip())), v)
 
 
 TOKENS = re.compile(r'"(?:[^"]|"")*"|\{[^}]*\}|(?P<sheet>\'(?:[^\']|\'\')+\'|[^\W\d][\w.]*)!|\$?(?P<own>\'(?:[^\']|\'\')+\'|[^\W\d]\w*)\.(?=\$?[A-Z]{1,3}\$?\d)|[,;]')
@@ -1592,6 +1611,7 @@ They are checked here, so end with done and no checks. Answer questions about th
         self.count = itertools.count(time.time_ns())
         self.host, self.line, self.last = host, None, ""
         self.transfer_job, self.transferred = None, {}
+        self.put_here, self.warned = {}, set()          # the first cell of each row that a job put in: (file, sheet) -> {cell: what it holds}
 
     def stop(self):
         pass                                    # nothing here takes long enough
@@ -1622,6 +1642,24 @@ They are checked here, so end with done and no checks. Answer questions about th
         if not ok and not soft:
             raise got
         return got if ok else None
+
+    def let_go(self, path):
+        """Closes the window of a file that this program wrote and opened itself, so that it can be written again. One with something in it that is not saved stays, and he is told."""
+        same = lambda at: at and os.path.normcase(os.path.abspath(at)) == os.path.normcase(os.path.abspath(path))
+
+        def shut(app):
+            if app is None or not same(app.on_disk()):
+                return False
+            doc = getattr(app, "book", None) or app.doc
+            if doc.isModified() if hasattr(app, "ctl") else not doc.Saved:
+                raise Trouble(f"{os.path.basename(path)} is open and was changed there since, so I did not write over it")
+            shut.begun = True
+            app.ctl.getFrame().close(True) if hasattr(app, "ctl") else doc.Close(False)
+            return True
+        for h, _, title in native.titles():
+            if native.kind(h) in DOORS and os.path.basename(path).casefold() in title.casefold():
+                shut.begun = False
+                self.ask(types.SimpleNamespace(at={"window_id": h}), shut, 8)
 
     def longer(self, out):
         """The change has begun, and a big file is worked out again after each one. To say now that it failed would get it done twice."""
@@ -1901,6 +1939,8 @@ They are checked here, so end with done and no checks. Answer questions about th
                 back = go()
             if mine := self.own(app):
                 self.host.terppilot.fetched[mine] = time.time()
+                if len(self.host.terppilot.fetched) > 1 and isinstance(back, str):          # with several files open it has to be plain which one this was
+                    back = f"{os.path.basename(mine)}: {back}"
             at = getattr(window, "at", {})
             kept = app.kept()
             receipt = None
@@ -2142,6 +2182,19 @@ They are checked here, so end with done and no checks. Answer questions about th
             return f"Changed how {name} looks."
         return None, go
 
+    def elsewhere(self, app, box, was, new):
+        """A job with several files open, and other rows are to go over those that it has just put into this one: most likely the wrong window is in front. Said once, then it is done."""
+        if not (path := self.own(app)) or len(self.host.terppilot.fetched) < 2:
+            return ""
+        before = self.put_here.get((path, app.title()), {})
+        rows = [y for y in range(len(new)) if new[y][0][0] is not None and was[y][0] != "" and before.get((box[0] + y, box[1])) == str(was[y][0])]
+        if not rows or any(new[y][0][0].lstrip("'") == str(was[y][0]).lstrip("'") for y in rows) or (key := (path, box, str(new))) in self.warned:
+            return ""
+        self.warned.add(key)
+        others = ", ".join(os.path.basename(p) for p in self.host.terppilot.fetched if p != path)
+        return (f"{called(box)} of {os.path.basename(path)} already holds what you put in there for this job, beginning with {json.dumps(str(was[rows[0]][0]).lstrip(chr(39))[:80], ensure_ascii=False)}. "
+                f"Do these rows belong into another file ({others})? Then bring its window to the front first. If they really replace those, repeat the step")
+
     @staticmethod
     def money_near(app, box):
         """The cell right above or below these, in one column, that shows an amount of money already."""
@@ -2364,6 +2417,9 @@ They are checked here, so end with done and no checks. Answer questions about th
         box = at[0], at[1], at[0] + len(rows) - 1, at[1] + wide - 1
         if ":" in str(step["at"]) and (box[2] > at[2] or box[3] > at[3]):
             raise Trouble(f"those values would go outside {called(at)}, so nothing was changed")
+        if box[0]:
+            above = app.values((box[0] - 1, box[1], box[0] - 1, box[3]))[0]
+            rows = [[written_like(v, above[x]) for x, v in enumerate(r)] for r in rows]
         new, was = [[cooked(v) for v in r + [None] * (wide - len(r))] for r in rows], app.formulas(box)
         if len(rows) == 1 and wide > 1 and points.row(self.goal()) == "row":         # that the values stand there says nothing about the place
             above = app.formulas((box[0] - 1, box[1], box[0] - 1, box[3]))[0] if box[0] else None
@@ -2381,6 +2437,8 @@ They are checked here, so end with done and no checks. Answer questions about th
             formulas = [old for old, v in pairs if old.startswith("=") and not v.startswith("=")]
             if formulas and not re.search(r"\b(?:replace (?:the )?formulas?|values only)\b", self.goal(), re.I):
                 question = Ask(f"Replace formulas with values in {called(box)}", cut(shown(formulas), 300), (app.identity(), box, was, new))
+        if lost and (why := self.elsewhere(app, box, was, new)):
+            raise Trouble(why)
         if not question and lost:
             memo = next(((old, v) for old, v in pairs if not old.startswith("=") and NOTE.search(old) and old not in v), None)
             if memo:
@@ -2426,6 +2484,8 @@ They are checked here, so end with done and no checks. Answer questions about th
                 y, x = missing[0]
                 raise Trouble(f"{called((box[0] + y, box[1] + x) * 2)} did not take what was put in, so nothing was changed. It may be inside merged cells, where only the first one holds something, or a filter hides its row")
             app.show(box)
+            if path := self.own(app):
+                self.put_here.setdefault((path, app.title()), {}).update({(box[0] + y, box[1]): str(row[0]) for y, row in enumerate(app.formulas(box)) if row[0] != ""})
             return f"{called(box)} is now {said(app.values(box)[0][0])}." if len(new) == wide == 1 and new[0][0][0][:1] == "=" else f"Filled in {called(box)}."
         return question, go
 

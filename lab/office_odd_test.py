@@ -400,6 +400,35 @@ def one_word_heading():
     check("two headings alike are still a question", "there 2 times" in str(got), got)
 
 
+def two_files_in_one_job():
+    """The rows for the calendar went over those for the tasks, because the wrong window was in front."""
+    x = Excel([["Task", "Due"], ["Prune", "7 April 2027"]])
+    x.book.FullName, x.book.Path = r"C:\\w\\tasks.xlsx", r"C:\\w"
+    try:
+        me = x.host.terppilot
+        x.do(put=[["Net", "2027-04-10"], ["Weld", "2027-04-17"]], at="A3")
+        check("a date is written as the text above it", (x.sheet.raw[3, 2], x.sheet.raw[4, 2]) == ("'10 April 2027", "'17 April 2027"), x.sheet.raw)
+        x.sheet.raw.pop((3, 1)); x.sheet.raw.pop((4, 1)); x.sheet.raw.pop((3, 2)); x.sheet.raw.pop((4, 2))
+        me.goal = "Put each action from the minutes into tasks.xlsx, and add the dates to calendar.xlsx in the same folder"
+        import office, os
+        here = os.path.abspath("tasks.xlsx")
+        own = office.Excel.on_disk; office.Excel.on_disk = lambda app: here
+        me.fetched, me.bars = {here: None, os.path.abspath("calendar.xlsx"): 1.0}, types.SimpleNamespace(barred=lambda kinds: None)
+        try:
+            got = x.do(put=[["Net", "10 April 2027"], ["Weld", "17 April 2027"]], at="A3")
+            check("it hears which file that was", got.startswith("tasks.xlsx: Filled in A3:B4"), got)
+            got = x.do(put=[["Bottling", "28 April 2027"], ["Open day", "15 May 2027"]], at="A3")
+            check("other rows over its own are questioned", "NO:" in got and "calendar.xlsx" in got and "Net" in got and x.sheet.raw[3, 1] == "Net", got)
+            got = x.do(put=[["Net", "11 April 2027"], ["Weld", "17 April 2027"]], at="A3")
+            check("a correction of the same rows is not", "NO:" not in got and x.sheet.raw[3, 2] == "'11 April 2027", got)
+            got = x.do(put=[["Bottling", "28 April 2027"], ["Open day", "15 May 2027"]], at="A3")
+            check("and it is said once only", "NO:" not in got, got)
+        finally:
+            office.Excel.on_disk = own; me.fetched = {}
+    finally:
+        x.close()
+
+
 def tables_in_a_text():
     """A row and a cell of a table in a document. The stand-in keeps the cells as lists; the real Writer was tried by hand, Word was not."""
     import office
@@ -973,7 +1002,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, column_money, one_word_heading, tables_in_a_text, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, column_money, one_word_heading, tables_in_a_text, two_files_in_one_job, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

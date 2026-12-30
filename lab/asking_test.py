@@ -295,6 +295,27 @@ class HisName(unittest.TestCase):
             self.assertIsNone(asks(two_ways, "bread_cakes.pdf"))
 
 
+class MindChanged(unittest.TestCase):
+    """What the job wrote a moment ago may be written again when he changes his mind. As soon as he, or anybody, touched it, it is his."""
+    def test_only_its_own_untouched_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            closed = []
+            pilot = types.SimpleNamespace(check=lambda: None, past=None, file_results={}, order="Make a list called todo.txt", goal="", job_wall=5.0)
+            host = types.SimpleNamespace(said="", addons={}, terppilot=pilot, approve=lambda *a, **k: self.fail("asked"), system=None, office=types.SimpleNamespace(fits=lambda w: False, let_go=closed.append))
+            me, path = exactfile.Exactfile(host), Path(d, "todo.txt")
+            write = lambda words: me.serve({"do": "write", "file": "todo.txt", "in": d, "text": [words], "open": False}, None)
+            write("three things"); write("two things")
+            self.assertEqual((path.read_text("utf-8").strip(), closed), ("two things", [path]))
+            pilot.job_wall = 6.0
+            with self.assertRaisesRegex(pc.Trouble, "already a todo.txt"):
+                write("for another job")
+            pilot.job_wall = 5.0
+            path.write_text("his own words")
+            with self.assertRaisesRegex(pc.Trouble, "already a todo.txt"):
+                write("one thing")
+            self.assertEqual(path.read_text(), "his own words")
+
+
 class Copies(unittest.TestCase):
     """Letters out of one document: only the gaps change."""
     def maker(self, folder, order="Make a letter for each of them, but don't change the form"):
