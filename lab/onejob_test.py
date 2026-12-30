@@ -165,6 +165,7 @@ class Gives(ledger_test.Lab):
         ("in pond 4 move the frog to the left and then save the level", "ask", "Which program has pond 4 open? I can't see a level editor on screen yet.", "pond_04.tscn"),
         ("move the frog in pond 4 to the left", "ask", "What's the app called?", "pond_04.tscn"),
         ("Two coaches clash on the ninth, sort that out in the calendar files, then write me a short list of both trainings for that day", "ask", "Which of the two trainings should move?", "coach_mia.ics"),
+        ("in pond 4 move the frog to the left and then save the level", "fail", "This window is a mail inbox, and it has no level editor or frog to move.", "pond_04.tscn"),
         ("copy the lighthouse picture into the Flats folder", "fail", "This window is Audacity, so it cannot copy the picture. Open its folder first.", "lighthouse.png"),
     )
 
@@ -200,6 +201,10 @@ class Gives(ledger_test.Lab):
             self.assertEqual(r["status"], do)
             self.assertIn("I looked in your folders and saw ", r["say"], goal)
             self.assertIn(say, r["say"])
+        r, prompts = self.looks("Fill in the Owed column in my deposits sheet, the deposit rules text says how, then save it", [dict(do="think", needs="window")], [dict(do="fail", say="Enough.")])
+        self.assertIn("deposits.ods", prompts[1])                               # nothing to think about in the window in front
+        for goal, needs in (("compare the two flats on this page and tell me which one is cheaper for a family of four", "window"), ("Fill in the Owed column in my deposits sheet from what the web says, then save it there", "web")):
+            self.assertEqual(len(self.looks(goal, [dict(do="think", needs=needs)])[1]), 1, goal)
 
     def test_no_look_for_what_no_folder_can_tell(self):
         for goal, do, say in (("send the deposits sheet to Anna", "ask", "Which Anna do you mean?"), ("send the deposits sheet to Anna", "fail", "I can't see her e-mail address."), ("open my deposits", "fail", "Sign in first, then ask me again."),
