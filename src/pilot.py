@@ -3032,10 +3032,13 @@ class TerpPilot:
                 if says != said:                # the numbers moved while this was got ready: the question would be about one control and the press on another
                     raise Stop(f"that control now says {says!r}")
                 of, mark = which = which_one(window, step["id"], chosen)
-            meant, self.meant = self.meant, None
-            stands = {e.get("label") for e in window.rows.values()}         # a row that was opened loses its "(unread)", and is still the row he agreed to
-            if meant and meant[0] == what and meant[1] and meant[1] != chosen and not (len(chosen) == len(meant[1]) and all(a == b or b and a and a.endswith(b) and a not in stands for a, b in zip(meant[1], chosen))):      # somebody selected another row meanwhile, and the brain did not notice
-                raise Stop(f"not done, because now {json.dumps(chosen, ensure_ascii=False)} is selected and it was about {json.dumps(meant[1], ensure_ascii=False)}. Select the right one first")
+            meant = self.meant
+            if meant and meant[0] == what and meant[1] and meant[1] != chosen:
+                stands = {e.get("label") for e in window.rows.values()}
+                if not stepfresh.same_chosen(meant[1], chosen, stands):
+                    # Keep the original selection across retries until the planner corrects it.
+                    raise Stop(f"not done, because now {json.dumps(chosen, ensure_ascii=False)} is selected and it was about {json.dumps(meant[1], ensure_ascii=False)}. Select the right one first")
+            self.meant = None
             # Keep the exact row behind this question. A read while he decides
             # can replace the list, or edit a row in the same dictionary.
             asked = {i: dict(r) for i, r in window.rows.items()} if native_row else None

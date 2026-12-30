@@ -81,6 +81,27 @@ class Order(rig.Lab):
         self.assertEqual(len(self.asked), 1)
         self.assertEqual(w.sent, [])
         self.assertEqual(w.rows[3]["label"], "To: Sam")
+    def test_replan_does_not_offer_the_suffix_of_the_selected_name(self):
+        for old, expected in (("North Team", 0), ("(unread) Team", 1)):
+            with self.subTest(old=old):
+                w = Form()
+                w.rows[3].update(role="ListItem", label=old, selected=True)
+                w.signature = lambda step: w.rows[3]["label"]
+                attempts = []
+                def plan(text, p):
+                    if w.sent or len(attempts) == 3:
+                        return [dict(do="answer", say="Finished.")]
+                    attempts.append(1)
+                    return [dict(do="click", id=2), dict(do="look")]
+                def approve(what):
+                    w.rows = {**w.rows, 3: dict(w.rows[3], label="Team")}
+                    return True
+                p = self.start(w, plan, yes=approve)
+                self.watch(p)
+                self.say(p, "Submit this form", w)
+                self.assertEqual(len(w.sent), expected, self.asked)
+                self.assertEqual(len(self.asked), 1 + expected)
+
     def test_ungrouped_send_beside_changing_status(self):
         for old, new in (("12:09:59", "12:10:00"), ("25 likes", "26 likes"), ("typing...", ""),
                          ("Saving draft...", "Draft saved"), ("Autosaving...", "Autosaved"), ("Like (25)", "Like (26)")):
