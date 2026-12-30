@@ -2105,6 +2105,7 @@ class TerpPilot:
         self.form = proof.Form()            # what stands in the boxes it fills in, and what changed there by itself
         self.unseen = False                 # see run(): others take single steps without it
         self.saves, self.kept = {}, None    # what was saved, by window, and whether that is certain, see saves.py; the one that the last step was about
+        self.lay_there = []                 # what was found when it wanted to end without having looked, see onejob.look_first
         self.pressed, self.no, self.warned = None, "", set()        # the last press and how the window was before it, see proof.py; what came up after it; what was held back once already
         self.moving = []                    # uncertain presses in this job, without retaining their pictures
         self.draft = None                   # the last thing done, if that was typing into a page: window, box, text. Only that can be erased without a model
@@ -5005,6 +5006,7 @@ class TerpPilot:
         spoken = goal + " " + " ".join(t for t in talk if t.startswith("user:"))    # his words, not ours or a page's
         self.saves, self.kept = {}, None
         self.anew = {}
+        self.lay_there = []
         self.pressed, self.no, self.warned, self.card, self.stuck, self.led, self.unfolded = None, "", set(), {}, None, False, ""      # led: the last step only opened a menu
         self.moving.clear()
         self.switches = proof.Switches()
@@ -7281,6 +7283,7 @@ class TerpPilot:
             if (kind in ("fail", "ask") and not trouble and local and calls < turns and "look first" not in self.warned and self.host and not (game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
                     and (why := onejob.look_first(ending, self))):
                 self.warned.add("look first")
+                sent_on.append(len(self.steps))         # two ways without a step are enough, see cannot_here for the other
                 trouble, kind, fault = why, None, False
             if (kind in ("fail", "ask", "answer") and not trouble and local and calls < turns and "try first" not in self.warned and self.host and not (self.guest or game or mode or reminder or scope.omitted or source or detached() or self.drafts.get("at"))
                     and (why := onejob.cannot_here(ending, self))):
@@ -7296,7 +7299,7 @@ class TerpPilot:
                 say = ending.get("say", "")
                 if kind == "fail" and not (game or mode or self.drafts.get("at")):
                     say = self.form_failure(say)
-                return finish(kind, say)
+                return finish(kind, onejob.saw(self, say) if kind in ("ask", "fail") else say)
             if kind == "think" and not trouble:
                 came += self.told           # whoever thinks about it has to know it
                 if (first_reading and first_reading.texts and first_reading.goal == goal

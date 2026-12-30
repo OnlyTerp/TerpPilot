@@ -1214,6 +1214,45 @@ class Files:
             hits = hits[:5]
         return hits, partial
 
+    def spoken(self, words, most=10):
+        """[(path, how sure)] of the files and folders in his usual folders whose names hold words that he said, the surest first. words: {word: how much it says}, see onejob.named().
+        Only names are looked at. How sure: 1 when all of the name was said, or two words of it and of its folder that say something."""
+        self.hurry.set()
+        end = time.perf_counter() + 1.5
+        for r in self.roots:
+            self.ready[r].wait(max(0, end - time.perf_counter()))
+        self.fresh()
+        with self.lock:
+            folders = list(self.dirs.items())
+        hits, count, end = [], collections.Counter(), time.perf_counter() + .6
+        for d, rows in folders:
+            if time.perf_counter() > end or self.stopped or self.halt:
+                break
+            root = next((r for r in self.roots if under(d, r)), d)
+            above = {x: words[x] for x in tidy.bits(d[len(root):]) if x in words}
+            for name, ext, _, _, t in rows:
+                if name.startswith(".") or name.casefold() in SKIP | tidy.LEAVE or ext in tidy.HALF:
+                    continue
+                own = tidy.bits(name if ext == "folder" else os.path.splitext(name)[0])
+                said = {x for x in own if x in words}
+                if not said or not any(words[x] >= 1 for x in said) and not above:
+                    continue
+                count.update(said)
+                hits.append((os.path.join(d, name), said, above, len(said) / len(own), t))
+        def sure(hit):
+            _, said, above, whole, _ = hit
+            strong = sum(words[x] >= 1 for x in said | set(above))
+            return whole == 1 and strong > 0 or strong > 1
+        # each word by itself: a rare one says more than one that half his files have, and all he named shall be in the list
+        rank = lambda hit: (sure(hit), sum(words[x] / count[x] ** .5 for x in hit[1]) + sum(hit[2].values()) / 4 + hit[3], hit[4])
+        hits.sort(key=rank, reverse=True)
+        out, had = [], collections.Counter()
+        for hit in hits:
+            if len(out) < most and any(had[x] < 3 for x in hit[1]):
+                had.update(hit[1])
+                out.append((hit[0], sure(hit)))
+        return out
+
     def nearby_rows(self, pending, seen, end, levels=None):
         """Breadth first, without caching the home folder or following links. Keep the frontier for a deeper pass."""
         while pending and not self.halt and not self.stopped:
@@ -3182,6 +3221,18 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         rows = [f"{i}. {os.path.basename(p)}{label(p)}, {'' if os.path.isdir(p) else size(b) + ', '}{ago(t)}, in {os.path.basename(os.path.dirname(p))}" for i, (p, b, t) in enumerate(hits[:5], 1)]
         return (f"Found it: {rows[0][3:]}." if n == 1 else f"Found {n}. " + ". ".join(rows) + ".") + (f" ({how[0].upper() + how[1:]}.)" if how else "") + late
 
+    def look_for(self, words):
+        """The planner wants to give up on something and has not looked for it: (what lies in his folders under the words that he said, whether that is it for sure). Numbered as after a find."""
+        import playtest
+        import termflow
+        self.files.stopped = False
+        hits = [(p, sure) for p, sure in self.files.spoken(words)
+                if not (playtest.SECRET.search(p) or termflow.private(os.path.basename(p)) or privacy.names.hides("", os.path.basename(p)))][:8]
+        if hits:
+            self.every, self.fresh = [p for p, _ in hits], time.time()
+            self.found = self.every[:]
+        return self.every[:] if hits else [], any(sure for _, sure in hits)
+
     def do_filenames(self, step, window):
         """Only the user's current request supplies the terms. The list is informational, never a file selection."""
         job = self.host.terppilot
@@ -3291,6 +3342,9 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not fits:
                 raise Trouble(f"Windows does not offer {app} for this file; it offers {listed(dict.fromkeys(n for n, _ in offered))}" if offered else f"I found no installed app called {app} that takes {os.path.basename(path)}")
             start = fits[0][1]
+        exe = registered(path) if TABLE.search(path) and (not app or re.search(r"(?i)libre|\bcalc\b", str(app))) else ""
+        if OFFICE.search(exe) and (told := as_table(path)):
+            start = lambda: os.startfile(exe, "open", subprocess.list2cmdline([*told, path]))
         program = starts(path)
         if program:
             identity = pointing.stamp(path)
@@ -3342,9 +3396,6 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 pythoncom.CoUninitialize()
         t = threading.Thread(target=go, daemon=True)
         t.start()
-        exe = registered(path) if TABLE.search(path) and (not app or re.search(r"(?i)libre|\bcalc\b", str(app))) else ""
-        if OFFICE.search(exe) and (told := as_table(path)):
-            start = lambda: os.startfile(exe, "open", subprocess.list2cmdline([*told, path]))
         t.join(12)
         if not out:
             raise Trouble("File Explorer does not answer")

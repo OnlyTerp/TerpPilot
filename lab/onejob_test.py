@@ -156,6 +156,57 @@ class Gives(ledger_test.Lab):
         r, prompts, _ = self.ends([dict(do="ask", say="Should it say Frankfurt or Frankfurt am Main?")])
         self.assertEqual((r["status"], len(prompts)), ("ask", 1))
 
+    # what lies in his folders, what he asks for, how it wants to end, and what it has to be shown before it may
+    LIES = {"Documents/Flats/deposits.ods": "x", "Documents/Flats/deposit_rules.txt": "Owed = Deposit minus Returned", "Documents/Choir/singers.ods": "x", "Documents/Choir/fee_letter.odt": "x", "Documents/Projects/pond_world/project.godot": "x",
+            "Documents/Projects/pond_world/levels/pond_04.tscn": "x", "Documents/Calendars/coach_mia.ics": "x", "Documents/Calendars/coach_tom.ics": "x", "Pictures/lighthouse.png": "x", "Downloads/hello.txt": "x", "Documents/Taxes/passwords.txt": "x"}
+    LOOKS = (
+        ("fill in the Owed column in my deposits sheet, the deposit rules text says how", "fail", "I can't find a deposits sheet open, and no window is in front. Open the spreadsheet and ask me again.", "deposits.ods"),
+        ("write a fee letter for each of the singers from the singers sheet and mail it to them", "fail", "This is your Thunderbird inbox, which can't fill in the singers sheet or the letter.", "singers.ods"),
+        ("in pond 4 move the frog to the left and then save the level", "ask", "Which program has pond 4 open? I can't see a level editor on screen yet.", "pond_04.tscn"),
+        ("move the frog in pond 4 to the left", "ask", "What's the app called?", "pond_04.tscn"),
+        ("Two coaches clash on the ninth, sort that out in the calendar files, then write me a short list of both trainings for that day", "ask", "Which of the two trainings should move?", "coach_mia.ics"),
+        ("copy the lighthouse picture into the Flats folder", "fail", "This window is Audacity, so it cannot copy the picture. Open its folder first.", "lighthouse.png"),
+    )
+
+    def looks(self, goal, *plans, lies=None):
+        import os
+        from pathlib import Path
+        import system
+        home = ledger_test.HOME / "folders"
+        for name, text in (self.LIES if lies is None else lies).items():
+            at = home / name
+            at.parent.mkdir(parents=True, exist_ok=True)
+            at.write_text(text)
+        class Sys(system.System):
+            def __init__(self, host):
+                self.host, self.every, self.fresh = host, [], 0
+                self.files = system.Files({x.name.casefold(): [x] for x in home.iterdir()}, wait=0, used="nowhere")
+        w = Form(fields=FIELDS, button="Build")
+        p = self.start(w, lambda text, p: plans[min(len(p.brain.prompts), len(plans)) - 1])
+        with patch.object(system.Files, "watch", lambda *a: None):
+            p.host.addons["system"] = Sys(p.host)
+            r = self.say(p, goal, w)
+        p.host.addons["system"].files.halt = True
+        return r, p.brain.prompts
+
+    def test_it_looks_itself_before_it_gives_up(self):
+        for goal, do, say, name in self.LOOKS:
+            end = [dict(do=do, say=say)]
+            r, prompts = self.looks(goal, end)                                  # it insists: it is asked once more and no third time
+            self.assertEqual(len(prompts), 2, goal)
+            self.assertIn("you had not looked for it, so I did", prompts[1], goal)
+            self.assertIn(name, prompts[1], goal)
+            self.assertNotIn("passwords", prompts[1])
+            self.assertEqual(r["status"], do)
+            self.assertIn("I looked in your folders and saw ", r["say"], goal)
+            self.assertIn(say, r["say"])
+
+    def test_no_look_for_what_no_folder_can_tell(self):
+        for goal, do, say in (("send the deposits sheet to Anna", "ask", "Which Anna do you mean?"), ("send the deposits sheet to Anna", "fail", "I can't see her e-mail address."), ("open my deposits", "fail", "Sign in first, then ask me again."),
+                              ("make the picture brighter", "fail", "This window can't do that."), ("turn on dark mode", "fail", "This app has no dark mode."), ("which of the deposits are late", "fail", "This window cannot tell that."),
+                              ("set the Region to Frankfurt", "ask", "Frankfurt am Main or Frankfurt an der Oder?"), ("say hello to Tom in the chat", "fail", "This is Notepad, so it can't chat.")):
+            self.assertEqual(len(self.looks(goal, [dict(do=do, say=say)])[1]), 1, say)
+
     def test_open_it_yourself_is_no_answer(self):
         """"I can't find a deposits sheet open. Open the spreadsheet and ask me again", and it had not looked."""
         for say in ("I can't find a deposits sheet open. Open the spreadsheet and ask me again.", "No document is open here. Please open the lease first.", "Tell me which folder the photos are in."):
