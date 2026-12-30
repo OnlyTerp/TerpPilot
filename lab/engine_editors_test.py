@@ -37,6 +37,25 @@ def check(root, which, app, path):
         place = game.quick(host.asked, window)
         assert place and place['operation'] == dict(op='add', kind='pointlight', name='PointLight')
         assert not game.quick('Move Door to z 3 y 4 x 5', window)
+        # The second half must follow the object, not the current selection.
+        host.asked = 'Move the leftmost light up 4 units and double its intensity'
+        pair = game.quick(host.asked, window)
+        assert pair, f'{which}: lost the two-part edit'
+        assert game.quick('Make Smoke play three times faster', window), which
+        assert not game.quick('Set the walking speed of Smoke to 2', window)
+        assert not game.quick('Set the walk speed of Smoke to 2', window)
+        assert not game.quick('Move Smog to 5 0 2 relative to Camera', window)
+        assert not game.quick('Set Smoke position to 3 4 5 relative', window)
+        assert game.quick('Shift Smoke left by 5, relative to where it is', window)
+        assert not game.quick('Move Door up 4 units and build the lighting', window)
+        assert not game.quick('Move Door up 4 units and delete it', window)
+        assert not game.quick('Make Door bigger and send it to Sam', window)
+        assert not game.quick('Make this window bigger', window)
+        assert not game.quick('Set Door to 4 and save the project', window)
+        assert not game.quick('Create a camera named Eye then import the folder', window)
+        forged_pair = dict(pair, operation=dict(op='batch', steps=[dict(op='build')]))
+        refuse(lambda: game.serve(forged_pair, window))
+        assert not cards
         assert not game.quick('Rename the folder to Cash', window)
         assert not game.quick('Create a scene named ../../Cash', window)
         host.asked = 'Install your editor helper'

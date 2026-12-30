@@ -38,6 +38,7 @@ class Box:
     CurrentBoundingRectangle = property(lambda s: Fake(**dict(zip(("left", "top", "right", "bottom"), s.at))))
     CurrentControlType = property(lambda s: KINDS[s.role][0])
     CurrentName, CurrentIsOffscreen = property(lambda s: s.name), False
+    CurrentClassName = ""
     CurrentVerticalViewSize = property(lambda s: 100 * 700 / 2100)
     CurrentVerticalScrollPercent = property(lambda s: s.scroll / 14)
     def GetCurrentPattern(self, n): return None if n == 10017 and self.stays else self
@@ -134,6 +135,46 @@ def layouts():
     veil = B("Group", "", SEEN, B("Text", "The price has changed", (400, 400, 600, 440)), stuck=True); buy = B("Button", "Buy", (100, 200, 200, 240)); on("a clear layer over the whole page", "stopped", buy, buy, veil)
 
 
+def editor():
+    """Monaco gives the caret line to UIA and the scrolling sheet to a mouse."""
+    area = (100, 160, 900, 700)
+    caret = Box("Edit", "cart.py, preview", (166, 320, 282, 339))
+    sheet = Box("Group", "", (166, 160, 16777382, 16777376))
+    guard = Box("Group", "", area, caret, sheet)
+    owner = Box("Text", "", area, guard)
+    caret.CurrentClassName = "native-edit-context"
+    guard.CurrentClassName = "overflow-guard"
+    owner.CurrentClassName = "monaco-editor focused"
+    sheet.CurrentClassName = "lines-content monaco-editor-background"
+    sheet.QueryService = lambda *args: sheet
+    sheet.attributes = lambda: "tag:div;class:lines-content monaco-editor-background;"
+    old, at = page.client, page.native.at
+    page.native.at = lambda x, y: 1
+    a = old()
+    a.CompareElements = lambda x, y: x is y
+    page.client = lambda: a
+    try:
+        a.ElementFromPoint = lambda point: owner
+        doc = Box("Document", "Code", SEEN, owner)
+        check("the editor's own sheet gets a press meant for its caret line", press(doc, caret) is sheet)
+        twin = Box("Text", "", area)
+        twin.CurrentClassName = owner.CurrentClassName
+        a.ElementFromPoint = lambda point: twin
+        check("another pane in the same place is not the editor", isinstance(press(doc, caret), str))
+        a.ElementFromPoint = lambda point: owner
+        page.native.at = lambda x, y: 2
+        check("a window with no UIA control hides the editor", isinstance(press(doc, caret), str))
+        page.native.at = lambda x, y: 1
+        # Chromium can still give the old owner on the first UIA hit test.
+        for box in (caret.box, area):
+            trap = Box("Button", caret.name, box, stuck=True)
+            trap.CurrentClassName = sheet.CurrentClassName
+            doc = Box("Document", "Code", SEEN, owner, trap)
+            check(f"a transparent button over the editor, even with its name and class, {box}", isinstance(press(doc, caret), str))
+    finally:
+        page.client, page.native.at = old, at
+
+
 def scene(rnd):
     """Links, cards with buttons in them, links over two lines, bars at the edges and small things that float."""
     spot = lambda w, h, l=0, t=100, r=1000, b=2200: (lambda x, y: (x, y, x + w, y + h))(rnd.randint(l, max(l, r - w)), rnd.randint(t, max(t, b - h)))
@@ -180,6 +221,7 @@ def owner(doc, target, x, y):
 
 if __name__ == "__main__":
     layouts()
+    editor()
     many, start = (int(x) for x in (sys.argv[1:] + ["3000", "1"][len(sys.argv) - 1:])[:2])
     wrong, came = chance(many, start)
     check(f"{many} pages by chance: no press goes to another control or outside the page", not wrong, f"{wrong} did")

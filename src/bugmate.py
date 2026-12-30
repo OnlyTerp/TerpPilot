@@ -327,13 +327,9 @@ def work(actor, window, text, fixing, start):
         front()
         seen = observe(window)
         if not seen:
-            if fixing and previous:
-                return result('fail', CHANGED)
-            kind = native.kind(hwnd)
-            if (terminal.WINDOW.match(kind) or kind == '#32770' or playtest.EDITORS.fullmatch(getattr(window, 'app', '') or '')) and (
-                    not fixing or re.search(r'\b(?:error|failure|crash|exception|traceback)\b', text)):
-                return result('fail', 'I cannot prove the cause without the full diagnostic. Focus the failed run and try again.')
-            return None
+            # Ordinary code questions belong to the existing routes. Never
+            # redirect a repair of our last diagnosis to a different target.
+            return result('fail', CHANGED) if fixing and previous else None
         if loaded_by_agent(actor, seen.folder):
             return None
         front()

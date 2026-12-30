@@ -2436,6 +2436,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             if not pending or pending is not step.choice or time.monotonic() >= pending[0] or rules != pending[1]:
                 raise ChangedThread()
             _, _, kind, body, previous = pending
+        if kind == "project" and name == "check":
+            return self.projects.opt_in(stopped)
         if kind == "project" and name != "build":
             return self.projects.handle(name, stopped)
         if kind in ("tell", "nudge", "stop", "start", "project") or kind == "queue" and not getattr(step.choice, "looks", False):
@@ -4663,7 +4665,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         status = "queued" if receipt.get("status") == "queued" else "accepted"
         return DispatchOnly(f"Tern {status} your message for {short(conv['title'])}. Check there for the reply")
 
-    def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None, direct=False, recheck=None, kept=None):
+    def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None, direct=False, recheck=None, kept=None, on_receipt=None):
         """Hand it over, then look in the app whether it is there. If that chat is closed, the message is kept for it. said, asked: his words and answers that led to it, for agentlog.py."""
         ad, start = self.hub[conv["app"]], time.time()
         bound = "_pull_target" in conv
@@ -4786,6 +4788,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         self.host.log("agent", act="ask" if answer else "send", app=conv["app"], ms=round(1000 * (time.time() - start)), landed=got)
         if receipt.get("_direct_hermes"):
             receipt["_recovered"] = threading.Event()
+        if on_receipt and not stopped():
+            on_receipt(receipt)
         self.follow(conv, receipt, answer, got, team, turn=turn)
         if kept is not None:
             if got != "landed":
@@ -4985,7 +4989,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 if app == "omp":
                     options["require_ready"] = True
             elif fresh:
-                self.allow(text, target, app, True, new=True, workspace=folder)
+                card = projectstart.LOOP + "\n" + text if step["automatic"] else text
+                self.allow(card, target, app, True, new=True, workspace=folder)
             elif app == "hermes":
                 self.allow(text, "a new Hermes chat", app, True, new=True, workspace=folder)
             elif uses_hermes:
@@ -5058,7 +5063,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return "The request was handed over. I stopped following that private chat."
         self.push("sent", conv, ok=True, why="", waiting=True, text="" if getattr(turn, "shut", True) else text)
         if fresh:
-            fresh.remember(created, conv, stopped)
+            fresh.remember(created, conv, stopped, step["wish"], step["automatic"])
         if batch is not None:
             self.queue.accepted(batch, conv, got)
         self.follow(conv, conv["receipt"], True, got, turn=turn)
@@ -6172,6 +6177,12 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         except (pc.Trouble, OSError, ValueError, TypeError, OverflowError, RecursionError):
             return None
 
+    def keep_answer(self, key, answer):
+        """Under self.lock: the same twenty newest replies for teams, single chats and restored conversations."""
+        self.answers[key] = answer
+        if len(self.answers) > 20:
+            del self.answers[min(self.answers, key=lambda k: self.answers[k]["at"])]
+
     def restore_answers(self, groups):
         """Saved replies are read-only. Reattach only after a complete visible inventory."""
         with self.lock:
@@ -6196,7 +6207,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 key = conv["app"], conv["id"]
                 current = self.answers.get(key)
                 if not current or current["at"] < saved["at"]:
-                    self.answers[key] = dict(saved, conv=rows[0], reply_id=next(self.answer_ids))
+                    self.keep_answer(key, dict(saved, conv=rows[0], reply_id=next(self.answer_ids)))
             self.was["answers"] = remaining
             self.save()
 
@@ -6853,13 +6864,21 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return
         self._last_contact(conv, reply=True)
         if mine["team"]:                        # only what came of all of them is said
-            self.answers[key] = dict(conv=conv, text=text, at=time.time(), pos=0, heard=True, told=0.0, reply_id=next(self.answer_ids))
+            with self.lock:
+                if gone and gone.is_set():
+                    return
+                self.keep_answer(key, dict(conv=conv, text=text, at=time.time(), pos=0, heard=True, told=0.0, reply_id=next(self.answer_ids)))
             return self.settle(mine["team"], key, text)
         if not text:
             return pc.news(self.host, f"{self.name(conv)} is done, but wrote nothing back.",
                            still=lambda: self._reply_live(conv, gone))
         if getattr(self, "projects", None) and self.projects.finish(mine):
-            return self.arrived(conv, text, "", defer=True, gone=gone)
+            # We reported what ran. Don't replay a claim as a missed answer, or date it after the next repair.
+            with self.lock:
+                at = mine["answer_claim"][1]
+                if not gone.is_set() and not self.veiled(conv) and self.answers.get(key, {}).get("at", 0) < at:
+                    self.answers[key] = dict(conv=conv, text=text, at=at, pos=0, heard=True, told=0.0, reply_id=next(self.answer_ids))
+            return
         self.arrived(conv, text, reply_start(text), gone=gone)
         if self._reply_live(conv, gone):
             self.offer(conv, mine["since"])
@@ -6905,9 +6924,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         with self.lock:
             if gone and gone.is_set() or "digest" in conv and self.veiled(conv):
                 return
-            self.answers[conv["app"], conv["id"]] = a
-            for k in sorted(self.answers, key=lambda k: self.answers[k]["at"])[:-20]:
-                del self.answers[k]
+            self.keep_answer((conv["app"], conv["id"]), a)
             self.save()
         if defer or not self._reply_live(conv, gone):
             a["heard"] = False                  # no call: it waits for him on the bar

@@ -53,7 +53,7 @@ TESTS.insert(9, "terminal_test.py"); STRICT.add("terminal")
 TESTS.insert(10, "termflow_test.py"); STRICT.add("termflow")
 TESTS.insert(11, "outcomes_test.py"); STRICT.add("outcomes")
 TESTS.insert(12, "unasked_test.py"); STRICT.add("unasked")
-TESTS.insert(11, "bugmate_test.py"); STRICT.add("bugmate")
+TESTS.insert(13, "bugmate_test.py"); STRICT.add("bugmate")
 TESTS.insert(20, "sentences_test.py")
 TESTS.append("phonenote_test.py")          # the add-on phonenote against a pretend server, alone and in the app
 TESTS.append("knobs_test.py")
@@ -65,7 +65,7 @@ TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py",
 STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
-TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "dayplan_test.py", "teamchat_test.py words"]
+TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "maildesk_test.py", "dayplan_test.py", "teamchat_test.py words", "sentproof_test.py"]
 TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
 TESTS.insert(9, "calendar_proof_test.py"); STRICT.add("calendar_proof")          # an order for his calendar or his mail is done when it stands there
@@ -687,7 +687,7 @@ TESTS.append("figures_test.py")
 TESTS.insert(14, "extrasdeep_test.py"); STRICT.add("extrasdeep")
 TESTS.insert(14, "undodeep_test.py"); STRICT.add("undodeep")
 TESTS += ["mend_test.py", "launch_test.py", "sight_test.py rules", "strokes_test.py rules"]
-TESTS += ["idle_test.py", "field_test.py"]
+TESTS += ["idle_test.py", "field_test.py", "longlife_test.py"]
 TESTS += ["been_test.py", "scribe_test.py", "truth_test.py"]
 TESTS.append("plaintalk_test.py")
 TESTS.append("formboxes_test.py")
