@@ -2,7 +2,6 @@
 
     python lab/pagekeep_test.py
 """
-import contextlib
 import sys
 import tempfile
 from pathlib import Path
