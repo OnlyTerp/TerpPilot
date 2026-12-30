@@ -136,19 +136,15 @@ TOOLS = {'node', 'vitest', 'jest', 'mocha', 'tsx', 'vite', 'tsc', 'eslint', 'nex
          'parcel', 'rollup', 'prettier', 'pytest', 'ruff', 'flake8', 'mypy', 'cargo', 'go', 'dotnet', 'python', 'python3', 'uvicorn'}
 
 
-# What a project calls its own but that reaches beyond it: a card, whatever it is named after
-BEYOND = re.compile(r'(?ai)(?:^|[^a-z])(?:releas\w*|migrat\w*|prod(?:uction)?|seed\w*|drop\w*)(?![a-z])')
-
-
 def ordinary(body):
-    return (isinstance(body, str) and not BEYOND.search(body) and re.fullmatch(r'[a-zA-Z0-9_./:= -]{1,320}', body) and body.split(' ')[0] in TOOLS
+    return (isinstance(body, str) and re.fullmatch(r'[a-zA-Z0-9_./:= -]{1,320}', body) and body.split(' ')[0] in TOOLS
             and not DANGER.search(body) and not PRIVATE.search(body) and not re.search(r' (?:-c|-e|--eval|--exec|--require|--import|--fix|--write|--force|--shell)\b|\.\.', body))
 
 
 def project(line, folder):
     m = re.fullmatch(r'(?:(npm|pnpm|yarn)(?: run)? |(make) )?(test|tests|build|dev|serve|start|lint)(?::([a-z0-9_-]+))?', line)
     python = line in ('pytest', 'python -m pytest', 'ruff check', 'python -m build')
-    if (not m and not python) or private(line) or DANGER.search(line) or BEYOND.search(line):
+    if (not m and not python) or private(line) or DANGER.search(line):
         return None
     if line.startswith(('npm ', 'pnpm ')) and not line.startswith(('npm run ', 'pnpm run ')) and line not in ('npm test', 'npm start', 'pnpm test', 'pnpm start', 'pnpm dev', 'pnpm build', 'pnpm lint'):
         return None

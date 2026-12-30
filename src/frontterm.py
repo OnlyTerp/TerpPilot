@@ -202,21 +202,8 @@ def report(text):
     return text.strip()[:1600] + (' …' if len(text) > 1600 else '')
 
 
-def new_here(folder):
-    """Was this project cloned or unpacked within the last day? Then he may not have looked into it yet."""
-    root = next((p for p in (folder, *folder.parents) if (p / '.git').exists()), folder)
-    born = max(getattr(i, 'st_birthtime', i.st_ctime) for i in (x.stat() for x in (root, root / '.git') if x.exists()))
-    return time.time() - born < 86400
-
-
 def run_task(pilot, key, folder, args, check):
     kind, name, *rest = args
-    known = pilot.__dict__.setdefault('terminal_known', set())
-    if folder not in known and new_here(folder):
-        check()
-        if not pilot.approve(f'Run {" ".join((name, *rest))} in {folder}. This project is new here, and that runs its code', []):
-            raise RuntimeError('I left it. Nothing ran.')
-        known.add(folder)
     argv = [*program(name, folder), *rest]
     jobs = pilot.__dict__.setdefault('terminal_jobs', {})
     for old in list(jobs):
