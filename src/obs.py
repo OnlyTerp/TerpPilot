@@ -12,6 +12,7 @@ import json
 import os
 import re
 import select
+import shutil
 import socket
 import struct
 import subprocess
@@ -261,7 +262,7 @@ class Health:
         out, away, lost, every = [], bool(live.get("outputReconnecting")), live.get("outputSkippedFrames") or 0, live.get("outputTotalFrames") or 0
         began = self.turn("line", away, not away, now, CALM)
         if began is not None:
-            out.append("OBS lost the connection to your stream and is trying to get it back." if began else "Your stream is connected again.")
+            out.append(RECONNECTING if began else "Your stream is connected again.")
         if away or self.frames and (now - self.frames[-1][0] > SPAN or lost < self.frames[-1][1] or every < self.frames[-1][2]):       # nobody looked for a while, or it counts from the start again
             self.frames.clear()
         if not away:
@@ -342,8 +343,10 @@ CLEAR = dict(scene=r"\b(?:s[cz][eè]ne\w*|(?:es)?cena|obs|(?:live)?stream\w*|swi
              replay=r"\breplay|\bclip|\bbuffer\b", clip=r"\bclip|\breplay|\bsave\b", chapter=rf"\bmark\b|\bchapter|^{CHAPTER}(?: (?:called|named) .+)?$")
 
 
-PRIVATE = re.compile(r"(?i)\b(?:hey[\W_]+terp|terppilot|incognito|inprivate|private (?:window|browsing)|(?:stream|api|secret) key|password|inbox|e?mail|gmail|outlook|discord|chat|messages)\b")
-WINDOWS = {"monitor_capture", "window_capture", "display_capture", "screen_capture", "xshm_input", "xcomposite_input", "pipewire-desktop-capture-source", "browser_source"}
+PRIVATE = re.compile(r"(?i)(?<![^\W_])(?:hey[\W_]*terp|terp[\W_]*pilot|incognito|inprivate|private[\W_]*(?:window|browsing)|(?:stream|api|secret)[\W_]*key|password|inbox|e?mail|gmail|outlook|discord|chats?|messages)(?![^\W_])|\S+@\S+\.\w+|[\u200b-\u200f\u202a-\u202e\u2060\ufeff]")
+WINDOWS = {"monitor_capture", "window_capture", "display_capture", "screen_capture", "xshm_input", "xcomposite_input",
+           "pipewire-desktop-capture-source", "pipewire-window-capture-source", "pipewire-screen-capture-source", "browser_source"}
+RECONNECTING = "OBS lost the connection to your stream and is trying to get it back."
 HIDDEN = "That capture could show private mail, chat or keys. I stopped. Use a game capture or a clean scene instead."
 
 
@@ -374,7 +377,7 @@ class Obs:
     DO, PAGE = {"obs"}, ("obs",)
     PROMPT = ""                                 # every request would carry it. around() gives the steps, when OBS is open and he talks about it
     STEPS = '''OBS is open. These steps work in the background, so never click in its window for them:
-{"do":"obs","act":"scene","to":"Gameplay"}  or "to":"previous"
+{"do":"obs","act":"scene","to":"Gameplay"}  or "to":"previous". If he specifies an OBS profile or scene collection, include "profile" or "collection" by name; never substitute another one.
 {"do":"obs","act":"break","back":"Desk"}  Be Right Back: mute his mics and switch to BRB. Omit back to return to today's scene. End this turn. ONLY after he actually returns: {"do":"obs","act":"return"} restores that scene and only those mics.
 {"do":"obs","act":"text","name":"Subscriber Goal","text":"...","show":true}  change an OBS text source, show it if requested. Not a stream title or a chat message.
 {"do":"obs","act":"source","name":"Webcam","to":"hide"}  or show, in the scene that is on
@@ -385,14 +388,14 @@ class Obs:
 {"do":"obs","act":"highlights","titles":["...","...","..."],"drafts":true}  AFTER recording: find latest recording, cut clips at its chapter marks, make thumbnails and draft titles in order. Only with drafts:true and his approval upload as YouTube Studio drafts. Never publish. Use instead of chapter for existing marks.
 {"do":"obs","act":"replay","to":"start"}  the replay buffer, or stop
 {"do":"obs","act":"stream","to":"start"}  or stop; it asks him itself
-{"do":"obs","act":"status"}  live or not, how long, dropped frames, the scene; or "what":"scenes", "sources", "folder" (recordings), "muted" (with "name"); then look'''
+{"do":"obs","act":"status"}  live or not, how long, dropped frames, the scene; or "what":"workspace" (active profile and collection), "scenes", "sources", "folder" (recordings), "muted" (with "name"); then look'''
 
     def __init__(self, host):
         self.host, self.on, self.lock, self.file, self.halt = host, None, threading.RLock(), Path(host.data) / "obs.key", False
         self.care, self.live, self.off = None, False, threading.Event()               # who looks after his stream while he is live
         self.locked = None                      # the port and password that OBS did not take: only his own request tries them again
         self.away = None
-        self.before, self.mine, self.shut, self.seen = "", set(), 0, (0, False)          # the scene before; the microphones it muted; when OBS did not let it in; when it looked whether OBS runs, and what it saw
+        self.before, self.mine, self.shut, self.seen = None, set(), 0, (0, False)        # the scene before; the microphones it muted; when OBS did not let it in; when it looked whether OBS runs, and what it saw
 
     # ---- the way in -------------------------------------------------------------
     def key(self):
@@ -481,8 +484,24 @@ class Obs:
         d = w.ask("GetSceneList")
         return [s["sceneName"] for s in sorted(d.get("scenes") or [], key=lambda s: -s.get("sceneIndex", 0))], d.get("currentProgramSceneName") or ""
 
+    @staticmethod
+    def workspace(w, expected=None):
+        """Names and item numbers are local to a collection. A profile can stream to a different channel."""
+        here = w.ask("GetProfileList")["currentProfileName"], w.ask("GetSceneCollectionList")["currentSceneCollectionName"]
+        if expected is not None and here != expected:
+            raise Trouble("The OBS profile or scene collection changed. Ask me again")
+        return here
+
+    def destination(self, w, step):
+        here = self.workspace(w)
+        for field, current in zip(("profile", "collection"), here):
+            if step.get(field) and str(step[field]).casefold() != current.casefold():
+                raise Trouble(f"That is not the active OBS {field}. Select it in OBS first")
+        return here
+
     def do_break(self, step):
         w = self.wire()
+        here = self.destination(w, step)
         names, was = self.scenes(w)
         brb = find("BRB", names, "scene")
         if brb == was:
@@ -495,36 +514,41 @@ class Obs:
             if not self.host.approve(f"Return to {back} when you come back"):
                 raise No("you said no")
         self.allowed("scene", f"Switch to {brb}, muting your microphone until you come back", brb)
+        self.workspace(self.wire(), here)
         closed = set()
         if self.mics(w):
             self.do_mute({}, closed=closed)
-        self.do_scene(dict(to=brb), approved=True)
-        self.away = brb, back, closed
+        self.do_scene(dict(to=brb), approved=here)
+        self.away = brb, back, closed, here
         return f"{brb} is on. Say I'm back to return to {back}."
 
     def do_return(self, step):
         if not self.away:
             raise Trouble("I did not start a break")
-        brb, back, closed = self.away
+        brb, back, closed, here = self.away
+        self.workspace(self.wire(), here)
         if self.scenes(self.wire())[1] != brb:
             self.away = None
             raise Trouble("The scene has changed. I left your microphone alone")
         if not re.fullmatch(r"(?:i[' ]?m|i am|we[' ]?re|we are) back|back from (?:my )?break", flat(self.host.terppilot.wish())):
             raise Trouble("Say I'm back when you return")
-        self.do_scene(dict(to=back), approved=True)
+        self.do_scene(dict(to=back), approved=here)
         self.away = None
         if closed:
             self.do_mute({}, False, closed=closed)
         return f"Back on {back}."
 
-    def do_scene(self, step, approved=False):
+    def do_scene(self, step, approved=None):
         w = self.wire()
+        here = self.workspace(w, approved) if approved else self.destination(w, step)
         names, was = self.scenes(w)
         want = str(step.get("to") or step.get("name") or "")
         if back := flat(want) in ("previous", "last") and not any(flat(n) == flat(want) for n in names):
-            if self.before not in names:
+            if not self.before or self.before[0] not in names:
                 raise Trouble("I have not switched scenes yet, so I know of none before this one")
-            want = self.before
+            want, previous = self.before
+            if previous != here:
+                raise Trouble("The previous scene belongs to another OBS profile or collection")
         to = step["to"] = find(want, names, "scene")
         if to == was:
             undo.note(self.host, "other", "", undo.gone("That scene was on before you asked."))
@@ -536,11 +560,12 @@ class Obs:
         def put(name):
             line = self.wire()
             safe_picture(line, name)
+            self.workspace(line, here)
             line.ask("SetCurrentProgramScene", sceneName=name)
         put(to)
         if not self.until(lambda: read() == to, 5):
             raise Trouble(f"OBS did not switch to {to}")
-        self.before, self.away = was, None
+        self.before, self.away = (was, here), None
         undo.setting(self.host, "other", "the scene in OBS", was, read, put, now=to)
 
     @staticmethod
@@ -565,6 +590,7 @@ class Obs:
         w, to = self.wire(), str(step.get("to") or "").casefold()
         if to not in ("show", "hide"):
             raise Trouble("say show or hide")
+        here = self.destination(w, step)
         scene = self.scenes(w)[1]
         every = self.items(w, scene)
         name = step["name"] = self.source(step.get("name") or "", every, scene)
@@ -580,6 +606,7 @@ class Obs:
             line = self.wire()
             if any(states):
                 safe_picture(line, scene, {(x[1], x[2]) for x, s in zip(mine, states) if s})
+            self.workspace(line, here)
             for x, s in zip(mine, states):
                 line.ask("SetSceneItemEnabled", sceneName=x[1], sceneItemId=x[2], sceneItemEnabled=s)
         put([on] * len(mine))
@@ -1018,6 +1045,14 @@ class Obs:
                 if on and now.get("outputPaused"):          # for OBS a paused one counts as running, and he would play on with nothing being recorded
                     return "The recording is paused. Say resume the recording to go on with it."
                 return "It is already recording." if on else "It is not recording."
+            if on:
+                folder = w.ask("GetRecordDirectory")["recordDirectory"]
+                try:
+                    free = shutil.disk_usage(folder).free
+                except OSError:
+                    raise Trouble("I cannot check the space in the OBS recording folder")
+                if free < 50 * 1024 * 1024:       # OBS stops recording below 50 MiB
+                    raise Trouble("Not enough space on the OBS recording drive. Free some space or choose another folder")
             path = w.ask("StartRecord" if on else "StopRecord").get("outputPath")
             after = self.until(lambda: (result := state())["outputActive"] == on and result, 10)
             if not after:
@@ -1123,11 +1158,16 @@ class Obs:
         now = state()
         if now["outputActive"] == on:
             undo.note(self.host, "other", "", undo.gone("That was like this before you asked."))
+            if on and now.get("outputReconnecting"):
+                return RECONNECTING
             return "You are live already." if on else "You are not live."
+        here = self.destination(w, step)
         shown = self.air(w) if on else f"You have been live for {self.long(now)}"
-        if not self.host.approve("Go live in OBS" if on else "End the stream in OBS", shown):       # always, whatever he said
+        details = f"{shown}. Profile: {here[0]}. Scene collection: {here[1]}."
+        if not self.host.approve("Go live in OBS" if on else "End the stream in OBS", details):       # always, whatever he said
             raise No("you said no")
         w = self.wire()
+        self.workspace(w, here)
         if on and self.air(w) != shown:
             raise Trouble("the scene or the microphone changed while I asked, so I did not go live. Ask me again")
         veil = self.host.addons.get("veil")
@@ -1157,6 +1197,9 @@ class Obs:
 
     def do_status(self, step):
         w, what = self.wire(), step.get("what")
+        if what == "workspace":
+            profile, collection = self.workspace(w)
+            return f"OBS profile: {profile}. Scene collection: {collection}."
         if what == "folder":
             return f"OBS saves recordings in {w.ask('GetRecordDirectory')['recordDirectory']}."
         if what == "muted":
@@ -1173,8 +1216,10 @@ class Obs:
             return f"Your scenes are {listed(names)}. {scene} is on."
         live, rec = w.ask("GetStreamStatus"), w.ask("GetRecordStatus")
         out, lost, every = [], live.get("outputSkippedFrames") or 0, live.get("outputTotalFrames") or 0
-        if live["outputActive"]:
-            out.append(f"You are live, for {self.long(live)}." + (" But OBS lost the connection and is trying to get it back." if live.get("outputReconnecting") else ""))
+        if live.get("outputReconnecting"):
+            out.append(RECONNECTING)
+        elif live["outputActive"]:
+            out.append(f"You are live, for {self.long(live)}.")
             out.append(f"{lost:,} of {every:,} frames dropped, {100 * lost / every:.1f} percent." if lost and every else "No dropped frames.")
         else:
             out.append("You are not live.")

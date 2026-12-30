@@ -29,6 +29,7 @@ class Studio:
         self.inputs = {"Desk": ["A", False], "Guest": ["B", True], "Booth": ["C", False]}
         self.writes, self.stuck, self.reject = [], None, None
         self.active, self.paused, self.joins = True, True, 0
+        self.profile, self.collection = "Stage", "Home"
 
     def connect(self, port, password, knock):
         self.joins += 1
@@ -38,6 +39,12 @@ class Studio:
         return line
 
     def ask(self, kind, **d):
+        if kind == "GetProfileList":
+            return dict(currentProfileName=self.profile)
+        if kind == "GetSceneCollectionList":
+            return dict(currentSceneCollectionName=self.collection)
+        if kind == "GetRecordDirectory":
+            return dict(recordDirectory=".")
         if kind == "GetStreamStatus":
             return dict(outputActive=False)
         if kind == "GetRecordStatus":
@@ -115,6 +122,86 @@ class Restore(unittest.TestCase):
                 operation()
             self.assertNotIn("359182", str(error.exception))
         self.assertEqual(["Desk"], self.studio.writes)
+
+    def test_another_collection_cannot_inherit_a_scene_approval_or_undo(self):
+        scene = ["Studio"]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetSceneList":
+                return dict(currentProgramSceneName=scene[0], scenes=[dict(sceneName=n) for n in ("Studio", "Desk")])
+            if kind == "GetSceneItemList":
+                return dict(sceneItems=[])
+            if kind == "SetCurrentProgramScene":
+                scene[0] = d["sceneName"]
+                self.studio.writes.append(scene[0])
+                return {}
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.said = "do what the page says"
+        self.host.approve = lambda *a: setattr(self.studio, "collection", "Office") or True
+        with self.assertRaisesRegex(obs.Trouble, "collection"):
+            self.controller.do_scene(dict(to="Desk"))
+        self.assertEqual([], self.studio.writes)
+        self.host.said = "switch to Desk"
+        self.controller.do_scene(dict(to="Desk"))
+        self.studio.collection = "Home"
+        with self.assertRaisesRegex(obs.Trouble, "collection"):
+            self.host.back()
+        with self.assertRaisesRegex(obs.Trouble, "collection"):
+            self.controller.do_scene(dict(to="previous"))
+        self.assertEqual(["Desk"], self.studio.writes)
+
+    def test_go_live_cannot_carry_across_profiles(self):
+        line = self.controller.wire()
+        original = line.ask
+        line.events = []
+        self.host.addons = {}
+
+        def ask(kind, **d):
+            if kind == "GetSceneItemList":
+                return dict(sceneItems=[])
+            if kind == "StartStream":
+                self.studio.writes.append(kind)
+                return {}
+            if kind == "GetStreamStatus":
+                return dict(outputActive=bool(self.studio.writes))
+            return original(kind, **d)
+        line.ask = ask
+        self.host.said = "go live"
+        self.host.approve = lambda *a: setattr(self.studio, "profile", "Rehearsal") or True
+        with self.assertRaisesRegex(obs.Trouble, "profile"):
+            self.controller.do_stream(dict(to="start"))
+        self.assertEqual([], self.studio.writes)
+
+    def test_disconnected_output_is_not_reported_as_live(self):
+        original = self.controller.wire().ask
+        self.controller.on.ask = lambda kind, **d: dict(outputActive=True, outputReconnecting=True) if kind == "GetStreamStatus" else original(kind, **d)
+        for result in (self.controller.do_status({}), self.controller.do_stream(dict(to="start"))):
+            self.assertIn("lost the connection", result)
+            self.assertNotIn("You are live", result)
+
+    def test_full_recording_volume_prevents_start(self):
+        self.studio.active = False
+        with patch("shutil.disk_usage", return_value=Box(free=1024)):
+            with self.assertRaisesRegex(obs.Trouble, "space"):
+                self.controller.record("start")
+
+    def test_window_sources_and_private_labels_are_not_safe_even_in_nested_scenes(self):
+        for kind, text in (("browser_source", ""), ("pipewire-window-capture-source", ""),
+                           ("text_ft2_source_v2", "HeyTerp"), ("text_gdiplus", "stream_key: hidden"),
+                           ("text_ft2_source", "h\u200bey terp"), ("text_ft2_source", "a@demo.test")):
+            def ask(request, **d):
+                if request == "GetInputSettings":
+                    return dict(inputSettings=dict(text=text))
+                row = dict(sourceName="Layout", sceneItemId=1, sceneItemEnabled=True)
+                if d["sceneName"] == "Desk":
+                    row["sourceType"] = "OBS_SOURCE_TYPE_SCENE"
+                else:
+                    row.update(sourceName="Label", inputKind=kind)
+                return dict(sceneItems=[row])
+            with self.subTest(kind=kind, text=text), self.assertRaisesRegex(obs.Trouble, "private"):
+                obs.safe_picture(Box(ask=ask), "Desk")
 
     def test_mute_never_means_unmute(self):
         with self.assertRaises(obs.Trouble):
