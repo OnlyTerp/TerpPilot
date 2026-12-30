@@ -13,6 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 import access
+import agentdesk
 import agentqueue
 import deeds
 import pc
@@ -259,7 +260,7 @@ class Board:
                 can = ["look"] * bool(conv and "tree" in job) + ["open"] * bool(conv) + ["stop"] * (was in ("checking", "working", "waiting", "queued", "limited"))
                 if state == "next" and paused and "next" not in states[:n - 1]:
                     can.insert(0, "start")
-                line(f"q/{pack['key']}/{n}", job["task"], self.names[pack["app"]], state, conv=conv, pack=pack, n=n, job=job, note=NOTES.get(was, ""), began=when(job.get("began")), since=when(job.get("at")),
+                line(f"q/{pack['key']}/{n}", agentdesk.job_name(n, job), self.names[pack["app"]], state, conv=conv, pack=pack, n=n, job=job, note=NOTES.get(was, ""), began=when(job.get("began")), since=when(job.get("at")),
                      sign=life(conv) if conv else 0, can=can, place=Path(pack["root"]).name)
         for (app, ident), r in live.items():
             state = {NEEDS_YOU: "waits", WORKING: "working", DONE: "done"}.get(r["state"])
@@ -339,9 +340,7 @@ class Board:
         if not text or not a["conv"] or not a["ask"] or d.get("ask") != a["ask"][:600]:
             raise pc.Trouble("It asks something else by now. Nothing was sent")
         owner, conv = self.owner, a["conv"]
-        ref = owner.typed(conv["app"], conv["id"], a["view"], text)
-        if a["pack"]:
-            owner.queue.answered(a["pack"], a["job"], ref)
+        owner.typed(conv["app"], conv["id"], a["view"], text)
         self.facts.pop(next((k for k, v in self.at.items() if v is a), ""), None)
 
     def look(self, a, d, jump=False):

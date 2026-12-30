@@ -24,20 +24,6 @@ QUEUE_STATE = {'question': 'waiting', 'joined': 'done', 'checking': 'working', '
 NOTES = {'red': 'Its tests failed when I tried to join it', 'clash': 'It clashes with what is joined already',
          'failed': 'It ended with an error', 'limited': 'Held back, the provider reported a limit',
          'unknown': 'I lost track of it', 'stopping': 'Asked to stop'}
-# A connector must independently identify an ordinary question. These words
-# can only take that option away, never turn a permission into a question.
-PERMISSION = re.compile(r"(?i)\b(?:yes|yep|yeah|ok(?:ay)?|sure|go ahead|go for it|do it|proceed|continue|"
-                        r"allow\w*|approv\w*|accept\w*|authori[sz]\w*|confirm\w*|permission\w*|"
-                        r"execute|run|push|publish|deploy|delete|remove|merge|commit|install|send|"
-                        r"grant|pay|buy|order|pass ?(?:word|code)s?|secrets?|api keys?|tokens?|credential\w*|"
-                        r"sudo|shell|command|git|apply|upload|erase|withdraw|transfer|overwrite|post|"
-                        r"click|press|start|stop|cancel|launch|do that)\b")
-QUESTION = re.compile(r"(?i)^(?:what|which|when|where|who|how)\b[^?]*\?$")
-
-
-def restricted(text):
-    plain = re.sub(r"[\W_]+", " ", words.plain(text).casefold()).strip()
-    return agentdesk.APPROVAL.match(plain) or PERMISSION.search(plain)
 
 
 def permission_text(prompt):
@@ -52,7 +38,10 @@ def permission_text(prompt):
 
 
 def destination(row, job):
-    return f"{row['title']} · {job['number']}. {job['task']}" if job else row['title']
+    if not job:
+        return row['title']
+    name = agentdesk.job_name(job['number'], job)
+    return name if row['title'] == name[:60] else f"{row['title']} · {name}"
 
 
 def place(value):
@@ -188,7 +177,7 @@ class Board:
                 state = QUEUE_STATE.get(job['state'], job['state'])
                 waiting += state == 'waiting'
                 if not count_only:
-                    add({}, job, state, app, scrub(words.shown(f"{n}. {job['task']}")))
+                    add({}, job, state, app, scrub(words.shown(agentdesk.job_name(n, job))))
         previous = getattr(phone, 'targets', {})
         seen = {target[0]: key for key, target in previous.items()}
         targets = {}
@@ -287,8 +276,8 @@ class Board:
         shown = self.desk.agent_words(text)
         if app == 't3' and last.get('role') == 'tools' and shown.startswith('(wants an OK: '):
             return permission_text(shown), False, True
-        allowed = (verified and shown == text and len(text) <= 4000 and text.isprintable() and QUESTION.fullmatch(text)
-                   and not restricted(text))
+        allowed = (verified and shown == text and len(text) <= 4000 and text.isprintable() and agentdesk.QUESTION.fullmatch(text)
+                   and not agentdesk.restricted(text))
         return shown[:4000] or THERE, bool(allowed), False
 
     def act(self, phone, team, stamp, data, gone):
@@ -344,7 +333,7 @@ class Board:
                 raise No(409, CHANGED)
             text, stop = data['text'], ''
             if (not isinstance(text, str) or not text.strip() or not text.isprintable() or len(text) > 2000
-                    or self.desk.agent_words(text) != text or self.desk.refuses(text) or restricted(text)):
+                    or self.desk.agent_words(text) != text or self.desk.refuses(text) or agentdesk.restricted(text)):
                 raise No(400, 'Only a plain answer, not a permission or private text. Check it on the PC.')
         elif action == 'stop':
             if not kind or self.stop_kind(team, fresh, job) != kind or self.claim_key(row, kind) in self.claims():
@@ -395,7 +384,7 @@ class Board:
                 team.cancel_hermes(recheck(), cancelled=cancelled)
             else:
                 team.deliver(fresh, text, False, wait=.25, said=text, keep_closed=False, targeted_stop=bool(stop),
-                             dispatch_turn=team.turn, cancelled=cancelled, recheck=recheck)
+                             dispatch_turn=team.turn, cancelled=cancelled, recheck=recheck, queue_reply=bool(job and not stop))
         except ConnectError:
             raise No(409, 'No confirmation. Check the agent on the PC before trying again.') from None
         return dict(message='Stop requested. Check the agent to see when it stops.' if stop else 'Reply submitted. Check the agent for delivery.')

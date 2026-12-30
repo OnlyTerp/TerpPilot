@@ -2573,14 +2573,24 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                 return f"Please answer the permission question in {APPS[row['app']]} yourself. Nothing was sent."
         return self.team_send(dict(row), body, stopped, working=kind == "nudge")
 
-    def team_send(self, row, body, stopped, *, working):
+    def team_send(self, row, body, stopped, *, working, verify_job=None):
         """A fresh approval per chat, never a terminal keystroke or a saved send for later."""
         app, title = row["app"], row["title"]
         adapter = self.hub[app]
         if not title.strip() or len(title) > 60 or not title.isprintable() or approval_label(title) != title:
             raise pc.Trouble("I can't show the full destination. Nothing was sent.")
+        def last_question(chat):
+            messages = self.said_in(chat, last=1, full=True)
+            last = messages[-1] if messages else {}
+            return last.get("text", "") if last.get("role") == "agent" else ""
+
         question = ""
-        if self.pending_input(row):
+        if verify_job:
+            question = last_question(row)
+            if (not agentdesk.QUESTION.fullmatch(question) or not question.isprintable() or len(question) > 4000
+                    or agentdesk.restricted(question) or _APPROVAL.search(" ".join(words(body)))):
+                return f"Please answer in {APPS[app]} first. Nothing was sent."
+        elif self.pending_input(row):
             # Claude Desktop can mark an idle chat's last message as a question.
             # This is a new, bounded instruction, not an answer to a tool prompt.
             if app == "claude" and row.get("_question") and row.get("_stop_source") and not row.get("_request"):
@@ -2594,13 +2604,17 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return stopped() or self.hub.apps.get(app) is not adapter or self.digest_private(row)
 
         def recheck():
+            if verify_job:
+                verify_job()
             fresh = self.still_open(row, unique=True)
             if (not fresh or cancelled() or self.digest_identity(fresh) != self.digest_identity(row)
                     or fresh["state"] != row["state"] or fresh.get("status") != row.get("status")
                     or fresh.get("_stop_source") != row.get("_stop_source")
                     or fresh.get("_stop_ref") != row.get("_stop_ref")
                     or fresh.get("_stopping") or fresh.get("_question") != row.get("_question")
-                    or question and (fresh.get("updated") != row.get("updated") or self.asks(fresh) != question)):
+                    or verify_job and (self.pending_input(fresh) or fresh.get("_activity_unknown"))
+                    or question and (fresh.get("updated") != row.get("updated")
+                                     or (last_question(fresh) if verify_job else self.asks(fresh)) != question)):
                 raise ChangedThread()
             if app == "claude" and fresh.get("_stop_source"):
                 fresh["_in_project"] = True
@@ -2611,9 +2625,11 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             self.allow(body, title, app, his=False, thread=row if app in ("t3", "hermes") else None)
         try:
             result = self.deliver(row, body, False, wait=.25, said=agentlog.wish(self.host), asked=asked,
-                                  keep_closed=False, cancelled=cancelled, recheck=recheck)
+                                  keep_closed=False, cancelled=cancelled, recheck=recheck, queue_reply=not working)
         except ConnectError as e:
             raise pc.Trouble(f"I couldn't confirm delivery in {APPS[app]}. Check there before trying again.") from e
+        if verify_job:
+            return f"{title} in {APPS[app]} {result}"
         return str(result) if isinstance(result, DispatchOnly) else f"{self.name(row)} {result}"
 
     def connected_project(self, window, stopped):
@@ -4663,7 +4679,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         status = "queued" if receipt.get("status") == "queued" else "accepted"
         return DispatchOnly(f"Tern {status} your message for {short(conv['title'])}. Check there for the reply")
 
-    def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None, direct=False, recheck=None, kept=None, on_receipt=None):
+    def deliver(self, conv, text, answer, wait=2.5, team=None, said="", asked=(), windows=None, keep_closed=True, *, targeted_stop=False, dispatch_turn=None, waiting=None, cancelled=None, direct=False, recheck=None, kept=None, on_receipt=None, queue_reply=False):
         """Hand it over, then look in the app whether it is there. If that chat is closed, the message is kept for it. said, asked: his words and answers that led to it, for agentlog.py."""
         ad, start = self.hub[conv["app"]], time.time()
         bound = "_pull_target" in conv
@@ -4741,6 +4757,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                         self._unclaim(kept)
                         self.save()
                     raise ChangedThread()
+            target = self.queue.replying(conv) if queue_reply and getattr(self, "queue", None) else None
             receipt = ad.send(outgoing, text, sender=ME, note=ASKED if answer else NOTE, wait=False, **options)
             if "late" in options:
                 text = said = receipt["text"]
@@ -4782,6 +4799,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         if self.veiled(conv):
             turn.end(why="it is private now")
             return "took the message, but I cannot check that private chat"
+        if target and not stopped() and self.queue.answered(target, receipt, got):
+            answer = True
         self.push("sent", conv, ok=True, why="", waiting=answer, text="" if getattr(turn, "shut", True) else text)
         self.host.log("agent", act="ask" if answer else "send", app=conv["app"], ms=round(1000 * (time.time() - start)), landed=got)
         if receipt.get("_direct_hermes"):
@@ -6643,6 +6662,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
 
     def stay(self, mine, answer, got):
         conv, receipt, ad, start = mine["conv"], mine["receipt"], self.hub[mine["conv"]["app"]], time.time()
+        if getattr(self, "queue", None) and self.queue.find(mine):
+            mine["listed"] = True
         key, quiet, told, mark, looked, away = (conv["app"], conv["id"]), 0, False, None, 0.0, 0
         try:
             while not self.off.is_set() and not mine["gone"].wait(10 if away > self.AWAY else 1.0 if time.time() - start < 120 else 4.0):
@@ -6704,7 +6725,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
                         quiet = 0
                     if quiet >= (2 if a["text"] else 8):
                         return self.answered(mine, a["text"])
-                    if not told and age > 8 and int(age) % 5 == 0 and self.state(conv) == NEEDS_YOU:
+                    if not told and not mine.get("listed") and age > 8 and int(age) % 5 == 0 and self.state(conv) == NEEDS_YOU:
                         told = True
                         mine["turn"].asked.append((time.time(), "It could not go on without you", None, "", True))
                         self.push("needs", conv)
@@ -6759,6 +6780,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             self.push("sent", conv, ok=False, why=plain(e), waiting=False)
             if getattr(self, "queue", None):
                 self.queue.event(mine, failed=True)
+            if mine.get("listed"):
+                return
             if mine["team"]:
                 return self.settle(mine["team"], key, lost=plain(e))
             pc.news(self.host, f"{self.name(conv)}: {plain(e).rstrip('.')}.")
@@ -6834,6 +6857,12 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return
         if getattr(self, "queue", None):
             self.queue.event(mine, text)
+        if mine.get("listed"):
+            # The queue announces questions and failures, never a worker's
+            # unverified success. The raw answer stays in the activity log.
+            if not self.veiled(conv) and self._unlocked_for_reply() and not mine.get("later"):
+                self.push("answer", conv, text=text)
+            return
         with self.lock:
             before = self.answers.get(key)
             duplicate = text and ((before and before["text"] == text and before["at"] > mine["since"])
@@ -7234,7 +7263,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
     def quick(self, text, window=None):
         raw = getattr(self.host, "hummed", "") or text
         if getattr(self, "queue", None) and (request := agentqueue.plan(raw, bool(self.queue.context(window)))):
-            return agentdesk.Request(self, "queue", raw, body=raw, choice=request)
+            if window is not None or request.action not in ("answer", "recap"):
+                return agentdesk.Request(self, "queue", raw, body=raw, choice=request)
         if text in ("is that safe to merge", "is it safe to merge", "show me the risky part", "jump to the risky part") and (last := getattr(self, "reviewed", None)):
             if last[1] == getattr(window, "title", None) and time.monotonic() - last[2] < 120:
                 step = agentdesk.Request(self, "changed", raw, "it", "risk" if "risky" in text else "")
@@ -7473,12 +7503,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         return f"Pull requests of his threads in T3 Code: {some}.\n" + pulls.STEP
 
     def typed(self, app, ident, view, text):
-        """An answer that he typed on the board, for just this chat as it stood there. Gives the receipt it is followed by."""
+        """An answer he typed on the board, for just this chat as it stood there."""
         turn = self.turn
         conv = self.clicked_thread(app, ident, turn, view, sending=True)
-        self.deliver(conv, text, True, said=text, keep_closed=False, dispatch_turn=turn)
-        with self.lock:
-            return next((x["receipt"] for k, x in sorted(self.open.items(), key=lambda i: -i[0][2]) if k[:2] == (app, ident) and x["what"] == "answer"), None)
+        self.deliver(conv, text, True, said=text, keep_closed=False, dispatch_turn=turn, queue_reply=True)
 
     def told(self, step):
         if proper(step):

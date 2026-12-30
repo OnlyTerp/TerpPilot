@@ -150,7 +150,7 @@ class Android(unittest.TestCase):
     def test_failed_queue_job(self):
         pack = dict(app='omp', root=r'D:\private\Checkout', jobs=[dict(task='Search', state='red', at=1772877600)])
         self.crew.queue = SimpleNamespace(lists=[pack], gate=threading.RLock(), hidden=lambda p: False)
-        failed = self.row('1. Search')
+        failed = self.row('Agent 1 Search')
         self.assertEqual(failed['state'], 'failed')
         self.assertIn('tests failed', failed['note'])
         self.assertEqual(failed['place'], 'Checkout')
@@ -238,9 +238,9 @@ class Android(unittest.TestCase):
         def current(pack, n, job, group):
             return next(r for r in group['rows'] if r['id'] == job['id'])
         queue = self.crew.queue = SimpleNamespace(lists=[pack], gate=threading.RLock(), current=current, hidden=lambda p: False)
-        self.assertEqual(self.row('2. Readme')['state'], 'done')
-        card = self.post('stop', of=self.row('Tests · 1. Run tests')['of'])
-        self.assertEqual(card['name'], 'Tests · 1. Run tests')
+        self.assertEqual(self.row('Agent 2 Readme')['state'], 'done')
+        card = self.post('stop', of=self.row('Tests · Agent 1 Run tests')['of'])
+        self.assertEqual(card['name'], 'Tests · Agent 1 Run tests')
         job.update(receipt='new')
         self.post('send', of=card['of'], status=409)
         self.assertFalse(self.crew.effects)
