@@ -144,6 +144,24 @@ class Planner(unittest.TestCase):
         self.assertTrue(w.killed)
         self.assertEqual(len(w.calls("turn/start")), 1)
 
+    def test_one_plan_cannot_teach_the_ordinary_conversation_new_steps(self):
+        w = Wire()
+        b = self.make(w)
+        b.several = True
+        b.ask("First ordinary question")
+        with brain.one_plan(b, "Use the offered forms only."):
+            b.ask("Several forms")
+        b.ask("Another ordinary question")
+        normal, forms, after = w.calls("turn/start")
+        self.assertEqual(normal["threadId"], after["threadId"])
+        self.assertNotEqual(normal["threadId"], forms["threadId"])
+        first, second = w.calls("thread/start")
+        self.assertNotIn("offered forms", first["baseInstructions"])
+        self.assertIn("offered forms", second["baseInstructions"])
+        self.assertEqual(second["sandbox"], "read-only")
+        self.assertNotIn("Several forms", json.dumps(b.past))
+        self.assertFalse(w.calls("thread/inject_items"))
+
     def test_new_side_cannot_receive_history_until_verified(self):
         for ahead in (True, False):             # made while one is free, and made because he asks and all are at work
             w = Wire()

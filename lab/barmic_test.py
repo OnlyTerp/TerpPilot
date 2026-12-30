@@ -9,7 +9,7 @@ FAKE = """window.OUT=[];window.ASKED=[];window.STATUS='granted';window.WRONG='';
 window.shell={typing:async()=>true,muted(){},on(){},front(){},settings:p=>ASKED.push(p),mic:async()=>STATUS};
 window.WebSocket=class{constructor(){window.S=this;this.readyState=1;setTimeout(()=>this.onopen&&this.onopen({}),20)}send(x){typeof x==='string'&&OUT.push(JSON.parse(x))}close(){}};
 navigator.mediaDevices.enumerateDevices=async()=>[{kind:'audioinput',deviceId:'default',label:'Desk',groupId:'1'}];
-navigator.mediaDevices.getUserMedia=async()=>{if(WRONG)throw new DOMException('no',WRONG);const c=new AudioContext(),o=c.createOscillator(),g=c.createGain(),d=c.createMediaStreamDestination();window.LOUD=g.gain;g.gain.value=0;o.connect(g).connect(d);o.start();return d.stream};"""
+navigator.mediaDevices.getUserMedia=async()=>{if(WRONG)throw new DOMException('no',WRONG);const c=new AudioContext(),o=c.createOscillator(),g=c.createGain(),d=c.createMediaStreamDestination();(window.GAINS=window.GAINS||[]).push(g.gain);window.LOUD={set value(v){for(const x of GAINS)x.value=v}};g.gain.value=0;o.connect(g).connect(d);o.start();return d.stream};"""
 
 
 def check(name, ok, more=""):

@@ -305,8 +305,9 @@ class Glance:
     """
     count = itertools.count(1)
 
-    def __init__(self, push, windows, works=lambda hwnd: False, halted=lambda: False):
+    def __init__(self, push, windows, works=lambda hwnd: False, halted=lambda: False, *, pressed=None):
         self.push, self.windows, self.works, self.halted = push, windows, works, halted
+        self.pressed = pressed
         self.of, self.shown, self.through = next(self.count), {}, set()
         threading.Thread(target=self.go, daemon=True, name="glance").start()
 
@@ -321,9 +322,26 @@ class Glance:
         film, mine = stage.film(), his()
         for (n, hwnd), (name, tone) in zip(self.windows.items(), itertools.cycle(TONES.items())):
             at = box(hwnd)
-            if at and not (film and film[0] == hwnd) and not self.works(hwnd) and not self.halted() and (place := spot(hwnd, at, mine)):
-                self.shown[n] = hwnd, at, *place
-                self.push(t="draw", k="cursor", who=f"read-{self.of}-{n}", name=named(name), tone=tone, x=place[0], y=place[1], down=False, state="working", says=tongue.bar("Reading"), away="", room=None)
+            if not at or film and film[0] == hwnd or self.works(hwnd) or self.halted():
+                continue
+            sides = None
+            if self.pressed:
+                index, (l, t, r, b) = self.pressed
+                k = (native.u.GetDpiForWindow(w.HWND(hwnd)) or 96) / 96
+                # Keep the tip inside the switch, with the badge clear of its text baseline.
+                x, y = (l + r) // 2, (t + b) // 2 - min(round(4 * k), (b - t) // 4)
+                area = x - 110 * k, y - 36 * k, x + 110 * k, y + 40 * k
+                if near(area, mine, k) or not seen(hwnd, x, y) or not any(sides := room(hwnd, x, y)):
+                    continue
+                if sides[2] or sides[3]:       # above the tip, not over the words on the next line
+                    sides[0] = sides[1] = False
+                name, tone = list(TONES.items())[index]
+                place = x, y, area, k
+            elif not (place := spot(hwnd, at, mine)):
+                continue
+            self.shown[n] = hwnd, at, *place
+            self.push(t="draw", k="cursor", who=f"read-{self.of}-{n}", name=named(name), tone=tone, x=place[0], y=place[1],
+                      down=bool(self.pressed), state="working", says="" if self.pressed else tongue.bar("Reading"), away="", room=sides)
         began = time.monotonic()
         while self.shown:
             time.sleep(BEAT / 4)
