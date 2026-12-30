@@ -13,6 +13,7 @@ import deck
 import disguise
 import onhand
 import page as pages
+import pagelist
 import phrasing
 import reflex
 import sent
@@ -206,6 +207,8 @@ def wanted(what, hunt=False):
             return dict(n=0, short=True)
         if NEXT.fullmatch(what):
             return dict(next=True)
+        if (by := pagelist.thing(what)) and "by" in by:         # "the most watched one"
+            return by
         if m := PLACED.fullmatch(what):
             n = PLACE[m["n"]] if m["n"] else int(reflex.NUMBERS.get(m["figure"] or m["behind"], m["figure"])) - 1
             return dict(n=n, **(dict(short=True) if (m["of"] or "").startswith("short") else {}))
@@ -501,7 +504,7 @@ class Playit:
                 return dict(got, do="playit", more=True)
             if tunes.wish(reflex.plain(said)):
                 return None                     # music behind what he does: tunes.py
-        if not web and not name and not (got.get("it") and self.named()):
+        if not web and (not name and not (got.get("it") and self.named()) or "by" in got):
             return None
         ends = got.pop("ends", False)
         return dict(got, do="playit", **(dict(more=True) if name and not ends or got.get("heard") else {}))      # more: "Blue in Green" may go on, "by Miles Davis". "The Miles Davis one" does not
@@ -683,6 +686,14 @@ class Playit:
                 return self.media_key("next", page)
             at = next((n for n, x in enumerate(full) if self.last and x.key == self.last.key), None)
             return full[at + 1] if at is not None and at + 1 < len(full) else full[1] if at is None and len(full) > 1 else None
+        every = self.all(page) if step.get("by") or "n" in step and not shorts else []
+        theirs = pagelist.own(every, page.url) if every and "n" in step else None
+        # what is written on them decides, or the page's own list holds none of what can be played: the live ones at its edge are not "the first one"
+        if step.get("by") or "n" in step and (not full and not MEDIA.search(host_of(page.url)) or theirs and not {x.row["id"] for x in full} & {r["id"] for t in theirs.things for r in t.rows}):
+            hit, g = pagelist.choose(every, page.url, step.get("n"), step.get("by"))
+            if step.get("by") and not {t.row["id"] for t in g.things} & set(page.rows):
+                raise Unsure("nothing of that list shows yet")
+            return next((x for x in found if x.key == key_of(hit.to)), None) or Thing(key_of(hit.to) or hit.to or hit.title, hit.title, "", hit.row)
         if "n" in step:
             n = int(step["n"])
             if n >= len(full):                  # further down than what shows

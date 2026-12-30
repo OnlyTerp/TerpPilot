@@ -35,6 +35,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Fewer questions.** It no longer asks when your words, the page or its last answer already say it. Sending, buying, deleting and giving access still ask. Try this: "Upvote the post about games" or "Show file endings."
 - **Buttons in pictures.** In windows that draw their own controls it tells repeated buttons apart and reads small print up close. Try this: "Click the Open button next to Reports."
 - **Android preview.** The app for testers takes one request at a time, and you tap a button before anything goes to another app. It cannot work in other apps yet. Try this: "Set a ten minute timer for pasta."
+- **The right thing on busy pages.** Many pages with a list now answer at once when you name a place in it, the newest or cheapest one, a side of the page, a neighbour or a color: pull requests, asset stores, forums, shops. Where it is not sure which list you mean, it thinks first. Try this on a page of issues: "Open the second one."
 
 ### Fixed
 

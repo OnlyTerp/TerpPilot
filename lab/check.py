@@ -838,6 +838,7 @@ TESTS.append("t3_standalone_test.py")
 STRICT.add("t3_standalone")
 TESTS.append("agent_whole_request_test.py")
 TESTS.append("fast_voice_test.py")
+TESTS.append("rightthing_test.py")          # sentences on 209 kept pages: which thing is meant
 TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring a question and which may not
 TESTS.append("spoken_files_test.py")
 STRICT.add("agent_whole_request")
