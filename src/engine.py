@@ -2156,6 +2156,7 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             fresh = Path(tempfile.mkdtemp(prefix=to + "-", dir=root))
         out = fresh / ("index.html" if to == "web" else stem + end)
         result, began = {}, time.time()
+        checking = comparing or s.get("test") is True
 
         def build():
             try:
@@ -2171,9 +2172,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 if not r.returncode and not error and after and after != before:
                     size = sum(x.stat().st_size for x in out.parent.iterdir() if x.is_file() and x.stat().st_mtime >= began - 2) / 1e6
                     result["say"] = "Editor startup passed. Temporary export: " if comparing else f"Wrote {out.relative_to(e.folder).as_posix()} ({size:.0f} MB). "
-                    if comparing or s.get("test") is True:
+                    if checking:
                         try:
-                            if self.host.terppilot.halted:
+                            if self.halt or self.host.terppilot.halted:
                                 raise Trouble("Stopped before startup")
                             result["say"] += trybuild.start(out, to)
                         except (Trouble, OSError, subprocess.TimeoutExpired) as exc:
@@ -2190,7 +2191,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
                 pc.news(self.host, result.get("say") or result["wrong"][:1].upper() + result["wrong"][1:] + ".")
         self.building = threading.Thread(target=build, daemon=True)
         self.building.start()
-        self.building.join(None if comparing else 8)
+        # A requested startup check belongs to this answer. A later notification cannot
+        # update the planner's receipt, and it could start the next target too early.
+        self.building.join(None if checking else 8)
         if self.building.is_alive():
             result["late"] = True
             undo.note(self.host, "other", "I started a separate export and kept the old build")

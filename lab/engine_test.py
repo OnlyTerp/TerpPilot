@@ -192,6 +192,33 @@ with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, APPDATA=fol
         else:
             check("a script failure is not a release" if content else "a recent but untouched export is not a release",
                   isinstance(result, pc.Trouble) and (not content or "expected an expression" in str(result)), result)
+    # Model a slow export without making the suite wait eight seconds. The worker finishes
+    # after a timed wait would expire; the user must still get the result in the original turn.
+    class SlowExport(threading.Thread):
+        def join(self, timeout=None):
+            if timeout is None:
+                ready.set()
+                super().join()
+            else:
+                super().join(0)
+
+    ready, notices = threading.Event(), []
+    caller = threading.current_thread()
+
+    def startup(path, platform):
+        if threading.current_thread() != caller:
+            ready.wait(3)
+        return "The exported scene opened." if path.read_bytes() == b"fresh" else "No scene."
+
+    past.begin()
+    checked = engine.Engine(Fake(terppilot=Fake(past=past, halted=False), approve=lambda *args: True))
+    with patch.object(engine, "threading", Fake(Thread=SlowExport)), patch.object(engine.subprocess, "run", exporting), \
+            patch("trybuild.start", startup), patch.object(pc, "news", lambda host, text: notices.append(text)):
+        result = checked.do_export(Fake(folder=project, exe="godot"), dict(to="linux", test=True))
+        if checked.building:
+            checked.building.join()
+    check("a slow launch check reports the scene in this answer, not a separate notification",
+          "The exported scene opened." in str(result) and not notices, (result, notices))
 # ---- values
 before = len(god.steps)
 _, answer = ask("Double Player's speed and move it left by 5.")
