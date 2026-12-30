@@ -189,7 +189,7 @@ def private():
 def did():
     c = Call(); said, asked = c.ask("What did you just do?"); check("nothing yet", said == ["I have not done anything yet."] and asked == 0, (said, asked))
     c.ask("add a lamp", [dict(do="set", id=4, value="lamp"), dict(do="click", id=5), done("The lamp is on the list.")], [done("The lamp is on the list.")])
-    said, asked = c.ask("What did you just do?"); check("what was asked, both steps, what came of it, no model", asked == 0 and "add a lamp" in said[0] and "Set Item to lamp. Clicked Add. The lamp is on the list." in said[0], said)
+    said, asked = c.ask("What did you just do?"); check("what was asked, both steps, what came of it, no model", asked == 0 and "add a lamp" in said[0] and "Set Item to lamp. Clicked Add. " in said[0] and "is on the list" not in said[0], said)       # nobody saw it there, so it is not claimed
     c.ask("click refresh"); said, _ = c.ask("what did you just do"); check("a quick one, too", "Clicked Refresh." in said[0] and "lamp" not in said[0], said)
     said, _ = c.ask("and before that?"); check("and before that", "Clicked Add" in said[0], said)
     said, _ = c.ask("what is on the screen"); lines = re.split(r"(?<=[.!?]) ", said[0])
