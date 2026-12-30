@@ -4,9 +4,18 @@ Its menus have no names until they are open, they only open while it is in front
 entry stands for and which key belongs to which command, and carries a command out where it is, also behind other windows. That is the way here. The words are the ones that he sees, in his language.
 What was asked for by name goes through the same questions as ever before it gets here: "Delete sheet" is asked about, whichever way it goes.
 """
+import hashlib
+from pathlib import Path
 import re
+import shutil
+import stat
+import tempfile
 import threading
 import time
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
+import zipfile
 
 import page                                 # noqa: F401  it sets up COM the same way for every part
 import pythoncom                            # noqa: E402
@@ -184,7 +193,6 @@ class Office:
                 return layout.hideElement(bar)
             layout.createElement(bar)
             return layout.showElement(bar)
-        command = self.real(command)
         if not self.takes(command):
             raise ValueError("LibreOffice cannot do that right now. It is greyed out in its menu, or needs something else to be selected first")
         self.new("frame.DispatchHelper").executeDispatch(self.frame, command, "", 0, [])
@@ -211,8 +219,120 @@ def quietly(hwnd, bring, do):
     return got
 
 
-def give(hwnd, command, bring, check=lambda: None, wait=6):
-    return quietly(hwnd, bring, lambda: hand_over(hwnd, command, check, wait))
+UNSAVED = "I could not verify the save. Treat it as not saved. I left the document open."
+
+
+def file_stamp(path):
+    s = path.lstat()
+    if not stat.S_ISREG(s.st_mode) or getattr(s, "st_file_attributes", 0) & 0x401400:
+        raise ValueError(UNSAVED)
+    return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns
+
+
+def content(path):
+    """Compare document parts, not the timestamp, view or ZIP container that changes with every save."""
+    ext = path.suffix.lower()
+    main = {".docx": "word/document.xml", ".xlsx": "xl/workbook.xml", ".pptx": "ppt/presentation.xml",
+            ".odt": "content.xml", ".ods": "content.xml", ".odp": "content.xml"}.get(ext)
+    if not main:
+        with path.open("rb") as f:
+            return hashlib.file_digest(f, "sha256").digest()
+    with zipfile.ZipFile(path) as z:
+        if not z.getinfo(main).file_size:
+            raise ValueError(UNSAVED)
+        result = {}
+        for item in z.infolist():
+            name = item.filename
+            if name == main or name == "styles.xml" or name.startswith(("word/", "xl/", "ppt/", "Pictures/")):
+                if name in result or item.file_size > 60_000_000 or item.flag_bits & 1:
+                    raise ValueError(UNSAVED)
+                with z.open(item) as f:
+                    if name in ("content.xml", "styles.xml"):
+                        # Calc's copy can list extra installed fonts. Compare every style and cell, not this catalogue.
+                        data = f.read()
+                        start = data.find(b"<office:font-face-decls>")
+                        if start >= 0:
+                            stop = data.index(b"</office:font-face-decls>", start)
+                            view = memoryview(data)
+                            digest = hashlib.sha256(view[:start])
+                            digest.update(view[stop:])
+                            result[name] = digest.digest()
+                        else:
+                            result[name] = hashlib.sha256(data).digest()
+                    else:
+                        result[name] = hashlib.file_digest(f, "sha256").digest()
+        return result
+
+
+class Save:
+    """A private copy of what stood there, and an independent export of the edits to compare against."""
+    def __init__(self, doc):
+        import parts
+        self.url, self.uid = doc.getURL(), doc.RuntimeUID
+        url = urlsplit(self.url)
+        if url.scheme != "file" or url.netloc or url.query or url.fragment:
+            raise ValueError(UNSAVED)
+        self.path = Path(url2pathname(url.path))
+        if not self.path.is_absolute() or self.path.drive.startswith("\\\\"):
+            raise ValueError(UNSAVED)
+        self.before = file_stamp(self.path)
+        root = parts.FILE.parent / "before-save"
+        root.mkdir(parents=True, exist_ok=True)
+        if self.before[2]:
+            copy = Path(tempfile.mkdtemp(dir=root)) / self.path.name
+            shutil.copyfile(self.path, copy)
+            if copy.stat().st_size != self.before[2] or file_stamp(self.path) != self.before:
+                raise ValueError(UNSAVED)
+        # Never pass a URL, overwrite flag or password from the original load to the export.
+        args = []
+        for arg in doc.getArgs():
+            if arg.Name in ("Password", "EncryptionData"):
+                raise ValueError(UNSAVED)
+            if arg.Name in ("FilterName", "FilterOptions"):
+                args.append(arg)
+        if not any(a.Name == "FilterName" and a.Value for a in args):
+            raise ValueError(UNSAVED)
+        with tempfile.TemporaryDirectory(dir=root) as folder:
+            sample = Path(folder) / self.path.name
+            doc.storeToURL(sample.as_uri(), args)
+            if not sample.stat().st_size:
+                raise ValueError(UNSAVED)
+            self.expected = content(sample)
+
+    def same(self, doc):
+        return doc.RuntimeUID == self.uid and doc.getURL() == self.url
+
+    def saved(self, doc):
+        try:
+            now = file_stamp(self.path)
+            return bool(now[2] and now[3] > self.before[3] and self.same(doc) and not doc.isModified()
+                        and content(self.path) == self.expected and file_stamp(self.path) == now)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            return False
+
+
+def give(window, office, command, check, wait=6):
+    hwnd = office.hwnd
+    if not command.startswith("bar:"):
+        command = office.real(command)
+
+    def act():
+        proof = None
+        if command == ".uno:Save":
+            import deskwork
+            check()
+            if deskwork.dialogs(window):
+                raise ValueError(UNSAVED)
+            try:
+                doc = office.frame.getController().getModel()
+                if doc.getURL() and not doc.isReadonly():
+                    if not doc.isModified():
+                        return False
+                    proof = Save(doc)
+            except (pythoncom.com_error, AttributeError, OSError, KeyError, ValueError, zipfile.BadZipFile) as e:
+                raise ValueError(UNSAVED) from e
+        return hand_over(window, command, check, wait, proof)
+    return quietly(hwnd, bringer(window), act)
 
 
 def put(me, window, row, text):
@@ -246,16 +366,25 @@ def put(me, window, row, text):
         time.sleep(.1)
 
 
-def hand_over(hwnd, command, check, wait):
+def hand_over(window, command, check, wait, proof):
     """Hand it over and look what comes of it. A command that opens a dialog only comes back when that is closed again, so another thread waits for it. False: nothing could be seen."""
+    hwnd = window.at["window_id"]
     closed(hwnd)
+    if proof:
+        import deskwork
+        answered = None
+        if deskwork.dialogs(window):
+            raise ValueError(UNSAVED)
     before, watch, bad, done = set(knobs.tops(deaf.owner(hwnd))), deaf.Watch(hwnd), [], threading.Event()
 
     def go():
         try:
             pythoncom.CoInitialize()
-            Office(hwnd).give(command)
-        except (pythoncom.com_error, LookupError, AttributeError, ValueError) as e:
+            office = Office(hwnd)
+            if proof and (not proof.same(office.frame.getController().getModel()) or file_stamp(proof.path) != proof.before):
+                raise ValueError(UNSAVED)
+            office.give(command)
+        except (pythoncom.com_error, LookupError, AttributeError, ValueError, OSError) as e:
             if u.IsWindow(hwnd):                # it closed itself, as it was asked to
                 bad.append(e)
         finally:
@@ -265,10 +394,28 @@ def hand_over(hwnd, command, check, wait):
     end = time.perf_counter() + wait
     while time.perf_counter() < end:
         check()
-        if done.wait(.03):
+        if proof:
+            visible = deskwork.dialogs(window)
+            if visible:
+                if not answered and len(visible) == 1 and deskwork.answer_format(SimpleNamespace(check=check), window, visible[0], proof.path.suffix):
+                    answered = visible[0]
+                elif visible != [answered]:
+                    raise ValueError(UNSAVED + " The dialog needs your choice.")
+                time.sleep(.05)
+                continue
+            if done.wait(.03):
+                break
+        elif done.wait(.03):
             break
-        if set(knobs.tops(deaf.owner(hwnd))) - before or not u.IsWindow(hwnd):
+        elif set(knobs.tops(deaf.owner(hwnd))) - before or not u.IsWindow(hwnd):
             return "opened"
+    if proof:
+        try:
+            if done.is_set() and not bad and not deskwork.dialogs(window) and proof.saved(Office(hwnd).frame.getController().getModel()):
+                return True
+        except (pythoncom.com_error, LookupError, AttributeError) as e:
+            raise ValueError(UNSAVED) from e
+        raise ValueError(UNSAVED)
     if bad:
         raise bad[0] if isinstance(bad[0], ValueError) else ValueError(f"LibreOffice did not take that ({type(bad[0]).__name__})")
     return "opened" if set(knobs.tops(deaf.owner(hwnd))) - before else watch.saw(.6) is True
@@ -330,7 +477,7 @@ def menu(window, path, check=lambda: None):
                 inner.setdefault(way[len(path)], []).append(way[-1])
         window.inner = inner
         return names
-    window.unseen = not (saw := give(hwnd, command, bringer(window), check))
+    window.unseen = not (saw := give(window, office, command, check))
     window.took = bool(saw)
     return []
 
@@ -347,10 +494,11 @@ def press(window, held, last, check=lambda: None):
     if last in EDITING and held == {"ctrl"} and boxed(hwnd):
         return None
     try:
-        command = Office(hwnd).shortcut(held, last)
+        office = Office(hwnd)
+        command = office.shortcut(held, last)
     except (pythoncom.com_error, LookupError, AttributeError):
         return None
-    return give(hwnd, command, bringer(window), check) if command else None
+    return give(window, office, command, check) if command else None
 
 
 def boxed(hwnd):

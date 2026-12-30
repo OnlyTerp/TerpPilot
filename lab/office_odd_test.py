@@ -49,6 +49,15 @@ class Range(stand.Cells):
         return stand.bag(Hidden=states.pop() if len(states) == 1 else None)
     @property
     def MergeArea(self): return next((Range(self.s, *m) for m in self.s.merged if m[0] <= self.box[0] <= m[2] and m[1] <= self.box[1] <= m[3]), self)
+    Hidden = False
+    @property
+    def MergeCells(self):
+        a, b, c, d = self.box
+        return any(top <= c and left <= d and bottom >= a and right >= b for top, left, bottom, right in self.s.merged)
+    def Calculate(self):
+        self.s.calculated = {k: self.s.value(k) for k in self.keys()}
+    @property
+    def Text(self): return self.s.printed[self.box[:2]]
     def Select(self):
         if self.s.stuck: raise Refused(-2147352567, "Select method of Range class failed")
         return super().Select()
@@ -202,6 +211,288 @@ def workbook():
     x.book.ActiveSheet = x.sheet
     check("an accessible workbook recovers", '1 ["Q1"]' in x.o.around())
     x.close()
+
+
+def handoff():
+    memo = "alpha " * 2020 + "door 54"
+    x = Excel([["ID", "Owner", "Notes"], ["230", "  Kai   Yu ", memo]])
+    x.book.FullName, x.book.Hwnd = "Directory.xlsx", 42
+    try:
+        hint = x.o.around()
+        check("a long cell has a way to read the omitted end", '"read":"C2"' in hint and "door 54" in x.do(read="C2", part=3))
+        check("parts cannot silently skip another cell", x.do(read="B2:C2", part=1).startswith("NO:"))
+        x.host.order = "Make a clean copy at E10, trim the names."
+        x.host.yes = False
+        got = x.do(copy="A1:C2", at="E1", trim="B")
+        check("a destination he did not name needs his go-ahead", x.host.asked and "no" in got and (1, 5) not in x.sheet.raw, got)
+        x.host.order = "Make a clean copy at e1:g2, trim the names."
+        x.host.asked.clear()
+        got = x.do(copy="A1:C2", at="E1", trim="B")
+        check("no extra question for the named empty destination", not x.host.asked, got)
+        check("trim just the named column while copying the full records", x.opened().values((1, 4, 1, 6)) == [["230", "Kai Yu", memo]]
+              and x.sheet.raw[2, 2] == "  Kai   Yu ", got)
+        got = x.do(put=[["New heading"], ["ID", "Owner", "Notes"]], at="D1")
+        check("a later heading must not spill over a freshly copied record without consent", "no" in got and (1, 4) not in x.sheet.raw
+              and x.opened().values((1, 4, 1, 6)) == [["230", "Kai Yu", memo]], got)
+        x.host.terppilot.past.begin()
+        got = x.do(put="Kai Hill", at="F2")
+        check("a copy does not block the next job's ordinary edit", x.opened().values((1, 5, 1, 5)) == [["Kai Hill"]], got)
+        got = x.do(copy="A1:C2", at="J1", trim="D")
+        check("an unknown trim column cannot give a dirty copy", got.startswith("NO:") and (1, 10) not in x.sheet.raw, got)
+    finally:
+        x.close()
+    x = Excel([["Name", "Notes"], ["Amy", "  =1+1 "], ["Bob", None]])
+    x.book.FullName, x.book.Hwnd = "Names.xlsx", 52
+    try:
+        x.host.order = "Copy to D1, trimming spaces from notes."
+        got = x.do(copy="A1:B3", at="D1", trim="B")
+        check("trimming text never activates a formula", x.opened().values((1, 4, 1, 4)) == [["=1+1"]], got)
+        got = x.do(copy="A2:B3", at="B3")
+        check("a blank corner does not make an overlapping copy safe", got.startswith("NO:") and (3, 2) not in x.sheet.raw, got)
+    finally:
+        x.close()
+
+
+def named_records():
+    rows = [["Work plan"], [None, "Venue", "Bond", "Owner", "Fee", "Total"],
+            [None, "Bay 1", 45, "Vic", 5, "=C3+E3"], [None, "Bay 8", None, "Jo", None, "=C4+E4"]]
+    x = Excel(rows)
+    x.book.FullName, x.book.Hwnd = "Set.xlsx", 18
+    def select():
+        x.book.RangeSelection = x.sheet.Range("B2:F4")
+    try:
+        select()
+        original = x.sheet.raw.copy()
+        got = x.do(row={"Venue": "Bay 8"}, set={"Fee": 72, "Bond": "=E4+1"})
+        check("a formula in a record must not silently become a text label", got.startswith("NO:") and "put" in got and x.sheet.raw == original, got)
+        got = x.do(row={"Venue": "Bay 8"}, set={"Fee": 72, "Bond": 830})
+        expected = original | {(4, 3): 830, (4, 5): 72}
+        check("header order and a gap cannot shift a keyed update across a formula", x.sheet.raw == expected and "Jo" in got and x.sheet.calculated[4, 6] == 902, got)
+        select()
+        got = x.do(read={"Venue": "Bay 1"})
+        check("the row receipt attributes the owner to the selected key", "Vic" in got and "Jo" not in got and "Owner" in got, got)
+        def moved(*args):
+            x.sheet.raw[3, 2] = "Bay 3"
+            return True
+        x.host.approve = moved
+        got = x.do(row={"Venue": "Bay 1"}, set={"Fee": 100})
+        check("a key moved during confirmation cannot receive the new fee", got.startswith("NO:") and x.sheet.raw[3, 5] == 5, got)
+        x.sheet.raw[3, 2] = "Bay 1"
+        x.host.approve = lambda *_: False
+        x.host.terppilot.goal = "Fill the bond and fee for Bay 1."
+        got = x.do(put=[[5, 45]], at="E3")
+        check("a misplaced entry across a total formula needs a yes", got.startswith("NO:") and x.sheet.raw == expected, got)
+        for key, changes in (({"Venue": "Bay"}, {"Fee": 1}), ({"Site": "Bay 1"}, {"Fee": 1}),
+                             ({"Venue": "Bay 8"}, {"Fee": 8, "Total": 7}), ({"Venue": "Bay 1"}, {"Fee": 20, "Missing": 3}),
+                             ({"Venue": "Bay 1"}, {"Venue": "Bay 9"})):
+            select()
+            was = x.sheet.raw.copy()
+            got = x.do(row=key, set=changes)
+            check("wrong key, header, formula or key rewrite leaves every cell alone", got.startswith("NO:") and x.sheet.raw == was, got)
+        x.sheet.raw[4, 2] = "Bay 1"
+        got = x.do(row={"Venue": "Bay 1"}, set={"Fee": 88})
+        check("duplicate key does not silently edit the first record", got.startswith("NO:") and x.sheet.raw[3, 5] == 5, got)
+        x.sheet.raw[4, 2], x.sheet.raw[2, 3] = "Bay 8", "Fee"
+        got = x.do(row={"Venue": "Bay 1"}, set={"Fee": 88})
+        check("duplicate column does not silently edit either fee", got.startswith("NO:") and x.sheet.raw[3, 5] == 5 and x.sheet.raw[3, 3] == 45, got)
+    finally:
+        x.close()
+    x = Excel([["ID", "Buyer", "Memo"], ["040", " J   Long  ", "one"], ["126", " P  Small ", "two"]])
+    x.book.FullName, x.book.Hwnd, x.host.order = "Copy.xlsx", 8, "Make a copy at F1, trim Buyer."
+    try:
+        x.book.RangeSelection = x.sheet.Range("A1:C3")
+        x.host.terppilot.goal = "Clean a copy of the table starting at F1 and make the table headings bold."
+        hint = x.o.around()
+        check("when bold was requested a pending heading change is visible", "A1:C1" in hint and "not bold" in hint, hint[:220])
+        check("the copy destination is distinct from the marked source", "A1:C3" in hint and "destination F1" in hint, hint[:440])
+        x.host.terppilot.goal += " Actually copy it to K3 instead."
+        check("ambiguous destinations do not advise using the first one", "destination F1" not in x.o.around())
+        x.do(look={"bold": True}, at="A1:C1")
+        hint = x.o.around()
+        check("a bold header isn't called unfinished", "already bold" in hint, hint[:220])
+        got = x.do(copy="A1:C3", at="F1", trim="Buyer")
+        check("the source heading directs cleanup while copying", x.opened().values((1, 5, 2, 7)) == [["040", "J Long", "one"], ["126", "P Small", "two"]]
+              and x.sheet.raw[2, 2] == " J   Long  ", got)
+    finally:
+        x.close()
+
+
+def saved_content():
+    import io, os, tempfile, zipfile
+    from pathlib import Path
+    from unittest.mock import patch
+    import libre, parts
+    def letter(text):
+        raw = io.BytesIO()
+        with zipfile.ZipFile(raw, "w") as f:
+            f.writestr("word/document.xml", f"<document><body><p><t>{text}</t></p></body></document>")
+        return raw.getvalue()
+    with tempfile.TemporaryDirectory() as folder, patch.object(parts, "FILE", Path(folder) / "private" / "setup.toml"):
+        path = Path(folder) / "Letter to Jo.docx"
+        before, after = letter("Dear XX"), letter("Dear Jo")
+        path.write_bytes(before)
+        stamp = path.stat().st_mtime_ns
+        doc = types.SimpleNamespace(RuntimeUID="one", getURL=path.as_uri, isModified=lambda: True,
+                                    getArgs=lambda: [types.SimpleNamespace(Name="FilterName", Value="Office Open XML Text")])
+        def export(url, args):
+            from urllib.request import url2pathname
+            from urllib.parse import urlsplit
+            Path(url2pathname(urlsplit(url).path)).write_bytes(after)
+        doc.storeToURL = export
+        proof = libre.Save(doc)
+        doc.isModified = lambda: False
+        for data, delta, accepted in [(after, 0, False), (before, 2, False), (letter("Dear Al"), 2, False),
+                                      (b"", 2, False), (b"broken", 2, False), (after, 2, True)]:
+            path.write_bytes(data)
+            ns = stamp + delta * 10**9
+            os.utime(path, ns=(ns, ns))
+            check(f"only a newer, intact letter containing the edits counts ({len(data)} bytes, {delta}s)", proof.saved(doc) is accepted)
+        doc.RuntimeUID = "two"
+        check("a different document cannot confirm the save", not proof.saved(doc))
+        check("the original survives outside the delivery folder", [p.read_bytes() for p in parts.FILE.parent.rglob("*.docx")] == [before])
+
+
+def displayed_amounts():
+    x = Excel([["Item", "Charge"], ["Fee", 41.3], ["Rent", 200]], printed={(2, 2): "41.30", (3, 2): "200"})
+    x.book.FullName, x.book.Hwnd = "Bills.xlsx", 5
+    try:
+        original = x.sheet.raw.copy()
+        x.host.terppilot.goal = "Check whether Charge shows two decimal places, leave the sheet alone."
+        view, read = x.o.around(), x.do(read="B2:B3")
+        for result in (view, read):
+            check("check formatting against the actual display, not the stored number", '"B2": "41.30"' in result and '"B3": "200"' in result, result[:330])
+        check("asking about decimals is read-only", x.sheet.raw == original and not x.sheet.looks and not x.host.asked)
+        x.host.terppilot.goal = "What is the rent?"
+        check("an ordinary value read never substitutes the display", "41.30" not in x.do(read="B2:B3"))
+    finally:
+        x.close()
+
+
+def repeated_keys():
+    x = Excel([["Week", "Unit", "Lead"], [1, "Red", "Kay"], [1, "Blue", "Ed"], [2, "Red", "Kay"], [2, "Blue", "Pat"]])
+    x.book.FullName, x.book.Hwnd, x.host.yes = "Team.xlsx", 5, True
+    x.book.RangeSelection = x.sheet.Range("A1:C5")
+    try:
+        initial = x.sheet.raw.copy()
+        for key in ({"Week": 2}, {"Unit": "Red"}, {"Unit": "Red", "Week": 3}, {"Unit": "Blue", "unit ": "Blue"}):
+            got = x.do(row=key, set={"Lead": "Louis"})
+            check("no partial or repeated key can stand for a record", got.startswith("NO:") and x.sheet.raw == initial and not x.host.asked, got)
+        got = x.do(row={"Unit": "Red", "Week": 2}, set={"Lead": "Louis"})
+        check("two keys identify a single record, not the first row matching either", x.sheet.raw == initial | {(4, 3): "Louis"} and len(x.host.asked) == 1 and "Louis" in got, got)
+        got = x.do(read={"Week": 1, "Unit": "Red"})
+        check("the same unit on a different week still has its own lead", "Kay" in got and "Louis" not in got, got)
+        got = x.do(row={"Unit": "Red", "Week": 2}, set={"Week": 1})
+        check("neither part of the composite key may itself be replaced", got.startswith("NO:") and x.sheet.raw[4, 1] == 2, got)
+    finally:
+        x.close()
+
+
+def report_period():
+    # Some Writer bridges return LF for both a new paragraph and a line break inside a paragraph.
+    parts = ["Spring report", "North\nSouth", "Conclusion"]
+    def paragraphs():
+        pending = list(reversed(parts))
+        return stand.bag(hasMoreElements=lambda: bool(pending), nextElement=lambda: stand.bag(
+            supportsService=lambda name: name == "com.sun.star.text.Paragraph", getString=lambda value=pending.pop(): value))
+    text = stand.bag(getString=lambda: "\n".join(parts), createEnumeration=paragraphs)
+    doc = office.Writer(None, stand.bag(getText=lambda: text), None)
+    check("Writer keeps a soft line in its own paragraph and exposes later headings", doc.text() == parts, doc.text())
+    x = Excel()
+    source = stand.Paper()
+    source.Content.Text = "Summary\rJanuary collections report\rCurrent totals\r"
+    x.opened = lambda: office.Word(source)
+    order = "Make a January collections report with a title. User: Actually cover January and February together, including the title."
+    steps = [dict(do="doc", add="January collections report", **{"as":"title"})]
+    try:
+        got = x.o.owes(order, steps, DEVICE)
+        check("a stale title outside the first paragraph blocks done", "February" in got and "January" in got, got)
+        source.Content.Text = "January and February collections report\rJanuary collections were 3.\r"
+        check("a prior month in a comparison is not a stale report title", not x.o.owes(order, steps, DEVICE))
+        source.Content.Text = "January collections report\r"
+        check("a month in a normal request cannot invent a correction", not x.o.owes("Write a title for the January report with February projections.", steps, DEVICE))
+        combined = "Prepare a January collections report. Make the report for both months combined instead, one total per branch."
+        got = x.o.owes(combined, steps, DEVICE)
+        check("a title that repeats the original order still needs the combined period", "both months" in got and "January" in got, got)
+        check("a separate earlier report is not a correction", not x.o.owes(combined.replace("instead", "as well"), steps, DEVICE))
+        check("an explicit title exception wins", not x.o.owes(combined + " Leave the title unchanged.", steps, DEVICE))
+        check("no inferred complaint about an unnamed title", not x.o.owes(combined.replace("collections", "funding"), steps, DEVICE))
+        source.Content.Text = "December and January collections report\r"
+        check("a corrected title is no longer owing", not x.o.owes(combined, steps, DEVICE))
+    finally:
+        x.close()
+
+
+def note_edits():
+    start = "Collect from service desk.  Bring two boxes.\nKeep the stubs."
+    x = Excel([["Memo", "Total"], [start, 10]])
+    x.book.FullName, x.book.Hwnd = "Runs.xlsx", 57
+    x.host.yes = False
+    read = lambda: x.opened().values((1, 0, 1, 1))[0]
+    try:
+        got = x.do(put=[["Due Friday.", 25]], at="A2")
+        check("putting one sentence over a whole memo needs consent before either cell is touched",
+              x.host.asked and "no" in got and read() == [start, 10], got)
+        got = x.do(change="Keep the stubs.", to="Due Friday.", at="A2")
+        edited = start.replace("Keep the stubs.", "Due Friday.")
+        check("change one sentence without losing spaces, newlines or other fields", read() == [edited, 10], got)
+        for word in ("absent", " ", edited):
+            got = x.do(change=word, to="X", at="A2")
+            check("missing, repeated or whole-cell words cannot silently replace a memo", got.startswith("NO:") and read()[0] == edited, got)
+        got = x.do(change="Collect", to="=5", at="A2")
+        check("an edit at the start of a note stays literal", read()[0] == edited.replace("Collect", "=5"), got)
+        x.sheet.raw[2, 1] = "aaaa"
+        got = x.do(change="aaa", to="b", at="A2")
+        check("overlapping matches are ambiguous too", got.startswith("NO:") and read()[0] == "aaaa", got)
+    finally:
+        x.close()
+
+
+def records():
+    note = "On arrival, check with the porter. " * 9 + "Use the west gate."
+    rows = [["Contact", "Code", "Memo"], ["Lou", "007", note], ["Kai", "120", "Other"], ["Bea", "035", "South"]]
+    x = Excel(rows)
+    x.book.FullName, x.book.Hwnd = "Roster.xlsx", 77
+    pilot = x.host.terppilot
+    read = lambda: x.opened().values((0, 0, 3, 2))
+    swap = dict(swap=["A2:C2", "A4:C4"])
+    try:
+        check("the preview and requested cell both include the end of a note", note in x.o.around() and note in x.do(read="C2"))
+        x.host.yes = False
+        got = x.do(**swap)
+        check("declining the row exchange leaves both records alone", x.host.asked and "no" in got and read() == rows, got)
+        x.host.yes = True
+        pilot.past.begin()
+        got = x.do(**swap)
+        moved = read() == [rows[0], rows[3], rows[2], rows[1]]
+        check("the two records move intact and the middle stays put", moved, got)
+        if moved:
+            check("a single undo restores both records", undo.take(pilot, {})[0] and read() == rows)
+        got = x.do(copy="A1:C4", at="E1")
+        check("copy preserves text IDs and the end of every note", x.opened().values((0, 4, 3, 6)) == rows and read() == rows, got)
+        got = x.do(copy="A1:C2", at="A3")
+        check("a copy cannot replace an occupied destination", "empty" in got and read() == rows, got)
+        got = x.do(sort="Code", down=True, at="A3:C4")
+        check("a two-row range is not permission to sort the other records", got.startswith("NO:") and read() == rows, got)
+        for bad in (["A2:C2", "A3:B3"], ["A2:C2", "B2:D2"], ["A2:C3", "A3:C4"]):
+            check("mismatched or overlapping rows stay put", x.do(swap=bad).startswith("NO:") and read() == rows)
+        x.host.approve = lambda *a: x.sheet.raw.update({(2, 3): "Changed"}) or True
+        got = x.do(copy="A1:C4", at="J1")
+        check("no stale consent for a suggested copy after a record changed", "changed" in got and (1, 10) not in x.sheet.raw, got)
+        x.sheet.raw[2, 3] = note
+        x.host.approve = lambda *a: x.sheet.raw.update({(4, 3): "East"}) or True
+        got = x.do(**swap)
+        check("no stale consent after one record changes", "changed" in got and read() == rows[:3] + [["Bea", "035", "East"]], got)
+    finally:
+        x.close()
+    for odd in (dict(hidden=[4]), dict(merged=[(2, 2, 2, 3)]), {}):
+        x = Excel(rows, **odd)
+        x.book.FullName, x.book.Hwnd, x.host.yes = "Roster.xlsx", 77, True
+        if not odd:
+            x.sheet.raw[4, 2] = "=B2"
+        old = x.sheet.raw.copy()
+        got = x.do(**swap)
+        check("hidden, merged or formula rows are not rewritten", got.startswith("NO:") and not x.host.asked and x.sheet.raw == old, got)
+        x.close()
 
 
 def picked():
@@ -602,7 +893,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, displayed_amounts, saved_content, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

@@ -2301,6 +2301,24 @@ def what_he_took_back_before_takes_nothing_else():       # "cancel the pasta tim
             and asks(dict(do="forget", note="My cat is called Rex"), "Actually my dog is called Max now", *note)
             and not asks(dict(do="forget", note="My dog is called Rex"), "Actually my dog is called Max now", *note)
             and not asks(gone, "forget that I am allergic to penicillin") and not asks(drop, "and the call to mom", *timer))
+def a_row_exchange_needs_a_yes_for_this_workbook():
+    import office, pc, undo
+    ids, cards, writes = iter(["Roster", "Copy"]), [], []
+    def agree(what, item):
+        cards.append((what, item))
+        return True
+    owner = office.Office(Fake(terppilot=Fake(past=undo.Past()), approve=agree))
+    values = lambda box: [["Lou" if box[0] == 1 else "Bea"]]
+    app = Fake(sheet=object(), title=lambda: "Contacts", identity=lambda: next(ids), showing=lambda: True, shut=lambda: False,
+               values=values, formulas=values, plain_range=lambda box: True, write=lambda *args: writes.append(args))
+    owner.fits = lambda window: True
+    owner.ask = lambda window, f: f(app)
+    try:
+        owner.serve(dict(do="cells", swap=["A2", "A4"]), None)
+    except pc.Trouble as e:
+        return ("changed" in str(e) and len(cards) == 1 and "Lou" in cards[0][1] and "Bea" in cards[0][1] and not writes)
+    return False
+
 def list_edits_ask_while_sharing():
     import veil
     air = veil.Veil(Fake(s=Fake(real=False)))
@@ -2970,6 +2988,7 @@ TESTS += (dictation_opens_once, dictation_passed_on_in_pieces, dictation_cannot_
 TESTS += (speech_noticed_while_checking_a_yes, a_long_warning_in_a_coloured_target_is_heeded, a_file_goes_only_where_he_agreed,)
 TESTS += (words_for_omp_and_tern_go_out_unasked_only_when_they_are_his, a_guest_cannot_answer_in_a_terminal_agent)
 TESTS += (the_corners_are_no_yes_to_a_building, list_edits_ask_while_sharing, an_order_for_his_list_counts_once,)
+TESTS += (a_row_exchange_needs_a_yes_for_this_workbook,)
 TESTS += (only_the_latest_stop_timer_counts_during_a_first_part, dictation_and_a_withheld_final_retire_an_early_stop)
 TESTS += (a_pause_is_not_a_final_yes,)
 TESTS += (the_whole_answer_survives_a_pause,)
