@@ -379,6 +379,7 @@ class Wake:
         self.extra_name = self.opened = self.lead = 0
         self.still, self.parts, self.onset, self.address = [], [], None, ""       # which frames of what is kept are quiet; what is read already of a very long request, and when that began; the app it is for
         self.talks, self.top, self.lately = None, 0.0, collections.deque(maxlen=4)       # the loudest moment of this breath, as in ears.py
+        self.hushed = 0
 
     def catch(self, mode, sub=""):
         self.mode = mode
@@ -428,7 +429,9 @@ class Wake:
             self.fresh()
         if self.mode == "held" and self.at < self.pressed:      # from before the key, and still here because this PC's own model took long to load. Read in one go, it would reach his speech server
             return
-        self.rest = np.concatenate((self.rest, np.frombuffer(x, np.int16).astype(np.float32) / 32768))
+        samples = np.frombuffer(x, np.int16).astype(np.float32)
+        samples /= 32768
+        self.rest = np.concatenate((self.rest, samples)) if len(self.rest) else samples
         while len(self.rest) >= FRAME and self.at > self.hung_up:
             frame, self.rest = self.rest[:FRAME], self.rest[FRAME:]
             if self.mode == "held":
@@ -482,10 +485,20 @@ class Wake:
         return self.at - len(self.kept) * FRAME / RATE
 
     def talking(self, frame):
-        if not self.talks:                      # only now: at the start of the program everybody would wait for it, up to seven seconds
-            self.talks = ears.voices() or (lambda frame: float(np.sqrt(np.mean(frame * frame)) > .01))
         level = float(np.sqrt(np.mean(frame * frame)))
         self.lately.append(level)
+        # Below the onset floor a frame cannot begin a phrase. After a quiet
+        # second park the detector in its fresh state (as in ears.voices).
+        # waits still keeps the lead-in. Never skip inside a breath or a key hold.
+        if not self.mode and not self.kept and not self.deaf and level <= .002:
+            if self.hushed == 32:
+                self.voiced = False
+                return False, level
+            self.hushed += 1
+        else:
+            self.hushed = 0
+        if not self.talks or self.hushed == 32:
+            self.talks = ears.voices() or (lambda frame: float(np.sqrt(np.mean(frame * frame)) > .01))
         # Far behind this voice a video or a television goes on: that does not keep his request open. Nor the breath before it, but of the phrase itself every sound counts
         sure = self.talks(frame)
         self.voiced = sure > .35
