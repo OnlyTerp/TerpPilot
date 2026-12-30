@@ -73,9 +73,16 @@ ABOUT = re.compile(r"\btree (?:of|about|for|showing|that shows|that explains|exp
 AWAY = re.compile(r"(?:(?:take|clear|wipe) (?:%s) (?:away|off|out|down)(?: again)?|(?:remove|delete|erase|undo|clear|get rid of|take (?:away|off|down)) (?:%s))(?: (?:again|from (?:the|my) board|off (?:the|my) board))?" % ((r"(?:the |that |this |your )?(?:last |latest |whole |new )?(?:one|diagram|drawing|chart|graph|sketch|funnel|flow ?chart|time ?line|mind ?map|road ?map|visual|comparison|tree)(?: (?:that )?you (?:just )?(?:drew|made|did))?",) * 2), re.I)
 
 
+DESTINATION = re.compile(r" (?:on|onto|over) (?:my|the) (?:(?:left|right|other|main|second) )?(?:screen|monitor|display)(?=$| (?:of|about|showing|explaining|please|for me)\b)", re.I)
+
+
 def asked(text, window=None):
     """What a whole diagram is wanted of, when the sentence says so itself. In Excalidraw it goes onto his board, everywhere else over the screen."""
-    m = DRAW.fullmatch(text.strip())
+    # A destination is not a source. Leave "what is on my screen" to the planner.
+    text = text.strip()
+    if not re.search(r"\b(?:what|which|shown|see|visible|displayed|is|are|things|open|running|happening|data|information|numbers|content|stuff)\b", text, re.I):
+        text = DESTINATION.sub("", text, count=1)
+    m = DRAW.fullmatch(text)
     if not m or LEAN.search(m["what"]) or len(text) > 220 or "excalidraw" in (getattr(window, "url", "") or "") or INTO.search(text):
         return None
     if m["form"].casefold() == "tree" and not ABOUT.search(text):         # a real one, with apples on it or on a hill
@@ -962,25 +969,30 @@ class Draft:
         self.check = dict(before=self.still) if self.scope else {}
         self.chart = host.brain("chart", self.scope) if self.scope else host.brain("chart")
         self.titled, self.over = threading.Event(), threading.Event()
+        self.line, self.cancelled = threading.Event(), threading.Event()
         threading.Thread(target=self.write, daemon=True).start()
 
     def still(self):
         """The chart may have waited for another one or for the model to start."""
-        if "stopped" in self.why or self.host.terppilot.halted:
+        if self.cancelled.is_set() or self.host.terppilot.halted:
             raise InterruptedError("stopped")
 
     def write(self):
         for again in (False, True):
             try:
-                self.text = ""
+                if self.cancelled.is_set():
+                    break
+                self.text, self.title = "", None
                 self.chart.ask(self.ask + ("\nOnly the script itself: a title line, then the things in it." if again else ""), self.feed, **self.check)
-                picture = diagram.make(self.text)
+                if self.cancelled.is_set():
+                    break
+                self.text, picture = diagram.mend(self.text)
                 if self.scope:
                     self.still()
                 if self.post and not _relates(self.post, picture):
                     self.why = "the diagram labels didn't match the post"
                     continue
-                if len(picture.parts) > 6:
+                if len(picture.parts) > 6 and any(1 <= p["stage"] < 90 for p in picture.parts):
                     self.picture, self.why = picture, ""
                     break
                 self.picture, self.why = None, "there was nothing in it"
@@ -997,15 +1009,22 @@ class Draft:
         finally:
             self.titled.set()
             self.over.set()
+            self.line.set()
 
     def feed(self, more):
+        if self.cancelled.is_set():
+            raise InterruptedError("stopped")
         self.text += more
-        if not self.post and not self.title and (m := re.search(r"^title:? +(.+)\n", self.text, re.M)):
-            self.title = m[1].strip()
-            self.titled.set()
+        if not self.post and "\n" in more:
+            if not self.title and (m := re.search(r"^title:? +(.+)\n", self.text, re.M)):
+                self.title = m[1].strip()
+                self.titled.set()
+            self.line.set()
 
     def stop(self):
+        self.cancelled.set()
         self.why = "stopped"
+        self.line.set()
         getattr(self.chart, "drop", int)()
 
 
