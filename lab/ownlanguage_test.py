@@ -150,6 +150,11 @@ MORE = ["Move Zebra to Kiwi", "Copy 7 things to Kiwi", "Show Zebra in OBS", "Hid
         "It takes a minute or two. Your call ends, and I start again by myself. Your settings, history and add-ons stay. If 0.4.1 does not come up, 0.4.0 comes back"]
 
 
+MORE += ["Repair formula in Zebra: =A1 → =A2", "Clean up names in Zebra", "Monthly totals for Zebra",
+         "Flag overdue rows in Zebra", "Chart for Zebra", "Change Zebra with 51 objects selected in Roblox Studio",
+         "Undo the last edit in Zebra in Studio"]
+
+
 def questions():
     """Every question the add-ons and the planner's steps can ask, read out of the program itself: a new one without its other languages is seen here."""
     out = {}

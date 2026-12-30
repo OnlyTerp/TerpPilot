@@ -60,6 +60,7 @@ QUIET["inbox"] = {"", "missed", "read", "from"}
 QUIET["pointed"] = None         # pointat.py: what it does goes down by itself, and copying needs no way back
 QUIET["sums"] = None            # it only answers
 QUIET["gamefeed"] = None        # a connection to a game is noted by the part itself
+QUIET["before"] = {"which", "whom", "usual"}   # questions alone do not change preferences
 QUIET["roblox"] = {"find", "script", "focus", "error", "undo"}   # looking around doesn't bury a place edit
 QUIET |= dict(mail=None, event=None)        # mailweb.py says itself what it did
 QUIET["headings"] = None             # it reads and scrolls, and what it presses counts by itself
@@ -77,12 +78,12 @@ QUIET |= {"hearsay": None, "quiz": None, "his turn": None, "call": {"muted", "mu
 # unknown: it can change something without an entry, and "undo that" passes over it.
 CONTRACT = {kind: how for how, kinds in dict(
     reads=("scrolls", "agenda", "check", "sums", "checkout", "formcheck", "page state", "hearsay", "his turn", "page", "papers", "peek", "quiz", "recall", "tools"),
-    notes=("ease", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo", "loop"),
-    final=("barsize", "patience", "agent", "call", "captions", "drag", "draw", "each", "feedback", "gather", "results", "sitesearch", "trail", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
+    notes=("ease", "engine", "field", "headings", "keyboard", "menuing", "pointer", "retouch", "spell", "windowing", "appbook", "sift", "tabs", "cells", "chore", "count", "doc", "event", "fill", "fix", "forget", "gdoc", "gsheet", "lift", "list", "mail", "notice", "numbers", "pdf", "playit", "pointed", "remember", "space", "timer", "tool", "tweak", "undo", "loop"),
+    final=("barsize", "patience", "agent", "before", "call", "captions", "drag", "draw", "each", "feedback", "gather", "results", "sitesearch", "trail", "gaming", "habit", "inbox", "java", "media", "meter", "obs", "onair", "pc", "pick", "pin", "play", "privacy", "program", "react", "renew", "rest", "saved", "sketch", "sys", "web", "work"),
     unknown=("dwell", "backup", "follow", "gamefeed", "guide", "hello", "lesson", "listen", "narrate", "skill", "teach", "weather")).items() for kind in kinds}
 
 
-CONTRACT["roblox"] = "final"
+CONTRACT |= dict(roblox="final", callnotes="final")
 
 
 class Left(Exception):
@@ -152,6 +153,7 @@ QUIET["notice"] = None              # what he takes is a habit, and habits.py no
 QUIET["appbook"] = None         # a page it opened goes back like any other, and a key is noted by the step it is
 QUIET["numbers"] = None         # what was pressed by its number counts by itself
 QUIET["scrolls"] = None         # a scroll changes nothing
+QUIET["callnotes"] = {"", "on", "off", "pause", "resume", "is", "none", "just", "decided", "tasks", "due", "about", "recap", "open", "who", "model", "mail", "file", "list"}         # he hears or sees something, and the to-do list notes what goes onto it. Left: deleting notes, a name, a reminder
 QUIET["loop"] = None            # playtest.py notes what the agent changed, when it is through, and going back from that
 QUIET |= dict(menuing=None, field=None)         # a look into a menu or a form is nothing to take back, and what they press or fill in counts by itself
 QUIET |= dict(barsize={"tell"}, patience={"how"})

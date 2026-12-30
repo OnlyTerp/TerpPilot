@@ -70,5 +70,24 @@ try:
 except RuntimeError:
     pass
 assert len(seen) == count
+seen.clear()
+for phrase in ("pick a song", "grab a coffee with Lena at three", "call this meeting off", "select my font"):
+    assert not addon.quick(phrase, window), phrase
+assert ask("grab the thing under my mouse") == dict(action="point")
+seen.clear()
+# Words no rule knows. The planner's sentence goes through the same parser, and his own words win where they fit one
+host.order = "get rid of half the triangles and flip it over the x axis"
+for say, action in (("make this low poly", "low"), ("mirror this on x", "mirror"), ("check this mesh (counts triangles too)", "inspect")):
+    assert addon.serve(dict(do="blender", words=say), window) and seen.pop()["action"] == action
+host.order = "make it red"
+assert addon.serve(dict(do="blender", words="export this as fbx for unity"), window) and seen.pop() == dict(action="material", color="red", finish="")
+for order, say in (("tidy up", "delete everything"), ("tidy up", "import os"), ("tidy up", ""), ("", "make this low poly")):
+    host.order = order
+    try:
+        addon.serve(dict(do="blender", words=say), window)
+    except RuntimeError:
+        assert not seen
+    else:
+        raise AssertionError(say)
 assert not host.steps and not host.asked
 print("Blender: spoken units, corrections, scope, no invented steps or code")

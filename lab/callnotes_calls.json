@@ -1,0 +1,2519 @@
+{
+"c1": {
+"people": [
+"Sam",
+"Emma",
+"Ben",
+"Lucy"
+],
+"lines": [
+[
+"Emma",
+"Morning. Sam, are you outside? I can hear something that sounds like a seagull."
+],
+[
+"Sam",
+"No, that's the kettle. Hang on. There. If it does that again I'm just turning it off at the wall."
+],
+[
+"Lucy",
+"Mine clicks off and then clicks back on. You have to stand there and intimidate it."
+],
+[
+"Ben",
+"My dad still makes tea in a saucepan. He owns a kettle. It's not, like, a money thing."
+],
+[
+"Emma",
+"Does he pour it straight out of the pan? Into a mug? Without getting it everywhere?"
+],
+[
+"Ben",
+"No, he gets it everywhere. That's the bit I don't understand."
+],
+[
+"Sam",
+"Right. Uh, Fernbarrow. Did anyone else read that email as 'we want a different homepage,' or was that just me before coffee?"
+],
+[
+"Emma",
+"I think it's just the top bit. I'd put the whole new banner live on Wednesday, with the photo they sent on Friday."
+],
+[
+"Lucy",
+"The one where the guy's holding a shovel? They've only cleared that for the printed leaflet. It's in the little note under the attachment."
+],
+[
+"Emma",
+"Oh. Right, forget the new banner then. Keep what's there and just change the button to 'Book a visit.' That's the bit they're actually chasing."
+],
+[
+"Sam",
+"Fine by me. Their receptionist said people keep hitting Contact and then asking if they've booked. A clearer button would help."
+],
+[
+"Emma",
+"Sam, can you put that new button text on staging by Wednesday? Just the text, same link."
+],
+[
+"Sam",
+"Yeah, sure. Same link. I had the page open on Friday anyway."
+],
+[
+"Ben",
+"I can give the booking form a run on my old iPhone on Thursday. Last time the keyboard covered the submit button and I only saw it because I went back a field."
+],
+[
+"Lucy",
+"Was that the phone with the crack right across the middle?"
+],
+[
+"Ben",
+"Yeah. It's got a screen protector holding the screen protector on now. Still charges, so."
+],
+[
+"Emma",
+"Okay. Then Mallow Desk. Lucy, could you send their invoice reminder on Tuesday? The one for the deposit, not the hosting."
+],
+[
+"Lucy",
+"No, sorry. I'm at the dentist Tuesday morning and then I'm doing that workshop. I won't even open email."
+],
+[
+"Sam",
+"I'll send the deposit reminder Tuesday. Is it still going to Jo?"
+],
+[
+"Emma",
+"Yeah, Jo. Don't copy the whole office this time. I think we got four people telling us she was on lunch."
+],
+[
+"Lucy",
+"Oh, on Mallow, I'm already in the staff page. I'll take the old team photo off by Friday. They said they'd rather have no photo than one with a load of people who left."
+],
+[
+"Ben",
+"Did they ever say who's getting the accessibility report on their side?"
+],
+[
+"Sam",
+"Sorry, your sound went a bit funny right at the end there."
+],
+[
+"Ben",
+"Ah. I'm back on the laptop mic. Better?"
+],
+[
+"Sam",
+"Much. Uh, Emma, just looking at my calendar. Fernbarrow moved their preview to Wednesday morning, didn't they?"
+],
+[
+"Emma",
+"Oh, yes. Tuesday for the staging button, not Wednesday. Is that still okay?"
+],
+[
+"Sam",
+"Can do. I'll get it on there Tuesday."
+],
+[
+"Lucy",
+"While we're here, are we still putting the two little Mallow fixes out separately? Nothing's broken on the live site."
+],
+[
+"Emma",
+"No, let's do one release on Friday. Otherwise Jo gets two emails and thinks we've charged her twice."
+],
+[
+"Ben",
+"Yep. We should really make a release email template someday. I always end up digging out the last one and deleting half of it."
+],
+[
+"Lucy",
+"Maybe I could tidy the shared screenshot folder one day, too. There's a folder called New New in there and I put it there, so I can't even complain."
+],
+[
+"Emma",
+"Before we go, I'll send Jo the Friday release window by Thursday. She asked for a heads-up last time and I told her about ten minutes before."
+],
+[
+"Sam",
+"That's it for me. Kettle's gone quiet. Probably not a good sign."
+]
+],
+"tasks": [
+{
+"who": "Sam",
+"what": "Change the Fernbarrow button text on staging to “Book a visit,” keeping the same link",
+"due": "Tuesday",
+"lines": [
+9,
+11,
+12,
+24,
+25,
+26
+]
+},
+{
+"who": "Ben",
+"what": "Test the Fernbarrow booking form on his old iPhone",
+"due": "Thursday",
+"lines": [
+13
+]
+},
+{
+"who": "Sam",
+"what": "Send Jo the Mallow Desk deposit invoice reminder",
+"due": "Tuesday",
+"lines": [
+16,
+17,
+18,
+19
+]
+},
+{
+"who": "Lucy",
+"what": "Remove the old photo from the Mallow Desk staff page",
+"due": "Friday",
+"lines": [
+20
+]
+},
+{
+"who": "Emma",
+"what": "Tell Jo the window for Friday’s Mallow Desk release",
+"due": "Thursday",
+"lines": [
+31
+]
+}
+],
+"decisions": [
+{
+"what": "Keep the existing Fernbarrow homepage banner and change only the button text",
+"lines": [
+7,
+8,
+9,
+10,
+11
+]
+},
+{
+"what": "Ship both Mallow Desk fixes in one Friday release",
+"lines": [
+27,
+28
+]
+}
+],
+"maybes": [
+"Make a release email template someday",
+"Tidy the shared screenshot folder someday"
+],
+"replaced": [
+"Put the new Fernbarrow homepage banner live on Wednesday using the photo sent on Friday",
+"Have the Fernbarrow button text on staging by Wednesday",
+"Have Lucy send the Mallow Desk deposit reminder",
+"Release the two Mallow Desk fixes separately"
+],
+"open": [
+"Who at Mallow Desk should receive the accessibility report?"
+]
+},
+"c2": {
+"people": [
+"Sam",
+"Maya",
+"Ben"
+],
+"lines": [
+[
+"Sam",
+"Hey, Maya. Hey, Ben. Can you hear me? My laptop's decided the microphone is, uh, optional today."
+],
+[
+"Maya",
+"We can hear you. You sound like you're in a cupboard, but a nice cupboard."
+],
+[
+"Ben",
+"Better than me yesterday. I did a whole hello to a call I hadn't joined."
+],
+[
+"Sam",
+"That's a strong start. Okay, so for Pebble Cart, I've got the homepage up. Can you see the big photo of the bread?"
+],
+[
+"Maya",
+"Yep. For anyone watching this back, Sam's our freelance designer. Ben and I are both on the Pebble Cart side."
+],
+[
+"Ben",
+"That's the loaf from the shoot, right? Did anyone actually get to eat it?"
+],
+[
+"Maya",
+"I took it home. My kid wanted it for a doorstop because it was so hard."
+],
+[
+"Sam",
+"My gran used to warm bread on top of the radiator. It tasted faintly of socks. Anyway. The photo."
+],
+[
+"Maya",
+"Right. I know I asked for that full-width photo at the top, with the button over it."
+],
+[
+"Ben",
+"On my phone, all I can see is crust. I have to scroll before I know you can order anything."
+],
+[
+"Sam",
+"Yeah. What if we put the headline and button first, on plain cream, and move the photo underneath? Still nice bread, just not the first thing you hit."
+],
+[
+"Maya",
+"Yeah, let's do that. Text and button first, bread underneath. I'm looking at it now and I don't know why I was so attached to the big photo."
+],
+[
+"Ben",
+"And can the button just say 'Order a box'? 'Explore the range' sounds like we're selling a kitchen."
+],
+[
+"Maya",
+"Yes. 'Order a box.' That's what people are here to do."
+],
+[
+"Sam",
+"Cool. I'll send a revised mobile mockup on Thursday so you can see where the photo lands."
+],
+[
+"Maya",
+"Ben, can you send Sam the final box prices by Wednesday? Even just in a message. He doesn't need the whole spreadsheet."
+],
+[
+"Ben",
+"Yeah, sure. I'll send the prices Wednesday. There's only three now, thank goodness."
+],
+[
+"Sam",
+"Maya, could you check the pickup wording with the shop team by Thursday? The bit about showing your order number."
+],
+[
+"Maya",
+"Uh, no, sorry. I'm at that supplier thing all day Thursday, and Wednesday's packing."
+],
+[
+"Ben",
+"I can take that. I'm in the shop Thursday morning anyway. I'll check the pickup wording with them by Thursday."
+],
+[
+"Maya",
+"Thanks. Oh, I'll drop the unedited bread photos in the shared folder tomorrow, Tuesday. Sam, the ones you have are off my phone and I think it softened everything."
+],
+[
+"Sam",
+"That explains why the flour looks like fog. And I'll export the little basket icon as an SVG. I can stick it next to the logo files."
+],
+[
+"Ben",
+"Nice. Are we still keeping the pickup details on this page? There's a separate page in that old menu."
+],
+[
+"Maya",
+"Let's keep them here under the box options. No separate pickup page for launch. I don't want people bouncing around for one sentence."
+],
+[
+"Sam",
+"Works for me. We should really do a little behind-the-scenes page someday. All those photos of people up to their elbows in dough."
+],
+[
+"Maya",
+"Yeah, sometime. Maybe I could get a couple of customer quotes for the site too. Not for this version, though."
+],
+[
+"Ben",
+"Do we know if people can order two boxes for different pickup days in one checkout?"
+],
+[
+"Sam",
+"Oh, before we go, I said Thursday for the mobile mockup. I meant Friday. I've got another review Thursday afternoon."
+],
+[
+"Maya",
+"Friday's fine. I'm not going to get a proper look before then anyway."
+],
+[
+"Ben",
+"All right. My dog's been standing at the door this whole time, so I think that's my cue."
+],
+[
+"Sam",
+"Go on. Thanks, both. See you."
+]
+],
+"tasks": [
+{
+"who": "Sam",
+"what": "Send the revised mobile homepage mockup",
+"due": "Friday",
+"lines": [
+14,
+27,
+28
+]
+},
+{
+"who": "Ben",
+"what": "Send Sam the final box prices",
+"due": "Wednesday",
+"lines": [
+15,
+16
+]
+},
+{
+"who": "Ben",
+"what": "Check the pickup wording with the shop team",
+"due": "Thursday",
+"lines": [
+17,
+18,
+19
+]
+},
+{
+"who": "Maya",
+"what": "Put the unedited bread photos in the shared folder",
+"due": "Tuesday",
+"lines": [
+20
+]
+},
+{
+"who": "Sam",
+"what": "Export the basket icon as an SVG",
+"due": "",
+"lines": [
+21
+]
+}
+],
+"decisions": [
+{
+"what": "Lead the homepage with the headline and button on a plain cream background, with the bread photo below",
+"lines": [
+8,
+9,
+10,
+11
+]
+},
+{
+"what": "Label the button 'Order a box'",
+"lines": [
+12,
+13
+]
+},
+{
+"what": "Put pickup details below the box options instead of on a separate page at launch",
+"lines": [
+22,
+23
+]
+}
+],
+"maybes": [
+"Create a behind-the-scenes page someday",
+"Collect a couple of customer quotes for a future version of the site"
+],
+"replaced": [
+"Use a full-width bread photo at the top of the homepage with the button over it",
+"Send the revised mobile mockup on Thursday"
+],
+"open": [
+"Can customers order two boxes for different pickup days in one checkout?"
+]
+},
+"c3": {
+"people": [
+"Sam",
+"Maya",
+"Ben",
+"Kate"
+],
+"lines": [
+[
+"Sam",
+"Hey, can you hear me? My laptop just told me my microphone wasn't there, which felt a little personal."
+],
+[
+"Maya",
+"Yeah, you're good. Ben, is that your cat or is that, like, a very fluffy cushion?"
+],
+[
+"Ben",
+"That's Gus. He's been sitting on that one square of newspaper since breakfast. We bought him a bed and everything."
+],
+[
+"Kate",
+"Mine sleeps in the fruit bowl. We don't keep fruit in it anymore. Anyway, hi."
+],
+[
+"Sam",
+"Okay, uh, three bugs. The duplicate reminder's first. Two shops at Elmcart got the same pickup email twice yesterday."
+],
+[
+"Kate",
+"Right. I came in thinking we should just shut off pickup reminders for everybody until we know what happened."
+],
+[
+"Ben",
+"Wait, both shops are on the new retry setting. The other shops, as far as I can see, are getting one email like normal."
+],
+[
+"Maya",
+"Can we turn off the retry setting for just those two shops and leave the reminders going? They still need the first email."
+],
+[
+"Kate",
+"Oh, yeah. If we can do just those two, let's do that. Don't switch reminders off for everybody."
+],
+[
+"Sam",
+"Okay. Ben, can you turn retries off for those two shops today? The shop names are both in the ticket."
+],
+[
+"Ben",
+"Yeah, sure. I'll do it after lunch. I've got the ticket open."
+],
+[
+"Maya",
+"I'll check the send logs tomorrow morning for both shops. Just to see if we're back to one reminder per pickup."
+],
+[
+"Sam",
+"Thanks. Is there any way to tell whether someone getting the second email actually changes their pickup time?"
+],
+[
+"Kate",
+"Uh, the second email has the same link. That's about all I know from the screenshots."
+],
+[
+"Sam",
+"Okay. Next one's the export header. It's showing the shop name twice. The actual rows are fine, right?"
+],
+[
+"Maya",
+"Yeah. The file opens, the numbers match. It's just that first line that looks goofy."
+],
+[
+"Ben",
+"Then let's not hold Thursday's release for it. It can go in the next patch."
+],
+[
+"Sam",
+"Yeah, agreed. Kate, can you fix the header by Wednesday? I know you were in that code last week."
+],
+[
+"Kate",
+"No, sorry. I'm on support all day Wednesday, and tomorrow's not looking great either."
+],
+[
+"Ben",
+"I can take the header. It's probably next to the bit I changed for the billing export. Put me down for Wednesday."
+],
+[
+"Sam",
+"Cool. We should really get a set of sample exports in one place someday. I always end up asking somebody to send me one."
+],
+[
+"Kate",
+"I have three on my desktop and they're all called download. So, yes."
+],
+[
+"Maya",
+"Sam, could you write a quick note for support about the double emails by tomorrow? Even just two sentences so they don't have to guess."
+],
+[
+"Sam",
+"Can do. I'll put it in the support channel by tomorrow. I'll say the second email isn't a second order."
+],
+[
+"Kate",
+"Last one was the blank order screen on iPads. I got it once coming back from lunch and then couldn't get it again."
+],
+[
+"Maya",
+"Was that after it went to sleep? Mine does something weird there, but only if I leave the order page open."
+],
+[
+"Kate",
+"Could've been. I'll try it on the old test iPad on Thursday and put whatever I find in the ticket, even if it's nothing."
+],
+[
+"Sam",
+"Let's leave that one at normal priority until we can get it twice. One blank screen isn't enough to bump it yet."
+],
+[
+"Kate",
+"Yeah, that's fine. Closing the tab got me back in, for what it's worth."
+],
+[
+"Maya",
+"Maybe I could do a little screen recording next time it happens on mine. I never remember where that button is."
+],
+[
+"Ben",
+"Oh, Sam, sorry. I said Wednesday for the header, didn't I? Make it Friday. I'm covering the release checks Wednesday."
+],
+[
+"Sam",
+"Friday for the header, yep. Doesn't change Thursday's release. All right, I'm getting coffee before somebody books over lunch."
+]
+],
+"tasks": [
+{
+"who": "Ben",
+"what": "Turn off pickup reminder retries for the two affected shops",
+"due": "today after lunch",
+"lines": [
+9,
+10
+]
+},
+{
+"who": "Maya",
+"what": "Check both shops' send logs for one reminder per pickup",
+"due": "tomorrow morning",
+"lines": [
+11
+]
+},
+{
+"who": "Ben",
+"what": "Fix the duplicate shop name in the export header",
+"due": "Friday",
+"lines": [
+17,
+18,
+19,
+30,
+31
+]
+},
+{
+"who": "Sam",
+"what": "Post a note about the duplicate emails in the support channel",
+"due": "by tomorrow",
+"lines": [
+22,
+23
+]
+},
+{
+"who": "Kate",
+"what": "Test the blank order screen on the old iPad and record the result in the ticket",
+"due": "Thursday",
+"lines": [
+24,
+25,
+26
+]
+}
+],
+"decisions": [
+{
+"what": "Disable retries only for the two affected shops and keep pickup reminders on",
+"lines": [
+5,
+6,
+7,
+8
+]
+},
+{
+"what": "Keep Thursday's release on schedule and put the export header fix in the next patch",
+"lines": [
+16,
+17,
+31
+]
+},
+{
+"what": "Keep the blank iPad screen at normal priority until it can be reproduced",
+"lines": [
+27,
+28
+]
+}
+],
+"maybes": [
+"Collect sample exports in one place someday",
+"Record the blank iPad screen if it happens again"
+],
+"replaced": [
+"Turn off pickup reminders for everybody",
+"Fix the export header by Wednesday"
+],
+"open": [
+"Can the team tell whether receiving a duplicate email leads someone to change their pickup time?"
+]
+},
+"c4": {
+"people": [
+"Sam",
+"Maya",
+"Ben"
+],
+"lines": [
+[
+"Maya",
+"Hey, Sam. Can you hear me? My headphones did that thing where they connected to the telly downstairs."
+],
+[
+"Sam",
+"Yeah, you're good. Is Ben frozen or is he just looking at us like that?"
+],
+[
+"Ben",
+"No, I'm here. Sorry. I was watching a pigeon try to carry half a bagel. It kept getting stuck between the railings."
+],
+[
+"Maya",
+"Did it get through? Now I need to know."
+],
+[
+"Ben",
+"No, it ate the middle out and left the rest. Honestly, fair enough."
+],
+[
+"Sam",
+"Right. Spring sale at Little Fern Home. We're talking about the weekend of the eighteenth. I wanted to do twenty percent off everything, mostly because it's so easy to put on a sign."
+],
+[
+"Maya",
+"Even the new pots? We only put those out on Tuesday. A woman bought two at full price while I was still peeling the stickers off the delivery box."
+],
+[
+"Ben",
+"And if somebody asks whether everything includes the candles, you know we're going to spend the whole morning going, yes, except those, and except that shelf."
+],
+[
+"Sam",
+"Mm. What if it's just one table, then? Twenty percent off what's on it. The older pots and the linen we've already pulled out."
+],
+[
+"Maya",
+"Yeah, do that. One sale table, twenty percent off. Leave the rest of the shop alone."
+],
+[
+"Ben",
+"Much better. And Saturday and Sunday only? Last time someone came in on Friday holding up the email, and I couldn't tell from the subject line if they were right."
+],
+[
+"Sam",
+"Yeah, Saturday the eighteenth and Sunday the nineteenth only. No Friday preview."
+],
+[
+"Maya",
+"Sam, can you draft the customer email by Tuesday? Just one photo, nothing fancy. Half the people on that list read it on the bus."
+],
+[
+"Sam",
+"Yeah, sure. I'll have the draft Tuesday. I've got that photo where you can actually see the linen colors."
+],
+[
+"Ben",
+"I'll make the window sign by Wednesday. I can use the big board if nobody's written on the back of it in permanent marker again."
+],
+[
+"Maya",
+"That was chalk pen. Allegedly. Ben, could you count the sale stock on Thursday as well? Just the stuff we've pulled, not every mug in the building."
+],
+[
+"Ben",
+"No, I can't Thursday. I've got my dentist thing right after the delivery. If I start counting, I'll just have to stop halfway through."
+],
+[
+"Maya",
+"Okay, I'll count it Thursday. It'll be quieter after lunch anyway."
+],
+[
+"Sam",
+"I'll set up the discount button on the till by Friday. Last time we typed it in by hand and I took twenty percent off a gift bag by accident."
+],
+[
+"Ben",
+"Oh, that explains the weird receipt. I thought we'd started charging forty pence for bags."
+],
+[
+"Maya",
+"Could we put the table by the window? It looks better from outside, but then you get that little knot of people right in the doorway."
+],
+[
+"Sam",
+"Let's use the spot opposite the till. You can still see it when you walk in, and there's room to get around it."
+],
+[
+"Maya",
+"Yeah, opposite the till. That's where it goes. I'll put the table out on Friday after closing, so it's not sitting there all afternoon with nothing on it."
+],
+[
+"Ben",
+"I can print the sale price tags Friday morning. I'll use the little cream ones. The shiny ones curl up as soon as you touch them."
+],
+[
+"Sam",
+"Uh, back to the window sign. Wednesday's when the glass is getting cleaned. Can we make that Thursday instead, Ben?"
+],
+[
+"Ben",
+"Can do. Window sign Thursday, not Wednesday."
+],
+[
+"Maya",
+"We should really get a folding sign for the pavement someday. That board in the window disappears completely when the sun hits it."
+],
+[
+"Sam",
+"Yeah. And maybe one year we do a little plant swap alongside the sale. Not this weekend. I can't picture where anyone would put their plants."
+],
+[
+"Ben",
+"Before we go, do we know if the street out front is closed Sunday morning for that fun run?"
+],
+[
+"Maya",
+"Oh, hang on, that's the doorbell. I need to go. Thanks, both."
+],
+[
+"Sam",
+"Yep, see you."
+]
+],
+"tasks": [
+{
+"who": "Sam",
+"what": "Draft the customer email",
+"due": "Tuesday",
+"lines": [
+12,
+13
+]
+},
+{
+"who": "Ben",
+"what": "Make the window sign",
+"due": "Thursday",
+"lines": [
+14,
+24,
+25
+]
+},
+{
+"who": "Maya",
+"what": "Count the sale stock",
+"due": "Thursday",
+"lines": [
+15,
+16,
+17
+]
+},
+{
+"who": "Sam",
+"what": "Set up the discount button on the till",
+"due": "by Friday",
+"lines": [
+18
+]
+},
+{
+"who": "Maya",
+"what": "Put out the sale table",
+"due": "Friday after closing",
+"lines": [
+22
+]
+},
+{
+"who": "Ben",
+"what": "Print the sale price tags",
+"due": "Friday morning",
+"lines": [
+23
+]
+}
+],
+"decisions": [
+{
+"what": "Take 20% off items on one sale table only",
+"lines": [
+8,
+9
+]
+},
+{
+"what": "Run the sale Saturday the 18th and Sunday the 19th only, with no Friday preview",
+"lines": [
+10,
+11
+]
+},
+{
+"what": "Put the sale table opposite the till",
+"lines": [
+20,
+21,
+22
+]
+}
+],
+"maybes": [
+"Get a folding pavement sign someday",
+"Hold a plant swap alongside a future sale"
+],
+"replaced": [
+"Take 20% off everything in the shop"
+],
+"open": [
+"Will the street outside the shop be closed Sunday morning for the fun run?"
+]
+},
+"c5": {
+"people": [
+"Sam",
+"Emma"
+],
+"lines": [
+[
+"Emma",
+"Hey, Sam. Can you hear me? My laptop's doing that thing where it says I've got two microphones and neither of them works."
+],
+[
+"Sam",
+"Yeah, I hear you. Hang on, that's my dog. He's barking at a leaf. It's been the same leaf since breakfast."
+],
+[
+"Emma",
+"We had a pigeon sit on our windowsill for six hours on Sunday. My daughter named it Kevin and got genuinely upset when it left."
+],
+[
+"Sam",
+"Six hours is enough time to get attached, to be fair. Did Kevin come back?"
+],
+[
+"Emma",
+"No, but she's been leaving him a grape. Just one grape, right in the middle of the sill. Anyway, how are you doing?"
+],
+[
+"Sam",
+"Better than last week. I actually got to eat lunch away from my desk yesterday. Uh, the welcome guide's in pretty good shape now."
+],
+[
+"Emma",
+"Good. I was thinking we'd email it to the whole Brindle Desk customer list on Friday. Get it out before it turns into another thing we polish forever."
+],
+[
+"Sam",
+"I get that. I tried it on my phone, though, and the setup link takes you to the old sign-in screen. If you already have an account, it's fine. If you don't, you sort of hit a wall."
+],
+[
+"Emma",
+"Oh. Even if you open it straight from the email?"
+],
+[
+"Sam",
+"Yeah, that's how I found it. And the screenshots are all from an account that's already set up, so there's nothing to tell you you've landed in the wrong place."
+],
+[
+"Emma",
+"Okay, no full-list email Friday, then. Let's just send it to the five pilot customers first. They already have accounts, and they'll tell us if the rest of it makes sense."
+],
+[
+"Sam",
+"Yeah, that feels safer. And we won't have fifty people asking the same question at nine in the morning."
+],
+[
+"Emma",
+"Sam, can you swap out that setup link by Thursday? Just the link. I don't want you losing an afternoon redoing screenshots."
+],
+[
+"Sam",
+"Yeah, sure. I'll click through it from a fresh account too, just to make sure."
+],
+[
+"Emma",
+"Thanks. I'll send the guide to the five pilot customers Friday morning. I'll use the same email thread they've already been replying on."
+],
+[
+"Sam",
+"Can you also pull together their comments from the last round by Wednesday? I remember one about the password bit, but I can't remember who said it."
+],
+[
+"Emma",
+"No, I can't do Wednesday. I'm in budget meetings all day, and that's the one day I actually can't move anything."
+],
+[
+"Sam",
+"All right, I'll pull the comments together Wednesday. I can search the thread while I'm waiting on the test account."
+],
+[
+"Emma",
+"Thanks. Let's keep the pilot feedback in that email thread, by the way. No separate form for five people."
+],
+[
+"Sam",
+"Oh, good. We should really tidy up the old feedback forms someday. I found one last week that still had our old logo on it."
+],
+[
+"Emma",
+"Yeah. Maybe I could do a little welcome video at some point, too. I always find it easier when someone shows me where to click."
+],
+[
+"Sam",
+"Same. Uh, who actually owns the help center after the handover? I still don't know whose name goes in that box on the guide."
+],
+[
+"Emma",
+"Oh, before I forget, I'll take the old guide out of the shared sales folder by Friday. Someone grabbed it for a demo yesterday."
+],
+[
+"Sam",
+"Ah, that explains the message I got. I thought he'd printed it six months ago and just kept it."
+],
+[
+"Emma",
+"And sorry, I said Thursday for the link. Can you make that Wednesday instead? I'm checking the pilot email first thing Thursday, before my dentist appointment."
+],
+[
+"Sam",
+"Wednesday, yeah, can do. I'll do the link before I start digging through the comments."
+],
+[
+"Emma",
+"Great. I'll put a reminder on my calendar for next Tuesday to nudge anyone who hasn't replied. Not Monday. I hate getting a follow-up on a Monday."
+],
+[
+"Sam",
+"Fair. Mine's mostly stuff I told myself I'd read on Friday. All right, Emma, I need to let the dog out before he tries to get through the glass."
+],
+[
+"Emma",
+"Go save the leaf. See you later, Sam."
+]
+],
+"tasks": [
+{
+"who": "Sam",
+"what": "Replace the setup link and test it with a fresh account",
+"due": "Wednesday",
+"lines": [
+12,
+13,
+24,
+25
+]
+},
+{
+"who": "Emma",
+"what": "Send the welcome guide to the five pilot customers",
+"due": "Friday morning",
+"lines": [
+10,
+14
+]
+},
+{
+"who": "Sam",
+"what": "Pull together the previous round of pilot comments",
+"due": "Wednesday",
+"lines": [
+15,
+16,
+17
+]
+},
+{
+"who": "Emma",
+"what": "Remove the old guide from the shared sales folder",
+"due": "by Friday",
+"lines": [
+22
+]
+},
+{
+"who": "Emma",
+"what": "Remind pilot customers who haven't replied",
+"due": "next Tuesday",
+"lines": [
+26
+]
+}
+],
+"decisions": [
+{
+"what": "Send the guide to the five pilot customers first instead of emailing the full customer list on Friday",
+"lines": [
+6,
+10,
+14
+]
+},
+{
+"what": "Keep pilot feedback in the existing email thread rather than creating a separate form",
+"lines": [
+18
+]
+}
+],
+"maybes": [
+"Tidy up the old feedback forms someday",
+"Make a short welcome video someday"
+],
+"replaced": [
+"Email the welcome guide to the full customer list on Friday",
+"Replace the setup link by Thursday"
+],
+"open": [
+"Who owns the help center after the handover?"
+]
+},
+"c6": {
+"people": [
+"Sam",
+"Maya",
+"Ben",
+"Jess"
+],
+"lines": [
+[
+"Maya",
+"Hey. Sam, is that rain at your place or is your mic doing that thing again?"
+],
+[
+"Sam",
+"Actual rain. I've got a bowl under the window. Very professional setup over here."
+],
+[
+"Ben",
+"What kind of bowl? Because I used a roasting tin last winter and it sounded like somebody making popcorn."
+],
+[
+"Sam",
+"Salad bowl. It's got a little foot, so it's, uh, surprisingly loud."
+],
+[
+"Jess",
+"Put a tea towel in it. My dad swears by that. Anyway, can you all hear me?"
+],
+[
+"Maya",
+"Yep. Okay, next week's playtest for Lantern Cart. I was thinking eight people on Thursday, all together. We could run it like that thing we did for Blue Acorn Games."
+],
+[
+"Jess",
+"Eight in one room again? Last time one person figured out the gate and just told everybody. We never saw where the others would've got stuck."
+],
+[
+"Ben",
+"Yeah, and the gate is basically the whole reason we're doing this one. I want to see what people do before they know you can put the lantern down."
+],
+[
+"Sam",
+"What if it's four people, one at a time? Friday's actually better for me. I can sit in without doing that thing where I'm half reading chat."
+],
+[
+"Maya",
+"Yeah, let's do four solo slots on Friday instead. Twenty minutes each, so we don't eat the whole afternoon."
+],
+[
+"Jess",
+"That works. Can we start them right at the cart, though? Not back in the village with the three speech bubbles."
+],
+[
+"Ben",
+"I wanted the village for context, but, yeah, let's start at the cart. If they ask why they're there, that's useful to hear too."
+],
+[
+"Maya",
+"Sam, can you send the invites by Tuesday? Just give people a choice of slots. No need to tell them we're looking at the gate."
+],
+[
+"Sam",
+"Yeah, sure. I'll send those by Tuesday. Is it still the same list of folks who said they'd be up for another round?"
+],
+[
+"Maya",
+"Yep, the little list in the studio drive, not the big mailing list."
+],
+[
+"Ben",
+"I'll put a playtest build in the shared folder Wednesday. It'll open at the cart, and I'll leave the regular build alone."
+],
+[
+"Jess",
+"Ben, could you also do the moderator script by Thursday? Just the stuff we actually say out loud."
+],
+[
+"Ben",
+"No, sorry. I've got the controller fixes after the build and I don't want to promise both."
+],
+[
+"Maya",
+"I'll take the script. I'll have it in the doc by Thursday. Jess, can you make a note sheet for the sessions by Thursday too?"
+],
+[
+"Jess",
+"Can do. One page, I think. Last time I had six columns and by the end everything was just in the margin."
+],
+[
+"Sam",
+"I'll check the controller on the living room PC Thursday afternoon. That's the one with the weird Bluetooth thing, and I'd rather find out before somebody's sitting there watching me."
+],
+[
+"Ben",
+"Maybe we should have a little shelf of loaner controllers someday. Not even nice ones, just ones we know work."
+],
+[
+"Jess",
+"Yeah. And maybe I could turn the old test clips into a little blooper reel sometime. There's one where the cart rolls off and the guy just goes, 'Well, bye.'"
+],
+[
+"Maya",
+"Oh, wait, Sam. Tuesday for the invites is too late for Priya to move her shift. Can you send them Monday instead?"
+],
+[
+"Sam",
+"Monday, yep. I'll send them before lunch."
+],
+[
+"Jess",
+"Are we recording their voices this time, or just grabbing the game window?"
+],
+[
+"Ben",
+"Uh, before we lose the thread, I'll check the crash logs after the last slot on Friday. If something dies halfway through, just leave me the time it happened."
+],
+[
+"Maya",
+"Okay. And let's give them ninety seconds before we offer a hint. Last time I jumped in almost immediately because the silence felt so long."
+],
+[
+"Sam",
+"Yeah, ninety seconds. I'll have to sit on my hands. Is that it? The salad bowl is starting to sound expensive."
+],
+[
+"Jess",
+"Go empty it. See you all later."
+]
+],
+"tasks": [
+{
+"who": "Sam",
+"what": "Send playtest invites with a choice of slots",
+"due": "Monday before lunch",
+"lines": [
+12,
+13,
+23,
+24
+]
+},
+{
+"who": "Ben",
+"what": "Put a playtest build that starts at the cart in the shared folder",
+"due": "Wednesday",
+"lines": [
+15
+]
+},
+{
+"who": "Maya",
+"what": "Write the moderator script in the shared doc",
+"due": "Thursday",
+"lines": [
+16,
+17,
+18
+]
+},
+{
+"who": "Jess",
+"what": "Make a note sheet for the sessions",
+"due": "Thursday",
+"lines": [
+18,
+19
+]
+},
+{
+"who": "Sam",
+"what": "Test the controller on the living room PC",
+"due": "Thursday afternoon",
+"lines": [
+20
+]
+},
+{
+"who": "Ben",
+"what": "Check the crash logs",
+"due": "after the last slot on Friday",
+"lines": [
+26
+]
+}
+],
+"decisions": [
+{
+"what": "Run four solo playtest slots on Friday, twenty minutes each",
+"lines": [
+5,
+6,
+7,
+8,
+9
+]
+},
+{
+"what": "Start players at the cart rather than in the village",
+"lines": [
+10,
+11
+]
+},
+{
+"what": "Wait ninety seconds before offering a hint",
+"lines": [
+27,
+28
+]
+}
+],
+"maybes": [
+"Keep a shelf of reliable loaner controllers someday",
+"Make a blooper reel from old playtest clips"
+],
+"replaced": [
+"Run one group playtest with eight people on Thursday",
+"Send the invites by Tuesday"
+],
+"open": [
+"Should the recordings include players' voices or just the game window?"
+]
+},
+"c7": {
+"people": [
+"Sam",
+"Mia",
+"Kate"
+],
+"lines": [
+[
+"Sam",
+"Hey, Kate. Can you hear me? I'm in the back at Finch and Kettle, so if you hear a fridge that sounds like it's taking off, that's normal."
+],
+[
+"Kate",
+"Yep, you're good. Mia, you're here too, right? I can see the top of your head."
+],
+[
+"Mia",
+"Yeah, hang on. There. I propped the phone up on a bag of flour. This is as professional as it's getting today."
+],
+[
+"Kate",
+"Honestly, better than mine. My cat walked across the keyboard five minutes ago and somehow turned on captions in French."
+],
+[
+"Sam",
+"Oh, nice. Mine just sits on the router because it's warm. Then I spend ten minutes wondering why the internet's so slow."
+],
+[
+"Kate",
+"Okay, so for the quarterly sales tax, I've got the bank deposits. What I don't have is the register report that splits out the tax. The deposits alone won't tell me that."
+],
+[
+"Kate",
+"Sam, can you export the full April-through-June register report and put it in our shared folder by Thursday? Just one file is fine."
+],
+[
+"Sam",
+"Yeah, sure. I was looking at the monthly view, but there's a date range button. Thursday's fine."
+],
+[
+"Mia",
+"Does the little pastry counter at the Saturday market show in that? Because we ran those cards on the tablet, not the big register."
+],
+[
+"Kate",
+"Same account, so it should. I am missing the receipt for the market stall fee, though. Mia, do you still have that?"
+],
+[
+"Mia",
+"Uh, yeah, it's in my tote. I'll take a picture and put it in the folder tonight. It's probably got a coffee ring on it."
+],
+[
+"Sam",
+"As long as the number's not under the coffee ring. Do we need to move more money into the tax account now, or wait?"
+],
+[
+"Kate",
+"Let's leave what's in there alone for now. I'll send you a draft sales tax calculation on Monday, and then we'll know whether it needs topping up."
+],
+[
+"Sam",
+"Okay, leave it where it is. On the cooler repair, I was going to just pay the Blue Apron Mechanical invoice today. I don't want them chasing us again."
+],
+[
+"Kate",
+"The one with two callout charges? Sam, can you email them today and ask whether that's actually two visits?"
+],
+[
+"Sam",
+"No, I can't today. I'm on the floor till close, and their office shuts at four. I won't even get to look at it."
+],
+[
+"Mia",
+"I'll email them this afternoon. I've got the service slip right here, and there's only one visit on it."
+],
+[
+"Kate",
+"In that case I'd hold the whole payment until they explain the second charge. No point paying it and then trying to get it back."
+],
+[
+"Sam",
+"Yeah, okay, let's hold it. I thought the second line was parts, but, uh, now that I'm looking at it, it's the exact same amount."
+],
+[
+"Mia",
+"While we're on invoices, Kate, can yours come by email this time? The link in the portal went to my old address and I never saw it."
+],
+[
+"Kate",
+"Yeah, sure. Let's use the cafe inbox for my invoices from now on. I'll email this month's invoice there by Friday."
+],
+[
+"Sam",
+"That works. We should really get one of those stamps that says 'paid' someday. I don't know why I find those so satisfying."
+],
+[
+"Mia",
+"My dad had one. He stamped everything. But, uh, who's supposed to have the final say if we dispute an invoice over five hundred dollars?"
+],
+[
+"Sam",
+"Huh. I don't think we've ever had one over five hundred that we didn't both agree on. Anyway, maybe we could set up a separate inbox just for bills someday."
+],
+[
+"Kate",
+"Before we go, I just spotted something. Sam, I said Thursday for the register report. Can we make that Wednesday instead? I'm out Thursday and I'd like to check the export before I go."
+],
+[
+"Sam",
+"Wednesday, can do. I'll be at the cafe early anyway. And it's the whole quarter, not just June, right?"
+],
+[
+"Kate",
+"Right, April through June, all in one file. The regular export, nothing fancy."
+],
+[
+"Mia",
+"Okay. Oh, the flour bag's sliding. I'm gonna put you down before I dump this all over the desk. Thanks, Kate."
+],
+[
+"Kate",
+"Thanks, both. Bye."
+]
+],
+"tasks": [
+{
+"who": "Sam",
+"what": "Export the April–June register report as one file and upload it to the shared folder",
+"due": "Wednesday",
+"lines": [
+6,
+7,
+24,
+25,
+26
+]
+},
+{
+"who": "Mia",
+"what": "Photograph the market stall fee receipt and upload it to the shared folder",
+"due": "tonight",
+"lines": [
+9,
+10
+]
+},
+{
+"who": "Kate",
+"what": "Send the draft sales tax calculation",
+"due": "Monday",
+"lines": [
+12
+]
+},
+{
+"who": "Mia",
+"what": "Email Blue Apron Mechanical to clarify the second callout charge",
+"due": "this afternoon",
+"lines": [
+14,
+15,
+16
+]
+},
+{
+"who": "Kate",
+"what": "Email this month's accounting invoice to the cafe inbox",
+"due": "by Friday",
+"lines": [
+19,
+20,
+21
+]
+}
+],
+"decisions": [
+{
+"what": "Leave the tax account balance unchanged until the draft calculation is ready",
+"lines": [
+11,
+12,
+13
+]
+},
+{
+"what": "Hold the entire cooler repair payment until the vendor explains the second charge",
+"lines": [
+13,
+17,
+18
+]
+},
+{
+"what": "Send Kate’s invoices to the cafe inbox going forward",
+"lines": [
+19,
+20,
+21
+]
+}
+],
+"maybes": [
+"Get a 'paid' stamp someday",
+"Set up a separate inbox just for bills someday"
+],
+"replaced": [
+"Sam’s initial plan to pay the cooler repair invoice today",
+"Thursday as the deadline for Sam’s register report"
+],
+"open": [
+"Who has the final say if the cafe disputes an invoice over $500?"
+]
+},
+"c8": {
+"people": [
+"Sam",
+"Jess",
+"Mike",
+"Kate"
+],
+"lines": [
+[
+"Sam",
+"Hey. Can everybody hear me? I moved to the kitchen because somebody's drilling right above my desk."
+],
+[
+"Jess",
+"Yeah, you're good. Is that the mug with the duck on it?"
+],
+[
+"Sam",
+"It is. My nephew picked it out. He said it looked like me, which I didn't ask him to explain."
+],
+[
+"Mike",
+"That's fair. You don't want the follow-up on that one."
+],
+[
+"Kate",
+"Especially not from a kid. They come with evidence."
+],
+[
+"Sam",
+"Right. So, uh, new office. I had us loading the truck Friday afternoon. Is that still looking okay?"
+],
+[
+"Jess",
+"Not really. I spoke to the building desk at Birch Landing. There's a bakery moving in Friday and they've got the freight elevator till six."
+],
+[
+"Mike",
+"Saturday morning's open, though. Terncart Moving said eight is fine. It's the same price if we're out of there by noon."
+],
+[
+"Kate",
+"Saturday at eight works for me. Do we actually need everybody there?"
+],
+[
+"Sam",
+"No, just whoever's meeting the truck. Let's do Saturday at eight, then, not Friday. Mike, can you confirm that with Terncart by Wednesday?"
+],
+[
+"Mike",
+"Yeah, sure. I'll get the eight o'clock slot confirmed by Wednesday."
+],
+[
+"Jess",
+"While we're on the movers, I'll send them the loading dock instructions Thursday. The map takes you to the front doors, and there's nowhere to turn a truck around there."
+],
+[
+"Kate",
+"Oh, that's the alley with the blue gate, right? I walked straight past it the first time."
+],
+[
+"Jess",
+"Yeah. There's a tiny sign, like the size of a postcard."
+],
+[
+"Sam",
+"Okay. Internet. Kate, can you check the price with Foxmere Fiber by Tuesday? I can't tell if that little number at the bottom is monthly or just for the install."
+],
+[
+"Kate",
+"I can't Tuesday. I'm covering the front desk all day, and last time I called them I sat on hold for forty minutes."
+],
+[
+"Sam",
+"Okay, I'll call Foxmere by Tuesday. I'll get the monthly price and find out if installation's extra."
+],
+[
+"Mike",
+"Was that the one where they wanted us to sign for two years?"
+],
+[
+"Sam",
+"They sent both. The twelve-month one is a little more a month, but two years is longer than we've even been in this office."
+],
+[
+"Kate",
+"I'd rather pay a little more and not be stuck with it. We don't know how many desks we'll need next year."
+],
+[
+"Jess",
+"Yeah, let's go with twelve months. No reason to lock ourselves in for two years."
+],
+[
+"Sam",
+"Agreed. Kate, could you get the signed contract back to them by Friday, once I've checked those numbers?"
+],
+[
+"Kate",
+"Yeah, can do. Send me what they say and I'll get the signed copy back by Friday."
+],
+[
+"Mike",
+"Do we know if the Wi-Fi will reach that little meeting room with the brick wall?"
+],
+[
+"Jess",
+"Hang on, before we get off this. Mike, you said Wednesday for the mover confirmation. Their quote actually expires Tuesday at five. I'm looking at the email."
+],
+[
+"Mike",
+"Oh, you're right. I'll confirm with Terncart by Tuesday at five, not Wednesday."
+],
+[
+"Kate",
+"And for packing, can we just leave the desks empty? I don't want somebody taping a mug inside a drawer and calling it done."
+],
+[
+"Sam",
+"Yeah. Everyone packs their own desk into crates. The movers just take the crates and furniture."
+],
+[
+"Jess",
+"We should really have a swap shelf at Birch Landing someday. I've got about four phone stands I don't use."
+],
+[
+"Mike",
+"Maybe I could make a little welcome sign for the kitchen, too. If I ever find my paint pens."
+],
+[
+"Sam",
+"I'll put the five spare crate labels on the reception counter before I leave Thursday. Somebody always needs another one."
+],
+[
+"Kate",
+"Perfect. All right, I need to go. My lunch is still in the microwave."
+],
+[
+"Sam",
+"Go get it. Thanks, everybody."
+]
+],
+"tasks": [
+{
+"who": "Mike",
+"what": "Confirm the Saturday 8 a.m. slot with Terncart Moving",
+"due": "Tuesday at five",
+"lines": [
+9,
+10,
+24,
+25
+]
+},
+{
+"who": "Jess",
+"what": "Send Terncart the loading dock instructions",
+"due": "Thursday",
+"lines": [
+11
+]
+},
+{
+"who": "Sam",
+"what": "Call Foxmere Fiber to check the monthly price and any installation fee",
+"due": "Tuesday",
+"lines": [
+14,
+15,
+16
+]
+},
+{
+"who": "Kate",
+"what": "Return the signed internet contract once Sam checks the pricing",
+"due": "Friday",
+"lines": [
+21,
+22
+]
+},
+{
+"who": "Sam",
+"what": "Put five spare crate labels on the reception counter",
+"due": "before I leave Thursday",
+"lines": [
+30
+]
+}
+],
+"decisions": [
+{
+"what": "Start loading the moving truck Saturday at 8 a.m.",
+"lines": [
+5,
+6,
+7,
+8,
+9
+]
+},
+{
+"what": "Choose the 12-month Foxmere Fiber contract instead of the two-year term",
+"lines": [
+18,
+19,
+20,
+21
+]
+},
+{
+"what": "Staff pack their own desks into crates; movers only move crates and furniture",
+"lines": [
+26,
+27
+]
+}
+],
+"maybes": [
+"Set up a swap shelf at Birch Landing someday",
+"Make a welcome sign for the kitchen"
+],
+"replaced": [
+"Load the moving truck Friday afternoon",
+"Confirm the movers by Wednesday"
+],
+"open": [
+"Will the Wi-Fi reach the small meeting room with the brick wall?"
+]
+},
+"c9": {
+"people": [
+"Sam",
+"Mark",
+"Dan",
+"Chris"
+],
+"lines": [
+[
+"Mark",
+"Okay, can we start? Dan, Sam, Chris, I've got a hard stop at eleven, so let's move."
+],
+[
+"Chris",
+"Yep, Chris here, I'm ready. Sorry, my dog is barking at the mailman again."
+],
+[
+"Sam",
+"Ha. Okay. Dan, you're muted."
+],
+[
+"Dan",
+"Oh, sorry. Dan. There. Can you hear me now?"
+],
+[
+"Sam",
+"Yep. Forty-one and forty-two. Where are we on forty-one?"
+],
+[
+"Chris",
+"Mostly cut. The guest's audio drops in the middle, the level just goes down, it's kind of ugly."
+],
+[
+"Mark",
+"Dan, can you fix the levels by Thursday?"
+],
+[
+"Dan",
+"Thursday, yeah, I can do that. Probably Wednesday night, if the file's not broken."
+],
+[
+"Mark",
+"Thursday's fine. Put it in the shared folder when it's done."
+],
+[
+"Dan",
+"Yep, can do."
+],
+[
+"Chris",
+"The intro's also too long, like a minute forty. We could trim it, I guess."
+],
+[
+"Sam",
+"Or we just drop the cold open completely?"
+],
+[
+"Mark",
+"Hmm, I kind of like the cold open. Let's keep it and tighten it. Keep it."
+],
+[
+"Sam",
+"Okay, keep it, tighten it. Forty-two, the Halden interview. Chris, did Priya ever confirm?"
+],
+[
+"Chris",
+"Not yet. She said maybe the fourteenth, but she was vague."
+],
+[
+"Sam",
+"The fourteenth's a Tuesday. I'll email her today and ask for a yes on the fourteenth or the twenty-first. I'll do it."
+],
+[
+"Mark",
+"Good. Sam, can you also send the release form to Ruth before that? She needs it signed."
+],
+[
+"Sam",
+"Sure. Do we have her email?"
+],
+[
+"Chris",
+"It's in the old thread. I'll forward it to you after this."
+],
+[
+"Mark",
+"Okay. Chris, can you do the transcript for forty-two? By Friday, if you can?"
+],
+[
+"Chris",
+"Friday's... honestly I've got the Ledger stuff all week. I can't, sorry."
+],
+[
+"Mark",
+"No worries. Dan, could you take that one?"
+],
+[
+"Dan",
+"Friday? Yeah, sure, Friday's fine."
+],
+[
+"Chris",
+"Oh, I can do the thumbnails for forty-one though, I've got time Saturday morning. I'll just do that, I'm offering."
+],
+[
+"Sam",
+"Cool, thanks Chris. Okay, schedule. We were going Monday for forty-one and then the Monday after for forty-two."
+],
+[
+"Mark",
+"Yeah, but the sponsor wants both out together, so let's do the twenty-second for both. Done."
+],
+[
+"Sam",
+"Okay, the twenty-second, both episodes. That works for me."
+],
+[
+"Dan",
+"Wait, I said Friday for the transcript, right? I meant Monday. Friday's too close, I'm on my day job all week."
+],
+[
+"Mark",
+"Monday's fine. Dan, Monday for the transcript."
+],
+[
+"Dan",
+"Monday. Yep, got it."
+],
+[
+"Chris",
+"Speaking of, I ran the harbour 10K on Saturday and my legs are completely dead."
+],
+[
+"Sam",
+"Wait, you did the harbour run? That hill at the end is brutal."
+],
+[
+"Chris",
+"Yeah, it nearly killed me. Anyway, sorry, back to work."
+],
+[
+"Mark",
+"We should really get a second host for the live shows some day. It'd be good."
+],
+[
+"Sam",
+"Yeah. Maybe I could ask Lena, she does radio stuff, she might be up for it."
+],
+[
+"Mark",
+"Cool. Okay, one more thing. Does anyone know if the sponsor's still paying for the summer?"
+],
+[
+"Mark",
+"Okay, I'm out. Thanks, everybody."
+]
+],
+"tasks": [
+{
+"who": "Dan",
+"what": "Fix the levels in the middle of episode 41",
+"due": "Thursday",
+"lines": [
+6,
+7,
+8,
+9
+]
+},
+{
+"who": "Sam",
+"what": "Email Priya and ask for a yes on the fourteenth or the twenty-first",
+"due": "today",
+"lines": [
+15
+]
+},
+{
+"who": "Sam",
+"what": "Send the release form to Ruth",
+"due": "before the fourteenth",
+"lines": [
+16,
+17,
+18
+]
+},
+{
+"who": "Chris",
+"what": "Make the thumbnails for episode 41",
+"due": "Saturday morning",
+"lines": [
+23
+]
+},
+{
+"who": "Dan",
+"what": "Do the transcript for episode 42",
+"due": "Monday",
+"lines": [
+19,
+20,
+21,
+22,
+27,
+28,
+29
+]
+}
+],
+"decisions": [
+{
+"what": "Keep the cold open and tighten it instead of cutting it",
+"lines": [
+12,
+13
+]
+},
+{
+"what": "Release both episodes together on the twenty-second",
+"lines": [
+25,
+26
+]
+}
+],
+"maybes": [
+"We should really get a second host for the live shows some day",
+"Maybe I could ask Lena, she does radio stuff"
+],
+"replaced": [
+"Episode 41 going out Monday and episode 42 the Monday after"
+],
+"open": [
+"Does anyone know if the sponsor's still paying for the summer?"
+]
+},
+"c10": {
+"people": [
+"Sam",
+"Mike",
+"Anna"
+],
+"lines": [
+[
+"Sam",
+"Okay, can you hear me? Mike, you're cutting out a bit."
+],
+[
+"Mike",
+"Sorry, I'm on the dock, hang on. Better now?"
+],
+[
+"Sam",
+"Better, thanks. Hi Anna."
+],
+[
+"Anna",
+"Hi Sam. Did you get the pallet photos? Sorry, the light in there is awful."
+],
+[
+"Sam",
+"Got them, yeah. Honestly they're fine, you can see the damage. Okay, Brightline first. Mike, that's the forty mugs that came in short?"
+],
+[
+"Mike",
+"Yeah, six cases short. Supplier says the rest ships Thursday."
+],
+[
+"Sam",
+"Thursday's too late, they've been emailing me all morning. Can we send what we've got now and the rest later?"
+],
+[
+"Mike",
+"Yeah, that makes sense. I'll split it. I'll get the first part out Tuesday."
+],
+[
+"Sam",
+"Great. Could you check the cartons are the right ones before they go? Last time they weren't."
+],
+[
+"Mike",
+"Can do. Should be fine, I'll walk the aisles myself."
+],
+[
+"Anna",
+"Mike, I can do the bin count Wednesday morning, before the inbound. Is that okay?"
+],
+[
+"Mike",
+"Yeah, sure. Oh, Anna, can you send me the bin list? I lost my printout."
+],
+[
+"Anna",
+"Yeah, I'll send it to you today."
+],
+[
+"Sam",
+"Okay. Anna, while we're here, can you reprint the returns labels by Friday? The new courier needs them."
+],
+[
+"Anna",
+"Ugh, I really can't, not with the inbound this week. I'm drowning."
+],
+[
+"Mike",
+"I can take the labels, I've got space Friday. I'll do them by Friday."
+],
+[
+"Sam",
+"Nice, thanks Mike. Okay, so decision, we're not holding everything for Thursday anymore. We ship what's in stock."
+],
+[
+"Mike",
+"Sure. So that's Monday, not Tuesday, right? I checked the schedule, Monday works."
+],
+[
+"Sam",
+"Monday, perfect. Sorry, I keep flipping days, it's been a long week."
+],
+[
+"Anna",
+"Monday's better, honestly. The courier's already booked for that."
+],
+[
+"Sam",
+"Good. Courier pickup, I'll call them about the three o'clock slot. Can I do that by Thursday?"
+],
+[
+"Mike",
+"Yeah, sounds good."
+],
+[
+"Anna",
+"Oh, the Brightline email, should we send the apology template?"
+],
+[
+"Sam",
+"Yeah, I'll send them the email today. Probably should have done it days ago."
+],
+[
+"Mike",
+"You said that about the newsletter."
+],
+[
+"Sam",
+"Don't. Anyway."
+],
+[
+"Anna",
+"Did anyone watch the match last night?"
+],
+[
+"Mike",
+"Oh my god, the penalty. I was shouting at the telly."
+],
+[
+"Sam",
+"Don't get me started, I'm still annoyed."
+],
+[
+"Mike",
+"Okay, moving on. We really should get a second scanner for the dock some day, the one we have keeps dying."
+],
+[
+"Sam",
+"Yeah, we should. Okay, let's park that."
+],
+[
+"Anna",
+"I'll think about it. Maybe I could look at why returns take so long too, I've got a few ideas."
+],
+[
+"Sam",
+"Sure. Oh, one more, who's covering the crushed pallet from last week? The one in the photos."
+],
+[
+"Mike",
+"Good question. Anyway, I've got a forklift waiting, I've got to go."
+],
+[
+"Anna",
+"Okay, bye."
+],
+[
+"Sam",
+"Thanks guys. Talk Monday. Bye."
+]
+],
+"tasks": [
+{
+"who": "Mike",
+"what": "Split the Brightline mug shipment and send the in-stock part",
+"due": "Monday",
+"lines": [
+7,
+17,
+18
+]
+},
+{
+"who": "Mike",
+"what": "Check the Brightline cartons are the right ones before they go",
+"due": "",
+"lines": [
+8,
+9
+]
+},
+{
+"who": "Anna",
+"what": "Do the bin count before the inbound",
+"due": "Wednesday morning",
+"lines": [
+10
+]
+},
+{
+"who": "Anna",
+"what": "Send Mike the bin list",
+"due": "today",
+"lines": [
+11,
+12
+]
+},
+{
+"who": "Mike",
+"what": "Reprint the returns labels for the new courier",
+"due": "Friday",
+"lines": [
+13,
+14,
+15
+]
+},
+{
+"who": "Sam",
+"what": "Call the courier about the three o'clock pickup slot",
+"due": "Thursday",
+"lines": [
+20,
+21
+]
+},
+{
+"who": "Sam",
+"what": "Send the Brightline apology email",
+"due": "today",
+"lines": [
+22,
+23
+]
+}
+],
+"decisions": [
+{
+"what": "Stop holding all mugs for the Thursday delivery and ship what is in stock",
+"lines": [
+16,
+17
+]
+},
+{
+"what": "Book the courier pickup for the three o'clock slot",
+"lines": [
+19,
+20
+]
+}
+],
+"maybes": [
+"We should really get a second scanner for the dock some day",
+"Anna: maybe I could look at why returns take so long"
+],
+"replaced": [
+"Hold all the Brightline mugs until the full shipment arrives Thursday"
+],
+"open": [
+"Who is covering the crushed pallet from last week?"
+]
+},
+"c11": {
+"people": [
+"Sam",
+"Mark",
+"Chris",
+"Dan",
+"Jen"
+],
+"lines": [
+[
+"Mark",
+"Okay, can we start? Sam, you there?"
+],
+[
+"Sam",
+"Yeah, Sam here, sorry, bad signal in the kitchen."
+],
+[
+"Mark",
+"Jen, Chris, Dan, we all here?"
+],
+[
+"Jen",
+"Jen here. Hi."
+],
+[
+"Chris",
+"Chris, yeah. Morning."
+],
+[
+"Dan",
+"Dan. Hi, hi."
+],
+[
+"Mark",
+"Right, sprint twelve, so we're mostly on clinic booking, which is, you know, the big one for the Harrow contract. Anything blocking anyone?"
+],
+[
+"Chris",
+"Not blocking. Uh, the payment webhook is flaky on staging though."
+],
+[
+"Dan",
+"Yeah, saw that. It's the retry thing, I think."
+],
+[
+"Sam",
+"I can look at the retry logic. Probably the same code I touched last week. I'd have to open it up again, it's messy."
+],
+[
+"Mark",
+"Sam, can you take the webhook thing? Like by Wednesday?"
+],
+[
+"Sam",
+"Yeah, sure, Wednesday's fine."
+],
+[
+"Jen",
+"Can we do the onboarding screens? The designs came in late, sorry."
+],
+[
+"Mark",
+"Jen, you're on those. You said the twelfth?"
+],
+[
+"Jen",
+"Uh, yeah, the twelfth. Can do."
+],
+[
+"Dan",
+"Mark, I can do the reporting cleanup, the old queries. I'll have that by Thursday."
+],
+[
+"Mark",
+"Nice, thanks Dan. Oh, and I'll send the final design files to Jen by Tuesday, I've got them."
+],
+[
+"Jen",
+"Perfect, thanks."
+],
+[
+"Chris",
+"So, export. Mark, is the PDF export still in?"
+],
+[
+"Mark",
+"That's the thing. Let's drop PDF from this sprint, just CSV. Everybody ok with that?"
+],
+[
+"Chris",
+"Yeah, honestly that's way less work."
+],
+[
+"Dan",
+"Fine by me."
+],
+[
+"Sam",
+"Yeah, no complaints."
+],
+[
+"Chris",
+"Okay, I'll do the CSV, I'll have it by Friday."
+],
+[
+"Mark",
+"Calendar sync bug still needs someone. Dan, can you grab it?"
+],
+[
+"Dan",
+"Nah, I'm buried in the reporting stuff. I can't, sorry."
+],
+[
+"Mark",
+"Okay. Sam, you good with sync after the webhook?"
+],
+[
+"Sam",
+"Uh, maybe, yeah. Let's say the nineteenth, if the webhook's done."
+],
+[
+"Mark",
+"Cool, nineteenth. Jen, you ok with the twelfth?"
+],
+[
+"Jen",
+"Actually, wait, I miscounted. The fourteenth. Sorry."
+],
+[
+"Mark",
+"Fourteenth, got it. Let's change that."
+],
+[
+"Dan",
+"Random, but did anyone see Halford Medical is closing the Leeds site? Like, they're merging with the group in Reading, so."
+],
+[
+"Chris",
+"Oh yeah? Shame. My aunt goes there."
+],
+[
+"Sam",
+"That's a big one, I think they had like four clinics. I drove past it last month, the car park's always full."
+],
+[
+"Mark",
+"Anyway. Standup, can we move it to half nine? Everyone's late on Mondays."
+],
+[
+"Chris",
+"Half nine works."
+],
+[
+"Jen",
+"Yep."
+],
+[
+"Mark",
+"Decided then. Half nine starting Monday."
+],
+[
+"Sam",
+"We should really write load tests some day. Like properly."
+],
+[
+"Mark",
+"Yeah, that's true. Maybe later."
+],
+[
+"Dan",
+"Maybe I could look at the cache layer, if there's time after the reporting."
+],
+[
+"Mark",
+"Sure, we'll see. Last thing, who's on call the week of the twentieth? Nobody's put a name down."
+],
+[
+"Chris",
+"Not me, I'm away that week."
+],
+[
+"Mark",
+"Right, so... someone."
+],
+[
+"Sam",
+"Yeah. I don't know. Let's leave it for now, we'll sort it out Monday."
+],
+[
+"Mark",
+"Okay, thanks all. Speak Monday."
+]
+],
+"tasks": [
+{
+"who": "Sam",
+"what": "fix payment webhook retry logic on staging",
+"due": "Wednesday",
+"lines": [
+9,
+10,
+11
+]
+},
+{
+"who": "Jen",
+"what": "build onboarding screens",
+"due": "the fourteenth",
+"lines": [
+12,
+13,
+14,
+29,
+30
+]
+},
+{
+"who": "Dan",
+"what": "reporting cleanup of the old queries",
+"due": "Thursday",
+"lines": [
+15
+]
+},
+{
+"who": "Mark",
+"what": "send final design files to Jen",
+"due": "Tuesday",
+"lines": [
+16,
+17
+]
+},
+{
+"who": "Chris",
+"what": "CSV export",
+"due": "Friday",
+"lines": [
+23
+]
+},
+{
+"who": "Sam",
+"what": "calendar sync bug",
+"due": "the nineteenth",
+"lines": [
+26,
+27,
+28
+]
+}
+],
+"decisions": [
+{
+"what": "Drop PDF export from this sprint, do CSV only",
+"lines": [
+19,
+20,
+21,
+22
+]
+},
+{
+"what": "Move standup to 9:30 starting Monday",
+"lines": [
+34,
+35,
+36,
+37
+]
+}
+],
+"maybes": [
+"Write load tests some day",
+"Dan maybe looks at the cache layer if there's time"
+],
+"replaced": [
+"PDF export in this sprint"
+],
+"open": [
+"Who is on call the week of the twentieth?"
+]
+}
+}

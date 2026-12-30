@@ -22,7 +22,7 @@ MODELS = dict(claude=("claude-sonnet-5-6", "claude-opus-5-6"), chatgpt=("gpt-6.2
 MIND = dict(use=str, model=str, effort=str, maker=str, address=str, key=str, context=int, sees=bool, rules=str, extra=dict, plan_only=bool)
 FIELDS = dict(brain=MIND, thinker=dict(MIND, same_api_model=bool), spare=MIND, voice=dict(use=str, name=str, engine=str, speed=int, loud=int, address=str, model=str, speaker=str, spare=bool, key=str), ears=dict(use=str, engine=str, device=str, address=str, model=str, key=str, names_at=str), addons=dict(use=list, leave_out=list, extra=list))
 SERVER = ("command", "args", "keys")
-CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): BRAINS, ("thinker", "use"): BRAINS, ("spare", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"), ("spare", "maker"): ("anthropic", "openai"),
+CHOICES = {("brain", "rules"): ("auto", "short", "full"), ("brain", "use"): (*BRAINS, "none"), ("thinker", "use"): BRAINS, ("spare", "use"): BRAINS, ("brain", "maker"): ("anthropic", "openai"), ("thinker", "maker"): ("anthropic", "openai"), ("spare", "maker"): ("anthropic", "openai"),
            ("voice", "use"): ("chatgpt", "local", "none"), ("voice", "engine"): ("auto", "windows", "kokoro", "piper", "server"), ("ears", "use"): ("auto", "elevenlabs", "large", "small", "tiny", "server", "off"), ("ears", "device"): ("auto", "gpu", "cpu"), ("ears", "engine"): ("whisper", "parakeet")}
 
 HELPS = dict(claude="claude-haiku-5-5", anthropic="claude-haiku-5-5")       # the usual model of a [helper], where one is known
@@ -240,6 +240,16 @@ def has(name):
     return bool(as_meant(os.environ.get(name, "")) or looked_up(name))
 
 
+def keep_key(name, value):
+    """Puts a key that he has just pasted into his own Windows variables, as Windows' window for them does, and tells the programs that run."""
+    import ctypes
+    import winreg
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE) as k:
+        winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
+    os.environ[name] = value
+    ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, "Environment", 2, 1000, None)
+
+
 def variables():
     """Windows' own window for his environment variables, where he puts a key in himself. The program behind it, or None."""
     import subprocess
@@ -304,6 +314,8 @@ def mind(m, at, path):
     known = MODELS.get(m.get("maker") if use == "api" else use)
     if known:
         m.setdefault("model", known[at])
+    if use == "none":                           # he starts without an account, and connects something later
+        return dict(m, model="", effort="", sees=False)
     if not m.get("model"):
         raise Wrong(f"{path.name}: say which model to use, as model = \"...\"")
     if is_key(m.get("key", "")):
@@ -487,6 +499,8 @@ def destination(host):
 
 def goes(m):
     """Who gets to see what this model is asked. Nothing if it runs on this PC."""
+    if m["use"] == "none":
+        return ""
     by, address = redirected(m)
     if by:
         return f"{destination(urlsplit(address).hostname)}, as {by} in Windows says"
@@ -564,6 +578,8 @@ def told(setup=None, whose="your"):
     s = setup or now()
 
     def one(m):
+        if m["use"] == "none":
+            return "nothing yet, short commands only"
         where = dict(claude=f"on {whose} Claude plan", chatgpt=f"on {whose} ChatGPT plan", api=f"with {whose} own key").get(m["use"]) or (
             "in Ollama's cloud" if cloud(m) else f"on {whose} own PC" if at_home(m) else f"on {whose} own network" if near(m["address"]) else f"at {urlsplit(m['address']).hostname}, on the internet")
         return f"{called(m['model'])}, {where}"
@@ -610,6 +626,8 @@ def where(m):
     """Where this brain is asked: (what to call it, host, port)."""
     if m["use"] == "chatgpt":
         return VOICE
+    if m["use"] == "none":
+        return "nothing yet", "", 0
     if m["use"] == "claude" or m.get("maker") == "anthropic":
         u = urlsplit(redirected(m)[1] or "https://api.anthropic.com")
         return "Claude", u.hostname, u.port or (443 if u.scheme == "https" else 80)
@@ -621,7 +639,7 @@ def where(m):
 def reaches(setup=None):
     """Everything outside this program that has to be there. Not the helper: without it the usual model does its jobs, so nobody waits for it. Not the spare: that one is only looked for when it is needed."""
     s = setup or now()
-    out = [where(s["brain"]), where(s["thinker"])]
+    out = [where(s[role]) for role in ("brain", "thinker") if s[role]["use"] != "none"]
     if s["voice"]["use"] == "chatgpt" and not silent.on:
         out.append(VOICE)
     return list(dict.fromkeys(out))

@@ -30,7 +30,7 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 
 | | |
 |---|---|
-| **You need** | Windows 11 is the tested platform. Setup also accepts [64-bit Windows 10 from version 2004](docs/PROBLEMS.md#setting-it-up). For longer tasks, choose a Claude or ChatGPT plan, an API key, or [your own model server](docs/LOCAL.md) |
+| **You need** | Windows 11 is the tested platform. Setup also accepts [64-bit Windows 10 from version 2004](docs/PROBLEMS.md#setting-it-up). No account is needed to start. For longer tasks, choose a Claude or ChatGPT plan, an API key, or [your own model server](docs/LOCAL.md) |
 | **It costs** | TerpPilot is free. Hosted models use your plan allowance or bill according to your API usage. [How to choose and check costs](docs/PROBLEMS.md#which-model-should-i-use) |
 | **Setup takes** | 1 to 4 minutes with a plan, 7 to 13 with a very small model of your own and no graphics card, [timed on new Windows machines](results/2026-12-23-setup-github.json) with a fast connection, without the sign-in and without getting the model. About 3 GB of disk. A model for your own 24 GB card is another 18 GB or so |
 | **What leaves your PC** | Cloud models may receive your request, window text, open app and tab names, saved memories and sometimes an image. ChatGPT live voice sends audio, the active window title, replies and memories to OpenAI. A model or speech server on another machine receives what you send it. [Data flows and exceptions](docs/PRIVACY.md) |
@@ -39,23 +39,36 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 
 ## Set it up
 
-**One line.** Open PowerShell and paste this. [The script](get.ps1) takes the newest release, checks that it arrived unchanged, and makes a folder called `TerpPilot` in your user folder.
+You need no account to start.
 
-```powershell
-irm https://raw.githubusercontent.com/OnlyTerp/TerpPilot/main/get.ps1 | iex
-```
+1. Press the Windows key, type **powershell** and press Enter.
+2. Paste this line and press Enter.
 
-**Or without it**, for example when [your antivirus stops that line](docs/PROBLEMS.md#setting-it-up). Get the TerpPilot ZIP of the [newest release](https://github.com/OnlyTerp/TerpPilot/releases/latest), extract it to a folder that can stay, and double-click `install.cmd` in it.
+   ```powershell
+   irm https://raw.githubusercontent.com/OnlyTerp/TerpPilot/main/get.ps1 | iex
+   ```
+3. Say yes to the programs it needs, then click **Start without an account**, or the plan, key or model you want to use.
+
+After some minutes a small bar comes up at the bottom of your screen. Click **Type** on it and press Enter: Notepad opens. With a microphone, press **Ctrl+Alt+L** and say "open Notepad". Opening apps and pages, timers, the volume and many more short commands work like that. For everything longer, connect something that thinks along whenever you want to.
+
+<details><summary><b>More about the setup: without PowerShell, what it installs, plans, keys and your own model</b></summary>
+
+[The script](get.ps1) takes the newest release, checks that it arrived unchanged, and makes a folder called `TerpPilot` in your user folder.
+
+**Without that line**, for example when [your antivirus stops that line](docs/PROBLEMS.md#setting-it-up). Get the TerpPilot ZIP of the [newest release](https://github.com/OnlyTerp/TerpPilot/releases/latest), extract it to a folder that can stay, and double-click `install.cmd` in it.
 
 **Only [github.com/OnlyTerp/TerpPilot](https://github.com/OnlyTerp/TerpPilot) and its [releases](https://github.com/OnlyTerp/TerpPilot/releases) are official.** Windows downloads are called `TerpPilot-<version>.zip`, Mac ones `TerpPilot-Mac-<version>.dmg`. We never offer a `.7z` or an `.exe`. Did you run something else under this name? [What to do now](SECURITY.md#downloaded-it-somewhere-else).
 
-Setup looks at what this PC has already, such as a sign-in or a model server, and asks what you want to run on and how you want to talk. It gets what TerpPilot needs, asks before it installs any other program, and ends with a health check. If something is missing, it names the one thing to do next. Everything goes into that one folder, except the speech models, an icon and a few programs it asks you about.
+Setup looks at what this PC has already, such as a sign-in or a model server, and puts that first. It asks before it installs any other program, and ends with a health check. If something is missing, it names the one thing to do next. Which models, which voice and the start phrase stand behind **More choices**, and in the settings later. Everything goes into that one folder, except the speech models, an icon and a few programs it asks you about.
 
-- **With a plan** there is nothing to prepare. If Claude Code or Codex is missing, setup offers to install it. You sign in after the start, with the **Sign in** button on the bar.
+- **With a plan** there is nothing to prepare. If Claude Code or Codex is missing, setup gets it. You sign in after the start, with the **Sign in** button on the bar. Short commands work before that.
 - **With your own model** setup looks for a running model server. If Ollama is there without a model, it offers to download one that fits an NVIDIA, AMD or Intel card of 12 GB or more. [How to start a model server](docs/LOCAL.md#2-start-your-server)
-- **With an API key** it asks where the key is from, opens Windows' own window for it, and tries it. Do not paste the key into setup itself: TerpPilot writes down only the name of the variable that holds it.
+- **With an API key** you paste it into the box in the setup window, and nowhere else: not into PowerShell. Setup tries it at its service and puts it into your own Windows variables. TerpPilot's files hold only the name of that variable.
+- **With nothing yet** you say short commands. **Connect** on the bar opens the settings when you want more.
 
-**First Windows call.** Start TerpPilot when setup offers. When the small bar appears, press **Ctrl+Alt+L** to talk. If Windows asks, grant microphone access yourself. Press the same keys to hang up. Next time, open TerpPilot from Start or run `start.cmd`. [Ten things to say first](docs/FIRST.md) shows you around.
+</details>
+
+**First Windows call.** When the small bar appears, press **Ctrl+Alt+L** to talk. If Windows asks, grant microphone access yourself. Press the same keys to hang up. Next time, open TerpPilot from Start or run `start.cmd`. [Ten things to say first](docs/FIRST.md) shows you around.
 
 **Optional voice start in the hands-free preview.** Listening between calls starts off. In an active call using the local voice and speech recognition on this PC, say **“Turn on start phrase listening.”** Wait for confirmation, then hang up. While TerpPilot is running and Windows is unlocked, try **“Hey Terp, what time is it?”** or **“Hey Hermes, draft a test plan.”** Anyone nearby can wake it. In a local call, say **“Turn off start phrase listening.”** That leaves the current call open.
 
@@ -78,6 +91,7 @@ You can change your choice in Settings. If Claude or ChatGPT cannot use the sele
 | Only a ChatGPT plan | ChatGPT for both | OpenAI |
 | **A model server** | **Your own model** in Ollama, LM Studio, llama.cpp or vLLM, and a voice on your PC. [Choosing a local model](docs/LOCAL.md) | The server you choose. Ollama's `cloud` models run on its servers |
 | An API key | The model you name, with a voice on your PC | The service of your key |
+| Nothing yet | Short commands only, with a voice on your PC | Nobody. Pages you open still load from the internet |
 
 ### Let your coding agent set it up
 
@@ -100,6 +114,7 @@ Ask me what it should run on, then keep going until the health check passes.
 | **Run agents and message yours** | "Have an agent compare these three laptops while I keep working." "Ask Hermes to draft a test plan." "Start a T3 Code thread to review my changes." | [Agents](docs/TEAM.md) |
 | **Make a game or a site** | "The jump feels floaty, fix it." "Run it again." "That's worse, go back." It hands what is wrong to your coding agent with a picture and the errors | [Run it, fix it, run it again](docs/CODING.md#run-it-fix-it-run-it-again) |
 | **Write code by voice** | "Run the tests." "What did I change?" "Go to line forty two." Add-ons that are off until you switch them on | [Coding by voice](docs/CODING.md) |
+| **Make games by voice** | In Godot: "Run it." "Why did it crash?" "Add a camera to this." "Make it hit the enemies too." | [Making games by voice](docs/GODOT.md) |
 | **Draw and explain** | "Explain how a candlestick chart works, draw it." "Circle the subscribe button." "Show me how to turn on dark mode here." | [Drawing and teaching](docs/DRAW.md) |
 | **Remember and repeat** | "When I say stream mode, open OBS and Discord." "Watch me do this: send the weekly report." "Make a lesson out of that." "Wake me at half past six." | [Routines and reminders](docs/ROUTINES.md) |
 | **Know your day and your papers** | "What does my day look like?" "What does my lease say about pets?" "Fill in this form, my name is Ada Lovelace." "What did I miss?" | [What you can say](docs/COMMANDS.md#your-day-and-your-papers) |

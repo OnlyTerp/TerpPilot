@@ -76,8 +76,19 @@ update.cmd does, it brings that copy up to date. Your settings, sign-ins and his
             if ($last) { throw [ApplicationException]"What arrived is not what was released: its checksum is another one. Nothing was unpacked. Run this again, and if that does not help, please tell us: $repo/issues" }
             Write-Host '    It did not arrive whole. Getting it once more' -ForegroundColor DarkGray           # Windows does not always say when a download broke off
         }
-        Expand-Archive -LiteralPath $zip (Join-Path $temp 'files') -ErrorAction Stop
-        Copy-Over (Join-Path $temp $(if ($main) { 'files\TerpPilot-main' } else { 'files\TerpPilot' })) $to (Join-Path $temp 'old')
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, (Join-Path $temp 'files'))         # Expand-Archive does the same and takes many times as long
+        $whole = Join-Path $temp $(if ($main) { 'files\TerpPilot-main' } else { 'files\TerpPilot' })
+        if ($new -and [IO.Path]::GetPathRoot($whole) -eq [IO.Path]::GetPathRoot($to)) {            # nothing stands there yet, so there is nothing to keep: the folder as a whole, not thousands of files one by one
+            try {
+                $sums = @(foreach ($f in Get-Names $whole) { "$(Get-Sum (Join-Path $whole $f)) $f" })
+                [IO.Directory]::Move($whole, $to)
+                $it.files = $sums
+                return
+            }
+            catch { }                           # a scanner is still looking at one of them. Then one by one, which waits for it
+        }
+        Copy-Over $whole $to (Join-Path $temp 'old')
     }
     function Get-Names($folder, $before = '') {             # every file in there, by its way from there
         foreach ($x in Get-ChildItem -LiteralPath $folder -Force -ErrorAction Stop) { if ($x.PSIsContainer) { Get-Names $x.FullName "$before$($x.Name)\" } else { "$before$($x.Name)" } }

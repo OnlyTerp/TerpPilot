@@ -74,6 +74,7 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              captions=("Live captions", "The words of a video, stream or call at the bottom of the screen, also in English. Needs the switch Hear what the PC plays"),
              privacy=("Forgetting", "Forgets when you ask, and deletes old call logs. Apps you keep private stay private either way"),
              hearsay=("Listening for a name", "Tells you when this PC plays your name or a word you wait for, and plays the last seconds again, slower. Only after you ask, and the bar shows it"),
+             callnotes=("Notes of a call", "Writes down a call on this PC when you say so: who promised what, what was decided, a mail about it as a draft. The bar shows it"),
              styles=("Dictation fits the program", "Chats, mails, searches and code each in their way, and saved texts"),
              inbox=("Notifications", "What did I miss, and who wrote. Has a switch of its own below"),
              teach=("Learn by watching", "Do it once while it watches, and it becomes a routine"), rest=("You do the rest", "Put one row of a list into a form while it watches, and it does the other rows after your yes"), pickers=("Dates, colors and files", "Calendars, long lists, color fields and attaching files"),
@@ -133,6 +134,7 @@ PARTS |= dict(gather=("All pages of results", "Turns the pages of a list, says t
               sift=("Filters and sorting", "Uses a shop's own sort order and filters by voice"), sitesearch=("Searching a site", "Finds the site's own search box and says when it found nothing"),
               checkout=("Before you buy", "Reads the items, fees and total of an order, and says what to look at twice"), formcheck=("Forms that do not go through", "Says what is still empty, not ticked or wrong"),
               webstate=("What is wrong with a page", "Says whether a page is missing, down, blocked or still loading"), tabkeeper=("Many tabs at once", "Closes the others, the doubles or those of one site after one yes, and lists them"))
+PARTS["engine"] = "Game engines", "Works in Godot by voice: run the game, read the error, add nodes, change values, keys and layers. Reads the errors of Unity and Unreal"
 PARTS["backup"] = "Backups", "Copies your folders to another drive on a schedule, also while it is closed. Never deletes a copy"
 
 

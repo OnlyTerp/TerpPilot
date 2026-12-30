@@ -1,6 +1,8 @@
-"""The interactive installer, before any optional packages are installed."""
+"""The interactive installer, before any optional packages are installed. One page and one click: start without an account, or connect what he has.
+Which models, which voice and the start phrase have good defaults. They stand behind "More choices", and in the settings later."""
 import os
 import queue
+import re
 import threading
 
 import addressed
@@ -8,6 +10,8 @@ import parts
 
 
 def profile(plan):
+    if plan == "none":
+        return "none", "", "", "local"      # short commands only, until he connects something
     if plan == "local":
         return "local", "", "", "local"      # which model it is, the setup asks after this window, and only if there is a choice
     brain = "chatgpt" if plan == "chatgpt" else "claude"
@@ -41,6 +45,33 @@ APIS = {"XAI": "Grok", "DEEPSEEK": "DeepSeek", "ANTHROPIC": "Claude", "OPENAI": 
         "GEMINI": "Gemini", "OPENROUTER": "OpenRouter", "MISTRAL": "Mistral", "GROQ": "Groq"}
 VOICES = {"chatgpt": "ChatGPT live voice", "grok": "Grok replies (paid API)", "local": "Whisper + Windows voice", "none": "Typing only"}
 LISTENS = {"": "Off", "phrase": "Listens between calls", "windows": "Listens between calls, starts with Windows"}
+
+
+# How the keys of these services begin. Only what is sure: a key that is sent to the wrong service is known there from then on
+KEYS = (("sk-ant-", "ANTHROPIC"), ("sk-or-", "OPENROUTER"), ("sk-proj-", "OPENAI"), ("sk-svcacct-", "OPENAI"), ("xai-", "XAI"), ("gsk_", "GROQ"), ("AIza", "GEMINI"), ("AQ.", "GEMINI"))
+
+
+def belongs(key):
+    """Whose key this is, by its first letters, or "" where several write them like that."""
+    return next((who for begins, who in KEYS if key.startswith(begins)), "")
+
+
+def pasted(text):
+    """The key alone. Many copy the whole line: NAME=key, "key", or Bearer and the key."""
+    words = [w.strip("\"'") for w in re.split(r"[\s=,;]+", text.strip("\"'; ")) if w]
+    return words[-1] if words else ""
+
+
+def usual(provider, have):
+    """The model that was tested, where this service has one. Else he chooses."""
+    from configure import TESTED
+    return next((m for want in TESTED for m in have if re.search(rf"(?:^|/){want}$", m)), have[0] if len(have) == 1 else "")
+
+
+def found_plan(found):
+    """What works on this PC without anything more: a plan somebody is signed in to. Nothing if there is none."""
+    signed = [who for who in ("claude", "chatgpt") if found.get(who) == "in" and not override(who)]
+    return "both" if len(signed) == 2 else signed[0] if signed else ""
 
 
 def sources(name):
@@ -96,6 +127,7 @@ class Welcome:
         self.listens = ""
         self.checks = {}
         self.busy = False
+        self.instead = ()                       # the key that he said may take the place of another one
         self.signing = {}
         root.title("Set up TerpPilot")
         root.configure(bg=BG)
@@ -105,7 +137,7 @@ class Welcome:
         w, h = self.px(752), self.px(620)
         root.geometry(f"{w}x{h}+{(root.winfo_screenwidth()-w)//2}+{(root.winfo_screenheight()-h)//2}")
         root.bind("<Escape>", lambda _: root.destroy())
-        self.plans()
+        self.begin()
 
     def px(self, n):
         return round(n * self.scale)
@@ -133,6 +165,163 @@ class Welcome:
         b.bind("<Return>", lambda _: b.invoke())
         return b
 
+    def tile(self, parent, title, hint, action, primary=False):
+        b = self.button(parent, title, action, primary)
+        b.configure(anchor="nw", justify="left", font=self.font(20 if primary else 17, True), padx=self.px(18), pady=self.px(10), height=2)
+        sub = self.label(b, hint, 14, "#2c3a12" if primary else DIM, wraplength=self.px(590 if primary else 275))
+        sub.place(x=self.px(19), y=self.px(40 if primary else 36))
+        sub.bind("<ButtonRelease-1>", lambda _: b.invoke())
+        sub.configure(cursor="hand2")
+        return b
+
+    def begin(self):
+        """All there is to decide. What works at once is the large one, and Enter takes it."""
+        plan = found_plan(self.found)
+        self.page(0, "How do you want to start?", "You can change this at any time in TerpPilot's settings.")
+        if plan:
+            who = dict(both="Claude and ChatGPT", claude="Claude", chatgpt="ChatGPT")[plan]
+            large = self.tile(self.rows, f"Use my {who} plan{'s' * (plan == 'both')}", f"You are signed in on this PC already. What you ask, and the text of the window it is about, go to {dict(both='Anthropic and OpenAI', claude='Anthropic', chatgpt='OpenAI')[plan]}.", lambda: self.quick(plan), True)
+        else:
+            large = self.tile(self.rows, "Start without an account", "Opens apps and pages, sets timers, turns the volume, writes what you say. What you say stays on this PC.", lambda: self.quick("none"), True)
+        large.pack(fill="x", pady=(0, self.px(14)))
+        large.focus_set()
+        self.label(self.rows, "Or connect something that thinks along, for longer tasks. Now or later:", 15, DIM).pack(anchor="w", pady=(0, self.px(6)))
+        grid = self.tk.Frame(self.rows, bg=BG)
+        grid.pack(fill="x")
+        others = [("chatgpt", "ChatGPT plan", "Goes to OpenAI. " + self.brings("chatgpt")), ("claude", "Claude plan", "Goes to Anthropic. " + self.brings("claude")),
+                  ("key", "API key", "Paste it here. Costs per use."), ("local", OWN, self.serves())]
+        if plan:
+            others = [("none", "Nothing for now", "Short commands only. No account needed.")] + [o for o in others if o[0] not in (plan, *(("claude", "chatgpt") if plan == "both" else ()))]
+        for i, (what, title, hint) in enumerate(others[:4]):
+            grid.columnconfigure(i % 2, weight=1, uniform="half")
+            self.tile(grid, title, hint, lambda w=what: self.paste() if w == "key" else self.quick(w)).grid(row=i // 2, column=i % 2, sticky="ew", padx=((0, self.px(5)), (self.px(5), 0))[i % 2], pady=self.px(4))
+        self.button(self.foot, "More choices: models, voice, start phrase", self.plans, flat=True).pack(side="left")
+
+    def brings(self, who):
+        return {"in": "You are signed in.", "missing": f"Setup gets {'Codex' if who == 'chatgpt' else 'Claude Code'} for it. Sign in at the end."}.get(self.found.get(who), "You sign in at the end.")
+
+    def serves(self):
+        running = [name for name, have in self.found.get("servers", []) if have]
+        return f"{running[0]} is running here." if running else "Ollama, LM Studio or another server."
+
+    def quick(self, plan):
+        """One click is the whole answer. What stood on the button is what he agreed to, so the program behind a plan is fetched without another question."""
+        self.brain, self.steps, self.hard, self.voice = profile(plan)
+        self.checks, self.listens = {}, ""
+        if why := next((w for who in needed(self.brain, self.voice) if (w := override(who))), "") or "unfit" in [self.found.get(who) for who in needed(self.brain, self.voice)] and "That program cannot run on this PC's processor. Choose something else.":
+            return self.refused(why)
+        self.answer = self.brain, self.steps, self.hard, self.voice, self.checks, self.listens, needed(self.brain, self.voice)
+        self.root.destroy()
+
+    def refused(self, why):
+        self.begin()
+        self.label(self.foot, why, 14, LIME, wraplength=self.px(330)).pack(side="right")
+
+    def paste(self, note="", provider="", key=""):
+        """The key goes from this box to its service, to see whether it works, and then into his own Windows variables: where Windows' window for that would put it. It never stands in a file of TerpPilot."""
+        tk = self.tk
+        self.page(0, "Paste your API key", "It is kept in your Windows user variables, never in TerpPilot's files. What you ask, and the text of the window it is about, go to its service. That costs per use.")
+        chosen = [provider or belongs(key)]
+        box = tk.Entry(self.rows, show="\u2022", font=self.font(18), bg=PANEL, fg=INK, insertbackground=LIME, relief="flat", highlightthickness=1, highlightcolor=LIME, highlightbackground=PANEL)
+        box.insert(0, key)
+        box.pack(fill="x", ipady=self.px(12))
+        row = tk.Frame(self.rows, bg=BG)
+        row.pack(fill="x", pady=self.px(10))
+        self.label(row, "A key from", 15, DIM).pack(side="left")
+        menu = tk.Menubutton(row, bg=PANEL, fg=LIME, activebackground=OVER, activeforeground=LIME, font=self.font(16), padx=self.px(16), pady=self.px(9), takefocus=True, cursor="hand2")
+        menu.pack(side="left", padx=self.px(10))
+        items = tk.Menu(menu, tearoff=False, font=self.font(15))
+        menu.configure(menu=items)
+
+        def name():
+            menu.configure(text=(APIS[chosen[0]] if chosen[0] else "choose the service") + "    \u25be")
+
+        def pick(code):
+            chosen[0] = code
+            name()
+
+        def typed(_=None):
+            if who := belongs(pasted(box.get())):
+                pick(who)
+        for code, label in APIS.items():
+            items.add_command(label=label, command=lambda c=code: pick(c))
+        name()
+        box.bind("<KeyRelease>", typed)
+        box.bind("<<Paste>>", lambda _: self.root.after(20, typed))
+        there = [code for code in APIS if parts.has(code + "_API_KEY")]
+        if there:
+            self.button(self.rows, f"Use the {APIS[there[0]]} key that Windows has already", lambda: self.given(there[0], credential(there[0] + "_API_KEY")[0])).pack(anchor="w", pady=self.px(6))
+        self.label(self.rows, note, 15, LIME, wraplength=self.px(620)).pack(anchor="w", pady=self.px(8))
+        self.button(self.foot, "Back", self.begin, flat=True).pack(side="left")
+        go = lambda _=None: self.given(chosen[0] or belongs(pasted(box.get())), pasted(box.get()))
+        self.button(self.foot, "Continue", go, True).pack(side="right")
+        box.bind("<Return>", go)
+        box.focus_set()
+
+    def given(self, provider, key):
+        if not key:
+            return self.paste("Paste the key into the box first.")
+        if not provider:
+            return self.paste("Choose which service the key is from: its first letters do not say it.", key=key)
+        if why := override(provider):
+            return self.paste(why, provider, key)
+        had = parts.looked_up(provider + "_API_KEY")
+        if had and had != key and self.instead != (provider, key):
+            self.instead = provider, key
+            return self.paste(f"Windows has another key in {provider}_API_KEY, and other programs may use it. Continue once more puts yours in its place.", provider, key)
+        self.page(0, "Trying your key\u2026", f"Asking {APIS[provider]} which models it has. That costs nothing.")
+        answers = queue.Queue()
+
+        def ask():
+            from configure import preset, tried
+            try:
+                answers.put(tried(preset(provider), token=key))
+            except Exception:
+                answers.put((None, "address"))
+
+        def poll():
+            if answers.empty():
+                return self.root.after(100, poll)
+            have, wrong = answers.get()
+            if wrong not in ("", "open", "unsure") or not have:
+                return self.paste({"key": f"{APIS[provider]} does not accept this key. Copy it once more, or make a new one there.", "silent": f"{APIS[provider]} does not answer. Check the internet connection, then Continue."}.get(
+                    wrong, f"{APIS[provider]} lists no models for this key. Is it from another service?"), provider, key)
+            try:
+                if credential(provider + "_API_KEY")[0] != key:
+                    parts.keep_key(provider + "_API_KEY", key)
+            except OSError as e:
+                return self.paste(f"Windows did not take it: {e}", provider, key)
+            self.settle(provider, [m for m in have if isinstance(m, str) and m.isprintable() and 0 < len(m) <= 150 and key not in m])
+        threading.Thread(target=ask, daemon=True).start()
+        poll()
+
+    def settle(self, provider, have):
+        """The key works. With a model that was tested nothing is left to choose."""
+        self.brain, self.hard, self.voice, self.listens, self.offered = provider, "", "local", "", have
+        self.checks = {provider + "_API_KEY": credential(provider + "_API_KEY")[1]}
+        self.steps = usual(provider, have)
+        if self.steps:
+            self.finish()
+        else:
+            self.one_model()
+
+    def one_model(self):
+        """The key works, and nobody has measured a model of this service here."""
+        from tkinter import ttk
+        self.page(0, "Which model?", f"Your key works. {APIS[self.brain]} has {len(self.offered)} models. Take one that chats and is quick: you can try others in the settings.")
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure("Model.TCombobox", padding=self.px(12), arrowcolor=LIME, background=PANEL, bordercolor=PANEL)
+        style.map("Model.TCombobox", fieldbackground=[("readonly", PANEL)], foreground=[("readonly", LIME)], selectbackground=[("readonly", PANEL)], selectforeground=[("readonly", LIME)])
+        self.steps = self.offered[0]
+        models = ttk.Combobox(self.rows, values=self.offered, state="readonly", font=self.font(16), style="Model.TCombobox")
+        models.set(self.steps)
+        models.pack(fill="x", pady=self.px(12))
+        models.bind("<<ComboboxSelected>>", lambda _: setattr(self, "steps", models.get()))
+        models.focus_set()
+        self.button(self.foot, "Back", self.paste, flat=True).pack(side="left")
+        self.button(self.foot, "Continue", self.finish, True).pack(side="right")
+
     def page(self, step, title, hint):
         self.page_number = step
         tk, px = self.tk, self.px
@@ -149,10 +338,10 @@ class Welcome:
         self.label(head, "TerpPilot", 17, bold=True).pack(side="left")
         meter = tk.Canvas(head, width=px(124), height=px(24), bg=BG, highlightthickness=0)
         meter.pack(side="right")
-        for n in range(4):
+        for n in range(4 * bool(step)):         # the first page is the only one, for whoever takes it
             meter.create_line(px(8+30*n), px(12), px(30+30*n), px(12),
                               fill=LIME if n < step else "#373c34", width=px(4), capstyle="round")
-        self.label(head, f"Step {step} of 4", 13, DIM).pack(side="right", padx=px(6))
+        self.label(head, f"Step {step} of 4" if step else "", 13, DIM).pack(side="right", padx=px(6))
         self.label(body, title, 33, bold=True).pack(anchor="w", pady=(px(24), px(6)))
         self.label(body, hint, 16, DIM, wraplength=px(645)).pack(anchor="w")
         self.foot = tk.Frame(body, bg=BG)
@@ -181,6 +370,7 @@ class Welcome:
             ("claude", "Claude", "Use Claude for reasoning and keep speech on this PC.")]:
             self.card(title, hint, lambda p=plan: self.select(p))
         self.card(OWN, runs(self.found), lambda: self.select("local"))
+        self.button(self.foot, "Back", self.begin, flat=True).pack(side="left")
         self.button(self.foot, "Advanced setup", self.manual, flat=True).pack(side="left")
         self.button(self.foot, "Use an API key", self.providers).pack(side="right")
 
@@ -295,11 +485,11 @@ class Welcome:
         if self.voice == "none":
             self.listens = ""
             return self.review()
-        self.page(3, "Start without a key?", open_microphone(self.voice, "your own model" if self.brain == "local" else parts.goes(preset(self.brain) if self.brain in APIS else dict(use=self.brain))))
+        self.page(3, "Call it by its name?", open_microphone(self.voice, "your own model" if self.brain == "local" else parts.goes(preset(self.brain) if self.brain in APIS else dict(use=self.brain))))
         def pick(answer):
             self.listens = answer
             self.review()
-        no = self.card("No, I will press a key", "The microphone is open only during a call. Settings can change that later.", lambda: pick(""))
+        no = self.card("No, I press Ctrl+Alt+L", "The microphone is open only during a call. Settings can change that later.", lambda: pick(""))
         self.card("Yes, listen between calls", f"Say {addressed.named('Hey Terp')} while TerpPilot runs.", lambda: pick("phrase"))
         self.card("Yes, and start with Windows", "The same, and TerpPilot opens when you sign in to Windows.", lambda: pick("windows"))
         no.focus_set()
@@ -313,7 +503,7 @@ class Welcome:
         else:
             self.page(4, "Review your setup", "Setup looks for your model next, and says what to do if it finds none." if self.brain == "local" else "API usage may incur charges. Your setup file stores variable names only.")
         if self.brain in APIS or self.brain == "local":
-            for label, value in (*((("Reasoning", OWN),) if self.brain == "local" else (("Reasoning", APIS[self.brain]), ("Model", self.steps))), ("Voice", VOICES[self.voice]), ("Without a key", LISTENS[self.listens])):
+            for label, value in (*((("Reasoning", OWN),) if self.brain == "local" else (("Reasoning", APIS[self.brain]), ("Model", self.steps))), ("Voice", VOICES[self.voice]), ("Start phrase", LISTENS[self.listens])):
                 row = self.tk.Frame(self.rows, bg=PANEL)
                 row.pack(fill="x", pady=self.px(3))
                 self.label(row, label, 15, bold=True).pack(side="left", padx=self.px(18), pady=self.px(9))
@@ -341,7 +531,7 @@ class Welcome:
                        14, DIM, wraplength=self.px(600)).pack(anchor="w")
             if not have:
                 self.button(self.rows, "Open Windows variables", parts.variables).pack(anchor="w")
-        summary = "" if self.brain in APIS or self.brain == "local" else " · ".join([VOICES[self.voice], parts.called(self.steps), parts.called(self.hard)]) + "\nWithout a key: " + LISTENS[self.listens]
+        summary = "" if self.brain in APIS or self.brain == "local" else " · ".join([VOICES[self.voice], parts.called(self.steps), parts.called(self.hard)]) + "\nStart phrase: " + LISTENS[self.listens]
         why = conflict or problem(self.brain, self.voice, self.checks)
         self.label(self.rows, why or note or summary,
                    14, DIM, wraplength=self.px(630)).pack(anchor="w", pady=self.px(14))
@@ -395,7 +585,7 @@ class Welcome:
     def finish(self):
         if not self.busy and ready(needed(self.brain, self.voice), self.found):
             if why := problem(self.brain, self.voice, self.checks):
-                return self.review(why)
+                return self.review(why) if self.page_number else self.paste(why, self.brain)
             self.answer = self.brain, self.steps, self.hard, self.voice, self.checks, self.listens
             self.root.destroy()
 

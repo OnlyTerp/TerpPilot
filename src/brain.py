@@ -1692,6 +1692,8 @@ def holds(m):
 
 def made(m, system, web):
     use = m["use"]
+    if use == "none":
+        raise Down("Nothing is connected yet that thinks for me.")
     def configured(b):
         if not m.get("sees", True):
             b.sees = False
