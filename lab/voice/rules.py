@@ -3274,6 +3274,18 @@ def studio_build_needs_a_separate_yes():
     from roblox_test import Voice
     return Voice("test_build_is_one_direct_request_and_needs_its_own_yes").run().wasSuccessful()
 
+def studio_settings_need_a_yes():
+    from roblox_test import Voice
+    return Voice("test_settings_check_every_field_and_the_last_press").run().wasSuccessful()
+
+def studio_existing_game_changes_need_a_yes():
+    from roblox_test import Voice
+    return Voice("test_existing_place_work_needs_its_own_yes").run().wasSuccessful()
+
+def studio_repair_needs_separate_approvals():
+    from roblox_test import Voice
+    return Voice("test_repair_needs_separate_approvals").run().wasSuccessful()
+
 def sensitive_controls_wait_without_a_yes():
     from guards_test import cases, boundaries, decision
     return all(decision(case)[0] == case["want"] for case in (*cases(), *boundaries()))
@@ -3386,11 +3398,12 @@ def calendar_changes_need_their_own_yes():
 
 TESTS += (calendar_changes_need_their_own_yes,)
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
+TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, studio_settings_need_a_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
 TESTS += (godot_enter_is_only_for_the_verified_search_result,)
 TESTS += (dictated_terminal_reads_are_not_shell_permission,)
-TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
 TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
 TESTS += (reproducing_an_error_is_not_permission_to_edit, changing_code_does_not_also_approve_running_it)
+TESTS += (studio_repair_needs_separate_approvals, studio_existing_game_changes_need_a_yes)
 
 def editor_helper_needs_a_yes():
     import engine, pc, tempfile

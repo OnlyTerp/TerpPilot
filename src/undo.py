@@ -66,7 +66,7 @@ QUIET["sums"] = None            # it only answers
 QUIET["file"] = None            # filework.py writes down itself what can go back
 QUIET["gamefeed"] = None        # a connection to a game is noted by the part itself
 QUIET["before"] = {"which", "whom", "usual"}   # questions alone do not change preferences
-QUIET["roblox"] = {"find", "script", "focus", "error", "prove", "undo"}   # looking around doesn't bury a place edit
+QUIET["roblox"] = {"find", "where", "inspect", "panel", "script", "focus", "error", "prove", "undo", "job"}   # looking around doesn't bury a place edit
 QUIET |= dict(mail=None, event=None, chat=None)        # mailweb.py and teamchat.py say themselves what they did
 QUIET["headings"] = None             # it reads and scrolls, and what it presses counts by itself
 QUIET["lesson"] = None              # the file it makes is noted down by itself

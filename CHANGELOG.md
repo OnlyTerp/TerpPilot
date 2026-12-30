@@ -19,6 +19,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **It builds, you hear whether it works.** Ask Codex or OMP for a small website or app. One yes covers this chat: when the agent is done, the page is started on your PC and the thing you asked for is tried once in a browser of its own. What is broken goes back to the agent, for up to three rounds. A project that needs a command to start asks before each run. Try this: "Build me a small tip calculator." Say "just build" if you want no check.
 - **Fix a small error.** With an error from your own project in the terminal, hear which line it is and why. For a mistyped name or a missing sign it can change that one place, and run the same thing before and after. Each step asks first. Try this: "What does this error mean?" Then "Fix it."
 - **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
+- **Edit a selection in [Roblox Studio](docs/CODING.md#roblox-studio).** Try this: "Make these neon and anchor them, then turn collisions off." One undo takes it all back. You can also move parts to a folder, find objects, show panels and ask to test with two players.
+- **Find the scripts behind a feature in Studio.** Try this: "Trace the ReadyUp remote" or "Fix the Shop button on phones." Review a matching edit before it runs, then check startup and Output in an unpublished local copy.
 - **Blender and Godot as they are.** Without any add-on it now presses their menus, tabs and keys. Such programs hear nothing in the background, so it brings them up for a moment. Move the mouse or type, and it leaves both to you. While a game of yours is in front, nothing comes up. Try this: "Add a cylinder in Blender." or "Switch Godot to the 3D view."
 - **LibreOffice's menus and shortcuts.** Any entry of its menus, its toolbars and its dialogs, also while you work in another window. Try this: "Hide the rulers in LibreOffice Writer." or "Insert a table with 3 columns and 4 rows."
 - **Menus in more programs.** When Windows can't press a menu entry by name, TerpPilot can use the menu's own keys and check which entry is highlighted. Try this: "Choose Export as PDF from the File menu." with a LibreOffice document in front.
@@ -76,6 +78,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Reading invoices was tried with invented ones and simple layouts. Check scans before you use the numbers.
 - The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
 - Questions of programs and saving as another file were tried in LibreOffice, Notepad++ and VS Code. In Microsoft Office they are not tried yet.
+- The work in large Roblox places was tried with a made-up place, never yet in Studio itself. Try it in a copy.
 - Scale and motion of the Blender models were not looked at in Unity and Roblox. Look at them there yourself.
 
 ### Thanks

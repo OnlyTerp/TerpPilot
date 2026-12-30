@@ -777,7 +777,7 @@ func do_save_scene(_a: Dictionary) -> Dictionary:
 	var err := EditorInterface.save_scene()
 	if err != OK:
 		return {wrong = "Godot could not save the scene: " + error_string(err)}
-	return {scene = root.scene_file_path}
+	return {scene = root.scene_file_path, sha = FileAccess.get_sha256(root.scene_file_path)}
 
 
 func do_scan(_a: Dictionary) -> Dictionary:
