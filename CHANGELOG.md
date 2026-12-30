@@ -70,6 +70,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- A copy or a move goes to the folder you named also with more words around it. Before, "please" was fine and "now", "instead" or "in the folder Trip" were taken for a part of its name, and it refused. Try this: "Move pines.txt to the Trip folder on my desktop."
 - Boxes in web mail: new messages that arrive meanwhile no longer stop it from ticking the one you meant.
 - "Cancel the timer" with two of them running asks which one, instead of doing nothing. The same for alarms, reminders and "Delete the routine". Try this: "Cancel the timer." Then: "The tea one", or "Both."
 - "Cancel the timer and unmute the PC" does both.

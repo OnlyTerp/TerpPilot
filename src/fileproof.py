@@ -5,9 +5,9 @@ import re
 import time
 from typing import NamedTuple
 
+import words
 from pc import Trouble
 import tongue
-import words
 
 
 USUAL = r'desktop|downloads|documents|pictures|videos|music|screenshots|recordings'
@@ -21,6 +21,10 @@ DEST = re.compile(rf'(?i)(?:(.+) )?{PLACE}("[^"]+"|[^"]+)')
 JOINS = re.compile(r'(?i)\s*[,;]\s*(?:(?:and|then) )*|\s+(?:and then|and|then)\s+')
 FILES = re.compile(rf'(?i){START}(?:also )?(?:copy|move|shift|put a copy|rename|paste|unzip|unpack|extract|download|save)\b')
 NAME = re.compile(r'(?i)[^"\\/]+\.\w{1,12}')
+AFTER = re.compile(r'(?i)[ ,]+(?:please|for me|right now|now|instead|again|thanks|thank you)$')
+MORE = re.compile(r'(?i)[,;]? (?:and then|then|and) |[,;] ')
+NEW = re.compile(r'(?i)(?:an? )?(?:new|another|separate|different)\b')
+FOLDER = r'(?:the |my )?(?:folder (?:(?:called|named) )?"?([^"]+?)"?|"?([^"]+?)"? folder)'
 CLAIM = re.compile(r"(?i)\b(?:copied|moved|pasted|renamed|unpacked|unzipped|extracted|saved|downloaded|done|finished|completed|it's (?:in|on)|is (?:in|on))\b")
 
 
@@ -36,6 +40,34 @@ class Order(NamedTuple):
         what = re.split(r'(?i) from ', what, maxsplit=1)[0]
         what = re.sub(r'(?i)^(?:the |my )?(?:file )?', '', what).strip('"')
         return what if NAME.fullmatch(what) else ''
+
+
+def usual(name):
+    return re.fullmatch(rf'(?i)(?:{USUAL})(?: folder)?', name)
+
+
+def placed(what, to):
+    """(what, where), or nothing where his words name no single folder. A name that nobody can look up would refuse the very folder he meant:
+    "to my desktop and open it" is the desktop and something else, and "a new folder called Trip" is one that is not there yet."""
+    if to.startswith('"'):
+        return what, to
+    while AFTER.search(to):
+        to = AFTER.sub('', to)
+    first, *more = MORE.split(to)
+    orders = more + MORE.split(what)[1:]
+    if (more and usual(first) or any(words.has_order(x) for x in orders if not re.search(r'\.\w{1,5}$', x))
+            or NEW.match(to) or re.search(rf'(?i) (?:to|into|onto) {NEW.pattern[4:]}.*\bfolder\b', what) or re.match(rf'(?i)(?:{USUAL})(?: folder)? (?:called|named) ', to)):
+        return None
+    # "to the Trip folder on my desktop", and "to my desktop in the folder Trip"
+    if usual(to) and (m := re.fullmatch(rf'(?i)(.+?) (?:to|into|onto) {FOLDER}', what)):
+        place, name = to, m[2] or m[3]
+    elif (m := re.fullmatch(rf'(?i)(.+?) (?:to|into|onto) (?:the |my )?((?:{USUAL}))(?: folder)?', what)) and (inner := re.fullmatch(rf'(?i){FOLDER}', to)):
+        place, name = m[2], inner[1] or inner[2]
+    else:
+        return None if re.search(rf'(?i) (?:to|into|onto) (?:the |my )?(?:{USUAL})\b', what) else (what, to)
+    if NEW.match(name):
+        return None
+    return m[1], re.sub(r'(?i) folder$', '', place) + '/' + name
 
 
 def request(raw):
@@ -89,6 +121,12 @@ def literal(raw):
     how = how.casefold()
     if how == 'save' and re.match(r'(?i)(?:the |this )?file from (?:the |this )?(?:open )?(?:web)?page as ', what):
         how = 'download'
+    if to and how == 'rename' and usual(to) and (m := re.fullmatch(r'(?i)(.+?) (?:to|as) (.+)', what)):
+        what, to = m.groups()                   # "to cedar in downloads": where it lies, and not its new name
+    if to:
+        if not (both := placed(what, to)):
+            return None
+        what, to = both
     if how in ('unzip', 'extract', 'unpack'):
         how = 'unzip'
         what = re.sub(r'(?i)^(?:everything|all(?: the)? files) (?:in|from) ', '', what)
@@ -162,12 +200,24 @@ def destination(files, name, source=None):
 
 
 def check_folder(host, files, how, folder, source=None, paths=None):
-    """paths: with several orders of this kind, each file goes only where he sent that one."""
+    """Never another one than he named. False where no folder is known by his words, such as "my USB stick": then he is asked.
+    paths: with several orders of this kind, each file goes only where he sent that one."""
     some = [o for o in orders(host) if o.how == how]
     if paths is not None and len(some) > 1:
         some = [o for o in some if not amiss(files, o, paths)]
-    if some and all(o.to and destination(files, o.to, source) != folder for o in some):
-        raise Trouble('That is not the folder you named. I left the files alone.')
+    if not some or any(not o.to for o in some):
+        return True
+    named = []
+    for o in some:
+        try:
+            named.append(destination(files, o.to, source))
+        except Trouble:
+            named.append(None)
+    if folder in named:
+        return True
+    if None in named:
+        return False
+    raise Trouble('That is not the folder you named. I left the files alone.')
 
 
 def check_source(host, files, how, paths):

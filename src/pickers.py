@@ -686,10 +686,9 @@ More: a folder, several or found files, move a download.'''
         if not older and not named and (original := fileproof.numbered_download(folder, name)):
             raise Trouble(f"{original} already exists. The browser saved {name} instead. I left both in Downloads.")
         if requested and order.to:
-            target = fileproof.destination(s.files, order.to)
             if then in ("move", "copy"):
                 fileproof.check_folder(self.host, s.files, "download", s.files.where(to)[0])
-            elif folder != target:
+            elif folder != (target := fileproof.destination(s.files, order.to)):
                 raise Trouble(f"The download is in {folder.name}, not {target.name}. Move it there first.")
         if expected and str(expected).casefold() != name.casefold():
             raise Trouble("The downloaded filename does not match. I left it alone.")

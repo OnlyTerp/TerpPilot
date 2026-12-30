@@ -303,6 +303,52 @@ class Arrival(unittest.TestCase):
         self.assertEqual((list(self.desktop.iterdir()), list((self.source / 'Desktop').iterdir())), ([], []))
         self.assertTrue(self.file.exists())
 
+    def test_said_in_other_words_or_with_more_behind_it(self):
+        """The folder is known by what he says of it, not by all that stands behind "to"."""
+        for goal, how, to in (('Copy pines.txt to my desktop, please', 'copy', 'desktop'), ('Copy it to the desktop instead', 'copy', 'desktop'), ('Move pines.txt onto the desktop now', 'move', 'desktop'),
+                              ('Copy pines.txt to my desktop and open it', 'copy', 'desktop'), ('Copy pines.txt to my desktop and downloads', 'copy', 'desktop'),
+                              ('Copy pines.txt to Desktop, then email it to Sam', 'copy', 'desktop'), ('Move pines.txt to the Trip folder on my desktop', 'move', 'desktop/Trip'),
+                              ('Copy pines.txt to my desktop in the folder Trip', 'copy', 'desktop/Trip'), ('Move pines.txt to a new folder called Trip on my desktop', 'move', 'desktop/Trip'),
+                              ('Move pines.txt to a new folder on my desktop called Trip', 'move', 'desktop/Trip')):
+            with self.subTest(goal=goal):
+                there = self.desktop / to.partition('/')[2] / self.file.name
+                self.s.found = [str(self.file)]
+                reply = self.execute(goal, I.sys_('file', how=how, to=to), dict(do='done', say='Done.'))
+                self.assertEqual((reply['status'], self.r.asked, self.file.exists()), ('done', [], how == 'copy'), reply)
+                self.assertEqual(there.read_bytes(), b'forest')
+                there.unlink()
+                self.file.write_bytes(b'forest')
+        for goal, to in (('Copy pines.txt to my desktop, please', 'downloads/Desktop'), ('Move pines.txt to the Trip folder on my desktop', 'desktop')):
+            with self.subTest(goal=goal, to=to):
+                self.s.found = [str(self.file)]
+                self.r.L.order = self.r.L.spoken = goal
+                with self.assertRaisesRegex(system.Trouble, 'not the folder you named'):
+                    self.s.do_file(dict(how=goal[:4].lower(), to=to), self.w)
+                self.assertTrue(self.file.exists())
+
+    def test_a_folder_nobody_knows_by_his_words_is_asked_about(self):
+        self.r.L.order = self.r.L.spoken = 'Copy pines.txt to my camera card'
+        self.r.host.approve = lambda *a: self.r.asked.append(a) and False
+        with self.assertRaises(system.Declined):
+            self.s.do_file(dict(how='copy', to='desktop'), self.w)
+        self.assertEqual((len(self.r.asked), list(self.desktop.iterdir())), (1, []))
+
+    def test_no_way_through_explorers_own_clipboard_or_a_drag(self):
+        for goal in ('Copy pines.txt to my desktop.', 'Please move these files into Album'):
+            self.r.L.order = self.r.L.goal = goal
+            for step in (I.click(2), I.click(4), I.key('ctrl+c'), I.key('ctrl+x'), I.key('ctrl+v'), I.key('shift+insert'),
+                         dict(do='menu', path=['Edit', 'Copy']), dict(do='menu', path=['Paste'])):
+                with self.subTest(goal=goal, step=step), self.assertRaisesRegex(pilot.Stop, 'sys.*file'):
+                    self.r.L.act(step, self.w)
+            with self.subTest(goal=goal), self.assertRaisesRegex(pilot.Stop, 'sys.*file'):
+                self.r.L.serve(dict(do='drag', **{'from': 1, 'to': 3}), self.w)
+        self.assertEqual(self.w.did, [])
+        took = []
+        self.s.clip.files = took.append
+        self.r.L.order = self.r.L.goal = 'Copy pines.txt to the clipboard'
+        self.r.L.serve(I.sys_('file', how='copy'), self.w)
+        self.assertEqual(took, [[str(self.file)]])
+
     def test_all_includes_the_unlisted_files_without_an_extra_question(self):
         for i in range(7):
             (self.source / f'cone{i}.txt').write_bytes(bytes([i]))

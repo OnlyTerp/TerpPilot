@@ -3804,13 +3804,16 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if step.how in ("unzip", "rename") or any(o.within for o in fileproof.orders(self.host) if o.how == step.how):
                 fileproof.check_source(self.host, self.files, step.how, paths)
             if words.shown(step.to) != step.to:
-                raise pc.Unmatched("Please name the destination directly.")
+                raise pc.Unmatched("Please name the destination folder directly.")
             if step.how == "rename":
                 if len(paths) != 1 or step.resolve() != paths:
                     raise Trouble("Select one unchanged file to rename.")
                 name = self.rename_one(step, paths[0], step.to)
                 return f"Renamed {os.path.basename(paths[0])} to {name}."
-            folder = fileproof.destination(self.files, step.to, source)
+            try:
+                folder = source / step.to if step.folder else fileproof.destination(self.files, step.to, source)        # of two folders by name both stand in this window
+            except Trouble as e:
+                raise pc.Unmatched(str(e))      # nothing was done yet, and the brain can look for it
             if not folder.is_dir() or tidy.windows_own(folder) or envelope.away(folder, self.host.order):
                 raise Trouble("Please choose a local folder of your own.")
             if set(step.resolve()) != set(paths):
@@ -3880,10 +3883,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             where = to or (order.to if order else "")
             folder = fileproof.destination(self.files, where, Path(paths[0]).parent) if where else None
             if folder:
-                fileproof.check_folder(self.host, self.files, "unzip", folder, Path(paths[0]).parent, paths)
+                sure = fileproof.check_folder(self.host, self.files, "unzip", folder, Path(paths[0]).parent, paths)
                 if not folder.is_dir() or tidy.windows_own(folder) or envelope.away(folder, self.host.said or ""):
                     raise Trouble("Please choose a local folder of your own for unpacking.")
-                if not (order and order.to) and not self.host.approve(f"Unpack {names} in {folder}"):
+                if not (sure and order and order.to) and not self.host.approve(f"Unpack {names} in {folder}"):
                     raise Declined("the user said no, so I left it packed")
             return self.unpack(paths[0], folder or Path(paths[0]).parent)
         if how == "show":
@@ -3907,8 +3910,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if how not in ("move", "copy"):
             raise Trouble(f"I cannot {how!r} a file")
         folder = Path(os.path.normpath(self.files.where(to)[0]))
-        fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent, paths)
-        self.transfer(step, paths, how, to, folder)
+        sure = all([fileproof.check_folder(self.host, self.files, x, folder, Path(paths[0]).parent, paths) for x in (how, "download")])
+        self.transfer(step, paths, how, to, folder, sure=sure)
 
     def rename_one(self, step, old, to):
         end = os.path.splitext(old)[1] if os.path.isfile(old) else ""
@@ -3940,8 +3943,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.found, self.fresh = [to], time.time()          # "open it" is what came out of it, and not the zip
         return f"Unpacked {count} file{'s' * (count != 1)} into {os.path.basename(to)}."
 
-    def transfer(self, step, paths, how, to, folder, *, paste=False):
-        """One path for found files and the files in a folder window, including replacement and Undo."""
+    def transfer(self, step, paths, how, to, folder, *, paste=False, sure=True):
+        """One path for found files and the files in a folder window, including replacement and Undo. sure: is it a folder that his words are known to name?"""
         paths = list(dict.fromkeys(paths))  # a repeated selection is one transfer, too
         names = listed(os.path.basename(p) for p in paths)
         called = [os.path.basename(p) for p in paths]
@@ -3960,7 +3963,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 group += f" ({len(self.found)} were named)"
             if not self.host.approve(f"{how.capitalize()} {group} to {folder if out else folder.name or folder}", called):
                 raise Declined("the user said no, so nothing was changed")
-        elif not paste and (how == "move" or not usual):        # paste already showed every path on its card
+        elif not paste and (how == "move" or not usual or not sure):        # paste already showed every path on its card
             group = f"all {len(paths)} ({len(self.found)} were named): {whole(names, 200)}" if more else whole(names, 200)
             self.allowed(how, f"{how.capitalize()} {group} to {folder.name or folder}", to if re.match(r"[a-zA-Z]:", to) else re.split(r"[\\/]", to)[0])       # "documents/2026": a new folder in one he named
         if not folder.is_dir():
