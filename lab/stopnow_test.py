@@ -178,6 +178,17 @@ try: door.step(host, host.addons["writer"], dict(do="work"), None, lambda: halt[
 except door.Lost: r = "left"
 until(lambda: told, 2); check("it was still working out what to write when he said stop: the file stays as it was", r == "left" and told and path.read_text("utf-8") == "old", (r, told, path.read_text("utf-8")))
 
+# ---- what another program lent
+class Row:
+    """Giving it back takes as long as that program does."""
+    def __del__(self, sleep=time.sleep): sleep(.4); back.append(1)
+def lends(): row = Row(); reading.set(); letgo.sleep(5)
+for name, steps in (("the first look", ()), ("a step", (dict(do="look"),))):
+    back, reading, looks = [], threading.Event(), []
+    def read(): looks.append(1); len(looks) > len(steps) and lends()
+    p = job(None, *steps); stop = begins(p, Window(None, read)); ok = reading.wait(5); took, r = stop(); early = len(back)
+    check(f"what another program lent for {name} is given back after the stop, and nobody waits for that", ok and took < SOON and not early and r and r["status"] == "stopped" and until(lambda: back, 3) is not False and back == [1], (ok, took, early, back, r))
+
 # ---- what it had done by then
 import host as hosts
 told, halt[0] = [], False
