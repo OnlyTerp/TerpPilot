@@ -11,6 +11,7 @@ should be, the editor's own ctrl+z puts the text back, and he hears it.
 import collections
 import difflib
 import html
+import itertools
 import re
 import time
 
@@ -86,6 +87,10 @@ def read(page, box):
                 what = ("more",)
             elif point:
                 what += (bool(re.match(r"\s*\w", said)) and bool(mark),)
+            if mark and flat(said) and bare(said):          # the browser cannot select a mark that it draws, and then all of the selection is lost
+                part.MoveEndpointByUnit(0, 0, len(said) - len(re.sub(r"^\s*\S+\s+", "", said)))
+                if flat(part.GetText(-1)) != bare(said):
+                    raise ValueError("where the words of this point begin cannot be told")
             if flat(said) or what != ("more",):
                 out.append(Line(what, bare(said) if mark else flat(said), part))
             last = point or None
@@ -126,7 +131,14 @@ def plan(old, value):
                 out[m] = Line(("point", deep, near[0].kind[2] if near else bool(points.sign(raw) and points.sign(raw)["n"])), words)
             else:
                 out[m] = Line(("text",), words)
-    return steps, out
+    parts = []
+    for step, at, to in steps:
+        if step == "new":                       # what is of one kind goes in together, the last of them first
+            runs = [list(g) for _, g in itertools.groupby(to, lambda m: out[m].kind[0])]
+            parts += [("new", at, run) for run in reversed(runs)]
+        else:
+            parts.append((step, at, to))
+    return parts, out
 
 
 def alike(now, want):
@@ -144,18 +156,22 @@ def written(lines):
     return out + (f"</{was}>" if was else "")
 
 
-def ways(lines, before, first):
-    """What can be pasted for them, the likeliest first. Editors differ in what they make of it: a browser's own goes on with what the cursor is in, line by line, and others want it as a piece of a page."""
-    plain, page = "\r\n".join(x.words for x in lines), written(lines)
-    if first:
-        yield plain + "\r\n", page
-        yield plain + "\r\n", None
-        return
-    if all(x.kind[0] == before.kind[0] for x in lines):
-        yield "\r\n" + plain, None              # a browser's own editor makes one more of what the cursor is in
-    tag = "ol" if before.kind[0] == "point" and before.kind[2] else "ul"
-    yield "\r\n" + plain, (f"<{tag}><li></li></{tag}>" if before.kind[0] == "point" else "<p></p>") + page
-    yield plain, page
+def ways(lines, last, then):
+    """What can be pasted for them: (the text, the same as a piece of a page, before the next line instead of behind the last), the likeliest first.
+    A browser's own editor goes on with what the cursor is in, line by line. Others want it as a piece of a page."""
+    plain, page, same = "\r\n".join(x.words for x in lines), written(lines), lambda x: x and all(y.kind[0] == x.kind[0] for y in lines)
+    if same(last):
+        yield "\r\n" + plain, None, False
+    if same(then):
+        yield plain + "\r\n", None, True
+    if last:
+        point = last.kind[0] == "point"
+        tag = ("ol" if last.kind[2] else "ul") if point else ""
+        if same(last):
+            yield plain, page, False
+        yield "\r\n" + plain, (f"<{tag}><li></li></{tag}>" if point else "<p></p>") + page, False
+    if then:
+        yield plain + "\r\n", page, True
 
 
 def shown(lines):
@@ -197,21 +213,21 @@ def mend(page, box, value):
     if not old or len(steps) > 80:
         raise stop(CHANGE + "too much of that text would change to keep its lists and headings")
     import borrow
-    from page import Astray
+    import page as page_
 
     def here():
         if page.gone_from(box):
-            raise Astray("the cursor went to another box, so I stopped")
+            raise page_.Astray("the cursor went to another box, so I stopped")
 
-    def now():
-        """As it is once it rests."""
-        was, end = None, time.perf_counter() + 1.5
-        while time.perf_counter() < end:
+    def now(since=()):
+        """As it is once it rests. since: how it was before, so that a page which is late is waited for."""
+        was, start = None, time.perf_counter()
+        while (took := time.perf_counter() - start) < 2:
             try:
                 lines = read(page, box)
-            except COMError:
+            except (COMError, ValueError):
                 lines = None
-            if lines is not None and was is not None and alike(lines, was):
+            if lines is not None and was is not None and alike(lines, was) and (took > .8 or not alike(lines, since)):
                 return lines
             was = lines
             time.sleep(.05)
@@ -228,9 +244,22 @@ def mend(page, box, value):
         return alike(now(), to)
 
     def select(part):
-        part.Select()
-        time.sleep(.05)
-        here()
+        """Only when the browser says itself that this is marked, or that the cursor is there, is anything typed."""
+        said, end = flat(part.GetText(-1)), time.perf_counter() + .8
+        while time.perf_counter() < end:
+            part.Select()
+            time.sleep(.04)
+            its = box["el"].GetCurrentPattern(10014).QueryInterface(page_.U.IUIAutomationTextPattern).GetSelection()
+            if its.Length == 1 and flat((it := its.GetElement(0)).GetText(-1)) == said and (said or it.CompareEndpoints(0, part, 0) == 0 or near(it, part)):
+                return here()
+        raise stop("the browser did not mark that line, so I stopped")
+
+    def near(it, part):
+        """The end of one line and the beginning of the next can be told by two places that are one."""
+        a, b = it.Clone(), part.Clone()
+        a.ExpandToEnclosingUnit(4)
+        b.ExpandToEnclosingUnit(4)
+        return flat(a.GetText(-1)) == flat(b.GetText(-1))
 
     if not page.aim(box):
         raise stop(CHANGE + "the text did not take the cursor")
@@ -243,7 +272,7 @@ def mend(page, box, value):
                 goal[at] = want[to]
                 select(lines[at].at)
                 page.write(want[to].words, False)
-                lines = now()
+                lines = now(stood)
             elif step == "drop":
                 part = lines[at].at.Clone()
                 if at:
@@ -253,19 +282,19 @@ def mend(page, box, value):
                 del goal[at]
                 select(part)
                 page.key("backspace")
-                lines = now()
+                lines = now(stood)
             else:
                 new = [want[m] for m in to]
                 goal[at:at] = new
-                for text, rich in ways(new, stood[at - 1] if at else None, not at):
-                    part = lines[at - 1 if at else 0].at.Clone()
-                    part.MoveEndpointByRange(0 if at else 1, part, 1 if at else 0)
+                for text, rich, before in ways(new, stood[at - 1] if at else None, stood[at] if at < len(stood) else None):
+                    part = lines[at if before else at - 1].at.Clone()
+                    part.MoveEndpointByRange(1 if before else 0, part, 0 if before else 1)
                     clip.put(text, rich)
                     select(part)
                     if not clip.ours():
                         raise stop("the clipboard changed at that moment, so I stopped")
                     page.chord("ctrl+v")
-                    lines = now()
+                    lines = now(stood)
                     if alike(lines, goal):
                         break
                     if not back(stood):
