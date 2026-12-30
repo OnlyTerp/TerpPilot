@@ -174,6 +174,7 @@ class Files(unittest.TestCase):
         self.assertEqual((self.cards, self.backs), ([], []))
         self.do("write", "Documents/shop-page/scratch/other.py", text="1\n")
         self.assertTrue((self.f.scratch() / "other.py").exists())
+        self.assertEqual(self.f.where("Documents/scratch")[0], self.f.scratch())           # and it is run where it was put
         self.assertIn("made 4", self.do("run", "Documents/shop-page", command="python scratch/job.py"))
         self.assertIn("job.py:\nprint('made', 2 + 2)", self.cards[0][1])
         self.assertEqual(sorted(x.name for x in self.shop.iterdir()), ["NOTES.txt", "cart.js"])
