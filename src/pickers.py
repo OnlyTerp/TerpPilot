@@ -181,6 +181,8 @@ More: a folder, several or found files, move a download.'''
     {"do":"pick","act":"file","kind":"screenshot","with":5}     his file. kind, words, in, when as for sys find; "count":3 for the last three; or "n":2 or [1,2] of the found files
     {"do":"pick","act":"save","name":"budget","in":"desktop","with":["File","Save As..."]}     name and in only if he said them
     {"do":"pick","act":"folder","in":"documents/taxes"}
+    {"do":"pick","act":"draft","site":"itch","folder":"dist","pictures":["cover.png","play.png"]} itch.io web draft with screenshots
+    {"do":"pick","act":"draft","site":"roblox","text":"Explore space","pictures":["game.png"]} Roblox Creator draft with description and icon. Both use the open draft page and current Git project. No publishing or price edits.
     {"do":"pick","act":"download","then":"open"}     once the download is there: open, show, or move with "to":"documents". Without then it is found file 1
     When one of these is last, end with done and no expect.'''
 
@@ -188,7 +190,7 @@ More: a folder, several or found files, move a download.'''
         self.host, self.halt, self.did = host, False, ""
 
     def serve(self, step, window):
-        do = dict(file=self.file, save=self.save, folder=self.folder, download=self.download).get(str(step.get("act") or "file"))
+        do = dict(file=self.file, save=self.save, folder=self.folder, download=self.download, draft=self.draft).get(str(step.get("act") or "file"))
         if do is None:
             raise Trouble(f"there is no {step.get('act')!r} for pick")
         self.halt, self.did, self.undoable = False, "", False      # undoable: the part that did it has its own way back
@@ -448,7 +450,14 @@ More: a folder, several or found files, move a download.'''
         count = reflex.number(latest[1]) if latest[1] else 1
         return count == int(step.get("count") or 1) and path in self.newest(latest[2].casefold(), "")[:count]
 
+    def draft(self, step, window):
+        import storedraft
+        return storedraft.save(self, step, window)
+
     def file(self, step, window):
+        import storedraft
+        if storedraft.store(getattr(window, "url", "")):
+            raise Trouble("Use a reviewed draft for uploads to a game page")
         pointing.check(self.host, step, window)
         paths = self.which(step)                # before anything is opened
         b = self.open(step, window, "file")
