@@ -493,8 +493,11 @@ class Host:
 
     def prompt(self, addons=None, home=False):
         """What every request carries of the abilities. home: for a model at home, in short. One without a short form, such as somebody else's, is told in full."""
-        addons = self.addons if addons is None else addons
-        told = [(name, a, inspect.cleandoc(text)) for name, a in list(addons.items()) if (text := door.ask(self, name, "PROMPT", part=a, right=door.text))]
+        # Keep the cacheable rules in the same order even after a reload.
+        # This does not change which ability gets to hear his words first.
+        addons = dict(self.addons if addons is None else addons)
+        names = [name for name in ADDONS if name in addons] + sorted(addons.keys() - ADDONS.keys())
+        told = [(name, addons[name], inspect.cleandoc(text)) for name in names if (text := door.ask(self, name, "PROMPT", part=addons[name], right=door.text))]
         if not home:
             fits = ["- " + line for need, line in FITS if need in addons]
             return "".join("\n\n" + p for p in [text for _, _, text in told] + (["Which step fits:\n" + "\n".join(fits)] if fits else []))
