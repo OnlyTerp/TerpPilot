@@ -1279,6 +1279,20 @@ They are checked here, so end with done and no checks. Answer questions about th
             return Excel.UNAVAILABLE + " Do not click, type or press keys to edit cells."
         return hint or ""
 
+    def stands(self, window):
+        """For lastlook.py: what the cells or the text are now, line by line. A part that cannot be read gives nothing."""
+        if not self.fits(window):
+            return []
+
+        def read(app):
+            if app is None:
+                return []
+            if not hasattr(app, "sheet"):
+                return [f"{n}: {p}" for n, p in enumerate(app.text(), 1) if p.strip()][:400]
+            end = app.used()
+            return [f"sheets: {', '.join(map(str, app.names()))}", *(f"sheet {app.title()}, row {row}" for row in self.rows(app, (0, 0, min(end[2], 299), min(end[3], 40)), 24000))]
+        return self.ask(window, read, 1.5, True) or []
+
     def table(self, app):
         """The first 60 rows, the last three, and how to work with them."""
         end, marked, names = app.used(), app.marked(), app.names()

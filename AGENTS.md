@@ -99,6 +99,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/onhand.py` | an ordinary press on something that shows, when the brain gave up on it without a try |
 | `src/fault.py` | where something went wrong, as a code for the report: kinds and places, never a message |
 | `src/ledger.py` | how far one long request got: what the brain is told of it in every question, going on with it after a stop or a restart, and nothing sent twice. Kept like the run of a routine, see `src/course.py` |
+| `src/lastlook.py` | a job with several parts: his words as a list of points, how the folders and programs looked before, and whether each point is so at the end, before he hears "done" |
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
