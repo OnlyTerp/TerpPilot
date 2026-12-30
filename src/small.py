@@ -14,6 +14,7 @@ import urllib.error
 import urllib.request
 from inspect import cleandoc
 
+import alike
 import native
 import saves
 import truth
@@ -626,7 +627,7 @@ class Guard:
         if not want or row and (not has or want == has) and (step["do"] == "click" or row["role"] != "Text"):       # a field is meant, not the label beside it
             return
         fits = [i for i, r in rows.items() if flat(r.get("label")) == want and (r["role"] in ({step["role"]} if step.get("role") in ("CheckBox", "RadioButton") else FIELDS) if step["do"] == "set" else r["role"] != "Text")]
-        if len(fits) == 1:
+        if len(fits) == 1 or len(fits) > 1 and step["do"] == "click" and alike.equal(rows, fits):
             self.note(f"{step['do']} {step.get('id')} is not {step['name']!r}, but {fits[0]} is"[:200])
             step["id"] = fits[0]
         elif len(fits) > 1 and not self.ran:

@@ -134,6 +134,16 @@ class Lines:
         return [out[parts.index(p)][-near:] for p in want] if near else None
 
 
+def equal(rows, ids):
+    """Do all of these do one and the same, so that nobody has to be asked which? Links to one address, as at the top and at the foot of a list, or a control that is told twice in the same place."""
+    some = [rows[i] for i in ids]
+    to = {str(r.get("value") or "").strip() for r in some}
+    if len(to) == 1 and all(r["role"] == "Hyperlink" for r in some):
+        return bool(re.match(r"(?i)https?://[^#]+$", to.pop()))
+    at = {tuple(r.get("at") or ()) for r in some}
+    return len(at) == 1 and len(at.pop()) == 4 and len({r.get("enabled") for r in some}) == 1
+
+
 def left_of(rows, ids):
     """The field on the same line, to the left of each: "Browse..." belongs to the box beside it. Only if all of them have one."""
     fields, out = [(f, "" if r.get("is_password") else (r.get("label") or "").strip()) for r in rows.values() if r["role"] in ("Edit", "ComboBox") and (f := r.get("frame"))], []
