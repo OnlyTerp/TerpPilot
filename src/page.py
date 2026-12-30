@@ -4999,6 +4999,29 @@ class Page(Window):
         idle: that had shown nothing at all by then, so the page gets a second in all to do something. Most brains take that long anyway.
         A clock that goes on or a message that fades away is no other page. What is new after a while, or where new things come all the time, need not have to do with what was done."""
         mark, was, known = was[0], was[1:], Known.of(self.at["window_id"])
+        if getattr(self, "doc", None) and not self.fox:
+            # Chrome can still report the old tree (and its old event count)
+            # after replacing the whole page. Flush before the one-look check.
+            # A detached control at BOTH ends invalidates the old reading even
+            # when no event has arrived. A clock changing in place does not.
+            import stepfresh
+            check()
+            nudge(self.doc)
+            time.sleep(stepfresh.SOON)
+            detached = 0
+            for rows in (iter(self.body), reversed(self.body)):
+                row = next((r for r in rows if r.get("web") and r.get("el")), None)
+                if not row:
+                    break
+                try:
+                    if row["el"].CurrentControlType == row["el"].CachedControlType:
+                        break
+                except (comtypes.COMError, OSError):
+                    pass
+                detached += 1
+            if detached == 2:
+                self.stir()
+                return True
         while True:
             check()
             now = changes.mark(self.at["window_id"])
