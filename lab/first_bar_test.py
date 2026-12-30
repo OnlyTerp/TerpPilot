@@ -39,6 +39,7 @@ def others(chrome):
     b = new(chrome, card=sign, learned=3); check("somebody who has used it before and was signed out sees that at once", b.seen()[::2] == ["Sign in to ChatGPT", "Sign in"], b.seen())
     b = new(chrome, card=dict(t="limited", on=True, text="No connection to Claude", sub="Short commands work, the rest when it is back", fix="", owed=False)); check("no internet is no matter of connecting: said at once, as before", "No connection" in b.seen()[0], b.seen())
     b = new(chrome, voice="local", card=None); b.js("navigator.mediaDevices.enumerateDevices=async()=>[];plugged(true);1"); b.p.wait_for_timeout(200); b.say(t="write"); b.p.wait_for_timeout(200); check("who opens the box to type hears nothing of a microphone", "icrophone" not in b.js("$('told').innerText"), b.js("$('told').innerText"))
+    b.js("write(false);$('main').click();1"); b.p.wait_for_timeout(300); check("  nor who clicks the button that says Type", b.js("typing") and "icrophone" not in b.js("$('told').innerText"), b.js("$('told').innerText"))
     b.js("write(false);1"); b.say(t="toggle"); b.p.wait_for_timeout(300); check("  who wanted to talk does", "No microphone found" in b.js("$('told').innerText"), b.js("$('told').innerText"))
 
 

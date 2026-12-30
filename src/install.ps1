@@ -233,8 +233,9 @@ exit $LASTEXITCODE
         $told = @(powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File @run @known *>&1 | ForEach-Object { "$_" })           # what it asked would not be on the screen, and it would wait for ever
         $script:Told = $told
         $told | Set-Content -LiteralPath "$file.txt" -Encoding UTF8
+        $theirs = $LASTEXITCODE
         if (-not (Test-Path -LiteralPath $file) -or (Get-Why ($told -join "`n")) -eq $Stopped) { Warn $Stopped; $script:Blocked = $true }
-        $told | Select-Object -Last 12 | ForEach-Object { Note $_ }
+        if (-not $newcomer -or $theirs) { $told | Select-Object -Last 12 | ForEach-Object { Note $_ } }          # what their program says when it went well is about their program
     }
     $script:Page = "The maker's own page shows other ways to get it: $page. Then run install.cmd -Keep."
 }
@@ -310,8 +311,9 @@ function Get-Trust {        # pip 24.2 and newer goes by the certificates that W
 function Install-Packages([string[]]$What) {        # says what is big, so that nobody thinks it hangs, and everything if it fails
     $all = New-Object 'Collections.Generic.List[string]'
     $null = New-Item -ItemType File -Force $Half
+    # --no-compile: Python does that by itself for what is used, when it is used. For all of it at once it took a minute on a new PC, most of the whole wait
     $global:LASTEXITCODE = 1            # a program that cannot even start, because a scanner has just taken it, leaves the number of the one before it
-    & $Py -m pip install --disable-pip-version-check --progress-bar off @What 2>&1 | ForEach-Object {
+    & $Py -m pip install --disable-pip-version-check --progress-bar off --no-compile @What 2>&1 | ForEach-Object {
         $all.Add("$_")
         if ("$_" -match '^\s*Downloading (\S+?)-\d\S* \((\d[\d.]* MB)\)') { Note "$($Matches[1]), $($Matches[2])" }
         elseif ("$_" -match '^\s*Installing collected packages: (.+)') { Note "All of it is here and gets unpacked now ($(@($Matches[1] -split ',').Count) in all). Nothing moves on the screen until that is done" }

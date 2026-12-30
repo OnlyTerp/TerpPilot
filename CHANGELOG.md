@@ -18,6 +18,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Compare shops by name.** Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows." Open each site in a separate browser window. Its name must appear in the title and match the site address.
 - **Buttons in pictures.** In windows that draw their own controls, TerpPilot can tell repeated buttons apart by the words beside them, read small print up close and recognize icons inside tiles. If movement hides the result of a press, it tells you instead of pressing again. Try this: "Click the Open button next to Reports."
 - **Read small print in a window.** An agent you let in can ask for a [close-up](docs/AGENTS.md) without moving the mouse or changing the zoom in your app. Try this: "Read the small label next to the total."
+- **Start without an account.** A new installation asks one question about the programs it needs and shows one page: start without an account, or connect a plan, a key or your own model with one click. Short commands work at once, and before you sign in. Try this: "Open Notepad."
 
 ### Fixed
 
@@ -38,6 +39,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - In a browser, a button that opens a list or a menu still takes your keyboard for a moment when you write in another window of the same browser. You get it back at once, but a letter typed at that very moment can be lost.
 - Talking while its voice talks was measured with recordings and made-up rooms, not yet with people in real rooms or with Bluetooth headphones. If it does not hear you, wait for the end of its sentence, or hang up with Ctrl+Alt+L.
 - A close-up enlarges the picture the window gives. Text that was already blurred can still be hard to read.
+- A new installation no longer waits for a sign-in or a key before it does anything, and it gets Codex or Claude Code from the bar on a PC without npm or winget. An API key can be pasted into the setup window, which keeps it in your Windows variables.
+- Setting it up takes less time on a new PC: most of the wait went into preparing Python files that are now prepared when they are first used.
 
 ### Thanks
 

@@ -705,7 +705,7 @@ for(const button of [$('yes'),$('no')]){
 /* A click too many, or one that comes just as the button turns into another: the second one on Stop is not for the Talk that stands there by then. */
 function micSettings(){if(page())helps()==='windows'?assist():host.settings(page())}
 $('micSettings').onclick=micSettings;
-let clicked='';$('main').onclick=e=>{const is=$('main').textContent;if(e.detail>1&&is!==clicked)return;clicked=is;if(earlyType)return cancelType();busy?send({t:'stop'}):typing&&(ready||mood==='warming')?$('type').requestSubmit():page()?micSettings():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?signs():retry?again():helps()?assist():cure?send({t:'panel',page:cure}):call()};$('end').onclick=()=>end();
+let clicked='';$('main').onclick=e=>{const is=$('main').textContent;if(e.detail>1&&is!==clicked)return;clicked=is;if(earlyType)return cancelType();busy?send({t:'stop'}):typing&&(ready||mood==='warming')?$('type').requestSubmit():page()?micSettings():yours?send({t:'stop'}):own?send({t:'dictate',do:'end'}):fix?signs():retry?again():helps()?assist():cure?send({t:'panel',page:cure}):(window.typed_=byHand(),call(),window.typed_=false)};$('end').onclick=()=>end();
 /* The work can end while he is on his way to Stop, and then Talk or Send stands there. In its first 0.7 seconds a click of the mouse was still meant for Stop, and there is nothing left to stop. */
 let stopWas=false,stopGone=-1e9;function stopGoes(is){if(stopWas&&!is)stopGone=now();stopWas=is}
 $('main').addEventListener('click',e=>{if(e.detail&&!stopWas&&now()-stopGone<700)e.stopImmediatePropagation()},true);
@@ -815,8 +815,9 @@ let leave;const near_=on=>{clearTimeout(leave);if(on&&!over){over=true;paint();c
 addEventListener('mousemove',e=>e.target===wipe||e.target===undo?clearTimeout(leave):near_(!!e.target.closest('#cap,.chip')));document.documentElement.addEventListener('mouseleave',()=>near_(false));
 /* ---- the call ------------------------------------------------------------------------------------------------------ */
 let dialed=0;        // Hangup also invalidates a pending microphone request or negotiation.
-async function call(still=false){if(pc||opening||own||!ready)return;const attempt=++dialed;
- if(deaf&&!quiet){opening=true;await plugged().catch(none);if(attempt!==dialed)return;opening=false;knew=false}wished=deaf;if(byHand())return byKey();opening=true;mood='calling';if(!catching)pass('Connecting');
+var typed_=false;      // he clicked a button that said Type, not one that said Talk
+async function call(still=false){if(pc||opening||own||!ready)return;const attempt=++dialed,typed_=window.typed_;
+ if(deaf&&!quiet){opening=true;await plugged().catch(none);if(attempt!==dialed)return;opening=false;knew=false}wished=deaf&&!typed_;if(byHand())return byKey();opening=true;mood='calling';if(!catching)pass('Connecting');
  try{sound().catch(none);        // not waited for: it takes 20 ms after a rest, and without speakers it may never answer
   if(waiting){waiting=false;hush(false)}else{const s=await mike();if(attempt!==dialed)return s.getTracks().forEach(t=>t.stop());mic=s;near=tap(mic);known()}ear=meter(mic);if((keyed||still)&&!talking)hush(true);
   if(how==='local'){stays();send({t:'offer',of:dialed,sdp:'here'});return}

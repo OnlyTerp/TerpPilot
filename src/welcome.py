@@ -167,9 +167,9 @@ class Welcome:
 
     def tile(self, parent, title, hint, action, primary=False):
         b = self.button(parent, title, action, primary)
-        b.configure(anchor="nw", justify="left", font=self.font(20 if primary else 17, True), padx=self.px(18), pady=self.px(12), height=3)
+        b.configure(anchor="nw", justify="left", font=self.font(20 if primary else 17, True), padx=self.px(18), pady=self.px(10), height=2)
         sub = self.label(b, hint, 14, "#2c3a12" if primary else DIM, wraplength=self.px(590 if primary else 275))
-        sub.place(x=self.px(19), y=self.px(46 if primary else 42))
+        sub.place(x=self.px(19), y=self.px(40 if primary else 36))
         sub.bind("<ButtonRelease-1>", lambda _: b.invoke())
         sub.configure(cursor="hand2")
         return b
@@ -182,7 +182,7 @@ class Welcome:
             who = dict(both="Claude and ChatGPT", claude="Claude", chatgpt="ChatGPT")[plan]
             large = self.tile(self.rows, f"Use my {who} plan{'s' * (plan == 'both')}", f"You are signed in on this PC already. What you ask, and the text of the window it is about, go to {dict(both='Anthropic and OpenAI', claude='Anthropic', chatgpt='OpenAI')[plan]}.", lambda: self.quick(plan), True)
         else:
-            large = self.tile(self.rows, "Start without an account", "Opens apps and pages, sets timers, turns the volume, writes what you say. Works right away, and what you say stays on this PC.", lambda: self.quick("none"), True)
+            large = self.tile(self.rows, "Start without an account", "Opens apps and pages, sets timers, turns the volume, writes what you say. What you say stays on this PC.", lambda: self.quick("none"), True)
         large.pack(fill="x", pady=(0, self.px(14)))
         large.focus_set()
         self.label(self.rows, "Or connect something that thinks along, for longer tasks. Now or later:", 15, DIM).pack(anchor="w", pady=(0, self.px(6)))
@@ -198,7 +198,7 @@ class Welcome:
         self.button(self.foot, "More choices: models, voice, start phrase", self.plans, flat=True).pack(side="left")
 
     def brings(self, who):
-        return {"in": "You are signed in.", "missing": f"Setup gets {'Codex, OpenAI' if who == 'chatgpt' else 'Claude Code, Anthropic'}'s program, and you sign in at the end."}.get(self.found.get(who), "You sign in at the end.")
+        return {"in": "You are signed in.", "missing": f"Setup gets {'Codex' if who == 'chatgpt' else 'Claude Code'} for it. Sign in at the end."}.get(self.found.get(who), "You sign in at the end.")
 
     def serves(self):
         running = [name for name, have in self.found.get("servers", []) if have]
