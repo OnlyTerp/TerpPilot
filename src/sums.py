@@ -200,7 +200,7 @@ MADE = r"(?: (?:equal|equals|equal to|make|come to|give))?"
 PARTS = dict(half=2, third=3, thirds=3, quarter=4, quarters=4, fourth=4, fourths=4, fifth=5, fifths=5, sixth=6, sixths=6, seventh=7, sevenths=7, eighth=8, eighths=8, ninth=9, ninths=9, tenth=10, tenths=10)
 SIGNS = [(re.compile(rf"(?<![^ ]){a}(?![^ ])"), b) for a, b in ((r"divided by", "/"), (r"(?:multiplied by|times|x)", "*"), (r"plus", "+"), (r"(?:minus|negative)", "-"), (r"(?:raised )?to the power of", "^"), (r"\*\*", "^"),
                                                              (r"(?:raised )?to the (\d+) th(?: power)?", r"^ \1"), (r"squared", "^ 2"), (r"cubed", "^ 3"))]
-SAYS = {"+": "plus", "-": "minus", "*": "times", "/": "divided by", "^": "to the power of"}
+OPERATORS = frozenset("+-*/^")
 
 
 class Off(Exception):
@@ -257,7 +257,7 @@ def worked(tokens, spoken):
     def line():
         nonlocal at
         values, signs = [one()], []
-        while at < len(tokens) and tokens[at] in SAYS:
+        while at < len(tokens) and tokens[at] in OPERATORS:
             signs.append(tokens[at])
             at += 1
             values.append(one())
@@ -283,12 +283,6 @@ def worked(tokens, spoken):
     if at != len(tokens):
         raise Off
     return n
-
-
-def shown(tokens):
-    """The sum as it was understood, so that he hears a wrong number."""
-    text = " ".join(SAYS.get(x) or given(num(x)) for x in tokens)
-    return re.sub(r"to the power of 3(?= |$)", "cubed", re.sub(r"to the power of 2(?= |$)", "squared", text))
 
 
 def root(n, k):
@@ -319,39 +313,38 @@ def cash(coin, n):
 def shares(t, coin):
     """Percent and parts of something. coin: the numbers without "%" are money."""
     say = (lambda n: cash(coin, n)) if coin else about
-    put = lambda n: cash(coin, n) if coin and (n * 100).denominator == 1 else "minus " * (n < 0) + coin + given(abs(n))
     if m := re.fullmatch(rf"{ASK}({N}) {P} (?:of|times) ({N}){MADE}", t):
         a, b = num(m[1]), num(m[2])
-        return f"{given(a)} percent of {put(b)} is {say(a * b / 100)}."
+        return f"{say(a * b / 100)}."
     if m := re.fullmatch(rf"{ASK}({N}) (\+|plus|-|minus) ({N}) {P}{MADE}", t) or re.fullmatch(rf"{ASK}({N}) (increased|decreased|reduced) by ({N}) {P}", t):
         a, p, up = num(m[1]), num(m[3]), m[2] in ("+", "plus", "increased")
-        return f"{put(a)} {'plus' if up else 'minus'} {given(p)} percent is {say(a * (100 + p * (1 if up else -1)) / 100)}."
+        return f"{say(a * (100 + p * (1 if up else -1)) / 100)}."
     if m := re.fullmatch(rf"{ASK}({N}) {P} off(?: of)? ({N})", t):
         p, a = num(m[1]), num(m[2])
-        return f"{given(p)} percent off {put(a)} is {say(a * (100 - p) / 100)}."
+        return f"{say(a * (100 - p) / 100)}."
     if m := re.fullmatch(rf"{ASK}(?:a |an |the )?({N}) {P} tip (?:on|for|of) ({N})", t):
         p, a = num(m[1]), num(m[2])
-        return f"A {given(p)} percent tip on {put(a)} is {say(a * p / 100)}, so {say(a + a * p / 100)} in all."
+        return f"{say(a * p / 100)} tip, {say(a + a * p / 100)} in all."
     if m := (re.fullmatch(rf"{ASK}(?:what|which) (?:{P}|percentage) of (?P<of>{N}) is (?P<n>{N})", t) or re.fullmatch(rf"(?P<n>{N}) is what (?:{P}|percentage) of (?P<of>{N})", t)
              or re.fullmatch(rf"what (?:{P}|percentage) is (?P<n>{N}) (?:out )?of (?P<of>{N})", t)):
         n, of = num(m["n"]), num(m["of"])
-        return f"{put(n)} is {about(do(n * 100, '/', of))} percent of {put(of)}."
+        return f"{about(do(n * 100, '/', of))} percent."
     if m := re.fullmatch(rf"{ASK}(?:the )?(?:{P}|percentage) (change|increase|decrease) (?:from|between) ({N}) (?:to|and) ({N})", t):
         a, b = num(m[2]), num(m[3])
         if a <= 0 or b < 0 or a == b or m[1] == "increase" and b < a or m[1] == "decrease" and b > a:
             raise Off
-        return f"From {put(a)} to {put(b)} is {about(abs(b - a) * 100 / a)} percent {'more' if b > a else 'less'}."
+        return f"{about(abs(b - a) * 100 / a)} percent {'more' if b > a else 'less'}."
     if m := re.fullmatch(rf"{ASK}(?:(?P<n>\d+|a|one) )?(?P<part>{'|'.join(PARTS)}) of (?P<of>{N})", t) or re.fullmatch(rf"{ASK}(?P<n>\d+) / (?P<by>\d+) of (?P<of>{N})", t):
         d, of = m.groupdict(), num(m["of"])
         many, by = 1 if d["n"] in (None, "a") else int(d["n"]), PARTS.get(d.get("part")) or int(d["by"])
         if d.get("part") and (many > 1) != d["part"].endswith("s") or many > 1000:
             raise Off
-        return f"{f'{many}/{by}' if d.get('by') else ('A ' if d['part'] != 'half' else '') * (many == 1) + (str(many) + ' ') * (many > 1) + d['part']} of {put(of)} is {say(do(of * many, '/', F(by)))}."
+        return f"{say(do(of * many, '/', F(by)))}."
     if m := re.fullmatch(rf"{ASK}(double|twice|triple) ({N})", t):
         if m.start(1) == 0 and m[1] != "twice":
             return None                             # "double 45" can be an order for the window
         n, k = num(m[2]), 3 if m[1] == "triple" else 2
-        return f"{m[1].capitalize()} {put(n)} is {say(n * k)}."
+        return f"{say(n * k)}."
     return None
 
 
@@ -367,8 +360,7 @@ def listed(t, joined):
     if what in ("product", "difference") and len(ns) != 2 or len(ns) > 30:
         raise Off
     n = abs(ns[0] - ns[1]) if what == "difference" else do(ns[0], "*", ns[1]) if what == "product" else sum(ns) / (len(ns) if what in ("average", "mean") else 1)
-    names = [given(x) for x in ns]
-    return f"The {what} of {', '.join(names[:-1])} and {names[-1]} is {about(n)}."
+    return about(n) + "."
 
 
 def summed(t, joined):
@@ -401,17 +393,17 @@ def summed(t, joined):
         n, k = num(m[2]), 2 if m[1] == "square" else 3
         if n < 0:
             raise Off
-        return f"The {m[1]} root of {given(n)} is {about(root(n, k))}."
+        return f"{about(root(n, k))}."
     if m := re.fullmatch(rf"{ASK}(?:the )?remainder (?:of|when) (\d+) (?:/|divided by|is divided by) (\d+)", t) or re.fullmatch(rf"{ASK}(\d+) (?:mod|modulo) (\d+)", t):
         a, b = int(num(m[1])), int(num(m[2]))
-        return f"{a:,} divided by {b:,} leaves {a % b:,}." if b else "You can't divide by zero."
+        return f"{a % b:,}." if b else "You can't divide by zero."
     if m := re.fullmatch(rf"{ASK}(?:the )?(?:(\d+) factorial|factorial of (\d+))", t):
         n, out = int(num(m[1] or m[2])), 1
         if n > 17:
             raise Off
         for k in range(2, n + 1):
             out *= k
-        return f"{n} factorial is {out:,}."
+        return f"{out:,}."
     if m := re.fullmatch(rf"(multiply|divide|subtract) ({N}) (by|from) ({N})", t):
         if (m[1] == "subtract") != (m[3] == "from"):
             return None
@@ -427,10 +419,10 @@ def summed(t, joined):
     for rule, sign in SIGNS:
         rest = rule.sub(sign, rest)
     tokens = rest.split()
-    if re.search("[a-z,=$]", rest) or not set(tokens) & set(SAYS) or len(tokens) > 40 or tokens[0] in "-" and len(tokens) == 2:
+    if re.search("[a-z,=$]", rest) or OPERATORS.isdisjoint(tokens) or len(tokens) > 40 or tokens[0] in "-" and len(tokens) == 2:
         return None
     n = worked(tokens, spoken)
-    return f"{shown(tokens) if '(' not in tokens and len(tokens) < 12 else 'That'} is {about(n)}.".replace("That is", "That's")
+    return about(n) + "."
 
 
 # ---- units --------------------------------------------------------------------------
@@ -498,13 +490,9 @@ def meant(name, land, dry=False):
     return NAMES.get(name) or next(NAMES[x] for x in NAMES if x.casefold() == name)
 
 
-def an(name):
-    return ("An " if name[0] in "aeio" and not name.startswith("one") or name.startswith("hour") else "A ") + name
-
-
-def called(n, key, first=False):
+def called(n, key):
     _, _, one, many = UNITS[key]
-    return an(one) if first and n == 1 else f"{given(n)} {one if abs(n) == 1 else many}"
+    return f"{given(n)} {one if abs(n) == 1 else many}"
 
 
 def spread(seconds, key):
@@ -531,12 +519,12 @@ def converted(t, land):
         out = c if to == "C" else c * 9 / 5 + 32 if to == "F" else c + F("273.15")
         shape = lambda text, k: text + (" kelvin" if k == "K" else f" degrees {HOT[k]}")
         exact = (out * 100).denominator == 1
-        return f"{shape(given(n), of)} is {'' if exact else 'about '}{shape(told(out if exact else F(round_half(out * 10), 10))[0], to)}.".capitalize().replace("celsius", "Celsius").replace("fahrenheit", "Fahrenheit")
+        return f"{'' if exact else 'about '}{shape(told(out if exact else F(round_half(out * 10), 10))[0], to)}."
     if m := IN_MONTH.fullmatch(t):
         k = MONTHS[m["mon"]]
         if k == 2 and not m["y"]:
-            return "February has 28 days, and 29 in a leap year."
-        return f"{when.MONTHS[k - 1].capitalize()} {m['y'] or ''}".strip() + f" has {calendar.monthrange(int(m['y'] or 2001), k)[1]} days."
+            return "28 days, and 29 in a leap year."
+        return f"{calendar.monthrange(int(m['y'] or 2001), k)[1]} days."
     if m := INTO.fullmatch(t) or MANY.fullmatch(t):
         d = {k.removeprefix("x"): v for k, v in m.groupdict().items() if v}
         many = "in" if m.re is INTO else "many"
@@ -551,26 +539,28 @@ def converted(t, land):
         n = F(1) if d.get("n") in (None, "a", "an") else num(d["n"])
         if n < 0 or a == b and "n2" not in d:       # "2 pounds 8 ounces to pounds" is a question
             return None
-        total, start = n * much, called(n, a, True)
+        total = n * much
         if "n2" in d:                               # "5 feet 11", "2 pounds 3 ounces"
             small = dict(foot="inch", pound="ounce", hour="minute", minute="second").get(a)
             if not small or "of2" not in d and a != "foot" or "of2" in d and NAMES[d["of2"]] != small or (extra := num(d["n2"])) * UNITS[small][1] >= much or n.denominator > 1:
                 return None
-            total, start = total + extra * UNITS[small][1], f"{called(n, a)} {called(extra, small)}"
+            total += extra * UNITS[small][1]
         if kind != UNITS[b][0]:
             if a == "year" and n == 1 and b in ("day", "week", "hour", "minute", "second"):
-                return "A year has 52 weeks and 1 day, or 2 days in a leap year." if b == "week" else f"A year has {called(F(365 * 86400) / UNITS[b][1], b)}, and {told(F(366 * 86400) / UNITS[b][1])[0]} in a leap year."
+                return "52 weeks and 1 day, or 2 days in a leap year." if b == "week" else f"{called(F(365 * 86400) / UNITS[b][1], b)}, and {told(F(366 * 86400) / UNITS[b][1])[0]} in a leap year."
             return None                             # a month in days, cups in grams: that depends
         value = total / UNITS[b][1]
         if kind == "time" and a != b and value.denominator > 1 and value > 1 and (mixed := spread(total, b)) if b in ("week", "day", "hour", "minute") else None:
-            return f"{start} is {mixed}."
+            return mixed + "."
         if value >= MOST or value and value < F(1, 10 ** 6):
             return None
         out = about(value, 0 if value >= 10000 else 2) + " " + (UNITS[b][2] if value == 1 else UNITS[b][3])
         if b == "foot" and value < 10 and value.denominator > 1 and a in ("centimeter", "meter", "millimeter"):
             inches = round_half(total / INCH)
             out += f", or {called(F(inches // 12), 'foot')} {called(F(inches % 12), 'inch')}" * bool(inches % 12 and inches > 12)
-        both = f"{start} is {out}."
+        if a.startswith(("US ", "imperial ", "metric ")):
+            out += " for " + called(n, a)
+        both = out + "."
         if kind == "data" and (step := (big := lambda k: next((i for i, x in enumerate(("byte", "kilobyte", "megabyte", "gigabyte", "terabyte", "petabyte")) if x == k), None if k != "bit" else 0))(a)) is not None and (other := big(b)) is not None and step != other:
             windows = value * F(1024, 1000) ** (step - other)
             both += f" The way Windows counts, it is {about(windows)}."

@@ -32,6 +32,7 @@ def bands():
 
 SHARE = bands()
 SPREAD = SHARE / np.maximum(1e-6, SHARE.sum(0))
+SILENT = np.zeros(WIDE // 2 + 1, np.complex64), np.zeros(BANDS, np.float32)
 
 
 def ringing(loud):
@@ -99,8 +100,12 @@ class Track:
             self.end, self.least = self.end + self.least, 1e18
         self.rest, out = np.concatenate((self.rest, x)), []
         while len(self.rest) >= WIDE:
-            k, f = int((self.end - len(self.rest)) / HOP), np.fft.rfft(self.rest[:WIDE] * WINDOW)
-            power = (SHARE @ (f.real ** 2 + f.imag ** 2)).astype(np.float32)
+            k, frame = int((self.end - len(self.rest)) / HOP), self.rest[:WIDE]
+            if frame.any():
+                f = np.fft.rfft(frame * WINDOW)
+                power = (SHARE @ (f.real ** 2 + f.imag ** 2)).astype(np.float32)
+            else:                               # digital silence still counts as received, unlike a missing step
+                f, power = SILENT
             if k >= self.at:
                 for i in range(max(self.at, k - KEEP + 1), k):      # steps in between that never came
                     self.power[i % KEEP], self.lost[i % KEEP] = 0, True
@@ -252,19 +257,19 @@ class Speakers:
             x, handed_on = self.mixed(x, own, at), False
         with self.lock:
             new = self.loud.put(x, at)
-            if not handed_on:                   # another program is noticed a moment after it began, so what came in that moment is its sound
+            if not handed_on and self.held:     # another program is noticed a moment after it began, so what came in that moment is its sound
                 for k, power in self.held.items():
                     self.loud.power[k % KEEP] = power
                 self.held = {}
-            for k, _, power in new * handed_on:
+            for k, _, power in new if handed_on else ():
                 self.held[k], self.loud.power[k % KEEP] = power, 0
                 self.held = {i: p for i, p in self.held.items() if i > k - 32}         # half a second, also when steps are missing
         if handed_on:
             self.piece, self.run = self.piece[:0], 0
             return
-        self.piece = np.concatenate((self.piece, x))
+        self.piece = np.concatenate((self.piece, x)) if len(self.piece) else x
         while len(self.piece) >= WIDE:
-            frame, self.piece = self.piece[:WIDE].astype(np.float32), self.piece[WIDE:]
+            frame, self.piece = self.piece[:WIDE].astype(np.float32, copy=False), self.piece[WIDE:]
             level = float(np.sqrt(np.mean(frame * frame)))
             if level > SOFT:
                 self.sounding = at

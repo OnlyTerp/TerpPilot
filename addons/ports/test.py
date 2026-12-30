@@ -176,6 +176,27 @@ def shop(pc):
     return pc
 
 
+editor = NS(app="Code.exe", title="home.js - shop - Visual Studio Code", term=None)
+stop = dict(do="ports", act="stop", more=True)
+ok("stop here only in a coding window", a.quick("stop the server", editor) == stop and not a.quick("stop the server", NS(app="chrome.exe", title=editor.title)))
+pc = shop(fresh(True))
+def stop_here():
+    try:
+        return a.serve(stop, editor)
+    except RuntimeError as e:
+        return str(e)
+r = stop_here()
+ok("two project servers need a port", "5173" in r and "8000" in r and not host.asked and not pc.killed, r)
+pc = fresh()
+pc.add(50, "node.exe", args=VITE, ports=[5173])
+pc.add(51, "node.exe", args=VITE, ports=[5174], cwd=r"C:\code\other")
+r = stop_here()
+ok("no only leaves this project alone", len(host.asked) == 1 and "5173" in host.asked[0] and "5174" not in host.asked[0] and not pc.killed, r)
+pc = fresh(True)
+pc.add(50, "node.exe", args=VITE, ports=[5173])
+r = stop_here()
+ok("one yes stops one project server", len(host.asked) == 1 and pc.killed == [50] and "5173" in r, r)
+
 # ---- numbers -----------------------------------------------------------------
 for said, n in {"three thousand": 3000, "3 thousand": 3000, "3 000": 3000, "3,000": 3000, "50,173": 50173, "27 017": 27017, "49 152": 49152, "3000": 3000, "3000.": 3000, "eighty eighty": 8080, "80 80": 8080, "eighty-eighty": 8080, "eight oh eight oh": 8080, "eight zero eight zero": 8080, "eight thousand eighty": 8080,
                 "eight thousand and eighty": 8080, "five one seven three": 5173, "5 1 7 3": 5173, "5-1-7-3": 5173, "fifty one seventy three": 5173, "51 73": 5173, "five thousand one hundred and seventy three": 5173, "five one seventy three": 5173, "fifty four thirty two": 5432,

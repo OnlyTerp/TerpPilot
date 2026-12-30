@@ -1,5 +1,7 @@
 plugins { alias(libs.plugins.android) }
 
+dependencies { debugImplementation(project(":core")) }
+
 abstract class PreviewNotices : DefaultTask() {
     @get:InputFiles abstract val notices: ConfigurableFileCollection
     @get:OutputDirectory abstract val assets: DirectoryProperty

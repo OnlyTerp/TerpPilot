@@ -13,6 +13,7 @@ from urllib.parse import quote_plus, urlsplit
 
 import disguise
 import effects
+import markets
 import monitors
 import phrasing
 from phrasing import START, END
@@ -165,7 +166,8 @@ SITES = {"twitter": r"(?:/|on) X$", "x": r"(?:/|on) X$", "youtube": r"YouTube$",
 
 HOMES = {"twitter": "https://x.com/home", "x": "https://x.com/home", "youtube": "https://www.youtube.com/", "gmail": "https://mail.google.com/", "reddit": "https://www.reddit.com/",
          "github": "https://github.com/", "hacker news": "https://news.ycombinator.com/", "chatgpt": "https://chatgpt.com/", "claude": "https://claude.ai/", "twitch": "https://www.twitch.tv/",
-         "netflix": "https://www.netflix.com/", "google": "https://www.google.com/", "tiktok": "https://www.tiktok.com/", "instagram": "https://www.instagram.com/"}
+         "netflix": "https://www.netflix.com/", "google": "https://www.google.com/", "dexscreener": "https://dexscreener.com/", "dex screener": "https://dexscreener.com/", "tradingview": "https://www.tradingview.com/", "birdeye": "https://birdeye.so/",
+         "solscan": "https://solscan.io/", "pump fun": "https://pump.fun/", "trello": "https://trello.com/", "linear": "https://linear.app/", "figma": "https://www.figma.com/", "notion": "https://www.notion.so/", "tiktok": "https://www.tiktok.com/", "instagram": "https://www.instagram.com/"}
 # More places people name out loud. An installed app of that name goes first, and so does a tab that is already open.
 PLACES = {"excalidraw": "excalidraw.com", "tldraw": "www.tldraw.com", "figma": "www.figma.com", "canva": "www.canva.com", "notion": "www.notion.so", "linear": "linear.app", "vercel": "vercel.com/dashboard",
           "stack overflow": "stackoverflow.com", "wikipedia": "en.wikipedia.org", "amazon": "www.amazon.com", "ebay": "www.ebay.com", "facebook": "www.facebook.com", "linkedin": "www.linkedin.com",
@@ -1046,6 +1048,13 @@ def one_of(want, rows, page):
     same = [r for r in rows if r["role"] in PRESSABLE - {"TabItem"} and literally(name, r)]           # tabs are also listed when they are out of sight
     if not same:
         return False, None                      # "Top stories" is a name
+    if beside and len(same) >= 2 and all(r.get("seen") and r["role"] == "Button" and usable(r) and r.get("beside") for r in same):
+        if kind not in (None, "button"):
+            return True, None
+        who = beside[3] or beside[6]
+        labels = [r for r in rows if r.get("seen") and r["role"] == "Text" and literally(who, r)]
+        hits = [r for r in same if len(labels) == 1 and r["beside"] == labels[0]["label"]]
+        return True, hits[0] if len(hits) == 1 else None
     if len(same) < 2 or not all("at" in r and usable(r) and not r.get("seen") for r in same) or len({r["role"] for r in same}) > 1:
         return True, None
     if same[0]["role"] not in dict(button=("Button", "SplitButton"), link=("Hyperlink",)).get(kind, PRESSABLE):
@@ -1758,6 +1767,8 @@ def find(text, page, look=None, desktop=None):
         return None
     if _SEARCH_LITERAL.search(text) and HUNT.fullmatch(plain(held(text)[0])):
         return hunt(text, page, look, tabs, recent, desktop)
+    if url := markets.destination(text):
+        return Reflex("go", url, url[8:])
     if desktop and (address := spelled(text)):
         return Reflex("go", address, address[8:].rstrip("/"))
     if desktop and (m := STARTS.fullmatch(said)) and desktop.has(m[1]):

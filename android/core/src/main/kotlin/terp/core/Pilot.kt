@@ -322,6 +322,18 @@ class Pilot(
                     return localResult()
                 }
             }
+            if (MemoryRequests.refuses(goal)) throw Trouble(Line(Line.Key.RULED_OUT_SAVE))
+            MemoryRequests.read(goal)?.let {
+                act(it)
+                return localResult()
+            }
+            // A request for any station or mix has no literal title. Only use Spotify's
+            // own first Daily Mix when the player is named or already in front.
+            if (allowed == null && goal.length <= 320 && anyMix.matches(goal.flat) &&
+                (goal.contains("spotify", true) || look(metadataOnly = true).screen?.pack == "com.spotify.music")) {
+                act(Step("do" to "app", "kind" to "play", "query" to "Daily Mix 1", "player" to "spotify"))
+                return localResult()
+            }
             Shade.answer(goal, phone, closed, says)?.let {
                 englishSay = ""
                 return it.copy(ms = now() - began)
@@ -357,6 +369,7 @@ class Pilot(
             }
             val parts = Reflexes.split(goal).takeIf { it.size > 1 || !Reflexes.hasJoin(goal) }
                 ?: Reflexes.split(goal, runCatching { runInterruptible { phone.apps() } }.getOrDefault(emptyList()))
+            if (phone.singleAction && parts.size > 1) throw Trouble(Line(Line.Key.ONE_REQUEST))
             val reply = asking?.let { answered(it) }
             // Resolve a bare volume choice before any other command can change the screen.
             if (reply == null && parts.size > 1 && parts.any { Reflexes.bareVolume(it) != null } &&
@@ -384,6 +397,7 @@ class Pilot(
                 shown = w.seen
                 Reflexes.read(part, w.screen, emptyList()) ?: return null
             }
+            if (phone.singleAction && moves.any { it is Move.Do && it.steps.size > 1 }) throw Trouble(Line(Line.Key.ONE_REQUEST))
             for (move in moves) when (move) {
                 Move.Stop -> return finish(Status.STOPPED, "", "", "")
                 is Move.Refuse -> return move.line?.let { finish(Status.FAIL, it) } ?: finish(Status.FAIL, move.words)
@@ -648,7 +662,7 @@ class Pilot(
             val s = w.screen
             val context = known.joinToString("\n")
             if (s == null) {
-                if (usedModel) throw Trouble(Line(Line.Key.OPEN_READABLE_SCREEN))
+                if (usedModel || step.act == "remember") throw Trouble(Line(Line.Key.OPEN_READABLE_SCREEN))
                 if (step.act == "go") return@runInterruptible Gate.addressPrompt(step.need("url"), spoken(step), context)?.let { Question(it) }
                 return@runInterruptible (Gate.gravePrompt(step) ?: ReflexApps.questionPrompt(step))?.let { Question(it) }
             }
@@ -678,6 +692,7 @@ class Pilot(
 
         fun actionOf(prompt: Gate.Prompt, asked: Asked?): Event.Hold.Action {
             if (asked?.yes == false) return Event.Hold.Action.NONE
+            if (asked?.navigationMenu == true) return Event.Hold.Action.OPEN
             // A transfer can use a button labelled Send. Show what the user is approving.
             if (prompt.action == Event.Hold.Action.SEND && asked?.deed == Asked.Deed.PAY) return Event.Hold.Action.PAY
             if (prompt.action != Event.Hold.Action.PRESS || asked == null) return prompt.action
@@ -809,6 +824,7 @@ class Pilot(
             }
             val screenAction = step.act in actions
             val privateList = step.act == "private" && step.bool("list")
+            val privateResult = privateList || step.act == "app" && step.string("kind") == "notes"
             var privateText = Services.Reply("")
             val screenshot = step.act == "phone" && step.string("act") == "screenshot"
             val gesture = step.act in gestures
@@ -966,8 +982,10 @@ class Pilot(
                         val source = if (captured == null || s == null) s else object : Screen by s {
                             override suspend fun picture(keep: Boolean) = captured
                         }
-                        val result = services.reply(step, source)
-                        if (privateList) privateText = result
+                        val result = if (step.act == "app" && step.string("kind") == "play" && step.string("player") == "spotify")
+                            services.playSpotify(phone, step, source, closed)
+                        else services.reply(step, source)
+                        if (privateResult) privateText = result
                         else if (result.english.isNotBlank()) { addReply(result); known.add(result.english); replied = step.act in own }
                         // The volume may be as high as it goes, and nothing may be playing. So the phone's own words count.
                         if (step.act == "phone" && step.string("act") in checked && result.english.isNotBlank()) came = result
@@ -1000,7 +1018,7 @@ class Pilot(
             shownLines.add(came.shown(says))
             held = ""
             emit(Event.Did(came.shown(says), true, now() - started, step.act))
-            if (privateList) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
+            if (privateResult) throw LocalReply(Status.ANSWER, privateText.shown(says), privateText.english)
             val directPress = !usedModel && !approved && !restoring && step.act == "click" && !write
             approved = false
             if (step.act == "wait" || step.act == "mark") return
@@ -1374,19 +1392,13 @@ class Pilot(
             if (needs !in setOf("nothing", "screen", "picture")) throw Trouble(Line(Line.Key.UNKNOWN_INFO))
             val model = model(thinker)
             val screen = if (needs == "nothing") "" else "\n" + view(model, needs == "picture")
-            val answer = StringBuilder()
-            var start = 0
+            val answer = SpokenAnswer()
             stream(model, runInterruptible { prompt() } + screen, picture.takeUnless { needs == "nothing" }, later.bell) { chunk ->
-                answer.append(chunk)
-                while (true) {
-                    val stop = sentence.find(answer, start)?.range?.last ?: break
-                    val part = answer.substring(start, stop + 1).trim()
-                    if (part.isNotEmpty()) emit(Event.Said(part))
-                    start = stop + 1
-                }
+                answer.add(chunk) { emit(Event.Said(it)) }
             }
-            if (answer.isBlank()) throw Down(silentLine)
-            return finish(Status.ANSWER, answer.toString().trim(), answer.substring(start).trim())
+            val full = answer.answer()
+            if (full.isEmpty()) throw Down(silentLine)
+            return finish(Status.ANSWER, full, answer.remaining())
         }
     }
 
@@ -1562,6 +1574,7 @@ class Pilot(
             val word = positionRequest.matchEntire(goal.flat.removeSuffix("."))?.groupValues?.get(1) ?: return null
             return (positions.indexOfFirst { it.matches(word.lowercase()) } + 1).takeIf { it > 0 }
         }
+        private val anyMix = Regex("""(?i)(?:please[ ,]+|(?:can|could|would) you +)?(?:just +)?play +(?:just +)?(?:a |any |some )(?:radio(?: station)?|(?:music )?mix)(?: (?:on|using|in|via|through) spotify)?[.!]?""")
         val questions = setOf(Line.Key.CLARIFY_VOLUME, Line.Key.TORCH_WHICH, Line.Key.WHICH_CITY, Line.Key.SWITCH_OFF_WHAT)
         val shows = Regex("""\b(?:show|find)\b""", RegexOption.IGNORE_CASE)
         /** Answers to "Which one?" that name nothing, although a button can be called so. */
@@ -1570,7 +1583,6 @@ class Pilot(
         val uncertainLine = Line(Line.Key.UNCERTAIN)
         val silentLine = Line(Line.Key.BRAIN_SILENT)
         val orderWord = Regex("""\b(?:order|bestell\w*|pedido|commande|ordina|zam[oó]w\w*|best[aä]ll\w*|bestil\w*|sipari[sş]|заказ\w*|замовлен\w*|đặt hàng)\b|注文|주문|下单|下單|طلب|ऑर्डर|pesanan""")
-        val sentence = Regex("""[.!?…]["”’)]*\s+(?=\S)""")
         val presses = setOf("click", "hold")
         val gestures = setOf("point", "swipe")
         val byNumber = presses + setOf("set", "mark")

@@ -22,11 +22,36 @@ Say what you want done, not where to click. TerpPilot reads the window in front,
 | Websites | In Chrome, Edge, Brave, Vivaldi, Opera and Arc, in the tabs you have open and signed in, and in Firefox 143 and newer. [Which browser is tried how](#which-browser-is-tried-how) |
 | Modern apps, such as Discord, Claude and ChatGPT | The same way as websites |
 | Ordinary Windows programs | By the names of their buttons, fields and menus |
-| Spreadsheets and documents | LibreOffice Calc and Writer: cells, totals, sorting, bold, headings. The same is built for Excel and Word, but nobody has tried it in the real programs yet |
+| Spreadsheets and documents | LibreOffice Calc, Writer and Impress: totals, charts, invoices, summaries and slides. Excel, Word and PowerPoint support has been tested with stand-ins, not the real programs |
 | Certain apps and sites, such as GitHub, Gmail and Discord | It also knows their pages, searches and shortcuts by name: [which ones, and what to say](KNOWN.md). Only those of Obsidian were tried in the real app yet |
 | Windows and pages that paint themselves | It reads their picture: words, buttons and icons. It presses in the background and looks whether the picture changed |
 
 **Windows or a browser in another language.** Players, tabs, zoom, search boxes, menus and popups are also known by their German, French, Spanish, Portuguese and Italian names, whatever language you speak to it. This was only tested with stand-ins, not on such a PC.
+
+### Work on a table
+
+Select the table **including its headings**. Include both sides of any blank rows, but leave out totals and neighbouring tables. Use real dates or text like `2026-03-31`. Say “Total these by month.” Each year stays separate. Change an amount and the totals recalculate. Select the two result columns and say “Make a chart of that.”
+
+“Which customer owes the most?” groups outstanding balances by customer. “Highlight everything overdue” marks unpaid rows past their due date. “Clean up these names” puts a formula beside the table to remove extra spaces without replacing the originals. Select one formula to ask what it does. “Fix this formula” can correct a simple mistyped sum, not guess a missing range.
+
+In Calc or Excel, select matching tables in exactly three open files, one in each. Say “Put these three files together.” Check the file names before saying yes. This copies the values, not links to the other books. “Undo that” takes the change back. In Google Sheets, say yes before an edit because Google saves it immediately. Overdue flags and bar charts there use cells beside the table.
+
+“Summarize this in Word” and “Five slides from this” start a new, unsaved draft from the selected table or from text in a document. LibreOffice uses Writer and Impress; Microsoft Office uses Word and PowerPoint. Tables use the actual figures. For documents, select a passage or leave nothing selected for the whole text. If the model is offline you get labelled extracts instead.
+
+### Game props in Blender
+
+On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now). In Blender go to **Edit → Preferences → Add-ons → Install from Disk** (in the drop-down menu), choose [kit/blender_pilot.py](../kit/blender_pilot.py) from the same TerpPilot folder and enable **TerpPilot**. Close Preferences. To stop the connection, disable it in Blender too. Tested with Blender 4.5 LTS.
+
+Keep one Blender window in front, a 3D viewport open, playback paused and Global Undo on. Start in Object Mode. Say one request at a time. The add-on uses fixed Blender actions, not Python written by a model.
+
+- Point at the mesh and say "Blender, select that", or use the Outliner name: "Blender, select the barrel." The next edits use **one selected mesh**, not whatever the mouse passes over.
+- "Move this up two meters." "Scale it on Z by three." "Rotate it ninety degrees around Y." Moves and rotations use world axes (up is +Z, right +X, forward +Y); scale uses the object's axes. Without a unit, distances are in Blender units.
+- "Extrude the top face up half a meter." For a different face, select it in Edit Mode and say "Extrude this face by point two." In Edit Mode, "Bevel those edges by two centimeters" changes the selected edges. In Object Mode, "Bevel this with three segments" and "Mirror it across X" add modifiers.
+- "Give it a blue metal material" assigns a new material to every face. "Make it low-poly" flat shades the mesh and adds an adjustable Decimate modifier targeting half the triangles.
+- "Fix the origin and scale for Unity" moves the pivot to the bottom and applies scale without moving the geometry. Use a static, single-user prop without parents, children, shape keys or modifiers. "Rename this to Supply Crate." "UV unwrap this" makes a new map with Smart UV Project.
+- "What's wrong with this mesh?" checks the evaluated triangle count against the [general Roblox mesh limit](https://create.roblox.com/docs/art/modeling/specifications), scale and signs of bad normals. It's a warning, not a guarantee that an engine will accept it.
+- "Point the camera at this." "Render a preview" saves a small PNG of the scene. "Export this for Roblox" or "Export the selection for Unity" saves an FBX; "Export this for Godot" saves a GLB. You can name either format. Exports are static, with modifiers. Look in **TerpPilot Exports** in your Windows home folder. Nothing is uploaded or overwritten.
+- "Blender, undo all of it in one go" undoes the last group of consecutive voice edits, not the exported files. After a hand edit, mode change or file switch, use Blender's **Edit → Undo History** instead.
 
 ### Pages, searches and shortcuts by name
 
@@ -76,6 +101,10 @@ It opens right-click menus and drop-downs, picks dates, moves sliders, marks tex
 - **Upload and save windows.** "Attach the newest screenshot." "Save this as budget on my desktop." Replacing a file always asks. Careful: some pages upload a file the moment it is chosen.
 - **A whole list.** "Like every post about cats on this page." At most 200 at a time. If it is something that needs a yes, you see every item, and your yes counts for those only.
 - **Rows into a form.** "Put the rows I copied into this form." From what you copied or marked, or from a CSV file, not from an Excel file.
+- **Invoices into a register.** Select the PDFs and one closed UTF-8 CSV or Excel file together in File Explorer. "Put the data of these ten invoices into this sheet." Use one plain sheet with headings like Invoice number, Customer, Date and Total on row one. It appends rows from labelled text, not scans. It shows the values and any files it has to leave out before you say yes.
+- **Two PDFs.** Select a fillable form and a PDF with labelled details. "Fill this form from that PDF." Only clear matches in empty text boxes go into the new copy. Nothing is signed or sent.
+- **Names and pages.** Select local PDFs. "Rename these by date and customer." Or "Merge these PDFs and leave page three out." The list shows the file order; page numbers count from the start of the combined file. Use plain PDFs without links or forms for merging. Say "Undo that" to reverse the last file job before closing TerpPilot.
+- **Downloads.** "Sort my downloads into folders." Then "Every Friday do this." Check the 9 am time on the card. It remembers the folder, not a changing selection, and still asks before moving files.
 - **From one window to another.** "Copy the order numbers and totals from this page into the spreadsheet." It writes into empty cells only.
 - **You do one, it does the rest.** "I'll do the first one, you do the rest." Put one row into the form by hand and save it. You see every row that is left before it goes on. A form with several pages is too much for it.
 - **Count out loud.** "Let me count into this table." Say a name and its number, and it lands in that row. What is not certain is not written, and you are asked about it at the end. It needs a call you speak in, and does not work in Excel on the web.

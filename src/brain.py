@@ -1641,6 +1641,7 @@ class FastPlanner:
 def one_plan(brain, rules):
     """One bounded question under the planner lock. Do not teach the ordinary planner new step types."""
     if isinstance(brain, FastPlanner):
+        brain.previous = ""       # do not append a proposal from an unrelated helper task
         brain = brain.strong
     if isinstance(brain, CodexBrain):
         brain.plan_rules = rules

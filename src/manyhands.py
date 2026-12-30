@@ -1,5 +1,6 @@
 """Bind explicit controls once. Each hand owns a window, never the foreground."""
 from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from copy import copy
 from dataclasses import dataclass, replace
 import json
@@ -11,9 +12,11 @@ from urllib.parse import urlsplit
 import crewlook
 import effects
 import handover
+import hands
 import horizon
 import manyeyes
 import manysearch
+import native
 import pilot
 import tongue
 
@@ -33,10 +36,10 @@ class Control:
 
     @property
     def key(self):
-        return 'value' if self.role == 'Edit' else 'selected'
+        return 'value' if self.role in ('Edit', 'Document') else 'selected'
 
     def step(self):
-        if self.role == 'Edit':
+        if self.key == 'value':
             return dict(do='set', id=self.id, value=self.on)
         return dict(do='click', id=self.id)
 
@@ -50,6 +53,55 @@ class Control:
                 or row['role'] != self.role or row['label'] != self.label or find(w, self.label, self.role == 'Edit') is not row):
             raise pilot.Stop('Control changed')
         return row
+
+
+@dataclass(frozen=True)
+class Note(Control):
+    """Classic Notepad has one visible native editor. Never use a tab, a caret or a title match alone."""
+    child: int
+    caption: str
+    source: 'Note | None' = None
+
+    def current(self):
+        editors = [(h, at) for h, kind, at in native.parts(self.hwnd) if kind == 'EDIT']
+        if (editors != [(self.child, self.at)] or native.kind(self.hwnd) != 'Notepad'
+                or native.popups(self.hwnd) or any(native.shape(self.hwnd)[4:])
+                or [(h, pid, t.lstrip('*')) for h, pid, t in native.titles()
+                    if manyeyes.document(t).casefold() == self.title.casefold()] != [(self.hwnd, self.bound[1], self.caption)]):
+            raise pilot.Stop('Document changed')
+        return pilot.knobs.text_of(self.child).replace('\r\n', '\n')
+
+    def matches(self, w):
+        row = w.rows.get(self.id)
+        if (horizon.target(w) != self.bound or not row or row.get('role') != self.role
+                or row.get('label') != self.label or pilot.knobs.frame(row) != self.at or not row.get('enabled')
+                or row.get('is_password') or w.blind or w.painted
+                or (row.get('value') or '').replace('\r\n', '\n') != self.current()):
+            raise pilot.Stop('Editor changed')
+        # Native snapshots omit value on an empty editor. The live text above
+        # must be empty as well before interpreting the omission that way.
+        row.setdefault('value', '')
+        return row
+
+
+def note(reading, counts, title):
+    if counts[tongue.plain(title)] != 1:
+        raise pilot.Stop('Ambiguous document')
+    n = next((n for n, x in reading.choices.items() if manyeyes.document(x['title']).casefold() == title.casefold()), None)
+    if n not in reading.texts:
+        raise pilot.Stop('Document missing')
+    w = reading.p.window if n == reading.current else reading.jobs[n].result()[0]
+    if (w.app.casefold() != 'notepad.exe' or hasattr(w, 'tap') or not w.title.lstrip('*').casefold().startswith(title.casefold() + ' - ')):
+        raise pilot.Stop('Not a separate Notepad document')
+    (index, row), = [(i, r) for i, r in w.rows.items() if r['role'] in ('Edit', 'Document')]
+    child, = [h for h, kind, at in native.parts(w.at['window_id']) if kind == 'EDIT']
+    value = row.get('value') or ''
+    if len(value) > 4096 or pilot.secret(row, w):
+        raise pilot.Stop('Not a short note')
+    s = Note(n, title, horizon.target(w), index, row['label'], row['role'],
+             pilot.knobs.frame(row), None, value, '', child, w.title.lstrip('*'))
+    s.matches(w)
+    return s
 
 
 ORDER = re.compile(r'(check|uncheck|tick|untick|turn on|turn off|switch on|switch off) (.+?) (?:in|on) (.+)', re.I)
@@ -135,6 +187,7 @@ class Hand:
         self.parent, self.d, self.s = p, desktop, switch
         self.cancel, self.questions, self.direction, self.pointer = cancel, questions, direction, pointer
         self.goal, self.job, self.thread = p.goal, p.past.job, threading.current_thread()
+        self.finished = threading.Event()
         self.attempted = False
 
     def check(self, *, final=False):
@@ -148,10 +201,23 @@ class Hand:
         if p.activity and (not p.activity.ready or p.activity.mark(self.s.hwnd)[0]):
             raise pilot.Stop('User is working here')
 
-    def live(self):
-        self.check()
-        if self.d.shy(self.s.hwnd) or self.w.search_state():
-            raise pilot.Stop('Window unavailable')
+    def live(self, *, settling=0):
+        while True:
+            self.check()
+            if self.d.shy(self.s.hwnd):
+                raise pilot.Stop('Window unavailable')
+            state = '' if isinstance(self.s, Note) else self.w.search_state()
+            if not state:
+                break
+            if state != 'loading' or time.monotonic() >= settling:
+                raise pilot.Stop('Window unavailable')
+            # Only a readback can wait. Never replay a press or wait out a
+            # dialog, an owner edit or a stale pre-dispatch check.
+            self.cancel.wait(.04)
+            self.check()
+            if self.d.shy(self.s.hwnd):
+                raise pilot.Stop('Window unavailable')
+            self.w.read()
         row = self.s.matches(self.w)
         self.check()
         return row
@@ -166,7 +232,7 @@ class Hand:
             self.live()
             if effects.physical(what, self.p.card):
                 raise pilot.Stop('Needs an ordinary step')
-            if self.s.role == 'Edit':
+            if self.s.key == 'value':
                 named = f'Set {self.s.label} in {self.s.title} to “{self.s.on}”'
             else:
                 change = 'Turn on' if self.s.on else 'Turn off'
@@ -192,13 +258,31 @@ class Hand:
         def dispatch():
             self.check(final=True)
             if not p.past.busy:
-                desktop = self.d
+                desktop, finished = self.d, self.finished
                 def back():
-                    reverse = replace(s, was=s.on, on=s.was)
+                    # Stop returns without waiting for a provider. Immediate
+                    # Undo must not discard the record while it still owns the window.
+                    if not finished.wait(1):
+                        raise pilot.undo.Held('That window is still finishing its last step. Say undo that again.')
+                    reverse = replace(s, was=s.on, on=s.was, **({'source': None} if isinstance(s, Note) else {}))
                     Hand(p, desktop, reverse, threading.Event(), threading.Lock(), lambda: None).change()
-                p.past.add('set' if s.role == 'Edit' else 'click', f'{s.label} in {s.title}', back, job=self.job)
+                # Copy and sort can contain text the owner never spoke. Keep it
+                # in the undo closure, not the job's public receipt.
+                step = dict(do='set', id=s.id) if isinstance(s, Note) else s.step()
+                p.past.add(step['do'], f'{s.label} in {s.title}', back, job=self.job)
+                # Stop need not wait for a blocked provider to return. Account
+                # for attempted work here, not when all the hands have joined.
+                step['window'] = s.window
+                p.steps.append(step)
             self.attempted = True
-        if s.role == 'Edit':
+        if isinstance(s, Note):
+            if s.source and (self.d.shy(s.source.hwnd) or s.source.current() != s.on.replace('\r\n', '\n')):
+                raise pilot.Stop('Source changed')
+            check()
+            dispatch()
+            if not self.p.put(s.step(), self.w, s.on)['ok']:
+                raise pilot.Stop('Write not confirmed')
+        elif s.role == 'Edit':
             self.w.soft_field(row, s.on, check, dispatch)
         else:
             self.w.soft_switch(row, check, dispatch)
@@ -206,7 +290,7 @@ class Hand:
             self.pointer()
             self.pointer = None
 
-    def open(self):
+    def open(self, driver=None):
         self.check()
         s = self.s
         item = next((x for x in self.d.windows(age=0) if x['window_id'] == s.hwnd), None)
@@ -214,9 +298,24 @@ class Hand:
                 or manyeyes.document(item['title']).casefold() != s.title.casefold()):
             raise pilot.Stop('Window changed')
         w = self.w = self.d.at(item)
+        if driver:
+            w.hands = driver
         w.quit = lambda: self.cancel.is_set() or self.parent.halted
         w.read()
         return w
+
+    @contextmanager
+    def writing(self):
+        with manysearch.lease(self.s.hwnd):
+            driver = None
+            try:
+                if isinstance(self.s, Note) and isinstance(self.parent.hands, hands.Hands):
+                    driver = hands.Hands(f'write-{self.s.hwnd}', self.parent.hands.driver)
+                    driver.call('set_agent_cursor_enabled', enabled=False)
+                yield self.open(driver)
+            finally:
+                if driver:
+                    driver.close()
 
     def apply(self, ask=False):
         s, w = self.s, self.w
@@ -229,6 +328,8 @@ class Hand:
         # action fields, foreground fallback, or mutable shared card state.
         p = self.p = copy(self.parent)
         p.window, p.check, p.approve = w, self.check, self.approve
+        if isinstance(s, Note):
+            p.hands = w.hands
         p.input_fields, p.input_marks, p.agreed = dict(p.input_fields), dict(p.input_marks), set(p.agreed)
         p.steps = []
         step = s.step()
@@ -239,15 +340,14 @@ class Hand:
         while True:
             self.check()
             w.read()
-            if self.live()[s.key] == s.on:
+            if self.live(settling=end)[s.key] == s.on:
                 return
             if time.monotonic() >= end:
                 raise pilot.Stop('Change not confirmed')
             self.cancel.wait(.04)
 
     def change(self):
-        with manysearch.lease(self.s.hwnd):
-            self.open()
+        with self.writing():
             self.apply()
 
     def run(self):
@@ -259,6 +359,8 @@ class Hand:
             return 'left alone'
         except (pilot.DirectionChanged, *manysearch.FAILURES):
             return 'not confirmed' if self.attempted else 'left alone'
+        finally:
+            self.finished.set()
 
 
 def together(reading, step, direction):
@@ -288,8 +390,6 @@ def together(reading, step, direction):
         missed = []
         for hand, job in zip(hands, jobs):
             s = hand.s
-            if hand.attempted:
-                p.steps.append(dict(do='click', window=s.window, id=s.id))
             if problem := job.result():
                 missed.append(f'{s.title}: {problem}.')
         if missed:

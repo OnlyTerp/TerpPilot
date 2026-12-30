@@ -427,8 +427,31 @@ class Desktop:
             raise Stop("a private window is in front, and this browser cannot be told to open a page there. I did not open it in the normal one, where it would stay in the history. Open a new tab there yourself, or go to a normal window first")
         self.start(f'"{exe}" ' + subprocess.list2cmdline([*profile_words(pid), word, url]))
 
-    def here(self, url, current):
-        """Opens an address in the browser he is in, also when Windows would take another one."""
+    def his_browser(self, url, inside=False):
+        """The browser he always wants this address in, by name. memory.py knows."""
+        return ""
+
+    def browser(self, url, current):
+        """The program file of the browser that he wants this address in, or nothing. One he named just now has to be there; one he named some day is only a wish."""
+        import tastes
+        asked = getattr(url, "browser", "")
+        name = asked or self.his_browser(url, str(getattr(current, "app", "") or "").casefold() in BROWSERS)
+        if not name:
+            return None
+        exe = tastes.exe(name)
+        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            with contextlib.suppress(OSError):
+                file = winreg.QueryValue(root, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}").strip('"')
+                if Path(file).is_file():
+                    return Path(file)
+        if asked:
+            raise Stop(f"I could not find {name} on this PC")
+        return None
+
+    def here(self, url, current, exe=None):
+        """Opens an address in the browser he is in, also when Windows would take another one. exe: the one he wants it in."""
+        if exe and exe.name.casefold() != str(getattr(current, "app", "") or "").casefold():
+            return self.start(f'"{exe}" ' + subprocess.list2cmdline([url]))
         app = str(getattr(current, "app", "") or "").casefold() if hasattr(current, "visit") else ""
         if app in PRIVATELY and app != usual() and (exe := privacy.file(pid := owner(current.at["window_id"]))) and Path(exe).name.casefold() == app and not re.search(r"(?i)\btor browser\b", exe):
             return self.start(f'"{exe}" ' + subprocess.list2cmdline([*profile_words(pid), url]))
@@ -472,7 +495,8 @@ class Desktop:
             raise Stop("that is not a web address I can open")
         browsers = lambda: [x for x in self.windows() if x["app_name"].casefold() in BROWSERS]
         veil = self.veiled(current)
-        if current is not None and hasattr(current, "visit") and current.app.casefold() in BROWSERS and (not veil or current.at["window_id"] == veil[0]):
+        exe = None if veil else self.browser(url, current)
+        if current is not None and hasattr(current, "visit") and current.app.casefold() in ({exe.name.casefold()} if exe else BROWSERS) and (not veil or current.at["window_id"] == veil[0]):
             looked(current)
             if place(urlsplit(current.url).hostname) == place(parts.hostname):        # already on this site: stay in the same tab
                 with contextlib.suppress(page.NoBar):       # then in a new tab
@@ -490,7 +514,7 @@ class Desktop:
         import deck
         deck.leave(current)
         since, begun = time.time(), time.perf_counter()
-        self.privately(parts.geturl(), veil[1]) if veil else self.here(parts.geturl(), current)
+        self.privately(parts.geturl(), veil[1]) if veil else self.here(parts.geturl(), current, exe)
         for _ in self.waits(since):
             time.sleep(.05)
             if quit() and not over:
