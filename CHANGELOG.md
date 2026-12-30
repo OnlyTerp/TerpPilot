@@ -72,7 +72,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Unmute", said alone in a call, switches on your microphone there and no longer the sound of your PC.
 - Menus in VLC and IDLE, file pickers in Paint and VLC, line breaks in Notepad++, cards dropped on a board, marks on links and pages of Windows' settings work more reliably.
 - Sliders and lists in Windows' Settings move, and it checks that they did. Try this: "Set the mouse pointer speed to 7."
-- When the US stock market opens and closes is worked out on your PC, with holidays and half days, and your AI is told not to make up a price. Try this: "Is the stock market open?"
+- When the US stock market opens and closes is worked out on your PC, with holidays and half days. Try this: "Is the stock market open?"
 - When your AI cannot search the web, a question about the world is looked up in your browser and read out from there.
 - It says what it did after a file went to the Recycle Bin or a window came up, where it said "I couldn't confirm the result".
 - A quiet call no longer ends while you begin a sentence.

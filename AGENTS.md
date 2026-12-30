@@ -102,7 +102,7 @@ Search [docs/COMMANDS.md](docs/COMMANDS.md) and `src/` first: TerpPilot may do i
 | `src/rowbook.py` | which rows went into a form, so that a list that was cut off is not entered twice without a word |
 | `src/reflex.py`, `src/words.py` | short commands that need no model |
 | `src/sums.py` | sums, units, dates and the time, answered without a model |
-| `src/tradinghours.py` | when the American stock exchanges are open, worked out from their calendar, and no price from memory: lines for the brain with such a question only |
+| `src/tradinghours.py` | when the American stock exchanges are open, worked out from their calendar, as a line for the brain when he asks |
 | `src/begun.py` | which first parts of a longer request are done while the user still says the rest, and what becomes of them |
 | `src/tastes.py` | the user's own names for things, their pages, the apps and the browser they prefer, and who is in which app, read out of their notes |
 | `src/before.py` | "the coin from yesterday", "like last time", "the usual", "message Sam": what they did before, read out of the logs and the notes, and asked once where nobody knows |

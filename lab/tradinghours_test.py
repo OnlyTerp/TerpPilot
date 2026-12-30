@@ -82,10 +82,8 @@ if T:
         check(f"nothing for: {said}", not T.facts(said))
 for said in ASKS:
     check(f"the brain is told: {said}", "US stock exchanges, worked out from their calendar" in prompt(said))
-for said in ("What would half a bitcoin cost me with a one percent fee?", "How many yen would I get for 200 euros?", "What's the score in the Knicks game?", "What are 25 Nvidia shares worth right now?", "What's the price of gold?"):
-    check(f"no figure from memory: {said}", "from memory" in prompt(said))
-for said in ("How many bones does an adult have?", "What is Bitcoin?", "What's a stock split?", "Who painted the Night Watch?", "How far away is the moon?", "Open the settings."):
-    check(f"not a word more: {said}", "exchange" not in (text := prompt(said)) and "from memory" not in text)
+for said in ("How many bones does an adult have?", "What is Bitcoin?", "What's a stock split?", "What would half a bitcoin cost me?", "Who painted the Night Watch?", "How far away is the moon?", "Open the settings."):
+    check(f"not a word more: {said}", "exchange" not in prompt(said))
 
 
 def thinker(question):
@@ -97,6 +95,6 @@ def thinker(question):
     return heard[0]
 
 
-check("whoever thinks is told as well", "from memory" in thinker("What would half a bitcoin cost me?") and "from memory" not in thinker("Who painted the Night Watch?"))
+check("whoever thinks is told as well", "US stock exchanges, worked out" in thinker("Is the stock market open right now?") and "exchange" not in thinker("Who painted the Night Watch?"))
 print(f"{count} checks, {len(bad)} failed")
 sys.exit(bool(bad))

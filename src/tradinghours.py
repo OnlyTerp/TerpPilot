@@ -1,7 +1,6 @@
-"""What the brain is told with a question whose answer changes by the hour, and with no other: when the US stock exchanges trade, by their published calendar and worked out on this PC. No model, no internet.
+"""When the US stock exchanges trade, by their published calendar and worked out on this PC. No model, no internet.
 
     facts(text, now)     the days around now as a line for the brain, when he asks about them. Else nothing
-    rule(text)           that, and for a price, a rate or a score: not from memory
 
 NYSE and Nasdaq: 9:30 AM to 4 PM in New York, 1 PM on the days before or after some holidays. What nobody can work out is a day of mourning or a halt.
 New York is worked out from UTC by the American rule for summer time: Windows has no list of time zones that Python could read. now is a time stamp, so where he is does not matter.
@@ -119,11 +118,3 @@ def facts(text, now=None):
     later = [(d, h) for n in range(7, 366) if not (h := hours(d := t.date() + n * DAY)) and d.weekday() < 5 or h and h[1] == EARLY]
     return (f"\nUS stock exchanges, worked out from their calendar just now, so do not go by memory: in New York it is {t:%A, %B} {t.day}, {clock(t.hour * 60 + t.minute)}, and they are "
             + (f"OPEN until {clock(end)}" if end else f"CLOSED until {after(now):%A} {clock(OPENS)}") + f". New York times: {'; '.join(out)}. Later: {'; '.join(f'{d:%a %b} {d.day}, {d.year} ' + ('until 1 PM' if h else f'closed ({closed(d)})') for d, h in later)}.")
-
-
-THINGS = r"bitcoins?|btc|ether(?:eum)?|eth|solana|doge(?:coin)?s?|xrp|crypto|coins?|tokens?|shares?|stocks?|gold|silver|platinum|oil|dollars?|euros?|pounds?|yen|pesos?|francs?|rupees?|usd|eur|gbp"
-MOVES = re.compile(rf"(?i)\b(?:prices?|exchange rate|interest rate|(?:what(?:'s| is)|final|the) score|who(?:'s| is) winning)\b|\b(?:{THINGS})\b.*\b(?:costs?|worth|rate|at|for|in|get|pay|buy)\b|\b(?:costs?|worth|rate|how (?:much|many)|convert|pay|buy|get)\b.*\b(?:{THINGS})\b")
-
-
-def rule(text):
-    return facts(text) + ("\nTake a current price, rate or score, also for a sum, from what the talk, this window or a page you read earlier says; that counts, also when it is some minutes old. Say that it is from before, for example from a minute ago. If it stands nowhere, look it up or say that you do not know it: never one from memory, an assumption or an example." if MOVES.search(text or "") else "")
