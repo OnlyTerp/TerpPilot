@@ -24,7 +24,7 @@ from app_live import HERE, LINUX, tried, until
 
 RUN = [sys.executable, "-m", "terp"]
 PROBE = r"""
-import os, socket
+import os, socket, subprocess
 def door(at):
     s = socket.socket(socket.AF_UNIX)
     try:
@@ -37,6 +37,7 @@ print("bus", door("/run/dbus/system_bus_socket"), os.path.exists(%r))
 print("keys", os.listdir(os.path.expanduser("~/.ssh")), os.path.getsize(os.path.expanduser("~/.netrc")))
 print("socket", door(os.path.expanduser("~/.vault-token")))
 print("firefox", os.listdir(os.path.expanduser("~/.mozilla")))
+print("controls", subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus.GetAddress"], capture_output=True).returncode)
 print("display", os.environ.get("DISPLAY") != ":%s")
 """
 
@@ -112,11 +113,12 @@ class Seen:
 
 
 def nested() -> list[int]:
-    """The user's programs that have process numbers of their own, as all in a copy do. What a program is called and what it was started with cannot be seen from out here on every system."""
+    """The user's programs that have process numbers of their own, as all in a copy do. Its environment would say more, but it cannot be read from out here on every system.
+    Glycin reads picture files for the programs of newer desktops, and has some, too."""
     out = []
     for p in Path("/proc").glob("[0-9]*"):
         try:
-            if p.stat().st_uid == os.getuid() and len(re.search(r"^NSpid:(.*)$", (p / "status").read_text(), re.M)[1].split()) > 1:
+            if p.stat().st_uid == os.getuid() and b"glycin" not in (p / "cmdline").read_bytes() and len(re.search(r"^NSpid:(.*)$", (p / "status").read_text(), re.M)[1].split()) > 1:
                 out.append(int(p.name))
         except (OSError, TypeError):
             pass
@@ -258,6 +260,7 @@ def inside(shot: Path) -> int:
         got = (docs / "seen.txt").read_text() if (docs / "seen.txt").exists() else ""
         print("            " + got.strip().replace("\n", " | "))
         tried("the keys and the browser's sign-ins are not in there", lambda: "keys [] 0" in got and "firefox []" in got and "socket shut" in got and "display True" in got)
+        tried("windows there say what is in them", lambda: "controls 0" in got)
         tried("nor the system's and the user's D-Bus", lambda: "bus shut False" in got)
         if "screen open" in got:
             print("LOOK        this kernel is older than 6.12, so a program that is made for it could still find the user's X server")

@@ -254,6 +254,8 @@ def _wrapped(job: dict) -> list[str]:
     out = ["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", *["--unshare-net"] * trial, "--as-pid-1", "--die-with-parent", "--ro-bind", "/", "/"]
     if not trial:
         out += ["--dev-bind", "/dev", "/dev"]
+        ask = "/sys/kernel/security/apparmor/.access"       # where a program asks what the rules allow. dbus-daemon does that for each one that calls it, and lets nobody in if it gets no answer
+        out += ["--bind-try", ask, ask]
     mounts = [m for m, _ in _mounted()]
     for r, (upper, work) in zip(job["roots"], job["layers"]):
         if r not in job["bare"]:
