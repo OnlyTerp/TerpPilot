@@ -179,6 +179,25 @@ class FirstLook(unittest.TestCase):
         self.assertFalse(self.w[4].reads)
         self.assertEqual([m['text'] for m in sent if m['t'] == 'reads'], ['Reading: Beryl, Aster, Clove'])
 
+    def test_compare_available_shops_without_touching_a_minimized_shop(self):
+        address = self.shops()
+        self.hidden.add(2)
+        first, = self.job('Compare the Aster, Beryl and Clove windows.')
+        self.assertIn('report 1', first)
+        self.assertIn('report 3', first)
+        self.assertIn('Window 2: minimized; could not read it', first)
+        self.assertFalse(self.w[2].reads)
+        self.assertNotIn(2, [args[0] for args, _ in address.call_args_list])
+
+    def test_unavailable_address_does_not_lose_the_other_verified_shops(self):
+        self.shops()
+        self.w[1].url = ''
+        first, = self.job('Compare the Aster, Beryl and Clove windows.')
+        self.assertIn('Window 1: could not read it', first)
+        self.assertNotIn('report 1', first)
+        self.assertIn('report 2', first)
+        self.assertIn('report 3', first)
+
     def test_site_name_alone_does_not_select_a_disguised_or_ambiguous_window(self):
         self.shops()
         self.w[1].url = 'https://www.aster.com.example.org/'
@@ -209,11 +228,12 @@ class FirstLook(unittest.TestCase):
     def test_inaccessible_automation_provider_does_not_cancel_other_results(self):
         def stale():
             raise pilot.knobs.COMError(-2147220991, 'element unavailable', (None, None, None, 0, None))
-        self.w[2].before = stale
-        first, = self.job('Compare Aster, Beryl and Clove.')
-        self.assertIn('could not read', first)
-        self.assertNotIn('report 2', first)
-        self.assertIn('report 3', first)
+        for n in (1, 2):
+            with self.subTest(window=n), patch.object(self.w[n], 'before', stale):
+                first, = self.job('Compare Aster, Beryl and Clove.')
+                self.assertIn('could not read', first)
+                self.assertNotIn(f'report {n}', first)
+                self.assertIn('report 3', first)
 
     def test_one_failure_does_not_lose_the_others(self):
         def closed():

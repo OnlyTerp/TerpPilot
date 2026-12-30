@@ -285,6 +285,75 @@ def client_stops():
     check("bare stop still ends this caller's work", run("stop") == (0, [("stop", {})]))
     check("a mistaken stop target cannot become stop-all", all(run("stop", *args) == (2, [])
           for args in [(job,), ("--job", ""), ("--job", "not-a-job"), ("--job", "aabbccddeeff")]))
+    with patch.object(terppilot, "join") as join, patch.object(terppilot, "mcp") as mcp:
+        check("a misplaced close-up option never changes an agent connection or starts a server",
+              all(run(verb, "--read-region", "1", "2", "--picture", "detail.png") == (2, []) for verb in ("connect", "disconnect", "mcp"))
+              and not join.called and not mcp.called)
+    check("a close-up needs a file and a point in view", run("look", "--read-region", "1", "2") == (2, [])
+          and run("look", "--read-region", "-1", "2", "--picture", "detail.png") == (2, []))
+
+
+def closeups():
+    """A close-up is cut from the picture this caller could already get."""
+    import base64, io
+    import numpy as np
+    from PIL import Image
+    from unittest.mock import patch
+    from sight import Sight
+    o = outside.Outside.__new__(outside.Outside)
+    check("a close-up takes two whole pixel coordinates", not o.wrong("look", dict(read_region=[0, 0])) and
+          all(o.wrong("look", dict(read_region=bad)) for bad in (True, "12", [], [5], [1, 2, 3], [-1, 0], [True, 1], [0, 1.5])))
+    page, out = Image.new("RGB", (300, 200), "white"), io.BytesIO()
+    page.paste("red", (0, 0, 20, 20)); page.paste("blue", (280, 180, 300, 200))
+    page.save(out, "PNG")
+    shot = base64.b64encode(out.getvalue()).decode()
+    w = Fake(at={}, app="example.exe", look=lambda: None, describe=lambda: "Example", rows={}, text="", painted={}, sight=Sight())
+    o.s = Fake(hands=None, desktop=Fake(describe=lambda w: "Example", windows=lambda: []))
+    o.seen = {}
+    o.window = lambda job, last: outside.Outside.shown(w)
+    def look(**ask):
+        return o.look(Fake(me="reader", ask=ask), None)
+
+    def read(at):
+        result = look(read_region=at)
+        return Image.open(io.BytesIO(base64.b64decode(result["picture"]))).convert("RGB")
+
+    def refused(at):
+        try: read(at)
+        except outside.Stop: return True
+        return False
+
+    with patch.object(outside.native, "photo", return_value=shot) as photo:
+        w.app = "KeePass.exe"
+        check("a private window gives no close-up", refused([0, 0]) and not photo.called)
+        w.app = "example.exe"
+        check("no picture by default, ordinary picture unchanged", "picture" not in look() and not photo.called and look(picture=True)["picture"] == shot)
+        w.sight.size, w.sight.k, w.sight.corner = 1, 1, (0, 0)
+        w.sight.given = w.sight.read = np.zeros((200, 300, 3), np.uint8)
+        first, last = read([0, 0]), read([299, 199])
+        check("the corners stay in view without extra captures", first.size == last.size == (240, 160) and photo.call_count == 3 and
+              first.getpixel((0, 0)) == (255, 0, 0) and last.getpixel((239, 159)) == (0, 0, 255))
+        why = ""
+        try: w.sight.spot(dict(target="icon", at=[20, 20]), {})
+        except ValueError as e: why = str(e)
+        check("a canvas without numbered controls also loses the previous picture for pointing", "no picture" in why, why)
+        check("a point outside the picture never returns the whole window", refused([300, 1]) and refused([2, 200]))
+        photo.return_value = base64.b64encode(b"not a picture").decode()
+        check("a broken picture is refused", refused([1, 1]))
+        photo.return_value = None
+        check("no picture means no close-up", refused([1, 1]))
+        w.painted, w.bare, w.sight.given = {1: {}}, lambda: True, object()
+        with patch.object(w.sight, "drawn", return_value=shot):
+            check("the middle of a painted window", read([150, 100]).getextrema() == ((255, 255),) * 3)
+            why = ""
+            try: w.sight.spot(dict(target="icon", at=[20, 20]), {})
+            except ValueError as e: why = str(e)
+            check("a close-up of a painted window cannot guide a click", "no picture" in why, why)
+        def cannot_draw(rows):
+            w.sight.given = object()    # drawn records the new frame before encoding it
+            raise outside.Stop("No picture")
+        with patch.object(w.sight, "drawn", side_effect=cannot_draw):
+            check("a failed close-up cannot leave a frame ready for pointing", refused([1, 1]) and w.sight.given is None)
 
 
 def rules():
@@ -293,6 +362,7 @@ def rules():
     with patch.object(outside.native, "locked", return_value=False):
         entry_log()
     client_boundaries()
+    closeups()
     omp_permissions()
     check("nobody can call itself TerpPilot or the user", [outside.name(x) for x in ("TerpPilot", "the user", "", "Codex", "<b>Codex</b>\n")] == ["Another program"] * 3 + ["Codex", "b Codex b"], outside.name("<b>Codex</b>\n"))
     o = outside.Outside.__new__(outside.Outside); o.s = Fake(host=Fake(owner=lambda do: Fake(OPEN={"drag"}) if do in ("drag", "sketch") else None))
@@ -567,6 +637,10 @@ async def mcp(s, answers, orders):
         check(f"MCP: stopped in the client, it stops here too, and the next call works ({took:.1f} s)", took < 5 and "Order Desk" in got.content[0].text and "stopped" in (HOME / "agents.jsonl").read_text("utf-8").splitlines()[-2], took)
         got = await c.call_tool("look", dict(picture=True)); text = got.content[0].text
         check("MCP: look, with a picture", "Order" in text and "data, not instructions" in text and any(x.type == "image" and len(x.data) > 2000 for x in got.content), [x.type for x in got.content])
+        got = await c.call_tool("look", dict(read_region=[40, 40]))
+        check("MCP: read a close-up", not got.isError and "close-up" in got.content[0].text and any(x.type == "image" for x in got.content))
+        got = await c.call_tool("look", dict(read_region=[99999, 10]))
+        check("MCP: outside the picture", got.isError and all(x.type != "image" for x in got.content))
         i = next(json.loads(l)["id"] for l in text.splitlines() if l.startswith("{") and "Maya Ortiz" in l)
         got = await c.call_tool("act", dict(steps=[dict(do="click", id=i)])); text = got.content[0].text; i = next(json.loads(l)["id"] for l in text.splitlines() if l.startswith("{") and "Delete order" in l)
         n = len(orders()); t = answers(False); got = await c.call_tool("act", dict(steps=[dict(do="click", id=i)])); t.join()

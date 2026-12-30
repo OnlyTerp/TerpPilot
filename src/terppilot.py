@@ -273,6 +273,7 @@ def mcp():
         import anyio
         from mcp.server.fastmcp import Context, FastMCP, Image
         from mcp.types import CallToolResult, ToolAnnotations
+        from pydantic import StrictInt
     except ImportError as e:
         sys.exit(f"{e.name or 'A package'} is missing: this is not TerpPilot's own Python. Take terppilot out where you added it, then add it again with this line, for Codex with codex in front:\n{connect()}")
     me = secrets.token_hex(6)               # this session, so another one of the same program is not taken for it
@@ -311,10 +312,11 @@ def mcp():
             raise
 
     @server.tool(annotations=READS)
-    async def look(ctx: Context, window: int | str | None = None, find: str | None = None, picture: bool = False) -> CallToolResult:
+    async def look(ctx: Context, window: int | str | None = None, find: str | None = None, picture: bool = False, read_region: list[StrictInt] | None = None) -> CallToolResult:
         """Read a window: every control in view with an id, its text, and which other windows and tabs are open. Without `window` it is the one the user has in front;
-        otherwise a window's number from an earlier look, or a part of its title or app name. `find` gives only the lines with these words. `picture` adds a screenshot; the text is faster and usually enough."""
-        return await run("look", ctx, window=window, find=find, picture=picture)
+        otherwise a window's number from an earlier look, or a part of its title or app name. `find` gives only the lines with these words. `picture` adds a screenshot.
+        To read tiny text, pass `read_region` as [x,y] in pixels from the top left of that window's full picture. This returns a fresh close-up for reading only. Get a full picture again before pointing."""
+        return await run("look", ctx, window=window, find=find, picture=picture and read_region is None, read_region=read_region)
 
     async def act(ctx: Context, steps: list[dict], window: int | str | None = None) -> CallToolResult:
         return await run("act", ctx, steps=steps, window=window)
@@ -369,6 +371,7 @@ def main():
     p.add_argument("what", nargs="*", help="the steps for act (one in words, or a JSON list, or - to read that from the input), the goal for task")
     p.add_argument("--window", help="its number, or a part of its title or app name")
     p.add_argument("--picture", metavar="FILE", help="save a screenshot as well")
+    p.add_argument("--read-region", nargs=2, type=int, metavar=("X", "Y"), help="look: enlarge the area around this pixel in the window picture")
     p.add_argument("--find", help="look: only the lines with these words")
     p.add_argument("--shows", help="check: is this text there")
     p.add_argument("--gone", help="check: is this text gone")
@@ -379,6 +382,8 @@ def main():
     p.add_argument("--json", action="store_true", help="the whole answer as JSON")
     p.add_argument("--instance", nargs=2, metavar=("DATA", "PORT"), help=argparse.SUPPRESS)
     a = p.parse_intermixed_args()
+    if a.read_region and (a.verb != "look" or not a.picture or min(a.read_region) < 0):
+        p.error("--read-region needs look, two nonnegative pixel coordinates and --picture FILE")
     if a.job is not None and (a.verb not in ("check", "stop") or not re.fullmatch(r"[0-9a-f]{8}", a.job)):
         p.error("--job needs the eight-character job id from a running request, with check or stop")
     if a.verb == "stop" and a.what:
@@ -395,6 +400,9 @@ def main():
     if a.verb in ("connect", "disconnect"):
         return join(a.what, a.verb == "disconnect", p)
     more = {k: v for k, v in dict(window=a.window, find=a.find, shows=a.shows, gone=a.gone, name=a.name, seconds=a.seconds, job=a.job, picture=bool(a.picture)).items() if v}
+    if a.read_region:
+        more.pop("picture")
+        more["read_region"] = a.read_region
     said = " ".join(a.what)
     if a.verb == "act":
         try:

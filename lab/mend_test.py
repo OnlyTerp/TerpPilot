@@ -91,7 +91,7 @@ def slow():
         window = Fake(pid=1, poll=lambda: 0 if dies is not None and clock[0] - began >= dies else None)
         class Server:
             port, key, settings, session, shelled, phones = 1, "KEY", dict(record=True), None, False, None
-            run = ahead = push = closed = lambda s: None
+            run = ahead = push = closed = captured = lambda s: None
             socket = property(lambda s: comes is not None and clock[0] - began >= comes or None)
         def sleep(n): clock[0] += n
         def opened(*a): raise KeyError("open")
