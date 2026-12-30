@@ -955,7 +955,7 @@ def live_figures(s):
     with patch.object(s, "think", side_effect=lambda *args: s.mind_for("web")), patch.object(app.spare, "setup", return_value={"brain": {"use": "local"}}):
         for question, expected in (("What is the current price of gold?", "price of gold"), ("What's the USD to EUR exchange rate today?", "usd to eur"),
                                    ("How's 35 euros in pounds right now?", "35 euros in pounds"), ("whats 90 dollars in yen rn", "90 dollars in yen"),
-                                   ("How much is my 35 euros in pounds?", ""), ("What's 240 dollars in my bank?", ""),
+                                   ("How much is my 35 euros in pounds?", "gbp to eur"), ("What's 240 dollars in my bank?", ""),
                                    ("200 euros in dollars and wire it", ""), ("80 passwords in euros", ""),
                                    ("What is the current price of my shares?", ""), ("What is the price of gold and send it to Sam?", ""),
                                    ("What is the price of gold from this file?", ""), ("What's my account balance?", "")):
