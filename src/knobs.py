@@ -1170,8 +1170,29 @@ def choose(page, r, value):
             end, extended = start + 2, True
         time.sleep(.025 if got else .06)
     names = {flat(g[0]) for g in got}
+    linked = None
     if typed:
         got = [g for g in got if flat(g[0]) == flat(value)]
+        # An ARIA listbox can be a sibling, with only its first few rows
+        # visible. Scroll only the list explicitly owned by this input.
+        controls = getattr(r["el"], "CurrentControllerFor", None)
+        if (controls and controls.Length == 1 and (menu := controls.GetElement(0)).CurrentControlType == 50008
+                and not menu.CurrentIsOffscreen and "expanded=true" in (r["el"].CurrentAriaProperties or "")):
+            entries = menu.FindAllBuildCache(4, a.option, a.wanted)
+            for j in range(entries.Length):
+                item = entries.GetElement(j)
+                if flat(item.CachedName) != flat(value):
+                    continue
+                if linked is not None:
+                    raise ValueError(f"more than one choice has that name in {r['label']!r}")
+                if not item.CachedIsEnabled:
+                    raise ValueError(f"the choice in {r['label']!r} is greyed out")
+                linked = item
+            if linked is not None and not got and linked.CurrentIsOffscreen:
+                page.fetch(linked)
+                got = [g for g in offered() if flat(g[0]) == flat(value)]
+            if linked is None and got or linked is not None and not got:
+                raise ValueError(f"the choice in {r['label']!r} is not visible in its list")
         if not got:
             return True                             # no such entry: what was typed stands there, and the page may take that too
         if len(got) != 1:
@@ -1206,7 +1227,8 @@ def choose(page, r, value):
         box = page.rows.get(r["id"])
         if (getattr(page, "url", "") != address or not box or box["role"] != r["role"] or box["label"] != r["label"]
                 or len(matches) != 1 or matches[0]["id"] != hit["id"] or matches[0]["role"] != hit["role"]
-                or matches[0]["label"] != name or not matches[0].get("enabled", True) or matches[0].get("is_password")):
+                or matches[0]["label"] != name or not matches[0].get("enabled", True) or matches[0].get("is_password")
+                or linked is not None and not a.CompareElements(linked, matches[0]["el"])):
             raise ValueError(f"the choices for {r['label']!r} changed before I could pick one")
         letgo.check()
         page.tap(*page.point(matches[0]))
