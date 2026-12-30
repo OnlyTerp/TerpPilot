@@ -24,6 +24,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **TradingView controls.** Change the symbol or interval, read the displayed candle, add or remove an indicator, toggle log scale or make the chart full screen. Try this: "Put this on 15 minutes."
 - **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
 - **Spreadsheets by voice.** Select a table with its headings. Find who owes the most, flag overdue invoices, clean up names or make a chart. In Calc and Excel you can also combine three open files or turn a table into an unsaved summary or five slides. Try this: "Total these by month."
+- **Diagrams start at once.** The board and its headline appear right after you ask, and each piece is drawn as soon as your AI has written it. The finished diagram comes a second or two sooner. Say "Stop" or "Get rid of that" in the middle and all of it goes. Try this: "Draw me a diagram of how a game loop works."
 
 ### Fixed
 

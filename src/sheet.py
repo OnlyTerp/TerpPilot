@@ -110,9 +110,9 @@ def groups(elements, x, y, k, first=0):
         for es in own.values():
             for i, e in enumerate(es):
                 parts += strokes(e, x, y, k, t + min(260, 14 * i))
-            t += 150
+            t += 70
         out.append(dict(id=f"step{n}", k="diagram", at=at, parts=parts))
-        at += 230 if n == 0 else 120 + min(330, 110 * len(own))
+        at += 100 + min(140, 45 * len(own))
     return out, at
 
 
@@ -122,9 +122,9 @@ def things(elements, x, y, k, old, first=0):
     for e in elements:
         if 1 <= e["stage"] < 90:
             all_.setdefault(e["stage"], []).append(e)
-    late, n = min(330, 2600 / max(1, len(all_.keys() - old.keys()))), 0
+    late, n = min(145, 850 / max(1, len(all_.keys() - old.keys()))), 0
     for stage, es in all_.items():
-        parts = [p for i, e in enumerate(es) for p in strokes(e, x, y, k, min(400, 60 * i))]
+        parts = [p for i, e in enumerate(es) for p in strokes(e, x, y, k, min(220, 32 * i))]
         if parts:
             out.append(dict(id=f"thing{stage}", k="diagram", thing=stage, same=old.get(stage), at=first + late * n, parts=parts))
             n += stage not in old

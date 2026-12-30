@@ -3921,6 +3921,13 @@ class Session:
                     return None                # its owner binds the exact timer and asks before removing a repeating schedule
             return self.stop_named(text, *named)
         rest = self.cancellation(text, self.active or self.his_part() or self.off[1], bool(self.pending))
+        # A dismissal must not sit in the queue behind the drawing it is meant to end.
+        if (rest is None and self.active and not self.pending and not self.mode
+                and (pen := getattr(getattr(self, "terppilot", None), "serving", None)) is not None
+                and pen is getattr(self.host, "addons", {}).get("draw")
+                and not self.quoting(began) and not tongue.QUOTATION.search(text)
+                and door.ask(self.host, "draw", "dismisses", text, wait=.3)):
+            rest = ""
         done = self.off[0] > began              # the voice service's words were faster
         if rest is None or not (done or self.running(text)):
             if self.countdown and not done and not self.at_work() and not self.quoting(began) and self.cancel_countdown(text):
