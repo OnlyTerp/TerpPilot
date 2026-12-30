@@ -10,6 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-26.04]
+        n: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -21,6 +22,6 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update -qq
       - run: sudo apt-get install -y --no-install-recommends $(./install.sh --list) python3-pytest mousepad xvfb openbox x11-utils x11-xserver-utils xterm dbus-x11 fonts-dejavu-core bubblewrap
-      - run: for i in 1 2 3; do /usr/bin/python3 lab/desk_live.py /tmp/shot$i.png || true; done
-      - run: grep -h . /tmp/terp-desk-*/terp.log || true
+      - run: rm -f /tmp/brain.log; /usr/bin/python3 lab/desk_live.py /tmp/shot.png
+      - run: head -c 60000 /tmp/brain.log
         if: always()

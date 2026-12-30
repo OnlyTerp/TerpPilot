@@ -112,11 +112,12 @@ class Seen:
 
 
 def nested() -> list[int]:
-    """The user's programs that have process numbers of their own, as all in a copy do. What a program is called and what it was started with cannot be seen from out here on every system."""
+    """The user's programs that have process numbers of their own, as all in a copy do. Its environment would say more, but it cannot be read from out here on every system.
+    Glycin reads picture files for the programs of newer desktops, and has some, too."""
     out = []
     for p in Path("/proc").glob("[0-9]*"):
         try:
-            if p.stat().st_uid == os.getuid() and len(re.search(r"^NSpid:(.*)$", (p / "status").read_text(), re.M)[1].split()) > 1:
+            if p.stat().st_uid == os.getuid() and b"glycin" not in (p / "cmdline").read_bytes() and len(re.search(r"^NSpid:(.*)$", (p / "status").read_text(), re.M)[1].split()) > 1:
                 out.append(int(p.name))
         except (OSError, TypeError):
             pass

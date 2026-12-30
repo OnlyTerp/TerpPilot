@@ -124,6 +124,8 @@ class FakeBrain:
         self.halted, self.used = threading.Event(), set()
 
     def ask(self, text: str, picture: bytes | None = None, on_text: Callable[[str], None] | None = None) -> str:
+        with open("/tmp/brain.log", "a") as f:
+            f.write(f"\n======== {time.monotonic():.2f}\n" + text[-3500:])
         self.halted.clear()
         if self.halted.wait(float(self.d.get("delay", 0))):
             raise core.Halt()
