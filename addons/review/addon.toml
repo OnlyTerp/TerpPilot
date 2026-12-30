@@ -1,10 +1,10 @@
 name = "review"
-about = "Walks you through changes in code by ear, one after the other in plain words: what is not committed, what is staged, a branch, a commit. Says what is worth a look, with file and line. It only looks: it changes nothing in your repository and starts nothing but Git."
+about = "Talks you through saved edits, a branch or a commit. Gives a short review of the actual changes, including work in a coding agent's folder. Names risks by file and line, and can open that line in VS Code or a related editor when you ask. Reads Git without changing your repository."
 author = "TerpPilot"
 version = "0.1"
 
 # windows: the title of the editor in front, or the prompt of a terminal, says which folder is meant. It presses and types nothing.
-# programs: it starts Git, only to look, and nothing that a repository would like to have started.
+# programs: Git to read the patch, and a VS Code family editor to show a line when asked.
 # files: it reads new files that Git does not know yet, and the lists of your editors that say where a folder lies. It writes only where you are in the walk.
 # private: your code stays out of TerpPilot's logs.
 may = ["windows", "programs", "files", "private"]

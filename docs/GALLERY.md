@@ -155,7 +155,7 @@ Early version, not tried with a real Home Assistant yet. Tells you what your hom
 
 ### hub
 
-GitHub by voice, over the internet, through GitHub's own program gh on this PC and the account it uses, which every question names: pull requests that wait for you, whether the checks are green and why they failed, review comments. Comments, issues, pull requests, approving, merging, closing, releases and running checks again only after your yes. Only github.com. It says what a pull request does and whether it does harm, writes release notes into a draft, and looks whether your site is up. It never asks for a token and deletes nothing.
+GitHub by voice through gh on this PC and the account it uses, which every question names. Reads waiting pull requests, review comments, changes, risks and test checks on github.com. Can show a line in the github.dev editor. Comments, issues, pull requests, approving, merging, closing, releases and running checks again only after your yes. Drafts release notes and checks whether your site is up. Never asks for a token or deletes anything.
 
 - **Say:** *Are there any pull requests waiting for me?* *Why did the checks fail on pull request forty two?*
 - **It may:** start programs and use Windows directly; read, change and delete files; use the internet; read your open windows and work in them; know what you and TerpPilot said; ask your AI models, which counts towards your plan; keep what it finds out of TerpPilot's own logs
@@ -243,7 +243,7 @@ Tells you about your git repositories: what is changed and not committed, which 
 
 ### review
 
-Walks you through changes in code by ear, one after the other in plain words: what is not committed, what is staged, a branch, a commit. Says what is worth a look, with file and line. It only looks: it changes nothing in your repository and starts nothing but Git.
+Talks you through saved edits, a branch or a commit. Gives a short review of the actual changes, including work in a coding agent's folder. Names risks by file and line, and can open that line in VS Code or a related editor when you ask. Reads Git without changing your repository.
 
 - **Say:** *Walk me through my changes.* *Review this branch against main.*
 - **It may:** read your open windows and work in them; start programs and use Windows directly; read, change and delete files; keep what it finds out of TerpPilot's own logs
