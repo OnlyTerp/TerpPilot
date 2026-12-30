@@ -378,7 +378,10 @@ class Roblox:
             raise pc.Trouble("A test started. Nothing changed.")
         mark = "TerpPilot " + act + " " + uuid.uuid4().hex[:12]
         self.done(conn.execute(**data, selection=preview, mark=mark))
-        undo.note(h, "other", f"the {act} edit in {title}", lambda: self.reverse(conn, window, mark, count), do="roblox")
+        at = getattr(window, "at", {})
+        receipt = dict(op="studio", hwnd=at["window_id"], pid=at["pid"], title=title, mark=mark, count=count) if at.get("pid") else None
+        undo.note(h, "other", f"the {act} edit in {title}", lambda: self.reverse(conn, window, mark, count), do="roblox",
+                  group="scene", place=title, independent=True, receipt=receipt)
         if act == "scale":
             said = f"Scaled the selected parts to {data['value'] * 100:g} percent."
         elif act == "property":
@@ -415,6 +418,15 @@ class Roblox:
     def done(result):
         if result != "OK":
             raise pc.Trouble(FAILURES.get(result, "Studio didn't confirm the change. Check before trying again."))
+
+    def resume_undo(self, window, receipt):
+        self.host.private()
+        server = getattr(self.host.addons.get("servers"), "all", {}).get("roblox")
+        title = receipt["title"]
+        self.front(window, title)
+        if not server or not (conn := self.connect(server, window, title)):
+            raise undo.Held(f"Reconnect Studio to undo the edit in {title}.")
+        self.reverse(conn, window, receipt["mark"], receipt["count"])
 
     def reverse(self, conn, window, mark, count=0):
         h = self.host

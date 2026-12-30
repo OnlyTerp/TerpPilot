@@ -6,6 +6,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Take back a job, not just its last step.** Try this: “What did you change?”, “Undo only the last part” or “Keep the table but undo the rest.” It checks files first, leaves your later work alone and tells you what couldn’t go back. Recent file changes stay on this PC for up to a day, even after closing the bar. Forgetting the history clears those copies too.
+
 - **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
 - **Whole jobs.** Say all of it at once: "mend the total in cart.js, run the tests and commit it". It finds the files itself, does one part after the other, tries another way when one does not work, and waits for a program that is slow to open. You can change your mind on the way, also by typing, and your answer to a question goes on with the job. It changes text files in the folder you name, with undo, and shows every command before it runs. Try this: "Open the shop page folder, make the total a number and run the tests." Then "Actually, keep it a string."
 - **Fewer questions about files and views.** Ask for a document by name without spelling out its path. If you just opened one of two copies, you can ask for it again. Try this: "Reopen the build notes." It names the copy it opened. To switch, say "Open the other one."

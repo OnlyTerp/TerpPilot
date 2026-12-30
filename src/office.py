@@ -14,6 +14,7 @@ import collections
 import contextlib
 import ctypes as c
 import datetime as dt
+import hashlib
 import itertools
 import json
 import queue
@@ -302,7 +303,7 @@ class Libre:
         if not past.isUndoPossible() or past.getCurrentUndoActionTitle() != title:
             return False
         past.undo()
-        return True
+        return past.isRedoPossible() and past.getCurrentRedoActionTitle() == title
 
     def kept(self):
         return None
@@ -720,6 +721,8 @@ class Excel:
                 for at, value in old:
                     if self.get(at, what) != value:       # leave unchanged formats, including defaults, alone
                         self.set(at, what, value)
+            if what != "lines" and self.now((what, sheet, box, old)) != old:
+                return False
         return True
 
     def title(self):
@@ -1074,21 +1077,28 @@ class Word:
 
     @contextlib.contextmanager
     def turn(self, title):
-        past, done, was = self.prog.UndoRecord, False, self.kept()
+        past, done, was = self.prog.UndoRecord, False, self.signature()
+        self.original = was
         past.StartCustomRecord(title)
         try:
             yield
             done = True
         finally:
             past.EndCustomRecord()
-            if not done and self.kept() != was:
+            if not done and self.signature() != was:
                 self.doc.Undo(1)
 
+    def signature(self):
+        # Text alone cannot tell that he changed a style or a table.
+        return hashlib.sha256(self.doc.Content.WordOpenXML.encode("utf-8")).digest()
+
     def kept(self):
-        return self.doc.Content.Text
+        return dict(before=self.original, after=self.signature())
 
     def back(self, title, kept):
-        return self.kept() == kept and bool(self.doc.Undo(1))       # else he wrote something since, and that would go instead
+        if not kept or self.signature() != kept["after"] or kept["before"] == kept["after"]:
+            return False
+        return bool(self.doc.Undo(1)) and self.signature() == kept["before"]
 
     def text(self):
         return self.doc.Content.Text.removesuffix("\r").replace("\x07", "").split("\r")
@@ -1351,7 +1361,7 @@ They are checked here, so end with done and no checks. Answer questions about th
 They are checked here, so end with done and no checks. Answer questions about the text from it."""
 
     def __init__(self, host):
-        self.count = itertools.count(int(time.time()) % 100000)
+        self.count = itertools.count(time.time_ns())
         self.host, self.line, self.last = host, None, ""
 
     def stop(self):
@@ -1526,7 +1536,11 @@ They are checked here, so end with done and no checks. Answer questions about th
             work.begun = True                           # from here on it is never tried again, and he waits for as long as it takes
             with app.turn(title):
                 back = go()
-            undo.note(self.host, "text", f"the {kind}", lambda kept=app.kept(): self.undo(window, title, kept), job=job)
+            at = getattr(window, "at", {})
+            kept = app.kept()
+            receipt = dict(op="office", hwnd=at["window_id"], pid=at["pid"], title=title, kept=kept) if isinstance(app, (Libre, Word)) and at.get("pid") else None
+            undo.note(self.host, "text", f"the {kind}", lambda: self.undo(window, title, kept), job=job,
+                      group="table" if sheet else "document", place=getattr(window, "title", "") or kind, independent=True, receipt=receipt)
             return back
         work.begun, asked = False, door.watch()
         while True:

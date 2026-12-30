@@ -267,17 +267,21 @@ class Source:
 def edited(actor, seen, source, change, check):
     bom = source.text.startswith('\ufeff')
     text = source.text[:bom] + change.apply(source.text[bom:])
+    before = undo.mark(source.path)
     after = source.replace(seen, text, check)
     def back():
         try:
             if Source.load(seen) != after:
-                raise undo.Left('That file changed again, so I left it alone.')
+                raise undo.changed(actor.host, source.path)
             if not actor.approve('Undo my source change', str(source.path)):
                 raise PermissionError('source change')
             after.replace(seen, source.text, actor.check)
         except Uncertain as e:
             raise undo.Left(str(e)) from None
-    actor.past.add('files', 'the change to ' + source.path.name, back)
+    stamp = undo.mark(source.path)
+    receipt = dict(op='write', path=str(source.path), old=source.text.encode('utf-8'), before=before, after=stamp,
+                   ask='Undo my source change') if stamp and stamp[-1] == hashlib.sha256(text.encode('utf-8')).hexdigest() else None
+    actor.past.add('files', 'the change to ' + source.path.name, back, place=str(source.path), group='code', receipt=receipt)
     return after
 
 

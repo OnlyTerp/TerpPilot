@@ -193,7 +193,7 @@ func do_look(_a: Dictionary) -> Dictionary:
 			var set_to = ProjectSettings.get_setting(p.name)
 			if set_to is Dictionary:
 				actions[p.name.substr(6)] = set_to.get("events", []).map(func(e): return e.as_text())
-	return {scene = root.scene_file_path if root else "", root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
+	return {scene = root.scene_file_path if root else "", opened = EditorInterface.get_open_scenes(), root = str(root.name) if root else "", nodes = nodes, chosen = chosen, playing = EditorInterface.get_playing_scene(),
 		script = ed.get_current_script().resource_path if ed and ed.get_current_script() else "", main = str(ProjectSettings.get_setting("application/run/main_scene", "")),
 		project = str(ProjectSettings.get_setting("application/config/name", "")), layers = layers, actions = actions, truncated = nodes.size() >= MOST, version = Engine.get_version_info()}
 
@@ -280,6 +280,8 @@ func do_undo(a: Dictionary) -> Dictionary:
 		return {left = true}
 	var u := get_undo_redo().get_history_undo_redo(h)
 	if u == null or u.get_version() != int(a.step) or not u.undo():
+		return {left = true}
+	if u.get_version() == int(a.step) or not u.has_redo():
 		return {left = true}
 	# Going through the scene history directly bypasses the manager's dirty flag.
 	if h != 0:
@@ -724,7 +726,11 @@ func do_save(_a: Dictionary) -> Dictionary:
 	if EditorInterface.get_edited_scene_root() and EditorInterface.get_edited_scene_root().scene_file_path == "":
 		return {wrong = "this scene has no name yet. Press Ctrl+S and give it one"}
 	EditorInterface.save_all_scenes()
-	return {}
+	var saved := {}
+	for path in EditorInterface.get_open_scenes():
+		if path.begins_with("res://"):
+			saved[path] = FileAccess.get_sha256(path)
+	return {saved = saved}
 
 
 func do_scan(_a: Dictionary) -> Dictionary:

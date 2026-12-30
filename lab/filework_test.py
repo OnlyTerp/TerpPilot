@@ -35,13 +35,16 @@ class Files(unittest.TestCase):
         (self.shop / "NOTES.txt").write_text("keep strings\n", "utf-8")
         self.cards, self.yes = [], True
         self.pilot = Fake(goal=GOAL, guest=None, check=lambda: None)
-        self.past = undo.Past() if hasattr(undo, "Past") else None
-        self.backs = []
-        self.pilot.past = Fake(add=lambda kind, said, back=None, **k: self.backs.append((kind, said, back)))
+        self.pilot.past = undo.Past()
+        self.pilot.past.begin()
         self.system = Fake(found=[])
         self.host = Fake(data=self.home / "data", terppilot=self.pilot, addons=dict(system=self.system), approve=lambda what, item="", *a, **k: self.cards.append((what, item)) or self.yes)
         self.f = filework.Filework(self.host)
         self.f.roots = lambda: dict(documents=self.docs, desktop=self.home / "Desktop", scratch=self.f.scratch())
+
+    @property
+    def backs(self):
+        return [(d.kind, d.said, d.back) for d in self.pilot.past.done]
 
     def do(self, act, path, **more):
         back = self.f.serve(dict(do="file", act=act, path=path, **more), None)
