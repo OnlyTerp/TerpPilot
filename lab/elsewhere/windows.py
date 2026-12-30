@@ -268,7 +268,7 @@ BEGUN = tick()
 
 def idle(out):
     """Nobody has touched it since this program began."""
-    x = thing(out); setattr(x, x._fields_[1][0], BEGUN & 0xFFFFFFFF); return 1
+    x = thing(out); c.c_uint32.from_address(c.addressof(x) + 4).value = BEGUN & 0xFFFFFFFF; return 1
 
 
 US = dict(zip("abcdefghijklmnopqrstuvwxyz0123456789 ", [*range(0x41, 0x5B), *range(0x30, 0x3A), 0x20])) | {"\t": 9, "\r": 13, ";": 0xBA, "=": 0xBB, ",": 0xBC, "-": 0xBD, ".": 0xBE, "/": 0xBF, "`": 0xC0, "[": 0xDB, "\\": 0xDC, "]": 0xDD, "'": 0xDE}
@@ -659,3 +659,5 @@ class Finder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
 codecs.register(lambda name: codecs.lookup("cp1252") if name == "mbcs" else None)          # what Windows calls its own alphabet, on a western PC; GetACP says so too
 sys.path.append(str(HERE / "modules")); sys.meta_path.append(Finder())
+if os.environ.get("ELSEWHERE_ALSO"):          # a stand-in that knows more than this one (lab/devday) and wants the small programs that are started to know it as well
+    import runpy; runpy.run_path(os.environ["ELSEWHERE_ALSO"])["known"](sys.modules[__name__])
