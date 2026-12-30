@@ -308,11 +308,11 @@ WORDS = dict(one=1, two=2, three=3, four=4, five=5, ten=10, **{"half a": .5})
 
 class Chores:
     DO = {"chore"}
-    SHORT = '''chore: {"do":"chore","act":"small"} the pictures he marked or found, made smaller to send; also "jpg", "pdf" (all in one file), "empty bin", "bluetooth" and "wifi" with "to":"on" or "off". {"do":"chore","act":"paperwork","job":"merge"} joins the PDFs marked in Explorer. It asks him itself.
-More: leave pages out, rename invoices by what is in them, put invoices into a sheet, fill a PDF form from a PDF.'''
+    SHORT = '''chore: {"do":"chore","act":"small"} marked pictures; "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")
+More: marked PDFs and invoices.'''
     WHEN = re.compile(r"(?i)\bp\.?d\.?fs?\b|\b(?:invoices?|bills?|receipts?)\b")
     PROMPT = '''{"do":"chore","act":"small"}  marked pictures ("mb":1), "jpg", "pdf"; "empty bin"; "bluetooth", "wifi" ("to":"off")
-    {"do":"chore","act":"paperwork","job":"merge"}  PDFs marked in Explorer into one, "skip":[2,-1] leaves out pages; "names" with "by":["date","customer"] or "vendor" renames invoices; "rows" adds invoices to the marked CSV or workbook; "form" fills the marked PDF form from the other PDF. It reads the files and shows him the plan itself'''
+    {"do":"chore","act":"paperwork","job":"merge"}  PDFs marked in Explorer into one, "skip":[2,-1] leaves out pages; "names" with "by":["date","customer"] or "vendor" renames invoices; "rows" adds invoices to the marked CSV or workbook; "form" fills the marked PDF form from the other PDF. The step finds the marked files, reads them and shows him the plan: never ask which files, never open them'''
 
     def __init__(self, host, bin=None, radios=None):
         self.host, self.bin, self.radios, self.halt, self.left = host, bin or Bin(), radios or Radios(), False, 0        # left: how many of what he marked are no pictures

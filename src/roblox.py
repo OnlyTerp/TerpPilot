@@ -1,5 +1,6 @@
 """Short, local Studio requests. Only the fixed Edit operations in roblox.luau run;
-no step from a planner, Output, chat or another program is a Studio command.
+nothing in Output, chat or another program is a Studio command. The planner may put his words into one of the
+sentences below, and that is all it can say here.
 https://create.roblox.com/docs/studio/mcp
 """
 import functools
@@ -19,7 +20,7 @@ import undo
 
 
 class Spoken(dict):
-    """Like appbook.Sure: not something the planner can construct."""
+    """His own words fit a rule. The planner cannot make one: what it writes goes through SAYS."""
 
 
 def studio(window):
@@ -39,6 +40,12 @@ SIMPLE = {
     "publish": r"publish(?: (?:this|the|my)(?: game| place| experience)?| it)?(?: to roblox)?",
 }
 PATTERNS = [(act, re.compile(regex, re.I)) for act, regex in SIMPLE.items()]
+
+
+# "Find me a tutorial", "find out why" and "select all" name no part of the place
+NO_NAME = re.compile(r"(?i)(?:me|us|out|all|any\w*|every\w*|some\w*|an?|another|more|other|who|what|why|how|where|when|if)\b.*|(?:.* )?(?:i|that|who|which|about|with|for|from|on|in|can)\b.*")
+# What leaves the PC or goes to somebody else has to be in his own words, whatever the planner makes of them
+OWN = {"publish": re.compile(r"(?i)\b(?:publish|push|ship|upload|releas|updat)\w*|\blive\b"), "fix": re.compile(rf"(?i)\b(?:fix|sort|solve|repair|bugs?|errors?|{AGENT})\b")}
 
 
 def request(text):
@@ -78,9 +85,9 @@ def request(text):
     if m := re.fullmatch(rf"(?i)(?:put|add|insert|create|make) (?:a |an )?(?:new )?(local ?|module ?|server ?)?script(?: (?:called|named) ({NAME}?))?(?: (?:in|under|inside|into) ({THIS}))?", text):
         kind = {"local": "LocalScript", "module": "ModuleScript"}.get((m[1] or "").strip().lower(), "Script")
         return dict(act="insert", kind=kind, name=m[2] or kind, selected=bool(m[3]))
-    if m := re.fullmatch(rf"(?i)(?:open|find|show me|select|locate|go to) (?:the )?(?:script (?:called |named )?({NAME})|({NAME}) script)", text):
+    if (m := re.fullmatch(rf"(?i)(?:open|find|show me|select|locate|go to) (?:the )?(?:script (?:called |named )?({NAME})|({NAME}) script)", text)) and not NO_NAME.fullmatch(m[1] or m[2]):
         return dict(act="script", name=m[1] or m[2])
-    if m := re.fullmatch(rf"(?i)(?:find|select|locate) (?:the )?(?:(?:object|part|model) (?:named|called) )?({NAME})", text):
+    if (m := re.fullmatch(rf"(?i)(?:find|select|locate) (?:the )?(?:(?:object|part|model) (?:named|called) )?({NAME})", text)) and not NO_NAME.fullmatch(m[1]):
         return dict(act="find", name=m[1])
 
 
@@ -200,7 +207,8 @@ PRIVATE = re.compile(r"(?i)password|passwd|secret|bearer |token|api.?key|cookie|
 class Roblox:
     DO = {"roblox"}
     WHOLE = True
-    PROMPT = ""
+    PROMPT = '''{"do":"roblox","say":"play"}  in Studio'''
+    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","say":"..."}, one sentence each, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide; set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. It reports by itself: end with done and no expect.'''
 
     def __init__(self, host):
         self.host = host
@@ -210,8 +218,11 @@ class Roblox:
         if studio(window) and (data := request(text)):
             return Spoken(do="roblox", act=data["act"], more=True)
 
+    def around(self):
+        return self.SAYS if studio(self.host.desktop.current()) else ""
+
     def told(self, step):
-        return "Roblox Studio: " + step["act"]
+        return "Roblox Studio: " + str(step.get("act") or step.get("say") or "")
 
     def front(self, window, title=None):
         self.host.terppilot.check()
@@ -265,11 +276,18 @@ class Roblox:
 
     def serve(self, step, window):
         h = self.host
-        if not isinstance(step, Spoken) or not studio(window) or h.terppilot.guest or h.by_phone or not h.order:
+        if not studio(window) or h.terppilot.guest or h.by_phone or not h.order:
             raise pc.Trouble("Ask directly with Roblox Studio in front.")
-        data = request(reflex.smooth(h.goal))
-        if not data or data["act"] != step["act"] or not (h.order == h.goal or h.order.startswith(h.goal + " user: ")):
-            raise pc.Trouble("Say one Studio request at a time.")
+        if isinstance(step, Spoken):
+            data = request(reflex.smooth(h.goal))
+            if not data or data["act"] != step["act"] or not (h.order == h.goal or h.order.startswith(h.goal + " user: ")):
+                raise pc.Trouble("Say one Studio request at a time.")
+        else:
+            data = request(str(step.get("say") or ""))
+            if not data:
+                raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
+            if data["act"] in OWN and not OWN[data["act"]].search(h.order):
+                raise pc.Trouble("he did not ask for that")
         h.private()
         title = self.front(window)
         act = data["act"]
