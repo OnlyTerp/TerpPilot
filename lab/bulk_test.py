@@ -49,7 +49,6 @@ class Lab:
         s.p, s.hwnd = lc.start(s.h, ROOT + "#feed"); time.sleep(3)
         s.d = Desktop(s.h, only={s.p.pid}); s.d.front = s.hwnd; s.d.front_of = lambda x: s.d.at(x)
         s.brain, s.mind, s.asked, s.bar, s.yes = Planner(), Mind(), [], [], True
-        s.why = ""
         s.L = TerpPilot(s.h, s.brain, lambda what, chosen: s.approve(what, chosen), lambda k, **f: k == "repair" and (setattr(s, "why", f["why"]), print("    ", f["why"][:300])))
         s.host = Fake(terppilot=s.L, hands=s.h, push=lambda **m: s.bar.append(m), approve=s.approve, brain=lambda kind="fast": s.mind, private=lambda: None, quick=lambda *a: None, stop=lambda extra: extra.stop(), shown=0,
                       draw=Fake(touch=lambda *a, **k: None), system=Fake(clip=Fake(look=lambda: ("text", s.copied)), selected=lambda w: s.copied))
@@ -68,6 +67,7 @@ class Lab:
             time.sleep(.1)
         raise LookupError(f"{label}: {s.w.url} {s.js('location.href')} {[r['label'] for r in s.w.body][:9]}")
     def run(s, goal, *plan):
+        s.why = ""
         s.brain.plan = [p if isinstance(p, str) or callable(p) else json.dumps(p) + '\n{"do":"done","say":"All of it is done."}' for p in plan]; t = time.perf_counter()
         s.r = s.L.run(goal, s.d.current(), 5, s.d); s.ms = round(1000 * (time.perf_counter() - t)); print(f"     {s.ms} ms, {s.r['status']}: {s.r['say']}"); return s.r
     js = lambda s, x: s.tab.js(x)
@@ -256,7 +256,9 @@ def odd(T):
         if m.get("text") == "3 of 15" and not once: once.append(1); raise bulk.Trouble("a hiccup")
     T.host.push = hiccup; T.run("like all of them", *[dict(do="each", id=first)] * 2); T.host.push = push
     check("it breaks off and is tried again: it goes on, takes nothing back and counts right", len(T.log) == 15 and not any(x.startswith("unlike") for x in T.log) and "all 15" in T.r["say"], (T.log, T.r["say"], [x[:260] for x in T.brain.asked[1:]]))
-    T.open("endless"); T.run("like five posts about cats", dict(do="each", id=T.id("Like"), only="about cats", most=5)); check("a page without an end and nothing that fits: it gives up by itself", T.log == [] and 1 < T.mind.n < 9 and T.r["status"] == "done", (T.mind.n, T.r))
+    T.open("endless"); T.run("like five posts about cats", dict(do="each", id=T.id("Like"), only="about cats", most=5))
+    check("a page without an end and nothing that fits: it gives up by itself and claims no press",
+          T.log == [] and 1 < T.mind.n < 9 and T.r["status"] == "answer" and T.r["steps"] == [] and "pressed nothing" in T.r["say"], (T.mind.n, T.r))
     T.open("big"); i = T.id("Star"); threading.Timer(1, lambda: setattr(T.L, "halted", True)).start(); T.run("star all", dict(do="each", id=i)); check("1500 of them: stop is heard while it still looks for them", T.ms < 3500 and T.r["status"] == "stopped" and len(T.log) < 5, (T.ms, T.log))
     T.open("form"); T.yes = False; name = os.path.join(tempfile.mkdtemp(), "new people.csv"); open(name, "w", encoding="utf-8").write("Name,Email\nAda,a@b.c\n"); T.run("put the file in", dict(do="each", rows=name, then="Add customer"))
     check("rows from a file: the card says which file", T.asked and T.asked[0][1][0] == "From new people.csv:" and "a@b.c" in T.asked[0][1][-1], T.asked); os.remove(name); os.rmdir(os.path.dirname(name))

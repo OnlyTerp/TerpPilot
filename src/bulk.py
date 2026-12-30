@@ -163,8 +163,9 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
         self.half, self.broke, self.grows, had = "", False, False, len(self.done)
         self.window, self.web, self.where = window, hasattr(window, "tap"), None
         self.yes, self.dialog, L.report = (set(), set()), None, ""      # yes: the items and the buttons it was given for; dialog: the question that came after a press, and its words
+        rows = step.get("rows") is not None
         try:
-            (self.fill if step.get("rows") is not None else self.press)(step)
+            (self.fill if rows else self.press)(step)
         except (pilot.Halt, pilot.No) as e:
             self.settle()
             if self.done or self.half:
@@ -189,14 +190,16 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                     undo.note(self.host, "other", f"I pressed {stays} more, and {'that stays as it is' if stays == 1 else 'those stay as they are'}.")
                 undo.note(self.host, "click", f"Took {'it' if len(self.did) == 1 else f'all {len(self.did)}'} back.", lambda items=self.did: self.back(items, window))
                 self.did = []
+        # Only a form can resume unstarted rows from its submission record. A list
+        # that stopped at an obstruction has a final report, not a request to replan.
+        # Check this try before settle brings back misses from earlier lists.
+        resume = rows and len(self.done) > had and not self.half and any(entry is None for _, entry, _ in self.missed)
         self.settle()
         L.report = self.report()
         text = L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])
         if not self.total:
             return Outcome("nothing", text)
-        if (getattr(ASKING, "serving", False) and len(self.done) > had and not self.half
-                and any(note for _, entry, note in self.missed if entry is None)):
-            # These entries were never pressed. Resume from the existing row book, not the start.
+        if resume and getattr(ASKING, "serving", False):
             trouble = Trouble(L.report)
             trouble.further = True
             raise trouble
@@ -875,7 +878,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             if name[:2].replace("/", "\\") == "\\\\" or not (path.is_absolute() and path.is_file()):        # another PC's folder: only asking for it already signs him in there
                 found = [p for p, *_ in system.files.find(path.stem)[0] if Path(p).suffix.casefold() == path.suffix.casefold() or not path.suffix and Path(p).suffix.casefold() in (".csv", ".tsv", ".txt")] if system else []
                 if not found:
-                    raise Trouble(f"I found no file {name!r}")
+                    raise Unmatched(f"I found no file {name!r}")
                 path = Path(found[0])
             self.source = path.name
             if path.suffix.casefold() not in (".csv", ".tsv", ".txt"):
