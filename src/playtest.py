@@ -259,12 +259,20 @@ def windows_of(pids):
     return [h for _, h in sorted(out, reverse=True)]
 
 
-def family(pid):
-    try:
-        p = psutil.Process(pid)
-        return {pid, *(x.pid for x in p.children(recursive=True))}
-    except psutil.Error:
-        return {pid}
+def gone(pid, wait=5):
+    """Has it closed? Without a window it is as good as over: some take seconds to end behind that."""
+    limit = time.time() + wait
+    while psutil.pid_exists(pid) and windows_of({pid}):
+        if time.time() > limit:
+            return False
+        time.sleep(.05)
+    return True
+
+
+def shut(h):
+    """The same as pressing its X: it can still save, ask or say no. A menu that is open there would hold that up, so it goes first."""
+    for message in (0x1F, 0x10):
+        c.WinDLL("user32").PostMessageW(w.HWND(h), message, 0, 0)
 
 
 # ---- how it is run ------------------------------------------------------------------
@@ -426,7 +434,7 @@ class Running:
         from workers import end
         self.stopped = True
         for h in windows_of(self.pids()):
-            c.WinDLL("user32").PostMessageW(w.HWND(h), 0x10, 0, 0)
+            shut(h)
             limit = time.time() + kindly
             while time.time() < limit and self.alive:
                 time.sleep(.05)
@@ -788,11 +796,8 @@ class Playtest:
             own[1].stop()
         elif place.kind == "app" and place.pid and psutil.pid_exists(place.pid):          # he started it himself
             for h in windows_of({place.pid}):
-                c.WinDLL("user32").PostMessageW(w.HWND(h), 0x10, 0, 0)
-            limit = time.time() + 4
-            while psutil.pid_exists(place.pid) and time.time() < limit:
-                time.sleep(.05)
-            if psutil.pid_exists(place.pid):
+                shut(h)
+            if not gone(place.pid):
                 raise Trouble(f"{place.name} did not close, so I have not started it a second time. Close it and say run it again")
         self.home.mkdir(parents=True, exist_ok=True)
         log = self.home / f"run-{uuid.uuid4().hex[:8]}.log"
@@ -869,11 +874,8 @@ class Playtest:
         if place.kind == "app":
             hs = windows_of({place.pid})
             for h in hs:
-                c.WinDLL("user32").PostMessageW(w.HWND(h), 0x10, 0, 0)
-            limit = time.time() + 3
-            while psutil.pid_exists(place.pid) and time.time() < limit:
-                time.sleep(.05)
-            if not psutil.pid_exists(place.pid):
+                shut(h)
+            if gone(place.pid):
                 self.touch(Place(place.folder))
                 return f"{place.name} is closed."
             raise Trouble(f"{place.name} did not close. It may be asking you something")
