@@ -47,6 +47,7 @@ quit spotify and mute the pc
 remove the picture from this page and scroll down
 delete the note about sam and unmute the pc
 unmute the pc and forget my old address""".splitlines()
+NEITHER = ["remind me to cancel the gym and mute the pc", "set a reminder to delete the old files and mute the pc", "keep the timer and stop the music", "leave my alarm alone and mute the pc"]
 # his words, the step the brain writes for them, what was said before
 MEANT = [(w, d, t) for w, d, t in [
     ("cancel the timer", DROP, ()), ("cancel my timer please", DROP, ()), ("stop the jump test timer", DROP, ()), ("delete the timer called jump test", DROP, ()),
@@ -116,7 +117,7 @@ def request(said, steps, talk=(), brain=None):
 
 
 def rule():
-    for said in TWO:
+    for said in TWO + NEITHER:
         for step in (DROP, dict(do="timer", cancel="Alarm"), dict(do="timer", cancel="to take the pills")):
             rig, ran = request(said, [step, dict(do="pc", act="unmute")])
             check(f"{said!r} leaves {step['cancel']!r}", not rig.lost and not ran and not any("imer" in a[0] or "schedule" in a[0] for a in rig.asked), (rig.lost, rig.asked, rig.reply.get("say")))

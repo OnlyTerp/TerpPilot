@@ -19,13 +19,15 @@ KINDS = dict(
     session=r"agents?|claude|codex|gemini|aider|opencode|open code|copilot|cursor|session|terminal")
 KINDS = {k: re.compile(rf"\b(?:{v})\b") for k, v in KINDS.items()}
 WHAT = dict(timer="cancel a timer or reminder", routine="change a routine", schedule="take anything off the schedule", watch="stop watching for anything", agent="stop an agent", session="stop an agent")
-GONE = (r"cancel\w*|stop\w*|end|drop|delet\w+|remov\w+|clear|kill|scrap|forget|dismiss|silence|disable|deactivate|erase|wipe|abort|quit|ditch|lose|skip|scratch|nix|axe|trash|toss|bin|undo|unset|rid|off|shut|mute|hush|enough|"
+GONE = (r"cancel\w*|stop\w*|end|drop|delet\w+|remov\w+|clear|kill|scrap|forget|dismiss|silence|disable|deactivate|erase|wipe|abort|quit|ditch|lose|skip|scratch|nix|axe|trash|toss|bin|undo|unset|rid|off|shut|mute|hush|enough|halt|interrupt|can go|"
         r"done|finished|over|no longer|no more|any ?more|no need|(?:don't|dont|do not|doesn't|won't|needn't) (?:\w+ ){0,3}?(?:need\w*|want\w*|remind\w*|wake|ring|beep|have to|bother|watch|run|tell)|never ?mind|instead")
 GONE = re.compile(rf"\b(?:{GONE})\b")
 # "Move the alarm to eight": the brain ends the old one and sets a new one
 ALTERS = re.compile(r"\b(?:change|move|push|make|replace|rename|update|adjust|extend|shorten|shift|postpone|delay|restart|reset|pause|snooze|swap|turn|edit|fix|take|(?:set|put|bring) (?:the|my|that|this|it))\b")
 RINGS = re.compile(r"\b(?:remind\w*|wak\w+|ring\w*|beep\w*)\b")
 CREATES = re.compile(r"\b(?:set|start|add|create|make|put|want|need|give me|have|remind)\b(?: \w+){0,3}? (?:an?|another|new|one)\b|\bremind me\b")
+# "Remind me to cancel the gym", "write: cancel the timer"
+SAYS = re.compile(r"(?:(?:and|please|can you|could you|hey|okay|ok|now) )*(?:remind me|(?:set|start|add|create) (?:an?|another) |write|type|dictate|(?:tell|ask) (?!me))")
 ASKS = re.compile(r"(?:and |so |hey )*(?:what|what's|whats|when|when's|where|who|which|why|how|how's|is|are|does|do i|did|tell me (?:what|when|how|which|if|about)|show me|read(?: me)?|list)\b")
 OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?)\b")
 POINTS = re.compile(r"\b(?:it|that|this|them|those|these|one|ones|both|all|everything|each)\b")
@@ -70,7 +72,7 @@ def named(kind, name, order, talk=()):
         if not part:
             continue
         gone = bool(GONE.search(part))
-        new = CREATES.search(part) and not gone
+        new = CREATES.search(part) and not gone or kind not in ("agent", "session") and SAYS.match(part)
         is_kind = rule.search(part) or kind == "timer" and gone and RINGS.search(part)
         if not new and not (ASKS.match(part) and not gone):
             ends = gone or ALTERS.search(part) or ending and ALSO.match(part)
