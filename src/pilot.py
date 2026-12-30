@@ -4362,8 +4362,7 @@ class TerpPilot:
                 window.chord(step["keys"])
             else:
                 raise Stop("this window has no menu bar; use the controls that are listed")
-            amiss = lambda goal=self.goal: len(window.drawn(row)) <= len(drawn) if drawn else points.amiss(stood, str(window.all_of(row) or ""), goal)
-            if point and amiss():
+            if point and (amiss := lambda goal=self.goal: len(window.drawn(row)) <= len(drawn) if drawn else points.amiss(stood, str(window.all_of(row) or ""), goal))():
                 self.stray = window.at["window_id"], amiss
                 raise Stop("the words stand there now, but not as a point of their own in the list. That is not what he asked for: take them out again, or tell him where they are")
             return dict(ok=True, ms=round(1000 * (time.perf_counter() - start), 1), text="")
