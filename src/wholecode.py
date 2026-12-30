@@ -55,9 +55,11 @@ OTHER = re.compile(rf"(?i)^{bugmate.LEAD}(?:(?:open|launch|start|re ?start|stop|
                    r"\bremind(?:er|ers)?\b(?= me| us| for| to| about| at| in| that|$)|\b(?:set|start) (?:a |an |the )?(?:timer|alarm|reminder)\b|\b(?:e-?mail (?!field|form|address|validation|check|template|service|sending)|calendar(?! (?:page|view|component|command|widget))|spotify|youtube|playlist|podcast)\b|"
                    r"\b(?:codex|claude|(?:the|an|my|that|his) (?:coding |ai )?agents?)\b|\bhow (?:much time|many hours|long (?:have|did) (?:i|we))\b|\bwho(?:['’]s| is| was| has| had| did| else| worked| touched| changed| wrote| owns)\b")
 ASKS = re.compile(r"(?i)\b(?:why|explain|walk me through|describe|what (?:gives|happens|is|are|does|do|causes|went)|what['’]s (?:wrong|going|up|happening|the)|how (?:does|do|is|come|did)|find out|figure out|any idea|where (?:is|do|does|are)|tell me|which)\b|\?\s*$")
+# "Can you cut it down to ten?" is an order, whatever the verb. "Can you tell me why?" is none
+PLEASE = re.compile(r"(?i)\b(?:can|could|would|will|can['’]t|couldn['’]t) (?:you|we)(?: (?:please|just|maybe|also|then|quickly|go ahead and|help me))* (?!tell|explain|describe|walk|talk|show me|say|see|find out|figure|look|check|dig|read|give me (?:a|an|the) (?:summary|overview|rundown|idea)|help me understand|understand|remember|spot|think|believe|guess|confirm)[a-z]+")
 LEADS = re.compile(rf"(?i)^(?:{bugmate.LEAD}|(?:also|maybe|we|you|i|it|to|should|must|have|need|want|let['’]?s|if you can|help me|try|and) )+")
 NOT_THAT = re.compile(r"(?i)\b(?:do not|don['’]?t|did not|didn['’]?t|haven['’]?t|have not|without|never|no need to|not) (?:\w+ ){0,2}?(?:chang|touch|edit|fix|mend|add|remov|mak|updat|do)\w*(?: (?:any(?:thing)?|the|my|a) ?\w*)?")
-CHANGES = re.compile(r"(?i)\b(?:fix|mend|repair|solve|sort (?:it|that|this) out|add|implement|write|create|(?<!the )(?<!preview )(?<!latest )(?<!our )(?<!my )build|give|need|show (?!me\b)|rename|replace|refactor|rewrite|speed|update|upgrade|bump|remove|make (?:it|them|the|that|sure)|undo|revert|change (?:it|the|that)|put|get it working)\b")
+CHANGES = re.compile(r"(?i)\b(?:commit|fix|mend|repair|solve|sort (?:it|that|this) out|add|implement|write|create|(?<!the )(?<!preview )(?<!latest )(?<!our )(?<!my )build|give|need|show (?!me\b)|rename|replace|refactor|rewrite|speed|update|upgrade|bump|remove|make (?:it|them|the|that|sure)|undo|revert|change (?:it|the|that)|put|get it working)\b")
 DO_IT = re.compile(r"(?i)^(?:(?:yes|yeah|yep|ok(?:ay)?|sure|great|good|please|then|so),? )*(?:(?:please )?(?:fix|mend|change|do|make|repair) (?:it|that|this|them|those|the (?:fix|change))\b|go ahead\b)")
 COMMIT = re.compile(r"(?i)\bcommit(?!s\b|ted\b)\b|\bcheck (?:it|them|this|that|my \w+) in\b")
 PACKAGE = re.compile(r"(?i)\b(?:update|upgrade|bump|install|downgrade)\b[^.!?]{0,60}\b(?:packages?|librar(?:y|ies)|dependenc(?:y|ies)|version|(?:to|at) v?\d)")     # an agent may not install here, see HEADLESS in playtest.py
@@ -67,7 +69,7 @@ MINE = re.compile(r"(?i)\b(?:what|the (?:change|changes|stuff|part)s?(?: that)?)
 
 def only_asks(goal):
     """He wants to know something, and nothing is to be different afterwards."""
-    if not ASKS.search(goal):
+    if not ASKS.search(goal) or PLEASE.search(NOT_THAT.sub(' ', goal)):
         return False
     parts = re.split(r'[,.;:?!\n]+|\b(?:and|then|so|but|or)\b', NOT_THAT.sub(' ', goal))
     return not any(m.start() == 0 for x in parts if (m := CHANGES.search(re.sub(LEADS, '', x.strip()))))
@@ -1200,7 +1202,7 @@ def commit(actor, project, picks, title, others):
         rows = [*rows[:3], *(f'{n}: all of it' if 0 in x else f'{n}: place {", ".join(map(str, sorted(x)))}' for n, x in picks.items())]
     status = p.status()
     if not actor.approve('Commit only these changes on this PC, without a push', title, many=rows):
-        raise Uncertain('he said no to the commit')
+        raise pc.Declined('Then I committed nothing')
     actor.check()
     repo.same(head)
     if p.status() != status or any(p.text(n) != t for n, t in texts.items() if 0 in picks[n] and t is not None):
@@ -1438,6 +1440,8 @@ def work(actor, folder, order, correction, before=None):
             if status == 'answer':
                 job.mind.told = dict(at=time.time(), folder=folder, order=job.wish, say=say)
             return status, say, job.calls
+        except pc.Declined as no:               # his no ends it. Nothing is tried in its place
+            return 'declined', f"{str(no).rstrip('.')}." + (f' What I saved before stays. {job.proof()}' if job and job.saved else ''), job.calls if job else 0
         except (Uncertain, OSError, ValueError, RuntimeError, pc.Trouble, psutil.Error) as error:
             if type(error).__name__ in ('Halt', 'Stop'):
                 raise

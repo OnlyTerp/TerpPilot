@@ -245,8 +245,8 @@ class Shop(unittest.TestCase):
         self.order('tidy total', '<commit message="Sneaky"><take>notes.py</take></commit>', '<done>Nothing.</done>', '<done>Nothing.</done>')
         self.assertEqual(self.head, self.git('rev-parse', 'HEAD'))
         self.no = ('Commit',)
-        status, _ = self.order('commit my notes', '<commit message="Notes"><take>notes.py</take></commit><done>Committed.</done>', '<done>Then not.</done>', '<done>Then not.</done>')
-        self.assertNotEqual('done', status)
+        status, say = self.order('commit my notes', '<commit message="Notes"><take>notes.py</take></commit><done>Committed.</done>')
+        self.assertEqual('declined', status)
         self.assertEqual(self.head, self.git('rev-parse', 'HEAD'))
 
     def test_a_new_file_deep_down_and_a_gone_one(self):
@@ -277,9 +277,9 @@ class Shop(unittest.TestCase):
             self.assertEqual(self.root, wholecode.claims(self.actor, 'add a /help command to corner shop')[0])
 
     def test_asking_is_not_changing(self):
-        for text in ('find out why the login fails', 'explain what happens when I press pay', "walk me through it, but don't change any code", 'it fails on the preview, so what gives?'):
+        for text in ('find out why the login fails', 'explain what happens when I press pay', "walk me through it, but don't change any code", 'it fails on the preview, so what gives?', 'can you tell me what the middleware does?', 'can you look into why that is?', 'explain what the last commit does'):
             self.assertTrue(wholecode.only_asks(text), text)
-        for text in ('find out why and fix it', 'can you add a login?', 'make the tests quick', 'invoices need a due date'):
+        for text in ('find out why and fix it', 'can you add a login?', 'make the tests quick', 'invoices need a due date', 'commit and tell me the hash', 'the list is too long. Can you cut it down to ten and make help 2 show the next?', 'could you please double the coins there?'):
             self.assertFalse(wholecode.only_asks(text), text)
 
     def test_a_pure_question_changes_nothing_and_fix_it_goes_on(self):
