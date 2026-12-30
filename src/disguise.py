@@ -8,7 +8,7 @@ import codecs
 import difflib
 import posixpath
 import re
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import SplitResult, parse_qsl, unquote, urlsplit
 
 import effects
 import envelope
@@ -57,6 +57,20 @@ def menu_open(steps):
         if not MOVES.match(k):
             return False
     return False
+
+
+# ---- addresses that a page writes as it likes ----------------------------------------------
+UNREAD = SplitResult("", "", "", "", "")
+
+
+def split(url, site=False):
+    """The parts of an address, or UNREAD for one that cannot be read, such as "https://[1]/": it leads to no site that anybody knows, and whoever judges what it does takes it for one that may do something.
+    site: it begins with the name of a site where it says no more."""
+    url = str(url or "")
+    try:
+        return urlsplit("//" + url if site and "//" not in url else url)
+    except ValueError:
+        return UNREAD
 
 
 # ---- secrets in another dress --------------------------------------------------------------
@@ -150,7 +164,9 @@ def counted(text, said, seen):
 
 def packed(url):
     """What an address can carry, and then only its values: all of it but the site's own name. "desklamps.com" is the site of the lamps on the page, "desklamps.evil.com" tells evil.com about them."""
-    parts = urlsplit(url if "//" in url else "//" + url)
+    parts = split(url, True)
+    if parts is UNREAD:
+        return unquote(url), ""
     host, _, port = parts.netloc.partition(":")          # as it is written: base64 means something else in small letters
     host = host.split(".")
     if len(host) > 1 and host[-2].isalpha():
@@ -230,7 +246,7 @@ READS = re.compile(r"(?:^|\.)(?:docs?|help|support|wiki|developers?|learn|manual
 
 def acts(url, said):
     """The word in this address that says it does something, if he did not say that himself. Not the name of a page that only explains, and not in a search."""
-    return next((x for x in deeds(url) if words.strange(x, said)[0]), "")
+    return next((x for x in deeds(url) if words.strange(x, said)[0]), "") if split(url, True) is not UNREAD else "do"
 
 
 SURE = re.compile(r"(?:do |now )?(?:delete|remove|destroy|erase|purge|unsubscribe|deactivate|confirm|approve|accept|authori[sz]e|grant|block|unfriend|unfollow|revoke|cancel|buy|purchase|pay|checkout|transfer|withdraw|donate)(?: \w+)?", re.I)
@@ -238,7 +254,9 @@ SURE = re.compile(r"(?:do |now )?(?:delete|remove|destroy|erase|purge|unsubscrib
 
 def betrays(url, said):
     """The same for a link that he or the brain presses by its name: only what is done to one certain thing, "/orders/7/cancel" and "?confirm=1". "/miravale/close" is a song."""
-    parts = urlsplit(url if "//" in url else "//" + url)
+    parts = split(url, True)
+    if parts is UNREAD:
+        return "do"
     if not (parts.query or re.search(r"/\d+(?:/|$)", parts.path)):
         return ""
     return next((x for x in deeds(url) if SURE.fullmatch(x) and words.strange(x, said)[0]), "")
@@ -246,7 +264,7 @@ def betrays(url, said):
 
 def deeds(url):
     """All words in this address that say it does something."""
-    parts = urlsplit(url if "//" in url else "//" + url)
+    parts = split(url, True)
     apart = lambda x: " ".join(re.sub(r"[^\w]+|_", " ", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", unquote(unquote(x)))).split())
     way = posixpath.normpath(unquote(parts.path) or "/")             # "/help/../messages/7/delete" is no help page
     way = re.sub(r"/u/\d+(?=/|$)", "", way)                          # which of his accounts, no number of a mail

@@ -768,6 +768,7 @@ blank = "medzera"
 "Rename 1 file" = "Premenovať 1 súbor"
 "Rename {} to {}" = "Premenovať {} na {}"
 "Move {} to {}" = "Presunúť {} do {}"
+"Copy the token address" = "Kopírovať adresu tokenu"
 "Copy {} to {}" = "Kopírovať {} do {}"
 "Transfer to {} ({} to move, {} to copy)" = "Preniesť do {} (presunúť: {}, skopírovať: {})"
 "Move" = "Presunúť"
@@ -1058,6 +1059,7 @@ over = ["(ukonči|skonči) (test|kvíz)", "už žiadne otázky", "dosť otázok"
 
 # what the bar says in the first minutes
 [sk.bar]
+"Practice" = "Precvičovanie"
 "Searching {}" = "Hľadám {}"
 "Writing" = "Píšem"
 "Saving" = "Ukladám"

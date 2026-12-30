@@ -782,6 +782,7 @@ blank = "κενό"
 "Rename 1 file" = "Μετονομασία 1 αρχείου"
 "Rename {} to {}" = "Μετονομασία {} σε {}"
 "Move {} to {}" = "Μετακίνηση {} σε {}"
+"Copy the token address" = "Αντιγραφή της διεύθυνσης του token"
 "Copy {} to {}" = "Αντιγραφή {} σε {}"
 "Transfer to {} ({} to move, {} to copy)" = "Μεταφορά σε {} (για μετακίνηση: {}, για αντιγραφή: {})"
 "Move" = "Μετακίνηση"
@@ -1073,6 +1074,7 @@ over = ["(τέλειωσε|σταμάτα) (το τεστ|το κουίζ)", "ό
 
 # what the bar says in the first minutes
 [el.bar]
+"Practice" = "Εξάσκηση"
 "Searching {}" = "Αναζητώ {}"
 "Writing" = "Γράφω"
 "Saving" = "Αποθηκεύω"

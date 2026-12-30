@@ -11,27 +11,12 @@ import numpy as np
 
 import rightperson_test as R
 from recall_test import Talk
+from unclear_model import Model
 import ears, wake
 from parts import now
 
 check = R.check
 SAID = "Say that again?"
-
-
-class Model:
-    """Writes down what it is told to, and says how sure it is of that."""
-    many = False
-
-    def __init__(self, said, sure, quiet=.02):
-        self.said, self.sure, self.quiet, self.model = said, sure, quiet, Fake(device="cpu")
-        ears.keeping(self)
-
-    def encode(self, sound):
-        return np.zeros((1, 1000, 4), np.float32)
-
-    def transcribe(self, sound, **k):
-        self.encode(sound)
-        return [Fake(text=" " + self.said, no_speech_prob=self.quiet, avg_logprob=self.sure, tokens=[1] * 5, end=1.0)], None
 
 
 def hears(t, written, sure, quiet=.02, loud=22):
