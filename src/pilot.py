@@ -23,7 +23,7 @@ import re
 import threading
 import urllib.parse
 import weakref
-from urllib.parse import parse_qsl, quote, unquote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote
 
 import activity
 import alike
@@ -866,7 +866,7 @@ def renumbered(was, now, strict=False):
 
 def place(window):
     """Where he is: the site, or the app."""
-    u = urlsplit(getattr(window, "url", "") or "")
+    u = disguise.split(getattr(window, "url", "") or "")
     return u.netloc.removeprefix("www.") if u.scheme in ("http", "https") and u.netloc else (window.app or "").casefold()
 
 
@@ -2260,7 +2260,7 @@ class TerpPilot:
     def hidden(self, text, seen, host=None, talk=False, also=""):
         """What of this is a number or an address from the screen, whatever it is written like, also spread over several steps of this request.
         Long numbers and addresses count from what was read before as well, unless it goes back to the same site (host) or he speaks of a number: "read this" on a hostile page is no word about the code in his mail."""
-        going, host, old = host, host or urlsplit(getattr(self.window, "url", "") or "").hostname, ""
+        going, host, old = host, host or disguise.split(getattr(self.window, "url", "") or "").hostname, ""
         if not NUMBER.search(self.order or self.spoken):
             old = "\n".join(t for at, site, t in self.lately if (site != host if site else at != (self.window and self.window.at["window_id"])))
         old = "\n".join([old, *(t for _, t in self.brought)])              # also when he speaks of a number: that is about a window
@@ -2504,7 +2504,7 @@ class TerpPilot:
     def names_song(self, url):
         """He asks for the lyrics, or what song this is, and the player in front shows it: then its title and who it is by go into a search without a question. One word more, or any other page, and he is asked."""
         import playit                           # it needs this file, so not at the top
-        parts = urlsplit(url)
+        parts = disguise.split(url)
         if not WHAT_SONG.search(tongue.en(self.order or self.spoken)) or not (KNOWN.search(parts.hostname or "") and RESULTS.search(url)) or parts.fragment:
             return False
         asked = parse_qsl(parts.query, True)
@@ -2518,7 +2518,9 @@ class TerpPilot:
     @classmethod
     def carries(cls, url, spoken, seen=""):
         """A web address can carry things out. Which words in it did the user not say?"""
-        parts = urlsplit(url)
+        parts = disguise.split(url)
+        if parts is disguise.UNREAD:
+            return [url]
         own = [v or k for k, v in parse_qsl(parts.query, True)] + [unquote(parts.path), unquote(parts.fragment)] + (parts.hostname or "").split(".")[:-2]
         if (url.partition("//")[2] or url).rstrip("/") in seen:      # it stands there just like that, so nothing was put into it
             seen = ""
@@ -4673,7 +4675,7 @@ class TerpPilot:
             if seen.snapshot is None:
                 seen.rows, seen.text, seen.ocr, seen.snapshot, seen.url = window.rows, window.text, getattr(window, "ocr", ""), True, getattr(window, "url", "")
                 seen.body = getattr(window, "body", None)
-            at = window.at["window_id"], urlsplit(getattr(window, "url", "") or "").hostname
+            at = window.at["window_id"], disguise.split(getattr(window, "url", "") or "").hostname
             if at[1] and (been := getattr(window, "url", "")) not in self.been[-1:]:
                 self.been = (self.been + [been])[-200:]
             self.lately = [x for x in self.lately if x[:2] != at][-7:] + [(*at, window.text)]
@@ -6251,10 +6253,12 @@ class TerpPilot:
                     onward = (kind in ("window", "tab") and not THERE.match(goal) or (bool(RESULTS.search(str(ending.get("url"))) and OPENS_ONE.match(tongue.en(goal))) if kind == "go" else bool(words.more_to_do(goal)))) and {k: v for k, v in (self.steps or [{}])[-1].items() if k != "ms"} != {k: v for k, v in ending.items() if k != "say"}
                     if kind == "go":
                         url = web_address(str(ending.get("url")))
-                        host, here = (urlsplit(x if "//" in x else "//" + x).hostname for x in (url, getattr(self.window, "url", "") or ""))
+                        if disguise.split(url) is disguise.UNREAD:
+                            raise Stop("that is not a web address I can open")
+                        host, here = (disguise.split(x, True).hostname for x in (url, getattr(self.window, "url", "")))
                         seen = self.window.text if self.window and host != here else ""       # this site knows what it shows
                         if host != here and not KNOWN.search(host or ""):       # what stands in another window that he had read with this one is no more for this site than what stands here
-                            seen = "\n".join([seen, *(w.text or "" for at, w in first_look.items() if at != (self.window and self.window.at["window_id"]) and urlsplit(getattr(w, "url", "") or "").hostname != host)])
+                            seen = "\n".join([seen, *(w.text or "" for at, w in first_look.items() if at != (self.window and self.window.at["window_id"]) and disguise.split(getattr(w, "url", "") or "").hostname != host)])
                         new = [] if self.was_there(url) or self.names_song(url) else self.carries(url, self.spoken, "\n".join([seen, *(t for _, t in self.brought)])) or not (seen and (url.partition("//")[2] or url).rstrip("/") in seen) and self.hidden((parts := disguise.packed(url))[0], seen, host, also=parts[1]) or disguise.counted(disguise.packed(url)[0], self.spoken, self.window.text if self.window else "")
                         acts = disguise.acts(url, self.order or self.spoken)
                         far = "" if self.guest else envelope.where(url, self.spoken, self.spoken if led else goal, [w for w in (self.window, *first_look.values()) if w], here)
@@ -6810,7 +6814,7 @@ class TerpPilot:
         chat = press.sends() and press.emptied(window) and not press.returned(window)
         if press.answered:                      # he heard "Sent" while it was still at work, so it is looked on for as long as it would have been waited
             chat, end = True, max(end, (press.since or time.perf_counter()) + 10)
-        turned, site = press.turned(window), lambda: urlsplit(window.url)[:2]
+        turned, site = press.turned(window), lambda: disguise.split(window.url)[:2]
         home = site()
         while time.perf_counter() < end and not self.halted:
             time.sleep(.3)
@@ -6837,8 +6841,8 @@ class TerpPilot:
         """May this be done while he is still talking? Only what is in begun.KINDS. A site comes up by its name, not by an address with more in it, and not when he is on it already: then it would take the page away that he looks at."""
         if hit.kind != "go":
             return hit.kind in begun.KINDS
-        to, on = urlsplit(hit.value), urlsplit(getattr(page, "url", "") or "")
-        return (not to.path.strip("/") or hit.value in reflex.HOMES.values()) and handover.site(to.hostname) != handover.site(on.hostname)
+        to, on = disguise.split(hit.value), disguise.split(getattr(page, "url", ""))
+        return to is not disguise.UNREAD and (not to.path.strip("/") or hit.value in reflex.HOMES.values()) and handover.site(to.hostname) != handover.site(on.hostname)
 
     def prepare_open(self, desktop, name, preference=None, *, approval=False):
         """Keep the selected app through the preview. Ordinary launches keep their usual update retries."""
@@ -7330,12 +7334,12 @@ class TerpPilot:
 
         def check_site(address, refresh=False):
             """A tab's title can lag behind its address. Never type in or replace another Google or YouTube service."""
-            host = (urlsplit(address or "").hostname or "").removeprefix("www.")
+            host = (disguise.split(address).hostname or "").removeprefix("www.")
             if host in ("google.com", "youtube.com") or host.endswith((".google.com", ".youtube.com")):
                 if refresh:
                     page.steady()
                     self.check()
-                if (urlsplit(page.url or "").hostname or "").removeprefix("www.") != host:
+                if (disguise.split(page.url).hostname or "").removeprefix("www.") != host:
                     raise Stop("that tab is on a different site now, so I left it alone")
         try:
             if kind == "erase":
