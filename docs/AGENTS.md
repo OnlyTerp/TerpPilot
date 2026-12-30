@@ -56,6 +56,8 @@ It works in the background, so your mouse and keyboard stay yours. A few program
 
 ## One call is often enough
 
+For small text, ask `look` for a `picture` first. Then ask again for the same window with `"read_region":[320,180]` to see a fresh close-up around that pixel. Count right and down from the top left of the full picture, starting at zero. The close-up is for reading only. Get a full picture again before pointing. In a terminal use `python src/terppilot.py look --window "Order Desk" --read-region 320 180 --picture detail.png`.
+
 A control can be given by its name, so a program that knows the window needs no look first:
 
 ```json

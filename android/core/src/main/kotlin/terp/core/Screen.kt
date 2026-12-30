@@ -158,6 +158,9 @@ interface Phone {
  * Gives words worth telling, or "".
  */
 interface Services {
+    /** Check the address before asking permission or handing a draft to the messaging app. */
+    fun canDraftTo(recipient: String): Boolean = true
+
     suspend fun serve(step: Step, screen: Screen?): String
 
     data class Reply(val english: String, val line: Line? = null) {
@@ -166,6 +169,9 @@ interface Services {
     }
 
     suspend fun reply(step: Step, screen: Screen?): Reply = Reply(serve(step, screen))
+
+    /** Current media activity, e.g. Android's AudioManager.isMusicActive. No signal means no proof. */
+    fun musicActive(): Boolean = false
 
     /** Facts for the brain: the time, timers, notes, routines. Short. */
     fun facts(): String = ""
