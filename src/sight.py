@@ -195,6 +195,37 @@ def ticked(part, s):
     return .15 * wide < low < .62 * wide and top > .68 * wide and .5 < high / wide < 1.2 and len(xs) < .62 * wide * high
 
 
+def framed_tools(box, smaller, ink):
+    """A strip of touching frames can look like one wide button after dilation.
+    Keep the inner frames only if they tile the strip and each has its own mark."""
+    x, y, r, b = box
+    along = int(b - y > r - x)
+    depth = min(r - x, b - y)
+    left, top, right, bottom = smaller.T
+    cells = np.flatnonzero((left > x) & (top > y) & (right < r) & (bottom < b)
+                           & (right - left >= .55 * depth) & (bottom - top >= .55 * depth)
+                           & (right - left <= depth) & (bottom - top <= depth))
+    if len(cells) < 2:
+        return []
+    pitch = max(r - x, b - y) / len(cells)
+    if not .7 * depth <= pitch <= 1.2 * depth:
+        return []
+    tiles = []
+    for n, i in enumerate(sorted(cells, key=lambda i: smaller[i, along])):
+        tile = tuple(map(int, smaller[i]))
+        centre = middle(tile)
+        if (abs(centre[along] - box[along] - (n + .5) * pitch) > .14 * pitch
+                or abs(centre[1 - along] - box[1 - along] - depth / 2) > .1 * depth
+                or tiles and tile[along] < tiles[-1][along + 2]):
+            return []
+        l, t, a, z = tile
+        pad = round(.13 * depth)
+        if not ink[t + pad:z - pad, l + pad:a - pad].any():
+            return []
+        tiles.append(tile)
+    return tiles
+
+
 def things(image, words, s, sure=()):
     """What there is to press: [(role, label, value, box)], in reading order. words: pieces(). s: how large the display makes everything. sure: boxes that are known."""
     high, wide = image.shape[:2]
@@ -218,7 +249,7 @@ def things(image, words, s, sure=()):
                     if not tight.any() and bw > 36 * s:
                         snug.add(b)
                     continue
-                if bh > 72 * s and bw < 180 * s:
+                if bh > 72 * s and bw < 180 * s and (touch.any() or bh < 1.7 * bw):
                     large.add(b)
                 else:
                     boxes.append(b)
@@ -302,6 +333,12 @@ def things(image, words, s, sure=()):
         (had, row, left, right, centred), bw, bh = look[n], b[2] - b[0], b[3] - b[1]
         if not had and (row and grid or b[1] < 1 or b[3] > high - 1 or b[0] < 1 and b[2] > wide - 1):       # the room between two lines across the window is no box either
             continue
+        if not had and n >= 2 and 16 * s <= min(bw, bh) <= 60 * s and max(bw, bh) >= 1.7 * min(bw, bh):
+            tools = framed_tools(b, all_[:n], bare)
+            if tools and not any(cross(b, item[3]) for item in out):
+                icons = [i for i in icons if not inside(i, b, round(4 * s))]
+                icons.extend(tools)
+                continue
         single = bh <= 72 * s and had and len({round(words[i][1][1] / (12 * s)) for i in had}) < 3         # one line or two
         if single:
             parts = 1 + max(sum(at[j, 0] > at[i, 2] and min(at[i, 3], at[j, 3]) - max(at[i, 1], at[j, 1]) > .5 * (at[i, 3] - at[i, 1]) for j in had) for i in had)
@@ -434,7 +471,11 @@ def put_numbers(page, boxes, keep):
     line[2:] = np.maximum(line[2:], line[:2])
     line = line.clip(0, np.array([wide, high] * 2)[:, None, None])
     under = lambda what, b: what[b[3], b[2]] - what[b[1], b[2]] - what[b[3], b[0]] + what[b[1], b[0]]
-    hides = under(full, spots) + 10 * under(full, line)
+    # A badge directly against another tool looks like that tool's number.
+    # Reserve space on the far side as well. If there's no room, leave the frame alone.
+    beyond = [np.maximum(0, x - 5 * (x + tw <= x0)), np.maximum(0, y - 5 * (y + th <= y0)),
+              np.minimum(wide, x + tw + 5 * (x >= x1)), np.minimum(high, y + th + 5 * (y >= y1))]
+    hides = under(full, beyond) + 10 * under(full, line)
     costs = 10 * under(edges, spots) + 40 * under(edges, line) + 4 * away
     both = np.concatenate([spots, line], axis=2)            # first all places of a number, then the line to each
     low, top = both[:2].min(axis=2).T.tolist(), both[2:].max(axis=2).T.tolist()
