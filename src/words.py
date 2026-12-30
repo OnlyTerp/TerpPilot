@@ -630,7 +630,7 @@ def heard_mode(text):
 
 # "I'm back in town next week" is said to somebody else, and "you can talk again later" is not for now
 ELSEWHERE = re.compile(r" (?:in|from|to|home|on (?!the (?:pc|computer))|at (?!(?:my|the) (?:desk|pc|computer|keyboard)\b))\b")
-PUTS_OFF = re.compile(r" (?:later|when|once|after|if|as soon as|until|tomorrow|tonight|at \w|in (?:\w+ ){1,2}(?:seconds?|minutes?|hours?|bit|while))\b")
+PUTS_OFF = re.compile(r" (?:to (?!(?:me|us)\b)|(?:later|when|once|after|if|as soon as|until|tomorrow|tonight|at \w|in (?:\w+ ){1,2}(?:seconds?|minutes?|hours?|bit|while))\b)")
 # "Shut up Kyle", "be quiet guys I hear footsteps", "stop talking shit": that is for somebody else
 OTHERS = re.compile(r"(?:guys|boys|girls|kids|everybody|everyone|you (?:guys|two|all)|shit|crap|trash|nonsense|back|(?:mom|mum|mommy|dad|daddy)\b(?!'s| is\b)|to (?!(?:me|us|yourself|save|let|keep)\b)\w+|with (?:him|her|them|your|that)|(?:to|with|over) (?:me|us) like|for my (?:headphones|earbuds|airpods|phone)|(?:he|she|they)(?:'s|'re| is| are| can| will)?|about)\b")
 SOMEBODY = re.compile(r"^\W*(?:[Oo]h |[Hh]ey |[Jj]ust |[Pp]lease |(?:[Ww]ill|[Cc]an|[Ww]ould) you )?(?:[Ss]hut up|[Bb]e quiet|[Ss]top talking),? (?!(?:Terp|Please|Now|Man|Bro|Dude|For|And|Then|Thanks|Okay)\b)[A-Z][a-z]+\W*$")

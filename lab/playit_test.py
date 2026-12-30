@@ -5,7 +5,7 @@
 The brain here is one that refuses everything: whatever is played or pressed was played or pressed by code."""
 import contextlib, io, sys, time
 import injection_test as I
-import deck, pilot, playit, reflex, tongue, undo
+import deck, pilot, playit, reflex, tongue, tunes, undo
 from types import SimpleNamespace as Fake
 from unittest.mock import patch
 good = []
@@ -37,6 +37,9 @@ def not_now():
     for t, n in WHICH.items(): check(f"{t!r}", (playit.meant(t) or {}).get("n") == n, playit.meant(t))
     for t in ("play the video that's second", "play the second one from the bottom", "play the last video on the list"): check(f"where it is, is no title: {t!r}", not playit.meant(t), playit.meant(t))
     for t in ("play something else", "put on something different", "play the following video", "play another song"): check(f"the next: {t!r}", playit.meant(t) == dict(next=True), playit.meant(t))
+    for t in ("play the one that's by Mira Vale", "play me the one by Mira Vale", "play the one by Mira Vale now", "play the one which is by Mira Vale"): check(f"the one by them: {t!r}", (playit.meant(t) or {}).get("name") == "mira vale" and playit.meant(t).get("shown"), playit.meant(t))
+    for t in ("play Mira Vale Spotify", "play Mira Vale on Spotify, honey", "play Mira Vale on Spotify babe"): check(f"there, and not in the name: {t!r}", playit.meant(t) == dict(name="mira vale", on="spotify"), playit.meant(t))
+    for t, what in {"play some fucking jazz": "jazz", "play some damn good jazz": "jazz", "put on some goddamn jazz": "jazz", "play some Damn Yankees": "damn yankees"}.items(): got = tunes.wish(reflex.plain(t)); check(f"the swearing is not what to play: {t!r}", got and got.get("what") == what, got)
     for t in ("play something else", "play another song"): check(f"music behind his work goes on by itself: {t!r}", not P.quick(t, note), P.quick(t, note))
     check("hit play on that, in a list", P.quick("hit play on that", tube) == dict(do="playit", it=True), P.quick("hit play on that", tube)); check("and on the video that is open it goes on", not P.quick("hit play on that", Fake(**{**vars(tube), "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa"})))
     for t, name in {"play See You Later": "see you later", "play Tomorrow by Mira Vale": "tomorrow by mira vale", "play Watch Out": "watch out", "play This Is What You Came For": "this is what you came for", "play The Second Harbour": "the second harbour", "watch The Office": "the office"}.items(): check(f"a title all the same: {t!r}", (playit.meant(t) or {}).get("name") == name, playit.meant(t))

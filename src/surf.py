@@ -34,7 +34,9 @@ ZOOM = re.compile(r"(?:zoom|make (?:the (?:text|page|font|site|website)|this (?:
                   r"(?:reset|undo) (?:the )?zoom|(?P<c>normal|default) zoom")
 TAB = re.compile(r"(?:(?:go|switch|get|jump|take me|bring me)(?: back)?(?: over)? to|open|show(?: me)?|find(?: me)?|bring up|pull up|where is|where'?s|which is) (?:the|that|my) (?:other )?tab (?:with|about|for|of|on|where|that has|that says|that mentions|containing|called|that's|that is)"
                  r"(?: (?:the|my|a|an|some|that|his|her))? (?P<w>.+)|(?:which|what) tab (?:is(?: (?:showing|displaying|about|called))?|has|mentions|says|shows|displays)(?: (?:the|my|a|an))? (?P<x>.+)")
-SOUND = re.compile(r"(?:playing|making)(?: (?:the|some|a|all the|that))?(?: (?:noise|sound|music|audio|song|video))?|noise|sound|music|noisy|loud")
+# "Which tab is the invoice on", "the tab where the invoice is": the end is no word to look for
+PLACED = re.compile(r"(?:which|what) tab is (?:the|my) (?P<x>.+) (?:on|in)|(?:(?:go|switch|get|jump|take me)(?: back)? to|open|show me|find) the tab (?:where (?:the|my) (?P<w>.+) is|(?:the|my) (?P<z>.+) is (?:on|in))")
+SOUND = re.compile(r"(?:playing|making)(?: (?:the|some|a|all the|all that|all this|that|this))?(?: (?:noise|sound|music|audio|song|video))?|noise|sound|music|noisy|loud")
 EDGES = {"top", "bottom", "end", "start", "beginning", "next", "left", "right", "far left", "far right", "very left", "very right"}
 SPREAD, TRIES, LOOK = 25, 60, 20            # seconds an endless page may take, how often it is asked for more, and seconds for looking into tabs
 ZOOMS = (25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500)
@@ -208,9 +210,9 @@ class Surf:
             return go("zoom", to=m["b"] or {"bigger": "in", "larger": "in", "smaller": "out"}.get(m["a"], m["a"]) or "normal")
         if of := manytabs.meant(text):
             return go("close tabs", of=of, more=True)
-        m = TAB.fullmatch(text)
+        m = PLACED.fullmatch(text) or TAB.fullmatch(text)
         if m:
-            return go("tab", text=m["w"] or m["x"])
+            return go("tab", text=m.groupdict().get("z") or m.groupdict().get("w") or m["x"])
         m = NEXT.fullmatch(text)
         if m and self.last and self.last.window == window.at["window_id"] and time.time() - self.last.when < 180:
             return go("find", text=self.last.text, step=-1 if "previous" in m[0] else 1, **({"exact": True} if self.last.exact else {}))
