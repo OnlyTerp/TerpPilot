@@ -35,6 +35,13 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back". "Play any mix on Spotify" asks for your first Daily Mix instead of a song with that name, a clearly named menu button can be opened with your yes, and a spoken yes counts only after the phone has read you the whole question.
 - **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
 - "No wait, ask OMP instead" is sometimes heard as "No need to go and pee instead". Then the first agent got the request all the same. Now nothing is sent and it asks who should get it. Try this: "Hey Hermes, check the build. No wait, ask OMP instead." A real "no need to run the tests" still goes along.
+- **Cookie banners.** When a banner lies over a form, TerpPilot closes it and goes on with what you asked, instead of giving up. Try this: "Fill in the sign-up form with my name."
+- "Look up the totals on this page and add them in the spreadsheet" is done now. It used to ask which folder it should search.
+- **Long lists.** A list that is interrupted goes on where it stopped, and filling many rows no longer stops by mistake with "another page is showing now". Try this: "Put these thirty rows into the form."
+- "Undo that" takes back a whole list of likes as well.
+- **Boards.** A card dropped on the name of a column has landed there, and TerpPilot says so. Try this: "Move the login bug to Done."
+- Marks on a link or a bold word are drawn on it. Try this: "Underline the link to the docs."
+- Menus in programs made with Tk, such as IDLE, open and close reliably. Try this: "Open the Options menu."
 
 ### Known gaps
 
