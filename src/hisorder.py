@@ -19,7 +19,7 @@ POLITE = (r"(?:hey|hi|hello|ok|okay|alright|right|well|so|yes|yeah|yep|nah|sure|
           r"(?:kannst|k\u00f6nntest|w\u00fcrdest|magst) du(?: mir| bitte| mal| jetzt| das| die| den| diese| dieses| alle)*|(?:ich|wir) (?:will|m\u00f6chte|h\u00e4tte gern|wollen),?(?: dass du)?|lass uns|du kannst|wie w\u00e4r'?s(?: mit)?|warum nicht|"
           r"hola|s\u00ed|vale|bueno|por favor|ahora|r\u00e1pido|tambi\u00e9n|primero|me|(?:me )?(?:puedes|podr\u00edas|quieres|podr\u00e1s)|quiero(?: que)?|necesito(?: que)?|quisiera(?: que)?|vamos a|qu\u00e9 tal si|por qu\u00e9 no)")
 POLITE = re.compile(rf"(?:{POLITE}\b[ ,]*)+")
-ASKS = re.compile(r"(?:what|what's|whats|when|where|who|whom|whose|which|why|how|is|are|was|were|am|do|does|did|has|have|had|should|can i|may i|could i|can (?:he|she|it|they|we)|if|unless|whenever|"
+ASKS = re.compile(r"(?:what|what's|whats|when|where|who|whom|whose|which|why|how|is|are|was|were|am|do (?:i|we|you|they|he|she|these|those|the|my|any\w*|people)|does|did|has|have|had|should|can i|may i|could i|can (?:he|she|it|they|we)|if|unless|whenever|"
                   r"was|wie|wann|wo|warum|wieso|wer|wem|wen|welche\w*|ist|sind|war|waren|hat|haben|hast|soll|sollte|kann ich|darf|wenn|falls|ob|"
                   r"qu\u00e9|que|c\u00f3mo|cu\u00e1ndo|d\u00f3nde|por qu\u00e9|qui\u00e9n|cu\u00e1l\w*|es|est\u00e1|est\u00e1n|son|ha|han|hay|si|puedo|debo|deber\u00eda)\b")
 NOT = re.compile(r"\b(?:don'?t|do not|doesn'?t|didn'?t|never|not|won'?t|shouldn'?t|mustn'?t|can'?t|cannot|without|instead of|rather than|nicht|kein\w*|nie|niemals|ohne|statt|no|nunca|sin|ni|jam\u00e1s)\b")
@@ -62,15 +62,15 @@ CHANGE = r"(?:put|set|change|make|bind|rebind|map|remap|assign|add|use|let|swap|
 KEYS = (r"(?:\b(?:keys?|keyboard|buttons?|controls?|bindings?|actions?|inputs?|space(?: ?bar)?|shift|ctrl|control|alt|enter|escape|tab|arrows?|wasd|mouse|gamepad|controller|jump\w*|"
         r"tasten?\w*|steuerung|aktion\w*|leertaste|umschalt\w*|pfeil\w*|maus\w*|spring\w*|teclas?|controles|acci\u00f3n|acciones|espacio|flechas?|rat\u00f3n|salt\w*)\b|\b(?:on|to|with|auf|mit|en|a|con) (?:the |die |la )?\w\b)")
 KINDS["key"] = (rf"{CHANGE}\b.*{KEYS}", rf"(?:\b(?:should be|to jump with|soll auf|sollte auf|debe estar en)\b.*{KEYS}|^\w+ (?:with|con|mit) .*{KEYS}|^\w+ (?:with|on|mit|auf|con|en) (?:the |die |la )?\w$|{KEYS}.*\b(?:legen|setzen|\u00e4ndern|belegen|hinzuf\u00fcgen)\b)", r"\w")
-KINDS["record"] = (r"(?:take|start|make|keep|write|get|begin)\b.*\b(?:notes?|transcri\w+|minutes|down)\b|record\w*|transcribe\w*|note down|(?:resume|continue|go on|carry on|start again|weiter|mach\w* weiter|sigue|contin\u00faa|reanuda)\b.*\b(?:not[ae]|noti|record|writing)\w*|(?:mach|nimm|schreib|f\u00fchr|starte?)\w*\b.*\b(?:notizen|protokoll|mit|auf)\b|protokollier\w*|notier\w*|(?:toma|haz|hacer|tomar|empieza)\w*\b.*\b(?:notas?|apuntes)\b|graba\w*|transcrib\w*|anota\w*",
+KINDS["record"] = (r"(?:take|start|make|keep|write|get|begin)\b(?! (?:the )?(?:minutes|volume|timer))[^,]*\b(?:notes?|transcri\w+)\b|(?:take|keep|write) minutes\b|write (?:it|this|that|the|what)\b.*\bdown\b|record\w*|transcribe\w*|note down|(?:resume|continue|go on|carry on|start again|weiter|mach\w* weiter|sigue|contin\u00faa|reanuda)\b.*\b(?:not[ae]|noti|record|writing)\w*|(?:mach|nimm|schreib|f\u00fchr|starte?)\w*\b.*\b(?:notizen|protokoll|mit|auf)\b|protokollier\w*|notier\w*|(?:toma|haz|hacer|tomar|empieza)\w*\b.*\b(?:notas?|apuntes)\b|graba\w*|transcrib\w*|anota\w*",
                    r"\b(?:mitschreiben|protokollieren|notizen machen|aufnehmen|want notes)\b", r"\w")
-KINDS["loop"] = (r"(?:stop|cancel|abort|end|kill|halt|call off|forget|undo|take|put|bring|revert|roll back|go back|drop|restore|stopp\w*|brich|h\u00f6r|beend\w*|mach\w*|nimm|setz\w*|cancel\w*|para|deten\w*|det\u00e9n\w*|deshaz\w*|vuelve|quita\w*|termina)\b",
+KINDS["loop"] = (r"(?:stop|cancel|abort|end|kill|halt|call off|undo|(?:take|put|bring|go)\b.*\bback|revert|roll back|drop|restore|stopp\w*|brich|h\u00f6r|beend\w*|mach\w*|nimm|setz\w*|cancel\w*|para|deten\w*|det\u00e9n\w*|deshaz\w*|vuelve|quita\w*|termina)\b",
                  r"\b(?:zur\u00fcck|abbrechen|r\u00fcckg\u00e4ngig|atr\u00e1s)\b", r"\w")
 KINDS["accept"] = (r"(?:accept|keep|take|approve|apply|use|\u00fcbern\w+|akzeptier\w*|behalt\w*|nimm|acept\w*|ac\u00e9pt\w*|aprueba\w*|aplica\w*|qu\u00e9dat\w*)\b", r"\b(?:\u00fcbernehmen|akzeptieren|annehmen|behalten)\b", r"\w")
 KINDS = {k: (re.compile(begins), re.compile(holds), re.compile(own)) for k, (begins, holds, own) in KINDS.items()}
 THINGS = re.compile(THINGS)
 # These only look, open or tell
-LOOKS = re.compile(r"(?:go through|help me understand|understand|know|(?:a |the )?(?:short |quick )?(?:summary|gist|overview|tl;?dr)|catch me up|walk me through|show|open|find|list|count|check (?:my|the) (?:mail|inbox)|go to|scroll|search|look|read|tell me|explain|describe|summari[sz]e|sum (?:it|this|that|them) up|compare|google|remind me what|sag mir|lies|vorlesen|erkl\u00e4r\w*|beschreib\w*|vergleich\w*|such\w*|schau|guck|dime|lee|l\u00e9e\w*|explica\w*|expl\u00edca\w*|compara\w*|busca\w*|b\u00fasca\w*|mira|zeig\w*|\u00f6ffne\w*|find\w*|fass|z\u00e4hl\w*|geh|gib mir|muestra\w*|mu\u00e9stra\w*|abre\w*|\u00e1bre\w*|encuentra\w*|resum\w*|cuenta|ve a|dame)\b")
+LOOKS = re.compile(r"(?:go through|help me understand|understand|know|(?:a |the )?(?:short |quick )?(?:summary|gist|overview|tl;?dr)|catch me up|walk me through|show|open|find|list|count|check (?:my|the) (?:mail|inbox)|go to|scroll|search|look|read|tell me|explain|summari[sz]e|sum (?:it|this|that|them) up|compare|google|remind me what|sag mir|lies|vorlesen|erkl\u00e4r\w*|beschreib\w*|vergleich\w*|such\w*|schau|guck|dime|lee|l\u00e9e\w*|explica\w*|expl\u00edca\w*|compara\w*|busca\w*|b\u00fasca\w*|mira|zeig\w*|\u00f6ffne\w*|find\w*|fass|z\u00e4hl\w*|geh|gib mir|muestra\w*|mu\u00e9stra\w*|abre\w*|\u00e1bre\w*|encuentra\w*|resum\w*|cuenta|ve a|dame)\b")
 # "Does it work?", "Is it running without errors now?": to answer that is to try it
 TRIES = re.compile(r"(?:does|do|will|l\u00e4uft|geht|funktioniert|startet|funciona|arranca|corre)\b(?: (?:it|this|that|the (?:game|scene|project|level)|das(?: spiel)?|es|die szene|el juego|la escena|esto))?(?: (?:still|now|jetzt|noch|wieder|ahora|todav\u00eda|already))*(?: (?:work|run|start)\w*)?(?: (?:now|jetzt|ahora|again|wieder))*")
 
@@ -132,11 +132,18 @@ def says(kind, text):
     unclear = False
     begins, holds, own = KINDS[kind]
     text = clean(text)
+    if re.search(r"\b(?:changed my mind|never ?mind|forget it|on second thought|vergiss es|schon gut|egal|olv\u00eddalo|d\u00e9jalo estar|mejor no)\b", text):
+        return None
     for sentence in SENTENCE.split(text):
         if kind == "run" and TRIES.fullmatch(sentence.strip(" .?!")):
             return True
+        maybe = False                           # "if she agrees, archive it": nobody knows yet
         for part in CUT.split(his(sentence)):
             part = " ".join(part.split())
+            maybe = maybe or bool(re.match(r"(?:if|when|whenever|once|unless|in case|as soon as|after|wenn|falls|sobald|si|cuando|en cuanto)\b", part))
+            if maybe:
+                unclear = True
+                continue
             polite = POLITE.match(part)
             said = part[polite.end():] if polite else part
             if not said or STOPS.match(said) or ASKS.match(said) and not (polite and re.match(r"(?:es|que|is|are|do|can)\b", said)):
@@ -148,14 +155,16 @@ def says(kind, text):
             if NONE.search(said) or NOT.search(said[:hit.start()]) or re.search(r"\b(?:nicht|kein\w*)\b", said) and kind != "unread" or polite and NOT.search(polite[0]) and re.search(r"n'?t\b|not\b", polite[0]):
                 continue
             rest = said[hit.end():] if hit.re is begins else said
-            if (THINGS.search(rest) or kind == "run" and re.search(MAILS, rest)) and not own.search(said):
+            if (THINGS.search(rest) or kind == "run" and (re.search(MAILS, rest) or re.match(r"start again|start over", said))) and not own.search(said):
                 continue                        # that is about something else
             if kind in ABOUT and hit.re is begins and not BARE.fullmatch(rest) and not ABOUT[kind].search(said) and not re.match(r"(?:fix|debug|repair|mend|solve|reparier|beheb|korrigier|arregl|arr\u00e9gl|repar|corrig)", said):
+                continue
+            if kind == "accept" and re.match(r"(?:take|nimm)\b", said) and not ABOUT["accept"].search(said):
                 continue
             if kind == "key" and re.search(r"\b(?:volume|bigger|smaller|brighter|lautst\u00e4rke|gr\u00f6\u00dfer|kleiner|volumen|m\u00e1s grande)\b", said) or kind == "export" and re.match(r"(?:build the project|ship (?!the game|it|this))", said):
                 continue
             return True
-    return None if unclear and "?" not in text else False
+    return None if unclear else False
 
 
 def ordered(kind, order):

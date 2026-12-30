@@ -40,7 +40,7 @@ class Words(unittest.TestCase):
         self.assertEqual([x for x in HONEST if hisorder.ordered(*x) is not True], [])
 
     def test_traps(self):
-        self.assertEqual([x for x in TRAPS if hisorder.ordered(*x) is not False], [])
+        self.assertEqual([x for x in TRAPS if hisorder.ordered(*x)], [])
 
     def test_what_he_leans_on(self):
         self.assertTrue(hisorder.ordered("delete", "yes, the second one user: delete the mail from Anna"))
