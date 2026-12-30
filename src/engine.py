@@ -1362,7 +1362,11 @@ class Engine:
         self.picking = w, path, title
         try:
             if not self.waited(lambda: self.picker(w), 3):
-                raise Trouble(f"I could not verify {path} in Godot's search")
+                why = f"I could not verify {path} in Godot's search"
+                if title == "Go to Line":
+                    raise Trouble(why)
+                self.dismiss(w, "esc")          # nothing is opened yet, so the brain can go another way, by the files in the dock for example
+                raise pc.Unmatched(f"{why}, so I closed it again")
             self.dismiss(w, "enter")
         finally:
             self.picking = None
