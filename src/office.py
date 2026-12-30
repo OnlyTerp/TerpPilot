@@ -22,6 +22,7 @@ import threading
 import time
 import urllib.parse
 from ctypes import wintypes as w
+from pathlib import Path
 
 import effects
 import door
@@ -736,10 +737,7 @@ class Excel:
     def store(self):
         if not self.book.Path:
             raise Trouble("this one has no file yet. It needs a name first")
-        self.book.Save()
-        if not self.book.Saved:
-            raise Trouble("Excel did not save it")
-        return self.book.Name
+        return stored(self.app, self.book)
 
     def kept(self):
         """What takes this step back: how it was before, and how the cells are right after it. Nothing if a part of it cannot be taken back."""
@@ -1264,10 +1262,7 @@ class Word:
     def store(self):
         if not self.doc.Path:
             raise Trouble("this one has no file yet. It needs a name first")
-        self.doc.Save()
-        if not self.doc.Saved:
-            raise Trouble("Word did not save it")
-        return self.doc.Name
+        return stored(self.app, self.doc)
 
     def everything(self):
         return self.doc.Content
@@ -1288,6 +1283,32 @@ class Word:
 
     def count(self):
         return self.doc.ComputeStatistics(0)
+
+
+def stored(name, doc):
+    """Saves in Word or Excel. What stood in the file is put by first, and the file itself says whether it was written, as in Libre.store. One in the cloud has no file here to look at."""
+    import files_kept
+    import libre
+    if doc.ReadOnly:
+        raise Trouble("this file is open for reading only")
+    path = str(doc.FullName)
+    if re.match(r"(?i)https?:", path):
+        doc.Save()
+        if not doc.Saved:
+            raise Trouble(f"{name} did not save it")
+        return f"{doc.Name}, as {name} says. It is kept in the cloud, so I could not look at the file itself"
+    if doc.Saved:
+        return doc.Name
+    path = Path(path)
+    try:
+        before = libre.file_stamp(path)
+        libre.put_by(path, before)
+        doc.Save()
+        if not doc.Saved or libre.file_stamp(path)[2:] == before[2:] or files_kept.broken(path):
+            raise ValueError(libre.UNSAVED)
+    except (OSError, ValueError) as e:
+        raise Trouble(libre.UNSAVED) from e
+    return doc.Name
 
 
 # ---- finding the program behind a window --------------------------------------

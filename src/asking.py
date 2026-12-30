@@ -544,7 +544,7 @@ def stored(me, save):
 
     def store(app):
         store.begun = True
-        app.doc.store() if app.app == "LibreOffice" else (app.book if app.app == "Excel" else app.doc).Save()
+        app.store()                             # the one way that puts the old file by and looks at the new one
         return True
     store.begun = False
     return bool(part.ask(window, store, 30, True)) and not files_kept.judge([files_kept.Path(path)], path, save.since)

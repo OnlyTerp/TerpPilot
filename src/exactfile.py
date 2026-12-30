@@ -14,6 +14,7 @@ import time
 from xml.sax.saxutils import escape, quoteattr
 import zipfile
 
+import fileproof
 import files_kept
 import native
 import tidy
@@ -509,7 +510,7 @@ file: his own name and ending; without an ending the one of the program he named
                 raise undo.Left(f"{base} is open. Close it first, then say undo again.") from e
         undo.note(self.host, "text", base, back)
         much = f"{sum(len(rows) for _, rows in made)} rows" if KIND[end] == "rows" else f"{len(made)} slide{'s' * (len(made) != 1)}" if KIND[end] == "slides" else f"{len(made)} paragraph{'s' * (len(made) != 1)}"
-        self.wrote = path
+        fileproof.record(self.host, "save", [path])
         self.line = f"Wrote {base} in {path.parent.name}: {much}."
         if step.get("open") is not False:
             try:
@@ -559,7 +560,7 @@ file: his own name and ending; without an ending the one of the program he named
             undo.note(self.host, "text", base, back)
         else:
             undo.note(self.host, "text", f"Saved it as {base}. The window goes on with that file now.")
-        self.wrote = path
+        fileproof.record(self.host, "save", [path])
         self.line = f"Saved {base} in {path.parent.name}."
         return None
 

@@ -350,6 +350,22 @@ def saved_content():
         doc.RuntimeUID = "two"
         check("a different document cannot confirm the save", not proof.saved(doc))
         check("the original survives outside the delivery folder", [p.read_bytes() for p in parts.FILE.parent.rglob("*.docx")] == [before])
+        # Word and Excel go by the same guard: their own "Saved" is not enough
+        import office
+        class Word:
+            ReadOnly, Name = False, "Letter to Jo.docx"
+            def __init__(self, writes, full=str(path)): self.Saved, self.writes, self.FullName = False, writes, full
+            def Save(self):
+                self.Saved = True
+                if self.writes is not None: path.write_bytes(self.writes); os.utime(path, ns=(stamp + 9 * 10**9,) * 2)
+        for writes, good in ((None, False), (b"", False), (b"broken", False), (after, True)):
+            path.write_bytes(before); os.utime(path, ns=(stamp,) * 2)
+            try: got = office.stored("Word", Word(writes))
+            except office.Trouble as e: got = str(e)
+            check(f"Word's own word for it is checked on the disk ({writes and len(writes)} bytes)", (got == "Letter to Jo.docx") is good and (good or got == libre.UNSAVED), got)
+        check("and each time the old file was put by first", [p.read_bytes() for p in parts.FILE.parent.rglob("*.docx")] == [before] * 5)
+        got = office.stored("Word", Word(None, "https://d.docs.live.net/1/Letter to Jo.docx"))
+        check("a file in the cloud: he hears that only Word says so", "as Word says" in got and "could not look" in got, got)
 
 
 def displayed_amounts():
