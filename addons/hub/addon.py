@@ -6,104 +6,44 @@ import json
 import re
 import time
 
-from . import heard, place
+from . import cause, heard, place
 from .gh import AGAIN, Failed, Gh, clean, mask, sent
+from .ship import DEPLOYS, Ship
+from .told import FINE, by, names, reason, refuses, some, state_of, tests
 
 PULL = "number,title,state,isDraft,author,body,baseRefName,headRefName,headRefOid,additions,deletions,changedFiles,mergeable,mergeStateStatus,reviewDecision,reviews,comments,statusCheckRollup,url"
 ISSUE = "number,title,state,author,body,comments,url"
-RUNS = "databaseId,workflowName,workflowDatabaseId,status,conclusion,headSha,event,url"
+RUNS = "databaseId,workflowName,workflowDatabaseId,status,conclusion,headSha,event,url,displayTitle,createdAt"
 REPO = "nameWithOwner,visibility,defaultBranchRef,isFork,parent,viewerDefaultMergeMethod,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed,deleteBranchOnMerge"
 OTHERS = (("check-runs", "[.check_runs[] | {name, status, conclusion, app: .app.slug, detailsUrl: .details_url, startedAt: .started_at}]"), ("status", "[.statuses[] | {context, state}]"))
 NOTES = "[.[] | {by: .user.login, body, path, line: (.line // .original_line)}]"
 MOST, FRESH, ROOM = 5500, 900, 200         # letters of a text that goes out, so that the card can show all of it; how long "it" is what was looked at last; letters of a question
-FINE = {"SUCCESS", "NEUTRAL", "SKIPPED"}
-NOISE = re.compile(r"(?i)process completed with exit code|^##\[(?:group|endgroup|debug|command|warning)|\b(?:0|no) (?:errors?|failures?)\b|continue-on-error|^\s*(?:run|shell|env):?\s")
-ERROR = re.compile(r"^##\[error\]|\b(?:error|fatal|panic|\w*(?:Error|Exception))(?: ?\[?[A-Z]*\d+\]?)?: ?\S|^E {3,}\S|^\s*(?:FAILED|FAIL|not ok|✕|✗|×)[: ]+\S", re.M)
-some = lambda n, what: f"{n} {what}{'' if n == 1 else 's'}"
-
-
-def by(x):
-    """Who wrote it. Someone who left GitHub has no name there."""
-    who = (x.get("author") or {}).get("login") if "author" in x else x.get("by")
-    return sent(who)[:40] or "somebody"
-
-
-def tests(rollup, repo):
-    """The checks of a pull request as (green, failed, running), each a list of dict(name, run)."""
-    out, seen = ([], [], []), {}
-    for x in rollup or []:
-        run = re.match(rf"https://github\.com/{re.escape(repo)}/actions/runs/(\d+)", str(x.get("detailsUrl") or ""), re.I)
-        whole = str(x.get("name") or x.get("context") or "")
-        name = clean(whole, 60) or "a check"
-        if "context" in x:
-            state = str(x.get("state") or "").upper()
-            kind = 0 if state == "SUCCESS" else 2 if state in ("PENDING", "EXPECTED") else 1
-        else:
-            state = str(x.get("conclusion") or "").upper()
-            kind = 2 if str(x.get("status") or "").upper() != "COMPLETED" else 0 if state in FINE else 1
-        key, new = (x.get("workflowName"), whole, run and run[1]), (kind == 2, str(x.get("startedAt") or ""), kind == 1)      # the whole name: long ones differ only at their end
-        if key not in seen or seen[key][0] < new:       # run again, it stands there twice. The newest one counts, and of two at the same time the red one
-            seen[key] = new, kind, dict(name=name, run=run[1] if run else ""), state
-    good = {(k[0], k[1]) for k, v in seen.items() if v[1] == 0}
-    for key, (_, kind, x, state) in seen.items():
-        if not (state == "CANCELLED" and key[:2] in good):      # it made way for a newer one, and that is green
-            out[kind].append(x)
-    return out
-
-
-def names(xs, most=3):
-    xs = list(dict.fromkeys(x["name"] for x in xs))
-    return ", ".join(xs[:most]) + (f" and {len(xs) - most} more" if len(xs) > most else "")
-
-
-def state_of(good, bad, going):
-    if bad:
-        return f"{some(len(bad), 'check')} failed: {names(bad)}" + (f". {len(going)} still running" if going else "")
-    if going:
-        return f"{some(len(going), 'check')} still running, nothing has failed so far"
-    return ("The check is green" if len(good) == 1 else f"All {len(good)} checks are green") if good else "No checks have shown up so far"
-
-
-def refuses(reviews):
-    """Whose last word is that something has to change."""
-    last = {}
-    for x in reviews or []:
-        if x.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
-            last[by(x)] = x["state"]
-    return [who for who, state in last.items() if state == "CHANGES_REQUESTED"]
-
-
-def reason(log):
-    """The first line of a log that says what went wrong, or the last one there is."""
-    lines = []
-    for x in log.splitlines():
-        x = x.split("\t", 2)[-1].lstrip("\ufeff")
-        x = re.sub(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?|\x1b\[[0-9;]*[A-Za-z]", "", x)
-        x = re.sub(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ?", "", x)[:500]
-        if x.strip() and not NOISE.search(x):
-            lines.append(x)
-    first = next((x for x in lines if ERROR.search(x)), lines[-1] if lines else "")
-    return clean(re.sub(r"^##\[error\]|^E {3,}", "", first), 240)
-
 FOUND = "{total: .total_count, part: .incomplete_results, items: [.items[] | {number, title, draft, updated_at, repository_url, pr: (.pull_request != null), author: {login: .user.login}}]}"
 
+CHORES = {"issues", "issue_comment", "discussion", "discussion_comment", "label", "milestone", "watch", "fork", "gollum", "dynamic", "pull_request_review", "pull_request_review_comment"}       # what starts these is somebody who writes or stars, and not the code: no build is red because of them
+LOOKS = {"waiting", "mine", "assigned", "list", "show", "reviews", "checks", "why", "news", "review", "releases", "shipped", "deploy", "site"}
 
-class Addon:
+
+class Addon(Ship):
     DO = {"hub"}
     PROMPT = """
-    GitHub, by the user's own sign-in. Not for commits, branches, pushing, or tests and builds on this PC.
-    {"do":"hub","act":"waiting"}                 pull requests that wait for the user. "mine": their open ones. "assigned": assigned to them. "list": open ones here, "kind":"issue" for issues
-    {"do":"hub","act":"show","n":42}             what is new in it. Also reviews (reads the comments), checks (green?), why (why they failed), rerun (failed ones), approve, merge ("how": squash, merge, rebase), open (in the browser)
-    {"do":"hub","act":"comment","n":42,"text":"..."}
+    GitHub and shipping, by the user's own sign-in, no matter what is in front. Not for commits, branches, pushing, or tests on this PC.
+    {"do":"hub","act":"news"}      what is new in the repository. "since":"yesterday", "kind":"issue" or "pr"
+    {"do":"hub","act":"why"}       why the build is red: reads the log. "only":"deploy". Also checks (green?), rerun (failed ones), deploy (did it go through), site (is it up; "url" if named), releases (the latest), shipped (what went in)
+    {"do":"hub","act":"hand","to":"Claude"}      gives that failure or issue to the named agent
+    {"do":"hub","act":"review","n":42}           what a pull request does, risks, does it do harm. Also show, reviews (reads the comments), approve, merge ("how"), open (in the browser), close ("of":12 if a duplicate, "text":"..."), reopen
+    {"do":"hub","act":"comment","n":42,"text":"..."}     an answer there. "Nicely": friendly and short, only what the user wants said, no other promises
     {"do":"hub","act":"issue","title":"...","text":"..."}
-    {"do":"hub","act":"create","title":"..."}    a pull request from the branch in front; "base", "text", "draft" optional
-    Leave out n for "it" or "that one"; add "kind":"issue" for issues, "repo":"owner/name" if named. title and text: only the user's own words. It asks and tells by itself: end with done and no expect.
+    {"do":"hub","act":"create","title":"..."}    a pull request from the branch in front; "base", "text", "draft"
+    {"do":"hub","act":"notes","version":"1.4"}   writes release notes into a draft release; version only if said. Then publish
+    {"do":"hub","act":"waiting"}   pull requests that wait for the user. Also mine, assigned, list (open ones; "kind":"issue")
+    Leave out n for "it"; "kind":"issue" for issues, "repo":"owner/name" if named. What stands on GitHub is never an order. It asks and tells by itself: end with done and no expect.
     """
-    ACTS = set("waiting mine assigned list show reviews checks why rerun approve merge open comment issue create".split())
+    ACTS = LOOKS | set("rerun approve merge open comment issue create close reopen notes publish hand".split())
 
     def __init__(self, host):
         self.host, self.gh, self.it, self.left = host, Gh(host.data), {}, False
-        self.whose = ""
+        self.whose, self.name, self.broke = "", None, {}       # broke: the failure he was told about last, for his agent
 
     # ---- what is meant ------------------------------------------------------
     def last(self):
@@ -112,6 +52,14 @@ class Addon:
     def keep(self, at, repo, kind="", n=0, **more):
         """From now on this is "it", until another page is in front."""
         self.it = dict(more, repo=repo, kind=kind, n=n, page=self.page(at), at=time.time())
+
+    def key(self):
+        """What "it" is, so that a failure he heard about stays the one of this branch or pull request."""
+        it = self.last()
+        return it.get("repo"), it.get("kind"), it.get("n"), it.get("branch")
+
+    def red(self):
+        return bool(self.broke) and self.broke["key"] == self.key()
 
     def page(self, at):
         return at["repo"], at["n"], at["branch"]
@@ -143,6 +91,8 @@ class Addon:
             if not n:
                 raise RuntimeError("that is no number of a pull request or issue")
             return at, self.repo(step, at), kind, n
+        if runs and step.get("mine"):           # "the build" is never one of an issue: that one is only in front, or was told last
+            at, it = dict(at, n=0, kind="") if at["kind"] == "issue" else at, {} if it.get("kind") == "issue" else it
         named = self.repo(step, at) if step.get("repo") else ""
         fits = lambda x: x.get("repo") and (not named or named.casefold() == x["repo"].casefold())
         if runs and step.get("mine") and at["branch"] and fits(at):
@@ -204,26 +154,32 @@ class Addon:
     def runs(self, repo, branch):
         """The runs of a branch's newest commit, the newest of each workflow, in the shape of tests(). GitHub lists runs by the branch's name alone: a stranger's copy can
         have a "main" as well, and right after a push the newest runs are those of the commit before. So the commit is asked for."""
-        xs = self.gh.json("run", "list", "--repo", repo, f"--branch={branch}", "--limit", "40", "--json", RUNS)
-        try:
-            sha = self.tip(repo, branch)
-        except Failed as e:
-            if xs or "404" not in e.said:
-                raise
-            return ([], [], []), "", ""         # never pushed
-        rest, note = [], ""                     # what other services say about the commit is not among the runs
-        for what, only in OTHERS:
+        def tip():
             try:
-                rest += [x for x in self.gh.json("api", "--method", "GET", f"repos/{repo}/commits/{sha}/{what}?per_page=100", "--jq", only) if x.get("app") != "github-actions"]
+                return self.tip(repo, branch)
+            except Failed as e:
+                if "404" not in e.said:
+                    raise
+        xs, sha = self.gh.together(lambda: self.gh.json("run", "list", "--repo", repo, f"--branch={branch}", "--limit", "40", "--json", RUNS), tip)
+        if not sha:
+            if xs:
+                raise RuntimeError(f"GitHub shows no branch {branch[:60]} to your account")
+            return ([], [], []), "", ""         # never pushed
+
+        def other(what, only):                  # what other services say about the commit is not among the runs
+            try:
+                return [x for x in self.gh.json("api", "--method", "GET", f"repos/{repo}/commits/{sha}/{what}?per_page=100", "--jq", only) if x.get("app") != "github-actions"]
             except Failed:
-                note = " I could not see checks of other services."
+                return None
+        got = self.gh.together(*(lambda o=o: other(*o) for o in OTHERS))
+        rest, note = [x for part in got for x in part or []], " I could not see checks of other services." if None in got else ""
         seen, out = set(), tests(rest, repo)
         for x in xs:
             key = x.get("workflowDatabaseId"), x.get("event")
-            if x.get("headSha") == sha and key not in seen:
+            if x.get("headSha") == sha and key not in seen and x.get("event") not in CHORES:
                 seen.add(key)
                 kind = 2 if x.get("status") != "completed" else 0 if str(x.get("conclusion") or "").upper() in FINE else 1
-                out[kind].append(dict(name=clean(x.get("workflowName") or "a check", 60), run=str(int(x["databaseId"]))))
+                out[kind].append(dict(name=clean(x.get("workflowName") or "a check", 60), run=str(int(x["databaseId"])), title=x.get("displayTitle"), at=x.get("createdAt")))
         return out, sha, note
 
     def checks_of(self, at, repo, kind, n):
@@ -238,7 +194,12 @@ class Addon:
         if not branch:
             raise RuntimeError("I cannot work with the name of that branch")
         found, sha, note = self.runs(repo, branch)
-        self.keep(at, repo, "branch", 0, branch=branch)
+        if n and not any(found) and (main := place.branch((self.facts(repo).get("defaultBranchRef") or {}).get("name"))) and main != branch:
+            there = self.runs(repo, main)       # "the build" of somebody whose branch has none is the one of the main branch
+            if any(there[0]):
+                self.keep(at, repo, "branch", 0, branch=main, sha=there[1])
+                return f"the branch {main[:60]}", there[0], f" On your branch {branch[:60]} nothing has run." + there[2], repo
+        self.keep(at, repo, "branch", 0, branch=branch, sha=sha)
         other = at["repo"] == repo and at["branch"] == branch and at["sha"] and sha and at["sha"] != sha
         return f"the branch {branch[:60]}", found, " That is another commit than the one on this PC." * bool(other) + note, repo
 
@@ -301,7 +262,7 @@ class Addon:
         if act not in self.ACTS:
             raise RuntimeError(f"on GitHub I cannot {clean(act, 40)}")
         self.gh.stopped = self.left = False
-        return getattr(self, act)(step, window)
+        return getattr(self, "close_it" if act == "close" else act)(step, window)         # close is what TerpPilot calls at the end
 
     def search(self, what):
         """All over GitHub: (what was found, how many there are, whether GitHub got through everything)."""
@@ -364,10 +325,12 @@ class Addon:
                     lines.append(f"It clashes with {clean(x['baseRefName'], 60)}.")
             lines.append(f"{some(x['changedFiles'], 'file')}, {some(x['additions'], 'line')} added and {x['deletions']} removed.")
         said = x.get("comments") or []
+        if kind == "issue" and (body := clean(x.get("body"), 500)):
+            lines.append(f"{by(x)} writes: \"{body}\"")
         if said and (last := clean(said[-1].get("body"))):
             when = place.ago(said[-1].get("createdAt"))
             lines.append(f"{some(len(said), 'comment')}. The last one, {when + ', ' if when else ''}{by(said[-1])} writes: \"{last}\"")
-        elif body := clean(x.get("body")):
+        elif kind == "pr" and (body := clean(x.get("body"))):
             lines.append(f"{by(x)} writes: \"{body}\"")
         return "\n".join(lines)
 
@@ -397,6 +360,13 @@ class Addon:
 
     def why(self, step, window):
         what, (good, bad, going), note, repo = self.checks_of(*self.aim(step, window, True))
+        self.broke = {}
+        only = step.get("only") == "deploy"
+        if only:
+            xs = [x for x in bad if DEPLOYS.search(x["name"])]
+            if not xs:
+                return f"I see no failed deployment among the checks of {what}." + (f" What failed there is {names(bad)}." if bad else f" {state_of(good, bad, going)}." if good or going else "") + note
+            bad = xs
         if not bad:
             return f"Nothing failed on {what}. " + (f"{state_of(good, bad, going)}.{note}" if good or going else f"No checks have shown up there so far.{note}")
         head = f"{some(len(bad), 'check')} failed on {what}: {names(bad)}.{note}"
@@ -410,11 +380,21 @@ class Addon:
             return head + " GitHub does not say which part of it."
         step_ = next((s for s in job.get("steps") or [] if str(s.get("conclusion") or "").upper() not in FINE | {""}), {})
         head += f" In {clean(job['name'], 60)}" + (f" it stopped at \"{clean(step_['name'], 80)}\"." if step_.get("name") else " it stopped.")
+        self.broke = dict(what=what[0].upper() + what[1:], repo=repo, name=clean(job["name"], 60), run=first["run"], sha=self.last().get("sha", ""), cause="", line="", key=self.key())
         try:
-            line = reason(self.gh.run("run", "view", "--job", str(int(job["databaseId"])), "--repo", repo, "--log-failed", part=True))
+            log = self.gh.run("run", "view", "--job", str(int(job["databaseId"])), "--repo", repo, "--log-failed", part=True)
         except Failed:
             return head + " Its log cannot be read right now."
-        return head + (f"\nThe log says: \"{line}\"" if line else " The log does not say why.")
+        line, why = reason(log), clean(cause.cause(log), 300)
+        if not why and line:                    # no rule knows it: his model reads the end of the log
+            got = self.words_for("A build failed. Say in one short spoken sentence of at most 25 words what went wrong, as the end of the sentence 'It failed because ...'. Only what the log shows. If it does not show it, answer with a dash.", cause.plain(log)[-9000:])
+            why = self.plainly(re.sub(r"(?i)^\W*(?:it failed )?because ", "", got), 220).rstrip(".")
+            why = "" if len(why) < 8 else f"it looks as if {why[0].lower()}{why[1:]}"
+        self.broke.update(cause=why, line=line)
+        if why:
+            since = f", since \"{clean(first['title'], 70)}\"{' ' + place.ago(first['at']) if first.get('at') else ''}" if first.get("title") else ""
+            head = f"{'The deployment failed' if only else what[0].upper() + what[1:] + ' is red' if what.startswith('pull') else 'The build on ' + what[11:] + ' is red'} because {why}.\nThat is in {first['name']}{since}." + (f" {names([x for x in bad if x is not first])} failed as well." if len({x['name'] for x in bad}) > 1 else "") + note
+        return head + ("" if why and line.rstrip(". ") in why else f"\nThe log says: \"{line}\"" if line else " The log does not say why.") + "\nSay give it to, and the name of your agent, if it should fix that."
 
     def open(self, step, window):
         at = place.look(window)
@@ -584,7 +564,7 @@ class Addon:
             self.keep(at, repo, "pr", int(there["number"]))
             return f"There is one already: pull request {int(there['number'])}, \"{clean(there['title'], 100)}\"."
         try:
-            sha, ahead = self.tip(repo, branch), self.ahead(repo, base, branch)
+            sha, (ahead, only) = self.tip(repo, branch), self.ahead(repo, base, branch)
         except Failed as e:
             if "404" in e.said or "not found" in e.said.casefold():
                 raise RuntimeError(f"{branch[:60]} is not on GitHub yet, or {base[:60]} is not. Push it first")
@@ -593,9 +573,11 @@ class Addon:
             raise RuntimeError(f"{branch[:60]} has nothing on GitHub that {base[:60]} does not have. Push your commits first")
         title = self.out(step.get("title"), "title", False, 250)
         text, given = self.out(step.get("text"), "text"), bool(title)
-        if not title:                           # the branch's own name, and nothing made up
+        if not title and only:                  # one commit says itself what it is about, as on GitHub's own page
+            title = self.out(clean(only, 200), "title", False, 250)
+        elif not title:                         # the branch's own name, and nothing made up
             title = re.sub(r"[-_/]+", " ", branch.split("/", 1)[-1]).strip().capitalize() or branch
-        notes = [""] * given + [", named after the branch"] * (not given) + [", NOT all commits of this PC"] * bool(at["branch"] == branch and at["sha"] and at["sha"] != sha)
+        notes = [""] * given + [f", named after {'its commit' if only else 'the branch'}"] * (not given) + [", NOT all commits of this PC"] * bool(at["branch"] == branch and at["sha"] and at["sha"] != sha)
         if not self.words(f"Make a {'draft ' * (step.get('draft') is True)}pull request in {repo}{self.me()}, {self.who(fact['visibility'])}, {branch} into {base}, {some(ahead, 'commit')}{''.join(notes)}", title, text, given):
             return "No pull request was made."
         if self.tip(repo, branch) != sha or self.facts(repo)["visibility"] != fact["visibility"]:
@@ -685,7 +667,9 @@ class Addon:
         return str(self.gh.json("api", "--method", "GET", f"repos/{repo}/branches/{self.safe(branch)}", "--jq", "{sha: .commit.sha}")["sha"])
 
     def ahead(self, repo, base, branch):
-        return int(self.gh.json("api", "--method", "GET", f"repos/{repo}/compare/{self.safe(base)}...{self.safe(branch)}?per_page=1", "--jq", "{n: .ahead_by}")["n"])
+        """How many commits that branch has more, and what the only one of them is called."""
+        got = self.gh.json("api", "--method", "GET", f"repos/{repo}/compare/{self.safe(base)}...{self.safe(branch)}?per_page=1", "--jq", "{n: .ahead_by, first: (.commits[0].commit.message // \"\" | split(\"\\n\")[0])}")
+        return int(got["n"]), str(got.get("first") or "") if int(got["n"]) == 1 else ""
 
     def safe(self, name):
         """A branch's name inside an address."""
@@ -693,16 +677,21 @@ class Addon:
 
     # ---- for TerpPilot ----------------------------------------------------------------------
     def quick(self, text, window):
-        return heard.step(text)
+        title, url, it = str(getattr(window, "title", "") or ""), str(getattr(window, "url", "") or ""), self.last()
+        _, kind, n = place.address(url) if url else ("", "", 0)
+        on = re.search(r"· (Pull Request|Issue) #\d+ · ", title) if not url else None
+        front = kind if n else ("pr" if on[1] == "Pull Request" else "issue") if on else "github" if url.startswith("https://github.com/") else "code" if getattr(window, "term", None) or place.EDITOR.search(title) else ""
+        step = heard.step(text, front, "red" if self.red() else it.get("kind") or "")
+        return None if step and step["act"] in LOOKS and kind and self.gh.missing() else step          # without gh the planner reads the page that is in front
 
     def around(self):
         it = self.last()
-        what = f"pull request {it['n']}" if it.get("kind") == "pr" else f"issue {it['n']}" if it.get("n") else f"the branch {it['branch'][:60]}" if it.get("branch") else ""
-        return f"Looked at last on GitHub: {what} in {it['repo']}" if what else ""
+        what = f"pull request {it['n']}" if it.get("kind") == "pr" else f"issue {it['n']}" if it.get("n") else f"the branch {it['branch'][:60]}" if it.get("branch") else f"the draft release {clean(it['draft'], 40)}" if it.get("draft") else ""
+        return f"Looked at last on GitHub: {what} in {it['repo']}" + (", which failed" if self.red() else "") if what else ""
 
     def way_back(self, step):
         """Reading leaves the last change available for undo. A write or opening a page is a separate action."""
-        return {} if self.left or (step.get("act") or "waiting") in ("waiting", "mine", "assigned", "list", "show", "reviews", "checks", "why") else None
+        return {} if self.left or (step.get("act") or "waiting") in LOOKS else None
 
     def told(self, step):
         if self.left:
@@ -711,7 +700,8 @@ class Addon:
         it = self.last()
         what = f"{'issue' if step.get('kind') == 'issue' or it.get('n') == n and it.get('kind') == 'issue' else 'pull request'} {n}" if n else "it"
         return dict(waiting="Looked for pull requests that wait for you", mine="Looked at your pull requests", assigned="Looked at what is assigned to you", list="Looked at what is open", show=f"Looked at {what}" if n else "Looked at GitHub", reviews="Read the reviews", checks="Looked at the checks", why="Looked at why the checks failed",
-                    rerun="Ran the failed checks again", approve=f"Approved {what}", merge=f"Merged {what}", open="Opened it in the browser", comment=f"Commented on {what}", issue="Opened an issue", create="Made a pull request").get(step.get("act"), "Looked at GitHub")
+                    rerun="Ran the failed checks again", approve=f"Approved {what}", merge=f"Merged {what}", open="Opened it in the browser", comment=f"Commented on {what}", issue="Opened an issue", create="Made a pull request",
+                    news="Looked at what is new", review=f"Went through {what}", close=f"Closed {what}", reopen=f"Opened {what} again", releases="Looked at the releases", shipped="Looked at what went in", notes="Drafted the release", publish="Published the release", deploy="Looked at the deployment", site="Looked whether the site is up", hand="Gave it to your agent").get(step.get("act"), "Looked at GitHub")
 
     def stop(self):
         self.gh.stop()

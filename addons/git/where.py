@@ -6,14 +6,14 @@ import time
 
 from .names import match, squash
 
-EDITOR = re.compile(r"^(?P<rest>.*?)\s[-—–]\s(?:Visual Studio Code(?: - Insiders)?|VSCodium(?: - Insiders)?|Code - OSS|Cursor|Windsurf)(?: \[[^\]]+\])?$", re.S)
+EDITOR = re.compile(r"^(?P<rest>.*?)\s[-—–]\s(?:Visual Studio Code(?: - Insiders)?|VSCodium(?: - Insiders)?|Code - OSS|Cursor|Windsurf|Antigravity(?: IDE)?)(?: \[[^\]]+\])?$", re.S)
 JETS = re.compile(r"(?i)pycharm|intellij|\bidea|webstorm|phpstorm|rider|goland|clion|rubymine|rustrover|android studio|studio64|devenv|visual studio(?! code)")
 FAR = re.compile(r"\[(?:WSL|SSH|Dev Container|Container|Codespaces|Tunnel)\b[^\]]*\]", re.I)
 PROMPTS = [re.compile(x) for x in (r"^(?:\([^)]*\) ?)*PS (?P<p>(?:[A-Za-z]:\\|~)[^<>|\"?*]*)>", r"^(?:\([^)]*\) ?)*(?P<p>[A-Za-z]:\\[^<>|\"?*:]*)>", r"^\S+@\S+ (?:MINGW|UCRT|CLANG|MSYS)\w* (?P<p>[~/].*?)(?: \([^()]*\))?\s*$")]
 REMOTE = re.compile(r"^(?:\([^)]*\) ?)*[\w.-]+@[\w.-]+:[~/][^$#]*[$#]")
 SIGN = re.compile(r"\s*(?:[$❯λ%>](?: |$)|$)")               # the lower half of a prompt of two rows. "➜  api" is none: that names a folder nobody can find
 LIKELY = "source/repos repos projects code dev src git work workspace Documents/GitHub Documents/projects Documents Desktop".split() + [""]
-STORES = "Code", "Code - Insiders", "Cursor", "Windsurf", "VSCodium"
+STORES = "Code", "Code - Insiders", "Cursor", "Windsurf", "VSCodium", "Antigravity IDE", "Antigravity"
 
 
 def prompt(line):
