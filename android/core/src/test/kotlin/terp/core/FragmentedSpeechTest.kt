@@ -15,6 +15,20 @@ class FragmentedSpeechTest {
         override fun fresh() {}
     }
 
+    @Test fun paragraphBreaksSplitAcrossChunksStartTheNextSentence() = runBlocking {
+        val phone = FakePhone()
+        val planner = Pieces("""{"do":"think","needs":"nothing"}""")
+        val thinker = Pieces("First.", "\u2029", "Second.", "\u3000", "Last.")
+        val spoken = mutableListOf<String>()
+        val pilot = Pilot(phone, phone, { planner }, { thinker }, { false }, {
+            if (it is Event.Said) spoken += it.sentence
+        })
+        val result = pilot.run("What is an example?")
+        assertEquals(listOf("First.", "Second."), spoken)
+        assertEquals("Last.", result.aloud)
+        assertEquals("First.\u2029Second.\u3000Last.", result.say)
+    }
+
     @Test fun `a split decimal and closing quote leave only the last sentence to speak`() = runBlocking {
         val phone = FakePhone()
         val planner = Pieces("""{"do":"think","needs":"nothing"}""")

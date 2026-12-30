@@ -2,7 +2,6 @@ package terp.core
 
 /** Speak a completed sentence only once the next non-space character arrives. Keep state across chunks. */
 internal class SpokenAnswer {
-    private val space = Regex("""\s""")
     private val text = StringBuilder()
     private var start = 0
     private var ending = false
@@ -10,7 +9,7 @@ internal class SpokenAnswer {
 
     fun add(chunk: String, say: (String) -> Unit) {
         for (c in chunk) {
-            if (ending && (c in " \t\n\u000B\u000C\r" || c > '\u007f' && space.matches(c.toString()))) {
+            if (ending && c.isWhitespace()) {
                 gap = true
             } else {
                 if (gap) {
