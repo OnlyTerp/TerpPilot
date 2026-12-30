@@ -2,6 +2,7 @@
     TERPPILOT_LAB=pill python lab/aside.py lab/pill_test.py"""
 import ctypes, ctypes.wintypes, shutil, sys, tempfile, threading, time
 from pathlib import Path
+from unittest.mock import patch
 TOP = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(TOP / "src"), str(TOP), str(TOP / "lab")]
 import app, app_test, bar_test, native, stage
 from bar_test import ask, check, failed
@@ -50,7 +51,19 @@ def main():
         told = lambda: [m["why"] for _, m in list(server.seen.queue) if m.get("t") == "shell trouble"]
         drag(dict(x=1500, y=900)); away(); lp, at = spot(); ask(server, fault=3, then=at); time.sleep(.5); clicks("a look at the mouse that fails three times"); check("and what it was is told", any("made for a test" in x for x in told()), told())
         away(); lp, at = spot(); ask(server, cursor=at); time.sleep(.2); u.SetWindowLongW(ctypes.c_void_p(h), -20, style() | 0x20); time.sleep(1.1); check("something else let the clicks fall through: it takes them again within a second", not style() & 0x20, hex(style()))
-        away(); time.sleep(3.2); ask(server, stop=True); time.sleep(3.3); clicks("it had stopped looking for the mouse: back after three seconds, by itself"); check("and that is told as well", any("stopped looking" in x for x in told()), told())
+        # Stop just after a reminder. Just before it, the bar recovers too soon to report a stall.
+        away()
+        shell = next(ws for ws, role in server.others.items() if role == "shell")
+        send, beat = shell.send_json, threading.Event()
+        async def watch(message, *args, **kwargs):
+            await send(message, *args, **kwargs)
+            if message.get("do") == "look": beat.set()
+        with patch.object(shell, "send_json", watch):
+            assert beat.wait(3.2), "no reminder from the server"
+            beat.clear()
+            ask(server, stop=True)
+            assert beat.wait(3.3), "no reminder after the bar stopped looking"
+        clicks("it had stopped looking for the mouse: back after three seconds, by itself"); check("and that is told as well", any("stopped looking" in x for x in told()), told())
         # from here on with what Windows says about the button, looked up all the time as in the app
         r, down, at_ = ctypes.wintypes.RECT(), [0], [0, 0]
 
