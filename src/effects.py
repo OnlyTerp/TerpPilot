@@ -302,7 +302,26 @@ BINDS = dict(
         "(approve|authorize|authorise|confirm) [the |this ](transaction|payment|spending|token|allowance|transfer|withdrawal|payout|invoice|expense)", "sign and send"])
 BARE = re.compile(rf"(?i)(?<!\w){PRICE}|[\W\d_]+")
 pared = lambda x: " ".join(BARE.sub(" ", bare(str(x or "").casefold())).split())
-BINDS = {pared(p): k for some in (*(its.get("presses", {}) for its in tongue.ALL.values()), BINDS) for k in SETTLES for x in some.get(k, ()) for p in tongue.spread(x)}
+BINDS = {pared(p): k for some in (*(its.get("presses", {}) for its in tongue.ALL.values()), BINDS) for k in reversed(SETTLES) for x in some.get(k, ()) for p in tongue.spread(x)}
+
+
+# A box for a sum in a form of his own payment, and what is said when several sums stand there: the fee is not to be taken for the amount, so none is called the total
+SUM_BOX = re.compile(r"\b(?:amount|sum|total|value|price|fees?|charges?|tip|gross|net|pay|receive|send|betrag|summe|gebuhr|preis|importe|cantidad|monto|comision|montant|somme|frais|valor|quantia|taxa|importo|somma|commissione)\b", re.I)
+SUMS = "Look at the sums on the card."
+
+
+def sums(rows, row, around):
+    """The filled boxes of this button's form and the sums that stand there as text, each as "label: value", when there are two sums or more, one of them in a box. Else nothing."""
+    filled = [r for r in form(rows, row) if r["role"] in ("Edit", "ComboBox", "Spinner") and r.get("value") and not r.get("is_password") and not searchy(r.get("label"))]
+    his = [r for r in filled if SUM_BOX.search(bare(r.get("label") or "")) and re.search(r"\d", str(r["value"]))]
+    some, before = [], ""
+    for line in (" ".join(words.shown(x).split()) for x in str(around).split("\n")):
+        if MONEY.search(line):                  # "Fee: EUR 1.50", or the sum alone under its name
+            some.append(line if re.search(r"[^\W\d_]{2,}", MONEY.sub("", line)) or not before else f"{before.rstrip(':')}: {line}")
+        before = line or before
+    if not his or len(his) + len(some) < 2:
+        return []
+    return list(dict.fromkeys([f"{(r.get('label') or 'Text')[:40]}: {' '.join(str(r['value']).split())[:200]}" for r in filled] + [x[:120] for x in some]))
 
 
 # What is said of the sum before money goes back to a customer
@@ -823,6 +842,9 @@ PHYSICAL = {DOES[k] for k in ("buy", "pay", "out", "security")}
 POWER = re.compile(r"\b(?:shut(?:ting)?(?: the (?:pc|computer|system))? down|shutdown|restart|reboot|power off|turn off the (?:pc|computer|system))\b", re.I)
 
 
+MOVES = re.compile(r"(?i)\b(?:transactions?|payments?|spending|tokens?|allowance|transfers?|withdrawals?|payouts?|invoices?|expenses?|send)\b")
+
+
 def physical(what, card):
     """Power, money and access always need a hand, independently of voice language or settings.
     Read the action and its classified consequence, never quoted message contents."""
@@ -833,6 +855,7 @@ def physical(what, card):
             or action.endswith((": " + SENSITIVE_WHY["wallet"], ": " + SENSITIVE_WHY["swap"]))   # "Continue" in the dialog
             or effect(action) in ("buy", "out", "security")
             or deed(re.sub(r"^Press ", "", action).strip('"')) == "pay"
+            or settles(action.removeprefix("Press ").strip('"')) == "pay" or binds(action.removeprefix("Press ").strip('"')) == "signs" and bool(MOVES.search(action))          # "Request withdrawal" says to the other rules that something is sent
             or bool(POWER.search(action) or SWITCH.search(action)))
 
 
@@ -1012,6 +1035,9 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
     cost = totals(around + "\n" + about, label) if kind == "buy" else []
     cost += [x for x in dict.fromkeys(" ".join(x.split()) for x in follows(around)) if not any(x.startswith(y) or y.startswith(x) for y in cost)] if cost else []
     out = dict(what=what, says=says if len(says) <= 300 else says[:300] + " ...", does=DOES.get(kind or not about and deed(label), ""), to="" if to and to in name else to if len(to) <= 80 else to[:80] + " ...", place=place, cost=" or ".join(cost[:4]) + (f" or one of {len(cost) - 4} more" if len(cost) > 4 else ""), lines=lines)
+    if not sends and (settles(label) == "pay" or kind == "buy") and (several_sums := sums(rows, row, around)):
+        name = label if len(label) <= 40 else label[:39] + "\u2026"
+        return dict(out, what=label, says="", cost="", lines=several_sums, head=f"{name}?", yes=label if len(label) <= 26 else "", no="", body="", about="", picked="", sub=[x for x in (out["does"], place) if x], sums=True)
     if do == "point" and not label:             # all there is comes from the model, and that writes no headline
         return dict(out, head="Press this?", yes="Press it", no="Don't press", lines=[f"It looks like: {name}"] + lines, body=quoted(inner), sub=[x for x in (out["does"], place) if x])
     if do == "type":

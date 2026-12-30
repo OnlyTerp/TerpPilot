@@ -337,6 +337,7 @@ snooze = ["sluimeren", "snooze", "snoozen", "(later|straks) (weer|nog eens|nog e
 "It says: {} Should I press {}?" = "Er staat: {} Ik wil op {} drukken. Zal ik dat doen?"
 "Should I press {}?" = "Ik wil op {} drukken. Zal ik dat doen?"
 "The amount is on the page: look at it first." = "Het bedrag staat op de pagina: kijk er eerst naar."
+"Look at the sums on the card." = "Kijk naar de bedragen op de kaart."
 "Should I open {}?" = "Ik wil {} openen. Zal ik dat doen?"
 "This is not in your request: {}." = "Dit staat niet in je opdracht: {}."
 "{}. Should I?" = "{}. Zal ik dat doen?"

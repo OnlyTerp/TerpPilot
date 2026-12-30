@@ -371,6 +371,7 @@ snooze = ["贪睡", "再睡一会[儿]", "再睡一會[儿]", "再让我睡一�
 "It says: {} Should I press {}?" = "上面写着：{} 接下来要按“{}”. 要我这样做吗？"
 "Should I press {}?" = "准备按“{}”. 要我这样做吗？"
 "The amount is on the page: look at it first." = "金额在页面上：请先看一下。"
+"Look at the sums on the card." = "请看卡片上的金额。"
 "Should I open {}?" = "准备打开 {}. 要我这样做吗？"
 "This is not in your request: {}." = "这不在你的要求里：{}。"
 "{}. Should I?" = "{}. 要我这样做吗？"

@@ -39,6 +39,8 @@ TerpPilot is an open source voice assistant for Windows that uses your PC with y
 
 ## Set it up
 
+**The only official place for TerpPilot is [github.com/OnlyTerp/TerpPilot](https://github.com/OnlyTerp/TerpPilot).** Copies under other names are not ours: please do not download them.
+
 **One line.** Open PowerShell and paste this. [The script](get.ps1) takes the newest release, checks that it arrived unchanged, and makes a folder called `TerpPilot` in your user folder.
 
 ```powershell

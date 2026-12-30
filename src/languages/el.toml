@@ -391,6 +391,7 @@ snooze = ["αναβολή [ξυπνητηριού]", "(ξύπνα|ξύπνησέ
 "It says: {} Should I press {}?" = "Λέει: {} Θα πατήσω {}. Να το κάνω;"
 "Should I press {}?" = "Θα πατήσω {}. Να το κάνω;"
 "The amount is on the page: look at it first." = "Το ποσό είναι στη σελίδα: κοίταξέ το πρώτα."
+"Look at the sums on the card." = "Κοίταξε τα ποσά στην κάρτα."
 "Should I open {}?" = "Θα ανοίξω {}. Να το κάνω;"
 "This is not in your request: {}." = "Αυτό δεν το ζήτησες: {}."
 "{}. Should I?" = "{}. Να το κάνω;"

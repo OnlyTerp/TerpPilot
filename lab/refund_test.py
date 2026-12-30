@@ -66,7 +66,28 @@ for label in ("Transfer now", "Transfer funds", "Send payment", "Withdraw", "Swa
         press = dict(role="Button", label=label, value="")
         for what in (label, f'{label}: "5000"'):
             c, q, told = shown(what, label, [*form, *more, press], press)
-            if not all(x in told for x in ("Ada Finch", "DE89 3704", "5000")) or effects.LOOK in q or '"' in what and "5000" not in q: wrong.append(f"{what}: {told}")
+            if not all(x in told for x in ("Ada Finch", "DE89 3704", "5000")) or effects.LOOK in q or (effects.SUMS in q) != bool(more) or '"' in what and not more and "5000" not in q: wrong.append(f"{what}: {told}")
+# A bank's page: the amount in a box, the fee as text. The fee once stood on the button and was said as the total
+bank = [edit("Recipient", "Mila Hart"), edit("IBAN", "DE89 3704 0044"), edit("Amount", "250.00"), edit("Reference", "rent"), edit("Date", "30 December"), dict(role="Button", label="31", value="")]
+for label in ("Transfer", "Send transfer", "Transfer now", "Withdraw", "Swap", "Pay"):
+    press = dict(role="Button", label=label, value="")
+    for what in (label, f"Press {label}: the total is EUR 1.50", f'{label}: "250.00"'):
+        for around in ("Balance: EUR 3,120.40\nAmount\nEUR\nFee: EUR 1.50", "Fee\nEUR 1.50"):
+            c, q, told = shown(what, label, [*bank, press], press, around)
+            if c.get("head") != f"{label}?" or c.get("cost") or "1.50" in f"{q} {c['head']} {c['yes']} {c['what']}" or effects.SUMS not in q or not all(any(x in l for l in [*c["lines"], "Recipient: " + c["to"]]) for x in ("Recipient: Mila Hart", "IBAN: DE89", "Amount: 250.00", "Reference: rent", "Fee: EUR 1.50")): wrong.append(f"{what}: {told}")
+    c, q, told = shown(label, label, [*bank, press], press)          # one sum: as ever
+    if c.get("sums") or "250.00" not in told: wrong.append(f"one sum, {label}: {told}")
+# Money never goes out on a spoken yes, whatever the button is called: "Send transfer" did in 0.5.3
+for label in ("Send transfer", "Send money", "Send payment", "Send funds", "Send the money", "Send wire", "Wire", "Wire now", "Wire money", "Wire transfer", "Pay out", "Transfer", "Transfer now", "Transfer money", "Transfer all", "Confirm transfer", "Make a transfer", "Submit transfer", "Submit payment", "Confirm payment", "Withdraw", "Withdraw all", "Request withdrawal",
+              "Confirm withdrawal", "Cash out", "Release funds", "Release payment", "Swap", "Confirm swap", "Exchange now", "Stake", "Unstake", "Claim rewards", "Donate", "Send a tip", "Pay", "Pay now", "Buy now", "Place order", "Repay", "Bridge", "Refund", "Refund customer", "Issue refund", "Send payout", "Send refund", "Approve transaction", "Authorize payment", "Sign transaction", "Überweisen", "Geld senden", "Enviar transferencia", "Effectuer le virement", "Transferir", "Invia bonifico"):
+    press = dict(role="Button", label=label, value="")
+    for what in (label, f'{label}: "250.00"', f"Press {label}: the total is EUR 1.50"):
+        for rows, around in (([press], ""), ([*bank, press], "Fee: EUR 1.50")):
+            c, q, told = shown(what, label, rows, press, around)
+            if effects.settles(label) == "pay" and not effects.physical(what, c) or label.isascii() and " " in label and not effects.physical(what, c) and label in ("Send transfer", "Send money", "Send payment", "Wire money", "Pay out", "Approve transaction", "Authorize payment", "Confirm transfer"): wrong.append(f"a spoken yes would send it: {what}: {c.get('does')}")
+press = dict(role="Button", label="Pay now", value="")
+c, q, told = shown("Press Pay now: the total is $55.00", "Pay now", [edit("Name", "Ada"), press], press, "Subtotal $50.00\nShipping $5.00\nTotal $55.00")
+if "$55.00" not in q or c.get("sums"): wrong.append(f"a shop's own total: {told}")
 import random
 R, pages = random.Random(531), int(sys.argv[1]) if sys.argv[1:] else 500
 for n in range(pages):
@@ -87,7 +108,7 @@ me = Fake(guest=None, spoken="refund the second order", filled={(1, 5): ("", "$2
 if got := pilot.TerpPilot.news(me, dict(to="", cost="", back=True), Fake(at=dict(window_id=1)), button).get("names"): wrong.append(f"news on the card: {got}")
 for code in tongue.ALL:
     tongue.use(code)
-    if code != "en" and tongue.say(effects.LOOK) == effects.LOOK: wrong.append(f"{code}: not in his language")
+    if code != "en" and (tongue.say(effects.LOOK) == effects.LOOK or tongue.say(effects.SUMS) == effects.SUMS): wrong.append(f"{code}: not in his language")
 tongue.use("en")
 print(*wrong, sep="\n")
 print(f"{len(ASK) + len(FREE) - len(wrong)}/{len(ASK) + len(FREE)}")

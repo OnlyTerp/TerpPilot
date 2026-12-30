@@ -293,6 +293,7 @@ snooze = ["snooze", "slumre", "(minn|minne) meg på det [igjen ]senere", "(vekk|
 "It says: {} Should I press {}?" = "Der står det: {} Jeg vil trykke på {}. Skal jeg gjøre det?"
 "Should I press {}?" = "Jeg vil trykke på {}. Skal jeg gjøre det?"
 "The amount is on the page: look at it first." = "Beløpet står på siden: Se på det først."
+"Look at the sums on the card." = "Se på beløpene på kortet."
 "Should I open {}?" = "Jeg vil åpne {}. Skal jeg gjøre det?"
 "This is not in your request: {}." = "Dette er ikke noe du har bedt om: {}."
 "{}. Should I?" = "{}. Skal jeg gjøre det?"

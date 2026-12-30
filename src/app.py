@@ -4960,6 +4960,8 @@ class Session:
         name = (ready[1] if ready else press[1] if press else what).removeprefix("Press ")
         if effects.refunds(name):           # money for a customer: neither what stands in the boxes nor what was typed last is surely his sum
             return tongue.say(f"Should I press {name}?") + " " + tongue.say(effects.LOOK)
+        if card.get("sums"):                # his own payment, with more than one sum: the fee is not to be taken for the amount
+            return tongue.say(effects.SUMS) + " " + tongue.say(f"Should I press {name}?")
         if ready and (not card or card.get("broken")) and effects.settles(name) == "pay":          # nobody has looked which form the typed text belongs to
             return f"Should I press {name}?"
         if ready:

@@ -343,6 +343,7 @@ snooze = ["(posposa|posposar|ajorna|ajornar|retarda) [l'alarma|el despertador]",
 "It says: {} Should I press {}?" = "Diu: {} Premeré {}. Ho faig?"
 "Should I press {}?" = "Premeré {}. Ho faig?"
 "The amount is on the page: look at it first." = "L'import és a la pàgina: mira'l primer."
+"Look at the sums on the card." = "Mira els imports a la targeta."
 "Should I open {}?" = "Obriré {}. Ho faig?"
 "This is not in your request: {}." = "Això no és a la teva petició: {}."
 "{}. Should I?" = "{}. Ho faig?"

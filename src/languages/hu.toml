@@ -367,6 +367,7 @@ snooze = ["(szundi|szundizz|szundizás|szundit)", "(ébressz|ébresszél|kelts|s
 "It says: {} Should I press {}?" = "Ez áll ott: {} Ezt nyomnám meg: {}. Megtegyem?"
 "Should I press {}?" = "Ezt nyomnám meg: {}. Megtegyem?"
 "The amount is on the page: look at it first." = "Az összeg az oldalon van: előbb nézd meg."
+"Look at the sums on the card." = "Nézd meg az összegeket a kártyán."
 "Should I open {}?" = "Ezt nyitnám meg: {}. Megtegyem?"
 "This is not in your request: {}." = "Ez nem szerepel a kérésedben: {}."
 "{}. Should I?" = "{}. Megtegyem?"

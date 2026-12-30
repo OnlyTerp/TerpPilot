@@ -311,6 +311,7 @@ snooze = ["torkku", "torkuta", "torkutus", "torkutustoiminto", "(herätä|muistu
 "It says: {} Should I press {}?" = "Siinä lukee: {} Painaisin painiketta {}. Teenkö sen?"
 "Should I press {}?" = "Painaisin painiketta {}. Teenkö sen?"
 "The amount is on the page: look at it first." = "Summa on sivulla: katso se ensin."
+"Look at the sums on the card." = "Katso summat kortilta."
 "Should I open {}?" = "Avaisin tämän: {}. Teenkö sen?"
 "This is not in your request: {}." = "Tätä ei ole pyynnössäsi: {}."
 "{}. Should I?" = "{}. Teenkö sen?"

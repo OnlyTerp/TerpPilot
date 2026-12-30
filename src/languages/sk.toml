@@ -377,6 +377,7 @@ snooze = ["(odlož|odložte|odložiť|posuň|posuňte) [ten ]budík [na neskôr|
 "It says: {} Should I press {}?" = "Píše sa tam: {} Chystám sa stlačiť {}. Mám to urobiť?"
 "Should I press {}?" = "Chystám sa stlačiť {}. Mám to urobiť?"
 "The amount is on the page: look at it first." = "Suma je na stránke: najprv sa na ňu pozri."
+"Look at the sums on the card." = "Pozri sa na sumy na karte."
 "Should I open {}?" = "Chystám sa otvoriť {}. Mám to urobiť?"
 "This is not in your request: {}." = "Toto v tvojej požiadavke nie je: {}."
 "{}. Should I?" = "{}. Mám to urobiť?"

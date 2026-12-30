@@ -495,6 +495,7 @@ snooze = ["נודניק", "(הזכר|הזכירי|תזכיר|תזכירי|להז
 "It says: {} Should I press {}?" = "כתוב שם: {} אלחץ על {}. לעשות את זה?"
 "Should I press {}?" = "אלחץ על {}. לעשות את זה?"
 "The amount is on the page: look at it first." = "הסכום נמצא בדף: תסתכל עליו קודם."
+"Look at the sums on the card." = "תסתכל על הסכומים בכרטיס."
 "Should I open {}?" = "אפתח את {}. לעשות את זה?"
 "This is not in your request: {}." = "זה לא היה בבקשה שלכם: {}."
 "{}. Should I?" = "{}. לעשות את זה?"

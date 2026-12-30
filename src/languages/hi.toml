@@ -424,6 +424,7 @@ snooze = ["(स्नूज़|स्नूज) [करो|कर दो|की�
 "It says: {} Should I press {}?" = "लिखा है: {} अब {} दबाना है. क्या मैं यह करूँ?"
 "Should I press {}?" = "{} दबाना है. क्या मैं यह करूँ?"
 "The amount is on the page: look at it first." = "रकम पेज पर है: पहले उसे देख लीजिए."
+"Look at the sums on the card." = "कार्ड पर रकमें देखिए."
 "Should I open {}?" = "{} खोलना है. क्या मैं यह करूँ?"
 "This is not in your request: {}." = "यह आपके अनुरोध में नहीं है: {}."
 "{}. Should I?" = "{}. क्या मैं यह करूँ?"

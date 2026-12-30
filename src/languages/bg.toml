@@ -548,6 +548,7 @@ snooze = ["(отложи|отложиш) [малко ](алармата|буди
 "It says: {} Should I press {}?" = "Там пише: {} Ще натисна {}. Да го направя ли?"
 "Should I press {}?" = "Ще натисна {}. Да го направя ли?"
 "The amount is on the page: look at it first." = "Сумата е на страницата: първо я погледни."
+"Look at the sums on the card." = "Погледни сумите на картата."
 "Should I open {}?" = "Ще отворя {}. Да го направя ли?"
 "This is not in your request: {}." = "Това го няма в заявката ти: {}."
 "{}. Should I?" = "{}. Да го направя ли?"

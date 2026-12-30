@@ -462,6 +462,7 @@ snooze = ["غفوة", "تأجيل المنبه", "(أجل|أجلي) المنبه
 "It says: {} Should I press {}?" = "مكتوب هناك: {} سأضغط على {}. هل أنفذ ذلك؟"
 "Should I press {}?" = "سأضغط على {}. هل أنفذ ذلك؟"
 "The amount is on the page: look at it first." = "المبلغ موجود في الصفحة: انظر إليه أولًا."
+"Look at the sums on the card." = "انظر إلى المبالغ في البطاقة."
 "Should I open {}?" = "سأفتح {}. هل أنفذ ذلك؟"
 "This is not in your request: {}." = "هذا ليس ضمن طلبك: {}."
 "{}. Should I?" = "{}. هل أنفذ ذلك؟"
