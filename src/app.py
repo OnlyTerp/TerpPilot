@@ -4136,14 +4136,25 @@ class Session:
         threading.Thread(target=self.written, args=("undo that", lambda: newest() is deed), daemon=True).start()
         return True
 
+    def run_meant(self, text):
+        """A bare "stop" while nothing is done for him, but his game or program runs: the words that end that one. Whoever is at work here is asked first, see at_work(), and the second
+        "stop" of somebody in a hurry is still about what was just stopped."""
+        if (not words.is_stop(text) or words.stops_all(text) or terminal.STOP_IT.fullmatch(text) or not re.search(r"(?i)\b(?:stop|halt)\b", tongue.en(text)) or re.search(r"(?i)never ?mind|forget|cancel", text)
+                or time.perf_counter() - self.over < 2 or not door.ask(self.host, "playtest", "running", self.desktop.current(), wait=1)):
+            return ""
+        return "Stop the game."
+
     def stop_front(self, text, began):
-        """Only an idle, final, local 'stop it' is a request to the window. Never steal a cancellation."""
-        if not terminal.STOP_IT.fullmatch(text):
+        """Only an idle, final, local 'stop it', or a 'stop' while his game runs, is a request to the window. Never steal a cancellation."""
+        if not (terminal.STOP_IT.fullmatch(text) or words.is_stop(text)):
             return False
         if began < getattr(self, "front_cut", 0):
             return True                         # second transcript of the same utterance
         if (self.state != "live" or self.mode or self.off[0] > began or self.cut > began or self.quoting(began)
                 or self.in_video(text) or self.from_phone() or self.running(text) or self.at_work()):
+            return False
+        order = text if terminal.STOP_IT.fullmatch(text) else self.run_meant(text)
+        if not order:
             return False
         self.front_cut = time.perf_counter()
         self.voice_app = None
@@ -4152,7 +4163,7 @@ class Session:
         self.recent = (self.recent + [("user", text)])[-8:]
         self.push(t="job", text=text)
         self.asked = (began, self.front_cut)
-        self.jobs.put((self.epoch, text, self.voice_history(self.recent), None))
+        self.jobs.put((self.epoch, order, self.voice_history(self.recent), None))
         return True
 
     def called_off(self, text, began):
@@ -6031,10 +6042,10 @@ class Session:
                     return door.ask(self.host, "captions", "off")
                 if self.cancel_countdown(text) or self.forgets_note(text):
                     return
-                if not self.mode and terminal.STOP_IT.fullmatch(text):
+                if not self.mode and (order := text if terminal.STOP_IT.fullmatch(text) else self.run_meant(text)):
                     request = Errand()
                     request.here, request.entered, request.submitted = True, entered, submitted
-                    request.wake_valid, request.asks = spoken, (text, spoken or still)
+                    request.wake_valid, request.asks = spoken, (order, spoken or still)
                     return request
                 return self.push(t="note", text="No task is running. Your timers are still set." if self.timers and self.timers.list else "Nothing is running")
             self.stop(said=text)
