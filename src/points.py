@@ -96,11 +96,15 @@ def amiss(before, now, goal):
         return ""
     if len(new) <= len(old):
         return f"the new words would not be a point of their own. The new line has to begin like the others, as in {old[-1].strip()[:60]!r}"
-    if wanted(goal) == "end":
-        told = {x.strip() for x in lines(before)}
-        fresh = [i for i, x in enumerate(lines(now)) if sign(x) and x.strip() not in told]
-        every = lines(now)
-        if len(fresh) == len(new) - len(old) and any(i + 1 < len(every) and sign(every[i + 1]) and i + 1 not in fresh for i in fresh):
+    every, told = lines(now), {x.strip() for x in lines(before)}
+    fresh = [i for i, x in enumerate(every) if sign(x) and x.strip() not in told]
+    if len(fresh) == len(new) - len(old):
+        of = lambda i: 0 <= i < len(every) and i not in fresh and (sign(every[i]) or every[i][:1] in " \t")          # a line that is set in goes on with the point above it
+        up = lambda i: next((j for j in range(i - 1, -1, -1) if j not in fresh), -1)
+        down = lambda i: next((j for j in range(i + 1, len(every)) if j not in fresh), -1)
+        if not all(of(up(i)) or of(down(i)) for i in fresh):
+            return f"the new line would not stand in the list, but behind other words. The last point is {old[-1].strip()[:60]!r}, and the new one belongs right behind it"
+        if wanted(goal) == "end" and any(of(down(i)) for i in fresh):
             return "the new point would not be the last one of its list"
     return ""
 

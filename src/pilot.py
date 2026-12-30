@@ -1961,6 +1961,7 @@ class TerpPilot:
         self.past = undo.Past()             # what he can take back
         self.host = None                    # the add-ons, if there are any
         self.switches = proof.Switches()    # what it ticked in menus for this request
+        self.stray = None
         self.unfolded, self.served = "", 0  # the menu that was clicked open since the brain last looked; how many of the steps the host itself saw to have worked
         self.drafts = {}                    # the last draft that was saved without a yes: the window, what stood there, and what it says now if it went out all the same
         self.filled, self.covered, self.agreed, self.looked = {}, set(), set(), {}      # what it put into which box, what of that he has agreed to and where, and the windows of this job as they were at first
@@ -3677,7 +3678,16 @@ class TerpPilot:
             elif re.search(r"[\r\n]", str(step["text"])) and (term or runs(window)):
                 entered = re.sub(r"(?:\r\n?|\n)$", "", str(step["text"]))
                 settled.enter(self, window, entered)
+            stood = str(box["value"]) if box and self.listy(window, box) else ""
             r = self.send(window, "type_text", **window.at, text=str(step["text"]), **(terminal_target if terminal_check else {})) if term or terminal_check else self.type_out(window, str(step["text"]))
+            if r["ok"] and stood:         # the words are there, but where?
+                def amiss(goal=self.goal):
+                    now = next((x for x in window.rows.values() if x["role"] == box["role"] and x.get("label") == box.get("label")), None)
+                    return now and points.amiss(stood, str(now.get("value") or ""), goal)
+                window.read()
+                if why := amiss():
+                    self.stray = window.at["window_id"], amiss
+                    r = dict(r, ok=False, text=f"the words were typed, but {why}. Take them out again, then use set with the whole text")
             if term and re.search(r"[\r\n]", str(step["text"])):
                 window.ran = line + re.split(r"[\r\n]", str(step["text"]))[0]
         elif do == "click":
@@ -4343,7 +4353,9 @@ class TerpPilot:
                 window.chord(step["keys"])
             else:
                 raise Stop("this window has no menu bar; use the controls that are listed")
-            if drawn and len(window.drawn(row)) <= len(drawn) or point and not drawn and points.amiss(stood, str(window.all_of(row) or ""), self.goal):
+            amiss = lambda goal=self.goal: len(window.drawn(row)) <= len(drawn) if drawn else points.amiss(stood, str(window.all_of(row) or ""), goal)
+            if point and amiss():
+                self.stray = window.at["window_id"], amiss
                 raise Stop("the words stand there now, but not as a point of their own in the list. That is not what he asked for: take them out again, or tell him where they are")
             return dict(ok=True, ms=round(1000 * (time.perf_counter() - start), 1), text="")
         except (Stop, ValueError, knobs.COMError) as e:
@@ -4545,6 +4557,8 @@ class TerpPilot:
                     was = before and before.rows.get(x["changed"])
                     return bool(was and was.get("label")) and looks(was) not in [looks(r) for r in window.rows.values() if (r["role"], r.get("label")) == (was["role"], was["label"])]
                 return any(r != now for r in old)
+            if self.stray and self.stray[0] == window.at["window_id"] and self.stray[1]():
+                return False                    # the words can be seen, and that is not what he asked for
             return (window.holds(x) or self.wrote(window, x)) and not (page and points.entry(self.goal) and self.still_typed(window, x))
         while True:
             lost, times = False, times + 1
@@ -4850,6 +4864,7 @@ class TerpPilot:
         self.shy = quick == "part"          # shy: he is still talking, so only what lets() says
         if self.gone() or self.guest and self.guest.now and self.guest.now.halted:        # it can be over before it begins
             self.halted = True
+        self.stray = None                       # a new point that did not land in its list: in which window, and whether that is still so
         self.served, self.typed, self.prior, self.meant = 0, None, {}, None
         import across
         # A source can arrive at the end of "use my notes ... from Obsidian".
@@ -7267,8 +7282,8 @@ class TerpPilot:
                 if not expect and self.window and not self.saves:
                     expect = truth.direct(goal, self.steps, first_look.get(self.window.at["window_id"]))
                 last = self.steps[-1]["do"] if self.steps else ""
-                if last in ("doc", "cells") and self.served == len(self.steps):         # what a document or a sheet holds is not in the window, and each of these steps has read back where its words stand
-                    wrote = [proof.flat(t) for s in self.steps if s["do"] in ("doc", "cells") for r in (s.get("put") if isinstance(s.get("put"), list) else [s.get("put")]) for t in (s.get("add"), s.get("to"), *(r if isinstance(r, list) else [r])) if isinstance(t, (str, int, float))]
+                if last == "doc" and self.served == len(self.steps):         # the text of a document is not in the window, and each of these steps has read back where its words stand
+                    wrote = [proof.flat(t) for s in self.steps if s["do"] == "doc" for t in (s.get("add"), s.get("to")) if isinstance(t, str)]
                     says = lambda x: proof.flat(x.get("shows") if isinstance(x, dict) and set(x) <= {"shows"} else x if isinstance(x, str) else "")
                     expect = [x for x in expect if not (says(x) and any(says(x) in t for t in wrote))]
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done

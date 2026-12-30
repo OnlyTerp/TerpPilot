@@ -26,7 +26,7 @@ for had, value, want in (("- milk\n- eggs", "jam", "\n- jam"), ("- milk\n- eggs\
 check("another wish changes nothing", points.added("- a", "b", "add a smiley") == "b")
 try: points.added("- a\n- b\n\nBye", "c", GOAL); check("words behind a text that ends in no list are refused", False)
 except ValueError as e: check("words behind a text that ends in no list are refused", "'- b'" in str(e), str(e))
-for had, now, why in (("- a\n- b\n\nBye", "- a\n- b\n- c\n\nBye", ""), ("- a\n- b\n\nBye", "- a\n- b c\n\nBye", "of their own"), ("- a\n- b\n\nBye", "- a\n- b\nc\n\nBye", "of their own"), ("- a\n- b", "- c\n- a\n- b", "not be the last"), ("milk\neggs", "milk\neggs\njam", ""), ("- a\n- b\n\nBye", "- a\n- b\n\nBye\nc", "of their own")):
+for had, now, why in (("- a\n- b\n\nBye", "- a\n- b\n- c\n\nBye", ""), ("- a\n- b\n\nBye", "- a\n- b c\n\nBye", "of their own"), ("- a\n- b\n\nBye", "- a\n- b\nc\n\nBye", "of their own"), ("- a\n- b", "- c\n- a\n- b", "not be the last"), ("- a\n- b\n\nBye", "- a\n- b\n\nBye\n\n- c", "behind other words"), ("- a\n  more", "- a\n  more\n- c\n- d", ""), ("- a\n\n- b\n\nBye", "- a\n\n- b\n\n- c\n\nBye", ""), ("milk\neggs", "milk\neggs\njam", ""), ("- a\n- b\n\nBye", "- a\n- b\n\nBye\nc", "of their own")):
     got = points.amiss(had, now, GOAL); check(f"{now!r} after {had!r}: {why or 'a new point'}", why in got if why else not got, got)
 
 
@@ -69,8 +69,9 @@ def ends(step, expect, goal):
     return I.Rig(I.Page(), [step, done, done, done], goal, parts=dict(office=office)).reply["status"]
 
 
-for step_, expect, goal in ((dict(do="doc", add="Trim the trees", after="x"), "Trim the trees", "add a point to the list: trim the trees"), (dict(do="cells", put=[["Berger", 18]], at="A7"), dict(shows="Berger"), "add a row for Berger"), (dict(do="cells", put=26, at="E2"), "26", "change the price to 26")):
+for step_, expect, goal in ((dict(do="doc", add="Trim the trees", after="x"), "Trim the trees", "add a point to the list: trim the trees"),):
     got = ends(step_, expect, goal); check(f"{step_['do']}: what the step has read back is not looked for in the window again", got == "done", got)
+got = ends(dict(do="cells", put=[["Miller", "Muller"]], at="B3"), "Muller", "change Miller to Muller"); check("cells: that the value stands in one of them says nothing about which, so it is looked for as before", got != "done", got)
 got = ends(dict(do="doc", add="Trim the trees"), "Order sent", "add a point to the list: trim the trees"); check("  and anything else still is", got != "done", got)
 
 
@@ -87,6 +88,14 @@ class Board(I.Page):
         if r["role"] == "Button" and b["value"]: n = len(self.rows) + 9; self.rows[n] = dict(b, id=n, role="ListItem", label=b["value"], value="", focused=False); b["value"] = ""
 
 
+class Pad(I.Native):
+    """Notepad, where typing goes to the end of the text."""
+    def heard(self, text=""): self.rows[1]["value"] += text
+
+
+NOTE = "- a\n- b\n\nBye\n"
+def pad(value, text): p = Pad(dict(role="Document", label="Text editor", value=value, focused=True), title="notes.md - Notepad", app="notepad.exe"); r = I.Rig(p, None, GOAL, brain=Turns([dict(do="type", text=text), dict(do="done", say="It is the last point.", expect=[text.strip("- ")])], [dict(do="done", say="It is the last point.", expect=[text.strip("- ")])])); return r.reply["status"], p.rows[1]["value"]
+got = pad(NOTE, "- c"); check("a line with the mark, typed behind the last words of a note: not called done", got[0] != "done" and got[1].endswith("- c"), got)
 for box_, button, goal, words_ in (("New task", "Add", "add a task to call Mom", "Call Mom"), ("Card title", "Add card", "add a card: fix the login", "Fix the login"), ("Step name", "Add step", "add a step: check the oil", "Check the oil"), ("What needs to be done?", "Create", "add an item to the list: bread", "Bread"), ("Add a to-do", "OK", "add water the plants to my to-do list", "Water the plants")):
     set_, press, done = dict(do="set", id=1, value=words_), dict(do="click", id=2), dict(do="done", say="It is on the list.", expect=[words_])
     def run(*turns): p = Board(dict(role="Edit", label=box_), dict(role="Button", label=button)); r = I.Rig(p, None, goal, brain=Turns(*turns)); return p.did, r.asked, r.reply["status"], [x["label"] for x in p.body if x["role"] == "ListItem"]
