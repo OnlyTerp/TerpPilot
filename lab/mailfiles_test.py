@@ -10,7 +10,7 @@ from types import SimpleNamespace as Fake
 from unittest.mock import patch
 
 from sentproof_test import ADDRESS, SUBJECT, TEXT, Web, host, row
-import mailattach, mailfiles, mailweb, pilot, servers, settled, undo
+import mailattach, mailfiles, mailweb, pilot, sentproof, servers, settled, undo
 from pc import Trouble
 
 
@@ -80,6 +80,79 @@ class MailFiles(unittest.TestCase):
         if files is not None:
             step['attach'] = files
         return self.web.serve(step, self.page)
+
+    def test_send_controls_never_drop_requested_files(self):
+        for client in ('thunderbird.exe', 'outlook.exe', 'olk.exe', 'chrome.exe'):
+            for press in (dict(do='click'), dict(do='key', keys='ctrl+enter'), dict(do='key', keys='alt+s'),
+                          dict(do='menu', path=['File', 'Send Now']), dict(do='key', keys='enter')):
+                with self.subTest(client=client, press=press):
+                    self.send_control(client, press)
+
+    def send_control(self, client, press):
+        class Draft(Page):
+            @property
+            def body(self):
+                rows = [dict(r, focused=r['id'] == 'send') for r in super().body]
+                if client == 'olk.exe' and self.writing:
+                    rows.insert(0, row('empty', 'Text', 'No messages matched your search.'))
+                return rows
+        h = host(self.enterContext(tempfile.TemporaryDirectory()))
+        h.approve = lambda what, item='', **kw: h.cards.append(what + item) or True
+        w, web = Draft(h, client != 'olk.exe'), h.addons['mailweb']
+        w.app = client
+        button = next(r for r in w.body if r['id'] == 'send')
+        if client in ('thunderbird.exe', 'outlook.exe'):
+            native = Fake(app=client, rows={1: button})
+            program = web.app.bird if client == 'thunderbird.exe' else web.app.outlook
+            program.there = lambda: True
+            program.draft = lambda full=False: ([('Ana', ADDRESS)], SUBJECT, TEXT)
+            program.writing = (lambda: ({'window_id': 1}, Fake())) if program is web.app.bird else lambda: Fake(Attachments=Fake(Count=0))
+            program.part = lambda root, ident: None
+            program.dispatch = lambda: w.click(button)
+        else:
+            native = w
+            if w.app == 'olk.exe':
+                w.start = w.url = mailweb.base(w.url) + 'sentitems'
+        action = sentproof.interface(press, native, button if press['do'] == 'click' else None)
+        self.assertEqual(action, dict(do='mail', act='send'))
+        with patch.object(mailweb.page, 'tabs', w.tabs), patch.object(mailweb.page, 'address', lambda hwnd: w.url):
+            h.order = h.terppilot.goal = h.terppilot.order = 'Attach report.pdf and send it'
+            with self.assertRaisesRegex(Trouble, 'missing'):
+                web.serve(action, native)
+            self.assertEqual((w.count, h.cards), (0, []))
+            h.order = h.terppilot.goal = h.terppilot.order = 'Send this email to Ana now'
+            self.assertIn('Sent to', web.serve(action, native))
+            self.assertEqual((w.count, len(h.cards)), (1, 1))
+            for expected in (ADDRESS, SUBJECT, TEXT):
+                self.assertIn(expected, h.cards[0])
+
+    def test_planner_cannot_skip_mail_step_with_native_shortcut(self):
+        from injection_test import Native, Rig, button
+        w = Native(button('Send', focused=True), url='', app='thunderbird.exe')
+        b = self.web.app.bird
+        b.there = lambda: True
+        b.draft = lambda full=False: ([('Ana', ADDRESS)], SUBJECT, TEXT)
+        b.writing = lambda: ({'window_id': 7}, Fake())
+        b.part = lambda root, ident: None
+        b.dispatch = lambda: w.did.append('sent')
+        said = self.h.order = self.h.terppilot.order = self.h.terppilot.goal = 'Attach report.pdf and send this email'
+        rig = Rig(w, [dict(do='key', keys='ctrl+enter')], said, parts={'mailweb': self.web})
+        self.assertEqual((w.did, rig.asked, self.h.cards), ([], [], []))
+        self.assertIn('requested files are missing', rig.L.brain.heard.lower())
+        self.assertTrue(sentproof.unsupported('Sent to Ana.', w, '', said))
+        self.assertFalse(sentproof.unsupported('Sent to Ana.', w, 'thunderbird', said))
+
+    def test_send_guard_does_not_take_editing_or_other_apps(self):
+        window = Fake(app='thunderbird.exe', rows={1: row(1, 'Edit', 'Message body', focused=True)})
+        for keys in ('enter', 'space', 'ctrl+s', 'ctrl+shift+a'):
+            self.assertIsNone(sentproof.interface(dict(do='key', keys=keys), window, None))
+        self.assertIsNone(sentproof.interface(dict(do='click'), window, row(2, 'Button', 'Send Later')))
+        window.rows[1] = row(1, 'Button', 'Send', focused=True)
+        self.assertIsNone(sentproof.interface(dict(do='key', keys='ctrl+s'), window, None))
+        self.assertIsNone(sentproof.interface(dict(do='key', keys='ctrl+enter'), Fake(app='notepad.exe'), None))
+        window.app = 'olk.exe'
+        action = sentproof.interface(sentproof.bind(dict(do='key', keys='ctrl+enter'), 'attempt'), window, None)
+        self.assertEqual(action.fingerprint, sentproof.fingerprint('attempt'))
 
     def test_card_precedes_the_upload_and_send(self):
         result = self.order('Attach report.pdf and send it', ['report.pdf'])

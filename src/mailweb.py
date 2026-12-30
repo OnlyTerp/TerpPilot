@@ -679,6 +679,8 @@ class Mailweb:
             raise Trouble("the browser does not answer any more")
 
     def compose(self, step, window):
+        if step.get("act") == "send" and sentproof.native_mail(window) and not (self.app.of(window) or self.new_outlook(window)):
+            raise Trouble("I cannot verify this mail window. Open the draft before sending.")
         if (got := self.more.take(step, window)) is not None:
             return got
         if step.get("act") == "reply" and (names := both(getattr(self.terppilot, "goal", ""))):

@@ -130,6 +130,10 @@ def unsupported(say, window, receipt, goal=''):
     """A planner's statement, even without a preceding press, is not a receipt.
     "When was this sent?" is about a mail that is there, and "it was sent on Tuesday" no claim of ours."""
     url = getattr(window, 'url', '') or ''
+    if not url and say and native_mail(window) and CLAIM.search(say) and not receipt:
+        import mailfiles
+        if mailfiles.requested(goal):
+            return UNKNOWN
     goal = ' '.join(words.clean(goal))
     if not url or not say or ASKS.match(goal) and not QUESTION.search(goal) and not SENDS.search(goal):
         return ''
@@ -164,10 +168,15 @@ def outward(url, label):
     return ''
 
 
+def native_mail(window):
+    return str(getattr(window, 'app', '') or '').casefold() in ('thunderbird.exe', 'outlook.exe', 'olk.exe')
+
+
 def interface(step, window, row):
     """A generic press in a supported app must take its normal send path and full card."""
     url = getattr(window, 'url', '') or ''
-    if not url:
+    native = native_mail(window)
+    if not url and not native:
         return None
     do = step['do']
     keys = str(step.get('keys', '')).casefold() if do == 'key' else ''
@@ -177,12 +186,23 @@ def interface(step, window, row):
     if do == 'key':
         if keys not in ('enter', 'return', 'ctrl+enter', 'alt+s', 'ctrl+s', 'space'):
             return None
-        row = next((r for r in window.body if r.get('focused')), {})
+        rows = window.rows.values() if native and getattr(window, 'rows', None) is not None else getattr(window, 'body', ())
+        row = next((r for r in rows if r.get('focused')), {})
         label = row.get('label') or ''
     elif do not in ('click', 'point', 'menu'):
         return None
     import mailweb
     import teamchat
+    if native and not mailweb.Mailweb.is_calendar(url):
+        # Native menu labels may contain an access key and a tab-separated shortcut.
+        label = label.split('\t', 1)[0].replace('&', '').strip()
+        button = do == 'menu' or (row or {}).get('role') in ('Button', 'SplitButton', 'MenuItem', 'Hyperlink')
+        if keys == 'ctrl+s':
+            return None
+        if keys in ('ctrl+enter', 'alt+s') or button and (mailweb.SEND.match(label) or re.fullmatch(r'(?i)send now(?:\s*\([^)]*\))?', label)):
+            return carry(step, dict(do='mail', act='send'))
+        if not url:
+            return None
     kind = outward(url, label)
     if app := teamchat.app_of(url):
         if keys in ('enter', 'return', 'ctrl+enter') and (not row or row.get('role') == 'Edit' and not label):
