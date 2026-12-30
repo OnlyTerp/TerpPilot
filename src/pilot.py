@@ -7094,7 +7094,7 @@ class TerpPilot:
                         if news := asking.after(self, step, self.pressed.name if self.pressed else "", self.coming()):
                             self.told.append(news)
                             ending = dict(do="look")
-                    elif desktop and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
+                    elif desktop and step.get("do") not in door.OURS and (step.get("do") in HOST or self.host and self.host.owner(step.get("do"))):
                         acted = True
                         step["do"] == "undo" and step.pop("who", None)       # whose work goes back is his to say, in his own words
                         step = door.Given(step)     # only what the brain wrote: a part knows the steps of its own by which object they are
