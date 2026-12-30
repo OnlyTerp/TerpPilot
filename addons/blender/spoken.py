@@ -80,7 +80,11 @@ def parse(text):
         return None
     if re.fullmatch(r"(?:what(?:'s| is) wrong with (?:this|that|the) (?:mesh|object|model)|check (?:this|the) (?:mesh|normals|scale)|(?:how many|are there too many) (?:tris|triangles))(?: for (?:roblox|godot|unity))?", t):
         return dict(action='inspect')
-    if re.fullmatch(r'undo (?:all of (?:it|that)|all (?:the )?(?:blender )?(?:edits|changes)|everything|that)(?: in one go)?', t):
+    if m := re.fullmatch(r'(?:add|create) (?:a |an )?(cube|plane|cone|cylinder|uv sphere|ico sphere|torus)(?: at the 3d cursor)?', t):
+        return dict(action='add', shape=m[1])
+    if m := re.fullmatch(r'(?:(?:switch to|show|go to) (?:the )?)?(front|back|top|bottom|left|right) view', t):
+        return dict(action='view', side=m[1])
+    if re.fullmatch(r'undo (?:all of (?:it|that)|all (?:the )?(?:blender )?(?:voice )?(?:edits|changes)|everything|that)(?: in one go)?', t):
         return dict(action='undo')
     if m := re.fullmatch(rf'export(?: {THING})?(?: (?:as )?(?:an? )?(fbx|glb))?(?: for {ENGINE})?', t):
         if m[1] or m[2]:

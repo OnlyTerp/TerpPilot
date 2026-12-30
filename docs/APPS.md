@@ -34,6 +34,7 @@ On Windows, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one-now).
 
 Keep one Blender window in front, a 3D viewport open, playback paused and Global Undo on. Start in Object Mode. Say one request at a time. The add-on uses fixed Blender actions, not Python written by a model.
 
+- "Add a UV sphere." Adds one mesh at the 3D cursor. Other shapes: cube, cone, cylinder, plane, ico sphere and torus. "Switch to front view." With one 3D viewport, choose front, back, top, bottom, left or right without moving the camera. If you installed the earlier helper, install the new file from disk again.
 - Point at the mesh and say "Blender, select that", or use the Outliner name: "Blender, select the barrel." The next edits use **one selected mesh**, not whatever the mouse passes over.
 - "Move this up two meters." "Scale it on Z by three." "Rotate it ninety degrees around Y." Moves and rotations use world axes (up is +Z, right +X, forward +Y); scale uses the object's axes. Without a unit, distances are in Blender units.
 - "Extrude the top face up half a meter." For a different face, select it in Edit Mode and say "Extrude this face by point two." In Edit Mode, "Bevel those edges by two centimeters" changes the selected edges. In Object Mode, "Bevel this with three segments" and "Mirror it across X" add modifiers.
