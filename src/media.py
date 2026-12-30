@@ -1214,6 +1214,8 @@ More: keep or cut a part, join, make smaller, best clips, thumbnail, length, zip
             return None
         # n pictures are shown before the n-th that is read, where a real key frame is
         start = bisect.bisect_left(times, round(round(a, 3) * scale))
+        if not start:                           # the picture begins only after the cut, so there is none from which to measure it
+            return None
         base, length = times[start], round(z - a, 3)
         stop = bisect.bisect_left(times, base + round(length * scale))
         whole = max(read[:stop]) == times[stop - 1]             # nothing that is read before the end is shown after it, so the end needs no new pictures

@@ -136,6 +136,9 @@ def not_these():
                              "a key frame that is none": unit(120, b"\x41" + bytes(20)), "other settings at a later key frame": unit(300, HEX("67640028") + SPS[4:], PPS, IDR), "other settings where the end is made again": (unit(780, SPS, PPS + b"\1", IDR), dict(first=1.5, last="1.4666")), "other settings in the middle": unit(333, PPS + b"\1", b"\x41" + bytes(9)), "more pictures of delay than x264 makes": wait, "key frames too far apart": rare,
                              "lengths of another size": lambda s: setattr(s, "avcc", b"\1\x64\0\x20\xfd" + s.avcc[5:])}).items():
         change, e = change if isinstance(change, tuple) else (change, None); j = make(e, change=change); check(f"as ever: {name}", j.ran == ["today"] and j.kind == b"today" and not j.log, (j.ran, j.log, j.said))
+    def begins(at): return lambda s: setattr(s, "pictures", [[p[0] + at * STEP, p[1] + at * STEP, *p[2:]] for p in s.pictures])
+    for name, at, e in (("long after the cut", 300, dict(first=2, last=1)), ("one picture after it", 91, dict(first=1.5, last=1)), ("exactly at it", 90, dict(first=1.5, last=1)), ("long after it, and only the start goes", 300, dict(first=2))):
+        j = make(e, change=begins(at)); check(f"as ever: the picture begins {name}", j.ran == ["today"] and not j.log, (j.ran, j.log, j.said))
     j = make(dict(first=13.5)); check("as ever: too little is left for it to be quicker", j.ran == ["today"] and not j.log, (j.ran, j.log))
     j = make(dict(first="14.1")); check("as ever: in the last piece, with no key frame after it", j.ran == ["today"] and not j.log, (j.ran, j.log))
     for n, what in ((0, "a hole in the recording"), (900, "a unit longer than its picture")): j = make(hole={400: n}); check(f"{what}: as ever", j.ran == ["today"] and len(j.log) == 1, (j.ran, j.log))
@@ -189,6 +192,15 @@ def real():
         log.clear(); f = src
         for k in range(3): f = m.edit(job, dict(first=1.5, name=f"again {k}"), [f])[1][0]
         got = pictures(f); check("cut three times, each time what came out the time before", len(got) == 1080 - 270 and got[90:] == all_[360:] and not log, (len(got), log)); check("  and it plays without a word", not ff("-i", f, "-f", "null", "-").stderr); [p.unlink() for p in room.glob("again*")]
+        # The sound begins at 0 and the picture a second later. Before that there is no picture from which the cut could be measured, so all of it is made again
+        late = room / "late.mp4"; r = ff("-f", "lavfi", "-i", "testsrc2=s=320x180:r=60:d=17,noise=alls=9:allf=t", "-f", "lavfi", "-i", "anoisesrc=d=18:r=48000:a=0.1", "-filter_complex", "[0:v]setpts=PTS+1/TB[v]", "-map", "[v]", "-map", "1:a", "-fps_mode", "passthrough", "-c:v", "libx264", "-preset", "veryfast", "-x264-params", "keyint=90:scenecut=0", "-c:a", "aac", late)
+        check("a picture that begins late", not r.returncode and abs(min(packets(late, "v:0"))[0] - 1) < .001 and packets(late, "a:0")[0][0] < .001, r.stderr)
+        for name, e, short in (("before it", dict(first=.5, last=2.5), False), ("exactly there", dict(first=1, last=2), False), ("after it", dict(first=2, last=2), True)):
+            log.clear(); lines.clear(); say, (f,) = m.edit(job, dict(e), [late]); check(f"  the cut is {name}: {'only the first pictures' if short else 'all of it'} made again", ("graph.txt" not in str(lines)) == short and ("concat" in str(lines)) == short and not log, (lines[-1][:9], log))
+            if short:
+                a, b = packets(late, "a:0"), packets(f, "a:0"); k = next(k for k, x in enumerate(a) if x[0] >= e["first"] - 1e-6); check("  and the sound is the right piece, to its end", [x[1] for x in b] == [x[1] for x in a[k:k + len(b)]] and abs(a[k + len(b) - 1][0] - 16) < .03, (b[0], a[k]))
+            f.unlink()
+        late.unlink()
     check("the recording is as it was", src.read_bytes() == was and sorted(os.listdir(room)) == sorted({src.name, *(p.name for p in room.glob("media*"))}), os.listdir(room))
 
 
