@@ -10,7 +10,7 @@ internal object ReflexForms {
     private val enter = Regex("(?:put|enter|type) $NUMBER (?:in|into) $PAD", RegexOption.IGNORE_CASE)
     private val open = Regex("(?:open|bring up) $PAD with $NUMBER", RegexOption.IGNORE_CASE)
     private val draft = Regex(
-        "(?:draft|compose) (?:a (?:text(?: message)?|message)|an sms) to $NUMBER saying $QUOTED(?:[.,]? leave it unsent)?",
+        "(?:draft|compose) +(?:a +(?:text(?: +message)?|message)|an +sms) +to +$NUMBER +saying[:,]? +$QUOTED(?:[.,]? +leave +it +unsent)?",
         RegexOption.IGNORE_CASE
     )
     private val chat = Regex("draft $QUOTED in this (?:chat|conversation)", RegexOption.IGNORE_CASE)

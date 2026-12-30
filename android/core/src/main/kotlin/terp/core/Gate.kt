@@ -1009,6 +1009,9 @@ object Gate {
         if (paired(text) != null || literalLevel.matches(text)) return null
         // “The volume box” is a box somewhere, never the sound of the phone.
         putNumber.matchEntire(text)?.let { return NumberEdit(it.groupValues[2] + if (it.groupValues[2] in wholeVolume) it.groupValues[3].takeIf { box -> box == " box" }.orEmpty() else "", it.groupValues[1]) }
+        if ("volume" in text || "sound" in text) {
+            Reflexes.bareVolume(spoken)?.let { (name, value) -> return NumberEdit(name, value.toString()) }
+        }
         val match = numberEdit.matchEntire(if (text.startsWith("volume ")) "set " + volumeTo.replace(text, "$1 ") else text) ?: return null
         return NumberEdit(match.groupValues[1], match.groupValues[2])
     }
@@ -1136,9 +1139,20 @@ object Gate {
         if (goal.length > 320 || '\n' in goal) return false
         val text = fieldName(goal).trimEnd('.', '!')
         val name = noChange.matchEntire(text)?.groupValues?.get(1)
-            ?: numberEdit.matchEntire(text)?.groups?.get(3)?.value ?: return false
-        if (step.act == "phone" && step.string("act") == "volume")
-            return name in wholeVolume
+            ?: numberEdit.matchEntire(text)?.groups?.get(3)?.value
+            ?: if (step.act == "phone" && ", " in text && Reflexes.controlLevel(text.substringBefore(", ")))
+                noChange.matchEntire(text.substringAfter(", "))?.groupValues?.get(1) ?: return false
+            else return false
+        if (step.act == "phone") {
+            return name.split(" and ", " or ").any {
+                val control = it.removePrefix("the ").removePrefix("my ")
+                when (step.string("act")) {
+                    "volume", "louder", "quieter", "mute", "unmute" -> control in wholeVolume || control == "audio volume"
+                    "brightness", "brighter", "darker" -> control == "brightness" || control == "screen brightness" || control == "display brightness"
+                    else -> false
+                }
+            }
+        }
         val r = when (step.act) {
             "set" -> s.row(step.id)
             "type" -> s.focused()
