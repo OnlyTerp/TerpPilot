@@ -117,11 +117,16 @@ class Board(NamedTuple):
     result: set
 
     @classmethod
-    def read(cls, w, game):
+    def read(cls, w, game, *, opening=None):
         from chess_rules import Position, SQUARES
+        # A clock appearing above the board can translate the entire panel.
+        # Allow this through the initial selection only, with the exact expected
+        # position, turn, selection and 64 controls relative to that indicator.
+        positions = horizon.board_positions(w) if opening else game.positions
         if (not horizon.current_rows(w) or horizon.target(w) != game.where or getattr(w, 'ocr', '')
-                or getattr(w, 'blind', False) or len(game.positions) != 1):
+                or getattr(w, 'blind', False) or len(positions) != 1):
             raise Changed
+        at = next(iter(positions))
         squares, pieces = {}, {}
         for row in w.body:
             if row.get('role') != 'Button' or not (match := LABEL.fullmatch((row.get('label') or '').strip().lower())):
@@ -137,10 +142,11 @@ class Board(NamedTuple):
             raise Changed
         # Reject duplicate, shifted, overlapping or detached controls, including a move list posing as a board.
         xs, ys = {}, {}
-        for square, (_, (x, y, right, bottom)) in squares.items():
+        for square, (control, (x, y, right, bottom)) in squares.items():
             if (right <= x or bottom <= y or xs.setdefault(square[0], (x, right)) != (x, right)
                     or ys.setdefault(square[1], (y, bottom)) != (y, bottom)):
                 raise Changed
+            squares[square] = control, (x-at[0], y-at[1], right-at[2], bottom-at[3])
         for axis in (xs, ys):
             spans = [axis[k] for k in sorted(axis)]
             if spans[0] > spans[-1]:
@@ -149,7 +155,6 @@ class Board(NamedTuple):
                 raise Changed
         left, right = min(xs.values())[0], max(xs.values())[1]
         gap = (right-left)/4
-        at = next(iter(game.positions))
         if at[0] >= right or at[2] <= left or not min(ys.values())[0]-gap <= at[1] <= max(ys.values())[1]+gap:
             raise Changed
         lines = horizon.board_text(w)
@@ -164,7 +169,7 @@ class Board(NamedTuple):
         if len(selected) > 1 or selected and not selected[0][0].lower().startswith('selected'):
             raise Changed
         result = horizon.decisions(lines)
-        turn = horizon.anchored_turn(w, game.positions)
+        turn = horizon.anchored_turn(w, positions)
         if result:
             if any(map(horizon.current_turn, lines)):
                 raise Changed
@@ -176,7 +181,12 @@ class Board(NamedTuple):
         if not moves and (placement != Position().board or any(chess_history.NUMBERED.match(s) or
                                                                chess_history.INDEX.fullmatch(s) for s in lines)):
             raise Changed
-        return cls(squares, placement, moves, turn, selected[0][1].lower() if selected else '', result)
+        board = cls(squares, placement, moves, turn, selected[0][1].lower() if selected else '', result)
+        if positions != game.positions:
+            if board != opening:
+                raise Changed
+            game.positions = positions
+        return board
 
     def agrees(self, pos, white):
         return ((not self.pieces or pos.board == self.pieces)
@@ -191,8 +201,17 @@ def start(window, goal, game):
         return None
     # Leave canvas and other layouts to normal play. A readable grid with
     # conflicting evidence must stop, not fall through to guessed clicks.
-    if sum(1 for r in window.body if r.get('role') == 'Button'
-           and LABEL.fullmatch((r.get('label') or '').strip().lower())) < 64:
+    turn = horizon.anchored_turn(window, game.positions)
+    if not (horizon.OUR_TURN.fullmatch(turn) or horizon.OPPONENT.fullmatch(turn)):
+        return None
+    labels = [label for r in window.body if r.get('role') == 'Button'
+              and (label := LABEL.fullmatch((r.get('label') or '').strip().lower()))]
+    if len(labels) < 64:
+        return None
+    # A bare grid can be a puzzle or a resumed game. Without a printed
+    # record or named pieces this path has no position; use ordinary play.
+    if not any(label[2] for label in labels) and not any(
+            chess_history.NUMBERED.match(s) or chess_history.INDEX.fullmatch(s) for s in horizon.board_text(window)):
         return None
     from chess_rules import Position
     board = Board.read(window, game)
@@ -353,8 +372,9 @@ class Job:
             if not move:
                 raise Changed
             self.press(game, board, move[:2])
-            selection = self.changed_board(game, board)
-            if selection != board._replace(selected=move[:2]):
+            expected = board._replace(selected=move[:2])
+            selection = self.changed_board(game, board, opening=expected if len(self.pilot.steps) == 1 else None)
+            if selection != expected:
                 raise Changed
             self.press(game, selection, move[2:4])
             after = self.changed_board(game, selection)
@@ -364,10 +384,10 @@ class Job:
                 return
             board = after
 
-    def changed_board(self, game, before):
+    def changed_board(self, game, before, opening=None):
         end = time.monotonic() + 1
         self.read()
-        while (after := Board.read(self.window, game)) == before:
+        while (after := Board.read(self.window, game, opening=opening)) == before:
             if time.monotonic() >= end:
                 raise Changed
             self.wait()
@@ -395,7 +415,8 @@ class Job:
         i = board.squares[square][0]
         def ready(step):
             self.check()
-            return (step.get('id') == i and Board.read(self.window, game) == board
+            opening = board if not self.pilot.steps else None
+            return (step.get('id') == i and Board.read(self.window, game, opening=opening) == board
                     and self.window.rows[i].get('enabled') is not False)
 
         def verify(step):

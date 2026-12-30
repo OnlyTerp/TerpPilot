@@ -103,6 +103,38 @@ class QuickTurns(unittest.TestCase):
         result = p.run('Play against the computer', w, pilot.LOCAL_TURNS, d)
         self.assertEqual((result['status'], w.did), ('stopped', []))
 
+    def test_blank_opening_record_is_not_a_starting_position_guess(self):
+        w = Board()
+        w.rows[65]['label'] = 'Your turn'
+        w.rows[66]['label'] = ''
+        p, d = planner(w, lambda _: [dict(do='ask', say='Which colour are you?')])
+        r = p.run('Play against the computer', w, pilot.LOCAL_TURNS, d)
+        self.assertEqual((r['status'], w.did), ('ask', []), r)
+        self.assertIn('Which colour', r['say'])
+
+    def test_whole_board_shift_before_play_must_preserve_the_turn_and_all_squares(self):
+        for whole in (True, False):
+            w = Board()
+            w.rows[65]['label'] = 'Your turn'
+            w.rows[66]['label'] = '1.f3 e5 2.g4'
+            def plan(text):
+                for row in w.body if whole else [w.rows[65]]:
+                    left, top, right, bottom = row['at']
+                    row['at'] = left, top+19, right, bottom+19
+                return json.dumps(dict(do='answer', say='d8h4'))
+            p, d = planner(w, plan)
+            r = p.run('Play against the computer', w, pilot.LOCAL_TURNS, d)
+            self.assertEqual(w.did, ['Square d8', 'Square h4'] if whole else [], r)
+
+    def test_panel_translates_as_the_first_click_paints_the_clock(self):
+        w = Board()
+        def clock(p):
+            for row in w.body:
+                left, top, right, bottom = row['at']
+                row['at'] = left, top+19, right, bottom+19
+        r = self.play(w, interrupt=clock)
+        self.assertEqual((w.did, r['status']), (['Square d8', 'Square h4'], 'done'))
+
     def test_disconnected_or_contradictory_board_does_not_ask_or_press(self):
         for change in (lambda w: w.rows[66].update(at=(800, 460, 1200, 500)),
                        lambda w: w.rows[4].update(label='Square d8, white queen'),
