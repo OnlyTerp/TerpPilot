@@ -258,6 +258,19 @@ def noise():
     check("a noise without words does not hold it up", c.did and c.did[0][0] < 4, (c.did, c.log))
 
 
+def greetings():
+    c = Call(("Hey, Terp.", "Put a green shade on the lamp."), "local", think=.05).play(.6)
+    check("a greeting before the request does not spend a planner turn",
+          len(c.terppilot.brain.asked) == 1 and ids(c) == [2], (c.terppilot.brain.asked, c.did))
+    c = Call(("Hey Terp.", "Stop."), "local", think=.05).play(.6)
+    check("Stop after the greeting cancels before planning", not c.terppilot.brain.asked and not c.did, c.terppilot.brain.asked)
+    c = Call(("Set a timer for 25 minutes.", "Stop."), "local", think=.05).play(.6)
+    check("a known timer is neither sent to the planner nor started before Stop", not c.terppilot.brain.asked and not c.did, c.terppilot.brain.asked)
+    c = Call(("Set a timer for 25 minutes", "and put a green shade on the lamp."), "local", think=.05).play(.6)
+    check("the timer did not swallow the second request", len(c.terppilot.brain.asked) == 1 and ids(c) == [2],
+          (c.terppilot.brain.asked, c.did))
+
+
 def nothing_on_half():
     """The brain is faster than he is. What cannot be taken back waits until he has been quiet for a second, and then it is done once, with all of his words."""
     for kind in ("local", "chatgpt"):
@@ -362,7 +375,7 @@ def promises():
 
 
 if __name__ == "__main__":
-    parts = [rule, promises, fast_steps, nothing_on_half, free_at_once, read_as_one, softly, his_own_pauses, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
+    parts = [rule, promises, fast_steps, greetings, nothing_on_half, free_at_once, read_as_one, softly, his_own_pauses, pauses, two_orders, after_the_first_step, breaks_off, open_question, after_the_end, odd_timing, other_spelling, noise, stops, no_later]
     if not sys.argv[1:] or "privacy_cases" in sys.argv[1:]:
         privacy_cases()
     todo = [f for f in parts if not sys.argv[1:] or f.__name__ in sys.argv[1:]]

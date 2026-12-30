@@ -474,6 +474,9 @@ INTO = re.compile(rf"(?:(?:what is|what's|whats|convert|how much is|how much are
 MANY = re.compile(rf"how many (?P<to>{A_UNIT}) (?:(?:is|are|are in|are there in|is in|in|make|make up|equal) {AMOUNT}|(?:does|do) {AMOUNT.replace('P<', 'P<x')} (?:have|make|equal|contain))")
 DEGREES = re.compile(rf"(?:(?:what is|what's|whats|convert|how (?:hot|cold|warm|much) is) )?(?P<n>(?:- )?{N}) (?P<of>{either(HEAT)}|degrees) {TOO} (?P<to>{either(HEAT)})")
 IN_MONTH = re.compile(rf"how many days (?:are |are there |does )?(?:in )?(?P<mon>{either(MONTHS)})(?: have)?(?: (?P<y>(?:19|20)\d\d))?")
+FRAME_TIME = r"(?:ms|milliseconds?)(?: per frame)?"
+FRAME_RATE = r"(?:fps|frames per second)"
+FRAMES = re.compile(rf"(?:(?:what is|what's|whats|convert) )?(?P<n>{N}) (?:(?P<time>{FRAME_TIME}) {TOO} {FRAME_RATE}|{FRAME_RATE} {TOO} {FRAME_TIME})")
 
 
 def meant(name, land, dry=False):
@@ -506,6 +509,12 @@ def spread(seconds, key):
 
 
 def converted(t, land):
+    if m := FRAMES.fullmatch(t):
+        n = num(m["n"])
+        if n <= 0:
+            return None
+        unit, span = ("frame", "second") if m["time"] else ("millisecond", "frame")
+        return f"{about(1000 / n)} {unit}{'s' if n != 1000 else ''} per {span}."
     if m := DEGREES.fullmatch(t):
         to, of = HEAT[m["to"]], HEAT.get(m["of"])
         if of is None:
