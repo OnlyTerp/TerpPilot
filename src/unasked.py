@@ -29,10 +29,32 @@ CREATES = re.compile(r"\b(?:set|start|add|create|make|put|want|need|give me|have
 # "Remind me to cancel the gym", "write: cancel the timer"
 SAYS = re.compile(r"(?:(?:and|please|can you|could you|hey|okay|ok|now) )*(?:remind me|(?:set|start|add|create) (?:an?|another) |write|type|dictate|(?:tell|ask) (?!me))")
 ASKS = re.compile(r"(?:and |so |hey )*(?:what|what's|whats|when|when's|where|who|which|why|how|how's|is|are|does|do i|did|tell me (?:what|when|how|which|if|about)|show me|read(?: me)?|list)\b")
-OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?)\b")
+OTHER = re.compile(r"\b(?:files?|folders?|tabs?|windows?|e?mails?|messages?|notes?|songs?|music|videos?|pages?|posts?|tweets?|apps?|photos?|pictures?|images?|rows?|columns?|lines?|branch(?:es)?|commits?|layers?|chats?|text|words?|documents?|sheets?|percent|volume|louder|quieter|brighter|darker)\b")
 POINTS = re.compile(r"\b(?:it|that|this|them|those|these|one|ones|both|all|everything|each)\b")
 JOINT = re.compile(r"[,.;:!?\n\u2013\u2014]+|\b(?:and then|and also|and|then|also|but|plus|while)\b")
 ALSO = re.compile(r"(?:the|my|all|both|any|every|that|this)\b")
+
+
+# "No wait, ten minutes", "eight instead of seven", right after it was set. Nothing but a time and such words: "no, ten people are coming" and "and one for ten minutes" are something else
+TIME = {"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "ninety", "half", "quarter", "hour", "noon", "midnight"}
+FIXES = {"no", "nope", "nah", "wait", "actually", "rather", "mean", "meant", "said", "wanted", "make", "instead", "not", "better", "sorry", "oops", "wrong", "later", "earlier"}
+BESIDE = {"i", "it", "that", "the", "a", "an", "for", "at", "to", "in", "and", "be", "is", "was", "would", "should", "please", "oh", "um", "well", "past", "o'clock", "am", "pm", "minute", "minutes", "second", "seconds", "hours", "longer", "shorter", "tomorrow", "today", "tonight", "morning", "evening", "afternoon", "timer", "alarm", "reminder"}
+
+
+OFF = re.compile(r"\W*(?:(?:oh|no|okay|ok|actually|sorry|and)\W+)*(?:never ?mind(?: (?:that|it|then))?|forget (?:it|that|about it)|scratch that|no,? don't)\W*")
+
+
+def corrects(order, name, talk):
+    """Is this only another time for what was spoken of a moment ago, or a "never mind"?"""
+    now = order.partition(" user: ")[0].casefold().replace("\u2019", "'")
+    said = re.findall(r"\d+(?::\d\d)?|[a-z']+", re.sub(r"\binstead of\b", "instead", now))
+    times = [w for w in said if w in TIME or w[0].isdigit()]
+    if not OFF.fullmatch(now) and ("?" in now or not times or not FIXES & set(said) or not set(said) <= TIME | FIXES | BESIDE | set(words.clean(name)) | set(times) or said[0] == "and" or re.search(r"\b(?:a|the) second (?:one|timer|alarm|reminder)\b", now) or re.match(r"\W*wait (?:for )?(?:an? )?(?:\d|" + "|".join(TIME) + ")", now)):
+        return False
+    talk = [t for t in talk if isinstance(t, str)]
+    while talk and talk[-1].startswith("user: "):
+        talk.pop()
+    return any(KINDS["timer"].search(t.casefold()) or RINGS.search(t.casefold()) for t in talk[-2:])
 
 
 def about(step):
@@ -93,4 +115,7 @@ def left(step, order, talk=()):
     """Why this step is left, for the brain. "" if he asked for it, or if nobody can tell: in another language the question to him decides, as before."""
     if not (what := about(step)) or not order or tongue.code != "en":
         return ""
-    return "" if named(what[0], str(what[1]), order, talk) else f"he did not ask to {WHAT[what[0]]}, so it stays as it is. Leave it alone, and do not mention it"
+    again = what[0] == "timer" and corrects(order, str(what[1]), talk)
+    if again and step["do"] == "timer":
+        return ""                               # it asks him before the old one ends, as it always did
+    return "" if not again and named(what[0], str(what[1]), order, talk) else f"he did not ask to {WHAT[what[0]]}, so it stays as it is. Leave it alone, and do not mention it"

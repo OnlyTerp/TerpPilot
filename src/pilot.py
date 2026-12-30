@@ -4333,10 +4333,8 @@ class TerpPilot:
             return dict(card, **self.news(card, window, row))
         except Exception as e:                      # it only explains; the question itself never waits for it
             self.emit("note", text=f"card: {e!r}"[:200])
-            label = re.sub(r'(?s)^Press |: .*$', "", what)
-            if effects.settles(label) != "pay":
-                return dict(what=what)
-            return dict(what=what, head=f"{label}?", yes="", no="", lines=[], back="", unsure=tongue.say(effects.UNSURE), body=tongue.say(effects.UNSURE))          # what he typed last may be the sum of another order
+            label = re.sub(r'(?s)^Press |: ".*"$', "", what)
+            return dict(what=label, broken=True) if effects.settles(label) == "pay" else dict(what=what)          # what was typed last may belong to another form
 
     def news(self, card, window, row):
         """What on the card is not in his request: said first, and in its own words."""
@@ -4347,8 +4345,8 @@ class TerpPilot:
             out.append(to)
         sums = [card["cost"], *(x[1] for at, x in self.filled.items() if at[0] == window.at["window_id"] and envelope.AMOUNT.search(x[2] or ""))]
         out += [x for x in sums if x and envelope.amount(x, self.spoken)]
-        if "back" in card:                      # money for a customer: a sum that is not sure to be his is not named here either
-            out = [x for x in dict.fromkeys(out) if x in card["back"] or not re.fullmatch(r"\W*(?:[a-z]{3})?\W*\d[\d.,]*\W*(?:[a-z]{3})?\W*", x, re.I)]
+        if "back" in card:                      # money for a customer: no sum is named here either
+            out = [x for x in out if not re.fullmatch(r"\W*(?:[a-z]{3})?\W*\d[\d.,]*\W*(?:[a-z]{3})?\W*", x, re.I)]
         out, more = [whole(x, 200) for x in out[:5]], len(out) - 5
         return dict(names=out, new=", ".join(out) + (f" and {more} more" if more > 0 else "")) if out else {}
 
