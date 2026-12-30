@@ -43,6 +43,7 @@ class Answers(unittest.TestCase):
                 (q("Do you want to make this your default editor?", "Yes", "Not now"), "Not now"),
                 (q("LibreOffice has many shortcuts", "Next Tip", "OK", title="Tip of the Day: 1/224"), "OK"),
                 (q("", "Credits", "Next", title="Welcome to LibreOffice!", fills=True), "closed"),
+                (q("Audacity detected this file to be 120 bpm. Would you like to enable music view and set the project tempo to 120?", "Yes", "No", title="Music Import"), "No"),
                 (q("The export is complete.", "OK"), "OK")]:
             self.assertEqual(pressed(question), button, question.text)
 
@@ -58,6 +59,7 @@ class Answers(unittest.TestCase):
                 q("Could not save the file: the disk is full.", "OK"),
                 q("Enter your password", "OK", "Cancel", fills=True, boxes=True),
                 q("An update is available. Install and restart now?", "Install", "Later"),
+                q("Do you want to use this file and delete the old one?", "Yes", "No"),
                 q("Which one?", "Red", "Blue"),
                 q("Name of the new sheet", "OK", "Cancel", fills=True, boxes=True),
                 q("Welcome back. Your license has expired.", "Buy", "Close", title="Welcome")]:
