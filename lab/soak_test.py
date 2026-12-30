@@ -1,6 +1,6 @@
 """A long day in a few minutes: everything that goes wrong between morning and night, done to stand-ins. No model, no window, no sound, no internet.
     python lab/soak_test.py [part ...]        parts: forgets net brain limit driver without disk files sleep call lock ears start over leak"""
-import testpc
+import testpc; testpc.only()
 import builtins, json, os, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake

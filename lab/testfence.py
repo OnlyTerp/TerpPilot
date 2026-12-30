@@ -93,7 +93,7 @@ def standalone():
 # Offline cases exercise the application's actual connection failure paths.
 # These particular lookups must fail *without* even sending a DNS packet.
 OFFLINE = {
-    'api.anthropic.com': {'pc_low', 'pc_net', 'first', 'oddpcs', 'pc_admin'},
+    'api.anthropic.com': {'pc_low', 'pc_net', 'first', 'oddpcs', 'pc_admin', 'soak'},
     'chatgpt.com': {'pc_low', 'meter', 'oddpcs', 'pc_admin'},
     'www.youtube.com': {'listen'}, 'example.com': {'settingsdeep'},
     'tower': {'doctor'}, 'bad': {'key'}, 'no-such-pc.invalid': {'nearby'},
@@ -254,17 +254,21 @@ def windows(path, stop, desktop):
     import winreg
     from contextlib import nullcontext
     opened, query = winreg.OpenKey, winreg.QueryValueEx
-    folders = object()
+    folders, machine = object(), object()
+    installed = os.environ['PATH']  # stripped of personal folders, before a test edits PATH
 
     def key(hive, subkey, *a, **kw):
         label = (subkey or '').lower()
-        if (hive == winreg.HKEY_CURRENT_USER and (label.endswith(('\\explorer\\user shell folders', '\\explorer\\shell folders')) or label == 'environment')
-                or hive == winreg.HKEY_LOCAL_MACHINE and label.endswith('\\session manager\\environment')):
+        if hive == winreg.HKEY_CURRENT_USER and (label.endswith(('\\explorer\\user shell folders', '\\explorer\\shell folders')) or label == 'environment'):
             return nullcontext(folders)
+        if hive == winreg.HKEY_LOCAL_MACHINE and label.endswith('\\session manager\\environment'):
+            return nullcontext(machine)
         return opened(hive, subkey, *a, **kw)
 
     def value(handle, *a, **kw):
-        if handle is folders:
+        if handle is machine and a and a[0].lower() == 'path':
+            return installed, winreg.REG_SZ
+        if handle is folders or handle is machine:
             raise FileNotFoundError('No redirected user folders in the test profile')
         return query(handle, *a, **kw)
 
