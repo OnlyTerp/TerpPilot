@@ -13,6 +13,7 @@ from urllib.parse import quote_plus, urlsplit
 
 import disguise
 import effects
+import markets
 import monitors
 import phrasing
 from phrasing import START, END
@@ -1773,6 +1774,8 @@ def find(text, page, look=None, desktop=None):
         return None
     if _SEARCH_LITERAL.search(text) and HUNT.fullmatch(plain(held(text)[0])):
         return hunt(text, page, look, tabs, recent, desktop)
+    if url := markets.destination(text):
+        return Reflex("go", url, url[8:])
     if desktop and (address := spelled(text)):
         return Reflex("go", address, address[8:].rstrip("/"))
     if desktop and (m := STARTS.fullmatch(said)) and desktop.has(m[1]):

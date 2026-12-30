@@ -7,7 +7,10 @@ let displays = [{ id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, work
 const desk = { pile: ['bar', 7, 21, 22], front: 21, fronts: [], go: h => { if (h === desk.front) return; const had = desk.front; desk.front = h; desk.fronts.push(h); if (had === 'bar') all[0].emit('blur') } }
 class Win extends E {
   constructor(o) { super(); Object.assign(this, { o, b: { x: o.x, y: o.y, width: o.width, height: o.height }, vis: false, dead: false, sent: [], loads: [], through: null }); all.push(this)
-    this.webContents = Object.assign(new E(), { setAudioMuted() {}, setWindowOpenHandler() {}, send: (c, m) => this.sent.push(m), sendInputEvent: e => this.sent.push(e), isAudioMuted: () => false }); this.webContents.win = this }
+    this.webContents = Object.assign(new E(), { setAudioMuted() {}, setWindowOpenHandler() {}, send: (c, m) => {
+      if (c !== 'look') return this.sent.push(m)
+      clearTimeout(this.look); if (m) this.look = setTimeout(() => x.tell(this, 'look'), m)
+    }, sendInputEvent: e => this.sent.push(e), isAudioMuted: () => false }); this.webContents.win = this }
   static getAllWindows() { return all.filter(w => !w.dead) }
   static fromWebContents(p) { return p.win }
   live() { if (this.dead) throw new TypeError('Object has been destroyed') }

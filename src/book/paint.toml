@@ -6,6 +6,16 @@ sources = ["https://raw.githubusercontent.com/microsoft/PowerToys/main/src/modul
 note = "Ctrl+w opens Resize and Skew here, it does not close anything. Resize stretches the picture; image properties change only the size of the canvas. Ctrl+shift+i inverts the colors, not the selection. A text can be changed only until you click outside its box: after that it is part of the picture."
 
 [[do]]
+say = ["open an image", "open a picture", "open a photo", "open a file", "open the file picker"]
+keys = "ctrl+o"
+told = "Opened the box to choose an image"
+
+[[do]]
+say = ["select the whole image", "select the whole picture", "select the entire image", "select the entire picture", "select the whole canvas", "select everything in the image"]
+keys = "ctrl+a"
+told = "Selected the whole image"
+
+[[do]]
 say = ["open the image properties", "show the image properties", "change the canvas size"]
 keys = "ctrl+e"
 told = "Opened the image properties"
