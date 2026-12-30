@@ -974,6 +974,20 @@ def pastes(step, window):
     return any(PASTE.match(str(x or "")) for x in (name if isinstance(name, list) else [name]))      # "Edit > Paste special > Formula only"
 
 
+FILE_ROUTE = "Use sys find and then sys file with 'to' for the requested folder, not Explorer's clipboard or drag."
+
+
+def explorer_order(raw):
+    """Only a folder named in this order, not a planner field or an earlier turn."""
+    said = (raw or "").partition(" user: ")[0].strip().rstrip(".!?")
+    match = re.fullmatch(r"(?i)(?:(?:can|could|would|will) you )?(?:please )?(copy|move|paste)(?: .+)? (?:to|into|onto|in|on) (?:the |my )?(.+)", said)
+    if match:
+        to = match[2].strip(' "')
+        if to and to.casefold() not in ("clipboard", "windows clipboard"):
+            return match[1].casefold(), to
+    return "", ""
+
+
 def web_address(url):
     """The address as it will be opened, so that whoever judges it sees the very same: with https:// if it names no scheme, and "?q=red shoes" the way a browser writes it."""
     url = url.strip()
@@ -3170,6 +3184,21 @@ class TerpPilot:
             raise Stop(f"{do} needs {what} as one text")
         if shut := gaming.closed(window.at["window_id"]):       # also what goes to the window itself and not through the driver
             raise Private(shut)
+        if do in ("key", "click", "point", "menu") and getattr(window, "app", "").casefold() == "explorer.exe":
+            how, _ = explorer_order(self.order or self.goal)
+            paste = pastes(step, window)
+            if how in ("copy", "move"):
+                label = step.get("path") if do == "menu" else (target or {}).get("label") if do == "click" else ""
+                if isinstance(label, list) and label:
+                    label = label[-1]
+                if (paste or do == "point" or do == "key" and step["keys"] in ("ctrl+c", "ctrl+x", "ctrl+insert")
+                        or knobs.flat(label or "").casefold() in ("copy", "cut")):
+                    raise Stop(FILE_ROUTE)
+            if paste and native.u.IsClipboardFormatAvailable(15):   # CF_HDROP
+                if self.guest or not getattr(self.host, "system", None):
+                    raise Stop("I cannot verify the folder to paste into.")
+                check(final=True)
+                return self.serve(dict(do="sys", act="paste"), window)
         if do == "menu":
             step = self.menued(step, window)
             if (step["path"] and knobs.flat(step["path"][-1]) == "delete"
@@ -4319,6 +4348,10 @@ class TerpPilot:
             small.flags(step)
             if isinstance(step.get("act"), str):        # "Mute" is mute
                 step["act"] = " ".join(step["act"].casefold().split())
+        if getattr(window, "app", "").casefold() == "explorer.exe" and step["do"] in ("drag", "sys"):
+            clipboard = step.get("act") in ("copy", "paste") or step.get("act") == "file" and step.get("how") == "copy" and not step.get("to")
+            if (step["do"] == "drag" or clipboard) and explorer_order(self.order or self.goal)[0] in ("copy", "move"):
+                raise Stop(FILE_ROUTE)
         self.draft = None                       # "delete it" is about this now, and no longer about what was typed before
         call, start = (lambda step, window: door.step(self.host, extra, step, window, lambda: self.halted)) if extra else self.take_back if step["do"] == "undo" else self.services.get(step["do"]), time.perf_counter()
         known = undo.before(self, step, window)

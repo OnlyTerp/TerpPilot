@@ -49,7 +49,7 @@ import tongue
 import undo
 import went
 import words
-from pilot import formula, runs, whole
+from pilot import explorer_order, formula, runs, whole
 from pc import Declined, Trouble, patient
 
 # handles of its own, so the types set here change nothing for the other parts
@@ -2269,6 +2269,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     {"do":"sys","act":"copy"}  the selected text, "id":5 or "text":"...". "paste" goes where the cursor is; "n":2 is what was copied before. "clipboard": what is copied, "read": the selected text or "id"; "aloud":true speaks it
     {"do":"sys","act":"find","kind":"video","words":"...","in":"downloads","when":"last night"}  his files, newest first; every part optional. "words": from the name or text. "open":true opens the first
     {"do":"sys","act":"file","n":1,"how":"open"}  a found file, or [1,2], or "all": open ("with":"VLC"), show, copy, rename, move, unzip, delete; "to" is the new name or folder; many: "to":"Trip {n}". "swap":["old part","new part"] instead of "to" changes a part of the names
+    To copy or move files to a folder, use sys find then file with "how":"copy" or "move" and "to" set to that folder. Never use Explorer's clipboard, paste or drag for this.
     {"do":"sys","act":"tidy","in":"downloads"}  sorts a folder by kind, or "by":"month"; it asks him itself. "bin":false keeps everything
     {"do":"sys","act":"put back"}  undoes the last file change
     {"do":"sys","act":"layout","name":"streaming","to":"use"}  window layouts: use, save, forget
@@ -2843,6 +2844,13 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             was, had = shown() if clip else 0, getattr(window, "ocr", "")
             clip and clip.put(text)
             if paste:
+                if getattr(window, "app", "").casefold() == "explorer.exe" and (kind == "files" or u.IsClipboardFormatAvailable(Clip.FILES)):
+                    h = window.at["window_id"]
+                    how, to = explorer_order(self.host.order)
+                    folders = self.files.where(to) if how == "paste" else []
+                    if (kind != "files" or len(folders) != 1 or native.kind(h) != "CabinetWClass" or not (here := carry.shows(h, "")[0])
+                            or Path(here) != folders[0] or u.GetForegroundWindow() != h or self.clip.look() != on):
+                        raise Trouble("I could not verify the named folder in front and the copied files. Nothing was pasted.")
                 r = L.shortcut("ctrl+v", window, row and knobs.own(window, row, "edit"))
             else:
                 if (getattr(window, "term", None) or mint) and "\n" in text:
