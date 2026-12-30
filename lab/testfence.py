@@ -72,7 +72,8 @@ def environment(own, test, timeout=None):
     env['PATH'] = os.pathsep.join(p for p in os.get_exec_path() if p and not inside(normal(p), previous))
     late = own / 'late'
     late.mkdir()
-    startup = (f'import sys, os\nsys.path.insert(0, {str(LAB)!r})\ntry:\n    import testfence\n    sys.path.pop(0)\n'
+    stand = f'import sys\nsys.path.insert(0, {str(LAB / "elsewhere")!r})\nimport windows\n' if 'ELSEWHERE_HOME' in os.environ else ''          # lab/elsewhere.py: this file takes the place of its own, so it brings the stand-in along
+    startup = (stand + f'import sys, os\nsys.path.insert(0, {str(LAB)!r})\ntry:\n    import testfence\n    sys.path.pop(0)\n'
                f'    testfence.install({str(own)!r}, {previous!r}, {test!r})\n'
                f'except BaseException as error:\n    print("FAIL {test}: could not install the test fence:", error, file=sys.stderr, flush=True)\n    os._exit(86)\n')
     if timeout:

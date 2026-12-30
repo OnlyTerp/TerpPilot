@@ -15,6 +15,7 @@ sys.path[:0] = [ROOT, LAB]
 import injection_test as I
 import carry
 import fileproof
+import pc
 import native
 import pickers
 import pilot
@@ -526,6 +527,53 @@ class Arrival(unittest.TestCase):
         with self.assertRaises(system.Trouble):
             p.serve(dict(act='download', name='pine.txt'), self.w)
         self.assertFalse(p.did)
+
+
+class SeveralParts(unittest.TestCase):
+    """A file order beside something else, or beside another one. Each file goes where he sent that one."""
+    HOME = Path(tempfile.gettempdir()).resolve() / "nobody"
+
+    def tried(self, order, how, name, to, at="Downloads"):
+        from types import SimpleNamespace
+        places = {x.casefold(): [self.HOME / x] for x in ("Desktop", "Downloads", "Pictures", "Documents")}
+        files, host = SimpleNamespace(places=places, where=lambda x: [self.HOME / x]), SimpleNamespace(order=order)
+        paths = [str(self.HOME / at / name)]
+        try:
+            fileproof.check_source(host, files, how, paths)
+            fileproof.check_folder(host, files, how, self.HOME / to, self.HOME / at, paths)
+        except pc.Trouble:
+            return False
+        return True
+
+    def test_a_file_and_something_else(self):
+        for join in (" and then ", ", then ", " and "):
+            for said in ("Move report.pdf from my downloads to my desktop" + join + "set a timer for 50 minutes", "Set a timer for 50 minutes" + join + "move report.pdf from my downloads to my desktop"):
+                self.assertTrue(self.tried(said, "move", "report.pdf", "Desktop"), said)
+                self.assertFalse(self.tried(said, "move", "other.pdf", "Desktop"), said)
+                self.assertFalse(self.tried(said, "move", "report.pdf", "Pictures"), said)
+                self.assertFalse(self.tried(said, "copy", "report.pdf", "Desktop"), said)
+
+    def test_two_files_do_not_change_places(self):
+        said = "Move report.pdf from my downloads to my desktop and then move photo.jpg from my downloads to my pictures"
+        self.assertTrue(self.tried(said, "move", "report.pdf", "Desktop") and self.tried(said, "move", "photo.jpg", "Pictures"))
+        self.assertFalse(self.tried(said, "move", "report.pdf", "Pictures") or self.tried(said, "move", "photo.jpg", "Desktop"))
+
+    def test_a_copy_and_a_new_name(self):
+        for join in (" and then ", ", then ", " and "):
+            a, b = "copy photo.jpg from my downloads to my pictures", "rename offer.txt in my documents to deal.txt"
+            for said in (a + join + b, b + join + a):
+                self.assertTrue(self.tried(said, "copy", "photo.jpg", "Pictures"), said)
+                self.assertFalse(self.tried(said, "copy", "photo.jpg", "Desktop") or self.tried(said, "copy", "offer.txt", "Pictures", "Documents"), said)
+                self.assertEqual([o.how for o in map(fileproof.request, fileproof.split(said))], ["copy", "rename"] if said.startswith("copy") else ["rename", "copy"])
+
+    def test_one_order_stays_one(self):
+        for said in ("Move a.txt and b.txt to my desktop", "Copy notes.txt to Salt and Pepper", 'Move a.txt to "Copy and move it"', "Find a.pdf in downloads and move it to my desktop", "Move a.pdf to my desktop, no wait, to my documents"):
+            self.assertEqual(len(fileproof.said(type("Host", (), dict(order=said)))), 1, said)
+
+    def test_the_box_is_no_folder(self):
+        said = "Move a.pdf to my desktop and put Rome in the City box"
+        self.assertTrue(self.tried(said, "move", "a.pdf", "Desktop"))
+        self.assertFalse(self.tried(said, "move", "b.pdf", "Desktop") or self.tried(said, "move", "a.pdf", "Pictures"))
 
 
 if __name__ == '__main__':

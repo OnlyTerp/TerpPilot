@@ -6,6 +6,8 @@ import time
 from typing import NamedTuple
 
 from pc import Trouble
+import tongue
+import words
 
 
 USUAL = r'desktop|downloads|documents|pictures|videos|music|screenshots|recordings'
@@ -16,6 +18,8 @@ FIND = re.compile(rf'(?i){START}(?:find|look for) ("?[^"\\/]+?\.\w{{1,12}}"?) (?
 SELECTED = re.compile(rf"(?i){START}(?:grab|take) (?:the |these )?(two )?(?:files|items) (?:i (?:have|had)|i['’]ve got) selected and (?:drop|put|make) copies {PLACE}(.+)")
 OTHER = re.compile(rf'(?i){START}(paste|unzip|unpack|extract|download|save|rename) (.+)')
 DEST = re.compile(rf'(?i)(?:(.+) )?{PLACE}("[^"]+"|[^"]+)')
+JOINS = re.compile(r'(?i)\s*[,;]\s*(?:(?:and|then) )*|\s+(?:and then|and|then)\s+')
+FILES = re.compile(rf'(?i){START}(?:also )?(?:copy|move|shift|put a copy|rename|paste|unzip|unpack|extract|download|save)\b')
 NAME = re.compile(r'(?i)[^"\\/]+\.\w{1,12}')
 CLAIM = re.compile(r"(?i)\b(?:copied|moved|pasted|renamed|unpacked|unzipped|extracted|saved|downloaded|done|finished|completed|it's (?:in|on)|is (?:in|on))\b")
 
@@ -97,9 +101,49 @@ def literal(raw):
     return Order(how, what, to.strip(' "'))
 
 
-def ordered(host):
-    # The order may include a previous turn. Never derive a destination from it.
-    return request((getattr(host, 'order', '') or '').partition(' user: ')[0])
+def split(raw):
+    """Where a whole file order ends and another request begins. "Move a.txt and b.txt to Salt and Pepper" is one."""
+    from reflex import TAKEN
+    if TAKEN.search(raw):
+        return [raw]                            # he takes something back: all of it has to be understood first
+    out, at = [], 0
+    for m in JOINS.finditer(raw):
+        one, rest = raw[at:m.start()], raw[m.end():]
+        if raw[:m.start()].count('"') % 2:
+            continue
+        order = request(one)
+        if order and order.to and (FILES.match(rest) or words.has_order(rest)) or FILES.match(rest) and not FILES.match(one) and words.has_order(one):
+            out.append(one)
+            at = m.end()
+    return [*out, raw[at:]]
+
+
+def said(host):
+    """His request, and each part of it: "Move a.pdf to my desktop and then set a timer" is one file order and something else. Never a previous turn."""
+    raw = (getattr(host, 'order', '') or '').partition(' user: ')[0]
+    if not raw.strip():
+        return []
+    some = split(raw)
+    if len(some) < 2:
+        some = tongue.parts(raw)
+    if len(some) < 2:
+        return [raw]
+    out = []
+    for part in some:
+        if out and FIND.fullmatch(f'{out[-1]} and {part}'):
+            out[-1] += f' and {part}'           # "find a.pdf in downloads and move it to ..." is one order
+        else:
+            out.append(part)
+    return out if any(map(request, out)) else [raw]
+
+
+def orders(host):
+    return [o for o in map(request, said(host)) if o]
+
+
+def ordered(host, *how):
+    """His file order. how: only one of these kinds, as he may have given several."""
+    return next((o for o in orders(host) if not how or o.how in how), None)
 
 
 def destination(files, name, source=None):
@@ -117,36 +161,53 @@ def destination(files, name, source=None):
     return files.where(name)[0]
 
 
-def check_folder(host, files, how, folder, source=None):
-    order = ordered(host)
-    if order and order.how == how and order.to and destination(files, order.to, source) != folder:
+def check_folder(host, files, how, folder, source=None, paths=None):
+    """paths: with several orders of this kind, each file goes only where he sent that one."""
+    some = [o for o in orders(host) if o.how == how]
+    if paths is not None and len(some) > 1:
+        some = [o for o in some if not amiss(files, o, paths)]
+    if some and all(o.to and destination(files, o.to, source) != folder for o in some):
         raise Trouble('That is not the folder you named. I left the files alone.')
 
 
 def check_source(host, files, how, paths):
     """A planner can choose a search result, but not substitute a different named file."""
-    order = ordered(host)
-    if not order or order.how not in ('copy', 'move', 'rename', 'unzip'):
+    some = [o for o in orders(host) if o.how in ('copy', 'move', 'rename', 'unzip')]
+    if not some:
         return
-    if how != order.how:
+    same = [o for o in some if o.how == how]
+    if not same:
+        if any(not request(p) and re.search(VERBS[how], p) for p in said(host)):
+            return                              # "... and then make a copy of the other one": his words order it, though not in a form that is read here
         raise Trouble('That is not the file operation you asked for.')
+    wrong = [amiss(files, o, paths) for o in same]
+    if all(wrong):
+        raise Trouble(wrong[0])
+
+
+VERBS = dict(copy=r'(?i)\bcop(?:y|ies)\b', move=r'(?i)\bmov(?:e|ing)\b', rename=r'(?i)\brenam(?:e|ing)\b', unzip=r'(?i)\b(?:unzip|unpack|extract)\b')
+
+
+def amiss(files, order, paths):
+    """Why these files are not the ones of this order, or nothing."""
     what, *source = re.split(r'(?i) from ', order.what, maxsplit=1)
     path = Path(what.strip('"'))
     if path.is_absolute() and [Path(p) for p in paths] != [path]:
-        raise Trouble('That is not the file you named.')
+        return 'That is not the file you named.'
     if order.within:
         root = destination(files, order.within).resolve()
         if any(root not in Path(p).resolve().parents for p in paths):
-            raise Trouble('That is not in the folder you asked me to search.')
+            return 'That is not in the folder you asked me to search.'
     if source:
         folder = destination(files, re.sub(r'(?i)^(?:the |my )', '', source[0]))
         if any(Path(p).parent != folder for p in paths):
-            raise Trouble('That is not the source folder you named.')
+            return 'That is not the source folder you named.'
     if name := order.filename():
         asked = {n.strip(' "') for n in re.split(r',\s*(?:and )?| and ', name.casefold())}
         chosen = {Path(p).name.casefold() for p in paths}
         if chosen not in (asked, {name.casefold()}):
-            raise Trouble('That is not the file you named.')
+            return 'That is not the file you named.'
+    return ''
 
 
 def stamp(path):
@@ -165,12 +226,9 @@ def record(host, how, paths, gone=(), *, members=None):
 
 
 def rename_matches(host, old, new):
-    order = ordered(host)
-    if not order or order.how != 'rename' or not order.to:
-        return True
-    name = order.to.casefold()
-    return ((not order.filename() or order.filename().casefold() == Path(old).name.casefold())
-            and Path(new).name.casefold() in (name, name + Path(old).suffix.casefold()))
+    some = [o for o in orders(host) if o.how == 'rename' and o.to]
+    return not some or any((not o.filename() or o.filename().casefold() == Path(old).name.casefold())
+                           and Path(new).name.casefold() in (o.to.casefold(), (o.to + Path(old).suffix).casefold()) for o in some)
 
 
 def renamed(host, old, new):

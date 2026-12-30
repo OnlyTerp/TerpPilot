@@ -524,8 +524,8 @@ More: a folder, several or found files, move a download.'''
         raise Trouble("I could not verify the file to replace, so I left it alone")
 
     def save(self, step, window):
-        order = fileproof.ordered(self.host)
-        folder = step.get("in") or (order.to if order and order.how == "save" else "")
+        order = fileproof.ordered(self.host, "save")
+        folder = step.get("in") or (order.to if order else "")
         to = self.where(folder) if folder else None
         if to:
             fileproof.check_folder(self.host, self.files.files, "save", to)
@@ -643,8 +643,8 @@ More: a folder, several or found files, move a download.'''
         # "click download". Only an explicit dismissal implies an older file.
         dismiss = re.fullmatch(r"(?i)\s*(?:please )?(?:close|dismiss) (?:this|that|it),? (?:and |then )+(?:open|show) (?:the|my) download[.! ]*", self.host.said or "")
         waiting = re.search(rf"\b{READY}\b", self.host.said or "", re.I)
-        order = fileproof.ordered(self.host)
-        requested = order and order.how == "download"
+        order = fileproof.ordered(self.host, "download")
+        requested = bool(order)
         older = not requested and not waiting and (not pressed or bool(step.get("now") and dismiss))
         # What came since this request began is the one. An older one only counts at once if he spoke of a download that is there; else the click before this may still be starting it.
         asked = began - (time.perf_counter() - getattr(self.host.terppilot, "began", time.perf_counter()))

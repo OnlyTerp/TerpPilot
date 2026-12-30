@@ -3215,7 +3215,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
 
     def paste_files(self, step, window, paths):
         """File paste in Explorer. The selected sidebar item is not the active tab's folder."""
-        order = fileproof.ordered(self.host)
+        order = fileproof.ordered(self.host, "paste", "copy", "move")
         h = window.at["window_id"]
         if not order or not order.to or order.how not in ("paste", "copy", "move"):
             raise Trouble("Please name the destination folder for these files.")
@@ -3251,8 +3251,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             kind, text = "text", past[n - 1]
         if kind == "nothing":
             raise Trouble("the clipboard is empty")
-        if (getattr(window, "app", "").casefold() == "explorer.exe" and (order := fileproof.ordered(self.host))
-                and order.to and order.how in ("copy", "move", "paste")):
+        if (getattr(window, "app", "").casefold() == "explorer.exe" and (order := fileproof.ordered(self.host, "copy", "move", "paste"))
+                and order.to):
             if kind == "files":
                 if native.kind(window.at["window_id"]) != "CabinetWClass":
                     raise Trouble("Open the destination folder in Explorer first.")
@@ -3781,8 +3781,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return f"Created {step.what} and selected it."
         if step.to:
             # A model, a filename or a previous turn cannot authorize a transfer.
-            request = ExplorerFiles.request(step.h, (getattr(self.host, "order", "") or "").partition(" user: ")[0], self.files)
-            if not request or (request.how, request.what, request.to, request.source, request.folder) != (step.how, step.what, step.to, step.source, step.folder):
+            asked = (ExplorerFiles.request(step.h, part, self.files) for part in fileproof.said(self.host))
+            if not any(x and (x.how, x.what, x.to, x.source, x.folder) == (step.how, step.what, step.to, step.source, step.folder) for x in asked):
                 raise Trouble("Please say which files and where in one request.")
             if step.folder:                     # a folder beside another one in this window: known by its identity, before and after
                 paths = step.resolve()
@@ -3801,7 +3801,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return f"Moved {source.name} to {folder.name}."
             paths = step.resolve()
             source = Path(paths[0]).parent
-            if step.how in ("unzip", "rename") or fileproof.ordered(self.host).within:
+            if step.how in ("unzip", "rename") or any(o.within for o in fileproof.orders(self.host) if o.how == step.how):
                 fileproof.check_source(self.host, self.files, step.how, paths)
             if words.shown(step.to) != step.to:
                 raise pc.Unmatched("Please name the destination directly.")
@@ -3876,21 +3876,21 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if how in ("copy", "move", "rename", "unzip"):
             fileproof.check_source(self.host, self.files, how, paths)
         if how == "unzip":
-            order = fileproof.ordered(self.host)
-            where = to or (order.to if order and order.how == "unzip" else "")
+            order = fileproof.ordered(self.host, "unzip")
+            where = to or (order.to if order else "")
             folder = fileproof.destination(self.files, where, Path(paths[0]).parent) if where else None
             if folder:
-                fileproof.check_folder(self.host, self.files, "unzip", folder, Path(paths[0]).parent)
+                fileproof.check_folder(self.host, self.files, "unzip", folder, Path(paths[0]).parent, paths)
                 if not folder.is_dir() or tidy.windows_own(folder) or envelope.away(folder, self.host.said or ""):
                     raise Trouble("Please choose a local folder of your own for unpacking.")
-                if not (order and order.how == "unzip" and order.to) and not self.host.approve(f"Unpack {names} in {folder}"):
+                if not (order and order.to) and not self.host.approve(f"Unpack {names} in {folder}"):
                     raise Declined("the user said no, so I left it packed")
             return self.unpack(paths[0], folder or Path(paths[0]).parent)
         if how == "show":
             return self.show(paths[0])
         if how == "copy" and not to:
-            order = fileproof.ordered(self.host)
-            if not order or order.how != "copy" or not order.to:
+            order = next((o for o in fileproof.orders(self.host) if o.how == "copy" and not fileproof.amiss(self.files, o, paths)), None)
+            if not order or not order.to:
                 return self.clip.files(paths)
             # An exact name was checked against the chosen result above.
             # Do not turn a planner's vague selection into a silent transfer.
@@ -3907,7 +3907,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if how not in ("move", "copy"):
             raise Trouble(f"I cannot {how!r} a file")
         folder = Path(os.path.normpath(self.files.where(to)[0]))
-        fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent)
+        fileproof.check_folder(self.host, self.files, how, folder, Path(paths[0]).parent, paths)
         self.transfer(step, paths, how, to, folder)
 
     def rename_one(self, step, old, to):
@@ -3918,8 +3918,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         to = stem + end
         if not stem.strip(". ") or re.search(r'[<>:"/\\|?*\x00-\x1f]', to) or tidy.reserved(stem):
             raise Trouble(f"{(raw or to)!r} cannot be a file name")
-        order = fileproof.ordered(self.host)
-        if order and end and fileproof.NAME.fullmatch(order.to) and not fileproof.rename_matches(self.host, old, to):
+        if end and any(o.how == "rename" and fileproof.NAME.fullmatch(o.to) for o in fileproof.orders(self.host)) and not fileproof.rename_matches(self.host, old, to):
             raise Trouble("That is not the name you asked for.")
         target = os.path.join(os.path.dirname(old), to)
         collision = Path(old) != Path(target) and os.path.lexists(target)
