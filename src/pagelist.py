@@ -993,7 +993,9 @@ def meant(said):
     if (m := PART.fullmatch(said)) and (got := thing(m["of"])) and not thing(m["part"]):
         return dict(got, part=m["part"], **({"kind": m["kind"]} if m["kind"] else {}))
     if m := NEXT_TO.fullmatch(said):
-        if m["way"] == "on" and not re.search(r" (?:button|link|icon)$", m["part"]):
+        # "Open X for a meeting" describes a purpose, not a control
+        # beside a row. Require a control when the relation is ambiguous.
+        if m["way"] in ("on", "for") and not re.search(r" (?:button|link|icon)$", m["part"]):
             return None
         if len(m["part"].split()) > 5 or TALK.search(f'{m["part"]} | {m["of"]}'):
             return None                         # "read it over one more time", "hit subscribe for me, my hands are full", "hit like on this video, it saved my day": no name of anything on the page

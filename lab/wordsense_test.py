@@ -41,7 +41,38 @@ NEIGHBOURS = {
                 'What repeated tasks have you spotted', 'Show the latest Windows alerts', 'Allow me extra time to finish talking',
                 'Launch Chrome', 'Bring Notepad forward', 'Open Visual Studio Code', 'Pause my music', 'Lower the volume',
                 'Mute my computer', 'Unmute my computer', 'Undo your last action'),
+    'winword.exe': (
+        'Show numbers over the clickable buttons', 'Slide the mouse left', 'Make a quiz about this screen',
+        'Is the game fix finished', 'List the scheduled backup jobs', 'Summarise the meeting notes',
+        'Read the word beneath my mouse', 'Copy the current lesson',
+        'Repeat the same action for every remaining row', 'Learn this routine by watching me',
+        'Conceal my sticky notes', 'My handover is done you can proceed', 'Read out my to do list',
+        'Raise my hand in this meeting', 'List my saved snippets', 'Is Bluetooth enabled',
+        'Go back one step in the tutorial', 'Repeat this step', 'How long is my last recording',
+        'Select the newest picture', 'Begin counting out loud into a table', 'Tell me the local forecast today',
+        'List my private apps', 'What do you remember about me', 'Read my schedule today',
+        'Which Windows settings did you modify', 'Check for updates to my applications',
+        'Mark this program as a game', 'Play some tunes', 'Check TerpPilot for updates',
+        'Enable the Java Access Bridge', 'Enable dwell clicking', 'Spell the current word',
+        'What is the game score', 'Highlight the last word', 'Tell me the current time',
+        'Summarize the livestream chat', 'Hit the Escape key', 'Read out the menu', 'Go to the next form field',
+        'What does my warranty say about parts', 'Fill in the PDF form', 'Play back the last ten seconds'),
+    'firefox.exe': (
+        'Catch me up on this Slack channel', 'Fit the drawing on screen', 'Count the words in this document',
+        'Play the second video', 'Reopen the site I visited yesterday', 'Return to the search results',
+        'Open the least expensive product', 'Find the cheapest item across every page', 'Order by cheapest first',
+        'Move down two pages', 'Open the second entry', 'Show my emails from Dana',
+        'Look up Garden Tools on this website', 'Click Retry once it appears'),
     'guard': ('Close the program', 'Close the tab', 'Close without saving', 'Save as', 'Send it',
+              'Open Notepad no I changed my mind', 'Mute the computer stop I changed my mind',
+              'Open Chrome then clear my email', 'Repeat the last step except for the final row',
+              'Check my cart and pay', 'Read text from my second tab', 'Show emails from Dana and Jamie',
+              'Search this site for a charger and buy one', 'Click Confirm once it appears and pay',
+              'Tell them I finished my handover', 'Switch off dwell clicking', 'Play the third video',
+              'Select the first photo', 'Show just the private passwords', 'Show the forecast for tomorrow',
+              'Open the second window and close it', 'Turn off the Java access bridge',
+              'Search for an email from Pat tomorrow', 'Go ahead and publish the game',
+              'Stop, no, open the browser',
               'Delete the file', 'Publish this game', 'Pay this invoice', 'Hide the terminal',
               'Start streaming', 'Close the file and discard changes', 'Resume the second one',
               'Make the payment', 'Save all', 'Save a copy', 'Close the whole application',
@@ -52,6 +83,15 @@ NEIGHBOURS = {
 
 
 KEYS = {
+    'winword.exe': (
+        'digits', 'pointer', 'quiz', 'playtest', 'backup', 'callnotes', 'pointat', 'lesson', 'rest', 'teach',
+        'pins', 'handover', 'lists', 'meetings', 'styles', 'chores', 'follow', 'guide', 'media', 'pickers', 'count',
+        'weather', 'privacy', 'memory', 'agenda', 'tweaks', 'programs', 'gaming', 'tunes', 'renew', 'java', 'dwell',
+        'spelling', 'gamefeed', 'retouch', 'sums', 'onair', 'keys', 'menuing', 'formfill', 'papers', 'pdfform',
+        'hearsay'),
+    'firefox.exe': (
+        'teamchat', 'strokes', 'gdocs', 'playit', 'before', 'trail', 'results', 'gather', 'sift', 'scrolls',
+        'pagelist', 'mailweb', 'sitesearch', 'react'),
     'godot.exe': ('godot run', 'godot scene', 'godot stop', 'godot error', 'godot save'),
     'RobloxStudioBeta.exe': ('studio run', 'studio stop', 'studio error'),
     'code.exe': ('palette', 'search', 'definition', 'references', 'problem', 'terminal', 'local diff', 'save'),
@@ -244,6 +284,79 @@ class Fast(unittest.TestCase):
         self.page.title = 'Invoices.ods - LibreOffice Calc'
         self.assertEqual(self.ask('Close the spreadsheet but keep the app open').desk, 'office close')
         self.assertFalse(self.ask('Save the Writer document'))
+
+    def test_more_choices_still_need_their_owner_and_target(self):
+        import agenda
+        import pins
+        import formfill
+        self.owner.addons['agenda'] = agenda.Agenda.__new__(agenda.Agenda)
+        import datetime
+        self.owner.agenda.host, self.owner.agenda.feeds = self.owner, [Fake()]
+        self.owner.agenda.here = Fake(wall=lambda _: datetime.datetime(2026, 1, 1))
+        self.owner.agenda.now = lambda: 0
+        self.owner.addons['pins'] = pins.Pins.__new__(pins.Pins)
+        self.owner.pins.pins = [dict(note='Home')]
+        self.owner.addons['formfill'] = formfill.Fields.__new__(formfill.Fields)
+        self.owner.formfill.walk = Fake(on=False)
+        self.assertEqual(self.ask('Read out my schedule for today'),
+                         dict(do='agenda', act='read', when='today', aloud=True))
+        self.assertEqual(self.ask('Put all my sticky notes out of sight'), dict(do='pin', act='hide'))
+        self.owner.pins.pins = []
+        self.owner.pins.off = True
+        self.assertFalse(self.ask('Put all my sticky notes out of sight'))
+        self.assertEqual(self.ask('Advance to the following form field'), dict(do='field', act='next'))
+        self.owner.formfill.walk.on = True
+        self.assertFalse(self.ask('Advance to the following form field'))
+        for text in ('Put just this sticky note out of sight', 'Show me my schedule next Tuesday',
+                     'Advance to the following empty field', 'No, hide my notes', 'Show me the list of private passwords',
+                     'Enable JavaScript', 'Start a Java game', 'Check out my cart and pay for it'):
+            self.assertIsNone(daywords.classify('chrome.exe', text), text)
+
+    def test_a_withdrawn_or_corrected_order_does_not_become_a_shortcut(self):
+        import reflex
+        self.owner.desktop.running = lambda _: None
+        self.owner.addons['listener'] = Fake(quick=lambda *_: dict(do='unexpected'))
+        for text in ('Open Chrome, no', 'Open Notepad. Stop!', 'Open Chrome no do not',
+                     'Close the, no, minimise the browser', 'Open Chrome, wait, no, open Notepad',
+                     'Open Chrome and then stop', 'Mute the computer. No.'):
+            self.assertFalse(self.ask(text), text)
+            self.assertIsNone(reflex.find(text, self.page, desktop=self.owner.desktop), text)
+
+    def test_ambiguous_lists_and_search_suffixes_wait_for_interpretation(self):
+        import daywords, morechoices
+        for text in ('Read out all my unfinished tasks.', 'Please go over my list of tasks.',
+                     'Open the second app in the list.'):
+            self.assertIsNone(daywords.classify('chrome.exe', text), text)
+        text = 'search this site for camping gear results'
+        self.assertIsNone(morechoices.literal(text, text, True))
+
+    def test_no_click_for_the_purpose_of_opening_an_app(self):
+        import pagelist
+        for text in ('open roam for a meeting', 'open comb and search for hotels', 'open chrome for an interview'):
+            self.assertIsNone(pagelist.meant(text), text)
+        self.assertEqual(pagelist.meant('open the details link for the blue bike'),
+                         dict(part='details', kind='link', way='for', of='blue bike'))
+
+    def test_preflight_never_starts_a_known_prefix_of_an_unknown_pair(self):
+        import reflex
+        self.owner.desktop.running = lambda _: None
+        self.assertTrue(reflex.independent(['mute the computer', 'open notepad'], self.owner.desktop))
+        for pair in (['mute the computer', 'tell me a joke'], ['open chrome', 'explain the weather'],
+                     ['open notepad', 'click the second button'], ['open notepad', 'stop']):
+            self.assertFalse(reflex.independent(pair, self.owner.desktop), pair)
+
+    def test_named_arguments_and_changed_targets(self):
+        import morechoices
+        for text, owner, value in (
+                ('Look up Red Shoes on this site', 'sitesearch', dict(text='Red Shoes')),
+                ('Show me emails from Jordan', 'mailweb', {'from': 'jordan'}),
+                ('Press Retry once it appears', 'react', dict(press='retry'))):
+            key, _, expect = morechoices.literal(phrase(text), text, True)
+            self.assertEqual(key, owner)
+            self.assertTrue(value.items() <= expect.items())
+        for text in ('Look up Red Shoes here or in another tab', 'Press Retry once it appears and open the file',
+                     'Show me emails from her', 'Click the button when it appears', 'Find mail from Jordan tomorrow'):
+            self.assertIsNone(morechoices.literal(phrase(text), text, True), text)
 
     def test_side_choices(self):
         for goal, key in (('What takes up the most storage space on this PC?', 'space'),

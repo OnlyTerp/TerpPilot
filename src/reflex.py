@@ -412,6 +412,28 @@ LEFT_OFF = re.compile(r"(?i)^(\W*)([a-z][\w']*(?: [\w']+){0,5})(?:,? (?:uh|um|uh
 TAKES_BACK = re.compile(r"(?i)\w(?>[^\w'\"\u201d]*[,.;!?\u2026])[\s.]*(?:(?:oh|uh|um|okay|ok)[\s,]+)*(?:no,? wait|wait,? no|never ?mind|scratch that|forget it|actually,? no|no,? (?:don['\u2019]t|stop)|no\. stop)[\s.!]*$")
 
 
+# A spoken retraction vetoes shortcuts before the utterance can be split.
+# Keep ordinary uses ("I have no sound", "stop the playtest") distinct.
+RETRACT = re.compile(r"(?i)(?:^|[,.;!?…—\s-])(?:no|stop)(?=[\s,.!?…—-]*$|[,.;!?…—-]|\s+(?:wait|actually|sorry|don't|"
+                     r"do not|not|stop|no|cancel|instead|i mean|i meant|i changed|never ?mind|scratch|hold on|"
+                     r"minimi[sz]e|open|close|mute|unmute|please)\b)|\bscratch that\b")
+RECONSIDER = re.compile(r"(?i)\b(?:open|launch|start|close|delete|save|mute|unmute|hide|show|minimi[sz]e|maximi[sz]e|quit|turn|press|move|switch|click)\b")
+CHANGE = re.compile(r"(?i)\b(?:no|stop|sorry|actually|scratch that|never ?mind|i mean|i meant|cancel that)\b")
+
+
+def withdrawn(text):
+    if TAKES_BACK.search(text):
+        return True
+    if re.match(r'(?i)^(?:please )?(?:write|type|dictate|search for|look up|spell|say) ', text) or LITERAL.search(text):
+        return False
+    if RETRACT.search(text):
+        return True
+    # Many recognizers omit the comma in "open Notepad, no, I meant ...".
+    # Don't treat a word inside a dictated note/search as an order.
+    return bool((start := RECONSIDER.search(text)) and CHANGE.search(text, start.end())
+                and not HIS_WORDS.search(text, 0, start.start()))
+
+
 def smooth(text):
     """"open, uh, YouTube" without the "uh". In German and Portuguese "um" is a word, and "uh oh" and "I say um too often" stay."""
     if tongue.code == "en" and len(text) < 500:
@@ -717,6 +739,17 @@ SUMS = re.compile(r"\b(?:summar|recap|rundown|overview|update|digest|sum)", re.I
 def summed(text):
     """One request: read that and sum it up. With something else in the middle ("... then open Spotify and give me an update") it is not."""
     return len(text) < 200 and SUMS.search(text) and SUMMED.fullmatch(plain(text)) and not any(words.has_order(p) and not re.fullmatch(SUM_UP, plain(p)) for p in re.split(r"[,;.]|\b(?:and|then)\b", text, flags=re.I)[1:])
+
+
+def independent(pieces, desktop):
+    """Preflight only, without reading or acting on a foreground that can change."""
+    for piece in pieces:
+        hit = find(piece, None, desktop=desktop)
+        if not hit or hit.kind not in ("app", "pc"):
+            return False
+        if hit.kind == "pc" and (not isinstance(hit.value, dict) or hit.value.get("of") != "pc"):
+            return False
+    return True
 
 
 def parts(text):
@@ -1815,7 +1848,7 @@ def find(text, page, look=None, desktop=None):
     """What to do for these words in this window, or nothing. look() reads the window and gives what is visible; it is only called
     when the words are about something in it, because the tabs alone are ten times faster to read. desktop knows the
     installed apps and the tabs of other browser windows."""
-    if tongue.code == "en" and TAKES_BACK.search(text) or several(text, desktop):
+    if tongue.code == "en" and withdrawn(text) or several(text, desktop):
         return None
     if ambiguous(text) or LITERAL.search(text) and any(LITERAL.match(p) for p in sentences(text)):
         # plain() would turn 'Open Disc. "Open Discord."' into "open discord".

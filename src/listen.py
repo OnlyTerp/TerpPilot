@@ -419,7 +419,8 @@ def sentences(text):
     return out
 
 
-ALOUD = re.compile(r"read (?:me |out |out loud |aloud )?(?:this|the)(?: whole| entire| full)? (?:article|(?:web ?)?page|story|blog post)"
+ALOUD = re.compile(r"(?:read|speak|narrate|recite|say) (?:me |out |out loud |aloud )?(?:the (?:contents?|text) of |what's on )?"
+                   r"(?:this|the)(?: current| open| active)?(?: whole| entire| full)? (?:article|(?:web ?)?page|story|blog post)(?: that's open)?"
                    r"(?: (?:to me|out loud|aloud|out|for me|please|for now|right now|now|real quick|quickly|thanks|thank you|terp ?pilot|terp|mate|if you (?:can|could)|(?:can|could|will|would) you))*")
 OTHER_PLACE = re.compile(r"\b(?:(?:in|on|from) (?:(?:the|my|that|another|a) (?:[\w'-]+ ){0,2}?(?:tab|window|browser|screen|monitor)|(?:google )?(?:chrome|edge|firefox|brave|vivaldi|opera))|(?:in|on) that (?:page|screen|site|website))\b")
 

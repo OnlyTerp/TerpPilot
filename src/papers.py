@@ -53,10 +53,14 @@ OWN = r"(?:(?:rental |lease |work |job |employment |phone |tenancy |insurance |l
 ANY = r"(?:files|documents|docs|papers|pdfs|spreadsheets)"       # "my notes" can be those in lists.py as well, so that is for the planner
 MY = r"(?:my|our) (?:(?!folder)[\w'-]+ ){0,3}?"
 ASKS = r"(?:what|when|where|who|which|why|how|does|do|did|is|are|was|were|can|am|may|must)\b"
-SAYS = r"(?:say|mention|state|allow|cover|require|include|have to say|tell me)"
+SAYS = r"(?:say|mention|state|allow|cover|require|include|ban|prohibit|permit|have to say|tell me)"
 MINE = re.compile(rf"(?!.*\b(?:should|would|you|click|press|change|fix|write|add|draw|open|put|folder|insert|remove|replace|highlight|format|make|type|fill|enter|create|share|schedule|upload|typos?|selected)\b)(?!how (?:do|can|could) (?:i|we)\b)(?!.* about$)(?:(?:(?:what|when|where|how|which|who)\b.{{0,40}}?\b(?:does|do|did)|does|do|did) {MY}(?:{OWN} {SAYS}\b.{{0,90}}|{ANY} (?:say|mention) .{{3,90}})|"
                   rf"(?:{ASKS} .{{4,100}} )?according to {MY}(?:{OWN}|{ANY})(?: .{{4,100}})?|"
                   rf"{ASKS} .{{4,100}} in {MY}{OWN}|"
+                  rf"(?:check|scan|search|look through) {MY}(?:{OWN}|{ANY}) for [\w' -]{{3,70}}|"
+                  rf"(?:tell me |find out )?what {MY}{OWN} (?:says|states|mentions) about [\w' -]{{3,70}}|"
+                  rf"(?:tell me|give me|look up|find) [\w' -]{{3,70}} (?:in|from|of) {MY}(?:{OWN}|{ANY})(?: document)?|"
+                  rf"(?:what's|what is|are there|any) [\w' -]{{3,70}} (?:in|of) {MY}(?:{OWN}|{ANY})|"
                   rf"(?:look|check|search|go) (?:in |into |through |at )?{MY}(?:{OWN}|{ANY})(?: (?:and|to) (?:tell me|see|find out))? {ASKS}.{{4,100}})")
 FOUND = re.compile(r"(?i)\b(?:files?|documents?|docs?|pdfs?|sheets?|letters?|first|second|third|last|one|them|these|those)\b")        # he means what was found
 SUM = re.compile(r"(?i)\b(?:sum(?: \w+){0,4} up|sum up|summari[sz]\w*|summary|overview|gist|key points|main points|tl ?dr|short version|what (?:is|'s) .{2,40} about)\b")

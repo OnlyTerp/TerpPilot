@@ -524,7 +524,7 @@ class Host:
 
     def quick(self, text, window, wait=None):
         """The step an add-on is certain about, without a model."""
-        if tongue.code == "en" and reflex.TAKES_BACK.search(text):
+        if tongue.code == "en" and reflex.withdrawn(text):
             return None
         self.hummed, self.asked = text, (said := reflex.smooth(text)); plainly = reflex.plain(said)
         # Who hears it first: the open card, the list he just heard, a whole order in other words, the add-ons, the brain.

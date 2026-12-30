@@ -5117,7 +5117,12 @@ class TerpPilot:
                 pieces = [goal]
             if self.host and any(door.ask(self.host, "playit", "tune", piece, self.window) for piece in pieces[:-1]):
                 return None                     # "find me a song by Miles Davis and send it to Sam": offering to play it would leave out the rest
-            for at, piece in enumerate(pieces):         # "open Hacker News and tell me the top story": the first half needs no thought
+            # Never spend the first command before discovering that the second
+            # needs a planner. Only independent, window-free actions can be
+            # resolved in advance; the normal dispatch still checks each one.
+            if tongue.code == "en" and len(pieces) > 1 and not reflex.independent(pieces, desktop):
+                return None
+            for at, piece in enumerate(pieces):
                 if at < len(pieces) - 1 and reflex.rolls(reflex.plain(piece)):
                     break                       # "keep scrolling and tell me when you see a cat" is not two things
                 done = self.reflex(piece, start, desktop)
@@ -5140,6 +5145,11 @@ class TerpPilot:
                 already.append(piece)
                 self.sound = len(self.steps), self.served, at + 1       # it looked itself whether each of these had worked
             return done if len(already) > told and len(already) - told == len(pieces) else None
+        if not head and tongue.code == "en" and reflex.withdrawn(goal):
+            if quick:
+                return None
+            self.roll.stop()
+            return dict(status="stopped", say="", steps=self.steps, calls=0, quick=False)
         if not head and consent(goal):
             if quick:
                 return None

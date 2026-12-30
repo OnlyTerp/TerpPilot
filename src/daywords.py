@@ -4,8 +4,10 @@ Only closed choices belong here. Free text, recipients and destinations stay
 with their own parsers. A match is a proposal, never a permission or a result.
 """
 import re
+from itertools import chain
 
 import deskwork
+import morechoices
 import quickchoices
 import workwords
 from wordsense import Meaning, match, phrase
@@ -102,7 +104,8 @@ OTHER = (
     Meaning('windows', 'list all open windows', 'what windows are open', 'which applications are running',
             ask=LIST + r'|run through|go through', window=r'windows?|applications?|apps?|programs?|(?:my|this|the) (?:pc|computer|machine)',
             opened=r'open|opened|running|active|up|on screen',
-            ignore=ALL + " pc computer system my desktop moment that's that there being showing visible see at know names titles inventory second machine off"),
+            ignore=ALL + " pc computer system my desktop moment that's that there being showing visible see at know names titles inventory machine off",
+            reject=r'^(?:open|launch|start|switch|close)\b'),
     Meaning('start', 'open the Windows Start menu', 'I need the Start menu open', 'press the Windows start button',
             menu=r'start(?: button)?(?: menu| screen| panel)?', open=workwords.OPEN + r'|hit|press|click',
             omit=r'from (?:the )?taskbar|so i can (?:look at|get to|see) my apps|(?:can|could) you (?:do that|open it)',
@@ -112,7 +115,8 @@ OTHER = (
             ask=LIST + r'|go over|go through|read out|remind|recite|are there', task=r'jobs|tasks|requests|job list|task list|(?<=every )job|(?<=every )task',
             active=r'running|progress|in progress|handling|working|working on|open|ongoing|pending|active|underway|going on|unfinished|doing|juggling|processed|worked on|going',
             ignore=ALL + " you your you're you've been tracking moment at taking care those which what given assigned managing got being side end from names aloud background them today everything",
-            reject=r'^(?!.*\b(?:jobs?|tasks?|requests?|in progress|you working on|being worked on|you doing)\b)'),
+            reject=r'^(?!.*\b(?:jobs?|tasks?|requests?|in progress|you working on|being worked on|you doing)\b)'
+                   r'|^(?=.*\btasks?\b)(?!.*\b(?:you|your|jobs?|in progress|running|processing|working|handling|active|background)\b)'),
     Meaning('drawing', 'clear the drawing', 'close your diagram', 'turn the drawing overlay off',
             remove=r'clear|close|dismiss(?:ed)?|put away|take down|hide|exit|end|turn off|turn|switch off|shut off|remove|get rid of|put|take|stop|gone',
             art=r'drawings?|diagram|sketch|annotation overlay|on screen annotations|drawn', omit=workwords.FRONT + r'|desktop(?= drawing)|(?<=overlay )window',
@@ -142,7 +146,7 @@ BROWSING = (
             previous=r'previous|last|prior|earlier|back|backwards?|backtrack|before|i was just on',
             omit=r'i (?:was|just|last) (?:on|visited|opened|viewing)|i had open|where i was',
             ignore=BROWSER + ' up one once by button navigation step history previously visited viewed only function out action',
-            reject=r'^(?:back up|backup)\b(?!.*\bone page\b)|^(?:back|last|previous|prior|earlier|before)$|\b(?:previous|last|prior|earlier) (?:tab|window|site|article)\b'),
+            reject=r'^(?:back up|backup)\b(?!.*\bone page\b)|^(?:back|last|previous|prior|earlier|before)$|\b(?:previous|last|prior|earlier) (?:tab|window|site|article)\b|^(?=.*\bstep\b)(?!.*\b(?:history|page|browser)\b)'),
     *(Meaning(key, f'scroll {key} the page', f'{key} a little', move=r'scroll|nudge|move|page(?= (?:up|down))|slide|shift|go|take|roll|pan|bump|' + verb,
               direction=key + r'(?:wards?)?|' + comparative, ignore=SCROLL + ' way by only it hair modestly',
               reject=r'^(?!(?:.*\b(?:scroll|page|webpage|view|browser|little|bit|slightly|touch|nudge|notch)\b))')
@@ -158,8 +162,20 @@ TABLE_KEYS = frozenset(part.key for part in workwords.TABLE)
 DANGER = re.compile(r"\b(?:send|delete|pay|publish|discard changes|upload|deploy|purchase|buy|post it|without saving)\b")
 
 
+STATUS = re.compile(r"^(?:(?:can|could|will|would) you |please )*(?:tell me|check|see|find out|verify|confirm|look(?: up| and see)?|let me know|i want to know) (?:if|whether) ", re.I)
+CHECKS = frozenset(('chores', 'webstate', 'playtest', 'renew', 'workers', 'programs', 'redpen', 'weather'))
+BEFORE_PAYMENT = re.compile(r'(?:^before i (?:pay|buy|check out) | before i (?:hit pay|pay|buy|check out|go through payment|submit payment|complete the purchase)$)')
+OPPOSITES = re.compile(r'\b(?:on or off|off or on|enabled or disabled|disabled or enabled|up or down|down or up|online or offline|offline or online)\b')
+SELF_QUESTION = re.compile(r'\b(?:do|did|have) i\b', re.I)
+
+
 def classify(app, goal):
     """One competition, not a sequence of first-match wins."""
+    candidate = proposal(app, goal)
+    return candidate.key if isinstance(candidate, morechoices.Literal) else candidate
+
+
+def proposal(app, goal):
     import reflex
     app = app.casefold()
     if app in reflex.BROWSERS:
@@ -168,11 +184,36 @@ def classify(app, goal):
         app = 'godot'
     elif app in ('robloxstudio.exe', 'robloxstudiobeta.exe'):
         app = 'studio'
-    said = phrase(goal)
-    if DANGER.search(said):
+    speech = reflex.smooth(goal)
+    if reflex.withdrawn(goal):
+        return None
+    status = STATUS.match(speech)
+    said = phrase('check ' + speech[status.end():] if status else speech)
+    # A question may contain two states of one object, never two actions.
+    # Keep these relaxations local to read-only replies.
+    allowed = CHECKS if status else None
+    if ' or ' in said and OPPOSITES.search(said):
+        said = OPPOSITES.sub('status', said)
+        allowed = ('chores', 'webstate')
+    if not said and SELF_QUESTION.search(speech):
+        said = phrase(SELF_QUESTION.sub('i', speech))
+        allowed = ('notices', 'teamchat', 'memory', 'tabkeeper')
+    if allowed:
+        if not said or ' or ' in said or DANGER.search(said):
+            return None
+        result = match(said, chain(CONTEXT.get(app, GLOBAL), morechoices.candidates(said, app == 'browser')))
+        return result if result in allowed else None
+    if app == 'browser' and BEFORE_PAYMENT.search(said):
+        # The speaker is holding off, not asking us to place an order.
+        check = BEFORE_PAYMENT.sub('', said)
+        return 'checkout' if match(check, quickchoices.WEB) == 'checkout' else None
+    if ' or ' in said or DANGER.search(said):
         return None
     primary = deskwork.intent(app, goal)
-    return match(said, CONTEXT.get(app, GLOBAL), initial=primary)
+    slot = morechoices.literal(said, goal, app == 'browser')
+    if slot and primary is not None:
+        return None
+    return match(said, chain(CONTEXT.get(app, GLOBAL), morechoices.candidates(said, app == 'browser')), initial=slot or primary)
 
 
 class Pick(dict):
@@ -223,9 +264,14 @@ def quick(host, text, window):
             or any(getattr(me, key, False) for key in ('guest', 'shy', 'open', 'session_scope'))
             or getattr(getattr(host, 'teach', None), 'armed', None)):
         return None
-    key = classify(getattr(window, 'app', '') or '', text)
+    key = proposal(getattr(window, 'app', '') or '', text)
     if not key:
         return pointed(host, text, window)
+    if isinstance(key, morechoices.Literal):
+        if key.key not in host.addons:
+            return None
+        step = door.ask(host, key.key, 'quick', key.example, window)
+        return step if step == key.step else None
     if key in APP_NAMES:
         if host.desktop and host.desktop.has(key):
             return Pick(hit=reflex.Reflex('app', key, key))
@@ -236,10 +282,24 @@ def quick(host, text, window):
             return None
         step = door.ask(host, owner, 'quick', example, window)
         return step if step == expected else None
-    if item := quickchoices.BY_OWNER.get(key):
+    if item := quickchoices.BY_OWNER.get(key) or morechoices.BY_OWNER.get(key):
         if key not in host.addons:
             return None
+        if key == 'teamchat' and 'slack' in text.casefold():
+            import page
+            import teamchat
+            if not hasattr(window, 'tap') or teamchat.app_of(page.address(window.at['window_id']) or '') != 'slack':
+                return None
         step = door.ask(host, key, 'quick', item.example, window)
+        if key == 'quiz':
+            # The owner can still be listening for a topic after "quiz me".
+            return step if step in (item.step, dict(do='quiz', more=False)) else None
+        if key == 'before':
+            return step if isinstance(step, reflex.Reflex) and step.kind == 'go' else None
+        if key == 'gamefeed' and step and step.get('game'):
+            return step if step == dict(item.step, game=step['game']) else None
+        if key == 'retouch' and getattr(window, 'hasty', False):
+            return step if step == dict(item.step, more=True) else None
         if key == 'unhurried':
             # The next delay depends on the currently selected preference.
             return step if step and step.get('do') == 'patience' and step.get('to') in ('longer', 'longest') else None
