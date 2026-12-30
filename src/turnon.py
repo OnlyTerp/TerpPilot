@@ -389,7 +389,7 @@ def ask(s, name, info, hwnd, pid, epoch, direct=False, blender=None):
         blender_setup.single(hwnd, pid)
         code = blender_setup.source()
         details = 'Install the bundled TerpPilot mesh extension for this user.' + (' ' + line if stamp else '')
-        line = Question('Blender needs my small helper for that. Shall I put it in?')
+        line = Question((line + ' ' if stamp else '') + 'Install the bundled helper in Blender for this user?')
     yes = s.wanted(line, details, ask=line, once=True, gone=Left())
     if yes is False:
         history(s, name, delay=30 * DAY)

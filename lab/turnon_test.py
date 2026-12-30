@@ -295,6 +295,7 @@ class Request(unittest.TestCase):
         self.s.wanted.assert_called_once()
         self.assertIn('files', self.s.wanted.call_args.args[1])
         self.assertIn('helper', self.s.wanted.call_args.kwargs['ask'])
+        self.assertIn('files', self.s.wanted.call_args.kwargs['ask'])
         install.assert_called_once()
         self.assertEqual(self.seen[0][0], text)
         self.assertEqual(self.seen[0][1]['do'], 'blender')
