@@ -20,6 +20,8 @@
             android:textColor="#C8CDC1" android:textSize="16sp"/>
         <include layout="@layout/listening_bar"/>
         <Button android:id="@+id/again" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:minHeight="48dp" android:text="@string/again" android:visibility="gone"/>
+            android:minHeight="48dp" android:paddingHorizontal="24dp" android:background="@drawable/again"
+            android:stateListAnimator="@null" android:text="@string/again" android:textAllCaps="false"
+            android:textColor="#C4FF50" android:textSize="16sp" android:visibility="gone"/>
     </LinearLayout>
 </ScrollView>

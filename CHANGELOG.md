@@ -22,7 +22,6 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 - What you say while its voice is talking is heard more often, with speakers and with headphones: a quick "stop" as well, or an order given into its sentence. Its voice waits as soon as it hears you, and goes on if there were no words. A yes that comes while the loudspeaker talks is asked for once more, so that its own voice can never answer for you. This does not run while another program is playing sound. Try this while it reads something out: "Stop."
 - When you write in one browser window, a press in another window of the same browser no longer takes your keyboard along. Try this with two browser windows: ask for something in one, and go on writing in the other.
-- Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back".
 - On forms, TerpPilot waits for suggestions that load late, leaves duplicate choices alone and tells you which step it couldn't finish. Try this: "Set the city to Boston and check Free delivery."
 - TerpPilot asks before pressing “Use my location”. When you ask for places “near me”, it asks once per site until you close TerpPilot. Your browser may still ask separately.
 - **Typing in Notepad++.** A suggested word no longer swallows the line break or tab that comes after it. Try this: "Write four lines ending with the same word."
@@ -31,6 +30,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Less work while waiting.** The bar uses less processor time between requests and lets go of old calls and closed programs. Try this: "Turn on my start phrase." Say "Hey Terp, what time is it?" after a quiet minute.
 - Paint and VLC can bring up the file picker without searching through menus. Try this in Paint: "Open a photo."
 - **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
+- Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back". "Play any mix on Spotify" asks for your first Daily Mix instead of a song with that name, a clearly named menu button can be opened with your yes, and a spoken yes counts only after the phone has read you the whole question.
 
 ### Known gaps
 

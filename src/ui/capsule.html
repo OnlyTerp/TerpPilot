@@ -464,8 +464,8 @@ addEventListener('resize',()=>{sized();stir()});
 function ageBar(){const age=now()-last;if(yours&&text[0]===yours||ill()&&!full||offer&&kind!=='you');else if(live()&&!busy&&!holding&&!over&&way!=='hold'&&way!=='dictate'&&text[0]&&kind!=='tip'&&age>(kind==='you'?2600:Math.max(undo.isConnected?6000:3200,1200+text[0].length*55)))rest();
  else if(!live()&&!own&&!busy&&!holding&&!over&&ready&&!resting()&&kind!=='tip'&&age>Math.max(helps()&&kind!=='quiet'?20000:6000,1200+text[0].length*55))rest();
  if(busy&&!holding){const s=Math.floor((now()-since)/1000),t=s>2?s+' s':'';if(t!==time){time=t;paint()}}
- if(crew.size||direct)crews();if(team){clocks();if(teamLine())paint()}drafts();aging=0;
- if(busy||team||crew.size||direct?.done||typing||!holding&&!over&&!own&&!yours&&ready&&kind!=='tip'&&(live()?text[0]&&way!=='hold'&&way!=='dictate':!resting()))ageLater()}
+ if(crew.size||direct)crews();else sideButton();if(team){clocks();if(teamLine())paint()}drafts();aging=0;
+ if(busy||team||crew.size||direct?.done||typing||(inked?wipe:undo).isConnected||!holding&&!over&&!own&&!yours&&ready&&kind!=='tip'&&(live()?text[0]&&way!=='hold'&&way!=='dictate':!resting()))ageLater()}
 /* Words that stand in the box or in an answer and are not sent yet: the program does not close under them to make way for a new version of itself */
 let unsent=false;function drafts(){const on=!!((typing?$('box').value:'')+(cur?$('back').value:'')).trim();if(on!==unsent)send({t:'drafting',on:unsent=on})}
 /* What he says arrives as everything since it last answered. Shown is only what is new since the last pause, or since the last thing that was done;

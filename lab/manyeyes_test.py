@@ -209,11 +209,12 @@ class FirstLook(unittest.TestCase):
     def test_inaccessible_automation_provider_does_not_cancel_other_results(self):
         def stale():
             raise pilot.knobs.COMError(-2147220991, 'element unavailable', (None, None, None, 0, None))
-        self.w[2].before = stale
-        first, = self.job('Compare Aster, Beryl and Clove.')
-        self.assertIn('could not read', first)
-        self.assertNotIn('report 2', first)
-        self.assertIn('report 3', first)
+        for n in (1, 2):
+            with self.subTest(window=n), patch.object(self.w[n], 'before', stale):
+                first, = self.job('Compare Aster, Beryl and Clove.')
+                self.assertIn('could not read', first)
+                self.assertNotIn(f'report {n}', first)
+                self.assertIn('report 3', first)
 
     def test_one_failure_does_not_lose_the_others(self):
         def closed():

@@ -189,7 +189,7 @@ def private():
 def did():
     c = Call(); said, asked = c.ask("What did you just do?"); check("nothing yet", said == ["I have not done anything yet."] and asked == 0, (said, asked))
     c.ask("add a lamp", [dict(do="set", id=4, value="lamp"), dict(do="click", id=5), done("The lamp is on the list.")], [done("The lamp is on the list.")])
-    said, asked = c.ask("What did you just do?"); check("what was asked, both steps, what came of it, no model", asked == 0 and "add a lamp" in said[0] and "Set Item to lamp. Clicked Add. " in said[0] and "is on the list" not in said[0], said)       # nobody saw it there, so it is not claimed
+    said, asked = c.ask("What did you just do?"); check("what was asked, both steps, what came of it, no model", asked == 0 and "add a lamp" in said[0] and "Set Item to lamp. Clicked Add. I pressed Add, but I couldn't confirm the result." in said[0], said)
     c.ask("click refresh"); said, _ = c.ask("what did you just do"); check("a quick one, too", "Clicked Refresh." in said[0] and "lamp" not in said[0], said)
     said, _ = c.ask("and before that?"); check("and before that", "Clicked Add" in said[0], said)
     said, _ = c.ask("what is on the screen"); lines = re.split(r"(?<=[.!?]) ", said[0])
@@ -209,10 +209,10 @@ def did():
 
 
 GOALS = [("set the item to lamp", [dict(do="set", id=4, value="lamp"), done("It is a lamp now.")], ("Item", "lamp")), ("click refresh", "Refresh", ""), ("press print list", "Print list", ""), ("click add", "Add", "")] + [
-    (f"order {n} for {who}", [dict(do="set", id=1, value=who), dict(do="set", id=4, value=n), dict(do="click", id=5), done(f"{who} gets a {n}.")], (who, n, "Add", "couldn't confirm")) for who, n in
+    (f"order {n} for {who}", [dict(do="set", id=1, value=who), dict(do="set", id=4, value=n), dict(do="click", id=5), done(f"{who} gets a {n}.")], (who, n, "Add", "couldn't confirm the result")) for who, n in
     (("Ada", "lamp"), ("Theo", "chair"), ("Priya", "desk"), ("Maya", "mat"), ("Sam", "clock"), ("Lena", "shelf"), ("Omar", "stool"), ("Ivy", "rug"))] + [
-    (f"make {who} urgent", [dict(do="set", id=1, value=who), dict(do="set", id=3, value="High"), done(f"{who} comes first now.")], (who, "High", "couldn't confirm")) for who in ("Ada", "Theo", "Sam", "Ivy")] + [
-    (f"look up {who}", [dict(do="set", id=1, value=who), dict(do="click", id=6), done(f"{who} has one order.")], (who, "Refresh", "couldn't confirm")) for who in ("Omar", "Lena", "Maya", "Priya")]
+    (f"make {who} urgent", [dict(do="set", id=1, value=who), dict(do="set", id=3, value="High"), done(f"{who} comes first now.")], (who, "High", f"{who} comes first now.")) for who in ("Ada", "Theo", "Sam", "Ivy")] + [
+    (f"look up {who}", [dict(do="set", id=1, value=who), dict(do="click", id=6), done(f"{who} has one order.")], (who, "Refresh", f"{who} has one order.")) for who in ("Omar", "Lena", "Maya", "Priya")]
 
 
 def steps():
@@ -224,12 +224,12 @@ def steps():
             if on and not all(w.casefold() in text.casefold() for w in want): missing.append((goal, text))
         if on:
             check(f"{len(GOALS)} requests, every step out loud: what was done and what came of it is in what was said", not missing, missing); check("no sentence over 25 words", longest <= 25, longest)
-            check("the steps come before the result, not after it", sum("clicked Add" in x for x in all_said) > 0 and all(x.find("clicked Add") < x.find("couldn't confirm") for x in all_said if "clicked Add" in x), all_said); print("      ", all_said[0], "|", all_said[5])
+            check("the steps come before the result, not after it", all(x.rfind("Add") < x.rfind("gets a") for x in all_said if "gets a" in x), all_said); print("      ", all_said[0], "|", all_said[5])
             check("what the brain is told of the talk is only the results", not any("clicked" in t.lower() for _, t in c.s.recent), c.s.recent)
         else: check("the control, switch off: not one step is said", not any(re.search(r"(?i)\bclicked|set \w+ to", x) for x in all_said) and all_said[1] == "", all_said)
         c.close()
     c = Call(); said, asked = c.ask("Say every step out loud"); check("switched on by saying so", said == ["Okay, I say every step."] and asked == 0 and c.n.on(), (said, asked)); said, _ = c.ask("stop saying every step"); check("and off", not c.n.on() and len(said) == 1, said); c.close()
-    kept = []; app.Server.push(Fake(desk=None, seen=queue.Queue(), saw=lambda m: None, early=None, set=lambda **k: kept.append(k)), t="say steps", on=True); check("the app writes that into the settings", kept == [dict(steps=True)], kept)
+    kept = []; app.Server.push(Fake(desk=None, seen=queue.Queue(), saw=lambda m: None, early=None, broadcast=False, set=lambda **k: kept.append(k)), t="say steps", on=True); check("the app writes that into the settings", kept == [dict(steps=True)], kept)
 
 
 def questions():

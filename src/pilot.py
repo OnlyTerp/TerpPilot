@@ -4992,6 +4992,10 @@ class TerpPilot:
             if not desktop:
                 raise
             view = None if reading else f"The window in front cannot be read ({e})."
+        except (OSError, knobs.COMError):
+            if not reading:
+                raise
+            view = None                     # the other windows still have their own results
         if reading:
             view, together = reading.finish(view, met)
         first_reading = reading
