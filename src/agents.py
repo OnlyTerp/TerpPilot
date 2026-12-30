@@ -47,6 +47,7 @@ import reflex
 from words import HERMES_STOP, T3_STOP, is_stop, native_address
 import silent
 import tongue
+import truth
 import undo
 import waits
 
@@ -1323,7 +1324,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         said, names = [w for w in text.split() if w not in FILLER], [spelled(r["title"], True) for r in rows]
         signed = {w for w in said if re.search(r"[^\W\d_][+#]", w)}
         if signed and not any(signed <= set(n) for n in names):
-            raise pc.Trouble(f"I could not find {' '.join(said)!r}{place}")
+            raise pc.Unmatched(f"I could not find {' '.join(said)!r}{place}")
         near = next((r for r, n in zip(rows, names) if n != said and [self.unsigned(w) for w in n] == said), None)
         if near:
             raise pc.Trouble(f"Do you mean {clear(near['title'], 50)} in {APPS[near['app']]}? That is another name, so I did nothing yet")
@@ -1553,7 +1554,7 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             fits = [r for r in (self.digest_fits if digest else self.fit)(want, rows, original) if not several or not (its := pulls.titled(r["title"]) - {"it"}) or several <= its]
             fits += [r for r in exact if r not in fits]
             if not fits:
-                raise pc.Trouble(f"I could not find {' '.join(want)!r}{place}" + "".join(f"; {APPS[a['app']]}: {a['why']}" for a in shut))
+                raise pc.Unmatched(f"I could not find {' '.join(want)!r}{place}" + "".join(f"; {APPS[a['app']]}: {a['why']}" for a in shut))
         elif digest and hosted:
             fits = rows  # A provider name is not a title or permission to choose its newest thread.
         elif not apps or digest:
@@ -2141,6 +2142,21 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
         fresh.pop("_pull_target")
         return fresh
 
+    def press_row(self, to, app, window, step):
+        """The app of this chat is in front and has it in its list: the one row that begins with its title is pressed there, like any other press. Says whether it was; and he hears of it only when the chat shows."""
+        conv = self.find(to, only=[app], window=window)
+        title = words(conv["title"])
+        rows = [r for r in window.read().body if r.get("label") and r["role"] in reflex.PRESSABLE and reflex.usable(r) and words(r["label"])[:len(title)] == title] if title and hasattr(window, "tap") else []
+        if len(rows) != 1 or self.veiled(conv):
+            return False
+        L = self.host.terppilot
+        L.act(dict(do="click", id=rows[0]["id"]), window)
+        there = lambda: truth.in_front(conv["title"], window.read(), dict(do="click", id=rows[0]["id"]), L.pressed)
+        if not L.pressed or not undo.until(there, 2, .05):
+            raise pc.Trouble(f"I pressed {self.name(conv)} in its list, but I cannot see that it opened. Look at the window")
+        step["to"] = self.name(conv)
+        return True
+
     def go(self, step, window=None, conv=None, *, panel_turn=None):
         """Brings a thread up in the window of its app, as a click on it there does. conv: this one, whatever the step says."""
         turn = self.turn
@@ -2157,7 +2173,10 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             other = next((a for a, how in CALLED.items() if a != "t3" and re.search(rf"\b(?:{how})\b", to.lower())), None)
             if other and not re.search(rf"\b(?:{CALLED['t3']})\b", to.lower()):
                 if not self.project_answer(to, self.choices) and not self.names_project(to.lower(), [r for a in self.known if a["app"] == "t3" for r in a["rows"]]):
-                    raise pc.Trouble(f"I can open a chat by its name in T3 Code or Tern only, not in {APPS[other]}")
+                    front = str(getattr(window, "app", "") or "").removesuffix(".exe").casefold() in {APPS[other].casefold(), other}
+                    if front and self.press_row(to, other, window, step):
+                        return
+                    raise pc.Trouble(f"I can open a chat by its name in T3 Code or Tern only, not in {APPS[other]}" + ". But its window is in front: press that chat in the list there" * front)
                 to += " in T3 Code"
             if not to.strip():
                 raise pc.Trouble("which thread do you mean?")
@@ -3663,7 +3682,12 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return self.go(step, window)
         if act == "which":
             return self.which(step, window)
+        if act == "glance":
+            return self.glance(step["app"])
         if act == "catchup":
+            order = getattr(self.host, "order", "") or getattr(self.host, "said", "") or ""
+            if key := self.looks_into(order):   # he wants a look at what shows there, and not what was said in the last hour
+                return self.glance(key)
             return self.catch_up(step, window)
         if act == "pulls":
             return self.pulled(step, window)
@@ -7218,9 +7242,33 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             if re.fullmatch(rf"(?:what (?:is|are) {target} (?:doing|working on)|(?:check |show me )?(?:the )?status of {target})", text):
                 return dict(act="status", app=key)
 
+    def looks_into(self, text):
+        """The app of "what's going on in my Claude desktop right now", when that is all he said. Hermes, OMP and T3 Code have a status of their own."""
+        name = re.sub(r"(?: (?:desktop|app|window|program))+$", "", catchup.at_once(text) or "")
+        key = self.all_in(name) if name else None
+        return key if key in {*_STATUS_ONLY, "grok"} else None
+
+    def glance(self, app):
+        """What shows in the list of one app at this moment, by name. Nothing that was said there is read, and no model sees it."""
+        got, warnings = self.overview(app, show=False)
+        if not got[0]["ok"]:
+            raise pc.Trouble(f"{APPS[app]}: {got[0]['why']}. Look at its window instead, and answer from what shows there")
+        rows = sorted((r for a in got if a["ok"] for r in a["rows"] if not self.veiled(r)), key=lambda r: -when(r.get("updated")))
+        need, work, done = ([r for r in rows if r["state"] == s] for s in (NEEDS_YOU, WORKING, DONE))
+        self.about_these([] if warnings else need or work or done)
+        def named(some, one, many):
+            names = [f"“{short(r['title'], 7)}”" for r in some[:3]] + ([f"{len(some) - 3} more"] if len(some) > 3 else [])
+            return f"{', '.join(names[:-1])}{' and ' * (len(names) > 1)}{names[-1]} {one if len(some) == 1 else many}." if some else ""
+        out = [x for x in (named(need, "waits for you", "wait for you"), named(work, "is working", "are working"), named(done, "has finished", "have finished")) if x]
+        if not out:
+            out = [f"Nothing is working in {APPS[app]}, and nothing waits for you." + (f" The last one was “{short(rows[0]['title'], 7)}”, {ago(rows[0].get('updated')) or 'some time ago'}." if rows else "")]
+        return " ".join(out + [w + "." for w in warnings])
+
     def told_back(self, text, window=None):
         if report := self.app_report(text):
             return report
+        if (key := self.looks_into(text)) and any(a["app"] == key and a["ok"] for a in self.known):
+            return dict(act="glance", app=key)
         app = lambda name: name and len(name.split()) < 7 and [a in self.hub.apps for a, how in CALLED.items() if re.search(rf"\b(?:{how})\b", name)] == [True] and not re.search(r"\b(?:and|or|me|says?|said)\b", name)      # two of them, or more than a name: the model takes it apart
         which = lambda name: next(a for a, how in CALLED.items() if re.search(rf"\b(?:{how})\b", name))
         at_t3 = self.t3s(window) or bool(re.search(r"\bthreads?\b", text)) and any(a["app"] == "t3" and a["rows"] for a in self.known)      # a thread, a chat or a session can be many other things

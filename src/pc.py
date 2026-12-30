@@ -39,7 +39,7 @@ class Declined(Trouble):
 
 
 class Unmatched(Trouble):
-    """What he named is not plain from here, and nothing was done yet. A quick path that ends like this hands his request on to the brain, which can look at what there is, and asks as always before it deletes anything."""
+    """What he named is not plain from here, and nothing was done yet. A quick path that ends like this hands his request on to the brain, which can look at what there is, and asks as always before it deletes or sends anything."""
 
 
 class ReplyExpired(Declined):
