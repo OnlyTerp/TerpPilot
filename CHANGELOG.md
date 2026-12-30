@@ -6,6 +6,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Ship on your own, by voice.** With the add-on `hub` on, TerpPilot reads the log of a failed build and says the cause in one sentence, and can hand it to your coding agent. Try this: "Why is the build red?" Then "Give that to Claude."
+- **Is this pull request safe?** It says in plain words what a change does and looks for what does harm, such as a program that runs on install or a workflow that hands out your secrets. Try this on a pull request: "Review this PR."
+- **Releases, issues and your site.** Release notes go into a draft that you publish with a second yes. Try this: "Write the release notes." "What's new on my repo?" "Did the deploy go through?" "Is my site up?"
+- **Commit messages.** With the add-on `git` on, your model writes the message and you read it before anything is committed. Try this: "Commit everything and push."
 - **Android preview.** The listening bar has a sample request. Cancel and Done end the example. The preview uses no microphone and cannot act on your phone. Try this: "Tap the sample to see all the words, then tap again to fold it back to one line."
 - **Set switches in separate windows at once.** Try this: "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader." Use the exact switch and window names on different sites in Chrome or Edge. Each pointer works without taking your mouse or keyboard. If one needs your answer, the others carry on. Say "Stop" to stop them all, or "Undo that" to put the switches back.
 - **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
@@ -21,6 +25,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### Fixed
 
+- "Why is the build red?" no longer says that nothing failed when your own branch has no checks yet: it then looks at the main branch and says so. "Push my changes" tells you what is not committed yet. The add-ons `git`, `hub` and `review` find the project of Antigravity's editor.
 - What you say while its voice is talking is heard more often, with speakers and with headphones: a quick "stop" as well, or an order given into its sentence. Its voice waits as soon as it hears you, and goes on if there were no words. A yes that comes while the loudspeaker talks is asked for once more, so that its own voice can never answer for you. This does not run while another program is playing sound. Try this while it reads something out: "Stop."
 - When you write in one browser window, a press in another window of the same browser no longer takes your keyboard along. Try this with two browser windows: ask for something in one, and go on writing in the other.
 - On forms, TerpPilot waits for suggestions that load late, leaves duplicate choices alone and tells you which step it couldn't finish. Try this: "Set the city to Boston and check Free delivery."

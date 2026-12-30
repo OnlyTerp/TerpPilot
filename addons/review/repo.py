@@ -181,7 +181,7 @@ def local(folder):
 
 
 # ---- from what is in front of him to a folder ------------------------------------------
-EDITOR = re.compile(r"(?i)\b(?:visual studio|code|cursor|windsurf|vscodium|sublime text|intellij|pycharm|webstorm|phpstorm|rider|goland|clion|rubymine|rustrover|android studio|zed|devenv|pycharm64|idea64|sublime_text)\b")
+EDITOR = re.compile(r"(?i)\b(?:visual studio|code|cursor|windsurf|vscodium|antigravity(?: ide)?|sublime text|intellij|pycharm|webstorm|phpstorm|rider|goland|clion|rubymine|rustrover|android studio|zed|devenv|pycharm64|idea64|sublime_text)\b")
 PROMPTS = [re.compile(p) for p in (r"^(?:\([^()]{1,40}\) ?)?(?:PS )?([A-Za-z]:\\[^<>|\"*?]*)>", r"MINGW\d\d:? ?(/[a-z](?:/[^()\n]*)?|~[^()\n]*?)(?= \(|\s*$)", r"\[([A-Za-z]:\\[^\]<>|\"*?]+)\]", r"(?:^|[\s(])([A-Za-z]:\\[^<>|\"*?()\[\]]+)")]
 AWAY = re.compile(r"\[(?:SSH|WSL|Dev Container|Container|Codespaces)\b", re.I)
 
@@ -216,7 +216,7 @@ class Finder:
         docs = [os.path.join(x, y) for x in (home, one) if x for y in ("Documents", "Desktop")]
         self.roots = [os.path.join(home, *x.split("/")) for x in "source/repos repos projects code dev src git github GitHub work workspace Downloads".split()] + docs + [os.path.join(x, "GitHub") for x in docs]
         self.roots += [home] + ([rf"C:\{x}" for x in "dev code projects repos src git work".split()] if os.name == "nt" else [])
-        self.editors = [os.path.join(os.environ.get("APPDATA") or os.path.join(home, ".config"), x, "User", "workspaceStorage") for x in ("Code", "Cursor", "Windsurf", "VSCodium", "Code - Insiders")]
+        self.editors = [os.path.join(os.environ.get("APPDATA") or os.path.join(home, ".config"), x, "User", "workspaceStorage") for x in ("Code", "Cursor", "Windsurf", "VSCodium", "Code - Insiders", "Antigravity IDE", "Antigravity")]
 
     def opened(self):
         """The folders his editors remember, newest first."""

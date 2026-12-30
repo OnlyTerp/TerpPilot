@@ -110,7 +110,7 @@ Works the code editor in front by voice: go to a line, a file or a definition, s
 Works Git by voice in a project on this PC: what changed, which branch, the last commits, and committing, branches, stash, fetch, pull, push and merge, each after your yes. Fetch, pull and push go over the internet to the project's own server. It never forces a push, never resets hard and never rebases. It can undo the last commit while that is not pushed, and what was in it stays. After your yes, the project's own hooks run as they would in your terminal. Passwords and keys are never read out, and files that look like them are left out of a commit unless you name them.
 
 - **Say:** *What did I change in this project since the last commit?* *Commit everything with the message fix the login page.*
-- **It may:** read your open windows and work in them; read, change and delete files; start programs and use Windows directly; keep what it finds out of TerpPilot's own logs
+- **It may:** read your open windows and work in them; read, change and delete files; start programs and use Windows directly; ask your AI models, which counts towards your plan; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
 ### headlines
@@ -147,10 +147,10 @@ Early version, not tried with a real Home Assistant yet. Tells you what your hom
 
 ### hub
 
-GitHub by voice, over the internet, through GitHub's own program gh on this PC and the account it uses, which every question names: pull requests that wait for you, whether the checks are green and why they failed, review comments. Comments, new issues, new pull requests, approving, merging and running checks again only after your yes. Only github.com. It never asks for a token and deletes nothing.
+GitHub by voice, over the internet, through GitHub's own program gh on this PC and the account it uses, which every question names: pull requests that wait for you, whether the checks are green and why they failed, review comments. Comments, issues, pull requests, approving, merging, closing, releases and running checks again only after your yes. Only github.com. It says what a pull request does and whether it does harm, writes release notes into a draft, and looks whether your site is up. It never asks for a token and deletes nothing.
 
 - **Say:** *Are there any pull requests waiting for me?* *Why did the checks fail on pull request forty two?*
-- **It may:** start programs and use Windows directly; read, change and delete files; read your open windows and work in them; know what you and TerpPilot said; keep what it finds out of TerpPilot's own logs
+- **It may:** start programs and use Windows directly; read, change and delete files; use the internet; read your open windows and work in them; know what you and TerpPilot said; ask your AI models, which counts towards your plan; keep what it finds out of TerpPilot's own logs
 - **By:** TerpPilot, version 0\.1
 
 ### loans

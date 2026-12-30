@@ -213,6 +213,7 @@ More: [Agents: yours, and its own](TEAM.md).
 - “Hey Hermes, draft a test plan.” “Hey OMP, check the build.” “Hey, use T3 Code and review the tests.” [Direct voice requests on Windows](TEAM.md#voice-requests-on-windows) work with desktop access off.
 - “Go to the login one in Tern.” [Connect Tern](TEAM.md#tern) first. Going to a pane sends nothing.
 - "Go to the login thread." "Back to the other one." "Open the thread that is waiting for me." In [T3 Code](TEAM.md#t3-code), without a model.
+- "Why is the build red?" "What's new on my repo?" "Write the release notes." With the add-on `hub`, off until you switch it on. [More of these](CODING.md#shipping-on-your-own).
 - "How are my PRs doing?" "Tell me when PR 133 is merged." "Go to the thread for PR 133." For the pull requests of your [threads in T3 Code](TEAM.md#t3-code), without a model.
 - "Ask Claude and Codex what we should charge, and tell me where they disagree."
 - "Give Codex what Claude just said." "Who is waiting for me?" "Read me the rest."
