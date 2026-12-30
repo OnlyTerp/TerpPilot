@@ -165,7 +165,9 @@ def named(order, design):
             item.setdefault('options', {})['snow'] = True      # snow on green, not white trees
             leaves = (item.get('colors') or {}).get('leaves')
             if isinstance(leaves, str) and family(leaves) in ('white', 'gray') and not linked(order).get('leaves'):
-                del item['colors']['leaves']
+                item['colors'] = {k: v for k, v in item['colors'].items() if k != 'leaves'}
+                if not item['colors']:
+                    del item['colors']
         for kind, words in KINDS.get(item.get('model'), {}).items():
             if re.search(rf'\b(?:{words})\b', text):
                 if item.get('kind') != kind:
