@@ -458,7 +458,8 @@ class Surf:
         self.check()
         page.click(same(now), notice=True)
 
-    def whole(self, page):
+    @staticmethod
+    def whole(page):
         """What is on the page, also what one has to scroll to."""
         a = pages.client()
         return pages.rows_of(page.doc.FindAllBuildCache(4, a.kinds, a.wanted), pages.Known.of(page.at["window_id"]), True)
