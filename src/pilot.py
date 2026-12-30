@@ -5703,6 +5703,8 @@ class TerpPilot:
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
                   'He has just begun to say something. This is how it looks now, so that you know it when he is done. Reply with look only.\n' + (little or "\n" + view + place))
+        if went and not (missed or self.guest or scope.omitted or mode or game) and went.page:
+            prompt += across.after_login(goal, self.window)
         watched = lambda: small.Guard(lambda: goal, talk, Hint, lambda text: self.emit("note", text=text), self.check, self.window, self.steps, self.switches, self.field_question) if getattr(self.brain, "careful", False) else None
         guard = watched()
         menu_seen = None                       # only the next answer can use a freshly read Tk menu
@@ -8020,7 +8022,14 @@ class TerpPilot:
 
     def owing(self, goal):
         """What he ordered in his calendar or his mail and nothing shows yet. A game, a chat of a program and work that others gave have none."""
-        return "" if self.guest or not self.host or not self.steps else door.ask(self.host, "mailweb", "owes", goal, list(self.steps), self.window, wait=6, other="", broke="", right=door.text)
+        if self.guest or not self.host or not self.steps:
+            return ""
+        owed = door.ask(self.host, "mailweb", "owes", goal, list(self.steps), self.window, wait=6, other="", broke="", right=door.text)
+        if owed and self.kept and "calendar" in goal.casefold():
+            import across
+            if across.calendar_saved(goal, self):
+                return ""
+        return owed
 
     def honest(self):
         """What can be said about the last press when nobody knows whether it worked."""

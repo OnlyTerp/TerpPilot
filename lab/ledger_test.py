@@ -306,6 +306,36 @@ class GoalLoss(Lab):
                 self.assertFalse(target.sent, result)
                 self.assertEqual(result["status"], "done", result)
 
+    def test_a_verified_transfer_to_the_named_calendar_never_opens_a_second_provider(self):
+        class Calendar(Form):
+            def click(self, row):
+                super().click(row)
+                self.rows[4]["label"] = "Saved: Kit Jones; April 10, 11 am"
+        listing = rig.Page(text="Interview: Kit Jones, April 10, 11 am", title="Recruiting")
+        target = Calendar(title="Shift calendar", fields={"Name": "", "Date": ""}, button="Save")
+        for w in (listing, target):
+            w.tabs = [dict(id=i, selected=x is w, label=x.title) for i, x in ((11, listing), (12, target))]
+        def plan(text, p):
+            if p.window is listing:
+                return [dict(do="tab", id=12)]
+            if not target.sent:
+                return [dict(do="set", id=1, value="Kit Jones"), dict(do="set", id=2, value="April 10, 11 am"),
+                        dict(do="click", id=3), dict(do="look")]
+            return [dict(do="done", say="Updated.", expect=[dict(shows="Saved: Kit Jones; April 10, 11 am")])]
+        p = self.start(listing, plan)
+        self.desk.tab = lambda number, id, *a, **kw: target
+        p.host.addons["mailweb"] = Fake(owes=lambda *args: "It is not in your calendar.")
+        goal = "Add the interview from Recruiting to my Shift calendar"
+        result = self.say(p, goal, listing)
+        self.assertEqual(result["status"], "done", result)
+        self.assertEqual(target.sent, [{"Name": "Kit Jones", "Date": "April 10, 11 am"}])
+        self.assertFalse(any("not in your calendar" in s for s in p.brain.prompts))
+        self.assertTrue(p.owing(goal.replace("Shift", "Google")))
+        target.rows[4]["label"] = p.kept.how = "Saved: Kit Jones; April 10, 11 amanda"
+        self.assertTrue(p.owing(goal))
+        target.rows[4]["label"] = "Saved: Other meeting"
+        self.assertTrue(p.owing(goal))
+
     def test_repeating_the_window_switch_does_not_finish_the_transfer(self):
         w = Form(title="Orders", fields={"Quantity": ""})
         def plan(text, p):

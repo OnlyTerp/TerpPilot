@@ -413,6 +413,50 @@ def tab_text(view):
     return "\n".join(lines)
 
 
+def after_login(goal, window):
+    """A named, open destination can be missed after a handoff: 'save the report' is not 'create another file'."""
+    if not SPANS.search(goal) or not re.search(r"(?i)\b(?:save|update|put|write|enter|record|add|fill)\b", goal):
+        return ""
+    wanted = flat(goal).casefold()
+    tabs = [t for t in getattr(window, "tabs", ()) if not t.get("selected") and len(name := flat(t.get("label"))) >= 4
+            and re.search(rf"(?<!\w){re.escape(name.casefold())}(?!\w)", wanted)]
+    if len(tabs) != 1:
+        return ""
+    return ("\nThe request names an already open tab. If that is the destination, use "
+            + json.dumps(dict(do="tab", id=tabs[0]["id"])) + " and check it before writing. Do not invent a different file or site.")
+
+
+def calendar_saved(goal, job):
+    """A transfer into a named calendar tab can have its own receipt, without a second event on an unrelated provider."""
+    save, window = job.kept, job.window
+    if (not save or not save.page or save.state != "yes" or save.press is not job.pressed or not window
+            or save.hwnd != window.at["window_id"] or not save.press.url or save.press.url != window.url
+            or save.press.name.casefold() not in ("save", "save changes") or not save.how
+            or re.search(r"(?i)\b(?:google|outlook|icloud|microsoft|thunderbird|invite|send|draft)\b", goal)):
+        return False
+    selected = next((t for t in getattr(window, "tabs", ()) if t.get("selected")), None)
+    if not selected or not (name := flat(selected["label"]).casefold()).endswith("calendar"):
+        return False
+    if not re.search(rf"\b(?:in|on|to|into|onto) (?:the |my )?{re.escape(name)}\b", flat(goal).casefold()):
+        return False
+    # A generic "Saved" or a form still filled in does not show an event. Require every value in the fresh, still-visible receipt.
+    if not re.match(r"(?i)^(?:saved|updated|created)\b", save.how) or not any(
+            r["role"] in ("Text", "StatusBar") and flat(r.get("label")) == save.how for r in window.body):
+        return False
+    if job.steps[-1]["do"] != "click" or job.steps[-1].get("id") != save.press.step.get("id"):
+        return False
+    fields, dated = set(), False
+    for n in range(len(job.steps) - 2, -1, -1):
+        step = job.steps[n]
+        if step["do"] == "tab":
+            return step.get("id") == selected["id"] and len(fields) >= 2 and dated
+        if step["do"] != "set" or not (value := flat(step.get("value"))) or not re.search(rf"(?<!\w){re.escape(value)}(?!\w)", save.how):
+            return False
+        fields.add(step.get("id"))
+        dated = dated or bool(re.search(r"(?i)\b(?:\d{1,4}[-/:]\d{1,2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w* \d{1,2}|\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*)\b", value))
+    return False
+
+
 def page_evidence(pilot, window, before):
     """For the last look. A move button is not a board column. Switching tabs does not delete the source."""
     if pilot.guest or omitted_notes(pilot.goal):
