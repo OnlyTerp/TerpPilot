@@ -7274,6 +7274,7 @@ go = ["(continuate|riprendete|proseguite) tutti", "tutti avanti"]
 [de.presses]          # buttons that move money, end something or bind him, see languages/README.md
 lets = ["zugriff gewähren", "berechtigung erteilen"]
 twofold = ["auszahlung", "wechseln", "umbuchen", "verwenden"]
+amount = ["betrag", "summe", "summe", "höhe", "wie viel"]
 purse = ["guthaben", "kontostand", "wallet", "geldbörse", "iban", "girokonto", "bank", "einsatz", "auszahlbar"]
 shop = ["warenkorb", "größe", "versand", "in den warenkorb"]
 spares = ["=erhaltene spenden"]
@@ -7285,6 +7286,7 @@ signs = ["(angebot|vorschlag|vertrag|kostenvoranschlag) (annehmen|akzeptieren|be
 [es.presses]          # buttons that move money, end something or bind him, see languages/README.md
 lets = ["dar permiso", "dar acceso"]
 twofold = ["retirada", "retiro", "cambiar", "usar", "activar", "reclamar", "mover"]
+amount = ["importe", "cantidad a retirar", "monto", "cantidad", "suma"]
 purse = ["saldo", "monedero", "billetera", "cartera", "banco", "iban", "cuenta corriente", "apuestas", "disponible para retirar"]
 shop = ["carrito", "cesta", "talla", "envío gratis", "añadir a la cesta"]
 refunds = ["reembolsar", "devolver dinero", "devolver pago", "devolver el dinero", "reembolsar (al cliente|cliente|pedido|pago)", "(emitir|enviar|procesar|realizar|hacer|aprobar|tramitar) [el |un ](reembolso|desembolso|abono)", "devolver al cliente"]
@@ -7295,6 +7297,7 @@ signs = ["aceptar [la |el ](oferta|propuesta|presupuesto|contrato)", "firmar [el
 [fr.presses]          # buttons that move money, end something or bind him, see languages/README.md
 lets = ["donner accès", "permettre"]
 twofold = ["retrait", "utiliser", "virement", "réclamer", "convertir"]
+amount = ["montant", "somme", "combien"]
 purse = ["solde", "portefeuille", "iban", "compte courant", "banque", "mise", "gains", "disponible au retrait"]
 shop = ["panier", "taille", "livraison", "ajouter au panier"]
 refunds = ["rembourser", "rembourser le client", "rembourser client", "rembourser la commande", "(émettre|effectuer|traiter|envoyer|valider|approuver|lancer|procéder au|accorder) [un |le ](remboursement|versement)", "verser", "verser le paiement"]
@@ -7304,6 +7307,7 @@ signs = ["accepter [l'|la |le |cette ](offre|proposition|devis|contrat)", "signe
 
 [pt.presses]          # buttons that move money, end something or bind him, see languages/README.md
 twofold = ["saque", "retirada", "usar", "resgate", "mover", "pix", "converter"]
+amount = ["valor", "quantia", "montante", "quanto"]
 purse = ["saldo", "carteira", "iban", "conta corrente", "banco", "apostas", "disponível para saque"]
 shop = ["carrinho", "sacola", "tamanho", "frete", "adicionar ao carrinho"]
 refunds = ["(reembolsar|estornar) [cliente|o cliente|ao cliente|pedido|o pedido|pagamento]", "(emitir|processar|enviar|efetuar|realizar|fazer|aprovar) [o |um ](reembolso|estorno|repasse|desembolso)", "devolver [o ](dinheiro|valor)"]
@@ -7314,6 +7318,7 @@ signs = ["aceitar [a |o |esta ](oferta|proposta|orçamento|contrato)", "assinar 
 [it.presses]          # buttons that move money, end something or bind him, see languages/README.md
 lets = ["permetti", "dai accesso"]
 twofold = ["prelievo", "cambia", "usa", "converti", "sposta"]
+amount = ["importo", "somma", "quanto"]
 purse = ["saldo", "portafoglio", "iban", "conto corrente", "banca", "scommesse", "disponibile per il prelievo"]
 shop = ["carrello", "taglia", "spedizione", "aggiungi al carrello"]
 refunds = ["rimborsa", "rimborsa cliente", "rimborsa il cliente", "rimborsa ordine", "rimborsa pagamento", "(emetti|effettua|esegui|elabora|invia|approva|conferma) [il |un ](rimborso|accredito)"]
@@ -7340,17 +7345,17 @@ other = ["archivo*", "fichero*", "carpeta*", "pestaña*", "ventana*", "música",
 
 [de.running]
 loose = ["morgen*", "früh", "heute", "abend*", "nacht*", "wieder", "lauf*", "aktiv*", "gestellt*", "liste", "jetzt", "grad*", "noch"]
-timer = ["timer*", "wecker*", "alarm*", "erinnerung*", "stoppuhr", "countdown*", "weck*", "erinner*", "klingel*", "nerv*", "pipsen", "tablettenerinnerung*"]
+timer = ["timer*", "wecker*", "alarm*", "erinnerung*", "stoppuhr", "countdown*", "weck*", "erinner*", "klingel*", "nerv*", "pipsen", "tablettenerinnerung*", "*timer", "*wecker", "*erinnerung", "*alarm"]
 routine = ["routine*", "modus", "mode", "makro*", "ablauf*", "kürzel", "schritt*"]
 schedule = ["zeitplan*", "plan*", "geplant*", "kalender*", "termin*", "jeden (tag|morgen|abend)", "jede (woche|stunde|nacht)", "täglich*", "wöchentlich*", "morgens", "automatisch*"]
 watch = ["beobacht*", "überwach*", "aufpass*", "aufzupass*", "bescheid*", "benachrichtig*", "im auge", "zuschau*", "zuguck*", "wart*", "achte*"]
 agent = ["agent*", "helfer*", "bot", "bots", "schwarm", "team", "worker*", "aufgabe*", "recherche*", "hintergrundagent*"]
-gone = ["stopp*", "stop", "abbrech*", "abgebrochen", "abzubrech*", "brich*", "brech*", "beend*", "lösch*", "gelöscht", "entfern*", "abstell*", "ausstell*", "ausschalt*", "auszuschalt*", "abschalt*", "anhalt*", "anzuhalt*", "halt*", "kill*", "weg", "raus", "aufhör*", "aufzuhör*", "schluss", "vergiss*", "streich*", "schmeiß*", "storni*", "cancel*", "reicht", "genug", "deaktivier*", "lass* ... (sein|bleiben)", "pausier*", "unterbrich*", "unterbrech*", "raus*", "aufhören", "hör* auf", "aufgehört", "stell* ... ab", "stell* ... aus", "schalt* ... (ab|aus)", "mach* ... (aus|weg)", "brich ... ab", "halt* ... (an|auf)", "hör* ... auf", "kann (weg|aus)", "soll* ... aufhören"]
-over = ["nicht mehr", "nich mehr", "kein* ... mehr", "brauch* ... (nicht|kein*)", "nicht (wecken|erinnern|klingeln)", "weck* mich ... nicht", "erinner* mich ... nicht"]
+gone = ["stopp*", "stop", "abbrech*", "abgebrochen", "abzubrech*", "brich*", "brech*", "beend*", "lösch*", "gelöscht", "entfern*", "abstell*", "ausstell*", "ausschalt*", "auszuschalt*", "abschalt*", "anhalt*", "anzuhalt*", "halt*", "kill*", "weg", "raus", "aufhör*", "aufzuhör*", "schluss", "vergiss*", "streich*", "schmeiß*", "storni*", "cancel*", "reicht", "genug", "deaktivier*", "lass* ... (sein|bleiben)", "pausier*", "unterbrich*", "unterbrech*", "raus*", "aufhören", "hör* auf", "aufgehört", "stell* ... ab", "stell* ... aus", "schalt* ... (ab|aus)", "mach* ... (aus|weg)", "brich ... ab", "halt* ... (an|auf)", "hör* ... auf", "kann (weg|aus)", "soll* ... aufhören", "(aus|ab|weg)(gehen|machen|stellen|schalten|nehmen|räumen|drehen|tun|bleiben|lassen|kriegen|schmeißen|werfen)", "(aus|ab|weg)zu(machen|stellen|schalten|nehmen|drehen|tun)", "(aus|ab|weg)ge(macht|stellt|schaltet|nommen|dreht)", "(geh*|dreh*|nimm|nehm*|tu|räum*) ... (aus|ab|weg|raus)", "wegfallen", "sein lassen", "bleiben lassen", "ruhe geben", "gib ruhe", "abschießen", "rausschmeißen", "rauswerfen", "beerdig*", "kick*", "kipp*", "weg damit", "weg mit", "lass das bitte", "lass das mal", "lass das jetzt", "schluss mit", "schluss damit", "(schmeiß*|schmeiss*|wirf*) ... (raus|weg)", "(timer|wecker) aus"]
+over = ["brauch* ... nicht mehr", "nicht mehr", "nich mehr", "kein* ... mehr", "brauch* ... (nicht|kein*)", "nicht (wecken|erinnern|klingeln)", "weck* mich ... nicht", "erinner* mich ... nicht"]
 anyway = ["trotzdem", "trotz", "dennoch", "egal", "ist mir egal", "obwohl"]
 otherwise = ["(wenn|falls|sollten|sobald) ... (fehl*|schief*|nicht|rot|kaputt|scheiter*|durchfall*)", "wenn nicht", "falls nicht", "sonst", "ansonsten", "andernfalls", "egal ob", "auch wenn", "so oder so", "(bei|im fall von|im falle von) (fehler*|problem*|fehlschl*)"]
 checks = ["test*", "prüfung*", "überprüfung*"]
-it = ["ihn", "sie", "es", "den", "die", "das", "der", "kannst", "machen", "ich", "auch", "an", "mal", "doch", "eh", "jetzt", "bitte", "ruhig", "einfach"]
+it = ["ihn", "sie", "es", "den", "die", "das", "der", "kannst", "machen", "ich", "auch", "an", "mal", "doch", "eh", "jetzt", "bitte", "ruhig", "einfach", "mir", "mich", "ihm", "dann", "schon", "gleich", "morgen", "heute", "von", "mit", "für", "am", "im", "hab", "ist", "geht", "soll", "sollst", "könntest", "darf", "darfst", "direkt", "wieder", "komplett", "ganz", "schau*", "guck*", "drauf", "drüber", "brauch*", "nerv*", "ding", "dieses", "diesen", "dieser", "löschen", "da", "hier", "nun", "so", "wohl", "halt"]
 sets = ["erinner* mich (daran|an|in|um|morgen|heute)", "erinner* mich", "weck mich (um|morgen)", "stell* ... (einen|eine|ein)", "setz* ... (einen|eine|ein)", "start* ... (einen|eine|ein|neu*)", "neue*", "leg* ... an", "(ein|ein anderer) agent soll", "lass* (einen|ein)"]
 other = ["datei*", "ordner*", "tab", "tabs", "tabul*", "taby", "tabů", "tabov*", "tabi", "tabı", "fenster*", "musik*", "lied*", "song*", "video*", "mail*", "nachricht*", "notiz*", "foto*", "bild*", "screenshot*", "download*", "anruf*", "seite*", "dokument*", "zeile*", "bildschirm*", "lautstärke", "ton", "mikro*", "text*", "branch*", "commit*", "müll", "papierkorb"]
 

@@ -82,6 +82,7 @@ mine = ["tôi", "mình", "em", "anh", "chị", "nó", "họ", "ai", "chúng ta",
 
 [vi.presses]
 twofold = ["đổi", "dùng", "sử dụng", "nhận"]
+amount = ["số tiền", "bao nhiêu"]
 purse = ["số dư", "ví", "ngân hàng", "số tài khoản", "iban", "cược"]
 shop = ["giỏ hàng", "kích cỡ", "vận chuyển", "thêm vào giỏ"]
 refunds = ["hoàn tiền", "hoàn tiền (cho khách|cho khách hàng|khách hàng|ngay|đơn hàng)", "hoàn lại tiền", "trả lại tiền", "thực hiện hoàn tiền", "xử lý hoàn tiền", "duyệt hoàn tiền", "xác nhận hoàn tiền", "gửi hoàn tiền", "phát hành hoàn tiền", "tạo hoàn tiền", "hoàn trả", "tiến hành hoàn tiền", "cấp hoàn tiền", "hoàn lại tiền cho khách hàng", "chi trả", "gửi thanh toán", "gửi khoản chi trả", "thực hiện chi trả", "duyệt chi trả", "gửi tiền thanh toán", "gửi khoản thanh toán", "xuất tiền"]

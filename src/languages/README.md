@@ -61,6 +61,7 @@ Words as they stand on buttons. Plain words, with `[...]` and `(a|b)` as above. 
     say_unsubscribe say_block say_leave say_unfriend        how somebody asks for it himself: "block", "leave the", every form
     writes      write, say, search, read ...: what comes behind is not an order to press
     never       not, never, without, how, why, if: then it is no order either
-    twofold     a word alone that moves money or does nothing of the kind: withdraw and choose, renew and new. It asks beside a balance, not in a shop
-    purse       what stands on a page about his money: balance, wallet, bank
+    twofold     a word alone that moves money or does nothing of the kind: withdraw and choose, renew and new. It asks when its own form has a box for an amount, or its own row, card or dialog a sum
+    amount      what such a box is called
+    purse       what stands beside his money: balance, wallet, bank
     shop        what stands in a shop: basket, size, shipping

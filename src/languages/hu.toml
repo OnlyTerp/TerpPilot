@@ -735,6 +735,7 @@ never = ["(ne|nehogy) (felejtsd|felejtse) el", "nehogy elfelejtsd", "(ne|nem sza
 
 [hu.presses]
 twofold = ["felvétel", "használat"]
+amount = ["összeg", "összege", "mennyi"]
 purse = ["egyenleg", "pénztárca", "iban", "bankszámla", "bank", "tét", "kivehető"]
 shop = ["kosár", "méret", "szállítás", "kosárba"]
 refunds = ["összeg visszautalása", "visszatérítés kiutalása", "visszatérítés (indítása|kiadása|küldése|végrehajtása|jóváhagyása|feldolgozása|megerősítése|kiállítása|teljesítése)", "visszatérít", "visszatérítem", "pénz visszatérítése", "pénz visszaadása", "összeg visszatérítése", "vásárló visszatérítése", "vevő visszatérítése", "ügyfél visszatérítése", "visszafizetés", "visszafizet", "visszafizetés az ügyfélnek", "jóváírás kiállítása", "visszatérítés", "visszatérítés az ügyfélnek", "visszatérítés a vásárlónak", "visszatérítés ügyfélnek", "visszatérítés vevőnek", "kifizetés", "kifizetés (küldése|indítása|jóváhagyása)", "kifizet"]

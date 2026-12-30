@@ -91,6 +91,7 @@ beside = ["ya", "ini", "tolong", "dong", "deh", "saja", "aja", "baik baik", "bua
 
 [id.presses]
 twofold = ["gunakan", "pindahkan", "pakai"]
+amount = ["jumlah", "nominal", "berapa"]
 purse = ["saldo", "dompet", "rekening", "bank", "iban", "taruhan"]
 shop = ["keranjang", "ukuran", "ongkir", "tambah ke keranjang"]
 refunds = ["refund", "refund pelanggan", "refund sekarang", "kembalikan dana", "kembalikan uang", "kembalikan dana pelanggan", "kembalikan uang pelanggan", "proses refund", "proses pengembalian dana", "terbitkan refund", "terbitkan pengembalian dana", "setujui refund", "setujui pengembalian dana", "kirim refund", "kirim pengembalian dana", "konfirmasi pengembalian dana", "konfirmasi refund", "buat pengembalian dana", "keluarkan refund", "keluarkan pengembalian dana", "lakukan pengembalian dana", "berikan refund", "kirim pembayaran", "kirim pencairan", "cairkan", "bayarkan", "kirim payout", "proses pencairan", "setujui pencairan", "cairkan pembayaran", "lakukan pembayaran", "kirim pencairan dana", "pengembalian dana"]

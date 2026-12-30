@@ -342,27 +342,33 @@ def binds(label):
     return None if kind == "cancels" and ends(label) else kind          # "Unsubscribe" asks by itself, unless he said so
 
 
-# "Vybrat" is withdraw and choose, "Uusi" is renew and new. What stands around the button tells which: a balance, or a basket. English words for both stand in many pages of other languages.
-AROUND = dict(purse=["balance", "wallet", "iban", "bank account", "casino", "paypal", "payout", "btc", "eth", "usdt"], shop=["cart", "basket", "add to cart", "size", "shipping", "free delivery"])
+# "Vybrat" is withdraw and choose, "Uusi" is renew and new. What belongs to the button tells which. English words for both stand in many pages of other languages.
+AROUND = dict(amount=["amount", "how much"], purse=["balance", "wallet", "iban", "bank account", "casino", "paypal", "payout", "btc", "eth", "usdt"], shop=["cart", "basket", "add to cart", "size", "shipping", "free delivery"])
 TWOFOLD = {pared(p) for its in tongue.ALL.values() for x in its.get("presses", {}).get("twofold", ()) for p in tongue.spread(x)}
 SUM = re.compile(rf"(?i)(?<!\w){PRICE}|\d[\d .,]*(?:k\u010d|z\u0142|ft|kr|lei|\u20ba|\u0440\u0443\u0431|\u20bd|\u20b4|\u043b\u0432|\u5143|\u5186|\uc6d0|\u0e1a\u0e32\u0e17|\u20ab|rp|\u20aa)(?!\w)|(?<!\w)(?:kr|rp|\u20aa|\u20ba|\u20bd|\u20b4|\u20ab|\u0e3f|\u20a9)\.? ?\d")
 
 
 @functools.lru_cache(None)
+@functools.lru_cache(4)
 def about_money(kind):
-    return re.compile(rf"\b(?:{tongue.either([*AROUND[kind], *(p for its in tongue.ALL.values() for x in its.get('presses', {}).get(kind, ()) for p in tongue.spread(x))])})\b")
+    every = [*AROUND[kind], *(p for its in tongue.ALL.values() for x in its.get("presses", {}).get(kind, ()) for p in tongue.spread(x))]
+    more = rf"|\w(?:{tongue.either(p for p in every if len(p) > 4)})" if kind == "amount" else ""          # "Auszahlungsbetrag", "Uttagsbelopp"
+    return re.compile(rf"\b(?:{tongue.either(every)})\b" + (more and more + r"\b"))
 
 
-def twofold(label, window):
-    """A button with a word that can move money and mean something harmless as well. Beside a balance it is asked about, in a shop it chooses a size. With a sum on the page and neither of them it is asked about too."""
-    if not label or len(str(label)) > 80 or pared(label) not in TWOFOLD:
+def twofold(label, window, id):
+    """A button with a word that can move money and mean something harmless as well. Only what belongs to it tells which: a box for an amount in its form, or a sum in its own row, card or dialog.
+    A balance or a price anywhere else on the page says nothing about it: every shop, bank and dashboard shows one. Beside a price in a shop it chooses a size."""
+    if not label or len(str(label)) > 80 or pared(label) not in TWOFOLD or not (row := window.rows.get(id)):
         return False
-    front = f"{getattr(window, 'title', '') or ''} {getattr(window, 'url', '') or ''}"
-    text = front + " " + " ".join(str(x) for r in list(window.rows.values())[:400] for x in (r.get("label"), r.get("value")) if x)[:12000]
-    said, sums = tongue.plain(text), bool(SUM.search(text))
-    if about_money("purse").search(said) and (sums or about_money("purse").search(tongue.plain(front))):
-        return True
-    return sums and not about_money("shop").search(said)
+    page, at = hasattr(window, "own_part"), row.get("at") or ()
+    words, _ = window.own_part(id) if page else window.around(id)
+    said, near = tongue.plain(words), lambda b: not at or not b.get("at") or -300 < at[1] - b["at"][3] < 300
+    if any(near(b) and about_money("amount").search(tongue.plain(str(b.get("label") or ""))) for b in form(window.rows.values(), row)):
+        return not about_money("shop").search(said)          # "Cantidad" beside "add to cart" is how many of them
+    if not page and (len(words) > 400 or words.count("\n") > 11) or not SUM.search(words):          # so much is not its own part any more, but most of the page
+        return False
+    return bool(about_money("purse").search(said)) or not about_money("shop").search(tongue.plain(" ".join(x for x in [*(str(r.get("label") or "") for r in window.rows.values()), *window.labels] if len(x) <= 40)[:12000]))
 
 
 def unsaid(what, card):

@@ -186,10 +186,10 @@ def main():
         window = Native(row, app=app, title="notes")
         request(said, [step, dict(do="answer", say="At three.")], window=window)
         check(f"{said!r} in {app}: {step['do']}", (window.rows[1]["value"] != row["value"] or bool(getattr(window, "typed", ""))) == wrote, window.rows[1]["value"])
-    # What he asked for before is still open: the question changes nothing, he is asked, and his yes does it
+    # What he asked for before is still open: it is over: neither done nor asked about. Only his yes to a question of ours does it
     talk = ("user: move the meeting to four", "assistant: I could not reach the file.")
-    ran, rig, mind = request("What time is the meeting?", [STEPS[0]], [dict(do="ask", say="At three. Should I still move it to four?")], talk=[*talk, "user: What time is the meeting?"])
-    check("an open order of his: asked, not done", not ran and rig.reply["status"] == "ask" and any("An order from before is over" in t for t in mind.all), (ran, rig.reply))
+    ran, rig, mind = request("What time is the meeting?", [STEPS[0]], [dict(do="answer", say="At three.")], talk=[*talk, "user: What time is the meeting?"])
+    check("an open order of his: neither done nor asked about", not ran and rig.reply["say"] == "At three." and "do not ask about it" in mind.all[-1], (ran, rig.reply))
     ran, rig, mind = request("yes", [STEPS[0], dict(do="done", say="Done.")], talk=[*talk, "user: What time is the meeting?", "assistant: At three. Should I still move it to four?", "user: yes"])
     check("and his yes does it", ran == STEPS[:1], (ran, rig.reply))
     ran, rig, mind = request("is it the red one?", [STEPS[0], dict(do="done", say="Done.")], talk=["user: delete the old row", "assistant: Which one?", "user: is it the red one?"])

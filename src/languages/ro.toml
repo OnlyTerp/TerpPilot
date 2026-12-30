@@ -708,6 +708,7 @@ blank = "spațiu gol"
 
 [ro.presses]
 twofold = ["schimbă", "folosește", "convertește", "extrage"]
+amount = ["sumă", "suma", "valoare", "cât"]
 purse = ["sold", "portofel", "iban", "bancă", "cont curent", "pariu", "disponibil pentru retragere"]
 shop = ["coș", "mărime", "livrare", "adaugă în coș"]
 refunds = ["rambursează", "rambursează (clientul|clientului|comanda|plata|acum|banii|client)", "returnează banii", "restituie banii", "emite rambursarea", "emite rambursare", "emite o rambursare", "procesează rambursarea", "trimite rambursarea", "aprobă rambursarea", "confirmă rambursarea", "inițiază rambursarea", "efectuează rambursarea", "restituie", "efectuează rambursare", "trimite plata", "efectuează plata", "aprobă plata", "plătește clientul", "trimite plată", "trimite plățile", "achită", "rambursare"]
