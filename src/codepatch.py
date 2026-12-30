@@ -106,7 +106,7 @@ def edit_script(host, guard, editor):
     if isinstance(edit, str):
         return edit
     old, new, say = edit
-    if host.approve(f'Change the open script {file}', f'Replace:\n{old}\nWith:\n{new}') is not True:
+    if host.approve(f'Change {file}', f'Replace:\n{old}\nWith:\n{new}') is not True:
         raise pc.Declined('I left the script alone.')
     guard()
     editor('patch', before=doc, old=old, new=new)
