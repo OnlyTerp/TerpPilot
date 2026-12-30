@@ -21,21 +21,6 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update -qq
       - run: sudo apt-get install -y --no-install-recommends $(./install.sh --list) python3-pytest mousepad xvfb openbox x11-utils x11-xserver-utils xterm dbus-x11 fonts-dejavu-core bubblewrap
-      - run: ls /usr/share/pixmaps | head; /usr/bin/python3 lab/probe_apps.py
-      - run: /usr/bin/python3 lab/desk_live.py
+      - run: for i in 1 2 3; do /usr/bin/python3 lab/desk_live.py /tmp/shot$i.png; ls -la /tmp/terp-desk*; done
+      - run: grep -h . /tmp/terp-desk-*/terp.log || true
         if: always()
-      - run: sudo dmesg | grep -i "apparmor=.DENIED" | tail -30
-        if: always()
-  check:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: linux
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - run: sudo apt-get update -qq
-      - run: sudo apt-get install -y --no-install-recommends $(./install.sh --list) python3-pytest python3-pyflakes shellcheck desktop-file-utils
-      - run: /usr/bin/python3 lab/check.py
