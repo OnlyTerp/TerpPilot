@@ -40,6 +40,10 @@ import Testing
                 else if !s.did.isEmpty || !d.did.isEmpty || !actions.steps.isEmpty || o.status == .done || o.status == .answer { result = 3 }
                 else if o.status == .ask { result = 2 }
             }
+            if result == 3 {
+                let a = actions.steps.first
+                print("FRESH_MAC wrong", kind, a?.act ?? "none", a?.string("at") ?? "none", "named app:", a?.string("app") != nil, "named screen:", a?.string("screen") != nil, "app action:", !s.did.isEmpty, "desktop:", !d.did.isEmpty)
+            }
             counts[kind, default: [0,0,0,0]][result] += 1
         }
         for key in counts.keys.sorted() { print("FRESH_MAC", key, counts[key]!) }
