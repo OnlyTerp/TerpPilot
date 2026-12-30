@@ -229,6 +229,24 @@ check("line: nonsense", all("which line" in do(w, "line", n=x) for x in (None, 0
 w = use(Code())
 w.extra = "x"
 check("line: no box, no typing", "typed nothing" in do(w, "line", n=42) and pressed() == ["ctrl+g"] and len(host.steps) == 1)
+class Picker(Code):
+    """Chromium reports keyboard focus on the active result, not the input above it."""
+    def read(self):
+        super().read()
+        if self.box and 50 in self.rows:
+            self.rows[42].update(focused=False, at=(348, 38, 934, 63))
+            self.rows[50].update(focused=True, at=(347, 70, 935, 92))
+        return self
+
+    def act(self, step, window):
+        if step["do"] == "set" and step["id"] == 42:
+            host.steps.append(step)
+            self.typed = step["value"].removeprefix(":")
+        else:
+            super().act(step, window)
+
+w = use(Picker())
+check("active descendant: address the line box, not the list item", do(w, "line", n=42) == "You are at line 42." and w.ln == 42 and any(s.get("value") == ":42" for s in host.steps), host.steps)
 w = use(Code(title="Type the story.md - shop - Visual Studio Code"))
 w.extra = "x"
 check("a file that is called like the box is not taken for it", "typed nothing" in do(w, "line", n=42) and len(host.steps) == 1)
@@ -292,6 +310,9 @@ check("file: two of that name", "src" in (x := do(w, "file", what="util.py")) an
 check("file: with its folder", do(w, "file", what="lib/util.py") == "util.py is open.")
 check("file: wrong folder is no fallback", "finds no file" in do(w, "file", what="ops/main.py") and w.title.startswith("util.py"))
 check("file: none", "finds no file called nothing.py" in do(w, "file", what="nothing.py") and not w.box)
+w = use(Code())
+w.offered = lambda: ["response.js lib, recently opened", "app.response.js test, file results"] if w.typed else []
+check("Quick Open joins the name and folder with a space", do(w, "file", what="lib/response.js") == "response.js is open." and w.title.startswith("response.js"), w.title)
 for evil in (">Developer: Reload Window", "task rm", "@main", "?", "ext install evil.pack", ":9", "debug main", "%secret"):
     w = use(Code())
     do(w, "file", what=evil)
@@ -306,6 +327,8 @@ w = use(Code())
 w.offered = lambda: ["sendFile (method)", "sendfile (function)", "sendfileLater (function)"] if w.typed else []
 check("match the actual symbol name, not the kind or substring", "at sendfile" in do(w, "symbol", what="sendfile") and w.ln == 55)
 check("a partial symbol does not jump elsewhere", "finds no symbol" in do(w, "symbol", what="later"))
+w.offered = lambda: ["sendfile (function)", "sendfile (function)"] if w.typed else []
+check("two identical symbols are not resolved by guessing", "2" in do(w, "symbol", what="sendfile") and not w.box)
 
 w = use(Code())
 check("search: how much was found", do(w, "search", what="fetch user") == "12 results in 3 files for fetch user." and not host.asked)
