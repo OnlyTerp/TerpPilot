@@ -1344,26 +1344,30 @@ TITLE = re.compile(r"(?:make|turn) (?:this|this (?:line|paragraph|text)|the (?:m
 
 def report_period(goal):
     """Only an explicit correction of a named report period and title, not months in a comparison."""
-    parts = re.split(r"\b(?:actually (?:cover|use)|correction:?\s*cover|change the period to|make that)\s+", goal.casefold())
+    parts = re.split(r"\b(?:actually (?:cover|use)|correction:?\s*cover|change the period to|make that|make the report for)\s+", goal.casefold())
     if len(parts) != 2:
         return
     before, after = parts
-    if not re.search(r"\breport\b", before) or not re.search(r"\btitle\b", after):
-        return
-    if re.search(r"\b(?:not|except|keep|leave|don't|unchanged|compare|versus)\b|\?", after):
+    if not re.search(r"\breport\b", before) or re.search(r"\b(?:not|except|keep|leave|don't|unchanged)\b|\?", after):
         return
     months = lambda s: list(dict.fromkeys(v for v in re.findall(r"\b[a-z]+\b", s) if v in when.MONTHS))
     old = months(before)
+    if len(old) != 1:
+        return
+    if re.match(r"both months (?:combined |together )?instead\b", after):
+        return old[0], [], "both months"
+    if not re.search(r"\btitle\b", after) or re.search(r"\b(?:compare|versus)\b", after):
+        return
     new = months(after.partition("instead of")[0].split(".")[0])
-    if len(old) == 1 and len(new) in (1, 2) and old != new and (len(new) == 1 or "together" in after):
-        return old[0], new
+    if len(new) in (1, 2) and old != new and (len(new) == 1 or "together" in after):
+        return old[0], new, " and ".join(m.title() for m in new)
 
 
 class Office:
     DO, PROMPT = {"cells", "doc"}, ""           # the planner is told in around, and only while there is something to use it on
     PROOF = "the file in front was read again"
     CELLS = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
-{"do":"cells","row":{"Item":"Cabinet"},"set":{"Rate":70,"Deposit":120}}   for an existing record always use its unique key and the exact headings. No coordinates or counting blanks. Updates only those fields and reads the row back including totals.
+{"do":"cells","row":{"Item":"Cabinet"},"set":{"Rate":70,"Deposit":120}}   for an existing record use its unique key and exact headings. Combine keys if needed, e.g. "row":{"Item":"Chair","Size":4}. No counting blanks. Set every requested field before reading. For part of a note use change instead. Returns the row including totals.
 {"do":"cells","read":{"Item":"Cabinet"}}   who or what belongs to this record. Match facts and people in the SAME row, including after a swap. Quoted codes are text. Finish all edits and formatting before looking; a look ends the batch.
 {"do":"cells","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   new rows or explicit addresses only. The FIRST value goes at A5; no leading placeholders. null skips one cell, "" empties it. Numbers without quotes, dates as "2026-03-31", formulas in English with commas.
 {"do":"cells","change":"exact words in the cell","to":"new words","at":"B5"}   replace only that part of a note. Use change for a sentence, not put: put replaces the entire cell.
@@ -1372,7 +1376,7 @@ class Office:
 {"do":"cells","total":"C"}      the right formula under the last row of that column. Also "as":"average", "count", "max" or "min".
 {"do":"cells","table":"month"}   selected table with headers. month: live monthly totals, owes: largest customer balance, due: overdue count and amount, late: highlight every overdue row, names: clean names alongside, chart: plot marked columns, combine: stack three open tables, explain or repair: selected formula. Use these instead of calculating from the preview. late knows no other limit: for "over 30 days late" read, then look on just those rows.
 {"do":"cells","sort":"B","down":true}    the whole table by a column; header and total row stay where they are. "all":true when the first row is no header.
-{"do":"cells","look":{"bold":true,"fill":"#ffe08a"},"at":"A1:F1"}   also rows "3:3", columns "C:C", or no "at" for what is marked. Looks: bold, italic, underline, wrap, color, fill, size, align, width "fit", as: number, currency, €, percent, date, text, general.
+{"do":"cells","look":{"bold":true,"fill":"#ffe08a"},"at":"A1:F1"}   also rows "3:3", columns "C:C", or no "at" for what is marked. To wrap text use just "look":{"wrap":true}. Other looks: italic, underline, color, size, align, width "fit", as: number, currency, €, percent, date, text, general.
 {"do":"cells","insert":"3:5"}   empty rows or columns there. {"do":"cells","delete":"C:C"} takes them out.
 {"do":"cells","sheet":"Budget"}  shows that sheet, or makes it. "on":"Budget" in any step works there without showing it.
 {"do":"cells","read":"A61:F200"}    for missing rows. For long text read one cell with "part":1, then 2, etc.; then look.
@@ -1504,7 +1508,7 @@ They are checked here, so end with done and no checks. Answer questions about th
         text, (at, _), marked = app.text(), app.before(), " ".join(map(app.words, app.marked()))
         head = f"Document in {app.app}, {app.count()} words"
         if period := report_period(self.goal()):
-            head += f". The corrected report period is {' and '.join(period[1]).title()}. Use it in the title and check the whole report for the old period"
+            head += f". The corrected report period is {period[2]}. Use it in the title and check the whole report for the old period"
         if not any(text):
             return f"{head}. It is empty.\n{self.DOC}"
         parts = self.parts(text)
@@ -1519,11 +1523,20 @@ They are checked here, so end with done and no checks. Answer questions about th
         period = report_period(goal)
         if not period or not self.fits(window):
             return ""
-        old, new = period
-        titles = {s["add"].strip() for s in steps if s.get("do") == "doc" and s.get("as") == "title" and isinstance(s.get("add"), str)}
-        stale = {title for title in titles if old in (words := re.findall(r"\b[a-z]+\b", title.casefold())) and not all(m in words for m in new)}
+        old, new, period_name = period
+        stale = set()
+        for s in steps:
+            if s.get("do") != "doc" or s.get("as") != "title" or not isinstance(s.get("add"), str):
+                continue
+            title = s["add"].strip()
+            words = re.findall(r"\b[a-z]+\b", title.casefold())
+            if old not in words or any(m in words for m in when.MONTHS if m != old):
+                continue
+            if not new and ("report" not in words or title.casefold() not in goal.casefold() or "combined" in words):
+                continue
+            stale.add(title)
         if stale and self.ask(window, lambda app: hasattr(app, "text") and any(p.strip() in stale for p in app.text()), 2, True):
-            return f"The report title still says {old.title()} alone. He changed the period to {' and '.join(new).title()}. Check the whole report, including the title."
+            return f"The report title still says {old.title()} alone. He changed the period to {period_name}. Check the whole report, including the title."
         return ""
 
     def goal(self):
@@ -1828,31 +1841,39 @@ They are checked here, so end with done and no checks. Answer questions about th
     @staticmethod
     def record(app, key):
         """Resolve against the live headings and one key, never a row number from an earlier preview."""
-        if not isinstance(key, dict) or len(key) != 1 or not app.showing():
-            raise Trouble("show the table and give one key heading and its value")
-        heading, value = next(iter(key.items()))
-        if type(value) not in (str, int, float) or not workbook.clean(value):
-            raise Trouble("give a nonempty row key")
+        if not isinstance(key, dict) or not key or not app.showing():
+            raise Trouble("show the table and give the key headings and their values")
         top, left, bottom, right = workbook.selection(app)
-        head = app.values((top, left, top, right))[0]
-        names = [workbook.clean(v).casefold() for v in head]
-        name = workbook.clean(heading).casefold()
-        if name not in names or not all(names) or len(set(names)) != len(names):
-            raise Trouble("mark one table with a unique heading for each field, including " + str(heading))
-        col = left + names.index(name)
         if top == bottom:
             raise Trouble("include the records below the headings")
-        column = app.values((top + 1, col, bottom, col))
-        wanted = workbook.clean(value).casefold() if isinstance(value, str) else value
-        matches = [n for n, (v,) in enumerate(column, top + 1)
-                   if (workbook.clean(v).casefold() if isinstance(v, str) else v) == wanted]
+        head = app.values((top, left, top, right))[0]
+        names = [workbook.clean(v).casefold() for v in head]
+        if not all(names) or len(set(names)) != len(names):
+            raise Trouble("mark one table with a unique heading for each field")
+        normal = lambda v: workbook.clean(v).casefold() if isinstance(v, str) else v
+        keys = {}
+        for heading, value in key.items():
+            name = normal(heading)
+            if name not in names or type(value) not in (str, int, float) or normal(value) == "":
+                raise Trouble(f"give a nonempty key for a heading of this table: {heading}")
+            col = left + names.index(name)
+            if col in keys:
+                raise Trouble("give each key heading only once")
+            keys[col] = normal(value)
+        matches = range(top + 1, bottom + 1)
+        for col, wanted in keys.items():
+            column = app.values((top + 1, col, bottom, col))
+            matches = [r for r in matches if normal(column[r - top - 1][0]) == wanted]
+            if not matches:
+                break
         if len(matches) != 1:
-            raise Trouble(f"{heading} {value!r} matches {len(matches)} records. Use a unique key as shown, including leading zeros")
+            raise Trouble(f"{key} matches {len(matches)} records. Use a unique key as shown, including leading zeros")
         row = matches[0]
-        for r in (top, row):
-            box = (r, col, r, col)
-            if not app.plain_range(box) or str(app.formulas(box)[0][0]).startswith("="):
-                raise Trouble("use a visible, unmerged key and heading without formulas")
+        for col in keys:
+            for r in (top, row):
+                box = (r, col, r, col)
+                if not app.plain_range(box) or str(app.formulas(box)[0][0]).startswith("="):
+                    raise Trouble("use a visible, unmerged key and heading without formulas")
         return (row, left, row, right), top, head, names
 
     @staticmethod
@@ -1865,11 +1886,11 @@ They are checked here, so end with done and no checks. Answer questions about th
             raise Trouble("give set as heading and value pairs, with no starting address")
         box, top, head, names = self.record(app, key)
         row, left = box[:2]
-        keyname = workbook.clean(next(iter(key))).casefold()
+        keynames = {workbook.clean(k).casefold() for k in key}
         edits, before = {}, {}
         for heading, value in fields.items():
             name = workbook.clean(heading).casefold()
-            if name == keyname or name not in names or type(value) not in (str, int, float):
+            if name in keynames or name not in names or type(value) not in (str, int, float):
                 raise Trouble(f"give a literal value for an existing field other than the row key: {heading}")
             x = left + names.index(name)
             target = (row, x, row, x)

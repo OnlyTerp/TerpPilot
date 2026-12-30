@@ -313,6 +313,25 @@ def named_records():
         x.close()
 
 
+def repeated_keys():
+    x = Excel([["Week", "Unit", "Lead"], [1, "Red", "Kay"], [1, "Blue", "Ed"], [2, "Red", "Kay"], [2, "Blue", "Pat"]])
+    x.book.FullName, x.book.Hwnd, x.host.yes = "Team.xlsx", 5, True
+    x.book.RangeSelection = x.sheet.Range("A1:C5")
+    try:
+        initial = x.sheet.raw.copy()
+        for key in ({"Week": 2}, {"Unit": "Red"}, {"Unit": "Red", "Week": 3}, {"Unit": "Blue", "unit ": "Blue"}):
+            got = x.do(row=key, set={"Lead": "Louis"})
+            check("no partial or repeated key can stand for a record", got.startswith("NO:") and x.sheet.raw == initial and not x.host.asked, got)
+        got = x.do(row={"Unit": "Red", "Week": 2}, set={"Lead": "Louis"})
+        check("two keys identify a single record, not the first row matching either", x.sheet.raw == initial | {(4, 3): "Louis"} and len(x.host.asked) == 1 and "Louis" in got, got)
+        got = x.do(read={"Week": 1, "Unit": "Red"})
+        check("the same unit on a different week still has its own lead", "Kay" in got and "Louis" not in got, got)
+        got = x.do(row={"Unit": "Red", "Week": 2}, set={"Week": 1})
+        check("neither part of the composite key may itself be replaced", got.startswith("NO:") and x.sheet.raw[4, 1] == 2, got)
+    finally:
+        x.close()
+
+
 def report_period():
     # Some Writer bridges return LF for both a new paragraph and a line break inside a paragraph.
     parts = ["Spring report", "North\nSouth", "Conclusion"]
@@ -336,6 +355,14 @@ def report_period():
         check("a prior month in a comparison is not a stale report title", not x.o.owes(order, steps, DEVICE))
         source.Content.Text = "January collections report\r"
         check("a month in a normal request cannot invent a correction", not x.o.owes("Write a title for the January report with February projections.", steps, DEVICE))
+        combined = "Prepare a January collections report. Make the report for both months combined instead, one total per branch."
+        got = x.o.owes(combined, steps, DEVICE)
+        check("a title that repeats the original order still needs the combined period", "both months" in got and "January" in got, got)
+        check("a separate earlier report is not a correction", not x.o.owes(combined.replace("instead", "as well"), steps, DEVICE))
+        check("an explicit title exception wins", not x.o.owes(combined + " Leave the title unchanged.", steps, DEVICE))
+        check("no inferred complaint about an unnamed title", not x.o.owes(combined.replace("collections", "funding"), steps, DEVICE))
+        source.Content.Text = "December and January collections report\r"
+        check("a corrected title is no longer owing", not x.o.owes(combined, steps, DEVICE))
     finally:
         x.close()
 
@@ -811,7 +838,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, repeated_keys, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))
