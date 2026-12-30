@@ -124,6 +124,8 @@ def names():
     check("a name that is not here is asked about, not pointed at", g.step is None and not any(out.drawn) and "Border Style" in out.asked[-1], (out.drawn, out.asked))
     h, seen = start(); says(h, dict(on=9, act="type", text="8:8", say="Type 8:8 in the Name Box, top left, to select row 8."))
     check("nothing is typed into a button that is not the box it names", h.step is None and not any(seen.drawn) and seen.asked, (seen.drawn, seen.asked))
+    h, seen = start(); says(h, dict(on=9, act="do", say="Hover over the Errors panel's title; a small menu appears."))
+    check("nor is a place to hover over that is not there", h.step is None and not any(seen.drawn) and seen.asked, (seen.drawn, seen.asked))
     says(g, dict(on=9, act="click", say="Click Chart on the toolbar."))
     check("if it stays with it, he hears that it is not sure", g.step and out.said[-1].startswith("I'm not sure"), out.said)
     for on, say in ((8, "Open the View menu, at the top."), (10, "Click the Terminal tab in the bottom panel."), (9, "Click the small arrow beside the lines.")):

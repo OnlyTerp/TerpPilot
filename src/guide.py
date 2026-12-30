@@ -126,7 +126,7 @@ WHATS = re.compile(rf"^{SOFT}(?:what (?:does|do|is|would) {NAMELESS}(?: (?:even|
 # Anywhere in what he says: people tell half a story before they ask
 TOLD = re.compile(r"\b(?:how (?:do|can|would|could|should) (?:i|you|we)|how to|how id|where(?: ?s| is| are| do| did| can| would| could)|show me|point (?:at|to|it)|(?:which|what)(?: ?s| is)? (?:the |one )?(?:button|menu|tab|key|thing|box|field)|(?:is|isnt|isn t) there (?:a|an|some|any)\b)")
 PLACES = re.compile(r"(?i)\b(?:click|press|select|choose|pick|open|go to|use|look|type|is|under|in)\b.*\b(?:menu|button|icon|tab|toolbar|ribbon|sidebar|panel|dropdown|dialog|checkbox|box|field|cell|ctrl|alt|shift|shortcut)\b")
-NAMES = re.compile(r"\b(?:click|open|press|choose|pick|tick|untick|select|hit|expand|tap|check|uncheck)(?: on)?(?: the)? (.+)")
+NAMES = re.compile(r"\b(?:click|open|press|choose|pick|tick|untick|select|hit|expand|tap|check|uncheck|hover|point)(?: on| over| at)?(?: the)? (.+)")
 INTO = re.compile(r"\b(?:in|into|to)(?: the| this)? (.+)")
 PRESSES = re.compile(r"(?i)^(?:press|hit) (?:the )?(escape|esc|enter|tab)\b(?! \w+ (?:button|tab|key on))")
 CONTROL = re.compile(r"\b(?:button|icon|symbol|tool|switch|slider|thing)\b|\bdo$")
@@ -147,7 +147,7 @@ def meant(s, row, rows):
     """The control that the line of a step names, if that is another one than the step gives: "Open File" with the number of View. (row, whether it has to be asked).
     A row without words, or a line that only describes it, tells nothing against it."""
     say, own = flat(s.say), flat(row["label"])
-    if not own or not (m := s.act == "type" and INTO.search(say) or NAMES.search(say)) or s.act not in ("click", "choose", "type"):
+    if not own or not (m := s.act == "type" and INTO.search(say) or NAMES.search(say)) or s.act not in ("click", "choose", "type", "do"):
         return row, False
     mine = set(own.split())
     if f" {own} " in f" {say} " or 2 * len(mine & set(say.split())) >= len(mine):
