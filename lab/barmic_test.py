@@ -238,6 +238,39 @@ def spoken(chrome):
         b.say(t="hold", what="Post", head="Sign in to GitHub", item=""); b.p.wait_for_timeout(200); check("  a question that waits for a yes is never one of these lines", b.seen()[0] == "Sign in to GitHub", b.seen()); check("  nothing went wrong in the page", not b.wrong, b.wrong); b.p.close()
 
 
+def practice(chrome):
+    """Leave room for the real bar, even at the largest type and after a resize."""
+    p = chrome.new_page(reduced_motion="reduce")
+    p.add_init_script("window.shell={on:f=>window.bench=f}")
+    p.goto(PAGE.with_name("practice.html").as_uri() + "?preview")
+    words = dict(title="Practice", name="Practice", safe="Nothing here is real.", friend="Sam", send="Send", empty="Message to Sam",
+                 talk="Chat with Sam", sent="Sent", reply="Hey!", type="Type instead", again="Practise once more", heard="You said",
+                 real="Practice is over. What you say now is real. Say one of these, or click it:",
+                 did=["Talked", "Corrected", "Approved", "Stopped"], old=[[0, "Are you there?"]])
+    for width, height, size in ((920, 720, 100), (920, 720, 150), (920, 720, 200), (380, 440, 200)):
+        p.set_viewport_size(dict(width=width, height=height))
+        bar = 36 + round(56 * size / 100)
+        p.evaluate("h=>bench({do:'bar',h})", bar)
+        p.evaluate("m=>preview(m)", dict(words=words, step="fix", lead="Changed your mind? Say", say="“no, make that hello Sam”", draft="Hello there", type=True, size=size))
+        p.wait_for_timeout(300)
+        label = f"Practice at {size}% in {width} by {height}"
+        check(label + ": the chat, draft and Send stay above the bar", p.evaluate("""h=>{
+            const box=i=>$(i).getBoundingClientRect();
+            return box('talk').height>=32 && box('field').height>0 && box('send').bottom<=Math.min(box('chat').bottom,innerHeight-h)+1
+                && box('field').bottom<=box('chat').bottom && box('type').bottom<=box('chat').top
+        }""", bar))
+        p.evaluate("m=>preview(m)", dict(step="over", say="That is how it works", three=["Open YouTube", "What time is it?", "Show the desktop"], size=size))
+        check(label + ": the warning that practice is over is visible", p.evaluate("""h=>{
+            const r=$('real').getBoundingClientRect(), note=$('real').firstChild.getBoundingClientRect();
+            return note.height>0 && note.bottom<=Math.min(r.bottom,innerHeight-h)+1
+        }""", bar))
+        for _ in range(4): p.keyboard.press("Tab")
+        check(label + ": Tab reaches Practise once more above the bar", p.evaluate("""h=>{
+            const r=$('again').getBoundingClientRect();return document.activeElement===$('again') && r.top>=0 && r.bottom<=innerHeight-h+1
+        }""", bar))
+    p.close()
+
+
 def window(chrome):
     """The part of main.js that opens a page of Windows, with a made-up Windows."""
     names, act = re.search(r"^const WINDOWS = .*$", MAIN, re.M)[0], re.search(r"^  settings: (\(w, m\) => .*),$", MAIN, re.M)[1]; p = chrome.new_page()
@@ -249,6 +282,6 @@ def window(chrome):
 if __name__ == "__main__":
     with sync_playwright() as play:
         exe = os.environ.get("TERPPILOT_CHROMIUM"); chrome = play.chromium.launch(**(dict(executable_path=exe) if exe else dict(channel="chrome")), args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
-        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, window): part(chrome)
+        for part in (spoken,) if ONLY else (speakers, blocked, held, silent, waiting, refused, early, stuck, twice, reader, spoken, practice, window): part(chrome)
         chrome.close()
     print(f"{good} good, {bad} bad"); sys.exit(bool(bad))
