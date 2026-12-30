@@ -43,9 +43,10 @@ class ItsOwnWindow(unittest.TestCase):
     """A file is opened, and its window comes in the end."""
 
     def setUp(self):
-        self.enterContext(patch.object(system, "choosers", lambda since: []))
+        self.enterContext(patch.object(system, "registered", lambda p: ""))
+        self.enterContext(patch.object(system, "born", lambda name, since: []))
 
-    def opened(self, *stages, starting=0, slow=None):
+    def opened(self, *stages, starting=0, later=list):
         """stages: (seconds, windows from then on). Gives what he hears and which window was brought up."""
         s, front, began, left = system.System.__new__(system.System), [], [None], [starting]
         s.halt, s.found = False, []
@@ -53,7 +54,7 @@ class ItsOwnWindow(unittest.TestCase):
 
         def windows():
             now = time.perf_counter() - began[0] if began[0] else -1
-            return there + [w for at, ws in stages if now >= at for w in ws]
+            return there + [w for at, ws in stages if now >= at for w in ws] + later()
 
         def busy(since):
             left[0] -= 1
@@ -61,7 +62,7 @@ class ItsOwnWindow(unittest.TestCase):
         s.windows, s.front = windows, front.append
         s.host = Fake(desktop=Fake(starting=busy), terppilot=Fake(halted=False))
         s.starts = None
-        quick = lambda test, wait, every=.04, was=system.until: was(test, max(wait / 10, 1.2) if system.choosers(0) else max(wait / 10, .1), .005)
+        quick = lambda test, wait, every=.04, was=system.until: was(test, wait / 10, .005)
         path = str(Path(SCRATCH) / "notes.txt")
         with patch.object(system.os, "startfile", lambda p: began.__setitem__(0, time.perf_counter())), patch.object(system, "starts", lambda p: False), patch.object(system, "until", quick), \
                 patch.object(system, "SETTLES", .12, create=True), patch.object(native, "passing", lambda h, t="": "looks so" if t == "" or "start" in t else ""):
@@ -76,17 +77,25 @@ class ItsOwnWindow(unittest.TestCase):
         self.assertEqual(self.opened((.75, [own]), starting=20), (None, [9]))
         self.assertIn("no window has come up", self.opened()[0])
 
-    def test_windows_asks_which_program(self):
-        """After a program was installed Windows asks before it opens a text file, in a window without a title. It has a program for it all the same."""
-        killed, own = [], (9, 3, "notepad.exe", "notes.txt - Notepad")
-        chooser = Fake(kill=lambda: killed.append(1))
-        with patch.object(system, "choosers", lambda since: [] if killed else [chooser]), patch.object(system, "registered", lambda p: "C:/Windows/notepad.exe"), patch.object(system.subprocess, "Popen", lambda argv: killed.append(argv[1])):
-            self.assertEqual(self.opened((1.1, [own])), (None, [9]))
-            self.assertEqual((killed[0], Path(killed[1]).name), (1, "notes.txt"))
-        with patch.object(system, "choosers", lambda since: [chooser]), patch.object(system, "registered", lambda p: ""):
+    def test_windows_drops_the_file(self):
+        """After a program was installed Windows asks which one should open a text file, or drops it. It has a program for it all the same."""
+        done, own = [], (9, 3, "notepad.exe", "notes.txt - Notepad")
+        chooser = Fake(kill=lambda: done.append("asked no more"))
+        born = lambda name, since: [chooser] if name == "openwith.exe" and "asked no more" not in done else []
+        there = lambda: [own] if "notes.txt" in done else []
+        with patch.object(system, "born", born), patch.object(system, "registered", lambda p: "C:/Windows/notepad.exe"), patch.object(system.subprocess, "Popen", lambda argv: done.append(Path(argv[1]).name)):
+            self.assertEqual(self.opened(later=there), (None, [9]))
+            self.assertEqual(done, ["asked no more", "notes.txt"])
+        with patch.object(system, "born", lambda name, since: [chooser] if name == "openwith.exe" else []):
             said, front = self.opened()
             self.assertIn("asks which program", said)
             self.assertEqual(front, [])
+
+    def test_a_program_that_has_begun_is_not_started_twice(self):
+        own, twice = (9, 3, "notepad.exe", "notes.txt - Notepad"), []
+        with patch.object(system, "born", lambda name, since: [1] if name == "notepad.exe" else []), patch.object(system, "registered", lambda p: "C:/Windows/notepad.exe"), patch.object(system.subprocess, "Popen", twice.append):
+            self.assertEqual(self.opened((.4, [own])), (None, [9]))
+        self.assertEqual(twice, [])
 
     def test_a_window_that_names_no_file(self):
         self.assertEqual(self.opened((.01, [(9, 3, "viewer.exe", "Viewer")])), (None, [9]))

@@ -848,12 +848,12 @@ def registered(path):
     return out.value if os.path.isfile(out.value) else ""
 
 
-def choosers(since):
-    """Windows' question which program to take, if it came up after that."""
+def born(name, since):
+    """The programs of this name that were started after that and still run."""
     out = []
     for p in psutil.process_iter(["name"]):
         with contextlib.suppress(psutil.Error):
-            if (p.info["name"] or "").casefold() == "openwith.exe" and p.create_time() >= since - .5:
+            if (p.info["name"] or "").casefold() == name.casefold() and p.create_time() >= since - .5:
                 out.append(p)
     return out
 
@@ -1182,7 +1182,7 @@ class Files:
 
         def see(rows):
             for d, name, ext, n, made, changed in rows:
-                if (ext == "folder") != (kind == "folder") or ends and ext not in ends or name == "Thumbs.db":
+                if (ext == "folder") != (kind == "folder") or ends and ext not in ends or name == "Thumbs.db" or changed_then and ext in ("lnk", "url"):          # a shortcut is nothing he writes in
                     continue
                 low = name.casefold()
                 if names_only and want and not matches(low):
@@ -3036,24 +3036,18 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return next((x[0] for x in some if now - seen.setdefault((x[0], x[3]), now) >= SETTLES and not native.passing(x[0], x[3])), None)
         open_ = None if app else next((x[0] for x in was if shows(path, x[2], x[3])), None)
         coming = lambda: not open_ and time.time() < since + SLOW and not getattr(getattr(self.host, "terppilot", None), "halted", False) and self.host.desktop.starting(since)          # an editor that was not open today takes longer than six seconds
-        looked, chooser = [time.perf_counter()], []
-
-        def asked():
-            """Windows asks which program should open it, after another one was installed. Its question has no title, so it is known by its process."""
-            if time.perf_counter() - looked[0] > .8:
-                chooser[:] = choosers(since)
-                looked[0] = time.perf_counter()
-            return bool(chooser)
-        up = until(lambda: new() or asked(), 2.5 if open_ else 6, .04)
-        if up is True:
+        up = until(new, 2.5, .04)
+        if not up and not open_:
+            # After another program was installed Windows asks which one should open it, or drops the file without a word. It has a program for this kind of file all the same.
             exe = "" if app else registered(path)
-            if not exe:
+            if exe and not born(os.path.basename(exe), since):
+                for p in born("openwith.exe", since):
+                    with contextlib.suppress(psutil.Error):
+                        p.kill()
+                subprocess.Popen([exe, path])
+            elif not exe and born("openwith.exe", since):
                 return f"Windows asks which program should open {os.path.basename(path)}. He chooses it there."
-            for p in chooser:                   # it came up for this file alone, and the program that Windows has for it is known
-                with contextlib.suppress(psutil.Error):
-                    p.kill()
-            subprocess.Popen([exe, path])
-            up = until(new, 6, .04)
+            up = until(new, 5, .04)
         while not up and coming():
             up = until(new, 1, .04)
         if not up:

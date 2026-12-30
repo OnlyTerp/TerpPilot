@@ -27,6 +27,7 @@ class Changed(unittest.TestCase):
             cls.put(f"kit/page {n:02}.txt", NOON - timedelta(days=3 + n))
         for name in ("budget.csv", "notes.txt"):
             cls.put(name, TODAY)
+        cls.put("Browser.lnk", TODAY)          # an update of the browser wrote its shortcut anew
         recent = HOME / "Recent"
         recent.mkdir()
         (recent / "page 03.txt.lnk").write_bytes(b"")          # and one of the old ones he has only opened
@@ -66,11 +67,11 @@ class Changed(unittest.TestCase):
 
     def test_new_here_is_still_new_here(self):
         for said in ("what did I download today", "what is new or changed in my documents today", "find today's files", "find the file I got today and change its name"):
-            self.assertEqual(len(self.find(said, when="today")[1].every), 19, said)
+            self.assertEqual(len(self.find(said, when="today")[1].every), 20, said)
 
     def test_the_number_is_the_list(self):
         told, s = self.find("find today's files", when="today")
-        self.assertIn("Found 19, the newest 5:", told)
+        self.assertIn("Found 20, the newest 5:", told)
         self.assertEqual(sum(f"{n}. " in told for n in range(1, 20)), 5, told)
 
     def test_yesterday(self):
