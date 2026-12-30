@@ -5099,6 +5099,10 @@ class TerpPilot:
                 self.check()
                 if hit := self.reply_link(goal, reply):
                     return self.reflex(goal, start, desktop, sure=hit)
+            if not (armed or self.guest or self.shy or self.open or already):
+                app = (getattr(self.window, "app", "") or "").casefold()
+                if app == "code.exe" and deskwork.intent(app, goal) in ("edit", "discard"):
+                    return self.reflex(goal, start, desktop, finish_edit=not quick)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             if (not (armed or self.guest or self.shy or self.open or already) and
                     (len(pieces) > 1 or (getattr(self.window, "app", "") or "").casefold() == "notepad.exe") and daywords.whole(self.window, goal)):
@@ -7806,7 +7810,7 @@ class TerpPilot:
         addon = self.host and self.host.owner(do)
         return isinstance(addon, extras.Extra) and "windows" not in addon.about["may"]
 
-    def reflex(self, goal, start, desktop=None, sure=None, *, finish_draft=False):
+    def reflex(self, goal, start, desktop=None, sure=None, *, finish_edit=False, finish_draft=False):
         """Short commands about what is on the screen need no model. Gives nothing when it is not sure, and then the brain does it. sure: what it comes to is known already."""
         if self.open and not self.guest and not self.chess_question and reflex.search_name(goal, bool(self.name_question or self.search_question)):
             return None                     # a clarification, not a new public query
@@ -7852,8 +7856,10 @@ class TerpPilot:
                     return None
                 action, extra = extra.desk, extra.hit
             if not (sure or self.shy or self.guest or independent or self.open) and page and goal == self.goal:
-                if not self.host:
+                if not self.host or finish_edit:
                     action = deskwork.match(self, page, goal)
+                if action in ("edit", "discard") and (not finish_edit or not self.host):
+                    return None
                 if action and not self.more_to_come(dict(do="type")):
                     pressed = True
                     self.roll.stop()
@@ -7864,6 +7870,12 @@ class TerpPilot:
                     self.check()
                     if isinstance(action, int):
                         result = deskwork.shorten(self, page, action, finish_draft)
+                        if result is None:
+                            return None
+                        status, say, calls = result
+                    elif action in ("edit", "discard"):
+                        import codewindow
+                        result = codewindow.Editor(self, page.read()).change(discard=action == "discard")
                         if result is None:
                             return None
                         status, say, calls = result
@@ -7899,7 +7911,8 @@ class TerpPilot:
                     return None                 # nothing was done, and the brain can look at what there is
                 self.first = self.first or spent()
                 text = "; ".join(self.told) or self.plainly()
-                if extra["do"] in ("pointed", "playit", "before") and text.endswith("?"):         # two things were as near
+                if text.endswith("?") and (extra["do"] in ("pointed", "playit", "before")
+                                            or extra["do"] in ("engine", "roblox") and extra.get("act") == "edit"):
                     self.open = True
                     return end("ask", text, quick=False)
                 return end("done", text if text[-1:] in ".!?" else text + ".", quick=not self.told, proof=["read back"])
