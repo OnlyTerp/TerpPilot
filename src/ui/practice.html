@@ -13,11 +13,11 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:defa
 :focus-visible{outline:2px solid var(--lime);outline-offset:3px}
 #top{position:fixed;inset:0 0 auto 0;height:44px;-webkit-app-region:drag;padding:0 150px 0 24px;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim);white-space:nowrap;overflow:hidden}
 #top b{color:var(--ink);font-weight:600}
-#all{height:100%;padding:44px 0 var(--bar,92px);display:flex;flex-direction:column;width:min(760px,100% - 56px);margin:0 auto;transition:padding .24s var(--ease)}
+#all{height:calc(100% - var(--bar,92px) / var(--zoom,1));padding-top:44px;container-type:size;display:flex;flex-direction:column;width:min(760px,100% - 56px);margin:0 auto;overflow:auto;scrollbar-width:thin}
 /* ---- the one thing to say */
 #ask{flex:none;padding:clamp(6px,3.4vh,34px) 0 clamp(12px,3vh,26px)}
 #lead{font-size:20px;line-height:28px;color:var(--dim)}
-h1{font-family:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;font-size:clamp(30px,min(6.5vw,10vh),60px);line-height:1.12;font-weight:600;letter-spacing:-.022em;overflow-wrap:anywhere;text-wrap:balance;margin-top:2px}h1:focus-visible{outline:0}
+h1{font-family:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;font-size:clamp(28px,min(8cqw,12cqh),60px);line-height:1.12;font-weight:600;letter-spacing:-.022em;overflow-wrap:anywhere;text-wrap:balance;margin-top:2px}h1:focus-visible{outline:0}
 h1 i{font-style:normal;transition:color .18s}h1 i.got{color:var(--lime)}h1 u{text-decoration:none;color:var(--dim);font-weight:400}
 #foot{min-height:36px;margin-top:10px;display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap}
 #note:empty{display:none}#note{font-size:16px;line-height:24px;color:var(--dim)}#note b{font-weight:600;color:var(--ink)}
@@ -25,7 +25,7 @@ h1 i{font-style:normal;transition:color .18s}h1 i.got{color:var(--lime)}h1 u{tex
 .b.go{background:var(--lime);color:#11160a;font-weight:650}.b.go:hover{background:#c8ff6e}
 #type{margin-left:auto}
 /* ---- the chat */
-#chat{flex:1 1 0;min-height:0;background:var(--up);border-radius:18px;display:flex;flex-direction:column;overflow:hidden}
+#chat{flex:1 1 0;min-height:110px;background:var(--up);border-radius:18px;display:flex;flex-direction:column;overflow:hidden}
 #who{flex:none;display:flex;align-items:center;gap:11px;padding:13px 18px;border-bottom:1px solid var(--hair);font-weight:600}
 #who span{width:30px;height:30px;border-radius:50%;background:var(--me);display:grid;place-items:center;font-size:14px}
 #talk{flex:1 1 0;min-height:0;overflow:hidden auto;scrollbar-width:none;padding:0 18px;display:flex;flex-direction:column}
@@ -49,10 +49,9 @@ h1 i{font-style:normal;transition:color .18s}h1 i.got{color:var(--lime)}h1 u{tex
 #real button.try:focus-visible{outline-offset:-3px;border-radius:8px}#again{margin-top:14px}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* a low window, or 200 percent on a small screen: the sentence, the box it goes into and the bar stay, what was written before makes room */
-@media (max-height:600px){#real h2{margin:10px 0 4px}#real button.try{padding:7px 4px;font-size:19px}#did{margin-top:10px;font-size:15px}#again{margin-top:8px}.over #ask{padding:4px 0 0}}
-@media (max-height:560px){#who{display:none}#lead{font-size:17px;line-height:22px}#foot{margin-top:4px}#talk p{padding:5px 12px;margin-bottom:6px}}
-@media (max-height:440px) and (min-width:521px){#ask{position:relative;padding:0 0 8px}#type{position:absolute;right:0;top:0}#foot{min-height:0;margin-top:2px}#write{padding:8px 10px}}
-@media (max-height:500px){#again{display:none}#real button.try{font-size:18px}}
+@container (max-height:460px){#real h2{margin:10px 0 4px}#real button.try{padding:7px 4px;font-size:19px}#did{margin-top:10px;font-size:15px}#again{margin-top:8px}.over #ask{padding:4px 0 0}}
+@container (max-height:400px){#who{display:none}#lead{font-size:17px;line-height:22px}#foot{margin-top:4px}#talk p{padding:5px 12px;margin-bottom:6px}#ask{padding:4px 0 10px}}
+@container (max-height:300px){#foot{min-height:0}#write{padding:8px 10px}#real button.try{font-size:18px}#did{gap:4px 12px}}
 @media (max-width:520px){#all{width:calc(100% - 28px)}#top{padding-left:16px}#type{margin-left:0}}
 @media (forced-colors:active){#chat,#field,#send,.b{border:1px solid CanvasText}h1 i.got{color:Highlight}#field.busy,#send.busy{outline:2px solid Highlight}.b.go{forced-color-adjust:none;background:Highlight;color:HighlightText}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -84,7 +83,7 @@ function sentence(text){if(shown===text)return;shown=text;const quoted=text[0]==
 async function light(heard,mine){const got=heard.split(/\s+/).map(plain);let from=0;for(const e of $('say').querySelectorAll('i')){const k=got.indexOf(plain(e.textContent),from);if(k<0)continue;from=k+1;e.classList.add('got');if(!still.matches)await wait(45);if(mine!==line)return}}
 /* What he did stays before his eyes in the right order: heard, done, and only then the next thing to say. A newer state does not wait for an older one. */
 async function show(m){const was=S,mine=++line;S=m;if(!m.rolling)stopRoll();if(m.words&&!W)words(m.words);if(!W)return;
- const z=(m.size||100)/100;document.documentElement.style.setProperty('--zoom',z);document.documentElement.dataset.contrast=m.contrast==='strong'?'strong':'';
+ size();document.documentElement.dataset.contrast=m.contrast==='strong'?'strong':'';
  const over=m.step==='over',news=!!m.heard&&m.n!==was.n;
  if(news){$('note').replaceChildren(W.heard+' ',el('b','','\u201c'+m.heard+'\u201d'));if(m.good){light(m.heard,mine);await wait(still.matches?250:420);if(mine!==line)return}}
  if((m.draft||'')!==(was.draft||'')||(m.sent||[]).length!==(was.sent||[]).length)await chat(m,was,mine);if(mine!==line)return;
@@ -118,7 +117,10 @@ $('send').onclick=()=>{if(S.step==='send'){$('say').animate([{opacity:.4},{opaci
 addEventListener('pagehide',()=>send({t:'bye'}));
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.repeat){e.preventDefault();send({t:'esc'})}});
 /* the bar stands in here: this is how high it is just now */
-host.on(m=>{if(m.do==='bar'){$('all').style.setProperty('--bar',m.h/(S.size||100)*100+'px');if(!S.rolling)requestAnimationFrame(down)}});
+let bar=92;
+function size(){const z=Math.max(1,Math.min((S.size||100)/100,innerWidth/380,(innerHeight-bar)/286));document.documentElement.style.setProperty('--zoom',z)}
+addEventListener('resize',size);
+host.on(m=>{if(m.do==='bar'){bar=m.h;$('all').style.setProperty('--bar',bar+'px');size();if(!S.rolling)requestAnimationFrame(down)}});
 new ResizeObserver(()=>{if(!S.rolling)down()}).observe($('talk'));
 function connect(n=0){ws=new WebSocket(`ws://127.0.0.1:${location.port}/live?k=${encodeURIComponent(key)}&role=practice`);ws.onopen=()=>{n=0};ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.t==='practice')m.halt?stopRoll():show(m)};ws.onclose=()=>{if(n<4)setTimeout(connect,250*2**n,n+1)}}
 if(K.has('preview')){window.preview=show;window.host_=host}else connect();

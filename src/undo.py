@@ -784,8 +784,10 @@ def about(me, step, window, row, held=False):
     elif do == "type":
         deed = wrote(me, window, row, row and row["id"], full(window, row) if row else boxes(window), step["text"], "type")
 
-    def done(step):
-        if deed and not step:           # it failed, but a box may have made something else of the text, or got a part of it
+    def done(step, *, attempted=True):
+        if deed and not attempted:      # still at the highlight or final check: any new text belongs to him
+            me.past.drop(deed)
+        elif deed and not step:         # it failed, but a box may have made something else of the text, or got a part of it
             if deed.kind == "text" and deed.settle:
                 return deed.settle()
             now = full(window, row) if row and deed.kind == "text" and deed.back else None

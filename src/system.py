@@ -1996,12 +1996,12 @@ CERTAIN = [(re.compile(p), step) for p, step in (
     (r"(?:go to |switch to |move to )?(?:the |my )?(?:next|other|second) (?:virtual )?desktop|switch desktops?", dict(act="space", to="next")),
     (r"(?:go to |switch to |go back to )?(?:the |my )?(?:previous|last|first) (?:virtual )?desktop", dict(act="space", to="previous")),
     (r"(?:open |make |create |add )?(?:a )?new (?:virtual )?desktop", dict(act="space", to="new")),
-    (r"copy (?:it|this|the selection|(?:the |my )?selected text|what i(?: have|'ve)? (?:selected|highlighted)|the highlighted text)", dict(act="copy")),
+    (r"copy (?:it|(?:this|that) text|this|the selection|(?:the |my )?(?:selected|highlighted) (?:text|part|words)|what's highlighted|everything i selected|what i(?: have|'ve)? (?:selected|highlighted)|the highlighted text)", dict(act="copy")),
     (r"paste(?: (?:it|this|that|the text|what i copied))?(?: (?:here|in here|in there))?", dict(act="paste", n=1)),
-    (r"paste (?:the )?(?:thing|one|text|bit|part) (?:before(?: that| this| it)?|i copied before(?: that| this)?)", dict(act="paste", n=2)),
-    (r"(?:what(?:'s| is)|read(?: me)?(?: out)?|show me)(?: (?:on|in))? (?:the |my )?clipboard|what did i (?:just )?copy|what(?:'s| is) copied", dict(act="clipboard")),
+    (r"paste (?:(?:the )?previous (?:one|text)|what i copied before|(?:the )?(?:thing|one|text|bit|part) (?:before(?: that| this| it)?|i copied before(?: that| this)?))", dict(act="paste", n=2)),
+    (r"(?:(?:tell me |read )?what(?:'s| is)|read(?: me)?(?: out)?|show me)(?: (?:on|in))? (?:the |my )?clipboard|what did i (?:just )?copy(?: just now| to the clipboard)?|what do i have on (?:the|my) clipboard|(?:tell|show) me what i copied|what was copied|what(?:'s| is) copied", dict(act="clipboard")),
     (r"(?:take|grab|get|capture|make) (?:a |another )?(?:screen ?shot|screen ?grab)(?: of)?(?: (?:the|my|this) (?:whole |entire )?(?:screen|monitor))?|screen ?shot(?: (?:the|my|this) screen)?", dict(act="shot", of="screen")),
-    (r"(?:(?:take|grab|get|capture|make) (?:a )?)?screen ?shot(?: of)? (?:this|it|that|this window|the window|this app|the current window|just this window)", dict(act="shot", of="window")),
+    (r"(?:(?:take|grab|get|capture|make|do) (?:a )?)?screen ?(?:shot|grab)(?: of)? (?:this|it|that|(?:just )?(?:this|my|the) (?:current |active )?window|(?:current|active) window|the window in front|this app)|(?:capture|take a picture of) this window", dict(act="shot", of="window")),
     (r"(?:(?:take|grab|get|capture|make) (?:a )?)?screen ?shot(?: of)? (?:an area|a part of (?:the|my) screen|a region|part of the screen)|(?:open )?(?:the )?snipping tool", dict(act="shot", of="area")),
     (r"start (?:the |a |my |screen )?recording(?: (?:my|the) screen)?(?: (?:in|on|with) obs)?|record my screen", dict(act="record", to="start")),
     (r"(?:stop|end|finish) (?:the |my |screen )?recording(?: (?:in|on) obs)?", dict(act="record", to="stop")), (r"pause (?:the |my )?recording", dict(act="record", to="pause")),
@@ -2009,8 +2009,8 @@ CERTAIN = [(re.compile(p), step) for p, step in (
     (r"mute (?:my |the )?(?:mic|microphone)|turn (?:off my (?:mic|microphone)|my (?:mic|microphone) off)", dict(act="mic", to="mute")),
     (r"unmute (?:my |the )?(?:mic|microphone)|turn (?:on my (?:mic|microphone)|my (?:mic|microphone) (?:back )?on)", dict(act="mic", to="unmute")),
     (r"(?:is )?my (?:mic|microphone) (?:muted|on|off)", dict(act="mic")), (r"(?:what|which) (?:sound|audio|output|speaker)s?(?: output)?s?(?: devices?)?(?: do i have| are there| am i using| is on)", dict(act="output")),
-    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:my |the )?{SAY} in) )?dark mode(?: on)?|(?:turn|switch) (?:the )?dark mode (?:back )?on|(?:turn off|switch off|disable) light mode|(?:(?:turn|switch) )?light mode off", dict(act="theme", to="dark")),
-    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:my |the )?{SAY} in) )?light mode(?: on)?|(?:turn|switch) (?:the )?light mode (?:back )?on|(?:turn off|switch off|disable) dark mode|(?:(?:turn|switch) )?(?:the )?dark mode off", dict(act="theme", to="light")),
+    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:windows|(?:my |the )?{SAY}) in) (?:the )?)?dark mode(?: on)?|(?:turn|switch) (?:the )?dark mode (?:back )?on|(?:turn off|switch off|disable) light mode|(?:(?:turn|switch) )?light mode off", dict(act="theme", to="dark")),
+    (rf"(?:(?:turn on|switch to|enable|go to|use|put (?:windows|(?:my |the )?{SAY}) in) (?:the )?)?light mode(?: on)?|(?:turn|switch) (?:the )?light mode (?:back )?on|(?:turn off|switch off|disable) dark mode|(?:(?:turn|switch) )?(?:the )?dark mode off", dict(act="theme", to="light")),
     (rf"why is (?:my|the|this) {SAY} (?:so |being )?(?:loud|hot)(?: right)?|how(?:'s| is) (?:my|the|this) {SAY}(?: doing)?", dict(act="pc", about="all")),
     (rf"how long has (?:my|the|this) {SAY} been (?:on|up|running)", dict(act="pc", about="uptime")), (r"(?:am i|are we) (?:online|connected(?: to the internet)?)|is (?:the|my) (?:internet|wifi|network) (?:working|down|on|up)", dict(act="pc", about="network")),
     (r"how much battery (?:do i have|is|have i got)(?: left)?|what(?:'s| is) my battery(?: at)?", dict(act="pc", about="battery")), (r"how much (?:(?:disk |free )?space|storage|disk)(?: space)?(?: (?:do i have|is|have i got))?(?: (?:left|free))?", dict(act="pc", about="disk")),
@@ -2021,13 +2021,13 @@ SNAP = re.compile(rf"(?:snap|put|move|dock|stick|throw|tile) (.+?) ?(?:over )?(?
 SIDES = re.compile(r"(?:(?:put|place|have|show|i want|snap|open) )?(.+?) on (?:the )?(left|right)(?: (?:side|half))?(?: and)? (?:put )?(.+?) on (?:the )?(left|right)(?: (?:side|half))?")
 BESIDE = re.compile(r"(?:put|place|show|open|tile|snap|have) (.+?) (?:and|next to|beside|with) (.+?)(?: side by side| next to each other)?|split (?:the |my )?screen (?:between|with) (.+?) and (.+)")
 # "Bring Discord up" shows it, as "bring up Discord" does
-TURN = re.compile(r"(?:turn|bring(?! .*\bup(?! to\b))) (.+?) (up|down)(?: (?:a (?:little|bit)|a little bit|some))?|(mute|unmute) (.+)|(?:set|turn|put|bring) (.+?)(?:'s)?(?: volume)? (?:down |up )?(?:to|at) (.+?)(?: percent)?|turn (?P<way>up|down) (?P<app>.+?)(?:'s volume)?(?: (?:a (?:little|bit)|a little bit|some))?")
+TURN = re.compile(r"(?:turn|bring(?! .*\bup(?! to\b))) (.+?) (up|down)(?: (?:a (?:little|bit|tad)|a little bit|some))?|(mute|unmute) (.+)|(?:set|turn|put|bring) (.+?)(?:'s)?(?: volume)? (?:down |up )?(?:to|at) (.+?)(?: percent)?|turn (?P<way>up|down) (?P<app>.+?)(?:'s volume)?(?: (?:a (?:little|bit|tad)|a little bit|some))?")
 USES = re.compile(r"what(?:'s| is) (?:using|eating|hogging|taking(?: up)?)(?: up)?(?: all)?(?: of)?(?: (?:my|the|so much|that much))? (cpu|processor|memory|ram|gpu|graphics card|graphics|disk)(?: (?:usage|power|space))?|"
                   r"(?:what(?:'s| is)|how(?:'s| is|'s)) (?:my|the) (cpu|processor|memory|ram|gpu)(?: (?:usage|use|load|doing|at|temperature|temp))*|how much (memory|ram|cpu|gpu)(?: (?:am i|is|do i|are we))?(?: (?:using|used|in use|being used|have left|left|free))?")
-OUTPUT = re.compile(r"(?:switch|change|set|move|put|send) (?:the |my )?(?:sound|audio|output|speakers?)(?: output| device)? (?:over )?(?:to|through|on) (?:the |my )?(.+)|(?:use|switch to) (?:the |my )?((?:\w+ )?(?:headphones|headset|speakers|earbuds|airpods))")
+OUTPUT = re.compile(r"(?:route|switch|change|set|move|put|send) (?:the |my )?(?:sound|audio|output|speakers?)(?: output| device)? (?:over )?(?:to|through|on) (?:the |my )?(.+)|(?:use|switch to) (?:the |my )?((?:\w+ )?(?:headphones|headset|speakers|earbuds|earphones|air ?pods))")
 # "Set the sound to thirty" is how loud it is, and "to something nicer" no loudspeaker either
 NO_SPEAKER = re.compile(r"(?:mute|pause|hold|silent|silence|off|on|normal|(?:a )?(?:bit |little |lot )*(?:low|high|loud|soft|quiet|lower|higher|louder|softer|quieter|medium|minimum|maximum|max)(?: (?:level|volume))?|(?:some|any)thing.*|a (?:third|quarter)|three quarters)")
-SETTING = re.compile(r"(?:(?:open|go to|show me|show|take me to|bring up|pull up) )?(?:up )?(?:the |my )?(windows )?(.+?) settings?(?: (?:page|menu))?")
+SETTING = re.compile(r"(?:(?:open|go to|go into|where are|show me|show|take me to|bring up|pull up) )?(?:up )?(?:the |my )?(windows )?(.+?) settings?(?: (?:page|menu))?(?: on my pc)?")
 SEEK = re.compile(rf"(find|what(?:'s| is)|open|show me|pull up|bring up|where(?:'s| is)|play|look for)(?: me)? (?:the |that |my |a |an )*?(?:(last|latest|newest|most recent|recent) )?({THINGS})s?(?: (?:that )?(?:i|we)(?: (?:just|have|had))? (recorded|downloaded|made|took|saved|got|edited|worked on|exported|had))?"
                   rf"(?: (?:from|in|on) (?:the |my )?(downloads|documents|desktop|pictures|videos|recordings)(?: folder)?)?(?: (?:from |on )?({WHEN}))?")
 AGAIN = re.compile(r"(open|play|show|copy|unzip|unpack|extract) (?:it|that|that one|(?:the )?(first|second|third|fourth)(?: one| file)?|(?:that|this|the) (?P<kind>file|folder|picture|photo|image|screenshot|recording|video|document|doc|pdf|zip|zip file|archive))|(show) (?:it|me|that|me where it is)(?: in (?:the|its) folder)|(show) (?:me where (?:(?:it|that) (?:is|lives)|(?:it's|its) at|you found it)|the file location|me the folder it's in)")
@@ -3947,6 +3947,10 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
                 return dict(do="sys", act="arrange", apps=[x or "this" for x in two], **there)
         if there and re.fullmatch(r"(?:(?:take|grab|get|capture|make) (?:a |another )?)?screen ?(?:shot|grab)", put_):
             return dict(do="sys", act="shot", of=there["screen"])
+        if m := re.fullmatch(r"(lower|raise) (.+?)(?: a (?:bit|little|tad))?|make (.+?) (quieter|louder)", t):
+            app = m[2] or m[3]
+            if app in LOUD:
+                return dict(do="sys", act="app", app=app.capitalize(), to=m[4] or ("quieter" if m[1] == "lower" else "louder"))
         if m := TURN.fullmatch(t):
             app = re.sub(r"^(?:the|my) |(?:'s)? volume$", "", m[1] or m[4] or m[5] or m["app"])
             to = dict(up="louder", down="quieter").get(m[2] or m["way"]) or m[3] or reflex.number(m[6] or "")
@@ -3958,6 +3962,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             return dict(do="sys", act="output", to=to)
         if level := reflex.brightness(t):
             return dict(do="sys", **level)
+        if "settings" in t:
+            t = re.sub(r"^(open|show|go to) (?:the )?settings for (.+)$", r"\1 \2 settings", t.replace("blue tooth", "bluetooth"))
         if (m := SETTING.fullmatch(t)) and (name := next((x for x in (m[2], m[2].removesuffix("s")) if x in PAGES), None)) and (m[1] or name in PLAIN):
             return dict(do="sys", act="settings", to=m[2])
         if t in ("open windows settings", "windows settings"):

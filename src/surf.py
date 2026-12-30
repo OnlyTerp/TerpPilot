@@ -29,7 +29,7 @@ FIND = [re.compile(x) for x in (
 NEXT = re.compile(r"(?:(?:find|go to|show me|show) )?(?:the )?(next|previous) (?:one|match|place|mention|hit)|(?:find|show me) (?:the )?(next|previous)(?: one)?")
 COOKIES = re.compile(r"(?:(?:reject|decline|refuse|deny|turn down|say no to|get rid of|close|dismiss|clear|remove|no)(?: to)?(?: all)?(?: of)?(?: the| these| this| those| that| their| your)?(?: annoying| stupid| damn| fucking)?(?: optional| tracking)? "
                      r"cookies?(?: (?:banner|notice|popup|pop up|thing|message|wall|window))?)")
-POPUP = re.compile(r"(?:get rid of|close|dismiss|clear|exit)(?: out of)?(?: the| this| that)(?: annoying| stupid| damn| fucking)? (?:popup|pop up|overlay|newsletter(?: thing| popup| pop up)?|banner)")
+POPUP = re.compile(r"(?:get rid of|close|dismiss|clear|exit)(?: out of)?(?: the| this| that)?(?: annoying| stupid| damn| fucking)? (?:popup|pop up|overlay|newsletter(?: thing| popup| pop up)?|banner)")
 ZOOM = re.compile(r"(?:zoom|make (?:the (?:text|page|font|site|website)|this (?:text|page|site|website))(?= bigger| larger| smaller))(?: the page| this page| it)?(?: (?P<a>in|out|bigger|larger|smaller))?(?: (?:a (?:little|bit)(?: more)?|a little bit(?: more)?|some more|more|again))?(?: (?:to|at) (?P<b>[\w ]+?)(?: percent)?)?|"
                   r"(?:reset|undo) (?:the )?zoom|(?P<c>normal|default) zoom")
 TAB = re.compile(r"(?:(?:go|switch|get|jump|take me|bring me)(?: back)?(?: over)? to|open|show(?: me)?|find(?: me)?|bring up|pull up|where is|where'?s|which is) (?:the|that|my) (?:other )?tab (?:with|about|for|of|on|where|that has|that says|that mentions|containing|called|that's|that is)"
@@ -214,6 +214,8 @@ class Surf:
         what = re.sub(rf"^(?:the|a|an{'' if exact else '|some|any'}|where it says) ", "", m["w"]) if m else ""
         if not exact or exact[0] in ("text ", "word "):         # "the text formatting section" is a part of the page
             what = re.sub(r" (?:section|part|heading)$", "", what)
+        if not exact and not sure and text.startswith("scroll ") and what in ("topic", "section", "heading", "part", "paragraph"):
+            return None                         # no words saying which part; not a search for the word “section”
         if what and what not in EDGES and what not in reflex.IT and what.split()[-1] not in reflex.UNFINISHED and len(what.split()) <= 6 + bool(exact) and not re.match(r"(?:about|where|when|how|what|who|why)\b", what):
             return go("find", text=what, brief=True, **({} if sure else dict(loose=True)), **({"exact": True} if exact and " " in what else {}))
         return None

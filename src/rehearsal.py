@@ -287,6 +287,7 @@ class Room:
                 if self.lesson.card:
                     self.bar(t="held", yes=False, gone=False)
                 self.lesson = Lesson()
+                self.piece = ("", 0.0)
                 self.quiet(False)
                 self.over()
             self.shown = False

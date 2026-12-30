@@ -617,7 +617,7 @@ class Playit:
         self.where = named_tab(page.title)[:90]
         if self.runs(page, Thing(key_of(page.url), self.where, "", None)):
             self.stoppable(page)
-        return f"Playing {self.where}."
+        return self.outcome or f"Playing {self.where}."
 
     def stoppable(self, page):
         """It was started where it stands, so "undo that" stops it."""

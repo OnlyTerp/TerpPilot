@@ -420,7 +420,12 @@ function go(m, to, soon) {
   m.run.onfinish = () => { m.run = null; };
 }
 function mate(e) {
-  if (e.gone) { for (const id of e.who === "*" ? [...mates.keys()] : [e.who]) part(id, e.slowly); return; }
+  if (e.gone) {
+    if (e.who !== "*") return part(e.who, e.slowly);
+    for (const id of mates.keys()) part(id, e.slowly);
+    for (const id of marks.keys()) hold({ who: id });   // a window may have been held before the first point
+    return;
+  }
   if (!here) return;
   let m = mates.get(e.who);
   const to = [(e.x - here[0]) / S, (e.y - here[1]) / S], fresh = !m;
@@ -502,9 +507,9 @@ function pressed(m, [x, y], tone) {
 }
 function part(id, slowly) {
   const m = mates.get(id);
+  hold({ who: id });
   if (!m) return;
   mates.delete(id); minds(); clearTimeout(m.ends);
-  hold({ who: id });
   if (!slowly || calm.matches) { m.el.remove(); return rest(); }
   m.el.classList.add("fades");
   setTimeout(() => { m.el.remove(); rest(); }, 320);
@@ -512,7 +517,13 @@ function part(id, slowly) {
 /* The window it holds: its four corners, and only those that he can see */
 function hold(m) {
   let g = marks.get(m.who);
-  if (!m.rect || !here) { g?.remove(); marks.delete(m.who); return; }
+  if (!m.rect || !here) {
+    if (!g) return;
+    g.remove(); marks.delete(m.who);
+    const mate = mates.get(m.who);
+    if (mate) mate.room = null; else rest();
+    return;
+  }
   if (!g) { marks.set(m.who, g = make("g", {}, held)); for (const [wide, a] of [[4.5, .4], [2.5, 1]]) make("path", { "stroke-width": wide * S, "stroke-opacity": a }, g); }
   const [l, t, w, h] = [m.rect[0] - here[0], m.rect[1] - here[1], m.rect[2], m.rect[3]], i = 2 * S, a = Math.min(18 * S, w / 4, h / 4), x = l + i, y = t + i, X = l + w - i, Y = t + h - i;
   const d = [[x, y + a, x, y, x + a, y], [X - a, y, X, y, X, y + a], [X, Y - a, X, Y, X - a, Y], [x + a, Y, x, Y, x, Y - a]].map((c, n) => m.seen[n] ? `M${c[0]} ${c[1]}L${c[2]} ${c[3]}L${c[4]} ${c[5]}` : "").join("");

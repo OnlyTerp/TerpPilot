@@ -145,16 +145,17 @@ class Planner(unittest.TestCase):
         self.assertEqual(len(w.calls("turn/start")), 1)
 
     def test_new_side_cannot_receive_history_until_verified(self):
-        w = Wire()
-        b = self.make(w)
-        b.several = b.sides[0].busy = True
-        b.past.append(brain.item("user", "private"))
-        w.status = lambda _: dict(data=[dict(name="late", tools={"click": {}})])
-        with self.assertRaises(line.NoReplay):
-            b.tidy()
-        self.assertTrue(w.killed)
-        self.assertFalse(w.calls("thread/inject_items"))
-        self.assertEqual(len({p["threadId"] for p in w.calls("mcpServerStatus/list")}), 2)
+        for ahead in (True, False):             # made while one is free, and made because he asks and all are at work
+            w = Wire()
+            b = self.make(w)
+            b.several, b.sides[0].busy = True, not ahead
+            b.past.append(brain.item("user", "private"))
+            w.status = lambda _: dict(data=[dict(name="late", tools={"click": {}})])
+            with self.assertRaises(line.NoReplay):
+                b.tidy(ahead)
+            self.assertTrue(w.killed)
+            self.assertFalse(w.calls("thread/inject_items"))
+            self.assertEqual(len({p["threadId"] for p in w.calls("mcpServerStatus/list")}), 2)
 
     def test_tool_before_turn_reply_never_reconnects_or_claims_an_untouched_job(self):
         for event in (("item/started", "mcpToolCall"), ("item/completed", "mcpToolCall"),

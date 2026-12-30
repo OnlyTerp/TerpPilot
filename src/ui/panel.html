@@ -850,8 +850,8 @@ function chosen(m){const looked=C&&C.health&&C.health.busy&&!m.health.busy;C=m;i
 /* Both windows share this PC's choice. Only the opaque id is kept. Listing speakers never opens a microphone. */
 let trialAudio,listing=0;
 function speakers(){
- const s=keyed(el('select','output'),'audio output'),test=keyed(btn('Test sound',()=>{if(!set.silent)send({t:'choose',do:'hear'})}),'test output');
- s.setAttribute('aria-label','Audio output');test.disabled=true;
+ const s=keyed(el('select','output'),'audio output'),test=keyed(btn('Test sound',b=>{if(!set.silent&&!b.hasAttribute('aria-disabled'))send({t:'choose',do:'hear'})}),'test output');
+ s.setAttribute('aria-label','Audio output');test.setAttribute('aria-disabled','true');     // draw can restore keyboard focus while the list is on its way
  s.onchange=()=>{stopSample();localStorage.terpOutput=s.value;listSpeakers(s)};
  queueMicrotask(()=>listSpeakers(s));return el('div','limit outputs',s,test)
 }
@@ -870,7 +870,7 @@ async function listSpeakers(s){
  const id=localStorage.terpOutput||'';
  if(!devices.has(id)){devices.set(id,'Saved device (unavailable)');problem='Reconnect the device or choose another output.'}
  s.replaceChildren();for(const [value,name] of devices)s.add(new Option(name,value,false,value===id));
- const test=s.nextElementSibling;test.disabled=!!set.silent||!!(id&&problem);
+ const test=s.nextElementSibling;test.removeAttribute('aria-disabled');test.disabled=!!set.silent||!!(id&&problem);
  test.title=set.silent?'Turn off Silent to test the sound':'Play a short sample with a Windows voice';
  s.title=devices.get(id);const note=s.parentElement.nextElementSibling;note.role='status';note.textContent=problem;note.hidden=!problem
 }
@@ -881,11 +881,15 @@ function stopSample(){if(trialAudio){trialAudio.pause();URL.revokeObjectURL(tria
 async function sample(m){
  stopSample();if(set.silent)return;
  const id=localStorage.terpOutput||'',a=trialAudio=new Audio(URL.createObjectURL(new Blob([Uint8Array.from(atob(m.wav),c=>c.charCodeAt(0))],{type:'audio/wav'})));
- a.onended=a.onerror=()=>{if(trialAudio===a)stopSample()};
+ const message='Could not play the sample. Check your audio output.';
+ a.onended=()=>{if(trialAudio===a)stopSample()};
+ a.onerror=()=>{if(trialAudio!==a)return;stopSample();const note=document.querySelector('.outputs + p');if(note){note.hidden=false;note.textContent=message}};
  try{
   if(id)await a.setSinkId(id);
-  if(trialAudio===a&&!set.silent&&id===(localStorage.terpOutput||''))await a.play()
- }catch{if(trialAudio===a){stopSample();const note=document.querySelector('.outputs + p');if(note){note.hidden=false;note.textContent='Could not play the sample. Check your audio output.'}}}
+  if(trialAudio!==a||set.silent||id!==(localStorage.terpOutput||''))return;
+  await a.play();
+  const note=document.querySelector('.outputs + p');if(trialAudio===a&&note?.textContent===message){note.hidden=true;note.textContent=''}
+ }catch{a.onerror()}
 }
 function label(d){const n=new Date(),day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),k=Math.round((day(n)-day(d))/864e5);return k===0?'Today':k===1?'Yesterday':form(d,'day')}
 /* The last run of a routine: what is done, where it stopped and why. A button is there only when Python says that it can be done now. */

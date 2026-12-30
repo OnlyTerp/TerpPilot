@@ -60,7 +60,7 @@ MARK = re.compile(r"\s*(?:[(\[][^()\[\]]{1,20}[)\]]|[\u2022\u25cf\u25cb\u2709*])
 def same_chosen(was, now, there):
     """Are the same rows selected? A mail that was opened loses its "(unread)" a moment later, and Reply was not pressed because of that. there: all that the rows say now. If the old name still stands in
     the list, it is another row."""
-    return len(was) == len(now) and all(a == b or b and a.endswith(b) and a not in there and MARK.fullmatch(a[:-len(b)]) for a, b in zip(was, now))
+    return len(was) == len(now) and all(a == b or a and b and a.endswith(b) and a not in there and MARK.fullmatch(a[:-len(b)]) for a, b in zip(was, now))
 
 
 TEXT = re.compile(r'^\s*- Text "(.*?)" \[id=(\d+)\b', re.M)

@@ -315,9 +315,12 @@ def watch(brain, m):
     to, ask, lock, now = parts.goes(m), getattr(brain, way), threading.Lock(), [None]
     by = dict(claude="Claude", chatgpt="ChatGPT").get(m["use"]) or (to[:1].upper() + to[1:]).split(" (")[0].split(",")[0] or HERE
     brain.spent = lambda *a, **k: book.spent(now[0], *a, **k)
+    brain.again = lambda: brain.late and not getattr(brain, "asking", 0) and TAILS.put((brain, lock))      # behind a question it is put there anyway
 
     def asked(text, on_text=None, picture=None):
+        brain.wanted = True                     # tails() lets go of it at the next chance
         with lock:
+            brain.wanted = False
             brain.rest()                        # what still comes belongs to the question before
             now[0] = book.turn(by)
             now[0].update(cost=cost(m), model=m["model"], wall=time.time())

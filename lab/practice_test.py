@@ -138,6 +138,9 @@ def door():
         time.sleep(.75); p["quick"], p["shown"] = True, now() - 5; s.clicked(True, p["card"]["of"]); t.join(2); check(f"{name}: his click answers it", done == [True], done); check(f"{name}: and practice goes on", until(lambda: state(s)["step"] == "write"), state(s)["step"]); s.room.close()
 
     # a breath in the middle
+    s = opened(); at = now(); s.turn_here("Write", at - .3, at); s.room.close(); s.room.open()
+    s.turn_here("Write hello there.", at + .4, at + 1)
+    check("an unfinished sentence belongs only to the old lesson", s.room.lesson.draft == "Hello there", s.room.lesson.draft); s.room.close()
     s = opened(); says(s, "Write hello there."); at = now(); s.turn_here("No.", at - .3, at); check("a breath behind his no: it waits, and does not correct him", state(s)["note"] == TEXT["more"] and s.room.lesson.draft == "Hello there", state(s)); s.turn_here("Make that hello Sam.", at + .4, at + 1); check("  and both halves are one sentence", s.room.lesson.draft == "Hello Sam" and state(s)["heard"] == "No, make that hello Sam", state(s)); s.room.close()
     s = opened(); at = now(); s.turn_here("Right.", at - .3, at); s.turn_here("Write", at, at + .1); s.turn_here("hello there.", at + .5, at + 1); check("  also behind the first word", s.room.lesson.draft == "Hello there", state(s)); s.room.close()
     s = opened(live=False); [s.written(x) for x in ("\u201cwrite hello there\u201d", "\u201cno, make that hello Sam\u201d", "\u201csend it\u201d")]; s.clicked(True, s.room.of); [s.written(x) for x in ("\u201ckeep scrolling up\u201d", "\u201cstop\u201d")]; check("typed with the quotation marks, it is the same", state(s)["step"] == "over", state(s)); s.room.close()

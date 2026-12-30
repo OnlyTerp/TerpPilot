@@ -18,12 +18,15 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Fixed
 
 - Timers, alarms, reminders, sums, the weather, the clock, quiet mode and your agents understand many more ways of asking, slang and swearing included, at once and without your AI. Try this: "Gimme a ten minute timer for the pasta", "Don't let me forget to call Sam in half an hour", "What the hell is 15 percent of 80?" or "Get the timer going again."
+- Many more ways to ask for the next tab, the volume, a jump in a video, the brightness and Windows settings are done at once, without waiting for your AI. Try this: "Turn that shit up", "kill this tab", or "jump to two minutes and thirty seconds".
 - A stop with a swear word in it is a stop: "stop that shit", "cut that out", "stop fucking everything", "knock that off", "hands off my mouse". Before, these went to your AI as a new request while the job went on. Try this while it works: "Quit that shit."
 - "Play the second video later", "play that when I say so" and "play this on my phone" no longer look for something to play right away. "Watch my sessions" or "watch the download" looks for no video, and "play the second one, not the first" plays the second one. Try this on a page of videos.
 - A task for another agent that ends in "later" or "when I say so" is no longer sent at once. It says that it can only pass it on now. Try this: "Hey Hermes, draft a test plan later."
 - "Which tab is showing the invoice?" and "which tab is noisy?" find that tab. "Scroll to the top later" no longer looks for the word "later" on the page. Try this with a few tabs open.
 - Try this: "Sort my pictures by month." Only photos are sorted, not everything in Pictures. A request to move a file to Downloads no longer waits for a download. Clicking a button called Delete no longer presses the Delete key when the button is missing.
 - Close a window while TerpPilot is thinking about your request and it leaves the window behind it alone. It used to try the same request there instead.
+- Ask it to change grey to orange in this document and it writes only orange. It used to put the words “in this document” into your text as well.
+- Say "Cancel that" right after setting a timer to cancel just that one. A plain "Stop" still leaves timers alone.
 - If Windows blocks the microphone, you can still type. Settings stays beside Send instead of taking its place. Try this: press Ctrl+Alt+K, then the up arrow to bring back your last request.
 - More ways to ask for a file or a search work without waiting for the AI. Try this: "What’s the newest file in Downloads?" or "Find memory leak in GitHub issues."
 - "What are people saying about it?" reads the comments under a video, also when you have not scrolled down to them yet. It used to know only the word "Comments". Your place on the page stays. Try this on any YouTube video.
@@ -46,6 +49,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - "Open the first one" means the first result on the page in front of you, also right after a download. It used to go for the file.
 - The warning that your microphone sends only silence no longer comes up when the microphone works. A microphone with noise removal sends real silence between your words, and that was taken for a fault. Try this: say "Hey Terp" after a quiet minute, and look at the bar.
 - With ChatGPT and hooks of your own in Codex, the answer no longer takes up to eight seconds when you correct yourself or go on speaking. Try this: "Open my mail, no, open the calendar, no, the notes."
+- With ChatGPT and hooks of your own in Codex, your first request right after the start no longer waits until two more conversations are ready. Try this right after a restart: "Open my mail."
 - When you ask for one like, upvote, follow, star, repost or subscription yourself, it is done without a second question, as long as it is clear which one you mean. Try this: "Like that picture" or "Upvote the first post."
 - After you type a request into the bar, your keyboard is back in the window you were in the moment you press Enter. It could end up in a window that nobody sees, and what you typed next was lost until you clicked somewhere. Try this in Notepad: press Ctrl+Alt+K, type "What time is it?", press Enter and go on writing. While you type, a window that is only needed on the way stays behind yours.
 - If your AI gives up on something as simple as opening a link that is right there, TerpPilot opens it itself. Anything that sends, buys, deletes, publishes, signs in or needs your yes is left alone, as before. Try this on a news page: "Open the story about the storm."

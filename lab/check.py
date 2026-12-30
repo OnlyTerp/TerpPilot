@@ -108,6 +108,7 @@ TESTS.append("dont_test.py"); STRICT.add("dont")            # "don't save it" ho
 ELSEWHERE["blocks"] = "Chrome and a hidden desktop"
 TESTS.append("inorder_test.py"); STRICT.add("inorder")      # rows go in in the order he asked for
 TESTS.append("drafts_test.py"); STRICT.add("drafts")
+TESTS.append("signals_test.py"); STRICT.add("signals")
 ELSEWHERE["doubt_corpus"] = "one-shot post-freeze qualification: --output must name a new receipt directory"
 TESTS.append("tablepic_test.py"); STRICT.add("tablepic")
 ELSEWHERE["drops"] = "Chrome and a hidden desktop"

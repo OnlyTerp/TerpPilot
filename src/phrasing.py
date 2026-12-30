@@ -15,13 +15,13 @@ END = re.compile(r"(?: (?:it's a (?:web ?)?site|the (?:web ?)?site|please|(?<=pl
 MASKED = [(re.compile(p, re.I), w) for p, w in ((r"\bs(?:h?\*+t?|h\*+)(?!\w)", "shit"), (r"\bf\*+(?:k|c?king|ing|in'?)?(?!\w)", "fucking"), (r"\bb\*+h?(?!\w)", "bitch"))]         # as the voice services write them
 SWEARS = re.compile(r"\b(?:(?:mother ?)?fuck(?:ing|in|in')|fucken|god ?damn(?:ed)?|goddam|damned|damn|freaking|freakin|frickin|friggin|fricking|bloody|(?<=\w )ass)\b (?=(?!by\b)\w)")
 DECISION = re.compile(r"\b(?:no|yes|nah|never|don['’]?t|not|wait|later|when|if)\b", re.I)
-FRONT = re.compile(r"^(?:(?:bruh|hell yeah|fuck yeah|do me a favou?r and|go on and|for the love of god|for me|real quick|i wanna|i(?:'m|m| am) (?:gonna|going to) need you to) )+")
-BACK = re.compile(r"(?: (?:okay|ok|bruh|my guy|yo|for us|lol|haha))+$")
+FRONT = re.compile(r"^(?:(?:kindly|bruh|hell yeah|fuck yeah|do me a favou?r and|go on and|for the love of god|for me|real quick|i wanna|i(?:'m|m| am) (?:gonna|going to) need you to) )+")
+BACK = re.compile(r"(?: (?:honey|okay|ok|bruh|my guy|yo|for us|lol|haha))+$")
 KEEP = re.compile(r'''["“”«»]|\b(?:no|nah|never|not|don'?t|wait|later|tomorrow|tonight|when|until|unless|if|except|yes|confirm|ok to|cancel|stop|send|post|reply|buy|pay|purchase|order|delete|erase|remove|empty|publish|submit|close|quit|restart|reboot|shut ?down|power|turn off|force|approve|allow|type|write|dictate|spell|say|tell|message|rename|named|called|find|search|google|look up|play|watch|listen to)\b''', re.I)
-COMMAND = re.compile(r"(?:open|show|see|go|scroll|turn|mute|unmute|pause|skip|next|previous|change|volume|lower|raise|make|sort|unzip|unpack|extract|copy|paste|select|mark|highlight|press|check|tick|click|start|switch|undo|free|walk|take|guide|refresh|reload|put)\b")
-OBJECT = re.compile(r"(open|unzip|unpack|extract|copy|paste|show|turn|put|pause|mute|unmute|skip|scroll|make|move|bring) "
+COMMAND = re.compile(r"(?:open|show|see|go|scroll|turn|mute|unmute|pause|resume|rewind|skip|next|previous|change|volume|lower|raise|make|sort|unzip|unpack|extract|copy|paste|select|mark|highlight|press|check|tick|click|start|switch|undo|free|walk|take|guide|refresh|reload|put)\b")
+OBJECT = re.compile(r"(open|unzip|unpack|extract|copy|paste|show|turn|put|start|rewind|resume|pause|mute|unmute|skip|scroll|make|move|bring) "
                     r"(?:dat|(?:this|that|dat|dis) (?:shit|crap|bitch|bad boy|thing|stuff|mother ?fucker|fucker|sucker|mf))"
-                    r"( (?:up|down|back|louder|quieter|on|off|here|again|to \d+(?: percent)?))?")
+                    r"( (?:up|down|over|back|louder|quieter|on|off|here|again|to \d+(?: percent)?))?")
 
 
 @lru_cache(128)
