@@ -267,6 +267,11 @@ class Wish:
     fair: tuple = ()                            # demands that hold without a script and are right all the same: a bridge, a staircase
 
     @property
+    def invented(self):
+        """What is shown with players or scores that are not there: it looks right and is not his game's yet."""
+        return tuple(d.quote for d in self.demands if INVENTED.search(d.want))
+
+    @property
     def missing(self):
         """What he asked for and can't have, also when something stands in for it."""
         return tuple((q, why) for q, why in self.cannot if not PURPOSE.match(q))
@@ -285,7 +290,7 @@ class Made:
 
     @property
     def done(self):
-        return bool(self.verdicts) and not any(self.verdicts) and not self.faults and not self.wish.missing and not self.wish.left
+        return bool(self.verdicts) and not any(self.verdicts) and not self.faults and not self.wish.missing and not self.wish.left and not self.wish.invented
 
 
 # ---- his sentence -------------------------------------------------------------------
@@ -539,6 +544,7 @@ def lint(wish):
 IMPOSSIBLE = re.compile(r"(?i)\b(?:robux|real money|purchas\w*|game ?pass\w*|dev(?:eloper)? products?|sav(?:e|es|ed|ing)|next time|tomorrow|come back|comes back|rejoin\w*|global\w*|all[- ]time|musics?|songs?|tracks?|soundtracks?|pictures?|images?|photos?|mesh\w*|emotes?|avatars?|badges?|voice\w*|friends?|servers?)\b")
 
 
+INVENTED = re.compile(r"(?i)\b(?:sample|made[- ]up|fake|placeholder|invented|imaginary)\s+(?:\w+\s+){0,2}?(?:players?|names?|people|users?|scores?|data|entries|rows)\b")
 PURPOSE = re.compile(r"(?i)(?:and )?(?:so|because|since)\b(?: that)?(?: (?:it|they|people|players?|(?:new|other|the|my|some|all) \w+|kids|everyone|everybody|nobody|anyone|you|i|we|there))?(?:(?:'s| is| isn't| are| aren't| was)(?! (?:only|gone|open|closed|solid))| (?:actually |really |always |don't |doesn't |can |can't |will |won't )*(?:feels?|looks?|knows?|sees?|have to|has to|finds?|notices?|understands?|tell|spot|get lost|have a (?:shot|chance|reason))\b).*")
 
 

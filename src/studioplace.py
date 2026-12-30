@@ -5,7 +5,6 @@ import time
 import uuid
 from dataclasses import dataclass, replace
 
-import door
 import pc
 import studiowish
 import undo
@@ -215,23 +214,18 @@ def report(made, live=None):
     tried = sum(1 for v in live if v is not None)
     n, good = len(wish.demands), len(wish.demands) - len(bad)
     where = "in Studio's Play" if tried == n and n else f"in a rehearsal on this PC, {tried} of them in Studio's Play too" if tried else "in a rehearsal on this PC, not in Studio yet: press Play to see it"
-    said = [f"{wish.name} is in the place. " + ("Both things you asked for work" if not bad and n == 2 else f"All {n} things you asked for work" if not bad and n > 1 else "It works" if not bad else f"{good} of {n} things you asked for work") + f", tried {where}."]
+    said = [f"{wish.name} is in the place. " + ("What I could check works" if not bad and not made.done else "Both things you asked for work" if not bad and n == 2 else f"All {n} things you asked for work" if not bad and n > 1 else "It works" if not bad else f"{good} of {n} things you asked for work") + f", tried {where}."]
     if bad:
         said.append("Not right yet: " + join([f'"{d.quote}"' if d.quote else d.want for d in bad]) + ".")
     if made.faults:
         said.append("Also wrong: " + join(made.faults[:2]) + ".")
     if wish.missing:
         said.append("Not possible here: " + join([f'"{q}" ({why.rstrip(".")})' for q, why in wish.missing]) + ".")
+    if wish.invented:
+        said.append("It only shows made-up players or scores so far, not the real ones: " + "; ".join(wish.invented[:3]) + ".")
     if wish.left:
         said.append("I did not check: " + ", ".join(wish.left[:6]) + ".")
     return " ".join(said)
-
-
-def ended(made, live, said):
-    """Done is only what was seen to work in Studio's own Play, all of it. A rehearsal alone, or a part that is missing, is not."""
-    if made.done and live and all(v == "" for v in live):
-        return door.Outcome("done", said, f"read back in Studio, and {len(live)} of {len(live)} demands met in its Play")
-    return door.Outcome("unsure", said)
 
 
 # ---- one wish, one change -------------------------------------------------------------------
@@ -287,7 +281,7 @@ def build(owner, window, conn, text):
     before = list(owner.placed)
     owner.placed = before + [placed]
     noted(owner, window, conn, mark, before, wish.name)
-    return ended(made, live, report(made, live) + ' Say "Undo that" to take it all out.')
+    return report(made, live) + ' Say "Undo that" to take it all out.'
 
 
 def noted(owner, window, conn, mark, before, name):
@@ -331,7 +325,7 @@ def change(owner, window, conn, text):
         raise pc.Trouble("I could not get that change to work, so I left it as it was.")
     ops, _ = difference(old.made.tree, made.tree)
     if not ops:
-        return door.Outcome("nothing", "That is how it is already.")
+        return "That is how it is already."
     confirm(owner, window, conn, f"Change {old.made.wish.name} in {conn.title}", made.wish, f"Only this changes: {', '.join(names) or 'how it behaves'}. One undo step.")
     mark = put(owner, window, conn, ops)
     live = None
@@ -343,7 +337,7 @@ def change(owner, window, conn, text):
     before = list(owner.placed)
     owner.placed = [replace(p, made=made, mark=mark) if p is old else p for p in before]
     noted(owner, window, conn, mark, before, "the change to " + old.made.wish.name)
-    return ended(made, live, report(made, live) + ' Say "Undo that" to put it back.')
+    return report(made, live) + ' Say "Undo that" to put it back.'
 
 
 def names_of(placed):

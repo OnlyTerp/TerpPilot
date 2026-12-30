@@ -8,7 +8,6 @@ import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-import door
 import pc
 import reflex
 import studiowish
@@ -282,6 +281,4 @@ def run(owner, window, conn, data):
         except pc.Trouble as e:
             said += f' Finish unverified. {e}'
     said += ' Say "Undo that" to put it back.'
-    if (playing or plan.play and not old) and 'finished alive' not in said:
-        return door.Outcome('unsure', said)
-    return door.Outcome('done', said, 'read back in Studio' + (', finished in its Play' if 'finished alive' in said else ''))
+    return said
