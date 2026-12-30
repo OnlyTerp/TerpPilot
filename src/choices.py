@@ -95,7 +95,7 @@ PARTS = dict(tunes=("Music", "Finds music and plays it, without leaving what you
              veil=("Private while others watch", "While you are live or share your screen: sticky notes are hidden, a reminder does not say what it is about, and it asks before it shows or reads out lists, your day or notifications"),
              gamefeed=("Your numbers in a game", "Health, money and score from Counter-Strike 2 and Dota 2 themselves"),
              handover=("Your part", "Waits while you sign in or type a code, then goes on by itself"))
-PARTS["mailweb"] = "Web mail and calendar", "Finds, answers and clears mail in Gmail or Outlook in the browser, and adds to your calendar. Asks before anything is deleted or ended"
+PARTS["mailweb"] = "Mail and calendar", "Finds, answers and clears mail in Thunderbird, Gmail or Outlook, and adds to your calendar. Asks before anything is sent, deleted or ended"
 PARTS["ease"] = "Easier to see, hear and type", "Magnifier, Narrator, contrast, Sticky Keys, the pointer and more of Windows' own, on and off when you say so"
 PARTS["meter"] = "Usage", "Answers how much you used, and sets limits when you say so"      # not in the list above: every lane writes there
 PARTS["pointat"] = "What you point at", "\"Copy this\", \"delete these three\", \"put this there\": it knows where your mouse was at each word. Kept for half a minute, only during a call"

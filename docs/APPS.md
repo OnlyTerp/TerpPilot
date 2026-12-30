@@ -115,6 +115,9 @@ Lists, forms and copying between windows have been tried on practice pages, not 
 
 - **Ask the whole document.** "How much is the deposit in this PDF?" "Sum this page up." It reads all of a page, a PDF in Chrome or Edge, a log or an error, not only what shows. Of a PDF made of pictures it reads only the page that is showing. The text goes to your brain, and of a very long one only a part.
 - **Your calendar.** "Put dentist on my calendar Thursday at 3." It asks with the exact day and time, then saves the entry in Google Calendar or Outlook in your browser. "Undo that" cannot take it out again.
+- **Your mail.** "What needs an answer today?" "Find the invoice from Lena." "Reply that Thursday works, friendly." "Shorter." "Send it." In Thunderbird, and in Gmail or Outlook in your browser. A draft sounds like your own mails, and "send it" asks with the name, the subject and the text first. With two people of one name it asks which. It answers one person unless you say "all".
+- **What comes with a mail.** "Save the attachment to my invoices folder." "Forward this to Tom, tell him it's his now." "Unsubscribe from this." "Archive all of these" takes the mails you chose.
+- **Move a meeting.** "Move the 3 o'clock to tomorrow and tell them." It asks with both times and the names of those who hear of it, in Thunderbird, Google Calendar and Outlook in your browser. It leaves alone what repeats and what somebody else called.
 - **Clear out your mail.** Ask it to delete the mails of one sender, with Gmail or Outlook in front, in your browser. You see the list first, and they go to the trash of your mail. It takes the mails that its search shows, so there may be more.
 - **Put in your signature.** Ask it to sign a PDF form with a picture of your signature. Only a picture that you name, only in a PDF form with a place to sign, and only after your yes. It is a picture, not a digital signature. The original stays as it is.
 

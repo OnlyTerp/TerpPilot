@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Your mail and calendar.** With Thunderbird in front, or Gmail or Outlook in your browser: "What needs an answer today?", "Reply that Thursday works, friendly", "Shorter", "Send it." It asks with the name, the subject and the text before anything goes out, and with two Annas it asks which. Attachments go to the folder you name, and a meeting moves with "Move the 3 o'clock to tomorrow and tell them." Classic Outlook works the same way, tried only against a stand-in. Try this: "What needs an answer today?"
 - **Working in code.** With the coding add-ons on, VS Code, Cursor, Windsurf and Antigravity do what you say. Try this: "Where is this used?", "Rename it everywhere to item count" or "New terminal here." Say "Show me what the agent changed" to hear the saved, uncommitted changes, including your own.
 - **Roblox Studio.** Try this: "Play." Then "Stop the test." [Connect Studio](docs/CODING.md#roblox-studio) to find the line that broke, ask your coding agent for a fix or edit selected parts. Publishing asks first.
 - **Spreadsheets by voice.** Select a table with its headings. Find who owes the most, flag overdue invoices, clean up names or make a chart. In Calc and Excel you can also combine three open files or turn a table into an unsaved summary or five slides. Try this: "Total these by month."
