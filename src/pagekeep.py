@@ -89,15 +89,16 @@ class Keeper:
 
     @staticmethod
     def invoke(e):
-        if pattern := e.GetCurrentPattern(10000):
-            return pattern.QueryInterface(pages.U.IUIAutomationInvokePattern).Invoke()
-        e.GetCurrentPattern(10018).QueryInterface(pages.U.IUIAutomationLegacyIAccessiblePattern).DoDefaultAction()          # Edge's star on Windows says only this way what a press does
+        e.GetCurrentPattern(10000).QueryInterface(pages.U.IUIAutomationInvokePattern).Invoke()
+
+    @property
+    def edge(self):
+        """Edge writes no shortcuts into its menu on Windows, and its star cannot be pressed from here. There it is the shortcut itself, for this window only."""
+        return str(getattr(self.page, "app", "")).casefold() == "msedge.exe"
 
     def order(self, key, *through):
-        """The browser's own print or save. Edge writes no shortcuts into its menu on Windows, so there it is the shortcut itself, for this window only."""
-        if str(getattr(self.page, "app", "")).casefold() == "msedge.exe":
-            return self.page.chord("ctrl+" + key)
-        self.invoke(self.menu(key, *through))
+        """The browser's own print or save."""
+        self.page.chord("ctrl+" + key) if self.edge else self.invoke(self.menu(key, *through))
 
     def until(self, test, wait, step=.05):
         end = time.perf_counter() + wait
@@ -126,13 +127,14 @@ class Keeper:
         if KEPT.search(was):
             return "It is in your bookmarks already."
         before, says = set(self.small()), lambda: (s := self.star()) and s.CurrentName != was and s.CurrentName
-        self.invoke(star)
+        press = (lambda: self.page.chord("ctrl+d")) if self.edge else lambda: self.invoke(self.star())
+        press()
         if self.fox:                            # its star changes when the little window behind it closes. Never with Escape: that takes the new mark away again
             if done := self.until(lambda: next((b for box in self.every(self.root(), AutomationId="editBookmarkPanelDoneButton") for b in self.every(box, 50000)), None), 1.5):
                 self.invoke(done)
             now = self.until(says, 8)           # after a few seconds it closes by itself
         else:
-            now = self.until(says, 3) or self.star() and self.star().CurrentName == was and not self.invoke(self.star()) and self.until(says, 3)          # Edge does not hear it in its first seconds
+            now = self.until(says, 3) or self.star() and self.star().CurrentName == was and not press() and self.until(says, 3)          # Edge does not hear it in its first seconds
         for h in set(self.small()) - before:         # the little window with its name: closing it keeps the mark, its other button takes it away again
             try:
                 if close := next(iter(self.every(self.root(h), 50000, ClassName="ImageButton")), None):

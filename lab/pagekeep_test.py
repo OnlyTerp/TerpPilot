@@ -89,8 +89,8 @@ with tempfile.TemporaryDirectory() as folder:
 
     # Edge 159 on Windows, as its real window showed: no shortcut stands in the menu, and the star only knows its default action
     keys = []; ed = keeper(folder); ed.page.app = "msedge.exe"; ed.page.chord = keys.append; ed.menu = lambda *a: keys.append("menu"); ed.order("p"); ed.order("s", "further"); check("Edge: print and save by its own keys, for this window only", keys == ["ctrl+p", "ctrl+s"], keys)
-    did = []; legacy = Fake(QueryInterface=lambda kind: Fake(DoDefaultAction=lambda: did.append("default"))); plain = Fake(QueryInterface=lambda kind: Fake(Invoke=lambda: did.append("invoke")))
-    K.Keeper.invoke(Fake(GetCurrentPattern=lambda n: {10018: legacy}.get(n))); K.Keeper.invoke(Fake(GetCurrentPattern=lambda n: {10000: plain, 10018: legacy}.get(n))); check("a button without a press of its own is asked for its default action", did == ["default", "invoke"], did)
+    mark = Button("Add this page to favorites (Ctrl+D)", lambda: keys.append("invoke")); ed.star = lambda: mark; keys.clear(); ed.page.chord = lambda k: (keys.append(k), setattr(mark, "CurrentName", "Edit favorite for this page (Ctrl+D)"))
+    said = ed.bookmark(); check("Edge: so is the star, which cannot be pressed there, and the star still has to say it", said == "Bookmarked Lighthouse." and keys == ["ctrl+d"], (said, keys))
 
     printed = []
     def shown(to, writes=b"%PDF-1.7", names=(dict(kind="action-button"), dict(kind="cancel-button"), dict(kind="md-select")), page=()):
