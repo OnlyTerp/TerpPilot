@@ -25,6 +25,10 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Typing in Notepad++.** A suggested word no longer swallows the line break or tab that comes after it. Try this: "Write four lines ending with the same word."
 - On forms, TerpPilot waits for suggestions that load late, leaves duplicate choices alone and tells you which step it couldn't finish. Try this: "Set the city to Boston and check Free delivery."
 - **Menus in VLC.** TerpPilot can open menus even when the app reads out a shortcut with each name. Try this: "Open Tools, then Preferences."
+- "What's going on in my Claude desktop right now?" gives you a look at the chats there: which one waits for you, which is working, which is finished. It no longer asks to send parts of your chats to a model. That question is still there for a summary. Try this: "Tell me what's going on in my Claude desktop right now."
+- "Go to the homepage" works at once on the site in front when it has one plain way there, such as its logo. Try this on a video on YouTube: "Go to the homepage."
+- When you only want to open, switch to or go to something, TerpPilot stops as soon as the window in front shows it, instead of asking your AI once more. Try this: "Can you open Spotify for me, the desktop app?"
+- A microphone that heard you within two minutes before a call is no longer called silent in it.
 
 ### Known gaps
 

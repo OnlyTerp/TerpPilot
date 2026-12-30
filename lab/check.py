@@ -816,6 +816,7 @@ STRICT.add("t3_standalone")
 TESTS.append("agent_whole_request_test.py")
 TESTS.append("fast_voice_test.py")
 STRICT.add("agent_whole_request")
+TESTS.append("his_day_test.py")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)

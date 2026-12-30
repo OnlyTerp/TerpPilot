@@ -59,6 +59,7 @@ import extras
 import fresh
 import overlay
 import pc
+import phrasing
 import spots
 import plain
 import privacy
@@ -264,6 +265,7 @@ CLOSES = re.compile(r"\W*(?:(?:okay|ok|hey|so|now|please|can you|could you|would
 WITHOUT = re.compile(r"\b(?:without|ohne|sin|sem|sans|senza|not|don.?t)\b", re.I)
 # He only wants to be somewhere, and nothing more. Otherwise bringing up a window is a step on the way, whatever the brain says with it
 THERE = re.compile(r"(?:\W*(?:okay|ok|hey|so|now|please|can you|could you|would you|just|i want to|i'd like to|i wanna|let's|let me|will you|alright)\b)*\W*(?:open|go|show|switch|bring|take me|pull up|focus|get (?:me )?(?:back )?to|back|jump|return)\b(?!.*\b(?:and|then)\b)", re.I)
+INSTALLED = re.compile(r"(?i)\b(?:app|desktop (?:version|one|program))\b")
 # "Open Kubek by Marlo" is not done with a page of results: he wants the one thing. "Search for", "find" and the like are
 OPENS_ONE = re.compile(r"\W*(?:(?:okay|ok|hey|yo|so|now|nah|no|actually|please|can you|could you|would you|just|go to \w+ and|open \w+ and|pull up \w+ and)\b\W*)*(?:open|play|put on|start|watch|click|throw on)\b(?!.*\b(?:search|results?|find|look)\b)", re.I)
 # He wants to be somewhere, or to have something opened, played or looked up: whether that came can be told by the address. For "follow him" or "turn on dark mode" it cannot
@@ -6478,7 +6480,7 @@ class TerpPilot:
                     self.leads = None           # the page that comes up now is no proof for the press before it
                     t, name, was = time.perf_counter(), ending.get("app"), undo.spot(self.window)
                     # "Looking it up in the contacts." once ended a job there. The second time in a row it means it
-                    onward = (kind in ("window", "tab") and not THERE.match(goal) or (bool(RESULTS.search(str(ending.get("url"))) and OPENS_ONE.match(tongue.en(goal))) if kind == "go" else bool(words.more_to_do(goal)))) and {k: v for k, v in (self.steps or [{}])[-1].items() if k != "ms"} != {k: v for k, v in ending.items() if k != "say"}
+                    onward = (kind in ("window", "tab") and not THERE.match(phrasing.GLAD.sub("", goal)) or (bool(RESULTS.search(str(ending.get("url"))) and OPENS_ONE.match(tongue.en(goal))) if kind == "go" else bool(words.more_to_do(goal)))) and {k: v for k, v in (self.steps or [{}])[-1].items() if k != "ms"} != {k: v for k, v in ending.items() if k != "say"}
                     if kind == "go":
                         url = web_address(str(ending.get("url")))
                         if disguise.split(url) is disguise.UNREAD:
@@ -6550,6 +6552,9 @@ class TerpPilot:
                             return finish("unproven", "I couldn't confirm the starting count in the requested window.")
                     if not batch and ending.get("say") and not onward and not self.unseen and not game and not (kind == "go" and webstate.wrong(self.window)):        # the host itself saw the tab, page or window come up
                         return finish("done", ending["say"], proof=[kind])
+                    if not (batch or self.unseen or game or mode) and self.in_front(goal):      # it wanted to look once more, and there is nothing left to see
+                        said = next((x.get("say") for x in behind or () if x.get("do") == "done"), "")
+                        return finish("done", ending.get("say") or said or f"{' '.join(name.split())[:60]} is in front.", proof=[kind])
                 except Halt:
                     return finish("stopped", "")
                 except AppChanged as e:
@@ -6632,6 +6637,8 @@ class TerpPilot:
                     if len(back) < 240 and not say:     # what came back is the answer
                         return finish("done", back, proof=["read back"])
                     kind = "look"                       # he wants to be told something, and the brain has not seen yet what came back
+            if kind == "checked" and not trouble and not (game or mode or batch) and self.in_front(goal, wait=1.5 if truth.sought(tongue.en(goal)) in (["homepage"], ["home"]) else .6):
+                return finish("done", ending.get("say", ""), proof=["in front"])          # whatever the brain would like to see besides
             if kind == "checked" and not trouble:
                 here, closed = self.window, ""
                 while True:
@@ -6670,6 +6677,8 @@ class TerpPilot:
                     if (self.arrived() and (self.only_goes(goal) or self.reads(goal, ending.get("say", ""))) or self.there(goal)) and not self.honest():
                         return finish("done", ending.get("say", ""), proof=["read back"])
                     return finish("unproven", self.honest() or plain.unshown(ending.get("say", "")))
+                if not no and not (game or mode or batch) and self.in_front(goal, wait=.8 * (not missing)):
+                    return finish("done", ending.get("say", ""), proof=["in front"])
                 if missing and tried == len(self.steps) and not no:         # nothing was done since, so a third way to say it proves no more
                     return last_look(expect)
                 unproven, tried = not missing and not no, len(self.steps)
@@ -6933,7 +6942,8 @@ class TerpPilot:
 
     def unmet(self, goal):
         """The parts of his request that the quick steps at its beginning have left."""
-        return tongue.parts(self.rest[1] if self.rest and self.rest[0] == goal else goal)[self.sound[2]:]
+        said, begun_ = self.rest[1] if self.rest and self.rest[0] == goal else goal, self.sound[2]
+        return tongue.parts(said if begun_ else phrasing.APPOSED.sub(r"\1", phrasing.GLAD.sub("", said)))[begun_:]        # "Fire, can you open Claude, the desktop app" is one thing
 
     def there(self, goal):
         """"Go to Wikipedia and look up black holes", and that article was open in a tab already: nothing was left to press, and no change shows that it worked. What he wants to see has to stand in the address or the title."""
@@ -6948,6 +6958,30 @@ class TerpPilot:
             if not wants or not wants <= has:
                 return False
         return True
+
+    def in_front(self, goal, wait=0):
+        """He only wanted to open, switch or go to something, it was done, and the window in front says that it is that. Then nothing is left to ask the brain about. wait: for what a press brings, in seconds."""
+        left, last = self.unmet(goal), self.steps[-1] if self.steps else None
+        end = time.perf_counter() + wait * bool(last and last["do"] == "click")
+        if (len(left) != 1 or not last or len(self.steps) == self.sound[0] or not self.window or any(s["do"] not in GOING | {"click"} for s in self.steps[self.sound[0]:])
+                or self.saves or not THERE.match(part := tongue.en(left[0])) or not self.only_goes(goal)
+                or getattr(self.window, "tabs", None) and INSTALLED.search(goal)):          # its web page is not the app
+            return False
+        press = self.pressed if last["do"] == "click" else None
+        if last["do"] == "click" and (not press or press.step is not last and press.step.get("id") != last.get("id") or press.window != self.window.at["window_id"]):
+            return False
+        while True:
+            self.check()
+            if press or hasattr(self.window, "tap"):
+                try:
+                    self.window.read()
+                except Stop:
+                    return False
+            if truth.in_front(part, self.window, last, press):
+                return not (press and press.complaint(self.window, "few")) and not (hasattr(self.window, "url") and webstate.wrong(self.window))
+            if time.perf_counter() >= end:
+                return False
+            time.sleep(.05)
 
     def only_goes(self, goal):
         """Is all that is left of his request to be somewhere, or to have something open? "Dark mode is on" is not proven by the settings page."""
