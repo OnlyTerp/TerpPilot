@@ -26,6 +26,7 @@ import urllib.parse
 import uuid
 from ctypes import wintypes as w
 from pathlib import Path
+from types import SimpleNamespace
 
 import psutil
 
@@ -710,6 +711,24 @@ def expire_copies(home, jobs):
             pass
 
 
+class Hands:
+    """What a job in the background needs of the one who asked for it, when it is brought to an end here."""
+
+    def __init__(self, host, gone):
+        self.host, self.gone, self.guest, self.window, self.steps = host, gone, None, None, []
+        self.past = SimpleNamespace(add=lambda *a, **k: None)            # going back from the job itself takes all of it back
+
+    def check(self):
+        if self.gone.is_set():
+            raise pc.Declined("stopped")
+
+    def approve(self, *what, **more):
+        return self.host.approve(*what, **more)
+
+    def emit(self, *a, **k):
+        pass
+
+
 class Again(Exception):
     """He said more while the agent was at it."""
 
@@ -1106,6 +1125,7 @@ class Playtest:
         self.agreed.add(self.pair(job))
         if job.way:
             self.asked.add(self.command(job.root, job.way))
+        self.asked.update(self.checks(job))
         with self.lock:
             if self.job and self.job.state == "working":
                 if self.waits:
@@ -1133,11 +1153,16 @@ class Playtest:
     def pair(job):
         return os.path.normcase(job.root), (job.conv["app"], job.conv["id"]) if job.conv else job.who
 
+    @staticmethod
+    def checks(job):
+        """The tests and the linter that run before and after, as he has seen them on the card."""
+        return {(os.path.normcase(job.root), c.shown, hashlib.sha256(c.behind.encode()).hexdigest()) for c in job.guard.project.commands.values()} if job.guard else set()
+
     def settled(self, job):
         """Did he agree to this agent in this folder before, and is this his own order for the next round, word for word? Going back is there for what comes of it."""
         t = plain(job.words)
         direct = job.words == str(getattr(self.host, "order", None) or "").strip() and (FIX.search(t) or STILL.fullmatch(t) or MORE.fullmatch(t)) and not re.search(r"\b(?:do ?n'?t|do not|never|if|when) (?:\w+ )?(?:fix|touch|change)\b|\b(?:delet\w+|remov\w+|wip\w+|push\w*|publish\w*|deploy\w*|releas\w+|upload\w*|send\w*|commit\w*|merg\w+|install\w*)\b", t)
-        return bool(direct and not getattr(getattr(self.host, "terppilot", None), "guest", None) and self.pair(job) in self.agreed and (not job.way or self.command(job.root, job.way) in self.asked))
+        return bool(direct and not getattr(getattr(self.host, "terppilot", None), "guest", None) and self.pair(job) in self.agreed and (not job.way or self.command(job.root, job.way) in self.asked) and self.checks(job) <= self.asked)
 
     def prepare(self, job, step, window, facts, files):
         place, last = job.place, self.jobs[-1] if self.jobs and self.jobs[-1].root == job.root else None
@@ -1237,10 +1262,17 @@ class Playtest:
                     turn.end(job.answer, "" if job.answer else "It did not finish")
             how = job.before.look()
             job.ended = time.time()
+            if job.guard and job.wrong and not job.guard.moved and not self.waits:
+                import wholecode
+                if ended := wholecode.finish(job, self.host):
+                    if job.before.look():
+                        self.note_undo(job)
+                    job.proven = ended[0]
+                    return self.tell((f"{job.called} did a part of it." if how else f"{job.called} changed nothing. {first(job.answer)}") + f" I went on with it. {ended[1]}")
             if not how:
                 return self.tell(f"{job.called} changed nothing. {first(job.answer)}")
             self.note_undo(job)
-            said = f"{job.called} is {'done' if job.proven != 'unproven' else 'through, but not all of it is right'}. {first(job.answer) or 'It wrote no summary.'}"
+            said = f"{job.called} is {'through, but not all of it is right' if job.wrong else 'done'}. {first(job.answer) or 'It wrote no summary.'}"
             if job.guard:
                 said += " " + job.guard.said(job.wrong)
             said = f"{said} {'The next one is under way.' if self.waits else self.see(job)}"
@@ -1280,7 +1312,10 @@ class Playtest:
                         raise Again()
                     return
                 how = job.before.look()
-                job.wrong = job.guard.look(job.wish, how, job.before.text) if how else []
+                if not how and not job.again.is_set():
+                    job.wrong, job.proven = [f"it changed nothing, and said: {first(job.answer)}"], "unproven"
+                    return
+                job.wrong = job.guard.look(job.wish, how, job.before.text)
                 if job.again.is_set():
                     raise Again()
             except Again:

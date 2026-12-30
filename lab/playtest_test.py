@@ -34,6 +34,8 @@ class Host:
     def log(self, *a, **k): pass
     push = shell = log
     def private(self): pass
+    def brain(self, kind="fast", whose=None): return Fake(ask=lambda text, *a, **k: dict(final="<ok/>"))          # it finds nothing wrong with what the agent changed
+    def forget(self, whose, *, finished=False): pass
 
 
 def project(name, files, git=True):
@@ -130,6 +132,7 @@ def goes_wrong():
     h, p, root = fix_game("empty", "print('I could not find a jump.')")
     p.serve(dict(do="loop", act="fix"), None); over(p)
     check("an agent that changed nothing is told so", "changed nothing" in h.said_ and "could not find" in h.said_, h.said)
+    check("and going on without it has a question of its own", len(h.cards) >= 2 and "Shall I go on with it myself" in h.cards[1], h.cards)
     p.close()
     h, p, root = fix_game("out", "print('Not logged in. Please run codex login', file=sys.stderr); sys.exit(1)")
     p.serve(dict(do="loop", act="fix"), None); over(p)
@@ -175,14 +178,14 @@ def his_own_order():
     h, p, root = fix_game("order"); h.order = "fix it"
     p.serve(dict(do="loop", act="fix"), None); over(p)
     check("the first time there is a card, with the folder", len(h.cards) == 1 and root in h.cards[0], h.cards)
-    p.serve(dict(do="loop", act="fix"), None); over(p); check("the next fix it starts at once", len(h.cards) == 1 and len(p.jobs) == 2 and "Codex is on it" in h.said_, (h.cards, h.said))
+    p.serve(dict(do="loop", act="fix"), None); over(p); check("the next fix it starts at once", sum(c.startswith("Let Codex") for c in h.cards) == 1 and len(p.jobs) == 2 and "Codex is on it" in h.said_, (h.cards, h.said))
     p.serve(dict(do="loop", act="back"), None); h.yes = False
     def held(what, step=None):
         cards, jobs = len(h.cards), len(p.jobs); got = refuses(lambda: p.serve(step or dict(do="loop", act="fix"), None), "nothing was sent")
         check(f"asked, and held by a no: {what}", got is True and len(h.cards) == cards + 1 and len(p.jobs) == jobs, (got, h.cards[cards:]))
     for order in ("the jump feels floaty", "why does it crash", "read me what it says about fix the build", "don't fix it yet", "fix it and push it", "fix it and delete the old levels"): h.order = order; held(order)
     h.order = "go on"; held("what a planner made of it", dict(do="loop", act="fix", text="fix it and delete the old levels"))
-    h.order = "fix it"; h.terppilot = Fake(guest="another program", window=None); held("another program asks"); h.terppilot = Fake(guest=None, window=None)
+    h.order = "fix it"; h.terppilot = Fake(guest="another program", window=None); held("another program asks"); h.terppilot = Fake(guest=None, window=None, check=lambda: None, said_more=lambda: False)
     playtest.accounts = Fake(find=lambda n: str(AGENT) + ".cmd" if n in ("codex", "claude") else None); h.order = "have claude fix it"; held("another agent")
     h.order = "fix it"; p.notes = {}; p.asked.clear(); held("a command that he has not seen")
     p.touch(playtest.Place(project("elsewhere", {"main.py": GAME}))); held("another project")

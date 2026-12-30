@@ -325,6 +325,20 @@ class Shop(unittest.TestCase):
         self.assertIn('API_KEY', told)
         self.assertIn('notes.py (changed)', told)
 
+    def test_what_it_does_not_get_right_is_finished_here_after_his_yes(self):
+        self.order('why is that', '<done>Because.</done>')              # the brain may read this project
+        asked = []
+        host = Fake(**{**vars(self.actor.host), 'approve': lambda what, *a, **k: asked.append(what) or True})
+        self.put('price.py', self.text('price.py').replace('sum(items)', 'sum(items) * 2'))
+        self.answers = ['<edit file="price.py"><old>sum(items) * 2</old><new>sum(items)</new></edit><done>Total is right again.</done>', '<done>Total is right again.</done>']
+        job = Fake(called='Codex', place=Fake(name='corner-shop'), wrong=['the total is doubled'], root=str(self.root), wish='tidy total', gone=threading.Event())
+        status, say = wholecode.finish(job, host)
+        self.assertEqual('done', status, say)
+        self.assertTrue(asked[0].startswith('Codex did not get all of it right'))
+        self.assertTrue(any(x.startswith('Save') for x in asked))
+        host.approve = lambda *a, **k: False
+        self.assertIsNone(wholecode.finish(job, host))
+
 
 if __name__ == '__main__':
     unittest.main(argv=[x for x in sys.argv if x != 'plain'])
