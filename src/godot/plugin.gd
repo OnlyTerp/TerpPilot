@@ -226,6 +226,8 @@ func _properties(n: Node) -> Array:
 	for p in n.get_property_list():
 		if p.usage & PROPERTY_USAGE_EDITOR and not p.usage & PROPERTY_USAGE_READ_ONLY:
 			list.append({name = p.name, type = p.type, hint = p.hint, about = str(p.hint_string).left(400), own = bool(p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE), now = _told(n.get(p.name))})
+	if n is AnimatedSprite2D:
+		list.append({name = "autoplay", type = TYPE_STRING, hint = 0, about = "", own = false, now = str(n.autoplay)})          # it has that, and the inspector does not list it
 	return list
 
 
@@ -876,7 +878,7 @@ func _editable(n: Node, key: String) -> int:
 	for p in n.get_property_list():
 		if p.name == key and p.usage & PROPERTY_USAGE_EDITOR and not p.usage & PROPERTY_USAGE_READ_ONLY:
 			return p.type
-	return -1
+	return TYPE_STRING if n is AnimatedSprite2D and key == "autoplay" else -1          # it has that, and the inspector does not list it
 
 
 func do_change(a: Dictionary) -> Dictionary:
@@ -1053,9 +1055,13 @@ func do_scan(a: Dictionary) -> Dictionary:
 		return {over = false}
 	fs.scan()
 	var path: String = a.get("wait_for", "")
-	# A completed directory scan can precede the first import by several frames.
+	# A completed directory scan can precede the first import by several frames, and Godot leaves out a scan that is asked for while it still imports the file before.
+	var again := Time.get_ticks_msec() + 1200
 	while Time.get_ticks_msec() < end:
 		await get_tree().process_frame
+		if path and Time.get_ticks_msec() > again and not fs.is_scanning() and not FileAccess.file_exists(path + ".import"):
+			fs.scan()
+			again = Time.get_ticks_msec() + 1200
 		if not fs.is_scanning() and (not path or (FileAccess.file_exists(path + ".import") and ResourceLoader.exists(path, "" if a.get("any", false) else "PackedScene"))):
 			return {over = true, imported = true}
 	return {over = false}

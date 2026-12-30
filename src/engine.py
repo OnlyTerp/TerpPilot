@@ -504,14 +504,14 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
 
     def scan(self, text, window):
         """Before an order about something of his: which names stand in the scene that is open? "Use the bounce sound for when the Hero jumps" is about the game, then."""
-        if getattr(window, "hasty", False) or len(text.split()) < 8 or not made.OUTSIDE.search(text):
+        if getattr(window, "hasty", False) or len(text.split()) < 8 or not (made.OUTSIDE.search(text) or made.GAME.search(text)):
             return
         try:
             e = self.near(window) if window is not None else None
             look = e.ask("look", .5) if e and e.engine == "godot" and e.ready() else None
         except (Trouble, OSError):
             look = None
-        made.opened([self.title(n, look) for n in look["nodes"][:200]] if look and not look.get("truncated") else [])
+        made.opened([self.title(n, look) for n in look["nodes"][:200]] if look and not look.get("truncated") else [], other=self.at(window) is None)
 
     def local(self, e, some):
         """Without a live helper, only an entire request we can carry out directly. Never offer an install on a guess."""
@@ -643,6 +643,9 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
         if step.get("act") in ("edit", "repair"):
             return self.edit(e, window, repair=step["act"] == "repair")
         some = step["steps"] if step.get("act") == "each" else [step]
+        for s in some:                          # the planner mixes the two up: "of" is the node for these, and "on" for a value of it
+            if s.get("act") in ("select", "remove", "copy", "rename", "move", "size") and s.get("on") and not s.get("of"):
+                s["of"] = s.pop("on")
         if e.engine == "godot" and step.get("act") in ("set", "get") and not step.get("file"):
             order = getattr(self.host, "order", "") or self.host.asked
             request = say.steps(order) if order and len(order) <= 400 else None
@@ -911,6 +914,8 @@ Use node paths as shown, or "it" for the selected one. Get and set use "on" for 
             raise pc.Unmatched(f"there is no {say.named(text) or text} in this scene")
         if many and re.match(r"(?:all|both|the \w+s$|every)", text) and single(text) != text:
             return hits
+        if len(hits) > 1 and hits[0].get("scene") and all(n["path"].startswith(hits[0]["path"] + "/") for n in hits[1:]):
+            hits = hits[:1]                     # Crate, and the mesh inside it that Blender called Crate as well
         if len(hits) > 1:
             raise Trouble(f"More than one node matches {text}. Select the one you mean")
         return hits if many else hits[0]

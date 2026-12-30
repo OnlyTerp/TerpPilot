@@ -17,6 +17,7 @@ import subprocess
 import time
 from pathlib import Path
 
+import made
 import native
 import outcome
 import privacy
@@ -424,6 +425,8 @@ After list, read and run write look: the answer comes next turn. change and writ
             raise Trouble(f"there is no folder {folder.name}")
         argv, shown = self.command(step.get("command"), folder), str(step.get("command")).strip()
         pilot, self.halt = self.host.terppilot, False
+        if why := made.past_blender(self.host, argv, self.script(argv)) if Path(argv[0]).stem.casefold().startswith("blender") else "":
+            raise Trouble(why)
         if not self.host.approve(f"Run {shown[:120]} in {folder.name}", f"{subprocess.list2cmdline(argv)}\nIn {folder}{self.script(argv)}"):
             raise Declined("he does not want that run")
         pilot.check()

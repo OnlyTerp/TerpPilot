@@ -88,6 +88,17 @@ class Names(Case):
         self.assertEqual(self.why("Put the boing sound into the game on the speaker", "Player/Voice"), "")
         self.assertIn("left alone", self.why("Put the model into the game under the lantern. Don't touch the player.", "Player"))
 
+    def test_a_node_of_the_open_scene_tells_that_it_is_about_the_game(self):
+        self.addCleanup(made.opened, [])
+        said = "Use the bounce sound I just marked for when the Hero jumps"
+        self.assertFalse(made.crosses(said))
+        made.opened(["Main", "Hero", "Table"])
+        self.assertTrue(made.crosses(said))
+        self.assertFalse(made.crosses("Put the files for the table on my desktop"))
+        made.opened(["Main"], other=True)
+        self.assertTrue(made.crosses("Make the teapot cream and put it on the floor in the scene"))          # Blender is in front
+        self.assertFalse(made.crosses("Make the teapot cream"))
+
     def test_an_order_inside_the_editor_alone_is_as_before(self):
         self.assertEqual(self.why("Move it left", "Lantern"), "")
 
@@ -124,6 +135,16 @@ class Copies(unittest.TestCase):
         self.assertEqual(spoken.parse("export a copy of Crate as glb")["value"], 0)
         self.assertEqual(spoken.parse("export a blue copy 1.5 meters tall as glb in Props"), dict(action="gamecopy", color="blue", value=1.5, folder="Props"))
         self.assertIsNone(spoken.parse("export a sparkling copy of Crate as glb"))
+        self.assertEqual(spoken.parse("export a bronze #8a6a3a copy of Idol 2.4 meters tall as glb")["rgb"], spoken.shade("#8a6a3a"))
+        self.assertIsNone(spoken.parse("make this a silver spoon"))              # his own words go through this as well
+        self.assertIsNone(spoken.parse("make it slow"))
+
+    def test_sizes_as_people_say_them(self):
+        for said in ("make the vase about one and a half metres tall in the game", "the vase into the scene, 150 centimeters", "the vase into the scene, one point five meters high"):
+            with self.subTest(said=said):
+                spoken.check_copy(said, spoken.parse("export a copy of Vase about 1.5 meters tall as glb"))
+        late = spoken.parse("export a copy of Vase 1.5 meters tall in dark green as glb in Props")
+        self.assertEqual((late["name"], late["color"], late["value"], late["folder"]), ("Vase", "dark green", 1.5, "Props"))
 
     def test_only_his_size_and_his_last_colour(self):
         order = "Put the sea rock into the game, tan, no, dark slate, and 90 centimeters wide"

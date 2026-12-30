@@ -59,6 +59,8 @@ class Addon:
                     raise RuntimeError('Export the sized copy in one step without editing the original.')
                 if command and command['action'] == 'material' and not (re.search(rf"\b{command['color']}\b", order, re.I) if 'rgb' not in command else hued(command['color'], all_)):
                     raise RuntimeError('Say the material color directly. I will not substitute a different color.')
+        if not command and re.match(r'(?i)\s*export\b.*\bglb\b', str(step.get('words') or '')):
+            raise RuntimeError('Only like this: export a [colour] copy of NAME [1.5 meters tall] as glb. The colour in his words, without other words; leave it out if none is a colour.')
         if not command:
             raise RuntimeError('Say one Blender edit at a time, including its amount and axis.')
         if command['action'] == 'gamecopy':

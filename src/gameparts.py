@@ -132,6 +132,15 @@ class Parts:
     def job(self):
         return made.of(self.host.terppilot)
 
+    @staticmethod
+    def own_folders():
+        import system
+        try:
+            places = system.places()
+        except OSError:                         # Windows does not say where they are
+            return []
+        return [Path(p) for k in ("downloads", "desktop", "documents", "pictures", "music") for p in places.get(k, [])]
+
     def marked(self):
         """What he has selected in the open File Explorer windows."""
         import carry
@@ -166,11 +175,10 @@ class Parts:
             marked = [p for p in self.marked() if known(p.name) and p.is_file()]
             hits = exact(marked) or ([p for p in marked if set(made.cut(Path(leaf).stem)) & set(made.cut(p.stem))] or marked if len(marked) == 1 and not Path(leaf).suffix else [])
         if not hits:
-            import system
             part = (getattr(self.host, "addons", None) or {}).get("system")
             hits = exact(Path(x) for x in list(getattr(part, "found", None) or ())[:30])
             if not hits:
-                roots = [Path(p) for k in ("downloads", "desktop", "documents", "pictures", "music") for p in system.places().get(k, [])]
+                roots = self.own_folders()
                 if "/" in name and not name.startswith("res:"):
                     bits = name.split("/")
                     hits = [p for r in roots if r.name.casefold() == bits[0].casefold() and (p := r.joinpath(*bits[1:])).is_file() and known(p.name) and p.resolve().is_relative_to(r.resolve())]
@@ -188,13 +196,12 @@ class Parts:
     def media(self, e):
         """The pictures, sounds and models that such a job can be about, by name: those of the project, those he has marked, and in his folders the ones that his words speak of."""
         import engine
-        import system
         ends = tuple(x for k in ("sound", "picture", "model") for x in engine.SORTS[k])
         inside = [f for f in engine.files(e.folder) if f.casefold().endswith(ends) and not f.startswith("addons/")]
         want = {w for w in made.spoken_of(self.words_()) if len(w) > 2} - {"the", "and", "for", "with", "from", "into", "sound", "game", "scene", "godot", "blender", "picture", "sheet", "file"}
         marked = [p for p in self.marked() if p.name.casefold().endswith(ends)]
         outside = []
-        for root in [Path(p) for k in ("downloads", "desktop", "documents", "pictures", "music") for p in system.places().get(k, [])]:
+        for root in self.own_folders():
             if root.is_dir():
                 outside += [p for p in self.near_top(root, 1500) if p.name.casefold().endswith(ends) and p not in marked and want & set(made.cut(p.stem)) and not privacy.names.hides(title=p.name)]
         names = lambda some, most: ", ".join(map(str, some[:most])) + (f" and {len(some) - most} more" if len(some) > most else "")
@@ -203,13 +210,7 @@ class Parts:
 
     def blender(self):
         """How something comes out of the open Blender: by its own steps, not by a script about the file on the disk, which may be older."""
-        if "blender" not in (getattr(self.host, "addons", None) or {}):
-            return []
-        try:
-            there = [x for x in self.host.desktop.windows() if str(x.get("app_name", "")).casefold() == "blender.exe"]
-        except Exception:
-            return []
-        return ['Blender is open. With its window in front (window step), what he wants from it is {"do":"blender","words":"list the objects"}, then for each object {"do":"blender","words":"export a copy of NAME 1.5 meters tall as glb"}, size and colour only as he said them, then add with that file name here. No script and no file run for that.'] if there else []
+        return ['Blender is open. With its window in front (window step), what he wants from it is {"do":"blender","words":"list the objects"}, then for each object {"do":"blender","words":"export a copy of NAME 1.5 meters tall as glb"}, size and colour only as he said them, then add with that file name here. No script and no file run for that.'] if made.blender_open(self.host) else []
 
     @staticmethod
     def near_top(root, most=3000):

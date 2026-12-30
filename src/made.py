@@ -25,6 +25,7 @@ def cut(text):
 
 
 COMMON = set("main root floor ground level world scene label button timer table music sound sounds audio node stage camera light sprite player props items menu title text back home start game area body wall door".split()) - {"player"}
+away = False                        # is another program in front, such as Blender or a folder, while his one game editor stands behind it
 scene = set()                       # the names in the scene that is open in his game editor, each as its words. Engine keeps them, and they are only compared with
 
 
@@ -32,17 +33,19 @@ def crosses(goal):
     """Does this bring something of his into a game? Such a job is told the steps of the editor in whatever window it stands.
     "Use the bounce sound for when the Hero jumps" names no game, but Hero stands in the scene that is open."""
     goal = str(goal or "")
-    return bool(OUTSIDE.search(goal) and (GAME.search(goal) or scene and any(name <= set(cut(goal)) for name in scene)))
+    return bool((away or OUTSIDE.search(goal)) and (GAME.search(goal) or scene and any(name <= set(cut(goal)) for name in scene)))
 
 
-def opened(names):
-    """The scene that is open now, by the names of its nodes. Everyday words among them say nothing."""
-    global scene
+def opened(names, other=False):
+    """The scene that is open now, by the names of its nodes. Everyday words among them say nothing. other: he is in another program."""
+    global scene, away
+    away = other and bool(names)
     scene = {frozenset(w) for n in names if (w := [x for x in cut(n) if not x.isdigit()]) and not set(w) <= COMMON and len("".join(w)) > 3}
 
 
 class Made(list):
     """The things of one job, in the order in which they came."""
+    sent = False                        # was the planner sent from a script to the step of Blender already
     unsaved = ""                        # the scene that was changed and not saved since
 
     def note(self, kind, name, **facts):
@@ -103,6 +106,13 @@ def told(pilot):
     return "\nMade in this job so far, use exactly these names: " + "; ".join(map(line, some)) + "." + tip + (f" {some.unsaved} is not saved." if some.unsaved else "")
 
 
+def blind(pilot):
+    """Was all of it done inside Godot or Blender? Their windows draw themselves and show no text, so a check of what stands there can never hold. What the program answered is the proof."""
+    app = str(getattr(pilot.window, "app", "") or "").casefold()
+    did = [s["do"] for s in pilot.steps if s["do"] not in ("look", "scroll", "more", "peek", "window", "sys")]
+    return bool(did) and all(x in PROVEN for x in did) and app.startswith(("godot", "blender"))
+
+
 def missing(ending, pilot, sent_on):
     """Why this is not the end yet, by the list alone, or nothing. Said once for each state of the job."""
     if ending.get("do") not in ("done", "answer") or pilot.guest:
@@ -119,6 +129,32 @@ def missing(ending, pilot, sent_on):
     return ""
 
 
+def blender_open(host):
+    """Does his Blender stand open, with our half reachable? Then what he sees there counts, not the file on the disk."""
+    if "blender" not in (getattr(host, "addons", None) or {}):
+        return False
+    try:
+        return any(str(x.get("app_name", "")).casefold() == "blender.exe" for x in host.desktop.windows())
+    except Exception:
+        return False
+
+
+def past_blender(host, args, script):
+    """Why this script for Blender without a window does not run in a job over two programs, or nothing. It would read the file on the disk, which may be older than what he sees,
+    and one that saves writes over the file he has open. The first try is sent to the step for it; what that step cannot do may still go by script."""
+    pilot = host.terppilot
+    if not any(str(a).startswith("--python") for a in args) or not crosses(getattr(pilot, "goal", "")) or not blender_open(host):
+        return ""
+    if re.search(r"\bsave(?:_as)?_mainfile\b", script):
+        return "that script writes over the file he has open in Blender. For the game a copy is enough: " + COPY
+    some = of(pilot)
+    if not some.sent:
+        some.sent = True
+        return "his Blender is open, so what counts is there and not in the file on the disk. " + COPY
+    return ""
+
+
+COPY = 'with the Blender window in front {"do":"blender","words":"export a dark green copy of NAME 1.5 meters tall as glb"}, colour and size only as he said them. It leaves his own object and file as they are'
 PLACE = re.compile(r"(?i)\b(?:next to|beside|near(?: to)?|close to|behind|(?:left|right) of|above|below|under(?:neath)?|on top of|in front of|between)\s+(?:the |my |a |that )?\w+(?:\s+(?!and\b|so\b|but\b|then\b|with\b|at\b|in\b)\w+)?")
 
 

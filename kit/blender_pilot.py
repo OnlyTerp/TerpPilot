@@ -985,7 +985,7 @@ def gamecopy(ctx, cmd):
     cmd = {**more, **cmd}
     color, folder, rgb = cmd['color'], cmd['folder'], cmd['rgb'] or list(COLORS.get(cmd['color'], ()))
     require(ctx.mode == 'OBJECT', 'Switch to Object Mode first.')
-    require(isinstance(color, str) and len(color) <= 40 and (not color or len(rgb) == 3 and all(type(c) in (int, float) and 0 <= c <= 1 for c in rgb)), 'Choose a plain color.')
+    require(isinstance(color, str) and len(color) <= 48 and (not color or len(rgb) == 3 and all(type(c) in (int, float) and 0 <= c <= 1 for c in rgb)), 'Choose a plain color.')
     require(cmd['axis'] in ('height', 'width', 'depth', 'longest') and type(cmd['times']) in (int, float) and 0 <= cmd['times'] <= 1000, 'Give one size in metres.')
     require(isinstance(folder, str) and (not folder or re.fullmatch(r'[\w-]{1,48}', folder) and
             not re.fullmatch(r'(?i)con|prn|aux|nul|(?:com|lpt)[0-9¹²³]', folder)), 'Give a short new folder name, not a path.')

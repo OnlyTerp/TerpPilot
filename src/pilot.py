@@ -7398,6 +7398,8 @@ class TerpPilot:
             if glance and not trouble and not more and len(self.steps) == had:
                 ending = ending or glance
             kind = (ending or {}).get("do")
+            if kind == "done" and local and ending.get("expect") and made.blind(self):
+                ending = {k: v for k, v in ending.items() if k != "expect"}
             if kind in ("answer", "done") and not trouble and local and calls < turns and self.steps and not (game or mode) and (why := made.missing(ending, self, sent_on)):
                 sent_on.append(len(self.steps))
                 trouble, kind, fault = why, None, False

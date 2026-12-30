@@ -21,6 +21,7 @@ def numbers(t):
     t = re.sub(r'\b(this|that) one\b', r'\1', t)
     t = NUMBER.sub(lambda m: NUMBERS[m[0]], t)
     t = re.sub(r'\b([2-9])0[ -]([1-9])\b', r'\1\2', t)
+    t = re.sub(r'\b(\d+) and (?:a |one )?(half|quarter)\b', lambda m: m[1] + ('.5' if m[2] == 'half' else '.25'), t)
     t = re.sub(r'\b(?:minus|negative) ', '-', t)
     t = re.sub(r'\b(?:a )?half(?: a)?\b', '0.5', t)
     t = re.sub(r'\b(?:a )?quarter(?: of a)?\b', '0.25', t)
@@ -76,24 +77,32 @@ PLAIN = set('warm cool soft rich muted dusty matte plain solid color colour colo
 MIND = re.compile(r"(?i)\b(?:no|not|actually|instead|rather|wait|sorry|scratch|i mean|on second thought|make (?:it|that))\b")
 
 
-def shade(phrase):
-    """The colour these words mean: (red, green, blue) in light, as Blender counts it. Nothing if a word of them is unknown."""
+def linear(rgb):
+    return [round(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4, 4) for c in rgb]
+
+
+def shade(phrase, loose=False):
+    """The colour these words mean: (red, green, blue) in light, as Blender counts it. Nothing if a word of them is unknown, or with loose if all are. A number such as #8a6a3a is that colour."""
+    if m := re.search(r'#([0-9a-f]{6})\b', phrase.casefold()):
+        return linear([int(m[1][i:i + 2], 16) / 255 for i in (0, 2, 4)])
     some, change = [], 1
     for word in re.findall(r'[a-z]+', phrase.casefold()):
         if word in SHADES:
             some.append(SHADES[word])
         elif word in CHANGED:
             change *= CHANGED[word]
-        elif word not in PLAIN:
+        elif word not in PLAIN and not loose:
             return None
     if not some:
         return None
     rgb = [min(1, sum(c) / len(some) * change + max(0, change - 1) * .3) for c in zip(*some)]
-    return [round(c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4, 4) for c in rgb]
+    return linear(rgb)
 
 
 def hued(phrase, order):
     """Are these the colour words he used last? "Red, no, blue" is not red."""
+    if m := re.search(r'#[0-9a-f]{6}\b', phrase.casefold()):
+        return re.findall(r'#[0-9a-f]{6}\b', order.casefold())[-1:] == [m[0]]
     said, want = re.findall(r'[a-z]+', order.casefold()), re.findall(r'[a-z]+', phrase.casefold())
     spots = [i for i in range(len(said)) if said[i] in want and said[i] in SHADES]
     if not want or any(w not in said for w in want) or not spots:
@@ -134,16 +143,17 @@ def check_copy(order, command):
 
 def game_copy(raw):
     """export a [colour] copy [of Name] [1.8 m tall | 0.9 m wide | 0.5 times its size] as glb [in Folder]"""
-    m = re.fullmatch(rf'(?i)export (?:an? |the )?(?P<color>[a-z][a-z -]{{1,40}}? )?copy(?: of (?:the )?(?P<name>{NAME}?))?'
-                     rf'(?:,? (?:at )?(?:(?P<n>{N}) ?(?P<u>{UNIT}) (?P<way>tall|high|wide|across|deep|long|big|large)|(?P<times>{N}) times (?:its |the )?size|(?:its |the )?(?:own|same) size))?'
+    raw = re.sub(rf"(?i)^export (?:an? |the )?copy (of .+?) in (?!the\b)([a-z#][a-z0-9# -]{{1,40}}?) as glb", r"export a \2 copy \1 as glb", raw)          # "... in dark green as glb"
+    m = re.fullmatch(rf'(?i)export (?:an? |the )?(?P<color>[a-z#][a-z0-9# -]{{1,40}}? )?copy(?: of (?:the )?(?P<name>{NAME}?))?'
+                     rf'(?:,? (?:at |about |around )*(?:(?P<n>{N}) ?(?P<u>{UNIT}) (?P<way>tall|high|wide|across|deep|long|big|large)|(?P<times>{N}) times (?:its |the )?size|(?:its |the )?(?:own|same) size))?'
                      r' as glb(?: for godot)?(?: in (?P<folder>[\w-]{1,48}))?', numbers(raw) if NUMBER.search(raw.casefold()) else raw)
     if not m or (m['u'] or '').lower().startswith('unit'):
         return None
     color = (m['color'] or '').strip().lower()
-    if color and not shade(color):
+    if color and not shade(color, loose=True):
         return None
     out = dict(action='gamecopy', color=color, value=distance(m['n'], m['u'].lower())['value'] if m['n'] else 0, folder=m['folder'] or '')
-    more = dict(axis=WAYS[(m['way'] or 'tall').lower()], times=float(m['times'] or 0), name=(m['name'] or '').strip(), rgb=shade(color) if color else [])
+    more = dict(axis=WAYS[(m['way'] or 'tall').lower()], times=float(m['times'] or 0), name=(m['name'] or '').strip(), rgb=shade(color, loose=True) if color else [])
     if re.fullmatch(COLOR, color) and out['value'] and more['axis'] == 'height' and not (more['times'] or more['name']):
         return out                              # as every version of the Blender half takes it
     return {**out, **more}
@@ -195,7 +205,7 @@ def parse(text):
     if m := re.fullmatch(rf'(?:paint|make|color|colour|give) {THING} (?:a )?(?:(matte|metallic|metal|glossy) )?({COLOR})(?: (metal|metallic))?(?: material)?', t):
         if not (m[1] and m[3]):
             return dict(action='material', color=m[2], finish=m[1] or m[3] or '')
-    if (m := re.fullmatch(rf'(?:paint|make|color|colour|give) {THING} (?:a )?((?:matte|metallic|metal|glossy) )?([a-z]+(?:[ -][a-z]+){{0,3}})', t)) and (rgb := shade(m[2])) and set(re.findall('[a-z]+', m[2])) & set(SHADES):
+    if (m := re.fullmatch(rf'(?:paint|make|color|colour|give) {THING} (?:a )?((?:matte|metallic|metal|glossy) )?(#[0-9a-f]{{6}}|[a-z]+(?:[ -][a-z]+){{0,3}})', t)) and (rgb := shade(m[2])):
         return dict(action='material', color=m[2], finish=(m[1] or '').strip(), rgb=rgb)
     t = numbers(t)
     if m := re.fullmatch(rf'extrude (?:(?:the )?(top) face(?: up)?|(?:this|that|the selected) face|{THING})(?: by)? ({N}) ?({UNIT})?', t):
