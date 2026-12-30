@@ -48,6 +48,7 @@ MAY = dict(
     sites=("use the internet, only the sites it names", {"fetch"}),         # which ones: may() below
     private=("keep what it finds out of TerpPilot's own logs", set()))
 ALWAYS = {"approve", "log", "data", "keep", "here", "name", "options", "result", "planned"}
+ANSWERS = {"words", "speak", "show", "brain", "sites", "private"}        # with no more than these it can only find something out and tell it, unless he said yes to sending
 PLAIN = set("""__future__ abc array base64 bisect calendar collections colorsys contextlib copy dataclasses datetime decimal difflib enum fractions functools hashlib heapq html
     itertools json locale logging math numbers operator queue random re secrets statistics string struct textwrap threading time tomllib traceback typing unicodedata uuid zoneinfo numpy""".split())
 WANTS = {**dict.fromkeys("csv fnmatch glob gzip io os pathlib shutil sqlite3 tarfile tempfile zipfile PIL".split(), "files"),
@@ -574,6 +575,7 @@ class Lent(fence.Closed):
         self._asks("fetch", "sites")
         url, query, send, how = fence.flat((str(url), query, send, str(how or "")))         # or the user could read one thing, and another would be sent
         came = "nothing"
+        ASKING.sent = getattr(ASKING, "sent", False) or send is not None
         try:
             back = sites.fetch(self._sites, url, query, send, how, lambda what, item: self._asking(self._host.approve, what, item) and not self._off, vars(self._host).get("pretend"))         # only a test has one. Never by getattr: there the host answers with the add-on of that name
             came = f"{back.status}, {len(back.text)} letters"
@@ -609,6 +611,7 @@ def off(lent, how=2):
 class Extra:
     """One of them, as the host uses it. It cannot be slow, loud or in the way."""
     OPEN, recipe, ended = (), None, False       # ended: its files changed while it was on. recipe: what it is made of when it has no Python, see recipe.py
+    back = None, None                           # a step, and the way back it named for it already
 
     def __init__(self, host, folder, said=None, *, approved=None):
         self.about = manifest(folder)
@@ -707,10 +710,11 @@ class Extra:
             self.host.private()
         try:
             back = self.real.serve(dict(step), self.pane(window))
-            if type(back) is door.Outcome or self.recipe:
+            if type(back) is door.Outcome or self.recipe or not isinstance(back, str):
                 return back
+            proof = self.known(dict(step))
             # Old add-ons still tell him what they saw. A sentence, even "Done", proves nothing.
-            return door.Outcome("unsure", fence.flat(back)) if isinstance(back, str) else back
+            return door.Outcome("done", fence.flat(back), proof) if proof else door.Outcome("unsure", fence.flat(back))
         except door.SLIPS as e:                      # "'n'" out loud helps nobody
             raise RuntimeError(f"The add-on {self.name} has a mistake in it. {place(e, self.folder)}") from e
 
@@ -736,8 +740,30 @@ class Extra:
         except Exception:                       # what it did is done; only the line about it is missing
             return self.name
 
+    def known(self, step):
+        """How it is known that what it says of this step is so, or nothing.
+        One that came with TerpPilot raises when something did not take, and PROOF says for which steps it looks: a text for all, or {act: text}.
+        Where it could not see it this once it says so in "unproven". Anybody's only answers when it changed nothing, and may do nothing that could reach further."""
+        ours = self.folder.parent == PLACES[0]
+        if ours and getattr(self.real, "unproven", ""):
+            return ""
+        proof = getattr(self.real, "PROOF", "") if ours else ""
+        if isinstance(proof, dict):
+            proof = proof.get(" ".join(str(step.get("act") or "").casefold().split()), "")
+        if proof or not ours and (getattr(ASKING, "sent", False) or not set(self.about["may"]) <= ANSWERS):
+            return proof
+        try:
+            back = self.way_back(step)
+        except Exception:                       # it is asked again for "undo that", and what is wrong is told there
+            return ""
+        self.back = step, back                  # some only know it once
+        return "it only looked" if back == {} else "the change is kept" if back and ours else ""
+
     def way_back(self, step):
         """The step of its own that takes back what this one just did, {} when it only looked at something, or None, see undo.py."""
+        (of, back), self.back = self.back, (None, None)
+        if of == step:
+            return back
         back = fence.flat(self.real.way_back(dict(step))) if hasattr(self.real, "way_back") else None
         if back not in (None, {}) and not (isinstance(back, dict) and back.get("do") in self.DO):
             raise TypeError(f"way_back gave {back!r}"[:80])

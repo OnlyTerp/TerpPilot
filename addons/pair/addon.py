@@ -50,6 +50,7 @@ QUICK = [(re.compile(p.replace("IT", IT)), act) for p, act in (
 
 class Addon:
     DO = {"pair"}
+    PROOF = "its window was read"
     PROMPT = """
     Coding agents in a terminal window: Claude Code, Codex, Gemini, Copilot, opencode, aider. Their desktop apps are not here: use agent for those. "who" and "in" (a word of its folder or title) only if he named them.
     {"do":"pair","act":"state","who":"Claude Code"}  what it is doing, whether it is done, what it is asking

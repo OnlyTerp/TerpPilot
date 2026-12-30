@@ -59,6 +59,7 @@ def named(line):
 
 class Addon:
     DO = {"terminal"}
+    PROOF = dict(which="the terminal was read", explain="the line was read")
     WHOLE = True                                        # "-b" and "feature/login" would be gone from the cleaned words
     PROMPT = """
     A command the user dictates for the terminal in front:

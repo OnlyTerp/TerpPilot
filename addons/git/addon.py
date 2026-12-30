@@ -95,6 +95,7 @@ def why(err, hook=""):
 
 class Addon:
     DO = {"git"}
+    PROOF = {act: "Git was asked" for act in ("", "add", *LOOKS, *(x for x, own in ALSO.items() if own in LOOKS))}
     PROMPT = r"""
     Git in a project on this PC: the one in "project", else the one in front, else the last one used. He is told and asked by itself.
     {"do":"git","act":"status"}  what he changed. Also "branch" (which one, ahead or behind), "branches", "stashes", "conflicts", "projects"

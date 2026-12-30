@@ -345,7 +345,7 @@ def approval(yes, session):
 
 
 def serve(part, step, window):
-    ASKING.serving, ASKING.no = True, ""
+    ASKING.serving, ASKING.no, ASKING.sent = True, "", False
     try:
         try:
             answer = part.serve(step, window)

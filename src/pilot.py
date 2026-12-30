@@ -4389,13 +4389,20 @@ class TerpPilot:
             elif step["do"] == "undo" and not self.past.report[0]:
                 result = door.Outcome("nothing", back + self.past.hint)
             else:
-                # The older built-in services raise on a failed read-back. A
-                # silent part without even a recorded change is not a receipt.
+                # The older built-in services raise on a failed read-back. A silent
+                # part without even a recorded change is not a receipt, unless it
+                # says (PROOF) what it looks at before it ends without a word.
                 words = back if isinstance(back, str) else ""
-                if not words and self.past.count == known[0] and step["do"] != "skill" and not getattr(extra, "recipe", None):
-                    result = door.Outcome("unsure", "I couldn't verify that.")
+                silent = getattr(extra, "PROOF", "") or undo.CONTRACT.get(step["do"]) == "reads" and "it only looked"
+                if self.past.count != known[0]:
+                    result = door.Outcome("done", words, "recorded change")
+                elif words or step["do"] == "skill" or getattr(extra, "recipe", None):
+                    result = door.Outcome("done", words, "read back")
+                elif silent:
+                    result = door.Outcome("done", "", silent)
                 else:
-                    result = door.Outcome("done", words, "recorded change" if self.past.count != known[0] else "read back")
+                    said = getattr(extra, "outcome", "")
+                    result = door.Outcome("unsure", said if isinstance(said, str) and said else "I couldn't verify that.")
             went = result.done
             if self.halted and not self.guest:      # he said stop while it was only getting ready: that stop found nothing going, and a page would be read out, or scroll on, all the same
                 extra and self.host.stop(extra)
@@ -6724,7 +6731,7 @@ class TerpPilot:
                             if not result.done:
                                 self.drop()
                                 return finish(*result.end())
-                            receipt = result, len(self.steps)
+                            receipt = result, len(self.steps), calls
                             # Save what was actually dragged, only after dispatch.
                             # A new move in the adjacent list must still match it.
                             if dragged and all(dragged):
@@ -7246,7 +7253,7 @@ class TerpPilot:
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
                     if receipt and receipt[1] == len(self.steps) and told and told == receipt[0]:
                         return finish("done", told, proof=[receipt[0].proof], quick=True)
-                    if receipt and receipt[1] == len(self.steps) and not words.wants_words(goal):
+                    if receipt and receipt[1:] == (len(self.steps), calls) and not words.wants_words(goal) and (len(receipt[0]) < 240 or not say):
                         # The brain wrote its last line before seeing the result. Use the part's own receipt.
                         actual = receipt[0]
                         return finish("done", self.left or str(actual) or say or self.plainly(), proof=[actual.proof], quick=not say and not back)

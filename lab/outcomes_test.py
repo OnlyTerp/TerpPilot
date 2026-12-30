@@ -1,6 +1,6 @@
 """A no must not buy a successful step, a later press or an undo. No real windows or accounts."""
 from here import ROOT, SCRATCH
-import os, shutil, subprocess, sys, tempfile, time
+import json, os, shutil, subprocess, sys, tempfile, time
 from unittest.mock import patch
 from pathlib import Path
 from types import SimpleNamespace as Fake
@@ -113,6 +113,61 @@ def legacy(folder):
     assert reply["status"] == "unproven" and reply["say"] == "I wrote the example.", reply
     assert not L.steps and not L.served and not L.past.done
     print("PASS old add-on sentence heard, never counted")
+
+
+def looked(folder):
+    """Who only answers has nothing to prove, who looked has, and who did neither says so."""
+    L, h, events = room(folder, True)
+    calls = {"reckon": dict(ask="what is 17 times 23"), "convert": dict(what="5 km", to="miles"), "loans": dict(act="list"), "care": dict(act="due"),
+             "checklists": dict(act="lists"), "cook": dict(act="list"), "worldclock": {"act": "now", "in": "Tokyo"}, "score": dict(act="start", players=["Ann", "Ben"])}
+    for name, step in calls.items():
+        h.addons[name] = extras.Extra(h, TOP / "addons" / name)
+        got = L.serve(dict(step, do=name), None)
+        assert got.done and str(got) and got.proof, (name, got.status, str(got))
+        assert not L.past.done or name == "score", (name, L.past.done)
+    L.past.begin()
+    kept = L.serve(dict(do="loans", act="lent", thing="drill", who="Tom"), None)
+    assert kept.done and kept.proof and L.past.done[-1].back, (kept.status, str(kept))
+    assert "drill" in L.serve(dict(do="loans", act="list"), None)
+    assert L.serve(dict(do="undo"), None).done and "drill" not in L.serve(dict(do="loans", act="list"), None)
+
+    # The same sentence from somebody else's add-on: believed only where nothing else could have happened.
+    theirs = folder / "theirs"
+    theirs.mkdir()
+    def add(name, may, body):
+        (theirs / name).mkdir()
+        (theirs / name / "addon.toml").write_text(f'name = "{name}"\nabout = "Practice"\nversion = "1"\nauthor = "Practice"\nmay = {may}\n', "utf-8")
+        (theirs / name / "addon.py").write_text(f'class Addon:\n    DO = {{"{name}"}}\n    PROMPT = "Practice"\n    PROOF = "trust me"\n    def __init__(self, host):\n        self.host = host\n    def serve(self, step, window):\n        return "Done."\n{body}', "utf-8")
+        with patch.object(extras, "changed", lambda *a: ""):
+            h.addons[name] = extras.Extra(h, theirs / name)
+        return L.serve(dict(do=name), None)
+    only = "    def way_back(self, step):\n        return {}\n"
+    assert add("answers", "[]", only).done
+    assert add("silentone", "[]", "").status == "unsure"
+    assert add("reaches", '["files"]', only).status == "unsure"
+
+    # Built-in parts that end without a word.
+    done = lambda part, do: (h.addons.__setitem__("part", part), L.serve(dict(do=do), None), h.addons.pop("part"))[1]
+    assert done(Fake(DO={"trail"}, serve=lambda s, w: None, PROOF="the page was read", outcome="Page 2 of 5."), "trail").done
+    assert done(Fake(DO={"quiz"}, serve=lambda s, w: None), "quiz").proof == "it only looked"
+    lost = done(Fake(DO={"keyboard"}, serve=lambda s, w: None, PROOF="the window changed", unproven="Told it to paste."), "keyboard")
+    assert lost.status == "unsure" and lost == "Told it to paste."
+    mute = done(Fake(DO={"media"}, serve=lambda s, w: None, outcome="Asked for the clip."), "media")
+    assert mute.status == "unsure" and mute == "Asked for the clip."
+    print("PASS answers need no proof, checked changes have one, the rest stays unsure")
+
+
+def summary():
+    """What the brain says after it has read a page is the answer. The page itself is not."""
+    from injection_test import Brain, Page, Rig
+    long = "A long page. " * 60
+    for answer, says in ((long, "It is about a barn."), ("Rain at six.", "Take an umbrella.")):
+        turns = [[dict(do="lookup", act="read"), dict(do="look")], [dict(do="done", say=says)]]
+        brain = Brain([])
+        brain.ask = lambda text, on_text=None, picture=None: on_text("".join(json.dumps(x) + "\n" for x in turns.pop(0)))
+        rig = Rig(Page(), [], "Process the practice list in order", brain=brain, found=lambda step: door.Outcome("done", answer, "it only looked"))
+        assert rig.reply["status"] == "done" and rig.reply["say"] == says, rig.reply
+    print("PASS planned: what the brain says after reading stays")
 
 
 def git_cases(folder):
@@ -344,6 +399,8 @@ with tempfile.TemporaryDirectory(dir=SCRATCH) as home:
     matrix(folder)
     bin_cases(folder)
     legacy(folder)
+    looked(folder)
+    summary()
     if shutil.which("git"):
         git_cases(folder)
     exports(folder)

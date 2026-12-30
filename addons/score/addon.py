@@ -116,6 +116,7 @@ def sound(g):
 
 
 class Addon:
+    PROOF = dict.fromkeys(("start", "again", "resume", "sort"), "the game is kept")
     DO, WHOLE = {"score"}, True         # the words as they were said: without its marks "-5 for Sam" is five for Sam, and 2.5 is 2 5
     PROMPT = """
     You keep the score of a game that people play, at a table for one, when the user asks for it:
