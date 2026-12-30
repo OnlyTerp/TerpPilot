@@ -606,3 +606,18 @@ def test_late_inventory_keeps_field_and_focus(tmp_path):
             ui._soon(exercise, provider); later(.2)
         assert results == [(True, "draft.invalid", 3), "server"], results
     ''', tmp_path)
+
+
+def test_the_settings_say_if_commands_cannot_be_tried(tmp_path):
+    """And they ask nobody for that: it was found out at the start."""
+    run("""
+        from terp import layer
+        def words(w):
+            return ([w.get_text()] if hasattr(w, "get_text") else []) + [t for c in (w.get_children() if hasattr(w, "get_children") else []) for t in words(c)]
+        for why, says in (("this Ubuntu keeps programs from making a copy", "Not on this PC: this Ubuntu keeps programs from making a copy."), (None, "Not every PC allows it."), ("", "")):
+            layer._why = why
+            ui.open_settings("home"); later(.05); ui.open_settings("screen"); later(.1)
+            text, = [t for t in words(ui._window.win) if "Before a terminal command" in t]
+            assert text.startswith("Before a terminal command, Terp says what it would do to your files." + (" " + says if says else "")), text
+            assert says or text.endswith("your files."), text
+    """, tmp_path)

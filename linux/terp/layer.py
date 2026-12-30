@@ -201,7 +201,14 @@ def why_not() -> str:
                 _by_bwrap = False       # what is said is why it does not go the plain way
             else:
                 _why = ""
+        if _why and held_back():
+            _why = "this Ubuntu keeps programs from making a copy of your files, to protect your PC"
     return _why or _hangs()
+
+
+def known() -> str | None:
+    """Why there is no copy, as far as it was asked before. This asks nobody, so the settings can show it at once."""
+    return _why
 
 
 def held_back() -> bool:
