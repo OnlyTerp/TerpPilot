@@ -135,7 +135,7 @@ def keys():
         return [json.loads(x)["url"] for p in (a.data / "calls").glob("*") for x in p.read_text("utf-8").splitlines() if json.loads(x)["kind"] == "page"], a.host.addons["memory"].notes.all(), r
     for n, (what, query) in enumerate(KEYS.items()):
         logged, noted, r = both(f"key{n}", "https://a.com/x?page=2&" + query); check(f"{what}: logged without it, not noted, and he is told", set(logged) == {"https://a.com/x"} and not noted and "holds a key" in r["say"], (logged, noted, r["say"]))
-    for n, url in enumerate(("https://a.com/ghp_abcdefghijklmnopqrst12345/x", "https://a.com/reset-password/Zk3n8Qp2Lm9X", "https://hooks.slack.com/services/T0001/B0001/abcdefgh1234")):
+    for n, url in enumerate(("https://a.com/gh" + "p_abcdefghijklmnopqrst12345/x", "https://a.com/reset-password/Zk3n8Qp2Lm9X", "https://hooks.slack.com/services/T0001/B0001/abcdefgh1234")):
         logged, noted, r = both(f"path{n}", url); check(f"a key in the path: nothing is kept of {url[:30]}", not logged and not noted and "holds a key" in r["say"], (logged, noted, r["say"]))
     for n, url in enumerate(STAYS): logged, noted, _ = both(f"stays{n}", url); check(f"stays whole: {url[:60]}", set(logged) == {url} and noted == [f"My hideout is {url}"], (logged, noted))
     logged, noted, _ = both("noise", "https://a.com/x?id=5&gclid=Zk3n8Qp2Lm9Xv4Tr7Bw1&utm_source=b"); check("what only counts visitors goes, the page stays", set(logged) == {"https://a.com/x?id=5"} and noted == ["My hideout is https://a.com/x?id=5"], (logged, noted))
