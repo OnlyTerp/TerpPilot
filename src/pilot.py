@@ -2005,6 +2005,7 @@ class TerpPilot:
         self.field_question = ""            # only the state, never the field name or its value
         self.search_question = False        # carry only the local restriction, never the query text
         self.name_question = ""             # app or file name requested, no answer text retained
+        self.tab_offer = None               # only the next reply can select an offered tab
         self.skill_question = False         # only a question from the planner can continue use of a skill
         self.reminder_question = False      # keep a reply about the time screen-free, too
         self.mend = lambda e: None          # the brain broke off with this: gives one that can go on, or nothing
@@ -4866,6 +4867,9 @@ class TerpPilot:
         local_reply = choosing and self.search_question
         name_reply = self.name_question if choosing else ""
         reminder_reply = answering and self.reminder_question
+        offered = self.tab_offer
+        if not quick and not self.guest:
+            self.tab_offer = None
 
         def local_lookup(text):
             # "Google Chat" can be the app's name, not permission to search
@@ -5189,6 +5193,13 @@ class TerpPilot:
                 return self.reflex(goal, start, desktop)
             if not (quick or self.guest or armed) and self.host and (door.ask(self.host, "playit", "whole", goal) or door.ask(self.host, "teamchat", "whole", goal, self.window)):
                 return self.reflex(goal, start, desktop)         # "find me a good song by Miles Davis and play it", "go to art and tell me what's new"
+            if (offered and answering and not (armed or self.shy or already or self.session_scope or scope.omitted)
+                    and reflex.SWITCH_YES.fullmatch(goal) and hasattr(self.window, "tap")):
+                when_seen, hwnd, tab, question = offered
+                if (self.replied == question and time.monotonic() - when_seen < 90 and self.window.at["window_id"] == hwnd
+                        and (row := reflex.offered_tab(question, self.window.glance())) and row["id"] == tab):
+                    self.tab_offer = None
+                    return self.reflex(goal, start, desktop, sure=reflex.Reflex("tab", row, row["label"]))
             if (reply and reply.document and not (armed or self.open or self.shy or self.session_scope or scope.omitted)
                     and hasattr(self.window, "tap") and reflex.FOLLOW_LINK.fullmatch(reflex.plain(tongue.en(goal)))):
                 self.check()
@@ -5776,6 +5787,8 @@ class TerpPilot:
                     self.name_question = "app"
                 elif re.search(r"\b(?:which|what) (?:\w+ ){0,3}(?:document|file|folder|pdf)\b", say or "", re.I):
                     self.name_question = "file"
+            if status == "ask" and not self.guest and (tab := reflex.offered_tab(say or "", self.window)):
+                self.tab_offer = time.monotonic(), self.window.at["window_id"], tab["id"], say
             self.reminder_question = self.open and reminder
             if (status == "done" or status == "answer" and saves.KEPT.search(say)) and (kept := self.unsaved(extra.get("proof"))):
                 status, say = "unproven", kept.say()        # whatever the brain says: "saved" needs something that shows it
