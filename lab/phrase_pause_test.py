@@ -23,7 +23,7 @@ heard = [""]; ears.read = lambda model, sound, names=None, **k: heard[0]
 def session():
     s = S.session("chatgpt"); s.ears.close(); s.names.look = lambda: None; kept = []
     s.ears = Fake(model="m", up=Fake(is_set=lambda: True), feed=lambda d, at=None: None, talking=False, since=0.0, level=1.0, close=lambda: None, keep=lambda *a: kept.append(a), once_more=lambda began: "")
-    s.wake.hears, s.wake.asked_of = lambda sound: True, lambda model: Fake(warm=lambda: None); s.wake.judge = Fake(phrase="Hey Terp", address="", alone=False, again=False); s.wake.use(True, "Hey Terp"); s.wake.look(); until(lambda: s.wake.sound.empty())
+    s.wake.hears = lambda sound: True; s.wake.judge = Fake(phrase="Hey Terp", address="", alone=False, again=False); s.wake.use(True, "Hey Terp"); s.wake.look(); until(lambda: s.wake.sound.empty())
     done, begun = [], []
     def run(goal, window, *a, late=None, **k):          # a brain that needs two seconds for its first step, and asks before it takes it whether he went on
         s.terppilot.halted = False

@@ -158,10 +158,6 @@ class Phrase:
         self.slow = model.model.device == "cpu"
         self.wide = 1000 if self.slow else 3000         # without a graphics card it gets ten seconds instead of the usual thirty: a third of the work, and the first words are the same. With five a short "Hey OMP" is often lost
 
-    def warm(self):
-        """Everything that only the first look has to wait for, two seconds without a graphics card: now, while nobody has said anything."""
-        self.silent(self.phrase)
-
     def hears(self, sound):
         """True, False, or None: that may be the start of it, and he paused. "Pilot, wake up" is said like that."""
         self.address, self.head, self.lead, self.again = "", "", -99.0, False
@@ -466,8 +462,6 @@ class Wake:
             if self.s.ears.model and not ears.own(self.s.ears.model):
                 self.s.push(t="note", text="The start phrase needs a speech model on this PC, and there is none")
                 self.look()  # Loading local speech marked this model unavailable.
-            elif model := ears.own(self.s.ears.model):
-                self.asked_of(model).warm()
             return
         if x == "press":
             return self.fresh()
@@ -656,17 +650,14 @@ class Wake:
         self.spare, self.looked = min(1.0, self.spare + SHARE * (now - self.looked)), now
         return self.spare > 0 or bool(self.levels) and ears.usual(self.levels) > 1.5 * self.usual
 
-    def asked_of(self, model):
-        judge = self.judge
-        if not judge or judge.model is not model or (judge.phrase, judge.code) != (self.told, tongue.code):
-            judge = self.judge = Phrase(model, self.told)
-        return judge
-
     def hears(self, sound):
         model, start = ears.own(self.s.ears.model), time.process_time()
         if not model:
             return False
-        yes = self.asked_of(model).hears(sound)
+        judge = self.judge
+        if not judge or judge.model is not model or (judge.phrase, judge.code) != (self.told, tongue.code):
+            judge = self.judge = Phrase(model, self.told)
+        yes = judge.hears(sound)
         self.spare = max(-.5, self.spare - (time.process_time() - start) / (os.cpu_count() or 4))      # one slow look on a busy PC does not make it deaf for minutes
         return yes
 

@@ -54,7 +54,7 @@ def rules():
     ears.voices = lambda: None                      # loudness decides who talks here, because nobody does
     said, looked = [""], []; ears.read = lambda model, sound, names=None: (looked.append(len(sound)), said[0])[1]
     s = S.session("chatgpt"); s.ears.close(); fed = []; s.ears = Fake(model="m", up=Fake(is_set=lambda: True), feed=lambda d, at=None: fed.append(d), talking=False, close=lambda: None, keep=lambda *a: None, once_more=lambda began: ""); s.names.look = lambda: None
-    check("switched off it loads nothing, so the program starts as fast as before", (s.wake.talks, s.wake.judge), (None, None)); w = s.wake; yes = [False]; w.asked_of = lambda model: Fake(warm=lambda: None); w.hears = lambda sound: (looked.append(len(sound)), yes[0])[1]; w.judge = Fake(phrase="Hey Terp"); asks = []; real, s.written = s.written, lambda t: (asks.append(t), real(t))
+    check("switched off it loads nothing, so the program starts as fast as before", (s.wake.talks, s.wake.judge), (None, None)); w = s.wake; yes = [False]; w.hears = lambda sound: (looked.append(len(sound)), yes[0])[1]; w.judge = Fake(phrase="Hey Terp"); asks = []; real, s.written = s.written, lambda t: (asks.append(t), real(t))
     def hear(*parts):
         for a in parts:
             for i in range(0, len(a), FRAME): s.sound(data(a[i:i + FRAME]))

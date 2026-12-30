@@ -15,7 +15,6 @@ class Proof(Joined):
         self.enterContext(patch.object(app.door,'ask',side_effect=lambda *a,**k:k.get('other')))
         with patch.object(threading.Thread,'start'):
             self.w=s.wake=wake.Wake(s)
-        self.w.asked_of=lambda model: SimpleNamespace(warm=lambda: None)
         self.w.use(True,'Hey Terp')
         self.w.sound.get_nowait()
         self.w.judge=SimpleNamespace(address='hermes',alone=False,again=False,lead=0.,request=lambda *a:'')
