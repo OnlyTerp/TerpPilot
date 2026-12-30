@@ -811,6 +811,13 @@ blank = "חסר"
 "{} steps done." = "{} צעדים מוכנים."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "אי אפשר להגיע אל ChatGPT, ולכן השיחה הזאת משתמשת בקול של המחשב עצמו."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "הקול החי בתוכנית שלך נגמר בינתיים, ולכן השיחה הזאת משתמשת בקול של המחשב עצמו."
+"Think ahead while I speak" = "לחשוב מראש בזמן שאני מדבר"
+"The AI can see unfinished requests, including words you take back." = "הבינה המלאכותית יכולה לראות בקשות שלא הסתיימו, גם מילים שחזרת בך מהן."
+"Automatic" = "אוטומטי"
+"On" = "פועל"
+"Off" = "כבוי"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "במצב אוטומטי הבינה המלאכותית קוראת בקשות ארוכות בזמן הפסקה, כמו קודם. כדאי לבחור כבוי כדי שתחכה עד הסוף."
+"Let the AI read even short requests while you speak, including words you take back?" = "לאפשר לבינה המלאכותית לקרוא גם בקשות קצרות בזמן הדיבור, כולל מילים שחזרת בך מהן?"
 
 [he.cards]
 "Add \"{}\" to your calendar in {}" = "להוסיף את \"{}\" ליומן שלך ב-{}"

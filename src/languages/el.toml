@@ -707,6 +707,13 @@ blank = "κενό"
 "{} steps done." = "{} βήματα είναι έτοιμα."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "Το ChatGPT δεν είναι προσβάσιμο, γι' αυτό η κλήση χρησιμοποιεί τη φωνή του ίδιου του υπολογιστή."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "Η ζωντανή φωνή του πλάνου σου εξαντλήθηκε προς το παρόν, γι' αυτό η κλήση χρησιμοποιεί τη φωνή του ίδιου του υπολογιστή."
+"Think ahead while I speak" = "Να σκέφτεται μπροστά όσο μιλάω"
+"The AI can see unfinished requests, including words you take back." = "Η τεχνητή νοημοσύνη μπορεί να δει ανολοκλήρωτα αιτήματα, ακόμη και λόγια που παίρνεις πίσω."
+"Automatic" = "Αυτόματα"
+"On" = "Ενεργό"
+"Off" = "Ανενεργό"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Στο αυτόματο η τεχνητή νοημοσύνη διαβάζει τα μεγαλύτερα αιτήματα σε μια παύση, όπως πριν. Διάλεξε Ανενεργό για να περιμένει μέχρι να τελειώσεις."
+"Let the AI read even short requests while you speak, including words you take back?" = "Να διαβάζει η τεχνητή νοημοσύνη και τα σύντομα αιτήματα όσο μιλάς, μαζί με τα λόγια που παίρνεις πίσω;"
 
 [el.cards]
 "Add \"{}\" to your calendar in {}" = "Προσθήκη \"{}\" στο ημερολόγιό σου στο {}"

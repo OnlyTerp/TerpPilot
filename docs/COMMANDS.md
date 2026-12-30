@@ -237,6 +237,7 @@ More: [Routines and reminders](ROUTINES.md).
 - "Tell me when the render is done." "Let me know when Bitcoin is above 150 thousand."
 - "As soon as it says Uploaded, open Twitch." It watches the window and acts within a second.
 - "When I say stream mode, open OBS, open Discord and turn the volume to 30."
+- "What was I doing?" Everything that runs, waits, stopped or is done, in one list with the reasons. Then "go on with the first one" or "forget the second one". Asking starts nothing.
 - "Where did you stop?" "Try again." "Skip it." When a routine stopped midway. "Continue", or later "go on with the task", when a long request did. "Let me teach you a routine called podcast setup" makes one step by step.
 - "When Sam writes, read it to me." "What are you watching?"
 - "Every weekday at nine, open my calendar." Only while TerpPilot is running. "Every weekday at nine, open my calendar, even when you're closed" also works while it is closed: Windows starts it first, after your yes. "Back up my documents to the external drive every Sunday at 8 pm" needs no such words.
@@ -354,5 +355,6 @@ More: [Privacy](PRIVACY.md).
 - "Never look at Chase." "What's private?"
 - "What leaves this PC?" "What do you have on me?"
 - "Forget the last ten minutes." "Delete everything you have on me."
+- "Forget that." Right after "Remember that ...": it forgets the note you have just given.
 
 Something went wrong? Say so: "That was wrong, you should have clicked home." It writes that down with what it had just done, in `data/feedback.md` on your PC.

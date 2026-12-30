@@ -72,6 +72,17 @@ class Openings(unittest.TestCase):
                 hit = found(said, "https://x.example/")
                 self.assertEqual((hit and hit.kind, hit and hit.value), ("app", "spotify" if "Spotify" in said else "claude"))
 
+    def test_bring_back_a_hidden_app(self):
+        p = I.Page(url=SEARCH)
+        desk = Fake(seen={}, has=lambda n: n in ("recorder", "slides"), running=lambda n: None,
+                    tucked=lambda n: {"window_id": 42} if n == "recorder" else None,
+                    elsewhere=lambda f, w: None, titled=lambda n: None)
+        for text in ("Bring the recorder to the front", "Restore recorder from the tray", "Show recorder again"):
+            hit = reflex.find(text, p, lambda: p.body, desk)
+            self.assertEqual((hit and hit.kind, hit and hit.value), ("app", "recorder"))
+        for text in ("Bring slides to the front", "Restore my files", "Show recorder again and start recording"):
+            self.assertIsNone(reflex.find(text, p, lambda: p.body, desk))
+
     def test_no_web_page_instead_of_the_app(self):
         self.assertIsNone(found("Open Claude, the desktop app.", "https://x.example/", apps=()))
 

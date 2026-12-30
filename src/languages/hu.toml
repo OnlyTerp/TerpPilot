@@ -687,6 +687,13 @@ blank = "hiányzó szó"
 "{} steps done." = "{} lépés kész."
 "ChatGPT cannot be reached, so this call uses this PC's own voice." = "A ChatGPT nem érhető el, ezért ez a hívás a gép saját hangját használja."
 "Your plan's live voice is used up for now, so this call uses this PC's own voice." = "A csomagod élő hangja egyelőre elfogyott, ezért ez a hívás a gép saját hangját használja."
+"Think ahead while I speak" = "Előre gondolkodás, amíg beszélek"
+"The AI can see unfinished requests, including words you take back." = "Az MI láthatja a befejezetlen kéréseket, azokat a szavakat is, amelyeket visszavonsz."
+"Automatic" = "Automatikus"
+"On" = "Be"
+"Off" = "Ki"
+"Automatic lets the AI read longer requests at a pause, as before. Choose Off to wait until you finish." = "Automatikus módban az MI a hosszabb kéréseket szünetben olvassa, mint eddig. Válaszd a Ki lehetőséget, hogy megvárja, amíg befejezed."
+"Let the AI read even short requests while you speak, including words you take back?" = "Olvassa az MI a rövid kéréseket is, amíg beszélsz, a visszavont szavakkal együtt?"
 
 [hu.wants]
 yes_send = ["(küldd|küldje|küldheted|elküldheted)"]
