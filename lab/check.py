@@ -897,6 +897,7 @@ STRICT.add("agent_whole_request")
 TESTS.append("his_day_test.py")
 TESTS.append("codevalue_test.py")
 TESTS.append("codewindow_test.py")
+TESTS.append("openfile_test.py")
 TESTS.append("deskwork_test.py")
 TESTS.append("asking_test.py")         # the questions of a program: which are answered without him, and is the file there
 TESTS.append("wordsense_test.py")

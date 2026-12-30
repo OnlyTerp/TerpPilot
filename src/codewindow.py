@@ -10,8 +10,10 @@ import borrow
 import codeapps
 import codepatch
 import codevalue
+import openfile
 from letgo import clock as time
 import pc
+import undo
 
 
 def opened(me, window, *, refreshed=False):
@@ -151,40 +153,11 @@ class Editor:
         self.uia = a = page.client()
         self.root = a.ElementFromHandle(self.hwnd)
         self.focus = a.CreatePropertyCondition(page.FOCUS, True)
-        self.tab = a.CreatePropertyCondition(page.KIND, 50019)
-        self.dirty = False
         self.path = self.file()
 
     def file(self):
-        tabs = self.root.FindAll(4, self.tab)
-        active = []
-        for i in range(tabs.Length):
-            tab = tabs.GetElement(i)
-            if not {'tab', 'active', 'selected'} <= set((tab.CurrentClassName or '').split()):
-                continue
-            label = tab.FindFirst(4, self.uia.CreatePropertyCondition(30003, 50026))
-            path = label and label.CurrentName
-            if not path or not os.path.isabs(path) or path.startswith('\\\\'):
-                return ''
-            active.append((path, 'dirty' in (tab.CurrentClassName or '').split() or bool(re.match(r'^[●•*]', self.window.title))))
-        if len(active) < 2:
-            if not active:
-                return ''
-            path, self.dirty = active[0]
-            return path
-        # Split groups each have a selected tab. Both pieces of live UI must
-        # identify the same unique tab; a caption by itself is not a path.
-        el = self.root.FindFirst(4, self.focus)
-        if not el or el.CurrentIsPassword or el.CurrentClassName not in ('native-edit-context', 'inputarea monaco-mouse-cursor-text'):
-            return ''
-        title = re.sub(r'^[●*•]\s*', '', self.window.title)
-        name = (el.CurrentName or '').partition(',')[0]
-        if not re.match(re.escape(name) + r'\s[-—–]\s', title):
-            return ''
-        matches = [x for x in active if os.path.basename(x[0]) == name]
-        if len(matches) != 1:
-            return ''
-        path, self.dirty = matches[0]
+        path, dirty = openfile.tab(self.root, self.root.FindFirst(4, self.focus), self.uia, self.window.title)
+        self.dirty = dirty is not False or bool(re.match(r'^[●•*]', self.window.title))
         return path
 
     def focused(self):
@@ -250,7 +223,7 @@ class Editor:
             self.clip.put(after)
             def selected():
                 self.guard()
-                if self.clip.text() != after:
+                if not self.clip.ours() or self.clip.text() != after:
                     raise pc.Trouble('The clipboard changed. I did not paste.')
             self.key('ctrl+v', selected)
             time.sleep(.08)
@@ -267,10 +240,52 @@ class Editor:
         with borrow.Clip(self.window) as self.clip:
             text = self.buffer()
             start = text.find(literal)
-            if len(text) > 48000 or start < 0 or start != text.rfind(literal):
+            if len(text) > openfile.MOST or start < 0 or start != text.rfind(literal):
                 return 'ask', 'I need text that occurs once in this file. Which passage?'
             self.navigate(text, start, start + len(literal))
         return 'done', 'Selected the text in ' + os.path.basename(self.path) + '.'
+
+    def go(self, line):
+        """The cursor to the start of this line, however long the file is. Its own box for that is the only one that opens with a colon in it."""
+        import page
+        edits = self.uia.CreatePropertyCondition(page.KIND, 50004)
+
+        def box():
+            found = self.root.FindAll(4, edits)
+            return next((e for e in map(found.GetElement, range(found.Length)) if (e.GetCurrentPropertyValue(page.VALUE) or '').startswith(':')), None)
+
+        def holds(value):
+            def check():
+                self.me.check()
+                self.me.person_working(self.window)
+                at, el = box(), self.root.FindFirst(4, self.focus)
+                if not at or at.GetCurrentPropertyValue(page.VALUE) != value or not el or el.CurrentControlType not in (50004, 50007):
+                    raise pc.Trouble('I could not go to that line in VS Code, so I left the file alone.')
+            return check
+
+        def until(ready, wait=1.5):
+            end = time.monotonic() + wait
+            while not (got := ready()):
+                self.me.check()
+                if time.monotonic() >= end:
+                    raise pc.Trouble('I could not go to that line in VS Code, so I left the file alone.')
+                time.sleep(.02)
+            return got
+        self.key('ctrl+g')
+        until(box)
+        said = ':'
+        for sign in str(line):
+            self.key(sign, holds(said))
+            said += sign
+            until(lambda: (at := box()) and at.GetCurrentPropertyValue(page.VALUE) == said)
+        self.key('enter', holds(said))
+        until(lambda: not box() and self.at(f'Ln {line}, Col 1', f'Ln {line:,}, Col 1'))
+        self.guard()
+
+    def at(self, *labels):
+        """The status bar says so. Some versions write a line as 3804 and others as 3,804."""
+        import page
+        return next(filter(None, (self.root.FindFirst(4, self.uia.CreatePropertyCondition(page.NAME, x)) for x in dict.fromkeys(labels))), None)
 
     def navigate(self, text, start, end):
         import page
@@ -278,22 +293,23 @@ class Editor:
         column = text.rfind('\n', 0, start) + 1
         prefix = text[column:start]
         self.key('ctrl+home')
+        if far := line > 200:
+            self.go(line)
         # Right skips groups of spaces in Monaco's indentation. Home from
         # column one lands after the indent, independent of the tab size.
-        for key, count in [('down', line-1), ('home', int(prefix != prefix.lstrip())), ('right', len(prefix.lstrip())), ('shift+right', end-start)]:
+        for key, count in [('down', 0 if far else line-1), ('home', int(prefix != prefix.lstrip())), ('right', len(prefix.lstrip())), ('shift+right', end-start)]:
             for i in range(count):
                 if i % 32 == 0:
                     self.guard()
                 self.me.check()
-                self.window.chord(key, stay=self.me.check)
+                self.key(key, self.me.check)
         if self.selection() != text[start:end]:
             raise pc.Trouble('The selected text differs from the request. I did not type.')
         # Verify the position too. Two numbers can have the same old value.
         length = page.units(text[start:end])
-        label = f'Ln {line:,}, Col {page.units(prefix) + length + 1:,} ({length} selected)'
-        position = self.uia.CreatePropertyCondition(page.NAME, label)
+        column = page.units(prefix) + length + 1
         def selected():
-            return self.root.FindFirst(4, position)
+            return self.at(f'Ln {line}, Col {column} ({length} selected)', f'Ln {line:,}, Col {column:,} ({length} selected)')
         self.await_selection(selected)
         return selected
 
@@ -338,7 +354,7 @@ class Editor:
             if text is not None and not text.startswith('version https://git-lfs.github.com/spec/'):
                 return text.removeprefix('\ufeff').replace('\r\n', '\n')
 
-    def change(self, *, discard=False):
+    def change(self, *, discard=False, unsaved_only=False):
         """A single reversible paste. Only an approved Git discard writes to disk."""
         import page
         import playtest
@@ -366,7 +382,7 @@ class Editor:
             if disk is None or not text or len(text) > 48000 or len(disk) > 48000:
                 return 'fail', 'I could not safely compare this file with its saved copy.', 0
             save = text == disk
-            if save and re.search(r'\b(?:unsaved|saved)\b', me.goal, re.I):
+            if save and (unsaved_only or re.search(r'\b(?:unsaved|saved)\b', me.goal, re.I)):
                 return 'answer', 'There are no unsaved changes in this file.', 0
             old, new = text, self.indexed() if save else disk
             if new is None or '\0' in new or '\ufffd' in new or '\r' in new:
@@ -375,22 +391,30 @@ class Editor:
                 return 'answer', 'There are no unstaged changes in this file.', 0
             what = ('Discard unstaged changes and save the version from the Git index' if save else
                     'Discard unsaved changes and restore the version on disk')
-            if me.host.approve(what, self.path) is not True:
+            import codeintent
+            if not codeintent.approve(self, old, new, what):
                 return 'declined', 'I left the file alone.', 0
             say = f'Discarded {"unstaged" if save else "unsaved"} changes in {os.path.basename(self.path)}.'
         else:
             # A tentative match may concern another app. Do not touch the cursor
             # or clipboard until there is an actual replacement to verify.
-            text = pattern.DocumentRange.GetText(-1)
-            # VS Code shows other programs only 500 lines of a file at a time, those
-            # around the cursor. Such a file is not one that can be edited here.
-            if max(text.count('\n'), (self.disk() or '').count('\n') - 40) >= 490:
+            file = openfile.of(window)
+            if not file or file.path != self.path or not file.shown.strip():
                 return None
+            # Only a part of a long file shows. The saved copy has the rest, if nothing in it is changed.
+            text = file.text if file.whole else file.shown
             mark = window.marked(r)
             cursor = {}
-            if mark and text.endswith(mark[0] + mark[1]):
-                cursor.update(selection=mark[0], line=text.count('\n', 0, len(text) - len(mark[0]) - len(mark[1])) + 1)
-            edit = codepatch.plan(me.host, me.goal, os.path.basename(self.path), text, self.guard, **cursor)
+            if mark:
+                cursor.update(selection=mark[0], line=file.line)
+                if file.shown.endswith(mark[0] + mark[1]) and text == file.shown:
+                    cursor.update(line=text.count('\n', 0, len(text) - len(mark[0]) - len(mark[1])) + 1)
+            part = {}
+            if len(text) > codepatch.MOST or not file.whole:
+                rows, at = text.split('\n'), file.line if file.whole and file.line else 0
+                near = '\n'.join(rows[max(0, at - 40):at + 40]) if at else file.shown if len(file.shown) < 12000 else ''
+                part = dict(part=codepatch.passages(text, me.goal, near), near=near)
+            edit = codepatch.plan(me.host, me.goal, os.path.basename(self.path), text, self.guard, **part, **cursor)
             if not edit:
                 return None
             if isinstance(edit, str):
@@ -400,15 +424,21 @@ class Editor:
         if me.more_to_come(dict(do='type')) or me.risk(dict(do='set', id=r['id'], value=new), window):
             return 'fail', 'I left the file alone.', calls
 
-        # Older Electron textareas expose one virtual final newline, even
-        # before Select All. Only a real full Copy establishes the file's EOF.
-        document = pattern.DocumentRange.GetText(-1) if discard else text
+        if not discard:
+            import codeintent
+            if not codeintent.approve(self, text, text.replace(old, new, 1)):
+                return 'declined', 'I left the file alone.', calls
+        document = pattern.DocumentRange.GetText(-1) if discard else file.shown
         if discard and document not in (text, text + '\n'):
             return 'fail', 'The editor changed. I did not paste.', calls
+        far = False
+
+        def same(now):
+            return now == document or far and now.count(old) == 1 and now.rstrip('\n') in text
 
         def unchanged():
             self.guard()
-            if not window.holds_cursor(r) or pattern.DocumentRange.GetText(-1) != document:
+            if not window.holds_cursor(r) or not same(pattern.DocumentRange.GetText(-1)):
                 raise pc.Trouble('The editor changed. I did not paste.')
 
         position = None
@@ -430,15 +460,23 @@ class Editor:
                 # Monaco's UIA Select on DocumentRange can omit the final line break.
                 self.key('ctrl+a')
             else:
-                copied = self.synchronized_buffer(pattern)
-                if text not in (copied, copied + '\n') or old not in copied:
+                far = text.count('\n') >= openfile.PAGE - 1
+                full = self.buffer() if far or not file.whole else self.synchronized_buffer(pattern)
+                if text not in (full, full + '\n') and (file.whole or text.strip('\n') not in full):
                     return 'fail', 'I could not verify the entire file, so I did not paste.', calls
-                text = copied
-                # Let the workbench publish the collapsed selection before moving it again.
+                text = full
+                if text.count(old) != 1:
+                    return 'ask', 'That text occurs more than once in this file. Which one do you mean?', calls
+                line = text.count('\n', 0, text.index(old)) + 1
+                if far := text.count('\n') >= openfile.PAGE - 1:
+                    self.go(line)
                 self.await_selection(lambda: not (window.marked(r) or ('?',))[0])
-                document = pattern.DocumentRange.GetText(-1)
-                if document not in (text, text + '\n'):
+                if far:                         # the page of that line comes a moment after the line number
+                    self.await_selection(lambda: same(pattern.DocumentRange.GetText(-1)))
+                now = pattern.DocumentRange.GetText(-1)
+                if now not in (text, text + '\n') and not same(now):
                     return 'fail', 'The editor changed. I did not paste.', calls
+                document = now
                 # Electron can ignore UIA Select for an off-screen match. Use
                 # the same checked motion as numeric edits for small spans.
                 start = text.index(old)
@@ -465,6 +503,9 @@ class Editor:
             time.sleep(.08)
             if (self.buffer() if new else pattern.DocumentRange.GetText(-1)) != text.replace(old, new, 1):
                 return 'unproven', 'I could not verify the edit in the editor.', calls
+            self.changed = text, text.replace(old, new, 1)
+            if not discard and far:
+                self.go(line)                   # reading it all back went to the top
             if save:
                 def current():
                     self.guard()
@@ -475,18 +516,6 @@ class Editor:
                 if not self.saved(new):
                     return 'unproven', 'I could not verify the restored file on disk.', 0
         return 'done', playtest.clean(say), calls
-
-    def explain(self):
-        import playtest
-        self.me.host.private()
-        text = self.read_buffer()
-        answer, calls = codepatch.ask(self.me.host, codepatch.EXPLAIN, self.me.goal,
-                                      os.path.basename(self.path), text, self.guard)
-        if not answer.strip():
-            return 'fail', 'I could not explain that function from this file.', calls
-        if self.read_buffer() != text:
-            return 'fail', 'The file changed while I was reading it.', calls
-        return 'answer', playtest.clean(answer.strip()), calls
 
     def assignment(self, name):
         ext = os.path.splitext(self.path)[1].casefold()[1:]
@@ -521,9 +550,23 @@ class Editor:
         if after != before:
             if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=after), self.window):
                 return 'fail', 'I left the file alone.'
+            import codeintent
+            if not codeintent.approve(self, before, after):
+                return 'declined', 'I left the file alone.'
             if not self.write_buffer(before, after):
                 return 'unproven', 'I could not verify both changes. Please check before saving.'
         return 'done', ' and '.join(f'{name} is {value}' for name, value in changes) + '.'
+
+    def back(self):
+        """The last edit made here goes back, unless something else changed since."""
+        was, now = self.changed
+        with borrow.Clip(self.window) as self.clip:
+            if self.buffer() != now:
+                raise undo.Left('The file changed since, so I left it.')
+            self.key('ctrl+z')
+            time.sleep(.08)
+            if self.buffer() != was:
+                raise pc.Trouble('I could not verify that the edit is gone. Look at the file.')
 
     def edit(self, name, value, previous):
         ext = os.path.splitext(self.path)[1].casefold()[1:]
@@ -543,9 +586,18 @@ class Editor:
                 lines = ', '.join(str(text.count('\n', 0, at) + 1) for at, _ in hits[:4])
                 return 'ask', f'I found {len(hits)} matches for {name}, on lines {lines}. Which one?'
             start, end = hits[0]
-            if text[start:end] != value and not self.replace(text, start, end, value):
-                return 'unproven', 'I could not verify the change in the editor. Please check before saving.'
-            self.me.last_number = self.hwnd, self.path, fingerprint(text[:start] + value + text[end:]), name, time.monotonic() + 120, self.me.past.job
+            after = text[:start] + value + text[end:]
+            if text != after:
+                import codeintent
+                if self.me.more_to_come(dict(do='type')) or self.me.risk(dict(do='set', id=None, value=value), self.window):
+                    return 'fail', 'I left the file alone.'
+                if not codeintent.approve(self, text, after):
+                    return 'declined', 'I left the file alone.'
+                if self.buffer() != text:
+                    return 'fail', 'The file changed before I could edit it.'
+                if not self.replace(text, start, end, value):
+                    return 'unproven', 'I could not verify the change in the editor. Please check before saving.'
+            self.me.last_number = self.hwnd, self.path, fingerprint(after), name, time.monotonic() + 120, self.me.past.job
             return 'done', f'{name} is {value} in {os.path.basename(self.path)}.'
 
     def save(self):

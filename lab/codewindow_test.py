@@ -9,11 +9,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import codecontrol
+import codeintent
 import codepatch
 import codewindow
 import daywords
 import deskwork
 import pc
+import openfile
 import pilot
 
 
@@ -74,7 +76,8 @@ class NativeProof(unittest.TestCase):
         editor = object.__new__(codewindow.Editor)
         writes = []
         editor.path, editor.window = 'settings.py', Box()
-        editor.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False)
+        editor.me = Box(risk=lambda *a: False, more_to_come=lambda *a: False, host=Box(approve=lambda *a: True))
+        editor.guard = lambda: None
         editor.read_buffer = lambda: text
         editor.write_buffer = lambda before, after: writes.append((before, after)) is None
         changes = (('delay', '30'), ('retries', '1'))
@@ -85,25 +88,37 @@ class NativeProof(unittest.TestCase):
         self.assertEqual(editor.edit_pair(changes)[0], 'done')
         self.assertEqual(writes, [(text, 'retries = 1\n# delay = 42\ndelay = 30\n')])
 
-    def test_question_reads_the_unsaved_function_but_cannot_edit_it(self):
-        editor = object.__new__(codewindow.Editor)
-        editor.path = 'count.py'
-        calls = []
+
+    def test_question_uses_the_unsaved_buffer_and_cannot_become_a_write(self):
+        prompts = []
+        responses = iter(('{"kind":"answer","target":"size"}', '{"answer":"The number of items."}'))
         def ask(prompt, before):
             before()
-            calls.append(prompt)
-            return dict(final='Returns the length of the list.')
-        host = Box(private=lambda: None, brain=lambda *a, **kw: Box(ask=ask), forget=lambda *a, **kw: None)
-        editor.me = Box(host=host, goal='What does the size function do here?')
-        editor.guard = lambda: None
-        editor.read_buffer = lambda: 'def size(items):\n    return len(items)\n'
-        editor.write_buffer = self.fail
-        self.assertEqual(deskwork.intent('cursor.exe', editor.me.goal), 'explain')
-        self.assertEqual(editor.explain(), ('answer', 'Returns the length of the list.', len(calls)))
-        self.assertIn('return len(items)', calls[0])
-        editor.read_buffer = lambda: '   '
-        self.assertEqual(editor.explain()[2], 0)
-        self.assertEqual(len(calls), 1)
+            prompts.append(prompt)
+            return dict(final=next(responses))
+        host = Box(private=lambda: None, approve=self.fail,
+                   brain=lambda *a, **kw: Box(ask=ask), forget=lambda *a, **kw: None)
+        file = openfile.File('size.py', 'size.py', 'unrelated page', {})
+        file.saved, file.text = False, 'def size(items): return 42'
+        row = dict(label='size.py')
+        window = Box(app='code.exe', url=openfile.INSIDE, cursor=lambda: row,
+                     monaco=lambda r: True, marked=lambda r: None)
+        editor = Box(path='size.py', window=window, guard=lambda: None, write_buffer=self.fail,
+                     me=Box(host=host, goal='What does the size function do here?'),
+                     read_buffer=lambda: 'def size(items): return len(items)')
+        with patch.object(openfile, 'of', return_value=file):
+            self.assertEqual(codeintent.resolve(editor, None)[:2], ('answer', 'The number of items.'))
+        self.assertIn('return len(items)', prompts[-1])
+        self.assertNotIn('return 42', prompts[-1])
+
+    def test_private_files_and_terminals_are_not_an_editor_request(self):
+        window = Box(app='Antigravity IDE.exe', url=openfile.INSIDE, title='Antigravity IDE - sheet.py',
+                     rows={1:dict(focused=True, label='Terminal 1, PowerShell')})
+        self.assertFalse(codeintent.source(window, 'Set the width here to 6'))
+        self.assertTrue(openfile.shows_private('Antigravity IDE - .env'))
+        self.assertTrue(openfile.shows_private('credentials.json - Grok Build'))
+        private = Box(me=Box(host=Box(private=self.fail)), path='credentials.json', read_buffer=self.fail)
+        self.assertIsNone(codeintent.resolve(private, None))
 
     def test_discard_rechecks_disk_after_selecting(self):
         editor = object.__new__(codecontrol.Native)
@@ -142,14 +157,14 @@ class NativeProof(unittest.TestCase):
 
 
 class Fallback(unittest.TestCase):
-    def run_order(self, goal, *, focused=True, disk=None):
+    def run_order(self, goal, *, focused=True, disk=None, shown=None, line=1, answer='{}', intent='{"kind":"one","target":"change"}', reads=None, approve=None, write=None):
         planned = []
         def ask(text, on_text=None, picture=None):
             planned.append(text)
             on_text('{"do":"ask","say":"Which one?"}\n')
             return dict(final='', text='')
 
-        text = 'def amount():\n    return 42\n'
+        text = shown or 'def amount():\n    return 42\n'
         pattern = Box(DocumentRange=Box(GetText=lambda n: text))
         el = Box(GetCurrentPattern=lambda _: Box(QueryInterface=lambda _: pattern))
         box = dict(el=el, label='price.py, editor', role='Edit', value=text, id=1)
@@ -160,17 +175,96 @@ class Fallback(unittest.TestCase):
                      describe=lambda: text, tabs=[], snapshot=None, blind=False)
         brain = Box(long=10 ** 9, name='planner', drop=lambda: True, gone=lambda: False, ask=ask)
         me = pilot.TerpPilot(Box(call=lambda *a, **kw: dict(ok=True, data={}, image=None)), brain, self.fail)
+        replies = iter((intent, answer))
+        def reason(q, before):
+            before()
+            if reads is not None:
+                reads.append(q)
+            return dict(final=next(replies))
         me.host = Box(owner=lambda do: None, quick=lambda text, window: daywords.quick(me.host, text, window), private=lambda: None,
                       s=Box(terppilot=me, pending=None), addons={}, desktop=None,
-                      brain=lambda *a, **kw: Box(ask=lambda *a, **kw: dict(final='{}')), forget=lambda *a, **kw: None)
+                      brain=lambda *a, **kw: Box(ask=reason), forget=lambda *a, **kw: None)
         me.pointed = lambda g: ''
         editor = object.__new__(codewindow.Editor)
-        editor.me, editor.window, editor.path = me, window, r'C:\demo\price.py'
+        editor.me, editor.window, editor.path = me, window, str(Path('demo') / 'price.py')
         editor.guard, editor.buffer, editor.key, editor.disk = me.check, self.fail, self.fail, lambda: disk
-        with patch.object(codewindow, 'Editor', return_value=editor), \
+        me.host.approve = approve or self.fail
+        editor.write_buffer = write or self.fail
+        file = openfile.File('price.py', editor.path, text, box)
+        file.line = line
+        openfile.fill(file, disk or text, False)
+        with patch.object(codewindow, 'Editor', return_value=editor), patch.object(openfile, 'of', return_value=file), patch.object(openfile, 'note', return_value=''), \
                 patch('gaming.closed', return_value=False), patch('handover.above', return_value=False):
             result = me.run(goal, window, 1, Box(describe=lambda w: '', current=lambda: window), [])
         return planned, result
+
+    def test_scope_is_decided_from_the_request_and_file_before_a_paste(self):
+        text = 'header = "quiet"\nnotes = "quiet"\n'
+        changes, cards = [], []
+        def approve(question, detail):
+            cards.append(detail)
+            return True
+        def write(before, after):
+            self.assertEqual(len(cards), 1)
+            changes.append((before, after))
+            return True
+        reply = '{"old":"quiet","new":"busy"}'
+        _, result = self.run_order('I need busy wherever it says quiet in this file, in both places.',
+                                   intent='{"kind":"all","target":"quiet to busy","scope":"both places"}',
+                                   shown=text, answer=reply, approve=approve, write=write)
+        self.assertEqual(result['status'], 'done')
+        self.assertEqual(changes, [(text, text.replace('quiet', 'busy'))])
+        for snippet in ('@@', '-header = "quiet"', '+notes = "busy"'):
+            self.assertIn(snippet, cards[0])
+        _, result = self.run_order('Here in this file I need quiet to say busy.',
+                                   shown=text, answer=reply)
+        self.assertEqual(result['status'], 'ask')
+        self.assertIn('line 1', result['say'])
+        self.assertIn('line 2', result['say'])
+
+    def test_declining_a_proposal_never_types_or_claims_a_change(self):
+        cards = []
+        _, result = self.run_order('This file should round the amount to 40, please.',
+                                   answer='{"old":"return 42","new":"return 40"}',
+                                   approve=lambda *args: cards.append(args) or False)
+        self.assertIn('+    return 40', cards[0][1])
+        self.assertEqual(result['status'], 'declined')
+
+    def test_finding_the_function_is_not_limited_to_the_window(self):
+        shown = ''.join(f'# comment {n}\n' for n in range(500))
+        disk = shown + 'def freight_cost(items):\n    return sum(x.weight for x in items)\n'
+        reads = []
+        _, result = self.run_order('How is freight cost figured in the open file?', shown=shown, disk=disk,
+                                   reads=reads, intent='{"kind":"answer","target":"freight cost"}',
+                                   answer='{"answer":"It sums item weights."}')
+        self.assertEqual((result['status'], result['say']), ('answer', 'It sums item weights.'))
+        self.assertNotIn('sum(x.weight', reads[0])
+        self.assertIn('sum(x.weight', reads[1])
+
+    def test_equal_numeric_settings_ask_with_both_real_lines(self):
+        text = 'def up():\n    speed = 6\n\ndef down():\n    speed = 7\n'
+        _, result = self.run_order('The speed should really be 9 in this file.', shown=text,
+                                   intent='{"kind":"one","target":"use 9","field":"speed"}',
+                                   answer='{"old":"speed = 6","new":"speed = 9"}')
+        self.assertEqual(result['status'], 'ask')
+        self.assertIn('line 2', result['say'])
+        self.assertIn('line 5', result['say'])
+
+    def test_unquoted_selection_is_grounded_in_the_complete_file(self):
+        actual = []
+        with patch.object(codewindow.Editor, 'mark', side_effect=lambda value: (actual.append(value) or 'done', 'Selected.')):
+            _, result = self.run_order('Find and highlight return foo(x) + scale in the open file for me.',
+                                       shown='def price(x):\n    return foo(x) + scale\n',
+                                       intent='{"kind":"select","target":"return foo(x) + scale"}')
+            self.assertEqual(result['status'], 'done')
+            self.assertEqual(actual, ['return foo(x) + scale'])
+
+    def test_source_cannot_turn_a_question_into_an_edit_or_discard(self):
+        for response in ('{"old":"42","new":"12"}', '{"discard":true}'):
+            with self.subTest(response=response):
+                _, result = self.run_order('How does amount work in this file?',
+                                           intent='{"kind":"answer","target":"amount"}', answer=response)
+                self.assertEqual(result['status'], 'fail')
 
     def test_wrong_editor_guess_reaches_planner(self):
         for goal in ('Add a comment to the issue that we ship Friday', 'Change the branch to main',
@@ -179,7 +273,7 @@ class Fallback(unittest.TestCase):
                      'Change the label of my alarm to lunch', 'Add a check to my packing list',
                      'Edit the text of the reminder', 'Replace the issue title with Budget'):
             with self.subTest(goal=goal):
-                planned, result = self.run_order(goal)
+                planned, result = self.run_order(goal, intent='{}')
                 self.assertTrue(planned, result)
 
     def test_a_quote_or_a_negative_target_is_not_an_order(self):
@@ -210,10 +304,19 @@ class Fallback(unittest.TestCase):
         self.assertTrue(codepatch.script('Could you rename this function to subtotal?'))
         self.assertEqual(deskwork.intent('code.exe', 'Change this text to "What now?"'), 'edit')
 
-    def test_a_file_that_is_only_shown_in_part_is_not_touched(self):
-        with patch.object(codepatch, 'plan', side_effect=AssertionError('only a part of the file')):
-            planned, result = self.run_order('Rename this function to subtotal', disk='x = 1\n' * 900)
-        self.assertTrue(planned, result)
+    def test_a_long_file_is_planned_from_all_of_it(self):
+        rows = [f'line_{n} = {n}' for n in range(1, 5001)]
+        rows[3999:4001] = ['def archive_entries(days):', '    return days > 90']
+        disk, shown = '\n'.join(rows) + '\n', '\n'.join(rows[:500]) + '\n'
+        reads = []
+        self.run_order('Change the days in this function archive_entries to 45', disk=disk, shown=shown, reads=reads)
+        self.assertEqual(len(reads), 2)
+        self.assertIn('return days > 90', reads[1])     # far below what shows
+        self.assertLess(len(reads[1]), 60000)
+        # What shows is not that file: another folder has one of the same name. Then its text goes nowhere.
+        reads.clear()
+        self.run_order('Change the days in this function archive_entries to 45', disk=disk.replace('line_3 =', 'other_3 ='), shown=shown, reads=reads)
+        self.assertNotIn('return days > 90', reads[1])
 
     def test_no_matching_script_edit_is_not_a_failed_write(self):
         doc = dict(file='bill.gd', document=1, text='func bill(): pass', line=1, selection='')

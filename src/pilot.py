@@ -68,6 +68,7 @@ import onejob
 import onhand
 import onlyasked
 import outcome
+import openfile
 import effects
 import envelope
 import extras
@@ -5678,8 +5679,10 @@ class TerpPilot:
                         return self.reflex(goal, start, desktop, sure=choice)
             if not (armed or self.guest or self.shy or self.open or already):
                 app = (getattr(self.window, "app", "") or "").casefold()
-                if app in codeapps.APPS and deskwork.intent(app, goal) in deskwork.EDITOR_REQUESTS:
-                    return self.reflex(goal, start, desktop, finish_edit=not quick)
+                if app in codeapps.APPS:
+                    import codeintent
+                    if deskwork.intent(app, goal) in deskwork.EDITOR_REQUESTS or (not quick and self.host and codeintent.source(self.window, goal)):
+                        return self.reflex(goal, start, desktop, finish_edit=not quick)
                 if (len(pieces) > 1 or app == "notepad.exe") and daywords.whole(self.window, goal):
                     return self.reflex(goal, start, desktop, finish_draft=not quick)
             if len(pieces) > 1 and self.host and not self.guest and door.ask(self.host, "agents", "whole", goal):
@@ -5798,7 +5801,7 @@ class TerpPilot:
                 w.sight.told(w.painted)
             own = [door.ask(self.host, n, "seen", w, other="", right=door.text) for n in ("gdocs", "mailweb", "teamchat") if not self.guest and hasattr(w, "tap")]
             view = w.describe()
-            view += knobs.named(w, goal) + lies(w, view) + whichpara.at(goal, w) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
+            view += ("" if self.guest else openfile.note(w)) + knobs.named(w, goal) + lies(w, view) + whichpara.at(goal, w) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
                 view += self.real_names(w)
             if not self.guest and knobs.windows_settings(w):
@@ -8660,7 +8663,12 @@ class TerpPilot:
                     action = deskwork.match(self, page, goal)
                 if action in deskwork.EDITOR_REQUESTS and (not finish_edit or not self.host):
                     return None
-                if action and not self.more_to_come(dict(do="type")):
+                source_request = False
+                if finish_edit and self.host and not extra and (action in (None, "edit") or
+                        isinstance(action, tuple) and not isinstance(action[0], tuple) and action[0] != "" and action[1] is not None):
+                    import codeintent
+                    source_request = codeintent.source(page, goal)
+                if (action or source_request) and not self.more_to_come(dict(do="type")):
                     pressed = True
                     self.roll.stop()
                     if shut := gaming.closed(page.at["window_id"]):
@@ -8673,16 +8681,18 @@ class TerpPilot:
                         if result is None:
                             return None
                         status, say, calls = result
-                    elif action in deskwork.EDITOR_REQUESTS:
+                    elif source_request or action in deskwork.EDITOR_REQUESTS:
                         import codewindow
-                        result = (codewindow.opened(self, page).explain() if action == "explain" else
+                        result = (codeintent.resolve(codewindow.opened(self, page), action) if source_request else
                                   codewindow.change(self, page, discard=action == "discard"))
                         if result is None:
                             return None
                         status, say, calls = result
                     else:
-                        status, say = deskwork.perform(self, page, desktop, action)
-                        calls = 0
+                        result = deskwork.perform(self, page, desktop, action)
+                        if result is None:
+                            return None
+                        status, say, calls = *result, 0
                     self.open = status == "ask"
                     self.first = self.first or spent()
                     return end(status, say, quick=False, calls=calls, proof=["read back"] if status == "done" else [])

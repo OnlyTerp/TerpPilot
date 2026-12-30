@@ -157,9 +157,6 @@ class Desk(unittest.TestCase):
                 ('notepad++.exe', 'Which line is delay assigned on?', ('delay', None)),
                 ('devenv.exe', 'Visual Studio, set retries to 3 here, only the value.', ('retries', '3')),
                 ('antigravity ide.exe', 'Swap blue for orange in the label line in Antigravity, please.', 'edit'),
-                ('notepad++.exe', 'Find and highlight return foo(x) + scale in the open file for me.', (None, 'return foo(x) + scale')),
-                ('cursor.exe', 'Select the exact text state = "open" in this file.', (None, 'state = "open"')),
-                ('devenv.exe', 'Find retries = 3 in this file and select it.', (None, 'retries = 3')),
                 ('devenv.exe', 'Change the last line to "Still waiting?"', 'edit'),
                 ('cursor.exe', 'Discard my unsaved edits in this file and return to the saved version.', 'discard'),
                 ('cursor.exe', 'Set retry_count to 2 and delay to 4 here', (('retry_count', '2'), ('delay', '4')))):

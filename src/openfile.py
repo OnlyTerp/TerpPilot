@@ -1,0 +1,189 @@
+"""The file that is open in VS Code or an editor made from it: which one it is, and all that stands in it.
+
+VS Code shows other programs only 500 lines at a time, those of the page the cursor is in: lines 1 to 500, 501 to 1000 and so on. The rest is read from the
+saved file on disk. That is done only when the tab says which file it is, with its whole path, and what the window shows stands in that very file. A name alone is
+never enough: a project has many files called helpers.py. What is not saved yet is only in the window, and then he is told what was read.
+A private file, such as .env, is never read for a model.
+"""
+import os
+import re
+
+import codeapps
+import privacy
+
+INSIDE = "vscode-file://vscode-app/"
+PAGE = 500                                  # lines of it that VS Code shows to other programs at a time
+MOST = 3_000_000                            # letters. A longer file is a log or a dump
+DOT = "\u25cf"                                # in the title of a window whose file is not saved
+AT = re.compile(r"Ln ([\d.,\u202f\xa0' ]+), Col ")
+
+
+class File:
+    """path: "" when it is not surely known. text: all of it as far as it is known. shown: what the window shows of it right now. saved: is what stands in the editor also on disk;
+    None when that cannot be told. whole: is text all that stands in the editor, with what is not saved."""
+    def __init__(self, name, path, shown, row):
+        self.name, self.path, self.shown, self.row = name, path, shown, row
+        self.text, self.saved, self.whole, self.line, self.private = shown, None, False, None, private(path or name)
+
+    def state(self):
+        said = f'The open file is {self.path or self.name}'
+        if self.path and self.whole:
+            said += f", {self.text.rstrip(chr(10)).count(chr(10)) + 1} lines"
+        said += ", saved" if self.saved else ", with changes that are not saved yet" if self.saved is False else ""
+        return said + (f". The cursor is in line {self.line}." if self.line else ".")
+
+    def missing(self):
+        """What he has to hear about an answer from this. Nothing when it is all there."""
+        if self.whole:
+            return ""
+        if self.saved is False and self.path and self.text != self.shown:
+            return f"{self.name} has unsaved changes, and VS Code shows me only the part around the cursor, so the rest is from the saved copy."
+        return f"I could only read the part of {self.name} around the cursor."
+
+    def numbered(self, first=1, last=None):
+        rows = privacy.sure(self.text).split("\n")
+        return "\n".join(f"{n}: {x}" for n, x in enumerate(rows[first - 1:last], first))
+
+
+def private(name):
+    from playtest import SECRET
+    return bool(name and SECRET.search(name))
+
+
+def fits(window):
+    return codeapps.workbench(getattr(window, "app", "") or "", getattr(window, "url", ""))
+
+
+def its_name(row):
+    """The box is called "prices.py" or "prices.py, Editor Group 2"."""
+    return re.split(r", (?=[^,]*$)", row.get("label") or "")[0]
+
+
+def shows_private(title):
+    """Is a private file open in this window of a code editor? Then no model gets its picture either."""
+    if (title or "").startswith("Antigravity IDE - "):
+        return private(title.split(" - ")[1].lstrip(DOT + " "))
+    m = re.fullmatch(rf"[\s{DOT}]*(\S.*?)(?: - .*)? - (?:Visual Studio Code|Cursor|Grok Build|Windsurf|Antigravity(?: IDE)?|VSCodium)(?: - .*)?", title or "")
+    return bool(m) and private(m[1])
+
+
+def hides(window, row):
+    """Is this the box of a private file? Its text goes to no model, however it is asked for."""
+    return bool(row) and fits(window) and private(its_name(row)) and window.monaco(row)
+
+
+def without(window, rows):
+    """The rows of a window, with the lines of a private file taken out: they stand there as plain words too, beside its box."""
+    import page
+    mine = [r for r in rows if r.get("role") == "Edit" and private(its_name(r))] if fits(window) else []
+    for r in [r for r in mine if window.monaco(r)]:
+        inside = {" ".join(x.split()) for x in page.written(r["el"], -1).split("\n")}
+        rows = [x for x in rows if x.get("role") != "Text" or not any(" ".join(y.split()) in inside for y in (x.get("label") or "").split("\n") if y.strip())]
+    return rows
+
+
+def box(window):
+    """The box of the code that he is in. When the cursor is in the terminal or the list of files, it is the only one there is."""
+    if not fits(window):
+        return None
+    boxes = [r for r in window.body if r.get("role") == "Edit" and window.monaco(r)]
+    return next((r for r in boxes if r.get("focused")), None) or (boxes[0] if len(boxes) == 1 else None)
+
+
+def there(label):
+    """The path in what a tab tells about its file. Behind it stands what git or a checker says: "C:\\shop\\orders.py \u2022 Modified"."""
+    path = label or ""
+    if " \u2022 " in path and not os.path.isfile(path):
+        path = path.split(" \u2022 ")[0]
+    return path if os.path.isabs(path) and not path.startswith(("\\\\", "//")) else ""
+
+
+def tab(root, el=None):
+    """(the path in the tab that is open, is it marked as not saved), or two times nothing. el: the box of the code; with the editor split there is an open tab in every part."""
+    import page
+    a = page.client()
+    kind = a.CreatePropertyCondition(page.KIND, 50019)
+
+    def opened(top):
+        found = top.FindAll(4, kind)
+        return [t for t in map(found.GetElement, range(found.Length)) if {"tab", "active", "selected"} <= set((t.CurrentClassName or "").split())]
+    tabs = opened(root)
+    if len(tabs) > 1 and el:
+        for _ in range(40):
+            el = a.RawViewWalker.GetParentElement(el)
+            if not el:
+                break
+            if "editor-group-container" in (el.CurrentClassName or "").split():
+                tabs = opened(el)
+                break
+    if len(tabs) != 1:
+        return "", None
+    label = tabs[0].FindFirst(4, a.CreatePropertyCondition(page.KIND, 50026))
+    return there(label and label.CurrentName), "dirty" in (tabs[0].CurrentClassName or "").split()
+
+
+def on_disk(path):
+    """The saved file the way the editor counts its lines, or nothing."""
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            text = f.read(MOST + 1)
+    except (OSError, UnicodeError, ValueError):
+        return None
+    return text if len(text) <= MOST and "\0" not in text else None
+
+
+def of(window, *, saved_only=False):
+    """The open file, or nothing when no code is in front."""
+    import page
+    row = box(window)
+    if not row:
+        return None
+    try:
+        doc = row["el"].GetCurrentPattern(10014).QueryInterface(page.U.IUIAutomationTextPattern).DocumentRange
+        shown = (doc.GetText(-1) or "").replace("\r\n", "\n")
+        path, dirty = tab(page.client().ElementFromHandle(window.at["window_id"]), row["el"])
+    except (page.comtypes.COMError, ValueError, AttributeError):
+        return None
+    name = its_name(row)
+    if path and os.path.basename(path).casefold() != name.casefold():
+        path = ""                               # a comparison, or a tab that has just changed
+    file = File(name, path, shown, row)
+    if m := next(filter(None, (AT.match(r.get("label") or "") for r in window.body if r.get("role") != "Edit")), None):
+        file.line = int(re.sub(r"\D", "", m[1]))
+    if file.private:
+        file.text = file.shown = ""
+        return file
+    dirty = bool(dirty) or DOT in (window.title or "")
+    return fill(file, on_disk(path) if path and not (saved_only and dirty) else None, dirty)
+
+
+def fill(file, disk, dirty):
+    """What of the two is the file: what the window shows, or what is on disk."""
+    shown = file.shown.rstrip("\n")
+    first = not file.line or file.line <= PAGE
+    if disk is not None and not dirty and shown in disk:
+        file.text, file.saved, file.whole = disk, True, True
+    elif dirty:
+        file.saved = False
+        file.whole = first and shown.count("\n") < PAGE - 1
+        if not file.whole and disk is not None:
+            file.text = disk
+    else:
+        file.whole = disk is None and bool(file.line) and first and shown.count("\n") < PAGE - 1      # a new file without a name is all there; one that is not what is on disk may be another
+    return file
+
+
+def note(window):
+    """For the brain: its list shows only the beginning of the box."""
+    file = of(window) if fits(window) else None
+    if not file:
+        return ""
+    if file.private:
+        return f"\nThe open file {file.name} is a private one. What is in it stays on this PC: you do not get it, and page does not read it. Tell him so if he asks for it."
+    if not file.shown.strip():
+        return ""
+    return (f"\n{file.state()} Its box above shows only the first letters, so never say that something is not in it. What he wants decides the step:\n"
+            '- Something in it is to be different (set, keep, make, rename, add, remove, fix): {"do":"openfile"} at once, once for each change, then done. It takes his own words, finds the place in all of the file, changes it and checks it. '
+            "Do not look for the place first, and never type or set code yourself.\n"
+            '- He wants to be somewhere in it (go to, take me to, show me): its line number with {"do":"page","find":"its words"}, then {"do":"openfile","line":120}. Telling him the line is not going there.\n'
+            '- He asks something about it: {"do":"page","ask":...} reads all of it, with line numbers.')
