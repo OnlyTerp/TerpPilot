@@ -757,6 +757,33 @@ def shows(path, program, title):
     return bool(ext and re.search(rf"(?<!\w){re.escape(stem + ext)}(?!\w)", title) or alone and program.casefold() not in reflex.BROWSERS)
 
 
+PICTURE_VIEWER = re.compile(r"(?:photos|microsoft\.photos|mspaint|paintdotnet|i_view(?:32|64)|irfanview|imageglass|xnview(?:mp)?|fsviewer|gimp(?:-[\d.]+)?|photoshop)\.exe", re.I)
+
+
+def check_picture_ending(path, pid):
+    """A stem alone is enough unless another picture could have that caption."""
+    folder, name = os.path.split(os.path.abspath(path))
+    stem = os.path.splitext(name)[0].casefold()
+    try:
+        with os.scandir(folder) as files:
+            others = [e.name for e in files if e.name.casefold() != name.casefold()
+                      and (part := os.path.splitext(e.name))[0].casefold() == stem
+                      and part[1][1:].casefold() in KINDS["picture"] and e.is_file()]
+    except OSError:
+        raise Trouble(f"The viewer hides the file ending and I could not check for other pictures named {stem}.")
+    if not others:
+        return
+    candidates = {os.path.normcase(os.path.join(folder, n)): n for n in (name, *others)}
+    opened = set()
+    with contextlib.suppress(psutil.Error, OSError):
+        opened = {candidates[key] for f in psutil.Process(pid).open_files() if (key := os.path.normcase(f.path)) in candidates}
+    if opened == {name}:
+        return
+    if len(opened) == 1:
+        raise Trouble(f"The viewer has {opened.pop()} open. I could not verify {name}.")
+    raise Trouble(f"The viewer hides the ending. I cannot tell which picture opened: {listed([name, *others])}.")
+
+
 def under(path, folder):
     """Is it this folder, or something in it? A drive ends with a backslash of its own, and so does what a server shares: D:\\ and \\\\server\\docs\\. Some keep their Documents right there."""
     return (path + "\\").startswith(folder.rstrip("\\") + "\\")
@@ -2301,7 +2328,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
     {"do":"sys","act":"desktop"}  hide all windows. "undo" puts them back. {"do":"sys","act":"top","to":"on"} or "off": a window stays in front. {"do":"sys","act":"space","to":"next"} previous or new: virtual desktops
     {"do":"sys","act":"copy"}  the selected text, "id":5 or "text":"...". "paste" goes where the cursor is; "n":2 is what was copied before. "clipboard": what is copied, "read": the selected text or "id"; "aloud":true speaks it
     {"do":"sys","act":"find","kind":"video","words":"...","in":"downloads","when":"last night"}  his files, newest first; every part optional. "words": from the name or text. "open":true opens the first
-    {"do":"sys","act":"file","n":1,"how":"open"}  a found file, or [1,2], or "all": open ("with":"VLC"), show, copy, rename, move, unzip, delete; "to" is the new name or folder; many: "to":"Trip {n}". "swap":["old part","new part"] instead of "to" changes a part of the names
+    {"do":"sys","act":"file","n":1,"how":"open"}  a found file, or [1,2], or "all": open (to view a picture; optional "with":"VLC"), show (reveal its location only), copy, rename, move, unzip, delete; "to" is the new name or folder; many: "to":"Trip {n}". "swap":["old part","new part"] instead of "to" changes a part of the names
     {"do":"sys","act":"tidy","in":"downloads"}  sorts a folder by kind, or "by":"month"; it asks him itself. "bin":false keeps everything
     {"do":"sys","act":"put back"}  undoes the last file change
     {"do":"sys","act":"layout","name":"streaming","to":"use"}  window layouts: use, save, forget
@@ -3006,6 +3033,16 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         self.found, self.every, self.fresh = [], [], 0
         raise Trouble("that download is still being written" if writing else "that download changed, so check it again")
 
+    def view_picture(self, path):
+        """'Show me the picture in Downloads' is not 'show me where it is'."""
+        if Path(path).suffix[1:].casefold() not in KINDS["picture"] or not os.path.isfile(path):
+            return False
+        goal = getattr(getattr(self.host, "terppilot", None), "goal", "") or getattr(self.host, "order", "") or getattr(self.host, "said", "")
+        text = NOTE_LEAD.sub("", goal or "").casefold()
+        return (bool(re.match(r"(?:show(?: me)?|let me see|display|view|open|bring up|pull up)\b", text))
+                and not re.search(r"\b(?:where|location|path|properties|details|metadata|list|copies|duplicates|select|highlight|explorer|don't|not|without)\b"
+                                  r"|\bin (?:its|the containing|the parent) folder\b|\bin (?:that|the) folder[.!? ]*$", text))
+
     def open(self, path, app=None):
         picked = getattr(self, "found", None)
         start = lambda: os.startfile(path)
@@ -3019,13 +3056,43 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if starts(path):
             if not self.host.approve(f"Run {os.path.basename(path)}", "This file is a program"):
                 raise Declined("the user said no, so it was not opened")
+        view = self.view_picture(path)
         was = self.windows()
-        before, stem = {x[0]: x[3] for x in was}, os.path.splitext(os.path.basename(path))[0].casefold()[:30]
+        before = {x[0]: x[3] for x in was}
         if isinstance(picked, pulse.Download) and path in picked:
             self.check_download(picked)
         start()
-        since, seen = time.time(), {}
+        if view:
+            # Windows normally hides extensions. Match a whole caption field,
+            # never a substring such as "lake" in "other-lake.jpg".
+            name = os.path.basename(path)
+            stem, ext = os.path.splitext(name)
+            caption = re.compile(rf"(?:^| +[-–—] +){re.escape(stem)}({re.escape(ext)})?(?:$| +[-–—] +)", re.I)
+            def viewer(only=None):
+                front = u.GetForegroundWindow()
+                for h, pid, exe, title in self.windows():
+                    if only and (h != only or h != front or u.IsIconic(h)):
+                        continue
+                    app = exe.casefold()
+                    if app in ("explorer.exe", "openwith.exe", "notepad.exe") or not (match := caption.search(title)):
+                        continue
+                    changed = before.get(h) != title
+                    if PICTURE_VIEWER.fullmatch(app) or app in reflex.BROWSERS:
+                        if not changed and h != front:
+                            continue
+                    elif not changed or h != front:
+                        continue
+                    return h, pid, bool(match[1])
+            if hit := until(viewer, 6, .05):
+                self.front(hit[0])
+                if seen := until(lambda: viewer(hit[0]), 1, .05):
+                    if not seen[2]:
+                        check_picture_ending(path, seen[1])
+                    return
+            raise Trouble(f"I tried to open {name}, but could not verify that the picture is in front.")
 
+        since, seen = time.time(), {}
+        stem = os.path.splitext(os.path.basename(path))[0].casefold()[:30]
         def new():
             """Its own window: the one that shows this file. Another new one, such as a question which program to take or a viewer that names no file, only once it has stayed for a moment:
             a program shows its start picture first, and what somebody else brings up meanwhile is not it."""
@@ -3251,6 +3318,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
         if gone:
             raise Trouble(f"{os.path.basename(gone[0])} is not there any more")
         self.fresh, names = self.fresh if made else time.time(), listed(os.path.basename(p) for p in paths)
+        if how == "show" and len(paths) == 1 and self.view_picture(paths[0]):
+            step["how"] = how = "open"
         if how == "open":
             return self.open(paths[0], step.get("with"))
         if how == "unzip":
