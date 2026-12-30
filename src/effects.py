@@ -284,6 +284,9 @@ TITLES = re.compile(r"(?:how (?:to|do i|can i|do you|does)|what (?:is|are|does)|
                     r"(?:share|stock) prices?(?= (?:today|history|chart|index)|$)|send-offs?|check-?out faqs?|post-(?:war|cold war|punk|rock)|pay gaps?|sell-by dates?|vote results|rent (?:vs\.?|or) buy(?= (?:calculator|guide|comparison)$)|reviews? of|fragen (?:und|&) antworten|post office(?= (?:opening|hours|near|box|finder|locator|branch)|s?$)|(?:bid|purchase) history|transfer (?:news|rumou?rs|market|deadline)|trade (?:fairs?|shows?|unions?|wars?)|post in der nahe|guias? de compras?|buying guides?)(?!\w)", re.I)
 
 
+AMOUNT = re.compile(r"(?i)[^:]*\b(?:amount|sum|total|value|refund|how much|betrag|summe|hohe|importe|cantidad|monto|montant|somme|valor|quantia|importo|somma)\b[^:]*: \D{0,4}\d")
+
+
 def refunds(label):
     """Does this button give money back, or pay it out? Unlike the rest of DEEDS this also counts in a normal window and in one that is only a picture: a till or a shop's own program has it as well."""
     label = bare(" ".join(str(label or "").split()))
@@ -1011,15 +1014,16 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
         nameless = False
     leads = row.get("role") == "Hyperlink" and not kind and re.search(r"(?:log|sign)[-_]?(?:out|off)", str(row.get("value") or ""), re.I) and str(row["value"])
     kind = "delete" if (picked or count) and what == "Press ctrl+d" else "out" if leads else kind
-    lines, goes = [], kind in ("send", "post", "buy", "personal")
+    back = not (about or sends) and refunds(label)          # how much, and for what: all that stands in the boxes in front of it
+    lines, goes = [], back or kind in ("send", "post", "buy", "personal")
     near = form(rows, row)
     several = sum(bool(r.get("value")) and r["role"] in ("Edit", "ComboBox") and bool(TO.fullmatch(r.get("label") or "")) for r in rows) > 1        # two mails open: only the one this button belongs to
     to = receiver(near if several or kind != "send" else rows, label, box) if goes else ""
     copies = [str(r["value"]) for r in (near or rows if several else rows) if kind == "send" and r["role"] in ("Edit", "ComboBox") and r.get("value") and re.fullmatch(r"(?i)\W*b?cc\W*(?:recipients?)?\W*", r.get("label") or "")]
-    rows, left = near if kind == "buy" else near or rows, 0         # some have their Send above the boxes; what is bought has nothing to do with a mail further up
+    rows, left = near if back or kind == "buy" else near or rows, 0         # some have their Send above the boxes; what is bought has nothing to do with a mail further up
     for r in rows if goes else ():
         value = " ".join(str(r.get("value") or "").split())
-        if r["role"] == "Edit" and value and not r.get("is_password") and not searchy(r.get("label")) and value not in what and not (value == to and len(to) <= 40 and not re.search("[;,]", to)):
+        if r["role"] == "Edit" and value and not r.get("is_password") and not searchy(r.get("label")) and (back or value not in what) and not (value == to and len(to) <= 40 and not re.search("[;,]", to)):
             if len(lines) < 6:
                 lines.append(f"{(r.get('label') or 'Text')[:40]}: {value if len(value) <= 4000 else value[:4000] + f' ... and {len(value) - 4000} more characters'}")
             else:
@@ -1048,6 +1052,11 @@ def card(what, row, rows, title="", box="", around="", dialog=False, do="click",
         said, about = (f"Pass on your {short(about[20:])}?", "Pass it on", "Not now"), ""
     elif leads:
         said = "Sign out?", "Sign out", "Stay signed in"
+    elif back:
+        sums = [x for x in lines if AMOUNT.match(x)]
+        name = label if len(label) <= 40 else label[:39] + "\u2026"
+        said = (f"{name}: {sums[0].split(': ', 1)[1]}?" if len(sums) == 1 and len(sums[0]) <= 60 else f"{name}?", label if len(label) <= 26 else "", "")
+        body, about, out["back"] = "", "", ", ".join(x.replace(": ", " ", 1) for x in lines[:3])
     else:
         said = kind and label and headline(kind, label, about, "; ".join([to] * bool(to) + copies * bool(to)), cost, body or lines, picked, count)
     if not said:
