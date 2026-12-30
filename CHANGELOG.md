@@ -18,6 +18,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - **Compare shops by name.** Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows." Open each site in a separate browser window. Its name must appear in the title and match the site address.
 - **Buttons in pictures.** In windows that draw their own controls, TerpPilot can tell repeated buttons apart by the words beside them, read small print up close and recognize icons inside tiles. If movement hides the result of a press, it tells you instead of pressing again. Try this: "Click the Open button next to Reports."
 - **Read small print in a window.** An agent you let in can ask for a [close-up](docs/AGENTS.md) without moving the mouse or changing the zoom in your app. Try this: "Read the small label next to the total."
+- **It knows you after a week.** Your charts, your browser, who is in which app, the page from yesterday, your usual and your editing setup stay known after a restart. It asks once at most, and you see and delete all of it under Memory. Try this: "Remember that my charts are on DexScreener", and then "Open my charts."
 
 ### Fixed
 

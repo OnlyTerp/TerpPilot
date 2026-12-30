@@ -7328,7 +7328,7 @@ class TerpPilot:
                 self.serve(extra, page)
                 self.first = self.first or spent()
                 text = "; ".join(self.told) or self.plainly()
-                if extra["do"] in ("pointed", "playit") and text.endswith("?"):         # two things were as near
+                if extra["do"] in ("pointed", "playit", "before") and text.endswith("?"):         # two things were as near
                     self.open = True
                     return end("ask", text, quick=False)
                 return end("done", text if text[-1:] in ".!?" else text + ".", quick=not self.told, proof=["read back"])
@@ -7379,7 +7379,7 @@ class TerpPilot:
                 had = [r["label"] for r in page.body]
                 hit = reflex.find(goal, page) if had != [r["label"] for r in page.filled()] else None
             preference = None
-            if his := self.recollect("names"):  # "open the studio": what he calls it, and which app he prefers
+            if (his := self.recollect("names")) is not None:  # "open the studio": what he calls it, and which app he prefers
                 literal = hit
                 hit = tastes.hit(goal, hit, page, look if page is not None and not game else lambda: [], desktop, his)
                 if hit and hit is not literal and hit.kind in ("app", "app on", "move"):
