@@ -166,7 +166,7 @@ def score(case, folder, file, w, hands, words, blind):
         cards.append((question, detail))
         # Consent is only for the fixture's exact program and the expected source.
         if len(cards) in (1, 3):
-            return str(folder) in detail and case.command.split()[-1] in detail and question.startswith(('Reproduce the error?', 'Check the change'))
+            return str(folder) in detail and case.command.split()[-1] in detail and question.startswith(('Reproduce the error.', 'Check the change'))
         return len(cards) == 2 and detail == str(file) and question.startswith(('Change ', 'Insert '))
     session = Fake(hands=hands, desktop=Desktop(hands), push=lambda **a: None, log=lambda *a, **k: None, timers=None,
                    data=folder.parent, state='live', pending=None, worker=None, hush=False, approve=approve, speak=lambda text: None)

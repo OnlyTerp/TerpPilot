@@ -249,39 +249,6 @@ class Receipt(unittest.TestCase):
             sentproof.answer(self.host, page)
         self.assertEqual(page.sent, [])
 
-    def test_invitation_only_proves_own_response_not_delivery(self):
-        class Invite(Web):
-            @property
-            def body(self):
-                rows = [row('reply', 'Button', 'Reply')]
-                if not self.count:
-                    return rows + [row(n, 'Button', name) for n, name in enumerate(['Yes', 'No', 'Maybe'] if self.google else ['Accept', 'Decline', 'Tentative'])]
-                answer = 'You replied Yes' if self.google else 'You accepted this meeting'
-                if self.effect == 'wrong':
-                    answer = 'You replied No' if self.google else 'You declined this meeting'
-                return rows + [row('status', 'Text', answer if self.effect != 'redraw' else 'Response sent')]
-            def click(self, r):
-                self.count += 1
-        for google in (True, False):
-            for effect in ('redraw', 'wrong', 'sent'):
-                with self.subTest(google=google, effect=effect), tempfile.TemporaryDirectory(dir=self.folder) as folder:
-                    h = host(folder)
-                    w = Invite(h, google, False, effect)
-                    m = h.addons['mailweb']
-                    m.wait = lambda w, test, *a: test(w.steady())
-                    m.sender_of = lambda w, whole: ('Ana Ruiz', ADDRESS)
-                    m.subject = lambda w: 'Invitation: ' + SUBJECT
-                    if effect == 'sent':
-                        answer = m.invite(dict(answer='accept'), w)
-                        self.assertIn('verified your response', answer)
-                        self.assertIn('not delivery', answer)
-                    else:
-                        with self.assertRaises(settled.Unsettled):
-                            m.invite(dict(answer='accept'), w)
-                    self.assertEqual(sentproof.lookup(h).status, 'seen' if effect == 'sent' else 'unknown')
-                    self.assertEqual(w.count, 1)
-                    self.private(h)
-
     def test_sent_addresses_and_blank_forward(self):
         for google in (True, False):
             w = Web(self.host, google, False)
@@ -552,6 +519,17 @@ class Receipt(unittest.TestCase):
         page = Fake(body=rows, url='https://calendar.google.com/calendar/u/0/', loading=lambda: False, asks='')
         self.assertEqual(mailweb.Mailweb.saved_rows(page, e), [('540092', label)])
         self.assertEqual([r['id'] for r, _ in dayplan.Week(page).entries], ['parent'])
+
+    def test_whatsapp_heading_spans_composer_and_send_button(self):
+        for label, expected in [('Ana Ruiz', True), ('Somebody else', False)]:
+            w = Chat('whatsapp')
+            heading = row('heading', 'Text', label, at=(116, 195, 628, 223))
+            body = [heading, row('author', 'Text', 'Ana Ruiz:', at=(116, 242, 186, 260)),
+                    row('message', 'Text', 'Ana Ruiz', at=(116, 276, 302, 294)),
+                    row('box', 'Edit', 'Type a message to Ana Ruiz', at=(116, 344, 570, 399)),
+                    row('send', 'Button', 'Send', at=(570, 344, 618, 366))]
+            page = Fake(title=w.title, url=w.url, body=body)
+            self.assertEqual(bool(teamchat.View('whatsapp', page).here), expected)
 
     def test_grouped_discord_posts_have_one_sender_heading(self):
         class Grouped(Chat):

@@ -7251,7 +7251,7 @@ class TerpPilot:
                             expect.append(check)
                 last = self.steps[-1]["do"] if self.steps else ""
                 told = last and not self.waited and self.host and getattr(self.host.owner(last), "outcome", "")     # "open that mail and sum it up": he heard the answer, and nothing he had to agree to was done
-                if (not expect or self.report and last in ("mail", "event") and self.served == len(self.steps)) and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
+                if not expect and (self.served and (told or self.served == len(self.steps) or last == "pick") or self.report and self.host.owner(last)):      # what a file window or a list made of it was read back as well
                     say, back = last in ("pick", "tweak", "agent") and self.left or ending.get("say", ""), " ".join(self.told)       # "it is still coming", "you see it before it goes out" count more than the "done" written before that was known
                     exact = len(self.steps) == 1 and self.told and self.told[-1] == self.report and hasattr(self.host, "described") and self.host.described(self.steps[-1])      # he hears the part's own answer word for word, so the brain need not read it first
                     if not back or exact or not words.wants_words(goal):

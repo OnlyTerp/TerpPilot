@@ -13,8 +13,8 @@ import agenda
 import ics
 import mailweb
 import reflex
-import small
 import sentproof
+import small
 import words
 from pc import Trouble, Unmatched
 from wordsense import Brief

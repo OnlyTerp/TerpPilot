@@ -171,6 +171,20 @@ class Week:
 
 
 class Office(unittest.TestCase):
+    def test_changes_have_independent_receipts(self):
+        for g in (True, False):
+            for said in ("Move the three o'clock to tomorrow", 'Invite Maya to the standup today', 'Cancel my budget review'):
+                with self.subTest(google=g, said=said):
+                    w = Week(g)
+                    w.run(said, 'specific change')
+                    self.assertEqual(sentproof.lookup(w.web.host, sentproof.fingerprint('specific change')).status, 'seen')
+                    self.assertEqual(len(w.touched), 1)
+                    self.assertTrue(w.web.host.s.hush)
+        w = Week()
+        w.run('Clear my afternoon', 'afternoon')
+        for n in (1, 2):
+            self.assertEqual(sentproof.lookup(w.web.host, sentproof.item(sentproof.fingerprint('afternoon'), n)).status, 'seen')
+
     def test_planner_on_visible_calendar(self):
         w = Week()
         w.p.window = w
@@ -268,20 +282,6 @@ class Office(unittest.TestCase):
         with self.assertRaisesRegex(small.Which, r'Wednesday.* or .*Thursday.*\?'):
             w.plan('Can we drop Standup?', task='cancel', title='Standup')
         self.assertFalse(w.cards or w.touched)
-
-    def test_changes_have_independent_receipts(self):
-        for g in (True, False):
-            for said in ("Move the three o'clock to tomorrow", 'Invite Maya to the standup today', 'Cancel my budget review'):
-                with self.subTest(google=g, said=said):
-                    w = Week(g)
-                    w.run(said, 'specific change')
-                    self.assertEqual(sentproof.lookup(w.web.host, sentproof.fingerprint('specific change')).status, 'seen')
-                    self.assertEqual(len(w.touched), 1)
-                    self.assertTrue(w.web.host.s.hush)
-        w = Week()
-        w.run('Clear my afternoon', 'afternoon')
-        for n in (1, 2):
-            self.assertEqual(sentproof.lookup(w.web.host, sentproof.item(sentproof.fingerprint('afternoon'), n)).status, 'seen')
 
     def test_next(self):
         for g in (True, False):
