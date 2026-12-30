@@ -337,6 +337,8 @@ class Reading:
             self.boxes = {n: self.boxes[n] for n in sorted(places, key=places.get)}
             import manyforms
             import manyhands
-            return first, '\n'.join(other) + (manyforms.offer(self, counts) or manyhands.offer(self, counts) or manysearch.hint(self.boxes))
+            if plans := manyforms.offer(self, counts):
+                return first, manyforms.question(self, plans)
+            return first, '\n'.join(other) + (manyhands.offer(self, counts) or manysearch.hint(self.boxes))
         finally:
             self.close()
