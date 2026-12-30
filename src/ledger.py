@@ -11,6 +11,7 @@ One with a private window or a secret in it never is.
 Nothing in here gives leave for anything. A yes is not written down, and neither his old words nor what stands in the file count as what he says now, so what needs a yes is asked again.
 What was sent, pressed or ordered before is held back when the brain wants it once more. If it insists, he is asked.
 """
+import contextlib
 import hashlib
 import hmac
 import json
@@ -28,6 +29,7 @@ import sent
 import tongue
 import truth
 import words
+from pc import Trouble
 
 TURNS, STEPS = 3, 6             # a job is long after so many answers in which something was done, or with so many steps
 KEEP, LINE = 60, 1500           # steps that are kept one by one; characters of them in one question
@@ -491,6 +493,38 @@ class Ledger:
         files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
         return self.plan.missing(job, self.pilot.window, files.changed_since(job.salt) if files and final else ())
 
+    def on_disk(self):
+        """Are the results of this job only files, and is each one there and as it was written? Then no window can prove more."""
+        return bool(self.job and self.plan and self.plan.wants and all(onejob.FILE.search(x) and x.split()[0] in ("write", "read") for x in self.plan.wants) and not self.missing(final=True))
+
+    def results(self):
+        """What the written files say now, for one comparison with his words before the end. Again only after something was written since."""
+        import undo
+        files, plan = (getattr(self.pilot.host, "addons", None) or {}).get("filework"), self.plan
+        if not files or not self.job or not plan or plan.blocked:
+            return {}
+        self.job.absorb(self.pilot.steps)
+        if not any(e["do"] in ("file", "write") and e["ok"] and e["what"].startswith(("wrote ", "changed ", "copied ")) for i, e in enumerate(self.job.did, self.job.more) if i >= plan.since):
+            return {}                           # nothing was written since his last correction
+        plan.held = set(plan.soft)              # what stood there before his correction may still be right: the comparison says so
+        if not self.on_disk():
+            plan.held = set()
+            return {}
+        paths = self.wrote()
+        marks = {name: undo.mark(path) for name, path in paths.items()}
+        if not marks or marks == self.plan.compared:
+            return {}
+        self.plan.compared, out = marks, {}
+        for name, path in paths.items():
+            with contextlib.suppress(Trouble, OSError):          # an Office file is read back by the part that wrote it
+                out[name] = files.text(path)[1][:6000]
+        return out
+
+    def wrote(self):
+        """{name: path} of what this job wrote and he still wants, the first one first."""
+        files = (getattr(self.pilot.host, "addons", None) or {}).get("filework")
+        return {path.name: path for path, _ in reversed(list(files.writes(self.job.salt))) if path.name.casefold() not in self.plan.withdrawn and path.exists()} if files else {}
+
     def reversal(self):
         """He withdrew an already written result, and that was the only change. Nothing to ask the planner."""
         if self.plan and (name := self.plan.inverse):
@@ -516,7 +550,7 @@ class Ledger:
         elif status == "done" and (self.plan.wants or self.plan.inverse):
             # The planner can neither add accomplishments nor contradict the readbacks.
             note = " ".join(getattr(getattr(self.pilot, "asked_by", None), "said", ()))
-            result["say"] = " ".join(filter(None, ("Done.", f"I took back my changes to {self.plan.inverse}." if self.plan.inverse else "", note)))
+            result["say"] = " ".join(filter(None, ("Done.", onejob.made(self.wrote()), f"I took back my changes to {self.plan.inverse}." if self.plan.inverse else "", note)))
 
     def heard(self, job):
         """He may have only just begun to speak when the job began, or have said more since. In the file stands what he said, and nothing if that is a secret."""
@@ -642,7 +676,8 @@ class Ledger:
     def told(self, calls=1):
         """For the next question. Before the first one it looks whether what it had filled in still stands there."""
         wish = getattr(self.pilot, "wishes", None)
-        return self.told_job(calls) + (wish.told(self.pilot) if wish and self.job else "")          # his points, see lastlook.py
+        now = self.results() if self.plan and calls > 1 else {}
+        return self.told_job(calls) + (f"\nAll of it is written. Now {onejob.compare(now, self.plan)}." if now else "") + (wish.told(self.pilot) if wish and self.job else "")          # his points, see lastlook.py
 
     def told_job(self, calls):
         job, first = self.job, self.first

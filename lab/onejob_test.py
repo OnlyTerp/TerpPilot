@@ -6,6 +6,7 @@ from here import LAB, ROOT
 import json
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path[:0] = [ROOT, LAB, LAB + "/voice"]
@@ -80,6 +81,28 @@ class Words(unittest.TestCase):
             self.assertTrue(onejob.several(goal))
         self.assertEqual(onejob.tasks("Make total.csv using the values I have in source.csv. Write note.txt from total.csv."),
                          ["write total.csv", "read source.csv", "write note.txt"])
+
+    def test_which_files_he_wants_and_which_he_only_names(self):
+        for goal, writes in (
+                ("In Documents/Docs, compare staging.ini and prod.ini and write diff.csv with the keys that differ, in the order they appear in staging.ini.", {"diff.csv"}),
+                ("In Documents/Web, make links.md, taking every row of links.csv where page is home, and update site.ini so its count key holds their number. Make sure that notes.cfg is untouched too.", {"links.md", "site.ini"}),
+                ("In Documents/Stock, write new.csv with the same columns and merge rows that share a bin. Without changing old.csv, write total.txt with the sum.", {"new.csv", "total.txt"}),
+                ("In Documents/Rates, go through the requests in open.xlsx and put the ones over 40 in a new file called over.csv. Then run check.py.", {"over.csv"})):
+            wants = onejob.Checklist(goal).wants
+            self.assertEqual({x.partition(" ")[2] for x in wants if x.startswith("write ")}, writes, list(wants))
+            self.assertEqual([x for x in wants if x.split()[0] not in ("read", "write")], ["run check.py"] if "check.py" in goal else [])
+
+    def test_a_whole_file_taken_back_by_what_it_is_called(self):
+        goal = "In Documents/Audit, write audit_report.md with the table, a copyleft.txt with the names and a trip_cost.json with the sum."
+        for change, left in (("Drop the copyleft list entirely, I don't want that file anymore. And only include the ones over 100.", {"audit_report.md", "trip_cost.json"}),
+                             ("Scratch the trip_cost.json idea, I only need the other two now.", {"audit_report.md", "copyleft.txt"}),
+                             ("Drop the merging step from audit_report.md.", {"audit_report.md", "copyleft.txt", "trip_cost.json"}),
+                             ("Forget the copyleft list. Instead put the five longest names into copyleft.txt.", {"audit_report.md", "copyleft.txt", "trip_cost.json"}),
+                             ("I don't need the report or the table.", {"audit_report.md", "copyleft.txt", "trip_cost.json"})):
+            plan = onejob.Checklist(goal)
+            plan.revise(change, SimpleNamespace(more=0, did=[]), lambda name: True)
+            self.assertEqual({x.partition(" ")[2] for x in plan.wants}, left, change)
+            self.assertTrue(onejob.belongs(change, goal, "", 5), change)
 
     def test_a_draft_that_is_to_go_out_after_all(self):
         import mailweb
@@ -167,6 +190,30 @@ class Goes(ledger_test.Lab):
         self.assertNotIn("order.csv", result["say"])
         self.assertNotIn("done", result["say"].casefold())
         self.assertEqual((folder / "order.csv").read_bytes(), b"Paper,22")
+
+    def test_files_are_compared_once_with_his_words_and_no_window_disproves_them(self):
+        """The brain sees what it wrote before it may end. What the window in front shows says nothing about a file."""
+        goal = "In Documents/Press, write total.txt with the line Total: 9 and names.csv with the names. Do not touch notes.md."
+        path = "Documents/Press/"
+        def plan(text, p):
+            if not p.steps:
+                return [dict(do="file", act="write", path=path + "total.txt", text="Sum: 9"), dict(do="file", act="write", path=path + "names.csv", text="Ada"), dict(do="look")]
+            if "compare once" in text and "Sum: 9" in text:
+                return [dict(do="file", act="change", path=path + "total.txt", old="Sum: 9", new="Total: 9"), dict(do="look")]
+            return [dict(do="done", say="Both files are written. notes.md was not touched.", expect=[dict(shows="Total: 9")])]
+        w = Form(fields=FIELDS)
+        p, folder = self.project(w, plan)
+        r = self.say(p, goal, w)
+        self.assertEqual((r["status"], (folder / "total.txt").read_text()), ("done", "Total: 9"), r)
+        self.assertIn("total.txt and names.csv are written", r["say"])
+        self.assertEqual(sum("compare once" in x for x in p.brain.prompts), 2)
+        self.assertFalse(any("something is open" in x or "do not hold" in x for x in p.brain.prompts))
+
+    def test_leaving_alone_is_no_gap(self):
+        goal = "Write a.csv from b.xlsx and put the count in c.txt. Leave b.xlsx alone."
+        self.assertFalse(onejob.said_open("Both are written. b.xlsx was not touched.", goal))
+        self.assertTrue(onejob.said_open("a.csv is written. c.txt was not touched.", goal))
+        self.assertTrue(onejob.said_open("a.csv is written. The count is still to do.", goal))
 
     def test_a_previously_confirmed_file_was_changed_elsewhere(self):
         w = Form(fields=FIELDS)
