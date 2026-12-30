@@ -1093,12 +1093,12 @@ class Whole:
     """A text of several lines is changed as a whole or not at all. If its writing breaks off, what stood there is put back at once and looked at, so that half of a list in the new order and half in the old one never stays."""
 
     def __init__(self, me, step, window):
-        row = getattr(window, "rows", {}).get(step.get("id")) if step.get("do") == "set" and not step.get("add") else None
+        row = getattr(window, "rows", {}).get(step.get("id")) if step.get("do") == "set" else None
         self.old = None
         if not row or row.get("role") not in ("Edit", "Document") or row.get("is_password") or row.get("seen") or not getattr(me, "past", None) or me.past.busy:
             return
         old = full(window, row)
-        if "\n" in lines_of(old).strip("\n"):
+        if "\n" in lines_of(old).strip("\n") or step.get("add") and old.strip() and "\n" in str(getattr(step.get("value"), "text", step.get("value")) or "").strip("\n"):
             self.step, self.me, self.window, self.row, self.id, self.old, self.count, self.url = step, me, window, row, step["id"], old, me.past.count, getattr(window, "url", "")
 
     def now(self):

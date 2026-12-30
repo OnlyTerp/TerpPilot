@@ -705,7 +705,7 @@ TESTS.append("onward_test.py"); STRICT.add("onward")
 TESTS.append("facts_test.py"); STRICT.add("facts")
 TESTS.append("outline_test.py")
 TESTS.append("points_test.py")
-TESTS.append("listwhole_test.py plain"); ELSEWHERE["listwhole"] = "LibreOffice, Notepad, Chrome and a hidden desktop: it breaks the writing off after each step"
+TESTS.append("listwhole_test.py plain"); ELSEWHERE["listwhole_real"] = "Notepad, Chrome and a hidden desktop; Writer too where LibreOffice is. It breaks the writing off after each step"
 ELSEWHERE["newpoint"] = "Chrome and a hidden desktop"
 TESTS.append("mixed_test.py")
 TESTS.append("writing_safe_test.py"); STRICT.add("writing_safe")

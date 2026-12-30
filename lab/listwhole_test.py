@@ -1,8 +1,7 @@
 """Lines are put in another order as a whole or not at all: the writing is broken off on purpose after each step, and there is always the old text or the new one.
 
     python lab/listwhole_test.py plain                  the rules, and 500 made lists in a document that is only a stand-in. No window
-    python lab/aside.py lab/listwhole_test.py writer    500 made lists in LibreOffice Writer itself
-    python lab/aside.py lab/listwhole_test.py boxes     500 made lists in Notepad and in a web editor
+    python lab/aside.py lab/listwhole_real_test.py      500 made lists each in Notepad, on a web page and, where it is, in LibreOffice Writer
 """
 from here import LAB, ROOT
 import contextlib, os, random, subprocess, sys, tempfile, time, types
@@ -10,7 +9,7 @@ from pathlib import Path
 sys.path[:0] = [ROOT, LAB]; sys.stdout.reconfigure(encoding="utf-8")
 if sys.platform != "win32": import native; native.k.GetUserDefaultUILanguage = lambda: 0x409          # for lab/elsewhere.py: the language of Windows
 import office, pc, points, undo
-good, WHAT = [], set(sys.argv[1:]) or {"plain", "writer", "boxes"}
+good, WHAT = [], set(sys.argv[1:]) or {"plain"}
 WORDS = "milk eggs bread butter rice tea salt soup jam honey flour Öl Äpfel 苹果 oat-milk".split()
 
 
@@ -153,10 +152,6 @@ def broken(me, step, window, write):
     done(step); return "written"
 
 
-def boxes():
-    notepad(); web()
-
-
 def notepad():
     import ctypes, native
     from ctypes import wintypes as w
@@ -220,7 +215,10 @@ def web():
         tab and tab.close(); h.close(); lc.stop()
 
 
-if __name__ == "__main__":
-    for name in ("plain", "writer", "boxes", "notepad", "web"):
-        if name in WHAT: globals()[name]()
+def run(*names):
+    for name in names:
+        if name == "plain" or "all" in WHAT or not WHAT & {"writer", "boxes", "notepad", "web"} or name in WHAT: globals()[name]()
     print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); os._exit(0 if good and all(good) else 1)
+
+
+if __name__ == "__main__": run("plain")
