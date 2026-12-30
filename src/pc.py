@@ -39,7 +39,7 @@ class Declined(Trouble):
 
 
 class Unmatched(Trouble):
-    """What he named is not plain from here, and nothing was done yet. A quick path that ends like this hands his request on to the brain, which can look at what there is, and asks as always before it deletes anything."""
+    """What he named is not plain from here, and nothing was done yet. A quick path that ends like this hands his request on to the brain, which can look at what there is, and asks as always before it deletes or sends anything."""
 
 
 class ReplyExpired(Declined):
@@ -223,6 +223,8 @@ class Player:
         """What is playing, for somebody who has better things to do than wait for it: nothing, if it is not there at once. The look goes on, and the next one is quick."""
         if self.quiet():
             return {}
+        if self.silent is not None:             # it gave no answer the last time: ask again, but let nobody wait for it until it does
+            wait = 0
         with self.door:
             if self.look is None or self.look.done():
                 self.look = look = concurrent.futures.Future()

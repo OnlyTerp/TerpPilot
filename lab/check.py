@@ -57,7 +57,8 @@ TESTS += ["runs_test.py", "once_test.py", "course_test.py", "course_ui_test.py",
 STRICT |= {"runs", "runsafe"}
 TESTS += ["rehearsal_test.py", "plan_preview_test.py", "human_takeover_test.py"]
 TESTS.insert(9, "account_test.py"); STRICT.add("account")
-TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py"]
+TESTS[9:9] = ["mailweb_test.py words", "mailapp_test.py", "teamchat_test.py words"]
+TESTS.append("kept_messages_test.py"); STRICT.add("kept_messages")
 TESTS.append("timers_test.py")
 TESTS.insert(9, "livetab_test.py"); STRICT.add("livetab")          # with "window" it opens a real Chrome
 TESTS.insert(17, "bulkrows_test.py")
@@ -160,6 +161,8 @@ TESTS.append("afresh_test.py")
 TESTS.append("stepfresh_test.py")
 TESTS.append("stepfresh_picture_test.py")
 TESTS.append("stepfresh_order_test.py")
+TESTS.append("drag_turn_test.py")
+ELSEWHERE["first_target"] = "Chrome, Cua Driver and a hidden desktop"
 TESTS.append("ease_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("filling_test.py")
@@ -189,6 +192,7 @@ ELSEWHERE["web_refused"] = "browser mode: Playwright and real Google Chrome on a
 TESTS.insert(10, "forgetdeep_test.py"); STRICT.add("forgetdeep")
 TESTS.append("realgate_test.py"); STRICT.add("realgate"); ELSEWHERE["real"] = "a Windows that is thrown away afterwards; it has a workflow of its own"
 ELSEWHERE["mailweb"] = "Chrome and a hidden desktop"
+ELSEWHERE["teamchat"] = "Chrome and a hidden desktop"
 ELSEWHERE["chat"] = "Chrome and a hidden desktop"
 ELSEWHERE["camera"] = "ffmpeg and a hidden desktop"
 TESTS.append("backup_test.py")
@@ -241,6 +245,7 @@ TESTS.append("openline_test.py")
 TESTS.append("provider_cancel_test.py")
 TESTS.append("handedon_test.py")
 TESTS.append("gaps_test.py")
+TESTS.append("followup_test.py")
 TESTS.append("opening_test.py")
 TESTS.append("pc_net_test.py")
 TESTS.insert(12, "oddpcs_test.py")
@@ -260,6 +265,7 @@ TESTS.append("gallery_test.py")
 TESTS.append("whendeep_test.py")
 TESTS.append("users_langs_test.py")       # short commands in the five other languages, and what only looks like one
 TESTS.append("formcheck_test.py"); TESTS.append("webstate_test.py")
+TESTS.append("onepiece_test.py"); ELSEWHERE["onepiece"] = "Chrome and a hidden desktop"
 TESTS.append("webparts_test.py"); STRICT.add("webparts")          # who of them gets which sentence
 TESTS.append("saves_test.py")
 TESTS.append("refused_test.py")          # the file is busy, read-only or taken, the disk is full, he may not write there
@@ -271,6 +277,7 @@ ELSEWHERE["retouch"] = ELSEWHERE["scrolls"] = ELSEWHERE["digits"] = "Chrome and 
 TESTS.append("scrolls_test.py")
 TESTS.append("brisk_test.py")
 TESTS.append("keptdeep_test.py")
+TESTS.append("onelook_test.py")
 TESTS.append("tabkeeper_test.py"); STRICT.add("tabkeeper")
 ELSEWHERE |= dict.fromkeys(("results", "gather", "trail", "sitesearch", "sift", "tabkeeper", "formcheck", "webstate"), "Chrome and a hidden desktop")          # the part with a browser
 TESTS.append("users_yes_test.py"); STRICT.add("users_yes")
@@ -833,8 +840,8 @@ TESTS.append("agent_whole_request_test.py")
 TESTS.append("fast_voice_test.py")
 TESTS.append("noask_test.py")          # 120 ordinary requests: which may bring a question and which may not
 TESTS.append("spoken_files_test.py")
-TESTS.append("handed_on_test.py")
 STRICT.add("agent_whole_request")
+TESTS.append("his_day_test.py")
 for suite in ("harness_found", "harness_t3", "harness_t3_setup", "harness_ready", "addressed_ahead", "wake_hey"):          # not "name": that is a function here
     TESTS.append(suite + "_test.py")
     STRICT.add(suite)

@@ -114,6 +114,7 @@ def screens():
     return [dict(s, id=i) for i, s in enumerate(out)]
 
 ADDONS = dict(playtest="Playtest", **ADDONS)         # before the agents: "tell Codex the jump is floaty" over his own game goes there with what is on the screen
+ADDONS = dict(teamchat="Teamchat", **ADDONS)         # early: "who is waiting for me" and "mute this until tomorrow" are about the chat in front, and it says nothing without one
 ADDONS = dict(quiz="Quiz", **ADDONS)         # asked first: while a test is on, "again" and "next" are about it
 
 

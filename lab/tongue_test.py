@@ -6,7 +6,7 @@
 
 A new language in src/languages/ is checked by itself, with the sentences in the file of the same name in lab/languages/. What it writes down behind WRONG is what to change.
 """
-import queue, re, sys, tempfile, threading, time, tomllib
+import os, queue, re, shutil, sys, tempfile, threading, time, tomllib
 from pathlib import Path
 from types import SimpleNamespace as Fake
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src")]; sys.stdout.reconfigure(encoding="utf-8")
@@ -717,6 +717,28 @@ good = Path(tongue.__file__).with_name("languages.toml").read_text("utf-8")
 for what, text in (("no file", None), ("no TOML", good + "\n[nl\n")):
     got, why = spoiled(text); ok(f"{what}: {why}", got == {} and "cannot be read" in why)
 got, why = spoiled(good + '\n[nl]\nname = "Nederlands"\nstop = "stop"\n'); ok(f"half a language: {why}", set(got) == {"es", "de", "fr", "pt", "it"} and "[nl]" in why and "stop" in why)
+
+# What came out of the files is kept for the next start. Never an old one, a damaged one, or one of a file that is not whole
+def kept():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d); (d / "languages").mkdir(); one = d / "languages.toml"; ja = d / "languages" / "ja.toml"; copy = d / "__pycache__" / "languages.json"
+        one.write_text(good, "utf-8"); ja.write_bytes((languages / "ja.toml").read_bytes())
+        was, tongue.__file__, wrote, sys.dont_write_bytecode, real = tongue.__file__, str(d / "tongue.py"), sys.dont_write_bytecode, False, tongue.tomllib.loads
+        times = []; tongue.tomllib.loads = lambda text: times.append(1) or real(text); tongue.WRONG.clear()
+        def got(): times.clear(); return tongue.read(), len(times)
+        try:
+            first, n = got(); again, m = got(); ok(f"the second start reads no TOML: {n}, {m}", (n, m) == (2, 0) and again == first and list(again) == list(first) and "ja" in first)
+            at = one.stat(); text = good.replace('english = "Spanish"', 'english = "Spanisk"', 1); one.write_text(text, "utf-8"); os.utime(one, ns=(at.st_atime_ns, at.st_mtime_ns))
+            new, n = got(); ok("a changed word counts at once, with the same size and time", text != good and n == 2 and new["es"]["english"] == "Spanisk")
+            body = copy.read_bytes(); copy.write_bytes(body.replace(b"Spanisk", b"Spanish")); new, n = got(); ok("a copy that was changed is not believed", n == 2 and new["es"]["english"] == "Spanisk")
+            copy.write_bytes(body[:999]); new, n = got(); ok("half a copy is not believed", n == 2 and new["es"]["english"] == "Spanisk")
+            ja.unlink(); new, n = got(); ok("a language that was taken away is gone", n == 1 and "ja" not in new)
+            ja.write_text("[ja\n", "utf-8"); new, n = got(); again, m = got(); ok("a spoiled file is told every time", (n, m) == (2, 2) and "ja.toml" in tongue.WRONG[-1] and len(tongue.WRONG) == 2 and set(again) == set(new)); ja.unlink(); tongue.WRONG.clear()
+            shutil.rmtree(copy.parent); copy.parent.write_text("in the way"); new, n = got(); ok("nowhere to keep it: it is read as before", n == 1 and "es" in new and not tongue.WRONG)
+            copy.parent.unlink(); sys.dont_write_bytecode = True; got(); ok("Python keeps no copies, so neither does this", not copy.parent.exists())
+        finally: tongue.__file__, sys.dont_write_bytecode, tongue.tomllib.loads = was, wrote, real; tongue.WRONG.clear()
+kept()
+for x in ["", " ", "a", "Ñ  \u0e2b\u0e22\u0e38\u0e14  don\u2019t", "\u505c\u6b62 stop", *(p for d in tongue.ALL.values() for k in ("yes", "no", "stop", "risky", "first") for p in d[k])]: ok(f"plain() is what flat() says: {x!r}", tongue.plain(x) == tongue.flat(tongue.tidy(x))[0])
 tongue.ALL["zz"] = dict(whole, do={"open {x}": ["open {y}"]}); tongue.use("zz"); ok("a command with a hole nobody knows", tongue.code == "en" and "zz" not in tongue.ALL and "[zz]" in tongue.WRONG[-1])
 was, tongue.ALL = tongue.ALL, {}; none = tongue.Risky(pilot.STRONG.english, "risky", "first"); ok("without languages the English rule stands", none.search("Send") and not none.search("Weiter")); tongue.ALL = was
 

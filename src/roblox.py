@@ -1,4 +1,4 @@
-"""Short, local Studio requests. Only the fixed Edit operations in roblox.luau run;
+"""Short, local Studio requests and checked builds. Only direct orders can build;
 nothing in Output, chat or another program is a Studio command. The planner may put his words into one of the
 sentences below, and that is all it can say here.
 https://create.roblox.com/docs/studio/mcp
@@ -16,6 +16,7 @@ import pc
 import privacy
 import reflex
 import servers
+import studiobuild
 import undo
 
 
@@ -45,11 +46,13 @@ PATTERNS = [(act, re.compile(regex, re.I)) for act, regex in SIMPLE.items()]
 # "Find me a tutorial", "find out why" and "select all" name no part of the place
 NO_NAME = re.compile(r"(?i)(?:me|us|out|all|any\w*|every\w*|some\w*|an?|another|more|other|who|what|why|how|where|when|if)\b.*|(?:.* )?(?:i|that|who|which|about|with|for|from|on|in|can)\b.*")
 # What leaves the PC or goes to somebody else has to be in his own words, whatever the planner makes of them
-OWN = {"publish": re.compile(r"(?i)\b(?:publish|push|ship|upload|releas|updat)\w*|\blive\b"), "fix": re.compile(rf"(?i)\b(?:fix|sort|solve|repair|bugs?|errors?|{AGENT})\b")}
+OWN = {"scale": re.compile(r"(?i)\b(?:big\w*|small\w*|large\w*|siz\w+|scal\w+|grow|shrink|half|twice|doubl\w+|tin\w+|huge|times)\b"), "publish": re.compile(r"(?i)\b(?:publish|push|ship|upload|releas|updat)\w*|\blive\b"), "fix": re.compile(rf"(?i)\b(?:fix|sort|solve|repair|bugs?|errors?|{AGENT})\b")}
 
 
 def request(text):
     text = " ".join(text.replace("’", "'").strip(" .!?").split())
+    if build := studiobuild.request(text):
+        return build
     if len(text) > 160:
         return
     text = re.sub(r"(?i)^(?:(?:in roblox studio|in studio|hey terp|please|can you|could you|would you)[, ]+)+|(?: in (?:roblox )?studio|,? please)$", "", text)
@@ -188,7 +191,18 @@ class Connection:
         # JSON, not source interpolation. No closing long-bracket can occur in the data.
         payload = json.dumps(data, ensure_ascii=False).replace("]", r"\u005d")
         code = f'local q = game:GetService("HttpService"):JSONDecode([==[{payload}]==])\n' + operations()
-        text = self.call("execute_luau", code=code, datamodel_type="Edit")
+        return self.luau(code, "Edit")
+
+    def editing(self):
+        state = decoded(self.call("get_studio_state"))
+        return isinstance(state, dict) and state.get("playState") == "Edit"
+
+    def ready_to_play(self):
+        state = decoded(self.call("get_studio_state"))
+        return isinstance(state, dict) and {"Server", "Client"}.issubset(state.get("availableDataModels", []))
+
+    def luau(self, code, model):
+        text = self.call("execute_luau", code=code, datamodel_type=model)
         if text.startswith('"'):
             text = decoded(text)
         if not isinstance(text, str) or not text.startswith("TP:"):
@@ -197,6 +211,8 @@ class Connection:
 
 
 FAILURES = {"missing": "Select the right object in Explorer first.", "many": "Several objects match. Select one in Explorer.",
+            "local": "Start a new empty local Baseplate. I left this place alone.",
+            "range": "Those jumps do not fit this place's walking speed, jump height and gravity.",
             "moved": "The selection or last edit changed. Nothing was done.", "busy": "Studio couldn't start an undo record. Finish the current edit first.",
             "none": "I couldn't find that object in the open place.", "invalid": "That change doesn't fit this selection.",
             "editor": "Studio couldn't open the script editor.", "unchanged": "That selection already has that value."}
@@ -208,14 +224,20 @@ class Roblox:
     DO = {"roblox"}
     WHOLE = True
     PROMPT = '''{"do":"roblox","words":"play"}'''
-    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide; set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. It reports by itself: end with done and no expect.'''
+    SAYS = '''Roblox Studio is in front. For the place use {"do":"roblox","words":"..."}, one of these sentences as it stands here, never your own, and no click: play; stop the test; why is it erroring; have Codex fix this error; make this bigger (or smaller, twice as big, half as big); anchor these; unanchor these; turn off can collide (or on); set transparency to 50 percent; put a spawn here; rename this to Lava; group these as Arena; insert a script called Shop (or local script, module script; "in this" at the end puts it into the selection); open the Shop script; find Lobby Door; move the camera to it; undo; publish. If none of them means it, ask him: the nearest one is wrong. It reports by itself: end with done and no expect.'''
 
     def __init__(self, host):
         self.host = host
         self.last = self.access = None
+        self.built = self.draft = self.testing = None
+
+    def whole(self, text, window):
+        return studio(window) and bool(studiobuild.request(reflex.smooth(text)))
 
     def quick(self, text, window):
         if studio(window) and (data := request(text)):
+            if data["act"] == "build" and (order := getattr(self.host, "order", "")) and not studiobuild.request(reflex.smooth(order)):
+                return None                     # "build an obby and put a dragon on it": half of it is no build
             return Spoken(do="roblox", act=data["act"], more=True)
 
     def around(self):
@@ -284,10 +306,12 @@ class Roblox:
                 raise pc.Trouble("Say one Studio request at a time.")
         else:
             data = request(re.sub(r"\s*\([^()]*\)", "", str(step.get("words") or "")))         # the brackets are ours, see SAYS
-            if not data:
+            if not data or data["act"] in ("build", "adjust", "prove"):
                 raise pc.Trouble("that is none of the sentences for Studio. " + self.SAYS)
             if data["act"] in OWN and not OWN[data["act"]].search(h.order):
                 raise pc.Trouble("he did not ask for that")
+            if data.get("key") == "CanCollide" and not data["value"] and re.search(r"(?i)\b(?:back on|collisions? on|turn on|solid)\b", h.order):
+                raise pc.Trouble("he wants collisions on: turn on can collide")
         h.private()
         title = self.front(window)
         act = data["act"]
@@ -299,12 +323,15 @@ class Roblox:
             if act == "error" and (issue := failure(window.read().text)):
                 return self.describe(issue, False)
             raise pc.Trouble("Connect Studio as the roblox server in setup.toml. See Coding by voice.")
+        if act in ("build", "adjust", "prove"):
+            return studiobuild.run(self, window, conn, data)
         if act in ("play", "stop"):
             start = act == "play"
             if conn.playing() == start:
                 return "The test is already running." if start else "The test is already stopped."
             self.front(window, title)
             self.last = None
+            self.testing = None
             conn.call("start_stop_play", is_start=start)
             if conn.playing() != start:
                 return "I asked Studio to switch modes. Check the test in Studio."

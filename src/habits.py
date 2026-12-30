@@ -49,7 +49,7 @@ from pilot import No, Stop
 from native import u
 from tutor import key
 from words import one
-from pc import Alarm, Declined, Trouble, bytes_of, check_reminders, clock, held, keep, lasting, news
+from pc import Alarm, Declined, Trouble, Unmatched, bytes_of, check_reminders, clock, held, keep, lasting, news
 
 k = c.WinDLL("kernel32", use_last_error=True)
 for f, args, out in ((k.CreateEventW, [c.c_void_p, w.BOOL, w.BOOL, w.LPCWSTR], w.HANDLE), (k.SetEvent, [w.HANDLE], w.BOOL), (k.CloseHandle, [w.HANDLE], w.BOOL),
@@ -874,7 +874,7 @@ After these, end with done and no expect.'''
             return hit
         near = [n for n in self.names if misheard(want, n)]
         if len(near) != 1:
-            raise Trouble(f"there is no routine called {short(name, 40)!r}" + (f"; there are: {', '.join(self.names.values())}" if self.names else ""))
+            raise Unmatched(f"there is no routine called {short(name, 40)!r}" + (f"; there are: {', '.join(self.names.values())}" if self.names else ""))
         return self.names[near[0]]
 
     def store(self, name, steps, most=6, shown=None, instead=None, also={}):

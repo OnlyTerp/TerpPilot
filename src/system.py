@@ -814,6 +814,21 @@ class FilenameSearch(dict):
         self.clause = clause
 
 
+# "Delete the copies, keep the originals": what Windows and the browsers call a second one, "plan (1).txt" and "plan - Copy (2).txt", beside the first one
+COPIES = re.compile(r"(?i)(?:(?:all )?(?:of )?(?:the|these|those|my) )?(?:extra |second |duplicate )?(?:copies|duplicates)(?: (?:in here|here|in this folder))?(?:,? (?:and |but )?(?:just |only )?(?:keep|leave|not) (?:all )?(?:the )?originals?)?(?: alone)?")
+COPY_OF = re.compile(r"(.+?)(?: - copy(?: \(\d{1,3}\))?| \(\d{1,3}\))+", re.I)
+
+
+def copies(names):
+    """Those of these names that are a numbered or "Copy" one of another name that is here as well. Which one that is, for each."""
+    there, out = {n.casefold(): n for n in names}, {}
+    for n in names:
+        stem, end = os.path.splitext(n)
+        if (m := COPY_OF.fullmatch(stem)) and (first := there.get((m[1] + end).casefold())):
+            out[n] = first
+    return out
+
+
 def said_like(name):
     """A file's name without what nobody says."""
     return " ".join(re.findall(r"[^\W_]+", name.casefold()))
@@ -871,6 +886,8 @@ class ExplorerFiles(dict):
             # A hidden extension is fine only if there is a single match.
             literal = self.what.strip('"').casefold()
             names = [n.strip().strip('"').casefold() for n in re.split(r'(?i),\s*(?:and )?| and ', self.what)]
+            if not self.to and COPIES.fullmatch(self.what) and (extra := copies([e.name for e in os.scandir(folder) if e.is_file()])):
+                names = [n.casefold() for n in extra]        # the card names each of them
             hits = {name: [] for name in [literal, *names]}
             with os.scandir(folder) as entries:
                 for entry in entries:
@@ -2731,6 +2748,8 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             if not hasattr(self.host, "private"):
                 return f"A text of {len(text.split())} words is copied." if kind == "text" else f"{len(text.splitlines())} files are copied."
             self.host.private()
+        if kind == "text" and (safe := privacy.sure(text)) != text:       # a key he has just copied for the setup goes neither to a model nor into the loudspeaker
+            return "A password or key is copied, so I did not read it." if len(text.split()) < 4 else f"The clipboard says: {safe[:4000]}"
         return dict(text=f"The clipboard says: {text[:4000]}", files=f"These files are copied: {listed(os.path.basename(x) for x in text.splitlines())}", picture="A picture is copied.",
                     private="Something private is copied, so I did not read it.").get(kind, "The clipboard is empty.")
 
@@ -3100,7 +3119,7 @@ More: screenshots, one app's sound, lock or restart the PC, tidy a folder, move,
             to = step.to.removesuffix(" folder")
             if (not to or ".." in Path(to).parts or words.shown(to) != to or to.startswith(("\\", "/"))
                     or Path(to).drive and not Path(to).is_absolute()):
-                raise Trouble("Please name the destination folder directly.")
+                raise pc.Unmatched("Please name the destination folder directly.")
             folder = source / to
             if not folder.is_dir():
                 choices = self.files.where(to)
