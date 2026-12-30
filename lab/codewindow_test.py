@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import codepatch
+import daywords
 import deskwork
 import pc
 import codewindow
@@ -32,7 +33,8 @@ class Fallback(unittest.TestCase):
                      describe=lambda: text, tabs=[], snapshot=None, blind=False)
         brain = Box(long=10 ** 9, name='planner', drop=lambda: True, gone=lambda: False, ask=ask)
         me = pilot.TerpPilot(Box(call=lambda *a, **kw: dict(ok=True, data={}, image=None)), brain, self.fail)
-        me.host = Box(owner=lambda do: None, quick=lambda *a: None, private=lambda: None,
+        me.host = Box(owner=lambda do: None, quick=lambda text, window: daywords.quick(me.host, text, window), private=lambda: None,
+                      s=Box(terppilot=me, pending=None), addons={}, desktop=None,
                       brain=lambda *a, **kw: Box(ask=lambda *a, **kw: dict(final='{}')), forget=lambda *a, **kw: None)
         me.pointed = lambda g: ''
         editor = object.__new__(codewindow.Editor)
