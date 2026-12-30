@@ -25,7 +25,9 @@ ENGLISH = dict(
     overwrite=r"overwrite|replace (?:all|it|them|the|existing|files?)|(?:restore|reset to) defaults?(?: settings)?|revert (?:all|changes|to)|roll ?back",
     install=r"install|update (?:now|all|and|&)|run anyway|add to (?:chrome|firefox|edge|brave|vivaldi|opera)|add (?:the |this )?extension",
     post=r"publish|post (?:now|it|this|to|a|my|your|comment|reply|tweet)|go live|start (?:the |my )?(?:live ?)?stream(?:ing)?|make (?:it |this )?public|(?:create|open|new) pull request|submit (?:new )?issue|anyone with (?:the|this) link",
-    send=r"(?:re)?send",
+    send=r"(?:re)?send|post (?:in |to )?(?:the )?chat",
+    block=r"ban",
+    end=r"(?:stop|end|finish) (?:the |my |your )?(?:live ?)?(?:stream(?:ing)?|broadcast)",
     security=r"authori[sz]e|approve|revoke|deactivate|anyway|unblock|trust this|(?:turn (?:on|off)|enable|disable|change|create|generate|regenerate|add|reset|new) (?:[\w-]+ ){0,4}?(?:password|passkey|2fa|two[- ](?:factor|step)|verification|firewall|protection|smartscreen|defender|token|(?:api|access|secret|ssh) key|remote (?:desktop|access)|developer mode)",
     personal=r"(?:continue|sign (?:in|up)|log ?in|register) with (?:google|apple|facebook|microsoft|github|x|twitter|discord|sso|passkey)|share (?:with|it|this|my|your|location|screen)")
 # These only as the whole of a label. "Order" and "Get" on their own do it, "Order by name" and "Get help" do not.

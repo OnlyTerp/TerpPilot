@@ -395,6 +395,7 @@ def page():
 
 
 obs.there = lambda: True                    # from here on "OBS" is the stand-in, and only at the port in obs.key
+obs.PORT = 0                                # after Forget, never connect to a real server on 4455
 if __name__ == "__main__" and part == "page": page()
 elif __name__ == "__main__":
     for name, f in {n: globals()[n] for n in ([part] if part else ["wire", "talk", "way", "health", "live", "chapters"])}.items():

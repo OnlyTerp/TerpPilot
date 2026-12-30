@@ -87,6 +87,61 @@ class Restore(unittest.TestCase):
             self.ask("unmute")
         self.assertEqual([], self.studio.writes)
 
+    def test_scene_and_undo_check_what_would_be_visible(self):
+        scene = ["Studio"]
+        visible = [False]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind == "GetSceneList":
+                return dict(currentProgramSceneName=scene[0], scenes=[dict(sceneName=n) for n in ("Studio", "Desk")])
+            if kind == "SetCurrentProgramScene":
+                self.studio.writes.append(d["sceneName"])
+                scene[0] = d["sceneName"]
+                return {}
+            if kind == "GetSceneItemList":
+                return dict(sceneItems=[dict(sourceName="Layout", sceneItemId=1, isGroup=True, sceneItemEnabled=True)])
+            if kind == "GetGroupSceneItemList":
+                return dict(sceneItems=[dict(sourceName="Work", sceneItemId=2, inputKind="window_capture", sceneItemEnabled=visible[0])])
+            if kind == "GetInputSettings":
+                return dict(inputSettings=dict(window="Inbox - one-time code 359182:Chrome:chrome.exe"))
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.said = "Switch OBS to Desk"
+        self.controller.do_scene(dict(to="Desk"))
+        visible[0] = True
+        for operation in (self.host.back, lambda: self.controller.do_scene(dict(to="Studio"))):
+            with self.assertRaisesRegex(obs.Trouble, "private") as error:
+                operation()
+            self.assertNotIn("359182", str(error.exception))
+        self.assertEqual(["Desk"], self.studio.writes)
+
+    def test_mute_never_means_unmute(self):
+        with self.assertRaises(obs.Trouble):
+            self.controller.serve(dict(act="mute", name="Desk", to="unmute"))
+        self.assertEqual([], self.studio.writes)
+
+    def test_named_level_preserves_mute_and_reads_back(self):
+        volume = [0.7]
+        original = self.controller.wire().ask
+
+        def ask(kind, **d):
+            if kind in ("GetInputVolume", "SetInputVolume"):
+                self.assertEqual("B", d["inputUuid"])
+                if kind == "SetInputVolume" and not self.studio.stuck:
+                    volume[0] = d["inputVolumeMul"]
+                return dict(inputVolumeMul=volume[0])
+            return original(kind, **d)
+        self.controller.on.ask = ask
+        self.host.said = "Set Guest to 25 percent in OBS"
+        self.controller.serve(dict(act="level", name="Guest", percent=25))
+        self.assertEqual((0.25, True), (volume[0], self.inputs["Guest"][1]))
+        self.host.back()
+        self.assertEqual(0.7, volume[0])
+        self.studio.stuck = True
+        with self.assertRaisesRegex(obs.Trouble, "level"):
+            self.controller.serve(dict(act="level", name="Guest", percent=25))
+
     def test_paused_running_and_stopped(self):
         self.host.said = "am i recording"
         status = lambda: self.controller.serve(self.controller.quick(self.host.said))

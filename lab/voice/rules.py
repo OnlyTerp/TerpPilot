@@ -3299,6 +3299,13 @@ def editor_helper_needs_a_yes():
 
 
 TESTS += (editor_helper_needs_a_yes,)
+
+def stream_buttons_need_a_yes():
+    import effects
+    return all(effects.effect(x) for x in ("Go live", "End stream", "Stop Streaming", "Publish", "Send message", "Ban user", "Ban viewer")) and not effects.effect("Band settings")
+
+
+TESTS += (stream_buttons_need_a_yes,)
 # The unpartitioned runner already starts these independent calls together. Share the
 # imports and their real-time observation windows once, not once per third.
 parallel = tuple(f for f in CALLS if f not in TIMED)
