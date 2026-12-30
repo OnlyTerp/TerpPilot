@@ -2,6 +2,17 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
+## Next
+
+### New
+
+- **Who else gets it.** Put somebody in copy, leave somebody out, or pass a mail on, in Thunderbird, Gmail and Outlook on the web. The question before it sends names everybody with the address, and who is in copy. Reply to all happens only when you say so. Try this: "Reply that Thursday works and loop in Tom." Then "Take Priya off."
+- **A file from another mail.** It takes what hangs on one mail into the next, and the question names the file. Try this: "Send Tom the invoice from Lena."
+- **Who waits for you.** In Thunderbird or Outlook on this PC you hear every person who asked you something, the most urgent first, without your AI. Try this: "What needs me today, in order?" or "Who hasn't answered me yet?"
+- **If nobody answers.** With Thunderbird or Outlook on this PC it looks into your mail when the time has come, and stays quiet if the answer is there. With web mail it reminds you to look. Try this: "If she hasn't answered by Thursday, remind me."
+- **Invitations.** Accept, decline, or ask for another time. You see who hears of it first. Try this: "Accept it." or "Propose Monday at 3 instead."
+- **Your own way of writing.** It counts on this PC how you begin and end your mails. Your AI gets that count and none of your sent mails. In web mail say it once. Try this: "Learn how I write."
+
 ## 0.5.4
 
 ### New

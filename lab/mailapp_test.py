@@ -222,7 +222,7 @@ def said():
                        "save the attachment to my invoices folder": "files", "put those attachments in the harbor folder": "files", "find the invoice from Lena": "find", "open the last one from Priya": "find", "find the one from him": None, "find the slides from the meeting": None, "show me the last one from the bank": "find", "find the invoice from Lena and pay it": None, "accept it": "invite", "decline the meeting": "invite", "accept the changes": None}.items():
         got = m.sure(text); check(f"said: {text}", (got or {}).get("act") == want, got)
     m.app = Fake(of=lambda w: 1 if w else None, running=lambda: 1)
-    for text, want in {"who is still waiting for an answer from me": "waiting", "what needs me today in order": "day", "who hasn't answered me yet": "silent", "if she has not answered by thursday remind me": "remind", "who is waiting at the door": None}.items():
+    for text, want in {"who is still waiting for an answer from me": "waiting", "what needs me today in order": "day", "who hasn't answered me yet": "silent", "if she has not answered by thursday remind me": "remind", "who is waiting at the door": None, "learn how i write": "learn"}.items():
         got = m.quick(text, Fake(app="x")); check(f"at once, without a model: {text}", (got or {}).get("act") == want, got)
     check("the folder is a name, not a sentence", m.sure("save the attachment to my invoices folder")["to"].casefold() == "invoices", m.sure("save the attachment to my invoices folder"))
 

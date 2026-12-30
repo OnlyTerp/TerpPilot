@@ -502,7 +502,7 @@ class Mailweb:
             return dict(at, do="event", title=self.as_said(e["title"]), more=True, **({"in": e["which"]} if e["which"] else {}))
         if said := self.asks(text):
             web = hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")
-            return dict(said, do="mail", sure=True) if not web and (self.app.of(window) or self.app.running()) or web and said["act"] == "remind" else None       # on a page the brain reads the list
+            return dict(said, do="mail", sure=True) if not web and (self.app.of(window) or self.app.running()) or web and said["act"] in ("remind", "learn") else None       # on a page the brain reads the list
         step = self.sure(text)
         if step and window is not None and (self.app.of(window) or hasattr(window, "tap") and base(page.address(window.at["window_id"]) or "")):
             if step["act"] == "unread" and not self.app.of(window):
@@ -513,7 +513,7 @@ class Mailweb:
     @staticmethod
     def asks(text):
         """Who waits, what needs him, who has not answered, and a reminder if nobody does: asked from anywhere while his mail program is open."""
-        for act, rule in (("waiting", maildesk.WHO_WAITS), ("day", maildesk.MORNING), ("silent", maildesk.OTHERS)):
+        for act, rule in (("learn", maildesk.LEARN), ("waiting", maildesk.WHO_WAITS), ("day", maildesk.MORNING), ("silent", maildesk.OTHERS)):
             if rule.fullmatch(text):
                 return dict(act=act)
         return dict(got, act="remind") if (got := maildesk.if_silent(text)) else None
@@ -612,6 +612,15 @@ class Mailweb:
             return act(step, window)
         except comtypes.COMError:
             raise Trouble("the browser does not answer any more")
+
+    def sending(self, draft):
+        """The question before a mail goes out: everybody by name and address, those in copy apart, and all it says."""
+        to, copies = maildesk.sides(draft)
+        self.ask(f"Send your email to {to}, in copy {copies}" if to and copies else f"Send your email to {to or copies}", maildesk.body(draft))
+
+    def answering(self, act, title, who, item):
+        title = agenda.title(title, 60)
+        self.ask(f'Accept the invitation to "{title}" and tell {who}' if act == "accept" else f'Decline the invitation to "{title}" and tell {who}' if act == "decline" else f'Accept tentatively the invitation to "{title}" and tell {who}', item)
 
     def ask(self, what, item="", lines=()):
         """Blocks until he answered. The clock does not count this against the request."""
@@ -1025,9 +1034,9 @@ class Mailweb:
             raise Trouble("the open mail is no invitation that can be answered here")
         if act == "propose":
             return self.propose(None, step, maildesk.Invitation(re.sub(r"(?i)^(?:updated )?invitation: ", "", about), None, None, False, *who, ""), window)
-        verb, old = dict(accept="Accept", decline="Decline", maybe="Accept tentatively")[act], {r["id"] for r in now.body}
+        old = {r["id"] for r in now.body}
         about = re.sub(r"(?i)^(?:updated )?invitation: ", "", about)
-        self.ask(f'{verb} the invitation to "{agenda.title(about, 60)}" and tell {who[0]} ({who[1]})', next((words.shown(r["label"]) for r in now.body if r["role"] == "Text" and r["label"] and re.search(r"\d ?(?:[ap]m|:\d\d)", r["label"], re.I) and NAMES_DAY.search(r["label"]) and len(r["label"]) < 160), about))
+        self.answering(act, about, f"{who[0]} ({who[1]})", next((words.shown(r["label"]) for r in now.body if r["role"] == "Text" and r["label"] and re.search(r"\d ?(?:[ap]m|:\d\d)", r["label"], re.I) and NAMES_DAY.search(r["label"]) and len(r["label"]) < 160), about))
         window.click(rows[act][0])
         told = lambda w: next((r for r in w.body if r["id"] not in old and r["label"] and ANSWERED.search(r["label"])), None) or not any(own(r) and YES_NO[act].match((r["label"] or "").strip()) for r in w.body)
         got = self.wait(window, lambda w: next((r for r in w.body if r["id"] not in old and (own(r) or r["role"] == "ListItem") and RESPOND.match((r["label"] or "").strip())), None) or told(w), 5)
@@ -1127,7 +1136,7 @@ class Mailweb:
         if not got:
             raise Trouble("there are too few sent mails here to learn from")
         keep(self.kept_style, json.dumps(got._asdict(), ensure_ascii=False))
-        return self.says(f"I counted {got.of} of your sent mails, here on this PC: " + (f'you begin with "{got.greet}"' if got.greet else "you begin without a greeting") + (f', end with "{" / ".join(got.close.split(chr(10)))}"' if got.close else "") + f" and write about {got.long} words. Nothing of what they say is kept.")
+        return self.says(maildesk.counted(got) + " Nothing of what they say is kept.")
 
     @staticmethod
     def text_of(window):
@@ -1223,7 +1232,7 @@ class Mailweb:
         if self.ours and self.ours[0] == window.at["window_id"] and (gone := self.lost(draft)):
             self.main = set()                   # he can have taken that one out himself: said once more, it goes, and the card names who is left
             raise Trouble(f"{gone}, so it is not sent yet. Ask him whether that is right")
-        self.ask(f"Send your email to {maildesk.card(draft)}", maildesk.body(draft))
+        self.sending(draft)
         now = window.steady()
         if self.draft(now) != draft:
             raise Trouble("the mail changed while I asked, so it was not sent")

@@ -128,7 +128,7 @@ class Program:
 
     def serve(self, step, window):
         act = str(step.get("act"))
-        if act not in ("find", "reply", "write", "forward", "redo", "send", "copy", "attach", "archive", "delete", "unread", "files", "unsubscribe", "waiting", "day", "silent", "invite", "remind"):
+        if act not in ("find", "reply", "write", "forward", "redo", "send", "copy", "attach", "archive", "delete", "unread", "files", "unsubscribe", "waiting", "day", "silent", "invite", "remind", "learn"):
             raise Trouble("a mail step has act find, reply, write, forward, redo, send, copy, attach, archive, delete, unread, files, unsubscribe, waiting, day, silent, invite or remind")
         return getattr(self, act)(step)
 
@@ -181,6 +181,12 @@ class Program:
 
     def signed(self, text, to=""):
         return maildesk.finished(text, self.style(to), self.said(), self.signature())
+
+    def learn(self, step):
+        """There is nothing to learn: it is counted anew each time."""
+        if not (got := self.style()):
+            raise Trouble("there are too few sent mails here to learn from")
+        return self.web.says(maildesk.counted(got) + " I count that anew for each mail, and keep nothing.")
 
     def said(self):
         return str(getattr(self.terppilot, "goal", "") or "")
@@ -328,7 +334,7 @@ class Program:
             raise Trouble("I cannot read who this goes to, so I did not send it")
         if not text and draft.kind != "forward":
             raise Trouble("there is no text in it yet, so I did not send it")
-        self.web.ask(f"Send your email to {maildesk.card(draft)}", maildesk.body(draft))
+        self.web.sending(draft)
         if self.draft() != draft:
             raise Trouble("the mail changed while I asked, so it was not sent")
         self.dispatch()
@@ -405,9 +411,8 @@ class Program:
         if got.end < now:
             raise Trouble("that meeting is over already")
         clash = [t for t, a, b in self.between(got.start, got.end) if plain(t) != plain(got.title)] if act != "decline" and not got.whole else []
-        verb = dict(accept="Accept", decline="Decline", maybe="Accept tentatively")[act]
-        self.web.ask(f"{verb} the invitation to \"{agenda.title(got.title, 60)}\" and tell {name + ' (' + got.mail + ')' if name else got.mail}",
-                     mailweb.said_time(got.start, got.end, got.whole, now) + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else ""))
+        self.web.answering(act, got.title, f"{name} ({got.mail})" if name else got.mail,
+                           mailweb.said_time(got.start, got.end, got.whole, now) + (f'. At that time there is also "{agenda.title(clash[0], 50)}"' if clash else ""))
         self.respond(act, mail)
         undo.note(self.host, "event", f'I told {name or got.mail} "{act}" for "{got.title}". You can answer again in that mail.')
         return self.web.says(f'{dict(accept="Accepted", decline="Declined", maybe="Accepted tentatively")[act]}: "{got.title}", {mailweb.said_time(got.start, got.end, got.whole, now)}. {name or got.mail} is told.')

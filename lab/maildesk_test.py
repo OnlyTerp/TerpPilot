@@ -49,7 +49,7 @@ def who():
     got = tried(s("write", to="Priya"), "write Priya the slides are done, then reply to Lena and cc Tom"); check("two mails: the copy does not go to the wrong one", not got.get("cc"), got)
     got = tried(s(), "reply yes and bcc Sofia"); check("hidden is hidden", got.get("bcc") == ["Sofia"] and not got.get("cc"), got)
     d = maildesk.Draft([("Sofia Marsh", "s@x"), ("Tom Reed", "t@x"), ("Priya Nair", "p@x"), ("Omar", "o@x")], "Re: Plan", "The file is attached.", copies={"t@x", "p@x"}, hidden={"o@x"})
-    got = maildesk.card(d); check("the card has all four of them, and who is in copy", got == "Sofia Marsh (s@x), in copy Tom Reed (t@x), Priya Nair (p@x), hidden from the others Omar (o@x)", got)
+    got = maildesk.card(d); check("the card has all four of them, and who is in copy", got == "Sofia Marsh (s@x), in copy Tom Reed (t@x), Priya Nair (p@x), Omar (o@x) [bcc]", got)
     check("it says that nothing is attached", "nothing is attached" in maildesk.body(d) and "[attached: a.pdf]" in maildesk.body(maildesk.Draft(d[0], d[1], d[2], files=["a.pdf"])), maildesk.body(d))
     check("somebody who is missing, and somebody too many", "Lena" in maildesk.owed(d, ["Lena"]) and "Tom Reed" in maildesk.owed(d, (), ["Tom"]) and not maildesk.owed(d, ["Tom"], ["Lena"]), maildesk.owed(d, ["Lena"]))
     other = maildesk.Draft(*d, copies={"t@x"}, hidden={"o@x"}); check("another kind of copy is another draft", d != other and d == maildesk.Draft(*d, copies={"t@x", "p@x"}, hidden={"o@x"}), other)

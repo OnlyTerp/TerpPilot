@@ -157,12 +157,17 @@ class Draft(tuple):
     __hash__ = None
 
 
+def sides(draft):
+    """(those it goes to, those in copy), everybody by name and address. Nobody is counted: "5 things" would say nothing about who gets it. A hidden copy says bcc."""
+    call = lambda some: ", ".join((f"{n} ({m})" if n and n != m and m else m or n) + (" [bcc]" if m and m in draft.hidden else "") for n, m in some)
+    main = [p for p in draft[0] if not p[1] or p[1] not in draft.copies | draft.hidden]
+    return call(main), call([p for p in draft[0] if p not in main])
+
+
 def card(draft):
-    """Everybody by name and address, and who of them is in copy, for the question before it is sent. Nobody is counted: "5 things" would say nothing about who gets it."""
-    who = [(n, m) for n, m in draft[0]]
-    call = lambda some: ", ".join(f"{n} ({m})" if n and n != m else m or n for n, m in some)
-    to, cc, bcc = [p for p in who if not p[1] or p[1] not in draft.copies | draft.hidden], [p for p in who if p[1] and p[1] in draft.copies], [p for p in who if p[1] and p[1] in draft.hidden]
-    return ", ".join(filter(None, (call(to), cc and "in copy " + call(cc), bcc and "hidden from the others " + call(bcc))))
+    """The same in one line."""
+    to, copies = sides(draft)
+    return f"{to}, in copy {copies}" if to and copies else to or f"in copy {copies}"
 
 
 def named(draft):
@@ -379,6 +384,14 @@ def described(s):
         return ""
     return (f"\nHow he writes himself, counted on this PC from {s.of} of his own mails: " + (f'begins "{s.greet}"' if s.greet else "mostly begins without a greeting") + (f', ends "{" / ".join(s.close.split(chr(10)))}"' if s.close and s.sure >= .5 else ", mostly ends without his name") +
             f", about {s.long} words" + (", often an exclamation mark" if s.bang > .4 else ", hardly any exclamation marks" if s.bang < .1 else "") + (", sometimes an emoji" if s.emoji > .2 else ", no emoji") + ".")
+
+
+LEARN = re.compile(r"(?:(?:ok|okay|please|can you|now) )*learn (?:how i write|my (?:tone|style|way of writing|writing style))(?: (?:my )?(?:e ?mails?|mails?))?(?: (?:from my (?:sent )?(?:e ?mails?|mails?)|please|now))*")
+
+
+def counted(s):
+    """What was counted, for him."""
+    return (f"I counted {s.of} of your sent mails, here on this PC: " + (f'you begin with "{s.greet.format(name="...")}"' if s.greet else "you mostly begin without a greeting") + (f', end with "{", ".join(x.rstrip(",") for x in s.close.split(chr(10)))}"' if s.close else "") + f" and write about {s.long} words.")
 
 
 SIGNING = re.compile(r"(?i)\b(?:sign\w*|signature|my name|without (?:a )?name|regards|closing|sign-?off)\b")
