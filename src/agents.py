@@ -7174,6 +7174,8 @@ More: only deliver, compare, new chat, say when one is done, pass on what one wr
             return step
         if len(raw) <= 400 and "\n" not in raw and "\r" not in raw:
             action = projectstart.intent(text, getattr(getattr(self, "projects", None), "last", None), window)
+            if action == "build" and not any(self.projects.starter(raw)):
+                action = None                   # neither named nor there: the brain writes it itself, as before there was this
             if action and not (action == "build" and projectstart.UNSAFE.search(raw)):
                 return agentdesk.Request(self, "project", raw, name=action, body=raw)
         if HERMES_STOP.fullmatch(text):

@@ -143,14 +143,19 @@ class Projects:
         self.pending = self.preview = self.failure = None
         self.starting = threading.Lock()
 
-    def begin(self, raw, stopped):
+    def starter(self, raw):
+        """(the agents he names, the one that would do it or "")."""
         named = [a for a in NAMES if re.search(rf'\b{a}\b', raw, re.I)]
-        if len(named) > 1:
-            raise pc.Trouble('Which agent should start this project, Codex or OMP?')
         recent = sorted(self.owner.contacts, key=lambda a: -self.owner.contacts[a]['at'])
         choices = named or [a for a in dict.fromkeys([*recent, 'omp', 'codex']) if a in NAMES]
         app = next((a for a in choices if a in self.owner.hub.apps and not self.owner.private(a)
                     and self.owner.hub[a].available() and (a != 'omp' or self.owner.hub[a].connection())), '')
+        return named, app
+
+    def begin(self, raw, stopped):
+        named, app = self.starter(raw)
+        if len(named) > 1:
+            raise pc.Trouble('Which agent should start this project, Codex or OMP?')
         if not app:
             raise pc.Trouble('Connect ' + (NAMES[named[0]] if named else 'OMP or Codex') + ' first. No project was created.')
         slug = name(raw)
