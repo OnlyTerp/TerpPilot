@@ -41,8 +41,8 @@ class BadStart(pc.Trouble):
         self.observation = observation or message.split('. ')[0].rstrip('.')
 
 
-def python():
-    """His own Python, or the one that TerpPilot runs with: somebody who never wrote a line has no other."""
+def own_python():
+    """For an app that is written here (newapp.py): his Python, or the one that TerpPilot runs with. Somebody who never wrote a line has no other."""
     own = Path(sys.executable).with_name('python.exe')
     return tool('python') or (str(own) if own.is_file() else '')
 
@@ -221,8 +221,8 @@ def plan(folder, private=lambda folder: False):
             raise missing('Godot')
         return run('Godot game', godot, '--path', str(root))
     if file.suffix == '.py':
-        venv = root / '.venv' / 'Scripts' / 'python.exe'
-        exe = str(venv) if venv.is_file() and venv.resolve().is_relative_to(root) else python()
+        python = root / '.venv' / 'Scripts' / 'python.exe'
+        exe = str(python) if python.is_file() and python.resolve().is_relative_to(root) else tool('python')
         if not exe:
             raise missing('Python')
         with file.open(encoding='utf-8', errors='replace') as stream:

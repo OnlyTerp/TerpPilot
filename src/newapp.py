@@ -804,7 +804,7 @@ def started(folder, kind):
     stamp = info.st_ino, info.st_size, info.st_mtime_ns
     if kind == 'page':
         return projectrun.Plan(file, 'web page', (), stamp)
-    exe = projectrun.python()
+    exe = projectrun.own_python()
     if not exe:
         raise projectrun.missing('Python')
     return projectrun.Plan(file, 'Python app', (exe, TEMPLATE), stamp)
