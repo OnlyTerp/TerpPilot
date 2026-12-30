@@ -76,6 +76,22 @@ class Goes(ledger_test.Lab):
         r = self.say(p, "it's on my desktop", w, ["user: " + BUILD, "assistant: Which folder is demo in, the old or the new one?"])
         self.assertEqual(([x["act"] for x in done], r["say"]), (["file"], "Enough."))
 
+    def test_what_was_found_comes_with_its_whole_path(self):
+        """It asked him for the path of a folder that it had just found."""
+        class Sys:
+            UNSEEN = True
+            def serve(self, step, window):
+                self.found = [r"C:\Users\dev\Desktop\game\audio"]
+                return "Found it: audio, today, in game."
+        for goal, there in ((BUILD, True), ("find the audio folder", False)):
+            w, part = Form(fields=FIELDS, button="Build"), Sys()
+            p = self.start(w, lambda text, p: [dict(do="fail", say="Enough.")] if len(p.brain.prompts) > 1 else [dict(do="sys", act="find", words="audio"), dict(do="look")])
+            real = p.host.owner
+            p.host.owner = lambda do: part if do == "sys" else real(do)
+            self.say(p, goal, w)
+            self.assertIn("Found it: audio", p.brain.prompts[1])
+            self.assertEqual("C:/Users/dev/Desktop/game/audio" in p.brain.prompts[1], there)
+
     def test_one_short_order_may_open_what_he_named(self):
         """The same for a request of one part: he says where it is, and it may be opened there. Nothing of it goes to the web."""
         for step, free in ((dict(do="sys", act="file", n=1, how="open"), True), (dict(do="tool", name="search", args={}), False), (dict(do="agent", act="ask", to=["Codex"], text="x"), False)):

@@ -4525,6 +4525,8 @@ class TerpPilot:
                 self.saves = {}                 # a file window: it has looked for the file itself
             getattr(window, "stir", int)()
             if isinstance(back, str) and back:
+                if step["do"] == "sys" and step.get("act") == "find" and not self.guest and (lie := getattr(extra, "found", None)) and onejob.several(self.goal):       # for a script or a file step it needs more than "in audio"
+                    back += f" Whole path{'s' * (len(lie) > 1)}: {', '.join(str(x).replace(chr(92), '/') for x in lie[:5])}"
                 self.told.append(back[:6000])
                 if hasattr(extra, "real"):           # what an add-on found counts as read before: no address carries it away without a yes
                     self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
