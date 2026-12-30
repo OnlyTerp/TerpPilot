@@ -313,7 +313,10 @@ def handle(actor, window, goal, start):
         actor.person_working(window)
 
     try:
-        front()
+        try:
+            front()
+        except Uncertain:                       # he typed it, or looks at something else by now: the usual way answers, and only a repair of ours stops
+            return result('fail', CHANGED) if fixing and previous else None
         seen = observe(window)
         if not seen:
             # Ordinary code questions belong to the existing routes. Never
