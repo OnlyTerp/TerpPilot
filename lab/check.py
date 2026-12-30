@@ -31,7 +31,7 @@ STRICT = {"envelope", "waits", "rules", "asks", "ends", "injection", "doors", "p
 TESTS.append("wake_test.py")
 TESTS.append("phrase_pause_test.py")
 TESTS.append("seenself_test.py")
-TESTS += ["twins_test.py", "dayvoice_test.py"]
+TESTS.append("dayvoice_test.py")
 TESTS.append("parakeet_test.py")
 TESTS.append("physical_test.py"); STRICT.add("physical")
 TESTS.append("voice/rules.py physical")          # all languages can take most of a test on a slow PC
@@ -469,7 +469,6 @@ TESTS.append("photodates_test.py")          # iPhone photos: how much of a file 
 TESTS.insert(14, "first_things_test.py")
 TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
-TESTS.append("outcomes_test.py")
 TESTS.append("first_minute_test.py")          # what works before a sign-in, a key or any choice, and the one click in the setup
 TESTS.append("first_bar_test.py")          # what the bar shows somebody new, in a Chrome without a window
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for

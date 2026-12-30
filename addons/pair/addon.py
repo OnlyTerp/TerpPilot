@@ -278,7 +278,7 @@ class Addon:
         f, gone = self.until(f, lambda f: f["seen"].state in ("asking", "working") and not f["seen"].box or f["seen"].box and not self.typed(f))        # empty: words that only changed were completed, not sent
         if not gone:
             raise RuntimeError(f"I pressed Enter, but the words still stand in the box of {name}. Look at it")
-        return self.host.result("done", f"Sent to {name}." + (" It was still working, so it takes that up in between or afterwards." if busy else ""), "message left the input box")
+        return f"Sent to {name}." + (" It was still working, so it takes that up in between or afterwards." if busy else "")
 
     def halt(self, step):
         f = self.one(step)

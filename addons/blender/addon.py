@@ -52,7 +52,7 @@ class Addon:
             self.back = dict(do='blender', mark=reply['mark'])
         elif command['action'] in ('export', 'render'):
             self.back = None                # a new local file is not part of Blender's undo stack
-        return self.host.result("done", reply['say'], command['action'])
+        return reply['say']
 
     def way_back(self, step):
         return self.back

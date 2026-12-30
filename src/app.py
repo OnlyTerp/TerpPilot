@@ -122,7 +122,6 @@ import terppilot
 import system
 import tongue
 import turns
-import twins
 import undo
 import veil
 import wake
@@ -560,7 +559,6 @@ class Session:
     lined = -99.0                       # when he last said something about it
     timers, rang, silenced = None, 0.0, (-99.0, 0)      # when something rang last; when he answered it, and with how much more time
     countdown = None                     # the one ordinary countdown this request just set, with its Undo receipt
-    took = "", "", -99.0                 # the last phrase that was taken for another one that sounds alike, what was written, and when
     hushed = ()                                         # and what it was
     weighed = "", 0.0, False                    # what was heard last beside the video he follows, when, and was it the video
     besides, soft = "", None    # soft: put_off, when it holds no stop
@@ -631,7 +629,7 @@ class Session:
         self.timers.thread.start()          # a due reminder checks screen sharing through the host immediately
         handless and self.host.note(f"{handless} Everything that needs no window works.")
         self.names = self.ears.names = Around(self.desktop, self.own_words, lambda: self.pending or self.mode == "hold", lambda: [right for _, right in self.taught_words()],
-                                               sharing=lambda: self.state == "live" and self.mode not in ("hold", "dictate"), twin=self.twin)      # a yes or a no is heard without any help
+                                               sharing=lambda: self.state == "live" and self.mode not in ("hold", "dictate"))      # a yes or a no is heard without any help
         self.ears.here = lambda: self.mode in ("hold", "dictate")
         if not VOICE_COMPANION:
             threading.Thread(target=self.rehearse, daemon=True).start()
@@ -912,45 +910,6 @@ class Session:
         except (OSError, ValueError, TypeError, AttributeError):
             return {}
 
-    def twin(self, text, judge=None):
-        """"And do that" that was "undo that", see twins.py. What he dictates, counts or answers stays as it was heard."""
-        if not (judge or twins.undone(text)) or self.mode or self.pending or self.choosing():
-            return text
-        new = twins.mend(text, judge, self.speaks_for)
-        if new != text:
-            again = self.took[:2] == (new, text) and time.perf_counter() - self.took[2] < 6       # the same phrase is read more than once
-            self.took = new, text, time.perf_counter()
-            again or self.log("repair", why=f"heard {text!r}, it was {new!r}")
-        return new
-
-    def speaks_for(self, verb, what):
-        """Has just happened what "unmute" or "undo that" would be about? See twins.py. None: nobody knows."""
-        if self.piece[0]:
-            return twins.AMID                   # "open the settings ... and check it": he is in the middle of a sentence
-        if verb == "do":
-            done, told = getattr(undo.past(self), "done", ()), next((said for who, said in reversed(self.recent) if who == "assistant"), "")
-            if done and time.time() - done[-1].at < 180 and "?" not in told:
-                return twins.SURE               # "Should I rename it as well?" "And do that ..." is about what was offered
-        if verb != "mute":
-            return None                         # what he has just checked or starred he may well check once more: there only the sound decides
-        it = {"", "it", "that", "this", "them", "these", "those"}
-        for who, said in reversed(self.recent):
-            if who == "user" and (m := re.search(rf"\b(un)?{verb}\b(.*)", " ".join(words.clean(said)))) and (what in it or m[2].strip() in it or what in m[2]):
-                return twins.AMID if m[1] else twins.SURE
-        return twins.SURE if what in it | {"the sound", "sound", "the audio", "the volume", "the music"} and (pc.volume() or (0, False))[1] else None
-
-    def heard_twice(self, text):
-        """The voice service writes the same phrase down a second later, and it makes the same mistake."""
-        new, wrote, at = self.took
-        if time.perf_counter() - at < 6 and wrote and words.clean(text) == words.clean(wrote):
-            return new
-        return self.twin(text) if not (time.perf_counter() - at < 6 and words.clean(text) == words.clean(new)) else text
-
-    def took_for(self, goal):
-        """Was it a doubtful hearing that this came of? Then he hears what it was taken for, also when he could see it."""
-        new, _, at = self.took
-        return bool(new) and time.perf_counter() - at < 60 and " ".join(words.clean(new)) in " ".join(words.clean(goal))
-
     def meant(self, text):
         """The voice service's words, with the names in them that this PC's ears made sure of."""
         return self.names.agree(text) if self.names else text
@@ -1009,16 +968,14 @@ class Session:
             if window is None:
                 raise pc.Trouble("there is no window in front")
             if pc.shift(window.at["window_id"], step.get("to")) == pc.STILL:
-                return door.Outcome("nothing", "The window is already there.")
+                step["aloud"] = True                # there is nothing to see, so a "Sure thing" would be all he gets
         elif act in pc.FRAME or act == "close":
             if window is None:
                 raise pc.Trouble("there is no window in front")
             if pc.frame(act, window.at["window_id"]) == pc.STILL:
-                return door.Outcome("nothing", "The window is already like that.")
+                step["aloud"] = True
         else:
             raise pc.Trouble(f"{act!r} is not something I can do. There is {', '.join([*sorted(pc.SOUND | pc.MEDIA), 'seek', *pc.FRAME, 'move', 'close', 'close tab', 'back', 'forward', 'reload', 'keep scrolling', 'stop scrolling'])}")
-
-        return door.Outcome("done", "", act)
 
     def save_game_reminder(self, step, expected):
         """Commit a separately approved one-off, or leave the existing timers
@@ -1052,8 +1009,7 @@ class Session:
         if step.get("cancel"):
             old = self.timers.cancel(step["cancel"], lambda t: self.approve(f"Take this off the schedule, {when.at_times(t)}", t["what"]),
                                      order=getattr(getattr(self, "terppilot", None), "order", "") or getattr(self, "said", ""))
-            undo.note(self, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None)
-            return door.Outcome("done", "", "removed from schedule")
+            return undo.note(self, "timer", f"the timer {old['what']}", lambda: self.timers.again(old) and None) and None
         if step.get("hours"):                   # nobody showed it that word, and without this an hour and thirty minutes was half an hour
             step["minutes"] = 60 * float(step.pop("hours")) + float(step.get("minutes") or 0)
         alarm, had = step.get("alarm") is True, self.timers.list
@@ -1062,15 +1018,12 @@ class Session:
         deed = undo.rings(self, self.timers, had, new, f"Cancelled: {when.told(new)}." if new.get("kind") else f"Cancelled the timer {new['what']}.")
         self.countdown = (new, deed) if deed and not new.get("kind") and new.get("long") else None
         loud = pc.volume() if alarm else None
-        text = " ".join(filter(None, (new.get("kind") and f"Okay, {when.told(new)}.", self.timers.trouble, alarm and silent.on and "It will show and make no sound, so it will not wake you." or loud and (loud[1] or not loud[0]) and "The PC is muted, so you would not hear it.")))
-        return door.Outcome("done", text, "timer scheduled")
+        return " ".join(filter(None, (new.get("kind") and f"Okay, {when.told(new)}.", self.timers.trouble, alarm and silent.on and "It will show and make no sound, so it will not wake you." or loud and (loud[1] or not loud[0]) and "The PC is muted, so you would not hear it."))) or None
 
     def feedback(self, step, _):
         self.data.mkdir(parents=True, exist_ok=True)
         with open(self.data / "feedback.md", "a", encoding="utf-8") as f:
             f.write(f"- {time.strftime('%Y-%m-%d %H:%M')} {privacy.scrub(' '.join(str(step.get('note')).split()))[:800]}\n")
-
-        return door.Outcome("done", "", "feedback appended")
 
     def complaint(self, text):
         """Something was wrong with TerpPilot. The app writes it down itself, with what had just happened: the voice once agreed to and did not."""
@@ -2089,7 +2042,7 @@ class Session:
         if kind == "handoff" and self.practised(data["text"], self.heard_from):
             return
         if kind in ("heard", "handoff"):
-            data = dict(data, text=self.heard_twice(words.names(data["text"])))
+            data = dict(data, text=words.names(data["text"]))
             writing = self.mode == "dictate" or self.dictation.on
             skip = self.withheld.heard(data["text"], data["final"], writing) if kind == "heard" else self.withheld.request(data, writing)
             if skip:
@@ -3773,11 +3726,8 @@ class Session:
 
         def go():
             try:
-                back = door.serve(mate, step, None)
-                if isinstance(back, door.Outcome):
-                    if back.status in ("done", "unsure"):
-                        undo.beside(self.terppilot, mate, step)   # only a concrete way back, never a guess
-                    back = back.end()[1]
+                back = mate.serve(step, None)
+                undo.beside(self.terppilot, mate, step)
                 if asks and asks["who"] == f"The add-on {mate.name}":
                     self.answer(False, "later", asks)
             except Exception as e:
@@ -6182,9 +6132,7 @@ class Session:
                         undo="Put it back",
                         timer=when.brief(s) if s["do"] == "timer" else "",
                         pc=f"{str(s.get('act')).capitalize()}{' ' + str(s['to']) if s.get('to') is not None else ''}").get(s["do"])
-            if not f["ok"] and f.get("code") in door.Outcome.endings:
-                text = dict(declined="You said no.", nothing="Nothing to do.", failed="That didn't work.", unsure="I couldn't verify that.")[f["code"]]
-            elif text is None:
+            if text is None:
                 text = self.memory.told(s) if (said := door.told(self.host, s)) is None else said       # left out as an add-on, his notes belong to no part
             guarded = f.get("guarded") and f["ok"]
             status = "Saving..." if f.get("saving") and f["ok"] else "Checking..." if guarded else ""
@@ -6817,9 +6765,7 @@ class Session:
             else:
                 by = dict(by=door.ask(self.host, "weather", "credit")) if any(x.get("do") == "weather" or x.get("act") == "brief" for x in r.get("steps") or []) and "weather" in self.host.addons else {}        # its licence wants that beside the answer
                 seen = r["status"] == "done" and not r.get("report") and (took < 6000 and not words.wants_words(goal) or time.time() < self.host.shown and not re.search(r"(?i)\b(?:tell|explain|say|let me know)\b", goal))
-                if (doubt := self.took_for(goal)) and r["status"] == "done" and " undo " in f" {' '.join(words.clean(self.took[0]))} ":
-                    r = dict(r, say=f"Undone. {r['say']}")
-                known = not doubt and not r.get("addressed") and not later and (r.get("quick") or seen or routine) and not any(s.get("do") in ("timer", "hello") or s.get("aloud") for s in r.get("steps") or [])
+                known = not r.get("addressed") and not later and (r.get("quick") or seen or routine) and not any(s.get("do") in ("timer", "hello") or s.get("aloud") for s in r.get("steps") or [])
                 unsaid = deferred or (known and not narrates(self) or self.only_shown) and not routine and not (errand and errand.waits)      # then the bar may give a short sound. Not for what began by itself: nobody waits for that
                 check_status()
                 self.push(t="result", status=r["status"], text=r["say"], ms=took, **by, **way, **(dict(unsaid=True) if unsaid else {}))
@@ -6921,13 +6867,13 @@ class Session:
             return dict(r, status="fail", say="I got no answer to draw from. Please try again.")
         diagram = goal + DRAW_FROM + r["say"]
         try:
-            result = self.terppilot.serve(dict(do="draw", diagram=diagram), self.terppilot.window)
+            self.terppilot.serve(dict(do="draw", diagram=diagram), self.terppilot.window)
         except Halt:
             status, say = "stopped", ""
         except Exception:
             status, say = "fail", "I couldn't finish the drawing. Please try again."
         else:
-            status, say = ("done", "It is on your screen.") if result.done else result.end()
+            status, say = "done", "It is on your screen."
         if (steps := r.get("steps")) and steps[-1].get("diagram") == diagram:
             r = dict(r, steps=[*steps[:-1], self.covered_up(steps[-1], None)])
         if stopped():

@@ -24,8 +24,7 @@ import sent
 import small
 import tongue
 import undo
-from door import ASKING, Outcome
-from pc import Trouble, Unmatched
+from pc import Trouble
 
 PRESS = {"Button", "CheckBox", "RadioButton", "MenuItem", "Hyperlink", "SplitButton", "ListItem", "DataItem", "TreeItem", "TabItem", "Image"}
 NAMED = {"CheckBox", "RadioButton", "ListItem", "DataItem", "TreeItem"}         # these are called what the item is called, not what a press does
@@ -169,8 +168,6 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             self.settle()
             if self.done or self.half:
                 L.report = self.report("Stopped" if isinstance(e, pilot.Halt) else "You said no, so I stopped")
-                if isinstance(e, pilot.No):
-                    raise pilot.No(L.report) from e
             raise
         except (Trouble, pilot.Stop, comtypes.COMError, ValueError) as e:
             self.broke = True
@@ -191,18 +188,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 self.did = []
         self.settle()
         L.report = self.report()
-        text = L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])
-        if not self.total:
-            return Outcome("nothing", text)
-        if (getattr(ASKING, "serving", False) and len(self.done) > had and not self.half
-                and any(note for _, entry, note in self.missed if entry is None)):
-            # These entries were never pressed. Resume from the existing row book, not the start.
-            trouble = Trouble(L.report)
-            trouble.further = True
-            raise trouble
-        if len(self.done) == had or self.left:
-            return Outcome("failed", text)
-        return Outcome("done", text, f"{len(self.done) - had} actions checked")
+        return L.report + "".join(f"\nNot done: {name}: {why}" for name, why in self.left[:40])
 
     def settle(self):
         """What an earlier try had left out and this one did not take on is still not done. Where it did go on, it is no longer true that it stopped there."""
@@ -927,7 +913,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
             else:
                 lost.append(rows[0][n])
         if lost or not out:                 # with nothing to fill in, the empty form would be sent off once for each row
-            raise Unmatched(f"no field of the same name for {', '.join(map(repr, lost[:12])) or 'any column'}. The first row is {json.dumps(rows[0][:12], ensure_ascii=False)}, the fields are "
+            raise Trouble(f"no field of the same name for {', '.join(map(repr, lost[:12])) or 'any column'}. The first row is {json.dumps(rows[0][:12], ensure_ascii=False)}, the fields are "
                           f"{', '.join(f'{i} {name(r)!r}' for i, r in list(fields.items())[:20])}. Say with fill which goes where, by column name or number")
         return out, rows[1:]
 
