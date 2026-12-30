@@ -713,7 +713,7 @@ More: certain ids, a second button after each, columns by hand, rows he did hims
                 if self.web and self.window.url.split("#")[0] != self.where[0]:
                     raise Trouble("pressing it led to another page, so I stopped")
                 if (not self.dialog or answered or t > end) and (t - start > .35 or not first):       # the first one shows whether a question follows
-                    if self.web and not answered and not item["risky"] and "now" in item:
+                    if self.web and not answered and (not item["risky"] or effects.public(item["row"]["label"])) and "now" in item:         # a like needs his yes, and can be taken back all the same
                         self.did.append(dict(item, place=self.where))
                     return None
             else:

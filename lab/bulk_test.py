@@ -146,7 +146,7 @@ def alone(T):
 def lists(T):
     T.open("feed"); T.run("like every post about cats on this page", dict(do="each", id=T.id("Like Maya's post"), only="about cats"))
     check("only the ones that fit are liked, also far down, and what was liked already stays", T.log == ["like " + w for w in CATS], T.log)
-    check("one question for the whole list, and no yes for likes", T.mind.n == 1 and not T.asked and len(T.brain.asked) == 1, (T.mind.n, T.asked, len(T.brain.asked)))
+    check("one question to the model for the whole list, and one yes of his with each post on the card: likes are seen by others", T.mind.n == 1 and len(T.asked) == 1 and [x.split()[1] for x in T.asked[0][1]] == CATS and len(T.brain.asked) == 1, (T.mind.n, T.asked, len(T.brain.asked)))
     check("the bar says how far it is", [m["text"] for m in T.bar] == [f"{n} of 5" for n in range(1, 6)], T.bar)
     check("what is told is what was counted", T.r["report"] and "all 5" in T.r["say"] and "did not fit" in T.r["say"] and "already" in T.r["say"], T.r)
     T.run("undo that"); check("undo takes all of them back", T.log[5:] == ["unlike " + w for w in reversed(CATS)], T.log)
@@ -240,7 +240,7 @@ def odd(T):
     T.open("bars"); T.run("like all of them", dict(do="each", id=T.id("Like")))
     check("bars at the top and the bottom are never pressed, and only the last one stays under them", len(T.log) == 14 and not any(x.startswith("bar") for x in T.log) and "lies over it" in T.r["say"], (T.log, T.r["say"]))
     T.open("plain"); T.run("like three and answer two", json.dumps(dict(do="each", id=T.id("Like"), most=3)) + "\n" + json.dumps(dict(do="each", id=T.id("Reply"), most=2)) + '\n{"do":"done"}')
-    check("two lists in one request: each has its own number", T.log[:3] == ["like Maya", "like Theo", "like Priya"] and [len(m) for _, m in T.asked] == [2] and len(T.log) == 5, (T.log, T.asked))
+    check("two lists in one request: each has its own number", T.log[:3] == ["like Maya", "like Theo", "like Priya"] and [len(m) for _, m in T.asked] == [3, 2] and len(T.log) == 5, (T.log, T.asked))
     T.open("plain"); once, first = [], T.id("Like")
     def hiccup(**m):
         if m.get("text") == "3 of 15" and not once: once.append(1); raise bulk.Trouble("a hiccup")
@@ -274,7 +274,7 @@ def tongues(T):
     show("Ne plus suivre", 3, ["Ne plus suivre ?", "Annuler", "Ne plus suivre"]); T.run("ne les suis plus", dict(do="each", id=T.id("Ne plus suivre"))); check("a button with a no in its own name", len(T.log) == 3 and not any(x.startswith("NO") for x in T.log), (T.log, T.r))
     show("Zapfeln"); T.yes = False; T.run("do that for all of these", dict(do="each", id=T.id("Zapfeln"))); check("a word nobody knows: twelve ask", T.log == [] and len(T.asked) == 1, (T.log, T.asked))
     show("Zapfeln", 5); T.run("do that for all of these", dict(do="each", id=T.id("Zapfeln"))); check("five of them do not", len(T.log) == 5 and not T.asked, (T.log, T.asked))
-    show("Gefällt mir"); T.run("like all of these", dict(do="each", id=T.id("Gefällt mir"))); check("twelve likes do not ask", len(T.log) == 12 and not T.asked, (T.log, T.asked))
+    show("Gefällt mir"); T.run("like all of these", dict(do="each", id=T.id("Gefällt mir"))); check("twelve likes ask once, with all twelve on the card, and a no presses nothing", T.log == [] and len(T.asked) == 1 and len(T.asked[0][1]) == 12, (T.log, T.asked))
     for said, x, presses, asks in (("have a look at this page", "Block", 0, 1), ("have a look at this page", "Gruppe verlassen", 0, 1), ("block the first one", "Block", 1, 0), ("blockier den ersten", "Block", 1, 0), ("don't block anybody", "Block", 0, 1), ("press the second button", "Unsubscribe", 0, 1)):
         show(x, 3); T.run(said, dict(do="click", id=T.id(x))); check(f"{said!r} and a press on {x}: {asks} question", len(T.log) == presses and len(T.asked) == asks, (T.log, T.asked, T.r))
 
