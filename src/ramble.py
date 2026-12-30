@@ -125,6 +125,9 @@ def _heard():
     return re.compile("(?i)" + "|".join([r"\b[b-hj-z]\b", rf"\b(?:{'|'.join(match.LETTERS)})\b", r"hundred|ty [a-z]+\b", *(f"(?:{p.pattern})" for p, _ in match.HEARD)]))
 
 
+STRANGE = re.compile(r"[^\w./@+$\[\]()# -]|\w+ \w+ \w+ \w+ \w+")       # whoever wrote the project chose its file names. One that is a sentence tells the model nothing
+
+
 class Repo:
     """One project. The names stay in memory, and none of the code is kept."""
 
@@ -253,7 +256,7 @@ class Repo:
         some, out = {}, sorted(out, key=lambda x: (-x[0], bool(TESTY.search(x[5])), x[5].count("/")))
         for x in out:                           # one word can be the name of many things
             some.setdefault(x[1], []).append(x)
-        out = sorted((x for xs in some.values() for x in xs[:4]), key=lambda x: -x[0])[:MOST]
+        out = sorted((x for xs in some.values() for x in xs[:4] if len(x[3]) < 100 and len(x[5]) < 200 and not STRANGE.search(x[3] + x[5])), key=lambda x: -x[0])[:MOST]
         return [x[2:] for x in sorted(dict(((x[3], x[4]), x) for x in reversed(out)).values(), key=lambda x: x[1])]
 
     @staticmethod
