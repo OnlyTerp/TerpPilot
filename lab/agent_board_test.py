@@ -211,7 +211,10 @@ class Listed(Q.Queue):
         self.assertTrue(until(lambda: len(self.w.jobs) == 3))
         self.assertTrue(until(lambda: (self.w.sent[1][0] / "notes.txt").exists() and all(j["state"] != "starting" for j in self.a.queue.lists[0]["jobs"])))
         self.assertTrue(until(lambda: self.board()["3"]["ask"]))
-        r, b = self.board(), self.a.board
+        b = self.a.board
+        b.clicked(dict(do="board see", key=self.board()["2"]["key"]))      # with so many, git is asked only about the one he looks at
+        r = self.board()
+        self.assertIsNone(b.facts[r["1"]["key"]]["counted"])
         self.assertEqual(set(r), {*"123456", "existing"}, "a chat of the list stands on it once")
         self.assertEqual([r[n]["state"] for n in "123456"], ["working", "working", "waits", "next", "next", "next"])
         self.assertIn("login bug", r["1"]["name"].lower())

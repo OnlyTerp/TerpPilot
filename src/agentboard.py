@@ -234,9 +234,12 @@ class Board:
             if tests and "at" in tests:
                 tests = dict(by="agent", failed=tests["failed"], ran=tests["ran"], old=0 < tests["at"] < fact["last"])
             tests = tests if joined == "" else dict(by="seen", failed=0 if joined == 0 else 1, ran=None, old=False)
+            files = fact.get("files")
+            if files is None and pack and n in owner.queue.files.get(pack["key"], {}):         # the list has counted them by itself
+                files = len(owner.queue.files[pack["key"]][n])
             at[key].update(ask=ask, view=views.get((conv["app"], conv["id"])) if conv else None)
             out.append(dict(key=key, n=len(out) + 1, name=name, app=app, place=place, state=state, ask=ask, note=note, began=began or fact.get("began") or 0, since=since, sign=sign,
-                            files=fact.get("files"), shared=at[key]["shared"], tests=tests, can=can))
+                            files=files, shared=at[key]["shared"], tests=tests, can=can))
 
         for pack in owner.queue.lists:
             states = [OF_QUEUE[j["state"]] for j in pack["jobs"]]
