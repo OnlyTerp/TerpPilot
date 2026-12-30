@@ -4821,7 +4821,7 @@ class TerpPilot:
                 raise Stop("A repeating timer has no end. Use separate one-time reminders within the requested span or ask for clarification.")
         if not self.past.busy:
             step.pop("mark", None)              # which change of the notes to take back: only undo says that, never a brain
-            named = unasked.judge(step, self.order, self.talk)
+            named = unasked.judge(step, self.order, getattr(self, "said_before", self.talk))
             if named is False:
                 raise Stop(unasked.why(step))
             if unasked.about(step) and (which := door.ask(self.host, "habits", "other_one", step, wait=2)):
@@ -5212,7 +5212,7 @@ class TerpPilot:
         went: this request stopped for something only he could do, and he has done it. See handover.py.
         begun: what of this request was done while he was still talking. See begun.py."""
         self.halted = False
-        self.wait_status, self.talk = "", unasked.heard(talk, goal)
+        self.wait_status, self.talk, self.said_before = "", tuple(talk or ()), unasked.heard(talk, goal)
         self.replied = getattr(getattr(talk, "reply", None), "text", "") or next((x.removeprefix("assistant: ") for x in reversed(self.talk) if isinstance(x, str) and x.startswith("assistant: ")), "")     # what he was told last
         after = None
         kept = lambda goal: self.ledger.meant(goal, talk) or self.ledger.joins(goal)

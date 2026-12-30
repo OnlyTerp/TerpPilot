@@ -1499,13 +1499,14 @@ class Files:
                 there = [(d, rows) for d, rows in self.dirs.items() if any(under(d, r) for r in roots)]
             see((d, *r) for d, rows in there for r in rows if r not in had.get(d, ()))
         known = []
-        if not strict and (deep or not found):
+        unread = bool(more or behind) or any(overlaps(r) for r in list(self.rest))         # a second file of that name may lie where this has not looked yet, and Windows knows it
+        if not strict and (deep or not found or unread):
             index_ends = {"folder"} if kind == "folder" else ends
-            if locations:
+            if locations and (deep or not found):
                 indexed = tidy.index(want, index_ends, locations, when and (a, b), self.ask, names=True)
                 for p, _, _ in indexed:
                     see(((os.path.dirname(p), *r) for r in self.scan(os.path.dirname(p), os.path.basename(p))), names=True)
-            if not names_only and (deep or not found):
+            if not names_only and (deep or not found or unread):
                 known = tidy.index(want, index_ends, roots, when and (a, b), self.ask)
                 for p, n, t in known:
                     if changed_then:

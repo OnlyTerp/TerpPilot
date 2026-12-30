@@ -58,7 +58,7 @@ FORMAT = re.compile(rf"(?i)(?:Non-standard file format )?This document may conta
 OVER = re.compile(rf"(?i)(?:(?:(?:the|your|this) )?(?:file|document|workbook|spreadsheet|sheet|presentation|picture|image|video|sound|audio|project|scene|model|{NAME}) (?:was|has been|is) (?:successfully )?(?:saved|exported)(?: successfully)?(?: (?:to|as) {NAME})?"
                   r"|(?:the )?(?:export|saving|bake|baking|render|rendering) (?:(?:is|was|has) )?(?:been )?(?:complete|completed|finished|done|successful)(?: successfully)?"
                   rf"|(?:successfully )?(?:saved|exported)(?: successfully)?(?: (?:to|as) {NAME})?)[.!]?")
-FORMATS = re.compile(r"(?i)use [\w .()-]+ format!?|keep current format|help|cancel|close")
+FORMATS = re.compile(r"(?i)use [\w .()\u2013-]+ format!?|keep current format|help|cancel|close")
 TIP = re.compile(r"(?i)tip of the day(?:: \d+/\d+)?")
 GREETING, GREETS = re.compile(r"(?i)welcome to libreoffice!?"), re.compile(r"(?i)credits|next|back")
 AGAIN = re.compile(r"(?i)(?:don['\u2019]t|do not) (?:ask|show)(?: me)?(?: this)?(?: message)?(?: again)?|ask when not saving in [\w ]+|show tips on startup")          # a check box that is about this window only
