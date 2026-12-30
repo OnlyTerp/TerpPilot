@@ -3763,6 +3763,8 @@ class TerpPilot:
         self.check()
         do, start = step["do"], time.perf_counter()
         flow = step.get(dict(set="value", type="text").get(do))
+        if (watcher := getattr(self, "activity", None)) and watcher.ready:
+            window.touched = lambda: watcher.mark(window.at["window_id"])[0]
         try:
             if isinstance(flow, Flow):
                 def check():

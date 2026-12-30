@@ -1,10 +1,10 @@
-"""A long text arrives whole and once, with its line breaks where they belong.
-    python lab/carried_test.py           Windows' own box is played"""
+"""A long text arrives whole and once: line breaks where they belong, and the rest of it when he goes to another window meanwhile.
+    python lab/carried_test.py           Windows' own box is played, and a browser that gives letters to no box once he has left it"""
 import contextlib, sys, types
 from pathlib import Path
 from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / "src"), str(Path(__file__).resolve().parent)]; sys.stdout.reconfigure(encoding="utf-8")
-import deaf, pilot
+import deaf, page, pilot
 good = []
 
 
@@ -56,5 +56,51 @@ def notepad():
     r = typed(b, TEXT, leaves); check("he clicks into another box of that window: it stops there and says so", (r["ok"], "another box" in r["text"], len(b.text) < 80), (False, True, True))
 
 
-notepad()
+class Chrome:
+    """He leaves this window right before letter number `leaves`. From then on it gives letters to no box, until it is told that it is in front."""
+    def __init__(self, leaves, back=None, same=False): self.same, self.leaves, self.back, self.text, self.front, self.told, self.n, self.said = same, leaves, back, "", True, False, 0, []
+    def SendMessageTimeoutW(self, h, message, x, *_):
+        if message == 6: self.told = bool(x); self.said.append(x)
+        if message == 0x102:
+            if self.n == self.leaves: self.front = self.told = False
+            if self.n == self.back: self.front = True
+            self.n += 1
+            if self.front or self.told: self.text += chr(x)
+        return 1
+    def SendNotifyMessageW(self, h, message, x, *_): self.said.append(x)
+    GetAsyncKeyState = staticmethod(lambda k: 0)
+    GetForegroundWindow = lambda s: 5 if s.front else 9 if s.same else 8
+    GetWindowThreadProcessId = staticmethod(lambda h, p: 1 if getattr(h, "value", h) in (5, 9) else 2)
+
+
+def browser(leaves, text="the lamp keeper wrote letters to the harbor", box=True, back=None, touched=None, gone=False, same=False):
+    c = Chrome(leaves, back, same)
+    whole = types.SimpleNamespace(DocumentRange=types.SimpleNamespace(GetText=lambda n: c.text)); el = types.SimpleNamespace(GetCurrentPropertyValue=lambda p: c.text, GetCurrentPattern=lambda p: types.SimpleNamespace(QueryInterface=lambda i: whole))
+    class Tab(page.Page):
+        fox = False
+        def __init__(self): self.at = dict(window_id=5)
+        stir = lambda s: None; aimed = lambda s: None; hears = lambda s, *a: True; in_front = lambda s: c.front; gone_from = lambda s, b: gone; had_stop = lambda s: False
+        held = lambda s, *a, **k: contextlib.nullcontext(True)
+    t = Tab(); why = ""
+    with patch.object(page, "u", c), patch.object(page.time, "sleep", lambda s: None), patch.object(page.letgo, "pause", lambda s: None):
+        try:
+            t.touched = touched
+            with t.goes_on(dict(el=el) if box else None) if hasattr(t, "goes_on") else contextlib.nullcontext(): t.chars(text)
+        except page.Stop as e: why = str(e)
+    return c, text, why
+
+
+def chrome():
+    for n in (0, 1, 15, 22, 42):
+        c, text, _ = browser(n); check(f"he goes to another window at letter {n}: all of it arrives, each letter once", c.text, text)
+    c, text, _ = browser(12); check("the window is told that it is in front once, and that it is not when the text is there", c.said, [1, 0])
+    c, text, _ = browser(-1); check("he stays: nothing is told", (c.text, c.said), (text, []))
+    c, text, _ = browser(9, back=20); check("he comes back: the window is left alone after that", (c.text, c.said), (text, [1]))
+    c, text, why = browser(9, same=True); check("he goes to another window of the same browser, which has the same keyboard: it stops there and says so, and his letters stay his", ("another window of this browser" in why, c.text, c.said), (True, text[:9], []))
+    marks = iter([1, 1, 1, 2] + [2] * 99); c, text, why = browser(-1, touched=lambda: next(marks), gone=True)
+    check("he goes to another box or tab of that window: it stops there and says so", ("another box or tab" in why, len(c.text) < 5), (True, True))
+    marks = iter([1, 1, 1, 2] + [2] * 99); c, text, why = browser(-1, touched=lambda: next(marks)); check("he only scrolls in it: it goes on", (c.text, why), (text, ""))
+
+
+notepad(); chrome()
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
