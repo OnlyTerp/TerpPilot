@@ -161,6 +161,8 @@ TESTS.append("afresh_test.py")
 TESTS.append("stepfresh_test.py")
 TESTS.append("stepfresh_picture_test.py")
 TESTS.append("stepfresh_order_test.py")
+TESTS.append("drag_turn_test.py")
+ELSEWHERE["first_target"] = "Chrome, Cua Driver and a hidden desktop"
 TESTS.append("ease_test.py")
 TESTS.insert(8, "mate_test.py"); TESTS.append("patience_test.py")          # not in the list above: every lane writes there
 TESTS.append("filling_test.py")

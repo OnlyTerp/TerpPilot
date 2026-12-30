@@ -80,7 +80,7 @@ import unstick
 import webstate
 import when
 import words
-from fresh import Fresh, owner
+from fresh import Fresh, owner, wait_for_change
 import stepfresh
 from knobs import in_view
 from letgo import Halt
@@ -378,6 +378,10 @@ class Hint(Stop):
     """A second look held a step back. The text is for the brain, so he never hears it."""
 
 
+class UserInput(Hint):
+    """The user superseded this step, even if the window still looks the same."""
+
+
 class Barred(Hint):
     """He has just said not to do that, see bars.py. The job goes on without it."""
 
@@ -412,6 +416,10 @@ class Changed(Stop):
 
 class Unseen(Stop):
     """A control that was given by its name did not come up, or not certainly that one. Nothing was done with it, and the brain gets the window, as after a look."""
+
+
+class DragCorrected(pc.Trouble):
+    """The hand released mid-gesture. What actually moved must be read again."""
 
 
 class DirectionChanged(Exception):
@@ -460,6 +468,19 @@ class MovingPicture(Stop):
         self.look = look
         count = "once" if times == 1 else f"{times} times"
         super().__init__(f"I {action} it {count}. The picture keeps moving, so I can't tell whether it worked. Please check before trying again.")
+
+
+def step_code(error):
+    """Stable planner and log reasons. The explanation may be translated or come from a driver."""
+    if isinstance(error, UserInput):
+        return "user_input"
+    if isinstance(error, His) and error.kind == "admin":
+        return "administrator"
+    if isinstance(error, (AppChanged, BoardChanged, Changed, stepfresh.Stale)) or isinstance(error.__cause__, stepfresh.Stale):
+        return "page_changed"
+    if isinstance(error, (PermissionError, MovingPicture)):
+        return "not_confirmed"
+    return "could_not"
 
 
 def unproven(extra):
@@ -1949,6 +1970,7 @@ class TerpPilot:
         self.box_then = None, None          # where the cursor was in it, and after how many steps
         self.goes_on = None                 # asks whether he has gone on talking, see run()
         self.upcoming = None                # the step that waits for late(): what could be taken back again need not wait until it is certain that he is done
+        self.provisional = None             # job and undo boundary of this partial voice request
         self.more_to_come = lambda step: False      # the same question for what needs no model, see _work()
         self.lines = None                   # what the brain is writing right now, step by step
         self.meant = None                   # what a yes was asked for that no longer counts, and what was selected then
@@ -2102,6 +2124,44 @@ class TerpPilot:
             self.window.quit = lambda: self.halted      # a page that waits for something hears it too
 
     # ---- gate -------------------------------------------------------------
+    def reversible(self, step):
+        """Eligible for early dispatch, never a substitute for a risk or approval check."""
+        do = step.get("do")
+        if step.get("careful"):
+            return False
+        if do in ("answer", "ask", "done", "fail", "open", "app", "app on"):
+            return True
+        if do in ("go", "site"):
+            return not RISKY_LINK.search(str(step.get("url") or ""))
+        if do == "pc":
+            return str(step.get("act")) in pc.SOUND | pc.MEDIA
+        if do not in ("click", "type", "set", "drag"):
+            return False
+        w = self.window
+        if do == "drag":
+            if "file" in step or "key" in step:
+                return False
+            if step.get("select") or step.get("act") in ("pick", "pan", "zoom", "hover", "let go"):
+                return True
+            # Same inverse as undo.by_addon. Ordinary drops have no such guarantee.
+            return bool(not step.get("act") and w and self.host and
+                        door.ask(self.host, "strokes", "quick", "undo", w, part=self.host.owner("drag")))
+        rows = getattr(w, "rows", {})
+        i = step.get("id")
+        row = rows.get(i) if type(i) is int else None
+        if do == "type" and i is None:
+            row = next((r for r in rows.values() if r.get("focused")), None)
+        if not row or row.get("is_password"):
+            return False
+        label = row.get("label") or ""
+        if do == "click":
+            return not acts(label) and (row.get("role") in undo.PICKS - {"Text"} or
+                                        label.casefold().strip() in ("play", "pause", "select", "refresh"))
+        return (row.get("role") in ("Edit", "Document", "ComboBox", "Spinner")
+                and not re.search(r"[\r\n]", str(step.get("value", step.get("text", ""))))
+                and not (SHELL_APP.search(w.app or "") or SHELL_BOX.search(label)
+                         or SHELL_WINDOW.search(native.kind(w.at["window_id"]))))
+
     def risk(self, step, window, shown="", mail=True):
         """What to ask the user first, or nothing. shown: what of it stood on a card that he said yes to. mail: is the address of his account looked for as well?"""
         do, page = step["do"], hasattr(window, "tap")
@@ -2863,7 +2923,7 @@ class TerpPilot:
             window.read()
             now = self.still(step, window, meant or (row["role"], row.get("label")), then, fresh)
             if (window.rows.get(now["id"]) or {}).get("enabled") is False:
-                time.sleep(.04)
+                wait_for_change(window, self.check, min(.4, end - time.perf_counter()))
         return now
 
     @staticmethod
@@ -3003,7 +3063,8 @@ class TerpPilot:
             if r.get("role") in ("Edit", "Document") and (before.get(field) != r.get("value") or r.get("focused")):
                 self.handwritten.add((hwnd, *field))
         self.input_marks[hwnd] = mark[0]
-        raise Hint("You used this window. I looked again and kept your text. Continue from the fresh view; do not replace text you wrote.")
+        self.sheet = self.pictured = None
+        raise UserInput("You used this window. I looked again and kept your text. Continue from the fresh view; do not replace text you wrote.")
 
     def keep_his_text(self, step, window):
         if step["do"] not in ("set", "type", "key"):
@@ -3487,6 +3548,8 @@ class TerpPilot:
                 step, row = verified(step, row)
             if watch and painted and not bare_point and not watch.same_target(window, row):
                 raise Stop("the painted target changed before the press; look again")
+            if gate:
+                self.person_working(window)    # verification itself can block while he edits
             out = self.bars.let_out(doing, name, stood, save)
         except BaseException:
             done(None, attempted=False)
@@ -3510,7 +3573,9 @@ class TerpPilot:
             def sure():
                 self.check()
                 try:
-                    return window.rows[gate.verify(step.get("id"))]
+                    target = window.rows[gate.verify(step.get("id"))]
+                    self.person_working(window)
+                    return target
                 except stepfresh.Stale as e:
                     raise Stop(str(e)) from e
             window.sure = sure if gate else None
@@ -3616,7 +3681,8 @@ class TerpPilot:
             gate.landing()
         if flow:
             step = dict(step, **{"value" if do == "set" else "text": flow.text})
-        self.emit("step", step=step, ok=r["ok"], ms=r["ms"], name=name, **(dict(saving=True) if save else {}))
+        self.emit("step", step=step, ok=r["ok"], ms=r["ms"], name=name, guarded=bool(consequential or what or keeps),
+                  **(dict(saving=True) if save else {}))
         if do in ("set", "type"):               # also when it failed: a box that wrote it another way has it all the same
             field = step.get("id")             # zero is the first field, even when it was filled last
             if field is None:
@@ -4241,7 +4307,7 @@ class TerpPilot:
                     self.brought = [x for x in self.brought if x[1] != back[:6000]][-63:] + [(time.time(), back[:6000])]
                 self.unseen = self.unseen or getattr(extra, "UNSEEN", False)
             self.left = " ".join(x for x in (step["do"] == "tweak" and self.left, back) if x) if isinstance(back, str) and (step["do"] in ("pick", "tweak") or step["do"] == "agent" and step.get("act") in ("brief", "check")) else ""
-        except (Halt, Unsure, BoardChanged, DirectionChanged, bars.Said, Barred):
+        except (Halt, Unsure, BoardChanged, DirectionChanged, DragCorrected, bars.Said, Barred):
             raise
         except No:
             self.bars.heed(doing)
@@ -4375,7 +4441,7 @@ class TerpPilot:
                     return missing
             elif now - start > 1.5 and times > 1:          # on a slow PC one look can take that long, and it shows how the window was before
                 return missing
-            time.sleep(.05)
+            wait_for_change(window, self.check)
 
     def onward(self, desktop, wait=0):
         """The window it worked in is closed, as a dialog is once it was answered. Then it goes on in the one that dialog belonged to. If it belonged to none, the brain has to say where:
@@ -4658,6 +4724,7 @@ class TerpPilot:
         self.read_together = None
         self.report = ""                    # what an add-on counted itself: that is told, not what the brain expected
         self.trail, self.goal, self.taken, self.ahead = [], goal, None, []
+        self.provisional = None
         self.glanced = None                 # the window that the rules for short commands have just read for this request, and in which they did nothing
         failed = False
         if (went or begun) and (went or begun).job == self.past.job:
@@ -5645,6 +5712,7 @@ class TerpPilot:
             if self.steps and self.steps[-1]["do"] == "tweak":
                 self.left = ""              # the brain has read that by now, also what went wrong after it, so its own words count again
             lines, trouble, ending, misheard, more, opened, fault, stale = queue.Queue(), None, None, None, None, "", True, False        # opened: the text of a skill, for the next look; stale: this answer is about a page that is gone
+            problem_code = ""
             cut = False
             behind = None                                           # what it wrote after its own look or the like, which ended its answer. That never runs
             glance, had, rethink = None, len(self.steps), False
@@ -5819,7 +5887,8 @@ class TerpPilot:
                     self.lap("check")
                 if stale:
                     calls, lost, kept = calls - 1, lost + 1, self.drop()
-                    self.emit("repair", why="the page changed while the brain was answering, so it is asked again")
+                    problem_code = "page_changed"
+                    self.emit("repair", code=problem_code, why="the page changed while the brain was answering, so it is asked again")
                     continue
                 if reading and reading.forms:
                     try:
@@ -6480,6 +6549,19 @@ class TerpPilot:
                         unclear = bool(recovery) and not local_only and (calls == 1 or recovery.active) and unstick.unclear(step, self.window) and not recovery.begun(self) and not unstick.dead(self.window)
                     else:
                         trouble = f"unknown step {step!r}"[:200]
+                except DragCorrected:
+                    kept = self.drop()
+                    self.pictured = None
+                    self.emit("step", step=step, ok=False, code="user_input", ms=0, name=None)
+                    more = late and late()
+                    if self.halted:
+                        return finish("stopped", "")
+                    if not more:
+                        return finish("unproven", "I let go during the drag. Please tell me where to move it.")
+                    self.told.append("Interrupted drag, not confirmed. Check the source and destination in the fresh view before continuing. Do not repeat the old move.")
+                    getattr(self.window, "stir", int)()
+                    acted = True
+                    continue
                 except DirectionChanged:
                     # Discard the whole old response, including any queued destination.
                     stale, kept = True, self.drop()
@@ -6488,6 +6570,7 @@ class TerpPilot:
                 except Halt:
                     return finish("stopped", "")
                 except PermissionError as e:
+                    self.emit("repair", code=step_code(e), why=str(e))
                     if (isinstance(e.__cause__, pc.ReplyExpired) and mode == "sessions"
                             and step.get("do") == "agent" and step.get("act") in ("ask", "send")
                             and (returning or self.session_report)):
@@ -6499,6 +6582,8 @@ class TerpPilot:
                         return finish("waiting", "The reply timed out. I didn't send it. I'm still watching your sessions.", expired_reply=True)
                     ending = dict(zip(("do", "say"), self.sorry(e)))
                 except MovingPicture as e:
+                    problem_code = step_code(e)
+                    self.emit("repair", code=problem_code, why=str(e))
                     if not e.look:
                         return finish("unproven", str(e))
                     self.pictured = None
@@ -6512,6 +6597,7 @@ class TerpPilot:
                     ending = dict(do="ask", say=str(e))
                 except (Stop, KeyError, TypeError, ValueError) as e:
                     self.emit("fault", error=e)
+                    problem_code = step_code(e)
                     if isinstance(e, Barred):
                         self.bars.told()        # it hears of it with this
                     if recovery and isinstance(e, Hint) and not isinstance(e, Aside):
@@ -6525,6 +6611,7 @@ class TerpPilot:
                     fault = not isinstance(e, (Unseen, Barred)) and (not there or there in self.warned)       # the first miss in a menu shows it what is there. That is a look, and three of them do not end the job
                     self.warned.add(there)
                     if isinstance(e, His) and not self.guest:
+                        self.emit("repair", code=problem_code, why=trouble)
                         ending = dict(do="his", kind=e.kind or handover.wall(self.window) or "other")
                     elif not plain.twice(e) and not isinstance(e, Hint):
                         if isinstance(step.get("id"), (list, dict)):      # a list or the like cannot be looked up, and that must not end the job
@@ -6624,6 +6711,9 @@ class TerpPilot:
             if ending and ending["do"] == "his":
                 return his(ending["kind"])
             if more:
+                boundary, self.provisional = self.provisional, None
+                if boundary and words.corrects(more.removeprefix(self.goal).strip()):
+                    self.told.append(undo.withdraw(self, *boundary))
                 goal, spoken, calls = more, more + " " + spoken, calls - 1
                 mode = watch_mode(goal)
                 if self.session_scope or scope.omitted:
@@ -6639,7 +6729,8 @@ class TerpPilot:
                 manual += "" if self.guest or not desktop else ahead()
                 if source and not fresh:
                     manual += beside()
-                self.emit("repair", why=f"he went on: {goal!r}"[:300])
+                problem_code = "user_input"
+                self.emit("repair", code=problem_code, why=f"he went on: {goal!r}"[:300])
                 if recovery:
                     recovery.afresh()
             if glance and not trouble and not more and len(self.steps) == had:
@@ -6974,6 +7065,7 @@ class TerpPilot:
                 form = self.host and (no or idle) and press.step["do"] == "click" and self.host.owner("formcheck")
                 if form and (left := door.ask(self.host, "formcheck", "lacking", self.window, press.name, part=form, wait=6, other="", right=door.text)):
                     after += f". In that form, from top to bottom: {left}"
+                problem_code = "not_confirmed"
                 trouble = ("these checks do not hold: " + json.dumps(missing, ensure_ascii=False) + (", and " + after if after else "") if missing else
                            after + ". If that means it did not work, put it right, or ask or fail and say what it says. If it did work, end the same way again" if no else
                            after + ", and your checks held before that already. It may still be at work, or have worked unseen: do not say that it failed. Look for the result somewhere else, try another way, or say that you cannot tell" if idle or stays else
@@ -7002,7 +7094,8 @@ class TerpPilot:
                     return last_look()
                 if guard and guard.left:
                     trouble, guard.left = f"{trouble} ({'; '.join(guard.left)})", []
-                self.emit("repair", why=trouble)
+                problem_code = problem_code or "could_not"
+                self.emit("repair", code=problem_code, why=trouble)
             if desktop and not self.guest and handover.asks_windows():
                 return his("windows")           # whatever was missing: it comes after his yes or no, if at all
             self.lap("proof")
@@ -7176,6 +7269,7 @@ class TerpPilot:
             skipped = [] if trouble or stale or more else [self.written(outlined(x)) for x in behind or () if x.get("do") not in ("look", "done", "answer", "ask", "fail")][:4]
             unheard = (unheard if forgot else "") + (f"Your answer ended at its {ending['do']}. This stood after it and did not run:\n" + "\n".join(skipped) + "\nGo on from there now, if it still fits what you see. Do not start that plan over.\n" if skipped else "") + (
                       (f"Problem: {trouble}. The steps after it did not run.\n" if trouble else "Problem: the page changed while you were answering, so nothing of that answer ran.\n" if stale else f"He went on talking after a pause. The goal is now: {json.dumps(goal, ensure_ascii=False)}. The rest of your last answer did not run.\n" if more else "") +
+                      (f"Reason: {problem_code}.\n" if problem_code else "") +
                       (brought(told) + "\n" if told else "") + (manual + "\n" if manual else ""))
             prompt = (unheard + f"Steps that already ran (do not repeat them blindly):\n{ran() or 'none'}\n\n{now}{text}\n" +
                       (progress.remind(goal, game, deeds=self.deeds) if progress and (mode or game or fresh or calls > 3) else f"Continue with {'that' if more else 'the same'} goal.") + self.ledger.told(calls + 1) + (recovery.remind() if recovery else ""))
@@ -7606,8 +7700,16 @@ class TerpPilot:
                     return end("fail", CLOSED_ORIGIN)
             if self.shy and not self.lets(hit, page):
                 return None
-            if hit is not extra and self.more_to_come(dict(do=hit.kind)):
-                return None
+            if hit is not extra:
+                pending = dict(do=hit.kind)
+                if hit.kind == "click":
+                    pending["id"] = hit.value["id"]
+                elif hit.kind == "pc":
+                    pending["act"] = hit.value["act"] if isinstance(hit.value, dict) else hit.value
+                elif hit.kind == "go":
+                    pending["url"] = hit.value
+                if self.more_to_come(pending):
+                    return None
             sound = hit.kind == "pc" and (hit.value["act"] if isinstance(hit.value, dict) else hit.value) in pc.SOUND | pc.MEDIA
             if hit.kind not in ("roll", "pace") and not sound:
                 self.roll.stop()                # something else now
@@ -7646,7 +7748,7 @@ class TerpPilot:
                 reported = self.steps.pop()
                 self.first, moved, until = self.first or spent(), False, time.perf_counter() + 1.5
                 while not self.kept and not moved and time.perf_counter() < until:
-                    time.sleep(.05)
+                    wait_for_change(page, self.check)
                     moved = not native.u.IsWindow(page.at["window_id"]) or page.read().describe() != before
             elif hit.kind in ("click", "tab"):
                 press = proof.Press(step, hit.name, page) if hit.kind == "click" else None
@@ -7667,17 +7769,22 @@ class TerpPilot:
                 self.pressed, self.first = press, spent()
                 self.follow(save, press) if press else None
                 there = press and press.stands(hit.value, hit.value, page.url)
-                if not save:                    # that says so itself
-                    self.emit("doing", step=step, name=hit.name)        # it is pressed. What came of it can take two seconds
+                if press and not save and not acts(hit.name):
+                    # Narrate delivery, not success. The independent page check below can still contradict it.
+                    reported = step.copy()
+                    self.emit("step", step=step, ok=True, ms=self.first, name=hit.name)
+                elif not save:
+                    self.emit("doing", step=step, name=hit.name)
                 moved, until = False, time.perf_counter() + (.4 if there else 1.5 if hit.kind == "click" else 3)
                 slid = hit.kind == "tab" and until - 2
                 while not self.kept and not moved and (time.perf_counter() < until or web and time.perf_counter() < until + 8 and getattr(page, "coming", bool)()):
-                    time.sleep(.03)
                     if hit.kind == "tab":       # the tab strip itself says which one is showing
+                        time.sleep(.03)
                         moved = any(t["selected"] and t["id"] == hit.value["id"] for t in page.glance().tabs)
                         if slid and not moved and time.perf_counter() > slid:       # the row moved under the press, see tab() in desktop.py
                             slid = page.select(hit.value)
                     else:
+                        wait_for_change(page, self.check)
                         page.steady()
                         moved = state() != was
                 if not moved:
@@ -8196,6 +8303,17 @@ class TerpPilot:
                 words_too.append(text or "")
             put(steps.add(text))
 
+        def rewind():
+            nonlocal steps
+            if steps.all or steps.flow or getattr(lines, "unwanted", False):
+                return False
+            steps = Steps()
+            if words_too is not None:
+                words_too.clear()
+            return True
+
+        if records is None and raw is None:
+            feed.rewind = rewind
         try:
             more, sheet = {}, None if records else self.sheet
             if picture := getattr(lines, "form_picture", None):

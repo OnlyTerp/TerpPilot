@@ -346,10 +346,9 @@ def listed(things):
 def take(me, step):
     """Put back his last request, the last few, or all of them. Gives whether everything went back, and what to tell him. Nothing if there is nothing."""
     import reflex
-    from pilot import Halt
     if not step.get("what") and (kind := (asked(reflex.plain(getattr(me, "goal", "") or "")) or {}).get("what")):
         step = dict(step, what=kind)            # the brain writes only "undo", and he had said what of
-    past, n, good, bad = me.past, step.get("n") or 1, [], []
+    past, n = me.past, step.get("n") or 1
     who = step["who"] if "who" in step else "" if n == "all" else None      # "everything" is his own: a program's work goes back only when he means it
     jobs = past.jobs(step.get("what"), who)
     if "who" not in step and n != "all" and jobs and (theirs := past.names.get(jobs[0][0].job)):
@@ -358,7 +357,39 @@ def take(me, step):
         if time.time() - jobs[0][0].at > 60 or own and jobs[0][-1].at - own[0][0].at < 5:
             past.asked, what = (time.time(), step, theirs, not own), lambda deeds: next((f", {d.said}" for d in deeds if d.back and d.said and not d.said.endswith(".")), "")
             return False, f"Which one, what you asked me for last{what(own[0])}, or what {theirs} did{what(jobs[0])}?" if own else f"The last change was not yours but {theirs}'s{what(jobs[0])}. Should I put that back?"
-    n = 1000 if n == "all" else max(1, int(n))
+    return restore(me, jobs, 1000 if n == "all" else max(1, int(n)))
+
+
+def withdraw(me, job, since):
+    """A correction, not an unrestricted Undo: only the reversible tail of this spoken request."""
+    past = me.past
+    left = "No automatic reversal. Check the current view before correcting what ran."
+    if past.busy or past.job != job or job in past.names:
+        return left
+    with past.lock:
+        deeds = []
+        for d in reversed(past.done):
+            if d.n <= since:
+                break
+            if (d.job != job or d.kind not in ("text", "pick", "click", "went", "page", "tab", "window", "sound", "drawing")
+                    or getattr(d, "saved", None) or not (d.back or d.settle)):
+                return left
+            deeds.append(d)
+        if not deeds:
+            return left
+        past.busy = True
+    ran, served = len(me.steps), me.served
+    try:
+        result = restore(me, [deeds], 1)
+        return result[1] if result else left
+    finally:
+        past.busy = False
+        me.steps[ran:], me.served = [], served
+
+
+def restore(me, jobs, n):
+    from pilot import Halt
+    past, good, bad = me.past, [], []
     for deeds in jobs:
         theirs, had = past.names.get(deeds[0].job, ""), (len(good), len(bad))
         before, away, stuck, alone = len(good) + len(bad), False, False, ""

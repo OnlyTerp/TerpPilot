@@ -1,6 +1,6 @@
 """A model server that is there and still cannot answer: busy, restarting, loading its model, or set up a little wrong. brain.py asks here whether to put a question once more.
 
-It is put again only as long as nothing of its answer has come in, because steps run while they are written. The libraries do that by themselves too, but they sleep up to two
+It is put again only while nothing of its answer can have run, because steps run while they are written. The libraries do that by themselves too, but they sleep up to two
 minutes when a service says so, and nobody could stop that or was told. So they are told not to (max_retries=0), and it is done here: at most SHORT seconds, "stop" ends it,
 and a longer wait is told instead of waited for. Only a model that is being loaded is waited for longer, because that ends by itself.
 
@@ -8,6 +8,7 @@ awake() keeps a model in Ollama on this PC loaded while TerpPilot is being used.
 """
 import email.utils
 import math
+import random
 import re
 import threading
 import time
@@ -103,6 +104,7 @@ class Tries:
 
     def __init__(self, brain, where):
         self.brain, self.where, self.once, self.since, self.waited = brain, where[:1].upper() + where[1:], False, None, 0.0
+        self.disconnects = 0
 
     def rest(self, seconds):
         """Waits, and says whether somebody still wants the answer."""
@@ -117,12 +119,19 @@ class Tries:
         text, n, wait = said(e), status(e), hint(e)
         if self.brain.dead or self.brain.dropped or MONEY.search(text):
             return False
+        if cut(e) or late(e) and not self.brain.slow:
+            if self.disconnects + self.once >= 2:
+                return False
+            self.disconnects += 1
+            wait = random.uniform(.40, .55) * self.disconnects
+            tell(f"Lost the connection to {self.where}. Trying again in {wait:.1f} seconds. Say stop to cancel.")
+            return self.rest(wait)
         if n in (0, 503) and LOADING.search(text):
             if self.since is None:
                 self.since = time.monotonic()
                 tell(f"{self.where} is still loading the model. I go on when it is ready.", True)
             return time.monotonic() - self.since < LOAD and self.rest(1)
-        if self.once or (n >= 500 and (MEMORY.search(text) or EMPTY.search(text) or UNLOADED.search(text) or full(e))):
+        if self.once or self.disconnects or (n >= 500 and (MEMORY.search(text) or EMPTY.search(text) or UNLOADED.search(text) or full(e))):
             return False
         if n in (429, 503, 529):
             wait = 2 if wait is None else wait
@@ -130,7 +139,7 @@ class Tries:
                 return False
             if wait >= 1:
                 tell(f"{self.where} is busy. I ask again in {span(wait)}.")
-        elif cut(e) or n in (408, 409) or n >= 500 or late(e) and not self.brain.slow:       # a model at home that said nothing for so long would only begin anew
+        elif n in (408, 409) or n >= 500:
             wait = .5
         else:
             return False

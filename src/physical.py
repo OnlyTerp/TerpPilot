@@ -21,6 +21,10 @@ class DeliveryError(ValueError):
     pass
 
 
+class Withheld(DeliveryError):
+    """The hook blocked a down before Windows delivered it. There is nothing to release."""
+
+
 @dataclass(frozen=True)
 class TextState:
     identity: tuple
@@ -63,6 +67,7 @@ def tidy(text):
 
 
 _active, _active_lock = set(), threading.Lock()
+_last_press = None                      # Across consecutive sessions on the same desktop.
 
 
 def stop_all(hwnd=None):
@@ -118,7 +123,7 @@ class Session:
         if self.backend.layout() != self.layout:
             raise DeliveryError("the display or keyboard layout changed")
 
-    def send(self, event, token=None, release=None):
+    def send(self, event, token=None, release=None, point=None):
         with self.lock:
             self.guard()
             if token is not None:
@@ -127,8 +132,25 @@ class Session:
                 # Arm the independent helper before Windows can receive a down.
                 self.backend.arm(token, release)
                 self.held[token] = release
-            self.guard()                         # the helper acknowledgement can take time
-            self.backend.send(event)
+            if point is None:
+                self.guard()                     # the helper acknowledgement can take time
+                self.backend.send(event)
+                return
+            try:
+                self.guard()
+                if self.backend.where() != point:
+                    raise DeliveryError("the pointer moved before the press")
+                self.backend.point(*point, True)
+            except BaseException:
+                self.backend.disarm(token)
+                del self.held[token]
+                raise
+            try:
+                self.backend.send(event)
+            except Withheld:
+                self.backend.disarm(token)
+                del self.held[token]
+                raise
 
     def let_go(self, token):
         with self.lock:
@@ -197,20 +219,32 @@ class Session:
                 raise DeliveryError("the pointer did not reach the requested pixel")
             self.pause(.002)
 
-    def button(self, name, down):
+    def before_drag(self, x, y, name):
+        """Windows can count an earlier click as the first half of a double-click."""
+        last = _last_press
+        if not last or last[:2] != (self.hwnd, self.backend.side(name)):
+            return
+        u = c.windll.user32
+        if abs(x - last[2]) <= u.GetSystemMetrics(36) / 2 and abs(y - last[3]) <= u.GetSystemMetrics(37) / 2:
+            self.pause(last[4] + u.GetDoubleClickTime() / 1000 + .005 - time.monotonic())
+
+    def button(self, name, down, point=None):
+        global _last_press
         name = self.backend.side(name)
         flags, vk = {"left": ((2, 4), 1), "right": ((8, 16), 2), "middle": ((32, 64), 4)}[name]
         token = ("button", vk)
         if down:
-            self.backend.point(*self.backend.where(), True)
-            self.send((0, 0, 0, 0, flags[0]), token, (0, 0, 0, 0, flags[1]))
+            point = point or self.backend.where()
+            self.backend.point(*point, True)
+            self.send((0, 0, 0, 0, flags[0]), token, (0, 0, 0, 0, flags[1]), point)
+            _last_press = self.hwnd, name, *point, time.monotonic()
         else:
             self.let_go(token)
 
     def click(self, x, y, button="left", count=1):
         self.move(x, y, True)
         for _ in range(count):
-            self.button(button, True)
+            self.button(button, True, (round(x), round(y)))
             try:
                 self.pause(.032)
             finally:
@@ -483,6 +517,7 @@ class Windows:
         # Windows preserves only the low DWORD for mouse dwExtraInfo on some
         # desktops, although the public structure uses ULONG_PTR.
         self.pending, self.serial = {}, secrets.randbits(16) << 16
+        self.target, self.withheld = None, None
         self.helper = self.thread = None
         self.helper_armed, self.helper_uncertain = set(), False
         self.thread_id = None
@@ -525,6 +560,8 @@ class Windows:
             under = self.u.WindowFromPoint(w.POINT(x, y))
             if target and self.u.GetAncestor(under, 2) != self.hwnd:
                 raise DeliveryError("another window covers the input point")
+            if target:
+                self.target = x, y
             info = self.gui()
             if info.capture and self.u.GetAncestor(info.capture, 2) != self.hwnd:
                 raise DeliveryError("another window has captured the pointer")
@@ -585,6 +622,14 @@ class Windows:
                     if kind and matches:
                         matches = bool(item.flags & 0x80) == bool(flags & 2) and item.scan == event[2]
                     if matches:
+                        if not kind and flags in (2, 8, 32):
+                            # Only our marked down, at its actual dispatch point. Never block an up.
+                            if ((item.point.x, item.point.y) != self.target or self.interrupted
+                                    or self.u.GetForegroundWindow() != self.hwnd
+                                    or self.u.GetAncestor(self.u.WindowFromPoint(item.point), 2) != self.hwnd):
+                                self.withheld = item.extra
+                                seen.set()
+                                return 1
                         if batch:
                             # Every down is checked in the hook, not just when the
                             # batch was queued. Ups must pass even after Stop.
@@ -627,6 +672,9 @@ class Windows:
                 raise DeliveryError("Windows refused input (possibly a higher-rights window)")
             if not seen.wait(.5):
                 raise DeliveryError("the input hook did not confirm delivery; no retry")
+            if not event[0] and event[4] in (2, 8, 32) and self.withheld == mark:
+                self.withheld = None
+                raise Withheld("the window or pointer changed at the press")
         finally:
             self.pending.pop(mark, None)
 

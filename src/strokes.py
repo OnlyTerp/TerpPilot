@@ -43,7 +43,7 @@ import undo
 import words
 from borrow import Clip, QUIET
 from brain import Refused
-from pilot import BoardChanged, Halt, HIS, RIGHT, RISKY_KEYS, RISKY_LINK, Stop, called, in_view, risky, runs, secret, whole
+from pilot import BoardChanged, DragCorrected, Halt, HIS, RIGHT, RISKY_KEYS, RISKY_LINK, Stop, called, in_view, risky, runs, secret, whole
 from native import k, kind, popups, stretch, u, untouched, w
 from pc import Declined, Trouble
 
@@ -288,13 +288,17 @@ class Pen:
                     return trip.carry(path[-1:], hold)
                 time.sleep(.01)
             self.going()                        # the last moment before it is dropped there
-        except BaseException:
+        except BaseException as error:
             if aim and mine:                    # he said stop: it goes back to where it was, and so does a list that has scrolled, else another row lies there by now
                 at = aim.aside if aim.lift and aim.lies else aim.home
                 with letgo.through(), contextlib.suppress(comtypes.COMError):       # that: the page is gone
                     aim.back()
                 self.move(*at, flag, hold)
-                time.sleep(min(1, max(.05, 2 * (aim.slow or aim.there and time.perf_counter() - aim.there))))      # a page that is behind still has it over the target
+                if not isinstance(error, DragCorrected):
+                    time.sleep(min(1, max(.05, 2 * (aim.slow or aim.there and time.perf_counter() - aim.there))))      # a page that is behind still has it over the target
+            elif mine and isinstance(error, DragCorrected):
+                at = points[0]
+                self.move(*at, flag, hold)
             raise
         finally:
             if mine:                            # else Windows has let go of it, and a second time would be a click
@@ -444,8 +448,11 @@ class Real:
         at = [far[-1] * EASE(n / steps) for n in range(steps + 1)]
         path = [(round(x), round(y)) for x, y in zip(np.interp(at, far, [p[0] for p in points]), np.interp(at, far, [p[1] for p in points]))]
         taken = lambda want: do.where() != want
+        current = path[0]
+        if isinstance(do, physical.Session):
+            do.before_drag(*current, button)
         try:
-            do.move(*path[0])
+            do.move(*current)
             do.wait(.03)
             if taken(path[0]):
                 home = None
@@ -458,7 +465,10 @@ class Real:
                         home = None
                 if home is None:
                     raise Trouble("you moved the mouse, so I left it to you")
-            do.button(button, True)
+            if isinstance(do, physical.Session):
+                do.button(button, True, current)
+            else:
+                do.button(button, True)
             down = True
             for last, p in zip(path, path[1:]):
                 going()
@@ -466,8 +476,14 @@ class Real:
                     home = None                 # it is his again: not even back to where it was
                     raise Trouble("you moved the mouse, so I left it to you")
                 do.move(*p)
+                current = p
                 do.wait(ms / 1000 / steps)
+            going()
             completed = True
+        except DragCorrected:
+            if down and not taken(current):
+                do.move(*path[0], target=True)
+            raise
         finally:
             if down:
                 do.button(button, False)
@@ -1210,6 +1226,14 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
     def going(self):
         if self.halt or letgo.stopped():        # the second hears it sooner, and also when his next drag has begun and this is still the one before
             raise Trouble("you said stop")
+        head = getattr(self, "dragging", None)
+        if head:
+            session = self.host.s
+            if session.going is head and not session.pending:
+                text = head.added
+                if head.drag_change or text and words.corrects(text) and words.goes_on(head.text, text):
+                    self.dragging = None         # allow the guarded move back before letting go
+                    raise DragCorrected("you changed the move")
 
     def show(self, x, y, down):
         self.host.push(t="draw", k="cursor", x=x, y=y, down=down)
@@ -1316,7 +1340,11 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                 return self.slide(window, step.get("id", step.get("from")), float(step["slide"]))
             if step.get("select"):
                 return self.select(window, str(step["select"]))
-            return self.drag(step, window)
+            self.dragging = getattr(getattr(self.host, "s", None), "going", None)
+            try:
+                return self.drag(step, window)
+            finally:
+                self.dragging = None
         except (BoardChanged, Halt):
             raise
         except Stop as e:
@@ -2071,6 +2099,12 @@ Add "real":true only if he says to use his mouse. After drag and sketch end with
                         break
                     time.sleep(.012)            # a program that looks at the mouse now and then is still on its way
                     send(0x200, *last, flag)    # or a move with the real cursor slipped in: send the end again
+            self.going()
+        except DragCorrected:
+            if pressed:
+                last = points[0]
+                send(0x200, *last, flag)
+            raise
         finally:
             if pressed:
                 try:
