@@ -451,6 +451,8 @@ def in_front(part, window, step, press=None):
     now = press.now(step.get("id"), window)
     if now and now.get("selected") and not row.get("selected"):
         return True
+    if web and window.url != press.url and set(hits) <= set(words.clean(re.sub(r"[-_+=/?&.]", " ", unquote(window.url)))) - set(words.clean(re.sub(r"[-_+=/?&.]", " ", unquote(press.url)))):
+        return True                             # it led to an address with that name in it
     if set(hits) <= title and not set(hits) <= set(words.clean(press.place[1] or "")):
         return True
     own = {proof.flat(r.get("label")) for r in (row, now) if r}

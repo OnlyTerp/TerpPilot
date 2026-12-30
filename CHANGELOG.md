@@ -6,18 +6,19 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
-- **Android preview.** The listening bar has a sample request. Cancel and Done end the example. The preview uses no microphone and cannot act on your phone. Try this: "Tap the sample to see all the words, then tap again to fold it back to one line."
+- **It knows you after a week.** Your charts, your browser, who is in which app, the page from yesterday, your usual and your editing setup stay known after a restart. It asks once at most, and you see and delete all of it under Memory. Try this: "Remember that my charts are on DexScreener", and then "Open my charts."
 - **Set switches in separate windows at once.** Try this: "Check Trails in Ridge Map, uncheck Weekends in Cloud Calendar and turn on Margins in Oak Reader." Use the exact switch and window names on different sites in Chrome or Edge. Each pointer works without taking your mouse or keyboard. If one needs your answer, the others carry on. Say "Stop" to stop them all, or "Undo that" to put the switches back.
-- **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
-- **Check several fields at once.** TerpPilot can read back the changes together on a form without asking its AI again. Try this: "Set City to Oslo and set Topic to Rail."
 - **Fill several forms together.** Try this: "Fill Ridge Map, City is Oslo, Topic is Rail, check Trails and fill Oak Reader, City is Lyon, Topic is Food, check Margins." Name two to five empty text boxes, then the choices, in each window. If your AI sees pictures, it gets the named controls together in one picture. TerpPilot asks you about the last change in each window separately and never presses Send. It checks the results itself and asks your AI again only about unexpected changes.
-- **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
-- **TradingView controls.** Change the symbol or interval, read the displayed candle, add or remove an indicator, toggle log scale or make the chart full screen. Try this: "Put this on 15 minutes."
+- **Check several fields at once.** TerpPilot can read back the changes together on a form without asking its AI again. Try this: "Set City to Oslo and set Topic to Rail."
+- **Buttons in pictures.** In windows that draw their own controls, TerpPilot can tell repeated buttons apart by the words beside them, read small print up close and recognize icons inside tiles. If movement hides the result of a press, it tells you instead of pressing again. Try this: "Click the Open button next to Reports."
 - **OBS and stream chat.** Ask for scenes, sources, mute status or the recording folder, add a marker to a recording, or ask to hear Twitch or YouTube chat aloud. With the OBS replay buffer running, you can take a shorter clip and keep the full replay. Try this: "Clip the last 30 seconds."
 - **Streamer mode.** TerpPilot hides its windows from capture when it detects a stream or screen share, including portable OBS. Try this: "Turn on streamer mode." That hides everything from capture even before you start, and turns off sound and the microphone. Type "Talk to me again" to bring sound back. To show just the status bar during a live OBS stream, say "Show TerpPilot on my stream" or use Settings, Privacy. It turns off when the stream ends.
-- **Compare shops by name.** Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows." Open each site in a separate browser window. Its name must appear in the title and match the site address.
-- **Buttons in pictures.** In windows that draw their own controls, TerpPilot can tell repeated buttons apart by the words beside them, read small print up close and recognize icons inside tiles. If movement hides the result of a press, it tells you instead of pressing again. Try this: "Click the Open button next to Reports."
 - **Read small print in a window.** An agent you let in can ask for a [close-up](docs/AGENTS.md) without moving the mouse or changing the zoom in your app. Try this: "Read the small label next to the total."
+- **Compare shops by name.** Try this: "Compare board prices in the Adafruit, Vilros and PiShop windows." Open each site in a separate browser window. Its name must appear in the title and match the site address.
+- **Android preview.** The debug app for testers runs one typed or dictated request at a time, for example a timer, a note, the volume or a draft you send yourself. You see a card and tap the button before anything goes to another app. It cannot read or operate other apps yet. Try this: "Set a ten minute timer for pasta."
+- **Coin pages.** Open TradingView charts, Birdeye, GeckoTerminal pools and DexScreener pairs by name. Search results split into single letters come back together as one button. Try this: "Show me new Solana pairs under an hour old with at least 20k liquidity on DexScreener."
+- **TradingView controls.** Change the symbol or interval, read the displayed candle, add or remove an indicator, toggle log scale or make the chart full screen. Try this: "Put this on 15 minutes."
+- **Price alerts.** Keep the chart and its price showing. TerpPilot watches the displayed price without a model and tells you once when it crosses the level. Try this: "Ping me when SOLUSDT breaks 150." (on a SOLUSDT chart) Say "Stop watching" to cancel.
 
 ### Fixed
 
@@ -32,6 +33,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Paint and VLC can bring up the file picker without searching through menus. Try this in Paint: "Open a photo."
 - **Shorter answers.** Figures come first. TerpPilot can read a matching quote from the Google search it just opened, tells you which step failed, and leaves out repeated waiting messages. Try this: "What's 17 times 23?"
 - Android core, still separate from the preview: in tests with a pretend phone, "set another pasta timer for three quarters of an hour and five minutes" now gives a 50-minute timer called "pasta". The core also asks which volume you mean when several are shown and keeps a missed-call question read-only when you add "don't call back". "Play any mix on Spotify" asks for your first Daily Mix instead of a song with that name, a clearly named menu button can be opened with your yes, and a spoken yes counts only after the phone has read you the whole question.
+- **Cutting the start off a recording** can take seconds instead of a minute for a long one. In an evenly timed H.264 MP4, as OBS can make them, only the first pictures are made again. Other files are cut as before. Try this: "Cut the first ten seconds off my last recording."
+- "No wait, ask OMP instead" is sometimes heard as "No need to go and pee instead". Then the first agent got the request all the same. Now nothing is sent and it asks who should get it. Try this: "Hey Hermes, check the build. No wait, ask OMP instead." A real "no need to run the tests" still goes along.
 - "What's going on in my Claude desktop right now?" gives you a look at the chats there: which one waits for you, which is working, which is finished. It no longer asks to send parts of your chats to a model. That question is still there for a summary. Try this: "Tell me what's going on in my Claude desktop right now."
 - "Go to the homepage" works at once on the site in front when it has one plain way there, such as its logo. Try this on a video on YouTube: "Go to the homepage."
 - When you only want to open, switch to or go to something, TerpPilot stops as soon as the window in front shows it, instead of asking your AI once more. Try this: "Can you open Spotify for me, the desktop app?"
@@ -46,6 +49,8 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 ### Thanks
 
 - [giBiLatoR](https://github.com/giBiLatoR) for the sample listening bar and the Android fixes for timers, directions, drafts, volume, dates and spoken questions.
+- [joeynyc](https://github.com/joeynyc) for the quick cut at the start of a recording.
+- [fylim](https://github.com/fylim) for the speech adapter for the Radeon 780M, linked in the guide to local models.
 
 ## 0.5.3
 

@@ -166,7 +166,8 @@ SITES = {"twitter": r"(?:/|on) X$", "x": r"(?:/|on) X$", "youtube": r"YouTube$",
 
 HOMES = {"twitter": "https://x.com/home", "x": "https://x.com/home", "youtube": "https://www.youtube.com/", "gmail": "https://mail.google.com/", "reddit": "https://www.reddit.com/",
          "github": "https://github.com/", "hacker news": "https://news.ycombinator.com/", "chatgpt": "https://chatgpt.com/", "claude": "https://claude.ai/", "twitch": "https://www.twitch.tv/",
-         "netflix": "https://www.netflix.com/", "google": "https://www.google.com/", "tiktok": "https://www.tiktok.com/", "instagram": "https://www.instagram.com/"}
+         "netflix": "https://www.netflix.com/", "google": "https://www.google.com/", "dexscreener": "https://dexscreener.com/", "dex screener": "https://dexscreener.com/", "tradingview": "https://www.tradingview.com/", "birdeye": "https://birdeye.so/",
+         "solscan": "https://solscan.io/", "pump fun": "https://pump.fun/", "tiktok": "https://www.tiktok.com/", "instagram": "https://www.instagram.com/"}
 # More places people name out loud. An installed app of that name goes first, and so does a tab that is already open.
 PLACES = {"excalidraw": "excalidraw.com", "tldraw": "www.tldraw.com", "figma": "www.figma.com", "canva": "www.canva.com", "notion": "www.notion.so", "linear": "linear.app", "vercel": "vercel.com/dashboard",
           "stack overflow": "stackoverflow.com", "wikipedia": "en.wikipedia.org", "amazon": "www.amazon.com", "ebay": "www.ebay.com", "facebook": "www.facebook.com", "linkedin": "www.linkedin.com",

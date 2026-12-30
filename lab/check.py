@@ -364,6 +364,7 @@ def files(top=TOP):
 TESTS.append("menuing_test.py")
 TESTS.append("winapi_test.py")
 TESTS.append("pc_paths_test.py")
+TESTS.append("cutstart_test.py")          # the start cut off a recording; with an ffmpeg here also on small clips
 
 
 TESTS.append("byname_test.py"); STRICT.add("byname")
@@ -449,6 +450,7 @@ TESTS.insert(17, "media_left_test.py")
 TESTS.append("undone_test.py")
 TESTS.append("tastes_test.py"); STRICT.add("tastes")          # whom a name put in for his may not speak for
 TESTS.append("notices_test.py"); STRICT.add("notices")
+TESTS.append("known_test.py"); STRICT.add("known")
 TESTS.append("ramble_test.py")          # no rule may take long, whatever he says
 TESTS.append("appbook_test.py")
 ELSEWHERE["appbook_real"] = "Chrome and a hidden desktop"

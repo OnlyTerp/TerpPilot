@@ -41,6 +41,7 @@ import reflex
 from words import HERMES_STOP, T3_STOP, is_stop, native_address
 import silent
 import tongue
+import truth
 import undo
 import waits
 
@@ -2102,6 +2103,21 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
         fresh.pop("_pull_target")
         return fresh
 
+    def press_row(self, to, app, window, step):
+        """The app of this chat is in front and has it in its list: the one row that begins with its title is pressed there, like any other press. Says whether it was; and he hears of it only when the chat shows."""
+        conv = self.find(to, only=[app], window=window)
+        title = words(conv["title"])
+        rows = [r for r in window.read().body if r.get("label") and r["role"] in reflex.PRESSABLE and reflex.usable(r) and words(r["label"])[:len(title)] == title] if title and hasattr(window, "tap") else []
+        if len(rows) != 1 or self.veiled(conv):
+            return False
+        L = self.host.terppilot
+        L.act(dict(do="click", id=rows[0]["id"]), window)
+        there = lambda: truth.in_front(conv["title"], window.read(), dict(do="click", id=rows[0]["id"]), L.pressed)
+        if not L.pressed or not undo.until(there, 2, .05):
+            raise pc.Trouble(f"I pressed {self.name(conv)} in its list, but I cannot see that it opened. Look at the window")
+        step["to"] = self.name(conv)
+        return True
+
     def go(self, step, window=None, conv=None, *, panel_turn=None):
         """Brings a thread up in the window of its app, as a click on it there does. conv: this one, whatever the step says."""
         turn = self.turn
@@ -2119,6 +2135,8 @@ More: only deliver, compare several, new chat, say when one is done, pass on wha
             if other and not re.search(rf"\b(?:{CALLED['t3']})\b", to.lower()):
                 if not self.project_answer(to, self.choices) and not self.names_project(to.lower(), [r for a in self.known if a["app"] == "t3" for r in a["rows"]]):
                     front = str(getattr(window, "app", "") or "").removesuffix(".exe").casefold() in {APPS[other].casefold(), other}
+                    if front and self.press_row(to, other, window, step):
+                        return
                     raise pc.Trouble(f"I can open a chat by its name in T3 Code or Tern only, not in {APPS[other]}" + ". But its window is in front: press that chat in the list there" * front)
                 to += " in T3 Code"
             if not to.strip():

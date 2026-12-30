@@ -1194,6 +1194,11 @@ def only_complaint(text):
 COMMON = SMALL | FILLER | set("he she they his her their him them user user's called named name you your are was were has have had get go open close show play put make take look find want wants need needs know tell said say please again".split())
 
 
+def one(text, n=400):
+    """All of it on one line."""
+    return " ".join(str(text or "").split())[:n]
+
+
 def about(text):
     """The words that say what it is about, for finding a note again: "my dogs" and "my dog's name" are both about the dog."""
     said = {x.removesuffix("'s") for x in numbers(unquoted(text)) if x not in COMMON} - COMMON
@@ -1207,7 +1212,7 @@ def one_of(x):
 
 # "Switch to the Berlin tab", "can you open Claude for me, the desktop app": what is left without these is the name of what he wants in front
 THITHER = set("open up go to show switch bring take pull jump return get back over into onto focus me us my our the a an this that for of on in at it its please can could would will you your just now right quick quickly real here there let's lets let i want wanna like so okay ok hey alright "
-              "app application window tab page site website program desktop windows version chat thread conversation session one versus vs v".split())
+              "app application window tab page site website program desktop windows version chat thread conversation session one about file article document versus vs v".split())
 
 
 def misheard(word, name, seen):

@@ -902,7 +902,7 @@ class Session:
             lines.append(f"Volume: {sound[0]}" + (" (muted)" if sound[1] else ""))
         if self.timers.all:
             lines.append("Timers: " + "; ".join(self.timers.describe()))
-        if notes := self.notes.fit():
+        if notes := self.memory.general():
             lines.append("What you know about the user:\n" + "\n".join("- " + n for n in notes))
         lines.append(self.host.around())
         return "\n" + "\n".join(x for x in lines if x)
@@ -1160,7 +1160,7 @@ class Session:
         if last:
             items = [("developer", "This is the end of an earlier call. It is over: do not act on it or bring it up first.")] + last
         facts = time.strftime("A new call starts now. It is %A, %B %d, %Y, about %I:%M %p where the user is.")
-        if notes := self.notes.fit(3000):
+        if notes := self.memory.general(3000):
             facts += "\nWhat you remember about the user:\n" + "\n".join("- " + n for n in notes)
         facts += "\nYou are Terp. That is the only name you go by. When they say hello, say hello back in a few words, without introducing yourself." + self.can()
         facts += "\n" + tongue.voice() if tongue.code != "en" else ""
@@ -1271,7 +1271,7 @@ class Session:
                 self.file.write(line)
                 self.file.flush()
         except (AttributeError, ValueError):        # no call, or it just ended: requests he typed go to a file per day
-            if kind in ("step", "answer", "result", "trace", "hold", "quick"):
+            if kind in ("step", "answer", "result", "trace", "hold", "quick", "page"):
                 try:
                     self.logs.mkdir(parents=True, exist_ok=True)
                     with self.PEN, open(self.logs / time.strftime("%Y-%m-%d_typed.jsonl"), "a", encoding="utf-8") as out:       # two at once would write over each other: Windows looks for the end first, and then writes
@@ -6799,7 +6799,7 @@ class Session:
             if shot:
                 text += " If you cannot see enough in the picture to do that, reply only NO_PICTURE."
         if not (look or scoped):
-            if notes := self.notes.fit(3000, question):
+            if notes := self.memory.general(3000, question):
                 text += "\n\nWhat you know about them:\n" + "\n".join("- " + n for n in notes)
             text += door.ask(self.host, "skills", "followed", question, other="", right=door.text)
         aloud = self.alone and not (self.mode or access.reads() or look or playing or draw)          # this PC's own voice need not wait for the end of it
@@ -6884,6 +6884,7 @@ class Session:
 
 class Server:
     """The page and its one private connection. Local only, and only for a page that knows this run's key."""
+    sharing = broadcast = False         # is his screen shown to others, and does he want the status bar on this stream
     HISTORY_LOCK = threading.Lock()            # registration and dispatch only, never the file reads
     phones = desk = None            # his phone as a remote control, see phones.py and phonedesk.py. Nothing of it is there while the switch is off
     unphoned = ""                   # why it could not be opened, for the panel
@@ -6897,7 +6898,6 @@ class Server:
         self.window, self.wanted = None, None                  # the call window, and the size its page asks for
         self.program, self.left = None, False                  # the program behind the windows, and whether it said that it goes
         self.others, self.latest = {}, {}                      # the other pages and what each is for; the newest state, for a page that opens late
-        self.sharing = self.broadcast = False
         self.windows, self.came = {}, None      # their handles in Windows, as the Electron program names them; and the window he was in when the text box opened
         self.keys, self.rekey, self.nextkeys = {}, {}, {}
         self.keys_lock = threading.Lock()

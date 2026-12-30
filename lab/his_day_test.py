@@ -216,6 +216,13 @@ class OneRound(unittest.TestCase):
         got, asked = runs("Go to homepage", w, [dict(do="click", id=1), dict(do="done", expect=[dict(shows="Your Home Timeline")], say="Home.")])
         self.assertEqual((got["status"], asked), ("done", 1), got)
 
+    def test_an_address_with_that_name(self):
+        class Repo(I.Page):
+            def click(self, r): self.url = "https://code.example/ada/pilot?tab=contributing-ov-file"
+        w = Repo(link("Contributing", "https://code.example/ada/pilot?tab=contributing-ov-file"), title="ada/pilot", url="https://code.example/ada/pilot")
+        got, asked = runs("Open the file about contributing.", w, [dict(do="click", id=1), dict(do="done", expect=[dict(address="/CONTRIBUTING.md")], say="Opened it.")])
+        self.assertEqual((got["status"], asked), ("done", 1), got)
+
     def test_no_false_done(self):
         for name, goal, w in (("nothing changed", "Switch to the Harbor versus Canal tab", Chats(opens=False)),
                               ("the app says no", "Switch to the Harbor versus Canal tab", Chats(says="Could not open Harbor vs Canal plan")),
@@ -237,6 +244,38 @@ class OneRound(unittest.TestCase):
         w.tabs = [dict(TAB)]
         _, asked = runs("Fire, can you open Chatter for me, the desktop app?", w, [dict(do="tab", window=7, id=1), dict(do="done", expect=[dict(shows="New chat")], say="Chatter is in front.")])
         self.assertGreater(asked, 1)
+
+
+class ChatByName(unittest.TestCase):
+    """The brain hands "the one about lunch" to the agents, though that app is in front: its row is pressed there."""
+
+    def rig(self, window):
+        r = I.Rig(window, [], "hello")
+        ag = r.host.addons["agents"]
+        ag.find = lambda n, **k: dict(app="claude", id="1", title="Harbor vs Canal plan", _digest_only=False)
+        ag.hub, ag.choices, ag.veiled, ag.name = Fake(apps={"claude": 1, "t3": 1}), None, lambda c: False, lambda c: c["title"]
+        r.L.window = window
+        return ag
+
+    def test_pressed_once_and_seen(self):
+        w = Chats()
+        w.app = "claude.exe"
+        step = dict(act="go", to="Harbor vs Canal plan in Claude")
+        self.rig(w).go(step, w)
+        self.assertEqual((w.did, step["to"]), (["click Harbor vs Canal plan Running 1 helper working"], "Harbor vs Canal plan"))
+
+    def test_no_claim_when_nothing_opened(self):
+        w = Chats(opens=False)
+        w.app = "claude.exe"
+        with self.assertRaises(CT.pc.Trouble) as e:
+            self.rig(w).go(dict(act="go", to="Harbor vs Canal plan in Claude"), w)
+        self.assertIn("cannot see that it opened", str(e.exception))
+
+    def test_not_in_another_app(self):
+        w = Chats()
+        with self.assertRaises(CT.pc.Trouble):
+            self.rig(w).go(dict(act="go", to="Harbor vs Canal plan in Claude"), w)
+        self.assertEqual(w.did, [])
 
 
 class Silence(unittest.TestCase):

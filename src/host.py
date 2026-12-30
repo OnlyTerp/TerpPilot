@@ -56,6 +56,7 @@ ADDONS["renew"] = "Renew"           # its own new versions
 ADDONS["java"] = "Java"
 ADDONS["ease"] = "Ease"
 ADDONS["notices"] = "Notices"       # after habits: it offers what those can do
+ADDONS["before"] = "Before"         # after system and habits: a layout or a routine of that name comes first
 ADDONS["pdfform"] = "Pdfform"
 ADDONS["inbox"] = "Inbox"           # after the others: what they understand comes first
 ADDONS["hearsay"] = "Hearsay"
