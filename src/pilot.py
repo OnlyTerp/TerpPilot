@@ -5657,6 +5657,15 @@ class TerpPilot:
             self.rest = goal, rest
             return rest
 
+        def in_code(goal):
+            """One order for the file in the editor in front, however many clauses it has."""
+            app = (getattr(self.window, "app", "") or "").casefold()
+            if app not in codeapps.APPS:
+                return False
+            import codeintent
+            action = deskwork.intent(app, goal)
+            return action in deskwork.EDITOR_REQUESTS or bool(not quick and self.host and codeintent.owns(self.window, goal, action))
+
         def quickly(goal):
             """What needs no model. Gives how it ended, or nothing if there is something left for the brain."""
             if lost_origin():
@@ -5666,7 +5675,7 @@ class TerpPilot:
                 return done or (None if quick else dict(status="fail", say=lost_message, steps=[], calls=0))
             if self.window and openfile.protected(self.window):
                 return dict(status="fail", say="A private file is visible. Close it before sharing this window.", steps=[], calls=0)
-            if onejob.qualified(goal):
+            if onejob.qualified(goal) and (re.search(r"(?i)\b(?:if|unless)\b", goal) or not in_code(goal)):
                 return None
             if (live and not (quick or self.shy or begun or went or led or returning or self.steps or self.open
                               or reminder or source or scope.omitted or self.session_scope) and scope.allows(self.window)):
@@ -5739,6 +5748,8 @@ class TerpPilot:
                     return self.reflex(goal, start, desktop, sure=hit)
             pieces = [goal] if armed and armed[0] == goal else tongue.parts(goal)       # a step he showed is no sentence of his: in German 'Press "Öffnen"' would be "open Press"
             split = len(pieces) > 1
+            if not (armed or self.guest or self.shy or self.open or already) and in_code(goal):
+                return self.reflex(goal, start, desktop, finish_edit=not quick)
             if not armed:
                 pieces = onejob.shortcuts(goal, pieces)
                 if not pieces:
@@ -5752,11 +5763,6 @@ class TerpPilot:
                         return self.reflex(goal, start, desktop, sure=choice)
             if not (armed or self.guest or self.shy or self.open or already):
                 app = (getattr(self.window, "app", "") or "").casefold()
-                if app in codeapps.APPS:
-                    import codeintent
-                    action = deskwork.intent(app, goal)
-                    if action in deskwork.EDITOR_REQUESTS or (not quick and self.host and codeintent.owns(self.window, goal, action)):
-                        return self.reflex(goal, start, desktop, finish_edit=not quick)
                 if (split or app == "notepad.exe" and len(pieces) == 1) and daywords.whole(self.window, goal):
                     # A loose match for the whole must not beat two complete
                     # commands, even when both name the same thing.

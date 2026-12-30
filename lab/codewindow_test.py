@@ -357,6 +357,18 @@ class Fallback(unittest.TestCase):
             _, result = self.run_order(goal, intent=intent, shown=ambiguous, answer=answer)
             self.assertEqual(result['status'], 'ask')
 
+    def test_a_second_clause_does_not_send_an_order_for_the_open_file_elsewhere(self):
+        for goal in ('Set the width to 6 in this file, and nothing else.', 'Leave the rest alone and set the width to 6 here.',
+                     'Change the width here to 6 because the old one is too narrow.'):
+            reads, writes = [], []
+            _, result = self.run_order(goal, shown='width = 4\nheight = 4\n', intent='{"kind":"one","target":"width to 6"}',
+                                       answer='{"old":"width = 4","new":"width = 6"}', reads=reads, approve=lambda *a: True,
+                                       write=lambda a, b: writes.append(b) is None)
+            self.assertEqual((result['status'], writes), ('done', ['width = 6\nheight = 4\n']), goal)
+        reads = []
+        self.run_order('When the text is done, what does this function return in this file?', reads=reads)
+        self.assertTrue(reads)
+
     def test_declining_a_proposal_never_types_or_claims_a_change(self):
         cards = []
         _, result = self.run_order('This file should round the amount to 40, please.',
