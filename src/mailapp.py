@@ -212,7 +212,7 @@ class Program:
             raise Trouble("I cannot read who this goes to, so I did not send it")
         if not text and not self.passes:
             raise Trouble("there is no text in it yet, so I did not send it")
-        self.web.ask(f"Send your email to {everybody(who)}", f'"{about or "no subject"}": {text or "nothing of your own"}' + " ... and under it the mail that you pass on" * self.passes)
+        self.web.ask(f"Send your email to {mailstore.addressed(who)}", f'"{about or "no subject"}": {text or "nothing of your own"}' + " ... and under it the mail that you pass on" * self.passes)
         if self.draft() != draft:
             raise Trouble("the mail changed while I asked, so it was not sent")
         self.dispatch()
@@ -899,9 +899,12 @@ class Bird(Program):
         x, tab, mail = self.at(step)
         if not mail.id:
             raise Trouble("Thunderbird has not noted this mail yet. Try again in a moment")
+        unread = lambda: any(m.id == mail.id and not m.read for m in self.mails(mail.mail))
+        if not mail.read and not self.until(lambda: not unread(), 3):         # its index is a moment behind. The key turns read into unread and back, so here it would make it read
+            raise Trouble("it is unread already")
         self.focus(tab)
-        self.key(x, "m")                        # its own key, which turns read into unread and back. An open mail is always read
-        if not self.until(lambda: any(m.id == mail.id and not m.read for m in self.mails(mail.mail)), 6):
+        self.key(x, "m")
+        if not self.until(unread, 6):
             raise Trouble("I pressed its key for unread, and it does not show yet whether it took it")
         return self.web.says(f'"{agenda.title(mail.subject, 60)}" is marked as unread.')
 
@@ -921,7 +924,9 @@ class Bird(Program):
                             begin = all_.rfind(b"\nFrom ", 0, at) + 1
                             begin = begin if begin or all_[:5] == b"From " else 0
                             end = all_.find(b"\nFrom ", at)
-                            return message_from_bytes(all_[all_.find(b"\n", begin) + 1 if all_[begin:begin + 5] == b"From " else begin:end if end > 0 else len(all_)], policy=policy.default)
+                            got = message_from_bytes(all_[all_.find(b"\n", begin) + 1 if all_[begin:begin + 5] == b"From " else begin:end if end > 0 else len(all_)], policy=policy.default)
+                            if mail.id in str(got["message-id"]):          # else it only lies inside this one, forwarded by somebody else
+                                return got
         return None
 
     def files(self, step):

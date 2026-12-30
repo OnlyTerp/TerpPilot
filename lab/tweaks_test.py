@@ -105,10 +105,10 @@ try:
     # ---- in his words ---------------------------------------------------------
     def says(text, *ids, on=0, how="empty", from_=1):
         start(how); [tweaks.put(*r[:2], None if (v := tweaks.aim(r, None, from_)) is None else (v, kind(v)), 0) for i in ids for r in SET[i]["rows"]]; S.asked.clear(); r = go(text)
-        return r["status"] == "done" and all(now(i) == on for i in ids) and len(S.asked) == 1 and S.asked[0][1].count("\n") + 1 == len(ids) and S.terppilot.brain.asked == 0
+        return r["status"] == "done" and all(now(i) == on for i in ids) and len(S.asked) == (len(ids) > 3 or "don't" in text) and (not S.asked or S.asked[0][1].count("\n") + 1 == len(ids)) and S.terppilot.brain.asked == 0
     for text, ids in {"Stop the ads in Start": "start account silent", "turn off ads in the start menu please": "start account silent", "I don't want ads in Windows anymore": tweaks.ADS, "No more tips": tweaks.TIPS, "No more tips.": tweaks.TIPS, "Okay, turn off the Windows tips": tweaks.TIPS,
                       "Make Windows stop nagging me": f"{tweaks.ADS} {tweaks.TIPS} news", "stop the tips on the lock screen": "lock", "Hide the task view button": "views", "Turn the search box on the taskbar off": "search", "disable the sticky keys popup": "sticky", "get rid of search highlights": "news"}.items():
-        check(f"{text!r} turns off {len(ids.split())}, asking once", lambda: says(text, *ids.split()))
+        check(f"{text!r} turns off {len(ids.split())}, asking once for more than three", lambda: says(text, *ids.split()))
     for text, id in {"Show file endings": "endings", "Can you show me the file extensions again?": "endings", "the old right-click menu": "menu", "Give me the old right-click menu back": "menu", "bring back the classic context menu": "menu", "Show hidden files": "hidden",
                      "put the start button on the left": "left", "show seconds in the clock": "seconds", "make file explorer open on this PC": "this"}.items():
         check(f"{text!r}", lambda: says(text, id, on=1, from_=0))
@@ -126,10 +126,10 @@ try:
         return r["status"] != "done" and tree() == was and not S.sys.kept and S.asked[-1][0] == "Change 4 Windows settings"
     check("a no changes nothing", refused)
     def meanwhile():
-        start(); S.yes = lambda: write(tweaks.MORE, "HideFileExt", 1) or True; r = go("show file endings"); S.yes = True
+        start(); S.yes = lambda: write(tweaks.MORE, "HideFileExt", 1) or True; r = go("the endings of my files", [dict(do="tweak", what="file endings", to="on"), dict(do="done", say="")]); S.yes = True
         return r["status"] != "done" and tweaks.look(tweaks.MORE, "HideFileExt") == (1, 4)
     check("changed while the question stood there: the yes was for something else", meanwhile)
-    check("the menu says when it shows, on the card and after", lambda: (start(), go("the old right-click menu"))[1]["status"] == "done" and "after signing out" in S.asked[-1][1] and "signed out" in S.said[-1])
+    check("the menu says when it shows", lambda: (start(), S.asked.clear(), go("the old right-click menu"))[2]["status"] == "done" and not S.asked and "signed out" in S.said[-1])
     check("already so: said, not asked, and undo that is not about it", lambda: (start("off"), S.asked.clear(), go("stop the ads in Start"))[2]["status"] == "done" and not S.asked and "Nothing to change" in S.said[-1] and "Put back" not in str(S.terppilot.past.done))
 
     # ---- what can go wrong ------------------------------------------------------

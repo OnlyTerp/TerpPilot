@@ -2,6 +2,7 @@
 
 Here they are only asked whether somebody is signed in, and started when he clicks "Sign in". No password, code or key ever passes through here.
 """
+import http.client
 import json
 import os
 import re
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import winreg
 from pathlib import Path
 
@@ -20,6 +22,9 @@ NAMES = dict(claude="Claude", chatgpt="ChatGPT")
 PROGRAMS = dict(claude="Claude Code", chatgpt="Codex")
 MAIL, ASKED, ASKING = [], [0.0], threading.Lock()     # last known Claude address for outbound privacy only, and when it was asked for
 GET = dict(claude=("winget", "install", "-e", "--source", "winget", "--id", "Anthropic.ClaudeCode"), chatgpt=("npm.cmd", "install", "-g", "@openai/codex"))          # as in install.ps1, but whoever has terms asks him himself. Without a source winget asks the Microsoft Store as well, and stops when that one fails
+
+
+OFFICIAL = dict(claude="https://claude.ai/install.ps1", chatgpt="https://chatgpt.com/codex/install.ps1")         # the makers' own installers, as in install.ps1. A new PC has no npm, and some have no winget
 
 
 def find(name):
@@ -196,7 +201,7 @@ def words(who, how):
 
 def getter(who):
     """What fetches the program when it is missing, or None: then only install.cmd knows a way."""
-    return shutil.which(GET[who][0])
+    return shutil.which(GET[who][0]) or shutil.which("powershell")
 
 
 def whose(why):
@@ -221,12 +226,31 @@ def start(who):
     return subprocess.Popen(do, cwd=at, env=os.environ | parts.way_out(*["chatgpt.com"] * (who == "chatgpt")), creationflags=0x10)
 
 
+def official(who):
+    """The maker's own installer: saved where he can read it, then run from there."""
+    file = parts.FILE.parent / "installers" / f"{who}.ps1"
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(urllib.request.Request(OFFICIAL[who], headers={"User-Agent": "PowerShell"}), timeout=60) as r:
+            file.write_bytes(r.read())
+        subprocess.run([shutil.which("powershell"), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(file)], cwd=Path.home(), env=os.environ | dict(CODEX_NON_INTERACTIVE="1"))
+    except (OSError, http.client.HTTPException) as e:
+        print(f"\n  {e}")
+
+
 def get(who):
     """In that window: asks, fetches the program and goes on to its sign-in. True once he is signed in."""
     print(f"\n  {PROGRAMS[who]} is missing. TerpPilot reaches your {NAMES[who]} plan through it.\n")
-    if input(f"  Install it now with {GET[who][0].removesuffix('.cmd')}, {GET[who][-1]}? [y/N] ").strip().lower() not in ("y", "yes"):
+    tool = shutil.which(GET[who][0])
+    how = f"with {GET[who][0].removesuffix('.cmd')}, {GET[who][-1]}, or if that fails with" if tool else "with"
+    while not (said := input(f"  Install it now {how} its official installer, {OFFICIAL[who]}? Type y or n: ").strip().lower()):          # Enter alone is no answer: he has only just come here from "Sign in"
+        pass
+    if said not in ("y", "yes"):
         return False
-    subprocess.run([getter(who), *GET[who][1:]], cwd=Path.home())
+    if tool:
+        subprocess.run([tool, *GET[who][1:]], cwd=Path.home())
+    if not program(who):
+        official(who)
     if program(who):
         subprocess.run(login(who), cwd=Path.home())
         return state(who) == "in"

@@ -82,7 +82,8 @@ CAN = {
     "agents": "You message their agents in Claude, Codex, Antigravity, OMP, Hermes Agent and T3 Code, and in the terminal Tern, directly, as another agent would, read and compare what they answer, pass it on, brief one on another's work, have finished work checked and its tests run, and say who is working or waiting for them.",
     "workers": "You start agents of your own that research, write, code or sort files in the background while you two keep talking.",
     "system": "You arrange windows and remember layouts by name, find, open and tidy files, take screenshots, handle the clipboard, sound devices and Windows settings, and know what slows the PC down.",
-    "meetings": "In their own Zoom, Teams, Meet, Discord or Slack call you mute them, switch the camera, raise the hand and leave it. While they are in a call, live or presenting, you write what comes in instead of saying it.",
+    "meetings": "In their own Zoom, Teams, Meet, Discord or Slack call you mute them, switch the camera, raise the hand, show the others a window after a yes, and leave it. While they are in a call, live or presenting, you write what comes in instead of saying it.",
+    "callnotes": "When they ask for notes of a call, you write it down on the PC, and then know what was just said, who promised what by when, what was decided, give a recap, put their tasks on their list, open a follow-up mail as a draft and remind them before the next call. Hand all of that over as they said it, also that was Maya. Never answer it from memory: you do not hear the call.",
     "fixit": "You find out why the printer, the Wi-Fi, the internet, the sound or Windows' updates do not work or the PC is slow, and repair it after a yes. That is read from the PC: hand it over, never guess the cause yourself.",
     "backup": "You set up backups of their folders to another drive, which also run while you are closed, and know whether the last one worked. Hand that over.",
     "space": "You say what fills the disk, find files they have twice, and switch off programs that start with Windows.",
@@ -105,6 +106,7 @@ CAN = {
     "office": "You work in the spreadsheet or document that is open in Excel, Word or LibreOffice: fill in cells and formulas, totals, sorting, looks, and write or change text.",
     "gdocs": "You read the whole Google sheet or document that is open in the browser, put values and formulas into its cells, add text to it, and check that it is there.",
     "mailweb": "In their Thunderbird, or the Gmail or Outlook open in the browser, you say what needs an answer, find a mail, write a reply, make it shorter, send it after a yes, archive, save attachments, unsubscribe, and add or move appointments.",
+    "teamchat": "In their Slack, Discord or Microsoft Teams you tell them what they missed and who waits for them, send a message to a person or channel or into a thread after a yes, react, mute, mark unread, set their status and find a message or file.",
     "reader": "You read a whole page, PDF, document or log, also what is not visible, and answer questions about it, explain errors and marked text, and say what changed since they last looked.",
     "redpen": "You check what they have written before it goes out, for wrong dates, sums, names, typos and a missing attachment, and mark what is wrong. You never say it is fine before that was done.",
     "quiz": "You test them on the page they are reading: its key words are covered and asked for one by one, and what they missed comes back later. Hand that over, and every answer too while a test is on. Never say whether it was right yourself.",
@@ -127,6 +129,7 @@ CAN = {
     "guide": "You show them how to do something themselves, pointing at each control and waiting until they did it.",
     "follow": "You follow a YouTube tutorial or recipe together with them: it stops after each step until they did it, and you point at the place in their own window. Hand over next, again and back.",
 }
+CAN["playtest"] = "They make a game, a site or a program: you run it, hand what is wrong in it to their coding agent with a picture and the errors, run it again, and put it back when it got worse. Hand over every such remark, also a short one such as still broken or that is better. Never guess whether it is done."
 CAN["formfill"] = "You go through a form with them field by field: next field, what is in it, what is still empty, what is wrong with it, or go through this form with me. Hand that over. You never send a form that way."
 CAN["roblox"] = "In Roblox Studio, hand over playtests, questions about the last error, fixes with their coding agent, selection edits, scripts, the camera and publishing. Never say something was published from a key press."
 

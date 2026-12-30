@@ -77,6 +77,12 @@ def bird():
     check("somebody unknown gets nothing", str(one("Peter Stone")).startswith("NO: there is no Peter Stone"), one("Peter Stone"))
     check("how he sounds comes from his own mails", [m.text for m in b.own(OTHER[1])] == ["Monday is fine. Robin"], b.own())
     db.close()
+    box = home / "Mail" / "Local Folders"; box.mkdir(parents=True); one = f"From: {LENA[0]} <{LENA[1]}>\nSubject: Invoice 2026-118\nMessage-ID: <m3@x.example>\n\nAttached.\n"
+    (box / "Archives").write_bytes(f"From - x\nFrom: Shop <no-reply@shop.example>\nSubject: FW\nMessage-ID: <other@x.example>\nContent-Type: message/rfc822\n\n{one}\n".encode()); (box / "Inbox").write_bytes(f"From - x\n{one}\n".encode())
+    app = Fake(store=b); got = mailapp.Bird.raw(app, next(m for m in b.mails() if m.subject == "Invoice 2026-118")); check("the files come from the mail itself, not from one that has it inside", got is not None and got["subject"] == "Invoice 2026-118", got and got["subject"])
+    keys = []; app.web = Fake(says=lambda t: t); app.key = lambda x, k: keys.append(k); app.focus = lambda tab: None; app.until = lambda test, wait: test(); state = [False]; app.mails = lambda who: [Fake(id="a", read=state[0] and not keys)]
+    app.at = lambda step: (None, None, Fake(id="a", mail="x@x.example", read=False, subject="A")); got = says(mailapp.Bird.unread, app, {}); check("an unread mail is not made a read one by asking for unread", not keys and "already" in got, (keys, got))
+    state[0] = True; app.at = lambda step: (None, None, Fake(id="a", mail="x@x.example", read=True, subject="A")); says(mailapp.Bird.unread, app, {}); check("a read one is marked", keys == ["m"], keys)
     c = home / "calendar-data"; c.mkdir(); db = sqlite3.connect(c / "local.sqlite")
     db.executescript("""create table cal_events (cal_id text, id text, title text, flags integer, event_start integer, event_end integer, event_start_tz text, event_end_tz text, recurrence_id integer, ical_status text);
         create table cal_properties (item_id text, key text, value blob); create table cal_recurrence (item_id text, icalString text); create table cal_attendees (item_id text, icalString text);""")
@@ -145,8 +151,9 @@ def outlook():
     world.chosen.append(inbox[0])
     got = do(act="reply", text="Thursday works. See you!"); d = world.open; check("a reply goes to the one who wrote, above his signature, and is not sent", d and [r.Address for r in d.Recipients] == [ANNA[1]] and d.Body.startswith("Thursday works. See you!\n\n--\nRobin") and not world.sent and "not sent" in got, (got, d and d.Body))
     got = do(act="redo", text="Thursday works!"); check("shorter: only his own text is another", world.open.Body.startswith("Thursday works!\n\n--\nRobin") and "See you" not in world.open.Body, world.open.Body)
+    n, job.goal = len(asked), "send it, no wait, don't send it"; got = do(act="send"); check("taken back in the same breath: not sent, and not even asked", not world.sent and len(asked) == n and "not to send" in got, got); job.goal = ""
     yes[0] = False; got = do(act="send"); check("a no sends nothing", not world.sent and "said no" in got, got)
-    yes[0] = True; got = do(act="send"); check("the yes names the person, the subject and the text", "Anna Berger" in asked[-1] and "RE: Can we meet on Thursday?" in asked[-1] and "Thursday works!" in asked[-1] and world.sent and world.sent[-1][0] == [ANNA[1]], (asked[-1], world.sent))
+    yes[0] = True; got = do(act="send"); check("the yes names the person with the address, the subject and the text", f"{ANNA[0]} ({ANNA[1]})" in asked[-1] and "RE: Can we meet on Thursday?" in asked[-1] and "Thursday works!" in asked[-1] and world.sent and world.sent[-1][0] == [ANNA[1]], (asked[-1], world.sent))
     do(act="reply", text="I'm in.", all=True); check("everybody only when he says all", [r.Address for r in world.open.Recipients] == [ANNA[1], OTHER[1]])
     sent = len(world.sent); yes[0] = lambda what: world.open.Recipients.Add("Anna Bergmann <anna.bergmann@kanzlei.example>") or True
     got = do(act="send"); check("somebody added while he is asked: it is not sent", len(world.sent) == sent and "changed while I asked" in got, got); yes[0] = True; world.open = None

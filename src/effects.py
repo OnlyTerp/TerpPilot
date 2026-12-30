@@ -487,6 +487,30 @@ def public_named(kind, said, window, label="", id=None):
                         if r["role"] in ("Button", "SplitButton", "Hyperlink", "CheckBox", "MenuItem")) == 1)
 
 
+# A forge can be self-hosted. Full names identify the action by themselves;
+# a bare "Close" in a file picker or a "Resolve" in a spreadsheet does not.
+REPOSITORY = re.compile(r"^https?://(?:[^/]*\b(?:github\.com|gitlab\.com|bitbucket\.org|codeberg\.org|dev\.azure\.com)/|[^/]+/(?:[^/?#]+/)+(?:pulls?|issues?|merge_requests|pull-requests|branches|discussions|_git)(?:[/?#]|$))", re.I)
+CHANGE = re.compile(
+    r"(?:confirm )?(?:(?:squash|rebase) and )?(?:close|reopen|merge|resolve|unresolve|lock|unlock|approve|decline|reject|"
+    r"archive|unarchive|delete|restore|publish|submit|create|open new|enable|disable|cancel|dismiss|request|revert|"
+    r"mark as (?:resolved|duplicate|draft)|mark ready for review|ready for review|convert to draft|start review|comment)\b", re.I)
+SHARED = re.compile(r"\b(?:pull request|merge request|issue|branch|repository|discussion|conversation|review|auto[- ]merge)\b", re.I)
+
+
+def repository_change(label, said, window):
+    """Only his whole order for the one visible control. A quote, a different number or a second target needs a card."""
+    if not hasattr(window, "tap"):
+        return False
+    name = " ".join(words.shown(label).casefold().split())
+    if not CHANGE.match(name) or not (SHARED.search(name) or REPOSITORY.match(getattr(window, "url", "") or "")):
+        return False
+    order = re.sub(r"^(?:please )?(?:press |click )?", "", " ".join(said.casefold().split()).rstrip(".!"))
+    order = re.sub(r"^(close|reopen|merge|resolve) (?:this|the) ", r"\1 ", order)
+    if order != name or not getattr(window, "title", "") or UNCLEAR_ACCOUNT.search(getattr(window, "text", "") or ""):
+        return True
+    return sum(" ".join(words.shown(r.get("label") or "").casefold().split()) == name for r in window.rows.values()) != 1
+
+
 def heavy(label):
     """Is a whole list of these something to ask about?"""
     return bool(HEAVY.search(label or "") or public(label))

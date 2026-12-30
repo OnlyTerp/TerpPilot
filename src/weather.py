@@ -59,7 +59,10 @@ ABOUT = re.compile(r"weather|forecast|\brain|pouring|drizzl|shower|umbrella|snow
 IN = re.compile(r"(?P<said>.+?) (?:(?:over|down|up|out) )?(?:in|for|at|near|around) (?P<town>.+)")
 HERE = {"here", "town", "my town", "our town", "my city", "my area", "the city", "this area", "my place"}
 NOWHERE = re.compile(r"(?:the(?! hague\b)|this|that|these|those|my|your|his|her|our|their|a|an|it|general|space|which|what|here|there|me|us|him|them|great(?= ?$)|something|somewhere)\b|.*\b(?:and|or|but|then|if|when|because|please|sorry|not|no|wait|actually|i mean|(?:make|scratch) that)\b|\d(?!\d{4}$)")          # five digits are a ZIP code, "5 pm" is no place
-SET = re.compile(r"(?:(?:change|set|switch) (?:my |the )?(?:weather )?(?:home ?town|town|city)(?: for the weather)? to|my (?:home ?town|town|city)(?: for the weather)? is(?: now)?) (.+)|use (.+) for the weather")
+# "Set City to Oslo" can be the first field of a form. Do not send its value
+# outside the PC unless the request names his own town or the weather.
+SET = re.compile(r"(?:(?:change|set|switch) (?!(?:the )?(?:town|city) to )(?:my |the )?(?:weather )?(?:home ?town|town|city)(?: for the weather)? to|"
+                 r"my (?:home ?town|town|city)(?: for the weather)? is(?: now)?) (.+)|use (.+) for the weather")
 DROP = re.compile(r"forget (?:my|which|what) (?:home ?town|town|city)(?: (?:i live in|i'm in|it is))?")
 REPLY = re.compile(r"(?:(?:it's|it is|i'm in|i am in|i live in|we're in|we live in|in|use|try|near|my (?:town|city) is) )?(.+)")
 TALK = re.compile(r"(?:i|i'm|i'd|i'll|we|you|he|she|they|who|why|how|what|when|where|is|are|am|do|does|did|can|could|would|will|should|not|no|none|nothing|nobody|hello|hi|hey|please|let|tell|say|ask|guess|just|maybe|same|any|anywhere|everywhere|whatever|really|wow|cool|new tab|faster|slower|nice one|bye|one second|one moment|second|top|bottom|next|of course|sounds|call|timer|buy|get|pick up|pay|read (?:notes|my)|notes?|(?:shopping|grocery|packing|to do) list|.*\b(?:at \w+|\d+ ?[ap]m)|good (?:question|morning|evening|night|idea|point|one))\b")          # no town begins like that, so it is not sent to anybody

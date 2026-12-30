@@ -76,6 +76,39 @@ class Order(rig.Lab):
         self.assertEqual(w.trace[0], "pause")
         self.assertEqual(len(w.sent), 1)
         self.assertEqual(result["status"], "done")
+    def test_control_unchanged_but_user_input_during_final_read_cancels_press(self):
+        w = Form()
+        def plan(text, p):
+            return [dict(do="answer", say="Left it alone.")] if "user_input" in text else [dict(do="click", id=2), dict(do="look")]
+        p = self.start(w, plan)
+        watcher = self.watch(p)
+        verify = stepfresh.Step.verify
+        def crossed(gate, *args):
+            value = verify(gate, *args)
+            watcher.record(w.at["window_id"])
+            return value
+        self.enterContext(patch.object(stepfresh.Step, "verify", crossed))
+        self.say(p, "Submit this form", w)
+        self.assertEqual(w.sent, [])
+        self.assertIn("user_input", p.brain.prompts[-1])
+
+    def test_no_point_from_a_picture_older_than_his_input(self):
+        w = Form()
+        p = self.start(w, lambda *_: [])
+        watcher = self.watch(p)
+        old = stepfresh.Step(w, dict(do="point", at=[40, 30]), watcher)
+        watcher.record(w.at["window_id"])
+        w.read()   # an approval read cannot make the old picture current
+        with self.assertRaises(stepfresh.Stale):
+            old.verify()
+        stepfresh.Step(w, dict(do="point", at=[40, 30]), watcher).verify()
+
+    def test_step_reason_is_independent_of_wording(self):
+        for error, code in ((pilot.His("admin"), "administrator"), (pilot.No("No"), "not_confirmed"),
+                            (pilot.UserInput("same"), "user_input"), (pilot.AppChanged("same"), "page_changed"),
+                            (pilot.Stop("same"), "could_not")):
+            self.assertEqual(pilot.step_code(error), code)
+
     def test_target_change_at_highlight_never_dispatches(self):
         w = Form()
         first = [True]
@@ -90,6 +123,8 @@ class Order(rig.Lab):
         self.say(p, "Submit this form", w)
         self.assertEqual(w.rows[2]["label"], "Delete")
         self.assertEqual(w.sent, [])
+        self.assertIn("page_changed", p.brain.prompts[-1])
+
     def test_recipient_changes_after_approval_on_an_ungrouped_page(self):
         w = Form()
         w.rows[3].update(label="To: Alex", at=(210, 80, 340, 110))

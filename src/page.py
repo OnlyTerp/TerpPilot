@@ -13,6 +13,7 @@ import ctypes as c
 import functools
 import itertools
 import json
+import os
 import re
 import sys
 import threading
@@ -72,6 +73,7 @@ STOPS = re.compile(r"stop|nicht weiter|abbrechen|beenden|anhalten|interr[ou]mp|\
                    r"oprește|leállít|διακοπή|停止|中止|중지|وقف|\bdừng|\bberhenti|रोकें|หยุด|\bспира|\batura|\bpeata|\bihinto|prekini|nutraukti|pārtraukt|ustavi|прекин", re.I)
 TABS = re.compile(r"Tab|^tab-wrapper|^tabbrowser-tab\b")
 GONE = "0x80040201"                             # Windows: that part of the window is not there any more
+SET_IN = 1.2                             # seconds in which a page may still answer to what was done to it, see outdated()
 LIVELY = 20                              # seconds a page counts as one that changes by itself, after it was seen to
 UP = 3                                   # seconds without a hand on it, after which a page that was there before is not still coming up
 THIN = 6                                # fewer things than this on a web page: probably not described yet
@@ -88,6 +90,8 @@ u.FindWindowExW.argtypes, u.FindWindowExW.restype = [w.HWND, w.HWND, w.LPCWSTR, 
 u.GetWindowThreadProcessId.argtypes, u.GetWindowThreadProcessId.restype = [w.HWND, c.POINTER(w.DWORD)], w.DWORD
 u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
 
+ONE_QUESTION = os.environ.get("TERPPILOT_ONE_QUESTION", "1") != "0"     # 0: everything is asked the old way, see asked()
+TIMED_OUT = 0x80131505              # UI Automation: the program did not answer in time
 here = threading.local()
 _client, _lock = None, threading.Lock()
 
@@ -103,6 +107,7 @@ def client():
             _client.ConnectionTimeout, _client.TransactionTimeout = 1500, 4000
             _client.AutoSetFocus = False            # on by default: every action would pull its window to the front
             a = _client
+            _client.whole = {}                      # the requests of asked()
             _client.wanted = a.CreateCacheRequest()
             for p in WANTED:
                 _client.wanted.AddProperty(p)
@@ -132,6 +137,61 @@ def client():
             _client.edit = a.CreatePropertyCondition(KIND, 50004)
             _client.reload = a.CreatePropertyCondition(CLASS, "ReloadButton")
     return _client
+
+
+class Found:
+    """What came back in one piece, to be read like a list that Windows found."""
+    def __init__(self, things):
+        self.things, self.Length = things, len(things)
+
+    def GetElement(self, i):
+        return self.things[i]
+
+
+def flat(top):
+    """Everything under this element that came with it, in the order of the page."""
+    out, todo = [], [top]
+    while todo:
+        e = todo.pop()
+        if e is not top:
+            out.append(e)
+        if kids := e.GetCachedChildren():
+            todo += [kids.GetElement(i) for i in range(kids.Length - 1, -1, -1)]
+    return Found(out)
+
+
+def chromium(window_id):
+    """Is this a window of Chrome, Edge or another program with their engine? Only there was asked()'s question seen to give the same answers.
+    Looked at once for each window, by its class name, without asking the program anything. A window that cannot be told is none."""
+    known = Known.of(window_id)
+    if known.chromium is None:
+        try:
+            known.chromium = native.kind(window_id).startswith(MODERN)
+        except (TypeError, ValueError, OverflowError, c.ArgumentError):
+            return False
+    return known.chromium
+
+
+def asked(window_id, el, rule, view="wanted"):
+    """What FindAllBuildCache(4, rule, view) finds under el, which is in that window; rule and view are given by their names in client(). FindAll fetches each control by itself, and one that goes away
+    meanwhile spoils it all. Asked for the whole tree with only these in it, a browser of Chrome's kind answers at once: the same controls in the same order, mostly two to
+    three times as fast. Firefox and every other program are asked the old way."""
+    a = client()
+    if ONE_QUESTION and chromium(window_id):
+        try:
+            if (rule, view) not in a.whole:
+                ask = getattr(a, view).Clone()
+                ask.TreeFilter, ask.TreeScope = a.CreateAndCondition(ask.TreeFilter, getattr(a, rule)), 7
+                a.whole[rule, view] = ask
+            found = flat(el.BuildUpdatedCache(a.whole[rule, view]))
+            if found.Length:
+                return found
+        except comtypes.COMError as e:
+            if e.hresult & 0xFFFFFFFF == TIMED_OUT:        # it does not answer: the old way would only wait for it a second time
+                raise
+        except (ValueError, AttributeError):
+            pass                                            # then the old way, which also says what is wrong
+    return el.FindAllBuildCache(4, getattr(a, rule), getattr(a, view))
 
 
 def modern(window_id):
@@ -345,6 +405,7 @@ class Known(Kept):
     def __init__(self):
         super().__init__()
         self.ids, self.next, self.strip, self.looked, self.woken, self.layers = {}, 1, None, False, False, False
+        self.chromium = None                    # is it of Chrome's kind, see chromium()
         self.reload = None                      # its reload button, which says when a page is loading
         self.toolbar = None                     # Chrome's HTML toolbar, when it has one
         self.frame = None                       # how big the window was when its tabs were looked for: a full screen video hides them
@@ -562,7 +623,7 @@ def labels(window_id, most=700, inside=False):
         root = showing(root, window_id) or (root if not tabs(window_id) else None)
         if not root:
             return []
-    found = root.FindAllBuildCache(4, a.visible, a.wanted)
+    found = asked(window_id, root, "visible")
     out = []
     for i in range(min(found.Length, most)):
         e = found.GetElement(i)
@@ -1140,7 +1201,7 @@ class Lift:
         a, begun = client(), time.perf_counter()
         for left in (3, 2, 1, 0):
             try:
-                found = self.part.FindAllBuildCache(4, a.kinds if self.wide else a.visible, a.glimpse)      # also what is there already a little above and below what can be seen
+                found = asked(self.page.at["window_id"], self.part, "kinds" if self.wide else "visible", "glimpse")      # also what is there already a little above and below what can be seen
                 rows = []
                 for i in range(found.Length):
                     if i % 200 == 199:          # he may say stop while a very long page is read
@@ -1680,7 +1741,7 @@ class Page(Window):
             told = dated if fox(hwnd) else list
             def look(doc):
                 for _ in range(8):
-                    rows = told(rows_of(doc.FindAllBuildCache(4, a.showing, a.wanted), known, True))
+                    rows = told(rows_of(asked(hwnd, doc, "showing"), known, True))
                     if known.placed or told is list or not any(r["at"] == (0, 0, 0, 0) for r in rows):
                         break
                     time.sleep(.03)         # Firefox starts to note where things are when somebody asks for the first time, and until then all of it is nowhere
@@ -1711,13 +1772,13 @@ class Page(Window):
                 self.allow(hwnd, self.url)
             self.outer_page = (outer, address) if self.doc is not outer and not a.CompareElements(self.doc, outer) else None
             if not self.doc:
-                body = rows_of(root.FindAllBuildCache(4, a.showing, a.wanted), known, False)
+                body = rows_of(asked(hwnd, root, "showing"), known, False)
             question = lambda rows: " ".join(r["label"] for r in rows if r["role"] == "Text")[:400] if any(r["focused"] and r["role"] == "Button" for r in rows) else ""
             his = lambda rows: tidy([dict(r, role="Text") if r["role"] == "Group" else r for r in rows]) if fox(hwnd) else rows      # Firefox puts its words into boxes
             self.asks = question(body) if self.tabs and not self.doc else ""
             for x, el in bubbles(hwnd) if self.tabs else ():
                 try:
-                    seen, end = lambda: his(rows_of(el.FindAllBuildCache(4, a.visible, a.wanted), known, False)), time.perf_counter() + .4
+                    seen, end = lambda: his(rows_of(asked(x, el, "visible"), known, False)), time.perf_counter() + .4
                     while not (more := [dict(r, win=x) for r in seen()]) and x == hwnd and time.perf_counter() < end:
                         time.sleep(.01)         # a message box of the page is there about 40 ms before its words are
                 except comtypes.COMError:
@@ -1917,6 +1978,60 @@ class Page(Window):
         except (comtypes.COMError, AttributeError):
             pass
         return near or self.above(self.rows[id], self.body), False      # many pages do not say what belongs together
+
+    def card(self, id, same):
+        """The words of the biggest part of the page around a control that has no other one of these in it: the card, the row or the post it stands in. Nothing if there is none."""
+        el, best = self.rows[id].get("el"), None
+        others = [((x[0] + x[2]) / 2, (x[1] + x[3]) / 2) for i in same if i != id and i in self.rows and len(x := self.rows[i].get("at") or ()) == 4]
+        if self.blind or not self.doc or not el or len(others) != len(same) - 1:
+            return ""
+        a = client()
+        try:
+            walk = a.RawViewWalker if self.fox else a.ControlViewWalker
+            for _ in range(40 if self.fox else 25):
+                el = walk.GetParentElement(el)
+                if not el or el.CurrentControlType == 50030:
+                    break
+                b = el.CurrentBoundingRectangle
+                if any(b.left <= x < b.right and b.top <= y < b.bottom for x, y in others):
+                    break
+                best = el
+            found = best and best.FindAllBuildCache(4, a.CreatePropertyCondition(KIND, 50020), a.raw)
+            return "\n".join((found.GetElement(i).CachedName or "").strip() for i in range(min(found.Length, 300))) if found else ""
+        except (comtypes.COMError, AttributeError):
+            return ""
+
+    def cards(self, same):
+        """What stands in the card, the row or the post of each of these controls. A browser leaves out boxes without a name; then a post begins at its heading. Nothing unless it is known for all of them."""
+        some = [self.card(i, same) for i in same]
+        return some if all(some) else self.under_headings(same)
+
+    def under_headings(self, same):
+        """The words from the heading above each of these to the next heading of that kind, where every one has a heading of its own."""
+        at, a = {r["id"]: n for n, r in enumerate(self.body)}, client()
+        if self.blind or not self.doc or len(same) < 2 or not all(i in at for i in same):
+            return []
+        spots = sorted(at[i] for i in same)
+        heads = {}
+        try:
+            for n in range(max(0, spots[0] - 60), min(spots[-1], spots[0] + 600)):
+                r = self.body[n]
+                if r["role"] == "Text" and r.get("web") and r.get("el") and section_heading(r["el"]):
+                    heads.setdefault(r["el"].GetCurrentPropertyValue(LEVEL), []).append(n)
+        except (comtypes.COMError, AttributeError):
+            return []
+        for some in sorted(heads.values(), key=len, reverse=True)[:1]:
+            mine = [max((n for n in some if n < s), default=None) for s in spots]
+            if None in mine or len(set(mine)) < len(mine):
+                return []
+            for s in spots:                     # an arrow in front of its title, and the title above it belongs to the one before
+                after = next((n for n in some if n > s), None)
+                if after and self.body[after]["at"][1] < self.body[s]["at"][3] + 4:
+                    return []
+            ends = [next((n for n in some if n > s), min(s + 40, len(self.body))) for s in spots]
+            text = {s: "\n".join(r["label"] for r in self.body[b:e] if r["role"] in ("Text", "Hyperlink") and r["label"]) for s, b, e in zip(spots, mine, ends)}
+            return [text[at[i]] for i in same]
+        return []
 
     def whose(self, id, alone=True):
         """Which one it is: the nearest words that are not the name of a button. "Delete" stands in every line of a list, and only its line says of what.
@@ -4945,11 +5060,43 @@ class Page(Window):
         idle: that had shown nothing at all by then, so the page gets a second in all to do something. Most brains take that long anyway.
         A clock that goes on or a message that fades away is no other page. What is new after a while, or where new things come all the time, need not have to do with what was done."""
         mark, was, known = was[0], was[1:], Known.of(self.at["window_id"])
+        if getattr(self, "doc", None) and not self.fox:
+            # Chrome can still report the old tree (and its old event count)
+            # after replacing the whole page. Flush before the one-look check.
+            # A detached control at BOTH ends invalidates the old reading even
+            # when no event has arrived. A clock changing in place does not.
+            import stepfresh
+            check()
+            nudge(self.doc)
+            time.sleep(stepfresh.SOON)
+            detached = 0
+            for rows in (iter(self.body), reversed(self.body)):
+                row = next((r for r in rows if r.get("web") and r.get("el")), None)
+                if not row:
+                    break
+                try:
+                    if row["el"].CurrentControlType == row["el"].CachedControlType:
+                        break
+                except (comtypes.COMError, OSError):
+                    pass
+                detached += 1
+            if detached == 2:
+                self.stir()
+                return True
         while True:
             check()
             now = changes.mark(self.at["window_id"])
             if now != mark or now is None:
                 calm = time.perf_counter() - known.lively > LIVELY
+                if calm and time.perf_counter() - known.stirred > SET_IN:       # what a step set in motion is over: when one look shows the same page as then, nobody has to wait for it to stand still
+                    self.read()
+                    where, rows, words = self.gist()[1:]
+                    if where == was[0] and rows == was[1] and (words - was[2]).total() < 4 and not (self.coming() or self.loading()):        # as below: some numbers may go on
+                        mark = now
+                        if not idle or time.perf_counter() > done + 1:
+                            return False
+                        time.sleep(.015)
+                        continue
                 soon = calm and time.perf_counter() - done < 3
                 where, rows, words = (self.settle(most=1) if calm else self.read()).gist()[1:]      # it had its time to load before the brain was asked, and one that never rests need not be waited for
                 came, gone, more = (rows - was[1]).total(), (was[1] - rows).total(), 0 if soon else len(self.body) // 4

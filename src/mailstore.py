@@ -31,6 +31,7 @@ PEOPLE = re.compile(r"([^<>()@;,]{0,60}?) ?[(<]?([\w.+'-]+@[\w-]+(?:\.[\w-]+)+)[
 plain = lambda text: " ".join(words.clean(str(text or "")))
 
 everybody = lambda who: undo.listed([n if n == m or sum(plain(n) == plain(x) for x, _ in who) < 2 else f"{n} ({m})" for n, m in who])
+addressed = lambda who: undo.listed([n if n == m or not m else f"{n} ({m})" if n else m for n, m in who])      # for the card: anybody can call himself Anna Berger, only the address says who gets it
 
 
 def sender(author):
