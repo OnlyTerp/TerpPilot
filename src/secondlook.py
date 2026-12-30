@@ -124,7 +124,7 @@ class Again:
     def __init__(self, pilot, done, look, ran, came):
         self.job, self.look, self.ran, self.came = pilot.past.job, look, ran, came
         self.filled, self.typed, self.ladder = dict(pilot.filled), pilot.typed, pilot.ladder
-        self.kept = {k: getattr(pilot, k) for k in ("steps", "served", "trail", "deeds", "deed_roles", "touched", "saves", "kept", "pressed", "form", "switches", "warned", "prior", "focus_ms", "out")}
+        self.kept = {k: getattr(pilot, k) for k in ("steps", "served", "trail", "deeds", "deed_roles", "touched", "saves", "kept", "pressed", "form", "switches", "warned", "prior", "focus_ms", "out", "doubt")}
         self.first, self.done, self.say = pilot.first, done, str(done.get("say") or "")
         self.problems = list(dict.fromkeys(pilot.problems))[-6:]
         self.words = None

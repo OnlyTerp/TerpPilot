@@ -14,6 +14,7 @@ import media
 import pc
 import pilot
 import secondlook
+import settled
 from horizon_script import Script
 
 good = []
@@ -147,5 +148,21 @@ def stopped():
 
 r, w = stopped()
 check("stop during the second look ends it", r["status"] == "stopped" and not w.did, r)
+
+def unsettled():
+    """The export did not work in the first look, and the brain wants to send all the same in the second one."""
+    w = Shop(dict(label="Archive"), dict(label="Send"), title="Practice", url="https://practice.invalid/app")
+    def plan(prompt):
+        if "Second look." in prompt:
+            return [dict(do="click", id=2), dict(do="done", say="Sent.")]
+        p.doubt = settled.Doubt(dict(do="engine", act="export"), w, "fail", "The export did not work.", len(p.steps))
+        return [dict(do="fail", say="There is no archive button here.")]
+    b = Script(plan); asked = []; p = pilot.TerpPilot(I.Driver(w), b, lambda what, _: asked.append(what) or True)
+    r = p.run("Export this.", w, pilot.LOCAL_TURNS, Fake(describe=lambda w: "", current=lambda: w, known=lambda n: w, windows=list, rolling=lambda: False))
+    return r, w, asked
+
+
+r, w, asked = unsettled()
+check("what did not work in the first look still holds back a Send in the second", not w.did and not asked and "did not send" in r["say"], (r, w.did, asked))
 
 print(f"{sum(good)}/{len(good)}"); sys.exit(not all(good))
