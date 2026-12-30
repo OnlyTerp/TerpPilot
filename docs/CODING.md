@@ -12,7 +12,7 @@ Your own game, site or program is running, or its editor or terminal is in front
 - "That's worse, go back." "That's better, keep it."
 - "Run the game." "Run it again." "Stop the game." "Why did it crash?"
 
-**What happens.** TerpPilot gathers what your coding agent needs: your own words, a picture of the window, the newest error your program printed, the file it names and the folder. You see all of that on one card. After your yes the agent works in that folder, TerpPilot waits, runs the program again and tells you in a sentence what was changed. If it does not even start any more, you hear that instead.
+**What happens.** TerpPilot gathers what your coding agent needs: your own words, a picture of the window, the newest error your program printed, the file it names and the folder. The first time in a project you see all of that on one card. After your yes, and until TerpPilot is closed, your own "fix it" or "still crashes" starts the same agent in the same folder without another card; another agent, another command, words that TerpPilot had to work out, and anything about deleting, pushing or publishing ask again. The agent works in that folder, TerpPilot waits, runs the program again and tells you in a sentence what was changed. If it does not even start any more, you hear that instead.
 
 **Which agent.** The one you name. Otherwise the chat that is open in that folder, in Claude Code, Codex, OMP or another app it knows. Otherwise one that is installed and works without a window: Claude Code, Codex, Cursor, Gemini CLI, OpenCode, OMP or Aider. "Use Codex for this project" settles it. One that is started this way may read and change files in that folder; where the agent has a switch for it, it can run no commands, and Codex and Cursor run theirs in their own sandbox. It uses your plan or key there.
 
@@ -20,7 +20,17 @@ Your own game, site or program is running, or its editor or terminal is in front
 
 **Going back.** Before the agent starts, TerpPilot copies the files of the project to `data/playtest`, and deletes the copies after a week. "Go back" puts back what the agent changed, removes what it added and returns what it deleted. What you changed yourself since then stays, and it says so. Your Git is only read: no commit, no stash, no reset. Files over 8 MB, files that look like they hold keys, and folders such as `node_modules` are not copied, so they cannot go back.
 
-**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. What your page writes into the console after a click is not seen, only what it writes when it is loaded. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
+### Point at your preview
+
+Use a separate Chrome or Edge profile just for development, without sign-ins. For example, start Chrome with `chrome.exe --user-data-dir="%TEMP%\PilotPreview" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222` from Command Prompt. Other programs on your PC can control that profile while the port is open. Close it when done.
+
+Set `TERPPILOT_PREVIEW_PORT=9222` in the environment you start TerpPilot from. Open your local dev server in that browser. For a hosted preview, also set `TERPPILOT_PREVIEW_ORIGIN` to its exact HTTPS origin (for example `https://preview.example.org`) and `TERPPILOT_PREVIEW_FOLDER` to your local project folder. Only pair your own site. A hosted preview still needs your normal way of updating it; TerpPilot doesn't publish.
+
+Keep one copy of the page open, in front. Name a button (“Make the Join now button bigger”), select its text or point at it, in that order of preference. Try “Why is this list empty?” for local error evidence without sending anything. For changes, check the file and line on the approval card. Your coding agent gets your words, the location, styles, recent errors and a close-up when available. If two places match equally, try another label. Keep the page in front for reload. Say “show me before and after” to compare, or “back” immediately after the fix on the same page to undo. Later, use “go back from the fix”.
+
+For a phone layout, put the preview at phone width first. The comparison uses the size you see. A visible change is not proof that the result is right.
+
+**What it cannot do.** It does not play your game to see whether the jump feels right: that is for you. It sees that the program starts, that it stays up for a moment, and new errors it prints. The two pictures are not of the same moment. Without a connected preview it sees only console errors from a fresh page load. An agent in a chat of its own cannot be stopped from here. Projects in WSL, over SSH or in a container are out of reach.
 
 **What was tried.** See the numbers in the [change log](../CHANGELOG.md): four small projects with planted mistakes and OpenCode with a free model as the agent. The commands for the other agents come from their own help and were not run with an account.
 
@@ -29,6 +39,14 @@ Your own game, site or program is running, or its editor or terminal is in front
 Making a game in Godot, Unity or Unreal? That needs no add-on: [Making games by voice](GODOT.md).
 
 Twelve add-ons for people who write code. All are off until you switch them on. An early version: they were tested against pretend windows and made-up output, and nobody has yet worked with them for a day in real editors and terminals. Speak English to them: other languages were not tried, and `code`, `terminal` and `trace` go by English words. When one does something odd, [open an issue](https://github.com/OnlyTerp/TerpPilot/issues/new/choose).
+
+## Start a project
+
+With **Agents** on and OMP or Codex connected, try “Make me a landing page for my taco truck” or “Start a little platformer in Godot.” TerpPilot picks an unused name under **Projects** in your home folder. Check the folder, agent and first message before you say yes. No existing folder is reused. The agent can still ask you for permission in its own app.
+
+After the answer, a separate yes lets the project's code run on your PC. Only run code you trust. TerpPilot checks for a game window or a local page that answers, then tries to put it beside the Agents panel. It knows `index.html`, npm `dev` and `start`, `server.js`, web apps in `app.py` or `main.py`, and `project.godot`. It checks one folder down too. It doesn't install packages for you.
+
+“Where was I?” checks your recent project if nothing else is in front. In another app, say “Where did we leave off on my last coding project?” Try “Open my last project and get it running” or “Why won't my last project start?” With the project in front, “run it again” goes to the playtest controls. Forgetting the project in TerpPilot leaves your files alone.
 
 ## Switch them on
 

@@ -56,6 +56,7 @@ REVIEWED = {
     "gdocs.Gdocs.focus": "harmless: a click into the middle of the document's text",
     "gdocs.Gdocs.unwrite": "his undo: takes out as many letters as were put in, and only when the text is to the letter what it was after that",
     "knobs.invoke.go": "the menu or form control checked by the caller, including chords.press and the More button in a file picker",
+    "meetings.Meetings.choose": "Meetings.share: self.yes shows the title of the very window and says that everybody in the call sees it. Only then the row with exactly that title, or the tab that lists the windows, is chosen in the call program's own picker",
     "playtest.Playtest.reload": "harmless: F5 on a page of this PC (localhost) that belongs to the project he asked about, after his yes to the round or his own run it again",
     "knobs.put": ASKED,
     "knobs.put.write": ASKED,

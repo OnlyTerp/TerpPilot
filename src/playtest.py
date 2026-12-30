@@ -8,7 +8,8 @@ Then it waits, runs the thing again, looks whether it comes up, and says so. "Wo
   going back      a copy of the files from before, in data/playtest. His Git is only read: no commit, no stash, nothing reset. What he changed himself since stays
 
 A coding agent that is started here can read and write files in that folder and, where the agent has a switch for it, nothing else. What programs print, what stands in windows and what
-an agent answers is told or handed on as data, with keys and passwords taken out. The one yes counts for that one job: send this, let it change files there, run that command again.
+an agent answers is told or handed on as data, with keys and passwords taken out. The first job in a project asks, with all of it on the card. After that yes, until TerpPilot ends, his own
+"fix it" is enough for the same agent in the same folder with the same command. What a planner made of his words, another agent or another command is asked about again.
 """
 import ctypes as c
 import functools
@@ -32,6 +33,7 @@ import accounts
 import agentlog
 import deeds
 import pc
+import pointfix
 import privacy
 import reflex
 import undo
@@ -220,6 +222,9 @@ def of_program(pid):
                 return None                                 # the editor, not the game
             at = next((argv[i + 1] for i, x in enumerate(argv[:-1]) if x == "--path"), cwd)
             return (at, argv) if os.path.isfile(os.path.join(at, "project.godot")) else None
+        if name.casefold() in ("node", "node.exe", "bun", "bun.exe") and any("node_modules" in Path(x).parts for x in argv[1:3]):
+            if root := rooted(cwd):
+                return root, argv
         for x in argv[1:]:                                  # the script, a jar, a folder
             if not x.startswith("-") and (at := os.path.join(cwd, x)) and os.path.exists(at):
                 if root := rooted(at, True):
@@ -552,9 +557,8 @@ class Before:
     def every(self):
         """What is of the project itself: what Git would keep, or all but the folders that tools fill."""
         got = deeds.git(self.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-        names = [n for n in got.split("\0") if n] if got is not None and "\ufffd" not in got else None
-        if names is None:
-            names = []
+        names = [n for n in got.split("\0") if n] if got is not None and "\ufffd" not in got else []
+        if not names:                           # no Git here, or his project lies in a folder that the Git around it leaves out
             for at, folders, files in os.walk(self.root):
                 folders[:] = [d for d in folders if d not in SKIP and not linked(os.path.join(at, d))]
                 names += [os.path.relpath(os.path.join(at, f), self.root).replace("\\", "/") for f in files]
@@ -635,6 +639,7 @@ class Job:
     def __init__(self, own, place, words):
         self.own, self.root, self.place, self.words = Path(own), place.folder, place, words
         self.ask, self.pic, self.after, self.near, self.facts = self.own / "request.md", None, None, [], []
+        self.point, self.point_back = None, True
         self.who, self.conv, self.way, self.before, self.state, self.answer, self.began, self.ended = "", None, None, None, "asked", "", time.time(), 0
         self.gone, self.run, self.error = threading.Event(), None, None
 
@@ -660,6 +665,7 @@ class Playtest:
         self.at, self.last, self.jobs, self.job, self.waits, self.now = None, 0, [], None, None, None        # at: the project of a moment ago; now: the program that runs from here
         self.out = set()                        # agents that turned out not to be signed in, or to have nothing left. They are only taken when he names them
         self.pages = {}                         # (window, title): the page of his that it showed
+        self.agreed = set()                     # (folder, agent) that he said yes to since the start
         self.seen, self.asked, self.show, self.ports = {}, set(), os.startfile, {}          # ports: which project answered at which port, for when its server has died
         self.notes = self.load()
 
@@ -723,7 +729,8 @@ class Playtest:
                 return Place(got[0], "web", hwnd, pid, got[1], url)
             return Place(self.ports[port], "web", hwnd, 0, (), url) if port in self.ports and not pid else None
         if url:
-            return None
+            folder = pointfix.preview(url)
+            return Place(folder, "web", hwnd, url=url) if folder else None
         if EDITORS.match(app) or TERMINALS.match(app):
             project = lent("build", "project")
             root, names = sure(project.shows, title[:500], getattr(window, "term", None), other=("", []))
@@ -775,7 +782,7 @@ class Playtest:
 
     def may_run(self, place, way):
         """The first time that a command runs here he sees it. After that "run it again" is his word for that same command."""
-        key = os.path.normcase(place.folder), way.shown, hashlib.sha256(way.does.encode()).hexdigest()
+        key = self.command(place.folder, way)
         if key in self.asked:
             return
         does = f". It does this: {clean(way.does)}" if way.does else ""
@@ -797,6 +804,8 @@ class Playtest:
 
     def again(self, place, way, quiet=False):
         """Ends what runs of it, starts it, and waits until it shows or breaks. Gives the line for him."""
+        if way.web and not way.argv:
+            return self.reload(place, preview=True)
         own = self.now if self.now and self.now[0] == os.path.normcase(place.folder) else None
         if way.web:
             port = LOCAL.match(place.url or "")
@@ -866,9 +875,11 @@ class Playtest:
         if not (self.job and self.job.state == "working"):
             pc.news(self.host, f"{self.crash(place, it)} Say fix it, and I hand that to your agent.")
 
-    def reload(self, place, url=""):
+    def reload(self, place, url="", preview=False):
         window = self.host.desktop.known(place.hwnd) if place.hwnd else None
-        if window is not None and LOCAL.match(str(getattr(window.read(), "url", "") or "")) and window.tabs:
+        if preview:
+            pointfix.current(self, window, place)
+        if preview or window is not None and LOCAL.match(str(getattr(window.read(), "url", "") or "")) and window.tabs:
             window.travel("reload")
             return f"I loaded {place.name} again."
         if url and LOCAL.match(url):
@@ -1011,14 +1022,15 @@ class Playtest:
         try:
             self.prepare(job, step, window, facts, files)
             busy = self.job and self.job.state == "working"
-            if not self.host.approve(f"{'When the first one is done, let' if busy else 'Let'} {job.called} change {place.name}", place.name, many=self.card(job)):
+            if not self.settled(job) and not self.host.approve(f"{'When the first one is done, let' if busy else 'Let'} {job.called} change {place.name}", place.name, many=self.card(job)):
                 raise pc.Declined("Then nothing was sent.")
         except BaseException:
             import shutil
             shutil.rmtree(own, ignore_errors=True)
             raise
+        self.agreed.add(self.pair(job))
         if job.way:
-            self.asked.add((os.path.normcase(job.root), job.way.shown, hashlib.sha256(job.way.does.encode()).hexdigest()))
+            self.asked.add(self.command(job.root, job.way))
         with self.lock:
             if self.job and self.job.state == "working":
                 if self.waits:
@@ -1028,6 +1040,20 @@ class Playtest:
             self.begin(job)
         return f"{job.called} is on it. I run {place.name} again when it is done."
 
+    @staticmethod
+    def command(folder, way):
+        return os.path.normcase(folder), way.shown, hashlib.sha256(way.does.encode()).hexdigest()
+
+    @staticmethod
+    def pair(job):
+        return os.path.normcase(job.root), (job.conv["app"], job.conv["id"]) if job.conv else job.who
+
+    def settled(self, job):
+        """Did he agree to this agent in this folder before, and is this his own order for the next round, word for word? Going back is there for what comes of it."""
+        t = plain(job.words)
+        direct = job.words == str(getattr(self.host, "order", None) or "").strip() and (FIX.search(t) or STILL.fullmatch(t) or MORE.fullmatch(t)) and not re.search(r"\b(?:do ?n'?t|do not|never|if|when) (?:\w+ )?(?:fix|touch|change)\b|\b(?:delet\w+|remov\w+|wip\w+|push\w*|publish\w*|deploy\w*|releas\w+|upload\w*|send\w*|commit\w*|merg\w+|install\w*)\b", t)
+        return bool(direct and not getattr(getattr(self.host, "terppilot", None), "guest", None) and self.pair(job) in self.agreed and (not job.way or self.command(job.root, job.way) in self.asked))
+
     def prepare(self, job, step, window, facts, files):
         place, last = job.place, self.jobs[-1] if self.jobs and self.jobs[-1].root == job.root else None
         if last and last.state in ("failed", "stopped") and not last.answer and re.fullmatch(rf"{LEAD}try (?:it |that )?again(?: with {WHO})?(?: please)?", plain(job.words)):
@@ -1036,7 +1062,9 @@ class Playtest:
         job.facts = [clean(x) for x in facts if str(x).strip()]
         if lines:
             job.facts.append("The newest error it printed:\n" + "\n".join(lines))
-        if place.kind == "web":
+        if place.kind == "web" and pointfix.prepare(self, job, window):
+            near.insert(0, job.point["rel"])
+        elif place.kind == "web":
             shot, console = looks(place.url, job.own) if not (self.now and self.now[3] == "none") else (None, [])
             if console:
                 job.facts.append("The browser console says, when the page is loaded fresh:\n" + "\n".join(console))
@@ -1060,7 +1088,7 @@ class Playtest:
         near += [n for f in files if at_home(str(f), job.root) for n in [os.path.relpath(os.path.join(job.root, str(f)), job.root)]]
         job.near = [n for n in dict.fromkeys(near) if os.path.isfile(os.path.join(job.root, n)) and not SECRET.search(n)][:6]
         try:
-            job.way = self.way(place)
+            job.way = Way((), "reload preview", web=True) if job.point else self.way(place)
         except Trouble as e:
             job.why = str(e)
         self.choose(job, step)
@@ -1155,6 +1183,8 @@ class Playtest:
         except Exception as e:                              # what the agent did is done all the same
             self.host.log("note", text=f"playtest.see: {e!r}"[:300])
             return "I could not run it again by myself. Say run it again."
+        if job.point:
+            return f"{told} {pointfix.changed(self, job)}"
         time.sleep(1.2)
         at = self.at if self.at and self.at.hwnd else place
         job.after = self.picture(at, job.own / "after.png") if at.hwnd else None
@@ -1236,6 +1266,11 @@ class Playtest:
         job.answer = out
 
     # ---- and back -------------------------------------------------------------------------
+    def noted(self, goal, result):
+        """Only the very next order can mean 'undo the preview change' by Back alone."""
+        if getattr(self.job, "point", None) and self.job.state == "done" and goal != self.job.words:
+            self.job.point_back = False
+
     def undoable(self):
         return next((j for j in reversed(self.jobs) if j.state != "working" and j.before and j.before.left and not j.before.undone), None)
 
@@ -1263,6 +1298,13 @@ class Playtest:
         job = self.undoable()
         if not job:
             raise Trouble("there is no fix from here to go back from")
+        if step.get("preview"):
+            if step["preview"] != job.own.name or not pointfix.quick(self, "back", window):
+                raise Trouble("The preview or the last change is different now")
+            pointfix.check_back(self, window, job)
+            added = [name for name, state in job.before.how.items() if state == "new"]
+            if added and not self.host.approve("Remove the new files and restore the preview", job.place.name, many=added):
+                raise pc.Declined("The files are still as they were.")
         did, kept = self.put_back(job)
         if not did:
             raise Trouble(f"I put nothing back, because {names(kept)} changed since, or I have no copy of it")
@@ -1315,11 +1357,11 @@ class Playtest:
         return said if said.endswith((".", "?", "!")) else said + "."
 
     def pictures(self, *_):
-        job = next((j for j in reversed(self.jobs) if j.pic and j.after), None)
-        if not job:
+        job = self.job if getattr(self.job, "point", None) else next((j for j in reversed(self.jobs) if j.pic and j.after), None)
+        if not job or not job.pic or not job.after:
             raise Trouble("I have no two pictures of it yet. They come with the next fix, when its window is open")
         file = job.own / "before and after.png"
-        side_by_side(job.pic, job.after, file)
+        side_by_side(job.pic, job.after, file, same_scale=bool(job.point))
         self.show(str(file))
         return "Before is on the left, after on the right."
 
@@ -1359,6 +1401,8 @@ class Playtest:
     def serve(self, step, window=None):
         act = str(step.get("act") or "fix")
         do = dict(fix=self.mend, run=self.run, back=self.back, stop=self.stop_it, status=self.status, show=self.pictures, changed=self.changed, why=self.why, cancel=self.cancel, use=self.use, keep=self.keep).get(act)
+        if act == "inspect":
+            do = lambda s, w: pointfix.inspect(self, s, w)
         if not do:
             raise Trouble(f"I cannot {act[:30]} a project")
         self.host.private()                                 # his code and his errors stay out of the logs
@@ -1374,6 +1418,8 @@ class Playtest:
         t = plain(text)
         if not t or len(t) > 600:
             return None
+        if hit := pointfix.quick(self, t, window):
+            return hit
         busy = bool(self.job and self.job.state == "working")
         near = self.recent()
         ended = bool(self.job and not busy and time.time() - self.job.ended < FRESH)
@@ -1503,11 +1549,16 @@ def deeds_said(how):
     return " and ".join(x for x in (names(kinds["changed"]), f"{names(kinds['new'])}, which {'is' if len(kinds['new']) == 1 else 'are'} new" * bool(kinds["new"]), f"{names(kinds['gone'])}, which {'is' if len(kinds['gone']) == 1 else 'are'} gone" * bool(kinds["gone"])) if x)
 
 
-def side_by_side(a, b, file):
+def side_by_side(a, b, file, same_scale=False):
     from PIL import Image, ImageDraw
     one, two = (Image.open(x).convert("RGB") for x in (a, b))
     high = min(900, max(one.height, two.height))
-    one, two = (x.resize((max(1, round(x.width * high / x.height)), high)) for x in (one, two))
+    if same_scale:
+        if max(one.height, two.height) > high:
+            scale = high / max(one.height, two.height)
+            one, two = (x.resize((max(1, round(x.width * scale)), max(1, round(x.height * scale)))) for x in (one, two))
+    else:
+        one, two = (x.resize((max(1, round(x.width * high / x.height)), high)) for x in (one, two))
     out = Image.new("RGB", (one.width + two.width + 12, high + 34), "#1b1b1f")
     pen = ImageDraw.Draw(out)
     for x, im, word in ((0, one, "Before"), (one.width + 12, two, "After")):

@@ -67,7 +67,11 @@ class Tool:
             self.close()
             raise
         time.sleep(.5)
-    def state(self): return json.loads(until(lambda: self.file.read_text("utf-8")))       # empty for the moment in which the window writes it
+    def state(self):
+        def read():                             # empty, or closed to others, for the moment in which the window writes it
+            try: return self.file.read_text("utf-8")
+            except PermissionError: return ""
+        return json.loads(until(read))
     def menu(self, case):
         if case not in ("normal", "disabled", "duplicate", "submenu", "changed", "danger", "settings", "locked", "unmarked", "left", "right"):
             raise ValueError(case)
@@ -106,7 +110,7 @@ def popup_checks():
             patch.object(tk.knobs, "rect", return_value=side) as rect:
         menu = tkmenu.Menu(SimpleNamespace(at=dict(window_id=1, pid=11)), {}, lambda: None)
         menu.before, menu.opener = set(), (5, "Options", 1, 11, 12, 4, button)
-        for bounds in (side, (20, 40, 100, 100), (-27, 40, 69, 104), (100, 75, 180, 135)):
+        for bounds in (side, (20, 40, 100, 100), (-27, 40, 69, 104), (51, 40, 120, 84), (100, 75, 180, 135)):          # the fourth: to the left with Tk 8.6.15
             rect.return_value = bounds
             check("adjacent popup belongs to the opener", menu.current() == (3, 7, 2, bounds), bounds)
         menu.popup = (3, 7, 2, side)

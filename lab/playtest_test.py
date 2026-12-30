@@ -41,7 +41,7 @@ def project(name, files, git=True):
     for n, body in files.items():
         (root / n).parent.mkdir(parents=True, exist_ok=True); (root / n).write_bytes(body if isinstance(body, bytes) else body.encode())
     if git:
-        for a in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "-qm", "one"]): subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
+        for a in (["init", "-q", "-b", "main"], ["add", "-A", "-f"], ["-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "-qm", "one"]): subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
     return str(root)
 
 
@@ -99,8 +99,9 @@ def loop():
 
 def going_back():
     body = "pathlib.Path('main.py').write_text('print(1)'); pathlib.Path('new.py').write_text('x'); os.remove('old.txt'); pathlib.Path('notes.txt').write_bytes(b'agent'); print('Done.')"
-    for git in (True, False):
-        h, p, root = fix_game(f"back{git}", body, git=git); r = Path(root)
+    project("around", {".gitignore": "*"})
+    for git in (True, False, "ignored"):                    # ignored: it lies in a folder that the Git around it leaves out
+        h, p, root = fix_game("around/back" if git == "ignored" else f"back{git}", body, git=git is True); r = Path(root)
         p.serve(dict(do="loop", act="fix"), None); over(p)
         check(f"git={git}: it knows what the agent changed", p.job.before.how == {"main.py": "changed", "new.py": "new", "old.txt": "gone", "notes.txt": "changed"}, p.job.before.how)
         (r / "notes.txt").write_bytes(b"his own since")
@@ -151,7 +152,7 @@ def goes_wrong():
 
 
 def once_more():
-    """"Still crashes" goes back to the same agent with what was tried, and what he adds meanwhile waits for its turn with a yes of its own."""
+    """"Still crashes" goes back to the same agent with what was tried, and what he adds meanwhile waits for its turn. He agreed to that agent in that folder already."""
     h, p, root = fix_game("more", "n = len(ask); time.sleep(1); pathlib.Path('main.py').write_text(pathlib.Path('main.py').read_text() + '# touched\\n'); print('Moved the call to the end.')")
     p.serve(dict(do="loop", act="fix"), None); over(p); h.order = "it still crashes"
     p.serve(dict(do="loop", act="fix"), None); first = p.job
@@ -159,10 +160,30 @@ def once_more():
     check("still crashes: the agent hears what was tried, and the error of now", all(x in heard for x in ("Before this he asked: it crashes when I jump, fix it", "Moved the call to the end.", "Files changed then: main.py", "main.py line 5")), heard)
     h.order = "tell it to also add a pause key"; h.said.clear(); p.serve(dict(do="loop", act="fix"), None)
     p.serve(dict(do="loop", act="run"), None)
-    check("run it, while the agent has half of the files open: when it is done", "as soon as it is done" in h.said[-1] and len(h.cards) == 3, h.said)
-    check("one more meanwhile is asked and waits", p.job is first and p.waits and "gets that next" in h.said_ and "When the first one is done" in h.cards[-1], (h.said, h.cards[-1]))
+    check("run it, while the agent has half of the files open: when it is done", "as soon as it is done" in h.said[-1], h.said)
+    check("one more meanwhile waits", p.job is first and p.waits and "gets that next" in h.said_, h.said)
     until(lambda: p.job is not first); over(p)
-    check("then it is done as well, and the game is run once, at the end", p.job.words == h.order and p.job.state == "done" and len(h.cards) == 3 and "The next one is under way." in h.said_ and len(list((h.data / "playtest").glob("run-*.log"))) == 2, (h.said, h.cards))
+    check("then it is done as well, and the game is run once, at the end", p.job.words == h.order and p.job.state == "done" and "The next one is under way." in h.said_ and len(list((h.data / "playtest").glob("run-*.log"))) == 2, (h.said, h.cards))
+    check("one card for the project, not one for each round", len(h.cards) == 1, h.cards)
+    p.close()
+
+
+def his_own_order():
+    """After the first yes "fix it" is enough, for that agent in that folder. Everything else is asked about, and a no holds it."""
+    h, p, root = fix_game("order"); h.order = "fix it"
+    p.serve(dict(do="loop", act="fix"), None); over(p)
+    check("the first time there is a card, with the folder", len(h.cards) == 1 and root in h.cards[0], h.cards)
+    p.serve(dict(do="loop", act="fix"), None); over(p); check("the next fix it starts at once", len(h.cards) == 1 and len(p.jobs) == 2 and "Codex is on it" in h.said_, (h.cards, h.said))
+    p.serve(dict(do="loop", act="back"), None); h.yes = False
+    def held(what, step=None):
+        cards, jobs = len(h.cards), len(p.jobs); got = refuses(lambda: p.serve(step or dict(do="loop", act="fix"), None), "nothing was sent")
+        check(f"asked, and held by a no: {what}", got is True and len(h.cards) == cards + 1 and len(p.jobs) == jobs, (got, h.cards[cards:]))
+    for order in ("the jump feels floaty", "why does it crash", "read me what it says about fix the build", "don't fix it yet", "fix it and push it", "fix it and delete the old levels"): h.order = order; held(order)
+    h.order = "go on"; held("what a planner made of it", dict(do="loop", act="fix", text="fix it and delete the old levels"))
+    h.order = "fix it"; h.terppilot = Fake(guest="another program", window=None); held("another program asks"); h.terppilot = Fake(guest=None, window=None)
+    playtest.accounts = Fake(find=lambda n: str(AGENT) + ".cmd" if n in ("codex", "claude") else None); h.order = "have claude fix it"; held("another agent")
+    h.order = "fix it"; p.notes = {}; p.asked.clear(); held("a command that he has not seen")
+    p.touch(playtest.Place(project("elsewhere", {"main.py": GAME}))); held("another project")
     p.close()
 
 
@@ -231,7 +252,7 @@ def what_he_says():
 
 try:
     only = sys.argv[1:]
-    for part in (x for x in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, in_a_chat, godot, a_page) if not only or x.__name__ in only): part()
+    for part in (x for x in (what_he_says, loop, going_back, no_means_no, goes_wrong, once_more, his_own_order, in_a_chat, godot, a_page) if not only or x.__name__ in only): part()
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 print(f"{len(bad)} failed" if bad else "all good"); sys.exit(bool(bad))

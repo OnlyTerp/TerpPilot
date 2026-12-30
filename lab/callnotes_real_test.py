@@ -47,7 +47,7 @@ def chrome(query):
 
 
 def session(yes):
-    import lists, meetings_test as mt
+    import meetings_test as mt
     app.brains.make = host.make = lambda *a, **k: mt.Script(); parts.NOW = parts.read("none"); parts.NOW["voice"]["use"] = "none"; parts.NOW["ears"].update(use="auto", device="cpu"); parts.NOW["addons"]["use"] = ["callnotes", "listen", "hearsay", "meetings", "lists", "privacy", "system"]
     data = Path(tempfile.mkdtemp(dir=OUT)) / "data"; data.mkdir(); (data / "settings.json").write_text("{}", "utf-8"); seen, asked = [], []; s = app.Session(lambda **k: seen.append(k), set(), data / "calls"); s.voice.say, s.voice.know, s.state = lambda *a, **k: None, lambda t: None, "live"; s.notes.add("My name is Sam"); s.seen, s.questions, s.data_ = seen, asked, data
     s.approve = s.host.approve = s.terppilot.approve = lambda what, *a, **k: (asked.append(what), yes[0])[1]; s.ears.up.wait(120)
