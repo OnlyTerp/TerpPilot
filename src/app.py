@@ -403,7 +403,7 @@ class Errand(queue.Queue):
 def agent_readback(result):
     """A local shortcut can return a private reply without using addressed.run."""
     return any(step.get("do") == "agent" and step.get("act") in (
-        "more", "yet", "read", "status", "waiting", "doing", "catchup", "told", "day")
+        "more", "yet", "read", "status", "waiting", "doing", "which", "team", "catchup", "told", "day")
         for step in result.get("steps") or ())
 
 
@@ -902,7 +902,7 @@ class Session:
             lines.append(f"Volume: {sound[0]}" + (" (muted)" if sound[1] else ""))
         if self.timers.all:
             lines.append("Timers: " + "; ".join(self.timers.describe()))
-        if notes := self.notes.fit():
+        if notes := self.memory.general():
             lines.append("What you know about the user:\n" + "\n".join("- " + n for n in notes))
         lines.append(self.host.around())
         return "\n" + "\n".join(x for x in lines if x)
@@ -1160,7 +1160,7 @@ class Session:
         if last:
             items = [("developer", "This is the end of an earlier call. It is over: do not act on it or bring it up first.")] + last
         facts = time.strftime("A new call starts now. It is %A, %B %d, %Y, about %I:%M %p where the user is.")
-        if notes := self.notes.fit(3000):
+        if notes := self.memory.general(3000):
             facts += "\nWhat you remember about the user:\n" + "\n".join("- " + n for n in notes)
         facts += "\nYou are Terp. That is the only name you go by. When they say hello, say hello back in a few words, without introducing yourself." + self.can()
         facts += "\n" + tongue.voice() if tongue.code != "en" else ""
@@ -1271,7 +1271,7 @@ class Session:
                 self.file.write(line)
                 self.file.flush()
         except (AttributeError, ValueError):        # no call, or it just ended: requests he typed go to a file per day
-            if kind in ("step", "answer", "result", "trace", "hold", "quick"):
+            if kind in ("step", "answer", "result", "trace", "hold", "quick", "page"):
                 try:
                     self.logs.mkdir(parents=True, exist_ok=True)
                     with self.PEN, open(self.logs / time.strftime("%Y-%m-%d_typed.jsonl"), "a", encoding="utf-8") as out:       # two at once would write over each other: Windows looks for the end first, and then writes
@@ -3921,6 +3921,13 @@ class Session:
                     return None                # its owner binds the exact timer and asks before removing a repeating schedule
             return self.stop_named(text, *named)
         rest = self.cancellation(text, self.active or self.his_part() or self.off[1], bool(self.pending))
+        # A dismissal must not sit in the queue behind the drawing it is meant to end.
+        if (rest is None and self.active and not self.pending and not self.mode
+                and (pen := getattr(getattr(self, "terppilot", None), "serving", None)) is not None
+                and pen is getattr(self.host, "addons", {}).get("draw")
+                and not self.quoting(began) and not tongue.QUOTATION.search(text)
+                and door.ask(self.host, "draw", "dismisses", text, wait=.3)):
+            rest = ""
         done = self.off[0] > began              # the voice service's words were faster
         if rest is None or not (done or self.running(text)):
             if self.countdown and not done and not self.at_work() and not self.quoting(began) and self.cancel_countdown(text):
@@ -6799,7 +6806,7 @@ class Session:
             if shot:
                 text += " If you cannot see enough in the picture to do that, reply only NO_PICTURE."
         if not (look or scoped):
-            if notes := self.notes.fit(3000, question):
+            if notes := self.memory.general(3000, question):
                 text += "\n\nWhat you know about them:\n" + "\n".join("- " + n for n in notes)
             text += door.ask(self.host, "skills", "followed", question, other="", right=door.text)
         aloud = self.alone and not (self.mode or access.reads() or look or playing or draw)          # this PC's own voice need not wait for the end of it

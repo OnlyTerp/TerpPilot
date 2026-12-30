@@ -193,6 +193,23 @@ name = lambda app, title="": getattr(keys["which"](SimpleNamespace(app=app, titl
 check("editors by their program", [name(x) for x in ("Code.exe", "Cursor.exe", "Windsurf.exe", "VSCodium.exe", "idea64.exe", "pycharm64.exe", "rider64.exe", "devenv.exe", "sublime_text.exe", "notepad++.exe", "chrome.exe", "notepad.exe")] ==
       ["VS Code", "Cursor", "Windsurf", "VSCodium", "IntelliJ", "PyCharm", "Rider", "Visual Studio", "Sublime Text", "Notepad++", None, None])
 check("a title counts for nothing", name("", "\u25cf a.py - Visual Studio Code") is None and name("msedge.exe", "a.py - Visual Studio Code") is None)
+check("Antigravity desktop is not the separate IDE", not a.quick("format", Code("Antigravity.exe")))
+for app in ("Code.exe", "VSCodium.exe", "Cursor.exe", "Windsurf.exe", "Antigravity IDE.exe"):
+    w = use(Code(app))
+    for said, expect in [
+        ("Go to that function.", dict(act="definition")), ("show me where that one is defined", dict(act="definition")),
+        ("Where is this used?", dict(act="references")), ("who calls this", dict(act="references")),
+        ("line 12, no, make that forty two", dict(act="line", n=42)),
+        ("go to file lib/main.py", dict(act="file", what="lib/main.py")),
+        ("jump to the function load cart", dict(act="symbol", what="load cart")),
+        ("rename it everywhere to userCount", dict(act="rename", to="userCount", more=True)),
+        ("rename this symbol to user count", dict(act="rename", to="userCount", more=True)),
+        ("split", dict(act="split")), ("format", dict(act="format")),
+        ("new terminal here", dict(act="new_terminal")), ("open another terminal here", dict(act="new_terminal")),
+    ]:
+        check(f"{app}: {said}", a.quick(said, w) == dict(do="editor", **expect), a.quick(said, w))
+    for said in ("rename it to x and run tests", "rename it to x then push", "rename it to hi;exit", "format the drive", "go to file >run", "go to the next function", "open another terminal here and run this", "accept all changes"):
+        check(f"nothing else: {said}", not a.quick(said, w), a.quick(said, w))
 hers = [e.ways for e in {id(e): e for e in keys["APPS"].values()}.values()]
 all_ = {k for ways in hers for w in ways.values() for k in w["keys"].split()}
 try:
@@ -212,6 +229,24 @@ check("line: nonsense", all("which line" in do(w, "line", n=x) for x in (None, 0
 w = use(Code())
 w.extra = "x"
 check("line: no box, no typing", "typed nothing" in do(w, "line", n=42) and pressed() == ["ctrl+g"] and len(host.steps) == 1)
+class Picker(Code):
+    """Chromium reports keyboard focus on the active result, not the input above it."""
+    def read(self):
+        super().read()
+        if self.box and 50 in self.rows:
+            self.rows[42].update(focused=False, at=(348, 38, 934, 63))
+            self.rows[50].update(focused=True, at=(347, 70, 935, 92))
+        return self
+
+    def act(self, step, window):
+        if step["do"] == "set" and step["id"] == 42:
+            host.steps.append(step)
+            self.typed = step["value"].removeprefix(":")
+        else:
+            super().act(step, window)
+
+w = use(Picker())
+check("active descendant: address the line box, not the list item", do(w, "line", n=42) == "You are at line 42." and w.ln == 42 and any(s.get("value") == ":42" for s in host.steps), host.steps)
 w = use(Code(title="Type the story.md - shop - Visual Studio Code"))
 w.extra = "x"
 check("a file that is called like the box is not taken for it", "typed nothing" in do(w, "line", n=42) and len(host.steps) == 1)
@@ -273,7 +308,11 @@ check("file: dot py", do(w, "file", what="main dot py") == "main.py is open." an
 check("file: words run together", do(w, "file", what="deploy script") == "deploy_script.py is open.")
 check("file: two of that name", "src" in (x := do(w, "file", what="util.py")) and "lib" in x and "Say which" in x and not w.box, x)
 check("file: with its folder", do(w, "file", what="lib/util.py") == "util.py is open.")
+check("file: wrong folder is no fallback", "finds no file" in do(w, "file", what="ops/main.py") and w.title.startswith("util.py"))
 check("file: none", "finds no file called nothing.py" in do(w, "file", what="nothing.py") and not w.box)
+w = use(Code())
+w.offered = lambda: ["response.js lib, recently opened", "app.response.js test, file results"] if w.typed else []
+check("Quick Open joins the name and folder with a space", do(w, "file", what="lib/response.js") == "response.js is open." and w.title.startswith("response.js"), w.title)
 for evil in (">Developer: Reload Window", "task rm", "@main", "?", "ext install evil.pack", ":9", "debug main", "%secret"):
     w = use(Code())
     do(w, "file", what=evil)
@@ -284,6 +323,12 @@ for evil in ("main.py\n>x", "a\x1b[31m", "a\u202eyp.niam", "x" * 201, "", None):
     check(f"file: refused {str(evil)[:12]!r}", do(w, "file", what=evil).startswith("!") and not host.steps)
 w = use(Code())
 check("symbol", do(w, "symbol", what="load cart") == "You are at load_cart, line 55.")
+w = use(Code())
+w.offered = lambda: ["sendFile (method)", "sendfile (function)", "sendfileLater (function)"] if w.typed else []
+check("match the actual symbol name, not the kind or substring", "at sendfile" in do(w, "symbol", what="sendfile") and w.ln == 55)
+check("a partial symbol does not jump elsewhere", "finds no symbol" in do(w, "symbol", what="later"))
+w.offered = lambda: ["sendfile (function)", "sendfile (function)"] if w.typed else []
+check("two identical symbols are not resolved by guessing", "2" in do(w, "symbol", what="sendfile") and not w.box)
 
 w = use(Code())
 check("search: how much was found", do(w, "search", what="fetch user") == "12 results in 3 files for fetch user." and not host.asked)
@@ -349,6 +394,37 @@ w.command = lambda name: setattr(w, "title", "util.py - shop - Visual Studio Cod
 check("save all: another file without the mark proves nothing", "cannot see whether main.py" in (x := do(w, "save_all")), x)
 w = use(Code())
 check("terminal", do(w, "terminal") == "The terminal is open." and do(w, "terminal") == "The terminal is open already.")
+w = use(Code(fkeys=True))
+check("new terminal uses create, never toggle", "terminal" in do(w, "new_terminal").lower() and pressed() == ["ctrl+shift+`"])
+for act, label in (("accept", "Keep this Change"), ("reject", "Undo this Change")):
+    w = use(Code())
+    w.more = {77: dict(role="Button", label="Keep"), 78: dict(role="Button", label="Undo")}
+    check("never take ordinary undo as an AI edit", "change" in do(w, act) and not host.steps and not host.asked)
+    w.more[79] = dict(role="Button", label="1 of 2 changes")
+    check("file-level Keep and Undo also have a counter", "change" in do(w, act) and not host.steps)
+    w.more[77]["label"], w.more[78]["label"] = "Keep this Change", "Undo this Change"
+    check("one edit needs its own yes", do(w, act) == "! no" and not w.did and host.asked == ["click " + label], host.asked)
+    host.yes = True
+    check("only that edit, no claim on unchanged controls", "cannot" in do(w, act) and w.did == [label], w.did)
+    w.more[80] = dict(role="Button", label=label)
+    check("ambiguous edit left alone", "change" in do(w, act) and w.did == [label])
+    w.more = {77: dict(role="Button", label="Keep (all changes)"), 78: dict(role="Button", label="Undo (all changes)"), 79: dict(role="Button", label="1 of 2 changes")}
+    check("no bulk actions even in parentheses", "change" in do(w, act) and w.did == [label])
+w = use(Code(fkeys=True))
+w.pressed = lambda k: setattr(w, "extra", "Found 5 references in 2 files")
+check("reports new reference count", "5 references in 2 files" in do(w, "references"))
+check("stale count is not proof", "5 references" not in do(w, "references"))
+w.pressed = lambda k: setattr(w, "extra", "\nFound 3 symbols in C:\\work\\private.js")
+check("VS Code reference announcement without private path", "3 symbols" in (x := do(w, "references")) and "private" not in x, x)
+w = use(Code(fkeys=True))
+w.pressed = lambda k: setattr(w, "box", "line") if k == "ctrl+g" else None
+original = w.act
+def moved(step, window):
+    original(step, window)
+    if step["do"] == "type":
+        w.box, w.focus = "", "terminal"
+host.terppilot.act = moved
+check("never press Enter after focus slips out of Quick Open", "enter" not in (do(w, "line", n=42), *pressed()), pressed())
 w = use(Code())
 check("close: the file", do(w, "close") == "main.py is closed." and pressed() == ["ctrl+w"])
 w = use(Code(focus="none"))

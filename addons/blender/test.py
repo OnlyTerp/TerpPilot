@@ -1,0 +1,74 @@
+"""Spoken requests through the add-on loader. No Blender, windows or user data needed."""
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(next(p / "kit" for p in Path(__file__).resolve().parents if (p / "kit" / "practice.py").is_file())))
+from practice import load
+
+addon, host = load(__file__)
+window = SimpleNamespace(app="blender.exe", at=dict(pid=29, window_id=81))
+other = SimpleNamespace(app="notepad.exe", at=dict(pid=30, window_id=82))
+seen = []
+
+
+def exchange(at, command):
+    assert at == window.at
+    seen.append(command)
+    return dict(say="Read from Blender", mark="test" if command["action"] == "move" else "")
+
+
+addon.real.exchange = exchange
+
+
+def ask(text):
+    host.order = text
+    step = addon.quick(text, window)
+    assert step and step.get("more"), text
+    assert addon.serve(step, window) == "Read from Blender"
+    return seen[-1]
+
+
+assert ask("Blender, slide this one on X by minus forty-five centimeters.") == dict(action="move", axis="X", value=-.45, metric=True)
+back = addon.way_back({"do": "blender"})
+assert ask("Move it two on Z, no, three")["value"] == 3
+assert ask("Rotate it thirty degrees around Y") == dict(action="rotate", axis="Y", value=30)
+assert ask("make it twenty percent smaller")["value"] == .8
+assert ask("make that one twice as big")["value"] == 2
+assert ask("select that mesh") == dict(action="point")
+assert ask("scale this by 0.25 on X")["axis"] == "X"
+assert ask("rename that one to Rail.002")["name"] == "Rail.002"
+assert ask("Blender, select the hinge instead")["name"] == "hinge"
+assert ask("extrude the top face up half a meter")["value"] == .5
+assert ask("bevel these edges by 2 mm")["value"] == .002
+assert ask("make it blue metal")["color"] == "blue"
+assert ask("export it for Godot")["format"] == "glb"
+assert ask("export this as an FBX for Unity")["format"] == "fbx"
+assert ask("what's wrong with this mesh?")["action"] == "inspect"
+assert addon.way_back({"do": "blender"}) == {}
+assert ask("undo all of it in one go")["action"] == "undo"
+assert back.get("mark"), back
+count = len(seen)
+for phrase in ("move it up two", "Blender, make it green", "rename this to Tree"):
+    assert not addon.quick(phrase, other) and not addon.quick(phrase, None)
+for phrase in ("delete this", "send the export to Pat", "move it up two then publish", "move it up 2 or 3",
+               "select the top face", "select that edge", "select those vertices",
+               "don't rotate this", "scale it by 0", "scale it by -1", "move it on X by nan", "select all",
+               "bevel it with 900000 segments", "rename it to ../file", "export this to C:/stuff", "run this Python"):
+    assert not addon.quick(phrase, window), phrase
+    host.order = phrase
+    try:
+        addon.serve(dict(do="blender", action="export", code="raise Exception()"), window)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError(phrase)
+assert len(seen) == count
+host.order = "make it red"
+try:
+    addon.serve(dict(do="blender", action="move", value=400, code="raise Exception()"), window)
+except RuntimeError:
+    pass
+assert len(seen) == count
+assert not host.steps and not host.asked
+print("Blender: spoken units, corrections, scope, no invented steps or code")

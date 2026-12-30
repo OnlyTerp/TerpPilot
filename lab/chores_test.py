@@ -218,7 +218,7 @@ try:
         check("Windows fallback cannot flatten a scan", all(refuses(f, "pages") for f in (
             lambda: chores.another(scan, "jpg"), lambda: chores.smaller(scan), lambda: list(chores.opened(scan)))) and tree() == n)
         check("Windows fallback can still read one page", next(chores.opened(P / "scan 1.jpg", single=True)).size == (300, 400))
-    n = tree(); check("only a broken one: no file is left", refuses(lambda: do("turn this into a pdf", mark("fake.png")), "I could not read") and tree() == n); (P / "x.pdf").write_bytes(b"%PDF"); n = tree(); check("PDFs are not joined, and he hears that", refuses(lambda: do("combine these into one pdf", mark("x.pdf")), "not join PDF"))
+    n = tree(); check("only a broken one: no file is left", refuses(lambda: do("turn this into a pdf", mark("fake.png")), "I could not read") and tree() == n); (P / "x.pdf").write_bytes(b"%PDF"); n = tree(); check("one broken PDF cannot be joined", refuses(lambda: do("combine these into one pdf", mark("x.pdf")), "merge these PDFs") and tree() == n)
     (P / "letter.docx").write_bytes(b"PK")
     try: do("turn this into a pdf", mark("letter.docx")); got = None
     except pilot.Unsure as e: got = str(e)

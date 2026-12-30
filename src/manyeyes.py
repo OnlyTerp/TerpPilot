@@ -189,6 +189,7 @@ class Reading:
         self.limit = min(LIMIT, max(600, 24000 // len(choices)))
         self.texts, self.boxes, self.tabs, self.switches = {}, {}, {}, {}
         self.forms = None
+        self.drafts = False
         self.plan_rules = ''
         self.stop = threading.Event()
         self.look = None
@@ -345,7 +346,8 @@ class Reading:
                 return '', ''
             # Reading all open windows does not name any one of them for writing.
             counts = Counter(name for y in current.values() for name in names(y['title']))
-            places = {}
+            places, periods = {}, {}
+            charts = re.search(r'\b(?:charts?|prices?|percentage|percent)\b', self.order)
             other = [ADVICE]
             minimized = {self.d.numbers[h] for h, x in current.items() if x.get('minimized')}
             for n in self.missing:
@@ -371,6 +373,11 @@ class Reading:
                     if n != self.current:
                         met(w, here=False)
                     self.texts[n] = text
+                    if charts:
+                        selected = {r['label'] for r in getattr(w, 'body', ()) if r.get('selected')
+                                    and r['role'] == 'TabItem' and re.fullmatch(r'\d{1,3}[mHDWMY]', r.get('label') or '')}
+                        if len(selected) == 1:
+                            periods[n] = selected.pop()
                     if len(self.choices) > 1 and 'read_site' not in x and hasattr(w, 'search_step'):
                         positions = [at for name in names(x['title']) if counts[name] == 1 and (at := position(self.order, name)) >= 0]
                         if positions and (box := manysearch.offer(self.p, w)):
@@ -388,6 +395,10 @@ class Reading:
             import manyhands
             if plans := manyforms.offer(self, counts):
                 return first, manyforms.question(self, plans)
+            if len(set(periods.values())) > 1:
+                other.append('Mixed chart intervals: ' + ', '.join(f'Window {n}: {v}' for n, v in periods.items())
+                             + '. State the mismatch. Compare only changes explicitly labeled for the same requested period '
+                             'in every window; otherwise do not rank them. Never treat the selected periods as equivalent.')
             return first, '\n'.join(other) + (manyhands.offer(self, counts) or manysearch.hint(self.boxes))
         finally:
             self.close()

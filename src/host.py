@@ -44,6 +44,7 @@ FITS = [
 MORE = """More you can do. For what stands behind "More:" write only {"do":"more","of":"media"}: you get its exact steps. Never guess them; ask before you say it cannot be done. After these steps end with done and no expect, or with look where it says so."""
 ADDONS = {"captions": "Captions", **ADDONS}      # before media: "put captions on this video" is about what plays, if something does
 ADDONS["meter"] = "Meter"          # not in the list above: every lane writes there
+ADDONS = dict(roblox="Roblox", **ADDONS)       # in Studio, play is a test, not a song
 ADDONS = dict(pointat="Pointat", **ADDONS)      # first: "delete this" with his mouse on something is about that
 KEEPS = {"workers", "agents", "programs", "captions", "meetings"}      # "stop" ends what is going on in front of him, not what works on in the background, or the call he is in
 ADDONS["mailweb"] = "Mailweb"
@@ -56,6 +57,7 @@ ADDONS["renew"] = "Renew"           # its own new versions
 ADDONS["java"] = "Java"
 ADDONS["ease"] = "Ease"
 ADDONS["notices"] = "Notices"       # after habits: it offers what those can do
+ADDONS["before"] = "Before"         # after system and habits: a layout or a routine of that name comes first
 ADDONS["pdfform"] = "Pdfform"
 ADDONS["inbox"] = "Inbox"           # after the others: what they understand comes first
 ADDONS["hearsay"] = "Hearsay"
