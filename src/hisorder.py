@@ -159,7 +159,7 @@ def says(kind, text):
             rest = said[hit.end():] if hit.re is begins else said
             if (THINGS.search(rest) or kind == "run" and (re.search(MAILS, rest) or re.match(r"start again|start over", said))) and not own.search(said):
                 continue                        # that is about something else
-            if kind in ABOUT and hit.re is begins and not BARE.fullmatch(rest) and not ABOUT[kind].search(rest if kind == "export" else said) and not re.match(r"(?:fix|debug|repair|mend|solve|reparier|beheb|korrigier|arregl|arr\u00e9gl|repar|corrig)|exp[o\u00f3]rt\w* (?:\w+ ){0,2}(?:scenes?|levels?|szenen?|escenas?|niveles|nivel)\b", said):
+            if kind in ABOUT and hit.re is begins and not BARE.fullmatch(rest) and not ABOUT[kind].search(rest if kind == "export" else said) and not (kind == "export" and re.match(r"export|exp\u00f3rt", said) and own.search(rest)) and not re.match(r"(?:fix|debug|repair|mend|solve|reparier|beheb|korrigier|arregl|arr\u00e9gl|repar|corrig)", said):
                 continue
             if kind == "run" and re.match(r"start(?:e)? (?:with|mit)|check the script|fix the (?:typo|wording|comment|name)|fix (?:a|this) typo", said) or kind == "save" and said == "sicher" or kind == "record" and re.search(r"\blist\b", said):
                 continue
