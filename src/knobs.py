@@ -1278,29 +1278,31 @@ def choose(page, r, value):
             end, extended = start + 2, True
         time.sleep(.025 if got else .06)
     names = {flat(g[0]) for g in got}
-    linked = None
+
+    def owned():
+        """(whether the page names a list that belongs to this very box, that entry in it or None). Such a listbox can be a sibling, with only its first few rows visible."""
+        controls, item = getattr(r["el"], "CurrentControllerFor", None), None
+        if not (controls and controls.Length == 1 and (menu := controls.GetElement(0)).CurrentControlType == 50008
+                and not menu.CurrentIsOffscreen and "expanded=true" in (r["el"].CurrentAriaProperties or "")):
+            return False, None
+        entries = menu.FindAllBuildCache(4, a.option, a.wanted)
+        for j in range(entries.Length):
+            if flat((e := entries.GetElement(j)).CachedName) != flat(value):
+                continue
+            if item is not None:
+                raise ValueError(f"more than one choice has that name in {r['label']!r}")
+            if not e.CachedIsEnabled:
+                raise ValueError(f"the choice in {r['label']!r} is greyed out")
+            item = e
+        return True, item
+    listed, linked = owned() if typed else (False, None)
     if typed:
         got = [g for g in got if flat(g[0]) == flat(value)]
-        # An ARIA listbox can be a sibling, with only its first few rows
-        # visible. Scroll only the list explicitly owned by this input.
-        controls = getattr(r["el"], "CurrentControllerFor", None)
-        if (controls and controls.Length == 1 and (menu := controls.GetElement(0)).CurrentControlType == 50008
-                and not menu.CurrentIsOffscreen and "expanded=true" in (r["el"].CurrentAriaProperties or "")):
-            entries = menu.FindAllBuildCache(4, a.option, a.wanted)
-            for j in range(entries.Length):
-                item = entries.GetElement(j)
-                if flat(item.CachedName) != flat(value):
-                    continue
-                if linked is not None:
-                    raise ValueError(f"more than one choice has that name in {r['label']!r}")
-                if not item.CachedIsEnabled:
-                    raise ValueError(f"the choice in {r['label']!r} is greyed out")
-                linked = item
-            if linked is not None and not got and linked.CurrentIsOffscreen:
-                page.fetch(linked)
-                got = [g for g in offered() if flat(g[0]) == flat(value)]
-            if linked is None and got or linked is not None and not got:
-                raise ValueError(f"the choice in {r['label']!r} is not visible in its list")
+        if linked is not None and not got and linked.CurrentIsOffscreen:            # scroll only that list
+            page.fetch(linked)
+            got = [g for g in offered() if flat(g[0]) == flat(value)]
+        if listed and (linked is None) != (not got):
+            raise ValueError(f"the choice in {r['label']!r} is not visible in its list")
         if not got:
             return True                             # no such entry: what was typed stands there, and the page may take that too
         if len(got) != 1:
@@ -1331,7 +1333,15 @@ def choose(page, r, value):
         shut()
         return True
     if isinstance(hit, dict):
-        matches = [x for label, x in offered() if flat(label) == flat(name)]
+        for _ in range(20):                         # many draw their list anew with every answer: the same name in it, once two looks agree
+            matches = [x for label, x in offered() if flat(label) == flat(name)]
+            if len(matches) != 1 or matches[0]["id"] == hit["id"] or matches[0]["role"] != hit["role"]:
+                break
+            hit = matches[0]
+            time.sleep(.03)
+            linked = owned()[1] if linked is not None else None
+        else:
+            raise ValueError(f"the choices for {r['label']!r} were still changing")
         box = page.rows.get(r["id"])
         if (getattr(page, "url", "") != address or not box or box["role"] != r["role"] or box["label"] != r["label"]
                 or len(matches) != 1 or matches[0]["id"] != hit["id"] or matches[0]["role"] != hit["role"]
