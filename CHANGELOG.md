@@ -22,6 +22,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - Ask it to change grey to orange in this document and it writes only orange. It used to put the words “in this document” into your text as well.
 - Say "Cancel that" right after setting a timer to cancel just that one. A plain "Stop" still leaves timers alone.
 - If Windows blocks the microphone, you can still type. Settings stays beside Send instead of taking its place. Try this: press Ctrl+Alt+K, then the up arrow to bring back your last request.
+- More ways to ask for a file or a search work without waiting for the AI. Try this: "What’s the newest file in Downloads?" or "Find memory leak in GitHub issues."
 - "What are people saying about it?" reads the comments under a video, also when you have not scrolled down to them yet. It used to know only the word "Comments". Your place on the page stays. Try this on any YouTube video.
 - When your AI is busy the moment TerpPilot starts, it starts all the same. Short commands work at once, a line says that your AI is busy, and the rest works by itself as soon as it answers. It used to say "Could not start".
 - When your AI says that it cannot do something on a web page, you hear that once. It used to ask again, wait, and say the same a second time.
