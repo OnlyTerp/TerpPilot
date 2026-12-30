@@ -36,6 +36,10 @@ For manual setup, switch on `blender` in TerpPilot's [Add-ons](ADDONS.md#try-one
 
 Keep one Blender window in front, a 3D viewport open, playback paused and Global Undo on. Start in Object Mode. Say one request at a time. The add-on uses fixed Blender actions, not Python written by a model.
 
+**Edit existing props.** Select the meshes first. “Give all the selected crates the same worn wood.” “Number the selected meshes with prefix Rock, delete nothing.” “Get the selection under 10k triangles but keep the Face.” Select one static body and a separate mesh named Face or Head. “Make the selected blade 20 percent longer from the base.” Stand the blade upright and select only Blade, not the handle. “Put the origin at the feet and face forward from +Y to -Y.” “Why is this black in the game?” checks normals and materials here, not the game itself.
+
+**Pictures and exports.** “Light this like evening and render a picture” adds a warm sun and uses the scene camera. “Export three GLB versions: red, gold and blue” leaves the original alone. “Animate the lid opening 90 degrees on local X from frame 1 to frame 36 and export animated GLB.” Select only Lid, with its pivot on the hinge, rotation applied, a UV map and a material. Files go in **TerpPilot Exports**. Undo takes back the scene job, not exported files. Your .blend isn't saved.
+
 **Build something new.** "Blender, make a grove of five oak trees, bark in deep brown, about five meters tall." "Build a treasure chest that opens 110 degrees, copper bands, export as glTF for Godot." "A small village square with a well, four cottages and a market stall, thirty meters across." Your AI chooses from a library of finished low-poly models and sets kind, size in metres, colors, number, arrangement and motion:
 
 | | |

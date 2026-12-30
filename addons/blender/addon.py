@@ -11,6 +11,7 @@ import tomllib
 import zipfile
 
 from .spoken import check_copy, copy_request, parse
+from .jobs import job, reserved
 from .sculpt import build, wish
 
 PACK = 'TerpPilot for Blender.zip'
@@ -35,7 +36,8 @@ class Addon:
         self.back = {}
 
     def quick(self, text, window):
-        if not self.by_hand and window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe' and (parse(text) or not copy_request(text) and wish(text)):
+        if (not self.by_hand and window and (getattr(window, 'app', '') or '').casefold() == 'blender.exe'
+                and (parse(text) or job(text) or not reserved(text) and not copy_request(text) and wish(text))):
             return dict(do='blender', more=True)
 
     def around(self):
@@ -57,7 +59,9 @@ class Addon:
             command = dict(action='undo', mark=step['mark'])
         else:
             order = self.host.order.partition(' user: ')[0]
-            command = parse(order)
+            command = parse(order) or job(order)
+            if not command and reserved(order) and not copy_request(order):
+                raise RuntimeError('I cannot verify that whole Blender request. I left the scene alone.')
             if not command and not copy_request(order) and (spec := wish(order)):
                 say, mark = build(self, window, order, spec)
                 self.back = dict(do='blender', mark=mark) if mark else None
@@ -75,7 +79,7 @@ class Addon:
             raise RuntimeError(reply['error'])
         if reply.get('mark'):
             self.back = dict(do='blender', mark=reply['mark'])
-        elif command['action'] in ('export', 'render', 'gamecopy'):
+        elif command['action'] in ('export', 'render', 'gamecopy') or command.get('task') == 'versions':
             self.back = None                # a new local file is not part of Blender's undo stack
         return self.host.result("done", reply['say'], command['action'])
 
@@ -123,7 +127,7 @@ class Addon:
                 out.rename(pending)
             except FileExistsError:
                 raise RuntimeError('Blender already has a request waiting.') from None
-            long = command['action'] in ('render', 'export', 'gamecopy', 'uv', 'draft', 'install')
+            long = command['action'] in ('render', 'export', 'gamecopy', 'uv', 'draft', 'install', 'scene')
             end = expiry + (58 if long else 6)
             while not self.halt.wait(.025):
                 try:
