@@ -94,7 +94,6 @@ from roll import Roll
 from steps import Flow, Steps, brief, mend, proper         # mend: for lab/parts_test.py
 
 # ⟦a¦b⟧: a for a brain that writes its steps as JSON, b for one that writes them short. See short in brain.py.
-READ = "Never give a current price, rate or score from memory, also not as an assumption or an example in a sum: if you have not read it anywhere, say so or look it up."         # for whoever thinks, too
 SYSTEM = """⟦You are the planner of a desktop assistant. You get the user's goal and the current controls of ONE window. You answer with JSON lines only: one JSON object per line, no prose, no code fence. Each line runs the moment you finish writing it, so put them in order and never write a line you might take back.¦You are the planner of a desktop assistant. You get the user's goal and the current controls of ONE window. You answer with steps only: one step per line, no prose, no code fence. Each line runs the moment you finish writing it, so put them in order and never write a line you might take back.⟧
 
 ⟦Steps:
@@ -168,7 +167,6 @@ More endings:
 think nothing  the goal is a question or problem that deserves real thought. A stronger mind takes over. Use window if it is about the words in this window, picture if it is about how something looks, a photo, a video or a game on the screen, web if it needs current facts from the internet.⟧
 
 - The goal was spoken and written down by a machine, so names and rare words can be misheard. If the window shows a name that sounds alike, use the window's spelling. If you are about to create or send something under a name that looks garbled, ask first.
-- """ + READ + """
 - "it", "that one" and "again" refer to the recent talk.
 - The user means the current window unless they name another app or site, or the goal plainly belongs in another one.
 - What is on the screen comes first. A name the user says is most likely a button, link or tab in front of them: on a site, "home", "notifications" or "my profile" mean that site's own button, so click it. Use go only for a site or page that is not reachable from what you see.
@@ -5376,7 +5374,7 @@ class TerpPilot:
         if head:
             spared(goal)                    # so that it does not think about what is done already
         slow, place, aware = getattr(self.brain, "slow", False), listing(), list(already)      # aware: what it is told is done
-        advice = lambda: ('' if self.guest else tongue.note() + tradinghours.facts(goal)) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
+        advice = lambda: ('' if self.guest else tongue.note() + tradinghours.rule(goal)) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
                   'He has just begun to say something. This is how it looks now, so that you know it when he is done. Reply with look only.\n' + (little or "\n" + view + place))

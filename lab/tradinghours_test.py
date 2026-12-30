@@ -82,8 +82,21 @@ if T:
         check(f"nothing for: {said}", not T.facts(said))
 for said in ASKS:
     check(f"the brain is told: {said}", "US stock exchanges, worked out from their calendar" in prompt(said))
-check("and else not a word more", "exchange" not in prompt("How many bones does an adult have?"))
-line = getattr(pilot, "READ", "no such rule")
-check("no price from memory, for whoever plans and whoever thinks", line in pilot.DESK and line in app.THINK)
+for said in ("What would half a bitcoin cost me with a one percent fee?", "How many yen would I get for 200 euros?", "What's the score in the Knicks game?", "What are 25 Nvidia shares worth right now?", "What's the price of gold?"):
+    check(f"no figure from memory: {said}", "from memory" in prompt(said))
+for said in ("How many bones does an adult have?", "What is Bitcoin?", "What's a stock split?", "Who painted the Night Watch?", "How far away is the moon?", "Open the settings."):
+    check(f"not a word more: {said}", "exchange" not in (text := prompt(said)) and "from memory" not in text)
+
+
+def thinker(question):
+    """What whoever thinks is asked about it."""
+    heard, window = [], Fake(at=dict(window_id=7), describe=lambda: "Shopping ideas")
+    s = app.Session.__new__(app.Session)
+    s.__dict__.update(terppilot=Fake(window=window, halted=False, gone=lambda: False), desktop=None, host=Fake(), memory=Fake(general=lambda *a: []), voice=Fake(flow=lambda: str), mode="", pictures=0, draws=lambda q: False)
+    s.thought(Fake(ask=lambda text, *a, **k: heard.append(text) or dict(final="Fine."), drop=lambda: None, sees=True), question, [], "window")
+    return heard[0]
+
+
+check("whoever thinks is told as well", "from memory" in thinker("What would half a bitcoin cost me?") and "from memory" not in thinker("Who painted the Night Watch?"))
 print(f"{count} checks, {len(bad)} failed")
 sys.exit(bool(bad))
