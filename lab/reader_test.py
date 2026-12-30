@@ -209,6 +209,10 @@ def read(t):
     check('"sum this up" with something marked is about that', lambda: ask(w, about="sum", ask="sum this up") and "He marked this:" in prompt() and ask(w, about="sum", ask="sum this page up") and "He marked this:" not in prompt())
     w = t.visit("/canvas"); check("a page that is one picture is looked at", lambda: ask(w, about="error", ask="what is this error") and H.mind.asked[-1][1])
     w = t.visit("/chart"); H.mind.text = ["NOT THERE: It does not say when.", "Sales were best in May."]; check("not in the text, but there is a picture on the page: it looks", lambda: ask(w, ask="when were sales best") and len(H.mind.asked) == 2 and H.mind.asked[1][1] and "It does not say" not in H.words() and "May" in H.words()); H.mind.text = "Fine. That is all."
+    H.mind.text = "Fine. That is all."
+    w = t.visit("/video"); check("a question about something else does not move the page", lambda: ask(w, ask="where does the walk go") and "fog horn" not in prompt() and t.js("scrollY") == 0)
+    check("comments that come only once somebody scrolls there", lambda: ask(w, ask="what are people saying about it") and "fog horn" in prompt(), 5000)
+    check("and the page is back where it was", lambda: abs(t.js("scrollY")) < 5)
     w = t.at(t.log); check("a log of 3000 lines in an older window", lambda: ask(w, about="error", ask="what is this error") and "address already in use 0.0.0.0:5432" in prompt(), 1500)
     w = t.at(t.box); check("an error box", lambda: ask(w, about="error", ask="what is this error") and "0x80070005: access is denied" in prompt() and not H.mind.asked[-1][1])
 

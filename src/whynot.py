@@ -159,6 +159,15 @@ def of_service(kind, who, model="", key="", home=False):
         cut=f"{Who} broke off in the middle. Ask me once more."), **own}.get({"limit": "credit", "extern": "out", "gone": "broken"}.get(kind, kind), unknown)
 
 
+SOON = re.compile(r"(.+?) (?:(says that is too much right now|is overloaded right now|is busy with something else)|(has a problem of its own right now)|(took too long to answer)|(broke off in the middle))\.")
+
+
+def soon(sentence):
+    """Does one of the sentences above tell of something that passes by itself within minutes? Then what is wrong, in few words, for one who need not do anything about it."""
+    m = SOON.match(sentence)
+    return m and f"{m[1]} {'is busy right now' if m[2] else m[3] or m[4] or 'broke off'}" or ""
+
+
 def note(e, status=0):
     """For the log: what sort of mistake it was. A server's own text may have the key in it, so only names and the number go there."""
     body = getattr(e, "body", None)

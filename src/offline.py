@@ -14,6 +14,7 @@ import choices
 import line
 import parts
 import spare
+import whynot
 
 LOOK, MOST = 4, 60                 # seconds between two looks; and at most, once something answered there and it was still no use
 ANYWAY = 20                        # seconds in which a button lets him try all the same: longer, and Talk would be gone for that
@@ -95,13 +96,14 @@ class Absent(brains.Warm):
 class Limited:
     """The time until the planner is there."""
 
-    def __init__(self, session):
+    def __init__(self, session, why=""):
         self.s, self.brain, self.mine = session, Absent(self), None         # mine: his own TerpPilot. Another program's can stand in its place for a while
         self.over, self.nudge, self.back, self.news = threading.Event(), threading.Event(), threading.Event(), threading.Condition()
         self.coming, self.looks, self.failed = False, 0, 0      # is the planner starting; how often it was looked; how often something answered and it was still no use
         self.vain = 0.0                 # until when a spare that did not work is not tried again: each time says so on the bar
         self.offered = None             # the button to try anyway, while it is on the bar
-        self.why = self.fix = ""        # what is wrong besides the connection, and whose sign-in would help
+        self.why, self.fix = why, ""    # what is wrong besides the connection, and whose sign-in would help
+        self.failed = bool(why)         # it was asked at the start already
 
     def begin(self):
         self.mine = self.s.terppilot
@@ -111,6 +113,8 @@ class Limited:
     def text(self):
         """The answer to a request that needs the model."""
         m = parts.now()["brain"]
+        if busy := whynot.soon(self.why):
+            return f"{busy}, so only short commands work now. I keep trying, and the rest works again by itself."
         if self.why:
             return f"{self.why} Until then only short commands work."
         if name := home(m):
@@ -122,8 +126,10 @@ class Limited:
     def card(self):
         """What the bar shows meanwhile."""
         m = parts.now()["brain"]
-        own = home(m)
-        if self.why:
+        own, busy = home(m), whynot.soon(self.why)
+        if busy:
+            sub = "Short commands work. I keep trying"
+        elif self.why:
             sub = "Only short commands work until then"
         elif own:
             sub = "Short commands work. " + start_server(own)
@@ -131,7 +137,7 @@ class Limited:
             sub = "Short commands work. Check the server on the other PC"
         else:
             sub = "Short commands work. Hotel Wi-Fi? Sign in to it" if self.offered else "Short commands work, the rest when it is back"
-        return dict(t="limited", on=True, text=self.why.rstrip(".") or (f"{own} does not answer" if own else f"No connection to {parts.where(m)[0]}"), sub=sub, fix=self.fix or ("anyway" if self.offered else ""))
+        return dict(t="limited", on=True, text=busy or self.why.rstrip(".") or (f"{own} does not answer" if own else f"No connection to {parts.where(m)[0]}"), sub=sub, fix=self.fix or ("anyway" if self.offered else ""))
 
     def offer(self):
         """He asked, and nothing answers for a while now. What is looked at from here is not all there is, such as a way out of a company's network: he may know better."""
@@ -156,6 +162,8 @@ class Limited:
             self.news.notify_all()
 
     def watch(self):
+        if self.why:                            # it said a moment ago that it is too much: not the same question at once again
+            self.over.wait(LOOK)
         while not self.over.is_set() and self.absent():
             self.nudge.clear()                  # before the look: who asks from now on gets another one
             usual, joined = line.reaches(*place("brain")[1:]), False
@@ -171,6 +179,8 @@ class Limited:
             self.set(coming=False, looks=self.looks + 1, failed=0 if joined or not there else self.failed + 1)
             if joined:
                 break
+            if whynot.soon(self.why):           # it is there, and has too much to do: his asking does not make it any less
+                self.over.wait(LOOK)
             self.nudge.wait(LOOK if self.fix else min(MOST, LOOK * max(1, self.failed)))
         if not self.over.is_set():
             self.done()

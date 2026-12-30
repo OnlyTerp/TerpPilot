@@ -31,6 +31,10 @@ CANVAS = "<title>Installer</title><canvas id=c width=1000 height=560></canvas><s
 CHART = "<title>Sales</title><h1>Sales this year</h1><p>Every bar is one month. The figures come from the shop's own till, and returns are already taken off.</p><p>The chart is made anew every night.</p><img id=i alt=Chart width=900 height=460><script>const c=document.createElement('canvas');c.width=900;c.height=460;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,900,460);['Jan','Feb','Mar','Apr','May','Jun'].forEach((m,n)=>{const h=[90,120,150,200,380,210][n];x.fillStyle='#36c';x.fillRect(60+n*135,410-h,90,h);x.fillStyle='#111';x.font='22px Arial';x.fillText(m,80+n*135,440)});i.src=c.toDataURL()</script>"
 LOG = "\r\n".join("[03111] ERROR EADDRINUSE: address already in use 0.0.0.0:5432 (held by postgres.exe, pid 9120)\r\n[03112] database container did not start, giving up" if i == 3111 else f"[{i:05}] step {i} ok, cache warm, {i * 7 % 97} files" for i in range(3112))
 
+# What people wrote comes only half a second after somebody has scrolled to it, as under a video
+VIDEO = """<title>Lighthouse film</title><h1>Lighthouse film</h1><p>A walk to the old lighthouse.</p><div style="height:2600px"></div><h2><span id=c>Comments</span></h2><div id=l style="height:900px"></div>
+<script>new IntersectionObserver((x,o)=>{if(!x[0].isIntersecting)return;o.disconnect();setTimeout(()=>{c.textContent='214 Comments';l.innerHTML='<p>Maya: the fog horn at the end gave me goosebumps, and I have now watched this walk three times in a row.</p>'.repeat(3)},500)}).observe(c)</script>"""
+
 
 class Web(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
@@ -40,7 +44,7 @@ class Web(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
 
 
-PAGES = {"/lease.pdf": pdf(LEASE), "/book": BOOK, "/orders": STATUS, "/canvas": CANVAS, "/chart": CHART}
+PAGES = {"/lease.pdf": pdf(LEASE), "/book": BOOK, "/orders": STATUS, "/canvas": CANVAS, "/chart": CHART, "/video": VIDEO}
 SIDE = []
 
 
