@@ -203,7 +203,7 @@ BRIEF = Brief(
     (dict(do='agent', act='queue', job='join'), 'Put the finished branches together here and test them'),
     fields='agents and n: a number he said; agents is one for each job if he says none. tasks: his words for each job, nothing added. It asks him itself before anything starts, stops or is joined.',
     isnt='one certain app or chat that he names, such as Claude or Codex: ask or send. status, waiting, cancel and work without queue do not know this list. Not for pushing or publishing.',
-    front=here, least=1, words='worker job task parallel queue running finished progress branch merge combine kill halt cancel conflict clash collide overlap blocked input reply decision pending')
+    front=here, least=1, words='worker job task parallel queue running finished progress progressing everything branch merge combine kill halt cancel conflict clash collide overlap blocked input reply decision pending')
 PLAIN = frozenset('the and for with into from that this one job task agent agents work'.split())
 NO = re.compile(r"\b(?:do not|don[\'’]?t|never|not to|stop short|wait before|without) (?:\w+ ){0,2}?(?:start|stop|kill|cancel|halt|launch|run|add|join|merge|combine|begin|spin|kick)\b|\b(?:never ?mind|scratch that|cancel that|wait no|no wait)\b", re.I)
 CORRECTS = re.compile(r"(?i)\b(?:scratch that|never ?mind|on second thoughts?|actually|hold on|i mean(?:t)?|make that|nope|instead)\b"

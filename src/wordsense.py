@@ -93,8 +93,10 @@ def terms(text):
 
 
 # "Close the browser tab" and "read me the first lines" are said of every window. In front of one that a part knows they do not mean the part
-ANYWHERE = terms("window screen tab browser page app program open close click press button type write message file folder box line text copy paste search find look read reading say send sending save take new switch next last document")
+ANYWHERE = terms("window screen tab browser page app program open close click press button type write message file folder box line text copy paste search find look read reading say send sending save take new switch next last document run running")
 POINTS = re.compile(r"(?i)\b(?:this|that|that's|thats|these|those|it|it's|its|here|here's|both|them)\b")
+# "Click the button that says Save", "read me the first lines of this document": what to do is named, and it is no question about what is in front
+HANDS = re.compile(r"(?i)\b(?:click|press|tap|type|send|text|copy|paste|scroll|minimi[sz]e|maximi[sz]e|close|switch|play|pause|skip|mute|remind|screenshot|read me|find the word)\b")
 
 
 class Brief:
@@ -129,4 +131,4 @@ class Brief:
 
     def near(self, goal):
         """May he mean what is in front, for a part that knows this window? By one of its words, or by pointing at it: "is this okay". Not with "how many ounces are in a cup"."""
-        return bool(self.score(goal) or POINTS.search(goal))
+        return bool(self.score(goal) or POINTS.search(goal) and not HANDS.search(goal))

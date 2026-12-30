@@ -104,7 +104,9 @@ class Told(unittest.TestCase):
         for goal in ("How many ounces are in a cup and a half?", "Open a new browser tab and search for good hiking trails near Denver."):
             self.assertNotIn("hub", names(goal, pull), goal)
             self.assertIn("did not ask", HOST.amiss(dict(do="hub", act="review"), goal), goal)
-        self.assertNotIn("bugmate", names("Close the browser tab I was reading.", window))
+        for goal in ("Close the browser tab I was reading.", "Click the button that says Save.", "Send Maya a message saying I'm running a bit late.", "Read me the first few lines of this document."):
+            self.assertNotIn("bugmate", names(goal, window), goal)
+            self.assertIn("did not ask", HOST.amiss(dict(do="fault", act="cause"), goal), goal)
         self.assertIn("did not ask", HOST.amiss(dict(do="fault", act="cause"), "Close the browser tab I was reading."))
         self.assertEqual("", HOST.amiss(dict(do="fault", act="cause"), "so why did that blow up"))
         self.assertEqual("", HOST.amiss(dict(do="hub", act="review"), "is this one okay"))
