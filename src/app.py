@@ -5037,7 +5037,8 @@ class Session:
             heard, at = self.last_heard
             with self.jobs.mutex:
                 waiting = [j[1] for j in self.jobs.queue if self.his_request(j) and j is not self.job]
-            said = [heard if at > since else "", *self.__dict__.get("looked_at", {}).copy().values(), text if ended > since else "", *(on.added for on in (self.going, self.typed_job) if on), *waiting]
+            told = at > since or at > self.asked[0] and onejob.ABOUT_IT.search(tongue.en(heard))      # before that it can have been the answer to a question
+            said = [heard if told else "", *self.__dict__.get("looked_at", {}).copy().values(), text if ended > since else "", *(on.added for on in (self.going, self.typed_job) if on), *waiting]
             goal = self.active or ""
         ours = f" {' '.join(words.clean(goal))} "
         for text in said:

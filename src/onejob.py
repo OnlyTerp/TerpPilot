@@ -289,6 +289,8 @@ class Last:
 
     def goes_on(self, said):
         """The same job with his new words, in the shape in which ledger.py goes on with one that stopped, or nothing."""
+        if self.status == "stopped":            # he ended it. Only his new words count, and "go on" still brings back all of it
+            return None
         if not belongs(said, self.goal, self.asked, time.monotonic() - self.at) or privacy.secret(said):
             return None
         said = said.strip()
