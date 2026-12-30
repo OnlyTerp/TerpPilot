@@ -54,6 +54,8 @@ class Range(stand.Cells):
     def MergeCells(self):
         a, b, c, d = self.box
         return any(top <= c and left <= d and bottom >= a and right >= b for top, left, bottom, right in self.s.merged)
+    def Calculate(self):
+        self.s.calculated = {k: self.s.value(k) for k in self.keys()}
     def Select(self):
         if self.s.stuck: raise Refused(-2147352567, "Select method of Range class failed")
         return super().Select()
@@ -245,6 +247,95 @@ def handoff():
         check("trimming text never activates a formula", x.opened().values((1, 4, 1, 4)) == [["=1+1"]], got)
         got = x.do(copy="A2:B3", at="B3")
         check("a blank corner does not make an overlapping copy safe", got.startswith("NO:") and (3, 2) not in x.sheet.raw, got)
+    finally:
+        x.close()
+
+
+def named_records():
+    rows = [["Work plan"], [None, "Venue", "Bond", "Owner", "Fee", "Total"],
+            [None, "Bay 1", 45, "Vic", 5, "=C3+E3"], [None, "Bay 8", None, "Jo", None, "=C4+E4"]]
+    x = Excel(rows)
+    x.book.FullName, x.book.Hwnd = "Set.xlsx", 18
+    def select():
+        x.book.RangeSelection = x.sheet.Range("B2:F4")
+    try:
+        select()
+        original = x.sheet.raw.copy()
+        got = x.do(row={"Venue": "Bay 8"}, set={"Fee": 72, "Bond": 830})
+        expected = original | {(4, 3): 830, (4, 5): 72}
+        check("header order and a gap cannot shift a keyed update across a formula", x.sheet.raw == expected and "Jo" in got and x.sheet.calculated[4, 6] == 902, got)
+        select()
+        got = x.do(read={"Venue": "Bay 1"})
+        check("the row receipt attributes the owner to the selected key", "Vic" in got and "Jo" not in got and "Owner" in got, got)
+        def moved(*args):
+            x.sheet.raw[3, 2] = "Bay 3"
+            return True
+        x.host.approve = moved
+        got = x.do(row={"Venue": "Bay 1"}, set={"Fee": 100})
+        check("a key moved during confirmation cannot receive the new fee", got.startswith("NO:") and x.sheet.raw[3, 5] == 5, got)
+        x.sheet.raw[3, 2] = "Bay 1"
+        x.host.approve = lambda *_: False
+        x.host.terppilot.goal = "Fill the bond and fee for Bay 1."
+        got = x.do(put=[[5, 45]], at="E3")
+        check("a misplaced entry across a total formula needs a yes", got.startswith("NO:") and x.sheet.raw == expected, got)
+        for key, changes in (({"Venue": "Bay"}, {"Fee": 1}), ({"Site": "Bay 1"}, {"Fee": 1}),
+                             ({"Venue": "Bay 8"}, {"Fee": 8, "Total": 7}), ({"Venue": "Bay 1"}, {"Fee": 20, "Missing": 3}),
+                             ({"Venue": "Bay 1"}, {"Venue": "Bay 9"})):
+            select()
+            was = x.sheet.raw.copy()
+            got = x.do(row=key, set=changes)
+            check("wrong key, header, formula or key rewrite leaves every cell alone", got.startswith("NO:") and x.sheet.raw == was, got)
+        x.sheet.raw[4, 2] = "Bay 1"
+        got = x.do(row={"Venue": "Bay 1"}, set={"Fee": 88})
+        check("duplicate key does not silently edit the first record", got.startswith("NO:") and x.sheet.raw[3, 5] == 5, got)
+        x.sheet.raw[4, 2], x.sheet.raw[2, 3] = "Bay 8", "Fee"
+        got = x.do(row={"Venue": "Bay 1"}, set={"Fee": 88})
+        check("duplicate column does not silently edit either fee", got.startswith("NO:") and x.sheet.raw[3, 5] == 5 and x.sheet.raw[3, 3] == 45, got)
+    finally:
+        x.close()
+    x = Excel([["ID", "Buyer", "Memo"], ["040", " J   Long  ", "one"], ["126", " P  Small ", "two"]])
+    x.book.FullName, x.book.Hwnd, x.host.order = "Copy.xlsx", 8, "Make a copy at F1, trim Buyer."
+    try:
+        x.book.RangeSelection = x.sheet.Range("A1:C3")
+        x.host.terppilot.goal = "Clean a copy of the table starting at F1 and make the table headings bold."
+        hint = x.o.around()
+        check("when bold was requested a pending heading change is visible", "A1:C1" in hint and "not bold" in hint, hint[:220])
+        check("the copy destination is distinct from the marked source", "A1:C3" in hint and "destination F1" in hint, hint[:440])
+        x.host.terppilot.goal += " Actually copy it to K3 instead."
+        check("ambiguous destinations do not advise using the first one", "destination F1" not in x.o.around())
+        x.do(look={"bold": True}, at="A1:C1")
+        hint = x.o.around()
+        check("a bold header isn't called unfinished", "already bold" in hint, hint[:220])
+        got = x.do(copy="A1:C3", at="F1", trim="Buyer")
+        check("the source heading directs cleanup while copying", x.opened().values((1, 5, 2, 7)) == [["040", "J Long", "one"], ["126", "P Small", "two"]]
+              and x.sheet.raw[2, 2] == " J   Long  ", got)
+    finally:
+        x.close()
+
+
+def report_period():
+    # Some Writer bridges return LF for both a new paragraph and a line break inside a paragraph.
+    parts = ["Spring report", "North\nSouth", "Conclusion"]
+    def paragraphs():
+        pending = list(reversed(parts))
+        return stand.bag(hasMoreElements=lambda: bool(pending), nextElement=lambda: stand.bag(
+            supportsService=lambda name: name == "com.sun.star.text.Paragraph", getString=lambda value=pending.pop(): value))
+    text = stand.bag(getString=lambda: "\n".join(parts), createEnumeration=paragraphs)
+    doc = office.Writer(None, stand.bag(getText=lambda: text), None)
+    check("Writer keeps a soft line in its own paragraph and exposes later headings", doc.text() == parts, doc.text())
+    x = Excel()
+    source = stand.Paper()
+    source.Content.Text = "Summary\rJanuary collections report\rCurrent totals\r"
+    x.opened = lambda: office.Word(source)
+    order = "Make a January collections report with a title. User: Actually cover January and February together, including the title."
+    steps = [dict(do="doc", add="January collections report", **{"as":"title"})]
+    try:
+        got = x.o.owes(order, steps, DEVICE)
+        check("a stale title outside the first paragraph blocks done", "February" in got and "January" in got, got)
+        source.Content.Text = "January and February collections report\rJanuary collections were 3.\r"
+        check("a prior month in a comparison is not a stale report title", not x.o.owes(order, steps, DEVICE))
+        source.Content.Text = "January collections report\r"
+        check("a month in a normal request cannot invent a correction", not x.o.owes("Write a title for the January report with February projections.", steps, DEVICE))
     finally:
         x.close()
 
@@ -720,7 +811,7 @@ def invoices():
         x.close()
 
 
-for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
+for part in (documents, currencies, invoices, merged, filtered, sort_visibility, forms, sheets, workbook, records, handoff, note_edits, named_records, report_period, picked, busy, slow, counted, abroad, quotes, many_matches, numbers, times, total_bounds, sort_dates):
     try: part()
     except Exception as e: check(f"{part.__name__} ran to its end", False, e)
 print(f"{sum(good)}/{len(good)}"); sys.stdout.flush(); raise SystemExit(not all(good))

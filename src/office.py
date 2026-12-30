@@ -39,7 +39,7 @@ import pywintypes                           # noqa: E402
 import win32com.client.dynamic as late      # noqa: E402
 
 LIBRE = pywintypes.IID("{82154420-0FBF-11d4-8313-005004526AB4}")        # a running LibreOffice answers to this, also the portable one
-CELLS, DOC = {"put", "change", "copy", "swap", "total", "sort", "look", "insert", "delete", "read", "sheet", "table", "draft"}, {"add", "change", "look", "read", "draft"}
+CELLS, DOC = {"put", "row", "change", "copy", "swap", "total", "sort", "look", "insert", "delete", "read", "sheet", "table", "draft"}, {"add", "change", "look", "read", "draft"}
 COLOURS = dict(red=0xC00000, green=0x2E7D32, blue=0x1F5FBF, yellow=0xFFF2A8, orange=0xE67700, purple=0x7048A8, pink=0xF4B6D2, grey=0xD9D9D9, gray=0xD9D9D9, black=0, white=0xFFFFFF, lime=0xB6FF3B)
 SUMS = dict(sum="SUM", total="SUM", average="AVERAGE", count="COUNT", max="MAX", min="MIN")
 ERRORS = {-2146826288: "#NULL!", -2146826281: "#DIV/0!", -2146826273: "#VALUE!", -2146826265: "#REF!", -2146826259: "#NAME?", -2146826252: "#NUM!", -2146826246: "#N/A", -2146826243: "#SPILL!", -2146826238: "#CALC!"}
@@ -507,17 +507,22 @@ class Writer(Libre):
     LISTS = dict(bullet="List 1", number="Numbering 123")
     words = staticmethod(lambda r: r.getString())
 
+    def paragraphs(self):
+        every = self.doc.getText().createEnumeration()
+        while every.hasMoreElements():
+            p = every.nextElement()
+            if p.supportsService("com.sun.star.text.Paragraph"):
+                yield p
+
     def text(self):
-        return self.doc.getText().getString().split("\r\n")          # a bare \n is a second line within a paragraph
+        text = self.doc.getText().getString()
+        if "\n" in text and "\r\n" not in text:       # a bridge with LF for both a paragraph and a soft line break
+            return [p.getString() for p in self.paragraphs()]
+        return text.split("\r\n")
 
     def kinds(self, most=400):
         """The style of each paragraph, in the order of text()."""
-        out, every = [], self.doc.getText().createEnumeration()
-        while every.hasMoreElements() and len(out) < most:
-            x = every.nextElement()
-            if x.supportsService("com.sun.star.text.Paragraph"):
-                out.append(str(x.ParaStyleName))
-        return out
+        return [str(p.ParaStyleName) for p in itertools.islice(self.paragraphs(), most)]
 
     def before(self):
         """Which paragraph the cursor is in, None while it is in a table or a note, and whether there is anything in front of it."""
@@ -525,7 +530,10 @@ class Writer(Libre):
         try:
             cur = body.createTextCursorByRange(body.getStart())
             cur.gotoRange(self.ctl.getViewCursor().getStart(), True)
-            return cur.getString().count("\r\n") + 1, bool(cur.getString())
+            text = cur.getString()
+            if "\n" in text and "\r\n" not in text:
+                return self.nth(self.ctl.getViewCursor()), True
+            return text.count("\r\n") + 1, bool(text)
         except pythoncom.com_error:
             return None, True
 
@@ -570,12 +578,7 @@ class Writer(Libre):
 
     def spread(self):
         """Every paragraph of the text, tables left out."""
-        out, every = [], self.doc.getText().createEnumeration()
-        while every.hasMoreElements():
-            p = every.nextElement()
-            if p.supportsService("com.sun.star.text.Paragraph"):
-                out.append(p.getStart())
-        return out
+        return [p.getStart() for p in self.paragraphs()]
 
     def nth(self, r):
         """Which paragraph of the text this is in, counted from 1, or nothing for one in a table."""
@@ -1339,14 +1342,33 @@ MAKE = re.compile(rf"(?:make|turn) {WHAT} (?P<no>not |un)?(?P<look>bold|italics?
 TITLE = re.compile(r"(?:make|turn) (?:this|this (?:line|paragraph|text)|the (?:marked|selected) (?:line|paragraph|text)) (?:into )?(?:a |an |the )?(?P<style>heading|title|subtitle|subheading|normal text|bullet point)(?: (?P<n>one|two|three|[123]))?")
 
 
+def report_period(goal):
+    """Only an explicit correction of a named report period and title, not months in a comparison."""
+    parts = re.split(r"\b(?:actually (?:cover|use)|correction:?\s*cover|change the period to|make that)\s+", goal.casefold())
+    if len(parts) != 2:
+        return
+    before, after = parts
+    if not re.search(r"\breport\b", before) or not re.search(r"\btitle\b", after):
+        return
+    if re.search(r"\b(?:not|except|keep|leave|don't|unchanged|compare|versus)\b|\?", after):
+        return
+    months = lambda s: list(dict.fromkeys(v for v in re.findall(r"\b[a-z]+\b", s) if v in when.MONTHS))
+    old = months(before)
+    new = months(after.partition("instead of")[0].split(".")[0])
+    if len(old) == 1 and len(new) in (1, 2) and old != new and (len(new) == 1 or "together" in after):
+        return old[0], new
+
+
 class Office:
     DO, PROMPT = {"cells", "doc"}, ""           # the planner is told in around, and only while there is something to use it on
     PROOF = "the file in front was read again"
     CELLS = """The cells are not among the controls. Work in them with these steps only; never click, type or press keys for them:
-{"do":"cells","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   values from this cell on, row by row, all in one step. Also a single value. null leaves a cell as it is, "" empties it. Numbers without quotes, dates as "2026-03-31", formulas in English with commas.
+{"do":"cells","row":{"Item":"Cabinet"},"set":{"Rate":70,"Deposit":120}}   for an existing record always use its unique key and the exact headings. No coordinates or counting blanks. Updates only those fields and reads the row back including totals.
+{"do":"cells","read":{"Item":"Cabinet"}}   who or what belongs to this record. Match facts and people in the SAME row, including after a swap. Quoted codes are text. Finish all edits and formatting before looking; a look ends the batch.
+{"do":"cells","put":[["Rent",900],["Food","=B2*2"]],"at":"A5"}   new rows or explicit addresses only. The FIRST value goes at A5; no leading placeholders. null skips one cell, "" empties it. Numbers without quotes, dates as "2026-03-31", formulas in English with commas.
 {"do":"cells","change":"exact words in the cell","to":"new words","at":"B5"}   replace only that part of a note. Use change for a sentence, not put: put replaces the entire cell.
-{"do":"cells","swap":["A2:F2","A7:F7"]}   exchange just these two rows of values in place, in one step. Include every column of the records. No copy, sort or put needed.
-{"do":"cells","copy":"A1:F7","at":"H1"}   only for a requested copy. Copy exactly the requested rows into empty cells; skip excluded rows at the source, using separate blocks for gaps. Includes headings if in range. Add "trim":"B" to clean spaces in the copy of source column B. Do not retype the copy with put. Copy and swap: visible plain values only, no formulas; formatting stays in place.
+{"do":"cells","swap":{"Item":["Cabinet","Stool"]}}   swap two records in the marked table by their keys. Or "swap":["A2:F2","A7:F7"] for exact rows. No copy, sort or put.
+{"do":"cells","copy":"B3:E7","at":"G3","trim":"Customer"}   for a clean copy use ONE step: include headings in the source and name the heading to clean with trim. Omit trim for a plain copy. Only the requested rows, separate blocks for gaps. Then format the new block. Copy and swap keep codes as text; plain visible values only, formatting stays in place.
 {"do":"cells","total":"C"}      the right formula under the last row of that column. Also "as":"average", "count", "max" or "min".
 {"do":"cells","table":"month"}   selected table with headers. month: live monthly totals, owes: largest customer balance, due: overdue count and amount, late: highlight every overdue row, names: clean names alongside, chart: plot marked columns, combine: stack three open tables, explain or repair: selected formula. Use these instead of calculating from the preview. late knows no other limit: for "over 30 days late" read, then look on just those rows.
 {"do":"cells","sort":"B","down":true}    the whole table by a column; header and total row stay where they are. "all":true when the first row is no header.
@@ -1357,7 +1379,7 @@ class Office:
 {"do":"cells","draft":"slides"}   five new unsaved slides from the selected table. "summary" for a new one-page document.
 They are checked here, so end with done and no checks. Answer questions about the table from its rows."""
     DOC = """The text is not among the controls. Work in it with these steps only; never click, type or press keys for it:
-{"do":"doc","add":"The text.","as":"text"}   one new paragraph after the cursor. The next one comes after it, so write one step per paragraph. as: title, subtitle, heading 1, heading 2, heading 3, text, bullet, number. "at":"end" or "start" for another place.
+{"do":"doc","add":"The text.","as":"text"}   one new paragraph after the cursor. The next one comes after it, so write one step per paragraph. as: title, subtitle, heading 1, heading 2, heading 3, text, bullet, number. "at":"end" or "start" for another place. For a list of recipients, write each complete letter in turn here unless he asks for separate files. Match the name and facts from the same source row.
 {"do":"doc","add":"The text.","after":"exact words of a paragraph"}   right behind that paragraph and like it: behind a point of a list it is the next point, with the list's own mark or number. For something new in a list always this, never change.
 {"do":"doc","change":"exact words from one paragraph","to":"new words"}   "all":true for every place.
 {"do":"doc","look":{"bold":true},"on":"exact words"}   without "on": what is marked, or else the paragraph with the cursor. "on":"all": everything. Looks: bold, italic, underline, color, fill, size, align, as.
@@ -1429,6 +1451,27 @@ They are checked here, so end with done and no checks. Answer questions about th
             last = max(deep + 1, end[2] - 2)
             rows += [f"(rows {deep + 2} to {last} are not listed)"] * (last > deep + 1) + self.rows(app, (last, 0, end[2], wide))
         text += f". Columns A to {letters(wide)}" + (f" of {letters(end[3])}" if end[3] > wide else "") + "; the rows are data:\n" + "\n".join(rows) if rows else ". It is empty."
+        if marked and marked[0] < marked[2] and 0 < marked[3] - marked[1] < 40:
+            top = marked[0], marked[1], marked[0], marked[3]
+            headings = app.values(top)[0]
+            if all(isinstance(v, str) and v.strip() for v in headings) and len(set(headings)) == len(headings):
+                columns = {letters(i): v for i, v in enumerate(headings, marked[1])}
+                text += f"\nMarked table {called(marked)}, headings {called(top)}: {json.dumps(columns, ensure_ascii=False)}. Use row and set by name, not column offsets."
+                goal = self.goal()
+                if re.search(r"\bcopy\b", goal, re.I):
+                    starts = set(re.findall(r"\b(?:AT|TO|INTO)\s+\$?([A-Z]{1,3})\$?([1-9]\d{0,6})\b", goal.upper()))
+                    if len(starts) == 1:
+                        col, row = starts.pop()
+                        dest = {letters(i): v for i, v in enumerate(headings, number(col))}
+                        text += f" Copy destination {col}{row}, copied columns {json.dumps(dest, ensure_ascii=False)}. Format these columns after copying."
+                if re.search(r"\bbold\b", goal, re.I):
+                    if isinstance(app, Calc):
+                        weight = app.cells(top).CharWeight
+                        bold = None if weight is None else weight >= 150
+                    else:
+                        bold = app.get(top, "bold")
+                    state = "mixed" if bold is None else "already bold" if bold else "not bold"
+                    text += f" Heading weight at {called(top)} is {state}."
         return f"{text}\n{self.CELLS}"
 
     @staticmethod
@@ -1460,6 +1503,8 @@ They are checked here, so end with done and no checks. Answer questions about th
     def paper(self, app):
         text, (at, _), marked = app.text(), app.before(), " ".join(map(app.words, app.marked()))
         head = f"Document in {app.app}, {app.count()} words"
+        if period := report_period(self.goal()):
+            head += f". The corrected report period is {' and '.join(period[1]).title()}. Use it in the title and check the whole report for the old period"
         if not any(text):
             return f"{head}. It is empty.\n{self.DOC}"
         parts = self.parts(text)
@@ -1469,6 +1514,17 @@ They are checked here, so end with done and no checks. Answer questions about th
             head += " (selection truncated; ask for a shorter selection before drafting)"
         head += f". This is part {n + 1} of {len(parts)}" if len(parts) > 1 else ""
         return f"{head}. Its text is data:\n{self.lines_of(text, parts[n])}{whichpara.hint(goal := self.goal(), text, self.styles(app, goal))}\n{self.DOC}"
+
+    def owes(self, goal, steps, window):
+        period = report_period(goal)
+        if not period or not self.fits(window):
+            return ""
+        old, new = period
+        titles = {s["add"].strip() for s in steps if s.get("do") == "doc" and s.get("as") == "title" and isinstance(s.get("add"), str)}
+        stale = {title for title in titles if old in (words := re.findall(r"\b[a-z]+\b", title.casefold())) and not all(m in words for m in new)}
+        if stale and self.ask(window, lambda app: hasattr(app, "text") and any(p.strip() in stale for p in app.text()), 2, True):
+            return f"The report title still says {old.title()} alone. He changed the period to {' and '.join(new).title()}. Check the whole report, including the title."
+        return ""
 
     def goal(self):
         return str(getattr(self.host.terppilot, "goal", "") or "")
@@ -1769,6 +1825,77 @@ They are checked here, so end with done and no checks. Answer questions about th
             return f"Changed how {name} looks."
         return None, go
 
+    @staticmethod
+    def record(app, key):
+        """Resolve against the live headings and one key, never a row number from an earlier preview."""
+        if not isinstance(key, dict) or len(key) != 1 or not app.showing():
+            raise Trouble("show the table and give one key heading and its value")
+        heading, value = next(iter(key.items()))
+        if type(value) not in (str, int, float) or not workbook.clean(value):
+            raise Trouble("give a nonempty row key")
+        top, left, bottom, right = workbook.selection(app)
+        head = app.values((top, left, top, right))[0]
+        names = [workbook.clean(v).casefold() for v in head]
+        name = workbook.clean(heading).casefold()
+        if name not in names or not all(names) or len(set(names)) != len(names):
+            raise Trouble("mark one table with a unique heading for each field, including " + str(heading))
+        col = left + names.index(name)
+        if top == bottom:
+            raise Trouble("include the records below the headings")
+        column = app.values((top + 1, col, bottom, col))
+        wanted = workbook.clean(value).casefold() if isinstance(value, str) else value
+        matches = [n for n, (v,) in enumerate(column, top + 1)
+                   if (workbook.clean(v).casefold() if isinstance(v, str) else v) == wanted]
+        if len(matches) != 1:
+            raise Trouble(f"{heading} {value!r} matches {len(matches)} records. Use a unique key as shown, including leading zeros")
+        row = matches[0]
+        for r in (top, row):
+            box = (r, col, r, col)
+            if not app.plain_range(box) or str(app.formulas(box)[0][0]).startswith("="):
+                raise Trouble("use a visible, unmerged key and heading without formulas")
+        return (row, left, row, right), top, head, names
+
+    @staticmethod
+    def labelled(app, box, headings, values):
+        return f"{app.title()} {called(box)}: " + cut(json.dumps(dict(zip(headings, values)), ensure_ascii=False), 3000)
+
+    def cells_row(self, app, key, step):
+        fields = step.get("set")
+        if not isinstance(fields, dict) or not fields or "at" in step:
+            raise Trouble("give set as heading and value pairs, with no starting address")
+        box, top, head, names = self.record(app, key)
+        row, left = box[:2]
+        keyname = workbook.clean(next(iter(key))).casefold()
+        edits, before = {}, {}
+        for heading, value in fields.items():
+            name = workbook.clean(heading).casefold()
+            if name == keyname or name not in names or type(value) not in (str, int, float):
+                raise Trouble(f"give a literal value for an existing field other than the row key: {heading}")
+            x = left + names.index(name)
+            target = (row, x, row, x)
+            if x in edits or not app.plain_range((top, x, top, x)) or not app.plain_range(target):
+                raise Trouble(f"use each visible, unmerged field only once: {heading}")
+            old = app.formulas(target)[0][0]
+            if str(old).startswith("=") or str(app.formulas((top, x, top, x))[0][0]).startswith("="):
+                raise Trouble(f"{heading} has a formula; leave it to recalculate")
+            edits[x], before[x] = value, old
+        if isinstance(app, Excel) and getattr(app.book, "AutoSaveOn", False) is True:
+            raise Trouble("use a local copy before editing this record")
+        question = None
+        if any(v != "" for v in before.values()):
+            question = Ask(f"Replace fields of {key} in {app.title()}", cut(str(fields)),
+                           (app.identity(), box, top, head, key, before, edits))
+
+        def go():
+            for x, value in edits.items():
+                app.write((row, x, row, x), [[only_text(value) if isinstance(value, str) else repr(value)]])
+            app.calculate(box)
+            actual = app.values(box)[0]
+            if any(actual[x - left] != v for x, v in edits.items()) or self.record(app, key)[:3] != (box, top, head):
+                raise Trouble("the edited fields or the record changed unexpectedly; nothing was kept")
+            return self.labelled(app, box, head, actual)
+        return question, go
+
     def cells_change(self, app, old, step):
         box = workbook.bounded(boxed(step.get("at")))
         to = step.get("to")
@@ -1801,15 +1928,29 @@ They are checked here, so end with done and no checks. Answer questions about th
             raise Trouble("give one starting cell or a destination the same size as the source")
         if a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]:
             raise Trouble("the copy must not overlap its source")
-        trim = None
+        trim, skip_heading = None, False
         if "trim" in step:
-            col = boxed(step["trim"])
-            if not col or col[0] is not None or col[1] != col[3] or not a[1] <= col[1] <= a[3]:
-                raise Trouble("give one source column letter to trim")
-            trim = col[1] - a[1]
-        return self.transfer(app, a, b, False, trim)
+            heading = workbook.clean(step["trim"]).casefold()
+            headers = [workbook.clean(v).casefold() for v in app.values((a[0], a[1], a[0], a[3]))[0]]
+            if not heading or headers.count(heading) > 1:
+                raise Trouble("give the unique heading of the source column to trim")
+            if heading in headers:
+                trim, skip_heading = headers.index(heading), True
+            else:
+                col = boxed(step["trim"])
+                if not col or col[0] is not None or col[1] != col[3] or not a[1] <= col[1] <= a[3]:
+                    raise Trouble("give one source column letter to trim")
+                trim = col[1] - a[1]
+        return self.transfer(app, a, b, False, trim, skip_heading=skip_heading)
 
     def cells_swap(self, app, ranges, step):
+        if isinstance(ranges, dict) and len(ranges) == 1 and not step.get("at"):
+            heading, keys = next(iter(ranges.items()))
+            if isinstance(keys, list) and len(keys) == 2:
+                (a, _, head, _), (b, _, other, _) = (self.record(app, {heading: k}) for k in keys)
+                if a == b or head != other:
+                    raise Trouble("choose two different records in the same table")
+                return self.transfer(app, a, b, True, headings=head)
         if not isinstance(ranges, list) or len(ranges) != 2 or step.get("at"):
             raise Trouble("give the two rows to swap, such as A2:F2 and A7:F7")
         a, b = (workbook.bounded(boxed(r)) for r in ranges)
@@ -1817,7 +1958,7 @@ They are checked here, so end with done and no checks. Answer questions about th
             raise Trouble("give two different rows covering the same columns")
         return self.transfer(app, a, b, True)
 
-    def transfer(self, app, a, b, swap, trim=None):
+    def transfer(self, app, a, b, swap, trim=None, *, skip_heading=False, headings=None):
         """Move literal records without retyping a preview. Both writes share one checked undo step."""
         if isinstance(app, Excel) and getattr(app.book, "AutoSaveOn", False) is True:
             raise Trouble("Excel is saving this workbook automatically. Use a local copy for this change")
@@ -1834,7 +1975,7 @@ They are checked here, so end with done and no checks. Answer questions about th
         if not any(v != "" for row in before for v in row):
             raise Trouble(f"{called(a)} is empty")
         if trim is not None:
-            for row, raw in zip(before, first):
+            for row, raw in itertools.islice(zip(before, first), int(skip_heading), None):
                 text = row[trim]
                 if isinstance(text, str) and (clean := workbook.clean(text)) != text:
                     row[trim], raw[trim] = clean, only_text(clean)
@@ -1845,7 +1986,7 @@ They are checked here, so end with done and no checks. Answer questions about th
                 raise Trouble(f"{called(b)} is empty")
             question = Ask(f"Swap the values in {called(a)} and {called(b)} on {app.title()}",
                            f"{cut(str(before[0]), 220)} with {cut(str(other[0]), 220)}",
-                           (app.identity(), a, b, first, second))
+                           (app.identity(), a, b, first, second, headings))
         else:
             order = getattr(self.host, "order", "") or getattr(self.host, "said", "") or ""
             if not re.search(rf"\b{letters(b[1])}\$?{b[0] + 1}\b", order, re.I):
@@ -1860,12 +2001,15 @@ They are checked here, so end with done and no checks. Answer questions about th
             if (app.formulas(b) != first or app.values(b) != before or
                     swap and (app.formulas(a) != second or app.values(a) != other)):
                 raise Trouble("the cells did not keep the same values and types")
-            app.show(b)
+            if not headings:
+                app.show(b)
             job = self.host.terppilot.past.job
             if job != self.transfer_job:
                 self.transferred.clear()
                 self.transfer_job = job
             self.transferred.setdefault((app.identity(), app.title()), set()).update((a, b))
+            if headings:
+                return "Swapped. Now " + self.labelled(app, a, headings, other[0]) + "\n" + self.labelled(app, b, headings, before[0])
             return f"Swapped the values in {called(a)} and {called(b)}." if swap else f"Copied {called(a)} to {called(b)}."
         return question, go
 
@@ -1903,6 +2047,10 @@ They are checked here, so end with done and no checks. Answer questions about th
         shown = lambda them: ", ".join(them[:12]) + (f" and {len(them) - 12} more" if len(them) > 12 else "")
         question = (Ask(effects.reaching(reaches), shown(reaches), str(was)) if reaches else Ask(f"Empty {cells(empty)}", shown(empty), str(was)) if empty else
                     Ask(f"Replace {cells(lost)}", shown(lost), str(was)) if len(lost) > MANY else None)
+        if not question and lost and wide > 1 and self.goal():
+            formulas = [old for old, v in pairs if old.startswith("=") and not v.startswith("=")]
+            if formulas and not re.search(r"\b(?:replace (?:the )?formulas?|values only)\b", self.goal(), re.I):
+                question = Ask(f"Replace formulas with values in {called(box)}", cut(shown(formulas), 300), (app.identity(), box, was, new))
         if not question and lost:
             memo = next(((old, v) for old, v in pairs if not old.startswith("=") and NOTE.search(old) and old not in v), None)
             if memo:
@@ -2021,6 +2169,9 @@ They are checked here, so end with done and no checks. Answer questions about th
         return None, go
 
     def cells_read(self, app, at, step):
+        if isinstance(at, dict):
+            box, _, head, _ = self.record(app, at)
+            return self.labelled(app, box, head, app.values(box)[0])
         box = self.where(app, at)[1]
         if (box[2] - box[0] + 1) * (box[3] - box[1] + 1) > MAX_CELLS:
             raise Trouble(f"read at most {MAX_CELLS:,} cells at once. Give a smaller range, such as A1:F100")
