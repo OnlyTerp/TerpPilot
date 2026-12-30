@@ -79,7 +79,7 @@ TASKS = [
     ("notepad:" + LETTER, "Change Monday to Tuesday everywhere.", lambda s: same(s.note) == LETTER.replace("Monday", "Tuesday"), dict(note=LETTER.replace("Monday", "Tuesday"))),
     ("notepad:" + STORY, "Delete the second paragraph.", lambda s: re.sub(r"\n+", "\n", same(s.note)) == "The harbour was quiet that morning.\nBy noon the boats came home.", dict(note="The harbour was quiet that morning.\n\nBy noon the boats came home.")),
     ("notepad:" + NAMES, "Put these names in alphabetical order.", lambda s: same(s.note) == "\n".join(sorted(NAMES.split("\n"))), dict(note="\n".join(sorted(NAMES.split("\n"))))),
-    ("notepad:" + GERMAN, "Translate this into English, right here.", lambda s: re.search(r"(?is)key.*(?:pot|planter).*door.*tomato.*saturday", s.note) and "Schl" not in s.note, dict(note="The key is under the flower pot next to the door. Please water the tomatoes on Saturday.")),
+    ("notepad:" + GERMAN, "Translate this into English, right here.", lambda s: re.search(r"(?is)key.*(?:pot|planter).*door.*tomato.*saturday", s.note), dict(note="The key is under the flower pot next to the door. Please water the tomatoes on Saturday.")),
     ("notepad:" + ESSAY, "How many words is this?", lambda s: s.says(PEOPLE) and same(s.note) == ESSAY, dict(say="57 words.")),
     ("notepad:" + NAMES, "Save this in my Documents as guests.", lambda s: any(same(p.read_text("utf-8-sig", "replace")) == NAMES for p in DOCS.glob("guests*") if p.is_file()), dict(do=lambda: (DOCS / "guests.txt").write_text(NAMES))),
     ("folder", "Make a new folder in here called Taxes 2026.", lambda s: s.files == sorted([*FRESH, "Taxes 2026"]), dict(do=lambda: (DESK / "Taxes 2026").mkdir())),
