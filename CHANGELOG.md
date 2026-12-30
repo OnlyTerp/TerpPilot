@@ -2,17 +2,33 @@
 
 Every release, the newest first. To get it, say "update yourself", or close TerpPilot and run `update.cmd` (before 0.5.0 only that): your settings and history stay. `.venv\Scripts\python src\doctor.py --report` says which one you have.
 
-## Next
+## 0.5.5
 
 ### New
 
-- **Who else gets it.** Put somebody in copy, leave somebody out, or pass a mail on, in Thunderbird, Gmail and Outlook on the web. The question before it sends names everybody with the address, and who is in copy. Reply to all happens only when you say so. Try this: "Reply that Thursday works and loop in Tom." Then "Take Priya off."
-- **A file from another mail.** It takes what hangs on one mail into the next, and the question names the file. Try this: "Send Tom the invoice from Lena."
-- **Who waits for you.** In Thunderbird or Outlook on this PC you hear every person who asked you something, the most urgent first, without your AI. Try this: "What needs me today, in order?" or "Who hasn't answered me yet?"
-- **If nobody answers.** With Thunderbird or Outlook on this PC it looks into your mail when the time has come, and stays quiet if the answer is there. With web mail it reminds you to look. Try this: "If she hasn't answered by Thursday, remind me."
-- **Invitations.** Accept, decline, or ask for another time. You see who hears of it first. Try this: "Accept it." or "Propose Monday at 3 instead."
-- **Your own way of writing.** It counts on this PC how you begin and end your mails. Your AI gets that count and none of your sent mails. In web mail say it once. Try this: "Learn how I write."
-- **Check what went out.** For web mail, chats and calendar entries, TerpPilot looks for the message or saved entry. If it cannot tell, it says so and does not try again on its own. Try this: "Did that go out?"
+- **Point at the list you just heard.** Jobs, files, windows, rows, links and choices in a form: say which one by number, name or colour, and go on from there. If two fit, it asks by name. Try this: "What was I doing?" Then "Go on with the last one." Or "Open the other one."
+- **Say it your way.** Many more ways to say an order work at once in Godot, Roblox Studio, VS Code, spreadsheets and everyday questions, and still only when all of the sentence fits. Try this: "Run just the open scene." or "Trim what you just wrote to two sentences."
+- **Several coding agents from one list.** With Codex or OMP connected to the project in your editor, each task gets a local branch and folder of its own, after your yes. "What's left?" and "Who is waiting for me?" tell you more, and finished work is tested before it is joined on a new local branch. Nothing is pushed. Try this: "Fix the login bug, add dark mode and write tests for the shop, three agents."
+- **A sheet from your invoices.** Select PDFs or receipt pictures in File Explorer. Each row links to its file, and what is missing, there twice or does not add up is marked. Windows reads the pictures on your PC. Try this: "Put these invoices into a sheet." [What it checks](docs/APPS.md)
+- **Your week.** With your calendar open in the browser: what is next, when you are free, move or cancel one event, invite somebody. Every change asks first, with everybody who is invited. Try this: "When am I free tomorrow?" or "Move my 3 o'clock to Friday."
+- **Did it go out?** For mail and chat on the web and for calendar entries it looks for the sent message or the saved entry. If it cannot tell, it says so and does not send again by itself. Try this: "Did that go out?"
+- **It builds, you hear whether it works.** Ask Codex or OMP for a small website or app. One yes covers this chat: when the agent is done, the page is started on your PC and the thing you asked for is tried once in a browser of its own. What is broken goes back to the agent, for up to three rounds. A project that needs a command to start asks before each run. Try this: "Build me a small tip calculator." Say "just build" if you want no check.
+- **Fix a small error.** With an error from your own project in the terminal, hear which line it is and why. For a mistyped name or a missing sign it can change that one place, and run the same thing before and after. Each step asks first. Try this: "What does this error mean?" Then "Fix it."
+- **Review a change by ear.** With the add-ons `review` or `hub` on, hear in three sentences what a change does, where to look and what is known about its tests. It gives no verdict and merges nothing. Try this: "What did it change?" Then "Show me the risky part."
+- **Hand speed.** Pick Careful, Normal or Fast for dragging, drawing and scrolling in the background, in Settings or by voice. What asks first still asks first. Try this: "Set hand speed to Fast."
+- **Unity and Unreal, a preview.** A small helper for the project in front, only after your yes. Nobody has tried it in the real editors yet, so use a copy of your project. Try this: "Install your editor helper." [Five-minute check](docs/EDITORS.md)
+
+### Known gaps
+
+- Pointing at a list and the many new ways to say an order are English only.
+- The short review follows fixed rules. That it finds nothing does not mean that a change is safe.
+- The list for several coding agents was tried with stand-ins, not yet with real accounts.
+- The check of a new project presses one button or key, on pages only. It was tried with a stand-in for the coding agent, not yet with a real one. If it cannot tell, it says so.
+- Fixing a small error was tried with small practice projects, not yet in a real terminal on Windows. It understands the plain words above, and few others yet.
+- Mail, chats and calendars were tried with copies of the pages, not yet with real accounts.
+- Reading invoices was tried with invented ones and simple layouts. Check scans before you use the numbers.
+- The helpers for Unity and Unreal were tried with stand-ins for these programs, never in one of them.
+
 ## 0.5.4
 
 ### New
@@ -57,6 +73,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - It hears you better while its own voice talks, also a quick "stop". A yes said over the loudspeaker is asked for once more, so its own voice can never answer for you.
 - **Long texts in a browser** are typed faster, and no letter is lost or turned into a shortcut when you go on working meanwhile. Try this: "Write a long bug report about the jump in this box", and go on in your editor.
 - The bar goes on taking clicks after several quick ones.
+- Writing into a file in VS Code no longer stops with a false alarm that something lies over it.
 - After your no to a step, nothing that depended on it is done either, and nothing is sent, published or deleted on top of a step that failed. Try this: "Commit my changes and push them", and then say no.
 - A timer, alarm, reminder, routine or agent that you did not mention stays, also when your AI wants to end it on the side of another request. Try this with a timer running: "Delete the file notes on my desktop and unmute the PC." With the program in English; other languages follow.
 - "Run the tests and push" waits for the tests and pushes nothing when they fail. If you then say "push it anyway", the question names what failed. Try this in your project: "Run the tests and push."
@@ -99,6 +116,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 - In a browser, a button that opens a list or a menu still takes your keyboard for a moment when you write in another window of the same browser. You get it back at once, but a letter typed at that very moment can be lost.
 - Talking while its voice talks was measured with recordings and made-up rooms, not yet with people in real rooms or with Bluetooth headphones. If it does not hear you, wait for the end of its sentence, or hang up with Ctrl+Alt+L.
 - With the program in another language than English, your AI can still end a timer or something it watches for without asking, though you did not mention it.
+- Marking text far below what is in sight does not work yet. TerpPilot tells you when it could not.
 - In Firefox, a long text with many emoji can lose one of them. Read it over before you send it.
 - A close-up enlarges the picture the window gives. Text that was already blurred can still be hard to read.
 

@@ -863,7 +863,7 @@ def session():
         said, over = [], None
         def __init__(self, *a, **k):
             lines, over = [json.dumps(m).encode() + b"\n" for m in self.said], self.over
-            self.asked, self.door, self.stops, self.stopped, self.err = True, threading.Lock(), 0, 0, []; self.p = Fake(stdin=io.BytesIO(), stdout=Fake(readline=lambda: lines.pop(0) if lines else over.wait(60) and b""), kill=over.set, poll=lambda: 0)
+            self.asked, self.door, self.stops, self.stopped, self.err = True, threading.Lock(), 0, 0, bytearray(); self.p = Fake(stdin=io.BytesIO(), stdout=Fake(readline=lambda: lines.pop(0) if lines else over.wait(60) and b""), kill=over.set, poll=lambda: 0)
         close = brain.ClaudeBrain.kill
     brain.make = app.brains.make = lambda *a, **k: Slow(); join = threading.Thread.join; again = lambda **f: dict(type="system", subtype="api_retry", attempt=1, max_retries=10, **f)
     for name, Slow.said, stays in (("the service is too busy and Claude Code still tries again when the minute is over: the new version stays", [again(error_status=529, error="rate_limit")], True), ("  the service is broken: the same", [again(error_status=500, error="server_error")], True),

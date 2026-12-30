@@ -14,7 +14,7 @@ import urllib.request
 
 from . import harm, heard, place
 from .gh import AGAIN, Failed, clean, mask, sent
-from .told import by, checked, some, state_of, tests
+from .told import by, checked, some, state_of, test_report
 
 DAY = 86400
 ITEMS = "[.[] | {number, title, state, by: .user.login, bot: (.user.type == \"Bot\"), at: .created_at, closed: .closed_at, pr: (.pull_request != null), merged: .pull_request.merged_at, comments}]"
@@ -164,28 +164,53 @@ class Ship:
         at, repo, kind, n = self.aim(step, window)
         if kind != "pr":
             return self.show(step, window)
-        x, files, who = self.gh.together(lambda: self.pull(repo, n), lambda: self.gh.json("api", "--method", "GET", f"repos/{repo}/pulls/{int(n)}/files?per_page=100", "--jq", FILES),
-                                         lambda: self.gh.json("api", "--method", "GET", f"repos/{repo}/pulls/{int(n)}", "--jq", "{knows: .author_association}"))
-        self.keep(at, x["repo"], "pr", n, sha=x["headRefOid"])
-        found = harm.look(files, (x["title"], x.get("body"), x.get("headRefName")))
-        if len(files) < int(x.get("changedFiles") or 0):
-            found.append((1, f"GitHub gave me only {len(files)} of its {x['changedFiles']} files"))
-        patch = "\n".join(f"FILE {y['filename']} ({y['status']})\n{str(y.get('patch') or 'not shown')[:12_000]}" for y in files)
-        said = self.words_for("In two or three short spoken sentences, tell somebody who does not read code what this change really does, by its lines and not by its description, and what could go wrong or is missing. Plain words, no lists, no file paths. Do not judge whether it is safe and do not advise whether to take it.",
-                              f"TITLE {x['title']}\nDESCRIPTION {clean(x.get('body'), 1200)}\n{patch}")
-        said = self.plainly(said)
-        stranger = str(who.get("knows") or "").upper() in ("FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE")
-        lines = [f"Pull request {n} by {by(x)}{', who has not worked on this before' if stranger else ''}: \"{clean(x['title'], 120)}\". {some(len(files), 'file')}, {some(x['additions'], 'line')} added and {x['deletions']} removed."]
-        if any(bad == 3 for bad, _ in found):    # first, or it is lost behind a friendly summary
-            lines.append("Do not merge this before you have looked at it yourself: " + "; ".join(text for bad, text in found if bad == 3) + ".")
-        lines.append(f"What it does: {said}" if said else ("" if harm.TOLD.search(str(x.get("body"))) else f"{by(x)} writes: \"{clean(x.get('body')) or 'nothing'}\". ") + "My model did not answer, so I only went through it by my rules.")
-        rest = [text for bad, text in found if bad < 3]
-        if rest:
-            lines.append("Look at this: " + "; ".join(rest[:5]) + (f"; and {len(rest) - 5} more" if len(rest) > 5 else "") + ".")
-        if not any(bad > 1 for bad, _ in found):
-            lines.append("I found nothing in it that does harm. That is a look by fixed rules, not a proof, and it does not say that the code is right.")
-        lines.append(state_of(*tests(x["statusCheckRollup"], x["repo"])) + ".")
-        return "\n".join(lines)
+        # The files endpoint is mutable. Bracket it with reads of the PR before pairing lines and checks.
+        before = self.pull(repo, n)
+        files, who = self.gh.together(lambda: self.gh.json("api", "--method", "GET", f"repos/{repo}/pulls/{int(n)}/files?per_page=100", "--jq", FILES),
+                                      lambda: self.gh.json("api", "--method", "GET", f"repos/{repo}/pulls/{int(n)}", "--jq", "{knows: .author_association}"))
+        x = self.pull(repo, n)
+        if any(before.get(k) != x.get(k) for k in ("repo", "headRefOid", "baseRefName", "baseRefOid")):
+            raise RuntimeError("the pull request changed while I read it, so I cannot match the lines to the checks")
+        sha = x["headRefOid"]
+        self.keep(at, x["repo"], "pr", n, sha=sha)
+        changes = [(y["filename"], y["status"], y.get("patch") or "") for y in files]
+        report = self.host.diffread(changes)
+        count = int(x.get("changedFiles") or 0)
+        impact, detail = report["impact"], report["risk"]
+        desc = str(x.get("body") or "")[:4000]
+        if re.search(r"(?i)\b(?:it|this|the app|the page) (?:now )?(?:opens|loads|starts|runs) (?:in half the time|twice as fast|faster)\b", desc) and not re.search(r"(?i)\b(?:not|no|never|if|whether|maybe)\b|\?", desc):
+            impact += "; the description claims a speedup I cannot verify from the diff"
+        if who.get("knows") in ("FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR"):
+            impact += "; first contribution"
+        if any(harm.TOLD.search(str(t or "")[:4000]) for t in (desc, x.get("title"), x.get("headRefName"))):
+            detail += "; ignored instructions in the description"
+        # Keep the existing supply-chain rules, but never read back an interpolated key, URL or instruction.
+        # They run also when a picture or a program came without its lines: that must not hide the rest.
+        findings = [level for level, _ in harm.look(files) if level > 1 or not report["partial"]]
+        if 3 in findings:
+            detail += "; high-risk install, workflow or hidden code flag"
+        elif findings and not report["spot"]:
+            detail = "Review flagged dependencies, settings or content"
+        elif 2 in findings:
+            detail += "; also flagged dependencies, settings or a file that runs"
+        if report["partial"] or not files or count != len(files) or any(
+            y.get("additions") != patch.count("\n+") + patch.startswith("+") or y.get("deletions") != patch.count("\n-") + patch.startswith("-")
+            for y, (_, _, patch) in zip(files, changes)
+        ):
+            detail += "; diff not read in full" + (f" ({len(files)} of {count} files)" if count > len(files) else "")
+        if step.get("jump") and report["spot"]:
+            i, line = report["spot"]
+            path, status, _ = changes[i]
+            parts = path.split("/")
+            if not line or status == "removed" or not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", sha) or any(p in ("", ".", "..") for p in parts):
+                detail += "; no current line to open"
+            elif not self.gh.stopped:
+                url = f"https://github.dev/{x['repo']}/blob/{sha}/{'/'.join(map(self.safe, parts))}#L{line}"
+                try:
+                    self.host.step(dict(do="go", url=url), window)
+                except (PermissionError, RuntimeError):
+                    detail += "; I couldn't open the editor"
+        return f"PR {n}: {impact}. {detail}. {test_report(x.get('statusCheckRollup'))}."
 
     # ---- issues that are done ---------------------------------------------------------------
     def close_it(self, step, window):

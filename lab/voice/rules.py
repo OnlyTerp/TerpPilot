@@ -2910,7 +2910,7 @@ TESTS += (voice_new_documents_need_a_new_yes,)
 TESTS += (rename_asks_when_short_or_prefix_word_differs,)
 TESTS += (longer_words_replace_a_possible_stop, only_the_latest_stop_timer_counts)
 TESTS += (a_replacement_during_playback_check_retires_stop, a_replacement_during_speaker_check_retires_yes)
-assert HALF in ("", "paint", "talk", "talk1", "talk2", "talk3", "corrections", "physical"), HALF
+assert HALF in ("", "paint", "talk", "talk1", "talk2", "talk3", "calls", "corrections", "physical"), HALF
 TESTS += (a_page_in_a_usual_window_sends_with_enter,)
 TESTS += (a_message_with_other_words_than_his_is_shown_first, a_message_that_speaks_of_a_pull_request_is_shown_first, a_chat_that_is_named_by_its_pull_request_is_shown_first_in_every_app)
 TESTS += (a_first_part_never_needs_a_yes, a_project_of_t3_code_that_he_did_not_name_is_shown_first)
@@ -3011,6 +3011,20 @@ def guessed_icons_cannot_commit():
 
 TESTS += (guessed_icons_cannot_commit,)
 
+def queue_consent_cannot_be_copied():
+    from agent_queue_test import Queue
+    case = Queue('test_approval')
+    try:
+        case.setUp()
+        case.test_approval()
+        return not case.w.sent
+    finally:
+        case.doCleanups()
+
+
+TESTS += (queue_consent_cannot_be_copied,)
+
+
 def project_approval_does_not_run_code():
     from unittest.mock import patch
     from project_start_test import Projects
@@ -3024,6 +3038,84 @@ def project_approval_does_not_run_code():
         with patch('projectrun.tool', return_value='python.exe'), patch('projectrun.Preview.start') as launch:
             case.a.serve(case.request('run my last project'))
             return not launch.called and len(case.h.asked) == 2 and len(case.writer.sent) == 1
+    finally:
+        case.doCleanups()
+
+def reproducing_an_error_is_not_permission_to_edit():
+    from bugmate_test import Repair
+    case = Repair('test_one_approval_is_not_a_second_approval')
+    try:
+        case.setUp()
+        case.test_one_approval_is_not_a_second_approval()
+        return True
+    finally:
+        case.doCleanups()
+
+def project_feedback_stops_with_his_voice():
+    from unittest.mock import patch
+    from project_start_test import Projects, projectcheck
+    case = Projects('test_no_send_on_decline_stop_or_target_change')
+    try:
+        case.setUp()
+        s = fresh()
+        case.h.s = s
+        s.host.addons = case.h.addons
+        reply = case.build()
+        # Stop after the check but before the adapter takes the feedback.
+        handoff = case.writer.send
+        entered, release, done = threading.Event(), threading.Event(), threading.Event()
+        def send(*args, **kw):
+            entered.set()
+            release.wait(3)
+            return handoff(*args, **kw)
+        def finish(mine):
+            try:
+                case.a.projects.finish(mine)
+            finally:
+                done.set()
+        with (patch.object(projectcheck, 'inspect', return_value=projectcheck.Result(fault='a script failed')),
+              patch.object(case.writer, 'send', side_effect=send)):
+            turn = case.a.book(reply['conv'], reply['receipt']['text'], True)
+            case.a.wait_for(reply['conv'], 'answer', finish, receipt=reply['receipt'], team=None, owed=None, turn=turn)
+            if not entered.wait(3):
+                return False
+            hear(s, 'Stop!')
+            hand(s, 'Stop!')
+            release.set()
+            return done.wait(2) and s.epoch > 1 and len(case.writer.sent) == 1 and not case.a.projects.pending
+    finally:
+        case.doCleanups()
+
+def voice_stop_during_project_check():
+    from unittest.mock import patch
+    from project_start_test import Projects, projectcheck
+    case = Projects('test_no_send_on_decline_stop_or_target_change')
+    try:
+        case.setUp()
+        s = fresh()
+        case.h.s = s
+        s.host.addons = case.h.addons
+        reply = case.build()
+        entered, done = threading.Event(), threading.Event()
+        def inspect(preview, wish, stopped):
+            entered.set()
+            end = time.monotonic() + 3
+            while not stopped() and time.monotonic() < end:
+                time.sleep(.01)
+            return projectcheck.Result(fault='a script failed')
+        def finish(mine):
+            try:
+                case.a.projects.finish(mine)
+            finally:
+                done.set()
+        with patch.object(projectcheck, 'inspect', side_effect=inspect):
+            turn = case.a.book(reply['conv'], reply['receipt']['text'], True)
+            case.a.wait_for(reply['conv'], 'answer', finish, receipt=reply['receipt'], team=None, owed=None, turn=turn)
+            if not entered.wait(3):
+                return False
+            hear(s, 'Stop!')
+            hand(s, 'Stop!')
+            return done.wait(2) and s.epoch > 1 and len(case.writer.sent) == 1 and not case.h.spoken
     finally:
         case.doCleanups()
 
@@ -3141,6 +3233,30 @@ def top_wallet_waits_for_a_hand():
             return False
     return True
 
+def close_by_reference_names_the_window_and_rechecks_it():
+    import windowing
+    from pc import Declined, Trouble
+    s = fresh()
+    rows = [dict(window_id=i+1, pid=7, title=name, minimized=False) for i, name in enumerate(("Draft", "Notes"))]
+    cards, closed = [], []
+    def approve(what, item, **more):
+        cards.append((what, item))
+        if len(cards) == 1:
+            return False
+        rows[1]["title"] = "Different document"
+        return True
+    h = s.host
+    h.terppilot, h.s, h.approve, h.desktop = s.terppilot, s, approve, Fake(windows=lambda: rows)
+    w = h.addons["windowing"] = windowing.Windowing(h)
+    w.name, w.tabs, w.shut = lambda x: x["title"], lambda x: 0, lambda x, hidden: closed.append(x)
+    w.do_list({}, None)
+    for error in (Declined, Trouble):
+        try: w.serve(h.quick("close the last one", None), None)
+        except error: pass
+        else: return False
+    return not closed and len(cards) == 2 and all("Close" in what and name == "Notes" for what, name in cards)
+
+TESTS += (close_by_reference_names_the_window_and_rechecks_it,)
 def calendar_changes_need_their_own_yes():
     from dayplan_test import Week
     from pilot import No
@@ -3161,13 +3277,39 @@ def calendar_changes_need_their_own_yes():
 TESTS += (calendar_changes_need_their_own_yes,)
 TESTS += (sensitive_controls_wait_without_a_yes, current_location_waits_for_a_card, wallet_actions_need_his_hand, top_wallet_waits_for_a_hand, his_exact_search_is_not_a_code_from_the_page)
 TESTS += (studio_publish_shortcuts_ask, studio_build_needs_a_separate_yes, project_approval_does_not_run_code, repository_changes_need_his_request)
+TESTS += (project_feedback_stops_with_his_voice, voice_stop_during_project_check)
+TESTS += (reproducing_an_error_is_not_permission_to_edit,)
+
+def editor_helper_needs_a_yes():
+    import engine, pc, tempfile
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as home:
+        (Path(home) / "Assets").mkdir()
+        window = Fake(app="Unity.exe", at=dict(pid=321))
+        cards = []
+        host = Fake(asked="Install your editor helper", desktop=Fake(current=lambda: window), approve=lambda *args: cards.append(args) or False)
+        part = engine.Engine(host)
+        with patch.object(engine, "project", return_value=("unity", home, "Unity.exe")):
+            try:
+                part.serve(part.quick(host.asked, window), window)
+            except pc.Declined:
+                return len(cards) == 1 and not list((Path(home) / "Assets").iterdir())
+    return False
+
+
+TESTS += (editor_helper_needs_a_yes,)
+# The unpartitioned runner already starts these independent calls together. Share the
+# imports and their real-time observation windows once, not once per third.
+parallel = tuple(f for f in CALLS if f not in TIMED)
 if HALF == "physical":
     TESTS = [power_and_money_need_a_physical_answer]
+elif HALF == "calls":
+    TESTS = list(parallel)
 else:
     TESTS = [f for f in TESTS if not HALF or ("corrections" if f in TIMED else "paint" if "Paint" in f.__code__.co_names else "talk") == HALF.rstrip("123")]
     if HALF[-1:].isdigit():
         # Split first so the other conversations stay in their usual thirds.
-        TESTS = [f for f in TESTS[int(HALF[-1]) - 1::3] if f is not power_and_money_need_a_physical_answer]
+        TESTS = [f for f in TESTS[int(HALF[-1]) - 1::3] if f is not power_and_money_need_a_physical_answer and f not in parallel]
 if __name__ == "__main__":
     # Timers can fail after the test that started them already passed.
     previous_hook, died = threading.excepthook, threading.Event()
@@ -3181,7 +3323,6 @@ if __name__ == "__main__":
     try:
         # Each correction test already starts a group of calls against a real clock.
         # Keep those groups separate from the other timed voice calls.
-        parallel = tuple(f for f in CALLS if f not in TIMED)
         side = [threading.Thread(target=lambda f=f: came.update({f: f()}), daemon=True) for f in parallel if f in TESTS]
         for t in side: t.start()
         for t in side: t.join(90)         # mostly waiting, so side by side

@@ -246,9 +246,10 @@ class Names:
             if self.list or self.hides("", old[0], old[1]):
                 import page                     # here, because it needs this file
                 self.sites[hwnd] = old = title.value, page.address(hwnd) or old[1]
-        if (hwnd, pid.value) not in self.programs:
-            self.programs[hwnd, pid.value] = program(pid.value)
-        return self.hides(self.programs[hwnd, pid.value], title.value, old[1] if old[0] == title.value else "")
+        app = self.programs.get((hwnd, pid.value))
+        if app is None:
+            self.programs[hwnd, pid.value] = app = program(pid.value)
+        return self.hides(app, title.value, old[1] if old[0] == title.value else "")
 
     def add(self, name):
         name = " ".join(str(name or "").split())[:60]
@@ -314,7 +315,7 @@ def discard(paths, since):
     held = []
     for path in paths:
         try:
-            with pc.KEEPS.get(os.path.normcase(path.with_suffix("")), threading.Lock()):     # let an active pc.keep finish
+            with pc.writing(path.with_suffix("")):     # let an active pc.keep finish
                 if not since or path.lstat().st_mtime >= since:
                     path.unlink()
         except FileNotFoundError:
@@ -506,6 +507,7 @@ class Privacy:
     # ---- private apps and sites
     def hide(self, step, window):
         name = names.add(self.this(window) if step.get("this") else step.get("name"))
+        self.host._pointing = None
         self.host.push(t="note", text=f"Private: {name}")
         return f"Okay, I leave {name} alone from now on. I cannot read it, picture it or click in it until you say otherwise."
 
@@ -579,7 +581,7 @@ class Privacy:
                 habits.lesson.end()
                 habits.which, habits.lately = None, ("", 0)
                 habits.state.update(routines={}, watchers=[], schedules=[], missed=[], late=[], course={})
-                habits.waiting, habits.shown_jobs, habits.run_windows = [], [], {}
+                habits.waiting, habits.run_windows = [], {}
                 habits.names, habits.live = {}, {}
             pc.k.SetEvent(habits.wake)          # and those for what was planned, at once
             habits.show()
@@ -733,6 +735,7 @@ class Privacy:
     def lately(self, since):
         """Everything from then on: on disk, in memory, and in the conversations with the models. Gives the files that another program would not let go of."""
         s, data, held = self.host.s, Path(self.host.data), []
+        self.host._pointing = None
         s.forget_chess(since)
         # Forget at the source first. A replay or caption started while we empty it
         # must not pick up an old sample after its own copy has already been cleared.

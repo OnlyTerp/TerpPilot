@@ -6060,8 +6060,6 @@ class ChessReminders(unittest.TestCase):
         s.terppilot = Fake(halted=False, gone=lambda: False, past=None)
         folder = self.enterContext(TemporaryDirectory(dir=SCRATCH))
         s.timers = app.pc.Timers(Path(folder) / "timers.json", self.fail, waits=True)
-        self.addCleanup(app.pc.k.CloseHandle, s.timers.poke)
-        self.addCleanup(s.timers.alarm.close)
         self.addCleanup(s.timers.close)
         return s
 

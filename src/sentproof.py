@@ -15,12 +15,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import settled
+import words
 from pc import Trouble
 
 BOOK = 'deliveries.db'
 QUESTION = re.compile(r"(?:did (?:that|it|the (?:message|email|mail|reply)) (?:go (?:out|through)|send)|did you send (?:that|it)|was (?:that|it) sent|did (?:that|it) (?:get saved|save))")
 CLAIM = re.compile(r"(?i)(?:^|[.!;]\s+)(?:(?:yes|done|okay|ok)[,!:.]?\s+)?(?:(?:i(?:'ve| have)? |we(?:'ve| have)? )?(?:successfully )?(?:sent|delivered|forwarded|posted|emailed)|(?:it|that|(?:the|your) (?:email|message|mail|reply)) (?:was |is |has been )?(?:sent|delivered|posted|went out))\b")
 SAVED = re.compile(r"(?i)\b(?:i (?:added|scheduled|saved|moved|created) (?:it|that|the (?:meeting|appointment|event))|(?:it|that|the (?:meeting|appointment|event)) (?:was |is |has been )(?:added|saved|scheduled|moved|created|in your calendar))\b")
+ASKS = re.compile(r"(?:(?:please|hey|so|and|okay|can you|could you) )*(?:what|who|whom|how|why|where|when|which|is|are|was|were|do|does|did|has|have|had|tell me (?:what|who|when|where|why|how|if|whether|about)|read|summari[sz]e|explain|show|find)\b")
+SENDS = re.compile(r"\b(?:did you|have you|and (?:then )?(?:send|reply|answer|forward|write|post|tell|message|text|email|mail|invite|book|save|add|move|schedule))\b")
 UNKNOWN = "I'm not sure it went out. I won't send it again."
 UNSAVED = "I'm not sure the calendar saved it. I won't save it again."
 
@@ -115,10 +118,12 @@ def prior(db, content):
     return db.execute("select fp,state from attempts where content=? and state!='absent' order by rowid desc limit 1", (content,)).fetchone()
 
 
-def unsupported(say, window, receipt):
-    """A planner's statement, even without a preceding press, is not a receipt."""
+def unsupported(say, window, receipt, goal=''):
+    """A planner's statement, even without a preceding press, is not a receipt.
+    "When was this sent?" is about a mail that is there, and "it was sent on Tuesday" no claim of ours."""
     url = getattr(window, 'url', '') or ''
-    if not url or not say:
+    goal = ' '.join(words.clean(goal))
+    if not url or not say or ASKS.match(goal) and not QUESTION.search(goal) and not SENDS.search(goal):
         return ''
     if CLAIM.search(say):
         import mailweb

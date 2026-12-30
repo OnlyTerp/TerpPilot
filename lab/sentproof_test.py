@@ -419,6 +419,15 @@ class Receipt(unittest.TestCase):
         self.assertNotIn('I sent', rig.reply['say'], rig.reply)
         self.assertEqual(w.did, [])
 
+    def test_a_question_about_a_mail_that_is_there_is_answered(self):
+        page = Fake(url='https://mail.google.com/mail/u/0/#inbox/abc')
+        for goal, say in (('When was this sent?', 'It was sent on Tuesday at 9.'), ('Who sent this?', 'Sent by Tom Reed, to you and Kim.'),
+                          ('Summarize this thread', 'The invoice question is open. The mail was sent by Lena yesterday.')):
+            self.assertEqual(sentproof.unsupported(say, page, '', goal), '', goal)
+        for goal, say in (('Send it', 'I sent it.'), ('Reply that Friday works', 'Done, sent.'), ('Did that go out?', 'Yes, it was sent.'), ('Did you send it?', 'Yes, it was sent.'),
+                          ('Read this and answer that I agree', 'Sent to Ana.'), ('', 'It was sent.')):
+            self.assertEqual(sentproof.unsupported(say, page, '', goal), sentproof.UNKNOWN, goal)
+
     def test_private_window_does_not_send_or_keep_a_receipt(self):
         import sent
         w = Chat()
