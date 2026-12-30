@@ -36,6 +36,11 @@ with patch.object(deaf, "suspect", lambda h: True), patch.object(deaf, "itself",
     check("it never goes back to messages because something moved in the picture once", deaf.way(7, "mouse") == "front", deaf.way(7, "mouse"))
 
 
+import physical
+hand = physical.Windows(0)
+check("delete and the arrows are not their twins on the number pad", [hand.scan(k) >> 8 for k in (46, 45, 36, 35, 33, 34, 37, 38, 39, 40)] == [0xE0] * 10 and hand.scan(13) >> 8 == 0 and hand.scan(65) >> 8 == 0, [hex(hand.scan(k)) for k in (46, 36, 37, 13)])
+
+
 # ---- which entry of a painted menu
 names = ["V Mesh", "Curve", "Surface", "a Text", "\u2022 Point Cloud", "Light", "Light Probe", "Delete", "Deselect"]
 for want, hit in (("Mesh", 0), ("Text", 3), ("Point Cloud", 4), ("Light", 5), ("light probe", 6), ("Surfase", 2), ("Banana", None), ("Dele", 7), ("Lig", None), ("", None)):

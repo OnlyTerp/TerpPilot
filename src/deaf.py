@@ -333,7 +333,9 @@ def checked_point(hwnd, args):
     left, top = corner(hwnd)
     point = left + round(args["x"]), top + round(args["y"])
     why = native.unsafe_point(hwnd, *point)
-    if why.startswith("Windows could not"):     # a program that draws a lot can leave the question lying for a moment
+    for _ in range(4):                          # a program that draws a lot can leave the question lying for a moment
+        if not why.startswith("Windows could not"):
+            break
         time.sleep(.2)
         why = native.unsafe_point(hwnd, *point)
     if why:
@@ -472,7 +474,7 @@ def front(me, window, tool, args):
             if own:
                 hand.move(*point, target=True)
                 hand.pause(.09)
-        if own:
+        if own and tool != "fill":
             looks.append(popup.whole(hwnd))
         if tool == "fill":                      # twice opens a box that is a slider at the first press, and marks a word in any other
             hand.click(*point, count=2)
@@ -482,6 +484,8 @@ def front(me, window, tool, args):
             hand.chord([17, 65])
             hand.pause(.05)
             progress = hand.plain(args["text"])
+            hand.pause(.05)
+            hand.chord([13 if name(hwnd).startswith("blender") else 9])        # so it is taken over. Enter could answer the whole dialog elsewhere, and Blender has no such thing
             hand.pause(.12)
         elif press:
             hand.click(*point)
@@ -513,7 +517,7 @@ def front(me, window, tool, args):
             hand.chord([chords.HELD[key][0] for key in ("ctrl", "alt", "shift", "win") if key in modifiers] + [code])
         else:
             raise ValueError("that action has no confirmed foreground delivery")
-        if own:
+        if own and tool != "fill":
             looks.append(popup.settle(hwnd, looks[0], .5, hand.pause))
     result = lend(me, window, "mouse" if press or tool == "scroll" else "keys", act, keys=not press)
     if progress is not None:

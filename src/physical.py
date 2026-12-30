@@ -47,6 +47,9 @@ class Progress:
         return f"{self.verified}/{self.requested} characters read back; {self.delivered} {delivery}"
 
 
+FAR = {33, 34, 35, 36, 37, 38, 39, 40, 45, 46}
+
+
 def absolute(pixel, origin, size):
     """Choose the middle of the integer interval that maps back to this pixel."""
     p = round(pixel) - origin
@@ -629,7 +632,8 @@ class Windows:
         scan = self.u.MapVirtualKeyExW(code, 4, self.layout()[2])
         if not scan:
             raise DeliveryError("this keyboard layout has no scan code for that key")
-        return scan
+        # Of delete, insert, home, end, page up and down and the arrows Windows names the twin on the number pad: that one writes a digit or a point.
+        return scan | 0xE000 if code in FAR else scan
 
     def open(self):
         self.thread = threading.Thread(target=self.hooks, daemon=True)
@@ -936,7 +940,7 @@ def by_hand(item):
 class Kept:
     """While another window is in front for a moment, what he types is kept back, and his own window gets it in the same order once it is in front again. The step that runs hears of it and stops."""
     MARK = 0x54505254
-    LONG = 1.6                      # seconds in which his letters may wait. Then the step that runs stops
+    LONG = 2.5                      # seconds in which his letters may wait. Then the step that runs stops
 
     def __init__(self, hwnd):
         """hwnd: the window that is in front only for a moment."""

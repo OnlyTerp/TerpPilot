@@ -786,7 +786,7 @@ class Window(Fresh):
         front = ""
         if not hasattr(self, "tap") and deaf.way(self.at["window_id"], "mouse") == "front":
             front = (" Menus in this program close when the mouse leaves them, so choose from them in one step with the whole path: " + (brief if self.short else json.dumps)(dict(do="menu", path=["View", "Zoom", "In"])) +
-                     ". set replaces what is in a box; press enter after it. A key goes to the large view in the middle; for another part, point at an empty place in that part first.")
+                     ". set replaces what is in a box and confirms it. A key goes to the large view in the middle; for another part, point at an empty place in that part first.")
         return ("\nWhat was painted was read from its picture." + front + " click works on what has words, set writes into an empty painted Edit, type writes where the cursor is." +
                 (f" An Icon has no words: write {point(id=12)}, always with what it does. " +
                  (f"{'The picture comes with this' if self.shown == 'now' else 'You have the picture'}, with the number of each thing without words beside it, or at the end of a line in the same colour. Where a frame has no number, and for anything else in it, give the place of its middle in pixels: {point(at=[412, 300])}." if self.shown else "look sends you the picture.")
