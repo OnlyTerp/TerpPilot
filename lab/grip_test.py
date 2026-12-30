@@ -105,6 +105,34 @@ def listed():
     got = choose("Hats"); check("one that is greyed out is not said to be chosen", "greyed out" in got and not took, (got, took))
     got = choose("A  B"); check("the exact name goes first", not got and took == ["A  B"], (got, took))
     got = choose("A B"); check("and two that read the same are not guessed at", "not one of" in got and not took, (got, took))
+    kids.append(option("All"))
+    got = choose("All"); check("an exact duplicate is ambiguous too", got and not took, (got, took))
+
+
+def paired_fields():
+    body = []
+    for i, label, y in ((1, "From", 10), (4, "To", 60)):
+        body.extend((row(i, "ComboBox", "", at=(10, y, 220, y + 40)), row(i+1, "Edit", label, at=(10, y+5, 220, y+35)),
+                     row(i+2, "Button", "Search", at=(250, y, 290, y + 40))))
+    P = bare(body=body, title="Journey", text="Journey", tabs=[], url="", blind=False, painted={}, shown=False)
+    shown = P.describe()
+    buttons = [line for line in shown.splitlines() if "Search" in line]
+    check("each Search identifies the field it belongs to", len(buttons) == 2 and "[2]" in buttons[0] and "[5]" in buttons[1], shown)
+    check("only the writable children are offered as inputs", "combobox" not in shown and '[5] edit "To"' in shown, shown)
+    P.options[4] = ["Paris", "London"]
+    check("a parent with its own options remains selectable", "London" in P.describe())
+
+
+def captions():
+    box = row(1, "CheckBox", "", selected=False, at=(10, 10, 24, 24), el=Fake(CurrentName=""))
+    words = row(2, "Text", "Free delivery", at=(27, 9, 120, 25), el=Fake(CurrentName="Free delivery"))
+    P = bare(body=page.tidy([box, words]))
+    check("an unlabelled box with a single adjacent caption has a name", P.body[0]["label"] == P.named(P.body[0]) == "Free delivery", P.body)
+    words["el"].CurrentName = "Buy now"
+    check("the caption is read again before pressing", P.named(P.body[0]) != P.body[0]["label"])
+    for extra in (row(3, "CheckBox", "", at=(124, 10, 138, 24)), row(4, "Hyperlink", "today", at=(121, 10, 160, 24))):
+        check("no guess at a split or shared caption", not page.tidy([dict(box, label=""), words, extra])[0]["label"])
+    check("not a heading under a box", not page.tidy([dict(box, label=""), dict(words, at=(27, 26, 120, 42))])[0]["label"])
 
 
 def picked():
@@ -190,5 +218,5 @@ def anew():
     did, why = fill_in(lambda n: form(1 + 10 * n), boxes + '1 = "Ida", 2 = "Oslo"'); check("  and another value is seen as well", "Ida" in why[0] and "Oslo" not in why[0], (did, why))
 
 
-gliding(); masks(); listed(); picked(); anew()
+gliding(); masks(); listed(); captions(); picked(); anew(); paired_fields()
 print(f"{len(bad)} wrong: {bad}" if bad else "grip: all good"); sys.stdout.flush(); os._exit(bool(bad))
