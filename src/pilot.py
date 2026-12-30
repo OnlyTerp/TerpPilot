@@ -2300,6 +2300,10 @@ class TerpPilot:
             if not RISKY_KEYS.search(keys) and (keys != "ctrl+d" or (page or means) and window.app.casefold() != "explorer.exe"):        # it deletes in many mail and file programs
                 return f"Press {keys}: Save" if saves.about(step, window) and self.beyond(window, dict(role="Button", label="Save")) else None
             box, text = self.typed or ("", "")
+            if not page and not self.guest and keys == "enter" and window.app.casefold().startswith("godot"):
+                engine = getattr(self.host, "addons", {}).get("engine")
+                if engine and (self.serving is None or engine is self.serving) and engine.picker(window):
+                    return None
             if not page and keys == "enter" and window.app.casefold() == "explorer.exe":
                 import carry                    # it needs page, which needs this
                 if names := carry.renaming(window.at["window_id"]):
@@ -4400,7 +4404,8 @@ class TerpPilot:
                 self.bars.heed(doing)            # "don't send it" was the no: only this step is left out
             if isinstance(e, pc.Declined) or plain.refused(e):        # his no ends the request. The brain used to try the same again, up to three times
                 raise No(str(e)) from e
-            if getattr(e, "refused", False) and self.past.count == known[0]:         # the part has words of its own for it
+            optional = step["do"] == "engine" and isinstance(e, pc.WithoutHelper)
+            if getattr(e, "refused", False) and not optional and self.past.count == known[0]:         # the part has words of its own for it
                 raise No(str(e)) from pc.Declined(str(e))
             stop = Stop(str(e)[:200] or f"{step['do']} broke off without saying why ({type(e).__name__}). Look before trying it again")      # Python's own timeouts have no words, and no words passed for no trouble
             stop.further = getattr(e, "further", False)        # a list that got on: the same step goes on with the rest
