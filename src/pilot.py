@@ -1529,6 +1529,8 @@ def line_mate(then, now, id, before_tree="", after_tree=""):
 def redrawn(window, row, before):
     """Many sites draw a part of themselves anew at any moment, and then the same control has another number. Gives that one if it is certain: nothing else on the page is different,
     it is the only one of its name, and it stands where it stood. before: address, body and controls of the page as it was when the control was chosen."""
+    if "letters" in row:
+        return None
     url, body, rows = before
     says = lambda body: Counter((r["role"], r.get("label")) for r in body)
     here = lambda rows: [i for i, r in rows.items() if (r["role"], r.get("label")) == (row["role"], row.get("label"))]
@@ -3015,6 +3017,8 @@ class TerpPilot:
                         raise Stop("that control is gone")
                     self.anew, step = {**self.anew, step["id"]: new}, dict(step, id=new)
                 row, was = now[step["id"]], row
+                if "letters" in was and any(row.get(k) != was[k] for k in ("letters", "at", "label")):
+                    raise Stop("that result changed, so I left it alone")
                 says = window.named(row) if hasattr(window, "named") else row.get("label")
                 if wording(row) != wording(was) or wording(dict(row, label=says)) != wording(row):     # the second: a reading that was not made anew can be wrong about it
                     raise Stop(f"that control now says {says!r}")
@@ -7127,7 +7131,7 @@ class TerpPilot:
             if hit.kind == "click":
                 if self.risk(step, page):
                     return None                 # this one has to be asked about, with everything around it
-                seen = hit.value.get("seen")
+                seen = hit.value.get("seen") or hit.value.get("letters")
                 spot = self.aim(hit.value, page) if web and not seen else None
                 if web and not seen and spot is None:
                     return None
