@@ -21,7 +21,7 @@ MONEY = dict(USD=r"dollars?|usd|bucks|\$", EUR="euros?|eur|\u20ac", GBP="(?:brit
 word = lambda names: re.compile(rf"(?i)(?<!\w)(?:{names})(?!\w)")
 ASSETS = {k: word(v) for k, v in {**COINS, **METALS}.items()}
 CASH = {k: word(v) if not re.search(r"[$\u20ac\u00a3\u00a5]", v) else re.compile(rf"(?i){v.rsplit('|', 1)[1]}|(?<!\w)(?:{v.rsplit('|', 1)[0]})(?!\w)") for k, v in MONEY.items()}
-SHARE = re.compile(r"(?:(?P<a>(?!(?:[Tt]he|[Mm]y|[Aa]n?|[Oo]f|[Tt]hese|[Tt]hose|[Hh]ow|[Mm]any|[Mm]uch|\d+)\b)[A-Za-z][\w&.'-]*) (?:shares?|stocks?)|(?:shares?|stocks?) (?:of|in) (?P<b>[A-Za-z][\w&.'-]*))\b")
+SHARE = re.compile(r"(?<![\w'-])(?:(?P<a>(?!(?:[Tt]he|[Mm]y|[Aa]n?|[Oo]f|[Tt]hese|[Tt]hose|[Hh]ow|[Mm]any|[Mm]uch|[Tt]his|[Tt]hat|[Ii]n|[Ii]s|\d+)\b)[A-Za-z][\w&.'-]*) (?:shares?|stocks?)|(?:shares?|stocks?) (?:of|in) (?P<b>[A-Za-z][\w&.'-]*))\b")
 STRONG = re.compile(r"(?i)\b(?:how much (?:is|are) (?:an? (?:ounce|barrel|gram|kilo) of )?(?:gold|silver|platinum|palladium|copper|oil|crude oil|brent)|(?:ounces?|barrels?|grams?|kilos?) of|worth|costs?|prices?|priced|valued?|rate|trading at|(?:is|are|'s) (?:gold|silver|platinum|palladium|copper|oil|crude oil|brent) at|in (?:dollars|euros|pounds|yen))\b")
 THIS = re.compile(r"(?i)\b(?:th(?:is|at|e) (?:coin|token|stock|share)|(?:coin|token|share)s?|crypto)\b")
 VALUE = re.compile(r"(?i)\b(?:worth|cost|costs|price|priced|value|valued|rate|convert\w*|how (?:much|many)|trading at|(?:is|are|was) .+ at|get for|pay|buy|sell for|in (?:dollars|euros|pounds|yen)|market cap|up or down|up today|down today)\b|'s .+ at\b")
@@ -41,7 +41,7 @@ ORDER = re.compile(r"(?i)^\W*(?:(?:hey|ok|okay|so|and|now|please|terp(?:pilot)?|
                    r"let me know|tell (?!me (?:what|who|when's|when is|how|if|whether)\b)|read|copy|save|mark|move|delete|book|order|remember|note)\b")
 FIGURE = re.compile(r"(?<![\w.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|(?<![\d.,])\d+(?:\.\d+)*(?!\d)")
 CLOCK = re.compile(r"(?i)(?<![\d.,])\d{1,2}(?::\d\d){1,2}(?:\s*[ap]\.?m\b\.?)?|(?<![\d.,$])\d{1,2}\s*[ap]\.?m\b\.?")
-AMOUNT = re.compile(rf"(?i)[$\u20ac\u00a3\u00a5]\s?(?:{FIGURE.pattern})|(?:{FIGURE.pattern})\s?(?:[$\u20ac\u00a3\u00a5]|(?:[a-z]+ )?(?:{'|'.join(v for v in MONEY.values()).replace(chr(92) + '$', 'usdt')})(?!\w))")
+AMOUNT = re.compile(rf"(?i)[$\u20ac\u00a3\u00a5]\s?(?:{FIGURE.pattern})|(?:{FIGURE.pattern})\s?(?:[$\u20ac\u00a3\u00a5]|(?:[a-z]+ ){{0,2}}(?:{'|'.join(v for v in MONEY.values()).replace(chr(92) + '$', 'usdt')})(?!\w))")
 FILLER = {x.casefold() for x in "January February March April May June July August September October November December Jan Feb Mar Apr Jun Jul Aug Sep Oct Nov Dec Monday Tuesday Wednesday Thursday Friday Saturday Sunday Google Chrome Edge Firefox Search Eastern UTC The This That".split()}
 UNKNOWN = re.compile(r"(?i)\b(?:(?:i|we) (?:do not|don['\u2019]?t|can['\u2019]?t|cannot|could not|couldn['\u2019]?t|am not able|have no)|not (?:shown|listed|on (?:this|the) (?:page|screen))|no (?:live|current|price)|need(?:s|ed)? (?:a |the |to |current |live ))\b")
 GUESS = re.compile(r"(?i)\b(?:assum\w+|suppos\w+|let['\u2019]?s say|as an example|for example|hypothetical\w*|roughly speaking|last (?:i|time i) (?:knew|checked)|from memory|as far as i know|my (?:training|knowledge))\b")
