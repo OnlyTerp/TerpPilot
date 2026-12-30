@@ -2783,7 +2783,7 @@ class TerpPilot:
         consequential = bool(step.get("careful") or step["do"] in ("point", "menu")
                              or step["do"] == "key" and RISKY_KEYS.search(str(step.get("keys", "")))
                              or step["do"] == "click" and acts(target.get("label") or ""))
-        gate = stepfresh.Step(window, step, getattr(self, "activity", None), full=consequential) if isinstance(window, Fresh) else None
+        gate = stepfresh.Step(window, step, getattr(self, "activity", None), full=consequential, filled=last["id"] if (last := (self.steps or [{}])[-1]).get("do") in ("set", "click") and "id" in last else None) if isinstance(window, Fresh) else None
         if anew and gate and (first := getattr(self, "gate", None)) and not gate.follows(first):       # no card can tell him that "Delete" is on the line of somebody else now
             raise Stop("the window changed while waiting for approval, so the approval was dropped")
         self.gate = gate
