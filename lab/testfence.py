@@ -85,7 +85,7 @@ OFFLINE = {
     'chatgpt.com': {'pc_low', 'meter', 'oddpcs', 'pc_admin'},
     'www.youtube.com': {'listen'}, 'example.com': {'settingsdeep'},
     'tower': {'doctor'}, 'bad': {'key'}, 'no-such-pc.invalid': {'nearby'},
-    'nowhere.invalid': {'soak', 'planes'}, '192.0.2.1': {'soak', 'phones', 'pc_net'},
+    'nowhere.invalid': {'soak', 'planes'}, '192.0.2.1': {'soak', 'phones', 'pc_net'}, '2001:db8::1': {'soak'},
 }
 AGENTS = re.compile(r'(?i)(?:^|[\\/\s"\'])(codex(?:-app-server)?|claude(?:-code)?|agy|antigravity|hermes|omp|tern|t3|t3code|agent-connect|robloxstudio(?:beta)?|obs(?:32|64)?|thunderbird|outlook|ssh|gcloud|aws|az|cmdkey)(?:\.(?:exe|cmd|com|ps1|bat|js))?(?=$|[\s"\'])')
 FILES = {'open', 'os.listdir', 'os.scandir', 'os.remove', 'os.rmdir', 'os.mkdir', 'os.chdir', 'os.chmod', 'os.truncate', 'os.utime', 'sqlite3.connect'}
@@ -103,6 +103,8 @@ def install(folder, previous, test):
     name = Path(test.split()[0]).stem.removesuffix('_test')
     permitted = tuple(map(normal, (sys.prefix, sys.base_prefix)))
     protected = tuple(p + os.sep for p in previous)
+    nested = tuple(p for p in previous if p.startswith(root + os.sep))
+    exit_process = os._exit
     violation = Path(folder) / 'violation.txt'
 
     def stop(target):
@@ -111,15 +113,17 @@ def install(folder, previous, test):
             print(message, file=sys.stderr, flush=True)
             violation.write_text(message, 'utf-8')
         finally:
-            os._exit(86)         # also in a worker thread or beneath an except BaseException
+            exit_process(86)         # also in a worker thread or beneath an except BaseException
 
     def path(value):
         if value is None or isinstance(value, int):
             return
         p = normal(value)
-        if p.startswith('\\\\.\\pipe\\') or p == data or p.startswith(data + os.sep):
+        if os.fsdecode(value).lower().replace('/', '\\').startswith(('\\\\.\\pipe\\', '\\\\?\\pipe\\')) or p == data or p.startswith(data + os.sep):
             stop(value)
-        if p.startswith(root + os.sep) or p.startswith(own + os.sep) or p == own:
+        if p.startswith(own + os.sep) or p == own:
+            return
+        if p.startswith(root + os.sep) and not inside(p, nested):
             return
         if (p.startswith(protected) or p in previous) and not inside(p, permitted):
             stop(value)
@@ -137,10 +141,18 @@ def install(folder, previous, test):
             if port in (4455, 9222, 9223):
                 stop(f'{host}:{port}')
             return
-        if event == 'socket.getaddrinfo' and re.fullmatch('[0-9a-f:.]+', host):
-            return                    # numeric only: no DNS, checked again before connect
         if name in OFFLINE.get(host, ()):
-            raise OSError('offline test: ' + host)
+            import socket
+            if event == 'socket.getaddrinfo':
+                raise socket.gaierror(socket.EAI_NONAME, 'No such host')
+            raise ConnectionRefusedError('offline test: ' + host)
+        if event == 'socket.getaddrinfo' and (':' in host or re.fullmatch(r'[0-9.]+', host)):
+            import ipaddress
+            try:
+                ipaddress.ip_address(host)
+                return                    # numeric only: no DNS, checked again before connect
+            except ValueError:
+                pass
         stop(host)
 
     def program(executable, args):
@@ -149,16 +161,18 @@ def install(folder, previous, test):
         path(exe)
         basename = Path(exe).stem.lower()
         wrapper = basename in {'cmd', 'powershell', 'pwsh', 'bash', 'sh', 'node', 'npx', 'npm', 'wsl', 'start'}
-        if AGENTS.search(exe) or wrapper and AGENTS.search(line) or ' app-server' in line:
-            if not inside(normal(os.path.realpath(exe)), (own,)):
-                stop(exe + (' app-server' if ' app-server' in line else ''))
+        agent = AGENTS.search(exe) or (wrapper and AGENTS.search(line))
+        server = re.search(r'^(?:"[^"]+"|\S+)\s+app-server(?:\s|$)', line, re.I)
+        if (agent or server) and not inside(normal(os.path.realpath(exe)), (own,)):
+            stop(exe + (' ' + agent[1] if wrapper and agent else '') + (' app-server' if server else ''))
         if basename in {'chrome', 'msedge', 'brave', 'firefox'} and '--version' not in line:
             profile = re.search(r'(?:--user-data-dir=|-profile\s+)"?([^" ]+)', line)
             if not profile or not inside(normal(profile[1]), (own,)):
                 stop(exe)
-        if not desktop() and (basename in {'notepad', 'explorer', 'mspaint', 'calc', 'wt', 'electron', 'cua-driver', 'soffice'} or
-                              basename in {'chrome', 'msedge', 'brave', 'firefox'} and 'headless' not in line and '--version' not in line or
-                              wrapper and re.search(r'(?i)Windows\.Forms|PresentationFramework|Start-Process|SpeechSynthesizer', line)):
+        shows = (basename in {'notepad', 'explorer', 'mspaint', 'calc', 'wt', 'electron', 'cua-driver', 'soffice'} or
+                 basename in {'chrome', 'msedge', 'brave', 'firefox'} and 'headless' not in line and '--version' not in line or
+                 wrapper and re.search(r'(?i)Windows\.Forms|PresentationFramework|Start-Process|SpeechSynthesizer', line))
+        if shows and not desktop():
             stop(exe)
 
     def desktop():
@@ -173,7 +187,7 @@ def install(folder, previous, test):
             finally:
                 sys.path.pop(0)
         hidden = sys.modules['hidden']
-        return name in hidden.THERE or name in hidden.GUEST or name in {'sent', 'deaf', 'habits', 'system', 'privacy', 'obs', 'listen'}
+        return name in hidden.THERE or name in hidden.GUEST or name in {'explorer', 'sent', 'deaf', 'habits', 'system', 'privacy', 'obs', 'listen'}
 
     def audit(event, args):
         if event in FILES:
@@ -183,7 +197,10 @@ def install(folder, previous, test):
             path(args[0]); path(args[1])
         elif event == 'subprocess.Popen':
             program(*args[:2])
-        elif event in ('os.system', 'os.startfile', 'webbrowser.open', 'os.exec', 'os.spawn'):
+        elif event == 'os.startfile':
+            if not desktop() or not inside(normal(os.path.realpath(args[0])), (own,)):
+                stop(args[0])
+        elif event in ('os.system', 'webbrowser.open', 'os.exec', 'os.spawn'):
             stop(args[0])
         elif event in ('socket.connect', 'socket.sendto', 'socket.getaddrinfo', 'socket.gethostbyname', 'socket.gethostbyaddr'):
             network(event, args)
@@ -193,6 +210,7 @@ def install(folder, previous, test):
     sys.addaudithook(audit)
     if os.name == 'nt':
         windows(path, stop, desktop)
+    fixtures(stop, desktop)
 
 
 def windows(path, stop, desktop):
@@ -204,7 +222,8 @@ def windows(path, stop, desktop):
     folders = object()
 
     def key(hive, subkey, *a, **kw):
-        if hive == winreg.HKEY_CURRENT_USER and (subkey or '').lower().endswith('\\explorer\\user shell folders'):
+        label = (subkey or '').lower()
+        if hive == winreg.HKEY_CURRENT_USER and (label.endswith(('\\explorer\\user shell folders', '\\explorer\\shell folders')) or label == 'environment'):
             return nullcontext(folders)
         return opened(hive, subkey, *a, **kw)
 
@@ -244,3 +263,77 @@ def windows(path, stop, desktop):
         return fn
 
     ctypes.WinDLL.__getitem__ = function
+
+
+def fixtures(stop, desktop):
+    """Fit stand-ins when first imported, not by loading the app or COM at startup."""
+    from importlib.machinery import PathFinder
+
+    def fit(module):
+        name = module.__name__
+        if name == 'speech':
+            module.VOICES = Path(os.environ['TERPPILOT_DATA']) / 'voices'
+        elif name == 'extras':
+            module.PLACES = (module.PLACES[0], Path(os.environ['TERPPILOT_DATA']) / 'addons')
+        elif name == 'agent_connect.hub':
+            # Only implicit discovery. Explicit adapters, prompts, refusals,
+            # delivery and receipt checks still go through the actual Hub.
+            class Disconnected(module.Adapter):
+                def __init__(self, name):
+                    self.name = name
+
+                def available(self):
+                    return False
+
+                def list(self, limit=20):
+                    return []
+
+                def doctor(self):
+                    return {'ok': False, 'why': 'not connected'}
+
+            module.get_adapter = Disconnected
+        elif name == 'win32com.shell.shell':
+            from win32com.shell import shellcon
+            folders = {str(getattr(shellcon, 'FOLDERID_' + key)): key for key in ('Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Music')}
+            known = module.SHGetKnownFolderPath
+
+            def redirected(guid, *args):
+                folder = folders.get(str(guid))
+                return str(Path.home() / folder) if folder else known(guid, *args)
+
+            module.SHGetKnownFolderPath = redirected
+        elif name in ('comtypes.client', 'win32com.client'):
+            def protect(func):
+                def called(progid, *args, **kwargs):
+                    if isinstance(progid, str) and progid.lower().startswith(('outlook.', 'sapi.spvoice')):
+                        stop(progid)
+                    return func(progid, *args, **kwargs)
+                return called
+            for key in ('GetActiveObject', 'CreateObject', 'Dispatch', 'DispatchEx'):
+                if hasattr(module, key):
+                    setattr(module, key, protect(getattr(module, key)))
+        elif name == 'win32cred':
+            for key in ('CredRead', 'CredWrite', 'CredDelete', 'CredEnumerate'):
+                setattr(module, key, lambda *a, _key=key, **kw: stop(_key))
+        elif not desktop():
+            for key in ('PlaySound', 'Beep', 'MessageBeep', 'keybd_event', 'mouse_event', 'SetCursorPos', 'play', 'rec', 'playrec'):
+                if hasattr(module, key):
+                    setattr(module, key, lambda *a, _key=key, **kw: stop(_key))
+
+    class Fixtures:
+        @staticmethod
+        def find_spec(fullname, path, target=None):
+            if fullname not in {'extras', 'speech', 'agent_connect.hub', 'win32com.shell.shell', 'comtypes.client', 'win32com.client', 'win32cred', 'winsound', 'sounddevice', 'win32api'}:
+                return None
+            spec = PathFinder.find_spec(fullname, path, target)
+            if spec and spec.loader:
+                execute = spec.loader.exec_module
+
+                def load(module):
+                    execute(module)
+                    fit(module)
+
+                spec.loader.exec_module = load
+            return spec
+
+    sys.meta_path.insert(0, Fixtures)

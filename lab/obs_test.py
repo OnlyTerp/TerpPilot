@@ -4,6 +4,7 @@
     python lab/obs_test.py short        "clip that" up to the finished vertical video, with ffmpeg and a made-up recording
     python lab/obs_test.py page         the box in the settings, on the hidden desktop: TERPPILOT_LAB=obs python lab/aside.py lab/obs_test.py page
 """
+import testpc
 import asyncio, base64, hashlib, itertools, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from types import SimpleNamespace as Fake

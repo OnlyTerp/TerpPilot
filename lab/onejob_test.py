@@ -23,6 +23,13 @@ FIELDS = dict(Region="Frankfurt", Size="small")
 DONE = Outcome("done", "", "a stand-in")
 
 
+def setUpModule():
+    # The planner is a stand-in; neither the helper nor the spare is signed in.
+    offline = patch("accounts.program", return_value=None)
+    offline.start()
+    unittest.addModuleCleanup(offline.stop)
+
+
 class Words(unittest.TestCase):
     def test_what_is_a_job_of_several_parts(self):
         for x in (BUILD, "Open the March list in the office folder, add up the last column, write the sum under it and save the file"):
