@@ -13,6 +13,9 @@ from hands import Hands
 
 START = '''document.body.innerHTML=`<p><span id=who>Beta</span> <button id=pick>Open</button></p>
   <p>Alpha <button id=other>More</button></p><p id=clock>12:01</p>`;1'''
+# A strip of tabs that is wider than its place: the last one is told, and only seen when the strip is moved.
+STRIP = '''document.body.innerHTML='<div id=strip role=tablist style="width:260px;overflow-x:auto;white-space:nowrap">'+
+  'One Two Three Four Five Six Seven Eight'.split(' ').map(x=>`<button role=tab style="width:90px">${x}</button>`).join('')+'<button role=tab id=pick>Open</button></div>';strip.scrollLeft=0;1'''
 CHANGES = {
     'moved': "pick.style.marginLeft='180px'",
     'replaced': 'pick.outerHTML=pick.outerHTML',
@@ -59,11 +62,11 @@ def run():
             if refused != (0 if harmless else 8) or harmless and extra:
                 failed.append(kind)
             print(kind, 'refused', refused, '/ 8, extra page reads', extra, flush=True)
-        # Out of sight: it is brought into view first, and that move is our own. One the page makes after that is not.
+        # Out of sight in a strip: it is brought into view first, and that move is our own. One the page makes after that is not.
         for kind, later, right in (('brought into view', '', 0), ('brought, then moved by the page', CHANGES['moved'], 8), ('brought, then replaced', CHANGES['replaced'], 8)):
             refused = 0
             for _ in range(8):
-                site.js(START.replace(';1', '') + ";document.body.insertAdjacentHTML('afterbegin','<div style=height:3000px></div>');scrollTo(0,0);1")
+                site.js(STRIP)
                 page.nudge(window.doc)
                 time.sleep(.05)
                 read()
