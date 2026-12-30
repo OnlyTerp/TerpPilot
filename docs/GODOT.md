@@ -40,7 +40,7 @@ The helper is one readable script. It opens no port, runs nothing that is sent t
 This works in File Explorer, for any engine and with none open. Select the files, keep that window in front and say it. The files you selected stay as they are: the new ones go beside them. When there are several, you see the list first.
 
 - **Pictures:** "Turn these into a sprite sheet." "Make all of these 1024 and power of two." "Cut the background out." The last one needs a plain background.
-- **Sounds:** "Trim the silence and make it loop." "Convert these to OGG." Both need FFmpeg. If it is missing, say "install ffmpeg" and start TerpPilot again.
+- **Sounds:** "Cut the silence off these sounds." "Make this sound loop." "Convert these to OGG." All three need FFmpeg. If it is missing, say "install ffmpeg" and start TerpPilot again.
 - **Looking:** "Which textures are too big for Roblox?" lists those with more than 4096 pixels on a side. "Where is this sound used?" looks through the scripts and scenes in that folder and below it.
 - **Names:** "Rename them like the others." makes copies with names that go on from Rock_01, Rock_02.
 
