@@ -223,6 +223,11 @@ func _after(n: Object) -> Dictionary:
 	return {history = h, step = get_undo_redo().get_history_undo_redo(h).get_version()}
 
 
+func _with(a: Dictionary, b: Dictionary) -> Dictionary:          # Godot 4.2 has no merged()
+	a.merge(b, true)
+	return a
+
+
 func _choose(nodes: Array) -> void:
 	EditorInterface.get_selection().clear()
 	for n in nodes:
@@ -345,7 +350,7 @@ func do_add(a: Dictionary) -> Dictionary:
 		made.append(n)
 	u.commit_action()
 	_choose(made)
-	return _after(root).merged({made = made.map(func(n): return _name(n))})
+	return _with(_after(root), {made = made.map(func(n): return _name(n))})
 
 
 func do_rename(a: Dictionary) -> Dictionary:
@@ -358,7 +363,7 @@ func do_rename(a: Dictionary) -> Dictionary:
 	u.add_do_property(n, "name", a.to)
 	u.add_undo_property(n, "name", was)
 	u.commit_action()
-	return _after(EditorInterface.get_edited_scene_root()).merged({was = was, now = str(n.name)})
+	return _with(_after(EditorInterface.get_edited_scene_root()), {was = was, now = str(n.name)})
 
 
 func do_remove(a: Dictionary) -> Dictionary:
@@ -380,7 +385,7 @@ func do_remove(a: Dictionary) -> Dictionary:
 			u.add_undo_method(x, "set_owner", root)
 		u.add_undo_reference(n)
 	u.commit_action()
-	return _after(root).merged({gone = found.map(func(n): return str(n.name))})
+	return _with(_after(root), {gone = found.map(func(n): return str(n.name))})
 
 
 func do_copy(a: Dictionary) -> Dictionary:
@@ -406,7 +411,7 @@ func do_copy(a: Dictionary) -> Dictionary:
 		made.append(c)
 	u.commit_action()
 	_choose(made)
-	return _after(root).merged({made = made.map(func(x): return _name(x))})
+	return _with(_after(root), {made = made.map(func(x): return _name(x))})
 
 
 func _as(type: int, v: Variant, now: Variant) -> Variant:
@@ -456,7 +461,7 @@ func do_set(a: Dictionary) -> Dictionary:
 	u.add_undo_property(n, a.property, was)
 	u.commit_action()
 	n.notify_property_list_changed()
-	return _after(n).merged({was = _told(was), now = _told(n.get(a.property))})
+	return _with(_after(n), {was = _told(was), now = _told(n.get(a.property))})
 
 
 func do_script(a: Dictionary) -> Dictionary:
@@ -488,7 +493,7 @@ func do_script(a: Dictionary) -> Dictionary:
 		EditorInterface.set_main_screen_editor("Script")
 		EditorInterface.edit_script(s)
 	EditorInterface.edit_node(n)
-	return _after(n).merged({now = n.get_script().resource_path if n.get_script() else ""})
+	return _with(_after(n), {now = n.get_script().resource_path if n.get_script() else ""})
 
 
 # ---- files, settings -------------------------------------------------------------
