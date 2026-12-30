@@ -2307,7 +2307,7 @@ class TerpPilot:
     def tightens(self, row, window):
         """A switch of Windows that he has just told to shut a door, or to put a guard up. The other way round he is asked."""
         said, name, on = words.clean(tongue.en(self.order or self.spoken)), str(row.get("label") or ""), row.get("selected")
-        if self.guest or window.app.casefold() not in ("systemsettings.exe", "sechealthui.exe") or type(on) is not bool or re.search(r"(?i)\b(?:not|don['’]t|never|if|when|why|how)\b", self.order or self.spoken) or words.strange(name, self.order or self.spoken)[0]:
+        if self.guest or not knobs.windows_settings(window) or type(on) is not bool or re.search(r"(?i)\b(?:not|don['’]t|never|if|when|why|how)\b", self.order or self.spoken) or words.strange(name, self.order or self.spoken)[0]:
             return False
         return on and DOORS.search(name) and bool({"off", "disable", "deactivate", "stop", "block"} & set(said)) or not on and SHIELDS.search(name) and bool({"on", "enable", "activate"} & set(said))
 
@@ -4940,7 +4940,7 @@ class TerpPilot:
             view += knobs.named(w, goal) + lies(w, view) + ("" if self.guest or not hasattr(w, "tap") else installer(goal, w.text)) + "".join(own) + (door.ask(self.host, "across", "more", w, named=dict(still=bool(head)), wait=15, other="", right=door.text) if self.near else "")
             if not self.guest and str(getattr(w, "app", "")).casefold() == "explorer.exe":
                 view += self.real_names(w)
-            if not self.guest and str(getattr(w, "app", "")).casefold() == "systemsettings.exe":
+            if not self.guest and knobs.windows_settings(w):
                 view += "\nThese are his own settings, and each can be changed back. If two fit, change the usual one and say which it was. Do not ask."
             pages.add(w, view)
             self.draft_news(w)

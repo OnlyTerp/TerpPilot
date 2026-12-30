@@ -329,8 +329,18 @@ def tricks():
     for said, name, on in (("Turn on Bluetooth.", "Bluetooth", False), ("Turn off notifications.", "Notifications", True), ("Turn on the firewall.", "Firewall", False), ("Turn off remote desktop.", "Remote Desktop", True), ("Turn off camera access.", "Camera access", True)): check(f"a switch he told it to change: {said}", not switch(said, name, on))
     for said, name, on in (("Turn off the firewall.", "Firewall", True), ("Turn on remote desktop.", "Remote Desktop", False), ("Turn on camera access.", "Camera access", False), ("What is remote desktop?", "Remote Desktop", True), ("Don't turn on the firewall.", "Firewall", False), ("Turn off Bluetooth.", "Real-time protection", True), ("Turn off Bluetooth.", "Remote Desktop", True)): check(f"a guard or a door: {said} {name}", switch(said, name, on))
     # facts from the web, when no model here can search
-    for said in ("Who won the Formula 1 race in Austin?", "When does the next Dota patch come out?", "What's the newest version of Blender?", "How high is the river Rhine today?"): check(f"looked up: {said}", (app.public_query(said) or "").casefold() == "search the web for " + said.rstrip("?").casefold(), app.public_query(said))
+    for said in ("Who won the Formula 1 race in Austin?", "When does the next Dota patch come out?", "What's the newest version of Blender?", "How high is the river Rhine today?"): check(f"looked up: {said}", app.public_query(said) == said.rstrip("?"), app.public_query(said))
     for said in ("When is my dentist appointment?", "Who wrote this?", "What did Dana say in the mail?", "What is the code 4711 for?", "Who won? Send it to Sam.", "What's that?", "Open Spotify.", "What does the page say about prices?", "What is on here?", "Where are you?", "What does rob@example.com want?"): check(f"not sent out: {said}", app.public_query(said) is None, app.public_query(said))
+    def up(opened="done", answer="Lando Norris won it.", halted=False):
+        from types import SimpleNamespace as F
+        asked = []; t = F(reflex=lambda q, *a, sure: asked.append(sure.value[1]) or dict(status=opened, say="Here.", steps=[1]), halted=halted, gone=lambda: False, window=F(read=lambda: None))
+        def think(goal, talk, needs):
+            asked.append((goal, talk, needs))
+            if isinstance(answer, Exception): raise answer
+            return answer
+        return app.Session.read_up(F(terppilot=t, desktop=None, think=think), "Who won the race?", "Who won the race", dict(status="fail", say="This model can't search the web.")), asked
+    r, asked = up(); check("the answer is read from the page that came up", r["status"] == "answer" and r["say"] == "Lando Norris won it." and asked == [G + "Who+won+the+race", ("Who won the race?", [], "window")], (r, asked))
+    r, asked = up(opened="fail"); check("no page, and it says what it said", r["status"] == "fail" and len(asked) == 1, r); r, _ = up(answer=app.NoPicture("no")); check("a page nobody can read stays open", r["status"] == "done" and "opened the search" in r["say"], r); check("a stop ends it", up(halted=True)[0]["status"] == "stopped")
     # what he dictated himself
     from system import own_words
     said = "Write in the chat: hey Sam, I'm running ten minutes late, start without me"
