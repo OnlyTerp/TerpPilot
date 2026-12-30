@@ -820,6 +820,8 @@ TESTS.append("alike_test.py")
 STRICT.add("delivery")
 TESTS += ["project_start_test.py"]
 STRICT.add("project_start")
+TESTS += ["agent_queue_test.py"]
+STRICT.add("agent_queue")
 TESTS += ["agent_voice_test.py", "omp_binding_test.py", "omp_cold_test.py", "omp_outbound_test.py",
           "omp_reply_test.py", "omp_status_test.py", "omp_upgrade_test.py"]
 STRICT |= {"agent_voice", "omp_binding", "omp_cold", "omp_outbound", "omp_reply", "omp_status", "omp_upgrade"}

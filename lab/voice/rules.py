@@ -3011,6 +3011,20 @@ def guessed_icons_cannot_commit():
 
 TESTS += (guessed_icons_cannot_commit,)
 
+def queue_consent_cannot_be_copied():
+    from agent_queue_test import Queue
+    case = Queue('test_approval')
+    try:
+        case.setUp()
+        case.test_approval()
+        return not case.w.sent
+    finally:
+        case.doCleanups()
+
+
+TESTS += (queue_consent_cannot_be_copied,)
+
+
 def project_approval_does_not_run_code():
     from unittest.mock import patch
     from project_start_test import Projects
