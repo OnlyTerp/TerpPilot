@@ -537,6 +537,7 @@ class Session:
     hushed = ()                                         # and what it was
     weighed = "", 0.0, False                    # what was heard last beside the video he follows, when, and was it the video
     besides, soft = "", None    # soft: put_off, when it holds no stop
+    overheard = ""                      # the latest request, if somebody else in the room may have said it
     turns, agreed = 0, (-9.0, -1)       # how many turns have closed; when he last said yes, and in which of them
     off, over, put_off = (0.0, ""), 0.0, []     # when he last ended something, and what that was; which of the voice service's words are done with because of it; those it has not written down yet
     put_by = None                               # see waits_too
@@ -3134,6 +3135,7 @@ class Session:
             return True
         short = reflex.shaped(reflex.gist(text))
         quick = literal or short or wake.preference(text) is not None or addressed.candidate(self, text) or words.is_complaint(text) or words.SHUT_IT.fullmatch(text)
+        self.overheard = self.terppilot.overheard = text if not (quick or self.pending) and (joins and self.overheard or self.stranger()) else ""
         if epoch != self.epoch or self.piece != (text, ended):
             return True
         if self.head and (quick and not self.head.text or self.head.more(text)):
@@ -3182,6 +3184,11 @@ class Session:
             return self.wake.hears_now()
         talks, at = self.ears.hears_now()
         return bool(self.piece[0]) or talks and not self.far(), at
+
+    def stranger(self):
+        """May that have been somebody else in the room? One of his own sentences in twenty sounds like it, so the brain decides by the words."""
+        said = getattr(self.ears, "said", None)
+        return bool(self.alone and said and (self.far() or self.whose.another([said[-1][0]])))
 
     def slowly(self):
         """Some pause for long after words that could have been all of it. Then he gets that long, once two of his last six did."""
@@ -3378,6 +3385,8 @@ class Session:
         if words.lead_only(text) and not self.quoting(self.onset):
             return head and head.over(None)     # the opening expired without a request
         text = words.ended(text, " ".join(t for who, t in self.recent[-3:] if who == "user"))
+        if self.overheard:
+            self.overheard = self.terppilot.overheard = text
         self.push(t="heard", text=text, final=True)
         self.log("heard", text=text)
         self.recent = (self.recent + [("user", text)])[-8:]
@@ -3402,6 +3411,9 @@ class Session:
             return
         lately = self.outcome and time.time() - self.outcome[0] < 10
         if self.beside(text):
+            return head and head.over(None)
+        if self.active and not (self.pending or head and self.going is head) and words.by_the_way(self.active, text):
+            self.log("remark", text=text)               # for somebody else in the room, while that is being done
             return head and head.over(None)
         if words.only_complaint(text) or (not addressed.candidate(self, text) and (
                 lately and (words.is_remark(text) or words.is_scrap(text)) and not self.host.awaits(text)
@@ -4131,7 +4143,7 @@ class Session:
             if words.clean(best) == self.handed:
                 self.taken, self.kept, self.owed = len(self.turn), "", 0.0      # done already, from the right words
                 return
-        text, self.owed = self.without(data["text"]), 0.0
+        text, self.owed = self.without(words.without_tail(data["text"], self.handed)), 0.0
         if self.played(text):
             self.taken, self.kept = len(self.turn), ""      # done with, or they would be passed on as missed once the video is over
             return
@@ -4200,8 +4212,8 @@ class Session:
         if self.adds(text, since if now - until < within() + 1 else now - within(),
                      self.ear - .3 if self.ear else now, service=True):
             return
-        if self.outcome and time.time() - self.outcome[0] < 10 and words.is_remark(text) and not self.host.awaits(text):
-            return self.log("remark", text=text)        # about what was just done
+        if self.outcome and time.time() - self.outcome[0] < 10 and words.is_remark(text) and not self.host.awaits(text) or self.active and not self.pending and words.by_the_way(self.active, text):
+            return self.log("remark", text=text)        # about what was just done, or for somebody else in the room while that is being done
         if words.only_complaint(text):      # it is written down already, and there is nothing to do
             return self.log("complaint", text=text)
         if more and (not text or words.is_stop(text)) or more and reflex.END.fullmatch(" " + " ".join(words.clean(text))):
@@ -6405,13 +6417,15 @@ class Session:
             else:
                 by = dict(by=door.ask(self.host, "weather", "credit")) if any(x.get("do") == "weather" or x.get("act") == "brief" for x in r.get("steps") or []) and "weather" in self.host.addons else {}        # its licence wants that beside the answer
                 seen = r["status"] == "done" and not r.get("report") and (took < 6000 and not words.wants_words(goal) or time.time() < self.host.shown and not re.search(r"(?i)\b(?:tell|explain|say|let me know)\b", goal))
-                known = not r.get("addressed") and not later and (r.get("quick") or seen or routine) and not any(s.get("do") in ("timer", "hello") or s.get("aloud") for s in r.get("steps") or [])
+                known = not r.get("addressed") and not later and not r.get("aside") and (r.get("quick") or seen or routine) and not any(s.get("do") in ("timer", "hello") or s.get("aloud") for s in r.get("steps") or [])
                 unsaid = deferred or (known and not narrates(self) or self.only_shown) and not routine and not (errand and errand.waits)      # then the bar may give a short sound. Not for what began by itself: nobody waits for that
                 check_status()
                 self.push(t="result", status=r["status"], text=r["say"], ms=took, **by, **way, **(dict(unsaid=True) if unsaid else {}))
                 check_status()
                 if deferred:
                     self.last = None                       # no spoken notice or automatic replay
+                elif r.get("aside"):
+                    self.log("aside")
                 elif known and not narrates(self):         # he can see it; saying it as well would only be in the way
                     self.done_quietly(goal, r["say"])
                 elif not (errand and errand.waits and self.aside() and pc.held(self.host, r["say"], self.hush and "secret")):          # what is private stays out of the log here too, and when it is said after the call

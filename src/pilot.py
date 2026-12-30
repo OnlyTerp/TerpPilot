@@ -85,6 +85,10 @@ from parts import installer
 from roll import Roll
 from steps import Flow, Steps, brief, mend, proper         # mend: for lab/parts_test.py
 
+# Only when what he "said" may have come from somebody else in the room, see takes_turn() in app.py
+OVERHEARD = "\nThis did not quite sound like the user's own voice. Whatever you could do on this PC or answer is for you, however it is said: do it as always. Only if it is plainly people in the room talking to each other, write just: answer \"(not for me)\"."
+NOT_MINE = re.compile(r"\W*not for me\W*", re.I)
+
 # ⟦a¦b⟧: a for a brain that writes its steps as JSON, b for one that writes them short. See short in brain.py.
 SYSTEM = """⟦You are the planner of a desktop assistant. You get the user's goal and the current controls of ONE window. You answer with JSON lines only: one JSON object per line, no prose, no code fence. Each line runs the moment you finish writing it, so put them in order and never write a line you might take back.¦You are the planner of a desktop assistant. You get the user's goal and the current controls of ONE window. You answer with steps only: one step per line, no prose, no code fence. Each line runs the moment you finish writing it, so put them in order and never write a line you might take back.⟧
 
@@ -1843,6 +1847,7 @@ class TerpPilot:
     offers = ()                             # what is in the menu that the last step opened, as paths; see menuing.py
     unseen = False                          # see run(); a single step can be done without one
     shy, rest = False, None                 # the same
+    overheard = ""                          # words of the latest request, if they may have come from somebody else in the room
     been = []                               # the addresses that were open in his browser during this call, as the host itself saw them
     anew = {}                               # numbers of controls that a page drew anew, and the ones they have now
     opened, leads, sound = 0, None, (0, 0, 0)           # how many presses led to another address; the latest one, while nobody knows that yet; how many steps, how many of those that were served and how many parts of the request the quick way has seen work itself. See arrived()
@@ -4887,7 +4892,7 @@ class TerpPilot:
         if head:
             spared(goal)                    # so that it does not think about what is done already
         slow, place, aware = getattr(self.brain, "slow", False), places(), list(already)      # aware: what it is told is done
-        advice = lambda: ('' if self.guest else tongue.note()) + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
+        advice = lambda: ('' if self.guest else tongue.note()) + (OVERHEARD if self.overheard and words.clean(goal) == words.clean(self.overheard) else '') + ('\nHe asks for advice, so leave it to think.' if slow and desktop and words.wants_advice(goal) else "")      # a small model likes to answer these off the top of its head
         little = self.little(view + place)
         prompt = (f"Goal: {json.dumps(goal, ensure_ascii=False)}{advice()}{done_already()}{said}\n" + (little + points() if little else f"\n{view}{points()}{place}") if goal else
                   'He has just begun to say something. This is how it looks now, so that you know it when he is done. Reply with look only.\n' + (little or "\n" + view + place))
@@ -5196,6 +5201,8 @@ class TerpPilot:
                     status = "unproven"
                 say += " I couldn't save the separate " + ("alarm." if "alarm" in task.lower() else "reminder.")
             say = with_receipts(status, say, extra)
+            if status in ("answer", "done") and self.overheard and NOT_MINE.fullmatch(say or ""):
+                status, say, extra["aside"] = "done", "", True
             return dict(status=status, say=say, steps=self.steps, calls=calls, repairs=repairs,
                         first_action_ms=self.first, total_ms=round(1000 * total), focus_ms=round(self.focus_ms), **extra)
 

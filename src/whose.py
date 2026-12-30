@@ -63,8 +63,10 @@ class Whose:
         self.forget()
 
     def forget(self):
-        """How he sounds: loud, high, and with which ring. And who was heard so far."""
+        """How he sounds: loud, high, and with which ring. And who was heard so far. Only another() remembers him from the call before."""
         self.phrases.clear()
+        if len(getattr(self, "high", ())) >= FEW and len(self.rings) >= FEW:
+            self.before = float(np.median(self.high)), np.mean(self.rings, 0)
         self.loud, self.high, self.rings = deque(maxlen=12), deque(maxlen=8), deque(maxlen=8)
 
     def heard(self, sound, text, began, ended, level):
@@ -97,6 +99,18 @@ class Whose:
         high = self.away(p) / HIGHER if len(self.high) >= FEW and p.voiced >= least else 0
         ring = float(np.sqrt(np.mean((p.shape - np.mean(self.rings, 0)) ** 2))) / RINGS if len(self.rings) >= FEW and p.shape is not None else 0
         return soft ** 2 + high ** 2 + ring ** 2
+
+    before = None                           # his height and ring in an earlier call, since the program was started
+
+    def another(self, sound):
+        """Does this phrase sound like another voice than his, however loud it is? Of his own one in twenty does and of others two in three, so this is a reason to think twice and no more."""
+        with self.lock:
+            his = (float(np.median(self.high)), np.mean(self.rings, 0)) if len(self.high) >= FEW and len(self.rings) >= FEW else self.before
+            if not his:
+                return False
+            pitch, voiced, shape = ring(sound)
+            high = math.log(pitch / his[0]) / HIGHER if voiced >= VOICED else 0
+            return high ** 2 + (float(np.mean((shape - his[1]) ** 2)) / RINGS ** 2 if shape is not None else 0) > 1.5
 
     def one_voice(self):
         """Do the two latest phrases sound like the same person, however loud each was? No, if too little of them was heard to tell."""

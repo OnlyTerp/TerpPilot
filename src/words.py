@@ -2431,7 +2431,27 @@ def goes_on(first, second):
         return True                             # also "Don't send it. Save it as a draft."
     if "?" in second or QUESTION.match(re.sub(r"^(?:and|but|so|then|oh) ", "", said)):
         return False
-    return bool(ABOUT_IT.match(said)) or not has_order(second)
+    return bool(ABOUT_IT.match(said)) or not has_order(second) and not by_the_way(first, second)
+
+
+# "The mic's on", "she's at the door", "I'll be right there": a whole sentence that tells somebody something
+TELLS = re.compile(r"(?:(?:yeah|yes|oh|well|so|no|hey|dude|bro|man|okay) )*(?:(?:the|my|your|his|her|our|their) (?!(?:one|ones|other|first|second|third|next|last|same)\b)\w+(?:'s| is| are| was)|(?:he|she|we|they)(?:'s|'re|'ll|'ve|'d| \w+)|i(?:'ll|'m| am| was)) \w+")
+WHERE = re.compile(r"\b(?:top|bottom|left|right|middle|corner|next|under|above|below|beside|behind|called|named|says?|written|page|screen|window|tab|button|link|list|row|names?|title|one|first|second|third|last)\b")
+ON_IT = re.compile(LEAD + r"(?:click|press|tap|open|close|scroll|play|pause|unpause|skip|go (?:to|back)|switch to|mute|unmute|refresh|reload|minimi[sz]e|maximi[sz]e)\b")
+
+
+def without_tail(text, before):
+    """"page. Click in that post", with "page" the last word of a request that is done: only what is new. before: the words of that one."""
+    m = re.match(r"\W*((?:[\w'\u2019-]+\s+){0,2}[\w'\u2019-]+)[.!?,;]+\s+(?=\S)", text)
+    few = clean(m[1]) if m else []
+    return text[m.end():] if few and before and (few == before[-len(few):] and len(few) < len(before) or is_scrap(m[1])) and has_order(text[m.end():]) and not has_order(m[1]) and not is_stop(m[1]) and verdict(m[1]) is None else text
+
+
+def by_the_way(first, second):
+    """Is the second something he tells somebody else while the first is being done? Only behind an order that is about one thing on the screen: a message or a note may well go on with "the mic is broken"."""
+    a, b = " ".join(clean(first)), " ".join(clean(second))
+    return bool(TELLS.match(b) and ON_IT.match(a) and "?" not in second and not (WHERE.search(b) and not b.startswith(("i'", "i "))) and not has_order(second)
+                and not {w for w in a.split() if len(w) > 3} & {w.split("'")[0] for w in b.split() if len(w) > 3} - {"that", "this", "with", "there"})
 
 
 def corrects(text):
