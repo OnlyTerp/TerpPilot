@@ -57,7 +57,8 @@ def look(name, port, *a, **k):
 
 
 stand = Fake(**{k: getattr(socket, k) for k in dir(socket) if not k.startswith("__")}); stand.socket, stand.getaddrinfo = Wire, look
-reach.socket = sites.socket = stand; reach.time, reach.selectors = Clock, Fake(DefaultSelector=Look, EVENT_WRITE=selectors.EVENT_WRITE)
+reach.socket = sites.socket = stand; sites.time = reach.time = Clock          # one clock for both: on a PC that was only just started its own is behind the made-up one
+reach.selectors = Fake(DefaultSelector=Look, EVENT_WRITE=selectors.EVENT_WRITE)
 
 
 def fresh(**ips):
