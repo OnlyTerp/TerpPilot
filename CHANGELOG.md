@@ -6,6 +6,7 @@ Every release, the newest first. To get it, say "update yourself", or close Terp
 
 ### New
 
+- **Find an add-on as you work.** If a switched-off add-on fits your request, you hear what it can access. Say yes to turn it on and continue, or no to leave it off for now. Try this in Blender: "What can you do here?" [How offers work](docs/ADDONS.md#try-one-now)
 - **Start without an account.** A new installation shows one page: start at once, or connect a plan, a key or your own model with one click. Short commands work before any sign-in. Try this: "Open Notepad."
 - **Change your mind mid-sentence.** It begins with what can be taken back while you still talk, and waits before it sends, buys or deletes. Try this: "Move Beta and Alpha to the right." Then, while it moves: "No, leave Beta."
 - **Start a project.** With OMP or Codex connected, a landing page, a small game or a script begins in a folder of its own. You check the folder and the message first, and decide whether to run what your agent wrote. Try this: "Make me a landing page for my taco truck." [How it works](docs/CODING.md#start-a-project)

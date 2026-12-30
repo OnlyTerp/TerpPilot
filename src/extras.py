@@ -599,12 +599,16 @@ class Extra:
     """One of them, as the host uses it. It cannot be slow, loud or in the way."""
     OPEN, recipe, ended = (), None, False       # ended: its files changed while it was on. recipe: what it is made of when it has no Python, see recipe.py
 
-    def __init__(self, host, folder, said=None):
+    def __init__(self, host, folder, said=None, *, approved=None):
         self.about = manifest(folder)
         self.options = settled(self.about, said)
         self.name, self.host, self.late = self.about["name"], host, 0
         self.prints = prints(folder)
-        why = changed(host.data, self.name, self.prints)
+        # A new local consent may be staged before it is saved. Never use it
+        # for another folder, another revision or an unreviewed permission.
+        if approved is not None and (folder != PLACES[0] / self.name or linked(folder) or approved != self.prints):
+            raise Bad("The add-on changed after the question.")
+        why = changed(host.data, self.name, self.prints) if approved is None else ""
         if why:
             raise Bad(f"{why}. It stays off until you switch it on again in the settings")
         if recipe.is_one(self.about):
@@ -787,11 +791,11 @@ def those(host, what):
     return [a for name, a in list(host.addons.items()) if name in yes]
 
 
-def load(host, name, taken, parts=(), said=None):
+def load(host, name, taken, parts=(), said=None, *, approved=None):
     """Build one. taken: the step names that exist already. parts: the add-ons that do. said: what the user set for it."""
     if name in parts:
         raise Bad(f"there is a part called {name} already")
-    x = Extra(host, find(name), said)
+    x = Extra(host, find(name), said, approved=approved)
     twice = x.DO & set(taken)
     if twice:
         x.close()

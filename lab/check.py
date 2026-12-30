@@ -360,6 +360,7 @@ TESTS.append("lease_test.py")          # a model that is alive and says nothing,
 TESTS.append("recalls_test.py"); STRICT.add("recalls")
 TESTS.append("addon_options_test.py")
 TESTS.append("addon_settings_test.py")
+TESTS.append("turnon_test.py"); STRICT.add("turnon")
 TESTS.append("gamefeeddeep_test.py")
 TESTS.append("player_test.py"); ELSEWHERE["pill"] = ELSEWHERE["front"] = ELSEWHERE["boxes"] = "a hidden desktop"
 TESTS.insert(8, "silence_test.py"); STRICT.add("silence")          # with "window" the whole way by keys, on a hidden desktop

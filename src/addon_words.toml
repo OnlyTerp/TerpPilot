@@ -1,0 +1,195 @@
+# lines: consent question, later, could not enable.
+# rights: each request/storage, windows, conversation, speech, display, AI, files, programs, internet, sites, private, repository.
+# examples: three each for Blender, editor, Studio, Godot, sheets, Explorer, GitHub, Git.
+# also: tests, local server. {port} stands for the number he names.
+[en]
+also = "Run the tests|What is running on port {port}"
+lines = "I can use {} for that. Access: {}. Switch it on?|later|I couldn't switch it on. Check Add-ons in Settings."
+rights = "each request and local storage|read and operate windows|recent conversation|speak|display messages|use your AI plan|read, change and delete files|run programs with your full rights|internet|only these sites|results kept out of logs|read repositories and change them after another yes"
+examples = "Bevel this edge|Check this mesh|Export this as GLB|Go to line 42|Go to definition|Toggle a breakpoint|Run the game|Explain the error|Anchor this part|Run this scene|Add a camera|Export for Windows|Total these by month|Highlight everything overdue|Make a chart of that|Merge these PDFs|Fill this form from that PDF|Put these invoices in this sheet|Why is the build red|Review this PR|Write the release notes|Which branch am I on|Show git status|Show git diff"
+
+[es]
+also = "Ejecuta las pruebas|Qué se está ejecutando en el puerto {port}"
+lines = "Puedo hacerlo con {}. Acceso: {}. ¿Lo activo?|más tarde|No pude activarlo. Revisa los complementos en Ajustes."
+rights = "cada petición y almacenamiento local|leer y manejar ventanas|conversación reciente|hablar|mostrar mensajes|usar tu plan de IA|leer, modificar y borrar archivos|ejecutar programas con todos tus permisos|internet|solo estos sitios|resultados fuera del registro|leer repositorios y modificarlos tras otro sí"
+examples = "Bisela esta arista|Revisa esta malla|Exporta esto como GLB|Ve a la línea 42|Ve a la definición|Alterna un punto de interrupción|Ejecuta el juego|Explica el error|Ancla esta pieza|Ejecuta esta escena|Añade una cámara|Exporta para Windows|Suma por mes|Resalta lo vencido|Haz un gráfico de eso|Une estos PDF|Rellena este formulario con ese PDF|Pon estas facturas en esta hoja|Por qué está en rojo la compilación|Revisa este PR|Escribe las notas de la versión|En qué rama estoy|Muestra el estado de Git|Muestra el diff de Git"
+
+[de]
+also = "Führe die Tests aus|Was läuft auf Port {port}"
+lines = "Das geht mit {}. Zugriff: {}. Einschalten?|später|Einschalten ging nicht. Prüfe die Erweiterungen in den Einstellungen."
+rights = "jede Anfrage und lokaler Speicher|Fenster lesen und bedienen|letztes Gespräch|sprechen|Nachrichten anzeigen|deinen KI-Tarif nutzen|Dateien lesen, ändern und löschen|Programme mit all deinen Rechten ausführen|Internet|nur diese Seiten|Ergebnisse nicht im Protokoll|Repositorys lesen und nach erneutem Ja ändern"
+examples = "Schräge diese Kante ab|Prüfe dieses Mesh|Exportiere das als GLB|Geh zu Zeile 42|Geh zur Definition|Schalte einen Haltepunkt um|Starte das Spiel|Erkläre den Fehler|Verankere dieses Teil|Starte diese Szene|Füge eine Kamera hinzu|Exportiere für Windows|Summiere nach Monat|Markiere alles Überfällige|Mach daraus ein Diagramm|Verbinde diese PDFs|Fülle dieses Formular aus der PDF aus|Trage diese Rechnungen in diese Tabelle ein|Warum ist der Build rot|Prüfe diesen PR|Schreib die Versionshinweise|Auf welchem Branch bin ich|Zeige den Git-Status|Zeige den Git-Diff"
+
+[fr]
+also = "Lance les tests|Qu'est-ce qui tourne sur le port {port}"
+lines = "Je peux le faire avec {}. Accès : {}. Activer ?|plus tard|Activation impossible. Vérifie les extensions dans les paramètres."
+rights = "chaque demande et stockage local|lire et manipuler les fenêtres|conversation récente|parler|afficher des messages|utiliser ton forfait IA|lire, modifier et supprimer des fichiers|lancer des programmes avec tous tes droits|internet|ces sites seulement|résultats hors journal|lire les dépôts et les modifier après un autre oui"
+examples = "Biseaute cette arête|Vérifie ce maillage|Exporte ceci en GLB|Va à la ligne 42|Va à la définition|Bascule un point d'arrêt|Lance le jeu|Explique l'erreur|Ancre cette pièce|Lance cette scène|Ajoute une caméra|Exporte pour Windows|Fais le total par mois|Surligne les retards|Fais-en un graphique|Fusionne ces PDF|Remplis ce formulaire avec ce PDF|Mets ces factures dans cette feuille|Pourquoi le build est rouge|Vérifie cette PR|Rédige les notes de version|Sur quelle branche suis-je|Affiche le statut Git|Affiche le diff Git"
+
+[pt]
+also = "Executa os testes|O que está rodando na porta {port}"
+lines = "Posso fazer isso com {}. Acesso: {}. Ativar?|mais tarde|Não consegui ativar. Confira os complementos nas configurações."
+rights = "cada pedido e armazenamento local|ler e controlar janelas|conversa recente|falar|mostrar mensagens|usar seu plano de IA|ler, alterar e excluir arquivos|executar programas com todos os seus direitos|internet|só estes sites|resultados fora do registro|ler repositórios e alterá-los após outro sim"
+examples = "Chanfre esta aresta|Verifique esta malha|Exporte como GLB|Vá para a linha 42|Vá para a definição|Alterne um ponto de interrupção|Execute o jogo|Explique o erro|Ancore esta peça|Execute esta cena|Adicione uma câmera|Exporte para Windows|Some por mês|Destaque tudo que venceu|Faça um gráfico disso|Junte estes PDFs|Preencha o formulário com esse PDF|Coloque estas faturas nesta planilha|Por que o build está vermelho|Revise este PR|Escreva as notas da versão|Em qual branch estou|Mostre o status do Git|Mostre o diff do Git"
+
+[it]
+also = "Esegui i test|Cosa gira sulla porta {port}"
+lines = "Posso farlo con {}. Accesso: {}. Attivare?|più tardi|Attivazione non riuscita. Controlla i componenti aggiuntivi nelle impostazioni."
+rights = "ogni richiesta e memoria locale|leggere e usare finestre|conversazione recente|parlare|mostrare messaggi|usare il tuo piano IA|leggere, modificare ed eliminare file|eseguire programmi con tutti i tuoi permessi|internet|solo questi siti|risultati fuori dal registro|leggere i repository e modificarli dopo un altro sì"
+examples = "Smussa questo bordo|Controlla questa mesh|Esporta come GLB|Vai alla riga 42|Vai alla definizione|Attiva o disattiva un punto di interruzione|Avvia il gioco|Spiega l'errore|Ancora questa parte|Avvia questa scena|Aggiungi una telecamera|Esporta per Windows|Somma per mese|Evidenzia le scadenze superate|Fanne un grafico|Unisci questi PDF|Compila il modulo da quel PDF|Metti queste fatture in questo foglio|Perché la build è rossa|Controlla questa PR|Scrivi le note di rilascio|Su quale ramo sono|Mostra lo stato di Git|Mostra il diff di Git"
+
+[nl]
+also = "Voer de tests uit|Wat draait er op poort {port}"
+lines = "Dat kan met {}. Toegang: {}. Inschakelen?|later|Inschakelen is mislukt. Controleer de uitbreidingen in Instellingen."
+rights = "elk verzoek en lokale opslag|vensters lezen en bedienen|recent gesprek|spreken|berichten tonen|je AI-abonnement gebruiken|bestanden lezen, wijzigen en wissen|programma's met al je rechten uitvoeren|internet|alleen deze sites|resultaten buiten het logboek|opslagplaatsen lezen en na een tweede ja wijzigen"
+examples = "Schuin deze rand af|Controleer deze mesh|Exporteer dit als GLB|Ga naar regel 42|Ga naar de definitie|Schakel een breekpunt om|Start het spel|Leg de fout uit|Veranker dit onderdeel|Start deze scène|Voeg een camera toe|Exporteer voor Windows|Tel per maand op|Markeer alles wat te laat is|Maak daar een grafiek van|Voeg deze pdf's samen|Vul dit formulier in vanuit die pdf|Zet deze facturen in dit blad|Waarom is de build rood|Controleer deze PR|Schrijf de versienotities|Op welke branch zit ik|Toon de Git-status|Toon de Git-diff"
+
+[sv]
+also = "Kör testerna|Vad körs på port {port}"
+lines = "Jag kan göra det med {}. Åtkomst: {}. Slå på?|senare|Det gick inte att slå på. Se tillägg i inställningarna."
+rights = "varje begäran och lokal lagring|läsa och styra fönster|senaste samtalet|tala|visa meddelanden|använda din AI-plan|läsa, ändra och radera filer|köra program med alla dina rättigheter|internet|bara dessa webbplatser|inga resultat i loggen|läsa kodarkiv och ändra dem efter ett nytt ja"
+examples = "Fasa den här kanten|Kontrollera detta nät|Exportera som GLB|Gå till rad 42|Gå till definitionen|Växla en brytpunkt|Starta spelet|Förklara felet|Förankra den här delen|Kör den här scenen|Lägg till en kamera|Exportera för Windows|Summera per månad|Markera allt förfallet|Gör ett diagram av det|Slå ihop dessa PDF-filer|Fyll i formuläret från den PDF-filen|Lägg fakturorna i detta blad|Varför är bygget rött|Granska denna PR|Skriv versionsinformationen|Vilken gren är jag på|Visa Git-status|Visa Git-diff"
+
+[no]
+also = "Kjør testene|Hva kjører på port {port}"
+lines = "Det kan jeg gjøre med {}. Tilgang: {}. Slå på?|senere|Kunne ikke slå på. Se tillegg i innstillingene."
+rights = "hver forespørsel og lokal lagring|lese og styre vinduer|nylig samtale|snakke|vise meldinger|bruke KI-abonnementet ditt|lese, endre og slette filer|kjøre programmer med alle rettighetene dine|internett|kun disse nettstedene|resultater utenfor loggen|lese kodelagre og endre dem etter et nytt ja"
+examples = "Fas denne kanten|Sjekk dette nettet|Eksporter som GLB|Gå til linje 42|Gå til definisjonen|Veksle et brytpunkt|Start spillet|Forklar feilen|Forankre denne delen|Kjør denne scenen|Legg til et kamera|Eksporter for Windows|Summer per måned|Merk alt som er forfalt|Lag et diagram av det|Slå sammen disse PDF-ene|Fyll ut skjemaet fra den PDF-en|Legg fakturaene i dette arket|Hvorfor er bygget rødt|Se gjennom denne PR-en|Skriv versjonsnotatene|Hvilken gren er jeg på|Vis Git-status|Vis Git-diff"
+
+[da]
+also = "Kør testene|Hvad kører på port {port}"
+lines = "Det kan jeg gøre med {}. Adgang: {}. Slå til?|senere|Kunne ikke slå til. Se tilføjelser i indstillinger."
+rights = "hver anmodning og lokal lagring|læse og styre vinduer|seneste samtale|tale|vise beskeder|bruge dit AI-abonnement|læse, ændre og slette filer|køre programmer med alle dine rettigheder|internet|kun disse websteder|resultater uden for loggen|læse kodelagre og ændre dem efter et nyt ja"
+examples = "Affas denne kant|Tjek dette net|Eksportér som GLB|Gå til linje 42|Gå til definitionen|Skift et brudpunkt|Start spillet|Forklar fejlen|Fastgør denne del|Kør denne scene|Tilføj et kamera|Eksportér til Windows|Læg sammen pr. måned|Markér alt forfaldent|Lav et diagram af det|Flet disse PDF-filer|Udfyld formularen fra den PDF|Sæt fakturaerne i dette ark|Hvorfor er bygget rødt|Gennemgå denne PR|Skriv versionsnoterne|Hvilken gren er jeg på|Vis Git-status|Vis Git-diff"
+
+[pl]
+also = "Uruchom testy|Co działa na porcie {port}"
+lines = "Mogę to zrobić z dodatkiem {}. Dostęp: {}. Włączyć?|później|Nie udało się włączyć. Sprawdź dodatki w ustawieniach."
+rights = "każda prośba i zapis lokalny|odczyt i obsługa okien|ostatnia rozmowa|mowa|wyświetlanie wiadomości|użycie twojego planu AI|odczyt, zmiana i usuwanie plików|uruchamianie programów z pełnią twoich praw|internet|tylko te strony|wyniki poza dziennikiem|odczyt repozytoriów i zmiany po kolejnej zgodzie"
+examples = "Sfazuj tę krawędź|Sprawdź tę siatkę|Eksportuj jako GLB|Przejdź do wiersza 42|Przejdź do definicji|Przełącz punkt przerwania|Uruchom grę|Wyjaśnij błąd|Zakotwicz tę część|Uruchom tę scenę|Dodaj kamerę|Eksportuj dla Windows|Podsumuj według miesięcy|Zaznacz zaległości|Zrób z tego wykres|Połącz te pliki PDF|Wypełnij formularz z tego PDF|Wstaw faktury do tego arkusza|Dlaczego kompilacja jest czerwona|Sprawdź ten PR|Napisz informacje o wersji|Na której jestem gałęzi|Pokaż status Git|Pokaż różnice Git"
+
+[cs]
+also = "Spusť testy|Co běží na portu {port}"
+lines = "To zvládnu s doplňkem {}. Přístup: {}. Zapnout?|později|Zapnutí se nezdařilo. Zkontrolujte doplňky v nastavení."
+rights = "každý požadavek a místní úložiště|čtení a ovládání oken|nedávný rozhovor|mluvení|zobrazení zpráv|využití vašeho tarifu AI|čtení, změny a mazání souborů|spouštění programů se všemi vašimi právy|internet|jen tyto stránky|výsledky mimo protokol|čtení repozitářů a změny po dalším souhlasu"
+examples = "Zkos tuto hranu|Zkontroluj tuto síť|Exportuj jako GLB|Přejdi na řádek 42|Přejdi na definici|Přepni bod přerušení|Spusť hru|Vysvětli chybu|Ukotvi tuto část|Spusť tuto scénu|Přidej kameru|Exportuj pro Windows|Sečti podle měsíců|Zvýrazni vše po splatnosti|Udělej z toho graf|Spoj tyto PDF|Vyplň formulář z toho PDF|Vlož faktury do tohoto listu|Proč je sestavení červené|Zkontroluj tento PR|Napiš poznámky k vydání|Na které jsem větvi|Ukaž stav Gitu|Ukaž rozdíly v Gitu"
+
+[sk]
+also = "Spusti testy|Čo beží na porte {port}"
+lines = "To zvládnem s doplnkom {}. Prístup: {}. Zapnúť?|neskôr|Zapnutie zlyhalo. Skontrolujte doplnky v nastaveniach."
+rights = "každá požiadavka a miestne úložisko|čítanie a ovládanie okien|nedávny rozhovor|hovorenie|zobrazenie správ|využitie vášho plánu AI|čítanie, zmena a mazanie súborov|spúšťanie programov so všetkými vašimi právami|internet|iba tieto stránky|výsledky mimo záznamu|čítanie repozitárov a zmeny po ďalšom súhlase"
+examples = "Skos túto hranu|Skontroluj túto sieť|Exportuj ako GLB|Prejdi na riadok 42|Prejdi na definíciu|Prepni bod prerušenia|Spusť hru|Vysvetli chybu|Ukotvi túto časť|Spusť túto scénu|Pridaj kameru|Exportuj pre Windows|Sčítaj podľa mesiacov|Zvýrazni všetko po splatnosti|Urob z toho graf|Spoj tieto PDF|Vyplň formulár z toho PDF|Vlož faktúry do tohto hárka|Prečo je zostavenie červené|Skontroluj tento PR|Napíš poznámky k vydaniu|Na ktorej som vetve|Ukáž stav Gitu|Ukáž rozdiely v Gite"
+
+[hu]
+also = "Futtasd a teszteket|Mi fut a {port} porton"
+lines = "A(z) {} segíthet. Hozzáférés: {}. Bekapcsoljam?|később|Nem sikerült bekapcsolni. Nézd meg a beállításokban a bővítményeket."
+rights = "minden kérés és helyi tárhely|ablakok olvasása és kezelése|legutóbbi beszélgetés|beszéd|üzenetek megjelenítése|az AI-előfizetésed használata|fájlok olvasása, módosítása és törlése|programok futtatása minden jogosultságoddal|internet|csak ezek a webhelyek|az eredmény nem kerül naplóba|tárolók olvasása és módosítása újabb engedéllyel"
+examples = "Törd le ezt az élt|Ellenőrizd ezt a hálót|Exportáld GLB-ként|Ugorj a 42. sorra|Ugorj a definícióra|Válts töréspontot|Indítsd el a játékot|Magyarázd el a hibát|Rögzítsd ezt az elemet|Futtasd ezt a jelenetet|Adj hozzá kamerát|Exportáld Windowsra|Összesíts havonta|Emeld ki a lejárt tételeket|Készíts ebből diagramot|Egyesítsd ezeket a PDF-eket|Töltsd ki az űrlapot abból a PDF-ből|Tedd a számlákat erre a lapra|Miért piros a build|Nézd át ezt a PR-t|Írd meg a kiadási jegyzeteket|Melyik ágon vagyok|Mutasd a Git állapotát|Mutasd a Git eltéréseit"
+
+[ro]
+also = "Rulează testele|Ce rulează pe portul {port}"
+lines = "Pot face asta cu {}. Acces: {}. Activez?|mai târziu|Nu am putut activa. Verifică extensiile în setări."
+rights = "fiecare cerere și stocare locală|citirea și controlul ferestrelor|conversația recentă|vorbire|afișarea mesajelor|folosirea abonamentului tău IA|citirea, modificarea și ștergerea fișierelor|rularea programelor cu toate drepturile tale|internet|doar aceste site-uri|rezultate în afara jurnalului|citirea depozitelor și modificarea lor după încă un da"
+examples = "Teșește această muchie|Verifică această plasă|Exportă ca GLB|Mergi la linia 42|Mergi la definiție|Comută un punct de întrerupere|Pornește jocul|Explică eroarea|Ancorează această piesă|Rulează această scenă|Adaugă o cameră|Exportă pentru Windows|Adună pe luni|Evidențiază restanțele|Fă un grafic din asta|Unește aceste PDF-uri|Completează formularul din acel PDF|Pune facturile în această foaie|De ce e roșu buildul|Verifică acest PR|Scrie notele versiunii|Pe ce ramură sunt|Arată starea Git|Arată diferențele Git"
+
+[hr]
+also = "Pokreni testove|Što radi na priključku {port}"
+lines = "To mogu uz dodatak {}. Pristup: {}. Uključiti?|kasnije|Uključivanje nije uspjelo. Provjeri dodatke u postavkama."
+rights = "svaki zahtjev i lokalna pohrana|čitanje i upravljanje prozorima|nedavni razgovor|govor|prikaz poruka|upotreba tvoje pretplate na AI|čitanje, mijenjanje i brisanje datoteka|pokretanje programa sa svim tvojim pravima|internet|samo ove stranice|rezultati izvan zapisnika|čitanje repozitorija i izmjene nakon nove potvrde"
+examples = "Zakosi ovaj rub|Provjeri ovu mrežu|Izvezi kao GLB|Idi na redak 42|Idi na definiciju|Prebaci točku prekida|Pokreni igru|Objasni pogrešku|Usidri ovaj dio|Pokreni ovu scenu|Dodaj kameru|Izvezi za Windows|Zbroji po mjesecima|Označi sve dospjelo|Napravi grafikon od toga|Spoji ove PDF-ove|Ispuni obrazac iz tog PDF-a|Stavi račune u ovaj list|Zašto je izgradnja crvena|Pregledaj ovaj PR|Napiši bilješke o izdanju|Na kojoj sam grani|Prikaži status Gita|Prikaži razlike u Gitu"
+
+[ca]
+also = "Executa les proves|Què s'executa al port {port}"
+lines = "Ho puc fer amb {}. Accés: {}. Ho activo?|més tard|No ho he pogut activar. Comprova els complements a la configuració."
+rights = "cada petició i emmagatzematge local|llegir i controlar finestres|conversa recent|parlar|mostrar missatges|fer servir el teu pla d'IA|llegir, canviar i suprimir fitxers|executar programes amb tots els teus permisos|internet|només aquests llocs|resultats fora del registre|llegir repositoris i modificar-los després d'un altre sí"
+examples = "Bisella aquesta aresta|Revisa aquesta malla|Exporta com a GLB|Ves a la línia 42|Ves a la definició|Commuta un punt d'interrupció|Engega el joc|Explica l'error|Ancora aquesta peça|Executa aquesta escena|Afegeix una càmera|Exporta per a Windows|Suma per mes|Ressalta els vençuts|Fes-ne un gràfic|Uneix aquests PDF|Omple el formulari amb aquest PDF|Posa les factures en aquest full|Per què està en vermell la compilació|Revisa aquest PR|Escriu les notes de la versió|A quina branca soc|Mostra l'estat de Git|Mostra el diff de Git"
+
+[tr]
+also = "Testleri çalıştır|{port} numaralı bağlantı noktasında ne çalışıyor"
+lines = "Bunu {} ile yapabilirim. Erişim: {}. Açayım mı?|sonra|Açamadım. Ayarlardan eklentileri kontrol et."
+rights = "her istek ve yerel depolama|pencereleri okuma ve kullanma|son konuşma|konuşma|ileti gösterme|yapay zekâ aboneliğini kullanma|dosya okuma, değiştirme ve silme|tüm yetkilerinle program çalıştırma|internet|yalnızca bu siteler|sonuçlar günlüğe yazılmaz|depoları okuma ve yeniden onayla değiştirme"
+examples = "Bu kenara pah kır|Bu ağı kontrol et|GLB olarak dışa aktar|42. satıra git|Tanıma git|Kesme noktasını değiştir|Oyunu çalıştır|Hatayı açıkla|Bu parçayı sabitle|Bu sahneyi çalıştır|Kamera ekle|Windows için dışa aktar|Aylara göre topla|Vadesi geçenleri vurgula|Bunun grafiğini çiz|Bu PDF'leri birleştir|Formu şu PDF'den doldur|Faturaları bu sayfaya koy|Derleme neden kırmızı|Bu PR'ı incele|Sürüm notlarını yaz|Hangi daldayım|Git durumunu göster|Git farklarını göster"
+
+[el]
+also = "Τρέξε τις δοκιμές|Τι τρέχει στη θύρα {port}"
+lines = "Μπορώ να το κάνω με το {}. Πρόσβαση: {}. Να το ενεργοποιήσω;|αργότερα|Η ενεργοποίηση απέτυχε. Δες τα πρόσθετα στις ρυθμίσεις."
+rights = "κάθε αίτημα και τοπική αποθήκευση|ανάγνωση και χειρισμός παραθύρων|πρόσφατη συνομιλία|ομιλία|εμφάνιση μηνυμάτων|χρήση της συνδρομής σου AI|ανάγνωση, αλλαγή και διαγραφή αρχείων|εκτέλεση προγραμμάτων με όλα τα δικαιώματά σου|διαδίκτυο|μόνο αυτοί οι ιστότοποι|αποτελέσματα εκτός αρχείου καταγραφής|ανάγνωση αποθετηρίων και αλλαγές με νέα έγκριση"
+examples = "Λοξότμησε αυτή την ακμή|Έλεγξε αυτό το πλέγμα|Εξαγωγή ως GLB|Πήγαινε στη γραμμή 42|Πήγαινε στον ορισμό|Εναλλαγή σημείου διακοπής|Ξεκίνα το παιχνίδι|Εξήγησε το σφάλμα|Στερέωσε αυτό το κομμάτι|Τρέξε αυτή τη σκηνή|Πρόσθεσε κάμερα|Εξαγωγή για Windows|Άθροισε ανά μήνα|Τόνισε τα ληξιπρόθεσμα|Κάνε το γράφημα|Ένωσε αυτά τα PDF|Συμπλήρωσε τη φόρμα από το PDF|Βάλε τα τιμολόγια στο φύλλο|Γιατί είναι κόκκινο το build|Έλεγξε αυτό το PR|Γράψε τις σημειώσεις έκδοσης|Σε ποιον κλάδο είμαι|Δείξε την κατάσταση Git|Δείξε τις διαφορές Git"
+
+[ar]
+also = "شغّل الاختبارات|ما الذي يعمل على المنفذ {port}"
+lines = "يمكنني فعل ذلك باستخدام {}. الأذونات: {}. هل أفعّله؟|لاحقًا|تعذر التفعيل. راجع الإضافات في الإعدادات."
+rights = "كل طلب وتخزين محلي|قراءة النوافذ والتحكم بها|المحادثة الأخيرة|التحدث|عرض الرسائل|استخدام اشتراك الذكاء الاصطناعي|قراءة الملفات وتعديلها وحذفها|تشغيل البرامج بكامل صلاحياتك|الإنترنت|هذه المواقع فقط|استبعاد النتائج من السجل|قراءة المستودعات وتعديلها بعد موافقة أخرى"
+examples = "اشطف هذه الحافة|افحص هذه الشبكة|صدّر هذا بصيغة GLB|انتقل إلى السطر 42|انتقل إلى التعريف|بدّل نقطة التوقف|شغّل اللعبة|اشرح الخطأ|ثبّت هذا الجزء|شغّل هذا المشهد|أضف كاميرا|صدّر لويندوز|اجمع هذه حسب الشهر|ميّز كل المتأخرات|أنشئ مخططًا لهذا|ادمج ملفات PDF هذه|املأ هذا النموذج من ملف PDF ذاك|ضع هذه الفواتير في هذا الجدول|لماذا البناء باللون الأحمر|راجع طلب الدمج هذا|اكتب ملاحظات الإصدار|في أي فرع أنا|اعرض حالة Git|اعرض فروق Git"
+
+[bg]
+also = "Пусни тестовете|Какво работи на порт {port}"
+lines = "Мога да го направя с {}. Достъп: {}. Да го включа ли?|по-късно|Не успях. Вижте добавките в настройките."
+rights = "всяка заявка и локално съхранение|четене и управление на прозорци|последен разговор|говор|показване на съобщения|използване на плана ви за ИИ|четене, промяна и изтриване на файлове|стартиране на програми с всичките ви права|интернет|само тези сайтове|резултати извън дневника|четене на хранилища и промени след ново съгласие"
+examples = "Скоси този ръб|Провери тази мрежа|Експортирай това като GLB|Отиди на ред 42|Отиди до дефиницията|Превключи точка на прекъсване|Пусни играта|Обясни грешката|Закрепи тази част|Пусни тази сцена|Добави камера|Експортирай за Windows|Сумирай по месеци|Маркирай всичко просрочено|Направи диаграма от това|Обедини тези PDF файлове|Попълни този формуляр от онзи PDF|Сложи тези фактури в тази таблица|Защо компилацията е в червено|Прегледай този PR|Напиши бележките към изданието|В кой клон съм|Покажи състоянието на Git|Покажи разликите в Git"
+
+[he]
+also = "הרץ את הבדיקות|מה רץ בפורט {port}"
+lines = "אפשר לעשות זאת עם {}. הרשאות: {}. להפעיל?|אחר כך|ההפעלה נכשלה. כדאי לבדוק את התוספים בהגדרות."
+rights = "כל בקשה ואחסון מקומי|קריאה ותפעול של חלונות|השיחה האחרונה|דיבור|הצגת הודעות|שימוש במינוי הבינה המלאכותית שלך|קריאה, שינוי ומחיקה של קבצים|הפעלת תוכניות בכל ההרשאות שלך|אינטרנט|רק אתרים אלה|התוצאות לא יירשמו ביומן|קריאת מאגרים ושינוי שלהם לאחר אישור נוסף"
+examples = "צור שיפוע בשפה הזאת|בדוק את הרשת הזאת|ייצא את זה בתור GLB|עבור לשורה 42|עבור להגדרה|החלף מצב נקודת עצירה|הפעל את המשחק|הסבר את השגיאה|עגן את החלק הזה|הפעל את הסצנה הזאת|הוסף מצלמה|ייצא עבור Windows|סכם לפי חודש|הדגש את כל האיחורים|צור מזה תרשים|מזג את קובצי ה־PDF האלה|מלא את הטופס הזה מה־PDF ההוא|שים את החשבוניות האלה בגיליון הזה|למה הבנייה אדומה|סקור את בקשת המשיכה הזאת|כתוב את הערות הגרסה|באיזה ענף אני|הצג מצב Git|הצג הבדלים ב־Git"
+
+[hi]
+also = "टेस्ट चलाओ|पोर्ट {port} पर क्या चल रहा है"
+lines = "मैं {} से यह कर सकता हूँ। अनुमतियाँ: {}। चालू करूँ?|बाद में|चालू नहीं हुआ। सेटिंग में ऐड-ऑन देखें।"
+rights = "हर अनुरोध और स्थानीय संग्रह|विंडो पढ़ना और चलाना|हाल की बातचीत|बोलना|संदेश दिखाना|आपका एआई प्लान इस्तेमाल करना|फ़ाइलें पढ़ना, बदलना और मिटाना|आपके सभी अधिकारों से प्रोग्राम चलाना|इंटरनेट|सिर्फ़ ये साइटें|नतीजे लॉग से बाहर|रिपॉज़िटरी पढ़ना और दोबारा हाँ के बाद बदलना"
+examples = "इस किनारे को बेवल करो|इस मेश को जाँचो|इसे GLB में निर्यात करो|लाइन 42 पर जाओ|परिभाषा पर जाओ|ब्रेकपॉइंट बदलो|गेम चलाओ|गड़बड़ी समझाओ|इस हिस्से को स्थिर करो|यह सीन चलाओ|एक कैमरा जोड़ो|Windows के लिए निर्यात करो|महीने के हिसाब से जोड़ो|सब बकाया हाइलाइट करो|इसका चार्ट बनाओ|इन PDF को जोड़ो|उस PDF से यह फ़ॉर्म भरो|ये बिल इस शीट में डालो|बिल्ड लाल क्यों है|इस PR की समीक्षा करो|रिलीज़ नोट लिखो|मैं किस ब्रांच पर हूँ|Git की स्थिति दिखाओ|Git के अंतर दिखाओ"
+
+[id]
+also = "Jalankan pengujian|Apa yang berjalan di porta {port}"
+lines = "Saya bisa melakukannya dengan {}. Akses: {}. Aktifkan?|nanti|Tidak bisa diaktifkan. Periksa pengaya di Pengaturan."
+rights = "setiap permintaan dan penyimpanan lokal|membaca dan mengendalikan jendela|percakapan terbaru|berbicara|menampilkan pesan|memakai paket AI Anda|membaca, mengubah dan menghapus berkas|menjalankan program dengan semua hak Anda|internet|hanya situs ini|hasil tidak dicatat|membaca repositori dan mengubahnya setelah izin berikutnya"
+examples = "Serongkan tepi ini|Periksa mesh ini|Ekspor ini sebagai GLB|Ke baris 42|Ke definisi|Alihkan titik henti|Jalankan gim|Jelaskan kesalahannya|Tambatkan bagian ini|Jalankan adegan ini|Tambahkan kamera|Ekspor untuk Windows|Jumlahkan per bulan|Sorot semua yang lewat jatuh tempo|Buat grafiknya|Gabungkan PDF ini|Isi formulir ini dari PDF itu|Masukkan faktur ini ke lembar ini|Kenapa build merah|Tinjau PR ini|Tulis catatan rilis|Di cabang mana saya|Tampilkan status Git|Tampilkan perbedaan Git"
+
+[ja]
+also = "テストを実行して|ポート{port}で何が動いているの"
+lines = "{} でできます。権限：{}。有効にしますか？|あとで|有効にできませんでした。設定のアドオンを確認してください。"
+rights = "各リクエストとローカル保存|ウィンドウの読み取りと操作|最近の会話|発話|メッセージの表示|AI プランの利用|ファイルの読み取り、変更、削除|あなたの全権限でプログラムを実行|インターネット|次のサイトのみ|結果はログに残さない|リポジトリを読み取り、再度の同意後に変更"
+examples = "この辺をベベルして|このメッシュを確認して|これをGLBで書き出して|42行目に移動して|定義に移動して|ブレークポイントを切り替えて|ゲームを実行して|エラーを説明して|このパーツを固定して|このシーンを実行して|カメラを追加して|Windows用に書き出して|月別に合計して|期限切れをすべて強調して|これをグラフにして|これらのPDFを結合して|そのPDFからこのフォームに記入して|これらの請求書をこのシートに入れて|なぜビルドが赤いの|このPRをレビューして|リリースノートを書いて|今のブランチは何|Gitの状態を表示して|Gitの差分を表示して"
+
+[ko]
+also = "테스트를 실행해 줘|{port}번 포트에서 뭐가 실행 중이야"
+lines = "{} 기능으로 할 수 있어요. 권한: {}. 켤까요?|나중에|켤 수 없어요. 설정의 추가 기능을 확인하세요."
+rights = "각 요청 및 로컬 저장소|창 읽기 및 조작|최근 대화|말하기|메시지 표시|내 AI 요금제 사용|파일 읽기, 변경 및 삭제|내 모든 권한으로 프로그램 실행|인터넷|다음 사이트만|결과를 로그에 남기지 않음|저장소 읽기 및 다시 승인한 후 변경"
+examples = "이 모서리를 베벨 처리해 줘|이 메시를 검사해 줘|이걸 GLB로 내보내 줘|42번째 줄로 이동해 줘|정의로 이동해 줘|중단점을 전환해 줘|게임을 실행해 줘|오류를 설명해 줘|이 파트를 고정해 줘|이 장면을 실행해 줘|카메라를 추가해 줘|Windows용으로 내보내 줘|월별로 합산해 줘|기한이 지난 항목을 모두 강조해 줘|이걸 차트로 만들어 줘|이 PDF들을 합쳐 줘|저 PDF로 이 양식을 채워 줘|이 송장들을 이 시트에 넣어 줘|빌드가 왜 빨간색이야|이 PR을 검토해 줘|릴리스 노트를 작성해 줘|지금 어느 브랜치야|Git 상태를 보여 줘|Git 차이를 보여 줘"
+
+[ru]
+also = "Запусти тесты|Что работает на порту {port}"
+lines = "Это можно сделать с помощью {}. Доступ: {}. Включить?|позже|Не удалось включить. Проверьте дополнения в настройках."
+rights = "каждый запрос и локальное хранилище|чтение и управление окнами|недавний разговор|речь|показ сообщений|использование вашего тарифа ИИ|чтение, изменение и удаление файлов|запуск программ со всеми вашими правами|интернет|только эти сайты|результаты не попадают в журнал|чтение репозиториев и изменение после нового согласия"
+examples = "Сними фаску с этого ребра|Проверь эту сетку|Экспортируй это в GLB|Перейди к строке 42|Перейди к определению|Переключи точку останова|Запусти игру|Объясни ошибку|Закрепи эту деталь|Запусти эту сцену|Добавь камеру|Экспортируй для Windows|Сложи по месяцам|Выдели всё просроченное|Сделай из этого диаграмму|Объедини эти PDF|Заполни эту форму из того PDF|Внеси эти счета в эту таблицу|Почему сборка красная|Проверь этот PR|Напиши заметки к выпуску|В какой я ветке|Покажи статус Git|Покажи различия Git"
+
+[th]
+also = "รันการทดสอบ|อะไรทำงานอยู่บนพอร์ต {port}"
+lines = "ทำได้ด้วย {} สิทธิ์: {} เปิดใช้ไหม|ไว้ทีหลัง|เปิดใช้ไม่ได้ ตรวจสอบส่วนเสริมในการตั้งค่า"
+rights = "ทุกคำขอและที่เก็บข้อมูลในเครื่อง|อ่านและควบคุมหน้าต่าง|บทสนทนาล่าสุด|พูด|แสดงข้อความ|ใช้แผน AI ของคุณ|อ่าน แก้ไข และลบไฟล์|เรียกใช้โปรแกรมด้วยสิทธิ์ทั้งหมดของคุณ|อินเทอร์เน็ต|เฉพาะเว็บไซต์เหล่านี้|ไม่บันทึกผลลัพธ์ลงในบันทึก|อ่านคลังโค้ดและแก้ไขเมื่อยืนยันอีกครั้ง"
+examples = "ลบมุมขอบนี้|ตรวจสอบเมชนี้|ส่งออกเป็น GLB|ไปที่บรรทัด 42|ไปที่คำจำกัดความ|สลับจุดพัก|เริ่มเกม|อธิบายข้อผิดพลาด|ตรึงชิ้นส่วนนี้|เรียกใช้ฉากนี้|เพิ่มกล้อง|ส่งออกสำหรับ Windows|รวมยอดตามเดือน|เน้นรายการที่เกินกำหนดทั้งหมด|สร้างแผนภูมิจากข้อมูลนี้|รวมไฟล์ PDF เหล่านี้|กรอกแบบฟอร์มนี้จาก PDF นั้น|ใส่ใบแจ้งหนี้เหล่านี้ในชีตนี้|ทำไมบิลด์เป็นสีแดง|ตรวจสอบ PR นี้|เขียนบันทึกประจำรุ่น|ตอนนี้อยู่สาขาไหน|แสดงสถานะ Git|แสดงความต่างใน Git"
+
+[uk]
+also = "Запусти тести|Що працює на порту {port}"
+lines = "Це можна зробити за допомогою {}. Доступ: {}. Увімкнути?|пізніше|Не вдалося увімкнути. Перевірте додатки в налаштуваннях."
+rights = "кожен запит і локальне сховище|читання та керування вікнами|остання розмова|мовлення|показ повідомлень|використання вашого тарифу ШІ|читання, зміна й видалення файлів|запуск програм з усіма вашими правами|інтернет|лише ці сайти|результати поза журналом|читання репозиторіїв і зміни після нової згоди"
+examples = "Зніми фаску з цього ребра|Перевір цю сітку|Експортуй це у GLB|Перейди до рядка 42|Перейди до визначення|Перемкни точку зупину|Запусти гру|Поясни помилку|Закріпи цю деталь|Запусти цю сцену|Додай камеру|Експортуй для Windows|Підсумуй за місяцями|Виділи все прострочене|Зроби з цього діаграму|Об’єднай ці PDF|Заповни цю форму з того PDF|Внеси ці рахунки в цю таблицю|Чому збірка червона|Перевір цей PR|Напиши нотатки до випуску|У якій я гілці|Покажи стан Git|Покажи відмінності Git"
+
+[vi]
+also = "Chạy các bài kiểm thử|Ứng dụng nào đang chạy trên cổng {port}"
+lines = "Tôi có thể làm việc đó với {}. Quyền: {}. Bật không?|để sau|Không bật được. Hãy xem tiện ích trong Cài đặt."
+rights = "từng yêu cầu và lưu trữ cục bộ|đọc và điều khiển cửa sổ|hội thoại gần đây|nói|hiện thông báo|dùng gói AI của bạn|đọc, sửa và xóa tệp|chạy chương trình với toàn bộ quyền của bạn|internet|chỉ các trang sau|không ghi kết quả vào nhật ký|đọc kho mã và sửa sau khi bạn đồng ý lần nữa"
+examples = "Vát cạnh này|Kiểm tra lưới này|Xuất thành GLB|Đến dòng 42|Đến định nghĩa|Bật tắt điểm dừng|Chạy trò chơi|Giải thích lỗi|Cố định bộ phận này|Chạy cảnh này|Thêm máy ảnh|Xuất cho Windows|Tính tổng theo tháng|Tô sáng tất cả mục quá hạn|Tạo biểu đồ từ đó|Ghép các PDF này|Điền biểu mẫu này từ PDF đó|Đưa các hóa đơn này vào trang tính này|Tại sao bản dựng màu đỏ|Xem xét PR này|Viết ghi chú phát hành|Tôi đang ở nhánh nào|Hiện trạng thái Git|Hiện khác biệt trong Git"
+
+[zh]
+also = "运行测试|端口{port}上运行的是什么"
+lines = "可以用 {} 来做。权限：{}。要启用吗？|稍后|无法启用。请在设置中检查附加组件。"
+rights = "每次请求和本地存储|读取和操作窗口|最近的对话|说话|显示消息|使用你的 AI 套餐|读取、修改和删除文件|以你的全部权限运行程序|访问互联网|仅限这些网站|结果不记入日志|读取代码仓库，再次同意后才修改"
+examples = "给这条边倒角|检查这个网格|导出为GLB|跳到第42行|转到定义|切换断点|运行游戏|解释错误|固定这个部件|运行这个场景|添加摄像机|导出到Windows|按月汇总|突出显示所有逾期项目|把它做成图表|合并这些PDF|用那个PDF填写这张表单|把这些发票放进这张表格|为什么构建是红色的|审查这个PR|写发行说明|我在哪个分支|显示Git状态|显示Git差异"
+
+[fi]
+also = "Suorita testit|Mikä on käynnissä portissa {port}"
+lines = "Se onnistuu lisäosalla {}. Oikeudet: {}. Otetaanko käyttöön?|myöhemmin|Käyttöönotto epäonnistui. Tarkista lisäosat asetuksista."
+rights = "kaikki pyynnöt ja paikallinen tallennus|ikkunoiden luku ja käyttö|äskeinen keskustelu|puhe|viestien näyttö|tekoälytilauksesi käyttö|tiedostojen luku, muokkaus ja poisto|ohjelmien suoritus kaikilla oikeuksillasi|internet|vain nämä sivustot|tuloksia ei kirjata lokiin|koodivarastojen luku ja muokkaus erillisellä luvalla"
+examples = "Viistä tämä reuna|Tarkista tämä verkko|Vie GLB-muodossa|Siirry riville 42|Siirry määritelmään|Vaihda keskeytyskohta|Käynnistä peli|Selitä virhe|Ankkuroi tämä osa|Suorita tämä kohtaus|Lisää kamera|Vie Windowsille|Laske yhteen kuukausittain|Korosta kaikki erääntyneet|Tee siitä kaavio|Yhdistä nämä PDF-tiedostot|Täytä lomake tuosta PDF-tiedostosta|Lisää nämä laskut tähän taulukkoon|Miksi koonti on punainen|Tarkista tämä PR|Kirjoita julkaisutiedot|Millä haaralla olen|Näytä Git-tila|Näytä Git-erot"

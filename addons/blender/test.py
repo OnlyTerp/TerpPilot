@@ -41,6 +41,7 @@ assert ask("rename that one to Rail.002")["name"] == "Rail.002"
 assert ask("Blender, select the hinge instead")["name"] == "hinge"
 assert ask("extrude the top face up half a meter")["value"] == .5
 assert ask("bevel these edges by 2 mm")["value"] == .002
+assert ask("bevel this edge")["edges"]
 assert ask("make it blue metal")["color"] == "blue"
 assert ask("export it for Godot")["format"] == "glb"
 assert ask("export this as an FBX for Unity")["format"] == "fbx"
